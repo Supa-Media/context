@@ -1,9 +1,14 @@
+import { LinkPagesFixture } from "./LinkPagesFixture";
+import { AgentGuideFixture } from "./AgentGuideFixture";
+import { StaffConsoleFixture } from "./StaffConsoleFixture";
 import { ManagedSetupFixture } from "./ManagedSetupFixture";
 import type { ConsoleData } from "../console/types";
 import { TextTexFixture } from "../onboarding/TextTexFixture";
 import { CollaborationFixture } from "./collaboration/Fixture";
 import { CHECKOUT_PARAM, checkoutOutcomeFrom } from "@context/shared";
 import { AppFrameFixture } from "./AppFrameFixture";
+import { ConsoleSidebarNavFixture } from "./ConsoleSidebarNavFixture";
+import { NotePageFixture } from "./NotePageFixture";
 import { AiLibraryFixture } from "./AiLibraryFixture";
 import { FeaturesFixture } from "./FeaturesFixture";
 import { DomainFixture } from "./DomainFixture";
@@ -15,6 +20,7 @@ import { AreaMailFixture } from "./AreaMailFixture";
 import { BotsPageFixture } from "./BotsPageFixture";
 import { OfficeFixture } from "./OfficeFixture";
 import { BotPickerFixture } from "./BotPickerFixture";
+import { BotRunBoxFixture } from "./BotRunBoxFixture";
 import { SeatSettingsFixture } from "./SeatSettingsFixture";
 import { BotPresenceFixture } from "./BotPresenceFixture";
 import { AppFrameVisualFixture, fixtureTabs } from "./AppFrameVisualFixture";
@@ -22,6 +28,8 @@ import { ResumeFixture, isResumeSurface } from "./ResumeFixture";
 import { E2EFixtureScreen } from "../console/E2EFixtureScreen";
 import { fakeNoteRunFetch, setTexInNoteFixture, texInNoteFixture } from "../console/files/comments/tex/fixtureTransport";
 import { FirstRunStorageFixture } from "../onboarding/FirstRunStorageFixture";
+import { GmailDoneFixture } from "./GmailDoneFixture";
+import { SignInLinkFixture } from "../signInLink/SignInLinkFixture";
 import { OneSignInFixture } from "../auth/oneSignIn/OneSignInFixture";
 import { ForkFixture } from "../onboarding/ForkFixture";
 import { HeardFixture } from "../onboarding/HeardFixture";
@@ -41,14 +49,18 @@ import { TranscriptionConsentFixture } from "./TranscriptionConsentFixture";
 import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
+import { SettingsFixture } from "./SettingsFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
+import { SheetFixture } from "./SheetFixture";
 import { MoveNoticeFixture } from "./MoveNoticeFixture";
-import { SetupDoneFixture } from "./SetupDoneFixture";
 import { MembersFixture } from "./MembersFixture";
 import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { TexChatFixture } from "./TexChatFixture";
+import { AgentMailFixture } from "./AgentMailFixture";
+import { AgentMailPageFixture } from "./AgentMailPageFixture";
+import { BotChatFixture } from "./BotChatFixture";
 import { HistoryFileFixture } from "./HistoryFileFixture";
 import { WhatsNewFixture } from "./WhatsNewFixture";
 import { RailFrameFixture } from "./RailFrameFixture";
@@ -68,6 +80,8 @@ import { VaultPanelFixture } from "./VaultPanelFixture";
  * framework's own guardrails fail the build for it.
  */
 export interface FixtureParams {
+  /** `screen=bot-chat`: which state of a person's chat with a bot to draw; `BotChatFixture` lists them. `screen=gmail-done`: see `GmailDoneFixture`. */
+  state?: string | string[];
   /**
    * `screen=collaboration`: which note. `screen=resume&surface=menu`: `0` draws
    * the console with no meeting note open. No `screen`: the console opened on
@@ -109,6 +123,7 @@ export interface FixtureParams {
   fork?: string | string[];
   /** No `screen`: `1` draws the open note as moved to the trash. */
   trashed?: string | string[];
+  line?: string | string[];
   /**
    * Which of the visual board's optional surfaces to draw.
    *
@@ -145,8 +160,31 @@ function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+/** The visual frame with a folder open that lists nothing, as its owner sees it or as somebody shown none of it. */
+function emptyFolder(data: ConsoleData, owner: boolean): ConsoleData {
+  const path = "3-resources/books";
+  const listings = {
+    ...data.files.listings,
+    [path]: { path, folderDefault: "private" as const, entries: [], truncated: false, manifestUsable: true },
+  };
+  return { ...data, files: { ...data.files, listings, selectedPath: path, canSetVisibility: owner } };
+}
+
+/** The visual frame on a note the server never got to; `note-trying` is after Try again was pressed, `note-long-name` one with no space to break at. */
+function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
+  const path = at === "note-long-name" ? "1-projects/2026_Q4_board_budget_final_version_reviewed.md" : (data.files.selectedPath ?? "");
+  const editor = { ...data.files.editor, path: null, draft: "", baseline: "" };
+  return { ...data, files: { ...data.files, editor, selectedPath: path, didntOpen: path, opening: at === "note-trying" ? path : null } };
+}
+
 export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
+  if (first(params.screen) === "agent-mail-page") return <AgentMailPageFixture />;
+  if (first(params.screen) === "agent-mail") return <AgentMailFixture at={first(params.at)} />;
+  // Every page opened from a link, a sign-in or a way back from another app, one state at a time: `LINK_PAGES` lists them.
+  if (first(params.screen) === "agent-guide") return <AgentGuideFixture at={first(params.at)} />;
+  if (first(params.screen) === "staff-console") return <StaffConsoleFixture at={first(params.at)} />;
+  if (first(params.screen) === "link-page") return <LinkPagesFixture at={first(params.at)} />;
   if (first(params.screen) === "vault-import") return <VaultImportFixture />;
   if (first(params.screen) === "ai") return <AiLibraryFixture at={first(params.at)} />;
   // The staff console's Features tab on invented flags and groups; `at=empty` draws it with no groups.
@@ -186,8 +224,10 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "office") return <OfficeFixture pane={first(params.view) === "pane"} />;
   // The seat settings panel open beside the live office. See its own header.
   if (first(params.screen) === "seat-settings") return <SeatSettingsFixture />;
-  // An area panel's Owner and Delegate menus over many bots and agents, so a long menu's scrolling can be shot.
+  // An area panel's Owner and Delegate lists over many bots and agents.
   if (first(params.screen) === "bot-picker") return <BotPickerFixture />;
+  // The Run panel's Box row in each state (SUPA-241). See its own header.
+  if (first(params.screen) === "bot-run-box") return <BotRunBoxFixture />;
   // Bot cards and presence (agent mail v2, change 7): online, offline, paused, and each card's runtime and backup.
   if (first(params.screen) === "bot-presence") return <BotPresenceFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} />;
   // The margin's comment card: a delegate's reply, the @ list with its hints, the refusal. See its own header.
@@ -199,7 +239,11 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The shared Pill and TextField and their moved callers. See its own header.
   if (first(params.screen) === "faces") return <FacesFixture />;
   if (first(params.screen) === "pills-inputs") return <PillsInputsFixture at={first(params.at)} />;
+  // Every Settings page as an owner sees it, signed in, on invented data. See its own header.
+  if (first(params.screen) === "settings") return <SettingsFixture at={first(params.at)} state={first(params.state)} />;
   if (first(params.screen) === "switches") return <SwitchesFixture />;
+  // A sheet with its column menu, filters and choice cells. See its own header.
+  if (first(params.screen) === "sheet") return <SheetFixture />;
   // The shared Banner and its callers. See its own header.
   if (first(params.screen) === "banner") return <BannerFixture />;
   if (first(params.screen) === "transcription-consent") return <TranscriptionConsentFixture view={first(params.at)} />;
@@ -207,7 +251,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "domain") return <DomainFixture at={first(params.at)} site={first(params.site)} />;
   // The live map open over Browse, on invented data. See its own header.
   if (first(params.screen) === "live-map") return <LiveMapFixture />;
-  if (first(params.screen) === "setup-done") return <SetupDoneFixture />;
   if (first(params.screen) === "text-tex") return <TextTexFixture at={first(params.at)} />;
   // Settings › People with an owner and a co-owner; `at=co-owner` draws it as the co-owner. See its own header.
   if (first(params.screen) === "members") return <MembersFixture asCoOwner={first(params.at) === "co-owner"} />;
@@ -219,6 +262,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "history-file") return <HistoryFileFixture phone={first(params.at) === "phone"} />;
   if (first(params.screen) === "tex-page") return <TexPageFixture params={params as Record<string, string | string[] | undefined>} />;
   // The console frame with the right panel on the Tex tab, fed by a local fake chat. See its own header.
+  // A person's chat with a bot (SUPA-267), one state per URL, on invented data. See its own header.
+  if (first(params.screen) === "bot-chat") return <BotChatFixture state={first(params.state) ?? "chat"} />;
   if (first(params.screen) === "tex-chat") return <TexChatFixture params={params as Record<string, string | string[] | undefined>} />;
   // The phone check; `at=code` opens on the code step. Nothing is sent until a button is pressed.
   if (first(params.screen) === "phone-check") {
@@ -242,6 +287,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     layout claims, which is the one class jsdom cannot check.
   */
   if (first(params.screen) === "app-frame") return <AppFrameFixture />;
+  if (first(params.screen) === "console-sidebar-nav") return <ConsoleSidebarNavFixture />;
+  if (first(params.screen) === "note-page") return <NotePageFixture />;
   // The same frame with real contents, for looking at. See its own header for
   // why it is a separate screen rather than a flag on the one above.
   if (first(params.screen) === "app-frame-visual") {
@@ -251,6 +298,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         panel={first(params.panel) === "meetings" || first(params.panel) === "meetings-list"}
         meetingsList={first(params.panel) === "meetings-list"}
         nextMeeting={first(params.meeting) === "soon"}
+        trashed={first(params.trashed) ?? null}
+        line={first(params.line) ?? null}
         shape={{
           ...(tabs === undefined ? {} : { tabs: fixtureTabs(Number(tabs)) }),
           // The empty states drawn in the real window: a missing note, and nothing open (guide 7).
@@ -258,7 +307,12 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
             ? { data: (d: ConsoleData) => ({ ...d, files: { ...d.files, selectedPath: "1-projects/old-plan.md", notFound: "1-projects/old-plan.md" } }) }
             : first(params.at) === "nothing"
               ? { data: (d: ConsoleData) => ({ ...d, files: { ...d.files, selectedPath: null } }) }
-              : {}),
+              // A folder nothing in is shared with the reader; `at=empty-folder` is its owner's, with nothing in it.
+              : first(params.at) === "note-didnt-open" || first(params.at) === "note-long-name" || first(params.at) === "note-trying"
+                ? { data: (d: ConsoleData) => noteDidntOpen(d, first(params.at) ?? "") }
+              : first(params.at) === "empty-folder" || first(params.at) === "unshared-folder"
+                ? { data: (d: ConsoleData) => emptyFolder(d, first(params.at) === "empty-folder") }
+                : {}),
         }}
       />
     );
@@ -281,6 +335,12 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The one sign-in (step 3 of the sign-in redo), for shots beside the sign-in sketch.
   if (first(params.screen) === "one-sign-in") return <OneSignInFixture step={first(params.step)} />;
 
+  // The page Google returns to after a Gmail connects; `GmailDoneFixture` lists its states.
+  if (first(params.screen) === "gmail-done") return <GmailDoneFixture state={first(params.state)} />;
+
+  // The page a link Tex texted opens; `SignInLinkFixture` lists its states.
+  if (first(params.screen) === "signin-link") return <SignInLinkFixture state={first(params.state)} />;
+
   // The screen after the handle: the free start taken for them; `fork=asked` draws the old question.
   if (first(params.screen) === "first-run-fork") return <ForkFixture asked={first(params.fork) === "asked"} />;
 
@@ -300,6 +360,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.tex) === "fake" && texInNoteFixture() === null) setTexInNoteFixture(fakeNoteRunFetch());
   // The console, and whatever a return from Stripe said on the way in.
   return (
-    <E2EFixtureScreen returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))} note={first(params.note) ?? null} trashed={first(params.trashed) === "1"} />
+    <E2EFixtureScreen returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))} note={first(params.note) ?? null} trashed={first(params.trashed) ?? null} line={first(params.line) ?? null} />
   );
 }

@@ -3,12 +3,12 @@
  */
 
 /**
- * The on/off switch is a small ink switch (`design/components/Switch.tsx`):
- * a 30 × 18 track with a 14px knob and a 2px inset, drawn in the page's ink
- * and paper. Off is an outline with a muted knob; on is ink filled with a
- * paper knob. No accent and no status colour.
+ * The on/off switch (`design/components/Switch.tsx`): a 36 × 22 track with a
+ * 16px knob and a 3px inset. Off is a quiet outline with a knob in the same color; on is
+ * Context blue with a paper knob, and never a status colour.
  *
- * Owner, 2026-12-08: "a small ink switch (30 x 18, 44 touch area), not the blue one."
+ * Owner, 2026-12-22, replacing the ink switch of 2026-12-08: "why are these
+ * black instead of our context blue".
  */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
@@ -67,22 +67,22 @@ const track = () => byTestId(`${SWITCH_TESTID}-track`);
 const knob = () => track().firstElementChild as HTMLElement;
 
 describe("Switch geometry", () => {
-  test("the track is 30 × 18, fully rounded, and the press target is 44", () => {
+  test("the track is 36 × 22, fully rounded, and the press target is 44", () => {
     mount(createElement(ThemeProvider, { scheme: "light", children: createElement(Switch, { value: false, onValueChange: () => {}, label: "Plugin", testID: SWITCH_TESTID }) }));
-    expect([SWITCH_WIDTH, SWITCH_HEIGHT, SWITCH_HIT]).toEqual([30, 18, 44]);
+    expect([SWITCH_WIDTH, SWITCH_HEIGHT, SWITCH_HIT]).toEqual([36, 22, 44]);
     const style = getComputedStyle(track());
-    expect(style.width).toBe(px(30));
-    expect(style.height).toBe(px(18));
+    expect(style.width).toBe(px(36));
+    expect(style.height).toBe(px(22));
     expect(style.borderTopLeftRadius).toBe(px(radii.pill));
   });
 
-  test("the knob is 14px with a 2px inset: a 1px outline and 1px of padding", () => {
+  test("the knob is 16px inside a 1.5px outline", () => {
     mount(createElement(ThemeProvider, { scheme: "light", children: createElement(Switch, { value: false, onValueChange: () => {}, label: "Plugin", testID: SWITCH_TESTID }) }));
-    expect(SWITCH_KNOB).toBe(14);
-    expect(getComputedStyle(knob()).width).toBe(px(14));
-    expect(getComputedStyle(knob()).height).toBe(px(14));
-    expect(getComputedStyle(track()).borderTopWidth).toBe("1px");
-    expect(getComputedStyle(track()).paddingTop).toBe("1px");
+    expect(SWITCH_KNOB).toBe(16);
+    expect(getComputedStyle(knob()).width).toBe(px(16));
+    expect(getComputedStyle(knob()).height).toBe(px(16));
+    expect(getComputedStyle(track()).borderTopWidth).toBe("1.5px");
+    expect(getComputedStyle(track()).paddingTop).toBe("1.5px");
   });
 });
 
@@ -92,26 +92,25 @@ describe("Switch colours", () => {
     ["dark", darkColors],
   ];
 
-  test.each(cases)("%s off: an outline in ink with an ink knob and no fill", (scheme, colors) => {
+  test.each(cases)("%s off: a quiet outline with a knob in the same color and no fill", (scheme, colors) => {
     mount(createElement(ThemeProvider, { scheme: scheme as "light" | "dark", children: createElement(Switch, { value: false, onValueChange: () => {}, label: "Plugin", testID: SWITCH_TESTID }) }));
     const style = getComputedStyle(track());
-    expect(rgba(style.borderTopColor)).toBe(rgba(colors.text));
+    expect(rgba(style.borderTopColor)).toBe(rgba(colors.controlLine));
     expect(rgba(style.backgroundColor)).toBe(rgba("rgba(0,0,0,0)"));
-    expect(rgba(getComputedStyle(knob()).backgroundColor)).toBe(rgba(colors.text));
+    expect(rgba(getComputedStyle(knob()).backgroundColor)).toBe(rgba(colors.controlLine));
   });
 
-  test.each(cases)("%s on: ink-filled track with a paper knob", (scheme, colors) => {
+  test.each(cases)("%s on: a Context blue track with a paper knob", (scheme, colors) => {
     mount(createElement(ThemeProvider, { scheme: scheme as "light" | "dark", children: createElement(Switch, { value: true, onValueChange: () => {}, label: "Plugin", testID: SWITCH_TESTID }) }));
     const style = getComputedStyle(track());
-    expect(rgba(style.backgroundColor)).toBe(rgba(colors.text));
-    expect(rgba(style.borderTopColor)).toBe(rgba(colors.text));
-    expect(rgba(getComputedStyle(knob()).backgroundColor)).toBe(rgba(colors.ground));
+    expect(rgba(style.backgroundColor)).toBe(rgba(colors.switchOn));
+    expect(rgba(style.borderTopColor)).toBe(rgba(colors.switchOn));
+    expect(rgba(getComputedStyle(knob()).backgroundColor)).toBe(rgba(colors.switchKnob));
   });
 
-  test("on never uses the accent or a status colour", () => {
+  test("on is blue, never ink and never a status colour", () => {
     mount(createElement(ThemeProvider, { scheme: "light", children: createElement(Switch, { value: true, onValueChange: () => {}, label: "Plugin", testID: SWITCH_TESTID }) }));
     const fill = rgba(getComputedStyle(track()).backgroundColor);
-    expect(fill).not.toBe(rgba(lightColors.accent));
-    expect(fill).toBe(rgba(lightColors.text));
+    for (const other of [lightColors.text, lightColors.ok, lightColors.statusWarn]) expect(fill).not.toBe(rgba(other));
   });
 });

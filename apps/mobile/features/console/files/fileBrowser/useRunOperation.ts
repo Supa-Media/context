@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
+import type { ToastSpec } from "../../../design/components/Toast";
 import { toFileError } from "../browser";
 import { raceTimeout } from "../../storage/timeout";
-import { foldersToRefresh } from "../tree";
+import { findEntry, foldersToRefresh } from "../tree";
 import { NEEDS_CONNECTION, STALE_LISTING_MESSAGE, TIMED_OUT_MESSAGE } from "./copy";
+import { parentPath } from "../paths";
 import { OPERATION_TIMEOUT_MS } from "./timing";
 import type { FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -13,9 +15,27 @@ import type { OfflineQueueValues } from "./useOfflineQueue";
 type OperationResult = {
   touched: string[];
   cascadeFrom?: string | readonly string[];
+  /** What was done: a line that fades, with Undo beside it when there is one. */
   message?: string;
+  /** The brush drawing in front of that line (`quietIcons.ts`). */
+  icon?: ToastSpec["icon"];
   undo?: () => void;
+  /** What only partly happened. Stays until dismissed, because the rest is the person's to do. */
+  problem?: string;
+  /** The change is already on screen, so a listing that did not reload leaves nothing out of date to warn about. */
+  drawn?: boolean;
 };
+interface RunOptions {
+  /**
+   * The row being taken away or moved. When the bucket answers that it is not
+   * there, that is what was asked for (another tab, an AI client or a second
+   * press got to it first), so its folder is listed again and nothing is said,
+   * unless the fresh listing still has it.
+   */
+  leaving?: string;
+  /** Says the refusal itself, in place of the notice line. Not called when `leaving` was simply already gone. */
+  failed?: () => void;
+}
 type RunOperationDeps =
   & { options: FileBrowserOptions }
   & Pick<FileActionsValues, "workspaceId" | "workspaceGenerationRef">
@@ -52,6 +72,7 @@ export function useRunOperation(deps: RunOperationDeps) {
     work: () => Promise<OperationResult>,
     revert?: () => void,
     onCommitted?: () => void,
+    how: RunOptions = {},
   ): Promise<boolean> => {
     // Undo/toast callbacks may outlive the workspace that created them. They
     // must not issue storage mutations or undo drawings in its replacement.
@@ -96,10 +117,16 @@ export function useRunOperation(deps: RunOperationDeps) {
     if (!currentContext()) return false;
     if (settled.kind === "failed") {
       revert?.();
-      if (ownsChrome()) {
-        setBusy(false);
-        setNotice(toFileError(settled.error).message);
+      const failure = toFileError(settled.error);
+      if (ownsChrome()) setBusy(false);
+      if (failure.code === "FILE_NOT_FOUND" && how.leaving !== undefined) {
+        const folder = parentPath(how.leaving);
+        const listed = await refresh([folder]).then((answer) => answer.pages, () => null);
+        if (listed !== null && findEntry(listed, how.leaving) === null) return false;
       }
+      if (how.failed !== undefined) {
+        if (currentContext()) how.failed();
+      } else if (ownsChrome()) setNotice(failure.message);
       return false;
     }
     const result = settled.value;
@@ -117,16 +144,15 @@ export function useRunOperation(deps: RunOperationDeps) {
         cancel: (handle) => clearTimeout(handle),
       });
       if (!ownsChrome()) return;
-      if (reloaded.kind !== "value" || reloaded.value.servedFromCache) {
-        setNotice(STALE_LISTING_MESSAGE);
-      } else if (result.message !== undefined && result.undo !== undefined) {
+      const stale = reloaded.kind !== "value" || reloaded.value.servedFromCache;
+      setNotice(result.problem ?? (stale && result.drawn !== true ? STALE_LISTING_MESSAGE : null));
+      if (result.message !== undefined && (!stale || result.drawn === true)) {
         nextToastId.current += 1;
-        setToasts([{ id: `op-${nextToastId.current}`, message: result.message, undo: result.undo }]);
-        setNotice(null);
-      } else if (result.message !== undefined) {
-        setNotice(result.message);
-      } else {
-        setNotice(null);
+        setToasts([{
+          id: `op-${nextToastId.current}`, message: result.message,
+          ...(result.icon === undefined ? {} : { icon: result.icon }),
+          ...(result.undo === undefined ? {} : { undo: result.undo }),
+        }]);
       }
     })();
     return true;

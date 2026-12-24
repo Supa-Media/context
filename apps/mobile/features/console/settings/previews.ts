@@ -1,6 +1,6 @@
 import { groupClients } from "../clients/grouped";
-import { storageVerdict } from "./panels/StorageHealth";
-import { pluginsPreview } from "../plugins/plugins";
+import { storageVerdict } from "./panels/storageHealth";
+import { contextCountLabel } from "../plugins/contextPlugins";
 import type { ConsoleData } from "../types";
 import type { SettingsSectionKey } from "./sections";
 
@@ -61,10 +61,7 @@ export function settingsPreview(
     case "profile":
       return data.viewer.name;
 
-    // The apps say their own state on the page; a count here would need the query this list does not run.
-    case "texApps":
     case "organization":
-    case "texHabits":
       return null;
 
     // Whether this Mac is copying lives on the Mac, reached through the bridge on the page itself.
@@ -134,13 +131,8 @@ export function settingsPreview(
       return storageVerdict(data.storage, data.storage.status === "error").pill;
 
     case "plugins":
-      /*
-        `null` for everything that is not a completed read — the console having
-        no way to ask, and a read that failed, are both absences, and "None"
-        from either is a sentence about somebody's vault that nobody checked.
-        See `pluginsPreview`.
-      */
-      return pluginsPreview(data.plugins);
+      // The same count the page opens on. `null` until it has been read.
+      return data.contextPlugins.state === "ready" ? contextCountLabel(data.contextPlugins.plugins) : null;
 
     /*
       Silent, each for its own reason — see the header. Written out rather

@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react";
 import { usePeopleNames } from "../orgPage/peopleNames";
 import { positionsFrom } from "../orgPage/useOrgChart";
 import { nameOf } from "./model";
-import { positionLabels, setPositionNames } from "./positionNames";
+import { positionLabels, seatDetails, setPositionNames } from "./positionNames";
 import type { OwedAsk } from "./useOwed";
 
 export function usePositionNames(ask: OwedAsk | null): void {
@@ -23,7 +23,7 @@ export function usePositionNames(ask: OwedAsk | null): void {
     ask({ action: "chart" })
       .then((body) => {
         const read = positionsFrom(body);
-        if (live && read !== null) setPositionNames(positionLabels(read.positions, people, nameOf));
+        if (live && read !== null) setPositionNames(positionLabels(read.positions, people, nameOf), seatDetails(read.positions, people, nameOf));
       })
       .catch(() => undefined);
     return () => {

@@ -131,6 +131,56 @@ describe("objectAccessMirror.access", () => {
     expect(await outbox(w.t)).toContainEqual(expect.objectContaining({ workspaceId: w.ws, access: true, nodeIds: [] }));
   });
 
+  test("a narrowing of no rows against a version never held changes no row and queues an access push: how the object asks for one", async () => {
+    const w = await world();
+    await seedState(w.t, w.ws, 4);
+    await objectHome(w.t, w.ws);
+    const before = await rowOf(w.t, w.ws, PLAN);
+    const answer = await w.t.mutation(internal.functions.objectAccessMirror.narrowBases, { workspaceId: w.ws, objectAt: 40, record: { rows: [], baseVersion: -1, version: 9 } });
+    expect(answer).toEqual({ applied: true });
+    expect(await rowOf(w.t, w.ws, PLAN)).toEqual(before);
+    expect((await stateOf(w.t, w.ws))?.version).toBe(10);
+    expect(await outbox(w.t)).toContainEqual(expect.objectContaining({ workspaceId: w.ws, access: true, nodeIds: [] }));
+  });
+
+  test("a share grant Convex keeps that the object's write took off: the version goes one above the object's, with a push", async () => {
+    // The object holds a share link's named reader as one of the row's grantees (Convex's set sends every grant), and
+    // an inherit write there clears its list. Convex leaves a share as it is, so the row still holds that grant:
+    // were the version the object's, the object would never take Convex's set at it (`accessRows.js` `put`).
+    const w = await world();
+    await seedState(w.t, w.ws, 3);
+    await objectHome(w.t, w.ws);
+    await w.t.run(async (ctx) => {
+      const row = await nodeAt(ctx.db, w.ws, PLAN);
+      await ctx.db.patch(row!._id, { access: { base: "team" } });
+      await ctx.db.insert("nodeAccess", {
+        workspaceId: w.ws,
+        nodeId: row!._id,
+        granteeKind: "user",
+        granteeUserId: w.owner,
+        role: "view",
+        grantedBy: w.owner,
+        at: 1,
+        source: "share",
+      });
+    });
+    const answer = await w.t.mutation(internal.functions.objectAccessMirror.access, {
+      workspaceId: w.ws,
+      objectAt: 43,
+      record: recordFor(await rowIdOf(w.t, w.ws, PLAN), {
+        base: null,
+        grantees: [],
+        listChanged: true,
+        removed: [{ kind: "user", id: w.owner, role: "view" }],
+      }),
+    });
+    expect(answer).toEqual({ applied: true });
+    expect((await rowOf(w.t, w.ws, PLAN))?.access).toBeUndefined();
+    expect(await grantsOn(w.t, w.ws, PLAN)).toEqual([expect.objectContaining({ source: "share", granteeUserId: w.owner })]);
+    expect((await stateOf(w.t, w.ws))?.version).toBe(5);
+    expect(await outbox(w.t)).toContainEqual(expect.objectContaining({ workspaceId: w.ws, access: true, nodeIds: [] }));
+  });
+
   test("a missing row, or one in another workspace, answers no_row and writes nothing", async () => {
     const w = await world();
     await seedState(w.t, w.ws, 3);

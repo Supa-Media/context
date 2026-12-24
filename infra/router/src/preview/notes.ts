@@ -9,7 +9,8 @@
 import { coverPreview, GENERIC_PREVIEW, ORIGIN, type PreviewMeta } from "./meta";
 import { decodeSafely, boundTitle } from "./textBounds";
 import { normalisePath } from "./meta";
-import { SHARE_CARD_PREFIX, shareCardPath } from "./shareLinks";
+import { shareCardUrl, type ShareCard } from "./shareCards";
+import { SHARE_CARD_PREFIX } from "./shareLinks";
 
 /**
  * A readable team link: `/console/@seyi?note=1-projects/plan.md`.
@@ -339,6 +340,8 @@ export function previewForNote(
   children?: readonly unknown[] | null,
   /** A linked page's cover version: the card is then its cover (`coverPreview`). */
   cover?: string | null,
+  /** The picture, by name (`shareCards.ts`). */
+  card?: ShareCard | null,
 ): PreviewMeta {
   const bounded = boundTitle(title);
   if (bounded === null) return GENERIC_PREVIEW;
@@ -346,17 +349,14 @@ export function previewForNote(
   const inside = boundChildren(children);
   return {
     ...GENERIC_PREVIEW,
-    title: `${bounded} — Context`,
+    title: bounded,
     description:
       inside.length === 0
         ? "Shared with you on Context. Sign in to read it — plain markdown in a " +
           "bucket its owner controls."
         : `Inside: ${inside.join(" · ")}. Shared with you on Context — sign in to ` +
           "read it.",
-    imageUrl:
-      cardToken === undefined || cardToken === null
-        ? undefined
-        : `${ORIGIN}${shareCardPath(cardToken, bounded, inside)}`,
+    imageUrl: shareCardUrl(card),
     ...coverPreview(typeof cardToken === "string" ? `${SHARE_CARD_PREFIX}${cardToken}.png` : null, cover),
   };
 }

@@ -15,8 +15,8 @@
  * 2. Admits the number past the preview's invite-only waitlist (`admitOnPreview`), then texts Tex through that
  *    preview's texts simulator, says hello,
  *    gives its name when asked, then takes the handle Tex suggests ("yes"), or, if that
- *    did not set it up, texts a one-word handle of its own. This is the fixed
- *    name-first exchange (`functions/textSetup.ts`), the same one a real new
+ *    did not set it up, texts a one-word handle of its own. This is the
+ *    setup (`functions/textSetup.ts`) a real new
  *    number gets; nothing is made any other way.
  * 3. Reads the preview's tables with the preview deploy key (`convex data`): the number's
  *    `phoneLinks` row names the new account, and that account's
@@ -25,6 +25,10 @@
  *    a test user (docs/decisions/app-and-console/test-users.md), and that export
  *    is what `sign-ups.csv` is written from (a preview names no
  *    usage workspace, so it has no sheet of its own).
+ *
+ * With `FIRST_TEXTS=sources` it instead sends the first texts of `SOURCE_CASES` (SUPA-326), each from its own fresh
+ * number, and checks the saved name and the account's `ref`: the phrase tex.lc types names the source, and a deleted,
+ * edited or made-up phrase signs up the same with none.
  *
  * Preview only (`targetFor`). Prints step names, timings, the channel and
  * the ref; never an account id, a key, a code or Tex's words. The account it
@@ -154,7 +158,7 @@ export function simulatorChat(env, origin, phone, target = {}) {
   return { send, thread, answered, table, setUp };
 }
 
-/** The fixed name-first exchange: introduce, take the suggested handle, else give one. The account's link row. */
+/** A new person's setup by text: introduce, take the suggested handle, else give one. The account's link row. */
 export async function setUpByText(chat, who, log) {
   const start = Date.now();
   const hello = `Hi Tex, I'm ${who.name}`;
@@ -179,11 +183,85 @@ export async function setUpByText(chat, who, log) {
   return link;
 }
 
+/** First texts a new number may open with (SUPA-326), and the `ref` its account must keep: null is none. */
+export const SOURCE_CASES = {
+  x: { text: (name) => `Hey Tex, found you on X. My name is ${name}`, ref: "x" },
+  instagram: { text: (name) => `Hey Tex, found you on Instagram. My name is ${name}`, ref: "instagram" },
+  tiktok: { text: (name) => `Hey Tex, found you on TikTok. My name is ${name}`, ref: "tiktok" },
+  google: { text: (name) => `Hey Tex, found you on Google. My name is ${name}`, ref: "google" },
+  deleted: { text: (name) => `Hey Tex, my name is ${name}`, ref: null },
+  edited: { text: (name) => `Hey Tex, found you on X. I'm ${name}`, ref: null },
+  "made up": { text: (name) => `Hey Tex, found you on Myspace. My name is ${name}`, ref: null },
+};
+
+/** What is wrong with a finished sign-up, or null: the channel is `tex`, the `ref` is the one expected, the name is theirs. */
+export function sourceProblem({ channel, ref, name }, expected) {
+  if (channel !== "tex") return `expected channel tex, got ${channel ?? "none"}`;
+  if ((ref ?? null) !== expected.ref) return `expected ref ${expected.ref ?? "none"}, got ${ref ?? "none"}`;
+  return name === expected.name ? null : "the saved name is not the one texted";
+}
+
+/**
+ * Whether the first text gave Tex the name: the account is made already (Tex may finish in one turn, which deletes the
+ * setup row), or the row holds the name and offers a username. Otherwise Tex is waiting for the name.
+ */
+export function nameReadBy(links, setups, phone) {
+  if (linkFor(links, phone) !== null) return true;
+  return parseLines(setups).some((row) => row?.phone === phone && typeof row.name === "string" && row.step === "handle");
+}
+
+/** One of `SOURCE_CASES`, end to end from its own fresh number. */
+async function sourceCase(label, env, { origin, preview, admitOnPreview, previewChatTarget, log }) {
+  const phone = freshPhone();
+  const who = persona();
+  const chat = simulatorChat(env, origin, phone, previewChatTarget(env, preview, phone));
+  if (linkFor(chat.table("phoneLinks"), phone) !== null) throw new StepError("number: already linked on the preview; run again for a fresh one.");
+  admitOnPreview(env, preview, phone);
+  const first = SOURCE_CASES[label].text(who.name);
+  await chat.send("first text", first);
+  await chat.answered("first text", first);
+  const nameRead = nameReadBy(chat.table("phoneLinks"), chat.table("textSetups"), phone);
+  if (!nameRead) {
+    await chat.send("name", who.name);
+    await chat.answered("name", who.name);
+  }
+  // Tex may have set them up in that one turn; "yes" then only agrees with the username it took.
+  await chat.send("yes", "yes");
+  const link = await chat.setUp(SET_UP_TIMEOUT_MS);
+  if (link === null) throw new StepError("set up: no account was linked to the number.");
+  // The channel row is scheduled as the account is made, so it may land a moment after the link.
+  let row = null;
+  for (let i = 0; row === null && i < 6; i++) {
+    if (i > 0) await pause(POLL_MS);
+    row = channelFor(chat.table("signupChannels"), link.userId);
+  }
+  const user = parseLines(chat.table("users")).find((u) => u._id === link.userId);
+  const problem = sourceProblem({ channel: row?.channel, ref: row?.ref, name: user?.name }, { ref: SOURCE_CASES[label].ref, name: who.name });
+  if (problem !== null) throw new StepError(problem);
+  log(`${label}: PASS  channel ${row.channel}; ref ${row.ref ?? "none"}; name saved as texted; name read from the first text: ${nameRead ? "yes" : "no, asked for"}`);
+}
+
+/** Every one of `SOURCE_CASES`, side by side; fails naming each that failed. */
+export async function runSources(env, { log = console.log } = {}, one = sourceCase) {
+  const { admitOnPreview, previewChatTarget, targetFor } = await import("./staging-about-you-live.mjs");
+  const target = { ...targetFor(env), admitOnPreview, previewChatTarget, log };
+  const labels = Object.keys(SOURCE_CASES);
+  const results = await Promise.allSettled(labels.map((label) => one(label, env, target)));
+  const failed = labels.filter((label, i) => {
+    const { status, reason } = results[i];
+    if (status === "rejected") log(`${label}: FAIL  ${reason instanceof StepError ? reason.message : "an unexpected error (details withheld)."}`);
+    return status === "rejected";
+  });
+  if (failed.length > 0) throw new StepError(`first texts: ${failed.length} of ${labels.length} failed (${failed.join(", ")}).`);
+  log(`PASS  all ${labels.length} first texts signed up with the right ref`);
+}
+
 export async function run(env = process.env, { log = console.log } = {}) {
   // Staging Tex runs on production Context and `/agent-texts/setup` is closed to it (Dev, 2026-12-07), so a never-seen
-  // number is set up on a pull request's preview: its own Convex, its own texts simulator, name-first setup by default.
+  // number is set up on a pull request's preview: its own Convex, its own texts simulator.
   // Loaded here: the about-you check imports this module's helpers.
   if (env.APP_ENV !== "preview") throw new StepError("target: staging Tex sets nobody up since 2026-12-07; run on a preview (APP_ENV=preview).");
+  if (env.FIRST_TEXTS === "sources") return runSources(env, { log });
   const { admitOnPreview, previewChatTarget, targetFor } = await import("./staging-about-you-live.mjs");
   const { origin, preview } = targetFor(env);
   const phone = env.SIMULATED_PHONE ? simulatedPhone(env.SIMULATED_PHONE) : freshPhone();

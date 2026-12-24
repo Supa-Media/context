@@ -20,6 +20,28 @@ const EVERYWHERE_HITS = FUSE_RANKING.hits;
  */
 export const BOOST_FACTOR = FUSE_RANKING.boostFactor;
 
+/**
+ * A query about the asker's own things: it says "my", "mine", "me", "myself" or "I" (with "I'm", "I've", "I'd", "I'll").
+ * SUPA-212 W2, 2026-12-18: on 10 personal questions with the asker's workspace boosted, a stronger boost put the asker's
+ * own workspace first on all 10, but the same strength pushed the right shared note down on 3 of 4 plain questions about
+ * shared work. Every personal miss but one said "my" or "I"; no shared question did. So a boosted workspace gets
+ * `mineBoostFactor` on a first-person query and `boostFactor` otherwise.
+ *
+ * A staff caller (an owner or editor of @context-lc) gets `staffMineBoostFactor` in its place (Steve Jobs, SUPA-212 W2,
+ * 2026-12-18: "staff first ... keep 1.2 for everyone on main, and staff-scope the 3.0 draft"), so a stronger value can reach
+ * staff alone and everyone else only after a clean read, by setting `mineBoostFactor`.
+ *
+ * SUPA-212 W4 (Steve Jobs, 2026-12-20; CTO yes 2026-12-21): a staff test turn asked about "my" book and the model searched
+ * "Buy Back Your Time", dropping the "I", so the boost missed. With the `askerFirstPerson` setting on, the person's own
+ * message (`search_notes`'s `asker_text`, reduced to a yes or no by the dispatcher) can make a search first person too.
+ */
+const FIRST_PERSON = /(?:^|[^\p{L}\p{N}'’])(?:my|mine|me|myself|i(?:['’](?:m|ve|d|ll))?)(?=$|[^\p{L}\p{N}'’])/iu;
+
+/** Whether a query asks about the asker's own things (`FIRST_PERSON`). */
+export function firstPersonQuery(query) {
+  return typeof query === "string" && FIRST_PERSON.test(query);
+}
+
 /** The median of a list of numbers, or null for none. */
 function median(values) {
   if (values.length === 0) return null;
@@ -64,13 +86,17 @@ function median(values) {
  * `meaningOnly: true`, as `withMeaning` marks them.
  *
  * `boost` is the set of list indices a caller named (the workspace a question names as its topic): a hit in one
- * of those lists has its score multiplied by `BOOST_FACTOR`, after the path prior. A boost ranks, it never
+ * of those lists has its score multiplied by the ranking's `boostFactor` (`BOOST_FACTOR` on main), after the path prior;
+ * on a first-person query (`firstPersonQuery`) by `mineBoostFactor` instead (`staffMineBoostFactor` when `staff`), never by
+ * less than `boostFactor`. With the ranking's `askerFirstPerson` 1, `askerFirstPerson: true` (the person's own message was first
+ * person, `search_notes`'s `asker_text`) counts as a first-person query too, so a query the model rewrote without the "I"
+ * still takes the stronger boost; with 0 (main) it changes nothing. A boost ranks, it never
  * filters: nothing is dropped or added because of it, and the same hits come back in another order.
  *
  * @param {Array<Array<object>>} lists hits per workspace, this workspace's first, each hit
  *   carrying `wordRank`, `loose` and `meaningScore` (`search/meaning/serve.js`)
  * @param {number} [most] how many hits the answer shows
- * @param {{extraNotes?: number, query?: string, boost?: Set<number> | null}} [options] the store's `extraNotes` setting
+ * @param {{extraNotes?: number, query?: string, boost?: Set<number> | null, staff?: boolean, askerFirstPerson?: boolean}} [options] the store's `extraNotes` setting
  *   (`search/settings.js`), and the query whose title and phrase evidence counts (`search/evidence.js`);
  *   without a query the order is the one the ranks give
  * `wordStats` is each list's workspace statistics (`sharedWords.js`), in the same order. With the ranking's
@@ -80,7 +106,7 @@ function median(values) {
  * also multiplied by its share of the best evidence, never less than `workspaceWeight`. Without statistics the order
  * is the one the per-workspace ranks give.
  */
-export function fuseEverywhere(lists, most = EVERYWHERE_HITS, { extraNotes = DEFAULT_SEARCH_SETTINGS.extraNotes, query, boost = null, ranking = FUSE_RANKING, wordStats = null } = {}) {
+export function fuseEverywhere(lists, most = EVERYWHERE_HITS, { extraNotes = DEFAULT_SEARCH_SETTINGS.extraNotes, query, boost = null, ranking = FUSE_RANKING, wordStats = null, staff = false, askerFirstPerson = false } = {}) {
   // Reciprocal-rank constant (the usual 60), and how far down a loose (any-word) hit is counted, so a note that
   // merely shares "team" with the query never outranks a real match (`search/ranking.js`).
   const { rrfK: RRF_K, loosePenalty: LOOSE_PENALTY } = ranking;
@@ -107,6 +133,12 @@ export function fuseEverywhere(lists, most = EVERYWHERE_HITS, { extraNotes = DEF
   // With `sharedWords` 2 the scale only replaces each workspace's word rank: a hit holding every word still outranks an
   // any-word one, as without it. With 1 every word hit counts on the scale alone.
   const keepsLoose = shared === null || ranking.sharedWords === 2;
+  // A boosted workspace's multiplier: stronger when the query asks about the asker's own things (`firstPersonQuery`),
+  // with the staff value for a staff caller.
+  const mine = (staff === true ? ranking.staffMineBoostFactor : undefined) ?? ranking.mineBoostFactor ?? ranking.boostFactor;
+  // With `askerFirstPerson` on, the person's own words count too: a model's query can drop the "I" they said (SUPA-212 W4).
+  const firstPerson = firstPersonQuery(query) || (askerFirstPerson === true && ranking.askerFirstPerson >= 1);
+  const boostBy = firstPerson ? Math.max(ranking.boostFactor, mine) : ranking.boostFactor;
   const anyWhole = keepsLoose && all.some(({ hit }) => typeof hit.wordRank === "number" && !hit.loose);
   const isMeaningOnly = ({ hit }) => typeof hit.wordRank !== "number";
   // A passage of code found only by meaning is noise for a question asked in
@@ -150,7 +182,7 @@ export function fuseEverywhere(lists, most = EVERYWHERE_HITS, { extraNotes = DEF
     // what the same evidence does on a live note. Hit keys carry `@name/`, which it reads through.
     // And how often the note was opened ("Opened before", `opens.js`), counted in its own workspace: only for a note
     // holding every word, so opens order the notes a query is about and never lift one it merely brushes.
-    const nudge = (boost?.has(entry.list) ? ranking.boostFactor : 1) * (shared ? shared.weight[entry.list] : 1) * (strictWord ? openWeight(hit.opens, ranking) : 1);
+    const nudge = (boost?.has(entry.list) ? boostBy : 1) * (shared ? shared.weight[entry.list] : 1) * (strictWord ? openWeight(hit.opens, ranking) : 1);
     return { ...entry, score: (word + meaning + title + reread) * notePrior(hit.key, ranking) * nudge };
   });
   const byScore = (a, b) => b.score - a.score || a.list - b.list || a.order - b.order;

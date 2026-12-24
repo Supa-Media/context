@@ -350,6 +350,8 @@ export async function gatewaySiteHandler(
     expectedWorkspaceId: args.expectedWorkspaceId,
   });
   if (cleared === null) return null;
+  // From a group chat a site is the asker's to publish, at their own role: never a guest's or a routine's on the sponsor's.
+  if (cleared.chatNotAsked === true) return null;
 
   // Forms cut B2: an owner's or editor's agent turns the site on for one form (`agentSiteOn.ts`).
   if (args.action === "on") return await turnSiteOnForForm(ctx, cleared, args.path);

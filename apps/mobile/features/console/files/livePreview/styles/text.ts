@@ -66,7 +66,7 @@ export const textStyles = `
   font-style: italic;
   white-space: pre-wrap;
 }
-.cm-lp-strong { font-weight: 650; color: var(--lp-heading); }
+.cm-lp-strong { font-weight: 600; color: var(--lp-heading); }
 .cm-lp-em { font-style: italic; }
 .cm-lp-strike { text-decoration: line-through; opacity: 0.7; }
 /* <u>underlined</u> words: the tags hide, the words keep a plain underline. */
@@ -111,16 +111,38 @@ export const textStyles = `
 :is(#root, .cm-lp-root) .cm-content img.cm-widgetBuffer { position: absolute; }
 .cm-lp-code {
   font-family: var(--lp-mono);
-  font-size: 0.92em;
+  font-size: 0.875em;
   background: var(--lp-code-bg);
   border-radius: 4px;
-  padding: 0.1em 0.32em;
+  padding: 2px 4px;
 }
-.cm-lp-fence {
-  font-family: var(--lp-mono);
-  font-size: 0.92em;
-  background: var(--lp-code-bg);
+/*
+  A code block (fences.ts): one quiet fill with no edge. The two fence lines
+  are its padding, 16 high whether or not the caret has brought their
+  characters back, so clicking into code never moves the page. The language
+  sits in the top right corner.
+*/
+.cm-lp-fence { font-family: var(--lp-mono); font-size: ${typeScale.ui}px; }
+:is(#root, .cm-lp-root) .cm-line.cm-lp-fence-line { background: var(--lp-code-bg); padding-left: 16px; padding-right: 16px; }
+:is(#root, .cm-lp-root) .cm-line.cm-lp-fence-head {
+  border-top-left-radius: ${radii.sm}px;
+  border-top-right-radius: ${radii.sm}px;
+  text-align: right;
 }
+/* A height as well as a line-height: a line whose only characters are put away has no text to take one from. */
+.cm-lp-fence-head, .cm-lp-fence-tail { line-height: 16px; min-height: 16px; }
+/* A footnote: a small raised number in the sentence, and a small line that answers it. */
+.cm-lp-footnote { color: var(--lp-link); font-size: 0.7em; line-height: 0; vertical-align: 0.45em; }
+.cm-lp-footnote-line { font-size: 0.875em; color: var(--lp-soft); }
+.cm-lp-fence-head .cm-lp-fence, .cm-lp-fence-tail .cm-lp-fence { font-size: ${typeScale.meta}px; color: var(--lp-soft); }
+.cm-lp-fence-head .cm-lp-fence { position: relative; top: 5px; font-family: var(--lp-ui); }
+.cm-lp-fence-tail, .cm-lp-fence-open { border-bottom-left-radius: ${radii.sm}px; border-bottom-right-radius: ${radii.sm}px; }
+/* A rule: a hairline through the middle of its own line, until the caret is on it. */
+.cm-lp-hr { line-height: 16px; }
+.cm-lp-hr-drawn {
+  background: linear-gradient(var(--lp-line-strong), var(--lp-line-strong)) center / 100% 1px no-repeat;
+}
+.cm-lp-hr-drawn .cm-lp-rule { color: transparent; }
 /*
   R3 in the sweep: a fence in one of the three languages the bundle already
   carries (see FENCE_LANGUAGES) is coloured with tokens this file already has
@@ -272,78 +294,64 @@ export const textStyles = `
 }
 .cm-lp-mock-gap-name { font-family: var(--lp-mono); }
 /*
-  A quote: italic, at 85% ink. The bar is on each line (cm-lp-quote-line),
+  A quote: italic, in the second ink. The bar is on each line (cm-lp-quote-line),
   so a wrapped quote carries it down its whole height.
 */
 .cm-lp-quote {
-  color: var(--lp-heading);
-  opacity: 0.85;
+  color: var(--lp-muted);
   font-style: italic;
 }
 :is(#root, .cm-lp-root) .cm-line.cm-lp-quote-line { border-left: 2px solid var(--lp-heading); padding-left: 16px; }
 /*
-  A CALLOUT — an Obsidian blockquote that opens with [!type] — drawn as a
-  quiet card (design A, picked by the owner 2026-09-30 over a quote and a
-  foldable box).
+  A CALLOUT: an Obsidian blockquote that opens with [!type], drawn as one quiet
+  fill with a small bold line at its head and no edge (Quiet, approved by the
+  owner 2026-12-22, over the outlined card of 2026-09-30). The fill is on each
+  line, so the head line carries the top corners and the tail line the bottom
+  ones, and a one-line callout carries both.
 
-  A raised card, one step up from the note, rather than the near-black well it
-  used to sit in: that read as a hole in the page. The box is line decorations,
-  so the head line carries the top edge and the tail line the bottom one, and a
-  one-line callout carries both.
+  The head says the author's title, or the type's name when there is none. The
+  type in front of a title is kept for a screen reader and not drawn.
 
-  The head is one quiet line: the type's icon and name, small and muted, then
-  the title in the heading's weight. A title that is a link loses its underline
-  and gains a trailing arrow instead — two underlined things side by side was
-  most of what looked wrong.
-
-  With the caret anywhere inside, the edge turns the link colour and the head
-  line is drawn as the Markdown it is, small and mono, so what somebody is
-  editing is what they see. See the engaged pass in decorations.ts.
+  With the caret anywhere inside, the head line is the Markdown it is, small
+  and mono, so what somebody is editing is what they see. See the engaged pass
+  in decorations.ts.
 
   Still NO PER-TYPE COLOUR: each would be another --lp-* token crossing the
-  WebView bridge. The icon is a stroke in currentColor, which crosses nothing.
+  WebView bridge.
 */
-.cm-lp-callout {
-  background: var(--lp-raised);
-  border-left: 1px solid var(--lp-line-strong);
-  border-right: 1px solid var(--lp-line-strong);
-  color: var(--lp-content);
-  font-style: normal;
-}
+.cm-lp-callout { background: var(--lp-code-bg); color: var(--lp-content); font-style: normal; }
 /*
-  The card's inner padding has to outrank the two hosts' own reset of every
-  line's padding (#root .cm-line on the phone, .cm-lp-root .cm-line on the
-  web). :is() takes the id's weight, so this wins on both without either host
+  The inner padding has to outrank the two hosts' own reset of every line's
+  padding (#root .cm-line on the phone, .cm-lp-root .cm-line on the web).
+  :is() takes the id's weight, so this wins on both without either host
   knowing about callouts.
 */
 :is(#root, .cm-lp-root) .cm-line.cm-lp-callout { padding-left: 16px; padding-right: 16px; }
-:is(#root, .cm-lp-root) .cm-line.cm-lp-callout-head { padding-top: 10px; }
+:is(#root, .cm-lp-root) .cm-line.cm-lp-callout-head { padding-top: 12px; }
 :is(#root, .cm-lp-root) .cm-line.cm-lp-callout-tail { padding-bottom: 12px; }
-.cm-lp-callout .cm-lp-quote { color: inherit; font-style: inherit; opacity: 1; border-left: 0; padding-left: 0; }
+.cm-lp-callout .cm-lp-quote { color: inherit; font-style: inherit; border-left: 0; padding-left: 0; }
 .cm-lp-callout-head {
-  border-top: 1px solid var(--lp-line-strong);
-  border-top-left-radius: ${radii.card}px;
-  border-top-right-radius: ${radii.card}px;
+  border-top-left-radius: ${radii.sm}px;
+  border-top-right-radius: ${radii.sm}px;
+  font-family: var(--lp-ui);
+  font-size: ${typeScale.ui}px;
+  line-height: 20px;
 }
 .cm-lp-callout-tail {
-  border-bottom: 1px solid var(--lp-line-strong);
-  border-bottom-left-radius: ${radii.card}px;
-  border-bottom-right-radius: ${radii.card}px;
+  border-bottom-left-radius: ${radii.sm}px;
+  border-bottom-right-radius: ${radii.sm}px;
 }
-.cm-lp-callout.cm-lp-callout-editing { border-color: var(--lp-link); }
-/* The title carries the weight; the type rides in front of it, quietly. */
 .cm-lp-callout-head .cm-lp-quote { color: var(--lp-heading); font-weight: 600; }
 .cm-lp-callout-head .cm-lp-link { color: var(--lp-heading); text-decoration: none; }
 .cm-lp-callout-badge {
-  color: var(--lp-muted);
-  font-size: 0.82em;
-  font-style: normal;
-  font-weight: 400;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-.cm-lp-callout-icon { display: inline-block; margin-right: 6px; vertical-align: -0.15em; }
-.cm-lp-callout-icon svg { display: block; }
-.cm-lp-callout-badge-dot { margin: 0 8px; }
-.cm-lp-callout-label .cm-lp-callout-icon { color: var(--lp-muted); }
+.cm-lp-callout-icon { display: none; }
 .cm-lp-callout-type { color: var(--lp-heading); font-weight: 600; font-style: normal; }
 .cm-lp-callout-arrow { color: var(--lp-muted); display: inline-block; margin-left: 4px; vertical-align: -0.05em; }
 .cm-lp-callout-arrow svg { display: block; }
@@ -376,9 +384,8 @@ export const textStyles = `
 */
 .cm-lp-list-mark { color: var(--lp-muted); }
 /*
-  Both widgets hold the width of the characters they replaced, so the hanging
-  indent above stays true on a wrapped line. A bullet stands in for one
-  character and a checkbox for three.
+  Both widgets are as wide as the step they stand in for (LIST_STEP and
+  TASK_STEP in lists.ts), so the hanging indent stays true on a wrapped line.
 
   ## text-indent: 0 is not tidying, it is the whole of "bullets look broken"
 
@@ -399,13 +406,22 @@ export const textStyles = `
 */
 .cm-lp-bullet {
   display: inline-block;
-  width: 1ch;
+  box-sizing: border-box;
+  width: 24px;
+  padding-left: 7px;
   text-indent: 0;
-  color: var(--lp-muted);
+  color: var(--lp-soft);
 }
-/* The bullet's space, drawn as 1ch so the text after it clears the marker. */
-.cm-lp-bullet-spaced {
-  padding-right: 1ch;
+/* A number: the author's own characters, in the room orderedStep gives them (set on the mark). */
+.cm-lp-number {
+  display: inline-block;
+  box-sizing: border-box;
+  text-indent: 0;
+  white-space: pre;
+  /* Against the words, so 9 and 10 end in one line. */
+  text-align: right;
+  color: var(--lp-soft);
+  font-variant-numeric: tabular-nums;
 }
 /*
   The checkbox, and the reason it is drawn rather than written.
@@ -413,68 +429,69 @@ export const textStyles = `
   It used to be the character U+2610, which is text: it takes the body font's
   weight, it is a different shape in every font that has it, plenty of fonts do
   not have it at all, and none of them looks like something you press. A border
-  and a radius do not depend on a font being installed and do not change weight
-  when the text around them does.
+  and a radius do not depend on a font being installed.
 
-  The outer span is the three columns the source characters occupied and the box
-  is centred in them, so a list mixing tasks and plain items keeps its text in
-  one column.
+  A 16px box at the text's left edge and 12 of air after it. The press reaches
+  past the box on every side, so a finger does not have to hit 16px.
 */
 .cm-lp-task {
-  display: inline-flex;
-  align-items: center;
+  display: inline-block;
+  position: relative;
   /* Inherited text-indent, for .cm-lp-bullet's reason. */
   text-indent: 0;
-  justify-content: center;
-  width: 3ch;
+  width: 28px;
   cursor: pointer;
   /* The press is the whole point; the system callout is the other thing that
      answers a long press over it. */
   -webkit-touch-callout: none;
 }
-/* The checkbox's space, drawn as 1ch: the box is 3ch, so the total is 4ch. */
-.cm-lp-task-spaced {
-  padding-right: 1ch;
-}
+.cm-lp-task::before { content: ""; position: absolute; inset: -10px 0 -10px -14px; }
 .cm-lp-task-box {
   position: relative;
+  display: inline-block;
   box-sizing: border-box;
-  width: 0.95em;
-  height: 0.95em;
-  border: 1.5px solid var(--lp-muted);
-  border-radius: 3px;
-  /* A hair below the text baseline, where a checkbox sits beside a line of
-     prose rather than floating in the middle of it. */
-  transform: translateY(0.04em);
-}
-/* A checked box is ink, not the link colour: a tick is not a link. */
-.cm-lp-task-on .cm-lp-task-box {
-  background: var(--lp-heading);
-  border-color: var(--lp-heading);
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--lp-soft);
+  border-radius: 4px;
+  vertical-align: -2.5px;
 }
 /*
   The tick: two borders on a rotated box, which is the construction that needs
-  no font and no image. Drawn in the editor background so it reads as cut out of
-  the filled square rather than painted on it.
+  no font and no image. White in a filled box, the app's own check box (Dev, 2026-12-24).
 */
+.cm-lp-task-on .cm-lp-task-box { background: var(--lp-check); border-color: var(--lp-check); }
 .cm-lp-task-on .cm-lp-task-box::after {
   content: "";
   position: absolute;
-  left: 0.27em;
-  top: 0.09em;
-  width: 0.17em;
-  height: 0.40em;
-  border: solid var(--lp-bg);
-  border-width: 0 1.6px 1.6px 0;
-  transform: rotate(45deg);
+  left: 4px;
+  top: 0;
+  width: 5px;
+  height: 9px;
+  box-sizing: border-box;
+  border: solid var(--lp-check-ink);
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(42deg);
 }
 /*
-  A finished task, drawn as finished — the half of a checkbox that a one-column
-  glyph could never carry. This is what lets somebody skim a list and see what
-  is left without reading it.
+  A finished task, drawn as finished: struck through and in the second ink, so
+  somebody can skim a list for what is left and still read what is done.
 */
 .cm-lp-task-done {
-  opacity: 0.5;
+  color: var(--lp-soft);
   text-decoration: line-through;
   text-decoration-thickness: 1px;
-}`;
+}
+/*
+  THE AIR BETWEEN BLOCKS (rhythm.ts). A gap is a blank line drawn this tall; a
+  space is a written line with this much above it. Padding, never a margin:
+  CodeMirror measures a line without its margins.
+*/
+.cm-lp-gap-8 { line-height: 8px; }
+:is(#root, .cm-lp-root) .cm-line.cm-lp-space-8 { padding-top: 8px; }
+.cm-lp-gap-16 { line-height: 16px; }
+:is(#root, .cm-lp-root) .cm-line.cm-lp-space-16 { padding-top: 16px; }
+.cm-lp-gap-24 { line-height: 24px; }
+:is(#root, .cm-lp-root) .cm-line.cm-lp-space-24 { padding-top: 24px; }
+.cm-lp-gap-32 { line-height: 32px; }
+:is(#root, .cm-lp-root) .cm-line.cm-lp-space-32 { padding-top: 32px; }`;

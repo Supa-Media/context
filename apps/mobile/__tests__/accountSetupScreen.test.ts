@@ -108,43 +108,48 @@ describe("making your account", () => {
   test("opens with the suggested name and nothing else done, so Continue is off", () => {
     const view = mount();
     expect(view.text()).toContain("Make your account");
-    expect(view.text()).toContain("Signed in as ada@choir.example");
+    expect(view.text()).toContain("ada@choir.example");
+    expect(view.text()).toContain("Signed in");
     expect((view.byId("account-setup-name") as HTMLInputElement).value).toBe("Ada Okafor");
-    expect(view.byId("account-setup-phone")).not.toBeNull();
-    expect(view.byId("account-setup-email")).not.toBeNull();
-    expect(view.text()).toContain("leave choir.example");
+    expect(view.byId("account-setup-phone-add")).not.toBeNull();
+    expect(view.byId("account-setup-email-add")).not.toBeNull();
+    expect(view.text()).toContain("We text you a code");
     view.unmount();
   });
 
   test("a phone the account already confirmed is not asked for again", () => {
     mockPhoneCheck = { required: false, confirmed: true, needsEmail: false, phone: "+15555550100" };
     const view = mount();
-    expect(view.byId("account-setup-phone")).toBeNull();
-    expect(view.text()).toContain("Your phone is +15555550100.");
+    expect(view.byId("account-setup-phone-add")).toBeNull();
+    expect(view.text()).toContain("+15555550100Phone · checked");
     view.unmount();
   });
 
   test("a phone is texted a code, the code confirms it, and the email follows the same way", async () => {
     const view = mount();
+    await view.press("account-setup-phone-add");
     await view.type("account-setup-phone", "+1 555 555 0142");
     await view.press("account-setup-phone-send");
     expect(mockCalls).toContainEqual(["phone.send", { phone: "+15555550142" }]);
     await view.type("account-setup-phone-code", "123456");
     expect(mockCalls).toContainEqual(["phone.confirm", { phone: "+15555550142", code: "123456" }]);
-    expect(view.text()).toContain("Your phone is");
+    expect(view.text()).toContain("+15555550142Phone · checked");
 
+    await view.press("account-setup-email-add");
     await view.type("account-setup-email", "rowan@example.com");
     await view.press("account-setup-email-send");
     expect(mockCalls).toContainEqual(["email.start", { email: "rowan@example.com" }]);
     await view.type("account-setup-email-code", "654321");
     expect(mockCalls).toContainEqual(["email.confirm", { code: "654321" }]);
-    expect(view.text()).toContain("Your personal email is");
+    expect(view.text()).toContain("rowan@example.com");
+    expect(view.text()).toContain("Personal email · checked");
     view.unmount();
   });
 
   test("a wrong phone code says so in plain words and asks for the code again", async () => {
     mockAnswers["phone.confirm"] = () => ({ status: "wrong" });
     const view = mount();
+    await view.press("account-setup-phone-add");
     await view.type("account-setup-phone", "+1 555 555 0142");
     await view.press("account-setup-phone-send");
     await view.type("account-setup-phone-code", "000000");
@@ -153,17 +158,32 @@ describe("making your account", () => {
     view.unmount();
   });
 
+  test("Back from the code page is a different number, with what was typed still there", async () => {
+    const view = mount();
+    await view.press("account-setup-phone-add");
+    await view.type("account-setup-phone", "+1 555 555 0142");
+    await view.press("account-setup-phone-send");
+    expect(view.text()).toContain("+15555550142Texted just now");
+    await view.press("account-setup-phone-change");
+    expect((view.byId("account-setup-phone") as HTMLInputElement).value).toBe("5555550142");
+    await view.press("account-setup-phone-send");
+    expect(mockCalls.filter(([ref]) => ref === "phone.send")).toHaveLength(2);
+    view.unmount();
+  });
+
   test("Continue does nothing until the phone and the personal email are both confirmed", async () => {
     const view = mount();
     await view.press("account-setup-continue");
     expect(mockCalls.filter(([ref]) => ref === "setup.finish")).toEqual([]);
 
+    await view.press("account-setup-phone-add");
     await view.type("account-setup-phone", "+1 555 555 0142");
     await view.press("account-setup-phone-send");
     await view.type("account-setup-phone-code", "123456");
     await view.press("account-setup-continue");
     expect(mockCalls.filter(([ref]) => ref === "setup.finish")).toEqual([]);
 
+    await view.press("account-setup-email-add");
     await view.type("account-setup-email", "rowan@example.com");
     await view.press("account-setup-email-send");
     await view.type("account-setup-email-code", "654321");
@@ -176,10 +196,12 @@ describe("making your account", () => {
 
   test("the email alone is not enough: Continue waits for the phone too", async () => {
     const view = mount();
+    await view.press("account-setup-email-add");
     await view.type("account-setup-email", "rowan@example.com");
     await view.press("account-setup-email-send");
     await view.type("account-setup-email-code", "654321");
-    expect(view.text()).toContain("Your personal email is");
+    expect(view.text()).toContain("rowan@example.com");
+    expect(view.text()).toContain("Personal email · checked");
     await view.press("account-setup-continue");
     expect(mockCalls.filter(([ref]) => ref === "setup.finish")).toEqual([]);
     view.unmount();
@@ -188,6 +210,7 @@ describe("making your account", () => {
   test("a number another account holds says so, and offers to sign in again", async () => {
     mockAnswers["phone.confirm"] = () => ({ status: "joined" });
     const view = mount();
+    await view.press("account-setup-phone-add");
     await view.type("account-setup-phone", "+1 555 555 0142");
     await view.press("account-setup-phone-send");
     await view.type("account-setup-phone-code", "123456");

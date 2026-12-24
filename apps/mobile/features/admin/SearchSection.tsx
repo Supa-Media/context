@@ -27,7 +27,8 @@ import { api } from "@context/convex/_generated/api";
 import { Card, Text, TextField, leading, space, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { EmptyNote, NoticeLine, Panel, Skeleton, TwoUp, useCompact } from "./AdminKit";
-import { ListRow, RowValue, TableHead, TableRow, type Column } from "./AdminTable";
+import { ListRow, RowValue } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { AgentChart } from "./AgentChart";
 import { IndexesView, useIndexesAttention } from "./IndexesView";
 import { NoteIdsView } from "./NoteIdsView";
@@ -161,7 +162,7 @@ function Body({
   return (
     <>
       {report.truncated ? (
-        <NoticeLine mark="!" tone="warn">
+        <NoticeLine tone="warn">
           This window has more searches than the tab reads at once; the figures cover the newest ones.
         </NoticeLine>
       ) : null}

@@ -10,6 +10,7 @@ import { createStoreAdapter, sqlite } from "./orgCoreStoreAdapter.mjs";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { positionReviews } from "../src/workspaceStore/positionReviews.js";
+import { seedChart } from "./orgSeats.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/org-core/supa236-handover.json", import.meta.url), "utf8"));
 
@@ -21,7 +22,7 @@ test("SUPA-236: the real store passes supa236-handover on every client", () => {
 const seat = (id, kind, actor, parent = null, aliases) => ({ id, kind, actor, parent, areas: [], path: `organization/positions/${id}/about.md`, ...(aliases ? { aliases } : {}) });
 function world(links = []) {
   const sql = sqlite();
-  workspaceDecisionLedger(sql).create("chart", {
+  seedChart(sql, {
     mailSeats: [seat("pos-1", "human", "user-a"), seat("pos-2", "bot", "bot-b", "pos-1", ["builder"]), seat("pos-3", "bot", "bot-c", "pos-1"), seat("pos-4", "bot", "bot-d", "pos-1")],
     links,
   });
@@ -91,7 +92,7 @@ test("review receipts clear only by a decision, and a decision kind clears no ma
 
 test("a held subtree keeps today's route: its vacancy is not worked by the manager", () => {
   const sql = sqlite();
-  workspaceDecisionLedger(sql).create("chart", {
+  seedChart(sql, {
     mailSeats: [seat("pos-1", "human", "user-a"), seat("pos-2", "bot", "bot-b", "pos-1", ["growth"]), seat("pos-3", "bot", null, "pos-2"), seat("pos-4", "bot", "bot-d", "pos-1")],
     links: [],
   });
@@ -109,4 +110,52 @@ test("settling a review obligation by id still takes only a decision", () => {
   assert.equal(owed.settle(id, { by: "pos-2", kind: "reply", at: 2 }), null);
   assert.equal(owed.get(id).receipt, null);
   assert.ok(owed.settle(id, { by: "pos-2", kind: "decide", at: 3 }));
+});
+
+test("the requester withdraws an open review: nothing is owed, signatures and holds stay, later calls are stale", () => {
+  const { reviews, owed, sql } = world();
+  reviews.request({ actors: ["bot-d"], as: "pos-4", id: "rv-w", topic: "T", revision: 1, require: [{ position: "pos-2" }, { position: "pos-3" }], holds: ["legal"], at: 10 });
+  assert.equal(reviews.vote({ actors: ["bot-b"], as: "pos-2", id: "rv-w", revision: 1, outcome: "approve", at: 11 }).ok, true);
+  // Only someone acting for the requester may withdraw it, and a stranger learns nothing.
+  assert.deepEqual(reviews.withdraw({ actors: ["bot-c"], id: "rv-w", at: 12 }), { ok: false, error: "access" });
+  assert.deepEqual(reviews.withdraw({ actors: ["bot-c"], id: "rv-none", at: 12 }), { ok: false, error: "stale" });
+  const out = reviews.withdraw({ actors: ["bot-d"], id: "rv-w", at: 13 });
+  assert.deepEqual([out.ok, out.status, out.holds], [true, "withdrawn", ["legal"]]);
+  assert.equal(reviews.inbox({ actors: ["bot-c"], as: "pos-3", at: 14 }).count, 0);
+  const receipts = sql.exec("SELECT r.kind, r.by FROM ws_obligation_receipts r JOIN ws_obligations o ON o.id = r.obligation WHERE o.note_id = 'rv-w' ORDER BY r.at").toArray();
+  assert.deepEqual(receipts.map((r) => [r.kind, r.by]), [["decide", "pos-2"], ["withdraw", "pos-3"]]);
+  assert.equal(reviews.vote({ actors: ["bot-c"], as: "pos-3", id: "rv-w", revision: 1, outcome: "approve", at: 15 }).error, "stale");
+  assert.equal(reviews.revise({ actors: ["bot-d"], id: "rv-w", revision: 2, at: 15 }).error, "stale");
+  const seen = reviews.view({ actors: ["bot-d"], id: "rv-w", at: 16 });
+  assert.deepEqual([seen.status, seen.signers, seen.owed, seen.withdrawn], ["withdrawn", ["bot-b for pos-2"], [], "bot-d for pos-4"]);
+  // A retry by the same requester returns the same answer; a decided review cannot be withdrawn.
+  assert.deepEqual(reviews.withdraw({ actors: ["bot-d"], id: "rv-w", at: 17 }), out);
+  reviews.request({ actors: ["bot-d"], as: "pos-4", id: "rv-d", topic: "T", revision: 1, require: [{ position: "pos-2" }], at: 20 });
+  reviews.vote({ actors: ["bot-b"], as: "pos-2", id: "rv-d", revision: 1, outcome: "approve", at: 21 });
+  assert.deepEqual(reviews.withdraw({ actors: ["bot-d"], id: "rv-d", at: 22 }), { ok: false, error: "stale" });
+  assert.equal(owed.receipt({ source: "review", noteId: "rv-d", thread: "req-0", by: "pos-2", kind: "withdraw", at: 23 }).length, 0);
+});
+
+test("withdrawing after changes were asked clears what the requester owed", () => {
+  const { reviews, sql } = world();
+  reviews.request({ actors: ["bot-d"], as: "pos-4", id: "rv-c", topic: "T", revision: 1, require: [{ position: "pos-2" }], at: 10 });
+  assert.equal(reviews.vote({ actors: ["bot-b"], as: "pos-2", id: "rv-c", revision: 1, outcome: "changes", at: 11 }).status, "changes-requested");
+  assert.equal(reviews.withdraw({ actors: ["bot-d"], id: "rv-c", at: 12 }).status, "withdrawn");
+  const open = sql.exec("SELECT thread FROM ws_obligations WHERE note_id = 'rv-c' AND receipt IS NULL").toArray();
+  assert.deepEqual(open, []);
+});
+
+test("a review may name the note and thread it is about; the store keeps the path and id, never words", () => {
+  const { reviews } = world();
+  const base = { actors: ["bot-d"], as: "pos-4", topic: "T", revision: 1, require: [{ position: "pos-2" }], at: 10 };
+  assert.equal(reviews.request({ ...base, id: "rv-a", note: "projects/x/brief.md", thread: "t_1" }).ok, true);
+  assert.deepEqual(
+    (({ note, thread }) => ({ note, thread }))(reviews.view({ actors: ["bot-b"], id: "rv-a", at: 11 })),
+    { note: "projects/x/brief.md", thread: "t_1" },
+  );
+  assert.equal(reviews.request({ ...base, id: "rv-b", note: "projects/x/brief.md" }).ok, true);
+  assert.equal("thread" in reviews.view({ actors: ["bot-b"], id: "rv-b", at: 11 }), false);
+  assert.equal("note" in (reviews.request({ ...base, id: "rv-c" }), reviews.view({ actors: ["bot-b"], id: "rv-c", at: 11 })), false);
+  for (const bad of [{ note: "../x.md" }, { note: "/x.md" }, { note: "a//b.md" }, { thread: "t_1" }, { note: "a.md", thread: "bad thread" }])
+    assert.equal(reviews.request({ ...base, id: "rv-z", ...bad }).error, "bad-call", JSON.stringify(bad));
 });

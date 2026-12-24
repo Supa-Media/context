@@ -176,7 +176,7 @@ describe("the routes", () => {
     return f;
   }
 
-  test("a live public page answers with four fields", async () => {
+  test("a live public page answers with its own fields", async () => {
     const f = await site();
     const response = await ask(f, "/site/preview", { handle: "atlas", routePath: "/writing" });
     const body = (await response.json()) as Record<string, unknown>;
@@ -185,6 +185,9 @@ describe("the routes", () => {
       description: "Essays and notes.",
       siteName: "Atlas Studio",
       cardVersion: expect.stringMatching(/^[0-9a-f]{8}$/),
+      cardType: null,
+      cardWidth: null,
+      cardHeight: null,
     });
     const home = (await (await ask(f, "/site/preview", { handle: "atlas", routePath: "/" })).json()) as Record<string, unknown>;
     expect(home).toMatchObject({ title: "Atlas Studio", description: "Hello there." });
@@ -204,7 +207,9 @@ describe("the routes", () => {
       answers.add(await (await ask(f, "/site/preview", body)).text());
     }
     expect([...answers]).toEqual([
-      JSON.stringify({ title: null, description: null, siteName: null, cardVersion: null }),
+      JSON.stringify({
+        title: null, description: null, siteName: null, cardVersion: null, cardType: null, cardWidth: null, cardHeight: null,
+      }),
     ]);
   });
 

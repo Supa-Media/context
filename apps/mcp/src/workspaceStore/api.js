@@ -34,6 +34,7 @@
  * after the same work, so a read cannot tell them apart (non-negotiable #5).
  */
 
+import { BOT_STATE_OP } from "./botStates.js";
 import { DECISION_OPS } from "./decisionLedger.js";
 import { R2Store } from "../store/r2.js";
 import { objectByName } from "../objectPlace.js";
@@ -109,14 +110,14 @@ export function workspaceStub(env, workspaceId) {
  *   its version is at least the one held (`workspaceStore/forwardingRows.js`); `facts({ask: "forwarding"})` answers it
  * - `orientSurvey({scope, groups, audience})` → `{served: true, survey}` or `{served: false}`: `orient`'s map of the
  *   workspace for that reader, drawn in the object (`workspaceStore/orientSurvey.js`)
- * - `factRows({ask: "props"|"links"|"chaos"|"candidates"|"linking", paths?})`: the same facts unfiltered, for the control plane's own readers
+ * - `factRows({ask: "props"|"links"|"chaos"|"candidates"|"linking"|"jobs", paths?})`: the same facts unfiltered, for the control plane's own readers
  *   through the door, which judge every path themselves
  * - `rows.files({after, limit, root, audience})` → `{served, rows, cursor, rules, behind?}`: live file rows in path order and
  *   the audience's held rules, for the control plane's tree reads (`lib/nodes/objectTreeStore.ts`); `{served: false}` before home `object`
  * - `rows.listing({path, scope, groups, audience})` → `{served, listing, behind?}`: one folder at a clearance the control plane resolved
- * - `grants.view({userId, emails, noteId|path, list?})` → `{served: false}` | `{served: true, view: null | {path, kind,
+ * - `grants.view({userId, emails, blocked?, noteId|path, list?})` → `{served: false}` | `{served: true, view: null | {path, kind,
  *   noteId, names, mayEdit, entries?, more?}}`: an outsider's grant judged here from this object's own grant rows and
- *   guest rules (`grantView.js`), for the gateway's `/files/granted-read` and `/files/granted-list`
+ *   guest rules (`grantView.js`), for the granted read through Convex (`lib/grants/fromObject.ts`)
  * - `rules.put(heldRules, audience)`, `rules.get(audience)`
  * - `apply({rows, removed, at, rules: {member?, guest?}})`: rows, removals and rules in one storage transaction
  * - `state()` → `{home, backfilledAt, encryption, rows, objects, accessVersion, members: {home, members, invites, reachPending}}`; `setHome(home)`; `setEncryption("none"|"keyed")`; `markBackfilled(at)`
@@ -148,11 +149,14 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // A whole decision transition, including delivery intent, replaces exactly one version.
     positionInbox: fields => ask(DECISION_OPS.INBOX, fields),
     // The unified inbox (`owedList.js`): `{actors}` lists, `{actors, claim}` marks one as being worked on.
+    // How a bot is doing, from its runner (`botStates.js`).
+    botState: fields => ask(BOT_STATE_OP, fields),
     owed: fields => ask(DECISION_OPS.OWED, fields),
     // Position reviews (SUPA-236, `positionReviews.js`): `{call, actors, ...}`, the actors the gateway resolved.
     positionReview: fields => ask(DECISION_OPS.REVIEW, fields),
     createDecision: ({ decisionId, record, expectedChartVersion }) => ask(DECISION_OPS.CREATE, { decisionId, record, expectedChartVersion }),
     hasDecisionReview: ({ actors, grantId, now }) => ask(DECISION_OPS.HAS_REVIEW, { actors, grantId, now }),
+    decisionReviewCandidates: ({ actors, grantId, now }) => ask(DECISION_OPS.REVIEW_CANDIDATES, { actors, grantId, now }),
     pendingDecisions: ({ limit } = {}) => ask(DECISION_OPS.PENDING, { limit }),
     readDecision: ({ decisionId }) => ask(DECISION_OPS.READ, { decisionId }),
     replaceDecision: ({ decisionId, expectedVersion, record, expectedChartVersion }) => ask(DECISION_OPS.REPLACE, { decisionId, expectedVersion, record, expectedChartVersion }),
@@ -171,8 +175,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
         await ask("ws.rows.level", { prefix: options.prefix, after: options.after ?? null, limit: options.limit ?? 1000 }),
       files: async (/** @type {{after?: string | null, limit?: number, root?: string | null, audience?: string, rulesOnly?: boolean, compact?: boolean}} */ options = {}) =>
         await ask("ws.rows.files", { after: options.after ?? null, limit: options.limit ?? 1000, root: options.root ?? null, audience: options.audience ?? "member", ...(options.rulesOnly ? { rulesOnly: true } : {}), ...(options.compact ? { compact: true } : {}) }),
-      manifest: async ({ folder = "", cursor = null, depth = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
-        await ask("ws.rows.manifest", { folder, ...(cursor ? { cursor } : {}), ...(Number.isInteger(depth) ? { depth } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
+      manifest: async ({ folder = "", cursor = null, depth = null, only = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
+        await ask("ws.rows.manifest", { folder, ...(cursor ? { cursor } : {}), ...(Number.isInteger(depth) ? { depth } : {}), ...(typeof only === "string" ? { only } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       tree: async ({ cursor = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
         await ask("ws.rows.tree", { ...(cursor ? { cursor } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       children: async ({ folders, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
@@ -184,6 +188,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // The Trash page's list (`trashList.js`): each trashed thing this reader may see, judged as a listing is.
     trash: {
       list: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.trash.list", { scope, groups, audience, ...(userId ? { userId } : {}) }),
+      // The stamp folder the daily emptying erases next (`dueStampFolder`), for the control plane once its copy has stopped.
+      due: async () => await ask("ws.trash.due", {}),
     },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
     bugs: {
@@ -195,8 +201,9 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // one handed over (`orient/lifecycleSweep.js`), and the names with no inbox, each at a reader's clearance.
     lifecycle: {
       stale: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.stale", { scope, groups, audience, ...(userId ? { userId } : {}) }),
-      saved: async ({ path, text, scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.saved", { path, text, scope, groups, audience, ...(userId ? { userId } : {}) }),
+      saved: async ({ path, text, etag = null, sealed = false, scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.saved", { path, text, ...(typeof etag === "string" ? { etag } : {}), ...(sealed === true ? { sealed: true } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
       unknown: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.unknown", { scope, groups, audience, ...(userId ? { userId } : {}) }),
+      unreached: async ({ names = [] } = {}) => await ask("ws.lifecycle.unreached", { names }),
     },
     // A sheet's save handed over for form wakes, and a Tex session's mark on one (`formRows.js`, `forms/wakeFeed.js`).
     form: {
@@ -222,8 +229,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     // An outsider's grant judged in this object (`grantView.js`): the row it reaches, the names held, and a folder's children.
     grants: {
-      view: async ({ userId, emails, noteId = null, path = null, list = false }) =>
-        await ask("ws.grants.view", { userId, emails, ...(noteId !== null ? { noteId } : { path }), ...(list ? { list: true } : {}) }),
+      view: async ({ userId, emails, blocked = [], noteId = null, path = null, list = false }) =>
+        await ask("ws.grants.view", { userId, emails, ...(blocked.length > 0 ? { blocked } : {}), ...(noteId !== null ? { noteId } : { path }), ...(list ? { list: true } : {}) }),
     },
     // The control plane's forwarding ledger, whole, at its version (`workspaceStore/forwardingRows.js`).
     forwardingPut: async ({ version, entries }) => await ask("ws.forwarding.put", { version, entries }),
@@ -261,11 +268,17 @@ export function workspaceClient(env, workspaceId, slug = null) {
     botsState: async ({ scope, groups = [], audience = "member", userId = null, scorecards = false, feedback = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) }),
     // The live office (`workspaceStore/orgLive.js`): positions, obligations, bot status and recent mail, at a reader's
     // clearance; with `from` and `to`, a past window to replay.
+    // Each bot's obligations over 24h or 7d (`workspaceStore/obligationLog.js`, SUPA-255), at a reader's clearance.
+    obligationLog: async ({ scope, groups = [], audience = "member", userId = null, window = "24h", bot = null, position = null }) => await ask("ws.obligations.log", { scope, groups, audience, window, ...(userId ? { userId } : {}), ...(bot ? { bot } : {}), ...(position ? { position } : {}) }),
     orgLive: async ({ scope, groups = [], audience = "member", userId = null, from = null, to = null }) => await ask("ws.org.live", { scope, groups, audience, ...(userId ? { userId } : {}), ...(from !== null && to !== null ? { from, to } : {}) }),
     // A bot's check-in: what waits for it, at that same clearance (`workspaceStore/botInbox.js`).
     // `waitMs` holds it until something new is owed, `after` is the cursor an earlier answer carried (`serveBotCheck.js`).
-    botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, scope, groups = [], audience = "member", userId = null }) =>
-      await ask("ws.bots.check", { bot, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
+    botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, id = null, once = false, scope, groups = [], audience = "member", userId = null }) =>
+      await ask("ws.bots.check", { bot, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
+    // The same check-in with its binding found there, in one trip (`serveBotCheckIn.js`): `asked` is the name it gave,
+    // `grantId`, `clientId` and `names` the connection's own, as the gateway resolved them.
+    botsCheckIn: async ({ asked, grantId, clientId = null, names = [], after = null, fullAfterMs = null, work = false, id = null, once = false, scope, groups = [], audience = "member", userId = null }) =>
+      await ask("ws.bots.checkin", { asked, grantId, clientId, names, ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), ...(work ? { work } : {}), ...(after !== null ? { after } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     // Position mail (`workspaceStore/positionConversations.js`, SUPA-234): `action` is acts, inbox, candidates,
     // answerable or settle; every path judged at that same clearance.
     botsPosition: async ({ action, by, as = null, to = null, ref = null, human = false, scope, groups = [], audience = "member", userId = null }) =>
@@ -280,6 +293,33 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     // One routine sent to its bot now, at that same clearance.
     botsRunNow: async ({ path, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.run_now", { path, scope, groups, audience, ...(userId ? { userId } : {}) }),
+    // Agent Mail from its rows (`workspaceStore/mailRows/`, SUPA-292): the five reads, and what a person last saw.
+    // `{served: false}` where the rows are off, and the caller does what it did before.
+    mailRows: {
+      ask: async (fields) => await ask("ws.mailrows.ask", fields),
+      seen: async (fields) => await ask("ws.mailrows.seen", fields),
+      // The chats a person pinned, listed or changed (`mailRows/pins.js`).
+      pin: async (fields) => await ask("ws.mailrows.pin", fields),
+      // For an owner: how far the rows' fill is, and the rows compared with the notes.
+      status: async (fields) => await ask("ws.mailrows.status", fields),
+      check: async (fields) => await ask("ws.mailrows.check", fields),
+      // For an owner: the few mail notes whose old threads are next to leave (`mailRows/tidy.js`).
+      tidy: async (fields) => await ask("ws.mailrows.tidy", fields),
+      // Asks closed or answered from the Asks list (`askCloses.js`): what each one is, then its receipt.
+      look: async (fields) => await ask("ws.mailrows.look", fields),
+      settle: async (fields) => await ask("ws.mailrows.settle", fields),
+      // Closed asks opened again (`asks/reopenAsks.js`): looked at, or put back.
+      reopen: async (fields) => await ask("ws.mailrows.reopen", fields),
+      // A person's standing rules for asks, and what they say of some (`asks/rules.js`).
+      rules: async (fields) => await ask("ws.mailrows.rules", fields),
+      // What a small model said of asks nobody answers, kept with them (`asks/unanswered.js`).
+      aged: async (fields) => await ask("ws.mailrows.aged", fields),
+      // Who each name asked into a group is (`mailRows/who.js`).
+      who: async (fields) => await ask("ws.mailrows.who", fields),
+    },
+    // Someone's asks with the facts an agent sorts them by (`workspaceStore/asks/list.js`), and the ones it looked at
+    // and left for the person (`asks/looks.js`).
+    asks: { list: async (fields) => await ask("ws.asks.list", fields), leave: async (fields) => await ask("ws.asks.leave", fields) },
     // A note's mail, read here (`workspaceStore/mailOps.js`): what is new for a mailbox, and an ask's held wait.
     mail: {
       since: async (fields) => await ask("ws.mail.since", fields),
@@ -291,6 +331,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       bind: async (fields) => await ask("ws.mail.bind", fields),
       unbind: async (fields) => await ask("ws.mail.unbind", fields),
       bound: async (fields) => await ask("ws.mail.bound", fields),
+      // How many logins the workspace holds, for an owner (`workspaceStore/botLogins.js`).
+      logins: async (fields) => await ask("ws.botlogins.count", fields),
       // The open threads in some mail folders (`workspaceStore/mailThreadsOp.js`).
       threads: async (fields) => await ask("ws.mail.threads", fields),
       // Each line a bot sent to agent mail and how it was filed, and the tally per sender (`workspaceStore/mailRefusals.js`).
@@ -312,7 +354,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     setHome: async (home) => await ask("ws.home", { home }),
     setEncryption: async (state) => await ask("ws.encryption", { state }),
     markBackfilled: async (at) => await ask("ws.backfilled", { at }),
-    open: async (userId, { setupRead = false, audience = null, chatNames = null } = {}) =>
+    // `readPath`: a member's fetch read beside the open (`readBeside.js` `readAhead`, `store/readAhead.js`).
+    open: async (userId, { setupRead = false, audience = null, chatNames = null, readPath = null } = {}) =>
       await ask(
         "ws.open",
         setupRead === true
@@ -321,7 +364,9 @@ export function workspaceClient(env, workspaceId, slug = null) {
             ? { userId, audience }
             : audience === "chat" && Array.isArray(chatNames)
               ? { userId, audience, chatNames }
-              : { userId },
+              : typeof readPath === "string"
+                ? { userId, read: { path: readPath } }
+                : { userId },
       ),
     // The object's own word index (`searchIndex.js`): a search's queries, and a catch-up pass behind a response.
     search: async (asks) => await ask("ws.search", { asks }),

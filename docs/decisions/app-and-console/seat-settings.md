@@ -19,10 +19,10 @@ Nothing is buttons-only: every change is an ordinary `write` of the position not
 today's route, `CONTEXT_ORG_CORE_HOLD`) and `cards` (each bot position's one visible card path), for an agent as
 for the panel.
 
-**Why the grants are read first.** Once a bound seat's holder changes, the gateway serves the chart stale, with no
-links, until an owner republishes it. The panel reads the grants before the note write, and an owner's save
-republishes those grants over the new positions; a power left with a vacant end is dropped and named, because the
-gateway refuses a chart that keeps it. Anyone else's save writes the note and says an owner must republish.
+**Why the grants are read first.** The note is the seat: its save counts on the next read, whoever made it
+([org-chart-is-the-notes](../identity-and-access/org-chart-is-the-notes.md)). The panel reads the owner's grants
+before the note write, and an owner's save republishes them over the new positions, so a power left with a vacant
+end is dropped and named, because the gateway refuses grants that keep one. Anyone else's save writes the note alone.
 
 **Held seats.** A seat that is, or sits under, one in `CONTEXT_ORG_CORE_HOLD` (Sayo's Product & Growth until his
 own yes) is shown and never changed from the panel.

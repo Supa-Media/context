@@ -136,15 +136,38 @@ test("orient for lists every area a person holds, with modes, and never one the 
   assert.doesNotMatch(bot, /Payroll/);
 });
 
-test("an area's one delegate acts for its person owner, and orient for the bot lists it as delegate", async () => {
+test("an area's one delegate acts for its person owner, and orient for the bot lists it as acting for them", async () => {
   // The owner, 2026-11-25: "1 delegate per area please"; a bot-owned area has none.
   const area = text(await toolOrient(store(), "team", RULES, OVERRIDES, { area: "areas/engineering" }));
-  assert.match(area, /- Delegate: Pipeline \(acts for @nora here/);
+  assert.match(area, /- Acts for the owner: Pipeline \(acts for @nora here/);
   const bot = text(await toolOrient(store(), "team", RULES, OVERRIDES, { for: "Pipeline" }));
-  assert.match(bot, /## Engineering \(`areas\/engineering\/`\) — delegate, acting for @nora/);
+  assert.match(bot, /## Engineering \(`areas\/engineering\/`\) — acting for @nora/);
   assert.match(bot, /Needs @nora's approval first: Merging to main/);
   assert.doesNotMatch(bot, /Support/);
-  assert.doesNotMatch(text(await toolOrient(store(), "team", RULES, OVERRIDES, { area: "areas/support" })), /Delegate/);
+  assert.doesNotMatch(text(await toolOrient(store(), "team", RULES, OVERRIDES, { area: "areas/support" })), /Acts for the owner|Executive assistant/);
+});
+
+test("the bot a person's own card names is their executive assistant; any other bot only acts for them", async () => {
+  // Seyi, 2026-12-23: "delegate has been replaced by executive assistant". Wording only: the lines and routing are the same.
+  const carded = (delegate) => {
+    const base = store();
+    return {
+      ...base,
+      treeEntries: async () => [...(await base.treeEntries()), { key: "areas/people/nora.md", uploaded: at(1) }],
+      treeFacts: async (request) => {
+        const answer = await base.treeFacts(request);
+        if (request.ask !== "props" || !request.paths.includes("areas/people/nora.md")) return answer;
+        return { ...answer, props: [...answer.props.filter(({ path }) => path !== "areas/people/nora.md"), { path: "areas/people/nora.md", props: JSON.stringify({ properties: { kind: "person", delegate } }) }] };
+      },
+    };
+  };
+  const ask = async (delegate, args) => text(await toolOrient(carded(delegate), "team", RULES, OVERRIDES, args));
+  // The area's line may say more than the card does: `Pipeline · Main assistant` is Pipeline.
+  assert.match(await ask("Pipeline · Main assistant", { area: "areas/engineering" }), /- Executive assistant: Pipeline \(acts for @nora here/);
+  assert.match(await ask("Pipeline", { for: "Pipeline" }), /— executive assistant, acting for @nora/);
+  assert.match(await ask("Pipeline", { about: "roster" }), /owner @nora, executive assistant Pipeline \(ask Pipeline first\)/);
+  assert.match(await ask("Rex", { area: "areas/engineering" }), /- Acts for the owner: Pipeline \(acts for @nora here/);
+  assert.match(await ask("Rex", { for: "Pipeline" }), /— acting for @nora/);
 });
 
 test("an app that drops new arguments can ask the same with about", async () => {
@@ -154,19 +177,19 @@ test("an app that drops new arguments can ask the same with about", async () => 
   assert.match(forAbout, /^# Areas @nora holds/);
 });
 
-test("the overview says who holds each area, delegate first, and to mail the area that owns a problem", async () => {
+test("the overview says who holds each area, the acting bot first, and to mail the area that owns a problem", async () => {
   // The owner, 2026-11-25: agents should know who can help, "like reporting a slow CI to the Devops Area", and
   // "always reach out to delegate first".
   const out = await areaSeatsSection(store(), "team", RULES, OVERRIDES);
   assert.match(out, /^Who holds each area:\n/);
-  assert.match(out, /- `areas\/engineering\/` — owner @nora, delegate Pipeline \(ask Pipeline first\) · mail `areas\/engineering\/mail\/`/);
+  assert.match(out, /- `areas\/engineering\/` — owner @nora, Pipeline acting for them \(ask Pipeline first\) · mail `areas\/engineering\/mail\/`/);
   assert.match(out, /- `areas\/finance\/` — owner Finance · mail `areas\/finance\/mail\/`/);
   // A bot owner's old helper line names no delegate; an area with no owner line is not listed.
   assert.match(out, /- `areas\/support\/` — owner Finance · mail/);
   assert.doesNotMatch(out, /payroll|areas\/about/);
   assert.match(out, /slow CI for a DevOps area/);
   assert.match(out, /write \{ action: "mail", path, args: \{ text, to, topic \} \}/);
-  assert.match(out, /Its delegate is alerted first; go to its owner only when it has no delegate, or for what its approvals name/);
+  assert.match(out, /The bot acting for its owner is alerted first; go to its owner only when no bot does, or for what its approvals name/);
   // An area this connection cannot see is never named; its owner sees it.
   assert.doesNotMatch(out, /secret/);
   assert.match(await areaSeatsSection(store(), "private", RULES, OVERRIDES), /`areas\/secret\/` — owner @nora/);
@@ -233,7 +256,7 @@ test("orient about roster: who holds each area and which bots work here, read at
   // Dev, 2026-11-27: Tex was "oblivious to the new bots, area charter flow, and mailing flow"; Tex reads this per workspace.
   const out = text(await toolOrient(store(), "team", RULES, OVERRIDES, { about: "roster" }));
   assert.match(out, /^Who holds each area:\n/);
-  assert.match(out, /- `areas\/engineering\/` — owner @nora, delegate Pipeline \(ask Pipeline first\)/);
+  assert.match(out, /- `areas\/engineering\/` — owner @nora, Pipeline acting for them \(ask Pipeline first\)/);
   assert.match(out, /## Other bots here/);
   assert.doesNotMatch(out, /secret/);
   assert.match(text(await toolOrient(store(), "private", RULES, OVERRIDES, { about: "roster" })), /`areas\/secret\/` — owner @nora/);
@@ -425,4 +448,35 @@ test("approval policy preview neither reads hidden notes nor substitutes a defau
   const bad = text(await orient(invalid, bothVisible));
   assert.match(bad, /release.*unavailable/);
   assert.doesNotMatch(bad, /1 bot approval|default candidate|^- spend.*approval/m);
+});
+
+// @supa, 2026-12-24: the overview listed the areas folder whole, a thousand keys, for the areas' own notes.
+// Sabotage: drop `isVisibleTextFile` from `seatEntries` → the secret area is named at team scope; ask for the
+// abouts alone → the asked shape fails.
+test("where the workspace's object lists, the seats ask it for the area notes and cards alone, and say the same", async () => {
+  const asked = [];
+  const narrowed = () => ({
+    ...store(),
+    treeEntries: async () => {
+      throw new Error("the whole tree is not read");
+    },
+    treeChildren: async () => null,
+    treeEntriesUnder: async () => {
+      throw new Error("the folder is not listed whole");
+    },
+    // An object that narrows as asked; the secret area's note is handed too, as a tree that judged nothing would.
+    treeManifest: async ({ folder, depth, only }) => {
+      asked.push({ folder, ...(depth === undefined ? {} : { depth }), ...(only === undefined ? {} : { only }) });
+      const under = ENTRIES.map(({ key }) => key).filter((key) => key.startsWith(`${folder}/`));
+      const kept = under.filter((key) => (only === "abouts" && key.endsWith("/about.md")) || key.slice(folder.length + 1).split("/").length <= depth);
+      return { served: true, entries: kept.map((path) => ({ path })), cursor: null };
+    },
+  });
+  for (const scope of ["team", "private"]) {
+    assert.equal(await areaSeatsSection(narrowed(), scope, RULES, OVERRIDES), await areaSeatsSection(store(), scope, RULES, OVERRIDES), scope);
+  }
+  assert.deepEqual(asked.slice(0, 2), [{ folder: "areas", depth: 2, only: "abouts" }, { folder: "areas", depth: 2, only: "abouts" }]);
+  assert.doesNotMatch(await areaSeatsSection(narrowed(), "team", RULES, OVERRIDES), /areas\/secret/);
+  const down = { ...narrowed(), treeManifest: async () => ({ served: false }) };
+  assert.equal(await areaSeatsSection(down, "team", RULES, OVERRIDES), "");
 });

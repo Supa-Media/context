@@ -37,8 +37,11 @@ function withMail(text, entry) {
   return out;
 }
 
-/** What a bot was told, without the thread each line names (checked on its own below). */
-const untagged = (told) => told.map(({ thread, topic: _topic, ...rest }) => {
+/**
+ * What a bot was told, without the thread each line names (checked on its own below) and the line's words, which ride
+ * along to the clearance gate (`hookClearance.js`, GB-276) and are checked on their own too.
+ */
+const untagged = (told) => told.map(({ thread, topic: _topic, text: _text, ...rest }) => {
   assert.match(thread, /^t_[a-z0-9]{4}$/);
   return rest;
 });
@@ -76,6 +79,8 @@ test("a person's new line tells the area's bot once, and never the bot's own rep
   let text = withMail("# Mail with Finance\n", { from: "@nora", text: "Can you check the budget?", at: "2026-11-25T03:00:00.000Z" });
   save("n1", "areas/finance/mail/nora.md", text);
   assert.deepEqual(untagged(told), [{ bot: "finance", area: "areas/finance", note: "areas/finance/mail/nora.md", from: "@nora" }]);
+  // The line's own words go with it to the gate, which lets them leave only where the bot reads the note (GB-276).
+  assert.equal(told[0].text, "Can you check the budget?");
   // Saved again with a heading edit: the newest line is the same, so nobody is told.
   save("n1", "areas/finance/mail/nora.md", text.replace("# Mail with Finance", "# Mail with the Finance bot"));
   assert.equal(told.length, 1);
@@ -216,10 +221,11 @@ test("a bot is told the thread and topic a line is in; an ack, a close or a rena
   let text = withMail("# Mail with Finance\n", { from: "@nora", text: "[topic: Budget check] Can you check the budget?", at: opener });
   save("n9", "areas/finance/mail/nora.md", text);
   const thread = mail.threadIdOf(opener);
-  assert.deepEqual(told, [{ bot: "finance", area: "areas/finance", note: "areas/finance/mail/nora.md", from: "@nora", thread, topic: "Budget check" }]);
+  assert.deepEqual(told, [{ bot: "finance", area: "areas/finance", note: "areas/finance/mail/nora.md", from: "@nora", thread, topic: "Budget check", text: told[0].text }]);
+  assert.match(told[0].text, /Can you check the budget\?/);
   text = withMail(text, { from: "@nora", text: "Also last month?", replyTo: opener, at: "2026-11-25T03:02:00.000Z" });
   save("n9", "areas/finance/mail/nora.md", text);
-  assert.deepEqual(told[1], { bot: "finance", area: "areas/finance", note: "areas/finance/mail/nora.md", from: "@nora", thread, topic: "Budget check" });
+  assert.deepEqual(told[1], { bot: "finance", area: "areas/finance", note: "areas/finance/mail/nora.md", from: "@nora", thread, topic: "Budget check", text: "Also last month?" });
   for (const [mailKind, words, minute] of [["ack", "thanks", "03"], ["close", "done", "04"], ["topic", "Budget, Nov and Oct", "05"]]) {
     text = withMail(text, { from: "@nora", text: words, mailKind, replyTo: opener, at: `2026-11-25T03:${minute}:30.000Z` });
     save("n9", "areas/finance/mail/nora.md", text);
@@ -252,9 +258,9 @@ test("only a trusted direct assignment carries its urgency to the next owner", {
   assert.equal(stageUrgency(sql, { ...child, urgentFrom: { ...urgentFrom, note: "unrelated.md" } }, now).ok, false);
   assert.equal(stageUrgency(sql, child, now + 1000, 0).ok, true);
   const line = { mailKind: "ask", thread: "t_1234", from: "finance", at: child.at, to: "qa" };
-  assert.equal(activateUrgency(sql, child.path, line, "other", now + 1000), false);
-  assert.equal(activateUrgency(sql, child.path, line, "qa", now + 1000), true);
-  assert.equal(activateUrgency(sql, child.path, line, "qa", now + 1000), false);
+  assert.equal(activateUrgency(sql, child.path, line, "other", now + 1000), null);
+  assert.deepEqual(activateUrgency(sql, child.path, line, "qa", now + 1000), { human: false, wake: "wake" });
+  assert.equal(activateUrgency(sql, child.path, line, "qa", now + 1000), null);
   const next = { ...child, sender: "qa", to: "review", urgentFrom: { note: child.path, thread: line.thread } };
   assert.equal(stageUrgency(sql, { ...next, at: new Date(now + 3_600_001).toISOString() }, now + 3_600_001).ok, false);
   closeUrgency(sql, path, urgentFrom.thread);

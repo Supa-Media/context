@@ -196,9 +196,26 @@ jobs:
       # cannot drift from each other — only "Verify required secrets" above
       # can still fail, if the secret itself is unset.
 
+      # While production's WORKSPACE_STORE_WORKER is "on", the workspace objects live in their own Worker
+      # (infra/workspace-store, SUPA-242 piece 5), not the gateway; a binding still naming context-mcp is refused
+      # (code 10061), as production deploy run 50428901107 was on 2026-12-19. Same switch as deploy-mcp.yml.
+      - name: Bind the workspace objects where they live
+        if: ${{ vars.WORKSPACE_STORE_WORKER == 'on' }}
+        run: node scripts/workspace-store-worker.mjs email infra/email-worker/wrangler.jsonc production
+
+      # The binding names a Worker by script_name, and Cloudflare refuses a deploy whose binding names a Worker that
+      # does not hold the class (code 10061, production run 50428901107: context-email went out before context-mcp
+      # had the WorkspaceStore migration). The two deploys are separate workflows, so this checks, and fails here
+      # with the names instead of in wrangler.
+      - name: Verify the bound Worker holds WorkspaceStore
+        run: node scripts/wait-durable-object-home.mjs infra/email-worker/wrangler.jsonc production --timeout-ms 0
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
       - name: Deploy context-email
         working-directory: infra/email-worker
-        run: pnpm exec wrangler deploy
+        run: node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -234,8 +251,8 @@ jobs:
           CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
         run: |
           set -euo pipefail
-          printf '%s' "$EMAIL_WORKER_SECRET" | pnpm exec wrangler secret put EMAIL_WORKER_SECRET
-          printf '%s' "$CONTROL_PLANE_URL" | pnpm exec wrangler secret put CONTROL_PLANE_URL
+          printf '%s' "$EMAIL_WORKER_SECRET" | node ../../scripts/cloudflare-retry.mjs --stdin -- pnpm exec wrangler secret put EMAIL_WORKER_SECRET
+          printf '%s' "$CONTROL_PLANE_URL" | node ../../scripts/cloudflare-retry.mjs --stdin -- pnpm exec wrangler secret put CONTROL_PLANE_URL
           echo "OK — the Worker's secrets match this repository's."
 
       # ── Verification 1: something was actually deployed, by this run. ──────

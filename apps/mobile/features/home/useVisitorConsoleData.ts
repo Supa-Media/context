@@ -76,9 +76,10 @@ export function useVisitorConsoleData(
       const say = (message: string, tone?: ToastSpec["tone"]) =>
         setToast({ id: `visitor-share-${Date.now()}`, message, tone });
       if (link === null) return say("This note is only in this tab, so it has no link yet.", "warn");
-      void copy(link).then((ok) =>
-        ok ? say("Link copied.") : say(`Couldn't copy the link: ${link}`, "warn"),
-      );
+      // A copy that worked says nothing, as in the console (`copyShareLink`).
+      void copy(link).then((ok) => {
+        if (!ok) say(`Couldn't copy the link: ${link}`, "warn");
+      });
     },
     [copy, linkFor],
   );

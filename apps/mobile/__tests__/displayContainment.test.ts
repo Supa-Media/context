@@ -302,7 +302,7 @@ describe("the console contains a name it did not choose", () => {
     /* eslint-enable @typescript-eslint/no-require-imports */
     const files = `${__dirname}/../features/console/files`;
     // The iOS editor asks through the dialog, which lives in its own file...
-    expect(readFileSync(`${files}/LiveEditor.tsx`, "utf8")).toContain("onOpenUrl: confirmOpenUrl");
+    expect(readFileSync(`${files}/LiveEditor.tsx`, "utf8")).toContain("confirmOpenUrl(url)");
     const source = readFileSync(`${files}/confirmOpenUrl.ts`, "utf8");
     // ...contained where it is read...
     expect(source).toMatch(/Alert\.alert\([^;]*linkPromptMessage\(url\)/s);

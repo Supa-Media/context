@@ -356,3 +356,43 @@ nothing. An object that cannot record the version answers `recorded: false`, and
 every save. Marking every audience lets a guest's save change the row without the control plane's check.
 `collabReplaceInObject.test.mjs` fails if the id layer reports twice or if the mirror entry is dropped.
 `objectLookup.test.mjs` fails if a guest's hook is marked.
+
+## The workspace objects can run in a Worker of their own, switched off by default (2026-12-18, SUPA-242)
+
+Every deploy of a Worker restarts the Durable Objects it holds. The gateway deploys several times a day, and each
+deploy restarted every workspace object: on 2026-12-16 one deploy logged 168 "Durable Object reset because its code
+was updated" errors, and the app was left on a half-loaded tree. The brief for SUPA-242 (approved 2026-12-17) moves
+`WorkspaceStore` into a Worker of its own, `context-workspace-store` (`infra/workspace-store`), so a gateway deploy
+that does not touch the object's code leaves the objects running.
+
+- **The same class, the same data.** Cloudflare's class transfer migration (`v1-workspace-store-transfer`) moves
+  the class with every object's storage, as Tex's objects moved to Tex's Worker on 2026-11-28. Tenancy is
+  unchanged: one object per workspace, named from its id, in the same account and placement.
+- **Its config is generated from the gateway's** (`scripts/workspace-store-worker.mjs config`), never handwritten,
+  so the object reads the same flags and bindings it read inside the gateway. The gateway's other objects are
+  reached back in the gateway by `script_name`.
+- **Deployed only when something of its own changed.** The deploy hashes the bundle, the generated config and the
+  secrets' values into the version's tag and deploys nothing when the live version carries it. Measured over main
+  from 2026-12-10 to 2026-12-17: 150 commits changed the gateway bundle, 82 of them the object's import closure, so
+  the split alone spares the objects a little under half of the gateway's deploys. Narrowing the object's imports
+  is what spares more.
+- **Off by default, per environment**: GitHub environment variable `WORKSPACE_STORE_WORKER` = `on`. While off,
+  nothing changes. Turning it on is one-way for the data: going back needs a gateway migration transferring the
+  class back, in the same change, never the variable alone. Previews keep the class in their own gateway.
+- **Open before it is switched on anywhere:** the object calls the control plane with `GATEWAY_SECRET`, which
+  `src/controlPlane.js` says is held by exactly two parties. This Worker is the gateway's own code, but it is a
+  second Worker holding that secret, so it waits for the owner's word, as Tex's Worker's keys did. The other path
+  is reaching the control plane through the gateway by a service binding, so the secret stays in one Worker.
+
+Reversing it: drop the steps in `deploy-mcp.yml` and `deploy-staging.yml`. While the switch has never been on,
+that is all; after, the reverse transfer comes first.
+
+## `/gateway/binding` sends no privacy rules once the tree copy has stopped (SUPA-93, step 1)
+
+Decided by Seyi (yes on 2026-12-22, context#1174). `/gateway/binding` asked `nodesPrivacy.authority` on every open. For a
+workspace on its object whose copy of the tree has stopped (`copyStale`, flag `files.tree-copy-stopped`), those rows are
+the stale side, so `nodesPrivacy.authority` (called with `failWhenCopyStopped`) throws and the route leaves `privacy` out. The gateway then
+treats everything as private (fail closed) until the object's own rules serve the request (`store/objectBinding.js`).
+With the flag off, or a workspace not on its object, `authority` without that argument is unchanged. The pushes to the object
+(`rowWatch/drain.ts`, `workspaceObjects.ts`) keep calling `authority`. Rollback: turn the flag off. Before the flag goes
+on for staff, a staff read must compare the binding's rules with the object's for the same session (parity check).

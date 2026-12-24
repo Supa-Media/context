@@ -9,6 +9,7 @@ import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
 import { WORKING_IDLE_MS, isWorking, obligations } from "../src/workspaceStore/obligations.js";
 import { deliveryOf } from "../src/workspaceStore/positionMail.js";
+import { seedChart } from "./orgSeats.mjs";
 
 function sqlite() {
   const db = new DatabaseSync(":memory:");
@@ -36,7 +37,7 @@ const MAIL_POWER = { from: "chief-assistant", to: "chief", areas: [], actions: [
 function world({ orgCore = { hold: [] }, links = [MAIL_POWER] } = {}) {
   const sql = sqlite();
   const ledger = workspaceDecisionLedger(sql);
-  assert.equal(ledger.create("chart", { mailSeats: SEATS, links }).ok, true);
+  assert.equal(seedChart(sql, { mailSeats: SEATS, links }).ok, true);
   const bots = {
     cardOfMail: (name) => (["aide", "opsbot", "stranger"].includes(name) ? { props: { belongs_to: "@chief" } } : null),
     mailOf: (v) => v,

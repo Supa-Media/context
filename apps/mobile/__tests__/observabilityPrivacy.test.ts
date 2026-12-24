@@ -17,6 +17,27 @@ const { postHogNativeOptions } =
   require("../features/observability/runtime.ts") as typeof import("../features/observability/runtime");
 
 describe("observability privacy boundary", () => {
+  test("PostHog exception payloads cannot carry note text or arbitrary context", () => {
+    const clean = cleanPostHogProperties({
+      $exception_list: [{
+        type: "TypeError", value: "Fictional private note title",
+        stacktrace: { type: "raw", frames: [{
+          platform: "web:javascript", filename: "https://context.lc/_expo/static/js/web/entry-abcdef0123456789.js?note=private",
+          lineno: 12, colno: 34, function: "Fictional private note title", vars: { note: "private" },
+        }] },
+      }],
+      $exception_message: "Fictional private note title", custom: "Fictional private note title",
+      distinct_id: "018bcfe5-6800-7000-8000-000000000000",
+    }, "public-project-key", "$exception");
+    expect(JSON.stringify(clean)).not.toContain("Fictional private note title");
+    expect(JSON.stringify(clean)).not.toContain("private");
+    expect(clean.$exception_list).toEqual([{ type: "TypeError", value: "[redacted]", stacktrace: {
+      type: "raw", frames: [{ platform: "web:javascript", filename: "https://context.lc/_expo/static/js/web/entry-abcdef0123456789.js", function: "?", lineno: 12, colno: 34 }],
+    } }]);
+    expect(clean.token).toBe("public-project-key");
+    expect(clean.distinct_id).toBe("018bcfe5-6800-7000-8000-000000000000");
+  });
+
   test("removes OAuth credentials and capability tokens", () => {
     const input =
       "https://context.lc/connect/google?code=secret-code&token=secret-token /invite/unguessable";
@@ -92,6 +113,8 @@ describe("observability privacy boundary", () => {
    * route is low-cardinality by default instead of by somebody remembering.
    */
   test("a note link's address does not become an analytics event", () => {
+    expect(telemetryRoute("/mail/supa/1-projects/2026-pay-review.md")).toBe("/mail/:context/:value/:value");
+    expect(redactTelemetryText("at /mail/supa/1-projects/pay.md?q=salary now")).not.toMatch(/supa|pay|salary/);
     const route = telemetryRoute("/note/@supa/1-projects/2026-pay-review.md");
     expect(route).not.toContain("supa");
     expect(route).not.toContain("1-projects");

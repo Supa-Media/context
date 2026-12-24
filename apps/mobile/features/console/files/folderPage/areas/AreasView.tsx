@@ -180,14 +180,14 @@ export function AreasView(props: AreasViewProps) {
   const faceOf = useCallback(
     (owner: string | null): Face => {
       const plain = plainFace(owner);
-      // An agent with no logo here is its initial, never the robot (Seyi, 2026-12-05).
+      // An agent with no logo here is its character, never the robot (Seyi, 2026-12-05).
       const face: Face = owner !== null && plain.kind === "agent" && plain.picture === undefined ? { kind: "agent", name: botIdentityFor(owner)?.name ?? shownAgentName(owner) } : plain;
       if (owner === null || readPicture === undefined) return face;
       // A bot is known by its card too: `Tex Quality · Tex reply quality` is on the agents list as Tex Quality (Dev, 2026-11-26).
       const written = cardFor(owner, "agent");
       if (face.kind !== "agent" && (written.creates || written.kind !== "agent")) return face;
       const avatar = avatarFor(written, scheme);
-      // A bot with no logo is its initial, never the robot (Seyi, 2026-12-05): it still has a name.
+      // A bot with no logo is its character, never the robot (Seyi, 2026-12-05): it still has a name.
       const shown = botIdentityFor(owner)?.name ?? shownAgentName(owner);
       if (avatar === "") return { kind: "bot", name: shown, src: null };
       const card = cardPath(root, owner, withCards);
@@ -437,6 +437,8 @@ export function AreasView(props: AreasViewProps) {
           routineState={routineState}
           {...(host?.seat === undefined ? {} : { seat: host.seat })}
           {...(host?.botRun === undefined ? {} : { run: host.botRun })}
+          {...(canEdit && host?.source.storePicture !== undefined ? { storePicture: host.source.storePicture } : {})}
+          {...(host?.source.readPicture === undefined ? {} : { readPicture: host.source.readPicture })}
         />
       ) : view === "chart" ? (
         <AreasChart

@@ -153,7 +153,7 @@ export function normalizeSession(raw) {
     // `askerOwnPersonal`): it opens none of its notes to the chat (`session.js` `askerOwnNames`). Honoured for the group client
     // alone, on a personal row never held as its owner, so it never reads as the person themselves.
     const askerOwn = entry.askerOwn === true && clientId === TEXTS_GROUP_CLIENT && kind === "personal" && entry.role !== "owner";
-    // Rule A (`CONTEXT_GROUP_RULE_A`, `apps/convex/functions/lib/textGroupReach.ts` `RoomPerson`): each person in a group
+    // Rule A (flag `tex.group-rule-a`, `apps/convex/functions/lib/textGroupReach.ts` `RoomPerson`): each person in a group
     // chat as they stand in this workspace. Honoured for the group client alone; malformed is an auth failure.
     // Only a shared row or the asker's own personal one (read only, `askerOwn`) is ever judged by a room.
     const people = clientId === TEXTS_GROUP_CLIENT && entry.people !== undefined && (kind === "shared" || askerOwn) ? roomPeopleOf(entry.people, fail) : null;
@@ -182,6 +182,8 @@ export function normalizeSession(raw) {
     ...(texChatId === null ? {} : { texChatId }),
     // The account whose own tag this turn is (`session.ts` `texTaggerId`): only beside a chat, never on its own.
     ...(texChatId !== null && typeof raw.texTaggerId === "string" && raw.texTaggerId !== "" ? { texTaggerId: raw.texTaggerId } : {}),
+    // That tagger is staff (`session.ts` `texTaggerStaff`): only beside the tagger, so Tex's "staff" flags reach their group turn.
+    ...(texChatId !== null && typeof raw.texTaggerId === "string" && raw.texTaggerId !== "" && raw.texTaggerStaff === true ? { texTaggerStaff: true } : {}),
     expiresAt: typeof raw.expiresAt === "number" ? raw.expiresAt : undefined,
     // A bot's helper's token (`apps/convex/.../helperGrants.ts`): names and paths only, and only whole. It acts as the
     // bot's grant; this says who to sign and show it as ("Claude via Grok Bot"). A malformed one is refused.

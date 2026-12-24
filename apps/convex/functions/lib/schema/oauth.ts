@@ -180,6 +180,8 @@ export const oauthTables = {
   oauthGrants: defineTable({
     /** Ephemeral first-party browser instance; never an authorization credential. */
     consoleInstanceId: v.optional(v.string()),
+    /** The app's own grant: the sign-in that minted it, whose end ends it (`lib/accessHandOff/signedOut.ts`). */
+    authSessionId: v.optional(v.id("authSessions")),
     /**
      * A Tex group chat's grant (`functions/textGroups.ts`): the chat it was
      * minted for, everyone else in it, and the tagger's own workspace the turn
@@ -335,6 +337,8 @@ export const oauthTables = {
     // The live connections alone, so a list of them never reads the revoked
     // rows nothing sweeps (`grants.listGrants` with `activeOnly`).
     .index("by_workspace_status", ["workspaceId", "status"])
+    /** The active grants of AI apps, without Context's own (`lib/outsideGrants.ts`). */
+    .index("by_status_client", ["status", "clientId"])
     .index("by_workspace_user_status", ["workspaceId", "userId", "status"])
     // The console mint's read (`agentGrant.applyConsoleGrantWork`): one
     // client's live rows for a person in a workspace, so another client's

@@ -73,6 +73,8 @@
     }
   ],
   "reviewed": {
+    "apps/mcp/src/workspaceStore.js": "The workspace object's one composition, at 696 lines before this change; it grew by five lines only (an import, the save's mark, the alarm's due kind, one build call and one alarm step) so a new ask on a person wakes their executive assistant (SUPA-254), with the work in workspaceStore/asks/personWake.js.",
+    "apps/mcp/test/unit.list": "One line for each test file the gateway runs, nothing else; it grows by a line with each and has no parts to split into.",
     "apps/mobile/features/console/ConsoleFrame.tsx": "The console's one composition, at 700 lines before this change; it grew by ten (one hook, one state, the button ref and its rect passed through) so the note's ••• menu opens from its button (UI guide 3-components, Menu). The menu itself is the shared Menu; nothing of it lives here.",
     "apps/mobile/__tests__/browseShare.test.ts": "One subject, sharing from the browse pane; it passed 700 when its share menus moved onto the shared Menu, which portals to the page, so each case now finds menu rows on document.body (UI guide 3-components, Menu).",
     "apps/mobile/__tests__/contextStrip.test.ts": "One subject, the phone's workspace strip and its long-press menu; it passed 700 when that menu moved onto the shared Menu, opened from the chip's rect and portalled to the page (UI guide 3-components, Menu).",
@@ -139,7 +141,9 @@
     "apps/mobile/__tests__/noteAccessory.test.ts": "One stubbed editor: every case drives the same real EditorControls stub over NoteEditor's frontmatter path, and jest.mock factories cannot be shared across files, so splitting it would copy that stub per file.",
     ".github/workflows/deploy-desktop.yml": "The desktop release: the Mac half is one job of ordered gates (certificate preflight, notarisation check, Gatekeeper and icon checks, launch, publish) that test/packaging/deployWorkflow.test.mjs reads step by step and in order, so it cannot be split across files without losing those checks; the Linux half already lives in deploy-desktop-linux.yml, and the attach logic in build/attach-linux-release.sh.",
     "apps/mobile/features/console/nav.ts": "The console's single URL parser and builder for legacy and clean /console/<slug>/<path> routes (SUPA-233); kept together so round-trip parsing and canonical link building share one source of truth.",
-    "infra/router/src/index.ts": "The edge router Worker entry point; crossed 700 (718 lines) by wiring the off-by-default CLEAN_URLS branch and unpublished-workspace 404 handling (SUPA-233) alongside existing site-preview and proxy handlers."
+    "infra/router/src/index.ts": "The edge router Worker entry point; crossed 700 (718 lines) by wiring the off-by-default CLEAN_URLS branch and unpublished-workspace 404 handling (SUPA-233) alongside existing site-preview and proxy handlers.",
+    "apps/mcp/test/botRunMcp.test.mjs": "Single-subject MCP bot_run contract test suite; grew past 700 lines (721) adding coverage for op=live log tailing and poll heartbeats (SUPA-244).",
+    "infra/bot-runner/src/runner.js": "Core bot-runner orchestration loop: one Durable Object's deliveries, polls and run ending over shared state. Sign-in, live inspection, heartbeats and coordinator signals already live in their own modules (SUPA-325)."
   },
   "baseline": {},
   "forbidden": [

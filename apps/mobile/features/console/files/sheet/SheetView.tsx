@@ -31,6 +31,7 @@
 
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -613,8 +614,9 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
       </View>
       {readOnly ? null : (
         <Pressable accessibilityRole="button" onPress={addRow} style={styles.newRow} testID="sheet-new-row">
+          <Icon name="plus" size={16} />
           <Text variant="meta" style={styles.muted}>
-            + New row
+            New row
           </Text>
         </Pressable>
       )}
@@ -721,5 +723,5 @@ const makeStyles = (colors: Colors) =>
     hiddenBar: { flexDirection: "row", alignItems: "center", gap: space.x2, marginBottom: space.x2 },
     // Focused after an edit so the keys keep working; the selected cell's ring already says where focus is.
     gridBox: { outlineStyle: "none" } as object,
-    newRow: { height: 32, justifyContent: "center", paddingHorizontal: space.x2, marginTop: space.x1, borderRadius: radii.sm },
+    newRow: { flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: space.x2, marginTop: space.x1, borderRadius: radii.sm },
   });

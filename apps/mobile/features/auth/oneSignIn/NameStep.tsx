@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { useMutation, useQueries, type RequestForQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../../design/components/Button";
@@ -123,7 +124,7 @@ export function NameStep({ onDone }: { onDone: () => void }) {
           size="lg"
           disabled={busy}
           onPress={() => void submit()}
-          trailing={busy ? <ActivityIndicator color={colors.ink} size="small" /> : null}
+          trailing={busy ? <Busy color={colors.primaryDisabledLabel} /> : null}
           style={styles.block}
           testID="one-sign-in-name-submit"
         />

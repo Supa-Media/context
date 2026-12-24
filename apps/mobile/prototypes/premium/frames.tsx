@@ -817,7 +817,7 @@ export const FRAMES: ReadonlyArray<ProtoFrame> = [
     kind: "settings",
     note: "The real panel against a free fixture. Nothing here is a drawing.",
     evidence: [{ label: "Everything on this frame", state: "built" }],
-    body: () => <PremiumBody view={view({})} section="premium" />,
+    body: () => <PremiumBody view={view({})} />,
   },
   {
     id: "settings-active",
@@ -840,7 +840,6 @@ export const FRAMES: ReadonlyArray<ProtoFrame> = [
           notes: 412,
           storageIsManaged: true,
         })}
-        section="premium"
       />
     ),
   },
@@ -863,7 +862,6 @@ export const FRAMES: ReadonlyArray<ProtoFrame> = [
           currentPeriodEnd: PERIOD_END,
           storageIsManaged: true,
         })}
-        section="premium"
       />
     ),
   },
@@ -886,7 +884,6 @@ export const FRAMES: ReadonlyArray<ProtoFrame> = [
           loading: false,
           session: null,
         }}
-        section="premium"
       />
     ),
   },

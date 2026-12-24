@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { toolOpenProject, readOpenProject, projectAboutNote, frontMatterValue } from "../src/tools/notes/openProject.js";
+import { translateV2Params } from "../src/tools/v2/translate.js";
+import { ACTIONS } from "../src/tools/v2/actions.js";
+import { orgGuideText, ORG_GUIDE_REVISION } from "../src/orient/orgGuide.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { PrivacyOverrides } from "../src/privacy/engine.js";
+import { noteProperties } from "../src/lists/properties.js";
+import { withServedTree } from "./servedTree.mjs";
+
+const TEMPLATE = [
+  "id:text,step:text,type:text,owner:text,approvers:text,done when:text",
+  "brief,Write the brief,blocking,project owner,Ana,every approver approved",
+  "live,Live,blocking,project owner,,deployed",
+  "",
+].join("\n");
+const FOLDERS = [{ prefix: "projects", visibility: "team" }];
+const RULES = FOLDERS.map(({ prefix, visibility }) => ({ prefix, vis: visibility }));
+
+function memoryStore() {
+  const objects = new Map();
+  let etag = 0;
+  let last = 0;
+  const base = {
+    actor: { workspaceId: "ws_one", workspaceSlug: "supa", name: "@wren" },
+    capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },
+    objects,
+    async get(key) {
+      const object = objects.get(key);
+      return object ? { etag: object.etag, text: async () => object.text, arrayBuffer: async () => new TextEncoder().encode(object.text).buffer } : null;
+    },
+    async put(key, value, options = {}) {
+      const current = objects.get(key);
+      if (options.onlyIf?.absent && current) return null;
+      if (options.onlyIf?.etagMatches !== undefined && current?.etag !== options.onlyIf.etagMatches) return null;
+      const next = { etag: 'e' + (++etag), text: typeof value === "string" ? value : new TextDecoder().decode(value) };
+      objects.set(key, next);
+      return { etag: next.etag };
+    },
+    async delete(key) {
+      objects.delete(key);
+    },
+    async list({ prefix = "" } = {}) {
+      return { objects: [...objects.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key, size: objects.get(key).text.length, uploaded: new Date(0), etag: objects.get(key).etag })), truncated: false };
+    },
+  };
+  const store = withPrivacyAuthority(withServedTree(base), {
+    rules: { etag: "rows-v1", accessVersion: 1, folders: FOLDERS, notes: [] },
+    async setAccess() {
+      return { ok: true, version: 2 };
+    },
+  });
+  const propsOf = (path) => {
+    const block = /^---\n([\s\S]*?)\n---/.exec(objects.get(path)?.text ?? "")?.[1] ?? "";
+    const properties = {};
+    for (const line of block.split("\n")) {
+      const match = /^([a-z]+):\s*(.*)$/.exec(line);
+      if (match) properties[match[1]] = match[2];
+    }
+    return properties;
+  };
+  store.objectFacts = async (request) => {
+    if (request.ask === "projectIdNext") {
+      last += 1;
+      return { served: true, n: last };
+    }
+    if (request.ask === "props") return { served: true, props: request.paths.filter((path) => objects.has(path)).map((path) => ({ path, props: JSON.stringify({ properties: propsOf(path) }) })) };
+    return null;
+  };
+  objects.set("projects/lifecycle.csv", { etag: "t1", text: TEMPLATE });
+  return { store, objects, overrides: new PrivacyOverrides() };
+}
+
+const open = (store, overrides, args) => toolOpenProject(store, "private", RULES, overrides, { open_project: args });
+const textOf = (result) => result.content.map((part) => part.text).join("\n");
+
+test("open_project writes the front note with its fields, id and lifecycle", async () => {
+  const { store, objects, overrides } = memoryStore();
+  const result = await open(store, overrides, { slug: "project-tracking-gate", title: "Project tracking gate", priority: "p1", builder: "Wren", goal: "No untracked work." });
+  assert.equal(result.isError, undefined, textOf(result));
+  const saved = objects.get("projects/project-tracking-gate/about.md")?.text;
+  assert.ok(saved, "about.md written");
+  const props = noteProperties(saved);
+  assert.equal(props.status, "in progress");
+  assert.equal(props.priority, "P1");
+  assert.equal(props.builder, "Wren");
+  assert.match(saved, /^id: SUPA-1$/m);
+  assert.match(saved, /# Project tracking gate\n\nNo untracked work\./);
+  assert.ok(objects.get("projects/project-tracking-gate/lifecycle.csv"), "lifecycle.csv written beside it");
+  const said = textOf(result);
+  assert.match(said, /^written: projects\/project-tracking-gate\/about\.md \(etag /);
+  assert.match(said, /opened project: projects\/project-tracking-gate\/about\.md \(SUPA-1\)/);
+  assert.match(said, /lifecycle: projects\/project-tracking-gate\/lifecycle\.csv written/);
+  assert.doesNotMatch(said, /project: no /);
+});
+
+test("open_project never overwrites a project already there", async () => {
+  const { store, objects, overrides } = memoryStore();
+  await open(store, overrides, { slug: "gate", title: "Gate", priority: "P2", builder: "Wren" });
+  const before = objects.get("projects/gate/about.md").text;
+  const again = await open(store, overrides, { slug: "gate", title: "Something else", priority: "P0", builder: "Other" });
+  assert.equal(again.isError, undefined, textOf(again));
+  assert.match(textOf(again), /^already exists: projects\/gate\/about\.md \(SUPA-1\)/);
+  assert.equal(objects.get("projects/gate/about.md").text, before);
+});
+
+test("open_project refuses bad fields and says which", async () => {
+  const { store, objects, overrides } = memoryStore();
+  for (const [args, pattern] of [
+    [{ title: "T", priority: "P1", builder: "B" }, /needs a slug/],
+    [{ slug: "Bad Slug!", title: "T", priority: "P1", builder: "B" }, /not a project folder name/],
+    [{ slug: "_hidden", title: "T", priority: "P1", builder: "B" }, /not a project folder name/],
+    [{ slug: "ok", priority: "P1", builder: "B" }, /needs a title/],
+    [{ slug: "ok", title: "T", priority: "P9", builder: "B" }, /priority "P9"/],
+    [{ slug: "ok", title: "T", builder: "B" }, /priority is missing/],
+    [{ slug: "ok", title: "T", priority: "P1" }, /needs a builder/],
+    [{ slug: "ok", title: "T", priority: "P1", builder: "B", colour: "red" }, /does not take colour/],
+  ]) {
+    const result = await open(store, overrides, args);
+    assert.equal(result.isError, true, JSON.stringify(args));
+    assert.match(textOf(result), pattern);
+  }
+  assert.equal([...objects.keys()].filter((key) => key.endsWith("about.md")).length, 0, "nothing written");
+});
+
+test("a slug given as a path is accepted, and values with colons are quoted", () => {
+  const read = readOpenProject({ slug: "projects/my-gate/about.md", title: "Gate: part 2", priority: "P3", builder: "Wren", status: "in review", owner: "Nora", area: "engineering" });
+  assert.equal(read.fields.slug, "my-gate");
+  const note = projectAboutNote(read.fields);
+  assert.match(note, /^title: "Gate: part 2"$/m);
+  assert.match(note, /^status: in review$/m);
+  assert.match(note, /^owner: Nora$/m);
+  assert.match(note, /^area: engineering$/m);
+  assert.equal(frontMatterValue("@wren"), "@wren");
+});
+
+test("write action open_project translates to write_note's open_project", () => {
+  assert.ok(ACTIONS.write.open_project, "listed in the action table orient renders");
+  const translated = translateV2Params({ name: "write", arguments: { action: "open_project", args: { slug: "gate", title: "Gate", priority: "P1", builder: "Wren" } } });
+  assert.equal(translated.error, undefined, JSON.stringify(translated));
+  assert.equal(translated.params.name, "write_note");
+  assert.equal(translated.params.arguments.path, "projects/gate/about.md");
+  assert.deepEqual(translated.params.arguments.open_project, { slug: "gate", title: "Gate", priority: "P1", builder: "Wren" });
+});
+
+test("orient's org guide says to open a project and link it from pull requests", () => {
+  const chart = { version: 1, seats: [{ id: "pos-3", title: "CTO", holder: "Wren" }], links: [], publishedAt: null };
+  const text = orgGuideText(chart, chart.seats);
+  assert.match(text, /### Track work in projects/);
+  assert.match(text, /action: "open_project"/);
+  assert.ok(text.includes('SUPA-NNN'));
+  assert.ok(ORG_GUIDE_REVISION > Date.parse("2026-12-16T19:05:00Z"));
+});

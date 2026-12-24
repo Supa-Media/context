@@ -301,7 +301,6 @@ export function useDataMaking({
         <ConnectSourceDialog
           dataFolder={dataFolder}
           taken={taken}
-          sheet={compact}
           onMake={makeSource}
           {...(makeUrlSource === undefined ? {} : { onMakeUrl: makeUrlSource })}
           {...(makeAppSource === undefined ? {} : { onConnectApp: makeAppSource })}

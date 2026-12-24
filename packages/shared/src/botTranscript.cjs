@@ -1,6 +1,6 @@
 "use strict";
 
-const { errorLines, helperCounts, helperFailureLine } = require("./botRunErrors.cjs");
+const { errorLines, helperCounts, helperFailureLine, memoryLine, memoryOf } = require("./botRunErrors.cjs");
 
 /**
  * A bot run's visible transcript (`projects/bot-runner`, SUPA-208; Seyi, Dec 12 2026): after every run on the bot
@@ -22,6 +22,7 @@ const MAX_REPLY_CHARS = 4000;
 const MAX_RESULT_CHARS = 240;
 const MAX_EVENTS = 600;
 
+function scrubSecrets(value) {
 const REDACTED = "[redacted]";
 const PHONE_REDACTED = "[phone]";
 
@@ -61,7 +62,7 @@ const PHONES = [
 ];
 
 /** The text with every secret-shaped run and every phone number replaced. */
-function scrubSecrets(value) {
+
   let text = String(value ?? "");
   for (const pattern of SECRET_PATTERNS) text = text.replace(pattern, REDACTED);
   text = text.replace(AUTH_HEADER, (_match, scheme) => `${scheme} ${REDACTED}`);
@@ -113,6 +114,8 @@ function cleanEvents(events) {
         name: oneLine(event.name, 80),
         result: scrubSecrets(oneLine(event.result, MAX_RESULT_CHARS)),
         error: event.error === true,
+        ...(event.error === true && typeof event.path === "string" ? { path: oneLine(scrubSecrets(event.path), 160) } : {}),
+        ...(event.error === true && typeof event.errorMessage === "string" ? { errorMessage: oneLine(scrubSecrets(event.errorMessage), 160) } : {}),
       });
     }
   }
@@ -131,6 +134,13 @@ function askLine(ask) {
   return parts.length === 0 ? null : scrubSecrets(parts.join(" · "));
 }
 
+// Each CSV field is scrubbed before it is bounded; quoting also prevents Markdown fence injection.
+function csvField(value) {
+  const text = oneLine(scrubSecrets(value ?? "-"), 160).replace(/`/g, "'") || "-";
+  return text === '-' ? '-' : '"' + text.replace(/"/g, '""') + '"';
+}
+function csvRows(rows) { return rows.map(row => row.map(csvField).join(",")); }
+
 const quote = (text) =>
   text
     .split("\n")
@@ -147,6 +157,8 @@ function transcriptMarkdown(run) {
   const minutes = Math.max(0, Math.round((ended - started) / 60000));
   const exit = Number.isInteger(run?.exit) ? run.exit : null;
   const helpers = helperCounts(run.diagnostics?.helpers);
+  const memory = memoryLine(run.diagnostics?.memory);
+  const bytes = memoryOf(run.diagnostics?.memory) ?? {};
   const outcome = exit === null ? "stopped before it finished" : exit === 0 ? "finished" : `ended with code ${exit}`;
   const name = oneLine(run?.botName || "Bot", 64);
   const lines = [
@@ -157,6 +169,9 @@ function transcriptMarkdown(run) {
     `model: ${oneLine(run?.model || "", 60)}`,
     `started: ${new Date(started).toISOString()}`,
     `ended: ${new Date(ended).toISOString()}`,
+    // Bytes, so runs can be compared across a folder of sessions (SUPA-241).
+    ...(memory && Number.isSafeInteger(bytes.peak) ? [`memory_peak: ${bytes.peak}`] : []),
+    ...(memory && Number.isSafeInteger(bytes.helperPeak) ? [`helper_memory_peak: ${bytes.helperPeak}`] : []),
     "---",
     "",
     `# ${scrubSecrets(name)} run, ${new Date(started).toISOString().slice(0, 16).replace("T", " ")} UTC`,
@@ -164,6 +179,9 @@ function transcriptMarkdown(run) {
     `Ran ${minutes} min on ${oneLine(run?.model || "its model", 60)} and ${outcome}. What it was asked, what it said, and the tools it called. Its reasoning is not kept, and secrets and phone numbers are taken out.`,
     "",
     ...(helpers ? [`Helpers peaked at ${helpers.peak} of ${helpers.limit} running together. ${helpers.started} started and ${helpers.failed} failed.${helpers.models ? " By model: " + Object.entries(helpers.models).map(([model, count]) => `${model} ${count}`).join(", ") + "." : ""}`, ""] : []),
+    ...(run.sessionDiagnostics && helpers?.details?.length ? ["## Helpers", "", "```csv", ...csvRows([["helper", "model", "claims", "minutes", "tool calls", "result"], ...helpers.details.map(d => [d.group, d.model, d.claims?.join("; ") || "-", d.minutes, d.toolCalls, d.status])]), "```", ""] : []),
+    ...(run.sessionDiagnostics && (helpers?.toolFailures?.length || run.events?.some(e => e?.who === "tool" && e.error === true)) ? ["## Failed tools", "", "```csv", ...csvRows([["tool", "path or id", "error"], ...(helpers?.toolFailures ?? []).map(e => [e.name, e.path, e.errorMessage]), ...(run.events ?? []).filter(e => e?.who === "tool" && e.error === true).map(e => [e.name, e.path, e.errorMessage])]), "```", ""] : []),
+    ...(memory ? [memory, ""] : []),
     ...(helpers?.failures?.length ? ["## Helper failures", "", ...helpers.failures.map((failure) => "- " + scrubSecrets(oneLine(helperFailureLine(failure), 800))), ""] : []),
     ...errorLines(run),
     "## Asked",

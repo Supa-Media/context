@@ -27,7 +27,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { cardImageLeaf, cardSignature, hashTitle } from "../functions/lib/cardKey";
+import { shareCardName } from "../functions/lib/cardArt";
+import { cardImageLeaf } from "../functions/lib/cardKey";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import {
@@ -312,6 +313,64 @@ describe("what a short link reaches", () => {
     expect(JSON.stringify(never)).toBe(JSON.stringify(revoked));
   });
 
+  test("a short link to a named-recipient share still refuses anyone else (off-convex bug 1)", async () => {
+    /*
+      The slug finds the share; it never grants it. A non-recipient member gets
+      an unclaimed name's refusal. A signed-out reader gets no text and the
+      token path's NOT_AUTHENTICATED, so a real recipient is asked to sign in
+      (Steve Jobs, t_c1t8, 2026-12-13). Both with and without `?path=`.
+      A slug can be guessed where a token cannot, so an unclaimed slug answers a
+      signed-out reader with the same NOT_AUTHENTICATED (`anonymousSafe` in
+      `readShortLinkHandler`); `shortLinkSignedOut.test.ts` pins that.
+    */
+    const f = await fixture();
+    const created = await asUser(f.t, f.owner).mutation(api.functions.shares.createShare, {
+      workspaceId: f.workspaceId, path: ENTRY, recipient: "@dan",
+    });
+    const rows = await asUser(f.t, f.owner).query(api.functions.shares.listShares, { workspaceId: f.workspaceId });
+    const row = rows.find((candidate) => candidate.token === created.token)!;
+    await asUser(f.t, f.owner).mutation(api.functions.shares.setShareSlug, { shareId: row.shareId, slug: "named" });
+
+    // A member signed in gets an unclaimed name's refusal; a signed-out reader gets the sign-in prompt for both.
+    const never = await captureError(() =>
+      asUser(f.t, f.member).action(api.functions.shares.readShortLink, { handle: "nora", slug: "nothing-here" }),
+    );
+    expect(errorCode(never)).toBe("SHARE_UNAVAILABLE");
+    const byToken = await captureError(() => f.t.action(api.functions.shares.readSharedNote, { token: created.token }));
+    expect(errorCode(byToken)).toBe("NOT_AUTHENTICATED");
+    const asMember = (path?: string) =>
+      asUser(f.t, f.member).action(api.functions.shares.readShortLink, {
+        handle: "nora", slug: "named", ...(path === undefined ? {} : { path }),
+      });
+    for (const [attempt, expected] of [
+      [() => openAnonymously(f, "named"), byToken],
+      [() => openAnonymously(f, "named", ENTRY), byToken],
+      [() => asMember(), never],
+      [() => asMember(ENTRY), never],
+    ] as const) {
+      const failure = await captureError(attempt);
+      expect(failure).not.toBeNull();
+      expect(JSON.stringify(failure)).toBe(JSON.stringify(expected));
+      expect(JSON.stringify(failure)).not.toContain("New project intake");
+    }
+  });
+
+  test("an expired short link refuses exactly as an unclaimed name does (off-convex bug 1)", async () => {
+    const f = await fixture();
+    const share = await shortLink(f, "intake");
+    expect((await openAnonymously(f, "intake")).path).toBe(ENTRY);
+
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(share.shareId, { expiresAt: Date.now() - 1_000 });
+    });
+    const never = await captureError(() => openAnonymously(f, "nothing-here"));
+    const expired = await captureError(() => openAnonymously(f, "intake"));
+    const expiredWithPath = await captureError(() => openAnonymously(f, "intake", ENTRY));
+    expect(expired).not.toBeNull();
+    expect(JSON.stringify(expired)).toBe(JSON.stringify(never));
+    expect(JSON.stringify(expiredWithPath)).toBe(JSON.stringify(never));
+  });
+
   test("revoking the share kills the token too, so there is one revocation", async () => {
     const f = await fixture();
     const share = await shortLink(f, "intake");
@@ -506,53 +565,6 @@ describe("what a short link unfurls with", () => {
     });
   }
 
-  /*
-    WHOSE CONTEXT THE PICTURE MAY NAME.
-
-    The card leads with the workspace handle, because a share is somebody's
-    note being handed to somebody else. What bounds that is the *address*: a
-    short link has already told the crawler `@nora` before it asked for
-    anything, and a token link has not. Drawing the handle on a token link's
-    card would tell everyone it is ever forwarded to whose context it is —
-    permanently, because a platform that unfurls a link copies the image.
-
-    So this is the disclosure rule, checked at the one place it is decided.
-  */
-  test("a short link's card may name the workspace, because its URL already did", async () => {
-    const f = await fixture();
-    const share = await shortLink(f, "intake");
-    const subject = await f.t.query(internal.functions.shareCard.cardSubject, {
-      shareId: share.shareId,
-    });
-    // `@nora`, not `nora`: the card interpolates this without decoration, and
-    // a bare slug looks correct in a row and wrong in a picture.
-    expect(subject?.handle).toBe("@nora");
-  });
-
-  test("a token link's card may not, and that is the whole of the rule", async () => {
-    const f = await fixture();
-    // Same mint, same audience, same note — the only difference is that nobody
-    // claimed a name, so the address discloses nothing.
-    const share = await unlisted(f);
-    const subject = await f.t.query(internal.functions.shareCard.cardSubject, {
-      shareId: share.shareId,
-    });
-    expect(subject?.handle).toBeNull();
-  });
-
-  test("...and releasing the name takes it back off the card", async () => {
-    const f = await fixture();
-    const share = await shortLink(f, "intake");
-    await asUser(f.t, f.owner).mutation(api.functions.shares.setShareSlug, {
-      shareId: share.shareId,
-      slug: null,
-    });
-    const subject = await f.t.query(internal.functions.shareCard.cardSubject, {
-      shareId: share.shareId,
-    });
-    expect(subject?.handle).toBeNull();
-  });
-
   test("what the card calls the link comes off the row, never off the note", async () => {
     const f = await fixture();
     const share = await shortLink(f, "intake");
@@ -580,35 +592,14 @@ describe("what a short link unfurls with", () => {
     ).toBe("form");
   });
 
-  test("a claimed slug resolves to the card's leaf, and answers with its version", async () => {
+  test("a claimed slug names its picture, and says nothing else", async () => {
     const f = await fixture();
     const share = await shortLink(f, "intake");
-    await drawCard(f, share);
-
-    expect((await cardAt(f, "nora", "intake"))?.leaf).toBe(
-      cardImageLeaf(share.token, "Overview"),
-    );
-    const preview = await f.t.query(api.functions.shares.previewForShortLink, {
-      handle: "nora",
-      slug: "intake",
-    });
-    expect(preview.cardVersion).toMatch(/^[0-9a-f]{8}$/);
-  });
-
-  test("...and the version is a cache key, not the token and not the leaf", async () => {
-    const f = await fixture();
-    const share = await shortLink(f, "intake");
-    await drawCard(f, share);
-    const { cardVersion } = await f.t.query(
-      api.functions.shares.previewForShortLink,
-      { handle: "nora", slug: "intake" },
-    );
-    // Eight hex characters, over the title alone. It exists because the edge
-    // cannot invalidate an image and a different URL is the only invalidation
-    // there is — not to describe the picture, and never to carry the secret
-    // whose absence is the reason this route can exist at all.
-    expect(cardVersion).toBe(hashTitle(cardSignature("Overview")));
-    expect(share.token).not.toContain(cardVersion ?? "");
+    const ask = () => f.t.query(api.functions.shares.previewForShortLink, { handle: "nora", slug: "intake" });
+    const card = shareCardName({}, "Overview");
+    expect(await ask()).toEqual({ title: "Overview", cardVersion: null, card });
+    await asUser(f.t, f.owner).mutation(api.functions.shares.setShareCollecting, { shareId: share.shareId, collecting: true });
+    expect(await ask()).toMatchObject({ card: "form" });
   });
 
   test("a share with no card yet has no version and no leaf", async () => {

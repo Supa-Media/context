@@ -17,7 +17,13 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
 jest.mock("../features/console/files/LiveEditor", () => ({
-  LiveEditor: () => null,
+  /** The details line is drawn into a host the editor puts under the note's title; the stub puts it on the page. */
+  LiveEditor: ({ propertyHost }: { propertyHost?: HTMLElement | null }) =>
+    (jest.requireActual("react") as typeof import("react")).createElement("div", {
+      ref: (node: HTMLElement | null) => {
+        if (node !== null && propertyHost != null) node.appendChild(propertyHost);
+      },
+    }),
 }));
 
 import { act, createElement } from "react";
@@ -130,6 +136,6 @@ describe("the note reader", () => {
   test("an ordinary note draws no starter line", () => {
     const find = mount(`---\nstatus: done\n---${BODY}`);
     expect(find("note-starter-line")).toBeNull();
-    expect(find("note-properties")).not.toBeNull();
+    expect(find("note-chip-status")?.textContent).toBe("Done");
   });
 });

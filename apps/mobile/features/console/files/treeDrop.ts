@@ -124,9 +124,9 @@ export function planTreeDrop(input: TreeDropInput): TreeDropPlan {
     return next === null ? { kind: "none" } : { kind: "reorder", parent, folders: next };
   }
 
-  const problem = describeMoveProblem(from, parent, new Set(namesIn(listings, parent)));
+  const problem = describeMoveProblem(from, parent);
   if (problem !== null) return { kind: "refuse", reason: problem };
-  const moved = moveTargetFor(from, parent);
+  const moved = moveTargetFor(from, parent, namesIn(listings, parent));
   const at = level.paths.indexOf(target) + (side === "below" ? 1 : 0);
   return { kind: "place", from, parent, folders: [...level.paths.slice(0, at), moved, ...level.paths.slice(at)] };
 }

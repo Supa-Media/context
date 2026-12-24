@@ -39,6 +39,7 @@ import { useRunOperation } from "./fileBrowser/useRunOperation";
 import { useSaving } from "./fileBrowser/useSaving";
 import { useConflictsAndDrafts } from "./fileBrowser/useConflictsAndDrafts";
 import { useQueuedOps } from "./fileBrowser/useQueuedOps";
+import { useLeaving } from "./fileBrowser/useLeaving";
 import { useCreateAndMove } from "./fileBrowser/useCreateAndMove";
 import { useNoteCreate } from "./fileBrowser/useNoteCreate";
 import { useContextMoves } from "./fileBrowser/useContextMoves";
@@ -98,7 +99,9 @@ export function useFileBrowser(options: FileBrowserOptions): FileBrowser {
   const withSaving = { ...withRunOperation, ...useSaving(withRunOperation) };
   const withConflictsAndDrafts = { ...withSaving, ...useConflictsAndDrafts(withSaving) };
   const withQueuedOps = { ...withConflictsAndDrafts, ...useQueuedOps(withConflictsAndDrafts) };
-  const withCreateAndMove = { ...withQueuedOps, ...useCreateAndMove(withQueuedOps) };
+  // What a delete leaves, its line, and Undo's way back.
+  const withLeaving = { ...withQueuedOps, ...useLeaving(withQueuedOps) };
+  const withCreateAndMove = { ...withLeaving, ...useCreateAndMove(withLeaving) };
   const withNoteCreate = { ...withCreateAndMove, ...useNoteCreate(withCreateAndMove) };
   const withContextMoves = { ...withNoteCreate, ...useContextMoves(withNoteCreate) };
   const withRowCommands = { ...withContextMoves, ...useRowCommands(withContextMoves) };

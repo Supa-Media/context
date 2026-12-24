@@ -4,7 +4,7 @@ import { Pressable, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
 import { StatusWords } from "../../design/components/StatusWords";
-import { useColors, useThemedStyles } from "../../design/theme";
+import { useThemedStyles } from "../../design/theme";
 import { agoLabel } from "../files/mail/model";
 import { isMe, sideName, waitedFor, type Conversation } from "./model";
 import { OwnerFace } from "../files/folderPage/Glyphs";
@@ -26,7 +26,6 @@ export function MailRow({
   onPress: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { last } = conversation;
   const threads = conversation.threads ?? 0;
   // The one face a row leads with: the bot, else the first other person in the mail.
@@ -46,7 +45,7 @@ export function MailRow({
         <View style={styles.rowTop}>
           {conversation.pinned === true ? (
             <View aria-hidden style={styles.pin} testID={`mail-pinned-${conversation.path}`}>
-              <Icon name="pin" size={13} color={colors.muted} />
+              <Icon name="pin" size={13} />
             </View>
           ) : null}
           <Text variant="tree" numberOfLines={1} style={[styles.name, conversation.fresh && styles.bold, styles.grow]} testID={conversation.fresh ? `mail-new-${conversation.path}` : undefined}>

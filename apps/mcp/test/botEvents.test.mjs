@@ -87,7 +87,7 @@ test("every line that reaches a bot is logged as asked, with its kind, and count
   ]);
   assert.deepEqual(w.routines.inbox.events.days({ bot: "grok-bot" }), [{ bot: "grok-bot", day: "2026-11-25", asked: 2, asks: 1, directed: 0, read: 0, answered: 0, closed: 0 }]);
   // Never a message's words, in any event.
-  assert.doesNotMatch(JSON.stringify(w.routines.inbox.events.of("grok-bot")), /launch code|4471|score it/);
+  assert.doesNotMatch(JSON.stringify(w.routines.inbox.events.of("grok-bot")), /launch code|\b4471\b|score it/);
 });
 
 test("each asked line keeps whom it went to, so a line to one named bot counts as an ask (Billy, 2026-12-01)", { skip }, () => {
@@ -296,7 +296,7 @@ test("through the object: a bound bot's read marks its mail read, and a close le
     assert.deepEqual(events(), ["asked", "read", "closed"]);
     const check = await w.call("ws.bots.check", { ...TEAM, bot: "Grok Bot" });
     assert.deepEqual(check.items, []);
-    assert.doesNotMatch(JSON.stringify(w.store.areaRoutines.inbox.events.of("grok-bot")), /launch code|4471/);
+    assert.doesNotMatch(JSON.stringify(w.store.areaRoutines.inbox.events.of("grok-bot")), /launch code|\b4471\b/);
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -324,7 +324,7 @@ test("through the object: a reader who can't see the note closes nothing, and le
     assert.equal(card.bot, "grok-bot");
     // The line is to Grok Bot by name, so it is a request the card counts (Billy's rule), not a note to everyone.
     assert.deepEqual({ requests: card.windows[0].requests, notes: card.windows[0].notes }, { requests: 1, notes: 0 });
-    assert.doesNotMatch(JSON.stringify(card), /launch code|4471|areas\/secret/);
+    assert.doesNotMatch(JSON.stringify(card), /launch code|\b4471\b|areas\/secret/);
   } finally {
     globalThis.fetch = realFetch;
   }

@@ -95,7 +95,7 @@ export interface AppFrameProps {
    *
    * A slot in the frame rather than a strip the editor region draws, because
    * the thing that makes a tab look like a tab is the *boundary*: the active
-   * one is filled in `pageSurface` against the bar's `chromeSurface`, so it
+   * one is filled in `noteSheet` against the bar's `chromeSurface`, so it
    * reads as the front edge of the page below. A strip drawn on the page has
    * no boundary to meet and the active tab disappears into its own ground —
    * measured, in exactly that state, before this moved.
@@ -162,6 +162,11 @@ export interface AppFrameProps {
    * caller's; see `features/console/files/SyncSheet.tsx`.
    */
   syncSlot?: ReactNode;
+  /**
+   * The phone's top bar over a note (Quiet, 2026-12-22): filled with the note's own paper, so the words pass under a
+   * plain edge rather than under floating keys. Off, the bar has no fill, as over a list or a page's cover.
+   */
+  paperBar?: boolean;
   /** Opens the palette. Renders the search field on web, a button on touch. */
   onSearch?: () => void;
   /**
@@ -173,6 +178,13 @@ export interface AppFrameProps {
    * button, rather than a 260px empty strip and a button that opens nothing.
    */
   explorer?: ReactNode;
+  /**
+   * The page is an app of its own that fills the window (Agent Mail): no tab row over it at a pointer density, so with
+   * no `explorer` all that is left of the frame is the right rail and the bottom bar. A window whose own buttons sit in
+   * that row keeps it, empty, to be dragged by. On a phone neither the bar over the page nor the one under it is drawn:
+   * the page has its own way back, its own search and its own new button, and it clears the clock and the home bar itself.
+   */
+  wholePage?: boolean;
   /** Counts and save state, on the bottom edge of a pointer layout. */
   status?: ReactNode;
   /**
@@ -199,8 +211,10 @@ export function AppFrame({
   topTrailing,
   accountSlot,
   syncSlot,
+  paperBar = false,
   onSearch,
   explorer,
+  wholePage = false,
   aside,
   status,
   bottomBar,
@@ -231,11 +245,11 @@ export function AppFrame({
     bottomBarShowing,
     contentInsets,
     api,
-  } = useFrameController({ explorer, aside, bottomBar: bare ? undefined : bottomBar, bare });
+  } = useFrameController({ explorer, aside, bottomBar: bare || wholePage ? undefined : bottomBar, bare: bare || wholePage, wholePage, paperBar });
   const fillsParent = useContext(FrameFillsParent);
   const asideOutside = !compact && regions.aside === "column";
 
-  const topBar = bare && compact ? null : frameTopBar({
+  const topBar = (bare && compact) || (wholePage && !holdsLights) ? null : frameTopBar({
     styles,
     compact,
     insets,
@@ -247,6 +261,7 @@ export function AppFrame({
     lead,
     tabs,
     syncSlot,
+    paperBar,
     topTrailing,
     onSearch,
     asideToggle,
@@ -294,6 +309,8 @@ export function AppFrame({
             line reachable with `contentInsets.top`.
           */
           compact ? null : { paddingTop: insets.top },
+          // There the page pays both edges, on its own paper (`FrameApi.contentInsets` is zero under it).
+          compact && wholePage ? styles.wholePage : null,
         ]}
         testID="app-frame"
       >

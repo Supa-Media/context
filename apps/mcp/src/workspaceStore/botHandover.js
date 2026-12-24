@@ -22,6 +22,8 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import botPresence from "../../../../packages/shared/src/botPresence.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { TO_GROUP, queueObligation } from "./botInbox.js";
+import { obligationLog } from "./obligationLog.js";
 import { botOfArea } from "./botMail.js";
 
 const { cardOwner, cardMailName } = botFolders;
@@ -102,6 +104,9 @@ export function botHandover(sql, { inbox, bots, facts, tell = () => {}, now = Da
     const exists = all(sql.exec("SELECT rowid AS id FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", target, row.note_key, row.thread_key)).length > 0;
     if (exists) sql.exec("DELETE FROM ws_bot_asks WHERE rowid = ?", row.id);
     else sql.exec("UPDATE ws_bot_asks SET bot = ?, handed_from = ?, handed_at = ?, handed_why = ?, read_at = NULL WHERE rowid = ?", target, bot, at, why, row.id);
+    // The obligation log (SUPA-255): the ask is reassigned from `bot` to `target`, which owes it from now on.
+    const owed = queueObligation(row);
+    if (owed !== null) obligationLog(sql).reassigned({ id: owed.id, toId: queueObligation({ ...row, bot: target })?.id ?? owed.id, toBot: target, toPosition: null, at, by: "handover", outcome: "handed_over" });
     const mailKind = row.kind === "routine" ? "routine" : Number(row.ask ?? 0) === 1 ? "ask" : "note";
     const addressed = row.kind === "mail" ? (row.addressed === "one" ? "one" : "everyone") : null;
     inbox.events.record({ bot, event: "closed", noteKey: row.note_key, note: row.note, mailKind, by: "handover", where: target, at });
@@ -143,6 +148,8 @@ export function botHandover(sql, { inbox, bots, facts, tell = () => {}, now = Da
         if (owner === "") continue;
         const rows = all(sql.exec(`SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? AND kind IN ${MOVES} ORDER BY at`, bot));
         for (const row of rows) {
+          // A message to a group reaches the bots in it, and no other.
+          if (row.addressed === TO_GROUP) continue;
           const destination = destinationOf(row, { bot, card, at });
           if (destination === null) continue;
           const context = { bot, owner, why: destination.why, at };
@@ -165,13 +172,17 @@ export function botHandover(sql, { inbox, bots, facts, tell = () => {}, now = Da
      * The handovers `sender` has not been told yet, for the notes `sees` lets it read, oldest first, at most 20. They
      * are marked told when handed here: `[{note, thread, from, to, why, at}]`. Why: a sender learns where its ask went,
      * once, and never from a note it may not read (agent mail v2 change 8, approved by Seyi 2026-12-05 7:10 PM ET, `projects/agent-mail-v2/doc.md`).
+     * `again`: the rows an earlier try of this same check-in told, whose answer was lost (`checkTries.js`); `onTold`
+     * hears the rows told now.
      */
-    noticesFor(sender, sees = () => true) {
+    noticesFor(sender, sees = () => true, { again = [], onTold = (_ids) => {} } = {}) {
       const name = mailJoinName(sender);
       if (name === "") return [];
-      const shown = all(sql.exec("SELECT * FROM ws_bot_handovers WHERE sender = ? AND told_at IS NULL ORDER BY at, id", name))
+      const retold = again.length === 0 ? [] : all(sql.exec("SELECT * FROM ws_bot_handovers WHERE id IN (SELECT value FROM json_each(?)) AND sender = ? AND told_at IS NOT NULL ORDER BY at, id", JSON.stringify(again), name));
+      const shown = [...retold, ...all(sql.exec("SELECT * FROM ws_bot_handovers WHERE sender = ? AND told_at IS NULL ORDER BY at, id", name))]
         .filter((row) => sees(row.note))
         .slice(0, NOTICES_AT_ONCE);
+      onTold(shown.map((row) => row.id));
       for (const row of shown) sql.exec("UPDATE ws_bot_handovers SET told_at = ? WHERE id = ?", now(), row.id);
       return shown.map((row) => ({ note: row.note, thread: row.thread ?? null, from: row.from_bot, to: row.to_bot, why: row.why, at: Number(row.at) }));
     },

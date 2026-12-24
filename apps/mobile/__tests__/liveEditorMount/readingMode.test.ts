@@ -117,7 +117,7 @@ describe("toggling reading mode redraws the note on the spot", () => {
    */
   test("a table below the first parsed chunk becomes a grid when the parse reaches it", () => {
     const filler = Array.from(
-      { length: 140 },
+      { length: 400 },
       (_, index) => `Paragraph ${index} of ordinary prose in this note.`,
     ).join("\n\n");
     const doc = `${filler}\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n`;
@@ -125,7 +125,7 @@ describe("toggling reading mode redraws the note on the spot", () => {
     const m = mount({ value: doc, editable: false });
     const view = viewIn(m.container);
 
-    // The premise: the note really is longer than the first parse.
+    // The premise: the note really is longer than the opening a mount reads (`parseOpening.ts`).
     expect(syntaxTreeAvailable(view.state, doc.length)).toBe(false);
     expect(gridsIn(view)).toBe(0);
 

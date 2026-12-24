@@ -75,7 +75,10 @@ export {
   referrerOriginOf,
   SIGNUP_CHANNELS,
   signupChannelOf,
+  isTextedSource,
   refTokenOf,
+  TEXTED_SOURCES,
+  type TextedSource,
   REF_TOKEN,
   type FirstTouch,
   type SignupChannel,
@@ -166,6 +169,7 @@ export {
 
 /** The pasted pictures a published page embeds, carried with it. */
 export { PUBLISHED_IMAGE_LEAF, publishedImageLeaves } from "./publishedImages";
+export { previewImageField, websitePreviewImage, type WebsitePreviewImage } from "./websitePreviewImage";
 
 /**
  * The path-only contract for bucket-backed website routes. Page metadata and
@@ -327,6 +331,7 @@ export {
   type UsageButton,
 } from "./usageButtons";
 export * from "./usageJourneys";
+export * from "./visitSource";
 export {
   CLOUD_TRANSCRIPTION_CONSENT_VERSION,
   CLOUD_TRANSCRIPTION_DISCLOSURE,

@@ -486,3 +486,55 @@ test("the object answers no list for a workspace whose notes are not on it, or f
   assert.equal(bucket.served, false, JSON.stringify(bucket));
   assert.equal(bucket.items, undefined);
 });
+
+// Off Convex (SUPA-93): once Convex's copy of the tree has stopped, the daily emptying asks the object what is due
+// (`ws.trash.due`, `dueStampFolder`) instead of reading the copy. Sabotage (checked): drop the date check in
+// `dueStampFolder` and the fresh trash is named; drop the home check in `serve.js` and the bucket case is served.
+test("the object names the oldest trash past 30 days, then the next, and none that is younger", { skip }, async () => {
+  const w = await world();
+  const now = Date.now();
+  seedTrash(w, [
+    { at: now - 2 * DAY, files: ["areas/fresh.md"] },
+    { at: now - 31 * DAY, files: ["areas/due.md"] },
+    { at: now - 40 * DAY, files: ["areas/older.md", "areas/older-2.md"] },
+  ]);
+  const client = workspaceClient(w.env, w.alice.pwid);
+  const older = `.context/trash/${stampOf(now - 40 * DAY)}`;
+  assert.deepEqual(await client.trash.due(), { served: true, folder: older });
+  // Erased by the object itself: the next ask names the next one, with no copy in between to catch up.
+  while ((await client.write.erase({ path: older })).more === true);
+  assert.deepEqual(await client.trash.due(), { served: true, folder: `.context/trash/${stampOf(now - 31 * DAY)}` });
+  await client.write.erase({ path: `.context/trash/${stampOf(now - 31 * DAY)}` });
+  assert.deepEqual(await client.trash.due(), { served: true, folder: null });
+});
+
+test("a note restored from the trash leaves nothing due, though its stamp was old", { skip }, async () => {
+  const w = await world();
+  const trashed = await call(w, w.alice.token, "/files/trash", { path: "areas/money.md" });
+  assert.equal(trashed.status, 200, JSON.stringify(trashed.body));
+  const client = workspaceClient(w.env, w.alice.pwid);
+  // Thirty-one days on (the object's clock only: the session's token is read at the real time), the trash is due;
+  // restored, it is not.
+  const in31Days = async () => {
+    const realNow = Date.now;
+    const later = realNow() + 31 * DAY;
+    Date.now = () => later;
+    try {
+      return await client.trash.due();
+    } finally {
+      Date.now = realNow;
+    }
+  };
+  assert.deepEqual(await in31Days(), { served: true, folder: trashed.body.to.split("/").slice(0, 3).join("/") });
+  const restored = await call(w, w.alice.token, "/files/restore", { from: trashed.body.to, to: "areas/money.md" });
+  assert.equal(restored.status, 200, JSON.stringify(restored.body));
+  assert.deepEqual(await in31Days(), { served: true, folder: null });
+});
+
+test("a workspace whose notes are not in its object answers nothing due: served false", { skip }, async () => {
+  const w = await world();
+  seedTrash(w, [{ at: Date.now() - 40 * DAY, files: ["areas/older.md"] }]);
+  const client = workspaceClient(w.env, w.alice.pwid);
+  await client.setHome("bucket");
+  assert.deepEqual(await client.trash.due(), { served: false });
+});

@@ -3,12 +3,12 @@
  * and the bot card through the note writer (with the etag it read, so a concurrent edit is caught), and the chart
  * through `project_authority` configure (with the version it read).
  *
- * Seats change in two steps. The note says who holds the seat; the published chart is the authority. The chart's
- * grants are read before the note changes, because once a bound seat's holder changes the gateway serves the chart
- * stale (no links) until an owner republishes it. An owner's save then republishes the same grants over the new
- * positions, dropping powers left with a vacant end; anyone else's save leaves the chart for an owner, and says so.
+ * The note is the seat: who holds it is its `actor`, and the change counts on the next read, whoever saved it
+ * (docs/decisions/identity-and-access/org-chart-is-the-notes.md). An owner's save also tidies the owner's grants,
+ * dropping assistant powers left with a vacant end; nobody else changes the grants.
  */
 
+import { errorWords } from "../../files/browser/errorWords";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
@@ -72,7 +72,7 @@ export function cardProps(text: string): Record<string, string> {
 /**
  * The last chart and card the panels on one page read: pressing the next person or bot draws their panel at once from
  * what is already in hand, then the fresh read replaces it (Dev2, Dec 16: "it loads and looks less crazy"). The page
- * owns it (`orgPage/OrgSlot.tsx`), so it lives as long as the page and is never shared between readers.
+ * owns it (`orgPage/OrgViews.tsx`), so it lives as long as the page and is never shared between readers.
  */
 export type SeatReads = { data: Map<string, SeatData>; cards: Map<string, BotCardState | null> };
 export function seatReads(): SeatReads {
@@ -149,7 +149,7 @@ export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "r
         setCard(nextCard);
         if (said) setError(said);
       } catch (issue) {
-        if (live.current) setError(issue instanceof Error ? issue.message : "The workspace couldn’t complete this change.");
+        if (live.current) setError(errorWords(issue, "The workspace couldn’t complete this change."));
       } finally {
         pending.current = false;
         if (live.current) setBusy(false);
@@ -177,11 +177,11 @@ export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "r
     run(async (now) => {
       const seat = findPosition(now.chart.positions, seatId);
       if (!seat?.path || !seat.etag || seat.noteWritable !== true) throw new Error("You can’t change this seat’s note.");
-      // The grants as published, before the holder changes and the chart reads stale.
+      // The owner's grants as read before the holder changes.
       const grants = now.stale ? null : now.chart;
       await writeFields(seat.path, seat.etag, { actor: holder });
-      if (!grants || now.version === 0) return now.stale ? "Saved. The chart needs an owner to republish it." : undefined;
-      if (!owner) return "Saved. An owner republishes the chart for the change to count.";
+      if (!grants || now.version === 0) return now.stale ? "Saved. Decision grants stay paused until the position notes are fixed in Organization settings." : undefined;
+      if (!owner) return undefined;
       const after = await fetchData();
       const { links, dropped } = linksAfterSeats(grants.links, after.chart.positions);
       await send({
@@ -192,11 +192,11 @@ export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "r
       return dropped.length ? `Saved. Assistant powers on ${dropped.map((d) => `${d.from} for ${d.to}`).join(", ")} ended with the seat.` : undefined;
     });
 
-  /** Turns one assistant power on or off on chart link `index`. Owners only: it republishes the chart. */
+  /** Turns one assistant power on or off on chart link `index`. Owners only: it publishes the owner's grants. */
   const setPower = (index: number, power: Power, on: boolean) =>
     run(async (now) => {
       if (!owner) throw new Error("Only a workspace owner can change assistant powers.");
-      if (now.stale) throw new Error("The chart is out of date. Republish it in Organization settings first.");
+      if (now.stale) throw new Error("Decision grants are paused. Fix the position notes in Organization settings first.");
       const links: PowerLink[] = withPower(now.chart.links, index, power, on);
       await send({ action: "configure", chart: chartForConfigure(now.chart, links), expectedVersion: now.version });
     });

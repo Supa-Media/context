@@ -334,3 +334,42 @@ and "maybe we should setup both webhook and a lightweight check every 5 minutes"
 Tests: `noteMail.test.mjs` (first line makes the note), `setArea.test.mjs`,
 `botLogins.test.mjs`, `botInbox.test.mjs`, `apps/mobile/__tests__/botHealth.test.ts`,
 `areaBotPrompts.test.ts`.
+
+## A position keeps routines too, and nothing hardcodes one
+
+*Decided by Dev, 2026-12-21* ("since we moved to org charts now they should be
+position routines", then "remove hard coded routines entirely").
+
+**Why.** The CTO's hourly sweep was a gateway cron with a bot's name in
+`wrangler.toml`. When the CTO seat moved from Linus to Torvalds on Dec 20, the
+sweep kept signing its mail as Linus, and position mail refused every send:
+9 to 14 findings an hour, none delivered, for a day. Work that belongs to a
+seat has to follow the seat, and work kept in code can't be seen or changed
+from Context.
+
+- **A position routine is a note in the seat's folder**:
+  `organization/positions/<slug>/routines/<how often>/<name>.md`, in the same
+  format as an area's. The same clock in the workspace object runs it
+  (`workspaceStore/positionRoutines.js` says which notes are position
+  routines; `areaRoutines.js` runs them).
+- **It goes to whoever holds the seat when it comes due**: the position note's
+  `actor:` (its mail name), else `holder:`. A person's seat (`kind: human`, or a
+  holder written `@name`) or an empty seat is sent nothing (`no_bot`). A
+  handover moves the seat's routines with it and needs no edit. Its answer, in
+  the routine's own note, is read against the same holder
+  (`botMail.js` `checkRoutine`), never the area `owner:` rule, which a
+  position note does not carry: read that way, no answer was ever counted and
+  the holder looked busy for twenty minutes after every run.
+- **The seat's holder keeps them**, like its lessons and playbooks: the
+  holder, its assistant or an owner may write `routines/`
+  (`projects/positionMemory.js`), unsigned, because the clock reads their
+  front matter.
+- **A seat has no weekly cap.** Caps are a bot's share of its week in an area
+  (`works_in:`). A seat's work is the holder's job.
+- **No recurring bot work lives in code.** The gateway's only cron is
+  infrastructure, the daily Gmail watch renewal. The CTO sweep's code, cron and
+  `CONTEXT_CTO_SWEEP_SEAT` are deleted, and its checks are now the CTO seat's
+  routine note.
+
+Tests: `positionRoutines.test.mjs`. Undo position routines and a seat's
+routine goes nowhere. Hardcode a bot's name and it fails the handover test.

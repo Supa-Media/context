@@ -193,6 +193,8 @@ const MANAGE = [
   ["fill_dates", "fill_dates", { after: "a.md" }],
   ["project_ids", "project_ids", { dry_run: true }],
   ["mail_archive", "mail_archive", { dry_run: true, prefixes: ["areas/devops/mail/"] }],
+  ["asks", "asks", { op: "list", for: "@nora" }],
+  ["mail_pins", "mail_pins", { op: "pin", chat: "pos-4" }],
   ["data_sync", "data_sync", { op: "status", about: "data/status/about.md" }],
   ["area", "set_area", { area: "areas/finance", owner: "Finance", bot: { name: "Finance", whose: "@nora", reach: "webhook" } }],
   ["pair_device", "pair_device", { code: "KQ7-4MP" }],
@@ -449,7 +451,7 @@ test("every row of ACTIONS names a tool, and every row is covered above", () => 
   const rows = Object.entries(ACTIONS).flatMap(([verb, actions]) => Object.keys(actions).map((action) => `${verb}.${action}`));
   const covered = new Set([
     // `write.save_many` is covered through the worker in `bulkNotes.test.mjs`.
-    ...["write.save", "write.save_many", "write.comment", "write.mail", "write.upload", "write.remember", "write.answer", "write.update_answer", "write.retract_answer", "write.vote", "write.save_session", "write.report_problem", "write.rows"],
+    ...["write.save", "write.save_many", "write.comment", "write.mail", "write.upload", "write.remember", "write.answer", "write.update_answer", "write.retract_answer", "write.vote", "write.save_session", "write.report_problem", "write.rows", "write.open_project"],
     ...MANAGE.map(([action]) => `manage.${action}`),
     ...["manage.website", "manage.project_authority", "send.api", "send.email", "send.email_draft", "send.calendar", "send.forward_rule", "send.notify", "send.answer_report", "send.slack", "send.google_chat", "send.app"],
   ]);

@@ -163,7 +163,9 @@ describe("nothing here is a setting", () => {
     const text = container.textContent ?? "";
     expect(text).not.toContain("Sync schedule");
     expect(text).not.toContain("every five minutes");
-    expect(text).toContain("Nothing is copied into your notes in bulk;");
+    expect(text).not.toContain("Nothing is copied into your notes in bulk;");
+    act(() => (container.querySelector('[data-testid="google-data-use"]') as HTMLElement).click());
+    expect(container.textContent ?? "").toContain("Nothing is copied into your notes in bulk;");
   });
 
   test("no attachment policy: the choice is gone from the panel entirely", () => {
@@ -182,9 +184,9 @@ describe("a shared workspace is told why, not offered a control", () => {
     expect(container.querySelector('[data-testid="connect-google"]')).toBeNull();
   });
 
-  test("...and it is told it has no mailbox of its own rather than shown an empty field", () => {
+  test("...and it is told the mailbox is in the personal workspace rather than shown an empty field", () => {
     const container = panel(shared());
-    expect(container.textContent ?? "").toContain("no mailbox or calendar of its own");
+    expect(container.textContent ?? "").toContain("In your personal workspace");
   });
 });
 
@@ -192,6 +194,7 @@ describe("the owner gate", () => {
   test("no Google actions means no Add account at all", () => {
     const container = panel(personal({ googleConnections: [CONNECTION], googleActions: undefined }));
     expect(container.querySelector('[data-testid="connect-google"]')).toBeNull();
+    act(() => (container.querySelector('[data-testid="google-data-use"]') as HTMLElement).click());
     expect(container.textContent ?? "").toContain("Only an owner");
   });
 });

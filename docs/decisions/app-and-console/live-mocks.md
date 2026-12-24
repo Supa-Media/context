@@ -254,7 +254,7 @@ the app's do, and the switch sits on its own line under the large title.
 picture when the kit carries one for that handle (`infra/embed-sandbox/kit/avatars/<handle>.webp`,
 64 pixels, served at `/kit/faces/avatars/` from the sandbox's own origin, so
 `img-src` names that origin and nothing else). Otherwise it falls back as the
-app does: a person is the Supa mark (`faces/faceLogo.ts`) on the ground
+app does: a person is a brush drawing (`faces/defaultFace.ts`) on the ground
 `defaultFace.ts`'s hash picks from `DEFAULT_FACE_GROUNDS`, a bot
 (`bot: true`) its initial on a tile, nobody a dashed "?". The kit carries no
 bot's picture yet: a bot's logo is an upload in its workspace, team content,

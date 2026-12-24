@@ -1,35 +1,22 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useConvexAuth, useMutation, useQueries, type RequestForQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../design/components/Button";
-import { TextLink } from "../design/components/TextLink";
-import { Card } from "../design/components/Card";
-import { CenteredScroll } from "../design/components/CenteredScroll";
 import { FormError } from "../design/components/Input";
-import { Text } from "../design/components/Text";
-import { clamp, leading, pointerType as t, radii, space } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { EMPTY_QUERY_SPEC } from "../console/querySpec";
 import { CONSOLE_ROUTE } from "../auth/redirect";
 import { WELCOME_ROUTE } from "../onboarding/route";
-import { ContextOverview } from "../overview/ContextOverview";
-import { ReportLink } from "../report/ReportLink";
-import { Title } from "./Title";
-
-export { Title };
-import { atName } from "../console/format";
+import { FlowButton, FlowGroup, FlowPage } from "../flow/Flow";
+import { FlowEnd, FlowWait } from "../flow/FlowEnd";
+import { InvitationRows } from "./InvitationRows";
 import {
-  acceptanceLine,
   contextLabel,
   describeInviteFailure,
   firstParam,
-  invitationLede,
-  invitationTerms,
   joinTitle,
   resolveInviteView,
-  workspaceInitials,
   type InvitationsResult,
   type InviteDecision,
   type InviteView,
@@ -111,55 +98,18 @@ export function InviteScreen() {
   if (view.kind === "joined") return <Redirect href={view.href} />;
 
   return (
-    <InvitePage testID="invite-page">
-      <InviteBody
-        view={view}
-        now={Date.now()}
-        onDecide={decide}
-        onLeaveForConsole={() => router.replace(CONSOLE_ROUTE)}
-        onLeaveForWelcome={() => router.replace(WELCOME_ROUTE)}
-      />
-    </InvitePage>
+    <InviteBody
+      view={view}
+      now={Date.now()}
+      onDecide={decide}
+      onLeaveForConsole={() => router.replace(CONSOLE_ROUTE)}
+      onLeaveForWelcome={() => router.replace(WELCOME_ROUTE)}
+    />
   );
 }
 
 /**
- * The chrome both invitation screens sit in: one dark ground, the wordmark, and
- * a column that centres on a tall window and scrolls on a short one.
- *
- * `CenteredScroll` is not optional here for the reason it is not optional on
- * the consent screen. This body runs well past 900px once the overview is on
- * it, and the window it lands in is often a 390x700 phone somebody opened an
- * email in — centred inside a clipped flex box, Accept and Decline would be
- * off the bottom of the screen with nothing to scroll.
- */
-export function InvitePage({
-  children,
-  testID,
-}: {
-  children: ReactNode;
-  testID?: string;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.ground}>
-      <CenteredScroll testID={testID}>
-        <View style={styles.wrap}>
-          <Text variant="mark" style={styles.mark}>
-            Context
-            <Text variant="mark" style={styles.markSuffix}>
-              .lc
-            </Text>
-          </Text>
-          {children}
-        </View>
-      </CenteredScroll>
-    </View>
-  );
-}
-
-/**
- * The screen's body, given an already-resolved view.
+ * The screen, given an already-resolved view.
  *
  * Exported for the same reason `ConsentBody` is: every state this can be in —
  * including the ones that need a spent token or a backend that threw — can then
@@ -178,11 +128,7 @@ export function InviteBody({
   onLeaveForConsole: () => void;
   onLeaveForWelcome: () => void;
 }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const titleSize = clamp(26, 2.9, 36, width);
-
+  const leave = { onLeaveForConsole, onLeaveForWelcome };
   switch (view.kind) {
     case "wait":
     case "signIn":
@@ -190,14 +136,7 @@ export function InviteBody({
       return null;
 
     case "loading":
-      return (
-        <Card>
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
-            <Text variant="rowSub">Checking this invitation…</Text>
-          </View>
-        </Card>
-      );
+      return <FlowWait words="Checking this invitation…" testID="invite-page" />;
 
     case "unavailable":
       // Not `dead`. The list failed to load, which says nothing at all about
@@ -205,165 +144,66 @@ export function InviteBody({
       // is not is a mistake they cannot undo.
       return (
         <DeadEnd
-          titleSize={titleSize}
           headline="We couldn't check this invitation"
-          detail="Something went wrong reading your invitations, not with the link. Reload the page, or open it again from your email."
-          onLeaveForConsole={onLeaveForConsole}
-          onLeaveForWelcome={onLeaveForWelcome}
+          detail="The link is still good. Reload the page, or open it again from your email."
+          {...leave}
           testID="invite-unavailable"
         />
       );
 
     case "dead":
-      return (
-        <DeadEnd
-          titleSize={titleSize}
-          headline={view.headline}
-          detail={view.detail}
-          onLeaveForConsole={onLeaveForConsole}
-          onLeaveForWelcome={onLeaveForWelcome}
-          testID="invite-dead"
-        />
-      );
+      return <DeadEnd headline={view.headline} detail={view.detail} {...leave} testID="invite-dead" />;
 
     case "declined":
       return (
         <DeadEnd
-          titleSize={titleSize}
           headline="Declined"
           detail="Nothing was shared, and the link is spent. Whoever invited you sees only that it is no longer outstanding."
-          onLeaveForConsole={onLeaveForConsole}
-          onLeaveForWelcome={onLeaveForWelcome}
+          {...leave}
           testID="invite-declined"
         />
       );
 
-    case "ready":
+    case "ready": {
+      const { invitation, busy, error } = view;
+      const label = contextLabel(invitation);
       return (
-        <ReadyBody
-          view={view}
-          now={now}
-          titleSize={titleSize}
-          onDecide={onDecide}
-        />
+        <FlowPage
+          title={joinTitle(invitation)}
+          testID="invite-page"
+          foot={
+            /*
+              Decline on the left, Join on the right and filled (Dev2,
+              2026-11-29): joining is the step this screen exists for. Both are
+              one size, so declining is just as easy to hit.
+            */
+            <>
+              <FlowButton
+                label={busy === "decline" ? "Declining…" : "Decline"}
+                disabled={busy !== null}
+                accessibilityLabel={`Decline the invitation to ${label}`}
+                onPress={() => onDecide("decline")}
+                testID="invite-decline"
+              />
+              <FlowButton
+                kind="primary"
+                label={busy === "accept" ? "Joining…" : "Join"}
+                disabled={busy !== null}
+                accessibilityLabel={`Accept the invitation to ${label}`}
+                onPress={() => onDecide("accept")}
+                testID="invite-accept"
+              />
+            </>
+          }
+        >
+          <FlowGroup testID="invite-context">
+            <InvitationRows invitation={invitation} now={now} reportTestID="invite-report" />
+          </FlowGroup>
+          {error ? <FormError headline={error.headline} next={error.next} /> : null}
+        </FlowPage>
       );
+    }
   }
-}
-
-function ReadyBody({
-  view,
-  now,
-  titleSize,
-  onDecide,
-}: {
-  view: Extract<InviteView, { kind: "ready" }>;
-  now: number;
-  titleSize: number;
-  onDecide: (choice: "accept" | "decline") => void;
-}) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
-  const invitation = view.invitation;
-
-  const label = contextLabel(invitation);
-
-  return (
-    <>
-      <Text variant="eyebrow" style={styles.eyebrow}>
-        You've been invited
-      </Text>
-      <Title size={titleSize}>{joinTitle(invitation)}</Title>
-
-      {/*
-        B2-01 draws the *inviter* here — a name, a handle, "Owner of @x". We
-        cannot: `listMyInvitations` returns `invitedBy` as an opaque id (see
-        `invitationLede`). So the card is the workspace being offered, which is
-        the thing they will see in their switcher afterwards.
-      */}
-      <View style={styles.host} testID="invite-context">
-        <View style={styles.avatar} aria-hidden>
-          <Text style={styles.avatarText}>{workspaceInitials(invitation)}</Text>
-        </View>
-        <View style={styles.hostText}>
-          <Text style={styles.hostName}>{label}</Text>
-          <Text variant="rowSub" style={styles.hostSub}>
-            {invitationLede(invitation)}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.terms}>
-        <Text style={styles.role} testID="invite-role">
-          {acceptanceLine(invitation.role)}
-        </Text>
-        <Text variant="foot" style={styles.termsLine} testID="invite-terms">
-          {invitationTerms(invitation, now)}
-        </Text>
-      </View>
-
-      {/*
-        The overview sits here, between what is being offered and the decision
-        about it. This is the one moment somebody who has never used Context
-        will read six lines about what it is — after they know why they are
-        being asked, and before they answer.
-      */}
-      <ContextOverview style={styles.overview} />
-
-      {view.error ? (
-        <FormError headline={view.error.headline} next={view.error.next} style={styles.error} />
-      ) : null}
-
-      {/*
-        Decline on the left, Accept on the right and filled (Dev2, 2026-11-29):
-        accepting is the step this screen exists for, so it sits where the
-        next step goes and is the one lit. Both are the same size, border and
-        radius — `decisionPrimary` is `decision` filled — so declining is just
-        as easy to hit; only the fill says which is the way forward.
-      */}
-      <View style={styles.decisions}>
-        <Button
-          label={view.busy === "decline" ? "Declining…" : "Decline"}
-          variant="decision"
-          style={styles.decision}
-          disabled={view.busy !== null}
-          accessibilityLabel={`Decline the invitation to ${label}`}
-          onPress={() => onDecide("decline")}
-          trailing={
-            view.busy === "decline" ? (
-              <ActivityIndicator color={colors.text} size="small" />
-            ) : null
-          }
-          testID="invite-decline"
-        />
-        <Button
-          label={view.busy === "accept" ? "Accepting…" : `Accept and open ${atName(invitation.slug)}`}
-          variant="decisionPrimary"
-          style={styles.decision}
-          disabled={view.busy !== null}
-          accessibilityLabel={`Accept the invitation to ${label}`}
-          onPress={() => onDecide("accept")}
-          trailing={
-            view.busy === "accept" ? (
-              <ActivityIndicator color={colors.ink} size="small" />
-            ) : null
-          }
-          testID="invite-accept"
-        />
-      </View>
-      <View style={styles.report}>
-        <ReportLink
-          target={{ kind: "invitation", token: invitation.token }}
-          person={{ handle: invitation.invitedByHandle ?? null, name: null }}
-          testID="invite-report"
-        />
-      </View>
-
-      <Text variant="foot" style={styles.foot} testID="invite-foot">
-        Nothing is created for you here. You can start a personal workspace of your own later,
-        from the workspace switcher.
-      </Text>
-    </>
-  );
 }
 
 /**
@@ -375,112 +215,29 @@ function ReadyBody({
  * console. Neither button can strand anybody.
  */
 export function DeadEnd({
-  titleSize,
   headline,
   detail,
   onLeaveForConsole,
   onLeaveForWelcome,
   testID,
 }: {
-  titleSize: number;
   headline: string;
   detail: string;
   onLeaveForConsole: () => void;
   onLeaveForWelcome: () => void;
   testID?: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <View testID={testID}>
-      <Title size={titleSize}>{headline}</Title>
-      <Text variant="heroSub" style={styles.sub}>
-        {detail}
-      </Text>
-      <View style={styles.deadEndActions}>
-        <Button
-          label="Set up your own workspace"
-          variant="decision"
-          onPress={onLeaveForWelcome}
-          testID="invite-welcome"
-        />
-        <TextLink
-          label="Go to your console"
-          style={styles.deadEndGhost}
-          onPress={onLeaveForConsole}
-          testID="invite-console"
-        />
-      </View>
-    </View>
+    <FlowEnd
+      icon="link"
+      title={headline}
+      testID={testID}
+      action={{ label: "My notes", accessibilityLabel: "Go to your notes", onPress: onLeaveForConsole, testID: "invite-console" }}
+      second={{ label: "Set up my own", accessibilityLabel: "Set up your own workspace", onPress: onLeaveForWelcome, testID: "invite-welcome" }}
+    >
+      {detail}
+    </FlowEnd>
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  ground: { flex: 1, backgroundColor: colors.ground, overflow: "hidden" },
-  wrap: {
-    width: "100%",
-    maxWidth: 560,
-    marginHorizontal: "auto",
-    paddingHorizontal: 28,
-    paddingVertical: 48,
-  },
-  mark: { alignSelf: "flex-start", marginBottom: 30 },
-  markSuffix: { color: colors.accent },
-  eyebrow: { color: colors.muted, marginBottom: space.x2 },
-  sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-
-  host: {
-    marginTop: 22,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.card,
-    backgroundColor: colors.surface2,
-    paddingVertical: 16,
-    paddingHorizontal: 18,
-  },
-  avatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.hintWash,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: { fontSize: t.ui, fontWeight: "600", color: colors.accent },
-  hostText: { flex: 1, gap: 3 },
-  hostName: { fontSize: t.lede, fontWeight: "600", color: colors.text },
-  hostSub: { color: colors.text2 },
-  terms: {
-    marginTop: 12,
-    borderRadius: radii.card,
-    backgroundColor: colors.well,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    gap: 6,
-  },
-  role: { fontSize: t.ui, lineHeight: leading(t.ui, 1.55), color: colors.text },
-  termsLine: { color: colors.muted },
-  foot: { marginTop: 16, color: colors.muted, lineHeight: leading(12.5, 1.5) },
-  overview: { marginTop: 26 },
-  loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-
-  error: { marginTop: 14 },
-
-  decisions: { marginTop: 20, flexDirection: "row", gap: 12 },
-  report: { marginTop: 12, alignItems: "flex-start" },
-  // Both halves flex identically, so neither is the wider, more obvious click.
-  decision: { flex: 1, alignSelf: "auto" },
-
-  deadEndActions: {
-    marginTop: 26,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    flexWrap: "wrap",
-  },
-  // `Button`'s base style sets `alignSelf: "flex-start"`, which beats the row's
-  // `alignItems: "center"`.
-  deadEndGhost: { alignSelf: "center" },
-});
+const makeStyles = (colors: Colors) => StyleSheet.create({ ground: { flex: 1, backgroundColor: colors.noteSheet } });

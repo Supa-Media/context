@@ -15,7 +15,7 @@ import { Icon } from "../../design/components/Icon";
 import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { radii, touchType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../../design/theme";
+import { useThemedStyles, type Colors, type Shadows } from "../../design/theme";
 import { linkRows, type LinkRow, type LinkTarget } from "./linkMarkdown";
 
 /**
@@ -80,14 +80,15 @@ export function LinkSheet({
   );
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onCancel}>
+    <Modal aria-label="Link" transparent animationType="slide" visible onRequestClose={onCancel}>
       <KeyboardAvoidingView
         style={styles.fill}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <Pressable style={styles.scrim} accessibilityLabel="Close without linking" onPress={onCancel}>
+        <Pressable tabIndex={-1} style={styles.scrim} accessibilityLabel="Close without linking" onPress={onCancel}>
           {/* Swallow presses inside the sheet so only the scrim dismisses it. */}
           <Pressable
+            tabIndex={-1}
             style={[styles.sheet, { marginBottom: Math.max(insets.bottom, 8) }]}
             onPress={() => {}}
             accessibilityLabel="Link"
@@ -152,7 +153,6 @@ function LinkSheetRow({
   first: boolean;
   onPress: () => void;
 }): JSX.Element {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
 
@@ -166,7 +166,7 @@ function LinkSheetRow({
       style={({ pressed }) => [styles.row, (first || pressed) && styles.rowDefault]}
       testID={`link-sheet-row-${row.key}`}
     >
-      <Icon name={row.icon} size={17} color={first ? colors.accent : colors.muted} />
+      <Icon name={row.icon} size={17} />
       <View style={styles.rowText}>
         <Text variant="rowTitle" numberOfLines={1}>
           {row.title}

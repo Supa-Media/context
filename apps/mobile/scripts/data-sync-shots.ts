@@ -215,7 +215,6 @@ function BoardView({ board, compact }: { board: Board; compact: boolean }) {
       h(ConnectSourceDialog, {
         dataFolder: "data",
         taken: new Set(LISTINGS.data!.entries.map((each) => each.path)),
-        sheet: compact,
         onMake: async () => null,
         onMakeUrl: async () => null,
         onConnectApp: async () => null,
@@ -237,7 +236,6 @@ function BoardView({ board, compact }: { board: Board; compact: boolean }) {
       h(ConnectSourceDialog, {
         dataFolder: "data",
         taken: new Set(LISTINGS.data!.entries.map((each) => each.path)),
-        sheet: compact,
         onMake: async () => null,
         onMakeUrl: async () => null,
         onClose: () => {},

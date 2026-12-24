@@ -1,0 +1,153 @@
+/**
+ * `/_site/picture/<handle>/<sha256>.<type>?path=<page>`: a published page's
+ * pictures, each at an address of its own instead of inside the page's answer.
+ *
+ * Convex answers a page with its pictures as `data:` URLs, which is also what
+ * decides that they are published: only a picture an anonymous visitor's page
+ * carries is in that answer. This module moves them out of the answer the
+ * browser gets and serves them from the same answer. So the route asks the
+ * store for nothing by name: a picture is found by the hash of what the page
+ * at `path` carries right now, and anything else is a 404. A picture in a
+ * private note, a draft or a members-only page is never in an anonymous
+ * answer, so it has no address here, whoever knows its name or its hash.
+ *
+ * A picture is kept under the site's revision like the page is
+ * (`sitePages.ts`): a Publish or a restriction moves the revision, and the old
+ * copy stops answering.
+ */
+
+import { cacheOrNull, readSitePage, siteRevision, type SitePageAsk } from "./sitePages";
+import type { SiteBinding } from "./site";
+
+export const SITE_PICTURE_PREFIX = "/_site/picture/";
+
+const PICTURE_PATH = /^\/_site\/picture\/([a-z0-9][a-z0-9-]{0,62})\/([0-9a-f]{64})\.(png|jpg|gif|webp)$/;
+const PICTURE_DATA = /data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+=*)/g;
+/** A smaller picture stays in the page: a request of its own would cost more. */
+const MIN_LINKED = 8_192;
+const PICTURE_CACHE_SECONDS = 300;
+
+export function isSitePictureRequest(url: URL): boolean {
+  return url.pathname.startsWith(SITE_PICTURE_PREFIX);
+}
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** `encodeURIComponent`, with the characters HTML and CSS quoting care about encoded too. */
+function encodePath(path: string): string {
+  return encodeURIComponent(path).replace(/['()]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+function pictureAddress(ask: SitePageAsk, hash: string, type: string): string {
+  return `${SITE_PICTURE_PREFIX}${ask.handle}/${hash}.${type === "jpeg" ? "jpg" : type}?path=${encodePath(ask.routePath)}`;
+}
+
+/** The answer's fields that hold pictures: pasted ones, and its design's. Emoji are small and stay. */
+function pictureTexts(address: Record<string, unknown>): string[] {
+  const images = typeof address.images === "object" && address.images !== null ? Object.values(address.images) : [];
+  const design = typeof address.design === "object" && address.design !== null ? (address.design as Record<string, unknown>) : {};
+  return [...images, design.frame, design.template, design.css].filter((text): text is string => typeof text === "string");
+}
+
+/** Every picture a page's answer carries, by its hash. */
+async function picturesIn(address: Record<string, unknown>): Promise<Map<string, { data: string; type: string; base64: string }>> {
+  const found = new Map<string, { type: string; base64: string }>();
+  for (const text of pictureTexts(address)) {
+    for (const match of text.matchAll(PICTURE_DATA)) {
+      if (match[0].length >= MIN_LINKED) found.set(match[0], { type: match[1]!, base64: match[2]! });
+    }
+  }
+  return new Map(
+    await Promise.all([...found].map(async ([data, picture]) => [await sha256(data), { data, ...picture }] as const)),
+  );
+}
+
+/** A page's answer with each picture replaced by its address. */
+export async function linkPictures(ask: SitePageAsk, text: string): Promise<string> {
+  const address = JSON.parse(text) as Record<string, unknown>;
+  if (address.kind !== "page") return text;
+  const pictures = await picturesIn(address);
+  if (pictures.size === 0) return text;
+  const addresses = new Map([...pictures].map(([hash, { data, type }]) => [data, pictureAddress(ask, hash, type)]));
+  const link = (value: unknown) =>
+    typeof value === "string" ? value.replace(PICTURE_DATA, (data) => addresses.get(data) ?? data) : value;
+  const linked = { ...address };
+  if (typeof address.images === "object" && address.images !== null) {
+    linked.images = Object.fromEntries(Object.entries(address.images).map(([leaf, value]) => [leaf, link(value)]));
+  }
+  if (typeof address.design === "object" && address.design !== null) {
+    const design = address.design as Record<string, unknown>;
+    linked.design = { ...design, frame: link(design.frame), template: link(design.template), css: link(design.css) };
+  }
+  return JSON.stringify(linked);
+}
+
+function refusal(status: number): Response {
+  return new Response(null, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+}
+
+function pictureKey(ask: SitePageAsk, revision: string, hash: string): Request {
+  return new Request(
+    `https://site-picture.invalid/v1/${ask.handle}/${encodeURIComponent(revision)}/${encodeURIComponent(ask.routePath)}/${hash}`,
+  );
+}
+
+function picture(bytes: ArrayBuffer | ReadableStream | null, type: string): Response {
+  return new Response(bytes, {
+    headers: {
+      "Content-Type": type,
+      // As long as a page's own copy may outlive a restriction, and no longer.
+      "Cache-Control": `private, max-age=${PICTURE_CACHE_SECONDS}`,
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "X-Content-Type-Options": "nosniff",
+      "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet",
+    },
+  });
+}
+
+export async function sitePictureResponse(
+  request: Request,
+  url: URL,
+  convexOrigin: string | null,
+  ctx: ExecutionContext,
+  bound: SiteBinding | null = null,
+): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") return refusal(405);
+  const named = PICTURE_PATH.exec(url.pathname);
+  const routePath = url.searchParams.get("path");
+  if (named === null || routePath === null) return refusal(404);
+  const [, handle, hash] = named as unknown as [string, string, string];
+  // A customer's domain serves its own site's pictures and nobody else's.
+  if (bound !== null && bound.handle !== handle) return refusal(404);
+  const ask: SitePageAsk = { handle, routePath, legacySlug: null };
+  if (!routePath.startsWith("/") || routePath.length > 1024 || /[\u0000-\u001f\u007f\\]/.test(routePath)) return refusal(404);
+  if (convexOrigin === null) return refusal(503);
+  const cache = cacheOrNull();
+  try {
+    const revision = await siteRevision(convexOrigin, handle);
+    if (revision !== null) {
+      const hit = await cache?.match(pictureKey(ask, revision, hash)).catch(() => undefined);
+      if (hit) return picture(hit.body, hit.headers.get("Content-Type") ?? "application/octet-stream");
+    }
+    const page = await readSitePage(ask, convexOrigin, ctx, revision);
+    if (page === null) return refusal(503);
+    const address = JSON.parse(page.text) as Record<string, unknown>;
+    const found = address.kind === "page" ? (await picturesIn(address)).get(hash) : undefined;
+    if (found === undefined) return refusal(404);
+    const bytes = Uint8Array.from(atob(found.base64), (char) => char.charCodeAt(0)).buffer;
+    const type = `image/${found.type}`;
+    if (cache !== null && page.keptUnder !== null) {
+      const kept = new Response(bytes.slice(0), {
+        headers: { "Content-Type": type, "Cache-Control": `public, max-age=${PICTURE_CACHE_SECONDS}` },
+      });
+      ctx.waitUntil(cache.put(pictureKey(ask, page.keptUnder, hash), kept).catch(() => undefined));
+    }
+    return picture(bytes, type);
+  } catch {
+    return refusal(503);
+  }
+}

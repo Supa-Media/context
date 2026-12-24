@@ -15,6 +15,7 @@ class FakeAutoUpdater {
   autoInstallOnAppQuit = false;
   checks = 0;
   installs = 0;
+  order = [];
   nextCheck = Promise.resolve(null);
   listeners = new Map();
 
@@ -35,6 +36,7 @@ class FakeAutoUpdater {
 
   quitAndInstall() {
     this.installs += 1;
+    this.order.push("install");
   }
 }
 
@@ -48,6 +50,7 @@ function harness(options = {}) {
     signed: options.signed ?? true,
     capturing: () => capturing,
     onStateChange: (state) => states.push(state),
+    willInstall: () => fake.order.push("told"),
     log: (message) => logs.push(message),
     now: () => options.now ?? 0,
     updater: fake,
@@ -110,6 +113,18 @@ export async function runUpdaterBehaviorChecks(check) {
     const outcome = result.started ? await result.outcome : result.outcome;
     check("a downloaded update reports the version and recording deferral", outcome.type === "downloaded" && outcome.version === "9.9.9" && outcome.deferred === true);
     check("a deferred update still refuses to install while recording", updater.install() === false && fake.installs === 0);
+    check("...and a refused install tells nobody the app is going", fake.order.length === 0);
+  }
+
+  {
+    // Electron closes the windows before `before-quit`, so a window that hides on close must hear first.
+    const { updater, fake } = harness();
+    updater.start();
+    const result = updater.checkNow();
+    fake.emit("update-available", { version: "9.9.9" });
+    fake.emit("update-downloaded", { version: "9.9.9" });
+    if (result.started) await result.outcome;
+    check("an install says the app is going before it asks Electron to quit", updater.install() === true && fake.order.join(",") === "told,install");
   }
 
   {

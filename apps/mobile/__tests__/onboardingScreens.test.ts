@@ -10,7 +10,6 @@ import { NameStep } from "../features/onboarding/steps/NameStep";
 
 // "How did you hear about us?" reads the account from the server; its own screen test is `heardChips.test.ts`.
 jest.mock("../features/onboarding/steps/HeardChips", () => ({ HeardChips: () => null }));
-import { ConnectionsStep } from "../features/onboarding/redesign/ConnectionsStep";
 import { ForkStep, type ForkOffer } from "../features/onboarding/redesign/ForkStep";
 import { PaymentStep } from "../features/onboarding/redesign/PaymentStep";
 import { PointAtBucket } from "../features/onboarding/steps/PointAtBucket";
@@ -155,13 +154,11 @@ describe("the name screen", () => {
 
     expect(text).not.toContain("fixture-person-1 fixture-person-4@context.lc");
     expect(text).not.toContain("@fixture-person-1 fixture-person-4");
-    // The placeholder shape stays, so the panel does not blink out of existence.
-    expect(text).toContain("@yourname/1-projects/note.md");
     // And no per-account email address, ever (Dev, 2026-12-01).
     expect(text).not.toContain("@context.lc");
   });
 
-  test("shows it the moment the name is one somebody could have", () => {
+  test("says Free the moment the name is one somebody could have", () => {
     const { text } = render(
       createElement(NameStep, {
         controller: controller({
@@ -175,7 +172,7 @@ describe("the name screen", () => {
     );
 
     expect(text).not.toContain("@context.lc");
-    expect(text).toContain("@fixture-person-1/1-projects/note.md");
+    expect(text).toContain("Free");
   });
 
   test("puts a refused claim back on the field, over the field's own verdict", () => {
@@ -231,48 +228,6 @@ describe("the name screen", () => {
   });
 });
 
-describe("the tools screen", () => {
-  const rows = (status: "connected" | "not-connected") =>
-    [{ key: "claude-desktop" as const, name: "Claude", status, hasGuide: true }];
-
-  test("offers one command that installs Context into every coding agent", () => {
-    const { text } = render(
-      createElement(ConnectionsStep, {
-        clients: rows("not-connected"),
-        onOpenGuide: () => {},
-        onSkip: () => {},
-      }),
-    );
-    expect(text).toContain("npx -y @supa-media/context install");
-    // The endpoint stays, for the apps no command reaches.
-    expect(text).toMatch(/endpoint/i);
-  });
-
-  test("does not imply a connected client sees everything", () => {
-    // Every grant defaults to `team`, owners included. A first-run screen
-    // promising otherwise describes a product we deliberately do not ship.
-    const { text } = render(
-      createElement(ConnectionsStep, { clients: rows("not-connected"), onOpenGuide: () => {}, onSkip: () => {} }),
-    );
-    expect(text).toMatch(/team is the default/i);
-    expect(text).toMatch(/same URL for everyone/i);
-  });
-
-  test("offers a skip until a tool is connected, then a Continue — never Done", () => {
-    // The bootstrap step follows this one. A button saying "Done" that opens
-    // another step reads as broken.
-    const waiting = render(
-      createElement(ConnectionsStep, { clients: rows("not-connected"), onOpenGuide: () => {}, onSkip: () => {} }),
-    );
-    expect(waiting.text).toContain("Skip for now");
-    const connected = render(
-      createElement(ConnectionsStep, { clients: rows("connected"), onOpenGuide: () => {}, onSkip: () => {} }),
-    );
-    expect(connected.text).toContain("Continue");
-    expect(connected.text).not.toMatch(/\bDone\b/);
-  });
-});
-
 describe("the fork (A-04)", () => {
   const fork = (offer: ForkOffer, picks: string[] = []) =>
     renderLive(
@@ -283,30 +238,26 @@ describe("the fork (A-04)", () => {
       }),
     );
 
-  test("two cards and one way on: “Take me to the console →”", () => {
+  test("two rows, each with its own Choose, and Later", () => {
     const view = fork({ kind: "free" });
-    expect(view.byId("welcome-fork-fresh")?.textContent).toContain("Start fresh");
-    expect(view.byId("welcome-fork-own")?.textContent).toContain("I already have notes");
-    expect(view.byId("welcome-fork-primary")?.textContent).toBe("Take me to the console →");
-    // One primary on the screen: neither card carries a button of its own.
-    expect(view.byId("welcome-fork-fresh")?.querySelector("button")).toBeNull();
+    expect(view.byId("welcome-fork-fresh")?.textContent).toBe("With ContextRun for youChoose");
+    expect(view.byId("welcome-fork-own")?.textContent).toBe("Choose");
+    expect(view.text).toContain("Your own bucketS3, R2 or any S3-compatible");
     view.unmount();
   });
 
   test("the fresh card names no cap, no price and no figure: Context is free", () => {
     const view = fork({ kind: "free" });
-    expect(view.byId("welcome-fork-fresh")?.textContent).toContain(
-      "Five folders to get you going, on a bucket we run for you.",
-    );
+    expect(view.byId("welcome-fork-fresh")?.textContent).toContain("Run for you");
     expect(view.text).not.toMatch(/notes\. No countdown|1,000|\$\d|free bucket|MB|GB|&nbsp;/);
     view.press("welcome-fork-difference");
     const explained = view.byId("welcome-fork-explained")?.textContent ?? "";
-    expect(explained).toContain("Start fresh keeps your notes in a bucket we run. Bringing your own keeps them in storage you already have.");
+    expect(explained).toContain("With Context, we run the storage. Your own bucket is storage you already have.");
     expect(explained).not.toMatch(/free up to|note limit|pay for/);
     view.unmount();
   });
 
-  test("the primary starts fresh; the other card goes to the bucket track", () => {
+  test("ours starts here; their own goes to the bucket track", () => {
     const picks: string[] = [];
     const view = fork({ kind: "free" }, picks);
     view.press("welcome-fork-primary");
@@ -315,19 +266,18 @@ describe("the fork (A-04)", () => {
     view.unmount();
   });
 
-  test("where it can only be paid for, the button does not promise the console", () => {
+  test("where it can only be paid for, the row says the price", () => {
     const view = fork({ kind: "paid", price: "$5 a month" });
     expect(view.text).toContain("$5 a month");
-    expect(view.byId("welcome-fork-primary")?.textContent).toBe("Continue →");
     view.unmount();
   });
 
-  test("where it cannot be offered at all, bringing your own is the only card and the only action", () => {
+  test("where it cannot be offered at all, bringing your own is the only row and the only action", () => {
     const picks: string[] = [];
     const view = fork(null, picks);
     expect(view.byId("welcome-fork-fresh")).toBeNull();
-    expect(view.byId("welcome-fork-primary")?.textContent).toBe("Point at my bucket →");
-    view.press("welcome-fork-primary");
+    expect(view.byId("welcome-fork-primary")).toBeNull();
+    view.press("welcome-fork-own");
     expect(picks).toEqual(["own"]);
     view.unmount();
   });
@@ -363,7 +313,7 @@ describe("the payment nudge", () => {
 });
 
 describe("the handle screen (A-03)", () => {
-  test("says Available where the name was typed, and the real length limits", () => {
+  test("says Free where the name was typed, and the real length limits", () => {
     const { text, html } = render(
       createElement(NameStep, {
         controller: controller({
@@ -373,13 +323,13 @@ describe("the handle screen (A-03)", () => {
         }),
       }),
     );
-    expect(html).toContain('data-testid="welcome-name-available"');
-    expect(text).toContain("Claim @fixture-person-1");
+    expect(html).toContain('data-testid="welcome-name-free"');
+    expect(html).toContain("Claim @fixture-person-1");
     // The canvas said "two to twenty"; the control plane says otherwise.
-    expect(text).toContain(`${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} characters`);
+    expect(text).toContain(`${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} lowercase letters`);
   });
 
-  test("a taken name gets its sentence, not the Available tick", () => {
+  test("a taken name gets its sentence, not Free", () => {
     const { text, html } = render(
       createElement(NameStep, {
         controller: controller({
@@ -388,7 +338,7 @@ describe("the handle screen (A-03)", () => {
         }),
       }),
     );
-    expect(html).not.toContain('data-testid="welcome-name-available"');
+    expect(html).not.toContain('data-testid="welcome-name-free"');
     expect(text).toMatch(/Somebody already has @fixture-person-1/);
   });
 });

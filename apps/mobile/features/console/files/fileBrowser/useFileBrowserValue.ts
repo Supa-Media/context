@@ -31,6 +31,7 @@ import type { OpenNoteValues } from "./useOpenNote";
 import type { BesideNoteValues } from "./useBesideNote";
 import type { PendingOpsValues } from "./usePendingOps";
 import type { RowCommandsValues } from "./useRowCommands";
+import type { LeavingValues } from "./useLeaving";
 import type { TrashedNoteValues } from "./useTrashedNote";
 import type { SavingValues } from "./useSaving";
 import type { ShareScopeValues } from "./useShareScope";
@@ -52,6 +53,7 @@ type FileBrowserValueDeps =
     | "renamed"
     | "notice"
     | "unreadable"
+    | "didntOpen"
     | "notFound"
     | "opening"
     | "say"
@@ -77,7 +79,7 @@ type FileBrowserValueDeps =
     | "updateFormResponse"
     | "voteForm"
   >
-  & Pick<ListingsValues, "collapseAll" | "contextId" | "ensureListing" | "openSearchResult" | "search" | "toggleFolder">
+  & Pick<ListingsValues, "collapseAll" | "contextId" | "ensureListing" | "openSearchResult" | "readNotePaths" | "search" | "toggleFolder">
   & Pick<BesideNoteValues, "beside" | "closeBeside" | "deselect" | "openBeside" | "select">
   & Pick<LinkedTitleValues, "focusTitle" | "setTitleCaret" | "titleEdit" | "titleFocus">
   & Pick<SavingValues, "flushAutosave" | "save">
@@ -97,7 +99,7 @@ type FileBrowserValueDeps =
     | "useTheirs"
   >
   & Pick<CreateAndMoveValues, "createFolder" | "move">
-  & Pick<NoteCreateValues, "createDrawing" | "createNote" | "createUntitled">
+  & Pick<NoteCreateValues, "createDrawing" | "createLinkedNote" | "createNote" | "createUntitled">
   & Pick<
     ContextMovesValues,
     | "contextMoves"
@@ -137,26 +139,27 @@ type FileBrowserValueDeps =
   & Pick<FolderIconsValues, "iconOf" | "setIcon" | "suggestIcon">
   & Pick<FolderJobsValues, "moveFolder" | "placeFolder" | "setFolderSort">
   & Pick<BuiltInFoldersValues, "addBuiltInFolder" | "folderJobs" | "setFolderJob">
-  & Pick<OpenNoteValues, "prefetch">
+  & Pick<OpenNoteValues, "prefetch" | "prefetchShown">
+  & Pick<LeavingValues, "left" | "leaving" | "landed">
   & Pick<TrashedNoteValues, "trashed" | "restoreTrashed" | "restoringTrashed" | "keptOpen">;
 
 export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
   const {
     options, answerOp, applyPluginNoteWrite, archive, archiveMany, beside, busy, clipboard, closeBeside, collapseAll,
     conflict, contextId, contextMoves, copyManyTo, copyShareLink, copyTo, createDrawing,
-    createFolder, createNote, createUntitled, deselect, destinationFolders, destroy, destroyMany,
+    createFolder, createLinkedNote, createNote, createUntitled, deselect, destinationFolders, destroy, destroyMany,
     discard, discardLocalCopies, dismissContextMove, dismissNotice, dismissToast, download,
     duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
     linkPaths, notePathsIndexed, listings, loadImage, loading, mayShare, mirrorStatus, move, moveDestinations,
-    moveMany, moveToContext, navigations, notice, unreadable, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
-    opening, paste, pending, readFormResponses, readRaw, rename, renamed, resolveWith,
+    moveMany, moveToContext, navigations, notice, unreadable, didntOpen, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
+    opening, paste, pending, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
     restoreMany, resumeContextMove, retractFormResponse, revokeShare, save, say, openSearchResult, search, select,
     selectedPath, setClipboard, setCollaborationDraft, setCollaborationOwned,
     setCollaborationState, setDraft, focusTitle, setTitleCaret, titleEdit, titleFocus, setScope,
     setShareCollecting, setSharePreviewTitle,
     setShareSlug, setVisibility, share, shareWithGroup, shares, storeImage, submitForm, toasts,
     toggleFolder, updateFormResponse, updateStorageLayout, useTheirs, voteForm, iconOf, setIcon, suggestIcon,
-    addBuiltInFolder, folderJobs, setFolderJob, prefetch, trashed, restoreTrashed, restoringTrashed, keptOpen, moveFolder,
+    addBuiltInFolder, folderJobs, setFolderJob, prefetch, prefetchShown, left, leaving, landed, trashed, restoreTrashed, restoringTrashed, keptOpen, moveFolder,
     placeFolder, setFolderSort,
   } = deps;
 
@@ -189,12 +192,16 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       collapseAll,
       selectedPath,
       opening,
+      left,
+      leaving,
+      landed,
       trashed,
       restoreTrashed,
       restoringTrashed,
       keptOpen,
       select,
       prefetch,
+      prefetchShown,
       navigations,
       renamed,
       deselect,
@@ -240,6 +247,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       answerOp,
       notice,
       unreadable,
+      didntOpen,
       notFound,
       dismissNotice,
       toasts,
@@ -251,6 +259,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       paste,
       copyTo,
       createNote,
+      createLinkedNote,
+      readNotePaths,
       createDrawing,
       createFolder,
       createUntitled,
@@ -326,6 +336,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       copyTo,
       createFolder,
       createNote,
+      createLinkedNote,
+      readNotePaths,
       createDrawing,
       createUntitled,
       destroy,
@@ -359,6 +371,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       dismissContextMove,
       notice,
       unreadable,
+      didntOpen,
       notFound,
       mirrorStatus,
       offline.counts,
@@ -382,6 +395,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       openSearchResult,
       select,
       prefetch,
+      prefetchShown,
       navigations,
       renamed,
       deselect,
@@ -390,6 +404,9 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       beside,
       selectedPath,
       opening,
+      left,
+      leaving,
+      landed,
       trashed,
       restoreTrashed,
       restoringTrashed,

@@ -47,6 +47,13 @@ const SEARCH_ACTIONS = [
     line: "args `{ glob: true }`: every note path `query` matches (`projects/**/status.md`, `*.md`), the whole workspace with `**`",
   },
   {
+    name: "mail",
+    action: "mail",
+    call: { query: "from:planner budget", args: { mail: true } },
+    args: ["cursor"],
+    line: "args `{ mail: true }`: agent mail's messages in one workspace, newest first, each with its note and thread id; `from:<name>` and `to:<name>` in the query narrow it; `cursor` from the last answer to go on",
+  },
+  {
     name: "email",
     action: "email",
     call: { query: "from:landlord lease", args: { email: true } },
@@ -71,7 +78,7 @@ const FETCH_ACTIONS = [
     call: { id: "projects/togather/status.md" },
     args: ["outline", "section", "lines", "mail", "full", "versions", "version"],
     hot: true,
-    line: "a note path, or a project id like `SUPA-12`: the note; a long one by `outline: true`, then `section` (or `note.md#Heading`) or `lines: \"120-180\"`; `mail: true` its agent mail; `versions: true`, `version` its history",
+    line: "a note path, or a project id like `SUPA-12`: the note; a long one by `outline: true`, then `section` (or `note.md#Heading`) or `lines: \"120-180\"`; `mail: true` its agent mail (`\"threads\"` lists its threads, a thread's id opens that one); `versions: true`, `version` its history",
   },
   {
     name: "notes:",

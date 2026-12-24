@@ -1,11 +1,10 @@
 /**
- * A long menu scrolls inside itself, and scrolling it does not close it; the Delegate menu lists the area owner's
- * own bots first (Sayo, 2026-12-08: "i can't even scroll to see my own bots").
+ * A long menu scrolls inside itself, and scrolling it does not close it (Sayo, 2026-12-08: "i can't even scroll to
+ * see my own bots").
  */
 
 import { describe, expect, test } from "@jest/globals";
 import { fixedAt, scrollDismisses } from "../features/design/components/menuGeometry";
-import { ownersBotsFirst } from "../features/console/files/folderPage/areas/seat";
 
 const box = (holds: readonly unknown[]) => ({ contains: (node: never) => holds.includes(node) });
 
@@ -26,21 +25,5 @@ describe("a menu taller than the window", () => {
     expect(scrollDismisses(page, [null, undefined])).toBe(true);
     // The document itself scrolling (target is the document, outside every box) still closes it.
     expect(scrollDismisses(null, [box([row])])).toBe(true);
-  });
-});
-
-describe("the Delegate menu's bots", () => {
-  const whose: Record<string, string> = { Finance: "@ada", Quill: "@lin", Ledger: "@ada", Juno: "@lin", Pipeline: "" };
-  const belongsTo = (bot: string) => whose[bot] ?? "";
-  const bots = ["Finance", "Quill", "Ledger", "Juno", "Pipeline"];
-
-  test("the owner's own bots come first, each half in its order", () => {
-    expect(ownersBotsFirst(bots, "@lin", belongsTo)).toEqual(["Quill", "Juno", "Finance", "Ledger", "Pipeline"]);
-    expect(ownersBotsFirst(bots, " @LIN ", belongsTo)).toEqual(["Quill", "Juno", "Finance", "Ledger", "Pipeline"]);
-  });
-
-  test("no owner, or an owner with no bots, leaves the order as it was", () => {
-    expect(ownersBotsFirst(bots, null, belongsTo)).toEqual(bots);
-    expect(ownersBotsFirst(bots, "@kim", belongsTo)).toEqual(bots);
   });
 });

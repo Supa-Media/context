@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { BATCH_MS, POLL_MS } from "../src/ledger.js";
-import { FAIL_LIMIT, STALE_ALARM_MS, STUCK_GRACE_MS, alarmFix, alertDue, healthOf, retryMs } from "../src/health.js";
+import { ALERT_RETRY_MS, ALERT_TRIES, FAIL_LIMIT, STALE_ALARM_MS, STUCK_GRACE_MS, STUCK_MIN_MS, alarmFix, alertDue, healthOf, retryMs } from "../src/health.js";
 
 const now = Date.UTC(2026, 11, 12, 17);
 const base = { state: "idle", queue: [], queuedAt: null, batchMs: BATCH_MS, failStreak: 0, lastError: null, lastSkip: null, now };
@@ -25,8 +25,14 @@ test("health: an item waiting past twice the batch window plus five minutes, wit
   assert.equal(stuck.ok, false);
   assert.equal(stuck.why, "stuck");
   assert.match(stuck.words, /waited 35 minutes/);
-  // The card's own window counts: a 1-minute batch is stuck after 7 minutes.
-  assert.equal(healthOf({ ...queued, batchMs: 60_000, queuedAt: now - 7 * 60_000 - 1 }).why, "stuck");
+  // The card's own window counts, but a short one is still given half an hour: a slow start is not a stopped bot.
+  assert.deepEqual(healthOf({ ...queued, batchMs: 60_000, queuedAt: now - 7 * 60_000 - 1 }), { ok: true });
+  assert.equal(healthOf({ ...queued, batchMs: 60_000, queuedAt: now - STUCK_MIN_MS - 1 }).why, "stuck");
+  assert.equal(healthOf({ ...queued, batchMs: 30 * 60_000, queuedAt: now - STUCK_MIN_MS - 1 }).ok, true, "a long window is waited out");
+  // Mail that came during a long run has waited only since the run ended.
+  assert.deepEqual(healthOf({ ...queued, queuedAt: now - 10 * waited, freedAt: now - 15_000 }), { ok: true });
+  assert.match(healthOf({ ...queued, queuedAt: now - 10 * waited, freedAt: now - waited - 1 }).words, /waited 35 minutes/);
+  assert.equal(healthOf({ ...queued, queuedAt: now - waited - 1, freedAt: now - 10 * waited }).why, "stuck", "an older run end doesn't hide it");
   // A running or paused bot is not stuck: its poll or its pause holds the queue on purpose.
   assert.deepEqual(healthOf({ ...queued, state: "running", queuedAt: now - 10 * waited }), { ok: true });
   assert.deepEqual(healthOf({ ...queued, state: "paused", queuedAt: now - 10 * waited }), { ok: true });
@@ -73,6 +79,11 @@ test("alerts: once a day per bot per problem, and only as health turns bad", () 
   assert.equal(alertDue({ health: bad, before: { ok: true }, alerts: { day, sent: ["failing"] }, day }), false, "already mailed today");
   assert.equal(alertDue({ health: bad, before: { ok: true }, alerts: { day: "2026-12-11", sent: ["failing"] }, day }), true, "yesterday's mail was yesterday");
   assert.equal(alertDue({ health: bad, before: { ok: false, why: "stuck" }, alerts: { day, sent: ["stuck"] }, day }), true, "a new problem is mailed too");
+  // A notice that was refused is owed: tried again after a while, a few times.
+  const owed = (tries, at) => alertDue({ health: bad, before: { ok: false, why: "failing" }, alerts: { day, sent: [], owed: { why: "failing", tries, at } }, day, now });
+  assert.equal(owed(1, now - ALERT_RETRY_MS), true);
+  assert.equal(owed(1, now - ALERT_RETRY_MS + 1), false, "not on every look at the panel");
+  assert.equal(owed(ALERT_TRIES, now - ALERT_RETRY_MS), false, "and not all day");
 });
 
 test("retries back off from 5 minutes to an hour", () => {

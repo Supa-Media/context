@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import { api } from "../_generated/api";
 import { setupTest, type TestConvex } from "./fixtures.helpers";
-import { devSignInConfig, resetDevSignInCerts, verifyAccessToken } from "../functions/lib/devSignIn";
+import { DEV_EMAIL_DOMAIN, devSignInConfig, resetDevSignInCerts, verifyAccessToken } from "../functions/lib/devSignIn";
 import { ACCESS_TOKEN_HEADER, DEV_SIGN_IN_PATH } from "../functions/lib/devSignInRoute";
 
 /**
@@ -78,7 +78,7 @@ beforeEach(async () => {
   vi.stubEnv("AUTH_CODE_HASH_KEY", "");
   vi.stubEnv("SITE_URL", "https://context.invalid");
   vi.stubEnv("CONVEX_SITE_URL", "https://context.invalid");
-  for (const name of ["STAGING_CONVEX_DEPLOYMENT", "PREVIEW_NAME", "DEV_SIGN_IN_ACCESS_TEAM_DOMAIN", "DEV_SIGN_IN_ACCESS_AUD"]) vi.stubEnv(name, "");
+  for (const name of ["STAGING_CONVEX_DEPLOYMENT", "PREVIEW_NAME", "DEV_SIGN_IN_ACCESS_TEAM_DOMAIN", "DEV_SIGN_IN_ACCESS_AUD", "DEV_SIGN_IN_BOT_CLIENT_IDS"]) vi.stubEnv(name, "");
   team = await newKeys("team-key");
   stranger = await newKeys("team-key");
   resetDevSignInCerts();
@@ -209,7 +209,7 @@ describe("on a preview with Access set", () => {
     const forged = await token(team, { email: "dev@gmail.com" });
     const [head, , signature] = real.split(".");
     const [, body] = forged.split(".");
-    const config = devSignInConfig() as { teamDomain: string; auds: string[] };
+    const config = devSignInConfig() as { teamDomain: string; auds: string[]; botClientIds: string[] };
     expect(await verifyAccessToken(`${head}.${body}.${signature}`, config)).toEqual({ refused: "bad signature" });
   });
 
@@ -220,6 +220,54 @@ describe("on a preview with Access set", () => {
     expect((await ask(setupTest(), "alpha", await token(team, { aud: [other] }))).status).toBe(200);
     stubEnv({ DEV_SIGN_IN_ACCESS_AUD: `${AUD},not-a-tag` });
     expect((await ask(setupTest(), "alpha", await token(team))).status).toBe(404);
+  });
+
+  describe("a bot's Access service token", () => {
+    const BOT_ID = `${"1".repeat(32)}.access`;
+    const botToken = (claims: Record<string, unknown> = {}) => token(team, { email: undefined, common_name: BOT_ID, ...claims });
+
+    test("is refused when no bot is listed, which is the default", async () => {
+      expect((await ask(setupTest(), "alpha", await botToken())).status).toBe(403);
+    });
+
+    test("a listed bot gets a persona code, and the log names no client id", async () => {
+      stubEnv({ DEV_SIGN_IN_BOT_CLIENT_IDS: BOT_ID });
+      const t = setupTest();
+      const log = vi.spyOn(console, "log");
+      const response = await ask(t, "gamma", await botToken());
+      expect(response.status).toBe(200);
+      const { email, code } = (await response.json()) as { email: string; code: string };
+      expect(email).toBe(`gamma@${DEV_EMAIL_DOMAIN}`);
+      expect((await t.action(api.auth.signIn, { provider: "email", params: { email, code } })).tokens).toBeTruthy();
+      const logged = log.mock.calls.map((call) => call.join(" ")).join("\n");
+      expect(logged).toContain('"emailDomain":"bot-service-token"');
+      expect(logged).not.toContain(BOT_ID);
+      expect(logged).not.toContain(code);
+    });
+
+    test("an unlisted service token, a forged one, a wrong audience or an expired one is refused", async () => {
+      stubEnv({ DEV_SIGN_IN_BOT_CLIENT_IDS: BOT_ID });
+      const t = setupTest();
+      expect((await ask(t, "alpha", await botToken({ common_name: `${"2".repeat(32)}.access` }))).status).toBe(403);
+      expect((await ask(t, "alpha", await token(stranger, { email: undefined, common_name: BOT_ID }))).status).toBe(403);
+      expect((await ask(t, "alpha", await botToken({ aud: ["b".repeat(64)] }))).status).toBe(403);
+      expect((await ask(t, "alpha", await botToken({ exp: Math.floor(Date.now() / 1000) - 1 }))).status).toBe(403);
+    });
+
+    test("a token with a non-supa.media email and a listed client id is judged as a person", async () => {
+      stubEnv({ DEV_SIGN_IN_BOT_CLIENT_IDS: BOT_ID });
+      expect((await ask(setupTest(), "alpha", await botToken({ email: "someone@example.test" }))).status).toBe(403);
+    });
+
+    test("a malformed list turns the route off", async () => {
+      stubEnv({ DEV_SIGN_IN_BOT_CLIENT_IDS: "not-an-id" });
+      expect((await ask(setupTest(), "alpha", await botToken())).status).toBe(404);
+    });
+
+    test("production refuses a listed bot", async () => {
+      stubEnv({ ...PRODUCTION, DEV_SIGN_IN_BOT_CLIENT_IDS: BOT_ID });
+      expect((await ask(setupTest(), "alpha", await botToken())).status).toBe(404);
+    });
   });
 
   test("certs are fetched once and reused", async () => {

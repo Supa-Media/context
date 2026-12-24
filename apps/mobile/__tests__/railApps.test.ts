@@ -22,7 +22,7 @@ import { OrgRouteProvider, type OrgRoute } from "../features/console/orgPage/Org
 import type { MapRoute } from "../features/console/map/live/route";
 import type { FullPages } from "../features/console/layout/leaveFullPage";
 
-jest.mock("../features/console/mailPage/useConversations", () => ({ useConversations: () => ({ fresh: 0 }) }));
+jest.mock("../features/console/mailPage/useNewMail", () => ({ useNewMail: () => 0 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -64,8 +64,9 @@ function rail() {
     container.remove();
   });
   const strip = container.querySelector<HTMLElement>('[data-testid="aside-strip"]')!;
+  // The panel tabs are in a tab list of their own, which draws no box.
   // The calendar button sits in its own anchor box (for the next-up card), so its test id is one level down there.
-  const order = Array.from(strip.children).map(
+  const order = Array.from(strip.children).flatMap((c) => (c.getAttribute("data-testid") === "aside-tablist" ? Array.from(c.children) : [c])).map(
     (c) => c.getAttribute("data-testid") ?? c.querySelector(":scope > [data-testid]")?.getAttribute("data-testid") ?? "",
   );
   const press = (id: string) =>

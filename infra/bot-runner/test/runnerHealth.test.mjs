@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
-
 const STUB = "export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }";
 const HOOKS = `export async function resolve(specifier, context, next) {
   if (specifier === "cloudflare:workers") return { url: "data:text/javascript," + encodeURIComponent(${JSON.stringify(STUB)}), shortCircuit: true };
@@ -16,9 +15,7 @@ register(`data:text/javascript,${encodeURIComponent(HOOKS)}`);
 const { BotRunner } = await import("../src/runner.js");
 const { BATCH_MS } = await import("../src/ledger.js");
 const { STUCK_GRACE_MS } = await import("../src/health.js");
-
 const WHO = { workspaceId: "ws_1", bot: "ledger", owner: "@nora", botName: "Ledger" };
-
 function fake({ start = () => ({ skip: "no key" }), containerStarts = true } = {}) {
   const data = new Map();
   let alarm = null;
@@ -77,9 +74,7 @@ function fake({ start = () => ({ skip: "no key" }), containerStarts = true } = {
     },
   };
 }
-
 const deliver = (runner, extra = {}) => runner.deliver({ ...WHO, item: { type: "routine", note: "areas/finance/routines/weekly.md" }, urgent: false, ...extra });
-
 test("a run with no key: the bot reads as needing a sign-in, and its person is mailed once today", async () => {
   const bot = fake();
   await deliver(bot.runner);
@@ -91,7 +86,6 @@ test("a run with no key: the bot reads as needing a sign-in, and its person is m
   assert.equal(bot.alerts().length, 1);
   assert.deepEqual(Object.keys(bot.alerts()[0].body).sort(), ["bot", "botName", "owner", "why", "words", "workspaceId"]);
   assert.equal(bot.alerts()[0].body.why, "no sign-in");
-
   // The same problem again, the same day: no second mail.
   await deliver(bot.runner);
   await bot.runner.alarm();
@@ -99,7 +93,26 @@ test("a run with no key: the bot reads as needing a sign-in, and its person is m
   await bot.settle();
   assert.equal(bot.alerts().length, 1);
 });
-
+test("live timeout returns a same-run snapshot as stale and names the bounded step", async () => {
+  const bot = fake();
+  const startedAt = Date.now() - 5000;
+  bot.container.running = true;
+  bot.data.set("state", "running");
+  bot.data.set("run", { startedAt, harness: "claude-code", model: "test" });
+  bot.data.set("liveSnapshot", { startedAt, snapshot: { running: true, phase: "executing", elapsedMs: 5000, helpers: { running: 2 } } });
+  const live = await bot.runner.live();
+  assert.equal(live.phase, "executing");
+  assert.deepEqual(live.helpers, { running: 2 });
+  assert.equal(live.stale, true);
+  assert.equal(live.error, "live_probe_timeout");
+  assert.match(live.timedOutStep, /container\.exec live probe/);
+  // Never attach a previous run's snapshot to the timed-out run.
+  bot.data.set("liveSnapshot", { startedAt: startedAt - 1000, snapshot: { running: true, phase: "old run" } });
+  const noSameRunSnapshot = await bot.runner.live();
+  assert.equal(noSameRunSnapshot.phase, undefined);
+  assert.equal(noSameRunSnapshot.stale, undefined);
+  assert.equal(noSameRunSnapshot.error, "live_probe_timeout");
+});
 test("three containers that won't start: retried, not dropped, then failing and mailed once", async () => {
   const bot = fake({ start: () => ({ run: { model: "claude-sonnet-5-5", env: {} } }), containerStarts: false });
   await deliver(bot.runner);
@@ -117,7 +130,6 @@ test("three containers that won't start: retried, not dropped, then failing and 
   await bot.settle();
   assert.equal(bot.alerts().length, 1, "a fourth failure the same day mails nothing new");
 });
-
 test("the gateway unreachable: the queue is kept and retried, never dropped", async () => {
   const bot = fake({ start: () => null });
   await deliver(bot.runner);
@@ -126,14 +138,12 @@ test("the gateway unreachable: the queue is kept and retried, never dropped", as
   assert.equal(await bot.data.get("state"), "waiting");
   assert.ok(bot.alarm() > Date.now());
 });
-
 test("watchdog: status and deliver re-arm a queue left without an alarm", async () => {
   const bot = fake();
   await deliver(bot.runner);
   bot.setAlarm(null);
   await bot.runner.status();
   assert.ok(bot.alarm() !== null && bot.alarm() <= Date.now(), "status armed it now");
-
   // A run whose poll alarm was lost is polled again when mail comes.
   const running = fake();
   await running.data.set("state", "running");
@@ -142,7 +152,6 @@ test("watchdog: status and deliver re-arm a queue left without an alarm", async 
   running.runner.ctx.container.exec = async () => ({ exitCode: Promise.resolve(1) });
   await deliver(running.runner);
   assert.ok(running.alarm() !== null, "the run is polled again");
-
   // An alarm long past never ran: armed again.
   const stale = fake();
   await deliver(stale.runner);
@@ -150,7 +159,6 @@ test("watchdog: status and deliver re-arm a queue left without an alarm", async 
   await stale.runner.status();
   assert.ok(stale.alarm() > Date.now() - 1000);
 });
-
 test("stuck: mail waiting long past its window with no run is named, and mailed once", async () => {
   const bot = fake();
   await deliver(bot.runner);
@@ -163,7 +171,6 @@ test("stuck: mail waiting long past its window with no run is named, and mailed 
   await bot.settle();
   assert.equal(bot.alerts().length, 1);
 });
-
 test("an alert the gateway never answered is tried again on the next check", async () => {
   const bot = fake();
   const fetch = bot.runner.env.GATEWAY.fetch;
@@ -192,7 +199,6 @@ function pilot() {
   };
   return { ...bot, live, starts, container };
 }
-
 test("a fixed batch survives concurrent deliveries and a promotion advances the same alarm", async () => {
   const bot = pilot();
   await deliver(bot.runner, task("1"));
@@ -211,7 +217,6 @@ test("a fixed batch survives concurrent deliveries and a promotion advances the 
   assert.equal(items[0].urgency, "urgent");
   await bot.settle();
 });
-
 test("startup arrivals join the run once; live retries coalesce but new revisions signal", async () => {
   const bot = pilot();
   const original = bot.runner.gateway.bind(bot.runner);
@@ -229,7 +234,6 @@ test("startup arrivals join the run once; live retries coalesce but new revision
   assert.deepEqual(bot.data.get("queue"), []);
   await bot.settle();
 });
-
 test("an urgent signal during shutdown survives and bypasses the next batch", async () => {
   const bot = pilot();
   await deliver(bot.runner, task("1"));
@@ -244,7 +248,6 @@ test("an urgent signal during shutdown survives and bypasses the next batch", as
   assert.ok(bot.alarm() <= Date.now());
   await bot.settle();
 });
-
 test("a crashed pilot retries reconciliation with backoff and alerts after three retries", async () => {
   const bot = pilot();
   await deliver(bot.runner, task("1", true));
@@ -345,7 +348,7 @@ test("the clean Codex probe executes the CLI and propagates its failure", async 
   let ran;
   box.exec = async (argv, options) => {
     if (!options.env) return { exitCode: 0 };
-    ran = spawnSync("bash", ["-c", argv[2].replaceAll("/tmp/run", dir + "/run")], {
+    ran = spawnSync("bash", ["-c", argv[2].replaceAll("/tmp/botrun", dir + "/run")], {
       env: { PATH: dir + ":" + process.env.PATH, HOME: dir, MODEL: options.env.MODEL }, encoding: "utf8",
     });
     return { exitCode: ran.status };
@@ -415,7 +418,7 @@ test("Google uses shared preparation and inbox with scoped repos even if logging
     assert.equal(launch.env.REPOS, "org/site");
     assert.equal(launch.env.SETUP, "echo fixture");
     assert.equal(launch.env.SLOW_INBOX_READ, "1");
-    assert.match(launch.script, /git clone[\s\S]+agy-headless\.mjs/);
+    assert.match(launch.script, /git clone[\s\S]+sudo -n -u agy \/usr\/local\/bin\/agy-run/);
     assert.doesNotMatch(JSON.stringify(launch), /fixture-key|fixture-data|fixture-inject/);
     if (!throwing) assert.deepEqual(events.filter(e => e.outcome === "ok").map(e => e.stage),
       ["eligibility", "container", "profile", "models", "quota"]);
@@ -429,7 +432,7 @@ test("Google runs without a selected environment still launch the normal harness
   const { launch, events, runner } = await harnessStart({ override: { environment: null, secrets: [] } });
   assert.ok(!events.some(e => e.stage === "dev_bypass"));
   assert.match(launch.env.PROMPT, /native file and command/);
-  assert.match(launch.script, /agy-headless\.mjs >/);
+  assert.match(launch.script, /sudo -n -u agy \/usr\/local\/bin\/agy-run >/);
   assert.equal(launch.env.REPOS, "");
   await runner.endRun(WHO);
 });
@@ -485,22 +488,21 @@ test("setup-only environments reach both harnesses unchanged", async () => {
   }
 });
 
+const onImage = (box, data) => { box.images = { base: "fixture-image" }; data.set("boxImage", "fixture-image"); };
 test("Google keeps a swept workspace, restores it and restores the profile again on the next run", async () => {
   for (const sweep of [0, 4]) {
     const { runner, box, data, calls } = await harnessStart();
-    box.images = { base: "fixture-image" };
+    onImage(box, data);
     const steps = [];
     const exec = box.exec;
     box.exec = async (argv, options) => {
-      if (argv[2]?.includes("agy-profile.mjs clean")) {
-        steps.push("sweep");
-        return { exitCode: sweep };
-      }
+      if (argv[2]?.includes("agy-profile.mjs clean")) { assert.equal(options?.user, "1001:1001"); steps.push("clean"); return { exitCode: sweep }; }
+      if (argv[2]?.includes("[ -e /tmp/botrun/clean ]")) { steps.push("sweep"); return { exitCode: 0 }; }
       if (argv[0] === "true") steps.push("workspace ready");
       if (options.env?.PROFILE_DATA) steps.push("profile restore");
       if (options.env?.PROMPT) steps.push("launch");
       if (options.env || argv[0] === "true") return exec(argv, options);
-      const text = argv[2]?.startsWith("cat /tmp/run/exit") ? "0" : "";
+      const text = argv[2]?.startsWith("cat /tmp/botrun/exit") ? "0" : "";
       return { output: () => ({ stdout: new TextEncoder().encode(text), exitCode: 0 }) };
     };
     box.snapshotContainer = async () => { steps.push("snapshot"); return { id: "fixture-snapshot" }; };
@@ -508,22 +510,22 @@ test("Google keeps a swept workspace, restores it and restores the profile again
     assert.equal(box.running, false);
     assert.equal(calls.at(-1).path, "/runner/end");
     if (sweep) {
-      assert.deepEqual(steps, ["sweep"]);
+      assert.deepEqual(steps, ["clean"]);
       assert.equal(data.has("workspace"), false);
       continue;
     }
-    assert.deepEqual(steps, ["sweep", "snapshot"]);
+    assert.deepEqual(steps, ["clean", "sweep", "snapshot"]);
     assert.doesNotMatch(JSON.stringify(data.get("workspace")), /fixture-key|fixture-data/);
     await runner.startRun(WHO, [{ type: "routine", note: "next.md" }]);
     assert.deepEqual(box.startOptions.containerSnapshot, { id: "fixture-snapshot" });
-    assert.deepEqual(steps.slice(2), ["workspace ready", "profile restore", "launch"]);
+    assert.deepEqual(steps.slice(3), ["workspace ready", "profile restore", "launch"]);
     await runner.endRun(WHO);
   }
 });
 
 for (const harness of ["claude-code", "codex", "antigravity"]) test(harness + " skips snapshots without a confirmed exit", async () => {
   const { runner, box, data, calls } = await harnessStart({ override: { harness } });
-  box.images = { base: "fixture-image" };
+  onImage(box, data);
   data.set("run", { ...data.get("run"), startedAt: 1 });
   const previous = { snapshot: { id: "previous" }, image: "fixture-image", at: 1 };
   data.set("workspace", previous);
@@ -549,25 +551,26 @@ test("the three supported harnesses use their own launcher and the shared kept-w
       ...(harness === "antigravity" ? {} : { profile: undefined }),
     } });
     assert.equal(data.get("state"), "running", harness);
-    assert.ok(launch.script.includes(harness === "antigravity" ? "agy-headless.mjs" : harness === "codex" ? "codex" : "claude -p"), harness);
+    assert.ok(launch.script.includes(harness === "antigravity" ? "sudo -n -u agy /usr/local/bin/agy-run" : harness === "codex" ? "codex" : "claude -p"), harness);
     assert.equal(launch.env.REPOS, "org/site", harness);
 
-    box.images = { base: "fixture-image" };
+    onImage(box, data);
     const steps = [];
     box.exec = async argv => {
-      if (argv[2]?.includes("[ -e /tmp/run/clean ]")) {
-        assert.equal(argv[2].includes("agy-profile.mjs clean"), harness === "antigravity");
-        steps.push("sweep");
+      if (argv[2]?.includes("[ -e /tmp/botrun/clean ]")) {
+        const isClean = argv[2].includes("agy-profile.mjs clean");
+        if (isClean) assert.equal(harness, "antigravity");
+        steps.push(isClean ? "clean" : "sweep");
         return { exitCode: 0 };
       }
-      const text = argv[2]?.startsWith("cat /tmp/run/exit") ? "0" : "";
+      const text = argv[2]?.startsWith("cat /tmp/botrun/exit") ? "0" : "";
       return { output: () => ({ stdout: new TextEncoder().encode(text), exitCode: 0 }) };
     };
     box.snapshotContainer = async () => { steps.push("snapshot"); return { id: `snapshot-${harness}` }; };
     await runner.poll();
     assert.equal(box.running, false, harness);
     assert.deepEqual(data.get("workspace")?.snapshot, { id: `snapshot-${harness}` }, harness);
-    assert.deepEqual(steps, ["sweep", "snapshot"], harness);
+    assert.deepEqual(steps, harness === "antigravity" ? ["clean", "sweep", "snapshot"] : ["sweep", "snapshot"], harness);
     assert.equal(calls.at(-1).path, "/runner/end", harness);
   }
 });
@@ -582,13 +585,13 @@ test("an unknown explicit harness fails closed and ends its grant without launch
 
 test("run_stage traces six real runner stages across polls without raw inputs or repeated progress", async t => {
   for (const harness of ["claude-code", "codex", "antigravity"]) {
-    const { stages, runner, box } = await harnessStart({ override: { harness } });
-    box.images = { base: "fixture-image" };
+    const { stages, runner, box, data } = await harnessStart({ override: { harness } });
+    onImage(box, data);
     const statuses = ["preparing", "preparing", "executing", "0"];
     box.exec = async argv => {
-      const text = argv[2]?.startsWith("cat /tmp/run/exit") ? statuses.shift() :
-        argv[2]?.startsWith("cat /tmp/run/prepare") ? "ok" :
-        argv[2]?.includes("/tmp/run/model-exit") ? '{"modelExit":0,"raw":"private-output"}' : "";
+      const text = argv[2]?.startsWith("cat /tmp/botrun/exit") ? statuses.shift() :
+        argv[2]?.startsWith("cat /tmp/botrun/prepare") ? "ok" :
+        argv[2]?.includes("/tmp/botrun/model-exit") ? '{"modelExit":0,"raw":"private-output"}' : "";
       return { exitCode: 0, output: () => ({ stdout: new TextEncoder().encode(text), exitCode: 0 }) };
     };
     box.snapshotContainer = async () => ({ id: "private-snapshot" });

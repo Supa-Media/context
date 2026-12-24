@@ -7,7 +7,7 @@
  *   - the area's `about.md`: owner, delegate, modes, approvals and its one metric (`metrics: [<name> · target <x>]`,
  *     with any older `metric:` and `target:` lines taken away, since they would win over it);
  *   - a bot's card, `bots/<bot>/about.md` beside the Areas folder (or in it, where bots lived first, or its older `people/<bot>.md`, changed where it is): its `bot`,
- *     `belongs_to`, `reach`, `avatar`, `avatar-dark` and `works_in`, the areas its person lets it work in with each one's cap on its
+ *     `belongs_to`, `reach`, `avatar`, `avatar-dark`, `character` and `works_in`, the areas its person lets it work in with each one's cap on its
  *     week (`docs/decisions/app-and-console/area-routines.md`);
  *   - the areas' own `about.md` `agents:` list, for a bot named for the first time.
  *
@@ -18,6 +18,7 @@
  */
 
 import { toolUnbindBot } from "./botUnbind.js";
+import { toolBotLogins } from "./botLoginCount.js";
 import { toolRunRoutine } from "./routineRunNow.js";
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import areaRoutines from "../../../../../packages/shared/src/areaRoutines.cjs";
@@ -37,6 +38,7 @@ import { boundBotsOf } from "../../mail/boundBot.js";
 import { cutOverSeatOf, delegateRefusal, toolSetSeat } from "./personSeat.js";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { toolBotRun } from "../../botRunner/mcpAct.js";
+import { characterLines } from "./botCharacter.js";
 import { asksRunLines, runLines } from "../../botRunner/cardLines.js";
 
 const { BOT_KINDS, MODE_ORDER, botLabel, knownModes, mailJoinName } = areaBots;
@@ -177,15 +179,20 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   if (args?.run_routine !== undefined) return await toolRunRoutine(store, args.run_routine, session);
   // A connection stops being bots it bound itself as (`botUnbind.js`); it takes no area.
   if (args?.unbind_bot !== undefined) return await toolUnbindBot(store, args.unbind_bot);
+  // How many bot logins the workspace holds, for an owner (`botLoginCount.js`); it takes no area.
+  if (args?.bot_logins !== undefined) return await toolBotLogins(store, scope, args.bot_logins);
   if (args?.setup_bot !== undefined) return await toolSetupBot(store, scope, rules, overrides, args.setup_bot);
   if (args?.bind_bot !== undefined && (args.area === undefined || args.area === null || args.area === "")) return await toolBindBot(store, scope, rules, overrides, args.bind_bot);
   // A person's one delegate seat, on their person card, for every area they own (`personSeat.js`, SUPA-194).
   if (args?.seat !== undefined || args?.dead_letter !== undefined) return await toolSetSeat(store, scope, rules, overrides, args, change);
   // A webhook is the bot's, so saving or testing one alone needs no area (Dev, 2026-11-27: "connect, then setup_bot").
   const hookOnly = (args?.webhook !== undefined || args?.test_webhook !== undefined) && Object.keys(args).every((key) => ["webhook", "test_webhook", "context", "area"].includes(key));
+  // So is what a bot looks like: its picture, or its character and colour.
+  const faceOnly = args?.bot !== undefined && Object.keys(args).every((key) => ["bot", "context", "area"].includes(key)) && Object.keys(args.bot ?? {}).every((key) => ["name", "avatar", "avatar_dark", "character", "color"].includes(key));
   const named = normalizePath(String(args?.area ?? "").replace(/\/about\.md$/i, "").replace(/\/+$/, ""));
-  const jobs = named || hookOnly ? await factJobs(store) : null;
-  const area = named || (hookOnly ? (jobs?.jobs?.areas ?? "areas") : "");
+  const areaFree = hookOnly || faceOnly;
+  const jobs = named || areaFree ? await factJobs(store) : null;
+  const area = named || (areaFree ? (jobs?.jobs?.areas ?? "areas") : "");
   if (!area) return toolError('invalid: area is the area\'s folder. Pass it like "areas/finance".');
   const root = jobs?.jobs?.areas ?? area.split("/")[0];
   if (area !== root && !area.startsWith(`${root}/`)) return toolError(`invalid: ${area} is not under the areas folder (${root}/). Pass an area under ${root}/, as orient { area } lists them.`);
@@ -215,15 +222,15 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   if (!delegateLine.skip && delegateLine.value && isPerson(owner)) {
     const assistant = await cutOverSeatOf(store, owner.trim());
     if (assistant !== null)
-      return toolError(`refused: area delegate lines are retired for ${owner.trim()}: ${assistant.name} holds their mail power in the organization chart and answers for every area they own. Change it in the chart, or pass delegate: null to take an old line away.`);
+      return toolError(`refused: area delegate lines are retired for ${owner.trim()}: ${assistant.name}, their executive assistant, holds their mail power in the organization chart and answers for every area they own. Change it in the chart, or pass delegate: null to take an old line away.`);
   }
   if (!delegateLine.skip) {
     const to = delegateLine.value;
     if (isPerson(to)) {
-      return toolError(`refused: a person is never a delegate. Make ${to} the owner (owner: "${to}"), or pass a bot's name or Tex as delegate, then try again.`);
+      return toolError(`refused: only a bot or Tex acts for an area's owner, never a person. Make ${to} the owner (owner: "${to}"), or pass a bot's name or Tex as delegate, then try again.`);
     }
     if (to !== null && isBot(owner)) {
-      return toolError(`refused: ${owner} owns ${area} outright, so it has no delegate. Make a person the owner with ${to} as delegate (owner: "@handle", delegate: "${to}"), or leave out the delegate, then try again.`);
+      return toolError(`refused: ${owner} owns ${area} outright, so nobody acts for it. Make a person the owner with ${to} acting for them (owner: "@handle", delegate: "${to}"), or leave out delegate, then try again.`);
     }
     if (to !== null && !isPerson(owner)) return toolError(`refused: ${area} has no owner, so nobody to act for. Pass owner: "@handle" too, then try again.`);
     seat.push(["delegate", to]);
@@ -329,6 +336,10 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
       const labels = looked.ambiguous.map((each) => botRef(cardName(each), cardOwner(each)));
       return toolError(`refused: ${labels.join(" and ")} are both called ${name}. Pass bot.name as "${labels[0]}" (the bot and whose it is), then try again.`);
     }
+    // What it is drawn as with no picture (`botCharacter.js`): the pick is made here, where every bot's card is known.
+    const drawn = characterLines(bot, looked.card, looked.cards);
+    if (drawn?.error) return toolError(drawn.error);
+    if (drawn !== null) card.push(...drawn.lines);
     const ref = parseBotRef(name);
     // A new card goes in its person's folder, `whose` or this connection's own, with the mail name it signs with:
     // its own name's, or `<bot>-<owner>` where another owner's bot already has that one.
@@ -387,7 +398,7 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
       const added = await change(store, scope, rules, overrides, `${root}/about.md`, [["agents", [...have, listed]]], { create: true });
       if (added.error) problems.push(added.error);
     }
-    done.push(`${typeof said === "string" && said.trim() !== "" ? said.trim() : name}: ${botLabel(bot.kind === undefined && typeof saidKind === "string" && saidKind.trim() !== "" ? saidKind.trim() : kind)}${whose ? ` of ${whose}` : ""}${bot.reach ? `, reached by ${bot.reach === "webhook" ? "its webhook" : "checking its mail"}` : ""}${images ? ", with its logo" : ""}${run.words.map((each) => `, ${each}`).join("")}${works === undefined ? "" : works.length === 0 ? ", working wherever an area names it" : `, working in ${works.join(", ")}`} (card ${cardAt})`);
+    done.push(`${typeof said === "string" && said.trim() !== "" ? said.trim() : name}: ${botLabel(bot.kind === undefined && typeof saidKind === "string" && saidKind.trim() !== "" ? saidKind.trim() : kind)}${whose ? ` of ${whose}` : ""}${bot.reach ? `, reached by ${bot.reach === "webhook" ? "its webhook" : "checking its mail"}` : ""}${images ? ", with its logo" : ""}${drawn === null ? "" : `, ${drawn.words}`}${run.words.map((each) => `, ${each}`).join("")}${works === undefined ? "" : works.length === 0 ? ", working wherever an area names it" : `, working in ${works.join(", ")}`} (card ${cardAt})`);
   }
 
   // A webhook, sealed by the control plane; never echoed.

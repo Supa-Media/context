@@ -117,8 +117,10 @@ test("a draft with no search steps is not refused: it searches as main does", as
 });
 
 test("searchInput checks the query and the only list", () => {
-  assert.deepEqual(searchInput({ query: "renewal", only: ["@ops"] }), { query: "renewal", only: ["@ops"] });
-  assert.deepEqual(searchInput({ query: "renewal" }), { query: "renewal", only: null });
+  assert.deepEqual(searchInput({ query: "renewal", only: ["@ops"] }), { query: "renewal", only: ["@ops"], boost: null });
+  assert.deepEqual(searchInput({ query: "renewal" }), { query: "renewal", only: null, boost: null });
+  assert.equal(searchInput({ query: "renewal", boost: "@sam" }).boost, "@sam");
+  assert.match(searchInput({ query: "renewal", boost: "sam" }).error, /boost is one @name/);
   assert.match(searchInput({ query: "a".repeat(300 + 1) }).error, /at most 300/);
   assert.match(searchInput({ query: "renewal", only: "@ops" }).error, /only is a list/);
 });

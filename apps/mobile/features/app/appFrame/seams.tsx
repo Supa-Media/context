@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
-import { useColors, useThemedStyles } from "../../design/theme";
+import { useThemedStyles } from "../../design/theme";
 import { makeStyles } from "./styles";
 
 /**
@@ -94,7 +94,6 @@ export const PEEK_DELAY_MS = 300;
  */
 function SeamPill({ shown, direction }: { shown: boolean; direction: "collapse" | "expand" }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
     <View
       style={[styles.seamPill, shown && styles.seamPillShown]}
@@ -113,7 +112,6 @@ function SeamPill({ shown, direction }: { shown: boolean; direction: "collapse" 
       <Icon
         name={direction === "expand" ? "chevronRight" : "chevronLeft"}
         size={12}
-        color={colors.text2}
       />
     </View>
   );
@@ -129,7 +127,6 @@ function SeamPill({ shown, direction }: { shown: boolean; direction: "collapse" 
  */
 export function FocusEdge({ onLeave }: { onLeave: () => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [near, setNear] = useState(false);
   return (
     <Pressable
@@ -143,7 +140,7 @@ export function FocusEdge({ onLeave }: { onLeave: () => void }) {
     >
       {near ? (
         <View style={styles.focusExit} testID="frame-focus-exit">
-          <Icon name="panelLeft" size={14} color={colors.text2} />
+          <Icon name="panelLeft" size={14} />
           <Text variant="treeMeta">Panels</Text>
           <Text variant="treeMeta">⌘\</Text>
         </View>

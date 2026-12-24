@@ -27,6 +27,7 @@ export function CodeBoxes({
   onChange,
   editable = true,
   invalid = false,
+  onSheet = false,
   testID,
 }: {
   value: string;
@@ -34,6 +35,8 @@ export function CodeBoxes({
   editable?: boolean;
   /** The code was refused: every box outlines in the error colour, as the shared field does (`inputError`). */
   invalid?: boolean;
+  /** Drawn on the app's page colour (`noteSheet`): no fill and a control's edge, as the text field beside it has. */
+  onSheet?: boolean;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -49,6 +52,7 @@ export function CodeBoxes({
           aria-hidden
           style={[
             styles.box,
+            onSheet && styles.boxOnSheet,
             index < digits.length && styles.filled,
             focused && index === active && styles.current,
             invalid && styles.invalid,
@@ -92,6 +96,7 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       justifyContent: "center",
     },
+    boxOnSheet: { borderColor: colors.lineStrong, borderRadius: radii.control, backgroundColor: "transparent" },
     filled: { borderColor: colors.accent },
     current: { borderColor: colors.accent, borderWidth: 2 },
     invalid: { borderColor: colors.crit },

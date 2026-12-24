@@ -41,6 +41,7 @@ import {
   markdownLanguage,
   previewDocument,
 } from "../features/console/files/livePreview";
+import { parsed } from "./livePreview/fixtures";
 
 const NOTE = [
   "# Map",
@@ -54,11 +55,11 @@ const NOTE = [
 
 /** The preview widget the real decoration set carries, mounted. */
 function frameFor(doc: string): HTMLIFrameElement {
-  const state = EditorState.create({
+  const state = parsed(EditorState.create({
     doc,
     extensions: [markdownLanguage()],
     selection: { anchor: doc.length },
-  });
+  }));
   let widget: HtmlPreviewWidget | null = null;
   decorationsFor(state).between(0, state.doc.length, (_from, _to, value) => {
     const spec = value.spec as { widget?: unknown };

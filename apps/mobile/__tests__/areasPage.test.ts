@@ -183,7 +183,7 @@ describe("the Areas folder", () => {
     expect(strip(one("seat-menu-holder", menu).textContent)).toContain("Doer");
     const reach = all("seat-menu-reach", menu).map((block) => strip(block.textContent));
     expect(reach.join(" ")).toContain("+1 555 010 0177");
-    expect(reach.join(" ")).toContain("Delegate");
+    expect(reach.join(" ")).toContain("Acts for owner · Reach Claude");
     const labels = Array.from(menu.querySelectorAll<HTMLElement>('[data-testid^="menu-item-"]')).map((node) => strip(node.textContent).trim());
     expect(labels).toEqual(expect.arrayContaining(["Edit seat…", "Add a sub-area…", "Change owner…", "Pick a metric…", "Open about.md"]));
     expect(labels.some((label) => label.startsWith("Edit how to reach"))).toBe(true);

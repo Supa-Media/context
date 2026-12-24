@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { View } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useAction, useConvexAuth } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../design/components/Button";
-import { Card } from "../design/components/Card";
-import { Text } from "../design/components/Text";
-import { writeClipboard } from "../design/clipboard";
-import { clamp, fonts, leading, pointerType as t, radii } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
-import { InvitePage, Title } from "../invite/InviteScreen";
+import { SettingsRow } from "../console/settings/rows/SettingsRow";
+import { useColors } from "../design/theme";
+import { useCopy } from "../design/useCopy";
+import { FlowButton, FlowGroup, FlowPage } from "../flow/Flow";
+import { FlowEnd, FlowWait } from "../flow/FlowEnd";
 import { firstParam } from "../invite/invite";
 import { resolveTextsLinkView, type Claim, type TextsLinkView } from "./textsLink";
 
@@ -22,7 +20,7 @@ import { resolveTextsLinkView, type Claim, type TextsLinkView } from "./textsLin
  * the old one.
  */
 export function TextsLinkScreen() {
-  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const params = useLocalSearchParams<{ token?: string | string[] }>();
   const token = firstParam(params.token);
   const auth = useConvexAuth();
@@ -41,27 +39,15 @@ export function TextsLinkScreen() {
   }, [auth.isAuthenticated, claimInvite, token]);
 
   const view = resolveTextsLinkView({ token, auth, claim });
-  if (view.kind === "wait") return <View style={styles.ground} />;
+  if (view.kind === "wait") return <View style={{ flex: 1, backgroundColor: colors.noteSheet }} />;
   if (view.kind === "signIn" || view.kind === "setUp") return <Redirect href={view.href} />;
 
-  return (
-    <InvitePage testID="texts-link-page">
-      <TextsLinkBody view={view} />
-    </InvitePage>
-  );
+  return <TextsLinkBody view={view} />;
 }
 
 /** Every state but the redirects, drawable without a session. */
 export function TextsLinkBody({ view }: { view: TextsLinkView }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const titleSize = clamp(26, 2.9, 36, width);
-  const [copied, setCopied] = useState(false);
-  const message = view.kind === "ready" ? view.message : null;
-  const copy = useCallback(async () => {
-    if (message !== null) setCopied(await writeClipboard(message));
-  }, [message]);
+  const { label, copy } = useCopy(view.kind === "ready" ? view.message : "");
 
   switch (view.kind) {
     case "wait":
@@ -69,71 +55,22 @@ export function TextsLinkBody({ view }: { view: TextsLinkView }) {
     case "setUp":
       return null;
     case "loading":
-      return (
-        <Card>
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
-            <Text variant="rowSub">Getting your code…</Text>
-          </View>
-        </Card>
-      );
+      return <FlowWait words="Getting your code…" testID="texts-link-page" />;
     case "dead":
       return (
-        <View testID="texts-link-dead">
-          <Title size={titleSize}>{view.headline}</Title>
-          <Text variant="heroSub" style={styles.sub}>
-            {view.detail}
-          </Text>
-        </View>
+        <FlowEnd icon="link" title={view.headline} testID="texts-link-dead">
+          {view.detail}
+        </FlowEnd>
       );
     case "ready":
       return (
-        <View testID="texts-link-ready">
-          <Title size={titleSize}>Text this back</Title>
-          <Text variant="heroSub" style={styles.sub}>
-            {`Go back to Messages and send this to your Context from the phone ending in ${view.phoneEnding}. It works for 10 minutes.`}
-          </Text>
-          <View style={styles.codeBox}>
-            <Text selectable style={styles.code} testID="texts-link-code">
-              {view.message}
-            </Text>
-          </View>
-          <Button
-            label={copied ? "Copied" : "Copy"}
-            variant="decision"
-            style={styles.copy}
-            onPress={() => void copy()}
-            testID="texts-link-copy"
-          />
-          <Text variant="foot" style={styles.foot}>
-            The code only works from that phone, so nobody else can use it to read your notes.
-          </Text>
-        </View>
+        <FlowPage title="Text this back" testID="texts-link-ready" foot={<FlowButton kind="primary" label={label === "Copy" ? "Copy the code" : label} onPress={copy} testID="texts-link-copy" />}>
+          <FlowGroup>
+            <SettingsRow icon="chat" title={view.message} value="Send this to your Context in Messages" strong testID="texts-link-code" />
+            <SettingsRow icon="phone" title={`From the phone ending in ${view.phoneEnding}`} value="It only works from that phone, so nobody else can read your notes with it" wrap />
+            <SettingsRow icon="clock" title="Works for 10 minutes" />
+          </FlowGroup>
+        </FlowPage>
       );
   }
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
-    sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-    loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-    codeBox: {
-      marginTop: 24,
-      borderRadius: radii.card,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface2,
-      paddingVertical: 22,
-      paddingHorizontal: 18,
-      alignItems: "center",
-    },
-    code: {
-      fontFamily: fonts.mono,
-      fontSize: t.title,
-      letterSpacing: 2,
-      color: colors.text,
-    },
-    copy: { marginTop: 16 },
-    foot: { marginTop: 18, color: colors.muted, lineHeight: leading(12.5, 1.5) },
-  });

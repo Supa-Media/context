@@ -10,6 +10,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import { json, stringField } from "../gatewayAuth";
+import { isAccessRowFingerprint } from "@context/shared/src/accessRowFingerprint.cjs";
 
 type Role = "view" | "edit";
 /**
@@ -53,6 +54,7 @@ function parse(body: Record<string, unknown>):
       base: "private" | "team" | "inherit";
       grantees: Grantee[] | "inherit" | undefined;
       expectedVersion: number | undefined;
+      expectedRow: string | undefined;
       kind: "file" | "folder" | undefined;
     }
   | null {
@@ -62,6 +64,8 @@ function parse(body: Record<string, unknown>):
   if (base !== "private" && base !== "team" && base !== "inherit") return null;
   const expected = body.expectedVersion;
   if (expected !== undefined && (typeof expected !== "number" || !Number.isInteger(expected) || expected < 0)) return null;
+  const expectedRow = body.expectedRow;
+  if (expectedRow !== undefined && !isAccessRowFingerprint(expectedRow)) return null;
   if (body.kind !== undefined && body.kind !== "file" && body.kind !== "folder") return null;
   const kind = body.kind as "file" | "folder" | undefined;
   let grantees: Grantee[] | "inherit" | undefined;
@@ -72,7 +76,7 @@ function parse(body: Record<string, unknown>):
     if (parsed.some((grantee) => grantee === null)) return null;
     grantees = parsed as Grantee[];
   } else return null;
-  return { path, base, grantees, expectedVersion: expected as number | undefined, kind };
+  return { path, base, grantees, expectedVersion: expected as number | undefined, expectedRow: expectedRow as string | undefined, kind };
 }
 
 /**
@@ -96,6 +100,7 @@ export async function setAccessOp(
       base: args.base,
       ...(args.grantees === undefined ? {} : { grantees: args.grantees }),
       ...(args.expectedVersion === undefined ? {} : { expectedVersion: args.expectedVersion }),
+      ...(args.expectedRow === undefined ? {} : { expectedRow: args.expectedRow }),
       ...(args.kind === undefined ? {} : { kind: args.kind }),
       actor,
     }),

@@ -10,6 +10,10 @@
  *    signs in, the console grant is minted, and the message goes to the
  *    gateway's `/tex/app-chat` route with that grant as the bearer.
  *
+ * Without Tex on the preview (PREVIEW_TEX=no, no `Tex ref:` line on the pull
+ * request) neither path runs. Alpha's sign-in, the console grant and the
+ * search by meaning are checked either way.
+ *
  * Each step prints its elapsed time. Nothing printed is a code, a token or a
  * key, and no origin is printed, only route paths. Exit status 1 names the
  * step that failed.
@@ -141,6 +145,11 @@ export function personalWorkspaceOf(workspaces) {
   return own ?? null;
 }
 
+/** Whether this preview was deployed with Tex. Only a plain "no" skips Tex's checks, so an unset value still runs them. */
+export function previewHasTex(env) {
+  return env.PREVIEW_TEX !== 'no';
+}
+
 export function elapsedMs(start, now = Date.now()) {
   return Math.max(0, now - start);
 }
@@ -193,7 +202,7 @@ async function simulatorStep(agent, env, log) {
   return reply;
 }
 
-async function appChatStep(env, origin, log) {
+async function appStep(env, origin, log, { tex }) {
   const deployment = previewConfig(env).deployment;
   const url = env.PREVIEW_CONVEX_URL;
   let start = Date.now();
@@ -216,6 +225,13 @@ async function appChatStep(env, origin, log) {
   const bearer = grant.accessToken;
   log(`app grant: minted in ${elapsedMs(start)} ms`);
 
+  if (tex) await appChatStep(origin, bearer, log);
+  await meaningStep(origin, bearer, log);
+
+  await call('app sign-out', () => client.action(ref('auth:signOut'), {})).catch(() => {});
+}
+
+async function appChatStep(origin, bearer, log) {
   const post = (body) => call('app chat', () => fetch(appChatRoute(origin), {
     method: 'POST',
     headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' },
@@ -226,22 +242,26 @@ async function appChatStep(env, origin, log) {
   if (before.status !== 200) throw new StepError(`app chat read: HTTP ${before.status}.`);
   const baselineIds = new Set(parseAppChatRows(await before.json()).rows.map((r) => r.id));
 
-  start = Date.now();
+  let start = Date.now();
   const sent = await post({ op: 'send', text: SMOKE_TEXT });
   if (sent.status !== 200) throw new StepError(`app chat send: HTTP ${sent.status}.`);
   log(`app chat send: queued (HTTP ${sent.status}) in ${elapsedMs(start)} ms`);
 
   start = Date.now();
-  const reply = await pollUntil('app chat reply', async () => {
+  await pollUntil('app chat reply', async () => {
     const response = await post({ op: 'get' });
     if (response.status !== 200) throw new StepError(`app chat read: HTTP ${response.status}.`);
     return appChatReplyAfter(parseAppChatRows(await response.json()).rows, baselineIds);
   }, REPLY_TIMEOUT_MS);
   log(`app chat reply: Tex answered in ${elapsedMs(start)} ms`);
+}
 
-  // Search by meaning: the first search asks the object to build its index behind the answer, so the meaning-only
-  // match can take a few searches to appear.
-  start = Date.now();
+/**
+ * Search by meaning: the first search asks the object to build its index behind the answer, so the meaning-only
+ * match can take a few searches to appear.
+ */
+async function meaningStep(origin, bearer, log) {
+  const start = Date.now();
   let hitAt = null;
   while (Date.now() - start < MEANING_TIMEOUT_MS) {
     const response = await call('meaning search', () => fetch(appSearchRoute(origin), {
@@ -255,18 +275,17 @@ async function appChatStep(env, origin, log) {
   }
   if (hitAt === null) throw new StepError(`meaning search: no meaning-only match within ${MEANING_TIMEOUT_MS / 1000} seconds.`);
   log(`meaning search: found the note by meaning alone in ${hitAt} ms`);
-
-  await call('app sign-out', () => client.action(ref('auth:signOut'), {})).catch(() => {});
-  return reply;
 }
 
 export async function smoke(env = process.env, { log = console.log } = {}) {
-  const agent = originFrom(env.PREVIEW_AGENT_ORIGIN, 'PREVIEW_AGENT_ORIGIN');
+  const tex = previewHasTex(env);
   const mcp = originFrom(env.PREVIEW_MCP_ORIGIN, 'PREVIEW_MCP_ORIGIN');
   previewConfig(env);
-  await simulatorStep(agent, env, log);
-  await appChatStep(env, mcp, log);
-  log('PASS: simulated text and in-app message both answered by Tex; search by meaning found a note.');
+  if (tex) await simulatorStep(originFrom(env.PREVIEW_AGENT_ORIGIN, 'PREVIEW_AGENT_ORIGIN'), env, log);
+  await appStep(env, mcp, log, { tex });
+  log(tex
+    ? 'PASS: simulated text and in-app message both answered by Tex; search by meaning found a note.'
+    : 'PASS: signed in, and search by meaning found a note. This preview has no Tex, so no message was sent to it.');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

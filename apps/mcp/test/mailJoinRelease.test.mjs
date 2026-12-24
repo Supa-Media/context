@@ -23,7 +23,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { toolSetArea } from "../src/tools/notes/setArea.js";
-import { toolMailNote, toolReadMail } from "../src/tools/notes/mail.js";
+import { toolMailNote } from "../src/tools/notes/mail.js";
+import { toolReadMail } from "../src/tools/notes/mailRead.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import mail from "../../../packages/shared/src/mail.cjs";

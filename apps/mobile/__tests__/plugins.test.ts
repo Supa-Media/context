@@ -13,12 +13,10 @@ import {
   runsHereNote,
   namedEvidence,
   offersInstall,
-  pluginsPreview,
   readLabel,
   routeOut,
   scanCoverage,
   sourceNote,
-  verdictCounts,
   verdictBlurb,
   verdictHeading,
   verdictPill,
@@ -26,7 +24,6 @@ import {
   type PluginInventory,
   type PluginVerdict,
 } from "../features/console/plugins/plugins";
-import { UNINSTALL_NOTE } from "../features/console/plugins/lifecycle";
 
 /**
  * The plugin inventory's wording and its two guards.
@@ -238,15 +235,6 @@ describe("grouping and counts", () => {
     expect(new Set(grouped.map((one) => one.id)).size).toBe(plugins.length);
   });
 
-  test("the summary counts all five, zeroes included", () => {
-    expect(verdictCounts(plugins)).toEqual({
-      runs: 2,
-      "needs-approval": 0,
-      "files-only": 0,
-      "wont-run": 1,
-      unknown: 1,
-    });
-  });
 });
 
 describe("the count is a floor when the listing was one", () => {
@@ -441,7 +429,6 @@ describe("where a plugin lives", () => {
       ...VERDICT_ORDER.map(runsHereNote),
       sourceNote(plugin({ verdict: "runs", source: "context" })),
       readLabel(plugin({ verdict: "runs", bytesRead: 512, bytesTotal: 2048 })),
-      UNINSTALL_NOTE,
     ].filter((line): line is string => typeof line === "string");
     expect(lines.length).toBeGreaterThan(4);
     expect(lines.filter((line) => second.test(line))).toEqual([]);
@@ -465,61 +452,6 @@ describe("where a plugin lives", () => {
         hosts: [],
       }).source,
     ).toBe("context");
-  });
-});
-
-describe("the settings row never invents a claim out of an absence", () => {
-  test("a context whose plugins are not yours to read says nothing", () => {
-    expect(pluginsPreview({ state: "withheld" })).toBeNull();
-  });
-
-  test("a scan nobody has asked for yet says nothing", () => {
-    expect(pluginsPreview({ state: "idle" })).toBeNull();
-  });
-
-  test("a read in flight says nothing", () => {
-    expect(pluginsPreview({ state: "loading" })).toBeNull();
-  });
-
-  test("a failed read says nothing — least of all 'None'", () => {
-    expect(pluginsPreview({ state: "failed", reason: "storage: 403 from provider" })).toBeNull();
-  });
-
-  test("a successful read that found nothing may say so, because it looked", () => {
-    expect(pluginsPreview({ state: "ready", inventory: inventory() })).toBe("None found");
-  });
-
-  test("one plugin running here takes the singular verb", () => {
-    expect(
-      pluginsPreview({
-        state: "ready",
-        inventory: inventory({ plugins: [plugin({ verdict: "runs" })] }),
-      }),
-    ).toBe("1 runs here");
-  });
-
-  test("a successful read leads with what runs here", () => {
-    expect(
-      pluginsPreview({
-        state: "ready",
-        inventory: inventory({
-          plugins: [
-            plugin({ verdict: "runs", id: "a" }),
-            plugin({ verdict: "runs", id: "b" }),
-            plugin({ verdict: "wont-run", id: "c" }),
-          ],
-        }),
-      }),
-    ).toBe("2 run here");
-  });
-
-  test("nothing running here reports the count rather than a cheerful zero", () => {
-    expect(
-      pluginsPreview({
-        state: "ready",
-        inventory: inventory({ plugins: [plugin({ verdict: "wont-run" })] }),
-      }),
-    ).toBe("1 found");
   });
 });
 

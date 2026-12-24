@@ -1,3 +1,4 @@
+import { errorWords } from "../browser/errorWords";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { Button, PressRow } from "../../../design/components/Button";
@@ -131,8 +132,8 @@ export function RecipientPicker({
             <Text style={styles.chipText} numberOfLines={1}>
               {picked.label}
             </Text>
-            <Pressable accessibilityLabel={`Remove ${picked.label}`} hitSlop={8} onPress={() => setPicked(null)}>
-              <Icon name="close" size={14} color={colors.muted} />
+            <Pressable role="button" accessibilityLabel={`Remove ${picked.label}`} hitSlop={8} onPress={() => setPicked(null)}>
+              <Icon name="close" size={14} />
             </Pressable>
           </View>
         )}
@@ -184,7 +185,7 @@ export function RecipientPicker({
               >
                 {row.kind === "domain" || row.kind === "invite" ? (
                   <View style={styles.avatar}>
-                    <Icon name={row.kind === "domain" ? "globe" : "mail"} size={15} color={colors.text2} />
+                    <Icon name={row.kind === "domain" ? "globe" : "mail"} size={15} />
                   </View>
                 ) : (
                   <Avatar label={row.label} group={row.kind === "group"} />
@@ -218,7 +219,7 @@ export function RecipientPicker({
               >
                 {row.kind === "invite" || row.kind === "domain" ? (
                   <View style={styles.avatar}>
-                    <Icon name={row.kind === "domain" ? "globe" : "mail"} size={15} color={colors.text2} />
+                    <Icon name={row.kind === "domain" ? "globe" : "mail"} size={15} />
                   </View>
                 ) : (
                   <Avatar label={row.label} group={row.kind === "group"} />
@@ -256,7 +257,7 @@ export function RecipientPicker({
                 }}
               >
                 <View style={[styles.avatar, { backgroundColor: "transparent" }]}>
-                  <Icon name="plus" size={16} color={colors.text2} />
+                  <Icon name="plus" size={16} />
                 </View>
                 <Text style={[styles.name, { color: colors.text2 }]}>New group from people here</Text>
               </PressRow>
@@ -289,7 +290,7 @@ export function RecipientPicker({
                   people that were picked. Closing it would make the person
                   re-choose four names to fix one word.
                 */
-                setMakeProblem(error instanceof Error && error.message.length > 0 ? error.message : "That group could not be made.");
+                setMakeProblem(errorWords(error, "That group could not be made."));
               },
             );
           }}

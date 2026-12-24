@@ -4,12 +4,14 @@
  * server's answer is `consolePeopleActivity.peopleActivity` with `window` (`lib/adminFns/activePeople.ts`).
  *
  * Handles, days and counts only. The window is the shell's; 90 days is served as 30, because texts are kept 30 days.
+ * Active days and the range are UTC days, as the scorecard counts them. Today and Yesterday are the reader's own: read
+ * in UTC, everyone here turned "Yesterday" at 7 PM in New York (Sayo, 2026-12-13 and 12-14).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
-import { esc, kpi, panel, pill, seg } from "../kit";
+import { esc, kpi, panel, pill, seg, waitBox } from "../kit";
 import { S, setF } from "../state";
 import type { ConsolePage } from "../types";
 
@@ -19,7 +21,10 @@ export type ActiveData = { answer: ActiveAnswer | undefined; notesError: string 
 
 const MAX_DAYS = 30;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const LOADING = '<div class="empty">Loading…</div>';
+/** How long an answer stands while the page is on screen, and the least time between two reads. */
+const REFRESH_MS = 2 * 60_000;
+const REFRESH_GAP_MS = 20_000;
+const LOADING = waitBox();
 
 /** The window the console shows, in days: 1, 7, 30 or 90. */
 const windowDays = () => (["1", "7", "30", "90"].includes(S.d) ? Number(S.d) : 30);
@@ -30,16 +35,32 @@ function useData(): ActiveData {
   const read = useAction(api.functions.consolePeopleActivity.peopleActivity);
   const readRef = useRef(read);
   readRef.current = read;
-  const asked = Math.min(MAX_DAYS, windowDays());
+  // A UTC day can start in the reader's evening, so one day is asked as two and cut to the reader's own today.
+  const asked = Math.max(2, Math.min(MAX_DAYS, windowDays()));
   const [state, setState] = useState<{ asked: number; answer?: ActiveAnswer; notesError: string | null; failed: boolean } | undefined>();
   useEffect(() => {
     let live = true;
-    readRef.current({ window: asked }).then(
-      (value) => live && setState({ asked, answer: value.active, notesError: value.notesError, failed: value.active === undefined }),
-      () => live && setState({ asked, notesError: null, failed: true }),
-    );
+    let at = 0;
+    const load = () => {
+      at = Date.now();
+      readRef.current({ window: asked }).then(
+        (value) => live && setState({ asked, answer: value.active, notesError: value.notesError, failed: value.active === undefined }),
+        // A refresh that failed leaves the answer already on screen; only a first read that failed says so.
+        () => live && setState((now) => (now?.asked === asked && now.answer !== undefined ? now : { asked, notesError: null, failed: true })),
+      );
+    };
+    const again = () => {
+      if (document.visibilityState === "visible" && Date.now() - at >= REFRESH_GAP_MS) load();
+    };
+    load();
+    const timer = setInterval(again, REFRESH_MS);
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("focus", again);
     return () => {
       live = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("focus", again);
     };
   }, [asked]);
   const current = state?.asked === asked ? state : undefined;
@@ -56,14 +77,22 @@ function dayWords(day: string) {
   return m === null ? day : `${MONTHS[Number(m[2]) - 1] ?? m[2]} ${Number(m[3])}`;
 }
 
-/** Today, Yesterday, or "Dec 7", against the range's last day (today, UTC). */
-function lastWords(day: string, to: string) {
-  if (day === to) return "Today";
-  const yesterday = new Date(Date.parse(`${to}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  return day === yesterday ? "Yesterday" : dayWords(day);
+/** The start of the reader's own day, `back` days ago. */
+function dayStart(now: number, back = 0) {
+  const day = new Date(now);
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() - back).getTime();
 }
 
-export function renderActive(d: ActiveData | undefined): string {
+/** Today, Yesterday, or "Dec 7", by the reader's own clock. */
+function lastWords(at: number, now: number) {
+  if (at >= dayStart(now)) return "Today";
+  if (at >= dayStart(now, 1)) return "Yesterday";
+  const day = new Date(at);
+  return `${MONTHS[day.getMonth()]} ${day.getDate()}`;
+}
+
+export function renderActive(d: ActiveData | undefined, now = Date.now()): string {
+  const oneDay = windowDays() === 1;
   const out = leaveOut();
   const answer = d?.answer;
   const banners: string[] = [];
@@ -80,25 +109,26 @@ export function renderActive(d: ActiveData | undefined): string {
     );
   }
 
-  const everyone = answer.people;
+  const isToday = (p: ActiveAnswer["people"][number]) => p.lastAt >= dayStart(now);
+  const everyone = oneDay ? answer.people.filter(isToday).map((p) => ({ ...p, activeDays: 1 })) : answer.people;
   const outside = everyone.filter((p) => !p.staff);
   const shown = out ? outside : everyone;
-  const today = shown.filter((p) => p.lastActive === answer.to).length;
+  const today = shown.filter(isToday).length;
   const twice = shown.filter((p) => p.activeDays >= 2).length;
-  const n = answer.days;
+  const n = oneDay ? 1 : answer.days;
   const headline = out ? (n === 7 ? "matches Active humans" : "Active humans reads 7 days") : "staff included";
-  const range = answer.from === answer.to ? `${dayWords(answer.to)} UTC` : `${dayWords(answer.from)} – ${dayWords(answer.to)} UTC`;
+  const range = oneDay ? "Today" : `${dayWords(answer.from)} – ${dayWords(answer.to)} UTC`;
   const span = n === 1 ? "today" : `in the last ${n} days`;
 
   const row = (p: ActiveAnswer["people"][number]) =>
-    `<tr><td><span class="who">${p.handle ? `<span class="nm">@${esc(p.handle)}</span>` : '<span class="sub">no handle</span>'}${p.staff && !out ? " " + pill("staff") : ""}</span></td><td>${esc(lastWords(p.lastActive, answer.to))}</td><td class="hp"><span class="dbar"><i style="width:${Math.round((p.activeDays / n) * 100)}%"></i></span></td><td class="r">${p.activeDays} <span class="sub">of ${n}</span></td></tr>`;
+    `<tr><td><span class="who">${p.handle ? `<span class="nm">@${esc(p.handle)}</span>` : '<span class="sub">no handle</span>'}${p.staff && !out ? " " + pill("staff") : ""}</span></td><td>${esc(lastWords(p.lastAt, now))}</td><td class="hp"><span class="dbar"><i style="width:${Math.round((p.activeDays / n) * 100)}%"></i></span></td><td class="r">${p.activeDays} <span class="sub">of ${n}</span></td></tr>`;
   const body = shown.length
-    ? `<div class="tbl"><table><tr><th>Person</th><th title="UTC day">Last active</th><th class="hp"></th><th class="r" title="Days they texted Tex or wrote a note">Active days ↓</th></tr>${shown.map(row).join("")}</table></div>`
+    ? `<div class="tbl"><table><tr><th>Person</th><th>Last active</th><th class="hp"></th><th class="r" title="Days they texted Tex or wrote a note">Active days</th></tr>${shown.map(row).join("")}</table></div>`
     : `<div class="empty">${esc(out ? `Nobody outside staff was active ${span}.` : `Nobody was active ${span}.`)}</div>`;
 
   return (
     banners.join("") +
-    `<div class="kpis">${kpi("Active people", shown.length, esc(headline))}${kpi("Active today", today, "UTC day so far")}${kpi("On 2+ days", twice, `of ${shown.length} active`)}</div>` +
+    `<div class="kpis">${kpi("Active people", shown.length, esc(headline))}${kpi("Active today", today, "so far")}${kpi("On 2+ days", twice, `of ${shown.length} active`)}</div>` +
     panel(
       "ac-who",
       "Who was active",
@@ -106,7 +136,7 @@ export function renderActive(d: ActiveData | undefined): string {
       body,
       seg("Who counts", [["all", "Everyone", everyone.length], ["out", "Leave out staff", outside.length]], out ? "out" : "all", "who"),
     ) +
-    '<div class="sub" style="margin-top:10px">Active means they texted Tex or wrote a note in Context that UTC day. Handles and dates only.</div>'
+    '<div class="sub" style="margin-top:10px">Active means they texted Tex or wrote a note in Context. Today and Yesterday use your time zone; active days use UTC.</div>'
   );
 }
 

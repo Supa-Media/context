@@ -5,6 +5,9 @@
 /**
  * The share dialog with a note's own list: what reaches the server when somebody is added, their role changed or
  * they are removed, and that the old verbs (minting a share, pointing the note at one group) are never used there.
+ *
+ * Sabotage (run by hand): drop `grants.list.row` from `ShareDialog`'s `write` → "a removal sends the row it was read
+ * from" fails.
  */
 
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
@@ -36,7 +39,7 @@ const MEMBERS = [
 ];
 
 function mount(list: GrantList, overrides: Record<string, unknown> = {}) {
-  const save = jest.fn(async (_write: GrantWrite, _version: number) => null as string | null);
+  const save = jest.fn(async (_write: GrantWrite, _version: number, _row?: string) => null as string | null);
   const onShare = jest.fn();
   const onShareWithGroup = jest.fn();
   const onSetScope = jest.fn();
@@ -137,6 +140,20 @@ describe("a note with a list", () => {
     await pressMenu(byId("share-grant-menu-email:pat@example.test"));
     await act(async () => press(byId("share-grant-remove-email:pat@example.test")));
     expect(save.mock.calls[1][0]).toEqual({ base: "team", grantees: [] });
+  });
+
+  test("a removal sends the row it was read from, so the server judges it against that row alone", async () => {
+    const { save } = mount({ ...LIST, version: 5, row: "r1:0123456789abcdef" });
+    await pressMenu(byId("share-grant-menu-email:pat@example.test"));
+    await act(async () => press(byId("share-grant-remove-email:pat@example.test")));
+    expect(save).toHaveBeenCalledWith({ base: "team", grantees: [] }, 5, "r1:0123456789abcdef");
+  });
+
+  test("a list without a row fingerprint writes by version alone, as before", async () => {
+    const { save } = mount({ ...LIST, version: 5 });
+    await pressMenu(byId("share-grant-menu-email:pat@example.test"));
+    await act(async () => press(byId("share-grant-remove-email:pat@example.test")));
+    expect(save.mock.calls[0]).toEqual([{ base: "team", grantees: [] }, 5]);
   });
 
   test("the note's own token is not drawn as a group, and general access reads the list's tier", () => {

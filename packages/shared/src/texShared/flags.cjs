@@ -1,29 +1,30 @@
 /**
- * Every feature flag: one id per feature that is built and on production but
- * not yet open to everyone (decided by the owner, 2026-11-08; the design is
- * `docs/decisions/app-and-console/feature-flags.md`).
+ * Every feature flag: one id per feature that is built and on production behind
+ * a rollback switch (decided by the owner, 2026-11-08; updated 2026-12-17:
+ * new behavior ships ON for everyone by default behind a rollback flag and is
+ * cleaned up within 7 days; design in `docs/decisions/app-and-console/feature-flags.md`).
  *
- * Who has a flag is not here. Staff choose it in the console's Features tab
- * (`apps/convex/functions/featureFlags.ts`): off, a list of people, or
- * everyone. This repository is public, and who is testing what is theirs.
+ * Who has a flag is not here. Staff can override any flag in the console's
+ * Features tab (`apps/convex/functions/featureFlags.ts`): `off` (instant
+ * rollback), a list of people, or `everyone`. This repository is public, and
+ * who is testing what is theirs.
  *
- * ## Every flag expires
+ * ## Every flag expires in 7 days
  *
- * The owner, 2026-11-08: "put expiration dates on flags, either remove the
- * feature or launch it". `expires` is at most `MAX_FLAG_DAYS` after `added`,
- * and once it has passed, `flagProblems` names the flag and the Convex suite
- * fails (`apps/convex/__tests__/featureFlags.test.ts`) until a pull request
- * launches it (deletes the flag and keeps the code) or removes the feature
- * (deletes both). Moving `expires` later is allowed only within the same
- * limit from `added`, so a flag cannot be kept forever by editing its date.
+ * The owner, 2026-12-17: new flags ship `defaultOn: true` (on for everyone by
+ * default, with the console's `off` row as the instant rollback switch) and must
+ * be cleaned up within `MAX_FLAG_DAYS` (7 days): either launch it (delete the
+ * flag and keep the code) or remove the feature (delete both), unless the owner
+ * explicitly asked for a `longLived: true` flag. Once `expires` has passed,
+ * `flagProblems` names the flag and CI fails (`apps/convex/__tests__/featureFlags.test.ts`).
  *
- * ## On for staff in code
+ * ## Default on / staff in code
  *
- * `staff: true` turns a flag on for staff (the verified `ADMIN_EMAILS`
- * addresses) before anyone else, as a launch pull request, not a console
- * press. The console's row still wins: `people` and `everyone` widen it as
- * always, and a row set to `off` turns it off for staff too, which is the
- * rollback short of a revert. Read by `apps/convex/functions/lib/featureFlags.ts`.
+ * `defaultOn: true` turns a flag on for everyone with no console row; setting
+ * the console row to `off` or `people` still wins as the rollback switch.
+ * `staff: true` turns a flag on for staff (`ADMIN_EMAILS`) with no row or in
+ * `people` mode; a row set to `off` turns it off for staff too. Read by
+ * `apps/convex/functions/lib/featureFlags.ts`.
  *
  * ## Ids
  *
@@ -35,101 +36,267 @@
  * its types beside it (`flags.d.cts`), as `folderJobInfo.cjs` is.
  */
 
-/** The longest a flag may live, from `added` to `expires`. */
-const MAX_FLAG_DAYS = 90;
+/** The longest a flag may live, from `added` to `expires` (unless `longLived: true`). */
+const MAX_FLAG_DAYS = 7;
 /** How soon before `expires` the console shows a flag as due. */
-const FLAG_DUE_DAYS = 14;
+const FLAG_DUE_DAYS = 2;
+/** Date the 7-day cap took effect; flags added before it keep the 90-day cap. */
+const SEVEN_DAY_RULE_START = "2026-12-17";
 
 const FLAG_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * The flags. Add one as
+ * The flags. New flags ship on for everyone by default (`defaultOn: true`)
+ * with `expires` at most 7 days after `added`:
  *
  *   "tex.conversation-threads": {
  *     label: "Conversation threads",
  *     description: "Tex sorts texts into threads before it answers.",
- *     added: "2026-11-08",
- *     expires: "2026-12-08",
+ *     added: "2026-12-17",
+ *     expires: "2026-12-24",
+ *     defaultOn: true,
  *   },
  */
 const FLAGS = Object.freeze({
+  "mcp.orient-bound-held": { label: "Orient reuses a bot's recent binding", description: "A bot's check-in reuses the binding it read in the last minute (as fetch does) instead of asking the workspace object again. On for staff first; a binding changed in the last minute shows at the next check-in after it.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false, staff: true },
+  "mcp.orient-check-once": { label: "Check-in looks each thing up once", description: "A bot's check-in looks up each note, the org chart and its projects once in the workspace, instead of again for every ask it lists. Off by default.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
+  "mcp.orient-one-trip-check": { label: "Bot check-in in one trip", description: "A bot's check-in asks the workspace object once: it finds the binding, looks for unread lifecycle sheets and answers, where there were three trips. Off: the three trips.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
+  "mcp.orient-parallel-binding": { label: "Parallel orient binding", description: "Read the caller's own bot card alongside its binding during check-in. On for everyone; set its console row to off to read them one after the other.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
+  // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+  "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", longLived: true, defaultOn: true },
+  // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+  "runner.session-diagnostics": { label: "Runner session diagnostics", description: "Show helper and failed tool summaries in session notes.", added: "2026-12-23", expires: "2026-12-30", longLived: true, defaultOn: true },
   "mail.in-notes": {
     label: "Mail in notes",
     description: "Gmail is copied into the person's notes again, so new mail starts a Tex check-in at once.",
     added: "2026-11-08",
-    expires: "2027-02-06",
+    expires: "2027-01-15",
   },
   "notes.app-visibility-in-objects": {
     label: "App visibility in objects",
     description: "The app changes a note's visibility through the gateway in the workspace object, not through Convex.",
     added: "2026-11-29",
-    expires: "2027-02-26",
+    expires: "2027-01-15",
+    defaultOn: true,
     staff: true,
   },
   "shares.shared-with-me-in-objects": {
     label: "Shared with me from objects",
     description: "The app's Shared with me list follows the person's own object instead of holding a live Convex query.",
     added: "2026-11-29",
-    expires: "2027-02-26",
+    expires: "2027-01-15",
+    defaultOn: true,
     staff: true,
   },
   "files.share-cards-in-objects": {
     label: "Share cards and access lists from objects",
     description: "A share link finds its note, and the share dialog reads who has access, from the workspace object instead of Convex's tree copy.",
     added: "2026-11-29",
-    expires: "2027-02-26",
-    staff: true,
-  },
-  "shares.granted-in-objects": {
-    label: "Granted notes judged in objects",
-    description: "A note or folder granted to somebody outside the workspace is judged and read in the workspace object, not from Convex's copy of the rows.",
-    added: "2026-11-29",
-    expires: "2027-02-26",
-    staff: true,
-  },
-  "shares.tokens-in-objects": {
-    label: "Share links copied into objects",
-    description: "Making or revoking a share sends its workspace's live shares, with only a hash of each link, to the workspace object. Nothing reads them yet.",
-    added: "2026-12-10",
-    expires: "2027-03-09",
+    expires: "2027-01-15",
+    defaultOn: true,
     staff: true,
   },
   "files.tree-copy-stopped": {
     label: "Tree copy stopped",
     description: "Convex stops copying a workspace's tree and access rows from its workspace object (audit lines are still written). Only for a workspace whose every member has the flag.",
     added: "2026-12-09",
-    expires: "2027-03-08",
+    expires: "2027-01-20",
+  },
+  "files.privacy-from-object": {
+    label: "Privacy judged from the workspace object",
+    description: "When the gateway opens a workspace on its object and already holds the reader's access rules from that object, Convex no longer renders the same rules from its own copy. Only for a workspace whose every member has the flag, or everyone.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    staff: true,
+  },
+  "shares.grants-from-object": {
+    label: "Grants judged by the workspace object",
+    description: "Reading, saving or listing a note granted to somebody outside the workspace asks the workspace object whether the grant still opens it, instead of Convex's copy of the rows. Only for an object-home workspace whose every member has the flag, or everyone.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    staff: true,
   },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
     description: "When someone who texts Tex is invited to a workspace, Context tells Tex (an id and a zone, nothing else), and Tex texts them once to ask whether they want to join.",
     added: "2026-12-09",
-    expires: "2027-03-08",
+    expires: "2027-01-15",
+    defaultOn: true,
   },
   "tex.mail-arrived": {
     label: "Tex hears about new mail at once",
     description: "When new mail lands in a person's own mailbox and they text Tex, Context sends Tex one typed signal per message (ids, arrival time, read, sent by them, who started the thread, their last reply to the sender; never a body, subject or address), so Tex's look-ahead can text them about an important unread mail within minutes.",
     added: "2026-12-09",
-    expires: "2027-03-08",
+    expires: "2027-01-15",
+    defaultOn: true,
+  },
+  "tex.group-rule-a": {
+    label: "Group chats read what everyone in them may read (rule A)",
+    description: "In a Tex group chat, each workspace the chat reaches carries every person's own standing, so Tex opens a note only when everyone in the chat can open it and changes it only when the asker can also edit it. Off: the chat keeps the older team-tier rule.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: true,
+  },
+  "console.growth-no-staff": {
+    label: "Growth leaves staff out",
+    description: "The staff console's Growth page leaves our own team and synthetic accounts, and the workspaces they made, out of its figures and lists. On for everyone; set its console row to off to count them again.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    defaultOn: true,
+  },
+  "design.kit-loading": {
+    label: "One shared loading state",
+    description: "A screen that waits draws the kit's Loading: quiet for the first second, then a spinner and what is happening, centred in a waiting pane. On for everyone; set its console row to off to show the words at once, at the side, as before.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    defaultOn: true,
+  },
+  "mail.agent-mail-app": {
+    label: "Agent Mail as a full-page app",
+    description: "The Mail button opens the new Agent Mail page (Asks, Inbox and Team, with threads that load a page at a time) instead of the older mail page. On for everyone; set its console row to off to go back to the older page.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: true,
   },
   "pages.context-style": {
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",
     added: "2026-12-06",
-    expires: "2027-01-05",
+    expires: "2027-01-15",
+    defaultOn: true,
   },
   "onboarding.text-tex": {
     label: "Text Tex after web sign-up",
     description: "A fresh web sign-up with a phone ends on a screen that opens a first text to Tex (or shows a QR and the number), instead of going straight to the console.",
     added: "2026-12-09",
-    expires: "2027-02-07",
+    expires: "2027-01-15",
+    defaultOn: true,
   },
   "urls.clean-urls": {
     label: "Clean URLs",
     description: "Published sites use /<workspace>/<path> and console notes use /console/<workspace>/<path> with zero percent-encoding and 301 redirects from legacy URLs.",
     added: "2026-12-16",
-    expires: "2027-03-15",
+    expires: "2027-01-15",
+    defaultOn: true,
+  },
+  "mcp.mail-footer-markdown": {
+    label: "Mail footer reads Markdown only",
+    description: "When a bot passes its mailbox and the workspace object cannot count its new mail, the line at the end of every answer counts it from the mail note's Markdown instead of reading the note's whole editing history.",
+    added: "2026-12-21",
+    expires: "2026-12-28",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: true,
+  },
+  "mcp.review-sheet-once": {
+    label: "Review pass reads each lifecycle sheet once",
+    description: "A bot runner's work check-in reads each project's lifecycle sheet once for the whole review pass, instead of twice per authority rule, each read replaying the note's editing history.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: true,
+  },
+  "mcp.review-candidates-only": {
+    label: "Review pass reads only rules with an open review",
+    description: "A bot runner's work check-in reads the lifecycle sheets of only the projects with a review open for it, instead of every project the organization chart has a rule for.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: true,
+  },
+  "mcp.authority-markdown-reads": {
+    label: "Org chart reads notes' Markdown only",
+    description: "The org chart and review pass that orient and a bot's check-in read in the background read position notes, area about.md notes and lifecycle sheets as stored Markdown, without replaying each note's editing history.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: true,
+  },
+  "mcp.fetch-one-hop": {
+    label: "Fetch reads its note beside the open",
+    description: "A fetch of one note asks the workspace to read it in the same call that opens the workspace for the request, instead of opening first and reading after.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: true,
+  },
+  "mcp.check-sweep-behind": {
+    label: "Check-ins wait briefly for the lifecycle sweep",
+    description: "A bot check-in waits at most 300 ms for stale lifecycle sheets to be handed over; the reads still on their way finish after the answer is sent, so the next check-in lists their steps, instead of every check-in waiting up to 3 seconds.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: true,
+  },
+  "mcp.orient-batched-reads": {
+    label: "Orient batches its note reads",
+    description: "Within one orient call, bot cards and assistant cards are read once instead of once per area owner, area owners' seats are looked up a few at a time, and a bot check-in hands over stale lifecycle sheets with one lookup and parallel reads instead of one sheet at a time.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: true,
+  },
+  "mcp.orient-narrow-listing": {
+    label: "Orient lists only the folders it reads",
+    description: "Orient's area seats and a bot's check-in list only the areas, bots and policies folders, instead of every note in the workspace.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: true,
+  },
+  "mcp.waiting-prefetch": {
+    label: "Waiting count asked beside a read",
+    description: "A bot's read-only call (fetch, search) asks how much mail waits for it while the call runs, instead of after the answer is in.",
+    added: "2026-12-21",
+    expires: "2026-12-28",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: true,
+  },
+  "notes.editor-ux": {
+    label: "Highlight and links that make the note",
+    description: "The note editor offers Highlight on the phone's writing bar, in the right-click menu and on a shortcut (SUPA-341). Off for everyone until QA passes.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+  },
+  "notes.editor-ux-web": {
+    label: "Highlight and links that make the note, web only",
+    description: "The same controls as notes.editor-ux, on the web and in the desktop app only; the iPhone app ignores this one (SUPA-341). Off for everyone until QA passes.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+  },
+  "app.instant-pages": {
+    label: "Instant pages",
+    description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",
+    added: "2026-12-21",
+    expires: "2026-12-28",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: true,
+  },
+  "app.browser-copy": {
+    label: "Browser copy of opened notes",
+    description: "A note this browser opened before shows at once, read-only and marked as a copy, while the current version is fetched; the copy is dropped when access is refused and at sign-out (SUPA-272 option C).",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
+    defaultOn: false,
+    staff: true,
   },
 });
 
@@ -170,15 +337,18 @@ function flagProblems(flags, today) {
     }
     if (typeof flag.label !== "string" || flag.label.trim() === "") problems.push(`${id}: needs a label.`);
     if (typeof flag.description !== "string" || flag.description.trim() === "") problems.push(`${id}: needs a description.`);
+    if (flag.defaultOn !== undefined && typeof flag.defaultOn !== "boolean") problems.push(`${id}: defaultOn is true or left out.`);
     if (flag.staff !== undefined && typeof flag.staff !== "boolean") problems.push(`${id}: staff is true or left out.`);
+    if (flag.longLived !== undefined && typeof flag.longLived !== "boolean") problems.push(`${id}: longLived is true or left out.`);
     const added = dayMs(flag.added);
     const expires = dayMs(flag.expires);
     if (Number.isNaN(added)) problems.push(`${id}: added must be a YYYY-MM-DD day.`);
     if (Number.isNaN(expires)) problems.push(`${id}: expires must be a YYYY-MM-DD day.`);
     if (Number.isNaN(added) || Number.isNaN(expires)) continue;
     if (expires <= added) problems.push(`${id}: expires must come after added.`);
-    if (expires - added > MAX_FLAG_DAYS * 86_400_000) problems.push(`${id}: expires is more than ${MAX_FLAG_DAYS} days after added.`);
-    if (daysLeft(flag, today) < 0) problems.push(`${id}: expired on ${flag.expires}. Launch it (delete the flag, keep the code) or remove the feature.`);
+    const maxDays = flag.added < SEVEN_DAY_RULE_START ? 90 : MAX_FLAG_DAYS;
+    if (!flag.longLived && expires - added > maxDays * 86_400_000) problems.push(`${id}: expires is more than ${maxDays} days after added.`);
+    if (!flag.longLived && daysLeft(flag, today) < 0) problems.push(`${id}: expired on ${flag.expires}. Launch it (delete the flag, keep the code) or remove the feature.`);
   }
   return problems;
 }

@@ -1,16 +1,11 @@
+import { errorWords } from "../../files/browser/errorWords";
 import { useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
 import { useConvex, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { suggestDestinationFolders } from "@context/communications";
-import { Button } from "../../../design/components/Button";
-import { TextLink } from "../../../design/components/TextLink";
-import { Grow, Row } from "../../../design/components/Card";
 import { FormError, TextField } from "../../../design/components/Input";
-import { Text } from "../../../design/components/Text";
-import { pointerType as t, space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { RowButton, RowButtons, RowDetail, SettingsRow } from "../rows/SettingsRow";
 import {
   INBOX_FOLDER,
   canSaveMeetingFolder,
@@ -52,14 +47,12 @@ import {
  */
 export function MeetingsDestination({
   workspaceId,
-  slug,
   kind,
   role,
   folder,
   folders,
 }: {
   workspaceId: string | null;
-  slug: string;
   /** `personal` | `shared`. Only a personal workspace reads this setting. */
   kind: string;
   role: string | undefined;
@@ -68,7 +61,6 @@ export function MeetingsDestination({
   /** Folders the console has loaded, offered as completions. */
   folders: readonly string[];
 }) {
-  const styles = useThemedStyles(makeStyles);
   /*
     `useConvex` answers `undefined` rather than throwing where there is no
     provider — the landing page's copy of this console, and the render
@@ -81,45 +73,10 @@ export function MeetingsDestination({
   const canChange =
     client !== undefined && workspaceId !== null && kind === "personal" && role === "owner";
 
-  return (
-    <View>
-      <Text variant="eyebrow" style={styles.head}>
-        Where the notes land
-      </Text>
-      <Text variant="paneSub" style={styles.sub}>
-        You are asked every time, before the microphone opens. Meetings are offered this folder first.
-      </Text>
-
-      {canChange ? (
-        <MeetingsDestinationLive
-          workspaceId={workspaceId as Id<"workspaces">}
-          stored={stored}
-          folders={folders}
-        />
-      ) : (
-        <View>
-          <Row>
-            <Grow>
-              <Text variant="rowTitle">
-                {kind === "shared" ? "Meetings filed here" : "Default folder in your workspace"}
-              </Text>
-              <Text variant="mono" style={styles.folder}>
-                {stored}
-              </Text>
-            </Grow>
-          </Row>
-          <Text variant="foot" style={styles.readOnly}>
-            {kind === "shared"
-              ? "Meetings are offered your own workspace first, so the folder is a setting on a personal workspace rather than on a shared one."
-              : `Only the owner of ${slug} can change where its meetings land.`}
-          </Text>
-        </View>
-      )}
-
-      <Text variant="foot" style={styles.second}>
-        Each time you record, you can also pick the folder you're in.
-      </Text>
-    </View>
+  return canChange ? (
+    <MeetingsDestinationLive workspaceId={workspaceId as Id<"workspaces">} stored={stored} folders={folders} />
+  ) : (
+    <SettingsRow icon="folder" title="Save to" value={kind === "shared" ? "Set in your personal workspace" : stored} />
   );
 }
 
@@ -133,7 +90,6 @@ function MeetingsDestinationLive({
   stored: string;
   folders: readonly string[];
 }) {
-  const styles = useThemedStyles(makeStyles);
   const setFolder = useMutation(api.functions.workspaces.setMeetingsFolder);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(stored);
@@ -165,34 +121,31 @@ function MeetingsDestinationLive({
           into, or a workspace that is not their own — and replacing it with
           "try again" would hide the only thing that says what to fix.
         */
-        setFailure(reason instanceof Error ? reason.message : "That folder did not save."),
+        setFailure(errorWords(reason, "That folder did not save.")),
       )
       .finally(() => setSaving(false));
   };
 
-  return (
-    <View>
-      <Row>
-        <Grow>
-          <Text variant="rowTitle">Default folder in your workspace</Text>
-          <Text variant="mono" style={styles.folder}>
-            {stored}
-          </Text>
-        </Grow>
-        {editing ? null : (
-          <Button
-            label="Change"
-            accessibilityLabel="Change the folder meetings are offered first"
-            onPress={open}
-            testID="meetings-folder-edit"
-          />
-        )}
-      </Row>
+  const close = () => {
+    setDraft(stored);
+    setFailure(null);
+    setEditing(false);
+  };
 
+  return (
+    <>
+      <SettingsRow
+        icon="folder"
+        title="Save to"
+        value={stored}
+        control={
+          editing ? null : <RowButton label="Change" accessibilityLabel="Change the folder meetings are offered first" onPress={open} testID="meetings-folder-edit" />
+        }
+      />
       {editing ? (
-        <View style={styles.editor}>
+        <RowDetail>
           <TextField
-            label="Default folder"
+            label="Folder"
             value={draft}
             onChangeText={(value) => {
               setDraft(value);
@@ -201,51 +154,28 @@ function MeetingsDestinationLive({
             autoCapitalize="none"
             autoCorrect={false}
             placeholder={INBOX_FOLDER}
-            hint="A folder inside your workspace. You are still asked before every recording."
             error={problem ?? undefined}
-            style={styles.input}
             testID="meetings-folder-input"
           />
-
           {suggestions.length === 0 ? null : (
-            <View style={styles.suggestions}>
+            <RowButtons>
               {suggestions.map((suggestion) => (
-                <Button
+                <RowButton
                   key={suggestion}
                   label={suggestion}
-                  variant="mini"
                   accessibilityLabel={`Use ${suggestion}`}
                   onPress={() => setDraft(suggestion)}
                   testID={`meetings-folder-suggest-${suggestion}`}
                 />
               ))}
-            </View>
+            </RowButtons>
           )}
-
-          <Row style={styles.actions}>
-            <Button
-              label={saving ? "Saving…" : "Save"}
-              disabled={!canSave || saving}
-              onPress={save}
-              testID="meetings-folder-save"
-            />
-            <TextLink
-              label="Cancel"
-              disabled={saving}
-              onPress={() => {
-                setDraft(stored);
-                setFailure(null);
-                setEditing(false);
-              }}
-              testID="meetings-folder-cancel"
-            />
-            {/*
-              Back to the default, and only where it would do something. A
-              button that clears a choice nobody has made is a control whose
-              press changes nothing.
-            */}
+          <RowButtons stack>
+            <RowButton label={saving ? "Saving" : "Save"} disabled={!canSave || saving} onPress={save} testID="meetings-folder-save" />
+            <RowButton label="Cancel" disabled={saving} onPress={close} testID="meetings-folder-cancel" />
+            {/* Back to the default, and only where it would do something. */}
             {stored === INBOX_FOLDER ? null : (
-              <TextLink
+              <RowButton
                 label="Use the default"
                 disabled={saving}
                 accessibilityLabel={`Go back to ${INBOX_FOLDER}`}
@@ -253,27 +183,10 @@ function MeetingsDestinationLive({
                 testID="meetings-folder-default"
               />
             )}
-          </Row>
-        </View>
+          </RowButtons>
+        </RowDetail>
       ) : null}
-
-      {failure === null ? null : (
-        <FormError headline="That folder did not save" next={failure} style={styles.failure} />
-      )}
-    </View>
+      {failure === null ? null : <FormError headline="That folder did not save" next={failure} />}
+    </>
   );
 }
-
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    head: { marginTop: space.x6 },
-    sub: { marginBottom: space.x3, maxWidth: 546 },
-    folder: { marginTop: 3 },
-    readOnly: { marginTop: space.x3 },
-    second: { marginTop: space.x3, maxWidth: 546 },
-    editor: { marginTop: space.x3, gap: space.x3 },
-    input: { fontFamily: "JetBrainsMono_400Regular", fontSize: t.meta },
-    suggestions: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
-    actions: { gap: 9, flexWrap: "wrap" },
-    failure: { marginTop: space.x3 },
-  });

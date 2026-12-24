@@ -43,6 +43,15 @@
  * beside the conversation as in Slack, one level deep (Dev2, 2026-11-28: "The
  * thread should live inside of the chat, sort of like a Slack thread").
  *
+ * An ask owed by several positions (SUPA-234, "Group and inbox behavior") is one line to the first, `to role:pos-2`,
+ * whose text names the others right after its topic: `[topic: Ship it] [also: role:pos-5, role:pos-9] Can you…`. Like
+ * the topic it is part of the text, not a tag, so every reader built before it (Tex's copy of this file among them)
+ * still reads the line, addressed to its first position; the message is stored once and each position owes its own
+ * answer (`apps/mcp/src/workspaceStore/positionMail.js`).
+ *
+ * An ask that wants a yes before something goes ahead (Seyi, 2026-12-22) is an approval: `[approval]` after the topic
+ * and the other positions, `[topic: Launch] [approval] Can we…`. It is part of the text for the same reason.
+ *
  * ## Why append-only, and why here
  *
  * Every write is an insertion at the end of the block, which the collaborative
@@ -57,6 +66,7 @@
 "use strict";
 
 const comments = require("./comments.cjs");
+const { conversationSides } = require("./mailConversation.cjs");
 
 const MAIL_INFO = "mail";
 const EVERYONE = "everyone";
@@ -82,6 +92,13 @@ const SILENT_KINDS = ["ack", "close", "topic"];
 const TOPIC_RE = /^\[topic: ([^\]\n]{1,80})\](?: |$)/;
 /** The longest topic, in characters. */
 const MAX_TOPIC = 80;
+/** The other positions a line is owed by, after its topic (if any) at the start of its text. */
+const ALSO_RE = new RegExp(`^(?:\\[topic: [^\\]\\n]{1,80}\\] )?\\[also: (${POSITION}(?:, ${POSITION})*)\\](?: |$)`);
+/** An ask that is an approval, after its topic and other positions (if any) at the start of its text. */
+const APPROVAL_TAG = "[approval]";
+const APPROVAL_RE = new RegExp(`^(?:\\[topic: [^\\]\\n]{1,80}\\](?: |$))?(?:\\[also: ${POSITION}(?:, ${POSITION})*\\](?: |$))?\\[approval\\](?: |$)`);
+/** The most positions one line may name besides its `to`. */
+const MAX_ALSO = 8;
 const LINE_RE = new RegExp(
   `^- (\\S+) (${NAME}|${PERSON})(?: \\(([^()\\n]{1,40})\\))? (?:(joined|left)|to (${POSITION}|${NAME})(?: \\[(ask|interrupt|ack|close|topic)\\])?(?: \\[used (\\d{1,3})%\\])?(?: \\[re (\\S+?)\\])?: ?(.*))$`
 );
@@ -140,6 +157,10 @@ function parseMail(text) {
         start: block.bodyStart + row.start,
         end: block.bodyStart + row.next,
       };
+      // Only a line that names other positions carries `also`, so every other line reads exactly as before.
+      const also = match[4] || !match[5].startsWith("role:") ? [] : alsoOf(match[9], match[5]);
+      if (also.length) last.also = also;
+      if (!match[4] && approvalOf(match[9])) last.approval = true;
       events.push(last);
       continue;
     }
@@ -175,6 +196,43 @@ function threadIdOf(at, salt = 0) {
 function topicOf(text) {
   const match = TOPIC_RE.exec(typeof text === "string" ? text : "");
   return match === null ? null : match[1].trim() || null;
+}
+
+/**
+ * The other positions a line to `to` is owed by (`[also: role:pos-5, …]` after its topic), `role:` addresses with no
+ * repeat and not `to` itself, at most `MAX_ALSO`; [] when the text names none.
+ */
+function alsoOf(text, to = null) {
+  const match = ALSO_RE.exec(typeof text === "string" ? text : "");
+  if (match === null) return [];
+  const out = [];
+  for (const address of match[1].split(", ")) if (address !== to && !out.includes(address) && out.length < MAX_ALSO) out.push(address);
+  return out;
+}
+
+/** Whether a message's text says it is an approval. */
+function approvalOf(text) {
+  return APPROVAL_RE.test(typeof text === "string" ? text : "");
+}
+
+/** `body` with `[also: …]` put after its topic, or at its start; `{error}` when an address is not a position. */
+function withAlso(body, also, to) {
+  if (also === undefined || also === null || (Array.isArray(also) && also.length === 0)) return { body };
+  const list = Array.isArray(also) ? also : [also];
+  if (typeof to !== "string" || !to.startsWith("role:")) return { error: 'mail.also goes with a line to a position (to: "role:<position>")' };
+  const kept = [];
+  for (const address of list) {
+    if (typeof address !== "string" || !new RegExp(`^${POSITION}$`).test(address)) return { error: 'mail.also lists positions, each "role:<position>"' };
+    if (address !== to && !kept.includes(address)) kept.push(address);
+  }
+  if (kept.length > MAX_ALSO) return { error: `mail.also names at most ${MAX_ALSO} positions besides to` };
+  if (kept.length === 0) return { body };
+  const tag = `[also: ${kept.join(", ")}]`;
+  const topic = TOPIC_RE.exec(body);
+  if (topic === null) return { body: `${tag} ${body}` };
+  const head = body.slice(0, topic[0].length).replace(/ $/, "");
+  const rest = body.slice(topic[0].length);
+  return { body: rest === "" ? `${head} ${tag}` : `${head} ${tag} ${rest}` };
 }
 
 /**
@@ -293,8 +351,18 @@ function appendMail(text, entry) {
   } else {
     const to = entry?.to ?? EVERYONE;
     if (!DESTINATION.test(to)) return { error: `mail.to must be "${EVERYONE}" or a name that joined` };
-    const body = formatText(entry?.text);
-    if (!body) return { error: "mail.text is empty" };
+    const formatted = formatText(entry?.text);
+    if (!formatted) return { error: "mail.text is empty" };
+    // Only `also` names the other positions: a text that says `[also: …]` itself would owe them unchecked.
+    if (ALSO_RE.test(formatted)) return { error: "mail.text may not start with [also: …]; pass the other positions in mail.also" };
+    // Likewise the approval tag: it goes on an ask, and only `approval` puts it there.
+    if (approvalOf(formatted)) return { error: "mail.text may not start with [approval]; pass mail.approval: true" };
+    if (entry?.approval === true && mailKind !== "ask") return { error: 'mail.approval goes with kind "ask"' };
+    const topic = entry?.approval === true ? (TOPIC_RE.exec(formatted)?.[0] ?? "") : null;
+    const marked = topic === null ? formatted : `${topic}${topic === "" || topic.endsWith(" ") ? "" : " "}${APPROVAL_TAG} ${formatted.slice(topic.length)}`.trimEnd();
+    const named = withAlso(marked, entry?.also, to);
+    if (named.error) return { error: named.error };
+    const body = named.body;
     if (body.length > MAX_TEXT) return { error: `mail.text is too long; keep a message under ${MAX_TEXT} characters` };
     const tag = TAGGED_KINDS.includes(mailKind) ? ` [${mailKind}]` : "";
     let usedTag = "";
@@ -445,7 +513,14 @@ function askDepth(events, from) {
  * 2026-11-28). An ask to a name waits until that name writes to its sender or to everyone; an ask to everyone waits
  * until anybody else writes. Only the note's own lines decide it, as `askDepth` does.
  */
-function openAsk(events) {
+/**
+ * `place`: the note's path or chat. In a position conversation (`mailConversation.cjs`) a position's side is whoever
+ * writes as it, so `grok-bot`'s reply answers an ask to `role:pos-9`; and that side's reply to everyone that is an ask
+ * asks the other side, so it stays open, owed by the other side.
+ */
+function openAsk(events, place = null) {
+  const sides = conversationSides(events, place);
+  const same = (a, b) => (sides === null ? a === b : sides.same(a, b));
   const open = [];
   for (const event of events) {
     // An ask to a name that left the note's mail waits on nobody any more.
@@ -456,10 +531,20 @@ function openAsk(events) {
     if (event.kind !== "mail" || SILENT_KINDS.includes(event.mailKind)) continue;
     for (let index = open.length - 1; index >= 0; index -= 1) {
       const ask = open[index];
-      const fromAsked = ask.to === EVERYONE ? event.from !== ask.from : event.from === ask.to;
-      if (fromAsked && (event.to === ask.from || event.to === EVERYONE)) open.splice(index, 1);
+      const fromAsked = ask.to === EVERYONE ? event.from !== ask.from : same(event.from, ask.to);
+      if (!fromAsked) continue;
+      if (sides !== null && event.mailKind === "ask" && (event.to === EVERYONE || same(event.to, ask.from))) {
+        // An ask back to the other side: this ask is answered, and the reply is pushed below as the open one.
+        open.splice(index, 1);
+        continue;
+      }
+      if (same(event.to, ask.from) || event.to === EVERYONE) open.splice(index, 1);
     }
-    if ((event.mailKind ?? "note") === "ask") open.push({ at: event.at, from: event.from, to: event.to });
+    if ((event.mailKind ?? "note") === "ask") {
+      let to = event.to;
+      if (sides !== null && event.replyTo && (to === EVERYONE || to === event.from)) to = sides.otherSideOf(event.from) ?? to;
+      open.push({ at: event.at, from: event.from, to });
+    }
   }
   return open.length === 0 ? null : open[open.length - 1];
 }
@@ -471,6 +556,9 @@ module.exports = {
   MAX_TOPIC,
   threadIdOf,
   topicOf,
+  alsoOf,
+  approvalOf,
+  MAX_ALSO,
   MAIL_INFO,
   EVERYONE,
   MAIL_KINDS,

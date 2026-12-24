@@ -67,5 +67,5 @@ export function statusWhy(status: string, tone: StatusTone | null, properties: P
   if (tone === "not-started") return { tone: "quiet", words: "Not started" };
   const risk = first(properties, "risk");
   if (risk !== "") return { tone: "waiting", words: `At risk: ${risk}` };
-  return { tone: "ok", words: "On track" };
+  return { tone: "track", words: "On track" };
 }

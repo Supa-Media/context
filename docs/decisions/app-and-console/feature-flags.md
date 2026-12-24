@@ -96,7 +96,9 @@ step of one is `staff: true` on the flag in `flags.cjs`: the flag is on for
 staff (the verified `ADMIN_EMAILS` addresses, `userIsStaff`) when it has no
 row or its row is in `people` mode. The console's row still wins: `people`
 and `everyone` widen it as before, and a row set to `off` turns it off for
-staff too, the rollback short of a revert. The second step, after staff has
+staff too, the rollback short of a revert. Staff are on no list, so a mode
+change on such a flag is pushed to everyone, at once
+(`apps/convex/__tests__/flagObjects.test.ts`). The second step, after staff has
 run clean, is the pull request that launches it for everyone. Only
 `flagsFor` and `flagOnFor` add staff; `peopleWithFlag` does not, and serves
 `mail.in-notes`, which has no staff default. The first two flags launched
@@ -108,10 +110,14 @@ launched to everyone and was deleted on 2026-12-02
 (`shares.shared-with-me-in-objects`) followed for staff on 2026-12-06, the off-Convex
 launch dates Steve Jobs agreed (staff first, then everyone); the trash list
 launched to everyone and was deleted on 2026-12-09. Share cards
-(`files.share-cards-in-objects`), granted notes (`shares.granted-in-objects`)
+(`files.share-cards-in-objects`), granted notes (`shares.granted-in-objects`, removed unused in SUPA-369)
 and visibility (`notes.app-visibility-in-objects`) went on for staff the same
 day: the staff step that has to come before Convex's tree copy stops.
 
 **What replacing it costs.** Turning staff on by console rows puts the
 launch outside review and outside a revert. The check:
 `apps/convex/__tests__/featureFlags.test.ts` ("a flag on for staff in code").
+
+## Default on for everyone and 7-day expiry (2026-12-17)
+
+The owner decided on 2026-12-17 (SUPA-249) that new behavior ships **on for everyone by default** (`defaultOn: true` in `packages/shared/src/texShared/flags.cjs`) behind a flag kept strictly as an instant rollback switch (setting the flag's console row to `off` overrides `defaultOn: true` with no deploy). Every flag must be cleaned up within **7 days** (`MAX_FLAG_DAYS = 7` — either launch it by deleting the flag and keeping the code, or remove the feature), unless the owner explicitly asked for a `longLived: true` flag.

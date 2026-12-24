@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { Grow, Row } from "../../design/components/Card";
-import { Text } from "../../design/components/Text";
-import { useThemedStyles } from "../../design/theme";
+import { RowButton, SettingsRow } from "../settings/rows/SettingsRow";
 import { Confirm } from "../files/Dialogs";
 import { openStore } from "../../offline/store";
 import { useInAppMessage } from "../../messages/useInAppMessage";
@@ -52,7 +50,7 @@ export const STORAGE_MIGRATION_BODY =
 
 /** What the notice says, which is the offer rather than the consequences. */
 export const STORAGE_MIGRATION_OFFER =
-  "Context can reorganize its own hidden system files under .context/. It is a one-time background update that leaves every note, folder, privacy.md and index.md exactly where it is — and it is always here in Settings → Storage, whether you run it now or never.";
+  "Context can reorganize its own hidden system files under .context/. It is a one-time background update that leaves every note, folder, privacy.md and index.md exactly where it is — and it is always here in Settings, Storage, whether you run it now or never.";
 
 /**
  * Whether the *notice* is worth drawing, which is not the same question as
@@ -166,47 +164,18 @@ export function storageMigrationRow(state: StorageLayoutState | undefined): {
 } {
   switch (state) {
     case undefined:
-      return {
-        sub:
-          "A one-time reorganization of Context's own hidden files under .context/. Your notes " +
-          "are not touched, and nothing here is required — an older layout keeps working.",
-        offer: true,
-      };
+      return { sub: "Optional · your notes stay as they are", offer: true };
     case "complete":
-      return {
-        sub: "Done. Context's hidden files are already on the current layout.",
-        offer: false,
-      };
+      return { sub: "Up to date", offer: false };
     case "copying":
     case "cleaning":
-      return {
-        sub:
-          "Under way. It runs in the background, in bounded passes, and picks up where it left " +
-          "off — nothing here needs to stay open.",
-        offer: false,
-      };
+      return { sub: "Updating in the background", offer: false };
     case "copied":
-      return {
-        sub:
-          "Copied and verified. The old system copies are kept for the seven-day rollback " +
-          "window and then removed automatically.",
-        offer: false,
-      };
+      return { sub: "Done · old copies go in seven days", offer: false };
     case "conflict":
-      return {
-        sub:
-          "Stopped: something under .context/ changed while it was copying. Nothing was deleted. " +
-          "Running it again picks up from where it stopped.",
-        offer: true,
-      };
+      return { sub: "Stopped partway · nothing was deleted", offer: true };
     case "unsupported":
-      return {
-        sub:
-          "This bucket does not support conflict-safe writes, so the update cannot run here. " +
-          "Nothing is wrong with the context — the older layout keeps working, and stays " +
-          "readable.",
-        offer: false,
-      };
+      return { sub: "Can't run on this bucket · nothing is wrong", offer: false };
   }
 }
 
@@ -256,24 +225,26 @@ export function StorageMigrationCard({
    */
   workspaceId?: string | null;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const [confirming, setConfirming] = useState(false);
   const row = storageMigrationRow(state);
   return (
-    <View testID="settings-storage-migration">
-      <Row divided style={styles.row}>
-        <Grow style={styles.grow}>
-          <Text variant="rowTitle">{STORAGE_MIGRATION_TITLE}</Text>
-          <Text variant="rowSub">{row.sub}</Text>
-        </Grow>
-        {row.offer ? (
-          <Button
-            label={STORAGE_MIGRATION_TITLE}
-            onPress={() => setConfirming(true)}
-            testID="settings-storage-migration-run"
-          />
-        ) : null}
-      </Row>
+    <>
+      <SettingsRow
+        icon="folder"
+        title="Context's own hidden files"
+        value={row.sub}
+        testID="settings-storage-migration"
+        control={
+          row.offer ? (
+            <RowButton
+              label={state === "conflict" ? "Try again" : "Update"}
+              accessibilityLabel={STORAGE_MIGRATION_TITLE}
+              onPress={() => setConfirming(true)}
+              testID="settings-storage-migration-run"
+            />
+          ) : null
+        }
+      />
       {confirming ? (
         <StorageMigrationConfirm
           onCancel={() => setConfirming(false)}
@@ -284,7 +255,7 @@ export function StorageMigrationCard({
           }}
         />
       ) : null}
-    </View>
+    </>
   );
 }
 
@@ -453,20 +424,3 @@ export function StorageMigrationActions({
     </View>
   );
 }
-
-const makeStyles = () =>
-  StyleSheet.create({
-    /**
-     * The button drops below the words rather than squeezing them.
-     *
-     * `Row` does not wrap and `Grow` carries `minWidth: 0`, so inside a 390pt
-     * phone's settings panel the text column was crushed to about 110pt: a
-     * three-line heading beside a button at its full width. Wrapping needs
-     * both halves — somewhere to wrap *to* (`flexWrap`), and a floor under the
-     * text (`minWidth`) so the layout prefers a second line to a narrower
-     * column. `alignItems` because a wrapped row's two lines should both start
-     * at the left edge rather than centre on each other.
-     */
-    row: { flexWrap: "wrap", alignItems: "flex-start" },
-    grow: { minWidth: 240 },
-  });

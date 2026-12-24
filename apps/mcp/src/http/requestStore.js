@@ -21,6 +21,9 @@ import { batchReadsOn } from "./batchReads.js";
 import { noteDatesOn } from "../notes/addedDates.js";
 import { decisionReviews, scheduleDecisionSweep } from "../projects/decisionSweep.js";
 import { authorityPreviewEnabled, runProjectAuthority } from "../tools/projectAuthority.js";
+import { MARKDOWN_READS_FLAG } from "../projects/markdownRead.js";
+import { flagOn } from "../flags.js";
+import { ownWorkspaceSession } from "../tools/ownWorkspaceSession.js";
 import { texRecentTurns } from "../texStore/texViews.js";
 import { DESK_LEDGER } from "../../../../packages/shared/src/texContract/texStoreNames.cjs";
 
@@ -46,7 +49,7 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
   attachImageUploads(store, session, controlPlane, origin, env);
   // The person's newest texts with Tex, rendered by Tex's Worker from their own chat's ledger (`texStore/texViews.js`), for a
   // report they file by text (`tools/reportGate.js`): again a function of the binding, never the binding itself.
-  store.texRecentTurns = async (turns) => await texRecentTurns(env, typeof store.texLedger === "function" ? store.texLedger(null) : null, DESK_LEDGER.chat, turns);
+  store.texRecentTurns = async (turns) => await texRecentTurns(env, ownWorkspaceSession(session) && typeof store.texLedger === "function" ? store.texLedger(null) : null, DESK_LEDGER.chat, turns);
   // The person's texts (`tools/texts.js`), for their own personal workspace's owner only.
   if (textsCleared(session)) Object.defineProperty(store, "texts", { value: Object.freeze({ cleared: true, reader: session.actorClientName ?? null }) });
   // The one way anything in this worker gets to keep working after the
@@ -65,7 +68,9 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
       : null;
   if (authorityPreviewEnabled(store)) {
     store.sweepProjectDecisions = (bot) => scheduleDecisionSweep({ store, session, bot });
-    store.mailPositionChart = (forDelivery) => runProjectAuthority(session, store, { action: "chart", forDelivery });
+    // Read-only and the gateway's own: the chart is read from notes' stored Markdown (`projects/markdownRead.js`, SUPA-274).
+    store.mailPositionChart = (forDelivery) =>
+      runProjectAuthority(session, store, { action: "chart", forDelivery }, { markdownReads: flagOn(session, MARKDOWN_READS_FLAG) });
     store.projectDecisionReviews = (bot) => decisionReviews({ store, session, bot });
   }
   // The bucket's backup copy of every save is written behind the response too (`store/workspaceRouting.js`), as

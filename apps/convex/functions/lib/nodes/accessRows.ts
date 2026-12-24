@@ -19,14 +19,16 @@ import { movingRowMoves, withMovingAccess } from "./rowMoveChunks";
 import { located, nodePaths } from "./paths";
 
 function granteeOf(grant: Doc<"nodeAccess">): Grantee | null {
+  // Who wrote it, on the grantees an outsider can hold (`Grantee.grantedBy`). No rendering reads it.
+  const by = grant.grantedBy !== undefined ? { grantedBy: grant.grantedBy as string } : {};
   if (grant.granteeKind === "user" && grant.granteeUserId !== undefined) {
-    return { kind: "user", id: grant.granteeUserId, role: grant.role };
+    return { kind: "user", id: grant.granteeUserId, role: grant.role, ...by };
   }
   if (grant.granteeKind === "group" && grant.granteeGroupId !== undefined) {
     return { kind: "group", id: grant.granteeGroupId, role: grant.role };
   }
   if (grant.granteeKind === "email" && grant.granteeEmail !== undefined) {
-    return { kind: "email", id: grant.granteeEmail, role: grant.role };
+    return { kind: "email", id: grant.granteeEmail, role: grant.role, ...by };
   }
   if (grant.granteeKind === "members") return { kind: "members", id: "members", role: grant.role };
   if (grant.granteeKind === "accounts") return { kind: "accounts", id: "accounts", role: grant.role };
@@ -77,9 +79,11 @@ export async function scanAccessRows(ctx: QueryCtx, workspaceId: Id<"workspaces"
     a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
   );
   const out: AccessRow[] = [];
+  const gone = new Set<string>();
   for (const row of ordered) {
     const grantees = granteesByNode.get(row._id) ?? [];
     if (row.access === undefined && grantees.length === 0) continue;
+    if (row.goneAt !== undefined) gone.add(row.noteId ?? row._id);
     out.push({
       path: row.path,
       noteId: row.noteId ?? row._id,
@@ -88,7 +92,31 @@ export async function scanAccessRows(ctx: QueryCtx, workspaceId: Id<"workspaces"
       grantees,
     });
   }
-  return out;
+  return onePerPath(out, gone);
+}
+
+/**
+ * At most one row for each path and kind, which `renderAccess` takes as given: it throws on a second one, and that
+ * failed every list and read judged by the workspace's rows, Shared with me among them.
+ *
+ * A folder moved onto a trashed folder's name leaves the trashed rows beneath it in place, so a trashed row and a
+ * live one can both carry a setting at one path. The live row is the one read there, as the move itself has it for
+ * the folder's own row (`builtMove.ts`). Where nothing says which row is live (`gone` is empty for a stored
+ * snapshot) and more than one is left, the path is closed: private, with nobody named. Never the wider of the two.
+ */
+export function onePerPath(rows: AccessRow[], gone: ReadonlySet<string> = new Set()): AccessRow[] {
+  const at = new Map<string, AccessRow[]>();
+  for (const row of rows) {
+    const key = `${row.kind}:${row.path}`;
+    at.set(key, [...(at.get(key) ?? []), row]);
+  }
+  if (at.size === rows.length) return rows;
+  return [...at.values()].map((twins) => {
+    if (twins.length === 1) return twins[0];
+    const live = twins.filter((row) => !gone.has(row.noteId));
+    if (live.length === 1) return live[0];
+    return { ...(live[0] ?? twins[0]), base: "private" as const, grantees: [] };
+  });
 }
 
 /**
@@ -163,13 +191,18 @@ export async function settingRowsOf(
   state: Doc<"nodeAccessState"> | null,
 ): Promise<AccessRow[]> {
   return state?.snapshot !== undefined
-      ? state.snapshot.map((entry) => ({
+      ? onePerPath(state.snapshot.map((entry) => ({
           path: entry.path,
           noteId: entry.noteId,
           kind: entry.kind,
           base: entry.base,
-          grantees: entry.grantees.map((grantee) => ({ kind: grantee.kind, id: grantee.id, role: grantee.role })),
-        }))
+          grantees: entry.grantees.map((grantee) => ({
+            kind: grantee.kind,
+            id: grantee.id,
+            role: grantee.role,
+            ...(grantee.grantedBy !== undefined ? { grantedBy: grantee.grantedBy } : {}),
+          })),
+        })))
       : await scanAccessRows(ctx, workspaceId);
 }
 

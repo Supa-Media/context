@@ -5,7 +5,7 @@ export function codexSetup(withContext) {
     "unset OPENAI_API_KEY CODEX_API_KEY CODEX_ACCESS_TOKEN OPENAI_BASE_URL CODEX_APP_SERVER_LOGIN_CLIENT_ID CODEX_REFRESH_TOKEN_URL_OVERRIDE",
     // Codex refuses to create helper aliases inside its temporary directory.
     // Give each run separate private directories, both removed by the run sweep.
-    "export CODEX_HOME=/tmp/run/codex TMPDIR=/tmp/run/scratch",
+    "export CODEX_HOME=/tmp/botrun/codex TMPDIR=/tmp/botrun/scratch",
     'mkdir -p -m 700 "$CODEX_HOME" "$TMPDIR" || exit 1',
     "node <<'CODEX_SETUP' || exit 1",
     'const fs = require("node:fs");',
@@ -29,6 +29,11 @@ export { INBOX_POLICY as CODEX_INBOX } from "./prompts.js";
 // Context server belongs in this box. Apps and plugin discovery are not routed.
 export const CODEX =
   "codex exec --disable apps --disable plugins --disable enable_request_compression --json --ephemeral --skip-git-repo-check --model \"$MODEL\" -c 'approval_policy=\"never\"' -c 'sandbox_mode=\"danger-full-access\"' -c 'features.multi_agent=true'";
+
+// The main orchestrator alone keeps its rollout ($CODEX_HOME/sessions/.../rollout-<ts>-<thread id>.jsonl, under
+// /tmp/botrun/codex and swept with the run), so the reserved reply slot can fork the live session
+// (`humanReply.mjs`). The probe and the helpers stay ephemeral.
+export const CODEX_ORCHESTRATOR = CODEX.replace(" --ephemeral", "");
 
 // The owner receives the user code through Setup or a trusted MCP client. No workspace restore, tools, mail or grant in a login box.
 export function deviceCode(screen) {

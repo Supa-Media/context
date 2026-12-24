@@ -14,7 +14,6 @@ import {
   byLine,
   daysLeftLabel,
   eraseLabel,
-  eraseSentence,
   fromLabel,
   groupTrash,
   trashName,
@@ -53,10 +52,6 @@ describe("what a row says", () => {
     expect(fromLabel("top.md")).toBeNull();
     expect(byLine({ byYou: false, byName: "@ana" })).toBe("@ana deleted it");
     expect(byLine({ byYou: false, byName: null })).toBe("Deleted");
-  });
-
-  test("the open note's line names the day", () => {
-    expect(eraseSentence(Date.UTC(2026, 10, 16, 12))).toBe("Erased for good on Nov 16 unless you restore it.");
   });
 });
 

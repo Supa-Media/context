@@ -7,6 +7,8 @@ import {
   parseJsonc,
   previewSection,
   renderConfig,
+  renderedProblems,
+  stripLegacySiteShots,
   stripJsonComments,
 } from "./config.mjs";
 
@@ -23,7 +25,7 @@ const real = (id) => {
 /** A rendered copy of a real config, with its preview section as text for the checks. */
 const rendered = (id) => {
   const source = real(id);
-  const text = renderConfig(source.text, opts);
+  const text = renderConfig(source.id === "mcp" ? stripLegacySiteShots(source.text) : source.text, opts);
   return { ...source, text, section: previewSection(text, source.kind) };
 };
 
@@ -47,8 +49,15 @@ test("the two committed configs render to a clean preview with no problems", () 
     const { text, section } = rendered(source.id);
     assert.doesNotMatch(text, /__PREVIEW__|__WORKERS_DEV__/, `${source.id} left a placeholder`);
     assert.ok(section.length > 0, `${source.id} has an env.preview section`);
-    assert.deepEqual(configProblems(section, { pr: PR, deny: [] }), [], `${source.id} should be clean`);
+    assert.deepEqual(renderedProblems(text, source.kind, { pr: PR }), [], `${source.id} should be clean`);
   }
+});
+
+test("legacy gateway rendering strips the preview screenshot binding and preserves isolated services", () => {
+  const { text, section } = rendered("mcp");
+  assert.doesNotMatch(section, /SITE_SHOTS|context-site-shots-staging|context-transcribe-staging/);
+  assert.match(text, /\[\[env\.staging\.services\]\]\nbinding = "SITE_SHOTS"\nservice = "context-site-shots-staging"/);
+  assert.match(section, /binding = "TEXTING"\nservice = "context-agent-pr42"\nentrypoint = "TexRoutines"/);
 });
 
 test("the rendered preview names its own pull request and workers.dev host, and never a production name", () => {
@@ -88,7 +97,7 @@ test("a production host in the preview is a problem", () => {
   }
 });
 
-test("a service binding to a Worker that is not the preview's own or an allowed shared one is a problem", () => {
+test("a service binding to a Worker outside this preview is a problem", () => {
   const change = {
     toml: '[[env.preview.services]]\nbinding = "X"\nservice = "context-mcp"',
     json: (p) => p.services.push({ binding: "X", service: "context-mcp" }),

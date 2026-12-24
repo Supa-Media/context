@@ -9,7 +9,7 @@ import { TimingPill as SearchTimingPill } from "../console/layout/EverywhereBar"
 import { TimingPill as TurnTimingPill } from "../tex/history/TurnTiming";
 import type { TurnTimingView } from "../tex/history/turnTiming";
 import { NewFolderForm } from "../console/files/NewFolderForm";
-import { LoopChoice } from "../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../design/components/sketch/SwipeChoice";
 import { HEARD_CHOICES, HeardChipsView } from "../onboarding/steps/HeardChips";
 import { ToastHost } from "../design/components/Toast";
 
@@ -55,15 +55,15 @@ export function PillsInputsFixture({ at }: { at?: string }) {
   if (at === "chips") {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: colors.ground }} contentContainerStyle={{ padding: 24, gap: 16, maxWidth: 720 }} testID="pills-inputs-chips">
-        <Text variant="eyebrow">A · Pencil loop (LoopChoice, as in ⌘K)</Text>
+        <Text variant="eyebrow">A · Pencil loop (SwipeChoice, as in ⌘K)</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
           {HEARD_CHOICES.map((choice) => (
-            <LoopChoice key={choice.answer} label={choice.label} on={choice.answer === "friend"} onPress={none} />
+            <SwipeChoice key={choice.answer} label={choice.label} on={choice.answer === "friend"} onPress={none} />
           ))}
         </View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
           {["All workspaces", "@launch-team", "@family"].map((label, i) => (
-            <LoopChoice key={label} label={label} on={i === 0} onPress={none} />
+            <SwipeChoice key={label} label={label} on={i === 0} onPress={none} />
           ))}
         </View>
         <Text variant="eyebrow">B · Capsule (as in the sign-up question)</Text>
@@ -104,7 +104,7 @@ export function PillsInputsFixture({ at }: { at?: string }) {
             labelHidden
             size="md"
             placeholder="Search answers"
-            leading={<Icon name="search" size={14} color={colors.muted} />}
+            leading={<Icon name="search" size={14} />}
             containerStyle={{ flex: 1 }}
           />
           <Button label="Search" size="md" kind="primary" />

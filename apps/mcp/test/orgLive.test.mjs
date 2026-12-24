@@ -24,6 +24,7 @@ import { checksBetween, logCheck } from "../src/workspaceStore/botCheckLog.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { ORG_LIVE_PATH, handleOrgLive } from "../src/http/orgLiveRoute.js";
 import { APP_ROUTES } from "../src/http/appRoutes.js";
+import { seedChart } from "./orgSeats.mjs";
 
 function sqlite() {
   const db = new DatabaseSync(":memory:");
@@ -54,7 +55,7 @@ const sees = (path) => !path.startsWith("private/") && path !== "bots/hidden/abo
 
 function world() {
   const sql = sqlite();
-  assert.equal(workspaceDecisionLedger(sql).create("chart", { mailSeats: SEATS, links: [] }).ok, true);
+  assert.equal(seedChart(sql, { mailSeats: SEATS, links: [] }).ok, true);
   const owed = obligations(sql);
   const events = botEvents(sql, { now: () => NOW });
   preparePositions(sql);
@@ -153,7 +154,7 @@ test("a bot woken by webhook is not offline for a quiet hour, only for mail left
 test("a bot holding two seats is one bot, and mail to it lands on its first seat", () => {
   const sql = sqlite();
   const seats = [...SEATS, seat("pos-7", "bot", "planner", "pos-1")];
-  assert.equal(workspaceDecisionLedger(sql).create("chart", { mailSeats: seats, links: [] }).ok, true);
+  assert.equal(seedChart(sql, { mailSeats: seats, links: [] }).ok, true);
   botEvents(sql, { now: () => NOW }).record({ bot: "planner", event: "asked", noteKey: "note-open", note: PATHS["note-open"], mailKind: "ask", from: "builder", at: NOW - MIN });
   const live = orgLive(sql, { sees, pathOf: (id) => PATHS[id] ?? null, cards: () => CARDS, inbox: null, now: NOW });
   const planner = live.bots.find((b) => b.handle === "planner");
@@ -323,7 +324,7 @@ test("an assistant seat names the people's seats it holds an acting power for; a
     { from: "pos-4", to: "pos-1", powers: ["routine"], grantedBy: "pos-1", expiresAt: NOW - MIN },
     { from: "pos-5", to: "pos-1", powers: ["routine"], grantedBy: "pos-3" },
   ];
-  assert.equal(workspaceDecisionLedger(sql).create("chart", { mailSeats: SEATS, links }).ok, true);
+  assert.equal(seedChart(sql, { mailSeats: SEATS, links }).ok, true);
   const live = orgLive(sql, { sees, pathOf: (id) => PATHS[id] ?? null, cards: () => CARDS, inbox: null, now: NOW });
   const by = new Map(live.positions.map((p) => [p.id, p]));
   assert.deepEqual(by.get("pos-2").assists, ["pos-1"]);

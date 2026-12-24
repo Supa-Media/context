@@ -272,10 +272,9 @@ test('an absent preview account id sets no managed account id', () => {
   assert.equal('MANAGED_R2_ACCOUNT_ID' in set, false);
 });
 
-test("a preview's staff gains the fictional alpha persona, keeping staging's list", () => {
+test("a preview uses only the fictional alpha persona", () => {
   // The Lab's test chats on a pull request's code run there as alpha (in Tex's repository);
-  // staging's list stays, so a pinned context-lc an earlier deploy made stays vouched for (`lib/personaSeed.ts`).
-  assert.equal(previewEnvValues(env).set.ADMIN_EMAILS, 'fixture@example.com,alpha@supa.media');
+  assert.equal(previewEnvValues(env).set.ADMIN_EMAILS, 'alpha@supa.media');
   assert.equal(previewEnvValues({ ...env, ADMIN_EMAILS: 'alpha@supa.media' }).set.ADMIN_EMAILS, 'alpha@supa.media');
   assert.equal(previewEnvValues({ ...env, ADMIN_EMAILS: '' }).set.ADMIN_EMAILS, 'alpha@supa.media');
 });
@@ -283,4 +282,14 @@ test("a preview's staff gains the fictional alpha persona, keeping staging's lis
 test('with dev sign-in on, texted links use the preview.context.lc address; without it, none is set', () => {
   assert.equal(previewEnvValues({ ...env, DEV_SIGN_IN_ACCESS_TEAM_DOMAIN: 'team.example' }).set.TEXTS_LINK_ORIGIN, 'https://pr42.preview.context.lc');
   assert.equal(previewEnvValues(env).set.TEXTS_LINK_ORIGIN, undefined);
+});
+
+test("stale provider credentials are scrubbed while scoped keys and emulator settings survive", () => {
+  const stale = ['TRANSCRIBE_WORKER_SECRET', 'SLACK_CLIENT_SECRET', 'PLUGIN_EGRESS_SECRET', 'AUTH_GOOGLE_SECRET', 'TURNSTILE_SECRET_KEY'];
+  const { set, remove } = previewEnvValues({ ...env, ...Object.fromEntries(stale.map(key => [key, 'old-secret'])) });
+  for (const key of stale) {
+    assert.ok(remove.includes(key), key);
+    assert.equal(Object.hasOwn(set, key), false);
+  }
+  assert.ok(!Object.keys(set).some(key => remove.includes(key)));
 });

@@ -99,8 +99,8 @@ describe("cardStatus: the words and tone a project's card says", () => {
     expect(cardStatus(sheet("brief,Write the brief,blocking,Ada,,skipped,Ada,2026-12-01,,,"), false)).toEqual({ tone: "done", words: "Done" });
   });
 
-  test("an open step moving with an owner: On track, ok", () => {
-    expect(cardStatus(sheet("brief,Write the brief,blocking,Ada,,active,,,,,"), false)).toEqual({ tone: "ok", words: "On track" });
+  test("an open step moving with an owner: On track, track", () => {
+    expect(cardStatus(sheet("brief,Write the brief,blocking,Ada,,active,,,,,"), false)).toEqual({ tone: "track", words: "On track" });
   });
 
   test("an open step owed approvals: Waiting on them by name, waiting", () => {

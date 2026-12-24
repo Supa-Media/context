@@ -75,6 +75,7 @@ jobs:
     outputs:
       convex: ${{ steps.plan.outputs.convex }}
       gateway: ${{ steps.plan.outputs.gateway }}
+      bot_runner: ${{ steps.plan.outputs.bot_runner }}
       email: ${{ steps.plan.outputs.email }}
       transcribe: ${{ steps.plan.outputs.transcribe }}
       egress: ${{ steps.plan.outputs.egress }}
@@ -123,6 +124,9 @@ jobs:
     uses: ./.github/workflows/deploy-mcp.yml
     with:
       phase: deploy
+      # A bot whose run spans a new runner image loses its work folder, so the runner deploys only when its own files
+      # changed since production's last successful run. `full` forces it.
+      bot_runner: ${{ needs.validate.outputs.bot_runner == 'true' }}
     secrets: inherit
 
   email:

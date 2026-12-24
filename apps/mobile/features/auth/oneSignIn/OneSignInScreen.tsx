@@ -1,17 +1,19 @@
 import { useState } from "react";
-import { ActivityIndicator, Platform, View } from "react-native";
+import { Platform, View } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { useLocalSearchParams } from "expo-router";
 import { Button } from "../../design/components/Button";
 import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { TextLink } from "../../design/components/TextLink";
 import { useColors, useThemedStyles } from "../../design/theme";
-import { CodeBoxes, OTP_LENGTH } from "../CodeBoxes";
 import { GoogleMark } from "../gmailFirst/GoogleMark";
+import { SHARED_NOTE_INTRO, SHARED_NOTE_TITLE, isSharedNoteNext } from "../sharedNoteNext";
 import { ALREADY_HEADING, JOINED_HEADING, WAITLIST_WHY } from "../phoneSignIn";
 import { useEmailSignIn } from "../useEmailSignIn";
 import { usePhoneSignIn } from "../usePhoneSignIn";
 import { WaitlistResult } from "../WaitlistResult";
+import { CodeStep } from "./CodeStep";
 import { contactShape, phoneForDisplay, phoneFromTyped } from "./contactShape";
 import { fromTex, oneSignInNext, welcomeTitle } from "./destination";
 import { startGoogleSignIn } from "./googleStart";
@@ -20,6 +22,8 @@ import { OneSignInFrame, OrDivider, makeOneSignInStyles } from "./OneSignInFrame
 import { useAfterSignIn } from "./useAfterSignIn";
 
 export const GOOGLE_UNAVAILABLE = "Google sign-in isn't available right now. Use your phone or email.";
+/** This field has no country picker, so a number it cannot read is fixed by typing the country code. */
+export const NOT_A_NUMBER = "That number doesn't look right. For a number outside the US, start with + and the country code.";
 export const NOT_A_CONTACT = "Enter a phone number or an email address.";
 
 /**
@@ -36,9 +40,11 @@ export function OneSignInScreen({ google }: { google: boolean }) {
   const params = useLocalSearchParams<{ next?: string | string[]; from?: string | string[] }>();
   const next = oneSignInNext(params.next);
   const tex = fromTex(params.from);
+  // A link to a note somebody shared: say so, and which email opens it, before asking (`sharedNoteNext.ts`).
+  const sharedNote = isSharedNoteNext(next);
   const after = useAfterSignIn(next);
 
-  const email = useEmailSignIn({ source: "login", onSignedIn: after.markSignedIn });
+  const email = useEmailSignIn({ source: "login", onSignedIn: after.markSignedIn, clearsWrongCode: true });
   const [typed, setTyped] = useState("");
   const [using, setUsing] = useState<"email" | "phone" | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -48,7 +54,7 @@ export function OneSignInScreen({ google }: { google: boolean }) {
   });
   const shape = contactShape(typed);
   const busy = email.submitting || phone.submitting;
-  const spinner = busy ? <ActivityIndicator color={colors.ink} size="small" /> : null;
+  const spinner = busy ? <Busy color={colors.primaryDisabledLabel} /> : null;
   const showGoogle = google && Platform.OS === "web";
 
   function change(value: string) {
@@ -120,59 +126,18 @@ export function OneSignInScreen({ google }: { google: boolean }) {
         : null;
 
   if (codeFor !== null) {
-    const flow = codeFor.where === "email" ? email : phone;
-    const error = flow.error;
     return (
       <OneSignInFrame testID="login-page">
-        <View testID="one-sign-in-code">
-          <Text role="heading" aria-level={1} style={styles.title}>
-            {codeFor.where === "email" ? "Check your email" : "Check your texts"}
-          </Text>
-          <Text variant="rowSub" style={styles.sub}>
-            We sent a six-digit code to{" "}
-            <Text variant="rowSub" style={styles.strong}>
-              {codeFor.to}
-            </Text>
-            .
-          </Text>
-          <View style={[styles.first, styles.codeRow]}>
-            <CodeBoxes
-              value={flow.code}
-              editable={!busy}
-              invalid={error !== null}
-              onChange={(value) => {
-                flow.setCode(value);
-                // The sixth digit is the submit.
-                if (value.length === OTP_LENGTH && !busy) void flow.verify(value);
-              }}
-              testID="login-code"
-            />
-          </View>
-          {flow.resent ? (
-            <Text variant="foot" role="status" style={styles.status}>
-              A new code is on its way. The last one no longer works.
-            </Text>
-          ) : null}
-          {error ? (
-            <Text variant="error" role="alert" style={styles.error}>
-              {error}
-            </Text>
-          ) : null}
-          <View style={styles.links}>
-            <TextLink style={styles.plainLink}
-              label="Send a new code"
-              disabled={busy}
-              onPress={() => void (codeFor.where === "email" ? email.resend() : phone.send(true))}
-              testID="login-resend"
-            />
-            <TextLink style={styles.plainLink}
-              label={codeFor.where === "email" ? "Use a different email" : "Use a different number"}
-              disabled={busy}
-              onPress={back}
-              testID="login-change"
-            />
-          </View>
-        </View>
+        <CodeStep
+          to={codeFor.to}
+          where={codeFor.where}
+          flow={codeFor.where === "email" ? email : phone}
+          busy={busy}
+          mailed={codeFor.where !== "email" || email.mailsCode}
+          onResend={() => void (codeFor.where === "email" ? email.resend() : phone.send(true))}
+          onUsePassword={codeFor.where === "email" && email.offersPassword ? email.usePassword : undefined}
+          onChange={back}
+        />
       </OneSignInFrame>
     );
   }
@@ -183,6 +148,12 @@ export function OneSignInScreen({ google }: { google: boolean }) {
         <Text role="heading" aria-level={1} style={styles.title}>
           Enter your password
         </Text>
+        <Text variant="rowSub" style={styles.sub}>
+          <Text variant="rowSub" style={styles.strong}>
+            {email.email.trim()}
+          </Text>{" "}
+          signs in with the password you were given.
+        </Text>
         <View style={styles.first}>
           <TextField
             label="Password"
@@ -192,7 +163,9 @@ export function OneSignInScreen({ google }: { google: boolean }) {
             secureTextEntry
             autoComplete="current-password"
             editable={!busy}
-            onSubmitEditing={() => void email.verifyPassword()}
+            onSubmitEditing={() => {
+              if (!busy) void email.verifyPassword();
+            }}
             testID="login-password"
           />
         </View>
@@ -213,17 +186,25 @@ export function OneSignInScreen({ google }: { google: boolean }) {
             testID="login-submit"
           />
         </View>
+        <View style={styles.links}>
+          <TextLink style={styles.plainLink} label="Use a different email" disabled={busy} onPress={back} testID="login-change" />
+        </View>
       </OneSignInFrame>
     );
   }
 
-  const error = fieldError ?? (using === "email" ? email.error : using === "phone" ? phone.error : null);
+  const error = fieldError ?? (using === "email" ? email.error : using === "phone" ? (phone.startStatus === "invalid_phone" && phone.error ? NOT_A_NUMBER : phone.error) : null);
   return (
     <OneSignInFrame testID="login-page" legal>
       <View testID="one-sign-in-welcome">
         <Text role="heading" aria-level={1} style={styles.title}>
-          {welcomeTitle(tex)}
+          {sharedNote ? SHARED_NOTE_TITLE : welcomeTitle(tex)}
         </Text>
+        {sharedNote ? (
+          <Text variant="rowSub" style={styles.sub} testID="one-sign-in-shared-note">
+            {SHARED_NOTE_INTRO}
+          </Text>
+        ) : null}
         {showGoogle ? (
           <>
             <View style={styles.first}>

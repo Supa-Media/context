@@ -191,24 +191,20 @@ describe("the page fills the window", () => {
     ).toEqual([]);
   });
 
-  test("the page paints the ground, and the pane beside it paints the chrome", () => {
+  test("the page is one flat ground: nothing beside it to lift a pane from (the settings board, 2026-12-22)", () => {
     const body = pointer();
     expect(window.getComputedStyle(find(body, "settings-overlay-panel")!).backgroundColor).toBe(
       rgb(darkColors.ground),
     );
-    expect(window.getComputedStyle(find(body, "settings-overlay-pane")!).backgroundColor).toBe(
-      rgb(darkColors.surface),
-    );
-    // The one corner, and it is the pane's: the page's own four run to the edges.
-    expect(window.getComputedStyle(find(body, "settings-overlay-pane")!).borderTopLeftRadius).toBe(
-      "10px",
-    );
+    const pane = window.getComputedStyle(find(body, "settings-overlay-pane")!);
+    expect(pane.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(pane.borderTopLeftRadius).not.toBe("10px");
   });
 });
 
 describe("the bar says where you are and how to leave", () => {
   test("the way out is a named control, not a bare glyph", () => {
-    const body = pointer();
+    const body = pointer("workspace", () => {}, true);
     const out = find(body, "settings-overlay-close");
     expect(out).not.toBeNull();
     expect(out!.textContent).toBe("Notes");
@@ -217,25 +213,33 @@ describe("the bar says where you are and how to leave", () => {
 
   test("pressing it closes settings and nothing else", () => {
     let closed = 0;
-    const body = pointer("storage", () => (closed += 1));
+    const body = pointer("workspace", () => (closed += 1), true);
     act(() => find(body, "settings-overlay-close")!.click());
     expect(closed).toBe(1);
   });
 
   /*
-    `?settings=storage` is a real address and always was; what it never did was
-    look like one. The bar states the path so that a person who is told to
-    "open settings, storage" can see they got there, and so a screenshot in a
-    support thread says which screen it is.
+    Sayo, 2026-12-19: Settings is a full page with one back control. A
+    section's bar had "‹ Settings" on the left and a second "Notes" exit on
+    the right; two ways out of one page is the clutter he asked to remove.
   */
-  test("the bar states the open section as a path", () => {
-    const bar = find(pointer("plugins"), "settings-overlay-breadcrumb");
-    expect(bar).not.toBeNull();
-    expect(bar!.textContent).toContain("settings");
-    expect(bar!.textContent).toContain("plugins");
-    // The scope rides in the path too, which is what lets the pane stop
-    // repeating it above every section's title.
-    expect(bar!.textContent).toContain("@");
+  test("the home has one way back: Notes", () => {
+    const home = pointer("workspace", () => {}, true);
+    expect(find(home, "settings-overlay-back")).toBeNull();
+    expect(find(home, "settings-overlay-close")!.textContent).toBe("Notes");
+  });
+
+  test("a section has one way back: Settings, with no second Notes exit", () => {
+    const section = pointer("storage");
+    expect(find(section, "settings-overlay-back")!.textContent).toBe("Settings");
+    expect(find(section, "settings-overlay-close")).toBeNull();
+  });
+
+  test("the bar carries no path: the page's title says where this is", () => {
+    // Removed with the sidebar (Dev, 2026-12-22): a monospace path over a page that names itself.
+    const body = pointer("plugins");
+    expect(find(body, "settings-overlay-breadcrumb")).toBeNull();
+    expect(body.querySelector('[role="heading"]')!.textContent).toBe("Plugins");
   });
 
   test("the bar carries no health pill: the list's Storage row says it", () => {
@@ -261,7 +265,7 @@ describe("the home is one page, not a sidebar beside a pane (2026-11-12)", () =>
     expect(find(body, "settings-pane")).toBeNull();
   });
 
-  test("a section's bar goes back to the home, and still closes by name", () => {
+  test("a section's bar goes back to the home, which closes by name", () => {
     const body = pointer("storage");
     expect(find(body, "settings-overlay-back")!.textContent).toBe("Settings");
     act(() => find(body, "settings-overlay-back")!.click());
@@ -270,12 +274,12 @@ describe("the home is one page, not a sidebar beside a pane (2026-11-12)", () =>
   });
 
   test("every row a test sweeps by prefix is a labelled control", () => {
-    // `settings.spec.ts` sweeps `[data-testid^="settings-section-"]`; a child
-    // sharing the prefix would join the sweep as a row with no label.
+    // `settings.spec.ts` sweeps `[data-testid^="settings-section-"]`. The row is a target for a thumb; the
+    // button in it is the one stop a keyboard or a screen reader makes, so that is what carries the name.
     const rows = pointer("workspace", () => {}, true).querySelectorAll('[data-testid^="settings-section-"]');
     expect(rows.length).toBeGreaterThan(3);
     for (const row of rows) {
-      expect(row.getAttribute("aria-label")).not.toBe(null);
+      expect(row.querySelectorAll("[role='button'][aria-label]")).toHaveLength(1);
     }
   });
 });
@@ -314,7 +318,7 @@ describe("the desktop shell's traffic lights", () => {
     // Above the bar, in flow — so the bar starts below the buttons rather than
     // under them. `compareDocumentPosition` rather than an index, because the
     // bar is not this page's only child.
-    const bar = find(page, "settings-overlay-close")!;
+    const bar = find(page, "settings-overlay-back")!;
     expect(band!.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

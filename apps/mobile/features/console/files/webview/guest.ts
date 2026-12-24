@@ -37,7 +37,7 @@ import {
   type HandlerRef,
 } from "../editorSetup";
 import { markdownShown, setMarkdownShown } from "../livePreview/symbols";
-import type { NoteLinkRef } from "../noteLinks";
+import { refreshNoteLinks, type NoteLinkRef } from "../noteLinks";
 import type { FormHostRef } from "../formBlock";
 import type { ImageHostRef } from "../imageBlock";
 import { EMOJI_IMAGE_TARGET, type EmojiHostRef } from "../emoji/host";
@@ -322,7 +322,7 @@ export function mountGuest(
       onOpen: (path, mode, anchor) => bridge.post({ v: PROTOCOL_VERSION, type: "open-link", path, mode, anchor }),
       onOpenUrl: (url) => bridge.post({ v: PROTOCOL_VERSION, type: "open-url", url }),
       onOpenTag: (tag) => bridge.post({ v: PROTOCOL_VERSION, type: "open-tag", tag }),
-      onHold: (link) => bridge.post({ v: PROTOCOL_VERSION, type: "link-hold", link }),
+      onHold: (link, at) => bridge.post({ v: PROTOCOL_VERSION, type: "link-hold", link, at }),
     },
   };
 
@@ -838,12 +838,15 @@ export function mountGuest(
           ...links.current,
           path: message.path,
           paths: message.paths,
+          whole: message.whole === true,
+          onMissing: message.makes === true ? (target, at) => bridge.post({ v: PROTOCOL_VERSION, type: "missing-note", target, at }) : undefined,
         };
         // The decorations are built by a view plugin keyed on document and
-        // viewport changes, and this is neither: without a nudge the note that
-        // arrived a moment ago would show its links only after the first
-        // keystroke.
-        view.dispatch({});
+        // viewport changes, and this is neither: without being told the note
+        // that arrived a moment ago would show its links only after the first
+        // keystroke. An empty transaction was sent here before and changed
+        // nothing, because the plugin never looked at it.
+        view.dispatch({ effects: refreshNoteLinks.of(null) });
         return;
       }
       case "inset": {

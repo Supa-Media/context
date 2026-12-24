@@ -1,18 +1,16 @@
 /**
- * Name first, then a handle suggested from it: setting somebody up by text
- * (`functions/textSetup.ts`), as the Tex onboarding project orders it (Sayo,
- * 2026-11-30, decision 1: "Tex asks for the name and suggests a handle from
- * it. The person can give their own handle. If Tex already knows the name,
- * he skips the question.").
+ * The steps of setting somebody up by text (`functions/textSetup.ts`): the
+ * name, then a username offered from it, as the Tex onboarding project orders
+ * it (Sayo, 2026-11-30, decision 1).
  *
- * The exchange stays fixed and decided here, never by a model:
+ * ## Tex reads the text (Dev, 2026-12-21)
  *
- *  1. Tex asks for the person's name (skipped when the account already has
- *     one, or when the first text introduced them: "I'm Ada").
- *  2. The name is kept on the `asked` row, and a free handle is worked out
- *     from it with the app's own rules (`checkAvailability`).
- *  3. A yes takes the suggestion; one word is their own handle instead. Over
- *     iMessage, either sets the account up at once.
+ * A new person said "Yes that is good" to the username on offer, then "YES I DO", and was asked again each time: a
+ * yes was a fixed word list. Then "Bye", one word, became her username. Dev: "We should fully just rely on the
+ * model/harness". So Tex's onboarding turn reads what they meant and calls a tool, which sends exactly one of: the
+ * name they gave (`said.name`), the username they chose or accepted (`said.word`), or the texted code. No word list
+ * judges what it sends. Code decides the rest: who may be set up, the username's format, the reserved list and
+ * whether it is taken, the rate limit, and over SMS the code texted to the number.
  *
  * ## SMS
  *
@@ -23,18 +21,7 @@
  * faked it, so this is the proof phone sign-in takes (a code texted to the
  * number), and no more. Only its keyed hash is kept (`lib/oneTimeCodes.ts`,
  * purpose `text-setup`), it is bound to the one pending handle, a new pick
- * replaces it, and five wrong tries drop it. Before this, an SMS-only phone
- * could never pass the handle step: the Worker sent no word from an SMS.
- *
- * ## Where it is on
- *
- * The texts for these steps are Billy's draft and wait on Sayo's sign-off
- * (`projects/tex-onboarding/first-session-texts` in @supa), so the flow runs
- * only where nobody outside the team texts: staging and per-branch previews.
- * `TEX_NAME_FIRST_SETUP` (`on` | `off`) says otherwise on any deployment,
- * production included once the copy is signed off. Tex's Worker asks for it
- * too (`flow: "name"`), so a Worker too old to word these steps keeps the
- * handle-first exchange.
+ * replaces it, and five wrong tries drop it.
  */
 
 import type { Id } from "../../../_generated/dataModel";
@@ -47,7 +34,10 @@ export const NAME_FIRST_ENV_VAR = "TEX_NAME_FIRST_SETUP";
 
 type Environment = Record<string, string | undefined>;
 
-/** Whether this deployment runs the name-first exchange for a Worker that asks for it. */
+/**
+ * Whether `/agent-texts/ready` answers `next: "about_you"` (`agentTexts.ts`): staging and previews, and wherever
+ * `TEX_NAME_FIRST_SETUP` is on. Setup itself no longer reads it.
+ */
 export function nameFirstSetupOn(env: Environment = process.env): boolean {
   const said = env[NAME_FIRST_ENV_VAR]?.trim().toLowerCase();
   if (said === "on") return true;
@@ -55,17 +45,13 @@ export function nameFirstSetupOn(env: Environment = process.env): boolean {
   return env.APP_ENV === "staging" || isIsolatedPreview(env);
 }
 
-/** What the Worker cut out of one text, never the text itself (`agentTexts.ts` holds each to its shape). */
+/** The one thing Tex's onboarding turn read out of a text, never the text itself (`agentTexts.ts` holds each to its shape). */
 export type Said = {
-  /** One word, as a handle would be texted. */
+  /** The username they chose or accepted. */
   word?: string;
-  /** A short name: letters, spaces, apostrophes, hyphens and full stops. */
+  /** The name they gave. */
   name?: string;
-  /** The text introduced them by name ("I'm Ada"), so it is a name even as a first text. */
-  introduced?: boolean;
-  /** Nothing but a yes. */
-  yes?: boolean;
-  /** The keyed hash of a six-digit code the text was, worked out by the route. */
+  /** The keyed hash of a six-digit code, worked out by the route. */
   codeHash?: string;
 };
 
@@ -115,7 +101,7 @@ function withoutFiller(name: string): string {
   return words.join(" ");
 }
 
-/** A name as kept: letters and marks, spaces, apostrophes, hyphens and full stops, one short line, no filler. */
+/** The name an account already has, as offered from: letters and marks, spaces, apostrophes, hyphens and full stops, one short line, no filler. */
 export function cleanName(raw: string | undefined): string | undefined {
   if (raw === undefined) return undefined;
   const name = withoutFiller(raw
@@ -153,43 +139,6 @@ export function handleSeeds(name: string): string[] {
   return [...new Set(seeds.map((seed) => seed.slice(0, NAME_MAX_LENGTH).replace(/-+$/, "")).filter(fits))];
 }
 
-/**
- * Words a setup text means as a greeting or a thanks, never as the username picked: setup reads one word as the
- * pick, and a "hi" mid-setup was held as @hi (production rerun, 2026-12-01). Refused only here, as `reserved`, so
- * the person gets the suggestion again; nobody already holding one of these names loses it.
- */
-const GREETINGS = ["hi", "hii", "hey", "heyy", "hello", "hiya", "heya", "howdy", "hola", "yo", "sup", "thanks", "thx"];
-
-/**
- * One word that takes the username on offer (staging, Workhorse, 2026-12-02: "good" to the suggestion became
- * @good). The Worker's yes (`said.yes`) is the strict send-it yes, which leaves courtesies like "good" out on
- * purpose; at this step, with a username on offer, they accept it. With nothing on offer they are refused like a
- * greeting, so the person is asked again rather than given @good.
- */
-const ACCEPTS_OFFER = new Set([
-  "yes", "yeah", "yep", "yup", "ya", "sure", "ok", "okay", "k", "kk", "good", "great", "nice", "cool", "perfect",
-  "fine", "awesome", "sweet", "excellent", "lovely", "amazing", "alright", "works", "bet", "dope", "love",
-]);
-
-const NOT_A_PICK = new Set([...GREETINGS, ...ACCEPTS_OFFER]);
-
-/** One texted word, as these lists hold it: lower case, without an `@` or closing punctuation. */
-function plainWord(word: string): string {
-  return word.trim().toLowerCase().replace(/^@/, "").replace(/[.!]+$/, "");
-}
-
-/** Whether one texted word accepts the username on offer rather than picking its own. */
-export function acceptsOffer(word: string | undefined): boolean {
-  return word !== undefined && ACCEPTS_OFFER.has(plainWord(word));
-}
-
-/** `checkAvailability` for a word texted during setup, which also refuses a greeting or a bare "good". */
-export async function setupAvailability(ctx: MutationCtx, word: string): Promise<NameAvailability> {
-  const normalized = word.trim().toLowerCase();
-  if (NOT_A_PICK.has(plainWord(word))) return { available: false, reason: "reserved", normalized };
-  return await checkAvailability(ctx, word);
-}
-
 /** The first free handle for `name`, or undefined when none of its seeds is. */
 export async function suggestHandle(ctx: MutationCtx, name: string): Promise<string | undefined> {
   for (const seed of handleSeeds(name).slice(0, MAX_SUGGESTION_CHECKS)) {
@@ -199,8 +148,8 @@ export async function suggestHandle(ctx: MutationCtx, name: string): Promise<str
   return undefined;
 }
 
-/** What one name-first step answers, before the route adds a link or a code. */
-export type NameFirstAnswer =
+/** What one step answers, before the route adds a link or a code. */
+export type SetupStepAnswer =
   | { status: "ask_name" }
   | { status: "suggest"; name: string; suggested?: string }
   | { status: "confirm"; handle: string }
@@ -220,47 +169,32 @@ type Row = {
   at: number;
 };
 
-/**
- * One step of the name-first exchange on a live `asked` row. `set_up_with`
- * hands the handle back to `textSetup.ts`, which makes everything in the same
- * transaction; every other answer is texted.
- */
-export async function nameFirstStep(
+/** A pick past its code's ten minutes is dropped, as five wrong tries drop it. */
+async function withLiveCode(ctx: MutationCtx, row: Row, now: number): Promise<Row> {
+  // A pick made before codes kept their own expiry lasts ten minutes from the row's last change.
+  if (row.pending === undefined || (row.codeExpiresAt ?? row.at + SETUP_CODE_TTL_MS) > now) return row;
+  await ctx.db.patch(row._id, { pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined, at: now });
+  return { ...row, pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined };
+}
+
+/** The code texted for a pending SMS pick: the right one sets it up, five wrong ones drop it. */
+async function checkCode(ctx: MutationCtx, row: Row, pending: string, codeHash: string, now: number): Promise<SetupStepAnswer> {
+  if (codeHash === row.codeHash) return { status: "set_up_with", handle: pending, name: row.name };
+  const tries = (row.codeTries ?? 0) + 1;
+  await ctx.db.patch(row._id, tries >= MAX_CODE_TRIES
+    ? { pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined, at: now }
+    : { codeTries: tries, at: now });
+  return { status: "rejected", reason: "wrong_code", handle: pending };
+}
+
+/** A username that passed or failed the app's checks: refused beside a fresh offer, set up over iMessage, or held for a code over SMS. */
+async function claim(
   ctx: MutationCtx,
   row: Row,
-  said: Said,
+  availability: NameAvailability,
   over: { sms: boolean; newCodeHash?: string },
-): Promise<NameFirstAnswer> {
-  const now = Date.now();
-  if (row.step !== "handle") {
-    const name = cleanName(said.name);
-    if (name === undefined) return { status: "rejected", reason: "not_a_name" };
-    return await offer(ctx, row._id, name, now);
-  }
-
-  // A code past its ten minutes drops the pick, as five wrong tries do; a pick made before codes kept their own expiry
-  // lasts ten minutes from the row's last change.
-  if (row.pending !== undefined && (row.codeExpiresAt ?? row.at + SETUP_CODE_TTL_MS) <= now) {
-    await ctx.db.patch(row._id, { pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined, at: now });
-    row = { ...row, pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined };
-  }
-
-  // Over SMS, the code Tex texted the number is what proves it.
-  if (over.sms && said.codeHash !== undefined && row.pending !== undefined) {
-    if (said.codeHash === row.codeHash) return { status: "set_up_with", handle: row.pending, name: row.name };
-    const tries = (row.codeTries ?? 0) + 1;
-    await ctx.db.patch(row._id, tries >= MAX_CODE_TRIES
-      ? { pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined, at: now }
-      : { codeTries: tries, at: now });
-    return { status: "rejected", reason: "wrong_code", handle: row.pending };
-  }
-
-  // A yes, or one word that accepts it ("good"), takes the username on offer; any other word is their own pick.
-  const pick = said.yes || (row.suggested !== undefined && acceptsOffer(said.word)) ? row.suggested : said.word;
-  if (pick === undefined) {
-    return { status: "rejected", reason: "not_a_handle", ...(row.suggested === undefined ? {} : { suggested: row.suggested }) };
-  }
-  const availability = await setupAvailability(ctx, pick.slice(0, 64));
+  now: number,
+): Promise<SetupStepAnswer> {
   if (!availability.available) {
     // Their own pick, or a suggestion taken since: offer a fresh one beside the refusal.
     const suggested = row.name === undefined ? undefined : await suggestHandle(ctx, row.name);
@@ -276,6 +210,39 @@ export async function nameFirstStep(
   if (over.newCodeHash === undefined) return { status: "not_eligible" };
   await ctx.db.patch(row._id, { pending: availability.normalized, codeHash: over.newCodeHash, codeTries: 0, codeExpiresAt: now + SETUP_CODE_TTL_MS, at: now });
   return { status: "confirm", handle: availability.normalized };
+}
+
+/** A name the onboarding turn read out of their text: only its characters are held to a name's shape. */
+export function plainName(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  const name = raw.replace(/[^\p{L}\p{M}\s'’.-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME).trim();
+  return /\p{L}/u.test(name) ? name : undefined;
+}
+
+/** Where a live row stands, without acting or counting against the hour: the onboarding turn's signal. */
+export function whereItStands(row: Row, now = Date.now()): SetupStepAnswer {
+  if (row.step !== "handle" || row.name === undefined) return { status: "ask_name" };
+  const pendingLive = row.pending !== undefined && (row.codeExpiresAt ?? row.at + SETUP_CODE_TTL_MS) > now;
+  if (pendingLive) return { status: "confirm", handle: row.pending! };
+  return { status: "suggest", name: row.name, ...(row.suggested === undefined ? {} : { suggested: row.suggested }) };
+}
+
+/** One step the onboarding turn asked for: a name kept and a username offered, a username claimed, or a code checked. */
+export async function modelStep(
+  ctx: MutationCtx,
+  row: Row,
+  said: Said,
+  over: { sms: boolean; newCodeHash?: string },
+): Promise<SetupStepAnswer> {
+  const now = Date.now();
+  row = await withLiveCode(ctx, row, now);
+  if (over.sms && said.codeHash !== undefined && row.pending !== undefined) return await checkCode(ctx, row, row.pending, said.codeHash, now);
+  if (said.name !== undefined) {
+    const name = plainName(said.name);
+    return name === undefined ? { status: "rejected", reason: "not_a_name" } : await offer(ctx, row._id, name, now);
+  }
+  if (said.word === undefined) return whereItStands(row, now);
+  return await claim(ctx, row, await checkAvailability(ctx, said.word.slice(0, 64)), over, now);
 }
 
 /** Keep `name` on the row and offer a handle made from it. */

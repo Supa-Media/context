@@ -35,7 +35,10 @@ import { botInbox } from "./botInbox.js";
 import { askStates, withAskStates } from "./askStates.js";
 import { botDirectory } from "./botDirectory.js";
 import { cutOverOf } from "./cutOver.js";
+import { texSitsFor } from "./texAssistant.js";
 import { botHandover } from "./botHandover.js";
+import { seatActorAt } from "./orgChart.js";
+import { POSITIONS_ROOT, isPositionFolder, positionHolderBot, positionRoutineOf } from "./positionRoutines.js";
 
 const { cardMailName } = botFolders;
 const { mailJoinName } = areaBotsLib;
@@ -102,8 +105,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
   // What waits for each bot, webhook or none, and when each last checked in (`botInbox.js`).
   // Each mail ask's state, and the alarm's escalations and dead letters (`askStates.js`, agent mail v2 changes 4-5).
   let directory = null;
-  const states = askStates(sql, { bots: () => directory, facts, areasRoot: () => areasRoot(), tell, managed, signal, rows, arm, now, isMember: (row) => memberOfNote(row) });
-  const inbox = withAskStates(botInbox(sql, { rows, now, directory: () => directory, orgCore }), states, sql, { rows, arm, now });
+  const states = askStates(sql, { bots: () => directory, facts, areasRoot: () => areasRoot(), tell, managed, signal, rows, objects, arm, now, isMember: (row) => memberOfNote(row) });
+  const inbox = withAskStates(botInbox(sql, { rows, objects, now, directory: () => directory, orgCore }), states, sql, { rows, arm, now });
   const pending = new Set();
   let scheduled = false;
 
@@ -120,6 +123,12 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     return object?.body ? new TextDecoder().decode(object.body) : null;
   };
   const propsAt = (path) => facts.props({ paths: [path] }, () => true).props?.[0] ?? null;
+  // A routine note in an area, or in a position's folder (`positionRoutines.js`): the one place a path is read as either.
+  const routineAt = (path) => positionRoutineOf(path) ?? (areasRoot() === null ? null : areaRoutineOf(path, areasRoot()));
+  const underRoutineRoots = (path) => {
+    const root = areasRoot();
+    return path.startsWith(`${POSITIONS_ROOT}/`) || (root !== null && (path === root || path.startsWith(`${root}/`)));
+  };
   // Whether an ask's bot can see it at all: joined in the note's mail, or the holder of the area it is in (who reads
   // that mail without joining). Unreadable note or area: yes, so a doubt never dead-letters an ask (Hermes t_yrxi).
   function memberOfNote(row) {
@@ -142,7 +151,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
 
   // The bot cards, so a holder line reaches the card and the mail name it names (`botDirectory.js`; bots grouped by
   // owner, Dev2 2026-11-28).
-  const bots = botDirectory({ rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()) });
+  const bots = botDirectory({ rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()), texSits: (handle) => texSitsFor(sql, handle) });
   directory = bots;
   // Open asks handed to a same-owner bot when their bot is offline or its seat was replaced (`botHandover.js`).
   const handover = botHandover(sql, { inbox, bots, facts, tell, now });
@@ -164,6 +173,13 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
   function budget(area, at = now()) {
     const about = propsAt(`${area}/about.md`);
     if (!about || about.sealed) return null;
+    // A position's routine goes to whoever holds the seat now; a seat has no share of a week to spend.
+    if (isPositionFolder(area)) {
+      const holder = positionHolderBot(about.props, () => seatActorAt(sql, `${area}/about.md`));
+      if (holder === null) return null;
+      const name = bots.mailOf(holder) ?? mailJoinName(holder);
+      return { bot: holder, name, cap: null, used: usedIn(name, area, weekOf(at, DEFAULT_ROUTINE_ZONE)) };
+    }
     const bot = botOfArea(about.props, bots);
     if (bot === null) return null;
     // A bot's own folder (`bots/<bot>/`, its card the folder's about.md) is mail to the bot, not work in an area: no
@@ -231,11 +247,11 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     const root = areasRoot();
     const kept = new Map(all(sql.exec("SELECT * FROM ws_area_routines")).map((row) => [row.path, row]));
     const seen = new Set();
-    if (root !== null) {
-      for (const row of rows.filesUnder(`${root}/`)) {
+    for (const under of [POSITIONS_ROOT, ...(root === null ? [] : [root])]) {
+      for (const row of rows.filesUnder(`${under}/`)) {
         if (seen.size >= MAX_AREA_ROUTINES) break;
-        if (!row.path.includes("/routines/")) continue;
-        const routine = areaRoutineOf(row.path, root);
+        if (!row.path.includes("/routines/") || seen.has(row.path)) continue;
+        const routine = routineAt(row.path);
         if (routine === null) continue;
         seen.add(row.path);
         // Its next time after its last run (or after it was first seen): a run that came due while nothing woke the
@@ -306,12 +322,10 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     scheduled = false;
     const ids = [...pending];
     pending.clear();
-    const root = areasRoot();
-    if (root === null) return;
     let changed = false;
     for (const noteId of ids) {
       const path = rows.byNoteId(noteId)?.path;
-      if (typeof path === "string" && path.startsWith(`${root}/`) && !areaOfMailNote(path)) changed = true;
+      if (typeof path === "string" && underRoutineRoots(path) && !areaOfMailNote(path)) changed = true;
     }
     if (changed) {
       markStale();
@@ -352,10 +366,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     treeChanged(change) {
       knownRoot = undefined;
       bots.forget();
-      const root = areasRoot();
-      if (root === null) return;
       const paths = Array.isArray(change?.paths) ? change.paths : null;
-      if (paths !== null && !paths.some((path) => typeof path === "string" && (path === root || path.startsWith(`${root}/`)))) return;
+      if (paths !== null && !paths.some((path) => typeof path === "string" && underRoutineRoots(path))) return;
       markStale();
     },
     /** When the alarm should next run for these routines, or null when nothing is waiting. */
@@ -363,6 +375,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
       if (meta("stale") === "1") return now();
       const asks = states.wake();
       const next = all(sql.exec("SELECT MIN(next_at) AS at FROM ws_area_routines WHERE next_at IS NOT NULL"))[0]?.at;
+      // No Areas folder and no routine waiting: nothing to rescan for. A new position routine marks the list stale.
       if (areasRoot() === null && next === null) return asks;
       const rescan = Number(meta("scanned") ?? 0) + RESCAN_MS;
       const routine = typeof next === "number" ? Math.min(next, rescan) : rescan;
@@ -373,8 +386,15 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
       const at = now();
       // Webhook retries, escalations and dead letters for unseen asks (`askStates.js`); never holds a routine back.
       try {
+        // Asks whose thread was archived or moved go or follow it first, so no state reads as dropped (`botInbox.js`).
+        inbox.tidy(null, at);
         const asks = states.run(at);
-        if (asks.retried.length + asks.escalated.length + asks.dead.length > 0) console.log(JSON.stringify({ event: "ask_states_run", retried: asks.retried.length, escalated: asks.escalated.length, dead: asks.dead.length }));
+        if (asks.retried.length + asks.escalated.length + asks.dead.length > 0) {
+          // Each dead letter by bot, note id, thread and reason (never a path or words), so a log read can count them.
+          const deadLetters = asks.dead.slice(0, 20).map(({ bot, noteId, thread, reason, self }) => ({ bot, noteId, thread, reason, self }));
+          const selfAddressed = asks.dead.filter(({ self }) => self === true).length;
+          console.log(JSON.stringify({ event: "ask_states_run", retried: asks.retried.length, escalated: asks.escalated.length, dead: asks.dead.length, selfAddressed, deadLetters }));
+        }
       } catch (error) {
         console.log(JSON.stringify({ event: "ask_states_failed", reason: String(error?.name ?? "Error") }));
       }
@@ -390,7 +410,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
         }
         const { found, outcome } = send(row, at, holder);
         // The next time strictly after now: an object asleep through several runs sends one, never a backlog.
-        const next = areaRoutineNext(areaRoutineOf(row.path, areasRoot() ?? row.area), textOf(row.note_id), at);
+        const next = areaRoutineNext(routineAt(row.path), textOf(row.note_id), at);
         sql.exec(
           "UPDATE ws_area_routines SET last_at = ?, last_outcome = ?, last_bot = ?, answered_at = NULL, delivered_status = NULL, delivered_at = NULL, next_at = ? WHERE path = ?",
           at,

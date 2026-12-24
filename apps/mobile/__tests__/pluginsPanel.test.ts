@@ -201,7 +201,6 @@ describe("the five states are five screens", () => {
     for (const invented of ["Highlightr", "Obsidian Git", "Dataview", "Runs here", "Won't run here"]) {
       expect(text).not.toContain(invented);
     }
-    expect(text).toContain(".obsidian/");
   });
 
   /*
@@ -238,9 +237,9 @@ describe("the five states are five screens", () => {
     );
   });
 
-  test("a failed read bounds itself to the Obsidian setup", () => {
+  test("a failed read says the notes are fine", () => {
     expect(panel({ state: "failed", reason: "storage: 403" }).textContent).toContain(
-      "not about your notes",
+      "Your notes aren't affected.",
     );
   });
 });
@@ -274,22 +273,15 @@ describe("a successful read that found nothing", () => {
         recover: async () => {},
       },
     });
-    expect(container.querySelector("[data-testid='plugin-browse-closed']")).not.toBeNull();
+    expect(container.querySelector("[data-testid='plugin-browse-open']")).not.toBeNull();
     expect(container.textContent).toContain("Add a plugin");
   });
 });
 
 describe("the ready list", () => {
-  test("the summary counts read as sentences, not as noun phrases", () => {
+  test("each row says its verdict in words, or On and Off where it can run", () => {
     const text = panel(READY).textContent ?? "";
-    expect(text).toContain("Runs here · 1");
-    expect(text).toContain("Needs approval · 0");
-    expect(text).toContain("Couldn't be checked · 1");
-  });
-
-  test("draws a group heading for every verdict present", () => {
-    const text = panel(READY).textContent ?? "";
-    expect(text).toContain("Runs here");
+    expect(text).toContain("1.2.2 · Off");
     expect(text).toContain("Won't run here");
     expect(text).toContain("Couldn't be checked");
   });
@@ -377,21 +369,19 @@ describe("the ready list", () => {
 
   /*
     Same rule, stated once instead of three times — see `plugins.test.ts`. The
-    screen still has to say it was not read rather than refused; it says so in
-    the group heading and blurb, and the row carries the part they do not.
+    screen still has to say it was not read rather than refused: the row says so
+    in a word, and the plugin's own page in full.
   */
   test("an unchecked plugin is told it was not read, and how much was", () => {
-    // The group heading and blurb are on the list; the reading and the route
-    // are the plugin's own, so they are on the plugin's own screen.
-    expect(panel(READY).textContent ?? "").toContain("could not read these");
+    expect(panel(READY).textContent ?? "").toContain("Couldn't be checked");
     const text = opened(panel(READY), "dataview").textContent ?? "";
     expect(text).toContain("could not read these");
     expect(text).toContain("512 KB of 1.8 MB read");
     expect(text).toContain("Run it in Obsidian meanwhile.");
   });
 
-  test("the floor and the shared-notes scope both survive to the screen", () => {
-    const text = panel(READY).textContent ?? "";
+  test("the floor and the shared-notes scope are on the plugin's own page", () => {
+    const text = opened(panel(READY), "highlightr-plugin").textContent ?? "";
     expect(text).toContain("floor, not a guarantee");
     expect(text).toContain(SCOPE_NOTE);
   });
@@ -543,7 +533,7 @@ describe("adding a plugin does not depend on the vault scan", () => {
   };
 
   const reachable = (view: PluginsView) =>
-    panel(view, undefined, BROWSABLE).querySelector("[data-testid='plugin-browse-closed']") !== null;
+    panel(view, undefined, BROWSABLE).querySelector("[data-testid='plugin-browse-open']") !== null;
 
   /*
     `idle` is the one that shipped broken and the one a first visit lands on.
@@ -614,32 +604,7 @@ describe("adding a plugin does not depend on the vault scan", () => {
     const withheld = panel({ state: "withheld" }, undefined, {
       query: "", limit: 20, searching: false, failure: null,
     });
-    expect(withheld.querySelector("[data-testid='plugin-browse-closed']")).toBeNull();
-  });
-
-  /*
-    The top box seeds the registry search, and that has to survive the card
-    moving. Without it the button reads "Browse" in a panel where somebody has
-    already typed what they are looking for.
-  */
-  test("what was typed upstairs still seeds the registry search, from a state that had no card before", () => {
-    const container = panel({ state: "idle" }, undefined, BROWSABLE);
-    const box = container.querySelector("[data-testid='plugins-query']") as HTMLInputElement | null;
-    if (box === null) throw new Error("no search box");
-    /*
-      React tracks an input's value on the node and ignores an event whose value
-      it believes it already set, so the native setter is what makes this a real
-      change rather than a no-op — the idiom `pluginBrowse.test.ts` uses.
-    */
-    act(() => {
-      const setter = Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype,
-        "value",
-      )?.set;
-      setter?.call(box, "kanban");
-      box.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    expect(container.textContent).toContain('Search for "kanban"');
+    expect(withheld.querySelector("[data-testid='plugin-browse-open']")).toBeNull();
   });
 });
 
@@ -682,9 +647,8 @@ describe("a column of limitations collapses to a line you can open", () => {
 
   test("opening it gives every sentence back, unedited", () => {
     const container = opened(panel(WORDY), "youversion-linker");
-    const toggle = [...container.querySelectorAll("[role='button']")]
-      .find((one) => (one.textContent ?? "").includes("5 limits"));
-    expect(toggle).toBeDefined();
+    const toggle = container.querySelector("[data-testid='plugin-limits']");
+    expect(toggle).not.toBeNull();
     act(() => { toggle!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
     expect(container.textContent).toContain("the icon set is not exposed to plugins yet");
     expect(container.textContent).toContain("in-editor suggestions are not wired yet");
@@ -775,8 +739,7 @@ describe("what Context has installed, before a scan", () => {
     const container = panel({ state: "idle" }, undefined, undefined, undefined, undefined, INSTALLED);
     const card = container.querySelector("[data-testid='plugins-installed']");
     expect(card).not.toBeNull();
-    expect(card?.textContent).toContain("obsidian-bible-reference 26.08.07");
-    expect(card?.textContent).toContain("2 installed by Context");
+    expect(card?.textContent).toContain("obsidian-bible-reference26.08.07");
   });
 
   test("and no verdict is claimed for it, because none has been reached", () => {
@@ -860,44 +823,17 @@ describe("what Context has installed, before a scan", () => {
         .querySelector("[data-testid='plugin-browse-open']")
         ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    const browse = container.querySelector("[data-testid='plugin-browse']");
-    expect(browse?.textContent).toContain("Update to the latest release");
+    expect(container.querySelector("[aria-label='Update Bible Reference']")).not.toBeNull();
+    expect(container.querySelector("[aria-label='Install Bible Reference']")).toBeNull();
   });
 });
 
 /**
- * A PLUGIN'S SCREEN IS A SCREEN, NOT AN ITEM UNDER THE LIST'S CHROME.
- *
- * `VaultPlugins` has returned the detail *instead of* the list since it was
- * written — its own comment says a detail drawn under a row is "a wall with a
- * fold in it rather than a screen". The panel around it did not get the memo:
- * the search box and its three filters are rendered by `PluginsPanel`, above
- * the vault half, so they stayed on screen with a plugin open.
- *
- * Seen in a browser rather than reasoned about: the detail read
- *
- *   Plugins / The plugins in this context… / [search] [All][Context][Obsidian]
- *   ‹ All plugins / Bible Reference
- *
- * — a search box filtering a list that is not on screen, above a back button,
- * above the thing you actually opened. Typing in it did nothing visible, which
- * is the tell.
- *
- * So the panel hides its own chrome while a plugin is open, and the way back
- * is a breadcrumb that names where it goes rather than a chip reading
- * "‹ All plugins" three rows below a heading that also says Plugins.
+ * A PLUGIN'S SCREEN REPLACES THE LIST: neither the built-ins nor the vault's
+ * other plugins are drawn under it, and Back is the first row.
  */
 describe("opening a plugin replaces the pane, chrome and all", () => {
   const withDetail = () => opened(panel(READY), "highlightr-plugin");
-
-  test("the search box and its filters are gone while a plugin is open", () => {
-    const container = withDetail();
-    expect(container.querySelector("[data-testid='plugins-toolbar']")).toBeNull();
-    expect(container.querySelector("[data-testid='plugins-query']")).toBeNull();
-    for (const value of ["all", "context", "obsidian"]) {
-      expect(container.querySelector(`[data-testid='plugins-filter-${value}']`)).toBeNull();
-    }
-  });
 
   /*
     The built-ins too. They are a different list, and a plugin's own screen is
@@ -914,10 +850,10 @@ describe("opening a plugin replaces the pane, chrome and all", () => {
       "[data-testid='plugin-detail-back']",
     ) as HTMLElement | null;
     expect(back).not.toBeNull();
-    expect(back!.textContent).toContain("Plugins");
+    expect(back!.getAttribute("aria-label")).toBe("Back to all plugins");
 
     act(() => back!.click());
-    expect(container.querySelector("[data-testid='plugins-toolbar']")).not.toBeNull();
+    expect(container.querySelector("[data-testid='context-plugins']")).not.toBeNull();
     expect(container.querySelector("[data-testid='plugin-detail-highlightr-plugin']")).toBeNull();
   });
 });

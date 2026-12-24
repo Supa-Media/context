@@ -62,20 +62,21 @@ export function SaveMark({ editor, local = false }: { editor: EditorState; local
     return (
       <View
         accessible
+        role="img"
         accessibilityLabel={label}
         testID="save-mark"
        
         style={styles.mark}
         {...tip}
       >
-        <Icon name={icon} size={16} color={colors.chromeMuted} />
+        <Icon name={icon} size={16} />
       </View>
     );
   }
 
   const tone = chip.tone === "crit" ? "blocked" : "waiting";
   return (
-    <View accessible accessibilityLabel={label} testID="save-mark" {...tip}>
+    <View accessible role="img" accessibilityLabel={label} testID="save-mark" {...tip}>
       <StatusWords
         tone={tone}
         style={styles.loud}

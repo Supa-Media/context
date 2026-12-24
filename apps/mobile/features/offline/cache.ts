@@ -502,7 +502,7 @@ export async function waitingOnDevice(
     }
     const parsed = parseKey(key);
     if (parsed === null) continue;
-    if (parsed.kind === "draft") {
+    if (parsed.kind === "draft" || parsed.kind === "mail") {
       total.pending += 1;
       continue;
     }

@@ -1,21 +1,22 @@
-import type { ReactNode } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { RowButton, RowDetail, RowNote, SettingsRow } from "../../console/settings/rows/SettingsRow";
+import { FlowButton, FlowGroup, FlowNote, FlowStep } from "../../flow/Flow";
 import { AGENT_NAMES, GUIDE_STEPS, type SetupAgent } from "../guides";
 import type { BringView } from "../guideState";
 import type { BringTopic } from "../bring";
 import type { CheckItem } from "./parts";
 import { StepIllustration } from "./Illustrations";
-import { BackLink, GuideButton, GuideFrame, QuietLink } from "./GuideFrame";
-import { B, Checks, Gap, Heading, MenuPath, P, PromptBox, Reveal, Tips, TopicPicker, WrittenList } from "./parts";
-import { densityFor } from "../../app/frame";
+import { GuideFrame } from "./GuideFrame";
+import { B, CheckRow, PromptRow, Tips, TopicPicker, WrittenList } from "./parts";
 
 /**
  * The last step: bring over what the agent knows, and watch it arrive.
  *
  * Four faces of one screen — pick what to include; the notes landing, with
- * the checks ticking as the agent reads and writes; stalled, with what to try;
- * and finished, with every note it wrote. The waiting faces have no primary
- * button: the checks are the thing to watch, and the page moves on by itself.
+ * the rows changing as the agent reads and writes; stalled, with what to try;
+ * and finished, with every note it wrote. It is the last step, not a gate: the
+ * connection already works once signed in, so every face of it has a way out
+ * that marks the guide done.
  */
 export function BringStep({
   agent,
@@ -54,117 +55,102 @@ export function BringStep({
 }) {
   const name = AGENT_NAMES[agent];
   const of = GUIDE_STEPS[agent].length;
-  // A phone's foot has room for Back and one button; the quiet action goes in the page.
-  const phone = densityFor(useWindowDimensions().width) === "compact";
+  const [seeing, setSeeing] = useState(false);
   const picture = <StepIllustration agent={agent} step="bring" slug={slug} />;
-  const frame = (children: ReactNode, footLeft: ReactNode, footRight: ReactNode, counted = true, after?: ReactNode) => (
-    <GuideFrame
-      agentName={name}
-      slug={slug}
-      count={counted ? [of, of] : undefined}
-      picture={counted ? picture : undefined}
-      onClose={onClose}
-      footLeft={footLeft}
-      footRight={footRight}
-      after={after}
-    >
-      {children}
-    </GuideFrame>
-  );
-  // Bringing notes over is the last step, not a gate: the connection already
-  // works once signed in, so every face of it has a way out that marks the
-  // guide done. A phone's foot has room for one button, so there the quiet
-  // action moves to the foot of the page.
-  const skip = <QuietLink label="Skip for now" onPress={onFinish} testID="agent-setup-skip" />;
-  const skipInBody = (
-    <>
-      <Gap />
-      <View style={{ alignItems: "center" }}>{skip}</View>
-    </>
-  );
-  const copyFailed =
-    copied === false ? (
-      <>
-        <Gap />
-        <P small>Couldn't copy it for you. Select the prompt below and copy it by hand.</P>
-        <PromptBox text={prompt} copyLabel="Copy the prompt" />
-      </>
-    ) : null;
+  const skip = <FlowButton label="Skip" accessibilityLabel="Skip for now" onPress={onFinish} testID="agent-setup-skip" />;
+  const finish = <FlowButton kind="primary" label="Finish" onPress={onFinish} testID="agent-setup-finish" />;
+  const title = `Bring over what ${name} knows`;
 
   if (view.kind === "pick") {
-    return frame(
-      <>
-        <Heading>{`Bring over what ${name} knows`}</Heading>
-        <P>
-          {name} turns what it remembers from your past chats into notes here. Pick what to include, then paste the
-          prompt into a new chat{agent === "chatgpt" ? " with Context switched on" : ""}.
-        </P>
+    return (
+      <GuideFrame
+        key="pick"
+        title={title}
+        count={[of, of]}
+        picture={picture}
+        onBack={onBack}
+        onClose={onClose}
+        rows={
+          <>
+            <SettingsRow
+              icon="note"
+              title="The prompt"
+              value={`You paste it into a new chat${agent === "chatgpt" ? " with Context on" : ""}`}
+              control={
+                <RowButton
+                  label={seeing ? "Close" : "Read"}
+                  accessibilityLabel={seeing ? "Close the prompt" : "See the prompt"}
+                  expanded={seeing}
+                  onPress={() => setSeeing((now) => !now)}
+                  testID="agent-setup-see-prompt"
+                />
+              }
+            />
+            {seeing ? (
+              <RowDetail>
+                <RowNote>{prompt}</RowNote>
+              </RowDetail>
+            ) : null}
+          </>
+        }
+        foot={
+          <>
+            {skip}
+            <FlowButton kind="primary" label="Copy and open" accessibilityLabel={`Copy the prompt and open ${name}`} onPress={onCopyAndOpen} testID="agent-setup-copy-open" />
+          </>
+        }
+      >
         <TopicPicker topics={topics} onToggle={onToggleTopic} />
-        <Reveal label="See the prompt" testID="agent-setup-see-prompt">
-          <PromptBox text={prompt} copyLabel="Copy the prompt" />
-        </Reveal>
-        <Gap />
-        <P small>
-          {agent === "claude"
-            ? "Claude says where each note goes as it writes. This also checks the connection works."
-            : "ChatGPT asks before each note. This also checks the connection works."}
-        </P>
-      </>,
-      <BackLink onPress={onBack} />,
-      <>
-        {phone ? null : skip}
-        <GuideButton label={`Copy and open ${name}`} style={{ alignSelf: "center" }} onPress={onCopyAndOpen} testID="agent-setup-copy-open" />
-      </>,
-      true,
-      phone ? skipInBody : null,
+      </GuideFrame>
     );
   }
 
   if (view.kind === "done" || view.kind === "little") {
     const little = view.kind === "little";
     const count = view.written.length;
-    return frame(
-      <>
-        <Heading>{little ? `${name} is connected` : `${name} is set up`}</Heading>
-        {little ? (
-          <P>It wrote its sync report, but it didn't have much else to bring over yet.</P>
-        ) : (
-          <P>
-            It wrote {count === 1 ? "1 note" : `${count} notes`}, and every new {name} chat will now check @{slug}{" "}
-            first. Read the notes, fix anything that's off, or delete what you don't want. Nothing you already had was
-            changed.
-          </P>
-        )}
-        <WrittenList notes={view.written} onOpen={onOpenNote} testID="agent-setup-written" />
-        {little ? (
+    return (
+      <GuideFrame
+        key="done"
+        title={little ? `${name} is connected` : `${name} is set up`}
+        onClose={onClose}
+        foot={
           <>
-            <Gap />
-            {agent === "claude" ? (
-              <P>
-                That usually means Claude's memory is off. Turn on{" "}
-                <MenuPath parts={["Settings", "Capabilities", "Memory"]} />, or tell Claude about your work in any chat.
-                With Make it stick in place, it saves what matters here as you go.
-              </P>
-            ) : (
-              <P>
-                ChatGPT only remembers past chats when <MenuPath parts={["Settings", "Personalization", "Memory"]} />{" "}
-                is on. Tell it about your work in a chat with Context on, and it saves what matters here as you go.
-              </P>
-            )}
+            {little ? (
+              <FlowButton label="Run it again" accessibilityLabel="Run the prompt again" onPress={onRunAgain} testID="agent-setup-run-again" />
+            ) : onOtherAgent ? (
+              <FlowButton
+                label={agent === "claude" ? "Add ChatGPT" : "Add Claude"}
+                accessibilityLabel={`Connect ${agent === "claude" ? "ChatGPT" : "Claude"} too`}
+                onPress={onOtherAgent}
+                testID="agent-setup-other"
+              />
+            ) : null}
+            {finish}
           </>
-        ) : null}
-      </>,
-      little ? (
-        <QuietLink label="Run the prompt again" onPress={onRunAgain} testID="agent-setup-run-again" />
-      ) : onOtherAgent ? (
-        <QuietLink
-          label={`Connect ${agent === "claude" ? "ChatGPT" : "Claude"} too`}
-          onPress={onOtherAgent}
-          testID="agent-setup-other"
-        />
-      ) : null,
-      <GuideButton label="Finish" style={{ alignSelf: "center" }} onPress={onFinish} testID="agent-setup-finish" />,
-      false,
+        }
+      >
+        <FlowGroup>
+          {little ? (
+            <SettingsRow
+              icon="note"
+              title="It didn't have much to bring over yet"
+              value={agent === "claude" ? "Usually Claude's memory is off" : "ChatGPT only remembers past chats when its memory is on"}
+              wrap
+            />
+          ) : (
+            <SettingsRow icon="note" title={`It wrote ${count === 1 ? "1 note" : `${count} notes`}`} value="Nothing you already had was changed" />
+          )}
+          {little ? (
+            <SettingsRow
+              icon="book"
+              title="Turn on Memory"
+              value={agent === "claude" ? "In Claude: Settings › Capabilities › Memory" : "In ChatGPT: Settings › Personalization › Memory"}
+              wrap
+            />
+          ) : null}
+        </FlowGroup>
+        <WrittenList notes={view.written} onOpen={onOpenNote} testID="agent-setup-written" />
+      </GuideFrame>
     );
   }
 
@@ -172,84 +158,90 @@ export function BringStep({
   const { state, signedIn, reads, written } = view;
   const signedInRow: CheckItem = signedIn
     ? { tone: "ok", title: `Signed in to @${slug}` }
-    : { tone: "bad", title: `${name} isn't signed in to @${slug}`, sub: "Go back a step and connect it again." };
+    : { tone: "bad", title: `${name} isn't signed in to @${slug}`, sub: "Go back a step and connect it again" };
   const readRow: CheckItem =
     state.kind === "stalled-nothing"
-      ? { tone: "warn", title: `Nothing from ${name} yet`, sub: "Three minutes since you copied the prompt." }
+      ? { tone: "warn", title: `Nothing from ${name} yet`, sub: "Three minutes since you copied the prompt" }
       : reads > 0 || written.length > 0
         ? { tone: "ok", title: "Read your notes" }
-        : { tone: "wait", title: `Waiting for ${name}…`, sub: "Notes appear here as it writes them." };
+        : { tone: "wait", title: `Read by ${name}`, sub: "Notes appear here as it writes them" };
   const writeRow: CheckItem =
     written.length > 0
       ? {
           tone: "wait",
-          title: "Writing notes…",
-          sub: `${written.length} so far. ${agent === "claude" ? "Claude" : "ChatGPT"} may still be writing the rest.`,
+          title: "Writing notes",
+          sub: `${written.length} so far. ${agent === "claude" ? "Claude" : "ChatGPT"} may still be writing`,
         }
       : state.kind === "stalled-no-write"
         ? agent === "claude"
-          ? { tone: "warn", title: "Nothing written yet", sub: "Claude may be asking to use Context in the chat." }
-          : { tone: "bad", title: "ChatGPT hasn't written anything", sub: "If Deny was pressed, send the prompt again and press Confirm this time." }
+          ? { tone: "warn", title: "Nothing written yet", sub: "Claude may be asking to use Context in the chat" }
+          : { tone: "bad", title: "ChatGPT hasn't written anything", sub: "If Deny was pressed, send the prompt again and press Confirm this time" }
         : { tone: "todo", title: "Write notes" };
   const stalled = state.kind === "stalled-nothing" || state.kind === "stalled-no-write";
   // Once a note has landed the connection is proven, so Finish is offered
   // while the agent may still be writing; anything later still lands.
   const arrived = written.length > 0;
-  const copyAgain = (
-    <GuideButton label="Copy the prompt again" quiet style={{ alignSelf: "center" }} onPress={onCopyAgain} testID="agent-setup-copy-again" />
-  );
-  const copyAgainInBody = (
-    <>
-      <Gap />
-      <GuideButton
-        label="Copy the prompt again"
-        quiet
-        onPress={onCopyAgain}
-        style={{ alignSelf: "center" }}
-        testID="agent-setup-copy-again"
-      />
-    </>
-  );
+  const copyAgain = <FlowButton label="Copy again" accessibilityLabel="Copy the prompt again" onPress={onCopyAgain} testID="agent-setup-copy-again" />;
 
-  return frame(
-    <>
-      <Heading>{`Bring over what ${name} knows`}</Heading>
-      <P>
+  return (
+    <GuideFrame
+      key="live"
+      title={title}
+      count={[of, of]}
+      picture={picture}
+      onBack={onBack}
+      onClose={onClose}
+      foot={
+        <>
+          {arrived ? null : skip}
+          {copyAgain}
+          {arrived ? finish : null}
+        </>
+      }
+    >
+      <FlowGroup>
         {agent === "claude" ? (
-          <>
-            The prompt is copied. Paste it into a new Claude chat. If Claude still asks to use Context, press{" "}
-            <B>Always allow</B>. Notes appear here as it writes them.
-          </>
+          <FlowStep n={1}>
+            Paste the prompt into a <B>new</B> Claude chat
+          </FlowStep>
         ) : (
           <>
-            Open a new chat, switch Context on from <B>+</B> under the message box, and paste the prompt. ChatGPT asks before each note. Press <B>Confirm</B>.
+            <FlowStep n={1}>
+              In a <B>new</B> chat, switch Context on from <B>+</B> under the message box
+            </FlowStep>
+            <FlowStep n={2}>Paste the prompt</FlowStep>
           </>
         )}
-      </P>
-      <Checks items={[signedInRow, readRow, writeRow]} testID="agent-setup-bring" />
-      {written.length > 0 ? (
+        {agent === "claude" ? (
+          <FlowStep n={2}>
+            If it asks to use Context, press <B>Always allow</B>
+          </FlowStep>
+        ) : (
+          <FlowStep n={3}>
+            Press <B>Confirm</B> on each note
+          </FlowStep>
+        )}
+      </FlowGroup>
+      <FlowGroup title="So far" testID="agent-setup-bring">
+        {[
+          { ...signedInRow, icon: "person" as const },
+          { ...readRow, icon: "note" as const },
+          { ...writeRow, icon: "pencil" as const },
+        ].map((item) => (
+          <CheckRow key={item.icon} item={item} />
+        ))}
+      </FlowGroup>
+      <WrittenList notes={written} onOpen={onOpenNote} testID="agent-setup-written" />
+      {stalled ? <Tips items={tipsFor(agent, state.kind)} /> : null}
+      {copied === false ? (
         <>
-          <Gap />
-          <WrittenList notes={written} onOpen={onOpenNote} testID="agent-setup-written" />
+          <FlowNote tone="warn">Couldn't copy it for you. Select the prompt and copy it by hand.</FlowNote>
+          <FlowGroup>
+            <PromptRow title="The prompt" text={prompt} copyLabel="Copy the prompt" />
+          </FlowGroup>
         </>
       ) : null}
-      {stalled ? <Tips items={tipsFor(agent, state.kind)} /> : null}
-      {copyFailed}
-    </>,
-    <BackLink onPress={onBack} />,
-    arrived ? (
-      <>
-        {phone ? null : copyAgain}
-        <GuideButton label="Finish" style={{ alignSelf: "center" }} onPress={onFinish} testID="agent-setup-finish" />
-      </>
-    ) : (
-      <>
-        {phone ? null : skip}
-        {copyAgain}
-      </>
-    ),
-    true,
-    phone ? (arrived ? copyAgainInBody : skipInBody) : null,
+    </GuideFrame>
   );
 }
 

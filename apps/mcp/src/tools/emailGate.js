@@ -13,7 +13,8 @@
  *      asked to approve something that would be refused.
  *   2. The caller must be one the Mail checker's `callers:` names (the AI
  *      tab's switches, `@context-lc ai/agents/mail-checker.md`); with no note,
- *      Tex only. A routine or a dream has no person on the line and never may.
+ *      Tex only, its check-ins included. A routine or a dream has no person on
+ *      the line and never may.
  *   3. On a texted turn the Mail checker (`agent/mailChecker.js`) reads the
  *      person's own texts and the draft, and refuses an email whose
  *      recipient, words or timing differ from what they said. One Tex only
@@ -32,6 +33,7 @@ import { toolError } from "./results.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { EMAIL_TOOL, REFUSED, emailCopy, emailSummary, namedEmail, readEmail, refusalText, sendRefusedText } from "./email.js";
 import { readPinnedSetupNote } from "../orient/globalNote.js";
+import { HEARTBEAT_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 import { helperCallersOf, helperNotePath } from "../../../../packages/shared/src/texContract/helperCallers.cjs";
 import { standingForward } from "./forwardRule.js";
 import { attachedFiles } from "./emailAttach.js";
@@ -47,6 +49,8 @@ export { EMAIL_TOOL };
 export const MAIL_CHECKER = "mail-checker";
 /** The longest copy a texted ask shows: one text, under the 3,000 a text keeps (`Supa-Media/tex:tex/worker/clients.ts`). */
 export const TEXTED_COPY_CAP = 2_500;
+/** The longest copy a check-in may line up: its own words (at most 1,200) and the copy go in one text of 2,900 (`Supa-Media/tex`). */
+export const CHECK_IN_COPY_CAP = 1_600;
 /**
  * Who may call a helper agent, from its note's `callers:` in the pinned workspace: a list of job keys, or `null`
  * when the note is absent, unreadable or has no `callers:` line. Read as a setup is, through the caller's own reach.
@@ -100,8 +104,14 @@ function forwardNamesMailbox(supplied) {
 /** The per-stage milliseconds a held or refused email carries to the turn's trace (`turnTiming.js`): numbers only. */
 const stagesPart = (stages) => ({ stages: { ...stages } });
 
-/** The `callers:` key a connection asks as, or null for one that never may. */
+/**
+ * The `callers:` key a connection asks as, or null for one that never may.
+ * Tex's check-in is Tex, so it asks as Tex (Seyi, 2026-12-22): its email is
+ * only ever held, and the yes that sends it comes from the person's own text
+ * or the app, never from the check-in's grant (`texAsks.js` `settlesByText`).
+ */
 export function emailCaller(clientId) {
+  if (clientId === HEARTBEAT_CLIENT_ID) return "texting-assistant";
   if (clientId === TEXTS_CLIENT_ID || clientId === TEXTS_GROUP_CLIENT_ID) return "texting-assistant";
   if (typeof clientId !== "string" || clientId === "" || NEVER_SENDS.has(clientId)) return null;
   return "connected-ais";
@@ -156,6 +166,15 @@ export async function emailGate(supplied, { store, session, target }) {
     return toolError(
       "Not sent: this AI is not allowed to send email through Context. Give the person the draft to send themselves.",
     );
+  }
+
+  /*
+    A check-in reads strangers' mail with nobody on the line, and the person was told they see the exact email first
+    (Seyi, 2026-12-22). A forward's or a file's contents are not in the copy, so those wait for the person's own text.
+  */
+  const checkIn = session.actorClientId === HEARTBEAT_CLIENT_ID;
+  if (checkIn && (email.forward || email.attach)) {
+    return toolError("Not lined up: a check-in can't forward an email or attach a file, because the person couldn't read it all before their yes. Offer it in words instead.");
   }
 
   if (typeof store?.email?.check !== "function") return toolError(REFUSED.not_configured);
@@ -270,6 +289,9 @@ export async function emailGate(supplied, { store, session, target }) {
       `Not sent: this email is too long to show the person whole in a text. Shorten it to under ${TEXTED_COPY_CAP.toLocaleString("en-US")} characters, or give them the draft.`,
     );
   }
+  if (checkIn && detail.length > CHECK_IN_COPY_CAP) {
+    return toolError(`Not lined up: this email is too long to show the person whole in a check-in. Shorten it to under ${CHECK_IN_COPY_CAP.toLocaleString("en-US")} characters, or offer it in words.`);
+  }
   // Their yes or 👍 to Tex's own preview of this email: every address and the whole body in the words they agreed to (`likedPreview.js`).
   // A forward's offer names who it goes to, and the Mail checker, reading their 👍 or yes on it, says they asked for it (`agreedToForward`).
   // An email Tex showed lately, every recipient and the whole body in its own texts, that the Mail checker says they asked for (`emailShown`),
@@ -288,7 +310,7 @@ export async function emailGate(supplied, { store, session, target }) {
   }
   const pendingAt = Date.now();
   const existing = await findPending(store, { name: EMAIL_TOOL, args, userId: session.actorUserId });
-  if (session.egress?.texting === true && shownBefore(existing)) return toolError(ALREADY_ASKED);
+  if ((texting || checkIn) && shownBefore(existing)) return toolError(ALREADY_ASKED);
   const record =
     existing?.record ??
     (await createPending(store, {

@@ -17,7 +17,7 @@
 
 import type { ReactNode } from "react";
 import { Platform, ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
-import { noteColumnWidth } from "../../../../app/frame";
+import { pageColumnWidth } from "../../../../app/frame";
 import { layout as frame, radii, space, type Shadows } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { PANEL_GAP, peekLayout } from "./panelModel";
@@ -60,7 +60,7 @@ export function PanelBeside({
 }) {
   const styles = useThemedStyles(makeStyles);
   const screen = useWindowDimensions();
-  const peek = panel === null ? null : peekLayout(pageWidth > 0 ? pageWidth : screen.width, noteColumnWidth, wide, mainWidth, panelWidth, keepMain);
+  const peek = panel === null ? null : peekLayout(pageWidth > 0 ? pageWidth : screen.width, pageColumnWidth, wide, mainWidth, panelWidth, keepMain);
   if (panel === null || peek === null) {
     return (
       <View style={style}>
@@ -110,7 +110,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       borderRadius: radii.card,
       borderWidth: 1,
       borderColor: colors.line,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.surface2,
     },
     // Stays in view while the list scrolls under it.
     sticky: { position: "sticky", top: space.x4 } as never,

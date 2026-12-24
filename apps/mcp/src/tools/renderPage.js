@@ -19,12 +19,13 @@ import { toolError } from "./results.js";
 export const RENDER_WIDTHS = Object.freeze({ min: 320, max: 2000, default: 1440 });
 export const RENDER_HEIGHTS = Object.freeze({ min: 320, max: 2400 });
 
-const APP_PAGES = Object.freeze({ "map:": "map=1", "mail:": "mail=1", "home:": null, "": null });
+const APP_PAGES = Object.freeze({ "map:": "map=1", "home:": null, "": null });
 
 /** The console address for `page` in the workspace called `slug`, or null when `page` names nothing. Pure. */
 export function appPathFor(page, slug) {
   const base = `/console/@${encodeURIComponent(slug)}`;
   const id = typeof page === "string" ? page.trim() : "";
+  if (id === "mail:") return `/mail/${encodeURIComponent(slug)}`;
   if (Object.hasOwn(APP_PAGES, id)) {
     const query = APP_PAGES[id];
     return query === null ? base : `${base}?${query}`;

@@ -71,6 +71,9 @@ jobs:
             else
               echo "clean_urls=off" >> "$GITHUB_OUTPUT"
             fi
+            # The app code split (SUPA-224) is off by default everywhere. The label
+            # `preview: code-split` exports this preview with it on, for its ux and QA reviews.
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq ".labels[].name" | grep -qxF "preview: code-split" && echo "code_split=1" >> "$GITHUB_OUTPUT" || echo "code_split=0" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/checkout@v5
@@ -92,6 +95,12 @@ jobs:
         if: ${{ steps.pr.outputs.has_pr == 'true' }}
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Verify the preview pool against the Workers runtime
+        if: ${{ steps.pr.outputs.has_pr == 'true' }}
+        run: |
+          node --test scripts/preview-do-scope.test.mjs
+          node scripts/preview-pool-workerd.mjs
+
       # The same plan the deploy makes, only to skip the web export when the
       # app and the router did not change. A wrong answer here can only leave
       # the web app out, and the deploy then stops and says to rebuild with `full`.
@@ -112,13 +121,16 @@ jobs:
           OUT="$RUNNER_TEMP/preview-build"
           node packages/sandbox/src/config.mjs render --pr 1 --subdomain ctxph-build
           mkdir -p "$OUT" apps/mobile/dist
-          pnpm --dir apps/mcp exec wrangler deploy --dry-run --outdir "$OUT/mcp" --config wrangler.preview.toml --env preview --name context-mcp-pr1 --define '__CONTEXT_EMULATORS__:"https://ctxph-emulators.invalid"'
-          pnpm --dir packages/emulators exec wrangler deploy --dry-run --outdir "$OUT/emulators" --env preview --name context-emulators-pr1
+          pnpm --dir apps/mcp exec wrangler deploy ../../packages/sandbox/src/pool/index.js --dry-run --outdir "$OUT/mcp" --config wrangler.preview.toml --env preview --name context-mcp-pr1 --define '__CONTEXT_EMULATORS__:"https://ctxph-emulators.invalid"'
+          pnpm --dir packages/emulators exec wrangler deploy ../sandbox/src/pool/worker.mjs --config wrangler.jsonc --dry-run --outdir "$OUT/emulators" --env preview --name context-emulators-pr1
           pnpm --dir infra/router exec wrangler deploy --dry-run --outdir "$OUT/router" --config wrangler.preview.jsonc --env preview --name context-router-pr1
 
       - name: Export the web app with placeholder hosts
         env:
           CLEAN_URLS_MODE: ${{ steps.pr.outputs.clean_urls }}
+          CODE_SPLIT_MODE: ${{ steps.pr.outputs.code_split }}
+          # Library code in its own __vendor.js (instant pages, SUPA-272, B).
+          EXPO_WEB_VENDOR_CHUNK: ${{ vars.WEB_VENDOR_CHUNK || '1' }}
         if: ${{ steps.pr.outputs.has_pr == 'true' && (steps.plan.outputs.app == 'true' || steps.plan.outputs.router == 'true') }}
         run: |
           set -euo pipefail
@@ -130,6 +142,7 @@ jobs:
           EXPO_PUBLIC_APP_ORIGIN="https://ctxph-router.invalid" \
           EXPO_PUBLIC_APP_BUILD="$GITHUB_SHA" \
           EXPO_PUBLIC_CLEAN_URLS="$CLEAN_URLS_MODE" \
+          EXPO_PUBLIC_CODE_SPLIT="$CODE_SPLIT_MODE" \
           APP_ENV=preview \
           pnpm exec expo export --platform web --clear
           cp -R dist "$RUNNER_TEMP/preview-build/web"

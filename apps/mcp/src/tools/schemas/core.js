@@ -29,7 +29,7 @@ export function coreToolDefinitions() {
             description:
               "Optional. One part of the manual instead of the overview: \"tools\" for every tool and action " +
               "with its arguments, an action's name (e.g. \"move\") for that action in full, \"access\" for " +
-              "what you may write where, \"website\" for building the site, \"pages\" for the .page.md format, \"health\" for how tidy it is, \"roster\" for who holds each area and which bots work here, \"org\" for your positions, mail rules and where lessons go in this organization.",
+              "what you may write where, \"website\" for building the site, \"pages\" for the .page.md format, \"health\" for how tidy it is, \"roster\" for who holds each area and which bots work here, \"obligations\" for each bot's obligations opened and fulfilled over 24h and 7d with stall flags, \"org\" for your positions, mail rules and where lessons go in this organization.",
           },
           since: {
             type: "string",
@@ -57,7 +57,7 @@ export function coreToolDefinitions() {
           work: { type: "boolean", description: "With for and check, return this bot's work as JSON. Follow nextPage with workPage. Fetch each note before acting." },
           workPage: { type: "string", description: "With work, pass nextPage to continue the same snapshot." },
           workSnapshot: { type: "string", description: "With work, pass the last complete snapshot and cursor for a short unchanged reply." },
-          block: { type: "object", description: "With work: park a task on who it waits on.", properties: { id: { type: "string" }, version: { type: "string" }, on: { type: "string" }, until: { type: "number" } }, additionalProperties: false },
+          block: { type: "object", description: "With work: park a task on who it waits on, or done: true for a comment that needs no reply.", properties: { id: { type: "string" }, version: { type: "string" }, on: { type: "string" }, until: { type: "number" }, done: { type: "boolean" } }, additionalProperties: false },
           wait: {
             type: "number",
             description:
@@ -212,10 +212,11 @@ export function coreToolDefinitions() {
             type: ["boolean", "string"],
             // "true" too: an app whose copy of this tool predates mail sends
             // the footer's `mail: true` as text.
-            enum: [true, "true", "new", "all"],
             description:
-              "Read the note's mail instead of its text. true: what is new for your mailbox (all of it without one); \"all\": every message.",
+              "Read the note's mail instead of its text. true: what is new for your mailbox (all of it without one); \"all\": every message; \"threads\": its open threads (closed: true for closed ones); a thread's id (\"t_8f2\"): that thread's messages.",
           },
+          closed: { type: "boolean", description: "Only with mail: \"threads\". true: the closed threads instead of the open ones." },
+          next: { type: "string", description: "Only with mail: \"threads\" or a thread's id: where to go on from, as the last answer said." },
           before: {
             type: "integer",
             minimum: 1,

@@ -177,9 +177,9 @@
   /*
     Faces, as the app draws them (folderPage/Glyphs.tsx OwnerFace; faces/PersonFace.tsx, defaultFace.ts, BotAvatar.tsx).
     The kit carries pictures as static files on its own origin (/kit/faces/), so a mock reads nothing from anywhere:
-    the bundled avatars by handle (`ContextUI.avatars`, built from infra/embed-sandbox/kit/avatars/), and the Supa mark
-    a person has before they choose a picture. A handle with no bundled picture falls back exactly as the app does:
-    a person is the Supa mark on the ground their handle picks, a bot its initial on a tile, nobody a dashed "?".
+    the bundled avatars by handle (`ContextUI.avatars`, built from infra/embed-sandbox/kit/avatars/), and the drawings
+    a person has before they choose a picture (`tokens.faceMarks`). A handle with no bundled picture falls back exactly as the app does:
+    a person is the drawing and ground their handle picks, a bot its initial on a tile, nobody a dashed "?".
   */
   var FACES = "/kit/faces/";
   function handleKey(text) {
@@ -206,7 +206,7 @@
   /**
    * Face({ handle, name, size, bot }): a face. `handle` ("grok-bot", "@seyi") picks a bundled picture when the kit
    * carries one (`ContextUI.avatars` lists them); a bundled picture is a bot's, drawn as its tile. `bot: true` draws a
-   * handle with no picture as a bot (its initial on a tile); otherwise it is a person (the Supa mark on their ground).
+   * handle with no picture as a bot (its initial on a tile); otherwise it is a person (their drawing on their ground).
    * No handle and no name is nobody. `size` is pixels (24 by default; "small" is 20).
    */
   function Face(o) {
@@ -230,9 +230,9 @@
         (label.charAt(0) || "?").toUpperCase(),
       );
     }
-    var grounds = (window.ContextUI && window.ContextUI.tokens && window.ContextUI.tokens.faceGrounds) || [["#3E63DD", "light"]];
-    var ground = grounds[faceIndex(who, grounds.length)];
-    return h("span", { class: "cx-face", style: Object.assign({ background: ground[0] }, box), title: label, "data-handle": key, "aria-hidden": "true" }, picture(FACES + "mark-" + ground[1] + ".png"));
+    var tokens = window.ContextUI.tokens;
+    var at = faceIndex(who, tokens.faceGrounds.length * tokens.faceMarks.length);
+    return h("span", { class: "cx-face", style: Object.assign({ background: tokens.faceGrounds[at % tokens.faceGrounds.length] }, box), title: label, "data-handle": key, "aria-hidden": "true" }, picture(tokens.faceMarks[Math.floor(at / tokens.faceGrounds.length)]));
   }
   function Faces(o) {
     var names = Array.isArray(o) ? o : (o && o.names) || [];
@@ -645,7 +645,7 @@
     Priority: Priority,
     Face: Face,
     Faces: Faces,
-    faceIndex: function (name) { var g = (window.ContextUI.tokens && window.ContextUI.tokens.faceGrounds) || [0]; return faceIndex(name, g.length); },
+    faceIndex: function (name) { var t = window.ContextUI.tokens; return faceIndex(name, t.faceGrounds.length * t.faceMarks.length); },
     Meter: Meter,
     Pill: Pill,
     Button: Button,

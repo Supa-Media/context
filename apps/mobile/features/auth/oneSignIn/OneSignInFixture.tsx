@@ -1,23 +1,18 @@
 import { useState } from "react";
-import { View } from "react-native";
-import { Text } from "../../design/components/Text";
-import { TextLink } from "../../design/components/TextLink";
-import { useThemedStyles } from "../../design/theme";
-import { CodeBoxes } from "../CodeBoxes";
+import { CODE_FAILED } from "../useEmailSignIn";
+import { CodeStep } from "./CodeStep";
 import { NameStep } from "./NameStep";
-import { OneSignInFrame, makeOneSignInStyles } from "./OneSignInFrame";
+import { OneSignInFrame } from "./OneSignInFrame";
 import { OneSignInScreen } from "./OneSignInScreen";
 
-/** A wrong code, as `useEmailSignIn` words it. */
-const WRONG_CODE = "That code isn't right. Check the newest email.";
-
 /**
- * `/e2e-fixture?screen=one-sign-in` (`&step=welcome|code|code-wrong|name`, `&from=tex`): the one sign-in's screens for
- * shots beside the sign-in sketch. Welcome is the real screen; the name step is the real step in the real frame;
- * the code step draws the real frame, boxes and links (its sign-in hooks need a live server to get there).
+ * `/e2e-fixture?screen=one-sign-in`, for shots of the one sign-in. `step` is `welcome` (Google on), `no-google`,
+ * `code`, `code-wrong` (any six digits are refused), `code-issued` (staff issue its codes, and it may use a password) or `name`. `from=tex` and
+ * `next=` work as on `/login`. Every step is the real one in the real frame; only the code's sign-in is stubbed, as
+ * getting there needs a live server.
  */
 export function OneSignInFixture({ step }: { step: string | undefined }) {
-  if (step === "code" || step === "code-wrong") return <CodeStep wrong={step === "code-wrong"} />;
+  if (step === "code" || step === "code-wrong" || step === "code-issued") return <Code step={step} />;
   if (step === "name") {
     return (
       <OneSignInFrame testID="login-page">
@@ -25,38 +20,37 @@ export function OneSignInFixture({ step }: { step: string | undefined }) {
       </OneSignInFrame>
     );
   }
-  return <OneSignInScreen google />;
+  return <OneSignInScreen google={step !== "no-google"} />;
 }
 
-function CodeStep({ wrong }: { wrong: boolean }) {
-  const styles = useThemedStyles(makeOneSignInStyles);
+function Code({ step }: { step: "code" | "code-wrong" | "code-issued" }) {
   const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const issued = step === "code-issued";
   return (
     <OneSignInFrame testID="login-page">
-      <View testID="one-sign-in-code">
-        <Text role="heading" aria-level={1} style={styles.title}>
-          Check your email
-        </Text>
-        <Text variant="rowSub" style={styles.sub}>
-          We sent a six-digit code to{" "}
-          <Text variant="rowSub" style={styles.strong}>
-            maya@example.com
-          </Text>
-          .
-        </Text>
-        <View style={[styles.first, styles.codeRow]}>
-          <CodeBoxes value={code} editable invalid={wrong && code === ""} onChange={setCode} testID="login-code" />
-        </View>
-        {wrong && code === "" ? (
-          <Text variant="error" role="alert" style={styles.error}>
-            {WRONG_CODE}
-          </Text>
-        ) : null}
-        <View style={styles.links}>
-          <TextLink style={styles.plainLink} label="Send a new code" onPress={() => {}} testID="login-resend" />
-          <TextLink style={styles.plainLink} label="Use a different email" onPress={() => {}} testID="login-change" />
-        </View>
-      </View>
+      <CodeStep
+        to="maya@example.com"
+        where="email"
+        flow={{
+          code,
+          setCode: (value) => {
+            setCode(value);
+            setError(null);
+          },
+          error,
+          resent: false,
+          verify: async () => {
+            if (step !== "code-wrong") return;
+            setCode("");
+            setError(CODE_FAILED);
+          },
+        }}
+        mailed={!issued}
+        onResend={() => {}}
+        onUsePassword={issued ? () => {} : undefined}
+        onChange={() => {}}
+      />
     </OneSignInFrame>
   );
 }

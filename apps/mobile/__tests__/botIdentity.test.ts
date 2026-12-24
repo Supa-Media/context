@@ -18,7 +18,11 @@
  */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
-import { botFaceMap, botIdentityFor, botInitial, clearBots, setBotFaceMap, setBots, setBotSrc } from "../features/console/faces/botIdentity";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { BotAvatar } from "../features/console/faces/BotAvatar";
+import { botsFrom, keptBots } from "../features/console/faces/useBotDirectory";
+import { botFaceMap, setBotsPending, botIdentityFor, clearBots, setBotFaceMap, setBots, setBotSrc } from "../features/console/faces/botIdentity";
 import { avatar, message } from "../features/console/files/comments/dom";
 import { folderActivity } from "../features/console/home/folderHead";
 import { lastChangeOf } from "../features/console/activity/lastChange";
@@ -35,6 +39,49 @@ function directory() {
   ]);
   setBotSrc("billy", LOGO);
 }
+
+describe("a face while its picture is on the way", () => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const drawn = async (steps: (() => void)[]) => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const now = () => host.querySelector("[data-testid]")?.getAttribute("data-testid");
+    await act(async () => root.render(createElement(BotAvatar, { bot: { name: "Billy", src: null }, size: 36 })));
+    const seen = [now()];
+    for (const step of steps) {
+      await act(async () => step());
+      seen.push(now());
+    }
+    act(() => root.unmount());
+    return seen;
+  };
+  const billy = (pictured: boolean) => () => setBots([{ name: "Billy", keys: ["billy"], pictured }]);
+
+  test("a bot with a picture is a plain circle until it lands, and never a character first", async () => {
+    setBotsPending(true);
+    expect(await drawn([billy(true)])).toEqual(["bot-avatar-waiting", "bot-avatar-waiting"]);
+  });
+  test("a bot with none, one whose picture can't be read, and a name no bot has are characters", async () => {
+    setBotsPending(true);
+    expect(await drawn([billy(false)])).toEqual(["bot-avatar-waiting", "bot-avatar-drawn"]);
+    expect(await drawn([billy(true), () => setBotSrc("billy", null)])).toEqual(["bot-avatar-drawn", "bot-avatar-waiting", "bot-avatar-drawn"]);
+    clearBots();
+    setBotsPending(true);
+    expect(await drawn([() => setBotsPending(false)])).toEqual(["bot-avatar-waiting", "bot-avatar-drawn"]);
+  });
+  test("a card that no longer names a picture loses the one it had", () => {
+    directory();
+    setBots([{ name: "Billy", keys: ["billy"], pictured: false }]);
+    expect(botIdentityFor("billy")?.src).toBeNull();
+  });
+  test("what a tab keeps is bounded, and only pictures of its own are drawn from it", () => {
+    const cards = ["a", "b", "c"].map((name) => ({ name, keys: [name], pictured: true }));
+    const kept = keptBots(cards, (card) => LOGO + (card.name === "b" ? "A".repeat(2_000_000) : ""));
+    expect(kept.map((each) => each.src)).toEqual([LOGO, null, LOGO]);
+    expect(botsFrom(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
+    for (const other of [null, {}, [{ name: "a" }], [{ name: "a", keys: ["a"], src: "https://elsewhere.example/a.png" }]]) expect(botsFrom(other)).toBeNull();
+  });
+});
 
 describe("the directory", () => {
   test("a name finds its bot by any word the bot answers to, and a card's long name finds the bot", () => {
@@ -67,11 +114,6 @@ describe("the directory", () => {
     expect(botIdentityFor("billy")).toEqual({ name: "Billy", src: LOGO });
     expect(botIdentityFor("steve-jobs")).toEqual({ name: "Steve Jobs", src: null });
   });
-
-  test("a bot with no logo has an initial, not a robot", () => {
-    expect(botInitial("Steve Jobs")).toBe("S");
-    expect(botInitial("")).toBe("?");
-  });
 });
 
 describe("a comment's author", () => {
@@ -82,7 +124,7 @@ describe("a comment's author", () => {
     expect(node.querySelector("img")?.getAttribute("src")).toBe(LOGO);
   });
 
-  test("a bot with no logo yet wears the Supa mark, not a letter, and a delegate's reply is still the bot's", () => {
+  test("a bot with no logo yet wears a brush drawing, not a letter, and a delegate's reply is still the bot's", () => {
     directory();
     expect(avatar("Steve Jobs").textContent).toBe("");
     expect(avatar("Steve Jobs").querySelector("img")?.getAttribute("src")).not.toBe(LOGO);
@@ -118,9 +160,9 @@ const entry = (overrides: Partial<ActivityEntry>): ActivityEntry => ({
 describe("activity lines", () => {
   test("the sentence names the bot, not '@wren's Cursor'", () => {
     // Unbound, it is its person, never the app (Seyi, 2026-12-03).
-    expect(rowText(entry({})).title).toMatch(/^@wren revised/);
+    expect(rowText(entry({})).title).toMatch(/^@wren changed/);
     expect(rowText(entry({})).title).not.toMatch(/Cursor/);
-    expect(rowText(entry({ bot: "Billy" })).title).toMatch(/^Billy revised/);
+    expect(rowText(entry({ bot: "Billy" })).title).toMatch(/^Billy changed/);
   });
 
   // Seyi, 2026-12-05: an unbound connection's line is its person's, "@wren", never "Cursor".

@@ -52,13 +52,15 @@ describe("shownEntry: what stays on screen", () => {
   const FOLDER = entry("1-projects/trip", "folder");
   const PROJECTS = entry("1-projects", "folder");
 
-  test("Home stays while a note opened from it is read", () => {
-    // `null` is the page with nothing selected: a phone's Home.
+  test("Home gives way at once to a note opened from it", () => {
+    // `null` is the page with nothing selected: a phone's Home. It stays only
+    // until the note's row is known: a note link must never sit on Home while
+    // its words load (Dev, 2026-12-21, reversing the 2026-10-16 hold for notes).
     expect(shownEntry({ target: null, held: null, selectedPath: NOTE.path, opening: NOTE.path, editorPath: null })).toBeNull();
-    expect(shownEntry({ target: NOTE, held: null, selectedPath: NOTE.path, opening: NOTE.path, editorPath: null })).toBeNull();
+    expect(shownEntry({ target: NOTE, held: null, selectedPath: NOTE.path, opening: NOTE.path, editorPath: null })).toBe(NOTE);
   });
 
-  test("…and gives way the moment the editor holds it", () => {
+  test("…and the note stays once the editor holds it", () => {
     expect(shownEntry({ target: NOTE, held: null, selectedPath: NOTE.path, opening: null, editorPath: NOTE.path })).toBe(NOTE);
   });
 

@@ -112,6 +112,6 @@ const sheet = (colors: Colors) =>
     list: { paddingTop: space.x1 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x2, paddingHorizontal: space.x3 },
     name: { color: colors.text2, flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    meta: { color: colors.chromeMuted, flexShrink: 0 },
+    meta: { color: colors.frameMuted, flexShrink: 0 },
     more: { paddingVertical: space.x2, paddingHorizontal: space.x3 },
   });

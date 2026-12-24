@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { StatusIcon } from "../../../design/components/StatusWords";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Row } from "../../../design/components/Card";
@@ -21,6 +22,7 @@ import {
   retainedLine,
   stoppedLine,
 } from "./copy";
+import { RowButton, SettingsRow } from "../../settings/rows/SettingsRow";
 import { handoffSteps, type HandoffStep } from "./steps";
 import { ExistingFilesChoice, type ExistingFilesAnswer } from "./ExistingFilesChoice";
 
@@ -32,12 +34,12 @@ import { ExistingFilesChoice, type ExistingFilesAnswer } from "./ExistingFilesCh
  * `docs/design/own-storage-moves`), drawn with the same steps, stop and
  * failure states. Below, "managed" describes the first case.
  *
- * One card with one job per state: offer the move and the download while the
+ * One row with one job per state: offer the move while the
  * workspace is on Context's storage; show the five steps while it moves, with
  * a way to stop it; say plainly why a move paused and which files did it; and,
- * for a week after it finished, offer the way back. The download is here in
- * every managed state, not only the idle one, because taking your files is
- * never behind anything (`CLAUDE.md`, non-negotiable #1).
+ * for a week after it finished, offer the way back. The download is its own row
+ * on the page in every state, because taking your files is never behind
+ * anything (`CLAUDE.md`, non-negotiable #1).
  *
  * On storage the owner holds, draws nothing for anyone but an owner.
  */
@@ -46,7 +48,6 @@ export function HandoffCard({
   owner,
   onMove,
   onStop,
-  onDownload,
   onSwitchBack,
   onChooseExisting,
   now = Date.now(),
@@ -56,7 +57,6 @@ export function HandoffCard({
   owner: boolean;
   onMove: () => void;
   onStop?: () => Promise<unknown>;
-  onDownload?: () => void;
   onSwitchBack?: () => void;
   /** Answers a bucket that already has files: merge, or start fresh. */
   onChooseExisting?: (answer: ExistingFilesAnswer) => Promise<unknown>;
@@ -77,27 +77,21 @@ export function HandoffCard({
 
   if (retained) {
     return (
-      <View testID="storage-handoff-done" style={styles.card}>
-        <Text variant="rowTitle">{MOVED.title}</Text>
-        <Text variant="rowSub" style={styles.line}>
-          {MOVED.plain}
-        </Text>
-        <Text variant="rowSub" style={styles.line} testID="storage-handoff-retained">
-          {retainedLine(storage.managedRetainedUntil!)}
-        </Text>
-        {owner && onSwitchBack !== undefined ? (
-          <Row style={styles.actions}>
-            <Button label={MOVED.switchBack} onPress={onSwitchBack} testID="storage-switch-back" />
-          </Row>
-        ) : null}
-      </View>
+      <SettingsRow
+        icon="drive"
+        title={MOVED.title}
+        value={retainedLine(storage.managedRetainedUntil!)}
+        wrap
+        testID="storage-handoff-done"
+        valueTestID="storage-handoff-retained"
+        control={
+          owner && onSwitchBack !== undefined ? (
+            <RowButton label="Switch back" accessibilityLabel={MOVED.switchBack} onPress={onSwitchBack} testID="storage-switch-back" />
+          ) : null
+        }
+      />
     );
   }
-
-  const download =
-    onDownload === undefined ? null : (
-      <Button label={TAKE_IT_WITH_YOU.download} onPress={onDownload} testID="storage-download-all" />
-    );
 
   const stop = async () => {
     setConfirming(false);
@@ -148,7 +142,6 @@ export function HandoffCard({
               testID="storage-handoff-stop"
             />
           ) : null}
-          {download}
         </Row>
         {confirming ? (
           <Confirm
@@ -182,7 +175,6 @@ export function HandoffCard({
           onChoose={onChooseExisting}
           onOther={onMove}
         />
-        {download === null ? null : <Row style={styles.actions}>{download}</Row>}
       </View>
     );
   }
@@ -206,60 +198,36 @@ export function HandoffCard({
         ) : null}
         <Row style={styles.actions}>
           {owner ? <Button label="Retry" onPress={onMove} testID="storage-handoff" /> : null}
-          {download}
         </Row>
       </View>
     );
   }
 
-  if (ownStorage) {
-    return (
-      <View testID="storage-own-move-offer" style={styles.card}>
-        <Text variant="rowTitle">{OWN_MOVE.title}</Text>
-        {storage.handoffStatus === "failed" ? (
-          <Text variant="rowSub" style={styles.line} role="status" testID="storage-handoff-stopped">
-            {stoppedLine(storage.handoffBucket)}
-          </Text>
-        ) : null}
-        <Text variant="rowSub" style={styles.line}>
-          {OWN_MOVE.body}
-        </Text>
-        <Row style={styles.actions}>
-          <Button label={OWN_MOVE.move} onPress={onMove} testID="storage-own-move" />
-        </Row>
-      </View>
-    );
-  }
-
+  if (!owner) return null;
+  const move = ownStorage ? OWN_MOVE : TAKE_IT_WITH_YOU;
   return (
-    <View testID="storage-handoff-offer" style={styles.card}>
-      <Text variant="rowTitle">{TAKE_IT_WITH_YOU.title}</Text>
-      {storage.handoffStatus === "failed" ? (
-        <Text variant="rowSub" style={styles.line} role="status" testID="storage-handoff-stopped">
-          {stoppedLine(storage.handoffBucket)}
-        </Text>
-      ) : null}
-      <Text variant="rowSub" style={styles.line}>
-        {owner ? TAKE_IT_WITH_YOU.body : TAKE_IT_WITH_YOU.notOwner}
-      </Text>
-      <Row style={styles.actions}>
-        {owner ? (
-          <Button label={TAKE_IT_WITH_YOU.move} onPress={onMove} testID="storage-handoff" />
-        ) : null}
-        {download}
-      </Row>
-    </View>
+    <SettingsRow
+      icon="out"
+      title={move.title}
+      value={storage.handoffStatus === "failed" ? stoppedLine(storage.handoffBucket) : move.line}
+      wrap={storage.handoffStatus === "failed"}
+      testID={ownStorage ? "storage-own-move-offer" : "storage-handoff-offer"}
+      valueTestID={storage.handoffStatus === "failed" ? "storage-handoff-stopped" : undefined}
+      control={
+        <RowButton label="Move" accessibilityLabel={move.move} onPress={onMove} testID={ownStorage ? "storage-own-move" : "storage-handoff"} />
+      }
+    />
   );
 }
 
 function StepRow({ step, styles }: { step: HandoffStep; styles: ReturnType<typeof makeStyles> }) {
-  const mark = step.state === "done" ? "✓" : step.state === "current" ? "●" : "○";
+  const mark = step.state === "done" ? "done" : step.state === "current" ? "track" : "quiet";
   return (
     <View style={styles.step} testID={`storage-handoff-step-${step.key}`}>
       <View style={styles.stepHead}>
-        <Text variant="rowSub" style={step.state === "done" ? styles.done : undefined}>
-          {mark}
-        </Text>
+        <View style={styles.mark}>
+          <StatusIcon tone={mark} />
+        </View>
         <Text variant={step.state === "current" ? "rowTitle" : "rowSub"}>{step.label}</Text>
       </View>
       {step.progress === undefined ? null : (
@@ -295,8 +263,8 @@ const makeStyles = (colors: Colors) =>
     steps: { marginTop: 12, gap: 10 },
     step: { gap: 6 },
     stepHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-    done: { color: colors.ok },
-    barRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 20 },
+    mark: { width: 16 },
+    barRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 24 },
     track: {
       flex: 1,
       height: 6,

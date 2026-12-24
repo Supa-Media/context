@@ -12,6 +12,7 @@ import { describe, expect, test } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { createUser, createWorkspace, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
+import { putOnObject, stopTreeCopy } from "./treeCopyStop.helpers";
 
 async function seedRow(t: TestConvex, workspaceId: Id<"workspaces">, path: string, storageKey?: string) {
   await t.run((ctx) =>
@@ -118,6 +119,17 @@ describe("healing a workspace that never got its folders", () => {
     const job = scheduled.find((j) => j.name.includes("verifyStorageBinding"));
     const args = job?.args as Array<{ retryUntil?: number }> | undefined;
     expect(args?.[0].retryUntil).toBeGreaterThanOrEqual(before + 60_000);
+  });
+
+  // Off Convex (SUPA-93): `onlyProductRows` reads Convex's copy, which says nothing once it has stopped for a workspace
+  // on its object. Sabotage (checked): drop the `copyStale` skip and the last line fails.
+  test("asks no layout for a workspace on its object once Convex's copy has stopped", async () => {
+    const t = setupTest();
+    const workspaceId = await newAccount(t, "on-object");
+    await putOnObject(t, workspaceId);
+    expect((await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, { dryRun: true })).queued).toBe(1);
+    await stopTreeCopy(t);
+    expect((await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, { dryRun: true })).queued).toBe(0);
   });
 
   test("leaves bindings made before `since` alone", async () => {

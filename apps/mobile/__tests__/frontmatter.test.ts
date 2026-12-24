@@ -20,6 +20,7 @@ import {
   noteHeading,
   noteHeadingSource,
   properties,
+  splitForEditing,
   splitNote,
 } from "../features/console/files/frontmatter";
 
@@ -59,6 +60,26 @@ const ROUND_TRIP: ReadonlyArray<{ name: string; source: string }> = [
   { name: "a bare fence and nothing else", source: "---" },
   { name: "no trailing newline", source: "---\ntitle: Terse\n---\nBody" },
 ];
+
+group("splitForEditing", () => {
+  test("the blank lines under the block go with it, and the two halves are still the file", () => {
+    for (const source of [
+      "---\nstatus: to do\n---\n\n\n# Plan\n\nWords.\n",
+      "---\r\nstatus: to do\r\n---\r\n\r\n# Plan\r\n",
+      "---\nstatus: to do\n---\n# Plan\n",
+    ]) {
+      const { frontmatter, body } = splitForEditing(source);
+      expect(body.startsWith("# Plan")).toBe(true);
+      expect(frontmatter + body).toBe(source);
+    }
+  });
+
+  test("a note with no words yet keeps its lines, and one with no block is left alone", () => {
+    const empty = "---\nstatus: to do\n---\n\n";
+    expect(splitForEditing(empty)).toEqual(splitNote(empty));
+    expect(splitForEditing("\n\n# Plan\n")).toEqual({ frontmatter: "", body: "\n\n# Plan\n" });
+  });
+});
 
 group("splitNote", () => {
   test.each(ROUND_TRIP)("round-trips $name", ({ source }) => {

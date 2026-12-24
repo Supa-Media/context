@@ -1,7 +1,12 @@
 # Read-only dry run of the access rules each workspace object renders, against Convex's own
 # (`apps/convex/functions/workspaceObjectAccessParity.ts` `dryRun`). For every workspace at `home: object`, the
 # object renders its rules from the access set Convex sends and compares them with Convex's rules. Nothing is
-# written anywhere. Counts only, never a path, a name or a message: this job's log is public, and so is
+# written anywhere, unless `resync` is on: then each workspace whose object holds no access set, an older one, or one
+# that renders other rules gets the ordinary access push queued (the round any access change sends); one holding a
+# set it minted itself that renders other rules gets Convex's set taken again one version up first.
+# With `grants` on it compares outsiders' grants instead (SUPA-93 step 2): Convex's guest view of each row a person is
+# named on against the object's (`ws.grants.view`), as a word per workspace (`grantsParity.ts` `grantsWord`). Counts only,
+# never a path, a name or a message: this job's log is public, and so is
 # `docs/decisions/storage-and-credentials/workspace-objects.md`.
 name: Workspace object access parity
 
@@ -19,6 +24,14 @@ on:
         description: "Workspaces per page."
         type: string
         default: "25"
+      resync:
+        description: "Queue the ordinary access push for objects holding no set, an older one, or other rules."
+        type: boolean
+        default: false
+      grants:
+        description: "Compare outsiders' grants (Convex's guest view against the object's) instead of the rules."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,6 +57,8 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           LIMIT: ${{ inputs.limit }}
+          RESYNC: ${{ inputs.resync }}
+          GRANTS: ${{ inputs.grants }}
         run: |
           set -euo pipefail
           case "$LIMIT" in (*[!0-9]*|"") echo "limit must be a whole number"; exit 1;; esac
@@ -52,11 +67,19 @@ jobs:
           total='{"checked":0,"equal":0,"differs":0,"skipped":0,"failed":0}'
           while :; do
             page=$((page + 1))
-            args=$(jq -cn --argjson limit "$LIMIT" '{limit: $limit}')
+            args=$(jq -cn --argjson limit "$LIMIT" --argjson resync "$([ "$RESYNC" = "true" ] && echo true || echo false)" '{limit: $limit, resync: $resync}')
+            if [ "$GRANTS" = "true" ]; then args=$(echo "$args" | jq -c '. + {grants: true}'); fi
             if [ -n "$after" ]; then args=$(echo "$args" | jq -c --arg after "$after" '. + {after: $after}'); fi
             answer=$(npx convex run functions/workspaceObjectAccessParity:dryRun "$args" 2>/dev/null)
             # Counts only: the rows (a Convex id, a version and per-audience counts) stay out of the log.
             echo "page $page: $(echo "$answer" | jq -c '{checked, equal, differs, skipped, failed}')"
+            # The grants comparison by word (equal <pairs> open:<both open>, differs <kind>:<n>, skipped:<why>, none): counts only.
+            if [ "$GRANTS" = "true" ]; then echo "page $page grants: $(echo "$answer" | jq -c '[.rows[] | .grants // "absent"]')"; fi
+            # The held-set comparison by word (equal, differs <audiences>, skipped:<why>): counts only, never a path.
+            echo "page $page held: $(echo "$answer" | jq -c '[.rows[] | .held // "absent"] | group_by(.) | map({key: .[0], value: length}) | from_entries')"
+            # A differing held set in counts: minted:same|older|none, rows and pending held/Convex's, per audience f:/n: counts.
+            echo "page $page held detail: $(echo "$answer" | jq -c '[.rows[] | .heldDetail // empty]')"
+            if [ "$RESYNC" = "true" ]; then echo "page $page resynced: $(echo "$answer" | jq -r '.resynced // 0')"; fi
             total=$(jq -cn --argjson a "$total" --argjson b "$answer" '{checked: ($a.checked + $b.checked), equal: ($a.equal + $b.equal), differs: ($a.differs + $b.differs), skipped: ($a.skipped + $b.skipped), failed: ($a.failed + $b.failed)}')
             if [ "$(echo "$answer" | jq -r '.next')" = "null" ]; then break; fi
             after=$(echo "$answer" | jq -r '.next')

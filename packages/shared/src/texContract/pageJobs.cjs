@@ -223,4 +223,19 @@ async function answerPageAsk(env, chat, ask, yes) {
   }
 }
 
-module.exports = { SLOTS, EARLIER_SHOWN, readJob, jobSummary, jobDetail, slotsOf, dayOf, jobsOverview, fetchPageJobs, steerPageJob, answerPageAsk };
+/**
+ * Tells Tex's own schedule the check-in times a person just chose (`checkInTimes.cjs`), so the next check-in is at the
+ * new time and not at an old one first: `TexRoutines.checkInTimes`. True when Tex took it. The note stays the record:
+ * a call that never lands is made good at the next check-in, which reads the note.
+ */
+async function tellCheckInTimes(env, userId, times) {
+  const texting = env?.TEXTING;
+  if (!texting || typeof texting.checkInTimes !== "function" || typeof userId !== "string" || userId === "") return false;
+  try {
+    return (await texting.checkInTimes({ userId, times }))?.taken === true;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { SLOTS, EARLIER_SHOWN, readJob, jobSummary, jobDetail, slotsOf, dayOf, jobsOverview, fetchPageJobs, steerPageJob, answerPageAsk, tellCheckInTimes };

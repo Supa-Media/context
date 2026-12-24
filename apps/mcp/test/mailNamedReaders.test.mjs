@@ -20,7 +20,8 @@ import { NAMED_BOT_ENFORCED, NAMED_READER_ENFORCED, readersLine, threadPeople, u
 import { readersOf, waitingFor } from "../src/workspaceStore/mailReaders.js";
 import { mailRefusals } from "../src/workspaceStore/mailRefusals.js";
 import { filedLines } from "../src/orient/mailThreads.js";
-import { namedBotOf, waitingLine, withWaitingLine } from "../src/mail/waiting.js";
+import { WAITING_PREFETCH_FLAG, namedBotOf, prefetchBoundBots, waitingLine, withWaitingLine } from "../src/mail/waiting.js";
+import { HOMES } from "../src/workspaceStore/api.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 const { EVERYONE } = mail;
@@ -185,6 +186,35 @@ test("every answer to a bound bot ends with its waiting count; a check and a sev
   assert.equal(await withWaitingLine(result, "orient", { check: true }, store), result);
 });
 
+test("the bound-bot lookup starts beside the call and the waiting line after it reuses it, asking the object once", async () => {
+  let bound = 0;
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  const client = { mail: { bound: async () => (bound++, await held, { served: true, bots: [{ bot: "tex-worker", name: "Tex Worker" }] }) } };
+  const store = {
+    actor: { workspaceId: "ws-prefetch", grantId: "g-prefetch", client: "Claude" },
+    objectReading: { client, home: HOMES.OBJECT, scope: "team", names: [], workspaceId: "ws-prefetch" },
+    objectMail: { waiting: async () => ({ count: 1, unread: 0 }) },
+  };
+  prefetchBoundBots("fetch", {}, store);
+  await new Promise((resolve) => setImmediate(resolve));
+  // Asked while the call would still be running, before any answer exists.
+  assert.equal(bound, 1);
+  release();
+  const lined = await withWaitingLine({ content: [{ type: "text", text: "ok" }] }, "fetch", {}, store);
+  assert.match(lined.content.at(-1).text, /mail: 1 waiting for tex-worker/);
+  assert.equal(bound, 1);
+  // A check lists its items already and a helper carries no line: nothing is asked for them.
+  const quiet = { ...store, actor: { ...store.actor, grantId: "g-quiet" } };
+  prefetchBoundBots("orient", { check: true }, quiet);
+  prefetchBoundBots("fetch", {}, { ...quiet, actor: { ...quiet.actor, helper: true } });
+  // A call that may bind or unbind a bot reads the bindings after its own change, never before.
+  prefetchBoundBots("manage", {}, quiet);
+  prefetchBoundBots("write", {}, quiet);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(bound, 1);
+});
+
 /* -------------------------------------------------------------------------- */
 /* The dry run's ledger                                                       */
 /* -------------------------------------------------------------------------- */
@@ -214,4 +244,36 @@ test("a ledger kept before the dry run's columns gains them", () => {
   assert.equal(ledger.record("n1", { sender: "grok-bot", outcome: "filed", unnamed: true }), true);
   const [row] = ledger.tally(T0 - 1);
   assert.deepEqual([row.filed, row.unnamed, row.unbound], [2, 1, 0]);
+});
+
+test("with the flag on, the waiting count is asked beside a read too, and a call that reads mail still counts after", async () => {
+  const session = { flags: [WAITING_PREFETCH_FLAG] };
+  let counted = 0;
+  let unread = 0;
+  const client = { mail: { bound: async () => ({ served: true, bots: [{ bot: "tex-worker", name: "Tex Worker" }] }) } };
+  const store = {
+    actor: { workspaceId: "ws-early", grantId: "g-early", client: "Claude" },
+    objectReading: { client, home: HOMES.OBJECT, scope: "team", names: [], workspaceId: "ws-early" },
+    objectMail: { waiting: async () => (counted++, { count: 3, unread }) },
+  };
+  const args = { id: "projects/plan.md" };
+  prefetchBoundBots("fetch", args, store, session);
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+  // Asked while the call would still be running.
+  assert.equal(counted, 1);
+  const lined = await withWaitingLine({ content: [{ type: "text", text: "ok" }] }, "fetch", args, store);
+  assert.match(lined.content.at(-1).text, /mail: 3 waiting for tex-worker/);
+  assert.equal(counted, 1, "the line takes the count its call started");
+  // A fetch of a note's mail marks it read: its count is asked after it, so the line shows what the read left.
+  const reading = { id: "projects/plan.md", args: { mail: true } };
+  prefetchBoundBots("fetch", reading, store, session);
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(counted, 1);
+  unread = 0;
+  await withWaitingLine({ content: [{ type: "text", text: "ok" }] }, "fetch", reading, store);
+  assert.equal(counted, 2);
+  // With the flag off (its rollback), nothing is counted early.
+  prefetchBoundBots("search", { query: "x" }, store, { flags: [] });
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(counted, 2);
 });

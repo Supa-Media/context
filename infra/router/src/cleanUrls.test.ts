@@ -193,6 +193,50 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
     });
   });
 
+  describe("the old settings path moves to the Settings overlay before the app loads", () => {
+    // A phone cold-loading the path form landed on the Notes list: the app's
+    // own replace ran before its navigators were registered (Bug Basher QA at
+    // main 311ebad6, 2026-12-19). The edge sends the parameter form instead.
+    it.each([
+      ["/console/lumio/settings", `${ORIGIN}/console/lumio?settings=home`],
+      ["/console/@lumio/settings", `${ORIGIN}/console/lumio?settings=home`],
+      ["/console/%40lumio/settings", `${ORIGIN}/console/lumio?settings=home`],
+      ["/console/Lumio/Settings/", `${ORIGIN}/console/lumio?settings=home`],
+      ["/console/@lumio/settings?slug=%40lumio", `${ORIGIN}/console/lumio?settings=home`],
+      ["/console/lumio/settings?settings=premium", `${ORIGIN}/console/lumio?settings=premium`],
+      ["/console/lumio/settings?change=username", `${ORIGIN}/console/lumio?settings=home&change=username`],
+    ])("301 redirects %s -> %s", (input, expected) => {
+      const decision = route(makeUrl(input), null, null, { cleanUrls: true });
+      expect(decision).toEqual({ kind: "redirect", location: expected });
+      if (decision.kind === "redirect") {
+        expect(hasPercentEncoding(decision.location)).toBe(false);
+      }
+    });
+
+    it("moves Agent Mail's old address to its own, and writes the workspace one way", () => {
+      for (const [from, to] of [
+        ["/console/@lumio?mail=1", `${ORIGIN}/mail/lumio`],
+        ["/console/lumio?mail=1&note=a.md", `${ORIGIN}/mail/lumio`],
+        ["/mail/@Lumio/", `${ORIGIN}/mail/lumio`],
+        ["/mail/%40lumio/inbox/mail/direct/pos-1--pos-4.md?thread=t_8f2a", `${ORIGIN}/mail/lumio/inbox/mail/direct/pos-1--pos-4.md?thread=t_8f2a`],
+      ] as const)
+        expect(route(makeUrl(from), null, null, { cleanUrls: true })).toEqual({ kind: "redirect", location: to });
+      for (const kept of ["/mail/lumio", "/mail/lumio/Projects/Plan.md?view=asks", "/mail/@lumio/Plan%20B.md", "/mail", "/console/lumio?mail=0"]) expect([kept, route(makeUrl(kept), null, null, { cleanUrls: true }).kind]).toEqual([kept, "proxy"]);
+    });
+
+    it("leaves the path to the app with the flag off", () => {
+      expect(route(makeUrl("/console/@lumio/settings"))).toEqual({
+        kind: "proxy",
+        upstream: "expo",
+        path: "/console/@lumio/settings",
+      });
+    });
+
+    it("leaves a deeper path named settings to the app as a note path", () => {
+      expect(cleanUrlRedirect(makeUrl("/console/lumio/settings/a.md"))).toBeNull();
+    });
+  });
+
   describe("reserved routes & Worker conflict protection (regression)", () => {
     const PROTECTED_ROUTES = [
       "/console",
@@ -241,6 +285,20 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
         expect(decision.kind).not.toBe("site-preview");
       },
     );
+
+    // Production sent `/spelling/en-US.aff` to a lowercase address that is no file, so the editor had no dictionary.
+    it.each(["en-US.aff", "en-US.dic", "en-GB.aff", "en-GB.dic", "en-US.license.txt"])(
+      "serves the spelling dictionary /spelling/%s from the app, its case kept",
+      (file) => {
+        const path = `/spelling/${file}`;
+        expect(route(makeUrl(path), null, null, { cleanUrls: true })).toEqual({ kind: "proxy", upstream: "expo", path });
+      },
+    );
+
+    it("still reads a workspace named spelling, and its pages, as a site", () => {
+      expect(route(makeUrl("/spelling"), null, null, { cleanUrls: true }).kind).toBe("clean-site");
+      expect(cleanUrlRedirect(makeUrl("/spelling/Rules"))).toBe(`${ORIGIN}/spelling/rules`);
+    });
 
     it("keeps Worker-owned agent docs and public pages serving their real handlers", () => {
       expect(route(makeUrl("/agents"), null, null, { cleanUrls: true })).toEqual({
@@ -355,6 +413,64 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       const res = await worker.fetch(new Request(`${ORIGIN}/kingdomcity-nyc`), env, ctx);
       expect(res.status).toBe(200);
       expect(await res.text()).toContain("<html>site</html>");
+    });
+
+    const cleanEnv: Env = {
+      EXPO_ORIGIN: "https://context.expo.app",
+      CONVEX_ORIGIN: "https://convex.example",
+      CLEAN_URLS: "on",
+    };
+    const publishedAnswer = () =>
+      Response.json({ title: "Kingdom City NYC", description: null, siteName: "Kingdom City NYC", cardVersion: null });
+
+    it("asks again when the published-site check fails once, and serves the published site", async () => {
+      let asks = 0;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (reqUrl === "https://convex.example/site/preview") {
+          asks += 1;
+          if (asks === 1) throw new DOMException("The operation timed out", "TimeoutError");
+          return publishedAnswer();
+        }
+        return new Response("<html>site</html>", { status: 200, headers: { "Content-Type": "text/html" } });
+      });
+      const res = await worker.fetch(new Request(`${ORIGIN}/kingdomcity-nyc`), cleanEnv, ctx);
+      expect(asks).toBe(2);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain("<html>site</html>");
+    });
+
+    it("serves the app, not a 404, when the published-site check cannot be answered", async () => {
+      // Right after CLEAN_URLS went on (2026-12-19 23:25Z) a failed or slow check
+      // was read as "no site", and the published sites 404'd for about a minute.
+      let asks = 0;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (reqUrl === "https://convex.example/site/preview") {
+          asks += 1;
+          return new Response("upstream error", { status: 503 });
+        }
+        return new Response("<html>app</html>", { status: 200, headers: { "Content-Type": "text/html" } });
+      });
+      const res = await worker.fetch(new Request(`${ORIGIN}/kingdomcity-nyc`), cleanEnv, ctx);
+      expect(asks).toBe(2);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain("<html>app</html>");
+    });
+
+    it("still 404s an unpublished workspace whose check answered", async () => {
+      let asks = 0;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (reqUrl === "https://convex.example/site/preview") {
+          asks += 1;
+          return Response.json({ title: null, description: null, siteName: null, cardVersion: null });
+        }
+        return new Response("expo shell", { status: 200 });
+      });
+      const res = await worker.fetch(new Request(`${ORIGIN}/nobody-here`), cleanEnv, ctx);
+      expect(asks).toBe(1);
+      expect(res.status).toBe(404);
     });
 
     it("returns 301 redirect for /console/%40supa?note=organization when CLEAN_URLS=on", async () => {

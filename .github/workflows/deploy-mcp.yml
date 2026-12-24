@@ -42,6 +42,10 @@ on:
         description: "test (suite only), deploy (deploy only; the caller ran test), or all (suite, then deploy)"
         type: string
         default: all
+      bot_runner:
+        description: Deploy the bot runner too. Production passes false when nothing it is built from changed.
+        type: boolean
+        default: true
 
 # Never on `pull_request`: a deploy triggered by a pull request from a branch
 # pushed HERE would run unreviewed code with the account's Cloudflare
@@ -99,13 +103,24 @@ jobs:
         working-directory: apps/mcp
         run: node --import ./test/tsRegister.mjs test/test.mjs
 
+  source-map:
+    name: Source map
+    if: ${{ inputs.phase != 'test' }}
+    uses: ./.github/workflows/upload-server-source-map.yml
+    with:
+      folder: apps/mcp
+      bundle: index.js
+      release: context-gateway
+    secrets: inherit
+
   deploy:
     name: Deploy gateway
-    needs: test
+    needs: [test, source-map]
     # A skipped suite counts only when this call was not asked to run it:
     # staging already did (`tested_in_staging`), or the caller ran `phase: test`
     # on this same commit and is now deploying (`phase: deploy`). A failed or
     # cancelled suite never deploys. `phase: test` does not deploy.
+    # The source map's own result is never asked: without it the gateway deploys and its errors carry no frames.
     if: ${{ !cancelled() && inputs.phase != 'test' && (needs.test.result == 'success' || (needs.test.result == 'skipped' && (inputs.tested_in_staging || inputs.phase == 'deploy'))) }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: production
@@ -234,7 +249,7 @@ jobs:
       # Install the gateway, wrangler, and the shared collaboration engine.
       - name: Install gateway dependencies
         if: steps.config.outputs.found == 'true'
-        run: pnpm install --filter "@context/mcp..." --filter "@context/site-shots..." --filter "@context/bot-runner..." --frozen-lockfile
+        run: pnpm install --filter "@context/mcp..." --filter "@context/site-shots..." --filter "@context/bot-runner..." --filter "@context/workspace-store..." --frozen-lockfile
 
       # The gateway binds the screenshot browser (infra/site-shots) as a
       # service, and Cloudflare refuses a binding to a script that does not
@@ -242,17 +257,34 @@ jobs:
       - name: Deploy the gateway's screenshot Worker
         if: steps.config.outputs.found == 'true'
         working-directory: infra/site-shots
-        run: pnpm exec wrangler deploy --env=""
+        run: node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --env=""
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      # The bot runner (infra/bot-runner): bound the same way, so it deploys first too. Its
-      # container image builds here, as the egress service's does.
-      - name: Deploy the gateway's bot runner Worker
-        if: steps.config.outputs.found == 'true'
+      # The bot runner's image has the same fallback as the egress service's (deploy-egress-service.yml): Amazon's public
+      # registry refused it on 2026-12-24 ("toomanyrequests"), which stopped the gateway's deploy before the gateway.
+      - name: Choose a base image registry that answers
+        if: steps.config.outputs.found == 'true' && inputs.bot_runner
         working-directory: infra/bot-runner
-        run: pnpm exec wrangler deploy --env=""
+        run: |
+          set -euo pipefail
+          primary=public.ecr.aws/docker/library/node:24-trixie-slim
+          fallback=mirror.gcr.io/library/node:24-trixie-slim
+          grep -qxF "FROM $primary" Dockerfile
+          if timeout 120 docker pull "$primary"; then exit 0; fi
+          echo "::warning::$primary did not answer; building from $fallback"
+          timeout 120 docker pull "$fallback"
+          sed -i "s#^FROM $primary\$#FROM $fallback#" Dockerfile
+          grep -qxF "FROM $fallback" Dockerfile
+
+      # The bot runner (infra/bot-runner): bound the same way, so it deploys first too. Its
+      # container image builds here, as the egress service's does. Skipped when nothing it is built from changed
+      # (scripts/deploy-plan.mjs, `bot_runner`): the Worker already live keeps the binding.
+      - name: Deploy the gateway's bot runner Worker
+        if: steps.config.outputs.found == 'true' && inputs.bot_runner
+        working-directory: infra/bot-runner
+        run: node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --env=""
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -271,7 +303,7 @@ jobs:
           set -euo pipefail
           # Optional. Without it Tex drives Cloudflare's browser.
           if [ -n "${BROWSER_USE_API_KEY:-}" ]; then
-            node ../../scripts/worker-secrets.mjs BROWSER_USE_API_KEY | pnpm exec wrangler secret bulk --env=""
+            node ../../scripts/worker-secrets.mjs BROWSER_USE_API_KEY | node ../../scripts/cloudflare-retry.mjs --stdin -- pnpm exec wrangler secret bulk --env=""
           else
             echo "OK — no Browser Use key; a site-block fallback stays unavailable."
           fi
@@ -290,6 +322,23 @@ jobs:
       # failure — but the ordering that prevents it costs nothing and matches
       # its two siblings, so it is applied here too rather than left as the
       # one deploy workflow that still assumes the collision can't happen.
+      # The workspace objects' own Worker (infra/workspace-store, SUPA-242 piece 5), only while the production
+      # environment's WORKSPACE_STORE_WORKER is "on": deployed only when its bundle, config or secrets changed, so
+      # this gateway deploy restarts no workspace object otherwise; then the gateway's binding names it. The first
+      # run transfers the class from the gateway with its data. Off (the default): the gateway keeps the class.
+      - name: Deploy the workspace objects' own Worker
+        if: steps.config.outputs.found == 'true' && vars.WORKSPACE_STORE_WORKER == 'on'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
+          CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
+        run: |
+          set -euo pipefail
+          node scripts/workspace-store-worker.mjs config "apps/mcp/$MCP_WRANGLER_CONFIG" production
+          node scripts/workspace-store-worker.mjs deploy production GATEWAY_SECRET CONTROL_PLANE_URL
+          node scripts/workspace-store-worker.mjs gateway "apps/mcp/$MCP_WRANGLER_CONFIG" production
+
       # Tex's live objects live in Tex's Worker, deployed from Supa-Media/tex; the gateway's
       # bindings to them (`script_name`) are refused until they are there (scripts/wait-durable-object-home.mjs).
       - name: Wait for the objects the gateway binds in other Workers
@@ -310,6 +359,21 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      # Frames are sent only for the bundle whose map was uploaded: this builds what is about to ship and hands the setting on
+      # when it is the one the other job uploaded. If they differ, or anything here fails, the deploy goes on without frames.
+      - name: Check the uploaded source map is this bundle's
+        id: frames
+        if: steps.config.outputs.found == 'true' && needs.source-map.outputs.setting != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        working-directory: apps/mcp
+        env:
+          UPLOADED: ${{ needs.source-map.outputs.setting }}
+        run: |
+          set -euo pipefail
+          pnpm exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bundle" --config "$MCP_WRANGLER_CONFIG" > /dev/null
+          node ../../scripts/server-source-map.mjs check "$RUNNER_TEMP/bundle/index.js" >> "$GITHUB_OUTPUT"
+
       - name: Deploy gateway
         if: steps.config.outputs.found == 'true'
         working-directory: apps/mcp
@@ -325,8 +389,17 @@ jobs:
           else
             echo "::warning::GMAIL_PUSH_TOPIC or GMAIL_PUSH_SERVICE_ACCOUNT is not set; Gmail push stays off."
           fi
-          pnpm exec wrangler deploy --config "$MCP_WRANGLER_CONFIG" "${args[@]}"
+          # Unhandled errors to PostHog (src/observability/errorCapture.js): its public, write-only project token, and
+          # the way back, the repository variable POSTHOG_ERRORS_ENABLED=false. Without the token nothing is sent.
+          if [ -n "${POSTHOG_PROJECT_TOKEN:-}" ]; then
+            args+=(--var "POSTHOG_PROJECT_TOKEN:${POSTHOG_PROJECT_TOKEN}" --var "POSTHOG_ERRORS_ENABLED:${POSTHOG_ERRORS_ENABLED:-true}")
+            if [ -n "${ERROR_SOURCE_MAP:-}" ]; then args+=(--var "ERROR_SOURCE_MAP:${ERROR_SOURCE_MAP}"); fi
+          fi
+          node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --config "$MCP_WRANGLER_CONFIG" "${args[@]}"
         env:
+          POSTHOG_PROJECT_TOKEN: ${{ vars.EXPO_PUBLIC_POSTHOG_KEY || secrets.EXPO_PUBLIC_POSTHOG_KEY }}
+          POSTHOG_ERRORS_ENABLED: ${{ vars.POSTHOG_ERRORS_ENABLED }}
+          ERROR_SOURCE_MAP: ${{ steps.frames.outputs.setting }}
           GMAIL_PUSH_TOPIC: ${{ vars.GMAIL_PUSH_TOPIC }}
           GMAIL_PUSH_SERVICE_ACCOUNT: ${{ vars.GMAIL_PUSH_SERVICE_ACCOUNT }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -432,7 +505,7 @@ jobs:
           #   as GH_DATA_*.
           export AI_KEY_USE=prod
           node ../../scripts/worker-secrets.mjs GATEWAY_SECRET CONTROL_PLANE_URL '?TRANSCRIBE_WORKER_URL' '?TRANSCRIBE_WORKER_SECRET' '?BRAVE_SEARCH_API_KEY' '?GOOGLE_MAPS_KEY' '?AI_GATEWAY_ACCOUNT_ID' '?AI_GATEWAY_ID' '?AI_GATEWAY_TOKEN' '?AI_KEY_USE' '?ANTHROPIC_CREDIT_KEY' '?AGENT_WORKER_SECRET' '?GH_DATA_APP_ID' '?GH_DATA_APP_SLUG' '?GH_DATA_CLIENT_ID' '?GH_DATA_CLIENT_SECRET' '?GH_DATA_PRIVATE_KEY' '?META_DATA_APP_ID' '?META_DATA_APP_SECRET' '?META_DATA_CONFIG_ID' '?GOOGLE_DATA_CLIENT_ID' '?GOOGLE_DATA_CLIENT_SECRET' '?SHOPIFY_DATA_CLIENT_ID' '?SHOPIFY_DATA_CLIENT_SECRET' '?BOT_GITHUB_APP_ID' '?BOT_GITHUB_INSTALLATION_ID' '?BOT_GITHUB_APP_KEY' '?BOT_GITHUB_APP_SLUG' '?BOT_GITHUB_BOT_USER_ID' \
-            | pnpm exec wrangler secret bulk --config "$MCP_WRANGLER_CONFIG"
+            | node ../../scripts/cloudflare-retry.mjs --stdin -- pnpm exec wrangler secret bulk --config "$MCP_WRANGLER_CONFIG"
           echo "OK — the Worker's secrets match this repository's."
 
       # The deploy order's wait (docs/deploy-order.md): nothing after the gateway

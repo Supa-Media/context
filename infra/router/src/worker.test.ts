@@ -9,6 +9,7 @@
  * `fetch` is stubbed in every test, so nothing in this file can reach the
  * network even by mistake.
  */
+import { SHARE_CARDS } from "./preview/shareCards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
 
@@ -341,8 +342,8 @@ describe("the note link Tex texts unfurls as a note", () => {
     const response = await get("/note/@nora/1-projects/launch%20plan.md", IMESSAGE_UA);
     const html = await response.text();
     expect(response.status).toBe(200);
-    expect(html).toContain('<meta property="og:title" content="Launch plan — Context">');
-    expect(html).toContain('<meta property="og:image" content="https://context.lc/og/card.png">');
+    expect(html).toContain('<meta property="og:title" content="Launch plan">');
+    expect(html).not.toContain("og:image");
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://example-deployment.convex.site/share/note");
@@ -355,7 +356,7 @@ describe("the note link Tex texts unfurls as a note", () => {
     const other = await (await get("/note/@someone-else/2-areas/x.md", IMESSAGE_UA)).text();
     expect(missing).toBe(other);
     expect(missing).toContain('<meta property="og:title" content="A note in Context">');
-    expect(missing).toContain('<meta property="og:image" content="https://context.lc/og/card.png">');
+    expect(missing).not.toContain("og:image");
     expect(missing).not.toContain("secret");
     expect(missing).not.toContain("nora");
   });
@@ -386,6 +387,40 @@ describe("the note link Tex texts unfurls as a note", () => {
  *  2. `coverOf` and `coverPreview` both without the shape check → "a cover version that is not one is ignored".
  *  3. `coverSize` naming the portrait size for every version → "a page Tex drew a picture for unfurls wide".
  */
+/**
+ * A shared link shows one of the pictures this Worker holds (Dev, 2026-12-22).
+ * The control plane names one; a name off the list, or a path in its place,
+ * never reaches a tag.
+ */
+describe("a shared link shows the picture the control plane named", () => {
+  const LINKS = [`/s/${"b".repeat(64)}`, "/note/@nora/1-projects/trip.md", "/@nora/trip"];
+
+  it("for every kind of shared link, and the picture is served without an upstream", async () => {
+    for (const card of SHARE_CARDS) {
+      fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", card }));
+      for (const link of LINKS) {
+        const html = await (await get(link, CRAWLER_UAS.Slackbot)).text();
+        expect(html).toContain(`<meta property="og:image" content="https://context.lc/og/share-${card}.png">`);
+      }
+      fetchSpy.mockClear();
+      const picture = await get(`/og/share-${card}.png`, CRAWLER_UAS.Slackbot);
+      expect(picture.headers.get("content-type")).toBe("image/png");
+      expect(fetchSpy).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a name off the list leaves only the title", async () => {
+    for (const card of ["../s/x", "note-trip.png?x=1", "FOLDER", 7, null, undefined]) {
+      fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", card }));
+      for (const link of LINKS) {
+        const html = await (await get(link, CRAWLER_UAS.Slackbot)).text();
+        expect(html).toContain('<meta property="og:title" content="Trip plan">');
+        expect(html).not.toContain("og:image");
+      }
+    }
+  });
+});
+
 describe("a linked page unfurls with its cover", () => {
   const PAGE_TOKEN = "b".repeat(64);
 
@@ -406,7 +441,7 @@ describe("a linked page unfurls with its cover", () => {
 
   it("a cover version that is not one is ignored", async () => {
     for (const cover of ["../../x", "0A1B2C3D", 12345678, "0a1b2c3d?x=1", "0a1b2c3d-wx", "0a1b2c3d-"]) {
-      fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", cardToken: PAGE_TOKEN, children: [], cover }));
+      fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", cardToken: PAGE_TOKEN, children: [], cover, card: "note-trip" }));
       const html = await (await get("/note/@nora/1-projects/trip.page.md", CRAWLER_UAS.Slackbot)).text();
       expect(html).not.toContain("1350");
       expect(html).not.toContain("x=1");
@@ -499,9 +534,72 @@ describe("a page link opens the page viewer", () => {
     fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan" }));
     const response = await get("/p/@nora/1-projects/trip.page.md", CRAWLER_UAS.Slackbot);
     const html = await response.text();
-    expect(html).toContain('<meta property="og:title" content="Trip plan — Context">');
+    expect(html).toContain('<meta property="og:title" content="Trip plan">');
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://example-deployment.convex.site/share/note");
     expect(JSON.parse(String(init.body))).toEqual({ slug: "nora", path: "1-projects/trip.page.md" });
+  });
+});
+
+/**
+ * With Clean URLs on, the legacy note addresses are 301'd to their clean
+ * console form for a person. That redirect used to run before the crawler
+ * branch, so iMessage's fetcher followed it to `/console/<ws>/<path>`, which
+ * has no note card, and showed the generic Context card ("a note link does
+ * not unfurl for iMessage", Deploy to Production run 50572898393).
+ */
+describe("a legacy note link still unfurls as a note with Clean URLs on", () => {
+  const IMESSAGE_UA =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) " +
+    "Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0";
+  const CLEAN_ENV = { ...ENV, CLEAN_URLS: "on" };
+  function ask(path: string, userAgent: string): Promise<Response> {
+    return worker.fetch(
+      new Request(`https://context.lc${path}`, { headers: { "User-Agent": userAgent } }),
+      CLEAN_ENV as never,
+      CTX,
+    ) as Promise<Response>;
+  }
+
+  it.each([
+    "/note/@nora/deploy-check.md",
+    "/note/%40nora/deploy-check.md",
+    "/note/@nora/1-projects/plan.md",
+    "/p/@nora/deploy-check.md",
+  ])("serves the note card to iMessage for %s instead of a 301", async (path) => {
+    fetchSpy.mockImplementation(async () => new Response("not found", { status: 404 }));
+    const response = await ask(path, IMESSAGE_UA);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Location")).toBeNull();
+    const html = await response.text();
+    expect(html).toContain('<meta property="og:title" content="A note in Context">');
+    expect(html).not.toContain("og:image");
+  });
+
+  it("serves a team-linked console note's own card to iMessage instead of a 301", async () => {
+    // An unlinked console note keeps the generic card, so the title proves the note card ran.
+    fetchSpy.mockImplementation(async () => Response.json({ title: "Launch plan" }));
+    const response = await ask("/console/@nora?note=1-projects/launch-plan.md", IMESSAGE_UA);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Location")).toBeNull();
+    expect(await response.text()).toContain('<meta property="og:title" content="Launch plan">');
+  });
+
+  it("shows the note's title to iMessage, as it does with Clean URLs off", async () => {
+    fetchSpy.mockImplementation(async () => Response.json({ title: "Launch plan" }));
+    const html = await (await ask("/note/@nora/1-projects/launch-plan.md", IMESSAGE_UA)).text();
+    expect(html).toContain('<meta property="og:title" content="Launch plan">');
+  });
+
+  it("still sends a person on the legacy note link to its clean address", async () => {
+    const response = await ask("/note/@nora/deploy-check.md", BROWSER_UA);
+    expect(response.status).toBe(301);
+    expect(response.headers.get("Location")).toBe("https://context.lc/console/nora/deploy-check.md");
+  });
+
+  it("still sends a person on the legacy console link to its clean address", async () => {
+    const response = await ask("/console/@nora?note=deploy-check.md", BROWSER_UA);
+    expect(response.status).toBe(301);
+    expect(response.headers.get("Location")).toBe("https://context.lc/console/nora/deploy-check.md");
   });
 });

@@ -9,8 +9,9 @@ import { translateFetch, translateSearch } from "../src/tools/v2/searchFetch.js"
 import { openedFromObject } from "../src/store/objectBinding.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
-async function fixture(extraAreas) {
+async function fixture(extraAreas, flags = []) {
   const ops = [];
+  const manifestFolders = [];
   const workspaceId = "ws_fixture";
   const notes = {
     "index.md": "# Audit fixture\n\nA local workspace.",
@@ -55,8 +56,11 @@ async function fixture(extraAreas) {
         return {
           async fetch(request) {
             const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call")));
-            const key = op === "ws.facts" ? `${op}:${(await request.clone().json()).ask}` : op;
-            const entry = { op: key, status: null };
+            const body = ["ws.facts", "ws.rows.manifest", "ws.bots.check", "ws.bots.checkin"].includes(op) ? await request.clone().json() : null;
+            const key = op === "ws.facts" ? `${op}:${body.ask}` : op;
+            // Which folder a listing asked for: "" is the whole tree, a scan of every row the object holds.
+            if (op === "ws.rows.manifest") manifestFolders.push(body.folder ?? "");
+            const entry = { op: key, status: null, ...(op.startsWith("ws.bots.check") ? { once: body.once === true } : {}) };
             ops.push(entry);
             const response = await object.fetch(request);
             entry.status = response.status;
@@ -110,7 +114,7 @@ async function fixture(extraAreas) {
   };
   const session = {
     workspaceId, workspaceSlug: "fixture", scopes: ["context:read", "context:write"], accessToken: "fixture",
-    actorUserId: "user_fixture", scope: "team", role: "editor", grantedGroups: [], workspaceKind: "shared",
+    actorUserId: "user_fixture", scope: "team", role: "editor", grantedGroups: [], workspaceKind: "shared", flags,
   };
   const pending = await openedFromObject(session, env, control);
   assert.equal(pending.reason, "none_kept");
@@ -124,6 +128,7 @@ async function fixture(extraAreas) {
   assert.equal(kept.kept, true);
   return async function run(name, args, bound = true) {
     ops.length = 0;
+    manifestFolders.length = 0;
     const grantId = bound ? "grant_bound" : "grant_plain";
     const actorClientId = bound ? "context_bot_runner_grok-bot" : "fixture_reader";
     const requestSession = { ...session, grantId, actorClientId };
@@ -148,7 +153,7 @@ async function fixture(extraAreas) {
     assert.ok(ops.every(({ status }) => status === 200), JSON.stringify(ops));
     const byOp = {};
     for (const { op } of ops) byOp[op] = (byOp[op] ?? 0) + 1;
-    return { text, byOp };
+    return { text, byOp, folders: [...manifestFolders].sort(), once: ops.flatMap((entry) => ("once" in entry ? [entry.once] : [])) };
   };
 }
 
@@ -161,9 +166,10 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
   const plan = "areas/ops/plan.md";
   const cases = [
     { label: "overview", name: "orient", args: {}, bound: false, cap: 7, op: "ws.orient.survey", text: /^# Context/ },
-    // Check-ins read the published org chart once more (`orient/orgGuide.js`): the bot's positions and what moved.
-    { label: "unbound check", name: "orient", args: checkIn, bound: false, cap: 12, op: "ws.rows.manifest", text: /^# Areas Grok Bot holds/ },
-    { label: "runner first check", name: "orient", args: checkIn, cap: 17, op: "ws.bots.check", text: /^# Areas Grok Bot holds/ },
+    // Check-ins read the org chart once more (`orient/orgGuide.js`): the bot's positions and what moved. The fixture's
+    // position notes are the chart now (no publish step), so the check finds the bot seated and reads two more facts.
+    { label: "unbound check", name: "orient", args: checkIn, bound: false, cap: 14, op: "ws.rows.manifest", text: /^# Areas Grok Bot holds/ },
+    { label: "runner first check", name: "orient", args: checkIn, cap: 19, op: "ws.bots.check", text: /^# Areas Grok Bot holds/ },
     { label: "runner repeat check", name: "orient", args: checkIn, cap: 8, op: "ws.bots.check", text: /^Nothing new/ },
     { label: "runner work without reviews", name: "orient", args: { ...checkIn, work: true }, cap: 9, op: "ws.decisions.hasReview", text: /"total":0,"tasks":\[\]/ },
     { label: "area", name: "orient", args: { area: "areas/ops" }, cap: 15, op: "ws.rows.manifest", text: /^# Area: Ops/ },
@@ -192,4 +198,69 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
     });
   }
   assert.equal(external.mock.callCount(), 0);
+});
+
+// Orient's area seats and a bot's check-in list only the folders they read (flag `mcp.orient-narrow-listing`): the
+// whole-tree listing they asked for read every row the workspace object holds (`ws.rows.manifest` with no folder,
+// 53.2M rows in 15 h of production, MCP Speed Budgets run 50998523504, 2026-12-22). Same answers, flag on or off.
+test("orient's overview and a bot's check-in never list the whole tree with mcp.orient-narrow-listing on", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected external fetch");
+  });
+  const checkIn = { for: "Grok Bot", check: true };
+  const off = await fixture(10);
+  const on = await fixture(10, ["mcp.orient-narrow-listing"]);
+  const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
+  for (const [label, args, bound, folders] of [
+    ["overview", {}, false, ["areas"]],
+    ["unbound check", checkIn, false, ["areas", "bots", "organization/policies", "policies"]],
+    ["runner first check", checkIn, true, ["areas", "bots", "organization/policies", "policies"]],
+  ]) {
+    await t.test(label, async () => {
+      const before = await off("orient", args, bound);
+      const after = await on("orient", args, bound);
+      assert.ok(before.folders.includes(""), `with the flag off the whole tree is listed: ${JSON.stringify(before.folders)}`);
+      assert.deepEqual(after.folders, folders);
+      // Two fixtures save their notes in the same millisecond, so "Recently updated" may order ties either way.
+      const same = (text) => text.replace(stamp, "").split("\n").filter((line) => !line.endsWith(" — just now")).join("\n");
+      assert.equal(same(after.text), same(before.text));
+    });
+  }
+});
+
+// SUPA-322: with `mcp.orient-one-trip-check` the object finds the binding, looks for unread sheets and answers in one
+// call. Sabotage: drop the flag's branch in `orient/botCheck.js`, or have it ask `boundAs` or the sweep again → fails.
+test("a runner's repeat check-in asks its workspace object once with mcp.orient-one-trip-check on, and says the same", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected external fetch");
+  });
+  const off = await fixture(0);
+  const on = await fixture(0, ["mcp.orient-one-trip-check"]);
+  const total = ({ byOp }) => Object.values(byOp).reduce((sum, count) => sum + count, 0);
+  const args = { for: "Grok Bot", check: true };
+  for (const extra of [{}, {}, {}, { work: true }]) {
+    const before = await off("orient", { ...args, ...extra });
+    const after = await on("orient", { ...args, ...extra });
+    assert.equal(before.byOp["ws.mail.bound"] >= 1 && before.byOp["ws.lifecycle.stale"] === 1 && before.byOp["ws.bots.check"] === 1, true, JSON.stringify(before.byOp));
+    assert.equal(after.byOp["ws.bots.checkin"], 1);
+    for (const op of ["ws.lifecycle.stale", "ws.bots.check"]) assert.equal(after.byOp[op], undefined, op);
+    assert.ok(total(after) <= total(before) - (/^Nothing new/.test(before.text) || extra.work ? 4 : 2), `${total(before)} → ${total(after)}: ${JSON.stringify(after.byOp)}`);
+    if (/^Nothing new/.test(before.text)) assert.equal(after.byOp["ws.mail.bound"], undefined);
+    t.diagnostic(`${total(before)} → ${total(after)} object calls`);
+  }
+  const plain = (text) => text.replace(/cursor: "\d+"/, "cursor");
+  assert.equal(plain((await on("orient", args)).text), plain((await off("orient", args)).text));
+});
+
+// SUPA-322: only the flag asks the object to look each thing up once, in either kind of check-in, through the real tool
+// call. Sabotage: have `tools/dispatch.js` set `orientCheckOnce` always, or never → fails.
+test("a check-in looks each thing up once only with mcp.orient-check-once on", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected external fetch");
+  });
+  const args = { for: "Grok Bot", check: true };
+  for (const [flags, once] of [[[], false], [["mcp.orient-one-trip-check"], false], [["mcp.orient-check-once"], true], [["mcp.orient-check-once", "mcp.orient-one-trip-check"], true]]) {
+    const run = await fixture(0, flags);
+    for (const extra of [{}, { work: true }]) assert.deepEqual((await run("orient", { ...args, ...extra })).once, [once], JSON.stringify({ flags, extra }));
+  }
 });

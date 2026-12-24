@@ -17,23 +17,26 @@ import { scheduleSignInAlert } from "./signInAlerts";
 import { isPhoneNumber, TEXTS_CLIENT_ID } from "./textLinks";
 import { acceptPhoneInvitations } from "./lib/invitations/join";
 import { clearTextingStopped } from "./lib/numberList";
-import { cleanName, nameFirstSetupOn, nameFirstStep, offer, setupAvailability, type Said } from "./lib/textSetup/nameFirst";
+import { cleanName, modelStep, offer, whereItStands, type SetupStepAnswer } from "./lib/textSetup/nameFirst";
 import { recordOnboarding } from "./texOnboarding";
+import { textedSourceValidator } from "./signupChannels";
+import type { TextedSource } from "@context/shared";
 
 /**
- * Setting somebody up by text (Dev2, 2026-10-17: onboarding happens by text,
- * handle first). A phone let in off the waitlist is told "Text Tex and Tex
- * will set you up" (`waitlistText.ts`); until this, Tex answered it with the
- * sign-in link, because it had no account to answer from.
+ * Setting somebody up by text (Dev2, 2026-10-17: onboarding happens by text).
+ * A phone let in off the waitlist is told "Text Tex and Tex will set you up"
+ * (`waitlistText.ts`), and has no account to answer from yet.
  *
- * A small fixed exchange, decided here and never by a model:
+ * Tex's onboarding turn reads what the person meant and sends one thing at a
+ * time (Dev, 2026-12-21); every step is checked here, never by a model:
  *
- *  1. An unlinked phone that may be set up texts anything. Tex asks for the
- *     handle it wants, and an `asked` row remembers that it asked.
- *  2. The next text that is one word (`candidate`, cut out by the Worker) is
- *     checked as a handle with the app's own rules (`checkAvailability`:
- *     format, the reserved list in `lib/names.ts`, and whether it is free).
- *     A refusal says why, and Tex asks again.
+ *  1. The name they gave. It is kept on an `asked` row and a free username is
+ *     offered from it (`lib/textSetup/nameFirst.ts`). A name the account
+ *     already has skips the question.
+ *  2. The username they chose or accepted, held to the app's own rules
+ *     (`checkAvailability`: format, the reserved list in `lib/names.ts`, and
+ *     whether it is free). A refusal says why, beside a fresh offer. Over SMS
+ *     it waits for the code texted to the number.
  *  3. A good one makes, in one transaction: the account if the phone has none
  *     (as `signInUser` does for an admitted phone), the personal workspace
  *     through `createWorkspaceHandler`, the free managed bucket where this
@@ -62,31 +65,19 @@ import { recordOnboarding } from "./texOnboarding";
  * phone to any account but the one holding it. Anyone else gets `not_eligible`
  * and the Worker sends the sign-in link, as before.
  *
- * The message's words never reach here: only a single-word candidate does.
- *
- * ## Name first
- *
- * Where it is on and the Worker asks for it (`flow: "name"`), Tex asks for the
- * name first and suggests a handle from it (`lib/textSetup/nameFirst.ts`).
- * Then a short name, a yes or a six-digit code reach here too, each cut out
- * and held to its shape by the Worker and the route, still never the message.
- * Over SMS a picked handle waits for the code Tex texted the number, in either
- * exchange (`handleFirstOverSms`).
+ * The message's words never reach here, only the name, the username or the
+ * code Tex read out of it, each held to its shape by the route.
  */
 
-/** How long an unanswered "what handle?" stands; a later text asks again. */
+/** How long an unfinished setup stands; a later text starts it again. */
 export const SETUP_ASK_TTL_MS = 24 * 60 * 60 * 1000;
-/** Setup texts one phone may send per hour, handles tried included. */
+/** Setup texts one phone may send per hour, usernames tried included. */
 const SETUP_TEXTS_PER_HOUR = 20;
 const WINDOW_MS = 60 * 60 * 1000;
-/** Longer than any name may be, so a long one is refused by the rules. */
-const MAX_CANDIDATE = 64;
-
 export const setupAnswerValidator = v.union(
   // `has_account`: the number is on an account that already owns a personal workspace, so it signs in once with the link
   // (Tex says so in those words; Billy and Architect, 2026-12-01). Every other refusal names no reason.
   v.object({ status: v.literal("not_eligible"), why: v.optional(v.literal("has_account")) }),
-  v.object({ status: v.literal("ask") }),
   v.object({ status: v.literal("too_many") }),
   v.object({
     status: v.literal("rejected"),
@@ -94,7 +85,7 @@ export const setupAnswerValidator = v.union(
     handle: v.optional(v.string()),
     suggested: v.optional(v.string()),
   }),
-  // Name first (`lib/textSetup/nameFirst.ts`): ask the name, offer a handle from it, or (SMS) ask for the texted code.
+  // `lib/textSetup/nameFirst.ts`: ask the name, offer a username from it, or (SMS) ask for the texted code.
   v.object({ status: v.literal("ask_name") }),
   v.object({ status: v.literal("suggest"), name: v.string(), suggested: v.optional(v.string()) }),
   v.object({ status: v.literal("confirm"), handle: v.string() }),
@@ -147,22 +138,19 @@ async function askedRow(ctx: MutationCtx, phone: string) {
 }
 
 /**
- * One texted step of setting up `phone`. Never throws for an answer, so a
- * rate-limit spend holds; a creation that fails rolls everything back and the
- * route says so.
+ * One step of setting up `phone`, as Tex's onboarding turn read it (`modelStep`), or with `peek` where setup stands.
+ * Never throws for an answer, so a rate-limit spend holds; a creation that fails rolls everything back and the route
+ * says so.
  */
 export const answerSetupText = internalMutation({
   args: {
     phone: v.string(),
-    candidate: v.optional(v.string()),
-    /** The Worker words the name-first steps (`lib/textSetup/nameFirst.ts`). */
-    flow: v.optional(v.literal("name")),
+    /** Where setup stands, without acting or counting against the hour (the turn's signal). */
+    peek: v.optional(v.boolean()),
     said: v.optional(
       v.object({
         word: v.optional(v.string()),
         name: v.optional(v.string()),
-        introduced: v.optional(v.boolean()),
-        yes: v.optional(v.boolean()),
         codeHash: v.optional(v.string()),
       }),
     ),
@@ -170,88 +158,41 @@ export const answerSetupText = internalMutation({
     sms: v.optional(v.boolean()),
     /** Over SMS, the keyed hash of a fresh code the route minted, kept if a pick waits on it. */
     newCodeHash: v.optional(v.string()),
+    /** Where the text said they found Tex (SUPA-326): kept for the account's `ref`, and read by no step. */
+    source: v.optional(textedSourceValidator),
   },
   returns: setupAnswerValidator,
-  handler: async (ctx, { phone, candidate, flow, said, sms, newCodeHash }): Promise<SetupAnswer> => {
+  handler: async (ctx, { phone, peek, said, sms, newCodeHash, source }): Promise<SetupAnswer> => {
     const who = await whoMaySetUp(ctx, phone);
     if (who === null) return { status: "not_eligible" };
     if (who === "has_account") return { status: "not_eligible", why: "has_account" };
-    if (!(await tryConsumeRateLimit(ctx, { key: `texts.setup:${phone}`, limit: SETUP_TEXTS_PER_HOUR, windowMs: WINDOW_MS }))) {
+    if (peek !== true && !(await tryConsumeRateLimit(ctx, { key: `texts.setup:${phone}`, limit: SETUP_TEXTS_PER_HOUR, windowMs: WINDOW_MS }))) {
       return { status: "too_many" };
     }
-
     const now = Date.now();
-    const asked = await askedRow(ctx, phone);
-    if (flow === "name" && nameFirstSetupOn()) {
-      return await nameFirst(ctx, phone, who, asked, now, said ?? {}, { sms: sms === true, newCodeHash });
-    }
-    // Handle first over SMS: a picked handle waits on the code texted to the number, as name first's does
-    // (production's first-text check, 2026-12-01: an SMS phone was asked for a handle and could never give one).
-    if (sms === true) return await handleFirstOverSms(ctx, phone, who, asked, now, said ?? {}, newCodeHash);
-    if (asked === null || asked.at + SETUP_ASK_TTL_MS <= now) {
-      if (asked === null) await ctx.db.insert("textSetups", { stage: "asked", phone, at: now });
-      else await ctx.db.patch(asked._id, { at: now });
-      return { status: "ask" };
-    }
-    if (candidate === undefined) return { status: "rejected", reason: "not_a_handle" };
-
-    const availability = await setupAvailability(ctx, candidate.slice(0, MAX_CANDIDATE));
-    if (!availability.available) {
-      return { status: "rejected", reason: availability.reason, handle: availability.normalized.slice(0, 40) };
-    }
-    return await setUp(ctx, phone, who, availability.normalized, asked._id);
+    const row = await liveRow(ctx, phone, who, now);
+    if (row === null) return { status: "not_eligible" };
+    // The first source named stands, as a browser's first touch does.
+    const from = row.source ?? source;
+    if (from !== row.source) await ctx.db.patch(row._id, { source: from });
+    const step: SetupStepAnswer = peek === true
+      ? whereItStands(row, now)
+      : await modelStep(ctx, row, said ?? {}, { sms: sms === true, newCodeHash });
+    if (step.status !== "set_up_with") return step;
+    return await setUp(ctx, phone, who, step.handle, row._id, step.name, from);
   },
 });
 
-/**
- * Handle first over SMS. An SMS's sender can be faked, so its word alone never makes an account: the handle it
- * picks is held as `pending` and Tex texts the number a code (`nameFirstStep`'s handle step, which name first
- * uses the same way). Only the six digits coming back set it up.
- */
-async function handleFirstOverSms(
-  ctx: MutationCtx,
-  phone: string,
-  who: Who,
-  asked: Doc<"textSetups"> | null,
-  now: number,
-  said: Said,
-  newCodeHash: string | undefined,
-): Promise<SetupAnswer> {
-  if (asked === null || asked.at + SETUP_ASK_TTL_MS <= now) {
-    const fresh = { stage: "asked" as const, phone, at: now, step: "handle" as const };
-    if (asked === null) await ctx.db.insert("textSetups", fresh);
-    else await ctx.db.replace(asked._id, fresh);
-    return { status: "ask" };
-  }
-  // A row asked before this shipped has no step: it is at the handle.
-  const step = await nameFirstStep(ctx, { ...asked, step: "handle" }, { ...said, yes: undefined }, { sms: true, newCodeHash });
-  if (step.status !== "set_up_with") return step;
-  return await setUp(ctx, phone, who, step.handle, asked._id);
-}
-
-async function nameFirst(
-  ctx: MutationCtx,
-  phone: string,
-  who: Who,
-  asked: Doc<"textSetups"> | null,
-  now: number,
-  said: Said,
-  over: { sms: boolean; newCodeHash?: string },
-): Promise<SetupAnswer> {
-  if (asked === null || asked.at + SETUP_ASK_TTL_MS <= now) {
-    const fresh = { stage: "asked" as const, phone, at: now, step: "name" as const };
-    const rowId = asked === null
-      ? await ctx.db.insert("textSetups", fresh)
-      : (await ctx.db.replace(asked._id, fresh), asked._id);
-    // A name Tex already has, or one the first text introduced ("I'm Ada"), skips the question.
-    const known = who.kind === "held" ? cleanName((await ctx.db.get(who.userId))?.name) : undefined;
-    const introduced = said.introduced === true ? cleanName(said.name) : undefined;
-    const name = known ?? introduced;
-    return name === undefined ? { status: "ask_name" } : await offer(ctx, rowId, name, now);
-  }
-  const step = await nameFirstStep(ctx, asked, said, over);
-  if (step.status !== "set_up_with") return step;
-  return await setUp(ctx, phone, who, step.handle, asked._id, step.name);
+/** The phone's unfinished setup, opened when there is none or the last one lapsed. */
+async function liveRow(ctx: MutationCtx, phone: string, who: Who, now: number): Promise<Doc<"textSetups"> | null> {
+  const row = await askedRow(ctx, phone);
+  if (row !== null && row.at + SETUP_ASK_TTL_MS > now) return row;
+  const fresh = { stage: "asked" as const, phone, at: now, step: "name" as const };
+  const rowId = row === null ? await ctx.db.insert("textSetups", fresh) : (await ctx.db.replace(row._id, fresh), row._id);
+  // A name the account already has skips the question.
+  const known = who.kind === "held" ? cleanName((await ctx.db.get(who.userId))?.name) : undefined;
+  if (known !== undefined) await offer(ctx, rowId, known, now);
+  return await ctx.db.get(rowId);
 }
 
 async function setUp(
@@ -261,8 +202,9 @@ async function setUp(
   handle: string,
   askedId: Id<"textSetups">,
   name?: string,
+  source?: TextedSource,
 ): Promise<SetupAnswer> {
-  const userId = who.kind === "held" ? who.userId : await newPhoneAccount(ctx, phone, { signup: { via: "tex" } });
+  const userId = who.kind === "held" ? who.userId : await newPhoneAccount(ctx, phone, { signup: { via: "tex", ...(source === undefined ? {} : { source }) } });
   // The name they texted, for an account that has none yet: the app's own `name`, as signing up there sets it.
   if (name !== undefined && !(await ctx.db.get(userId))?.name?.trim()) await ctx.db.patch(userId, { name });
   // A new account among the first hundred is granted founding Premium here,

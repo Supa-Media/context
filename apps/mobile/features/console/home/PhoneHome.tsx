@@ -17,6 +17,7 @@ import type { HomeSource } from "./useHomeSource";
 import { useHomeTag } from "./homeTag";
 import { Card, FolderLine, NoteRow, PinnedNote, Section, type HoldPoint } from "./homeRows";
 import { inboxFolderNow } from "./homeView";
+import { useReadShownAhead } from "./readShownAhead";
 import { SketchBox } from "../../design/components/sketch/SketchBox";
 
 const whenOf = (at: number | undefined, now: number) => (at === undefined ? "" : whenLabel(at, now));
@@ -66,6 +67,7 @@ export function PhoneHome({
   foot,
   opening = null,
   onPreload,
+  onShownNotes,
 }: {
   title: string;
   source: HomeSource;
@@ -98,6 +100,8 @@ export function PhoneHome({
   opening?: string | null;
   /** The folders Home names, so their pages are read ahead of a press (`pageCache.preloadFronts`). */
   onPreload?: (folders: readonly string[]) => void;
+  /** The notes listed, in order, so the first few are read ahead of a tap (`readShownAhead.ts`). */
+  onShownNotes?: (paths: readonly string[]) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -133,6 +137,11 @@ export function PhoneHome({
   useEffect(() => {
     if (named !== "") preload.current?.(named.split("\n"));
   }, [named]);
+  const listedNotes = useMemo(
+    () => [...home.pinned.filter((tile) => tile.kind !== "folder").map((tile) => tile.path), ...home.notes.map((note) => note.path)],
+    [home],
+  );
+  useReadShownAhead(listedNotes, onShownNotes);
   const hold = (path: string) => (onHold === undefined ? undefined : (at: HoldPoint) => onHold(path, at));
 
   return (
@@ -156,7 +165,7 @@ export function PhoneHome({
             style={({ pressed }) => [styles.roundButton, pressed ? styles.pressed : null]}
             testID="phone-home-new-folder"
           >
-            <Icon name="folderPlus" size={20} color={colors.text} />
+            <Icon name="folderPlus" size={20} />
           </Pressable>
         )}
         {onActions === undefined ? null : (
@@ -167,15 +176,15 @@ export function PhoneHome({
             style={({ pressed }) => [styles.roundButton, pressed ? styles.pressed : null]}
             testID="phone-home-actions"
           >
-            <Icon name="more" size={20} color={colors.text} />
+            <Icon name="more" size={20} />
           </Pressable>
         )}
       </View>
 
       {home.tagged === null ? null : (
         <View style={styles.tagged} testID="phone-home-tagged">
-          <SketchBox look="loop" color={colors.text} seed={`home-tagged:${home.tagged.tag}`} style={styles.taggedOn}>
-            <Icon name="tag" size={18} color={colors.text} />
+          <SketchBox look="pick" color={colors.pickWash} seed={`home-tagged:${home.tagged.tag}`} style={styles.taggedOn}>
+            <Icon name="tag" size={18} color={colors.pickInk} />
             <Text style={styles.taggedText} numberOfLines={1}>
               {`Tagged ${home.tagged.tag} · ${countLabel(home.tagged.count, 0)}`}
             </Text>
@@ -282,9 +291,9 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "space-between",
       minHeight: 44,
     },
-    // The tag Home is narrowed to is circled in pencil (owner, 2026-11-04, `sketch/`).
+    // The tag Home is narrowed to is swiped with the highlighter (the owner, 2026-12-22, `sketch/`).
     taggedOn: { flexShrink: 1, gap: space.x2, minHeight: 36, paddingHorizontal: space.x3 },
-    taggedText: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, fontWeight: "600", color: colors.text },
+    taggedText: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, fontWeight: "600", color: colors.pickInk },
     taggedClear: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.x3 },
     taggedClearText: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.noteLink },
     empty: { paddingHorizontal: space.x1 },

@@ -133,7 +133,7 @@ test('a release does not ask whether staging succeeded', async () => {
   await assert.rejects(requireStagingRelease(env, async () => ({ ok: false, status: 403 })), /HTTP 403/);
 });
 
-test('only staging can deploy automatically; production services share one manual entry point', () => {
+test('no deploy workflow runs automatically on a push; staging is manual-only and production services share one entry point', () => {
   const dir = new URL('../.github/workflows/', import.meta.url);
   const production = readFileSync(new URL('deploy-production.yml', dir), 'utf8');
   assert.deepEqual([...parseOnBlock(production).keys()], ['workflow_dispatch']);
@@ -142,7 +142,8 @@ test('only staging can deploy automatically; production services share one manua
     const text = readFileSync(new URL(name, dir), 'utf8');
     const triggers = parseOnBlock(text);
     if (name === 'deploy-staging.yml') {
-      assert.deepEqual(triggers.get('push'), { branches: ['main'] });
+      // Staging is kept but skipped on merges (Seyi, 2026-12-17): manual only.
+      assert.deepEqual([...triggers.keys()], ['workflow_dispatch']);
       continue;
     }
     if (name === 'deploy-preview.yml') {
@@ -178,16 +179,18 @@ test('only staging can deploy automatically; production services share one manua
       // yes of 2026-12-09): at tex's main, given only the pull request and a key, it reads Tex's setup folders and deploys
       // nothing. Any other start of a deploy workflow, here or there, is refused.
       // Both start through scripts/tex-run.mjs, which dispatches only in Supa-Media/tex, only at main, and waits out
-      // GitHub's rate limit (Hermes t_g0bi, 2026-12-09); nothing here runs `gh workflow run` itself.
+      // GitHub's rate limit (Hermes t_g0bi, 2026-12-09); nothing here runs `gh workflow run` itself. `--stop` starts
+      // nothing: it cancels the run this preview's own key names (scripts/preview-room.mjs).
       assert.doesNotMatch(text, /gh workflow run\b/);
       const starts = text.split('\n').filter(line => !/^\s*#/.test(line) && /scripts\/tex-run\.mjs\b/.test(line));
-      assert.deepEqual(starts.map(line => line.trim().replace(/^out="\$\(/, '').split(' --key ')[0]), ['node scripts/tex-run.mjs --workflow deploy-agent-preview.yml --timeout-ms 600000', 'node scripts/tex-run.mjs --workflow preview-setup.yml --timeout-ms 900000']);
+      assert.deepEqual(starts.map(line => line.trim().replace(/^out="\$\(/, '').split(' --key ')[0]), ['node scripts/tex-run.mjs --workflow deploy-agent-preview.yml --timeout-ms 600000', 'run: node scripts/tex-run.mjs --stop --workflow deploy-agent-preview.yml', 'node scripts/tex-run.mjs --workflow preview-setup.yml --timeout-ms 900000']);
       assert.match(starts[0], / --input tex_ref="\$tex_ref" \|\| code=\$\?$/);
-      assert.match(starts[1], /--key "\$key" --input pr="\$PR" --input key="\$key"\)" \|\| \{/);
+      assert.match(starts[2], /--key "\$key" --input pr="\$PR" --input key="\$key"\)" \|\| \{/);
       const runner = readFileSync(new URL('../scripts/tex-run.mjs', import.meta.url), 'utf8');
       assert.match(runner, /^const REPO = "Supa-Media\/tex";$/m);
       assert.match(runner, /\{ ref: "main", inputs: opts\.inputs \}/);
       assert.equal((runner.match(/\/dispatches`/g) ?? []).length, 1, 'tex-run.mjs starts one workflow, at main, in Supa-Media/tex');
+      assert.match(starts[1], / --key "\$GITHUB_RUN_ID-\$GITHUB_RUN_ATTEMPT" --timeout-ms \d+$/, 'it stops only the run this preview started');
       const refs = text.split('\n').filter(line => !/^\s*#/.test(line) && /^\s*tex_ref=/.test(line)).map(line => line.trim());
       assert.deepEqual(refs, ['tex_ref="$(node scripts/tex-preview-ref.mjs "$PR")"'], 'the Tex ref is only ever the checked one');
       continue;

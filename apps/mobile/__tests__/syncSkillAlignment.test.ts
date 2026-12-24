@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { bringPrompt, DEFAULT_TOPICS, SYNC_REPORT } from "../features/agentSetup/bring";
 
 /**
- * The setup widget's pasted prompt and the plugin's `/context:sync` skill do
+ * The guided setup's pasted prompt and the plugin's `/context:sync` skill do
  * the same job for people with and without the plugin, so they must carry the
  * same rules. A rule changed in one place and not the other is how a pasted
  * prompt starts overwriting notes that the skill protects.

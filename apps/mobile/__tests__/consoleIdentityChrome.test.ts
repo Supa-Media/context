@@ -225,7 +225,7 @@ function mockConsoleData(): never {
 }
 
 const ConsoleLayout = (
-  require("../app/(app)/console/_layout") as { default: () => unknown }
+  require("../app/(app)/(workspace)/_layout") as { default: () => unknown }
 ).default;
 
 /* -------------------------------------------------------------------------- */
@@ -589,4 +589,50 @@ describe("the one context list, rendered", () => {
 
     app.unmount();
   });
+});
+
+/*
+  SB-096: Settings in the account menu opened nothing from a page that is not
+  a context route (Map, Connections). `setParams` has no context route to set
+  a param on there, so the press must navigate to the context's settings href,
+  as the top chip does. Inside a context it stays a param, so an open note
+  stays open behind the overlay.
+*/
+describe("Settings in the account menu", () => {
+  const openFromMenu = (pathname: string) => {
+    mockPathname = pathname;
+    const app = mountConsole({});
+    app.openSwitcher();
+    app.press(app.find("switcher-settings"));
+    app.unmount();
+    mockPathname = "/console/@nora";
+  };
+
+  test("inside a context it sets the settings param on the page", () => {
+    openFromMenu("/console/@nora");
+    expect(mockParamsSet).toEqual([{ settings: "home" }]);
+    expect(mockPushed).toEqual([]);
+  });
+
+  test("outside a context it navigates to the context's settings", () => {
+    openFromMenu("/console/map");
+    expect(mockParamsSet).toEqual([]);
+    expect(mockPushed).toEqual(["/console/@nora?settings=home"]);
+  });
+
+  /*
+    Clean URLs (SUPA-233, on for everyone since #990): a folder or note address
+    is /console/<ws>/<path> with no @. The layout used to read that as the landing
+    route until the viewer's flags arrived, so Settings did nothing there (the
+    escalation recording, 2026-12-18). It is a workspace's page from the first
+    render now, so the param opens Settings over the note like anywhere else.
+  */
+  test.each(["/console/nora", "/console/nora/inbox"])(
+    "on a Clean URLs address (%s) it sets the settings param on the page",
+    (pathname) => {
+      openFromMenu(pathname);
+      expect(mockParamsSet).toEqual([{ settings: "home" }]);
+      expect(mockPushed).toEqual([]);
+    },
+  );
 });

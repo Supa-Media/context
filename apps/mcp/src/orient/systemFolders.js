@@ -39,7 +39,7 @@ const JOB_LINE = Object.freeze({
   projects: "active work with a finish line, one folder per project; task statuses and boards live here. A finished project stays here, listed as done on the Projects page; never move one to Archive when it finishes. Only once more than 30 finished projects are here do the oldest finished ones move to Archive, which takes them off the Projects page.",
   areas:
     "ongoing responsibilities with no finish line, such as health, money or a team someone runs." +
-    " An area's settings are top-level lines in its about.md, edited as text: owner (\"@username\" or an agent's name), delegate (the one bot or Tex acting for a person owner there; never a person, none when a bot owns it)," +
+    " An area's settings are top-level lines in its about.md, edited as text: owner (\"@username\" or an agent's name), delegate (the one bot or Tex acting for a person owner there, their executive assistant or another; never a person, none when a bot owns it)," +
     " modes (Visionary, Manager, Doer: labels, never rules), approvals (one rule an item) and one metric," +
     " metrics: [<metric name> · target <what good looks like>] with no commas inside, naming a metric note's metric: exactly;" +
     " a second number is a sub-area of its own. A bot is configured in its own folder in the bots folder beside this one, bots/<owner>/<bot>/about.md (whose it is, how it is reached, where it works and its cap there), never a login; a person's card is in people/.",

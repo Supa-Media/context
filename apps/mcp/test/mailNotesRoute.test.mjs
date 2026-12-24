@@ -25,11 +25,12 @@ import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
-import { ACCESS_HOMES, objectToken } from "../src/workspaceStore/access.js";
+import { ACCESS_HOMES, objectToken, ROW_KEYS } from "../src/workspaceStore/access.js";
 import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
-import { MAIL_NOTES_PATH, handleMailNotes } from "../src/live/mailNotesRoute.js";
+import { MAIL_NOTES_PATH, handleMailNotes, surfaceOf } from "../src/live/mailNotesRoute.js";
+import { SURFACES } from "../../../scripts/mail-read-timings.mjs";
 import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
 import { mailSummaryOf, LAST_TEXT } from "../src/workspaceStore/mailIndex.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -453,4 +454,41 @@ test("search finds the lines a word is in, replies' threads named, never in a no
   // A search that is not one is refused.
   assert.equal((await ask(w, w.alice, { q: 5 })).status, 400);
   assert.equal((await ask(w, w.alice, { q: "x".repeat(201) })).status, 400);
+});
+
+// The app's reads are never answered from a session kept earlier: each asks the person's object. A sign-out revokes
+// there (`apps/convex/functions/lib/accessHandOff/signedOut.ts`), so these are what it relies on.
+test("attack: a token whose grant was revoked, or whose person was removed, reads no mail on the very next ask", { skip }, async () => {
+  for (const end of [
+    async (access) => await access.connections.revoke("g-pAlice", Date.now()),
+    async (access) => await access.reach.remove([ROW_KEYS.reach({ workspaceId: "pAlice" })], Date.now()),
+  ]) {
+    const w = await world();
+    for (let read = 0; read < 3; read += 1) assert.equal((await ask(w, w.alice, {})).status, 200);
+    await end(workspaceClient(w.env, "pAlice").access);
+    const after = await ask(w, w.alice, {});
+    assert.equal(after.status, 401, JSON.stringify(after.body));
+    assert.ok(!JSON.stringify(after.body).includes("mail/"), JSON.stringify(after.body));
+  }
+});
+
+test("each read is logged under one fixed word for the part of the page it is for, and never a word it was sent", { skip }, async () => {
+  const words = [[{ ask: "chats", view: "inbox" }, "inbox"], [{ ask: "chats", view: "team" }, "team"], [{ ask: "threads", chat: "a--b" }, "chat"], [{ ask: "threads", chats: ["a--b"] }, "ahead"], [{ ask: "thread", thread: "t" }, "thread"], [{ ask: "asks" }, "asks"], [{ ask: "closed" }, "closed"], [{ ask: "chat", at: "n.md" }, "page"], [{ ask: "search", q: "secret" }, "search"], [{ ask: "search", q: " " }, "names"]];
+  for (const [body, word] of words) assert.equal(surfaceOf(body), word);
+  // The timings script reads these words and no other.
+  assert.deepEqual([...words.map(([, word]) => word), "act"].sort(), [...SURFACES].sort());
+  assert.equal(surfaceOf({ ask: "chats", view: "projects/secret.md" }), "inbox");
+
+  const w = await world();
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    await ask(w, w.alice, { ask: "search", q: "secret" });
+  } finally {
+    console.log = log;
+  }
+  const line = lines.map((each) => String(each)).find((each) => each.includes('"mail_notes"'));
+  assert.equal(JSON.parse(line).surface, "search");
+  assert.ok(!line.includes("secret"));
 });

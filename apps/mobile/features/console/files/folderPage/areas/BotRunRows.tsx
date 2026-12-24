@@ -17,7 +17,7 @@ import { TextLink } from "../../../../design/components/TextLink";
 import { densityFor } from "../../../../app/frame";
 import { layout, radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { BILLINGS, BILLING_LABEL, HARNESSES, HARNESS_LABEL, PLANS, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
+import { BILLINGS, BILLING_LABEL, BOXES, BOX_SCALING, HARNESSES, HARNESS_LABEL, PLANS, boxFor, boxParts, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
 import { ManagedHarness } from "./ManagedHarness";
 import { ClaudeConnect } from "./ClaudeConnect";
@@ -29,7 +29,7 @@ import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
 import { HELPER_NOTE, helperEdit, BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
-export type RowId = "harness" | "model" | "billing" | "runs_on" | "environment" | "workspace" | "batch" | "helpers" | "keys";
+export type RowId = "harness" | "model" | "billing" | "runs_on" | "environment" | "workspace" | "batch" | "box" | "helpers" | "keys";
 
 /** A row the panel asks to open, from its health line's fix; `n` changes on every ask, so the same row opens again. */
 export interface RowAsk {
@@ -60,11 +60,15 @@ export interface BotRunRowsProps {
   ask?: RowAsk | null;
   /** The rows to draw, in their order: the panel splits them across its Setup groups. All of them when absent. */
   only?: readonly RowId[];
+  /** What a row is called where its own word already means something else on the page. */
+  names?: Partial<Record<RowId, string>>;
   /** Someone else's bot: each row reads its value and opens nothing. */
   readOnly?: boolean;
+  /** The box-scaling flag the Box row reads: the runner's `BOX_SCALING` when absent; the e2e fixture turns it on. */
+  boxScaling?: boolean;
 }
 
-export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, readOnly = false }: BotRunRowsProps) {
+export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
 
   const compact = densityFor(useWindowDimensions().width) === "compact";
@@ -107,6 +111,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
           ["environment", "Environment", environmentWords(environment)],
           ["workspace", "Workspace", workspaceWords(workspace, fresh.fresh !== "no")],
           ["batch", "Mail batch", batchWords(run)],
+          ["box", "Box", <BoxLine key="box" run={run} compact={compact} scaling={boxScaling} />],
           ["helpers", "Helper limit", String(run.helperLimit)],
         ] as [RowId, string, React.ReactNode][])
       : []),
@@ -119,11 +124,13 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
   };
   return (
     <View testID="bot-run-rows">
-      {rows.map(([id, label, value]) => {
+      {rows.map(([id, own, value]) => {
+        const label = names[id] ?? own;
         const on = open === id;
-        if (readOnly) {
+        // The box is read-only for everyone: it follows the card's helper_limit, edited on the Helper limit row.
+        if (readOnly || id === "box") {
           return (
-            <View key={id} style={styles.row} testID={`bot-run-row-${id}`}>
+            <View key={id} style={[styles.row, compact && styles.touchRow]} testID={`bot-run-row-${id}`}>
               <Text variant="tree" style={styles.label}>{label}</Text>
               {typeof value === "string" ? <Text variant="tree" style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>{value}</Text> : value}
             </View>
@@ -136,7 +143,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
               aria-expanded={on}
               accessibilityLabel={`${label}, change`}
               onPress={() => toggle(id)}
-              style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, id === "helpers" && compact && styles.touchRow, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
+              style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, compact && styles.touchRow, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
               testID={`bot-run-row-${id}`}
             >
               <Text variant="tree" style={styles.label}>
@@ -167,6 +174,29 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
         );
       })}
     </View>
+  );
+}
+
+const NBSP = "\u00a0";
+
+/**
+ * The box a run starts on and what it costs (SUPA-241; projects/bot-box-scaling/ui-spec.md): size, memory, vCPU, the
+ * cost per running hour and the helper count, from the table and flag the runner reads. One Text, so a screen reader
+ * reads the badge and the cost as one string; on a narrow screen each item takes its own line.
+ */
+function BoxLine({ run, compact, scaling }: { run: RunSettings; compact: boolean; scaling: boolean }) {
+  const styles = useThemedStyles(makeStyles);
+  const box = boxFor(run.helperLimit, scaling);
+  const [size, ...rest] = boxParts(box, run.helperLimit);
+  const larger = box.instance !== BOXES[0]?.instance;
+  return (
+    <Text variant="tree" style={[styles.value, styles.box]} testID="bot-run-value-box">
+      {size}
+      {larger ? " · " : null}
+      {larger ? <Text variant="tree" style={styles.badge} testID="bot-run-box-larger">Larger than default</Text> : null}
+      {/* No-break spaces inside each item, so a wrapped line breaks only between items, never "10 / helpers". */}
+      {rest.map((part) => (compact ? "\n" : " · ") + part.replace(/ /g, NBSP)).join("")}
+    </Text>
   );
 }
 
@@ -286,4 +316,6 @@ const makeStyles = (colors: Colors) =>
     value: { color: colors.text, flexShrink: 1, maxWidth: "62%", textAlign: "right" },
     editor: { gap: space.x3, paddingTop: space.x1, paddingBottom: space.x3, paddingHorizontal: space.x2, marginHorizontal: -space.x2, marginBottom: space.x1, backgroundColor: colors.chipFill, borderBottomLeftRadius: radii.sm, borderBottomRightRadius: radii.sm },
     problem: { color: colors.critText },
+    box: { maxWidth: "70%" },
+    badge: { color: colors.text, fontWeight: "600" },
   });

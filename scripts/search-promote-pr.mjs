@@ -7,7 +7,8 @@
  * and so does this script: search is Context's. The Lab and its promote (`tex-lab-promote.yml`) live in
  * Supa-Media/tex, which checks this repository out (`--dir`), writes the two files in that checkout, and runs this
  * from it. When they differ from the commit checked out (`--pin`, by default the checkout's HEAD), this opens a pull
- * request on Context's main with exactly those two files, then turns on its auto-merge, so Context's CI decides.
+ * request on Context's main with exactly those files (the config, its page, and Tex's byte-equal copy of the config in
+ * `packages/shared/src/texShared/`, which this derives from the config), then turns on its auto-merge, so Context's CI decides.
  * Tex's own files go to tex's promote pull request.
  *
  * It refuses, writing nothing, when either file on Context's main is no longer what it was at the pin: the checkout's
@@ -23,7 +24,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const REPO = "Supa-Media/context";
-export const FILES = ["apps/mcp/src/search/config/searchConfig.json", "docs/architecture/search.md"];
+export const FILES = ["apps/mcp/src/search/config/searchConfig.json", "docs/architecture/search.md", "packages/shared/src/texShared/searchConfig.json"];
+/** Tex's copy of the config (`scripts/tex-contract/parity.test.mjs` needs it byte-equal): a promote writes it with the config. */
+const COPY = FILES[2];
 const API = "https://api.github.com";
 
 const b64 = (text) => Buffer.from(text, "utf8").toString("base64");
@@ -59,7 +62,8 @@ export const bodyFor = ({ name, by, pin }) =>
  * Opens the pull request, or says why not. `made` maps each of `FILES` to the promoted text, `pinned` to its text at
  * the pin. Returns `{ unchanged: true }`, `{ refused }` or `{ url, number, branch }`.
  */
-export async function openSearchPr({ call, made, pinned, name, by, pin, id = String(Date.now()) }) {
+export async function openSearchPr({ call, made: promoted, pinned, name, by, pin, id = String(Date.now()) }) {
+  const made = { ...promoted, [COPY]: promoted[FILES[0]] };
   const changed = FILES.filter((file) => made[file] !== pinned[file]);
   if (changed.length === 0) return { unchanged: true };
   const main = await call("GET", `/repos/${REPO}/git/ref/heads/main`);
@@ -90,7 +94,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const args = process.argv.slice(2);
   const dir = flag(args, "--dir") ?? "context";
   const pin = flag(args, "--pin") ?? execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  const made = Object.fromEntries(FILES.map((file) => [file, readFileSync(join(dir, file), "utf8")]));
+  const made = Object.fromEntries(FILES.slice(0, 2).map((file) => [file, readFileSync(join(dir, file), "utf8")]));
   const pinned = Object.fromEntries(FILES.map((file) => [file, execFileSync("git", ["-C", dir, "show", `${pin}:${file}`], { encoding: "utf8" })]));
   const result = await openSearchPr({ call: github(process.env.GH_TOKEN), made, pinned, name: flag(args, "--name") ?? "unnamed", by: flag(args, "--by") ?? "the Lab", pin, id: flag(args, "--id") });
   if (result.refused) {

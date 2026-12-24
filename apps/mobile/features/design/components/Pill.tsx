@@ -23,11 +23,9 @@ export type PillTone = "ok" | "warn" | "crit" | "neutral" | "accent";
 /**
  * Retired as a capsule (the owner, 2026-12-08: "NO STATUS PILLS ... HARD RULE FOR
  * ALL EVERYTHING"). Kept as a name so its 118 callers move in one change:
- * a Pill now draws as `StatusWords`, plain words with a coloured pencil mark
- * (green underline on track, amber underline waiting, red highlighter blocked,
- * plain grey otherwise). A pressable one is words you press, and a picked one
- * is circled in pencil like `LoopChoice`. New code uses `StatusWords` or
- * `LoopChoice` directly (the Context UI/UX guide, section 3).
+ * a Pill now draws as `StatusWords`, a small drawn icon and plain words. A pressable one is words you press, and a picked one
+ * is swiped with the highlighter like `SwipeChoice`. New code uses `StatusWords` or
+ * `SwipeChoice` directly (the Context UI/UX guide, section 3).
  */
 export function Pill({
   tone = "neutral",
@@ -88,12 +86,12 @@ export function Pill({
   const [focused, setFocused] = useState(false);
   /*
     No pills (the owner, 2026-12-08): every Pill now draws as status words. The
-    tone picks the pencil mark, the capsule, wash, hairline and dot are gone.
-    A picked filter is circled in pencil like LoopChoice. `dot`, `flat` and
+    tone picks the icon, the capsule, wash, hairline and dot are gone.
+    A picked filter is swiped with the highlighter like SwipeChoice. `dot`, `flat` and
     `dashed` stay in the props so callers compile; `dashed` (not measured)
     reads as quiet grey words.
   */
-  const status: StatusTone = dashed ? "done" : STATUS_FOR[tone];
+  const status: StatusTone = dashed ? "quiet" : statusForTone(tone);
   if (onPress === undefined) {
     return (
       <StatusWords
@@ -116,12 +114,12 @@ export function Pill({
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
-      {...(expanded === undefined ? (selected ? { accessibilityState: { selected: true } } : {}) : { accessibilityState: { expanded }, "aria-expanded": expanded })}
+      {...(expanded === undefined ? (selected ? { accessibilityState: { selected: true }, "aria-pressed": true } : {}) : { accessibilityState: { expanded }, "aria-expanded": expanded })}
       style={({ pressed }) => [styles.press, pressed && styles.pressed, style]}
       testID={testID}
     >
       {selected ? (
-        <SketchBox look="loop" color={colors.text} seed={`choice:${typeof children === "string" ? children : tone}`} style={styles.loop}>
+        <SketchBox look="pick" color={colors.pickWash} seed={`choice:${typeof children === "string" ? children : tone}`} style={styles.picked}>
           {leading}
           <Text variant="pill" style={styles.selectedText} {...(numberOfLines === undefined ? {} : { numberOfLines })}>
             {children}
@@ -137,7 +135,7 @@ export function Pill({
   );
 }
 
-/** Pill tone to status look: the five old tones onto the owner's four marks. */
+/** Pill tone to status look: the five old tones onto the status words. */
 const STATUS_FOR: Record<PillTone, StatusTone> = {
   ok: "ok",
   warn: "waiting",
@@ -146,9 +144,12 @@ const STATUS_FOR: Record<PillTone, StatusTone> = {
   accent: "yours",
 };
 
+/** The status an old tone draws as, for a line that shows the icon apart from its words. */
+export const statusForTone = (tone: PillTone): StatusTone => STATUS_FOR[tone];
+
 const makeStyles = (colors: Colors) => StyleSheet.create({
   press: { alignSelf: "flex-start", flexShrink: 0, maxWidth: "100%" },
   pressed: { opacity: 0.82 },
-  loop: { gap: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  selectedText: { color: colors.text, fontWeight: "600" },
+  picked: { gap: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  selectedText: { color: colors.pickInk, fontWeight: "600" },
 });

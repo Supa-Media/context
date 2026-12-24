@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { useConsoleNav } from "../../ConsoleNavContext";
 import type { FileBrowser } from "../../files/browser";
 import { atName } from "../../format";
@@ -20,7 +20,7 @@ export function NotFoundPage({
   compact,
   nav,
   onNavigate,
-  pathBar,
+  onCreate,
   notices,
 }: {
   path: string;
@@ -30,7 +30,7 @@ export function NotFoundPage({
   compact: boolean;
   nav: ReturnType<typeof useConsoleNav>;
   onNavigate?: BrowsePaneProps["onNavigate"];
-  pathBar?: ReactNode;
+  onCreate?: ComponentProps<typeof NotFoundNote>["onCreate"];
   notices?: ReactNode;
 }) {
   return (
@@ -40,12 +40,11 @@ export function NotFoundPage({
       rootLabel={contextLabel}
       listings={files.listings}
       ensureListing={files.ensureListing}
-      compact={compact}
       // The root is Home, not a selection of "".
       onOpen={(to) => (to === "" ? files.deselect() : files.select(to))}
       onSearch={onNavigate === undefined ? undefined : (words) => onNavigate(searchHref(words, slug === undefined ? [] : [slug]))}
+      onCreate={onCreate}
       onBack={!compact && nav?.canBack === true ? nav.back : undefined}
-      pathBar={pathBar}
       notices={notices}
     />
   );

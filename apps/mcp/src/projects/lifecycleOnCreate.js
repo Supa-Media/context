@@ -102,7 +102,7 @@ const plainName = (name) => String(name ?? "").trim().toLowerCase();
  * steps, or a broken sheet). Definition columns are kept as written; the state columns are added where missing and
  * every one emptied; `brief` (else the first step) is `active` and the rest `waiting`.
  */
-export function lifecycleCopy(templateText, { owner = null, builder = null } = {}) {
+export function lifecycleCopy(templateText, { owner = null, builder = null, area = null } = {}) {
   const sheet = parseSheet(templateText);
   if (sheet.tooLarge || sheet.errors.some((error) => error.lossy) || sheet.columns.length === 0) return null;
   const named = (name) => sheet.columns.find((column) => plainName(column.name) === name);
@@ -116,6 +116,7 @@ export function lifecycleCopy(templateText, { owner = null, builder = null } = {
   const stateOf = (name) => columns.find((column) => plainName(column.name) === name).name;
   const ownerColumn = named("owner");
   const waitingOn = named("waiting_on");
+  const approversColumn = named("approvers");
   const type = named("type");
   const repairer = typeof builder === "string" ? builder.trim() : "";
   const verification = (row) => type && plainName(row[type.name]) === "verification";
@@ -131,9 +132,34 @@ export function lifecycleCopy(templateText, { owner = null, builder = null } = {
     if (builderColumn) next[builderColumn.name] = verification(row) ? repairer : "";
     next[stateOf("state")] = at === active ? "active" : "waiting";
     if (ownerColumn) next[ownerColumn.name] = expandOwner(row[ownerColumn.name], filled, repairer);
+    if (approversColumn && isDevopsArea(area) && plainName(row[id.name]) === FIRST_STEP) {
+      next[approversColumn.name] = internalEngineeringApprovers(row[approversColumn.name]);
+    }
     return next;
   });
   return serializeSheet({ columns, rows: copied });
+}
+
+
+/**
+ * Internal engineering briefs (Seyi, 2026-12-18): "these internal engineering briefs don't need me ... 2 approves from
+ * the engineering org is enough", unless the brief proposes splitting a workspace into multiple Durable Objects,
+ * contradicts his engineering principles, or hits an escalation rule ($20+ spend, a secret key only he can create, an
+ * irreversible call). A new project whose front matter `area` is in DevOps (`devops/...`,
+ * `organization/areas/devops/...`) gets its copied brief row without Seyi (or the Company lead) as an approver, and
+ * with the engineering-org approvers in his place when none of Steve Jobs or Urkel is left to count. Other projects
+ * keep the template's approvers. @supa organization/policies/devops/routine_change.md.
+ */
+const ENGINEERING_APPROVERS = "Linus (CTO); Bug Basher (DevOps)";
+const isDevopsArea = (area) => typeof area === "string" && /(^|\/)devops(\/|$)/i.test(area.trim());
+const approverName = (name) => String(name ?? "").trim().replace(/\s*\([^)]*\)\s*$/, "").replace(/^@+/, "").trim().toLowerCase();
+const isCompanyLead = (name) => ["seyi", "company lead"].includes(approverName(name));
+function internalEngineeringApprovers(cell) {
+  const names = String(cell ?? "").split(";").map((name) => name.trim()).filter(Boolean);
+  if (!names.some(isCompanyLead)) return cell;
+  const kept = names.filter((name) => !isCompanyLead(name));
+  const counts = kept.some((name) => !/^finance\b/i.test(approverName(name)));
+  return (counts ? kept : [...ENGINEERING_APPROVERS.split("; "), ...kept]).join("; ");
 }
 
 /** A note's owner, as its front matter names it, or null. */
@@ -176,7 +202,7 @@ export function withOwner(text, owner) {
  *
  * @returns {Promise<{wrote: string} | {skipped: string, path?: string} | null>} null where `path` gets none at all
  */
-export async function writeLifecycleBeside(store, path, { scope = "private", rules = [], overrides, tier, owner = null, builder = null, roots = DEFAULT_PROJECT_ROOTS } = {}) {
+export async function writeLifecycleBeside(store, path, { scope = "private", rules = [], overrides, tier, owner = null, builder = null, area = null, roots = DEFAULT_PROJECT_ROOTS } = {}) {
   const target = lifecyclePathFor(path, roots);
   if (target === null || typeof store?.put !== "function") return null;
   try {
@@ -202,7 +228,7 @@ export async function writeLifecycleBeside(store, path, { scope = "private", rul
       if (found === null) continue;
       const text = await found.text();
       if (isEncryptedNote(text)) continue;
-      const copy = lifecycleCopy(text, { owner, builder });
+      const copy = lifecycleCopy(text, { owner, builder, area });
       if (copy !== null) {
         template = copy;
         break;
@@ -259,7 +285,7 @@ export async function fillLifecyclesPage(store, { roots, rules = [], overrides, 
     const front = await store.get(project.path).catch(() => null);
     const text = front === null ? null : await front.text();
     const properties = typeof text === "string" && !isEncryptedNote(text) ? noteProperties(text) : null;
-    const done = await writeLifecycleBeside(store, project.path, { scope: "private", rules, overrides, tier: effectiveVisibility(project.path, rules, overrides), owner: ownerIn(properties), builder: ownerIn(properties, "builder"), roots });
+    const done = await writeLifecycleBeside(store, project.path, { scope: "private", rules, overrides, tier: effectiveVisibility(project.path, rules, overrides), owner: ownerIn(properties), builder: ownerIn(properties, "builder"), area: ownerIn(properties, "area"), roots });
     if (done !== null && "wrote" in done) result.written += 1;
     else if (done?.skipped === "exists") result.had += 1;
     else result.skipped += 1;
@@ -335,7 +361,7 @@ export async function newProjectLines(store, path, { scope, rules, overrides, ti
     const properties = noteProperties(content);
     if (!sealed) {
       const roots = await projectRootsOf(store).catch(() => DEFAULT_PROJECT_ROOTS);
-      const line = lifecycleLine(await writeLifecycleBeside(store, path, { scope, rules, overrides, tier, owner: ownerIn(properties), builder: ownerIn(properties, "builder"), roots }));
+      const line = lifecycleLine(await writeLifecycleBeside(store, path, { scope, rules, overrides, tier, owner: ownerIn(properties), builder: ownerIn(properties, "builder"), area: ownerIn(properties, "area"), roots }));
       if (line !== null) lines.push(line);
     }
     const missing = missingFieldsLine(missingFields(properties));

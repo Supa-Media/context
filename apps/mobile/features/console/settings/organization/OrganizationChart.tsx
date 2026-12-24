@@ -110,7 +110,7 @@ export function OrganizationChart({
               <Text variant="rowSub">Source · {link.source || "Direct chart grant"}</Text>
               {link.grantor && <Text variant="rowSub">Grantor · {name(link.grantor)}</Text>}
               <Text variant="rowSub">Principal · {name(link.to)} ({link.to})</Text>
-              <Text variant="rowSub">Delegate · {name(link.from)} ({link.from})</Text>
+              <Text variant="rowSub">Acts for them · {name(link.from)} ({link.from})</Text>
               <Text variant="rowSub">Areas · {link.areas.join(", ") || "None specified"}</Text>
               <Text variant="rowSub">Actions · {link.actions.join(", ") || "None specified"}</Text>
               <Text variant="rowSub">Excludes · {link.exclusions?.join(", ") || "None specified"}</Text>
@@ -308,7 +308,7 @@ export function OrganizationChart({
                       })
                     }
                   >
-                    <Icon name={expanded ? "chevronDown" : "chevronRight"} size={16} color={styles.branchIcon.color} />
+                    <Icon name={expanded ? "chevronDown" : "chevronRight"} size={16} />
                   </PressRow>
                 ) : <View style={styles.branchSpacer} />}
                 <PressRow
@@ -317,7 +317,7 @@ export function OrganizationChart({
                   style={[styles.row, styles.positionRow]}
                   onPress={() => select(position.id)}
                 >
-                  <Icon name={position.kind === "bot" ? "robot" : "person"} size={20} color={styles.branchIcon.color} />
+                  <Icon name={position.kind === "bot" ? "robot" : "person"} size={20} />
                   <View style={[styles.positionWords, !compact && styles.inlineRow]}>
                     <Text variant="rowTitle" style={styles.rowTitle}>{positionName(position)}</Text>
                     <Text variant="rowSub" style={!compact && styles.inlineOccupant}>{occupant(position)}</Text>
@@ -346,10 +346,10 @@ export function OrganizationChart({
             </View>
           ))}
       {view === "org" && rows.length === 0 && (
-        <EmptyState headline={query ? "No matching positions" : "No positions yet"} />
+        <EmptyState icon={query ? "search" : "people"} headline={query ? "No matching positions" : "No positions yet"} />
       )}
       {view === "areas" && filteredAreas.length === 0 && (
-        <EmptyState headline={query ? "No matching areas" : "No areas yet"} />
+        <EmptyState icon={query ? "search" : "people"} headline={query ? "No matching areas" : "No areas yet"} />
       )}
     </View>
   );
@@ -431,7 +431,6 @@ const makeStyles = (colors: Colors) =>
     },
     branch: { width: 44, minHeight: 44, justifyContent: "center", alignItems: "center" },
     branchSpacer: { width: 44 },
-    branchIcon: { color: colors.muted },
     details: { gap: space.x2, paddingVertical: space.x2 },
     positionFacts: { gap: space.x1, paddingBottom: space.x2 },
     detailSection: {

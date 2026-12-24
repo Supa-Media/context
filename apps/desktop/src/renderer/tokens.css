@@ -1,5 +1,7 @@
 /*
- * The design tokens, taken from `apps/mobile/features/design/tokens.ts`.
+ * The design tokens, taken from
+ * `apps/mobile/features/design/tokens/colors.ts`. `test/tokens.test.mjs` fails
+ * when one drifts; `--ground` is `noteSheet`, the color a note is drawn on.
  *
  * Values only — the argument for each of them lives in that file, and this is a
  * transcription of the dark palette rather than a second palette. If a colour
@@ -17,38 +19,39 @@
  */
 
 :root {
-  --ground: #050506;
-  --surface: #0B0B0D;
-  --surface2: #111114;
-  --surface3: #18181C;
+  --ground: #1C1A17;
+  --surface: #191715;
+  --surface2: #201E1B;
+  --surface3: #2B2825;
 
-  --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.14);
+  --line: rgba(237,232,224,0.07);
+  --line-strong: rgba(237,232,224,0.14);
 
-  --text: #F2F2F4;
-  --text2: #A8A8B2;
-  --muted: #75757F;
-  --hero-dim: #5E5E68;
+  --text: #EDE8E0;
+  --text2: #C3BCB2;
+  --muted: #A79F95;
+  --hero-dim: #7A736A;
 
-  --accent: #3B82F6;
-  --accent-dim: rgba(59, 130, 246, 0.13);
-  --accent-text: #CFE0FF;
+  --accent: #8A9BF2;
+  --switch-on: #3550E0;
+  --accent-dim: rgba(138,155,242,0.13);
+  --accent-text: #8A9BF2;
 
-  --ok: #34D399;
-  --ok-text: #6EE7B7;
-  --ok-wash: rgba(52, 211, 153, 0.10);
-  --ok-border: rgba(52, 211, 153, 0.22);
+  --ok: #82C98E;
+  --ok-text: #A6DBAE;
+  --ok-wash: rgba(130,201,142,0.10);
+  --ok-border: rgba(130,201,142,0.22);
 
-  --crit: #F87171;
-  --crit-text: #FCA5A5;
-  --crit-wash: rgba(248, 113, 113, 0.09);
-  --crit-border: rgba(248, 113, 113, 0.24);
+  --crit: #F08C7C;
+  --crit-text: #F5B0A4;
+  --crit-wash: rgba(240,140,124,0.09);
+  --crit-border: rgba(240,140,124,0.24);
 
   /* The live-recording dot. Red at full strength wherever it is drawn. */
   --recording: #DC2626;
 
-  --ink: #08080A;
-  --white: #F2F2F4;
+  --ink: #100F0E;
+  --white: #EDE8E0;
 
   --radius-md: 8px;
   --radius-cta: 11px;

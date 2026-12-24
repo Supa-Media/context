@@ -29,6 +29,7 @@ export function useBrowseNotices({
   current,
   compact,
   quiet = false,
+  onNote = false,
 }: {
   data: ConsoleData;
   files: FileBrowser;
@@ -36,6 +37,8 @@ export function useBrowseNotices({
   compact: boolean;
   /** A page that is the only message on screen (`NotFoundNote`): the intro line steps aside for it. */
   quiet?: boolean;
+  /** A note is what is on screen, rather than a list of them. */
+  onNote?: boolean;
 }) {
   /*
     `=== null`, and never `!== undefined`. A binding that has not answered is
@@ -209,7 +212,7 @@ export function useBrowseNotices({
   const introAnswer = useContextIntro(
     current?.id ?? null,
     intro === null ? null : intro.kind,
-    data.demo !== true && !compact,
+    data.demo !== true && (!compact || onNote),
   );
   /*
     The demo keeps its line permanently, and it is the one case where that is
@@ -242,21 +245,25 @@ export function useBrowseNotices({
     phone's trailing capsule holds, which the layout argues at length is
     spoken for by the note's own actions — a design decision rather than this
     one, and the conservative half is here.
+
+    OVER A NOTE ON A PHONE IT CAN BE ANSWERED (Quiet, 2026-12-22). A team link
+    lands on a note, so it is still said there; but it was the first two lines
+    of every page a member ever opened. Answered once, it is off the notes, and
+    it stays, unanswerable, on Folders and each folder's page, where the list
+    it explains is.
   */
   const introVisible =
-    !quiet && intro !== null && (data.demo === true || compact || introAnswer.visible);
+    !quiet && intro !== null && (data.demo === true || ((compact && !onNote) || introAnswer.visible));
 
   /*
     MOVES INTO ANOTHER CONTEXT, WHICH FINISH AFTER THE PRESS THAT STARTED THEM.
 
     Every other operation reports itself by the tree changing while somebody
-    watches. This one can still be running minutes later, in a scheduled action
-    on a server, with nothing on this device involved — so it gets a line here,
-    in the band that already holds "something is happening and it is yours to
-    know about".
+    watches. This one can still stop minutes later, in a scheduled action on a
+    server, with nothing on this device involved, so a move that failed or left
+    something behind gets a line here. One under way, or done, says nothing.
 
-    Dismissal is per move and only for a finished one (see
-    `contextMoveNotices`), and it is written down: a finished row stays
+    Dismissal is per move, and it is written down: a finished row stays
     listable for a day, so a set that lived only here meant the same line on
     every launch until it aged out — a Dismiss button that worked until you
     closed the app. The durable half is `dismissContextMove`; this set is what

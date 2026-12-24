@@ -27,7 +27,7 @@ describe("the note card", () => {
     expect(Number(styles.topCard.marginRight) + space.x3).toBe(styles.editorCard.marginRight);
   });
 
-  it("sits on the chrome; on paper that is the page's own paper, and the hairlines draw its edges", () => {
+  it("sits on the chrome, beige on paper, so its rounded corner shows", () => {
     expect(styles.body.backgroundColor).toBe(lightColors.chromeSurface);
   });
 

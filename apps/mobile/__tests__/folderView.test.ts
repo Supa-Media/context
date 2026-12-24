@@ -25,7 +25,7 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { noteColumnWidth, noteGutterFor } from "../features/app/frame";
+import { pageColumnWidth, pageGutterFor } from "../features/app/frame";
 import { layout } from "../features/design/tokens";
 import { FolderView } from "../features/console/files/FolderView";
 import type { FileEntry, FolderListing } from "../features/console/files/types";
@@ -212,9 +212,10 @@ describe("what an empty folder is told", () => {
    * them "this folder has nothing in it" is a false statement about somebody
    * else's context, of exactly the kind the visibility rules exist to avoid.
    */
-  test("a member sees 'nothing shared with you', not 'nothing here'", () => {
+  test("a member sees 'nothing shared', not 'nothing here'", () => {
     const view = mount({ listing: listing([]), canSetVisibility: false });
-    expect(view.container.textContent).toContain("Nothing in this folder is shared with you");
+    expect(view.container.textContent).toContain("Nothing shared");
+    expect(view.container.textContent).not.toContain("Nothing here");
     expect(view.container.textContent).not.toContain("nothing in it yet");
   });
 
@@ -257,7 +258,8 @@ describe("the folder's placeholder", () => {
    */
   test("a member is still told what they are not being shown", () => {
     const view = mount({ listing: listing([file("README.md")]), canSetVisibility: false });
-    expect(view.container.textContent).toContain("Nothing in this folder is shared with you");
+    expect(view.container.textContent).toContain("Nothing shared");
+    expect(view.container.textContent).not.toContain("Nothing here");
   });
 });
 
@@ -324,45 +326,41 @@ describe("a folder is a page in the note's own column", () => {
    * precisely so a line of text does not run the width of the glass.
    *
    * The fix is the column, not a number: `FolderView` reads the same
-   * `noteColumnWidth` the editor cuts its measure from.
+   * page column every page of rows is drawn in.
    */
   test("the listing is held to the measure and centred in what is left", () => {
     const view = mount({ listing: listing([file("findings.md")]) });
     const column = view.container.querySelector('[data-testid="folder-column"]');
     expect(column).not.toBeNull();
     const style = getComputedStyle(column!);
-    expect(Number.parseFloat(style.maxWidth)).toBe(noteColumnWidth);
+    expect(Number.parseFloat(style.maxWidth)).toBe(pageColumnWidth);
     expect(style.alignSelf).toBe("center");
   });
 
   /**
    * THE property, and the reason the width is imported rather than written:
-   * a centred column of `noteColumnWidth` starts at exactly the character the
-   * note's first line starts at. The breadcrumb over both pages is indented to
-   * `noteGutterFor`, so a folder name that did not land on the same sum would
+   * a centred column of `pageColumnWidth` starts at exactly the character the
+   * path over a folder page is indented to, `pageGutterFor`, so a folder name that did not land on the same sum would
    * sit visibly off the path above it.
    *
    * Both halves are asserted, because the constant can drift from the column
    * it is supposed to name in two different directions:
    *
-   *  - It is the measure the **editor** cuts, which `LiveEditor.web.tsx`
-   *    spends as `readingMeasureEm` em of the note's own `noteFontSize`. A
-   *    `noteColumnWidth` that stopped being that product would centre the
-   *    folder on a column no note has.
-   *  - It is the measure **`noteGutterFor`** centres, which is what everything
+   *  - It is `pageMeasureEm` of the note's own `noteFontSize`.
+   *  - It is the measure **`pageGutterFor`** centres, which is what everything
    *    drawn above a page lines up with.
    *
    * SABOTAGE: give either one a number of its own — 620, say, which is what
    * `BrowsePane` carried as a dead style — and one of these two fails.
    */
-  test("its first character is the note's first character", () => {
-    // The editor's own measure, multiplied out exactly as the CSS does.
-    expect(noteColumnWidth).toBe(layout.readingMeasureEm * layout.noteFontSize);
+  test("its first character is under the path's first character", () => {
+    // A page of rows is wider than a note's prose column (the owner's 640 for notes, 2026-12-22).
+    expect(pageColumnWidth).toBe(layout.pageMeasureEm * layout.noteFontSize);
     for (const width of [900, 1024, 1440]) {
       // What the column's own left edge works out to: the document box centres
       // it, so half of what the measure did not use sits either side.
-      const centred = (width - layout.notePadX * 2 - noteColumnWidth) / 2;
-      expect(layout.notePadX + centred).toBe(noteGutterFor(width));
+      const centred = (width - layout.pagePadX * 2 - pageColumnWidth) / 2;
+      expect(layout.pagePadX + centred).toBe(pageGutterFor(width));
     }
   });
 
@@ -372,7 +370,7 @@ describe("a folder is a page in the note's own column", () => {
    * margin goes on governing — the same floor the editor's `max(0, …)` has.
    */
   test("it cannot bind on a phone, where the margin governs", () => {
-    expect(noteColumnWidth).toBeGreaterThan(390);
-    expect(noteGutterFor(390)).toBe(layout.notePadX);
+    expect(pageColumnWidth).toBeGreaterThan(390);
+    expect(pageGutterFor(390)).toBe(layout.pagePadX);
   });
 });

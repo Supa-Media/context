@@ -119,20 +119,15 @@ describe("a collision means different things to a copy and to a move", () => {
     });
   });
 
-  /**
-   * The same asymmetry `planPaste` already encodes: a move that renamed itself
-   * out of a collision did something other than what was asked, and the
-   * original is already gone.
-   */
-  test("a move is refused rather than renamed", () => {
-    const verdict = canDrop(
-      drag("1-projects/plan.md"),
-      { kind: "folder", path: "2-areas" },
-      [],
-      listings,
-    );
-    expect(verdict.ok).toBe(false);
-    expect(verdict.ok === false && verdict.reason).toMatch(/already has something called plan\.md/);
+  /** Sayo, 2026-12-14: a clash resolves on its own. A move was refused here. */
+  test("a move takes the next free name too, numbered rather than called a copy", () => {
+    expect(
+      canDrop(drag("1-projects/plan.md"), { kind: "folder", path: "2-areas" }, [], listings),
+    ).toEqual({
+      ok: true,
+      action: "move",
+      moves: [{ from: "1-projects/plan.md", to: "2-areas/plan-2.md" }],
+    });
   });
 
   test("a copy back into its own folder is a duplicate, and is allowed", () => {
@@ -156,7 +151,8 @@ describe("the impossible moves are refused, by delegation not by rewriting", () 
     const verdict = canDrop(drag("1-projects"), { kind: "folder", path: "1-projects/sub" }, [], {});
     expect(verdict.ok).toBe(false);
     expect(verdict.ok === false && verdict.reason).toMatch(/A folder cannot be moved inside itself/);
-    expect(verdict.ok === false && verdict.reason).toMatch(/1-projects/);
+    // The row by the name the tree gives it, never its path.
+    expect(verdict.ok === false && verdict.reason).toMatch(/^projects: /);
   });
 
   test("a folder cannot be dropped onto itself", () => {
@@ -289,33 +285,31 @@ describe("a multi-select drag is one gesture, so it is all or nothing", () => {
     });
   });
 
-  /**
-   * The half-applied move is the thing somebody spends an afternoon undoing,
-   * and afterwards it is indistinguishable from a move they made on purpose.
-   */
-  test("one colliding path refuses the whole drop and names that path", () => {
-    const verdict = canDrop(
-      drag("1-projects/sub", "1-projects/plan.md"),
-      { kind: "folder", path: "2-areas" },
-      [],
-      listings,
-    );
-    expect(verdict.ok).toBe(false);
-    expect(verdict.ok === false && verdict.reason).toContain("1-projects/plan.md");
-    expect(verdict.ok === false && verdict.reason).toMatch(/already has something called plan\.md/);
-    // And emphatically not a partial plan for the path that would have worked.
-    expect(verdict).not.toHaveProperty("moves");
+  test("a clash renames the one that clashes and moves the rest as they are", () => {
+    expect(
+      canDrop(
+        drag("1-projects/sub", "1-projects/plan.md"),
+        { kind: "folder", path: "2-areas" },
+        [],
+        listings,
+      ),
+    ).toMatchObject({
+      ok: true,
+      moves: [
+        { from: "1-projects/sub", to: "2-areas/sub" },
+        { from: "1-projects/plan.md", to: "2-areas/plan-2.md" },
+      ],
+    });
   });
 
-  test("two dragged rows with the same name collide with each other, not just with the folder", () => {
+  test("two dragged rows with the same name are told apart, not landed on each other", () => {
     const verdict = canDrop(
       drag("1-projects/plan.md", "1-projects/sub/plan.md"),
       { kind: "root" },
       [],
       listings,
     );
-    expect(verdict.ok).toBe(false);
-    expect(verdict.ok === false && verdict.reason).toContain("1-projects/sub/plan.md");
+    expect(verdict.ok && verdict.moves.map((move) => move.to)).toEqual(["plan.md", "plan-2.md"]);
   });
 
   test("copying two rows with the same name gives the second a free name of its own", () => {

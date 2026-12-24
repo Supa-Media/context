@@ -14,7 +14,7 @@ import { useEverywhereSearch, type EverywhereSearch } from "./useEverywhereSearc
 import type { PaletteSearch } from "../../design/components/Palette";
 import { useBlendedDeviceSearch } from "../../offline/useDeviceSearch";
 import type { Reachability } from "../../offline/copy";
-import { LoopChoice } from "../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../design/components/sketch/SwipeChoice";
 
 /**
  * ⌘K's chrome for searching every workspace: the timing pill beside the field,
@@ -53,7 +53,7 @@ export function TimingPill({
   );
 }
 
-/** "All workspaces" and one chip per workspace, scrolling sideways when there are many. */
+/** "All workspaces" and one chip per workspace, scrolling sideways when there are many. A phone's are in its one row of filters (`SearchLookIn.tsx`). */
 export function WorkspaceChips({
   contexts,
   narrowed,
@@ -67,7 +67,7 @@ export function WorkspaceChips({
   // One workspace is nothing to choose between.
   if (contexts.length < 2) return null;
   const chip = (slug: string | null, label: string) => {
-    return <LoopChoice key={slug ?? "all"} label={label} on={narrowed === slug} onPress={() => onNarrow(slug)} testID={`palette-scope-${slug ?? "all"}`} />;
+    return <SwipeChoice key={slug ?? "all"} label={label} on={narrowed === slug} onPress={() => onNarrow(slug)} testID={`palette-scope-${slug ?? "all"}`} />;
   };
   return (
     <View style={styles.chipRow}>
@@ -210,12 +210,14 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: space.x2,
-      paddingHorizontal: layout.readingMargin,
+      // The first choice's words start where the rows' do: these, the scroll's 4 and the choice's own 6.
+      paddingLeft: 6,
+      paddingRight: space.x4,
       // Clear of the field's rule above, as below (Dev2, 2026-10-14: "too close").
       paddingTop: space.x3,
       paddingBottom: space.x2,
     },
-    // Room above and below for the pencil loop, which a scroll view would clip.
+    // Room above and below for the highlighter, which a scroll view would clip.
     chips: { gap: space.x1, paddingVertical: 4, paddingHorizontal: 4 },
     pressed: { opacity: 0.6 },
     hint: { flexShrink: 1, fontFamily: fonts.body, fontSize: pointerType.meta, color: colors.muted },

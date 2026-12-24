@@ -1,90 +1,103 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Text } from "../design/components/Text";
-import { space } from "../design/tokens";
-import { useColors } from "../design/theme";
 import { firstParam } from "../invite/invite";
-import { PhoneSignInForm } from "../auth/PhoneSignInForm";
 import { usePhoneSignIn } from "../auth/usePhoneSignIn";
 import { landAfterSignIn } from "../auth/landing";
-import { afterSignIn, codeSentTo, toOrdinarySignIn, type OpenAnswer } from "./signInLink";
+import { rememberFromTex } from "../auth/gmailFirst/fromTex";
+import { afterSignIn, askForCode, stepAfter, toOrdinarySignIn, type LinkStep, type OpenAnswer } from "./signInLink";
+import { LinkAskView, LinkCodeView, LinkExpiredView } from "./SignInLinkViews";
 
 /**
  * `/signin/<token>`: the link Tex texts once the notes of somebody set up by
- * text are ready (`functions/textSignIn.ts`). Opening it texts a code to the
- * phone it was texted to, from Tex's line when that phone texts Tex, and this
- * page asks for it; the code, typed back, signs in and goes on to the link's
- * own destination. The link alone never signs anybody in, so a forwarded link
- * is no use to whoever it was forwarded to (Q14, Sayo and Billy, 2026-11-30;
- * built on Billy's conditions of 2026-12-01).
+ * text are ready (`functions/textSignIn.ts`). It is a page with one button,
+ * which texts a code to the phone the link was texted to, from Tex's line when
+ * that phone texts Tex; the code, typed back, signs in and goes on to the
+ * link's own destination. The link alone never signs anybody in, so a
+ * forwarded link is no use to whoever it was forwarded to (Q14, Sayo and
+ * Billy, 2026-11-30; built on Billy's conditions of 2026-12-01).
+ *
+ * Opening the page sends nothing (Dev, 2026-12-21: "it's weird getting a code
+ * the user didn't explicitly ask for"). A press that sends nothing says why and
+ * leaves the button there; only somebody who picks the ordinary sign-in goes
+ * to it.
  *
  * The page holds the link, never the number: it shows the phone's last four
  * digits, and signs in and texts again by the link.
- *
- * Opening happens here, in the page, never on the request for it, so a link
- * preview that fetches the address without running the page spends nothing.
- * A spent link, or one no code could be texted for, falls back to the
- * ordinary sign-in on the way to the same place.
  */
 export function SignInLinkScreen() {
-  const colors = useColors();
+  const router = useRouter();
   const params = useLocalSearchParams<{ token?: string | string[] }>();
   const token = firstParam(params.token);
   const open = useAction(api.functions.textSignIn.open);
+  const resend = useAction(api.functions.textSignIn.resend);
   const [answer, setAnswer] = useState<OpenAnswer | null>(null);
-  const started = useRef(false);
+  const [step, setStep] = useState<LinkStep>(token === null ? { step: "expired" } : { step: "ask", error: null });
+  const [sending, setSending] = useState(false);
+  const pressed = useRef(false);
 
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    void (async () => {
-      let opened: OpenAnswer = { status: "spent" };
-      try {
-        opened = token === null ? opened : ((await open({ token })) as OpenAnswer);
-      } catch {
-        // Unreachable: the ordinary sign-in still works.
-      }
-      setAnswer(opened);
-    })();
-  }, [open, token]);
+  // Every one of these links leads to connecting a Gmail, which then goes back to Messages.
+  useEffect(() => rememberFromTex(), []);
 
-  if (answer === null) {
-    return (
-      <View style={[styles.ground, { backgroundColor: colors.ground }]} testID="signin-link-page">
-        <ActivityIndicator color={colors.text2} size="small" />
-        <Text variant="rowSub">Texting you a code…</Text>
-      </View>
-    );
+  async function send() {
+    // A ref, not `sending`: two taps in one frame would both read it false.
+    if (token === null || pressed.current) return;
+    pressed.current = true;
+    setSending(true);
+    const next = await askForCode(answer, {
+      open: async () => (await open({ token })) as OpenAnswer,
+      resend: () => resend({ token }),
+    });
+    pressed.current = false;
+    setSending(false);
+    setAnswer(next);
+    setStep(stepAfter(next));
   }
-  if (answer.status !== "open" || token === null || codeSentTo(answer) === null) {
-    return <Redirect href={toOrdinarySignIn(answer) as never} />;
-  }
-  return <LinkCode answer={answer} link={{ token, ending: answer.ending }} />;
-}
 
-/** The code half of the sign-in page, opened on the phone the code went to. */
-function LinkCode({ answer, link }: { answer: OpenAnswer; link: { token: string; ending: string } }) {
-  const colors = useColors();
-  const router = useRouter();
   const ordinary = () => router.replace(toOrdinarySignIn(answer) as never);
-  const flow = usePhoneSignIn({
-    link,
-    onSignedIn: () => landAfterSignIn(afterSignIn(answer), (href) => router.replace(href as never)),
-    onUnavailable: ordinary,
-  });
+
+  if (step.step === "expired") return <LinkExpiredView onSignIn={ordinary} />;
+  if (step.step === "code" && token !== null && answer?.status === "open") {
+    return <LinkCode answer={answer} link={{ token, ending: answer.ending }} onAnotherWay={ordinary} />;
+  }
   return (
-    <View style={[styles.ground, { backgroundColor: colors.ground }]} testID="signin-link-page">
-      <View style={styles.form}>
-        <PhoneSignInForm flow={flow} onUseEmail={ordinary} />
-      </View>
-    </View>
+    <LinkAskView
+      sending={sending}
+      error={step.step === "ask" ? step.error : null}
+      onSend={() => void send()}
+      onAnotherWay={ordinary}
+    />
   );
 }
 
-const styles = StyleSheet.create({
-  ground: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  form: { width: "100%", maxWidth: 400, paddingHorizontal: space.x5 },
-});
+/** The code half, once a code is on its way to the phone the link was texted to. */
+function LinkCode({
+  answer,
+  link,
+  onAnotherWay,
+}: {
+  answer: OpenAnswer;
+  link: { token: string; ending: string };
+  onAnotherWay: () => void;
+}) {
+  const router = useRouter();
+  const flow = usePhoneSignIn({
+    link,
+    onSignedIn: () => landAfterSignIn(afterSignIn(answer), (href) => router.replace(href as never)),
+    onUnavailable: onAnotherWay,
+  });
+  return (
+    <LinkCodeView
+      sentTo={flow.sentTo ?? ""}
+      code={flow.code}
+      busy={flow.submitting}
+      error={flow.error}
+      resent={flow.resent}
+      onCode={flow.setCode}
+      onComplete={(value) => void flow.verify(value)}
+      onResend={() => void flow.send(true)}
+      onAnotherWay={onAnotherWay}
+    />
+  );
+}

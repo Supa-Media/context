@@ -4,7 +4,8 @@ import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
 import { factProps } from "../../tree/facts.js";
 import { areasRootOf } from "./botCards.js";
 import { botCardOf } from "./botBind.js";
-import { seatOfPerson } from "./personSeat.js";
+import { withTexSeats } from "../../workspaceStore/orgChart.js";
+import { seatOfPerson, texSeated } from "./personSeat.js";
 import { servedListingStore } from "../../tree/served.js";
 
 const { holderOfArea, roleArea } = mailRoles;
@@ -17,16 +18,20 @@ const { holderOfArea, roleArea } = mailRoles;
  * @param {string} role a position ID or a legacy area address
  */
 /**
- * `store`, able to list the whole tree, so a seat's bot card is found whoever's folder it is in. A tool call's store
+ * `store`, able to list the bots' folders, so a seat's bot card is found whoever's folder it is in. A tool call's store
  * has no `treeEntries` of its own, and without one `botCards` looks only in the sender's own bots folder: every
  * `role:pos-N` held by another person's bot was refused as "card" (Dev2's `role:pos-12` to Billy in `bots/shyoh/`,
- * 2026-12-16, logged `role_mail_refused` reason card).
+ * 2026-12-16, logged `role_mail_refused` reason card). The folders cards live in are listed, not the whole tree, and
+ * once for each store this returns: every send in the app listed every note there is (SUPA-292, 2026-12-23).
  */
-function listed(store) {
+export function listed(store) {
   if (typeof store?.treeEntries === "function" || typeof store?.treeManifest !== "function") return store;
-  const listing = servedListingStore(store);
-  return Object.assign(Object.create(store), { treeEntries: () => listing.treeEntries() });
+  const listing = servedListingStore(store, { narrow: true });
+  return Object.assign(Object.create(store), { treeEntries: () => listing.treeEntries(), treeEntriesUnder: (folders) => listing.treeEntriesUnder(folders), cardLevels: true });
 }
+
+/** Said when the org chart could not be read: nothing was sent, and the same line may be sent again. */
+const CHART_BUSY = "conflict: the org chart can't be read right now, so nothing was sent. Try again in a few seconds.";
 
 /** Why a position address was refused, logged by reason (never a note's words), so a refusal can be traced. */
 function refuse(reason, role, error = null) {
@@ -35,15 +40,41 @@ function refuse(reason, role, error = null) {
   } catch {
     // Logging never breaks the answer.
   }
-  return { error: "refused: no verified destination for this position. Check the published chart and bot card." };
+  // A chart that could not be read says nothing about the seat, so it is never told as a wrong address (2026-12-24).
+  if (reason === "chart-unreadable") return { error: CHART_BUSY };
+  return { error: "refused: no verified destination for this position. Check the org chart and bot card." };
+}
+
+/**
+ * The address of the numbered position `role`, from one question to the workspace object, which reads the chart from
+ * the position notes it holds (`workspaceStore/orgChart.js`) and names the seat only to a reader who may open its note:
+ * what the gateway's own chart checks, which opens every position's and every area's note, one call each, and held each
+ * message in the app for about twelve seconds (SUPA-292, 2026-12-23). Null for anything but a clear answer, and the
+ * whole chart is read as before to say why.
+ */
+async function seatHere(store, role) {
+  if (typeof store.objectBots?.position !== "function") return null;
+  const answer = await store.objectBots.position("seat", { as: role }).catch(() => null);
+  const seat = answer?.ok === true && Number.isSafeInteger(answer.version) && answer.version >= 1 ? answer.seat : null;
+  if (seat?.id !== role) return null;
+  const address = "role:" + seat.id;
+  if (!seat.actor || seat.kind === "human") return { role: seat.id, position: true, mail: address, holder: seat.actor ? "human holder" : "vacant" };
+  const card = await botCardOf(listed(store), seat.actor, { byMail: true });
+  if (!card || card.ambiguous || card.taken || card.mail !== seat.actor) return null;
+  return { role: seat.id, position: true, holder: seat.actor, mail: address };
 }
 
 export async function resolveRole(store, role, { explicit = true } = {}) {
   // Read under the sender's grant on every send. Never infer a position holder from
   // an area owner, an old thread, or an unpublished position edit.
+  const positionId = /^pos-[1-9][0-9]{0,8}$/.test(role);
+  const seated = explicit && positionId && store.mailPositionChart ? await seatHere(store, role) : null;
+  if (seated !== null) return seated;
   if (explicit && store.mailPositionChart) {
     try {
-      const view = await store.mailPositionChart(role);
+      let view = await store.mailPositionChart(role);
+      // A read that came back with no chart at all is retried once: a position ID can only be a chart's (SUPA-234).
+      if (positionId && !view?.chart) view = await store.mailPositionChart(role);
       // `role:cto` and `role:pos-17` name one seat; the address kept is the permanent ID.
       const byId = view.chart?.positions.filter((p) => p.id === role) ?? [];
       const seats = byId.length ? byId : (view.chart?.positions.filter((p) => p.aliases?.includes(role)) ?? []);
@@ -54,7 +85,8 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
         // `role:pos-12`, 2026-12-16), though the seat the line goes to was exactly as published.
         if (!Number.isSafeInteger(view.version) || view.version < 1 || view.issues?.length)
           return refuse("unpublished", role);
-        const [seat] = seats;
+        // A position Tex holds is its person's to answer, so mail to it goes where theirs does (`withTexSeats`).
+        const seat = withTexSeats(view.chart.positions).find((p) => p.id === seats[0].id);
         if (seats.length !== 1 || view.deliverySeat?.id !== seat.id)
           return refuse(view.authorityStale ? "seat-changed" : "seat-unpublished", role);
         const address = "role:" + seat.id;
@@ -71,9 +103,26 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
         return { role: seat.id, position: true, holder: seat.actor, mail: address };
       }
       if (view.authorityStale || view.issues?.length) return refuse("stale", role);
+      // No seat in the chart for a permanent ID, or the live notes name one the chart lacks: the legacy area aliases
+      // cannot know either, so falling through told Linus "pos-3 is no role here" (2026-12-22). Refuse for the real reason.
+      if (positionId || view.deliverySeat) return refuse(view.chart ? "seat-unpublished" : "chart-empty", role);
     } catch (error) {
       return refuse("chart-unreadable", role, error);
     }
+  }
+  // No chart reader on this store (a store the authority preview did not reach): a permanent position ID is still the
+  // workspace object's chart's, read through `objectBots.position("reach")` as the mail-reach check reads it. Falling
+  // through to the legacy area aliases told a bot "pos-1 is no role here" on a direct-mail note (Grok Bot, 2026-12-23).
+  if (explicit && positionId && !store.mailPositionChart && typeof store.objectBots?.position === "function") {
+    const reach = await store.objectBots.position("reach", {}).catch(() => null);
+    const seats = reach?.ok && Array.isArray(reach.seats) ? reach.seats : null;
+    const seat = seats?.find((p) => p.id === role) ?? null;
+    if (seat === null) return refuse(seats ? "seat-unpublished" : "chart-empty", role);
+    const address = "role:" + seat.id;
+    if (!seat.actor || seat.kind === "human") return { role: seat.id, position: true, mail: address, holder: seat.actor ? "human holder" : "vacant" };
+    const card = await botCardOf(listed(store), seat.actor, { byMail: true });
+    if (!card || card.ambiguous || card.taken || card.mail !== seat.actor) return refuse("card", role);
+    return { role: seat.id, position: true, holder: seat.actor, mail: address };
   }
   // Older workspaces can still address an area without a chart position.
   const root = await areasRootOf(store);
@@ -98,13 +147,14 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
       : null;
   if (owned !== null)
     return { role, area, holder: owned.name, mail: owned.mail };
-  const holder = holderOfArea(properties);
+  const byTex = typeof properties.owner === "string" && properties.owner.trim().startsWith("@") && (await texSeated(store, properties.owner.trim()));
+  const holder = byTex ? null : holderOfArea(properties);
   if (holder === null) {
     const owner =
       typeof properties.owner === "string" ? properties.owner.trim() : "";
     return {
       error: owner.startsWith("@")
-        ? `refused: role ${role} is held by ${owner}, who has no delegate bot; name them with to`
+        ? `refused: role ${role} is held by ${owner}, who has no executive assistant or other bot acting for them; name them with to`
         : `refused: role ${role} is held by no bot here; name the one you mean with to`,
     };
   }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FILES, REPO, bodyFor, github, openSearchPr } from "./search-promote-pr.mjs";
 
-const [CONFIG, PAGE] = FILES;
+const [CONFIG, PAGE, COPY] = FILES;
 const pin = "a3c749c636149624f7635a9088f5371c3d4ac264";
 const b64 = (s) => Buffer.from(s).toString("base64");
 
@@ -22,7 +22,7 @@ function fakeGithub(onMain) {
   return { call, calls };
 }
 
-const pinned = { [CONFIG]: '{"hits":5}\n', [PAGE]: "# Search\n" };
+const pinned = { [CONFIG]: '{"hits":5}\n', [PAGE]: "# Search\n", [COPY]: '{"hits":5}\n' };
 
 test("no search change opens nothing", async () => {
   const gh = fakeGithub(pinned);
@@ -30,15 +30,16 @@ test("no search change opens nothing", async () => {
   assert.equal(gh.calls.length, 0);
 });
 
-test("a search change opens one pull request on Context with only the changed file", async () => {
+test("a search change opens one pull request on Context with the changed files and Tex's copy of the config", async () => {
   const gh = fakeGithub(pinned);
   const made = { ...pinned, [CONFIG]: '{"hits":8}\n' };
   const result = await openSearchPr({ call: gh.call, made, pinned, name: "More hits", by: "Dev", pin, id: "abc 1" });
   assert.equal(result.number, 9);
   assert.equal(result.branch, "tex-lab/search-abc-1");
   const puts = gh.calls.filter((c) => c.method === "PUT");
-  assert.equal(puts.length, 1);
-  assert.equal(puts[0].path, `/repos/${REPO}/contents/${CONFIG}`);
+  assert.equal(puts.length, 2, "the config and Tex's copy of it");
+  assert.deepEqual(puts.map((c) => c.path), [`/repos/${REPO}/contents/${CONFIG}`, `/repos/${REPO}/contents/${COPY}`]);
+  assert.equal(Buffer.from(puts[1].body.content, "base64").toString(), made[CONFIG], "the copy is byte-equal to the config");
   assert.equal(Buffer.from(puts[0].body.content, "base64").toString(), made[CONFIG]);
   assert.equal(puts[0].body.sha, `blob-${CONFIG}`, "the write is conditional on main's blob");
   assert.equal(puts[0].body.branch, result.branch);

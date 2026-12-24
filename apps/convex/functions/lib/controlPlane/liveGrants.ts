@@ -342,7 +342,7 @@ export async function contextsForGrant(
     // member of, at the lowest role among them (`lib/textGroupReach.ts`); nothing of its sponsor's own, no setup, and no
     // pin reader's names (`lib/textGroupHomeOnly.ts`).
     if (live.grant.texGroup?.homeOnly === true) {
-      const homeRows = await homeOnlyRows(ctx, live.grant, live.workspace);
+      const homeRows = await homeOnlyRows(ctx, live.grant, live.workspace, options.withoutNames !== true);
       return options.withoutNames === true ? homeRows.map(({ grantedNames: _names, people: _people, ...row }) => row) : homeRows;
     }
     const setup = await groupSetupRow(ctx, live, own.workspaceId, options.withoutNames === true);

@@ -13,6 +13,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { buildFeedbackEnvelope, parseDsn, type SentryTarget } from "./envelope";
 import type { FeedbackReport } from "./report";
+import { captureFeedbackDeliveryFailure, captureFeedbackReport } from "../observability/posthog";
 
 /** How long a post to Sentry may take before the report is kept for later. */
 const SEND_TIMEOUT_MS = 15_000;
@@ -97,13 +98,22 @@ export async function deliverFeedback(
 
   if (!delivered) {
     await ctx.runMutation(internal.functions.feedback.releaseFeedback, { receiptId: reservation.receiptId });
+    await captureFeedbackDeliveryFailure();
     throw new ConvexError({ code: "FEEDBACK_UNAVAILABLE", message: "The report could not be sent just now." });
   }
   await ctx.runMutation(internal.functions.feedback.markFeedbackSent, { receiptId: reservation.receiptId });
+  await captureFeedbackReport({
+    feedbackId: reservation.eventId,
+    errorEventId: report.errorEventId,
+    source: report.source,
+    channel: channel ?? feedbackChannel(report),
+    platform: report.app.platform,
+    hasScreenshot: report.screenshot !== undefined,
+  });
   return { eventId: reservation.eventId };
 }
 
-async function postToSentry(
+export async function postToSentry(
   sentry: SentryTarget,
   { eventId, userId, now, report }: { eventId: string; userId: Id<"users">; now: number; report: FeedbackReport },
 ): Promise<boolean> {

@@ -175,8 +175,14 @@ describe("nothing in this section is carried by colour alone", () => {
   */
   test("every verdict appears as text, not only as a tone", () => {
     const text = panel().textContent ?? "";
-    for (const verdict of VERDICT_ORDER) {
+    // The two Context can run read Off until they are started; the rest say why they never will.
+    expect(text).toContain("Plugin runsOff");
+    expect(text).toContain("Plugin needs-approvalOff");
+    for (const verdict of ["files-only", "wont-run", "unknown"] as const) {
       expect(text).toContain(verdictHeading(verdict));
+    }
+    for (const verdict of VERDICT_ORDER) {
+      expect(open(panel(), `plugin-${verdict}`).textContent).toContain(verdictHeading(verdict));
     }
   });
 
@@ -186,13 +192,6 @@ describe("nothing in this section is carried by colour alone", () => {
 
   test("a refusal names its call in text", () => {
     expect(open(panel(), "plugin-wont-run").textContent).toContain("child_process");
-  });
-
-  test("the count of each verdict is a number beside its name", () => {
-    const text = panel().textContent ?? "";
-    for (const verdict of VERDICT_ORDER) {
-      expect(text).toContain(`${verdictHeading(verdict)} · 1`);
-    }
   });
 
   /*
@@ -300,11 +299,12 @@ describe("a screen reader can report and operate the consent form", () => {
   cannot fit.
 */
 describe("nothing is lost at phone width", () => {
-  test("every verdict group, its evidence and the floor line all survive", () => {
+  test("every plugin, its evidence and the floor line all survive", () => {
     const text = panel().textContent ?? "";
-    for (const verdict of VERDICT_ORDER) expect(text).toContain(verdictHeading(verdict));
-    expect(text).toContain("floor, not a guarantee");
-    expect(text).toContain("shared into this context");
+    for (const verdict of VERDICT_ORDER) expect(text).toContain(`Plugin ${verdict}`);
+    const page = open(panel(), "plugin-runs").textContent ?? "";
+    expect(page).toContain("floor, not a guarantee");
+    expect(page).toContain("shared into this context");
     // The evidence is a fact about one plugin, so it is on that plugin's screen
     // — still a screen a phone has to fit, which is what this block is for.
     expect(open(panel(), "plugin-wont-run").textContent).toContain("child_process");
@@ -330,23 +330,10 @@ describe("nothing is lost at phone width", () => {
         runtime: NO_RUNTIME,
       }),
     );
-    /*
-      THE LIST'S controls, which are now two per row and no more: the press that
-      changes the plugin's state, and the way to everything else. Five plugins,
-      so ten — and the check that matters is the shape rather than the count:
-      every row has a Details, and only the two verdicts Context can run have a
-      press of their own.
-    */
+    // Every row has its Details, and nothing on the list approves a plugin: that is on its own page.
     const names = controls(container).map(accessibleName);
-    expect(names.filter((name) => name === "Details")).toHaveLength(5);
-    /*
-      One press of its own, on the one plugin that has one. `plugin-runs` can be
-      approved here; `plugin-needs-approval` names hosts and this fixture has no
-      egress, so it cannot be approved at all and is offered no door to a screen
-      that could only refuse it. The other three cannot run in Context.
-    */
-    expect(names.filter((name) => name === "Enable…")).toHaveLength(1);
-    expect(names.filter((name) => name === "Approve…")).toHaveLength(0);
+    expect(names.filter((name) => name.startsWith("Details of "))).toHaveLength(5);
+    expect(names.filter((name) => /^(Enable|Approve)/.test(name))).toHaveLength(0);
 
     /*
       And the consent form is still reachable, one screen in. It was on the row

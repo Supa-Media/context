@@ -15,6 +15,7 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { judgeFor } from "../src/workspaceStore/serve.js";
 import { serveMail, MAIL_OPS } from "../src/workspaceStore/mailOps.js";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { seedChart } from "./orgSeats.mjs";
 
 function sqlite() {
   const db = new DatabaseSync(":memory:");
@@ -38,7 +39,7 @@ const MAIL_POWER = { from: "chief-assistant", to: "chief", areas: [], actions: [
 
 function world() {
   const sql = sqlite();
-  assert.equal(workspaceDecisionLedger(sql).create("chart", { mailSeats: SEATS, links: [MAIL_POWER] }).ok, true);
+  assert.equal(seedChart(sql, { mailSeats: SEATS, links: [MAIL_POWER] }).ok, true);
   const bots = {
     cardOfMail: (name) => (["aide"].includes(name) ? { props: { belongs_to: "@chief" } } : null),
     mailOf: (v) => v,

@@ -26,19 +26,24 @@ export function flagIds(): string[] {
   return Object.keys(FLAGS);
 }
 
+/** Whether the list turns `flagId` on for everyone in code (`defaultOn: true`). */
+function defaultOn(flagId: string): boolean {
+  return isFlagId(flagId) && FLAGS[flagId]?.defaultOn === true;
+}
+
 /** Whether the list turns `flagId` on for staff in code (`staff: true`). */
 function staffDefault(flagId: string): boolean {
   return isFlagId(flagId) && FLAGS[flagId]?.staff === true;
 }
 
-/** A flag's mode; `off` for a missing row or an id not on the list. */
+/** A flag's mode; `everyone` when `defaultOn: true` and no row exists, else `off` for a missing row or unknown id. */
 export async function flagMode(ctx: Db, flagId: string): Promise<FlagMode> {
   if (!isFlagId(flagId)) return "off";
   const row = await ctx.db
     .query("featureFlags")
     .withIndex("by_flag", (q) => q.eq("flagId", flagId))
     .first();
-  return row?.mode ?? "off";
+  return row?.mode ?? (defaultOn(flagId) ? "everyone" : "off");
 }
 
 /** Whether `userId` has `flagId` on. */
@@ -48,7 +53,7 @@ export async function flagOnFor(ctx: Db, userId: Id<"users">, flagId: string): P
     .query("featureFlags")
     .withIndex("by_flag", (q) => q.eq("flagId", flagId))
     .first();
-  const mode = row?.mode ?? "off";
+  const mode = row?.mode ?? (defaultOn(flagId) ? "everyone" : "off");
   if (mode === "everyone") return true;
   if ((row === null || mode === "people") && staffDefault(flagId) && (await userIsStaff(ctx, userId))) return true;
   if (mode !== "people") return false;
@@ -113,6 +118,7 @@ export async function flagsFor(ctx: Db, userId: Id<"users">): Promise<string[]> 
   }
   const on = new Set<string>();
   for (const [flagId, mode] of modes) if (mode === "everyone") on.add(flagId);
+  for (const flagId of ids) if (!modes.has(flagId) && defaultOn(flagId)) on.add(flagId);
   const listed: Doc<"featureFlagPeople">[] = await ctx.db
     .query("featureFlagPeople")
     .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -127,4 +133,39 @@ export async function flagsFor(ctx: Db, userId: Id<"users">): Promise<string[]> 
   const staffFlags = [...ids].filter((flagId) => staffDefault(flagId) && !on.has(flagId) && (modes.get(flagId) ?? "people") === "people");
   if (staffFlags.length > 0 && (await userIsStaff(ctx, userId))) for (const flagId of staffFlags) on.add(flagId);
   return [...on].sort();
+}
+
+/**
+ * Whether `flagId` is on for a whole workspace: on for **every** member of it (`flagOnFor`), since a flag that changes
+ * what the workspace's own rows serve changes it for all of its members at once. A workspace with no members, or with
+ * more than `maxMembers`, is off unless the flag is on for everyone and `everyoneUnbounded` is set: a member walk is
+ * for small, known groups first (staff). Used by `files.tree-copy-stopped` (`lib/nodes/treeCopyStop.ts`) and
+ * `files.privacy-from-object` (`nodesPrivacy.authority`).
+ */
+export async function flagOnForEveryMember(
+  ctx: Db,
+  workspaceId: Id<"workspaces">,
+  flagId: string,
+  { maxMembers, everyoneUnbounded = false }: { maxMembers: number; everyoneUnbounded?: boolean },
+): Promise<boolean> {
+  if (!isFlagId(flagId)) return false;
+  const row = await ctx.db
+    .query("featureFlags")
+    .withIndex("by_flag", (q) => q.eq("flagId", flagId))
+    .first();
+  // Off for everyone is the common case: one indexed read and no member walk. A row set to `off` wins over the staff
+  // default, as `flagOnFor` has it.
+  const mode = row?.mode ?? (defaultOn(flagId) ? "everyone" : staffDefault(flagId) ? "people" : "off");
+  if (mode === "off") return false;
+  if (mode === "everyone" && everyoneUnbounded) return true;
+  const members = await ctx.db
+    .query("workspaceMembers")
+    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+    .take(maxMembers + 1);
+  if (members.length === 0 || members.length > maxMembers) return false;
+  if (mode === "everyone") return true;
+  for (const member of members) {
+    if (!(await flagOnFor(ctx, member.userId, flagId))) return false;
+  }
+  return true;
 }

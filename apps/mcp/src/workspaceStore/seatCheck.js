@@ -48,6 +48,6 @@ export function seatRefusedHere({ setting, root, path, stored, next, writer }) {
   if (handle === owner) return null;
   return {
     code: SEAT_READ_ONLY,
-    message: `refused: ${changed.join(" and ")} on ${path} is ${owner}'s delegate seat, and only ${owner} may change it. Leave ${changed.length === 1 ? "that line" : "those lines"} as ${changed.length === 1 ? "it is" : "they are"}, then try again. Nothing was written.`,
+    message: `refused: ${changed.join(" and ")} on ${path} ${changed.length === 1 ? "says" : "say"} who ${owner}'s executive assistant and missed-asks bot are, and only ${owner} may change it. Leave ${changed.length === 1 ? "that line" : "those lines"} as ${changed.length === 1 ? "it is" : "they are"}, then try again. Nothing was written.`,
   };
 }

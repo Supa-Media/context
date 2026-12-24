@@ -4,6 +4,12 @@ import { scopeLabel } from "../layout/SearchScope";
 import { FOLDERS_PAGE, inboxFolderNow, setHomeView, type HomeView } from "./homeView";
 import { leavePage, previousPage } from "./phoneHistory";
 
+/** A folder in the words of its page: a one-word name starts with a capital ("‹ Projects"), any other is as it was written. */
+function folderWords(folder: string): string {
+  const label = scopeLabel(folder);
+  return /^[a-z]+$/.test(label) ? label.charAt(0).toUpperCase() + label.slice(1) : label;
+}
+
 /**
  * WHERE THE PHONE'S BACK BUTTON GOES, AND WHAT IT SAYS.
  *
@@ -50,7 +56,7 @@ export const VISITOR_HOME_LABEL = "Home";
 export function pageTarget(key: string, visitor = false): PhoneBackTarget {
   if (key === "") return { folder: null, label: visitor ? VISITOR_HOME_LABEL : HOME_LABEL, view: "inbox" };
   if (key === FOLDERS_PAGE) return { folder: null, label: FOLDERS_LABEL, view: "folders" };
-  return { folder: key, label: isMarkdown(key) ? displayName(baseName(key)) : scopeLabel(key) };
+  return { folder: key, label: isMarkdown(key) ? displayName(baseName(key)) : folderWords(key) };
 }
 
 /**
@@ -93,7 +99,7 @@ function upLevels(selectedPath: string | null, mapOpen: boolean, view: HomeView,
   const segments = parent.split("/").filter(Boolean);
   segments.forEach((_, index) => {
     const folder = segments.slice(0, index + 1).join("/");
-    levels.push({ folder, label: scopeLabel(folder) });
+    levels.push({ folder, label: folderWords(folder) });
   });
   return levels;
 }

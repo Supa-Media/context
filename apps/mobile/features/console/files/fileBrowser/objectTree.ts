@@ -30,6 +30,7 @@ import {
   watchFrame,
 } from "@context/shared/src/treeFrames.cjs";
 import { fetchLiveTicket, ticketProtocols } from "@context/shared/src/liveTicket.cjs";
+import type { GrantRefresh } from "../../../agent/consoleGrantCache";
 import type { FolderListing } from "../types";
 
 /** How long a workspace the object does not serve reads Convex before the object is asked again. */
@@ -75,8 +76,8 @@ export interface ObjectTreeOptions extends ObjectTreeEvents {
   gatewayOrigin: string;
   /** Ask for the workspace's change signal as well as the folders (`onHead`). */
   head?: boolean;
-  /** The console grant's token; `refresh` mints a new one. Rejects when there is none. */
-  token: (refresh: boolean) => Promise<string>;
+  /** The console grant's token; a `rejected` one is replaced, once for everyone holding it. Rejects when there is none. */
+  token: (refresh: GrantRefresh) => Promise<string>;
   /** For tests: the socket and the clock. */
   open?: (url: string, protocols: string[]) => SocketLike;
   /** For tests: trade the token for a socket ticket (`POST /presence/ticket`). */
@@ -101,7 +102,7 @@ export function openObjectTree(options: ObjectTreeOptions): ObjectTree {
   let socket: SocketLike | null = null;
   let stopped = false;
   let failures = 0;
-  let refresh = false;
+  let refresh: GrantRefresh = false;
   let retry: unknown = null;
   let ping: unknown = null;
 
@@ -140,7 +141,7 @@ export function openObjectTree(options: ObjectTreeOptions): ObjectTree {
     } catch (error) {
       failures += 1;
       // A token the gateway refused is minted afresh next time.
-      if ((error as { status?: number })?.status === 401) refresh = true;
+      if ((error as { status?: number })?.status === 401) refresh = { rejected: token };
       return later(failures >= 3 ? NOT_SERVED_RETRY_MS : backoffMs(failures - 1));
     }
     if (stopped) return;
@@ -184,13 +185,10 @@ export function openObjectTree(options: ObjectTreeOptions): ObjectTree {
       if (event.code === TREE_CLOSE_REAUTH) return later(0);
       options.onServed(false);
       failures += 1;
-      // Refused before it opened: the grant may be the reason, so the next try mints a new one, once. A gateway
-      // that keeps refusing (no object for this workspace, an older deployment) is asked again only after a while,
-      // so the tree reads Convex and no grant is minted every few seconds.
-      if (!opened) {
-        refresh = failures === 1;
-        if (failures >= 3) return later(NOT_SERVED_RETRY_MS);
-      }
+      // Refused before it opened. The ticket was bought with the token a moment ago, so the token is good and none is
+      // minted: a token refused for real is refused at the ticket (401), above.
+      // A gateway that keeps refusing (no object here, an older deployment) is asked again only after a while.
+      if (!opened && failures >= 3) return later(NOT_SERVED_RETRY_MS);
       later(backoffMs(failures - 1));
     };
   };

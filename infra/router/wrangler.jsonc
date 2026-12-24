@@ -70,6 +70,11 @@
     // If it is unset (no secret configured yet, e.g. a fresh self-hosted
     // deploy), the Worker fails CLOSED: /api/auth/* returns a 503 naming this
     // variable, and the rest of the site is unaffected.
+    //
+    // NOTE_READER — "off" stops the shell at a note's console address from
+    // carrying the note reader (`src/noteReader.ts`); on when unset.
+    // MCP_ENDPOINT — the gateway's MCP endpoint the note reader reads
+    // through; unset means the app's own default.
   },
 
   // The texting Worker, read for a chat's live view of its jobs
@@ -117,7 +122,8 @@
     "preview": {
       "name": "context-router-__PREVIEW__",
       "workers_dev": true,
-      "vars": { "DEV_SIGN_IN": "on" },
+      // The note reader reads through this preview's own gateway: unset, it is production's, which refuses the preview.
+      "vars": { "DEV_SIGN_IN": "on", "MCP_ENDPOINT": "https://context-mcp-__PREVIEW__.__WORKERS_DEV__/mcp" },
       "services": [
         { "binding": "TEXTS_SIMULATOR", "service": "context-agent-__PREVIEW__" },
         { "binding": "TEXTS", "service": "context-agent-__PREVIEW__" }

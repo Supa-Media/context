@@ -21,8 +21,9 @@ export interface RunSettings {
   dailyLimit: number;
   /** Minutes a Cloudflare bot's mail waits before a run, 1 to 30. */
   batchMinutes: number;
-  /** Maximum concurrent helpers per run, 1 to 6. */
+  /** Maximum concurrent helpers per run, 1 to 20. */
   helperLimit: number;
+  warmMinutes: number;
 }
 
 export declare const RUNS_ON: readonly RunsOn[];
@@ -42,9 +43,28 @@ export declare const MIN_HELPER_LIMIT: number;
 export declare const MAX_HELPER_LIMIT: number;
 export declare const DEFAULT_HELPER_LIMIT: number;
 export declare function helperLimitOf(value: unknown): number | null;
+/** A run's container size (SUPA-241). */
+export interface Box {
+  instance: string;
+  label: string;
+  vcpu: number;
+  memoryGiB: number;
+  helpers: number;
+  /** Helpers that fit beside the main run and one heavy command (SUPA-317). */
+  besideHeavy: number;
+  /** Heavy commands that may run at once (SUPA-317). */
+  heavySlots: number;
+  /** US dollars per running hour. */
+  perHour: number;
+}
+export declare const BOXES: readonly Box[];
+export declare const BOX_SCALING: boolean;
+export declare function boxFor(helperLimit: number, scaling?: boolean, classes?: boolean): Box;
+export declare function boxParts(box: Box, helperLimit: number): string[];
 export declare const MIN_BATCH_MINUTES: number;
 export declare const MAX_BATCH_MINUTES: number;
 export declare const DEFAULT_BATCH_MINUTES: number;
+export declare const MAX_WARM_MINUTES: number;
 export declare const HARNESS_LABEL: Readonly<Record<Harness, string>>;
 export declare const BILLING_LABEL: Readonly<Record<Billing, string>>;
 export declare const PLAN_LABEL: Readonly<Record<Plan, string>>;
@@ -52,10 +72,15 @@ export declare function modelOf(id: unknown): RunModel | null;
 export declare function providerOf(billing: Billing): Provider;
 export declare function dollars(value: unknown): number | null;
 export declare function batchMinutesOf(value: unknown): number | null;
+export declare function warmMinutesOf(value: unknown): number | null;
 export declare function runSettings(props: Record<string, unknown> | null | undefined): RunSettings;
 export declare const DEFAULT_FALLBACK_MODEL: string;
-/** The Codex settings a Cloudflare run falls back to when its own harness can't run, or null. */
+export declare const DEFAULT_CLAUDE_FALLBACK_MODEL: string;
+export declare const DEFAULT_GOOGLE_FALLBACK_MODEL: string;
+/** The settings (Codex, or Claude Code for a Codex card) a Cloudflare run falls back to when its own harness can't run, or null. */
 export declare function fallbackOf(props: Record<string, unknown> | null | undefined): RunSettings | null;
+export declare function fallbacksOf(props: Record<string, unknown> | null | undefined): RunSettings[];
+export declare function sharesAccounts(props: Record<string, unknown> | null | undefined): boolean;
 export declare function runsOnCloudflare(props: Record<string, unknown> | null | undefined): boolean;
 export declare function costOf(model: string, tokensIn: number, tokensOut: number): number;
 export declare function tokenWords(count: number): string;

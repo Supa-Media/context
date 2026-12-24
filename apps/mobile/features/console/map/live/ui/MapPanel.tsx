@@ -112,7 +112,7 @@ export function Feed({
     );
   }
   return (
-    <View testID="map-feed" accessibilityRole="list">
+    <View testID="map-feed" role="group" aria-label="What is happening">
       {items.map((item) => (
         <Pressable
           key={item.key}
@@ -184,13 +184,13 @@ export const makeStyles = (colors: Colors) =>
       borderBottomColor: colors.lineStrong,
     },
     feedRowCompact: { paddingVertical: 7 },
-    feedHover: { backgroundColor: colors.surface2 },
+    feedHover: { backgroundColor: colors.chipFill },
     feedFace: { paddingTop: 1 },
     feedText: { flex: 1, minWidth: 0 },
     line: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 19, color: colors.text2 },
     lineNow: { color: colors.text },
     strong: { fontWeight: "700", color: colors.text },
-    when: { fontFamily: fonts.body, fontSize: pointerType.label, color: colors.chromeMuted, marginTop: 2 },
+    when: { fontFamily: fonts.body, fontSize: pointerType.label, color: colors.frameMuted, marginTop: 2 },
     between: {
       flexDirection: "row",
       alignItems: "center",

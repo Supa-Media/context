@@ -1,6 +1,6 @@
 /**
  * The mail-reach check on a bot's send (`mail/mailReach.js`, `organization/policies/company/mail.md`): read the policy note's
- * front matter and the published chart on every send, judge the line, and refuse it (when the note says
+ * front matter and the org chart on every send, judge the line, and refuse it (when the note says
  * `enforced: true`) or warn and log (until then). Every refusal is logged by reason and position ids, never a note's
  * words, as role mail's are (`mailRoleTo.js`).
  */

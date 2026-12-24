@@ -24,7 +24,7 @@ position the link covers (Dev2, 2026-12-16). A manager grants and revokes
 powers for the people under them without waiting on each person; a peer, a
 report or a bot above grants nothing, and a `parent` chain that loops makes
 nobody an ancestor. The grant names its grantor in `grantedBy`, so the
-published chart records who granted what for whom. A position that already holds a power may pass it to
+owner's grants record who granted what for whom. A position that already holds a power may pass it to
 another position, never wider in powers or positions than its own, and never to
 its own position or to another position held by the same bot. A grant traces
 back to the person through live links, so a passed-on power lapses with the
@@ -41,7 +41,7 @@ Every act is recorded as "assistant for person, under power".
 
 ## Delegate lines retire at each person's cutover
 
-A person is cut over once the published chart names an assistant, a bot of
+A person is cut over once the owner's grants name an assistant, a bot of
 their own, holding their `mail` power. That assistant is then their seat: it
 replaces their person card's `delegate:` line and, because a seat comes before
 an area's own line, every area `delegate:` line on areas they own, for area

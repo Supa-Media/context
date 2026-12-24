@@ -3,8 +3,8 @@
  * each bot is there, and the mail that moved between positions lately. One call, read from this object's own tables in
  * one turn, for the app's office canvas (`http/orgLiveRoute.js`).
  *
- * - **Positions** come from the published chart (`ws_decisions` row `chart`, `mailSeats`): id, title, areas, parent and
- *   holder. A position's obligations are its open rows in `ws_obligations` (`obligations.js`): `open`, `overdue` (past
+ * - **Positions** come from the position notes (`orgChart.js`): id, title, areas, parent and holder. A position's
+ *   obligations are its open rows in `ws_obligations` (`obligations.js`): `open`, `overdue` (past
  *   `due_at`), and `working` / `waiting` once obligations carry a claim (`isWorking`, when `obligations.js` exports it;
  *   until then every open one is waiting), and `closed7d`, cleared in the last week.
  * - **Bots** are the cards this reader may open. Status is the card and check-in presence (`botPresence.cjs`:
@@ -32,7 +32,9 @@ import { seatOf } from "./positionMail.js";
 import { blockerOf } from "./askBlockers.js";
 import { checksBetween, CHECKS_KEPT_MS } from "./botCheckLog.js";
 import { HOMES } from "./api.js";
+import { OBLIGATION_LOG_OP, serveObligationLog } from "./obligationLog.js";
 import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
+import { orgChartAsWritten } from "./orgChart.js";
 
 const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf, botRuntime } = presence;
 const { cardMailName } = botFolders;
@@ -76,16 +78,9 @@ const firstSeat = (seats, handle) => (typeof handle === "string" && handle !== "
 const seatsOf = (seats, handle) => seats.filter((seat) => seat.actor && seat.actor === handle).map((seat) => seat.id);
 const finite = (value) => (value === null || value === undefined ? null : Number.isFinite(Number(value)) ? Number(value) : null);
 
-function publishedChart(sql) {
-  if (!hasTable(sql, "ws_decisions")) return { version: null, seats: [], links: [] };
-  const row = all(sql.exec("SELECT version, record FROM ws_decisions WHERE id = 'chart'"))[0];
-  let record = {};
-  try {
-    record = JSON.parse(row?.record ?? "{}") ?? {};
-  } catch {
-    record = {};
-  }
-  return { version: row?.version ?? null, seats: Array.isArray(record.mailSeats) ? record.mailSeats : [], links: Array.isArray(record.links) ? record.links : [] };
+/** The org chart, read from the position notes (`orgChart.js`). */
+export function publishedChart(sql) {
+  return orgChartAsWritten(sql);
 }
 
 /**
@@ -373,6 +368,17 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
   }));
   return { from, to, chartVersion: version, positions, bots, events: unique.slice(0, MAX_REPLAY_EVENTS), truncated: unique.length > MAX_REPLAY_EVENTS };
 }
+
+/**
+ * `ws.obligations.log`: each bot's obligations over 24h or 7d (`obligationLog.js`, SUPA-255), at the same clearance and
+ * against the same org chart as the office, a review's position read as the bot holding it now.
+ */
+export function serveObligations(store, fields, judge) {
+  if (store.rows?.home?.() !== HOMES.OBJECT) return { served: false };
+  return serveObligationLog(store, fields, judge, { seats: () => publishedChart(store.sql).seats });
+}
+
+export { OBLIGATION_LOG_OP };
 
 /** The object's answer to `ws.org.live`: the live office, or a replay when `from` and `to` are given. */
 export function serveOrgLive(store, fields, judge) {

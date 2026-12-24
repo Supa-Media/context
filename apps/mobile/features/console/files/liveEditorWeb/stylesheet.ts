@@ -88,12 +88,18 @@ function adoptStyles(doc: Adopting, css: string): boolean {
 export function liveEditorCss(colors: Colors): string {
   const dark = themeOfGround(colors.ground) === "dark";
   return `
+/* Everything round the page steps back while somebody types in it; see design/typingDim.web.ts. */
+[data-steps-back] { transition: opacity 0.2s ease-out; }
+html[data-typing] [data-steps-back] { opacity: 0.35; }
+@media (prefers-reduced-motion: reduce) { [data-steps-back] { transition: none; } }
 .cm-lp-root {
   --lp-heading: ${colors.text};
   --lp-muted: ${colors.text2};
   --lp-link: ${colors.noteLink};
+  --lp-check: ${colors.switchOn};
+  --lp-check-ink: ${colors.switchKnob};
   --lp-missing: ${dark ? 0.75 : 0.55};
-  --lp-code-bg: ${colors.well};
+  --lp-code-bg: ${colors.chipFill};
   --lp-mark: ${colors.markWash};
   --lp-tag: ${colors.text};
   --lp-tag-wash: ${colors.tapeWash};
@@ -120,7 +126,7 @@ export function liveEditorCss(colors: Colors): string {
     that every --lp-* any mounted stylesheet reads is one declared here, which
     is the guard rather than this paragraph.
   */
-  --lp-content: ${colors.text2};
+  --lp-content: ${colors.text};
   /*
     Hairlines, which this file had no token for at all — a rule that needed one
     borrowed --lp-code-bg, and that is the code fence's *fill*: #F5F5F5 on a
@@ -162,6 +168,8 @@ export function liveEditorCss(colors: Colors): string {
     is the note's body text and existed before anything here needed a token.
   */
   --lp-body: ${fonts.reading};
+  /* The interface face, for the small lines the page draws itself: a table's header, a callout's head. */
+  --lp-ui: ${fonts.body};
   /*
     THE READING MEASURE — the one --lp-* here that is not a colour or a face.
 
@@ -205,7 +213,7 @@ export function liveEditorCss(colors: Colors): string {
   */
   font-size: ${layout.noteFontSize}px;
   line-height: 24px;
-  padding: 14px ${layout.notePadX}px;
+  padding: 24px ${layout.notePadX}px 160px;
   overflow: auto;
 }
 /*
@@ -267,22 +275,12 @@ export function liveEditorCss(colors: Colors): string {
 */
 @media (max-width: ${layout.narrowBreakpoint - 0.02}px) and (pointer: coarse) {
   .cm-lp-root .cm-scroller {
-    /*
-      Measured off Obsidian mobile: 16px on a 24px line box, 24px of side
-      padding. Ours was 16.5/1.65 in 20px, which is a 27px line box — 13%
-      looser than the reference and enough to make a paragraph read as a list
-      of lines rather than a block of prose.
-    */
-    font-size: ${typeScale.body}px;
-    line-height: 1.5;
-    padding: 8px 24px 32px;
+    /* 17 on 26, with 20 either side: a phone is held further away (Quiet, 2026-12-22). */
+    font-size: ${touchType.body}px;
+    line-height: 26px;
+    padding: 12px ${layout.noteMargin}px 96px;
   }
-  /*
-    The note is the whole screen here rather than a column beside a file tree,
-    so it is drawn in the full-strength ink — themeVars' compact ? text : text2,
-    which is the same sentence in the same two colours.
-  */
-  .cm-lp-root { --lp-content: ${colors.text}; }
+  .cm-lp-root .cm-lp-h2 { font-size: ${touchType.h2}px; }
   /* The phone's title: 28, against 32 on a pointer (livePreview.ts). */
   .cm-lp-root .cm-lp-h1 { font-size: ${touchType.noteTitle}px; }
 }
@@ -305,7 +303,19 @@ export function liveEditorCss(colors: Colors): string {
   room above for the title's descent, more below so the chips read as the
   name's and not the first paragraph's. The chips draw themselves.
 */
-.cm-lp-root .cm-lp-property-slot { padding: 2px 0 12px; cursor: default; }
+.cm-lp-root .cm-lp-property-slot { padding: 8px 0 16px; cursor: default; }
+/*
+  With no title line in the text, the name is drawn over the editor, which keeps its own room above its first line
+  (24 on a pointer, 12 on a phone), and no blank line follows. The line is drawn up into that room, and the box keeps
+  more below, so the distances are the ones under a written title. Moved, not given a margin: CodeMirror measures a
+  block widget without its margins.
+*/
+.cm-lp-root .cm-lp-property-slot-untitled { padding: 0 0 20px; }
+.cm-lp-root .cm-lp-property-slot-untitled > * { position: relative; top: -12px; }
+@media (max-width: ${layout.narrowBreakpoint - 0.02}px) and (pointer: coarse) {
+  .cm-lp-root .cm-lp-property-slot-untitled { padding: 0 0 32px; }
+  .cm-lp-root .cm-lp-property-slot-untitled > * { top: 0; }
+}
 ${livePreviewStyles}
 ${commentStyles(colors, fonts.body)}
 ${mockPinStyles(colors, fonts.body)}

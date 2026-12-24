@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Icon } from "../../design/components/Icon";
 import { Animated, Easing, Pressable, StyleSheet, View, type TextStyle } from "react-native";
 import { Circle, Path, Svg } from "react-native-svg";
 import { Text } from "../../design/components/Text";
@@ -157,6 +158,7 @@ export function TexRunCard({
         onPress={onToggle}
         accessibilityRole="button"
         accessibilityState={{ expanded: showSteps, disabled: live }}
+        aria-expanded={showSteps}
         accessibilityLabel={head.label}
         testID={testID === undefined ? undefined : `${testID}-head`}
       >
@@ -169,9 +171,12 @@ export function TexRunCard({
             </Text>
           </>
         ) : (
-          <Text variant="meta" style={styles.done} numberOfLines={1}>
-            {`${head.label} · ${head.steps} ${open ? "⌄" : "›"}`}
-          </Text>
+          <>
+            <Text variant="meta" style={styles.done} numberOfLines={1}>
+              {`${head.label} · ${head.steps}`}
+            </Text>
+            <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
+          </>
         )}
       </Pressable>
 

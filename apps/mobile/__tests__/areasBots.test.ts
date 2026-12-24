@@ -8,7 +8,8 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { botMailNote, botsOf, conversationsOf, mailOfBot, routinesOfBot, withHooks } from "../features/console/files/folderPage/areas/bots";
-import { capWords, threadPathsFor } from "../features/console/files/folderPage/areas/BotsPage";
+import { actingLabel } from "../features/console/files/folderPage/areas/seat";
+import { threadPathsFor } from "../features/console/files/folderPage/areas/BotsPage";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 
@@ -41,14 +42,22 @@ describe("bots", () => {
     expect(bots[1]!.card.path).toBe("areas/people/pipeline.md");
   });
 
+  test("a bot its person's own card names is their executive assistant there; any other bot only acts for them", () => {
+    const with_ = (delegate: string) => botsOf("areas", [...NOTES, note("areas/people/nora.md", { kind: "person", delegate })], "@nora")[0]!.areas[0]!;
+    expect(with_("Grok Bot").assistant).toBe(true);
+    expect(with_("Pipeline").assistant).toBeUndefined();
+    expect(actingLabel("Grok Bot · Main assistant", { assistant: "Grok Bot" })).toBe("Executive assistant");
+    expect(actingLabel("Socials", { assistant: "Grok Bot" })).toBe("Acts for owner");
+    expect(actingLabel("Socials", null)).toBe("Acts for owner");
+    expect(actingLabel(null, null)).toBe("Executive assistant");
+  });
+
   test("the areas it holds, with its cap on each, and no cap where its card gives no number", () => {
     const grok = bots[0]!;
     expect(grok.areas).toEqual([
       { folder: "areas/finance", title: "Finance", role: "delegate", cap: null, modes: [], actsFor: "@nora" },
       { folder: "areas/operations/scorecard", title: "Scorecard", role: "owner", cap: 20, modes: [] },
     ]);
-    expect(capWords(grok)).toBe("20% of its week here");
-    expect(capWords(bots[2]!)).toBe("No caps");
   });
 
   // Dev, 2026-11-27: "these bots say they setup their webhooks but it still shows as setup in mail".

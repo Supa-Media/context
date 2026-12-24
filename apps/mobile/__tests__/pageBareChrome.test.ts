@@ -25,12 +25,12 @@ afterEach(() => {
   unmount = null;
 });
 
-function mount(bare: boolean): HTMLElement {
+function mount(over: boolean): HTMLElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root: Root = createRoot(container);
   // A page at the top of the workspace: its ‹ goes back to Notes, which a note's ‹ names.
-  act(() => root.render(createElement(PhoneBack, { levels: phoneBackLevels("plan.page.md"), onGo: () => {}, bare })));
+  act(() => root.render(createElement(PhoneBack, { levels: phoneBackLevels("plan.page.md"), onGo: () => {}, over })));
   unmount = () => {
     act(() => root.unmount());
     container.remove();

@@ -12,9 +12,6 @@ export type StartStatus =
   | "too_many";
 export type ConfirmStatus = "added" | "moved" | "wrong" | "expired" | "has_own_workspace" | "too_many";
 
-export const EMAILS_INTRO =
-  "Sign in with any of these. Anything shared with one of them reaches you here. Mail goes to the one marked.";
-
 export function startError(status: string): string | null {
   switch (status as StartStatus) {
     case "sent":

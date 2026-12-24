@@ -18,7 +18,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { RowExtrasProvider, rowExtras } from "../features/console/files/folderPage/rowExtras";
 import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
 import { DROP_FINISHED_NOTE, DROP_HEADER_NOTE, planGroupDrop } from "../features/console/files/folderPage/projects/dropPlans";
-import { RankedList, densityOf, healthWordsOf } from "../features/console/files/folderPage/projects/RankedList";
+import { RankedList, STATUS_MAX, densityOf, healthWordsOf } from "../features/console/files/folderPage/projects/RankedList";
 import { MID_HEALTH_MAX, MID_NAME_MIN } from "../features/console/files/folderPage/projects/RankedTrail";
 import { parseLifecycle } from "../features/console/files/folderPage/projects/lifecycle";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
@@ -266,8 +266,8 @@ describe("the list by priority", () => {
     );
     expect(testIds(container, "folder-row")).toHaveLength(1);
     expect(testIds(container, "projects-group-head").map((head) => head.textContent)).toContain("P3 · 1");
-    // The priority cell keeps its place, empty.
-    expect(testIds(container, "projects-priority").map((node) => node.textContent)).toEqual([""]);
+    // And no empty cell in front of the name: it starts at the table's edge (Dev, 2026-12-24).
+    expect(testIds(container, "projects-priority")).toHaveLength(0);
     const rowText = testIds(container, "folder-row")
       .map((row) => row.textContent ?? "")
       .join(" ");
@@ -340,7 +340,7 @@ describe("the list by priority", () => {
       }),
     );
     const chips = testIds(container, "projects-counts")[0]!;
-    expect(chips.textContent).toBe("6 active2 in progress2 to do5 need attention3 no priority");
+    expect(chips.textContent).toBe("6 active2 in progress0 verifying2 to do5 need attention3 no priority");
     await act(async () => {
       testIds(container, "projects-count-attention")[0]!.click();
     });
@@ -460,6 +460,34 @@ describe("the list by priority", () => {
     for (const trail of testIds(container, "projects-trail")) expect(getComputedStyle(trail).flexShrink).toBe("1");
     const names = [...container.querySelectorAll<HTMLElement>('[data-testid="projects-row"] *')].filter((el) => getComputedStyle(el).minWidth === `${MID_NAME_MIN}px`);
     expect(names.length).toBeGreaterThan(0);
+    // It asks for no more than that, so a long name does not shrink the trail and cut "Not started" (A-H28).
+    // Sabotage: drop `rowNameYields` and the basis is auto again.
+    for (const name of names) expect(getComputedStyle(name).flexBasis).toBe("0px");
+  });
+
+  // A-P40: a sentence written as a status took the whole cell and the name was 0 wide. Sabotage: drop the cap.
+  test("a row's status word never shrinks, and has a widest", async () => {
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 1280,
+      }),
+    );
+    const words = testIds(container, "projects-status");
+    expect(words.length).toBeGreaterThan(0);
+    for (const each of words) {
+      expect(getComputedStyle(each).flexShrink).toBe("0");
+      expect(getComputedStyle(each).maxWidth).toBe(`${STATUS_MAX}px`);
+    }
   });
 
   test("wide, the owner is drawn and the percent is not", async () => {
@@ -516,7 +544,7 @@ describe("the list by priority", () => {
     expect(healthWordsOf(alpha, NOW, false, source, null)).toEqual({ tone: "quiet", words: "Not started" });
     expect(healthWordsOf(alpha, NOW, true, source, blocked)).toEqual({ tone: "done", words: "Done" });
     expect(healthWordsOf(byName("bravo.md"), NOW, false, undefined, null)).toEqual({ tone: "waiting", words: "At risk: Supplier is late" });
-    expect(healthWordsOf(alpha, NOW, false, undefined, null)).toEqual({ tone: "ok", words: "On track" });
+    expect(healthWordsOf(alpha, NOW, false, undefined, null)).toEqual({ tone: "track", words: "On track" });
   });
 
   test("a filter that matches nothing says so", async () => {

@@ -25,13 +25,6 @@ export function isPositionNotePath(path) {
   return positionSlugOf(path) !== null;
 }
 
-/** Whether two paths name the same position's note: a note moved from `x.md` into `x/about.md` is the same note. */
-export function samePositionNote(a, b) {
-  if (a === b) return true;
-  const slug = positionSlugOf(a);
-  return slug !== null && slug === positionSlugOf(b);
-}
-
 /** Position note paths with a flat note dropped where its folder's `about.md` also exists. */
 export function preferFolders(paths, pathOf = (each) => each) {
   const folders = new Set(paths.map(pathOf).filter((path) => path?.endsWith("/about.md")).map(positionSlugOf));

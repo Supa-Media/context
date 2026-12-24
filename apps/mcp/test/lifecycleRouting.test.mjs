@@ -92,7 +92,8 @@ test("saving failed verification retires approval asks and sends the builder the
   const [item] = watch.describe("builder", inbox.check("builder"));
   assert.equal(item.lifecycle.state, "failed");
   assert.equal(item.lifecycle.owner, "Builder");
-  assert.match(item.lifecycle.unblock.action, /rerun the verification/);
+  assert.match(item.lifecycle.unblock.action, /record the result in the qa row with by, at and link/);
+  assert.doesNotMatch(item.lifecycle.unblock.action, /requesting approval/);
   save("failed", "Waiting");
   assert.equal(inbox.check("builder").length, 0);
   assert.equal(inbox.check("waiting").length, 1);

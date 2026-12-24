@@ -1,0 +1,53 @@
+# How long the production gateway took to answer Agent Mail's reads over one stretch of time, in steps of ten minutes or one
+# (`scripts/mail-read-timings.mjs`, SUPA-292). Counts and milliseconds only: these logs are public, so no workspace,
+# person or chat is printed. Read-only and manual only, and only from main, where the production environment's keys are.
+name: Mail read timings
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "When to start, in UTC, e.g. 2026-12-23T03:30:00Z (the last 7 days)."
+        required: true
+      minutes:
+        description: "How many minutes from there (10 to 360)."
+        required: true
+        default: "60"
+      step:
+        description: "Minutes in each row."
+        type: choice
+        options: ["10", "1"]
+        default: "10"
+
+permissions:
+  contents: read
+
+jobs:
+  timings:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Read the timings
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FROM: ${{ inputs.from }}
+          MINUTES: ${{ inputs.minutes }}
+          STEP: ${{ inputs.step }}
+        run: node scripts/mail-read-timings.mjs
+      # What else the busiest workspace object was answering in the same minutes, since a read waits for it.
+      - name: Read what the object was doing
+        if: ${{ !cancelled() }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FROM: ${{ inputs.from }}
+          MINUTES: ${{ inputs.minutes }}
+          STEP: ${{ inputs.step }}
+        run: node scripts/object-load.mjs

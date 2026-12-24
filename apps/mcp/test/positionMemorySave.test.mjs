@@ -70,8 +70,11 @@ test("instructions and decisions are an owner's; about.md is the position's note
   const vale = storeFor({ bots: ["vale"] });
   for (const part of ["AGENTS.md", "decisions/launch.md"])
     assert.ok((await positionMemorySave(vale, `organization/positions/product-lead/${part}`, "# x\n", { now: NOW })).refusal, part);
-  for (const part of ["MEMORY.md", "playbooks/release.md", "handovers/2026-12-16.md"])
+  // A seat's routines are its holder's to keep too, and unsigned: the clock reads their front matter (Dev, 2026-12-21).
+  for (const part of ["MEMORY.md", "playbooks/release.md", "handovers/2026-12-16.md", "routines/every-hour/sweep.md"])
     assert.ok((await positionMemorySave(vale, `organization/positions/product-lead/${part}`, "# x\n", { now: NOW })).content, part);
+  assert.equal((await positionMemorySave(vale, "organization/positions/product-lead/routines/daily/x.md", "---\nat: 9am\n---\nx\n", { now: NOW })).content, "---\nat: 9am\n---\nx\n");
+  assert.ok((await positionMemorySave(storeFor({ bots: ["quill"] }), "organization/positions/product-lead/routines/daily/x.md", "# x\n", { now: NOW })).refusal);
   const owner = storeFor({ userId: "user-lee", role: "owner" });
   assert.match((await positionMemorySave(owner, "organization/positions/product-lead/AGENTS.md", "# x\n", { now: NOW })).content, /# x/);
   // The position's own note is saved like any note: its workspace role and access decide, as for the flat note before.

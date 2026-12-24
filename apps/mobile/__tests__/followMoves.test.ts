@@ -167,7 +167,7 @@ describe("the open note, moved to the trash somewhere else", () => {
     h.vanish(["a/note.md"]);
     await h.settle();
     expect(h.lookUpTrashed).toHaveBeenCalledWith("a/note.md");
-    expect(h.marked).toEqual([{ ...answer, path: "a/note.md" }]);
+    expect(h.marked).toEqual([{ ...answer, path: "a/note.md", whileOpen: true }]);
     // Its tab was held open from the moment it left, so the answer has a page to land on.
     expect(h.held).toEqual(["a/note.md"]);
     expect(h.notices).toEqual([]);

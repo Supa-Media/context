@@ -87,7 +87,7 @@ function domain(over: Partial<DomainView> = {}): DomainView {
   };
 }
 
-function viewFor(at: string | undefined): DomainPanelView {
+export function viewFor(at: string | undefined): DomainPanelView {
   const base = { failed: false, homepageChoices: [{ slug: "intake", title: "Client intake" }], actions: ACTIONS };
   const settings = { available: true, paying: true, canManage: true };
   switch (at) {
@@ -229,7 +229,7 @@ export function DomainFixture({ at, site }: { at?: string; site?: string }) {
   return (
     <WebsiteViewOverride.Provider value={websiteFor(site)}>
       <DomainViewOverride.Provider value={viewFor(at)}>
-        <SettingsOverlay data={data} inline section="website" onSelect={() => {}} onDismiss={() => {}} />
+        <SettingsOverlay data={data} section="website" onSelect={() => {}} onDismiss={() => {}} />
       </DomainViewOverride.Provider>
     </WebsiteViewOverride.Provider>
   );

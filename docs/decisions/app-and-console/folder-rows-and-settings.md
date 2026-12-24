@@ -228,6 +228,8 @@ the person switches to another, because two contexts can both have `work/` and a
 stale selection is not an invalid press that fails, it is a valid press that
 lands somewhere nobody chose.
 
+_Superseded in part on 2026-12-22 by [Archive, delete and move happen on the press](./files-leave-on-the-press.md): a move under way, or done, says nothing; only one that failed or left something behind does._
+
 **It is the one file operation that reports itself in a sentence.** Everything
 else in this console finishes inside the press and reports itself by the tree
 changing while somebody watches. A cross-context move can still be running
@@ -383,6 +385,15 @@ while the reverse order leaves a line pointing at nothing, which is a note that
 reads as broken to every client at once. The line is drawn immediately, before
 the upload completes, because the object's name is known before the bytes move
 (below), so the optimistic line is the final one rather than a guess.
+
+**A picture beside words is drawn under them (Dev2, 2026-12-24).** A line that
+is nothing but pictures is a row the editor lays out. A line with words in it
+(`Notes home: ![[a.webp]]`, which agents write often) used to show the embed as
+raw text. Now the words stay, the embed's text is hidden like any other symbol,
+and the picture is drawn under the words inside the same line, so a list item,
+a quote and a callout keep it. It has no handles: rewriting that line would
+rewrite somebody's sentence. Code, table cells, and embeds that do not name a
+picture stay as they were (`imageBlock/inline.ts`, `imageInline.test.ts`).
 
 **The pointer decides between the two verbs, and a resize needs no click at
 all.** Press and release on an image without moving and it is *selected* — ring,

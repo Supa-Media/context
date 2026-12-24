@@ -171,7 +171,7 @@ jest.mock("../features/console/files/LiveEditor", () => ({
 
 const { NoteEditor } =
   require("../features/console/files/NoteEditor") as typeof import("../features/console/files/NoteEditor");
-const { splitNote } =
+const { splitForEditing } =
   require("../features/console/files/frontmatter") as typeof import("../features/console/files/frontmatter");
 const { emptyEditor } =
   require("../features/console/files/editor") as typeof import("../features/console/files/editor");
@@ -488,7 +488,7 @@ describe("what the keys do", () => {
     const app = mountEditor(390);
     app.focus();
 
-    const { frontmatter, body } = splitNote(FILE);
+    const { frontmatter, body } = splitForEditing(FILE);
     // The editor is given the body alone, so the selection is in its
     // coordinates — which is the offset bug this would catch if the two ever
     // stopped agreeing.
@@ -515,7 +515,7 @@ describe("what the keys do", () => {
     const app = mountEditor(390);
     app.focus();
 
-    const { frontmatter, body } = splitNote(FILE);
+    const { frontmatter, body } = splitForEditing(FILE);
     const start = body.indexOf("first");
     mockSelection.start = start;
     mockSelection.end = start + "first".length;
@@ -543,7 +543,7 @@ describe("what the keys do", () => {
     app.focus();
     if (behindAa) app.format();
 
-    const { frontmatter, body } = splitNote(FILE);
+    const { frontmatter, body } = splitForEditing(FILE);
     const line = body.indexOf("The first paragraph");
     mockSelection.start = line + 4;
     mockSelection.end = line + 4;
@@ -564,7 +564,7 @@ describe("what the keys do", () => {
     const app = mountEditor(390);
     app.focus();
 
-    const { frontmatter, body } = splitNote(FILE);
+    const { frontmatter, body } = splitForEditing(FILE);
     const start = body.indexOf("first");
     mockSelection.start = start;
     mockSelection.end = start;
@@ -597,7 +597,7 @@ describe("what the keys do", () => {
     const app = mountEditor(390);
     app.focus();
     app.format();
-    const { body } = splitNote(FILE);
+    const { body } = splitForEditing(FILE);
     mockSelection.start = body.indexOf("Notes");
     mockSelection.end = mockSelection.start;
 
@@ -674,7 +674,7 @@ describe("what the keys do", () => {
   test("underline wraps the selection in <u> tags, and carries the frontmatter", () => {
     const app = mountEditor(390);
     app.focus();
-    const { frontmatter, body } = splitNote(FILE);
+    const { frontmatter, body } = splitForEditing(FILE);
     const start = body.indexOf("first");
     mockSelection.start = start;
     mockSelection.end = start + "first".length;
@@ -744,7 +744,7 @@ describe("the link key over selected words", () => {
   function withWordsSelected(notePaths?: readonly string[]) {
     const app = mountEditor(390, { notePaths });
     app.focus();
-    const { body } = splitNote(FILE);
+    const { body } = splitForEditing(FILE);
     const start = body.indexOf("first paragraph");
     mockSelection.start = start;
     mockSelection.end = start + "first paragraph".length;

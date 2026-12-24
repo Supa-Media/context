@@ -17,11 +17,10 @@
  */
 
 import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type ViewProps } from "react-native";
-import { Path, Svg } from "react-native-svg";
 import { Icon } from "../../../../design/components/Icon";
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { areasType, pointerType } from "../../../../design/tokens";
 import { folderLabel } from "../../paths";
 import { OwnerFace, type Face } from "../Glyphs";
@@ -134,9 +133,9 @@ export function AreasList({
         </Text>
       ) : null}
       {compact ? (
-        tree.areas.map((sub, at) => <PhoneBranch key={sub.seat.folder} node={sub} depth={1} first={at === 0} shared={shared} />)
+        tree.areas.map((sub) => <PhoneBranch key={sub.seat.folder} node={sub} depth={1} shared={shared} />)
       ) : (
-        <AreaBranch node={tree} depth={0} rootTitle={rootTitle} firstTop shared={shared} />
+        <AreaBranch node={tree} depth={0} rootTitle={rootTitle} shared={shared} />
       )}
     </View>
   );
@@ -145,12 +144,12 @@ export function AreasList({
 /* ------------------------------ pointer: rows ------------------------------ */
 
 /** An area row, then its sub-areas unless folded. Depth 0 is the open folder. */
-function AreaBranch({ node, depth, rootTitle, firstTop, shared }: { node: AreaNode; depth: number; rootTitle?: string; firstTop: boolean; shared: Shared }) {
+function AreaBranch({ node, depth, rootTitle, shared }: { node: AreaNode; depth: number; rootTitle?: string; shared: Shared }) {
   const open = shared.isOpen(node.seat.folder);
   return (
     <>
-      <AreaRow node={node} depth={depth} title={rootTitle} open={open} divided={depth === 1 && !firstTop} shared={shared} />
-      {open ? node.areas.map((sub, at) => <AreaBranch key={sub.seat.folder} node={sub} depth={depth + 1} firstTop={at === 0} shared={shared} />) : null}
+      <AreaRow node={node} depth={depth} title={rootTitle} open={open} shared={shared} />
+      {open ? node.areas.map((sub) => <AreaBranch key={sub.seat.folder} node={sub} depth={depth + 1} shared={shared} />) : null}
     </>
   );
 }
@@ -160,17 +159,14 @@ function AreaRow({
   depth,
   title,
   open,
-  divided,
   shared,
 }: {
   node: AreaNode;
   depth: number;
   title?: string;
   open: boolean;
-  divided: boolean;
   shared: Shared;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const { seat } = node;
   const root = depth === 0;
@@ -186,15 +182,16 @@ function AreaRow({
   return (
     <View ref={menuClick.ref as never}>
       <Pressable
+        // It holds buttons (the arrow, the menu), which a button may not.
+        role="link"
         onPress={(event: GestureResponderEvent) => (root && !shared.rootPeeks ? openMenu(pressPoint(event)) : shared.onArea(seat.folder))}
         accessibilityLabel={root ? `${folderLabel(seat.name)}, seat` : `${folderLabel(seat.name)}, area`}
         testID={root ? "area-row-root" : `area-row-${seat.folder}`}
         {...depthProps(depth)}
-        aria-selected={shared.selected === seat.folder}
+        {...({ "aria-current": shared.selected === seat.folder } as object)}
         style={({ hovered }: HoverState) => [
           styles.areaRow,
           { paddingLeft: depth * INDENT + 4 },
-          divided && styles.divided,
           hovered && styles.hover,
           shared.selected === seat.folder && styles.selected,
         ]}
@@ -220,13 +217,15 @@ function AreaRow({
                 row (the owner, 2026-11-24: "remove the deadspace"). The top row's own press opens the menu. */}
             {root ? null : (
               <Pressable
+                role="button"
+                aria-haspopup="menu"
                 onPress={(event: GestureResponderEvent) => openMenu(pressPoint(event))}
                 accessibilityLabel={`Options for ${folderLabel(seat.name)}`}
                 hitSlop={6}
                 style={[styles.more, { opacity: hovered ? 1 : 0 }]}
                 testID={`area-more-${seat.folder}`}
               >
-                <Icon name="more" size={14} color={colors.muted} />
+                <Icon name="more" size={14} />
               </Pressable>
             )}
           </>
@@ -243,6 +242,7 @@ function PhoneHead({ seat, title, shared }: { seat: Seat; title: string; shared:
   const styles = useThemedStyles(makeStyles);
   return (
     <Pressable
+      role="button"
       onPress={(event: GestureResponderEvent) => shared.onMenu(seat, pressPoint(event))}
       onLongPress={(event: GestureResponderEvent) => shared.onMenu(seat, pressPoint(event))}
       accessibilityLabel={`${folderLabel(seat.name)}, seat`}
@@ -258,7 +258,7 @@ function PhoneHead({ seat, title, shared }: { seat: Seat; title: string; shared:
   );
 }
 
-function PhoneBranch({ node, depth, first, shared }: { node: AreaNode; depth: number; first: boolean; shared: Shared }) {
+function PhoneBranch({ node, depth, shared }: { node: AreaNode; depth: number; shared: Shared }) {
   const styles = useThemedStyles(makeStyles);
   const { seat } = node;
   const open = shared.isOpen(seat.folder);
@@ -270,12 +270,13 @@ function PhoneBranch({ node, depth, first, shared }: { node: AreaNode; depth: nu
     <>
       <Pressable
         // The area's panel, full width (`FolderPage.tsx`), where the page draws one; else its page, as before.
+        role="link"
         onPress={() => shared.onArea(seat.folder)}
         onLongPress={openMenu}
         accessibilityLabel={`${folderLabel(seat.name)}, area`}
         testID={`area-row-${seat.folder}`}
         {...depthProps(depth)}
-        style={[styles.block, { paddingLeft: (depth - 1) * INDENT_PHONE }, depth === 1 && !first && styles.divided]}
+        style={[styles.block, { paddingLeft: (depth - 1) * INDENT_PHONE }]}
       >
         <View style={styles.blockName}>
           <Chevron node={node} open={open} size={28} shared={shared} phone />
@@ -293,19 +294,19 @@ function PhoneBranch({ node, depth, first, shared }: { node: AreaNode; depth: nu
           </View>
         )}
       </Pressable>
-      {open ? node.areas.map((sub) => <PhoneBranch key={sub.seat.folder} node={sub} depth={depth + 1} first={false} shared={shared} />) : null}
+      {open ? node.areas.map((sub) => <PhoneBranch key={sub.seat.folder} node={sub} depth={depth + 1} shared={shared} />) : null}
     </>
   );
 }
 
 /** The chevron that folds an area's sub-areas, or the same width of nothing when it has none. */
 function Chevron({ node, open, size, shared, phone = false }: { node: AreaNode; open: boolean; size: number; shared: Shared; phone?: boolean }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const { seat } = node;
   if (node.areas.length === 0) return <View style={{ width: phone ? 18 : size, flexShrink: 0 }} />;
   return (
     <Pressable
+      role="button"
       onPress={() => shared.toggle(seat.folder)}
       accessibilityLabel={open ? `Hide areas in ${folderLabel(seat.name)}` : `Show areas in ${folderLabel(seat.name)}`}
       aria-expanded={open}
@@ -313,11 +314,7 @@ function Chevron({ node, open, size, shared, phone = false }: { node: AreaNode; 
       style={[styles.chevron, { width: size, height: size }, phone && styles.chevronPhone]}
       testID={`area-toggle-${seat.folder}`}
     >
-      <View style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}>
-        <Svg width={14} height={14} viewBox="0 0 14 14" aria-hidden>
-          <Path d="M5 3l4 4-4 4" fill="none" stroke={colors.muted} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
-        </Svg>
-      </View>
+      <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
     </Pressable>
   );
 }
@@ -331,6 +328,7 @@ function OwnerMark({ owner, size, shared }: { owner: string | null; size: number
       : {};
   return (
     <View
+      role="img"
       accessibilityLabel={owner === null ? "No owner" : shared.label(owner)}
       accessibilityHint={hint === "" ? undefined : hint}
       testID="area-owner"
@@ -361,7 +359,6 @@ const makeStyles = (colors: Colors) =>
       paddingRight: 12,
       borderRadius: radii.sm,
     },
-    divided: { borderTopWidth: 1, borderTopColor: colors.line, borderRadius: 0 },
     nameCell: { flexDirection: "row", alignItems: "center", gap: 8, flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
     lines: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
     chevron: { alignItems: "center", justifyContent: "center", borderRadius: radii.sm, flexShrink: 0 },

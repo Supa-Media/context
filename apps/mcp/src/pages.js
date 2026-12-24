@@ -109,8 +109,6 @@ export function pageSkillMissing(content) {
   ].join("\n");
 }
 
-export { PAGE_JOB_LINE } from "../../../packages/shared/src/pages/skill.cjs";
-
 /**
  * What `orient about: "template <name>"` answers: one built-in page template
  * with the current stamp in it, ready to fill

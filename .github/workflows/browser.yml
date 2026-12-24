@@ -86,8 +86,10 @@ jobs:
             apps/mobile/features/console/files/LiveEditor.tsx
             apps/mobile/features/console/files/webview/entry.ts
             apps/mobile/app/[handle]/index.tsx
-            apps/mobile/app/[handle]/[...path].tsx
+            apps/mobile/app/[handle]/[...segments].tsx
             apps/mobile/features/site/website/WebsitePage.tsx
+            apps/mobile/app/(app)/(workspace)/_layout.tsx
+            apps/mobile/features/console/BrowseScreen.tsx
           # The per-push browser tests (the editor's, and the CSP candidate's
           # own), the harness they share, and the fixture route they open.
           paths: |
@@ -97,6 +99,7 @@ jobs:
             apps/mobile/e2e/webkit/tables.spec.ts
             apps/mobile/e2e/webkit/comments.spec.ts
             apps/mobile/e2e/webkit/pasting.spec.ts
+            apps/mobile/e2e/webkit/sidebarFolderNavigation.spec.ts
             apps/mobile/e2e/webkit/drawingFonts.spec.ts
             apps/mobile/e2e/webkit/mermaid.spec.ts
             apps/mobile/e2e/webkit/htmlPreview.spec.ts
@@ -127,6 +130,7 @@ jobs:
             apps/mobile/features/console/E2EFixtureScreen.tsx
             apps/mobile/features/console/e2eFixtureData.ts
             apps/mobile/features/console/e2eEncryptionFixture.ts
+            apps/mobile/features/e2e/ConsoleSidebarNavFixture.tsx
             scripts/webkit-ci-workers.test.mjs
             scripts/build-drawing-editor.mjs
             scripts/excalidraw-font-fallback.mjs
@@ -300,6 +304,7 @@ jobs:
           pnpm exec playwright test --config e2e/webkit/playwright.config.ts --project=webkit --reporter=list
           e2e/webkit/editor.spec.ts e2e/webkit/editorFormatting.spec.ts e2e/webkit/callouts.spec.ts
           e2e/webkit/tables.spec.ts e2e/webkit/comments.spec.ts e2e/webkit/pasting.spec.ts
+          e2e/webkit/sidebarFolderNavigation.spec.ts
       - name: Keep editor failure evidence
         if: failure()
         uses: actions/upload-artifact@v4

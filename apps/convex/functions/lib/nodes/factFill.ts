@@ -96,7 +96,7 @@ export async function runFactFill(
   passes: number,
 ): Promise<OperationResult> {
   // Only a tree that serves has rows worth following.
-  if ((await ctx.runQuery(internal.functions.nodes.served, { workspaceId })) === null) {
+  if ((await ctx.runQuery(internal.functions.nodes.served, { workspaceId, treeOnly: true })) === null) {
     return { kind: "nodesKept", complete: false };
   }
   // Where the notes live in their object, it keeps their facts beside the text and every reader asks it: the

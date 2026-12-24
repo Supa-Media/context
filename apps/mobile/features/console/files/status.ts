@@ -39,6 +39,8 @@ import { connectionLine, queueLine, type SyncFacts } from "../../offline/copy";
  * `storageLabel` it has no use for.
  */
 export interface SaveFacts {
+  /** The open note is in the trash: nothing is being saved, so nothing is said about it. */
+  trashed?: boolean;
   editor: EditorState;
   /** Wall-clock ms, passed in so this stays pure and testable. */
   now: number;
@@ -197,6 +199,7 @@ export function relativeTime(then: number, now: number): string {
 export function saveChip(facts: SaveFacts): StatusSegment | null {
   const { editor, now, savedAt } = facts;
   const message = editor.message;
+  if (facts.trashed === true) return null;
 
   switch (editor.status) {
     case "empty":

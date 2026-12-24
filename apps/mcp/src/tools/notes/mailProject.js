@@ -11,7 +11,7 @@
  *   `to: "role:pos-3"`, `to: "everyone"` for an FYI) goes where it says, and a reply follows its thread as before.
  *
  * The owner position is read from the project's front note on every send: `owner_position:` when it names one
- * (`pos-5` or a position's slug), else the first name in `owner:` that is a position in the published chart (by id or
+ * (`pos-5` or a position's slug), else the first name in `owner:` that is a position in the org chart (by id or
  * slug) or the one position a bot named there holds; else that bot by its card. Addressed as `role:<pos-N>`, the line is
  * ordinary role mail: the chart decides who handles it (the holder, an assistant with the person's `mail` power, or the
  * manager for a vacancy), and an ask opens one obligation in the unified inbox (`workspaceStore/positionMail.js`).
@@ -62,7 +62,7 @@ async function frontProps(store, folder) {
 
 const lower = (value) => String(value ?? "").trim().toLowerCase();
 
-/** The published chart's positions, or [] when it cannot be read from this connection. */
+/** The org chart's positions, or [] when it cannot be read from this connection. */
 async function chartPositions(store) {
   if (typeof store?.mailPositionChart !== "function") return [];
   try {
@@ -75,7 +75,7 @@ async function chartPositions(store) {
 
 /**
  * Who answers the project kept in `folder`: `{to, label, actor}` (`to` is `role:<id>` or a bot's mail name), or
- * `{error}`. Read on every send, so a new owner, a new holder or a republished chart takes effect at once.
+ * `{error}`. Read on every send, so a new owner, a new holder or an edited position note takes effect at once.
  */
 export async function projectOwner(store, folder) {
   const front = await frontProps(store, folder);
@@ -92,7 +92,7 @@ export async function projectOwner(store, folder) {
   const named = typeof props.owner_position === "string" ? props.owner_position : null;
   if (named !== null && named.trim() !== "") {
     const seat = byId(named);
-    if (seat === null) return { error: `refused: ${front.path} names owner_position "${named.trim()}", which is no position in the published chart; fix it, or republish the chart` };
+    if (seat === null) return { error: `refused: ${front.path} names owner_position "${named.trim()}", which is no position in the org chart; fix it, or add that position note` };
     return position(seat);
   }
   const names = namesIn(props.owner);
@@ -111,7 +111,7 @@ export async function projectOwner(store, folder) {
     if (card && !card.ambiguous && typeof card.mail === "string") return { to: card.mail, label: `bot ${card.mail}`, actor: card.mail };
   }
   return {
-    error: `refused: ${front.path}'s owner (${names.join(", ")}) holds no position in the published chart and is no bot here; set owner_position: to the position that answers this project, or name a bot in owner:`,
+    error: `refused: ${front.path}'s owner (${names.join(", ")}) holds no position in the org chart and is no bot here; set owner_position: to the position that answers this project, or name a bot in owner:`,
   };
 }
 
@@ -148,6 +148,9 @@ export async function prepareProjectMail(store, args) {
   if (owner.error) return id === null ? { args: { ...args, path } } : { result: toolError(owner.error) };
   // The owner's own line is to the project's readers, not to itself.
   const mine = (await senderNames(store)).some((name) => name === owner.actor || `role:${name}` === owner.to);
+  // With other positions named (`also`), the owner's line goes to them instead of everyone.
+  const others = Array.isArray(request.also) ? request.also.filter((each) => each !== owner.to) : [];
+  if (mine && others.length) return { args: { ...args, path, mail: { ...request, to: others[0], also: others.slice(1) } }, line: `mail: you answer ${id ?? folder} yourself, so this went to ${others.join(", ")}` };
   if (mine) return { args: { ...args, path, mail: { ...request, to: EVERYONE } }, line: `mail: you answer ${id ?? folder} yourself, so this went to everyone in its mail` };
   return {
     args: { ...args, path, mail: { ...request, to: owner.to } },

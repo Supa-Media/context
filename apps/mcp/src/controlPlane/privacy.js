@@ -34,6 +34,8 @@ export function createPrivacyMethods({ post }) {
           const body = { path: change.path, base: change.base };
           if (Array.isArray(change.grantees)) body.grantees = change.grantees;
           if (typeof change.expectedVersion === "number") body.expectedVersion = change.expectedVersion;
+          // The fingerprint of the row the caller read: when sent, the row alone is judged (`accessRowFingerprint.cjs`).
+          if (typeof change.expectedRow === "string") body.expectedRow = change.expectedRow;
           // Said only for a folder: a path with no row takes its pending access as the row it is for (`pendingAccess.ts`).
           if (change.kind === "folder") body.kind = "folder";
           return await post("/gateway/privacy", { ...credential, expectedWorkspaceId, op: "setAccess", ...body }, { timeoutMs: CONTROL_PLANE_WRITE_TIMEOUT_MS });

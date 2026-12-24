@@ -28,10 +28,10 @@ export function planRowValue(status: PremiumStatus | null): string | null {
   return premiumPill(premiumStateOf(status.status), status.canManage)?.label ?? null;
 }
 
-/** The Website row: On or Off, and nothing until the server has answered. */
+/** The Website row: Live or Off, and nothing until the server has answered. */
 export function websiteRowValue(state: WebsiteStateView | undefined): string | null {
   if (state === undefined) return null;
-  return state.state === "enabled" ? "On" : "Off";
+  return state.state === "enabled" ? "Live" : "Off";
 }
 
 /** The subscribing half. Renders nothing; reports what it read. */

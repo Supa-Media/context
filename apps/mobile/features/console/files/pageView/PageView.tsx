@@ -11,6 +11,7 @@ import { answerPage } from "./pageAnswer";
 import { PAGE_CHANNEL, readPageMessage } from "./pageHost";
 import { nativePageUrls, pageKeyScript, pageMessageFrom, pageScriptFor, pageLoadAllowed } from "./pageNative";
 import type { PageViewProps } from "./props";
+import { useLinkTaker, type LinkTaker } from "../linkTaker";
 
 /** Whether this platform draws pages; the note screen shows the editor where it does not. */
 export const PAGE_VIEW_AVAILABLE = true;
@@ -45,6 +46,8 @@ export function PageView({ source, editable, author, onEdit, onOpenNote, onLoadI
   const shown = useRef<string | null>(null);
   // Context's own look for pages (`cssContext.cjs`), while it is reviewed.
   const contextStyle = useFlagWhereConnected("pages.context-style");
+  const taker = useRef<LinkTaker | null>(null);
+  taker.current = useLinkTaker();
   const latest = useRef({ source, editable, author, onEdit, onOpenNote, onLoadImage, dark: scheme === "dark", topInset, contextStyle });
   latest.current = { source, editable, author, onEdit, onOpenNote, onLoadImage, dark: scheme === "dark", topInset, contextStyle };
 
@@ -82,7 +85,9 @@ export function PageView({ source, editable, author, onEdit, onOpenNote, onLoadI
           ready.current = true;
           render();
         },
-        open: (href) => void Linking.openURL(href).catch(() => {}),
+        open: (href, kind) => {
+          if (kind !== "web" || taker.current?.(href) !== true) void Linking.openURL(href).catch(() => {});
+        },
       });
     },
     [key, post, render],

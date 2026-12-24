@@ -12,10 +12,14 @@
  *    and the "still loading" case fails;
  *  - drop the `goneAt` skip in `childrenOf` and the gone-file case fails;
  *  - drop `retireEmptyFolders` (`observe.ts`) and the emptied-folder case fails;
- *  - hand `listFolder` a mirror-less store and the team cases fail.
+ *  - hand `listFolder` a mirror-less store and the team cases fail;
+ *  - drop the `objectHomeNow` gate and the on-its-object case fails; make it gate on `dual` too and the same case
+ *    fails on its `dual` line.
+ *  - drop the `copyStale` gate in `listServed` or `nodes.served` and the stopped-copy case fails; make `copyStale`
+ *    ignore the home and its `dual` line fails; drop `treeOnly` and its fact-fill line fails.
  */
 
-import { applyTreeObservation, seedTreeRows } from "../fixtures.helpers";
+import { applyTreeObservation, seedTreeRows, type TestConvex } from "../fixtures.helpers";
 import { describe, expect, test } from "vitest";
 import { convexTest } from "convex-test";
 import { api, internal } from "../../_generated/api";
@@ -23,12 +27,13 @@ import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { folderRowsStore, NODE_LISTING_ROWS } from "../../functions/lib/nodes/listing";
+import { TREE_COPY_STOP_FLAG } from "../../functions/lib/nodes/treeCopyStop";
 import { listFolder } from "../../functions/lib/fileOps/listing";
 import { clearanceOf } from "../../functions/lib/clearance";
 import { translateMirror } from "../seededRules.helpers";
 import { withSession } from "../session.helpers";
 
-type T = ReturnType<typeof convexTest>;
+type T = TestConvex;
 
 interface Fixture {
   t: T;
@@ -149,6 +154,61 @@ describe("when the tree answers", () => {
     });
     expect(await ask()).toBeNull();
     expect(await t.query(internal.functions.nodes.served, { workspaceId: ws })).toBeNull();
+  });
+
+  // Off Convex (SUPA-93): a workspace on its object lists there (`files.listFiles`), so this query answers `null` and
+  // reads none of Convex's copy, which stops moving once `files.tree-copy-stopped` is on. `dual` still answers here.
+  test("a workspace on its object answers null; bucket and dual still answer", async () => {
+    const { t, ws, owner, stranger } = await fixture();
+    const ask = () => owner.query(api.functions.nodesListing.listFolder, { workspaceId: ws, path: "" });
+    const setHome = (home: "bucket" | "dual" | "object") =>
+      t.run(async (ctx) => {
+        const held = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", ws)).unique();
+        if (held === null) await ctx.db.insert("workspaceObjectHomes", { workspaceId: ws, home, since: 0 });
+        else await ctx.db.patch(held._id, { home });
+      });
+    await setHome("bucket");
+    expect(await ask()).not.toBeNull();
+    await setHome("dual");
+    expect(await ask()).not.toBeNull();
+    await setHome("object");
+    expect(await ask()).toBeNull();
+    // Who may read is still decided first: a stranger is refused, not told the workspace is on its object.
+    await expect(stranger.query(api.functions.nodesListing.listFolder, { workspaceId: ws, path: "" })).rejects.toThrow();
+  });
+
+  // Off Convex (SUPA-93): the barrier's fallbacks (`listServed`, `nodes.served`) read Convex's copy only while the
+  // object cannot answer. Once `files.tree-copy-stopped` has stopped that copy for a workspace on its object, the copy is
+  // the stale side, so both answer not served. With the flag off, or for `dual`, they answer as before; fact fill still
+  // asks whether the tree serves (`treeOnly`).
+  test("the barrier's fallbacks refuse a stopped copy on its object, and only then", async () => {
+    const { t, ws } = await fixture();
+    const listServed = () => t.query(internal.functions.nodesListing.listServed, { workspaceId: ws, path: "", scope: "private" });
+    const served = () => t.query(internal.functions.nodes.served, { workspaceId: ws });
+    const treeOnly = () => t.query(internal.functions.nodes.served, { workspaceId: ws, treeOnly: true });
+    const setHome = (home: "dual" | "object") =>
+      t.run(async (ctx) => {
+        const held = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", ws)).unique();
+        if (held === null) await ctx.db.insert("workspaceObjectHomes", { workspaceId: ws, home, since: 0 });
+        else await ctx.db.patch(held._id, { home });
+      });
+    const stopCopy = () =>
+      t.run(async (ctx) => {
+        const by = (await ctx.db.query("users").first())!._id;
+        await ctx.db.insert("featureFlags", { flagId: TREE_COPY_STOP_FLAG, mode: "everyone", updatedAt: 1, updatedBy: by });
+      });
+    // On its object, copy still kept: the fallbacks read it as before.
+    await setHome("object");
+    expect(await listServed()).not.toBeNull();
+    expect(await served()).not.toBeNull();
+    await stopCopy();
+    expect(await listServed()).toBeNull();
+    expect(await served()).toBeNull();
+    expect(await treeOnly()).not.toBeNull();
+    // `dual` is still kept current by its own reads, whatever the flag says.
+    await setHome("dual");
+    expect(await listServed()).not.toBeNull();
+    expect(await served()).not.toBeNull();
   });
 
   test("a re-sweep of a finished copy keeps serving the rows it has", async () => {

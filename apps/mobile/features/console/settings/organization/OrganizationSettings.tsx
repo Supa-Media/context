@@ -1,3 +1,4 @@
+import { errorWords } from "../../files/browser/errorWords";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -116,7 +117,7 @@ function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext })
           );
         }
       } catch (issue) {
-        setError(issue instanceof Error ? issue.message : "The workspace couldn’t complete this request.");
+        setError(errorWords(issue, "The workspace couldn’t complete this request."));
         if (request.action === "vote" || request.action === "retry") setNeedsReload(true);
       } finally {
         pending.current = false;
@@ -218,7 +219,7 @@ function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext })
         {review === null && (
           <>
             {organization?.authorityStale === true && (
-              <Text variant="rowSub">Decision grants need review after changes to positions.</Text>
+              <Text variant="rowSub">Decision grants are paused until the position notes are fixed.</Text>
             )}
             {!busy && (organization === null || !!error || context.role === "owner") && (
               <Button label="Reload authority" onPress={reloadAuthority} />

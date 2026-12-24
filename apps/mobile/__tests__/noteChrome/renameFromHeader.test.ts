@@ -11,10 +11,9 @@ import { dataWith, emptyEditor, FILE, mountConsole, NOTE } from "./fixtures";
  * frustrating to have to go through multiple steps to rename a note"**
  * (owner, 2026-10-14).
  *
- * The note's name is a field in two places on the note: the end of the header's
- * path line, and — for a note with no title of its own — above the body, the
- * way Obsidian's inline title is. Both rename through `rename`, the dialog's
- * own path; `noteName.test.ts` holds the arithmetic.
+ * A note with no title of its own shows its name above the body as a field, the
+ * way Obsidian's inline title is. It renames through `rename`, the dialog's own
+ * path; `noteName.test.ts` holds the arithmetic.
  */
 
 /** A note named by nothing but its file: no front matter title, no `# H1`. */
@@ -48,27 +47,37 @@ function leave(input: HTMLInputElement) {
   act(() => input.blur());
 }
 
-describe("the header's path line ends in the note's name, and it is a field", () => {
-  test("on a pointer layout the name is drawn, and typing a new one renames the file", () => {
-    const rename = jest.fn();
-    const app = mountConsole(withText(FILE, { rename }), 1440);
-    const field = app.find("breadcrumb-leaf-name") as HTMLInputElement | null;
-    expect(field).not.toBeNull();
-    expect(field!.value).toBe("plan");
-    // The folders before it are still the way up.
+describe("the bar over a note is a path of folders, and the name is the page's", () => {
+  /*
+    The path ended in the note's name as a field until 2026-12-22 (Quiet): the
+    name was then on the tab, on the path and on the page. It is the page's
+    title now, and ••• → Rename for a note whose title is its own heading.
+  */
+  test("no name on the path, and the folders before it are still the way up", () => {
+    const app = mountConsole(withText(FILE), 1440);
+    expect(app.find("breadcrumb-leaf-name")).toBeNull();
     expect(app.container.querySelector('[aria-label="Open 1-projects"]')).not.toBeNull();
-
-    type(field!, "Roadmap");
-    key(field!, "Enter");
-    leave(field!);
-    expect(rename).toHaveBeenCalledTimes(1);
-    expect(rename).toHaveBeenCalledWith(NOTE, "Roadmap.md");
   });
 
+  test("••• on the bar offers Rename to whoever may edit, and to nobody else", () => {
+    const editor = mountConsole(withText(HEADED), 1440);
+    editor.press(editor.find("note-actions"));
+    expect(document.body.querySelector('[data-testid="note-action-rename"]')).not.toBeNull();
+  });
+
+  test("somebody who may not edit is offered no Rename", () => {
+    const reader = mountConsole(withText(HEADED, { canEdit: false }), 1440);
+    reader.press(reader.find("note-actions"));
+    expect(document.body.querySelector('[data-testid="note-action-copy-text"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="note-action-rename"]')).toBeNull();
+  });
+});
+
+describe("the name above the body is a field", () => {
   test("Escape puts the name back and renames nothing", () => {
     const rename = jest.fn();
-    const app = mountConsole(withText(FILE, { rename }), 1440);
-    const field = app.find("breadcrumb-leaf-name") as HTMLInputElement;
+    const app = mountConsole(withText(BARE, { rename }), 1440);
+    const field = app.find("note-inline-title") as HTMLInputElement;
     type(field, "Roadmap");
     key(field, "Escape");
     leave(field);
@@ -78,20 +87,14 @@ describe("the header's path line ends in the note's name, and it is a field", ()
 
   test("leaving it unchanged, or empty, renames nothing", () => {
     const rename = jest.fn();
-    const app = mountConsole(withText(FILE, { rename }), 1440);
-    const field = app.find("breadcrumb-leaf-name") as HTMLInputElement;
+    const app = mountConsole(withText(BARE, { rename }), 1440);
+    const field = app.find("note-inline-title") as HTMLInputElement;
     type(field, "plan");
     leave(field);
     type(field, "   ");
     leave(field);
     expect(rename).not.toHaveBeenCalled();
     expect(field.value).toBe("plan");
-  });
-
-  test("somebody who may not edit gets the path line as it was, with no field", () => {
-    const app = mountConsole(withText(FILE, { canEdit: false }), 1440);
-    expect(app.find("breadcrumb-leaf-name")).toBeNull();
-    expect(app.find("note-inline-title")).toBeNull();
   });
 });
 

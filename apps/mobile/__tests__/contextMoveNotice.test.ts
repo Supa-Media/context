@@ -15,7 +15,7 @@
  *  - **A failure that reads as "nothing happened".** A move that stopped at
  *    batch forty really did carry thirty-nine batches, and somebody who
  *    concludes otherwise looks for their notes in the context they left.
- *  - **A running move that reads as a finished one.** Or the reverse.
+ *  - **A running move that says anything.** It outlived the move it was about.
  *
  * And every line is short: it shares one row with its controls.
  */
@@ -40,45 +40,20 @@ function move(over: Partial<ContextMoveProgress> = {}): ContextMoveProgress {
   };
 }
 
-describe("while it is running", () => {
-  test("it says so, by the item's own name rather than its path", () => {
-    const notice = describeContextMove(move());
-    expect(notice.tone).toBe("hint");
-    expect(notice.text).toBe("Moving acme to @work…");
-    expect(notice.text).not.toContain("1-projects");
-    // Nothing to act on and nothing to acknowledge.
-    expect(notice.resumable).toBe(false);
-    expect(notice.dismissible).toBe(false);
+describe("what is said at all", () => {
+  /** Sayo, 2026-12-14: "Moving X to @v2l…" stayed above the note after the move had ended. The row leaving the tree says it. */
+  test("a move under way says nothing, and neither does one that carried everything", () => {
+    // SABOTAGE: letting `moving` through the filter draws a line for every move again.
+    expect(contextMoveNotices([move(), move({ id: "m2", objects: 240 })], new Set())).toEqual([]);
+    expect(contextMoveNotices([move({ status: "complete", objects: 3 })], new Set())).toEqual([]);
   });
 
-  test("the count appears once there is one", () => {
-    expect(describeContextMove(move({ objects: 240 })).text).toBe("Moving acme to @work, 240 notes so far…");
-    expect(describeContextMove(move({ objects: 1 })).text).toContain("1 note so far");
-    // Zero is left out rather than printed: "0 notes so far" reads as a move
-    // that is stuck, and the first batch has simply not landed yet.
-    expect(describeContextMove(move()).text).not.toContain("0 notes");
-  });
-
-  test("a note is named the way the tree names it, without .md", () => {
-    expect(describeContextMove(move({ from: "1-projects/plan.md" })).text).toBe(
-      "Moving plan to @work…",
-    );
-  });
-
-  test("it cannot be dismissed, because dismissing it would hide live work", () => {
-    const running = move({ id: "m9" });
-    expect(contextMoveNotices([running], new Set(["m9"]))).toHaveLength(1);
+  test("a move that stopped is", () => {
+    expect(contextMoveNotices([move({ status: "failed" })], new Set())).toHaveLength(1);
   });
 });
 
 describe("when it finishes", () => {
-  test("a clean move is a plain report", () => {
-    const notice = describeContextMove(move({ status: "complete", objects: 312 }));
-    expect(notice.tone).toBe("hint");
-    expect(notice.text).toBe("Moved acme to @work.");
-    expect(notice.dismissible).toBe(true);
-  });
-
   test("something left behind is not reported as a clean move", () => {
     const notice = describeContextMove(
       move({
@@ -91,13 +66,11 @@ describe("when it finishes", () => {
       }),
     );
 
-    // A warning rather than a report: there is something in the other context
-    // that is not there, and only this line says which.
-    expect(notice.tone).toBe("warn");
     expect(notice.text).toContain("Moved acme to @work.");
     expect(notice.text).toContain("2 encrypted notes stayed here");
-    expect(notice.text).toContain("1-projects/acme/secret.md");
-    expect(notice.text).toContain("1-projects/acme/pay.md");
+    expect(notice.text).toContain("secret, pay.");
+    // The names the tree shows, never a path.
+    expect(notice.text).not.toContain("1-projects");
   });
 
   test("a file too large to cross is named apart from the encrypted notes", () => {
@@ -111,10 +84,9 @@ describe("when it finishes", () => {
         ],
       }),
     );
-    expect(notice.tone).toBe("warn");
-    expect(notice.text).toContain("1 encrypted note stayed here: 1-projects/acme/secret.md.");
+    expect(notice.text).toContain("1 encrypted note stayed here: secret.");
     expect(notice.text).toContain("1 file too large to move stayed here; upload it there");
-    expect(notice.text).toContain("1-projects/acme/talk.mp4");
+    expect(notice.text).toContain(": talk.mp4.");
     expect(notice.text).not.toMatch(/encrypted[^.]*talk\.mp4/);
   });
 
@@ -126,12 +98,7 @@ describe("when it finishes", () => {
         skipped: [{ path: "a.md", reason: "encrypted" }],
       }),
     );
-    expect(notice.text).toBe("Moved acme to @work. 1 encrypted note stayed here: a.md.");
-  });
-
-  test("a clean one is never drawn: the tree already shows it (owner, 2026-10-30)", () => {
-    // SABOTAGE: dropping the `cleanlyDone` filter draws "Moved acme to @work." again.
-    expect(contextMoveNotices([move({ status: "complete", objects: 3 })], new Set())).toHaveLength(0);
+    expect(notice.text).toBe("Moved acme to @work. 1 encrypted note stayed here: a.");
   });
 
   test("a dismissed one stops being drawn", () => {
@@ -151,7 +118,6 @@ describe("when it stops", () => {
       }),
     );
 
-    expect(notice.tone).toBe("warn");
     expect(notice.text).toBe(
       "acme stopped partway: 120 notes are in @work. A note changed while it was being moved, so the move stopped.",
     );

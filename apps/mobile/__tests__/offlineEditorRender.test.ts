@@ -127,6 +127,9 @@ function textOf(state: EditorState, width = 390, ownBucket = true): string {
   return rendered;
 }
 
+const { statusLine } =
+  require("../features/console/files/noteEditor/statusLine") as typeof import("../features/console/files/noteEditor/statusLine");
+
 const opened = editorReducer(emptyEditor, { type: "opened", note: NOTE });
 
 /* -------------------------------------------------------------------------- */
@@ -134,13 +137,15 @@ const opened = editorReducer(emptyEditor, { type: "opened", note: NOTE });
 describe("the one line in the editor that promises durability", () => {
   test("a note that really is in the bucket still says so", () => {
     // The control. Without it, a fix that deleted the sentence entirely would
-    // pass every other test in this file.
-    expect(textOf(opened)).toContain("Saved in your bucket");
+    // pass every other test in this file. The words themselves rather than the
+    // screen: a note at rest draws no foot since 2026-12-22 (Quiet), and the
+    // desktop's status row is where this one is read.
+    expect(statusLine(opened, true)).toContain("Saved in your bucket");
   });
 
   test("on storage Context runs, the resting line names no bucket", () => {
     // SUPA-199 copy call: a new person never chose a bucket, so "Saved" says it.
-    const rendered = textOf(opened, 390, false);
+    const rendered = statusLine(opened, false);
     expect(rendered).toContain("Saved");
     expect(rendered).not.toContain("bucket");
   });
@@ -166,7 +171,8 @@ describe("the one line in the editor that promises durability", () => {
 
     const rendered = textOf(cached);
     expect(rendered).not.toContain("Saved in your bucket");
-    expect(rendered).toContain("Read from this device");
+    // Where it was read from is said by the words themselves; the bar over the note says "Offline".
+    expect(statusLine(cached)).toContain("Read from this device");
   });
 
   test("a draft on its way does not read as a debt", () => {
@@ -182,12 +188,12 @@ describe("the one line in the editor that promises durability", () => {
       file is for is the words a person actually sees together.
     */
     const dirty = editorReducer(opened, { type: "edited", text: "# Pilot\n\nStill typing.\n" });
-    const rendered = textOf(dirty);
+    const rendered = statusLine(dirty);
 
     expect(rendered).toContain("Saving soon");
     expect(rendered).not.toContain("Unsaved changes");
     // The resting note says it is saved rather than offering a dim Save.
-    expect(textOf(opened)).toContain("Saved");
+    expect(statusLine(opened)).toContain("Saved");
   });
 
   test("a queued draft can still be let go", () => {
@@ -248,18 +254,19 @@ describe("the save status at a pointer width", () => {
     const editor = mount(opened, DESKTOP);
 
     // Not the pill the browser measured at x=1344 — the same claim, one row
-    // over — and not the sentence either: the chip in `(app)/console/_layout`
+    // over — and not the sentence either: the chip in `(app)/(workspace)/_layout`
     // carries it, and this component is not inside one.
     expect(editor.buttons()).not.toContain("Saved");
     expect(editor.text).not.toContain("Saved in your bucket");
     editor.unmount();
   });
 
-  test("and a phone, which has no top bar chip, still says it in words", () => {
+  test("and a phone at rest says nothing at the foot either", () => {
     /*
-      The defect was a difference between form factors, so this is the
-      assertion that the difference is *deliberate* rather than accidental: one
-      claim per density, in the surface that density has.
+      Until 2026-12-22 a phone drew "Saved in your bucket" under every note,
+      because its top bar had nowhere to say it. That bar now says "Offline" or
+      "Queued" when there is something to know (`noteSays.ts`), and all being
+      well is not said on either width (Quiet).
 
       **Each is read and unmounted before the next is mounted.** `mount` sets
       the width on the document and fires a `resize`, which every editor still
@@ -274,7 +281,7 @@ describe("the save status at a pointer width", () => {
 
     const phone = mount(opened, 390);
     const phoneSaveControls = phone.buttons().filter((label) => label.startsWith("Save"));
-    expect(phone.text).toContain("Saved in your bucket");
+    expect(phone.text).not.toContain("Saved");
     phone.unmount();
 
     // The *controls* are the same at both, which is what this always held.
@@ -296,16 +303,15 @@ describe("the save status at a pointer width", () => {
     editor.unmount();
   });
 
-  test("a phone keeps the sentence while it types, and grows no buttons either", () => {
+  test("a phone says nothing while it types, and grows no buttons either", () => {
     /*
-      The phone has no chip to move the claim to — no status bar and no room in
-      the top bar — so the sentence stays, exactly as it was. What leaves is the
-      pair of buttons: Save was never drawn at this density (it is `check` on
-      the bottom toolbar), and Discard followed the same rule as the desktop's.
+      "Saving soon" under the words being typed changed on every pause and told
+      nobody anything to do. The states that need somebody (`error`, `queued`)
+      still print their sentence here.
     */
     const dirty = editorReducer(opened, { type: "edited", text: "# Pilot\n\nStill typing.\n" });
     const phone = mount(dirty, 390);
-    expect(phone.text).toContain("Saving soon");
+    expect(phone.text).not.toContain("Saving soon");
     expect(phone.buttons()).not.toContain("Discard changes");
     phone.unmount();
   });
@@ -321,7 +327,7 @@ describe("the save status at a pointer width", () => {
       { type: "saveStarted" },
     );
     const savingEditor = mount(saving, 390);
-    expect(savingEditor.text).toContain("Saving…");
+    expect(savingEditor.text).not.toContain("Saving…");
     expect(savingEditor.buttons()).not.toContain("Saving…");
     savingEditor.unmount();
 

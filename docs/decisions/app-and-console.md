@@ -4,6 +4,10 @@
 
 See [test-users](./app-and-console/test-users.md).
 
+### The Growth page leaves staff out too
+
+See [test-users](./app-and-console/test-users.md#the-growth-page-leaves-staff-out-too-2026-12-24-supa-347).
+
 ### Staff see each account's last 30 days by name, as counts
 
 See [people-activity](./app-and-console/people-activity.md).
@@ -193,6 +197,10 @@ Moved to [The URL is a mirror of the open note, and the phone's copy of it is a 
 ### A URL is a context and a note, and half of one is not an instruction
 
 Moved to [A URL is a context and a note, and half of one is not an instruction](./app-and-console/links-and-routing.md#a-url-is-a-context-and-a-note-and-half-of-one-is-not-an-instruction).
+
+### A saved list cannot close a note the link just opened
+
+Moved to [A saved list cannot close a note the link just opened](./app-and-console/links-and-routing.md#a-saved-list-cannot-close-a-note-the-link-just-opened).
 
 ### A note link is a path with a keyword in front, because a scheme has a host
 
@@ -486,25 +494,17 @@ Moved to [A phone can ask its context a question, and could not before (2026-09-
 
 Moved to [The feed is a file, and the console is a viewing layer over it](./app-and-console/quick-create-and-activity-feed.md#the-feed-is-a-file-and-the-console-is-a-viewing-layer-over-it).
 
-## A share card wears the app's palette, and leads with the workspace
+## A share card is drawn on paper, one kind of paper per kind of link
 
-Moved to [A share card wears the app's palette, and leads with the workspace](./app-and-console/share-cards-and-collab-room.md#a-share-card-wears-the-apps-palette-and-leads-with-the-workspace).
+Moved to [A share card is drawn on paper, one kind of paper per kind of link](./app-and-console/share-cards-and-collab-room.md#a-share-card-is-drawn-on-paper-one-kind-of-paper-per-kind-of-link).
 
-### The workspace leads and the domain is a footnote
+### The workspace is not on the card
 
-Moved to [The workspace leads and the domain is a footnote](./app-and-console/share-cards-and-collab-room.md#the-workspace-leads-and-the-domain-is-a-footnote).
+Moved to [The workspace is not on the card](./app-and-console/share-cards-and-collab-room.md#the-workspace-is-not-on-the-card).
 
-### The chip is tied to the listing, not to the row
+### An empty folder draws as a note
 
-Moved to [The chip is tied to the listing, not to the row](./app-and-console/share-cards-and-collab-room.md#the-chip-is-tied-to-the-listing-not-to-the-row).
-
-### What a "simplification" would cost
-
-Moved to [What a "simplification" would cost](./app-and-console/share-cards-and-collab-room.md#what-a-simplification-would-cost).
-
-### One image, not two
-
-Moved to [One image, not two](./app-and-console/share-cards-and-collab-room.md#one-image-not-two).
+Moved to [An empty folder draws as a note](./app-and-console/share-cards-and-collab-room.md#an-empty-folder-draws-as-a-note).
 
 ### The static card's pipeline is a script now, because the old one was unrunnable
 
@@ -524,7 +524,7 @@ Moved to [A binding needs the same text on both sides, so an empty room is waite
 
 ### What a "simplification" would cost
 
-Moved to [What a "simplification" would cost](./app-and-console/share-cards-and-collab-room.md#what-a-simplification-would-cost-1).
+Moved to [What a "simplification" would cost](./app-and-console/share-cards-and-collab-room.md#what-a-simplification-would-cost).
 
 ## Several rows are one operation, and a pick is what the keyboard acts on
 

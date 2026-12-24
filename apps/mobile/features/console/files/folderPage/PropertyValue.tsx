@@ -145,7 +145,7 @@ export function PropertyValue({
       lead
     ) : value !== "" && owners?.isAgent?.(value) === true ? (
       <View accessibilityLabel="agent" testID="owner-agent-mark">
-        <Icon name="sparkle" size={12} color={colors.chromeMuted} />
+        <Icon name="sparkle" size={12} />
       </View>
     ) : null;
 
@@ -201,7 +201,7 @@ export function PropertyValue({
     all = [];
     items = [];
     sections.forEach((section, at) => {
-      items.push({ id: `head:${at}`, label: section.label, disabled: true, separatorBefore: at > 0 });
+      items.push({ id: `head:${at}`, label: section.label, disabled: true, groupName: true, separatorBefore: at > 0 });
       for (const word of section.words) {
         items.push({
           id: `choice:${all.length}`,
@@ -261,6 +261,7 @@ export function PropertyValue({
           onHoverOut={() => setHovered(false)}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
+          role="button"
           aria-haspopup="menu"
           aria-expanded={menu !== null || picking}
           accessibilityLabel={current === null ? `Set ${property}` : `Change ${property}, ${spoken}`}

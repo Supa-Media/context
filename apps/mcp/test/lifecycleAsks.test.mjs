@@ -120,6 +120,16 @@ test("an approver's row is added for an open step and leaves when they approve; 
   assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"], "and the next step reaches its owner");
 });
 
+test("a sheet's UTC due is that instant, and one stored five hours late is corrected by the next sweep", { skip }, () => {
+  const { sql, inbox, watch, save } = world();
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,,2026-12-09T15:00:00Z,active,,,,"));
+  const due = Date.parse("2026-12-09T15:00:00Z");
+  assert.equal(inbox.check("steve-jobs")[0].due, due);
+  // As the old reader left it: read under the old rules, the time taken for Eastern.
+  sql.exec("UPDATE ws_lifecycle_files SET mode = 'routing-v2:'");
+  assert.deepEqual(watch.stale(), [SHEET], "a sheet read under the old rules is read again");
+});
+
 test("a person reaches their delegate seat, the line saying for whom", { skip }, async () => {
   const { inbox, watch, save, tick } = world();
   save(sheet("brief,Write the brief,blocking,Steve Jobs,,,done,Steve Jobs,2026-12-08 9:00 PM ET,,", "assign,Work assigned,blocking,Steve Jobs,Ada; Kimberly,2026-12-09 10:00 AM ET,active,,,,"));
@@ -131,7 +141,7 @@ test("a person reaches their delegate seat, the line saying for whom", { skip },
   assert.equal(inbox.check("billy").length, 1, "a person named by their aka reaches their delegate too");
   const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
   const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 2 * 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
-  assert.match(text, /lifecycle step "Work assigned" \(assign\) of inbox-steps: approve for Ada \(you are their delegate\), waiting 4h, due Wed Dec 9 10:00 AM ET: projects\/inbox-steps\/lifecycle.csv/);
+  assert.match(text, /lifecycle step "Work assigned" \(assign\) of inbox-steps: approve for Ada \(you are their executive assistant\), waiting 4h, due Wed Dec 9 10:00 AM ET: projects\/inbox-steps\/lifecycle.csv/);
   assert.match(text, /only with their own words/);
 });
 
@@ -296,405 +306,31 @@ test("a parked row doesn't pin anyone; a waiting row still does", { skip }, () =
   assert.equal(watch.pinnedIn("steve-jobs", noteId).length, 1, "unparked, it pins again");
 });
 
-// ---- waiting_on (SUPA-207, flag off by default) ----
-const WHEAD = "id,step,type,owner,approvers,waiting_on,due,state,by,at,link,approved";
-const wsheet = (...lines) => [WHEAD, ...lines].join("\n") + "\n";
-const LIVE = (waiting) => `live,Live,blocking,Steve Jobs,Urkel,${waiting},2026-12-10 11:00 AM ET,active,,,,`;
 
-test("flag off: waiting_on changes nothing", { skip }, () => {
-  const { inbox, save } = world();
-  save(wsheet(LIVE("Ada")));
-  assert.deepEqual(keys(inbox.check("steve-jobs")), ["lifecycle:live"], "the owner still asks");
-  assert.deepEqual(keys(inbox.check("urkel")), ["lifecycle:live"], "and the approver");
-  assert.equal(inbox.check("grok-bot").length, 0, "nobody else is asked");
-});
-
-test("a step waiting on someone leaves its owner and approvers, shows for who it waits on, and returns as one item when cleared", { skip }, async () => {
-  const { inbox, watch, save, tick } = world({ waitingOn: true });
-  save(wsheet(LIVE("Ada")));
-  assert.equal(inbox.check("steve-jobs").length, 0, "the owner's check no longer holds it");
-  assert.equal(inbox.check("urkel").length, 0, "nor its approver's");
-  const grok = watch.describe("grok-bot", inbox.check("grok-bot"));
-  assert.equal(grok.length, 1, "a person's step goes to their delegate");
-  assert.deepEqual(grok[0].lifecycle.roles, ["waiting"]);
-  assert.deepEqual(grok[0].lifecycle.via, ["Ada"]);
-  tick(60 * 60 * 1000);
-  const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
-  const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
-  assert.match(text, /lifecycle step "Live" \(live\) of inbox-steps: waiting on you for Ada \(you are their delegate\)/);
-  assert.match(text, /the step's owner is blocked on you: do what it needs, then clear waiting_on/);
-  // Cleared in the sheet: the owner (and approver) get it back as one item, and the delegate's row goes.
-  save(wsheet(LIVE("")));
-  assert.deepEqual(keys(inbox.check("steve-jobs")), ["lifecycle:live"]);
-  assert.deepEqual(keys(inbox.check("urkel")), ["lifecycle:live"]);
+test("a step waiting on a person whose assistant is Tex is an ask on them, flagged as reaching nobody no more, and clears as the sheet moves", { skip }, () => {
+  const { sql, inbox, watch, save, properties } = world();
+  properties.set("areas/people/ada.md", { kind: "person", delegate: "Tex" });
+  const open = () => sql.exec("SELECT thread, owed_by, due_at FROM ws_obligations WHERE receipt IS NULL ORDER BY thread").toArray().map((row) => ({ ...row }));
+  const step = "assign,Work assigned,blocking,Steve Jobs,Ada,2026-12-09 9:00 AM ET,active,,,,";
+  save(sheet(step));
+  assert.deepEqual(open(), [{ thread: "lifecycle:assign", owed_by: "@ada", due_at: Date.parse("2026-12-09T14:00:00.000Z") }]);
   assert.equal(inbox.check("grok-bot").length, 0);
-  // Setting it again takes it out of the owner's check once more, with no duplicate row for the one it waits on.
-  save(wsheet(LIVE("Workhorse")));
-  assert.equal(inbox.check("steve-jobs").length, 0);
-  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:live"]);
-});
-
-test("a waiting_on name with no inbox keeps the step with its owner and is reported", { skip }, () => {
-  const { inbox, watch, save } = world({ waitingOn: true });
-  const result = save(wsheet(LIVE("CI run")));
-  assert.equal(result.unknown, 1);
-  assert.deepEqual(keys(inbox.check("steve-jobs")), ["lifecycle:live"], "work is never hidden behind a name nobody reads");
-  assert.deepEqual(watch.unknown().map((each) => each.name), ["CI run"]);
-});
-
-test("a waiting_on that names the owner is ignored", { skip }, () => {
-  const { inbox, save } = world({ waitingOn: true });
-  save(wsheet(LIVE("Steve Jobs")));
-  assert.deepEqual(keys(inbox.check("steve-jobs")), ["lifecycle:live"]);
-});
-
-test("turning the waiting_on flag on re-reads every sheet without waiting for a save", { skip }, () => {
-  const { inbox, watch, save, flag, files } = world();
-  save(wsheet(LIVE("Ada")));
-  assert.deepEqual(watch.stale(), []);
-  flag.waitingOn = true;
-  assert.deepEqual(watch.stale(), [SHEET]);
-  watch.saved({ path: SHEET, text: files.get(SHEET) });
-  assert.equal(inbox.check("steve-jobs").length, 0);
-  assert.deepEqual(watch.stale(), []);
-});
-
-test("new managed lifecycle steps wake once by version and retry through the durable alarm", { skip }, async () => {
-  const calls = [];
-  const runner = {
-    managed: (name) => name === "workhorse",
-    signal: async (message) => {
-      calls.push(message);
-      return { ok: calls.length > 1 };
-    },
-  };
-  const { save, inbox, tick } = world({ runner });
-  const active = sheet("code,Code complete,blocking,Workhorse,Urkel,,active,,,,");
-  save(active);
-  save(active);
-  const states = inbox.states;
-  assert.equal(states.wake(), NOW);
-  states.run();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(calls.length, 1);
-  assert.deepEqual(Object.keys(calls[0]).sort(), ["bot", "type", "version"]);
-  assert.equal(calls[0].bot, "workhorse");
-  assert.equal(calls[0].type, "wake");
-  assert.ok(calls[0].version);
-  tick(60000);
-  states.run();
-  await new Promise((resolve) => setImmediate(resolve));
-  tick(120000);
-  states.run();
-  assert.deepEqual(calls, [calls[0], calls[0]]);
-  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"]);
-});
-
-test("doc signal uses row key even when thread differs and drops withdrawn work", { skip }, () => {
-  const calls = [];
-  const { inbox } = world({ runner: { managed: () => true, signal: (message) => calls.push(message) } });
-  const doc = { bot: "worker", kind: "doc", note: "brief.md", thread: null, threadKey: "line:123" };
-  inbox.add(doc);
-  assert.equal(inbox.states.wake(), NOW);
-  inbox.dropDoc("worker", doc, doc.threadKey);
-  inbox.states.run();
-  assert.equal(calls.length, 0);
-  inbox.add(doc);
-  inbox.states.run();
-  assert.equal(calls.length, 1);
-});
-
-test("a late response cannot erase a newer version, and rollback cancels retries", { skip }, async () => {
-  let resolve;
-  let enabled = true;
-  const calls = [];
-  const runner = {
-    managed: () => enabled,
-    signal: (message) => {
-      calls.push(message);
-      return new Promise((done) => { resolve = done; });
-    },
-  };
-  const { save, inbox, tick } = world({ runner });
-  const code = (hour) => sheet(`code,Code complete,blocking,Workhorse,,2026-12-10 ${hour}:00 AM ET,active,,,,`);
-  save(code(9));
-  inbox.states.run();
-  save(code(10));
-  resolve({ ok: true });
-  await new Promise((done) => setImmediate(done));
-  inbox.states.run();
-  assert.equal(calls.length, 2);
-  assert.notEqual(calls[0].version, calls[1].version);
-  resolve({ ok: false });
-  enabled = false;
-  tick(60000);
-  inbox.states.run();
-  enabled = true;
-  tick(120000);
-  inbox.states.run();
-  assert.equal(calls.length, 2);
-});
-
-test("exhausted doc wakes report one anonymous event and preserve the assignment", { skip }, async (t) => {
-  const events = [];
-  let calls = 0;
-  const runner = {
-    managed: () => true,
-    signal: async () => {
-      calls++;
-      throw Error("sensitive transport detail");
-    },
-  };
-  const { save, inbox, tick } = world({ runner });
-  save(sheet("code,Code complete,blocking,Workhorse,,,active,,,,"));
-  t.mock.method(console, "log", (line) => events.push(JSON.parse(line)));
-  for (let i = 0; i < 9; i++) {
-    inbox.states.run();
-    await new Promise((done) => setImmediate(done));
-    tick(32 * 60 * 1000);
-  }
-  assert.equal(calls, 7);
-  assert.deepEqual(events, [{ event: "doc_wake_exhausted", attempts: 7 }]);
-  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"]);
-});
-
-test("an enabled workspace bootstraps live documents once per managed bot without replaying mail", { skip }, async () => {
-  const calls = [];
-  let enabled = false;
-  const runner = {
-    managed: (name) => enabled && name !== "urkel",
-    signal: async (message) => (calls.push(message), { ok: true }),
-  };
-  const { sql, transact, save, inbox } = world({ runner });
-  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
-  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
-  save(sheet("code,Build,blocking,Workhorse,Urkel,,active,,,,"));
-  save(sheet("qa,Test,blocking,Workhorse,,,active,,,,"), "projects/second/lifecycle.csv");
-  save(sheet("qa,Test,blocking,Billy,,,blocked,,,,"), "projects/blocked/lifecycle.csv");
-  save(sheet("qa,Test,blocking,Billy,,,waiting,,,,"), "projects/waiting/lifecycle.csv");
-  save(sheet("qa,Test,blocking,Billy,,,done,,,,"), "projects/done/lifecycle.csv");
-  inbox.read("workhorse", { noteId: "n-1", note: SHEET }, NOW);
-  inbox.read("workhorse", { noteId: "n-2", note: "projects/second/lifecycle.csv" }, NOW);
-  inbox.add({ bot: "billy", note: "x.md", kind: "mail", addressed: "one" });
-  sql.exec("INSERT INTO ws_rows (note_id, path, kind) VALUES ('doc', 'open.md', 'file')");
-  sql.exec("INSERT INTO ws_doc_asks VALUES ('doc', 'alpha', 'line1'), ('doc', 'beta', 'line2')");
-  for (const [bot, threadKey] of [["alpha", "line1"], ["beta", "line2"], ["gamma", "removed"]]) {
-    inbox.add({ bot, kind: "doc", noteId: "doc", note: "open.md", threadKey });
-  }
-  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
-  const store = { sql, transact, areaRoutines: { inbox } };
-  enabled = true;
-  assert.equal(bootstrapDocs(store, NOW), 3);
-  assert.equal(bootstrapDocs(store, NOW), 0);
-  sql.exec("DELETE FROM ws_doc_asks WHERE bot = 'beta'");
-  inbox.states.run();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls.map(m => m.bot).sort(), ["alpha", "workhorse"]);
-  for (const call of calls) assert.deepEqual(Object.keys(call).sort(), ["bot", "type", "version"]);
-  assert.equal(bootstrapDocs(store, NOW), 0);
-  inbox.states.run();
-  assert.equal(calls.length, 2);
-  assert.equal(inbox.check("workhorse").length, 2);
-});
-
-test("a managed step becoming active after bootstrap wakes once even if owner and due are unchanged", { skip }, async () => {
-  const calls = [];
-  let enabled = false;
-  const runner = {
-    managed: (bot) => enabled && bot === "workhorse",
-    signal: async (message) => (calls.push(message), { ok: true }),
-  };
-  const { sql, transact, save, inbox, tick } = world({ runner });
-  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
-  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
-  const step = (state) => sheet(`code,Build,blocking,Workhorse; Urkel,,,${state},,,,`);
-  save(step("blocked"));
-  for (const bot of ["workhorse", "urkel"]) inbox.read(bot, { noteId: "n-1", note: SHEET }, NOW);
-  enabled = true;
-  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
-  assert.equal(bootstrapDocs({ sql, transact, areaRoutines: { inbox } }, NOW), 0);
-  tick(100);
-  save(step("active"));
-  inbox.states.run();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls.map(call => call.bot), ["workhorse"]);
-  assert.equal(inbox.check("urkel")[0].at, NOW, "self-hosted queue unchanged");
-  tick(100);
-  save(step("active"));
-  inbox.states.run();
-  assert.equal(calls.length, 1);
-});
-
-test("bootstrap includes the blocker named by waiting_on and rechecks it before delivery", { skip }, async () => {
-  const calls = [];
-  let enabled = false;
-  const runner = {
-    managed: () => enabled,
-    signal: async (message) => (calls.push(message), { ok: true }),
-  };
-  const { sql, transact, save, inbox } = world({ runner, waitingOn: true });
-  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
-  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
-  save(wsheet(LIVE("Ada").replace("active", "blocked")));
-  save(wsheet(LIVE("Kim").replace("active", "waiting")), "projects/other/lifecycle.csv");
-  enabled = true;
-  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
-  assert.equal(bootstrapDocs({ sql, transact, areaRoutines: { inbox } }, NOW), 2);
-  save(wsheet(LIVE("Kim").replace("active", "done")), "projects/other/lifecycle.csv");
-  inbox.states.run();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls.map(call => call.bot), ["grok-bot"]);
-});
-
-test("retiring indexed runner quotes prevents bootstrap and outstanding retries without losing genuine work", { skip }, async () => {
-  const { retireTranscriptLines } = await import("../src/workspaceStore/docAsks.js");
-  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
-  const calls = [];
-  const runner = { managed: () => true, signal: async (message) => (calls.push(message.bot), { ok: true }) };
-  const { sql, transact, save, inbox } = world({ runner });
-  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
-  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
-  save(sheet("code,Build,blocking,Workhorse,,,active,,,,"));
-  const path = "bots/owner/worker/sessions/2026-12-06T00-50-00Z.md";
-  sql.exec("INSERT INTO ws_rows (note_id, path, kind) VALUES ('s', ?, 'file')", path);
-  for (const [bot, threadKey] of [["alpha", "l1234abcd"], ["beta", "c1234abcd"]]) {
-    sql.exec("INSERT INTO ws_doc_asks VALUES ('s', ?, ?)", bot, threadKey);
-    inbox.add({ bot, kind: "doc", note: path, noteId: "s", threadKey });
-  }
-  const objects = { get: () => ({ body: new TextEncoder().encode("---\nkind: bot-session\n---\n") }) };
-  const store = { sql, transact, areaRoutines: { inbox }, objects };
-  retireTranscriptLines(store);
-  retireTranscriptLines(store);
-  assert.deepEqual(inbox.check("alpha"), []);
-  assert.equal(inbox.check("beta").length, 1);
-  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"]);
-  assert.equal(bootstrapDocs(store, NOW), 2);
-  inbox.states.run();
-  assert.deepEqual([...new Set(calls)].sort(), ["beta", "workhorse"]);
-});
-
-test("parked project suspends existing and stale lifecycle asks; resume reads the current sheet", { skip }, () => {
-  const { inbox, watch, save, files, properties, rows } = world({ pinned: true });
-  const about = "projects/inbox-steps/about.md";
-  save(sheet("brief,Write the brief,blocking,Steve Jobs,Unrouted,,active,,,,"));
-  const noteId = rows.byPath(SHEET).noteId;
-  inbox.add({ bot: "urkel", noteId, note: SHEET, kind: "doc", thread: "lifecycle:brief", threadKey: "lifecycle:brief", ask: true });
-  assert.equal(watch.pinnedIn("steve-jobs", noteId).length, 1);
-  properties.set(about, { status: " Deferred " });
-  watch.treeChanged({ paths: [about] });
-  assert.deepEqual(keys(inbox.check("steve-jobs")), []);
-  assert.deepEqual(keys(inbox.check("urkel")), []);
-  assert.deepEqual(watch.pinnedIn("steve-jobs", noteId), []);
   assert.deepEqual(watch.unknown(), []);
-  save(sheet("review,Review,blocking,Workhorse,,,active,,,,"));
-  assert.deepEqual(keys(inbox.check("workhorse")), []);
-  assert.deepEqual(watch.stale(), []);
-  properties.set(about, { status: "active" });
-  // Saving about.md tells the watcher, as the object does (`workspaceStore.js` onPut, onTreeChange).
-  watch.treeChanged({ paths: [about] });
-  assert.deepEqual(watch.stale((path) => path === about), [], "seeing the project note does not grant access to the sheet");
-  assert.deepEqual(watch.stale((path) => path === SHEET), [SHEET], "sheet access controls discovery after resume");
-  watch.saved({ path: SHEET, text: files.get(SHEET) });
-  assert.deepEqual(keys(inbox.check("steve-jobs")), []);
-  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:review"]);
+  save(sheet(step, ""));
+  assert.equal(open().length, 1, "saved again, still one");
+  save(sheet(`${step}Ada`));
+  assert.deepEqual(open(), []);
 });
 
-test("the stale sweep retires already-indexed lifecycle asks when the project park was missed", { skip }, () => {
-  const { inbox, watch, save, properties } = world();
-  save(sheet("brief,Write the brief,blocking,Steve Jobs,,,active,,,,"));
-  properties.set("projects/inbox-steps/about.md", { status: "parked" });
-  assert.deepEqual(watch.stale(), []);
-  assert.deepEqual(keys(inbox.check("steve-jobs")), []);
-});
-
-test("park wording outside an explicit folder-project status leaves the lifecycle open", { skip }, () => {
-  const { inbox, watch, save, properties } = world();
-  const active = sheet("work,Do the work,blocking,Steve Jobs,,,active,,,,");
-  const about = "projects/inbox-steps/about.md";
-  const solo = "projects/solo.lifecycle.csv";
-  properties.set(about, { status: "parked pending review" });
-  properties.set("projects/solo.md", { status: "parked" });
-  save(active);
-  save(active, solo);
-  assert.equal(inbox.check("steve-jobs").length, 2);
-  properties.set(about, { status: "parked" });
-  watch.treeChanged({ paths: [about] });
-  assert.deepEqual(inbox.check("steve-jobs").map((ask) => ask.note), [solo]);
-});
-
-test("an open step keeps its age across routing, but a new episode starts fresh", { skip }, () => {
-  const { inbox, watch, save, tick } = world({ waitingOn: true });
-  const since = bot => watch.describe(bot, inbox.check(bot))[0].lifecycle.since;
-  save(wsheet(LIVE("")));
-  const start = since("steve-jobs");
-  tick(60000);
-  save(wsheet(LIVE("Workhorse")));
-  assert.equal(since("workhorse"), start);
-  tick(60000);
-  save(wsheet(LIVE("Ada")));
-  assert.equal(since("grok-bot"), start);
-  save(wsheet(LIVE("")));
-  assert.equal(since("steve-jobs"), start);
-  save(wsheet());
-  tick(60000);
-  save(wsheet(LIVE("")));
-  assert.ok(since("steve-jobs") > start);
-});
-
-test("lifecycle asks set from to the step owner rather than hardcoded lifecycle", { skip }, () => {
-  const { sql, save } = world();
-  const senderOf = (bot, thread) => sql.exec("SELECT sender FROM ws_ask_states WHERE bot = ? AND thread_key = ?", bot, thread).toArray()[0]?.sender;
-  const queuedFrom = (bot, thread) => sql.exec("SELECT sender FROM ws_bot_asks WHERE bot = ? AND thread_key = ?", bot, thread).toArray()[0]?.sender;
-
-  // Bot owner with approver: both rows carry the owner's bot mail name.
-  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,active,,,,"));
-  assert.equal(senderOf("urkel", "lifecycle:brief"), "steve-jobs");
-  assert.equal(queuedFrom("urkel", "lifecycle:brief"), "steve-jobs");
-  assert.equal(senderOf("steve-jobs", "lifecycle:brief"), "steve-jobs");
-
-  // Multiple owners with parenthetical roles: first owner with an inbox wins.
-  save(sheet("scope,Scope,blocking,Steve Jobs (scope); Urkel (screens),Workhorse,,active,,,,"), "projects/multi/lifecycle.csv");
-  assert.equal(senderOf("workhorse", "lifecycle:scope"), "steve-jobs");
-
-  // Human owner: resolves to their delegate bot's mail name.
-  save(sheet("signoff,Sign off,blocking,Ada,Urkel,,active,,,,"), "projects/human/lifecycle.csv");
-  assert.equal(senderOf("urkel", "lifecycle:signoff"), "grok-bot");
-
-  // Unregistered owner and no Hermes card here: null, never the plain owner name (it has no inbox) nor "lifecycle".
-  save(sheet("mystery,Mystery,blocking,Unknown Owner (temp),Urkel,,active,,,,"), "projects/unknown/lifecycle.csv");
-  assert.equal(senderOf("urkel", "lifecycle:mystery"), null);
-
-  // Empty owner: sender is null, never "lifecycle".
-  save(sheet("empty,Empty,blocking,,Urkel,,active,,,,"), "projects/empty/lifecycle.csv");
-  assert.equal(senderOf("urkel", "lifecycle:empty"), null);
-
-  // Failed verification step with a builder: responsible owner is the builder.
-  const bhead = "id,step,type,owner,builder,approvers,due,state,by,at,link,approved";
-  save([bhead, "qa,QA,verification,Steve Jobs,Workhorse,Urkel,,failed,,,,"].join("\n") + "\n", "projects/failed/lifecycle.csv");
-  assert.equal(senderOf("workhorse", "lifecycle:qa"), "workhorse");
-});
-
-test("lifecycle asks never dead-letter as not_member even when isMember returns false", { skip }, () => {
-  const { sql, inbox, save, tick } = world({ runner: { isMember: () => false } });
-  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,active,,,,"));
-  tick(LOOP_LIMIT_MS);
-  inbox.states.run();
-  const row = sql.exec("SELECT sender, dead_reason, escalated_to FROM ws_ask_states WHERE bot = 'urkel' AND thread_key = 'lifecycle:brief'").toArray()[0];
-  assert.equal(row.sender, "steve-jobs");
-  assert.equal(row.dead_reason, null, "doc/lifecycle asks are not mail-note membership checks");
-  assert.equal(row.escalated_to, "grok-bot", "escalates normally to the bot's principal delegate");
-});
-
-// CTO ruling (t_52bp): an ownerless ask is sent from Hermes so replies reach an inbox. Sabotage: restore `owners[0]` → fails.
-test("an ask whose owner has no inbox is sent from Hermes when Hermes has a card", { skip }, () => {
-  CARDS.set("hermes", { slug: "hermes", path: "bots/ada/hermes/about.md", ownerFolder: "ada", props: { holder: "Hermes" } });
-  try {
-    const { sql, save } = world();
-    save(sheet("mystery,Mystery,blocking,Claude Project,Urkel,,active,,,,"));
-    const sender = sql.exec("SELECT sender FROM ws_ask_states WHERE bot = 'urkel' AND thread_key = 'lifecycle:mystery'").toArray()[0]?.sender;
-    assert.equal(sender, "hermes");
-    assert.equal(sql.exec("SELECT sender FROM ws_bot_asks WHERE bot = 'urkel' AND thread_key = 'lifecycle:mystery'").toArray()[0]?.sender, "hermes");
-  } finally {
-    CARDS.delete("hermes");
+test("a project moved to archive/ with an open step leaves its owner's queue, by the sheet's save or by a sweep", { skip }, () => {
+  for (const how of ["save", "sweep"]) {
+    const { inbox, watch, save, sql } = world();
+    save(sheet("qa,QA,verification,Steve Jobs,,,failed,,,,"));
+    assert.equal(inbox.check("steve-jobs").length, 1, "the open step is in the queue");
+    const moved = "archive/inbox-steps/lifecycle.csv";
+    sql.exec("UPDATE ws_rows SET path = ? WHERE path = ?", moved, SHEET);
+    if (how === "save") watch.saved({ path: moved, text: sheet("qa,QA,verification,Steve Jobs,,,skipped,,,,") });
+    else assert.deepEqual(watch.stale(), [], "an archived sheet is not read again");
+    assert.equal(inbox.check("steve-jobs").length, 0, `${how}: the archived project's row is gone`);
   }
 });

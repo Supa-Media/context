@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Animated, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
-import { radii, space, texChatType } from "../../design/tokens";
+import { motion, radii, space, texChatType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { useReducedMotion } from "../../design/useReducedMotion";
 import {
@@ -223,10 +223,9 @@ export function TexChatView({
             placed.current = false;
             return;
           }
-          if (!placed.current) {
-            stuck.current = true;
-            toEnd();
-          }
+          if (!placed.current) stuck.current = true;
+          // Made shorter, by the keyboard or a growing box, it keeps its end in view too.
+          if (stuck.current) toEnd();
         }}
         onContentSizeChange={(_width, height) => {
           if (height === 0) return;
@@ -422,8 +421,8 @@ function Working({ styles, colors }: { styles: Styles; colors: Colors }) {
       Animated.loop(
         Animated.sequence([
           Animated.delay(index * 150),
-          Animated.timing(value, { toValue: 1, duration: 300, useNativeDriver: false }),
-          Animated.timing(value, { toValue: 0.3, duration: 300, useNativeDriver: false }),
+          Animated.timing(value, { toValue: 1, duration: motion.liveMs, useNativeDriver: false }),
+          Animated.timing(value, { toValue: 0.3, duration: motion.liveMs, useNativeDriver: false }),
         ]),
       ),
     );

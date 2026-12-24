@@ -5,8 +5,9 @@
  * quiet line. A row's press is `onOpen`.
  */
 
-import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { TableHead, TableRow, type Column } from "../../../design/components/Table";
+import { SketchBox } from "../../../design/components/sketch/SketchBox";
 import { Text } from "../../../design/components/Text";
 import { pointerType, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -47,63 +48,51 @@ export function MetricRows({
   }
   return (
     <View style={styles.table} role="table">
-      {header ? (
-        <View style={[styles.row, styles.headRow]} role="row">
-          <Text style={[styles.headCell, styles.name]}>Name</Text>
-          <Text style={[styles.headCell, styles.valueCell]}>Latest</Text>
-          <View style={styles.trendCell} />
-          <Text style={[styles.headCell, styles.used]}>Used by</Text>
-        </View>
-      ) : null}
-      {metrics.map((metric) => (
-        <DesktopRow key={metric.path} metric={metric} onOpen={onOpen} selected={selected === metric.path} asFiles={asFiles} />
+      {header ? <TableHead inset={0} columns={METRIC_COLUMNS} /> : null}
+      {metrics.map((metric, index) => (
+        <DesktopRow key={metric.path} metric={metric} onOpen={onOpen} selected={selected === metric.path} asFiles={asFiles} last={index === metrics.length - 1} />
       ))}
     </View>
   );
 }
 
-function DesktopRow({ metric, onOpen, selected, asFiles }: { metric: MetricView; onOpen: (path: string) => void; selected: boolean; asFiles: boolean }) {
+const METRIC_COLUMNS: readonly Column[] = [{ label: "Name" }, { label: "Latest", width: 72, align: "right" }, { label: "", width: 56 }, { label: "Used by", width: 140, align: "right" }];
+
+function DesktopRow({ metric, onOpen, selected, asFiles, last }: { metric: MetricView; onOpen: (path: string) => void; selected: boolean; asFiles: boolean; last: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const [hovered, setHovered] = useState(false);
+  const broken = metric.problem !== null && metric.parts.length === 0;
+  const name = (
+    <Text style={[styles.nameText, selected && styles.nameOn]} numberOfLines={1}>
+      {asFiles ? metric.slug : metric.name}
+    </Text>
+  );
   return (
-    <Pressable
-      role="row"
-      accessibilityLabel={`${metric.name}, ${metric.shown}`}
+    <TableRow
+      inset={0}
+      columns={METRIC_COLUMNS}
+      last={last}
+      label={`${metric.name}, ${metric.shown}`}
       onPress={() => onOpen(metric.path)}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      style={[styles.row, hovered && styles.rowHover, selected && styles.rowSelected]}
       testID="metric-row"
-    >
-      {asFiles ? (
-        <View style={[styles.fileName]}>
-          <FileGlyph size={14} color={colors.chromeMuted} />
-          <Text style={styles.nameText} numberOfLines={1}>
-            {metric.slug}
-          </Text>
-        </View>
-      ) : (
-        <Text style={[styles.name, styles.nameText]} numberOfLines={1}>
-          {metric.name}
-        </Text>
-      )}
-      <View style={styles.valueCell}>
-        <ValueText text={metric.shown} hidden={metric.status === "hidden"} />
-      </View>
-      <View style={styles.trendCell}>
-        <Spark series={metric.series} target={metric.target} />
-      </View>
-      {metric.problem !== null && metric.parts.length === 0 ? (
-        <Text style={[styles.used, styles.problem]} numberOfLines={1}>
-          {metric.problem}
-        </Text>
-      ) : (
-        <Text style={[styles.used, metric.usedBy === null && styles.unused]} numberOfLines={1}>
-          {metric.usedBy ?? ""}
-        </Text>
-      )}
-    </Pressable>
+      cells={[
+        <View key="name" style={styles.name}>
+          {asFiles ? <FileGlyph size={16} color={colors.accent} /> : null}
+          {selected ? (
+            <SketchBox look="pick" color={colors.pickWash} seed={`metric:${metric.path}`} style={styles.pick}>
+              {name}
+            </SketchBox>
+          ) : (
+            name
+          )}
+        </View>,
+        <ValueText key="value" text={metric.shown} hidden={metric.status === "hidden"} />,
+        <Spark key="trend" series={metric.series} target={metric.target} />,
+        <Text key="used" style={[styles.used, broken && styles.problem]} numberOfLines={1}>
+          {broken ? metric.problem : (metric.usedBy ?? "")}
+        </Text>,
+      ]}
+    />
   );
 }
 
@@ -136,19 +125,12 @@ function PhoneRow({ metric, onOpen, line, asFiles }: { metric: MetricView; onOpe
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    table: { borderTopWidth: 1, borderTopColor: colors.line, marginBottom: 26 },
-    row: { flexDirection: "row", alignItems: "center", gap: 16, height: 44, borderBottomWidth: 1, borderBottomColor: colors.line, paddingHorizontal: 4 },
-    rowHover: { backgroundColor: colors.chipFill },
-    rowSelected: { backgroundColor: colors.rowSelected },
-    headRow: { height: 30 },
-    headCell: { fontSize: pointerType.meta, lineHeight: 16, color: colors.chromeMuted, fontWeight: "400" },
-    name: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    fileName: { width: 190, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 8 },
-    nameText: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "400", color: colors.text, flexShrink: 1 },
-    trendCell: { width: 56, flexShrink: 0, alignItems: "center", justifyContent: "center" },
-    valueCell: { width: 72, flexShrink: 0, textAlign: "right", alignItems: "flex-end" },
-    used: { width: 140, flexShrink: 0, textAlign: "right", fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
-    unused: { color: colors.chromeMuted },
+    table: { marginBottom: 26 },
+    name: { flexDirection: "row", alignItems: "center", gap: 8, maxWidth: "100%" },
+    nameText: { fontSize: pointerType.ui, lineHeight: 18, color: colors.text, flexShrink: 1 },
+    nameOn: { fontWeight: "600", color: colors.pickInk },
+    pick: { flexShrink: 1, marginLeft: -5, paddingHorizontal: 5 },
+    used: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     problem: { fontSize: pointerType.meta, lineHeight: 16, color: colors.critText },
     phoneList: { marginBottom: 10 },
     phoneRow: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line, gap: 4 },

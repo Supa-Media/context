@@ -1,68 +1,73 @@
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
-import { Path, Svg } from "react-native-svg";
-import { space } from "../tokens";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { densityFor } from "../../app/frame";
+import { fonts, leading, space, typeFor } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { Button } from "./Button";
+import { HashLoader } from "./HashLoader";
+import { Icon } from "./Icon";
+import type { IconName } from "./icons/names";
 import { Text } from "./Text";
 
-/** The # mark's box: 44 square, as the mock draws it. */
-const MARK = 44;
+/** The drawing over the words. */
+const MARK = 40;
 
-/**
- * The hand-drawn #: two slanted verticals and two horizontals, round caps,
- * drawn in Tex blue (`colors.emptyMark`). It is the one mark an empty page
- * carries (guide section 7, call 7, picked by Sayo), so it lives here and no
- * caller draws its own.
- */
-function HashMark({ color }: { color: string }) {
-  return (
-    <Svg width={MARK} height={MARK} viewBox="0 0 44 44" aria-hidden accessible={false}>
-      <Path d="M18 7 L15 37" stroke={color} strokeWidth={2.2} strokeLinecap="round" fill="none" />
-      <Path d="M30 7 L27 37" stroke={color} strokeWidth={2.2} strokeLinecap="round" fill="none" />
-      <Path d="M7 17 L37 15.5" stroke={color} strokeWidth={2.2} strokeLinecap="round" fill="none" />
-      <Path d="M6 28.5 L36 27" stroke={color} strokeWidth={2.2} strokeLinecap="round" fill="none" />
-    </Svg>
-  );
+export interface EmptyStateAction {
+  label: string;
+  onPress: () => void;
+  testID?: string;
+  accessibilityLabel?: string;
 }
 
 /**
- * An empty, not-found or failed page: a centred column with the # mark, at
- * most three words under it in the secondary colour, one muted line only when
- * it is needed to act, and one outline button only where there is a next step.
+ * An empty, not-found or failed page: a centred column with one drawing in
+ * Context blue (the feature's own icon, or the # where a page has none), a short
+ * title in the reading face, one muted line only when it is needed to act, and
+ * one outline button only where there is a next step (Dev, 2026-12-24).
  * No card, no tinted box, no capitals, no emoji (guide section 7).
  *
  * `children` sits under the action for what a page lists beside the message
  * (similar notes, the other ways out). It is content, not chrome.
  */
 export function EmptyState({
+  icon,
   headline,
+  level = 2,
   detail,
   action,
+  second,
   children,
   testID,
 }: {
-  /** Three words at most. */
+  /** What the page is about. Left out, the #. */
+  icon?: IconName;
+  /** A few words. */
   headline: string;
-  /** One muted line, only when it helps the person act. */
+  /** The heading level a screen reader announces: 1 where this is the whole page. */
+  level?: 1 | 2;
+  /** One muted line, only when it helps the person act: words, or words with a `Text` among them. */
   detail?: ReactNode;
   /** The one next step, as an outline button. */
-  action?: { label: string; onPress: () => void; testID?: string; accessibilityLabel?: string };
+  action?: EmptyStateAction;
+  /** Where there are two ways on, the other one, beside the first and the same size. */
+  second?: EmptyStateAction;
   children?: ReactNode;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
+  const density = densityFor(useWindowDimensions().width);
+  const type = typeFor(density);
   return (
     <View style={styles.column} testID={testID}>
-      <HashMark color={colors.emptyMark} />
-      <Text role="heading" aria-level={2} variant="rowTitle" style={styles.headline}>
+      <View aria-hidden>{icon === undefined ? <HashLoader size={MARK} still /> : <Icon name={icon} size={MARK} color={colors.accent} />}</View>
+      <Text role="heading" aria-level={level} style={[styles.headline, { fontSize: type.h3, lineHeight: leading(type.h3, 1.3) }]}>
         {headline}
       </Text>
       {detail === undefined ? null : (
         <View style={styles.detail}>
-          {typeof detail === "string" ? (
-            <Text variant="paneSub" style={styles.muted}>
+          {typeof detail === "string" || Array.isArray(detail) ? (
+            <Text variant="paneSub" style={[styles.muted, { fontSize: type.ui, lineHeight: leading(type.ui, 1.5) }]}>
               {detail}
             </Text>
           ) : (
@@ -72,13 +77,17 @@ export function EmptyState({
       )}
       {action === undefined ? null : (
         <View style={styles.action}>
-          <Button
-            label={action.label}
-            kind="quiet"
-            onPress={action.onPress}
-            accessibilityLabel={action.accessibilityLabel}
-            testID={action.testID}
-          />
+          {[action, ...(second === undefined ? [] : [second])].map((one) => (
+            <Button
+              key={one.label}
+              label={one.label}
+              kind="quiet"
+              size={density === "compact" ? "lg" : "md"}
+              onPress={one.onPress}
+              accessibilityLabel={one.accessibilityLabel}
+              testID={one.testID}
+            />
+          ))}
         </View>
       )}
       {children === undefined ? null : <View style={styles.below}>{children}</View>}
@@ -89,9 +98,14 @@ export function EmptyState({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     column: { alignItems: "center", alignSelf: "stretch", paddingVertical: space.x6, paddingHorizontal: space.x4, gap: space.x2 },
-    headline: { color: colors.muted, textAlign: "center" },
-    detail: { alignSelf: "stretch", alignItems: "center", maxWidth: 420 },
-    muted: { color: colors.muted, textAlign: "center" },
-    action: { marginTop: space.x3 },
+    // Held to the column, so a long name with no spaces breaks instead of running off a phone.
+    headline: { maxWidth: "100%", fontFamily: fonts.reading, fontWeight: "600", color: colors.text, textAlign: "center", marginTop: space.x2 },
+    // `width` and not `alignSelf: "stretch"`: a stretched box that stops at its
+    // `maxWidth` stays at the left edge, so on a wide page the line sat off to
+    // the left of the mark it belongs under.
+    detail: { width: "100%", maxWidth: 420, alignItems: "center" },
+    // Balanced, so a line of two never leaves one word on the second. Web only, and not in React Native's types.
+    muted: { color: colors.muted, textAlign: "center", ...({ textWrap: "balance" } as object) },
+    action: { marginTop: space.x3, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.x2 },
     below: { alignSelf: "stretch", marginTop: space.x4 },
   });

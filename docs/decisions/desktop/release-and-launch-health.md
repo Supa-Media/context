@@ -422,3 +422,24 @@ an unsigned update is allowed to replace, not a missing line.
 macOS-only (`src/platform/macos/`); on Linux they report "unknown", and the app
 is the signed-in shell, the tray and the local agent. Reversing "beside, not
 after" or dropping the published gate fails `test/packaging/linuxBuild.test.mjs`.
+
+### Release versions are 0.2.x, because the run numbers started again (2026-12-24)
+
+A published build is versioned `<major>.<minor>.<run number>`, with the first
+two read from `apps/desktop/package.json` and the run number from the release
+workflow. Those run numbers started again at 1 on 2026-11-30, after v0.1.79 was
+already out. The first publish after that asked for `v0.1.3`, and the workflow's
+own guard refused it as older than the latest release, before anything was
+built. It would have refused the next 76 runs too.
+
+The committed version is therefore `0.2.0`, so a release is `0.2.<run>`, which
+sorts above v0.1.79 for the guard and for `electron-updater`. If the run
+numbers ever start again, raise the minor again; do not dispatch until the
+number passes.
+
+A build only to try (`publish` off) is stamped the same way, not with the
+committed version. It is signed, so its updater is armed: as 0.2.0 it was older
+than the released 0.2.4, and would have downloaded that release and replaced
+itself when it was quit. The next release has a higher run number, so a Mac on
+a try build still moves to it. Going back to the committed version fails
+`test/packaging/deployWorkflow.test.mjs`.

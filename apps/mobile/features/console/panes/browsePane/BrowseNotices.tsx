@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { TextLink } from "../../../design/components/TextLink";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles } from "../../../design/theme";
 import type { FileBrowser } from "../../files/browser";
@@ -40,7 +41,10 @@ export function BrowseNotices({
   setDismissedMoves,
   storageMigration,
   missingFolders,
+  onNote = false,
 }: {
+  /** Over a written note, whose column these keep to. */
+  onNote?: boolean;
   data: ConsoleData;
   files: FileBrowser;
   current: ReturnType<typeof selectedContext>;
@@ -71,7 +75,7 @@ export function BrowseNotices({
       })
     : null;
   return (
-    <View style={[styles.notices, compact && styles.noticesCompact]}>
+    <View style={[styles.notices, compact && styles.noticesCompact, onNote && !compact && styles.noticesNote]}>
       {/*
         First in the band, and above the privacy warning it is the answer to.
 
@@ -121,7 +125,7 @@ export function BrowseNotices({
             otherwise cannot tell a small context from a filtered one.
           */}
           <Text variant="hint">{intro!.text}</Text>
-          {data.demo === true || compact ? null : (
+          {data.demo === true || (compact && !onNote) ? null : (
             <Button
               /*
                 "Got it", not "Dismiss". Every other control in this band puts
@@ -185,15 +189,12 @@ export function BrowseNotices({
       {moveNotices.map((move) => (
         <View
           key={move.id}
-          style={[styles.noticeInline, move.tone === "warn" && styles.noticeWarn]}
+          style={[styles.noticeInline, styles.noticeWarn]}
           testID={`browse-context-move-${move.id}`}
         >
-          <Text
-            variant="hint"
-            style={move.tone === "warn" ? styles.noticeWarnText : undefined}
-          >
+          <StatusWords tone="waiting" style={styles.moveWords}>
             {move.text}
-          </Text>
+          </StatusWords>
           {/*
             Links on the sentence's own line, not buttons stacked under it: a
             move's notice is a status line, and two full buttons below a
@@ -207,35 +208,33 @@ export function BrowseNotices({
               testID={`browse-context-move-resume-${move.id}`}
             />
           ) : null}
-          {move.dismissible ? (
-            <TextLink
-              /*
-                "Not now" on a failure partway, because that is what the press
-                does: its notice carries the single control that can finish
-                it, so putting it aside is for the session. A failure that
-                carried nothing, like a finished move, is answered for good
-                (`dismissContextMove`), so it says "Dismiss".
-              */
-              label={move.dismissLabel}
-              /*
-                Both halves, and neither is the other's fallback. The server
-                is where a durable answer lives — the row is listable for a
-                day and reaches every device this person signs in on — but the
-                query behind `files.contextMoves` does not turn around inside
-                the press, and a notice that sits there for a beat after being
-                dismissed is a button that looks broken. So the local set
-                hides it now and the mutation, where it applies, keeps it
-                hidden. Called unconditionally: which statuses are answerable
-                is the server's rule, and a second copy of it here is a second
-                thing to keep in step.
-              */
-              onPress={() => {
-                setDismissedMoves((current) => new Set([...current, move.id]));
-                files.dismissContextMove(move.id);
-              }}
-              testID={`browse-context-move-dismiss-${move.id}`}
-            />
-          ) : null}
+          <TextLink
+            /*
+              "Not now" on a failure partway, because that is what the press
+              does: its notice carries the single control that can finish
+              it, so putting it aside is for the session. A failure that
+              carried nothing, like a finished move, is answered for good
+              (`dismissContextMove`), so it says "Dismiss".
+            */
+            label={move.dismissLabel}
+            /*
+              Both halves, and neither is the other's fallback. The server
+              is where a durable answer lives — the row is listable for a
+              day and reaches every device this person signs in on — but the
+              query behind `files.contextMoves` does not turn around inside
+              the press, and a notice that sits there for a beat after being
+              dismissed is a button that looks broken. So the local set
+              hides it now and the mutation, where it applies, keeps it
+              hidden. Called unconditionally: which statuses are answerable
+              is the server's rule, and a second copy of it here is a second
+              thing to keep in step.
+            */
+            onPress={() => {
+              setDismissedMoves((current) => new Set([...current, move.id]));
+              files.dismissContextMove(move.id);
+            }}
+            testID={`browse-context-move-dismiss-${move.id}`}
+          />
         </View>
       ))}
 

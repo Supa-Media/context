@@ -17,6 +17,7 @@ import { emptyOutbox, opsOf, type Outbox, type PendingOp, type PendingWrite } fr
 import type { DrainReport, OpOutcome, OpSent, WriteOutcome } from "./sync";
 import { collaborationOwnedPaths } from "./collaborationOwnership";
 import { useReachability } from "./reachability";
+import { useBrowserCopy } from "./browserCopy";
 import type { CacheScope } from "./keys";
 import type { VisibilityTier } from "../console/visibility";
 import type { OpenNote, Visibility } from "../console/files/types";
@@ -132,6 +133,7 @@ export function useOfflineNotes(options: {
 }): OfflineNotes {
   const { tier, workspaceId } = options;
   const reachability = useReachability();
+  const browserCopy = useBrowserCopy();
 
   /*
     `null` is "we do not know yet", and it is not the same as `team`. Guessing
@@ -399,6 +401,7 @@ export function useOfflineNotes(options: {
         reachability,
         outbox,
         lastDrain,
+        browserCopy,
         mine,
         commit,
         drain,
@@ -411,6 +414,7 @@ export function useOfflineNotes(options: {
         draftTimer,
       }),
     [
+      browserCopy,
       commit,
       drain,
       lastDrain,

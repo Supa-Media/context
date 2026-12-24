@@ -7,6 +7,7 @@
  */
 
 import { coverPreview, GENERIC_PREVIEW, ORIGIN, normalisePath, type PreviewMeta } from "./meta";
+import { shareCardUrl, type ShareCard } from "./shareCards";
 import { boundTitle } from "./textBounds";
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -100,8 +101,9 @@ export function shareTokenFrom(pathname: string): string | null {
  *  - **`noindex, nofollow` stays.** A share is not search-engine material, and
  *    this is the half of "not published" that survives the card getting a
  *    title.
- *  - **The image is unchanged.** A per-share picture would leak through the
- *    pixels what the text withholds.
+ *  - **The image is one of a fixed set** (`shareCards.ts`): it shows whether the
+ *    link opens a note, a folder or a form, and no word of it. A linked page's
+ *    cover is the exception, and the owner's call.
  *
  * A `null` title — unknown token, revoked, expired, title switched off — is
  * GENERIC_PREVIEW, byte for byte. That is what keeps revocation invisible: a
@@ -126,6 +128,8 @@ export function previewForShare(
   openToAnyone = false,
   /** A linked page's cover version: the card is then its cover (`coverPreview`). */
   cover?: string | null,
+  /** The picture, by name (`shareCards.ts`). Without one the preview is its title. */
+  card?: ShareCard | null,
 ): PreviewMeta {
   // Cleaned and bounded, mirroring MAX_PREVIEW_TITLE and the control character
   // strip in the control plane. Done in both places on purpose: this one is
@@ -136,82 +140,19 @@ export function previewForShare(
 
   return {
     ...GENERIC_PREVIEW,
-    title: `${bounded} — Context`,
+    title: bounded,
     description: openToAnyone
       ? "Shared with you on Context. Open it — no account needed — plain " +
         "markdown in a bucket its owner controls."
       : "Shared with you on Context. Sign in to read it — plain markdown in a " +
         "bucket its owner controls.",
-    /**
-     * The title is drawn into the card image too, not only into the tags.
-     *
-     * The `v=` is a **cache key, never an input.** The renderer re-resolves the
-     * title from the token and ignores this parameter entirely — see
-     * `shareCardPath`. That is the single most important property of this URL:
-     * an endpoint that drew whatever text it was handed would turn context.lc
-     * into an arbitrary-text image generator on our own domain, wearing our
-     * branding, which is a ready-made phishing asset.
-     */
-    imageUrl: token === undefined ? undefined : `${ORIGIN}${shareCardPath(token, bounded)}`,
+    imageUrl: shareCardUrl(card),
     ...coverPreview(token === undefined ? null : `${SHARE_CARD_PREFIX}${token}.png`, cover),
   };
 }
 
-/**
- * Where a share's card image lives, with a content hash as a cache-buster.
- *
- * The hash exists because the Workers Cache API is **per-datacenter**, and
- * `cache.delete` only purges the colo the Worker ran in — so a card cannot be
- * globally invalidated. Putting the title's hash in the path sidesteps that
- * entirely: a changed title is simply a different URL, and the old one is never
- * requested again.
- */
-export function shareCardPath(
-  token: string,
-  title: string,
-  children: readonly string[] = [],
-): string {
-  return `${SHARE_CARD_PREFIX}${token}.png?v=${hashTitle(cardSignature(title, children))}`;
-}
-
+/** Where a linked page's cover is served, by the share's token. */
 export const SHARE_CARD_PREFIX = "/og/s/";
-
-/**
- * Everything the card draws, as one string to hash.
- *
- * A folder link's card carries its name **and** two or three of the things
- * inside it, so the title alone no longer identifies the picture — and the URL
- * built from this hash is the only invalidation there is, because the Workers
- * Cache API is per-datacenter and `cache.delete` purges one colo.
- *
- * An empty child list must hash **exactly as the bare title did**, or every
- * note share in existence changes its card URL for a picture that has not
- * changed.
- *
- * Mirrored from `apps/convex/functions/lib/cardKey.ts`, which this package
- * cannot import, and pinned against it in `apps/convex/__tests__/shareCard.test.ts`
- * the same way `hashTitle` is — the two spellings name the same object in the
- * customer's bucket, so a disagreement is a card written once and never found.
- */
-export function cardSignature(title: string, children: readonly string[] = []): string {
-  return children.length === 0 ? title : `${title}\n${children.join("\n")}`;
-}
-
-/**
- * A short, stable digest of the title.
- *
- * FNV-1a, not a cryptographic hash, and it does not need to be: it is a cache
- * key. A collision means one card is served a little longer than it should be,
- * which is the same outcome as the CDN caches above already produce.
- */
-export function hashTitle(title: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < title.length; i += 1) {
-    hash ^= title.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(16).padStart(8, "0");
-}
 
 /**
  * The share token in a card path, or `null`.

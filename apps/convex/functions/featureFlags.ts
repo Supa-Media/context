@@ -39,7 +39,8 @@ function refuse(message: string): never {
 
 /**
  * Write the change into the person objects it touches, at once (`functions/flagObjects.ts`): these people, or every
- * switched person when a flag goes to or from everyone. The hourly reconcile catches any push that fails.
+ * switched person when a flag goes to or from everyone or is on for staff in code. The hourly reconcile catches any
+ * push that fails.
  */
 async function pushTo(ctx: MutationCtx, who: Id<"users">[] | "everyone"): Promise<void> {
   if (who === "everyone") await ctx.scheduler.runAfter(0, internal.functions.flagObjects.reconcile, { all: true });
@@ -111,7 +112,7 @@ export const listFlags = query({
         expires: flag.expires,
         daysLeft: left,
         due: left <= FLAG_DUE_DAYS,
-        mode: row?.mode ?? ("off" as const),
+        mode: row?.mode ?? (flag.defaultOn ? ("everyone" as const) : ("off" as const)),
         updatedAt: row?.updatedAt ?? null,
         people: await Promise.all(named.filter((r) => r.flagId === id).map((r) => describePerson(ctx, r.userId))),
         groups: groups
@@ -134,12 +135,16 @@ export const setFlagMode = mutation({
     const actor = await staff(ctx);
     knownFlag(args.flagId);
     const row = await ctx.db.query("featureFlags").withIndex("by_flag", (q) => q.eq("flagId", args.flagId)).first();
-    const was = row?.mode ?? "off";
+    const was = row?.mode ?? (FLAGS[args.flagId]?.defaultOn ? "everyone" : "off");
     const fields = { mode: args.mode, updatedAt: Date.now(), updatedBy: actor.userId };
     if (row === null) await ctx.db.insert("featureFlags", { flagId: args.flagId, ...fields });
     else await ctx.db.patch(row._id, fields);
     await recordAdminAudit(ctx, actor, "flag.mode_set", args.flagId, { mode: args.mode });
-    if (was !== args.mode) await pushTo(ctx, was === "everyone" || args.mode === "everyone" ? "everyone" : await listedOn(ctx, args.flagId));
+    // Staff have a `staff: true` flag with no row and are on no list, so its first row and every move reach everyone.
+    const staffFlag = FLAGS[args.flagId]?.staff === true;
+    if (was !== args.mode || (staffFlag && row === null)) {
+      await pushTo(ctx, staffFlag || was === "everyone" || args.mode === "everyone" ? "everyone" : await listedOn(ctx, args.flagId));
+    }
     return null;
   },
 });

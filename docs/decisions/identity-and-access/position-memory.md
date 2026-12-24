@@ -16,17 +16,18 @@ organization/positions/<slug>/
   lessons/      corrections, signed        holder, its assistant, an owner
   playbooks/    verified procedures        holder, its assistant, an owner
   handovers/    open work, next check      holder, its assistant, an owner
+  ask-rules/    how a kind of ask is settled   holder, its assistant, an owner
   AGENTS.md     operating instructions     an owner only
   decisions/    links to decisions         an owner only
 ```
 
-- **Who writes** is read from the published chart on every save, move and
+- **Who writes** is read from the org chart (the position notes) on every save, move and
   archive (`tools/notes/positionMemorySave.js`, rules in
   `projects/positionMemory.js`): the bot the chart names, through a connection
   bound as it; the person the chart names, signed in; an Executive assistant
   holding a power for that person whose `positions` include it; or a workspace
   owner. A former holder is refused on its next call.
-- **Every lesson, playbook and handover is signed** in its front matter by the
+- **Every lesson, playbook, handover and [ask rule](../ask-rules.md) is signed** in its front matter by the
   gateway, replacing anything the writer claimed: `position:` and
   `written_by:` ("vale for pos-3", or "quill for user-lee, under obligations").
 - **One folder per position, named by its slug** (Dev2, 2026-12-16: "shouldnt
@@ -49,13 +50,20 @@ organization/positions/<slug>/
   before. `about.md` is the position's note, saved and searched like any note,
   as the flat `organization/positions/<slug>.md` it replaces was; that flat form
   is still read until a workspace moves it, and loses to its folder when both
-  exist. A seat published before the move still matches its moved note, so the
-  move needs no chart republish.
+  exist. The chart is read from the notes, so a move changes nothing else.
 
-**Not covered yet.** Edits typed in the app's live editor are flushed by the
-collaboration room, not the shared write path, so they are not checked here.
+- **Every door that saves** (SUPA-235, 2026-12-22): `write` and its `rows`,
+  the app's whole-note save (`/files/write`) and the live editor
+  (`/collaboration`, which the typing room's elected writer saves through) all
+  ask `positionMemoryEdit`. A refusal reaches the app as 403
+  `POSITION_READ_ONLY`, which the app says and never hands to the control
+  plane's save. A live update is judged against the note as it stands and
+  signed after it lands, one replacement on that exact version, as dates are
+  stamped; the editor gets it from presence. A sheet (`.csv`) in a position's
+  folder is checked like any record and never signed, since it has no front
+  matter to carry it.
 
 **What reversing it costs.** Lessons go back to each bot's own `MEMORY.md`, and
 a replacement bot starts without the last correction (the SUPA-225 repeat).
 `apps/mcp/test/positionMemoryAcceptance.test.mjs` (the `supa235-handover`
-fixture on the real store) and `apps/mcp/test/positionMemorySave.test.mjs` fail.
+fixture on the real store), `apps/mcp/test/positionMemorySave.test.mjs` and `apps/mcp/test/positionMemoryLive.test.mjs` fail.

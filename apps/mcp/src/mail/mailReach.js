@@ -6,10 +6,10 @@
  *   a copy.
  * - An assistant holding a person's `mail` power has that person's reach as well as its own (Billy for Sayo, Grok Bot
  *   for Seyi).
- * - People are never restricted as senders. A recipient that is not in the published chart is not judged.
+ * - People are never restricted as senders. A recipient that is not in the org chart is not judged.
  * - The note's `exceptions` (`{from, to}` or `"from -> to"`, each a position id, slug or bot mail name) always allow.
  *
- * Pure: the chart (`mailSeats` and `links`) and the note's front matter come in, a verdict goes out. Read on every send
+ * Pure: the chart (seats read from the position notes, and `links`) and the note's front matter come in, a verdict goes out. Read on every send
  * (`tools/notes/mail.js`), so a chart change or a policy edit takes effect on the next line.
  */
 import { assistantsWithPower } from "../projects/assistantPowers.js";
@@ -53,7 +53,7 @@ const seatOf = (seats, name) => seats.find((s) => s.id === name) ?? seats.find((
 const namesOf = (seat) => [seat.id, ...(seat.aliases ?? []), ...(seat.kind === "bot" && seat.actor ? [seat.actor] : [])];
 
 /** The positions above `seat`, nearest first. */
-function above(seats, seat) {
+export function above(seats, seat) {
   const byId = new Map(seats.map((s) => [s.id, s]));
   const chain = [];
   for (let at = seat.parent ? byId.get(seat.parent) : null, hops = 0; at && hops < MAX_HOPS; at = at.parent ? byId.get(at.parent) : null, hops += 1) {

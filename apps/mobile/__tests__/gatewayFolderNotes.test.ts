@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { folderNotesAnswer, folderNotesThroughGateway, folderNotesUrl, folderPageThroughGateway, frontNotesThroughGateway, peekNoteThroughGateway } from "../features/offline/gatewayFolderNotes";
+import { aboutNotesThroughGateway, folderNotesAnswer, folderNotesThroughGateway, folderNotesUrl, folderPageThroughGateway, projectNotesThroughGateway, frontNotesThroughGateway, peekNoteThroughGateway } from "../features/offline/gatewayFolderNotes";
 import { tableListNotes, withinDepth } from "../features/offline/serverLists";
 import { PAGE_DEPTH, cachedBody, readFolder } from "../features/console/files/folderPage/pageCache";
 
@@ -84,23 +84,38 @@ describe("a folder page through the gateway", () => {
 });
 
 describe("a page's front notes and description through the gateway", () => {
-  const page = (notes: { path: string }[], extra: Record<string, unknown> = {}) => ({
+  const page = (notes: { path: string; text?: string }[], extra: Record<string, unknown> = {}) => ({
     status: 200,
     body: { ...PAGE, notes: notes.map((each) => ({ ...each, props: JSON.stringify({ heading: each.path }) })), ...extra },
   });
 
-  test("the front notes of each folder, from one page each, without the folder's other notes", async () => {
+  // Dev, 2026-12-21: "consolidate all the calls into a unified folderPageDataFetch call". A home of thirty folders sent
+  // thirty calls; folders that share a parent are now one level listing of that parent, cut to front notes, with words.
+  // Sabotage, confirmed: one call per folder again fails "one call per parent…" (three calls sent, not two).
+  test("one call per parent for the front notes of its folders, with their about words", async () => {
     const sent: { url: string; init: RequestInit }[] = [];
     const notes = await frontNotesThroughGateway({
       url: URL_,
       token,
-      folders: ["p/a", "p/b"],
-      fetchImpl: fakeFetch([page([{ path: "p/a/about.md" }, { path: "p/a/plan.md" }]), page([{ path: "p/b/README.md" }])], sent),
+      folders: ["p/a", "p/b", "q"],
+      fetchImpl: fakeFetch(
+        [
+          page([
+            { path: "p/about.md" },
+            { path: "p/a/about.md", text: "# A\n\nThe A project.\n" },
+            { path: "p/b/README.md" },
+            { path: "p/c/about.md" },
+          ]),
+          page([{ path: "q/index.md" }, { path: "r/about.md" }]),
+        ],
+        sent,
+      ),
     });
-    expect(notes?.map((each) => each.path)).toEqual(["p/a/about.md", "p/b/README.md"]);
+    expect(notes?.map((each) => each.path)).toEqual(["p/a/about.md", "p/b/README.md", "q/index.md"]);
+    expect(notes?.find((each) => each.path === "p/a/about.md")?.text).toBe("# A\n\nThe A project.\n");
     expect(sent.map((each) => JSON.parse(String(each.init.body)))).toEqual([
-      { folder: "p/a", subfolders: false },
-      { folder: "p/b", subfolders: false },
+      { folder: "p", subfolders: false, depth: 1, fronts: true, words: true },
+      { folder: "", subfolders: false, depth: 1, fronts: true, words: true },
     ]);
   });
 
@@ -146,6 +161,21 @@ describe("a folder page's levels", () => {
     expect(await ask2(409)).toEqual({ handedBack: true });
     expect(await ask2(503)).toBeNull();
     expect(await folderPageThroughGateway({ url: URL_, token, folder: "x", subfolders: false, cursor: undefined, fetchImpl: fakeFetch([]) })).toBeNull();
+  });
+
+  // 2026-12-23: once a person's hourly grants ran out, every page opened after drew its folder as "0 active".
+  test("with no grant to ask with, the page is handed back too: the gateway was never asked", async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const none = async (): Promise<string> => { throw new Error("Too many console grants"); };
+    const fetchImpl = fakeFetch([], sent);
+    expect(await folderPageThroughGateway({ url: URL_, token: none, folder: "x", subfolders: true, cursor: undefined, depth: 2, fetchImpl })).toEqual({ handedBack: true });
+    expect(await frontNotesThroughGateway({ url: URL_, token: none, folders: ["a"], fetchImpl })).toBeNull();
+    expect(sent).toHaveLength(0);
+  });
+
+  test("a grant the gateway refused and that could not be replaced is a failure, not handed back", async () => {
+    const once = async (refresh: false | { rejected: string }): Promise<string> => { if (refresh === false) return "t1"; throw new Error("Too many console grants"); };
+    expect(await folderPageThroughGateway({ url: URL_, token: once, folder: "x", subfolders: false, cursor: undefined, fetchImpl: fakeFetch([{ status: 401, body: null }]) })).toBeNull();
   });
 
   test("front notes throw when the gateway fails, so nobody asks the control plane instead", async () => {
@@ -197,4 +227,63 @@ test("the gateway's sheets are read as words, or null where it named one unread"
   const page = folderNotesAnswer({ ...PAGE, sheets: [{ path: "p/lifecycle.csv", text: "x" }, { path: "q/lifecycle.csv", unread: true }, { nope: 1 }] });
   expect(page?.sheets).toEqual([{ path: "p/lifecycle.csv", text: "x" }, { path: "q/lifecycle.csv", text: null }]);
   expect(folderNotesAnswer(PAGE)?.sheets).toBeUndefined();
+});
+
+/**
+ * Dev, 2026-12-21: one call per page. A level read's about words (`words`) are kept as the bodies the page draws, so
+ * opening the folder or a subfolder reads none by name.
+ * Sabotage, confirmed: drop the `rememberAboutWords` call in `readFolder` → this case fails (nothing kept).
+ */
+test("a level read keeps the about words it carried, and only an about's", async () => {
+  const notes = [
+    { path: "work/about.md", properties: {}, text: "# Work\n\nEverything we do.\n" },
+    { path: "work/a/about.md", properties: {}, text: "# A\n" },
+    { path: "work/b/index.md", properties: {}, text: "# B index\n" },
+    { path: "work/c/about.md", properties: {} },
+  ];
+  const source = { load: async () => ({ notes, complete: true }) } as never;
+  await readFolder(source, "work", true);
+  expect(cachedBody(source, "work/about.md")).toEqual({ kind: "text", text: "# Work\n\nEverything we do.\n" });
+  expect(cachedBody(source, "work/a/about.md")).toEqual({ kind: "text", text: "# A\n" });
+  expect(cachedBody(source, "work/b/index.md")).toBeUndefined();
+  expect(cachedBody(source, "work/c/about.md")).toBeUndefined();
+});
+
+
+test("project metadata survives the gateway; malformed entries fall back to sheet reads", async () => {
+  const lifecycle = { path: "p/lifecycle.csv", own: true, etag: "v1", text: "id,step,state\nqa,QA,waiting\n" };
+  const body = { kind: "projectNotes", notes: [
+    { path: "p/about.md", props: "{}", lifecycle },
+    { path: "q/about.md", props: "{}", lifecycle: { ...lifecycle, text: undefined, steps: [] } },
+    { path: "r/about.md", props: "{}", lifecycle: { ...lifecycle, sealed: true, text: null } },
+  ] };
+  const notes = await projectNotesThroughGateway({ mcpEndpoint: "https://gateway.test/mcp", token, fetchImpl: fakeFetch([{ status: 200, body }]) });
+  expect(notes?.[0].lifecycle).toEqual(lifecycle);
+  expect(notes?.[1].lifecycle).toBeUndefined();
+  expect(notes?.[2].lifecycle).toEqual({ ...lifecycle, sealed: true, text: null });
+});
+
+describe("the areas' about notes for the org chart", () => {
+  const about = (path: string) => ({ path, props: JSON.stringify({ properties: { position: "lead" }, heading: null, lede: null }) });
+  const abouts = (answers: { status: number; body: unknown }[], sent: { url: string; init: RequestInit }[] = []) =>
+    aboutNotesThroughGateway({ url: URL_, token, folder: "areas", fetchImpl: fakeFetch(answers, sent) });
+
+  test("is one ask with no depth, page after page, so a deep area is never cut off", async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const list = await abouts(
+      [
+        { status: 200, body: { ...PAGE, notes: [about("areas/a/about.md")], cursor: "areas/a/about.md" } },
+        { status: 200, body: { ...PAGE, notes: [about("areas/b/c/d/e/about.md")] } },
+      ],
+      sent,
+    );
+    expect(list?.notes.map((note) => note.path)).toEqual(["areas/a/about.md", "areas/b/c/d/e/about.md"]);
+    expect(JSON.parse(String(sent[0].init.body))).toEqual({ folder: "areas", subfolders: true, abouts: true });
+  });
+
+  test("is handed back by a gateway that does not serve it, and a failed one throws", async () => {
+    expect(await abouts([{ status: 409, body: { error: "not_object" } }])).toBeNull();
+    expect(await abouts([{ status: 400, body: { error: "invalid_request" } }])).toBeNull();
+    await expect(abouts([{ status: 503, body: { error: "unavailable" } }])).rejects.toThrow("about_notes_unavailable");
+  });
 });

@@ -4,8 +4,8 @@
  * minute against a usual 300 to 500, and nothing could say which client sent them.
  *
  * - The gateway writes `in` for every request it answers: the route as a fixed name, the client's kind and the status
- *   class. Never a path, a slug, an id or a token: a route this file does not name is `page` (a workspace's own path)
- *   or `other`.
+ *   class, then which of the app's own calls it was (`files/read`, `files/write`; blank for any other). Never a path, a
+ *   slug, an id or a token: a route this file does not name is `page` (a workspace's own path) or `other`.
  * - A workspace object writes `object` for every call it answers: the op, and who asked (`gateway`, `convex` through
  *   the door, `socket` for an upgrade, `tex` for a person's Tex), indexed by the object's own id, the one Cloudflare's
  *   Durable Object analytics name.
@@ -29,6 +29,8 @@
  * Writing a point never throws and never waits: a missing binding (tests, self-hosting) writes nothing.
  */
 
+import { appCallOf } from "../../../../packages/shared/src/appCalls.cjs";
+
 /** Route names, first match wins. Each is a fixed string, so nothing a client sends reaches the dataset. */
 const ROUTES = [
   ["/agent/machine/run", "agent/machine/run"],
@@ -42,6 +44,7 @@ const ROUTES = [
   ["/mcp", "mcp"],
   ["/collaboration", "collaboration"],
   ["/presence/tree", "presence/tree"],
+  ["/presence/mail", "presence/mail"],
   ["/presence/access", "presence/access"],
   ["/presence/ticket", "presence/ticket"],
   ["/presence", "presence"],
@@ -92,10 +95,11 @@ export function countInbound(env, request, status, ms) {
   try {
     const dataset = env?.CALL_COUNTS;
     if (!dataset || typeof dataset.writeDataPoint !== "function") return;
-    const route = routeName(new URL(request.url).pathname);
+    const { pathname } = new URL(request.url);
+    const route = routeName(pathname);
     dataset.writeDataPoint({
       indexes: [route],
-      blobs: ["in", route, clientKind(request.headers.get("user-agent")), statusClass(status)],
+      blobs: ["in", route, clientKind(request.headers.get("user-agent")), statusClass(status), appCallOf(pathname) ?? ""],
       doubles: [1, Number.isFinite(ms) ? ms : 0],
     });
   } catch {

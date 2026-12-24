@@ -77,13 +77,14 @@ export const layout = {
    * 16px, so the measure cannot bind there and the padding governs. Two values
    * would be two things to keep in step for no gain.
    *
-   * 50em (800px) since 2026-11-24: the owner compared the Areas page with its
-   * prototype, whose column is about 800 wide, and asked for that column
-   * everywhere ("lets try widening the column everywhere"). Every page, note
-   * and folder alike, is this one column, so the title, the lists and the
-   * note's text keep one left edge.
+   * It was 50 (800px) from 2026-11-24, when one column was widened for every
+   * page at once. A note went back to 40 (640px) with the Quiet redesign the
+   * owner approved on 2026-12-22: a page of prose wants a line of about 75
+   * characters, and lists of rows do not. Those keep `pageMeasureEm`.
    */
-  readingMeasureEm: 50,
+  readingMeasureEm: 40,
+  /** The column a page of rows is drawn in (a folder, activity): 800px, asked for on 2026-11-24. */
+  pageMeasureEm: 50,
 
   /**
    * The gutter the web editor's scroller keeps either side of the measure.
@@ -99,7 +100,9 @@ export const layout = {
    * is a phone's reading margin, where the measure never binds and the gutter
    * is the whole of what governs the column.
    */
-  notePadX: 16,
+  notePadX: 32,
+  /** The same gutter beside a page of rows (`pageMeasureEm`), which is wider and starts nearer the edge. */
+  pagePadX: 16,
 
   /**
    * The note's own type size, in the web editor.
@@ -189,8 +192,6 @@ export const layout = {
    * physical size. It lives here rather than in the one component that first
    * needed it because it is not the bottom bar's rule — it is the rule for
    * every control a phone offers, and the top bar's navigation control is one.
-   * `BottomBar` re-exports it as `MIN_TOUCH_TARGET` so its tests keep asserting
-   * the same number the styles use.
    *
    * Not yet universal: `Menu`, `Menu.web` and `Palette` still type `44` for
    * this same rule and should be moved onto the token rather than the token's
@@ -212,6 +213,15 @@ export const layout = {
    * independent literals is an equality that quietly stops being true.
    */
   topBarHeight: MIN_TOUCH_TARGET + 1,
+
+  /** The bar over an open note on a pointer layout: its path, who is here, Share and ••• (`NoteBar`). */
+  noteBarHeight: 48,
+
+  /** The phone's bar over an open note, on the note's own paper: ‹, its folder, Share and •••. */
+  phoneNoteBarHeight: 52,
+
+  /** The writing keys over a phone's keyboard: one flush row (`NoteAccessory`). */
+  writingKeysHeight: 48,
   statusBarHeight: 26,
   /**
    * The account button at the foot of the file tree, hairline included.
@@ -235,105 +245,12 @@ export const layout = {
    */
   bottomBarHeight: 66,
   /**
-   * How much note shows either side of that toolbar.
-   *
-   * **24, and it was 52 — this is the number the seventh key was bought with.**
-   *
-   * The 52 was a measurement, not a preference: Obsidian's bar runs from
-   * x=52.0 to x=387.7 on a 440pt screen, which is 336pt of pill with 52pt of
-   * note showing on each side, and that sliver is most of what makes the bar
-   * read as an object lying on the note rather than as an edge with rounded
-   * corners. What it was buying is the *sliver*, and a sliver is worth less
-   * than a destination.
-   *
-   * The arithmetic, on a 390pt phone, which is the narrow case rather than the
-   * reference's 440 — and **the separator is a term in it**, because the rule
-   * `BottomBar` draws before the seventh key is a `flexShrink: 0` child of the
-   * row and therefore takes its width off the targets rather than out of thin
-   * air:
-   *
-   *     390 − 2 × 24 = 342          the pill
-   *     342 − 2 × 12 = 318          inside `bottomBarPad`
-   *     318 −     1  = 317          less `bottomBarRule`, the separator
-   *     317 ÷ 7      = 45.29pt      one target — above the 44pt floor
-   *
-   * and at the old 52:
-   *
-   *     390 − 2 × 52 = 286
-   *     286 − 2 × 12 = 262
-   *     262 −     1  = 261
-   *     261 ÷ 7      = 37.29pt      under the floor; 261 ÷ 6 = 43.5, also under
-   *
-   * **That last pt is why the figure is 45.29 and not 45.4.** The divisor was
-   * 318, which is the width *before* the rule the same paragraph was
-   * describing.
-   *
-   * **It read 45.4 in nine places across six files, and the commit that
-   * corrected it fixed four of them and said "four places".** Two were here and
-   * two in the separator's own doc comment — the one that should have caught
-   * it. A later pass took the two in `bottomBar.test.ts`, where it had been
-   * `318 / 7` compared against `toBeCloseTo(45.43, 2)`, a comment reproduced as
-   * an expectation. Three survived until they were swept for good:
-   * `ConsoleRail.tsx`, `meetingsEntry.test.ts` and
-   * `docs/decisions/meetings.md`. **A count is not a receipt**, and "fixed in
-   * four places" is the sentence that tells the next reader not to look — which
-   * is why what is recorded here is the shape of the miss rather than a number
-   * that sounded complete.
-   *
-   * The false belief underneath all nine was the same one, and it is the belief
-   * that let the row spill: that the separator is free.
-   *
-   * So a seventh key does not fit at 52 and does at 24, and 24 still leaves a
-   * visible sliver of note either side — reduced, not spent. Six of the seven
-   * are the note's verbs; the seventh is the app's other place, and
-   * `BottomBar`'s trailing separator is what keeps them reading as six and one.
-   * `bottomBar.test.ts` computes both rows from these tokens rather than
-   * quoting the numbers, so they cannot drift apart from this comment.
-   *
-   * **It is still the inset that is the measurement, not the width.** An
-   * earlier pass sized the bar to its contents and let the inset be whatever
-   * was left over, which is right only for the number of actions the reference
-   * happens to show: on `@seyi`, where the reader is a team member and there is
-   * no New note, five targets left the pill spanning 78→362 — a bar that is
-   * supposed to be in the same place on every screen. So the frame insets the
-   * slot by this and the bar fills it.
+   * How much note shows either side of that toolbar: the sliver that makes the bar read as an object lying on the note.
+   * The frame insets the slot by this and the bar fills it, so the bar is in the same place on every screen.
    */
   bottomBarInset: 24,
-  /**
-   * One target on that toolbar.
-   *
-   * 52 is what six targets plus `bottomBarPad` either side need to fill the
-   * 336pt the reference measures. It is the *natural* width — `bottomBarInset`
-   * decides the bar's width and the targets share it — so it stands as the size
-   * a target wants when there is room, with `minTouchTarget` underneath it as
-   * the floor when there is not. Seven targets on a 390pt phone are under it
-   * and land on the floor's side of it at 45.29; see `bottomBarInset`.
-   */
-  bottomBarTarget: 52,
-  /**
-   * The toolbar's own horizontal padding, where the width allows it.
-   *
-   * See `bottomBarTarget` for what it is worth to the look, and
-   * `bottomBarGeometry` for the order it is spent in: this is the *first*
-   * thing a narrow screen takes back, before the sliver of note either side,
-   * because a target is 44pt wide around a 22pt icon and already carries 11pt
-   * of its own air at each end of the row.
-   */
+  /** The toolbar's own horizontal padding. */
   bottomBarPad: 12,
-  /**
-   * The hairline between the note's verbs and the key that leaves the note.
-   *
-   * A token rather than a `1` in `BottomBar`'s stylesheet because **it is a
-   * term in the row's width**, not a decoration painted over it: the rule is a
-   * `flexShrink: 0` child of the same flex row as the targets, so every point
-   * it takes is a point the seven targets do not divide. Reading it as free is
-   * what made this codebase say 45.4 where it is 45.29 — in nine places across
-   * six files, of which a commit claiming "four places" fixed four; see
-   * `bottomBarInset` for where the other five were and what a count is worth as
-   * a receipt. `bottomBarGeometry` subtracts this explicitly now, rather than a
-   * comment claiming it is negligible.
-   */
-  bottomBarRule: 1,
   /**
    * The air a panel leaves between the status bar and its first row.
    *
@@ -529,6 +446,13 @@ export const layout = {
    * not say what was wrong.
    */
   readingMargin: 25,
+
+  /**
+   * The phone note page's own side margin (Quiet, 2026-12-22): the text in the editor, and every band drawn around
+   * it by React (a title from the file's name, the details line, the status row). Home, Inbox and folder pages keep
+   * `readingMargin`.
+   */
+  noteMargin: 20,
 } as const;
 
 /**
@@ -538,131 +462,4 @@ export const layout = {
  */
 export function clamp(min: number, vwPercent: number, max: number, width: number): number {
   return Math.min(max, Math.max(min, (width * vwPercent) / 100));
-}
-
-/**
- * Where the compact toolbar's edges are, at a given width, for a given row.
- *
- * ## Why this is a function and not two numbers
- *
- * It was two numbers — `bottomBarInset` and `bottomBarPad` — and the
- * arithmetic proving they were enough was done at 390pt and nowhere else. A
- * seventh key was added to the row and the inset was cut 52 → 24 to pay for
- * it, which fits at 390 (45.29pt a target) and at the reference's 440 (52.43),
- * and does not fit anywhere below 381:
- *
- *     375   43.14pt   iPhone SE 2/3, 12/13 mini, 8/7/6s
- *     360   41.00pt   most Android
- *     320   35.29pt   iPhone SE 1st gen, and any window this narrow
- *
- * `minWidth: minTouchTarget` holds each target at 44 rather than letting it
- * shrink — deliberately, because a row of 41pt targets is a bug nobody can see
- * — so what happened instead is that the row **spilled past the pill's rounded
- * edge**: `bar` sets no `overflow` and React Native's default is `visible`.
- * `compact` is every width under 880, so a browser window is in this range too.
- *
- * ## What it spends, and in what order
- *
- * The row cannot be narrower than every target on the floor plus the rules
- * between them, which shrink for nobody. What a narrow screen has to give it is
- * the two margins either side, and they are **not worth the same**:
- *
- *  1. **`bottomBarPad` goes first.** It is air inside the pill, and a 44pt
- *     target already carries 11pt of its own around a 22pt icon, so the row
- *     loses almost nothing visible by giving it up.
- *  2. **`bottomBarInset` goes second, and only once the padding is gone.** It
- *     is the sliver of note showing either side, and that sliver is a
- *     measurement — most of what makes the pill read as an object lying on the
- *     note rather than as an edge with rounded corners. It is spent last
- *     because it is worth the most.
- *
- * A width that never comes near the floor never spends either, so **every
- * device from 381pt up is untouched**: the reference geometry is what it always
- * was, and only the phones that were broken move.
- *
- * ## 320pt, stated plainly
- *
- * Seven targets on the floor plus one rule need 309pt, and there are 320. It
- * fits, at 44.14pt a target, with the padding gone and 5pt of sliver left. The
- * claim that seven keys cannot fit at 320 by any choice of inset holds only
- * while the padding is treated as fixed; it is not, and it is the cheaper half.
- *
- * Under 309 there is no arrangement at all, and the two things left to do —
- * a target under the floor, or a key off the edge — are both bugs. So it
- * answers `fits: false` rather than picking one silently, and `BottomBar`
- * complains where a developer will hear it.
- *
- * ## The inset is the frame's, and this only ever asks for less of it
- *
- * `AppFrame` pads the toolbar's band by `bottomBarInset`, which is why that
- * token is a constant and this returns a number no larger than it. `BottomBar`
- * takes back the difference with a negative margin, so the resting case sets a
- * margin of zero and nothing about the wide layout changes.
- */
-export interface BottomBarGeometry {
-  /** How much note shows either side of the pill, at this width. */
-  inset: number;
-  /** The pill's own horizontal padding, at this width. */
-  pad: number;
-  /** What the targets and the rules divide. `null` until a width is known. */
-  inner: number | null;
-  /** One target's share of it. `null` until a width is known. */
-  target: number | null;
-  /** Whether every target lands on or above `minTouchTarget`. */
-  fits: boolean;
-}
-
-export function bottomBarGeometry(
-  width: number,
-  targets: number,
-  rules = 0,
-): BottomBarGeometry {
-  const keys = Math.max(0, Math.trunc(targets));
-  const rule = Math.max(0, Math.trunc(rules)) * layout.bottomBarRule;
-
-  /*
-    A width of 0 is react-native-web before it has measured anything, not a
-    screen 0pt wide — the same "absent is not zero" the console applies to
-    every other unanswered measurement. Reading it as a screen would collapse
-    the pill onto the note for one frame on every launch and then expand it.
-  */
-  const measured = Number.isFinite(width) && width >= layout.minTouchTarget;
-  if (!measured || keys === 0) {
-    return {
-      inset: layout.bottomBarInset,
-      pad: layout.bottomBarPad,
-      inner: null,
-      target: null,
-      fits: true,
-    };
-  }
-
-  const need = keys * layout.minTouchTarget + rule;
-  /*
-    What is left for the two margins on each side, floored to a whole point.
-
-    A fraction buys nothing: the sliver and the pill's padding are both design
-    numbers rather than measurements to the sub-point, and half a point of note
-    showing is not a sliver anybody can see. Flooring spends the odd point on
-    the targets, which is the side to err on.
-
-    **It does not avoid a target landing on exactly 44.000, and this comment
-    claimed it did.** Landing there is what the arithmetic is *for*: `need` is
-    exactly `keys × 44 + rule`, so wherever the odd point divides out evenly the
-    inner width is exactly `keys × 44` and every target is exactly the floor.
-    Two of the eight widths `bottomRowWidth.test.ts` solves do it — 381, the
-    break-even, and 375, an iPhone SE — and so does 309, the width below which
-    no arrangement exists at all. That is the intended answer rather than a near
-    miss, which is why that file compares against `MIN_TOUCH_TARGET - 1e-9`: the
-    tolerance is against binary floating point in the flex solve, not against a
-    design that lands on its own boundary.
-  */
-  const side = Math.max(0, Math.floor((width - need) / 2));
-
-  const inset = Math.min(layout.bottomBarInset, side);
-  const pad = Math.min(layout.bottomBarPad, side - inset);
-  const inner = width - inset * 2 - pad * 2 - rule;
-  const target = inner / keys;
-
-  return { inset, pad, inner, target, fits: target >= layout.minTouchTarget };
 }

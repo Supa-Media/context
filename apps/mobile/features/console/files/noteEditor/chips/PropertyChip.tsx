@@ -8,11 +8,11 @@ import { fonts, pointerType } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 
 /**
- * How a property chip is drawn. The owner picked the highlighter on
- * 2026-11-04 ("lets go with c"), keeping the pencil loop and masking tape as
- * alternatives "we may end up mix matching between the app": each is a value
- * here, and a surface chooses one.
+ * How a property chip is drawn. Each is a value here, and a surface chooses one.
  *
+ * - `plain`: the note's details line (Quiet, approved by the owner on
+ *   2026-12-22, over the highlighter picked on 2026-11-04): small words with
+ *   nothing round them. Only a status wears a mark, its group's underline.
  * - `marker`: no box. A status is swiped with a marker in its group's colour;
  *   any other value is underlined in pencil; an unset one is muted words that
  *   get their underline under the pointer.
@@ -24,10 +24,10 @@ import { useColors, useThemedStyles, type Colors } from "../../../../design/them
  * The words stay in the app's own type in every look: only the marks are drawn
  * (the Live map's rule, 2026-10-11).
  */
-export type ChipStyle = "marker" | "loop" | "tape";
+export type ChipStyle = "plain" | "marker" | "loop" | "tape";
 
 /** The look the note's property chips use. */
-export const PROPERTY_CHIP_STYLE: ChipStyle = "marker";
+export const PROPERTY_CHIP_STYLE: ChipStyle = "plain";
 
 /** The chip's window rect: `Menu` places from it; the owner picker takes its point below. */
 export type Anchor = { x: number; y: number; width?: number; height?: number };
@@ -39,6 +39,8 @@ export function chipMark(
 ): { look: SketchLook; strength: number } | null {
   const { set, status, hovered } = chip;
   switch (style) {
+    case "plain":
+      return null;
     case "marker":
       if (set && status) return { look: "marker", strength: hovered ? 1.25 : 1 };
       if (set) return { look: "underline", strength: hovered ? 1.2 : 0.75 };
@@ -64,8 +66,9 @@ export function PropertyChip({
   set = false,
   status = false,
   markColor,
-  statusMark,
   hidden = false,
+  touch = false,
+  opensRows = false,
   accessibilityLabel,
   onPress,
   testID,
@@ -76,9 +79,11 @@ export function PropertyChip({
   set?: boolean;
   status?: boolean;
   markColor: string;
-  /** A status's own mark (the guide's status words), in place of the look's default; null draws none. */
-  statusMark?: SketchLook | null;
   hidden?: boolean;
+  /** A phone: a step larger, and pressed from further away. */
+  touch?: boolean;
+  /** Opens rows in the page rather than a menu beside it, so there is no place to measure. */
+  opensRows?: boolean;
   accessibilityLabel: string;
   /** Undefined for a value somebody may only read. */
   onPress?: (anchor: Anchor | undefined) => void;
@@ -93,10 +98,12 @@ export function PropertyChip({
     const { width, height } = event.nativeEvent.layout;
     if (size === null || size.width !== width || size.height !== height) setSize({ width, height });
   };
-  const fallback = chipMark(style, { set, status, hovered: hovered && onPress !== undefined });
-  const mark =
-    statusMark === undefined ? fallback : statusMark === null ? null : { look: statusMark, strength: hovered ? 1.2 : 1 };
-  const look = [styles.chip, style === "marker" ? styles.chipMarker : null, hidden && styles.hidden];
+  const mark = chipMark(style, { set, status, hovered: hovered && onPress !== undefined });
+  const plain = style === "plain";
+  const look = [styles.chip, style === "marker" && styles.chipMarker, plain && styles.chipPlain, plain && touch && styles.chipPlainTouch, hidden && styles.hidden];
+  const words = plain
+    ? [styles.plainText, touch && styles.plainTextTouch, set && status && styles.plainStatus, hovered && onPress !== undefined && styles.unsetTextHover]
+    : [set ? styles.setText : styles.unsetText, hovered && !set && styles.unsetTextHover];
   const content = (
     <>
       {mark !== null && size !== null ? (
@@ -111,7 +118,7 @@ export function PropertyChip({
         />
       ) : null}
       {lead}
-      <Text numberOfLines={1} style={[styles.label, set ? styles.setText : styles.unsetText, hovered && !set && styles.unsetTextHover]}>
+      <Text numberOfLines={1} style={[styles.label, words]}>
         {isolateForDisplay(label)}
       </Text>
     </>
@@ -128,17 +135,18 @@ export function PropertyChip({
       <Pressable
         onPress={() => {
           const measure = node.current?.measureInWindow;
-          if (measure === undefined) onPress(undefined);
+          if (opensRows || measure === undefined) onPress(undefined);
           else node.current!.measureInWindow((x, y, width, height) => onPress({ x, y, width, height }));
         }}
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
         onLayout={onLayout}
         role="button"
-        aria-haspopup="menu"
+        {...(opensRows ? { "aria-expanded": false } : { "aria-haspopup": "menu" as const })}
         accessibilityLabel={accessibilityLabel}
         // Out of the tab order and the pointer's way while it is not shown.
         disabled={hidden}
+        hitSlop={touch ? 11 : 4}
         style={look}
         testID={testID}
       >
@@ -162,9 +170,14 @@ const makeStyles = (colors: Colors) =>
     },
     // No outline to clear, so the words sit nearer one another.
     chipMarker: { paddingHorizontal: 6 },
+    chipPlain: { paddingHorizontal: 0, height: 20 },
+    chipPlainTouch: { height: 22 },
     hidden: { opacity: 0 },
     label: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, flexShrink: 1 },
     setText: { color: colors.text, fontWeight: "500" },
+    plainText: { color: colors.muted, lineHeight: 20 },
+    plainTextTouch: { lineHeight: 22 },
+    plainStatus: { color: colors.text },
     unsetText: { color: colors.chromeMuted },
     unsetTextHover: { color: colors.text },
   });

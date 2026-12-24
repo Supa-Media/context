@@ -1,11 +1,11 @@
 /**
  * "How this organization works": the part of orient that tells a bot (or a person) its place in the workspace's
- * published org chart, and the house rules that come with it (Dev2, 2026-12-16: "the next time they orient and a
+ * org chart (its position notes), and the house rules that come with it (Dev2, 2026-12-16: "the next time they orient and a
  * position has changed, they should see the new position"; "this should work for other organizations as well").
  *
- * Nothing here is any one organization's: every line is read on the call from the chart the workspace object holds
+ * Nothing here is any one organization's: every line is read on the call from the chart the workspace object reads from its position notes
  * (`projects/publishedChart.js`) and from the notes this connection can see under `organization/policies/` (or the old `policies/`). A workspace with no
- * published chart gets nothing, and so does a public connection. The section says:
+ * org chart gets nothing, and so does a public connection. The section says:
  * - the positions the caller holds now (id, title, who it reports to, who reports to it, its areas, its folder);
  * - the assistant powers it holds and for which person's positions, checked the way mail and memory check them
  *   (`assistantsWithPower`), so a lapsed or revoked link is never listed;
@@ -24,6 +24,8 @@ import { folderOfSeat, POSITIONS_ROOT } from "../projects/positionPaths.js";
 import { POLICIES_ROOT, preferNewPolicies } from "../projects/policyPaths.js";
 import { readPublishedChart } from "../projects/publishedChart.js";
 import { factProps } from "../tree/facts.js";
+import { getWithLegacyFallback } from "../storageLayout.js";
+import { withoutFrontmatter } from "./globalNote.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 const { mailJoinName } = areaBots;
@@ -36,6 +38,10 @@ const POLICIES_SHOWN = 12;
 const POLICIES_READ = 80;
 /** Positions said in full; the rest are counted. */
 const POSITIONS_SHOWN = 12;
+/** Held seats whose MEMORY.md and about.md mandate are included directly in orient. */
+const SEAT_NOTES_SHOWN = 3;
+const SEAT_MEMORY_CHARS = 1500;
+const SEAT_MANDATE_CHARS = 500;
 
 /** What each assistant power lets its holder do, in a line (`projects/assistantPowers.js`). */
 export const POWER_MEANINGS = Object.freeze({
@@ -52,6 +58,7 @@ export const ORG_MAIL_LINES = Object.freeze([
   'Answer an ask by the reference your check-in shows: args: { reply_to: "r_…", text }. It goes into that ask\'s own thread wherever it is and settles that ask alone. "On it" or "PR opened: <link>" is the same with kind: "ack": it shows you working on it and settles nothing.',
   'Mail about a project goes in its own mail.md (projects/<slug>/mail.md, nested project folders too): write { action: "mail", args: { to: "project:<id>", text, topic } }, with no path, writes there, addressed to the project\'s owner position (owner_position:, else owner:). A fresh line there that names nobody goes to the owner; name a reader, role:<pos-N> or everyone to send it elsewhere.',
   "Mail to a person's position (role:<id>) goes to the assistant the chart gives their mail power; with none, to the nearest manager's assistant. Mail to a vacant position goes to its manager.",
+  "Need a yes before something goes ahead (spending, a release, a message outside, a deletion)? Send the ask with approval: true. Closing one never counts as a yes: wait for the answer. A formal review is an approval already.",
   "Mail a position, not a bot by name, when the work belongs to the job: whoever holds it next gets the thread.",
 ]);
 
@@ -74,7 +81,7 @@ function holderWords(seat) {
 /**
  * The seats `who` holds: bots by their mail names, a person by their account id. Pure.
  *
- * @param {object[]} seats the published chart's `mailSeats`
+ * @param {object[]} seats the chart's seats, read from the position notes
  * @param {{bots?: string[], userId?: string|null}} who
  */
 export function seatsHeldBy(seats, { bots = [], userId = null } = {}) {
@@ -106,21 +113,22 @@ export function powersHeld(seats, links, mine, now) {
  * @param {object} options `who` (how to name the caller), `policies` ([{path, mail, enforced, uploaded}]),
  *   `since` (ms of the caller's previous check-in, or null), `now`, `sees(path)` for folder paths
  */
-export function orgGuideText(chart, mine, { who = "you", policies = [], since = null, now = Date.now(), sees = () => true } = {}) {
+export function orgGuideText(chart, mine, { who = "you", policies = [], since = null, now = Date.now(), sees = () => true, seatNotes = null } = {}) {
   const seats = chart.seats;
   const byId = new Map(seats.map((seat) => [seat.id, seat]));
   const parts = [
     "## How this organization works\n\n" +
-      `Read from this workspace's published org chart${chart.version !== null ? ` (version ${chart.version})` : ""} on every orient, so this is the chart as it stands now. ` +
-      "When an owner republishes it, your positions, powers and manager here change with it on your next orient.",
+      "Read from this workspace's position notes (`organization/positions/`) on every orient, so this is the chart as it stands now. " +
+      "Edit a position note like any note and the chart changes with it; your positions, powers and manager here follow on your next orient. " +
+      "Leave `pos:` out of a new position note: Context fills in its permanent number.",
   ];
 
-  // What moved since the caller last checked in: seats taken since then, a republished chart, an edited policy.
+  // What moved since the caller last checked in: seats taken since then, changed decision grants, an edited policy.
   if (typeof since === "number" && Number.isFinite(since)) {
     const changed = [];
     for (const seat of mine) if (Number(seat.since) > since) changed.push(`- You now hold ${label(seat)} (since ${when(Number(seat.since))}).`);
     if (chart.publishedAt !== null && chart.publishedAt > since)
-      changed.push(`- The chart was republished at ${when(chart.publishedAt)}: read your positions and powers below again; any you no longer see are no longer yours.`);
+      changed.push(`- The owner changed the chart's decision grants at ${when(chart.publishedAt)}: read your positions and powers below again; any you no longer see are no longer yours.`);
     for (const policy of policies) if (policy.uploaded instanceof Date && policy.uploaded.getTime() > since) changed.push(`- \`${policy.path}\` changed at ${when(policy.uploaded.getTime())}: read it again.`);
     if (changed.length) parts.push(`### Changed since your last check-in (${when(since)})\n${changed.join("\n")}`);
   }
@@ -128,7 +136,7 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
   // The positions held, each with its manager, its reports, its areas and its folder.
   if (mine.length === 0) {
     parts.push(
-      `### Your positions\nThe chart gives ${who} no position. Mail and notes work as before; an owner seats you by publishing the chart with you in a position.`,
+      `### Your positions\nThe chart gives ${who} no position. Mail and notes work as before; anyone who can edit a position note seats you by naming you as its \`actor\`.`,
     );
   } else {
     const lines = mine.slice(0, POSITIONS_SHOWN).map((seat) => {
@@ -139,12 +147,26 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
         `- **${label(seat)}**`,
         `  - reports to ${manager ? `${label(manager)} (${holderWords(manager)})` : "nobody: the top of the chart"}`,
         ...(reports.length ? [`  - reporting to it: ${reports.map((each) => `${label(each)} (${holderWords(each)})`).join("; ")}`] : []),
+        ...(reports.length ? [`  - direct report mail (\`inbox/mail/direct\`): ${reports.map((each) => `\`to: "role:${folderOfSeat(each) ?? each.id}"\` (${label(each)})`).join("; ")}`] : []),
         ...(Array.isArray(seat.areas) && seat.areas.length ? [`  - areas: ${seat.areas.map((area) => `\`${area}/\``).join(", ")}`] : []),
         `  - its folder: ${sees(`${folder}about.md`) ? `\`${folder}\`` : "not visible to this connection"}`,
       ].join("\n");
     });
     if (mine.length > POSITIONS_SHOWN) lines.push(`- (+${mine.length - POSITIONS_SHOWN} more)`);
     parts.push(`### Your positions\n${lines.join("\n")}${mine.length > 1 ? '\nYou hold several: say which you write as (position: "<pos-N>") when you send position mail.' : ""}`);
+    const onboarding = seatNotes instanceof Map
+      ? mine.slice(0, SEAT_NOTES_SHOWN).map((seat) => {
+          const notes = seatNotes.get(seat.id);
+          if (!notes || (!notes.mandate && !notes.memory)) return null;
+          const folder = `${POSITIONS_ROOT}/${folderOfSeat(seat)}/`;
+          return [
+            `#### ${label(seat)}`,
+            ...(notes.mandate ? [`- Mandate (\`${folder}about.md\`): ${notes.mandate}`] : []),
+            ...(notes.memory ? [`- Memory (\`${folder}MEMORY.md\`):\n${notes.memory}`] : []),
+          ].join("\n");
+        }).filter(Boolean)
+      : [];
+    if (onboarding.length) parts.push(`### Seat onboarding\n${onboarding.join("\n\n")}`);
   }
 
   // Assistant powers, each checked the way mail, asks and memory check them.
@@ -174,10 +196,18 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
     parts.push(`### Other policies\nThe rules this organization wrote down. Read the one that covers a call before you make it.\n${lines.join("\n")}`);
   }
 
+  // Every workstream is tracked as a project, so the whole org sees it (Seyi, 2026-12-17; projects/project-tracking-gate).
+  parts.push(
+    "### Track work in projects\n" +
+      '- Start every new workstream by opening a project: `write { action: "open_project", args: { slug, title, priority, builder } }` writes `projects/<slug>/about.md` with its `SUPA-NNN` id. ' +
+      "Link every pull request to its project: put `SUPA-NNN` or `projects/<slug>` in the PR title or body (a `trivial` or `hotfix` label is the only bypass).",
+  );
+
   parts.push(
     "### Where lessons go\n" +
       `- What you learn in a position belongs to the position, so its next holder finds it: \`${POSITIONS_ROOT}/<slug>/\` (MEMORY.md, lessons/, playbooks/, handovers/). ` +
       `Search it with prefix \`${POSITIONS_ROOT}/<slug>/\` for the position an ask is for. A position's record saved in your own folder is refused.\n` +
+      `- Save a durable position lesson in one call: \`write { action: "remember", args: { fact, kind, scope: "position", title } }\` (add \`position: "<pos-N or slug>"\` when you hold several) — writes to \`${POSITIONS_ROOT}/<slug>/lessons/<slug>.md\` and indexes \`MEMORY.md\` automatically.\n` +
       "- What is yours and not the job's (how you run, your own setup) stays beside your card.",
   );
   return parts.join("\n\n");
@@ -205,14 +235,64 @@ async function policiesOf(store, entries) {
  * @param {object} options `bots` (mail names) and/or `userId` for whose seats; `who` to name them; `entries` (the
  *   visible tree entries, or a function that reads them, for the policies); `since` (ms, the previous check-in); `scope`; `sees(path)`
  */
-export async function orgGuideSection(store, { bots = [], userId = null, who = "you", entries = null, since = null, scope = "team", sees = () => true, now = Date.now() } = {}) {
+function excerpt(raw, limit) {
+  const cleaned = withoutFrontmatter(String(raw ?? "")).trim();
+  if (!cleaned) return "";
+  return cleaned.length > limit ? `${cleaned.slice(0, limit - 1).trimEnd()}…` : cleaned;
+}
+
+function mandateExcerpt(raw) {
+  const lines = withoutFrontmatter(String(raw ?? ""))
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !/^#{1,6}\s/.test(line));
+  if (!lines.length) return "";
+  const joined = lines.join(" ");
+  return joined.length > SEAT_MANDATE_CHARS ? `${joined.slice(0, SEAT_MANDATE_CHARS - 1).trimEnd()}…` : joined;
+}
+
+async function readSeatText(store, path, sees) {
+  if (!sees(path) || typeof store?.get !== "function") return null;
+  try {
+    const obj = await getWithLegacyFallback(store, path);
+    return obj ? await obj.text() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Read MEMORY.md and about.md mandate for up to SEAT_NOTES_SHOWN held seats so Turn-1 orient bootstraps the seat. */
+async function seatNotesOf(store, mine, sees) {
+  const map = new Map();
+  if (!Array.isArray(mine) || !mine.length || typeof store?.get !== "function") return map;
+  await Promise.all(
+    mine.slice(0, SEAT_NOTES_SHOWN).map(async (seat) => {
+      const slug = folderOfSeat(seat);
+      if (!slug) return;
+      const folder = `${POSITIONS_ROOT}/${slug}/`;
+      const [aboutRaw, memoryRaw] = await Promise.all([
+        readSeatText(store, `${folder}about.md`, sees),
+        readSeatText(store, `${folder}MEMORY.md`, sees),
+      ]);
+      const mandate = aboutRaw ? mandateExcerpt(aboutRaw) : "";
+      const memory = memoryRaw ? excerpt(memoryRaw, SEAT_MEMORY_CHARS) : "";
+      if (mandate || memory) map.set(seat.id, { mandate, memory });
+    }),
+  );
+  return map;
+}
+
+export async function orgGuideSection(store, { bots = [], userId = null, who = "you", entries = null, since = null, scope = "team", sees = () => true, now = Date.now(), chart: knownChart = null } = {}) {
   try {
     if (scope === "public") return "";
-    const chart = await readPublishedChart(store);
+    const chart = knownChart ?? await readPublishedChart(store);
     if (!Array.isArray(chart.seats) || chart.seats.length === 0) return "";
     const mine = seatsHeldBy(chart.seats, { bots, userId });
-    const policies = await policiesOf(store, typeof entries === "function" ? await entries() : entries);
-    return orgGuideText(chart, mine, { who, policies, since, now, sees });
+    const [policies, seatNotes] = await Promise.all([
+      Promise.resolve().then(async () => policiesOf(store, typeof entries === "function" ? await entries() : entries)),
+      seatNotesOf(store, mine, sees),
+    ]);
+    return orgGuideText(chart, mine, { who, policies, since, now, sees, seatNotes });
   } catch {
     return "";
   }
@@ -228,7 +308,7 @@ export async function botsNamed(store, holder) {
 
 /**
  * One line for a cheap check-in when the chart moved for `bot` since `since`, else null: a seat it took, or a
- * republished chart. Reads the chart alone, so a check-in stays one object call more.
+ * change to the chart's decision grants. Reads the chart alone, so a check-in stays one object call more.
  */
 export async function orgChangedLine(store, bot, since, everything) {
   if (typeof since !== "number" || !Number.isFinite(since)) return null;
@@ -241,12 +321,12 @@ export async function orgChangedLine(store, bot, since, everything) {
   }
 }
 
-/** The one line for a seat taken or a republished chart since `since`, else null. Pure. */
+/** The one line for a seat taken or changed decision grants since `since`, else null. Pure. */
 function changedLine(chart, mine, since, everything) {
   const took = mine.filter((seat) => Number(seat.since) > since);
   const republished = chart.publishedAt !== null && chart.publishedAt > since;
   if (!took.length && !republished) return null;
-  const what = took.length ? `you now hold ${took.map(label).join(", ")}` : "the org chart was republished";
+  const what = took.length ? `you now hold ${took.map(label).join(", ")}` : "the owner changed the chart's decision grants";
   return `Your place in the organization changed since your last check-in: ${what}. ${everything} says your positions, powers and the mail rules as they are now.`;
 }
 
@@ -256,11 +336,11 @@ function changedLine(chart, mine, since, everything) {
  * on its next check-in instead of one line, so a change to the rules reaches every bot without anyone re-prompting it.
  * Bump it to the merge time whenever the guide's rules change (mail lines, where lessons go, the bot mail rules).
  */
-export const ORG_GUIDE_REVISION = Date.parse("2026-12-16T19:05:00Z");
+export const ORG_GUIDE_REVISION = Date.parse("2026-12-18T00:20:00Z");
 
 /**
- * What a cheap check-in needs from the chart, read once: `refresh` when `bot` holds a seat and the chart or the
- * guide's rules changed since `since` (its previous check-in, ms), so it gets the full orient; else `line`, the one
+ * What a cheap check-in needs from the chart, read once: `refresh` when `bot` holds a seat and took a seat, the
+ * chart's decision grants or the guide's rules changed since `since` (its previous check-in, ms), so it gets the full orient; else `line`, the one
  * line `orgChangedLine` would give. Never throws; a bot with no seat, or no chart, is never refreshed.
  */
 export async function orgCheckIn(store, bot, since, everything, revision = ORG_GUIDE_REVISION) {
@@ -270,7 +350,10 @@ export async function orgCheckIn(store, bot, since, everything, revision = ORG_G
     const chart = await readPublishedChart(store);
     if (!Array.isArray(chart.seats)) return none;
     const mine = seatsHeldBy(chart.seats, { bots: [bot] });
-    if (mine.length > 0 && (revision > since || (chart.publishedAt !== null && chart.publishedAt > since))) return { refresh: true, line: null };
+    // A seat taken since counts like a republish did: a handover is a saved position note now, and moves no
+    // `publishedAt`, so without this a new holder got one line instead of its mandate and memory (`org-chart-is-the-notes.md`).
+    const took = mine.some((seat) => Number(seat.since) > since);
+    if (mine.length > 0 && (took || revision > since || (chart.publishedAt !== null && chart.publishedAt > since))) return { refresh: true, line: null };
     return { refresh: false, line: changedLine(chart, mine, since, everything) };
   } catch {
     return none;
@@ -285,7 +368,7 @@ export async function orgRefreshDue(store, bot, since, revision = ORG_GUIDE_REVI
 /** `orient { about: "org" }`: the org section alone for this connection's bots, or a line saying why there is none. */
 export async function orgAboutAnswer(store, { scope, entries, sees }) {
   const section = await orgGuideForConnection(store, { scope, entries, sees }).catch(() => "");
-  return section || "No published org chart seats this connection's bots, so there is no org section for it. A person reads the chart on the app's org page.";
+  return section || "No position note seats this connection's bots, so there is no org section for it. A person reads the chart on the app's org page.";
 }
 
 /**
@@ -298,5 +381,5 @@ export async function orgGuideForConnection(store, { scope, entries, sees }) {
   if (!bots.length) return "";
   const chart = await readPublishedChart(store);
   if (!Array.isArray(chart.seats) || seatsHeldBy(chart.seats, { bots }).length === 0) return "";
-  return await orgGuideSection(store, { bots, who: bots.join(", "), entries, scope, sees });
+  return await orgGuideSection(store, { bots, who: bots.join(", "), entries, scope, sees, chart });
 }

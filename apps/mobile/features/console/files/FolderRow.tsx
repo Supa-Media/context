@@ -5,6 +5,7 @@
  * row changed in the move; the reasons below are the ones it was written with.
  */
 
+import { SketchBox } from "../../design/components/sketch/SketchBox";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { PressRow } from "../../design/components/Button";
@@ -61,7 +62,9 @@ export function FolderRow({
   titleAfter,
   title,
   lead,
+  here = false,
   glyph,
+  spoken,
 }: {
   row: FileEntry;
   /**
@@ -119,10 +122,14 @@ export function FolderRow({
    * gives up its room first and the words keep theirs.
    */
   titleAfter?: ReactNode;
-  /** What leads the row in the chevron's place: a project's priority, "P1" (Dev, 2026-12-08). */
+  /** What leads the row in the chevron's place: a project's priority, "P1" (Dev, 2026-12-08). `null`: nothing, the name starts at the edge. */
   lead?: ReactNode;
+  /** The row that is open beside the list: the highlighter behind its name. */
+  here?: boolean;
   /** What stands in the icon's slot in place of the List's status mark: a phone's ranked project draws only its attention dot there (Mock Verifier, 2026-12-07). */
   glyph?: ReactNode;
+  /** What the row is called to a screen reader in place of its name: a ranked project says its whole line. */
+  spoken?: string;
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
@@ -185,6 +192,8 @@ export function FolderRow({
       style={isDropTarget ? [styles.rowDrop, card && styles.rowDropCard] : undefined}
     >
     <PressRow
+      // It opens a page, and it holds buttons (the arrow, the status, the owner), which a button may not.
+      role={picked === undefined ? "link" : "button"}
       onPress={() => onSelect(row.path)}
       onIntent={intent !== undefined && row.kind === "file" && picked === undefined ? () => intent(row.path) : undefined}
       style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
@@ -192,7 +201,7 @@ export function FolderRow({
       radius={card ? 0 : radii.md}
       hitSlop={{ top: ROW_SLOP, bottom: ROW_SLOP }}
       accessibilityLabel={
-        withSyncMark(row.kind === "folder" ? `${label}, folder` : label, sync) +
+        withSyncMark(spoken !== undefined ? spoken : row.kind === "folder" ? `${label}, folder` : label, sync) +
         (home === null ? "" : homeDetail(home)) +
         (picked === true ? ", selected" : "") +
         (opening ? ", opening" : "")
@@ -218,6 +227,7 @@ export function FolderRow({
         Outside the card there is no trailing chevron, so the leading one is
         still the only thing carrying "this is a folder" and it stays.
       */}
+      {lead === null ? null : (
       <View style={[styles.chevron, lead !== undefined && styles.lead]}>
         {lead !== undefined ? (
           lead
@@ -234,30 +244,32 @@ export function FolderRow({
             {picked ? <Icon name="check" size={12} color={colors.surface} /> : null}
           </View>
         ) : card ? (
-          <RowGlyph row={row} icon={icon} size={ROW_ICON} color={colors.muted} emojiStyle={home === null ? styles.cardEmojiPointer : styles.cardEmojiPhone} plainFile />
+          <RowGlyph row={row} icon={icon} size={ROW_ICON} color={colors.accent} emojiStyle={home === null ? styles.cardEmojiPointer : styles.cardEmojiPhone} plainFile />
         ) : row.kind === "folder" && onToggle !== undefined ? (
           /*
             The arrow opens the folder in place, as the tree's does (the owner,
             2026-10-14: "the arrow isn't even clickable, which is stupid"); the
-            rest of the row still opens its page. Not a role: the row is the
-            button, and a <button> cannot hold another.
+            rest of the row still opens its page. A button of its own, which it
+            can be because the row is a link: a <button> cannot hold another.
           */
           <Pressable
             onPress={onToggle}
+            role="button"
             accessibilityLabel={expanded ? `Close ${label}` : `Open ${label} here`}
             aria-expanded={expanded}
             hitSlop={{ top: 8, bottom: 8, left: 6, right: 2 }}
             style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.toggle, hovered && styles.toggleHover]}
             testID="folder-row-chevron"
           >
-            <Icon name={expanded ? "chevronDown" : "chevronRight"} size={15} color={colors.muted} />
+            <Icon name={expanded ? "chevronDown" : "chevronRight"} size={15} />
           </Pressable>
         ) : row.kind === "folder" ? (
           <View testID="folder-row-chevron">
-            <Icon name="chevronRight" size={15} color={colors.muted} />
+            <Icon name="chevronRight" size={15} />
           </View>
         ) : null}
       </View>
+      )}
       {/*
         THE ICON, BESIDE THE CHEVRON AND NEVER IN ITS PLACE.
 
@@ -271,26 +283,28 @@ export function FolderRow({
         status dot stands in the icon's place; the emoji beside the dot "does
         not look great at all" (the owner, 2026-10-14).
       */}
-      {card || picked !== undefined ? null : (
+      {card || picked !== undefined || glyph === null ? null : (
         <View style={styles.glyph}>
           {glyph !== undefined ? (
             glyph
           ) : row.kind === "folder" || isNote(row) ? (
-            <RowGlyph row={row} icon={icon} size={ROW_ICON} color={colors.muted} emojiStyle={styles.cardEmojiPointer} />
+            <RowGlyph row={row} icon={icon} size={ROW_ICON} color={colors.accent} emojiStyle={styles.cardEmojiPointer} />
           ) : null}
         </View>
       )}
       {home === null ? (
         titleAfter === undefined ? (
-          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && { minWidth: nameMinWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
+          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }], done && styles.rowNameDone]} numberOfLines={nameLines}>
             {label}
           </Text>
         ) : (
           // The name keeps its words first; the words after it take what is left of the column (Mock Verifier, #529).
-          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && { minWidth: nameMinWidth }]}>
-            <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, styles.rowNameBeside, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone]} numberOfLines={nameLines}>
-              {label}
-            </Text>
+          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }]]}>
+            <Named here={here} seed={row.path}>
+              <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, styles.rowNameBeside, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone, here && styles.rowNameHere]} numberOfLines={nameLines}>
+                {label}
+              </Text>
+            </Named>
             {titleAfter}
           </View>
         )
@@ -298,7 +312,7 @@ export function FolderRow({
         <View style={styles.homeText}>
           <View style={styles.homeTop}>
             {home.pinned ? (
-              <Icon name="pin" size={13} color={colors.muted} />
+              <Icon name="pin" size={13} />
             ) : null}
             <Text style={[styles.homeName, done && styles.rowNameDone]} numberOfLines={1}>
               {label}
@@ -385,11 +399,23 @@ export function FolderRow({
         note row opens in place and a folder row goes somewhere.
       */}
       {card && (home === null || row.kind === "folder") ? (
-        <Icon name="chevronRight" size={home === null ? 14 : 16} color={colors.chromeMuted} />
+        <Icon name="chevronRight" size={home === null ? 14 : 16} />
       ) : null}
     </PressRow>
     {opening ? <RowOpeningBar /> : null}
     </View>
+  );
+}
+
+/** The open row's name, on the highlighter. */
+function Named({ here, seed, children }: { here: boolean; seed: string; children: ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  if (!here) return children;
+  return (
+    <SketchBox look="pick" color={colors.pickWash} seed={`row:${seed}`} style={styles.rowPick}>
+      {children}
+    </SketchBox>
   );
 }
 
@@ -466,8 +492,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowHover: { backgroundColor: colors.surface3 },
   /** A projects List row on a pointer: the Areas list's 40-high row (`AreasList.areaRow`), 8 between its marks. */
   rowRoomy: { height: 40, gap: 8 },
-  // A ranked project row: the mock's table pitch, one line a row.
-  rowDense: { height: 36 },
+  // A ranked project row: a table's row (`Table`), one line, its hairline under it.
+  rowDense: { height: 36, paddingRight: 0 },
   /** A ranked row whose name may take two lines: as tall as it needs, with the room a 40-high row has. */
   rowTwoLines: { height: undefined, paddingVertical: space.x2 },
   /**
@@ -529,14 +555,19 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowName: { flexGrow: 1, flexShrink: 1, minWidth: 0, color: colors.text },
   /** The Areas list's name: 13 semibold. */
   rowNameRoomy: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600" },
-  /** A ranked project's name: the mock's table weight. */
-  rowNameDense: { fontWeight: "500" },
+  /** A ranked project's name: a table's first column. */
+  rowNameDense: { fontWeight: "400", lineHeight: 18 },
+  rowNameHere: { fontWeight: "600", color: colors.pickInk },
+  rowPick: { flexShrink: 1, minWidth: 0, marginLeft: -5, paddingHorizontal: 5 },
   /** A finished task, in the List: still there, quieter. */
   rowNameDone: { color: colors.chromeMuted },
   // A name with words after it: the pair takes the row's room, the name shrinks first.
   // Its right padding keeps the step words clear of the next column (Mock Verifier, #674).
   rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2, paddingRight: space.x4 },
-  rowNameBeside: { flexGrow: 0, flexShrink: 0, maxWidth: "100%" },
+  // With a least width, the name (and any words after it) asks for no more than that and takes what the trail leaves:
+  // asking for a long name's whole width made the trail shrink too, and cut "Not started" to "Not …" (A-H28).
+  rowNameYields: { flexBasis: 0 },
+  rowNameBeside: { flexGrow: 0, flexShrink: 1, minWidth: 0, maxWidth: "100%" },
 
   /**
    * The exception mark: a 7pt disc, not a word.

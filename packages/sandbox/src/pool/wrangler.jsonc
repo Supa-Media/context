@@ -1,0 +1,26 @@
+{
+  "name": "context-preview-pool",
+  "main": "host.mjs",
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "alias": { "fs": "../../../emulators/src/fs-shim.mjs" },
+  "define": { "import.meta.url": "\"file:///emulators/index.js\"" },
+  "durable_objects": { "bindings": [
+    { "name": "REGISTRY", "class_name": "Registry" },
+    { "name": "LIVE_TICKET", "class_name": "PoolTicket" },
+    { "name": "GMAIL_PUSH_MAILBOX", "class_name": "PoolMailbox" },
+    { "name": "SEARCH_QUALITY_KEY", "class_name": "PoolQuality" },
+    { "name": "SEARCH_TEST_SET", "class_name": "PoolTestSet" },
+    { "name": "CREDIT_REST", "class_name": "PoolCredit" },
+    { "name": "PRESENCE_ROOM", "class_name": "PoolPresence" },
+    { "name": "EMULATORS", "class_name": "PoolEmulators" }
+  ] },
+  "migrations": [
+    { "tag": "preview-pool-v1", "new_sqlite_classes": ["Registry", "PoolTicket", "PoolMailbox", "PoolQuality", "PoolTestSet"] },
+    { "tag": "preview-pool-v2", "new_sqlite_classes": ["PoolEmulators"] },
+    { "tag": "preview-pool-v3", "new_sqlite_classes": ["PoolCredit"] },
+    { "tag": "preview-pool-v4", "new_sqlite_classes": ["PoolPresence"] }
+  ]
+}

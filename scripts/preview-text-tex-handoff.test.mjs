@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appOriginFor, expectedHref, oneAccount } from "./preview-text-tex-handoff.mjs";
+import { readFileSync } from "node:fs";
+import { FLAG, appOriginFor, expectedHref, flagDefaultProblem, gateEmailFor, oneAccount } from "./preview-text-tex-handoff.mjs";
 
 const PHONE = "+12125550142";
 
@@ -23,4 +24,25 @@ test("one account keeps the number after its first text, and anything else fails
   assert.match(oneAccount({ users, links: [...links, { userId: "u2", phone: PHONE }], setups: [] }, PHONE), /another account/);
   assert.match(oneAccount({ users, links: [], setups: [] }, PHONE), /no texting link/);
   assert.match(oneAccount({ users, links, setups: [{ phone: PHONE }] }, PHONE), /text setup/);
+});
+
+test("the email gate gets a reserved example.com address, and only for a fictional number", () => {
+  assert.equal(gateEmailFor(PHONE), "text-tex-12125550142@example.com");
+  for (const phone of ["+12125551234", "+12125550042", "+447700900123", ""]) assert.throws(() => gateEmailFor(phone));
+});
+
+test("the flag must be on by default: no row or an everyone row passes, people or off fails", () => {
+  assert.equal(flagDefaultProblem([]), null);
+  assert.equal(flagDefaultProblem([{ flagId: "other.flag", mode: "off" }]), null);
+  assert.equal(flagDefaultProblem([{ flagId: FLAG, mode: "everyone" }]), null);
+  assert.match(flagDefaultProblem([{ flagId: FLAG, mode: "off" }]), /set to off/);
+  assert.match(flagDefaultProblem([{ flagId: FLAG, mode: "people" }]), /set to people/);
+  assert.match(flagDefaultProblem([], false), /not defaultOn/);
+});
+
+test("the run never writes a flag row or puts the account on the flag", () => {
+  const source = readFileSync(new URL("./preview-text-tex-handoff.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /featureFlagPeople/);
+  assert.doesNotMatch(source, /"import"/);
+  assert.doesNotMatch(source, /--table/);
 });

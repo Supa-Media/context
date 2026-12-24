@@ -73,9 +73,8 @@ export function PresencePile({
     });
     setOpen(true);
   };
-  const texWritingHere = useTexWriting();
-  // Tex writing in this note: for this person (their editor says so) or for somebody else here (the room does).
-  const texWriting = texWritingProp ?? (texWritingHere || presence.members.some((member) => member.tex));
+  const texWritingHere = useTexWritingIn(presence);
+  const texWriting = texWritingProp ?? texWritingHere;
   const peek = presence.peek?.step ?? 0;
   useEffect(() => {
     if (peek === 0) return;
@@ -157,6 +156,12 @@ export function PresencePile({
   );
 }
 
+/** Tex writing in this note: for this person (their editor says so) or for somebody else here (the room does). */
+export function useTexWritingIn(presence: Presence | undefined): boolean {
+  const here = useTexWriting();
+  return here || presence?.members.some((member) => member.tex) === true;
+}
+
 /** How long a cast member's click keeps the list open. */
 const PEEK_MS = 2_600;
 
@@ -193,6 +198,8 @@ function Face({
         // present and unremarkable rather than as a ninth hue.
         member.color === null ? styles.noColor : { backgroundColor: member.color },
         member.isAgent ? [styles.agent, sized?.agent] : null,
+        // A bot's character sits on the paper, never on its caret's colour, where its own ink could be lost.
+        bot?.src === null ? styles.character : null,
         stacked ? (sized?.stacked ?? styles.stacked) : null,
       ]}
     >
@@ -275,8 +282,9 @@ const makeStyles = (c: Colors) =>
     // The ring is the note's own paper, so an overlap reads as a stack of
     // faces in both themes rather than faces sitting in grey boxes — which is
     // what the chrome's colour drew on a note.
-    ring: { borderWidth: 2, borderColor: c.pageSurface },
+    ring: { borderWidth: 2, borderColor: c.noteSheet },
     agent: { borderRadius: radii.sm },
+    character: { backgroundColor: c.noteSheet },
     stacked: { marginLeft: -3 },
     noColor: { backgroundColor: c.chromeMuted },
     more: { backgroundColor: c.surface3 },

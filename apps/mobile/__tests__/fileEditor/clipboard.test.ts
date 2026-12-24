@@ -39,14 +39,12 @@ describe("copy, cut and paste", () => {
     });
   });
 
-  /**
-   * A move that renamed itself out of a collision would have done something
-   * other than what was asked, and the original would be gone.
-   */
-  test("a cut onto an existing name is refused rather than renamed", () => {
-    const plan = planPaste(put("cut", "1-projects/a.md"), "2-areas", new Set(["a.md"]));
-    expect(plan.ok).toBe(false);
-    expect(plan.ok === false && plan.reason).toMatch(/Rename one of them first/);
+  /** Sayo, 2026-12-14: a clash resolves on its own. It was a refusal asking for a rename first. */
+  test("a cut onto an existing name takes the next free one, and never overwrites", () => {
+    expect(planPaste(put("cut", "1-projects/a.md"), "2-areas", new Set(["a.md"]))).toMatchObject({
+      ok: true,
+      to: "2-areas/a-2.md",
+    });
   });
 
   test("a cut into its own folder is a no-op, and says so", () => {
@@ -141,6 +139,6 @@ describe("copying into a folder, with the source named rather than remembered", 
       from: "1-projects/a.md",
       to: "1-projects/a copy.md",
     });
-    expect(describeMoveProblem("1-projects/a.md", "1-projects", taken)).toMatch(/already there/);
+    expect(describeMoveProblem("1-projects/a.md", "1-projects")).toMatch(/already there/);
   });
 });

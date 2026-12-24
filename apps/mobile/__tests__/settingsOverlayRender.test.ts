@@ -13,8 +13,6 @@
  *
  *  - `const show = () => true` in `SettingsPane` — every section renders the
  *    whole scroll again, and sectioning is gone;
- *  - swapping which block `show("email")` and `show("search")` guard —
- *    sections render each other's content;
  *  - making the section list's `onSelect` a no-op — the list stops navigating;
  *  - `Overlay`'s compact branch dropping `children` — no settings content is
  *    reachable on a phone at all, which is a bug that actually shipped in this
@@ -154,7 +152,7 @@ describe("a phone reaches the settings, not just a menu", () => {
     // The regression: `sidebar ?? children` with a sidebar always supplied
     // meant no section content was reachable below 880pt at all.
     const text = overlay("storage").textContent ?? "";
-    expect(text).toContain("Plain files in storage you own");
+    expect(text).toContain("Cloudflare storage");
   });
 
   test("one section at a time — storage is not the people screen", () => {
@@ -173,7 +171,7 @@ describe("a phone reaches the settings, not just a menu", () => {
   test("the workspace page answers which context this is before anything else", () => {
     const text = overlay("workspace").textContent ?? "";
     expect(text).toContain("General");
-    expect(text).toContain("Personal workspace");
+    expect(text).toContain("Address@ada");
   });
 
   test("one screen answers who can see it, in four blocks", () => {
@@ -183,21 +181,22 @@ describe("a phone reaches the settings, not just a menu", () => {
       merge is that the whole answer is on one screen — so this asserts all of
       it, not that a heading exists.
     */
-    const text = overlay("sharing").textContent ?? "";
+    const host = overlay("sharing");
+    act(() => (host.querySelector('[data-testid="shares-view"]') as HTMLElement).click());
+    const text = host.textContent ?? "";
     expect(text).toContain("People");
     expect(text).toContain("Groups");
-    expect(text).toContain("Links you've shared");
+    expect(text).toContain("Shared links2 open");
     expect(text).toContain("Who sees each folder");
     // The demo's own shared link, and the privacy block's live reading.
     expect(text).toContain("Board update");
     expect(text).toContain("Anyone with the link");
-    expect(text).toContain("Nothing here is public.");
-    expect(text).toContain("Who changed what");
+    expect(text).toContain("How privacy works");
   });
 
   test("and it is still the context's own settings, not an app-level pane", () => {
     const text = overlay("sharing").textContent ?? "";
-    expect(text).not.toContain("Plain files in storage you own");
+    expect(text).not.toContain("Cloudflare storage");
   });
 
   test("the demo console cannot pretend to revoke a link", () => {
@@ -235,14 +234,20 @@ describe("a phone reaches the settings, not just a menu", () => {
 });
 
 describe("every setting is on the one page", () => {
-  // No search box and nothing folded (2026-11-13): every row is on the page as it opens.
-  test("every section is a row without unfolding anything", () => {
+  // No search box and nothing folded (2026-11-13). What belongs to one page is a row on it: General
+  // opens Meetings, Custom emoji and Built-in folders, and the Tex page opens Messages (2026-12-22).
+  test("every page is a row on the home, or on the page it belongs to", () => {
     const host = overlay("workspace");
     toHome(host);
     expect(host.querySelector('[data-testid="settings-search"]')).toBeNull();
     expect(host.querySelector('[data-testid^="settings-more-"]')).toBeNull();
-    for (const key of ["activity", "meetings", "emoji", "folders", "storage", "workspace", "spelling", "feedback"]) {
+    for (const key of ["profile", "spelling", "tex", "integrations", "workspace", "sharing", "website", "storage", "activity", "feedback"]) {
       expect(host.querySelector(`[data-testid="settings-section-${key}"]`)).not.toBeNull();
+    }
+    act(() => (host.querySelector('[data-testid="settings-section-workspace"]') as HTMLElement).click());
+    const general = overlay("workspace");
+    for (const key of ["folders", "meetings", "emoji"]) {
+      expect(general.querySelector(`[data-testid="overview-${key}-manage"]`)).not.toBeNull();
     }
   });
 });
@@ -281,11 +286,11 @@ describe("the list is one press away, and it navigates", () => {
     const host = overlay("storage", () => {}, () => {
       closed += 1;
     });
-    const close = host.querySelector('[data-testid="settings-overlay-close"]');
-    expect(close).not.toBeNull();
-    act(() => {
-      (close as HTMLElement).click();
-    });
+    // One or the other, never both (Dev, 2026-12-24): a section has its Back, the list its Close.
+    expect(host.querySelector('[data-testid="settings-overlay-close"]')).toBeNull();
+    toHome(host);
+    expect(host.querySelector('[data-testid="settings-overlay-back"]')).toBeNull();
+    act(() => (host.querySelector('[data-testid="settings-overlay-close"]') as HTMLElement).click());
     expect(closed).toBe(1);
   });
 });
@@ -382,7 +387,7 @@ describe("a row says what it is set to", () => {
     toHome(host);
     const row = host.querySelector('[data-testid="settings-section-tex"]');
     expect(row).not.toBeNull();
-    expect((row!.textContent ?? "").trim()).toBe("How Tex talksChange");
+    expect((row!.textContent ?? "").trim()).toBe("Voice and check-insChange");
   });
 });
 
@@ -469,11 +474,11 @@ describe("the section is named once", () => {
 });
 
 describe("the workspace page answers rather than listing properties", () => {
-  test("the name, the address, and a Name field; no second health strip", () => {
+  test("the name and the address, and no second health strip", () => {
     // Storage & search leads with the verdict and the list row says it too.
     const host = overlay("workspace");
     expect(host.querySelector('[data-testid="overview-health"]')).toBeNull();
-    expect(host.querySelector('[data-testid="overview-name"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="overview-name-value"]')?.textContent).toBe("ada");
   });
 
   test("it does not repeat the settings list as a card of links", () => {
@@ -483,18 +488,12 @@ describe("the workspace page answers rather than listing properties", () => {
     expect(host.querySelector('[data-testid^="overview-fact-"]')).toBeNull();
   });
 
-  test("the role is a sentence about you, not a lower-cased enum", () => {
-    const host = overlay("workspace");
-    const identity = host.querySelector('[data-testid="overview-identity"]');
-    expect(identity).not.toBeNull();
-    const facts = host.querySelector('[data-testid="overview-facts"]');
-    expect(facts).not.toBeNull();
-    const text = facts!.textContent ?? "";
+  test("it is rows, each a name and its value, with no sentence about the workspace", () => {
+    // What kind of workspace this is and the role held in it are on the home, under the workspace picker.
+    const text = overlay("workspace").querySelector('[data-testid="overview-identity"]')?.textContent ?? "";
     expect(text).toContain("@ada");
-    expect(text).toContain("Personal workspace");
-    expect(text).toContain("You're the owner");
-    // `owner`, printed straight off the wire, is what this replaced.
-    expect(text).not.toMatch(/\bowner\b(?!s)(?<!the owner)/);
+    expect(text).not.toContain("You're the owner");
+    expect(text).not.toMatch(/\bowner\b/);
   });
 });
 
@@ -521,10 +520,12 @@ describe("every section names itself exactly once", () => {
     "%s",
     (key, label) => {
       const host = overlay(key);
+      // The page's own title is first and said once; the headings under it are its groups of rows.
       const headings = Array.from(host.querySelectorAll('[role="heading"]')).map(
         (node) => node.textContent ?? "",
       );
-      expect(headings).toEqual([label]);
+      expect(headings[0]).toBe(label);
+      expect(headings.filter((heading) => heading === label)).toHaveLength(1);
     },
   );
 });
@@ -648,6 +649,8 @@ function liveOverlay(section: SettingsSectionKey): {
 describe("a section follows the context it belongs to, not the one beside it", () => {
   test("a shared link belongs to the context that has it, not the one beside it", () => {
     const { host, data } = liveOverlay("sharing");
+    const toggle = () => act(() => (host.querySelector('[data-testid="shares-view"]') as HTMLElement).click());
+    toggle();
     // @ada is selected first, by `useDemoConsoleData`'s own default.
     expect(host.textContent ?? "").toContain("Board update");
     expect(host.textContent ?? "").not.toContain("Roadmap");
@@ -687,7 +690,7 @@ describe("a section follows the context it belongs to, not the one beside it", (
  * an empty card with no explanation, and nothing above would have noticed.
  */
 describe("what a non-owner is told instead of the controls", () => {
-  test("shared links: the reason stands in for the missing Revoke", () => {
+  test("shared links: a non-owner is told whose they are, never that there are none", () => {
     const container = mount(() =>
       createElement(SharedLinksPanel, {
         view: {
@@ -699,9 +702,7 @@ describe("what a non-owner is told instead of the controls", () => {
         },
       }),
     );
-    expect(container.textContent ?? "").toContain(
-      "Only an owner of this context can see or revoke the links shared from it.",
-    );
+    expect(container.textContent).toBe("Shared linksOnly owners see these");
   });
 
   test("activity: the reason stands in for the missing audit trail", () => {
@@ -714,7 +715,6 @@ describe("what a non-owner is told instead of the controls", () => {
           readOnlyReason: "Only an owner of this context can see its audit trail.",
         },
         members: [],
-        sectioned: true,
       }),
     );
     expect(container.textContent ?? "").toContain(
@@ -739,7 +739,6 @@ describe("what a non-owner is told instead of the controls", () => {
     const container = mount(() =>
       createElement(ActivityPanel, {
         members: [],
-        sectioned: true,
         view: {
             events: [
               {
@@ -772,12 +771,12 @@ describe("what a non-owner is told instead of the controls", () => {
     expect(container.textContent ?? "").toContain("A plugin reached the internet");
     expect(
       container.querySelector('[data-testid="audit-detail-net-1"]')?.textContent?.replace(/[\u2066-\u2069]/g, ""),
-    ).toBe("youversion-linker · www.bible.com · GET · 200");
+    ).toBe("youversion-linker · www.bible.com · GET · 200 · just now");
     // And the row beside it, whose details the server also sent, draws only
-    // its sentence (no second line at all), never those details.
+    // its sentence and when, never those details.
     expect(
-      container.querySelector('[data-testid="audit-detail-write-1"]'),
-    ).toBeNull();
+      container.querySelector('[data-testid="audit-detail-write-1"]')?.textContent,
+    ).toBe("just now");
     expect(container.textContent ?? "").not.toContain("conflictCheck");
   });
 

@@ -2,9 +2,9 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Text } from "../../design/components/Text";
-import { LoopChoice } from "../../design/components/sketch/LoopChoice";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { SwipeChoice } from "../../design/components/sketch/SwipeChoice";
+import { space } from "../../design/tokens";
+import { FlowGroup } from "../../flow/Flow";
 import { firstTouch } from "../../auth/firstTouch";
 import { useSignupChannel } from "../../auth/useSignupChannel";
 
@@ -45,18 +45,14 @@ export function HeardChips() {
 
 /** The row itself, given the answer already on the account; the fixture draws it with no server behind it. */
 export function HeardChipsView({ answered, onAnswer }: { answered: Answer | null; onAnswer: (answer: Answer) => Promise<unknown> }) {
-  const styles = useThemedStyles(makeStyles);
   const [picked, setPicked] = useState<Answer | null>(null);
   const chosen = picked ?? answered;
 
   return (
-    <View style={styles.wrap} testID="welcome-heard">
-      <Text variant="rowSub" style={styles.question} nativeID="welcome-heard-question">
-        How did you hear about us? <Text variant="rowSub" style={styles.optional}>Optional</Text>
-      </Text>
-      <View style={styles.chips} role="radiogroup" aria-labelledby="welcome-heard-question">
+    <FlowGroup title="How did you hear about us?" aside="Optional" testID="welcome-heard">
+      <View style={styles.chips} role="radiogroup" aria-label="How did you hear about us?">
         {HEARD_CHOICES.map((choice) => (
-          <LoopChoice
+          <SwipeChoice
             key={choice.answer}
             label={choice.label}
             on={chosen === choice.answer}
@@ -70,15 +66,11 @@ export function HeardChipsView({ answered, onAnswer }: { answered: Answer | null
           />
         ))}
       </View>
-    </View>
+    </FlowGroup>
   );
 }
 
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    wrap: { marginTop: 24, paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.line },
-    question: { color: colors.text2 },
-    optional: { color: colors.muted },
-    // Plain words, the pick circled in pencil (guide R9: choice chips are words, never capsules).
-    chips: { marginTop: 6, marginLeft: -12, flexDirection: "row", flexWrap: "wrap", rowGap: 2 },
-  });
+// Plain words, the pick swiped with the highlighter (guide R9: choice chips are words, never capsules).
+const styles = StyleSheet.create({
+  chips: { marginTop: space.x1, marginLeft: -6, flexDirection: "row", flexWrap: "wrap", rowGap: 2 },
+});

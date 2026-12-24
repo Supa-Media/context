@@ -4,7 +4,7 @@ import { Icon } from "../../design/components/Icon";
 import { Switch } from "../../design/components/Switch";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { CAST_MOMENTS, type CastMoment } from "../../home/cast/castRun";
 import { MOMENT_LABELS, MOMENT_SOUNDS, isUploadedSound, momentCount, soundLabel, type SoundPlan } from "./castSounds";
 import type { StudioSounds } from "./useStudioSounds";
@@ -19,7 +19,6 @@ const VOLUME_STEP = 10;
  */
 export function StudioSoundsPanel({ sounds, counts }: { sounds: StudioSounds; counts: Record<CastMoment, number> }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [open, setOpen] = useState<CastMoment | null>(null);
   const { plan, change } = sounds;
 
@@ -68,7 +67,7 @@ export function StudioSoundsPanel({ sounds, counts }: { sounds: StudioSounds; co
                 <Text variant="rowSub" style={choice.sound === "off" || !plan.on ? styles.muted : styles.chosen}>
                   {soundLabel(choice.sound)}
                 </Text>
-                <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} color={colors.muted} />
+                <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
               </Pressable>
               {isOpen ? (
                 <View style={styles.options} accessibilityRole="radiogroup" aria-label={MOMENT_LABELS[moment]}>
@@ -98,7 +97,7 @@ export function StudioSoundsPanel({ sounds, counts }: { sounds: StudioSounds; co
                             accessibilityLabel={`Hear ${soundLabel(id)}`}
                             style={styles.hear}
                           >
-                            <Icon name="speaker" size={16} color={on ? colors.accentText : colors.muted} />
+                            <Icon name="speaker" size={16} />
                           </Pressable>
                         )}
                       </View>
@@ -112,7 +111,7 @@ export function StudioSoundsPanel({ sounds, counts }: { sounds: StudioSounds; co
                       style={[styles.optionPick, sounds.uploading !== null ? styles.dim : null]}
                       testID={`studio-sound-${moment}-upload`}
                     >
-                      <Icon name="plus" size={14} color={colors.muted} />
+                      <Icon name="plus" size={14} />
                       <Text variant="rowSub" style={styles.optionText}>
                         {sounds.uploading === moment ? "Uploading…" : "Upload your own sound"}
                       </Text>

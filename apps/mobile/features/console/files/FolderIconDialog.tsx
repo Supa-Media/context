@@ -158,9 +158,9 @@ export function FolderIconDialog({
         {note ? displayName(baseName(path)) : folderLabel(baseName(path))}
       </Text>
       <TextField
+        size="md"
         label="Search icons and emoji"
         labelHidden
-        size="md"
         value={query}
         onChangeText={(next) => {
           setQuery(next);
@@ -275,6 +275,7 @@ export function FolderIconDialog({
                       role="button"
                       accessibilityLabel={`Use ${cell.label} as this folder’s icon`}
                       accessibilityState={{ selected: chosen, disabled: busy }}
+                      aria-pressed={chosen}
                       disabled={busy}
                       onPress={() => void choose(cell.icon)}
                       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [

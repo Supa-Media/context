@@ -1,9 +1,8 @@
-import type { ReactNode } from "react";
+import { type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -11,8 +10,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShellTitleBand } from "../../app/ShellTitleBandView";
 import { useReducedMotion } from "../useReducedMotion";
-import { Button } from "./Button";
-import { Icon } from "./Icon";
+import { ArrivingPage, modalMotion } from "./ArrivingPage";
+import { BackButton } from "./BackButton";
+import { CloseButton } from "./CloseButton";
+import { PageSlide, type SlideDirection } from "./PageSlide";
 import { Text } from "./Text";
 import { fonts, layout, radii, space, touchType } from "../tokens";
 
@@ -60,15 +61,16 @@ import { densityFor } from "../../app/frame";
  */
 export function Overlay({
   title,
+  name,
   badge,
   closeLabel = "Close",
   trailing,
-  breadcrumb,
   sidebar,
   sidebarWidth = layout.railWidth,
   children,
   onBack,
   backLabel,
+  page,
   onDismiss,
   testID,
 }: {
@@ -82,6 +84,8 @@ export function Overlay({
    * nothing else, which is what a phone's nav bar is for.
    */
   title?: string;
+  /** What a screen reader calls the page, for a caller whose content carries the title itself. */
+  name?: string;
   /** A short mark beside the title — which context this is, or a role. */
   badge?: ReactNode;
   /**
@@ -91,15 +95,6 @@ export function Overlay({
   closeLabel?: string;
   /** Anything before the close button. */
   trailing?: ReactNode;
-  /**
-   * The address, stated in the bar — `settings / plugins`.
-   *
-   * A full page has to say which page it is, and this one has an address
-   * already: every section is `?settings=<key>`. Drawn in the mono face
-   * because it is a path rather than a sentence, and because that is what
-   * makes a screenshot in a support thread name its own screen.
-   */
-  breadcrumb?: string;
   /**
    * The section list, drawn beside the content at pointer widths.
    *
@@ -133,6 +128,14 @@ export function Overlay({
    * "Settings" and the content can carry the heading.
    */
   backLabel?: string;
+  /**
+   * Which of its pages this is, for a caller that steps between several: `""`
+   * is the first, and a page under another is `"storage/keys"`. A change is a
+   * navigation, so what is under the bar arrives as any page does
+   * (`PageSlide`): deeper from the right and back from the left on a phone, a
+   * small nudge on a computer.
+   */
+  page?: string;
   onDismiss: () => void;
   testID?: string;
 }) {
@@ -163,6 +166,14 @@ export function Overlay({
     console header's `surface2`, because the bar below it is `ground` here.
   */
   const band = <ShellTitleBand color={colors.ground} />;
+  const arriving = (inside: ReactNode) =>
+    page === undefined ? (
+      inside
+    ) : (
+      <PageSlide pageKey={page} directionOf={stepDirection} testID={testID ? `${testID}-page` : undefined}>
+        {inside}
+      </PageSlide>
+    );
 
   /**
    * The phone's bar: a back chevron to the list, the screen's name, the close.
@@ -174,7 +185,7 @@ export function Overlay({
    */
   /*
     A phone's top page — no Back, a title — draws that title large under the
-    bar, on the same black as everything below it, with a round close at the
+    bar, on the same black as everything below it, with a close at the
     top right: the iPhone's own Settings (Dev2, 2026-11-06, board 2, replacing
     a grey bar with a small title over a black page). A pushed page keeps the
     bar's Back and names itself in its own content.
@@ -183,30 +194,9 @@ export function Overlay({
   const head = (
     <View style={compact ? styles.phoneHead : styles.head}>
       {onBack === undefined ? null : backLabel === undefined ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={onBack}
-          style={styles.close}
-          testID={testID ? `${testID}-back` : undefined}
-        >
-          <Icon name="chevronLeft" size={16} color={colors.noteLink} />
-        </Pressable>
+        <BackButton to="Back" label="Back" bare touch onPress={onBack} testID={testID ? `${testID}-back` : undefined} />
       ) : (
-        /*
-          The way back is an outline button labelled with the parent ("‹ Settings"), the
-          shared Button, which rings only for keyboard focus: the focus a sheet moves
-          to its first control at load draws no box (UI guide, 3-components).
-        */
-        <Button
-          kind="quiet"
-          size="sm"
-          label={backLabel}
-          accessibilityLabel="Back"
-          leading={<Icon name="chevronLeft" size={16} color={colors.text2} />}
-          onPress={onBack}
-          testID={testID ? `${testID}-back` : undefined}
-        />
+        <BackButton to={backLabel} touch onPress={onBack} testID={testID ? `${testID}-back` : undefined} />
       )}
       {title === undefined || large ? null : (
         <Text
@@ -222,21 +212,8 @@ export function Overlay({
       {badge}
       <View style={styles.grow} />
       {trailing}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={closeLabel}
-        onPress={onDismiss}
-        style={styles.close}
-        testID={testID ? `${testID}-close` : undefined}
-      >
-        {compact ? (
-          <View style={styles.roundClose}>
-            <Icon name="close" size={15} />
-          </View>
-        ) : (
-          <Icon name="close" size={16} />
-        )}
-      </Pressable>
+      {/* One or the other: a page opened from another has its Back, the first one its Close. */}
+      {onBack === undefined ? <CloseButton label={closeLabel} onPress={onDismiss} touch testID={testID ? `${testID}-close` : undefined} /> : null}
     </View>
   );
 
@@ -251,11 +228,13 @@ export function Overlay({
     */
     return (
       <Modal
+        aria-label={title ?? name}
         visible
-        animationType={reduced ? "none" : "slide"}
+        {...modalMotion("slide", reduced)}
         onRequestClose={onBack ?? onDismiss}
         testID={testID}
       >
+        <ArrivingPage>
         {/*
           `padding` on iOS shortens the sheet by the keyboard's height so the
           bottom of a form stays reachable; Android resizes the window and
@@ -277,8 +256,9 @@ export function Overlay({
               {title}
             </Text>
           ) : null}
-          <View style={styles.phoneBody}>{sidebar ?? children}</View>
+          <View style={styles.phoneBody}>{arriving(sidebar ?? children)}</View>
         </KeyboardAvoidingView>
+        </ArrivingPage>
       </Modal>
     );
   }
@@ -294,58 +274,32 @@ export function Overlay({
   const bar = (
     <View style={styles.bar}>
       {/*
-        With a way back (a settings section over the settings home), the
-        left of the bar goes back and the close moves to the right edge; the
-        one control on the left always says where it goes.
+        One way back, on the left, always saying where it goes: "‹ Notes" on
+        the home, "‹ Settings" on a section over it (Sayo, 2026-12-19: one
+        back control, not a back and a second "Notes" exit at the right edge).
+        Escape still closes the whole page (`onRequestClose`).
       */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={onBack === undefined ? closeLabel : (backLabel ?? "Back")}
+      <BackButton
+        to={onBack === undefined ? "Notes" : (backLabel ?? "Back")}
+        label={onBack === undefined ? closeLabel : backLabel === undefined ? "Back" : undefined}
         onPress={onBack ?? onDismiss}
-        style={styles.out}
         testID={testID ? (onBack === undefined ? `${testID}-close` : `${testID}-back`) : undefined}
-      >
-        <Icon name="chevronLeft" size={15} color={colors.muted} />
-        <Text variant="rail" style={styles.outLabel} numberOfLines={1}>
-          {onBack === undefined ? "Notes" : (backLabel ?? "Back")}
-        </Text>
-      </Pressable>
+      />
       {badge}
-      {breadcrumb === undefined ? null : (
-        <Text
-          variant="mono"
-          style={styles.crumb}
-          numberOfLines={1}
-          testID={testID ? `${testID}-breadcrumb` : undefined}
-        >
-          {breadcrumb}
-        </Text>
-      )}
       <View style={styles.grow} />
       {trailing}
-      {onBack === undefined ? null : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={closeLabel}
-          onPress={onDismiss}
-          style={styles.out}
-          testID={testID ? `${testID}-close` : undefined}
-        >
-          <Text variant="rail" style={styles.outLabel} numberOfLines={1}>
-            Notes
-          </Text>
-        </Pressable>
-      )}
     </View>
   );
 
   return (
     <Modal
-      animationType={reduced ? "none" : "fade"}
+      aria-label={title ?? name}
+      {...modalMotion("fade", reduced)}
       onRequestClose={onDismiss}
       visible
       testID={testID}
     >
+      <ArrivingPage>
       {/*
         A plain View, where this used to be a scrim wrapping a panel that
         swallowed its own presses. With nothing dismissable behind it there is
@@ -367,15 +321,22 @@ export function Overlay({
             <View style={[styles.side, { width: sidebarWidth }]}>{sidebar}</View>
           )}
           <View
-            style={styles.main}
+            style={[styles.main, sidebar === undefined ? null : styles.mainBesideList]}
             testID={testID ? `${testID}-pane` : undefined}
           >
-            {children}
+            {arriving(children)}
           </View>
         </View>
       </View>
+      </ArrivingPage>
     </Modal>
   );
+}
+
+/** Which way a step between an overlay's pages goes: the first page is `""`, and a page is under the one its key starts with. */
+export function stepDirection(from: string, to: string): SlideDirection {
+  if (from === to) return "none";
+  return to === "" || from.startsWith(`${to}/`) ? "back" : "forward";
 }
 
 const makeStyles = (colors: Colors) =>
@@ -403,18 +364,6 @@ const makeStyles = (colors: Colors) =>
       edges; on a page that fills the window nothing is, so the control has to
       say what comes back.
     */
-    out: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x1,
-      height: 32,
-      paddingLeft: space.x2,
-      paddingRight: space.x3,
-      borderRadius: radii.md,
-      backgroundColor: colors.surface,
-    },
-    outLabel: { color: colors.text2 },
-    crumb: { color: colors.muted, flexShrink: 1 },
     head: {
       minHeight: layout.topBarHeight,
       flexDirection: "row",
@@ -433,21 +382,12 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: space.x2,
-      paddingLeft: space.x4,
-      paddingRight: space.x3,
-    },
-    /** Inside a 44pt target, drawn as a 34pt circle in the cards' grey. */
-    roundClose: {
-      width: 34,
-      height: 34,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: radii.pill,
-      backgroundColor: colors.cardSurface,
+      paddingLeft: space.x5,
+      paddingRight: 6,
     },
     largeTitle: {
       fontFamily: fonts.body,
-      fontSize: touchType.page,
+      fontSize: touchType.title,
       fontWeight: "700",
       letterSpacing: -0.4,
       color: colors.text,
@@ -455,13 +395,6 @@ const makeStyles = (colors: Colors) =>
       paddingBottom: space.x2,
     },
     grow: { flexGrow: 1 },
-    close: {
-      width: layout.minTouchTarget,
-      height: layout.minTouchTarget,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: radii.md,
-    },
     body: { flex: 1, flexDirection: "row", minHeight: 0 },
     /*
       No rule down the side of the list. It sits on `ground` and the pane sits
@@ -471,7 +404,8 @@ const makeStyles = (colors: Colors) =>
     */
     side: { backgroundColor: colors.ground },
     /*
-      The one corner left on the surface. The pane is the page's content and
+      Beside a list, the one corner left on the surface; alone, the page is one
+      flat ground (the settings board, 2026-12-22). The pane is the page's content and
       the bar and list are its chrome, so it turns that corner the way a
       window's content area does; the other three run to the edges because
       there is nothing out there to round away from.
@@ -479,9 +413,8 @@ const makeStyles = (colors: Colors) =>
     main: {
       flex: 1,
       minWidth: 0,
-      backgroundColor: colors.surface,
-      borderTopLeftRadius: radii.card,
     },
+    mainBesideList: { backgroundColor: colors.surface, borderTopLeftRadius: radii.card },
     phone: { flex: 1, backgroundColor: colors.ground },
     phoneBody: { flex: 1, minHeight: 0 },
   });

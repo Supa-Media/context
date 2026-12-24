@@ -24,7 +24,7 @@ function mount(view: PremiumView): HTMLElement {
     container.remove();
   });
   act(() => {
-    root.render(createElement(PremiumBody, { view, section: "premium" }));
+    root.render(createElement(PremiumBody, { view }));
   });
   return container;
 }
@@ -64,7 +64,7 @@ const view = (over: Partial<PremiumView> = {}): PremiumView => ({
 describe("the free tier's note cap", () => {
   test("below the cap, one line of usage and no nudge", () => {
     const text = mount(view({ status: status({ freeManaged: true, noteCap: 1000, notes: 420 }) })).textContent ?? "";
-    expect(text).toContain("Free plan: 420 of 1,000 notes.");
+    expect(text).toContain("Free plan420 of 1,000 notes");
     expect(text).not.toContain("free-tier cap");
   });
 
@@ -81,7 +81,6 @@ describe("the free tier's note cap", () => {
       root.render(
         createElement(PremiumBody, {
           view: view({ status: status({ freeManaged: true, noteCap: 1000, notes: 1000 }) }),
-          section: "premium",
           onOpenStorage: () => {
             opened += 1;
           },

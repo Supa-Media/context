@@ -239,6 +239,35 @@ describe("reading a person's own mail live", () => {
     expect([by("alice@gmail.example"), by("alice.work@gmail.example"), by("alice.church@gmail.example")]).toEqual([3, 3, 3]);
   });
 
+  test("a check-in's new mail asked with all returns every message since the time, past the 10 newest (52a2ae)", async () => {
+    const { t, aliceWs } = await connected();
+    const base = Date.UTC(2026, 11, 17, 5);
+    // 25 inbox messages since the last check-in, listed on two Gmail pages, newest first.
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (!url.startsWith("https://gmail.googleapis.com/")) return await realFetch(input, init);
+      const parsed = new URL(url);
+      const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+      if (parsed.pathname === "/gmail/v1/users/me/messages") {
+        const wanted = Number(parsed.searchParams.get("maxResults") ?? 20);
+        if (wanted <= 10) return json({ messages: Array.from({ length: 10 }, (_, i) => ({ id: "m" + i })) });
+        if (parsed.searchParams.get("pageToken") === "p2") return json({ messages: Array.from({ length: 5 }, (_, i) => ({ id: "m" + (20 + i) })) });
+        return json({ messages: Array.from({ length: 20 }, (_, i) => ({ id: "m" + i })), nextPageToken: "p2" });
+      }
+      const id = parsed.pathname.split("/").at(-1)!;
+      const n = Number(id.slice(1));
+      const from = n === 14 ? "Sarah Gonzalez <sarah@example.invalid>" : "News " + n + " <news@example.invalid>";
+      return json({ id, threadId: id, internalDate: String(base - n * 60_000), snippet: "s", payload: { headers: [{ name: "From", value: from }, { name: "Subject", value: "Subject " + n }] } });
+    });
+    const capped = await search(t, ACCESS_A, aliceWs, { query: "after:1797000000 in:inbox", outsideSync: false, limit: 10 });
+    expect(capped.results as unknown[]).toHaveLength(10);
+    const answer = await search(t, ACCESS_A, aliceWs, { query: "after:1797000000 in:inbox", outsideSync: false, limit: 10, all: true });
+    const results = answer.results as Array<{ from: string }>;
+    expect(results).toHaveLength(25);
+    expect(results[14]!.from).toContain("Sarah Gonzalez");
+    expect(answer.more).toBeUndefined();
+  });
+
   test("an hour holds a bounded number of reads", async () => {
     gmail();
     const { t, aliceWs } = await connected();

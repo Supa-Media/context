@@ -42,6 +42,7 @@ export function fakeIO(answer: RunStatus): BotRunIO & { calls: unknown[][] } {
     raise: async (bot) => (calls.push(["raise", bot]), { raisedUsd: 5 }),
     wake: async (bot) => (calls.push(["wake", bot]), { ok: true }),
     urgent: async (bot) => (calls.push(["urgent", bot]), { sender: "@nora", at: new Date().toISOString(), path: "bots/steve-jobs/mail/nora.md" }),
+    chat: async (bot) => (calls.push(["chat", bot]), { sender: "@nora", at: new Date().toISOString(), path: "bots/steve-jobs/mail/nora.md" }),
     reset: async (bot) => (calls.push(["reset", bot]), { dropped: true }),
     key: async (bot, billing, secret) => (calls.push(["key", bot, billing, secret]), { ends: secret.slice(-4) }),
     loginStart: async (bot) => (calls.push(["login-start", bot]), { loginId: "l1", url: "about:blank" }),

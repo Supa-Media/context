@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { Icon } from "../../design/components/Icon";
 import { SideScroll } from "../../design/components/SideScroll";
 import { Text } from "../../design/components/Text";
 import { EmojiGlyph } from "../emoji/EmojiGlyph";
 import { RowOpeningBar } from "../files/RowOpening";
 import { fonts, layout, pointerType, space, touchType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { buildHome, type HomeOpened } from "./homeModel";
 import { Card, Section, type HoldPoint } from "./homeRows";
 import type { HomePin, HomeRecent } from "./homeModel";
 import { HOME_LABEL } from "./phoneBack";
+import { useReadShownAhead } from "./readShownAhead";
 import {
   buildInbox,
   inboxWhen,
@@ -57,6 +59,7 @@ export function PhoneInbox({
   iconOf,
   opening = null,
   onPreload,
+  onShownNotes,
 }: {
   source: HomeSource;
   /** This person's pins: the notes among them are Pinned. */
@@ -86,9 +89,10 @@ export function PhoneInbox({
   iconOf?: (path: string) => string | null;
   opening?: string | null;
   onPreload?: (folders: readonly string[]) => void;
+  /** The notes listed, in order, so the first few are read ahead of a tap (`readShownAhead.ts`). */
+  onShownNotes?: (paths: readonly string[]) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [now] = useState(() => Date.now());
   const inbox = useMemo(() => {
     const home = buildHome({ ...source, pins: [], opened, recents: null, tag: null, now });
@@ -96,6 +100,7 @@ export function PhoneInbox({
   }, [source, pins, recents, opened, entries, isMe, now]);
   const shown = useMemo(() => [...inbox.pinned, ...inbox.groups.flatMap((entry) => entry.notes)], [inbox]);
   const lineOf = useNoteLedes(ledeSource, shown);
+  useReadShownAhead(useMemo(() => shown.map((note) => note.path), [shown]), onShownNotes);
   // The folders on screen first: a phone shows about five before it scrolls.
   const ahead = inbox.folders
     .slice(0, PRELOAD_FOLDERS)
@@ -151,7 +156,7 @@ export function PhoneInbox({
             >
               <View style={styles.downloaded}>
                 {downloading ? (
-                  <ActivityIndicator size="small" color={colors.muted} testID="phone-notes-downloading" />
+                  <Busy testID="phone-notes-downloading" />
                 ) : null}
                 <Text style={styles.sub}>{downloaded}</Text>
               </View>
@@ -166,7 +171,7 @@ export function PhoneInbox({
             style={({ pressed }) => [styles.roundButton, pressed ? styles.pressed : null]}
             testID="phone-home-actions"
           >
-            <Icon name="more" size={20} color={colors.text} />
+            <Icon name="more" size={20} />
           </Pressable>
         )}
       </View>
@@ -191,13 +196,13 @@ export function PhoneInbox({
             >
               <View style={styles.dotCircle}>
                 {emoji === null ? (
-                  <Icon name="folder" size={20} color={colors.text2} />
+                  <Icon name="folder" size={20} />
                 ) : (
                   <EmojiGlyph
                     emoji={emoji}
                     size={21}
                     textStyle={styles.dotEmoji}
-                    fallback={<Icon name="folder" size={20} color={colors.text2} />}
+                    fallback={<Icon name="folder" size={20} />}
                   />
                 )}
               </View>
@@ -329,7 +334,6 @@ function FiledRow({
   opening: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const where = `${note.place} · by ${note.who}, ${when}`;
   return (
     <Pressable
@@ -345,13 +349,13 @@ function FiledRow({
           {note.title}
         </Text>
         <View style={styles.filedWhere}>
-          <Icon name="arrowRight" size={13} color={colors.muted} />
+          <Icon name="arrowRight" size={13} />
           <Text style={[styles.rowSub, styles.filedPlace]} numberOfLines={1}>
             {where}
           </Text>
         </View>
       </View>
-      <Icon name="chevronRight" size={16} color={colors.muted} />
+      <Icon name="chevronRight" size={16} />
       {opening ? <RowOpeningBar /> : null}
     </Pressable>
   );
@@ -364,7 +368,7 @@ const makeStyles = (colors: Colors) =>
     headText: { flex: 1, gap: space.x1 },
     title: {
       fontFamily: fonts.display,
-      fontSize: touchType.page,
+      fontSize: touchType.title,
       lineHeight: 40,
       fontWeight: "700",
       letterSpacing: -0.7,

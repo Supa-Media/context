@@ -1,6 +1,6 @@
 /**
  * The bot card's Cloudflare run lines that `manage set_area { bot }` sets (`tools/notes/setArea.js`): `batch_minutes`
- * (how long its mail waits so a burst is one run), `helper_limit` (concurrent helpers) and `environment` (which of its person's environments a run gets,
+ * (how long its mail waits so a burst is one run), `helper_limit` (concurrent helpers), `warm_minutes` (how long its box stays running after a run) and `environment` (which of its person's environments a run gets,
  * `botEnvironment.cjs`). Only the bot's own person sets them; the caller checks that.
  */
 
@@ -8,7 +8,7 @@ import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 
 /** The run line keys `bot` asks to change. */
-export const RUN_LINE_KEYS = Object.freeze(["batch_minutes", "helper_limit", "environment"]);
+export const RUN_LINE_KEYS = Object.freeze(["batch_minutes", "helper_limit", "warm_minutes", "environment"]);
 
 /** `{lines: [[key, value]], words}` for the card and the answer, or `{error}`; null for a cleared line. */
 export function runLines(bot) {
@@ -25,6 +25,12 @@ export function runLines(bot) {
     if (bot.helper_limit !== null && limit === null) return { error: `invalid: bot.helper_limit must be a whole number from 1 to ${botRunner.MAX_HELPER_LIMIT}, or null to restore the default of ${botRunner.DEFAULT_HELPER_LIMIT}.` };
     lines.push(["helper_limit", limit === null ? null : String(limit)]);
     words.push(`concurrent helper limit set to ${limit ?? botRunner.DEFAULT_HELPER_LIMIT}`);
+  }
+  if (bot.warm_minutes !== undefined) {
+    const minutes = bot.warm_minutes === null ? null : botRunner.warmMinutesOf(bot.warm_minutes);
+    if (bot.warm_minutes !== null && minutes === null) return { error: `invalid: bot.warm_minutes is a whole number of minutes from 0 to ${botRunner.MAX_WARM_MINUTES}, or null for the default, 0 (off). Pass one, then try again.` };
+    lines.push(["warm_minutes", minutes === null ? null : String(minutes)]);
+    words.push(minutes ? `box kept warm ${minutes} min after a run` : "box not kept warm");
   }
   if (bot.environment !== undefined) {
     const name = bot.environment === null || bot.environment === "" ? null : typeof bot.environment === "string" ? bot.environment.trim() : "";

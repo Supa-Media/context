@@ -53,6 +53,7 @@ import { MESSAGES_BACKUP_ROUTE, parseFileRoute } from "../../../../packages/comm
 import { handleTexComputer, TEX_COMPUTER_PATHS } from "./texComputer.js";
 import { handleTexPage, TEX_PAGE_PATHS } from "./texPage/serve.js";
 import { APP_SEARCH_PATH, handleAppSearch } from "./appSearch.js";
+import { APP_TIMINGS_PATH, handleAppTimings } from "../observability/appTimings.js";
 import { handleTexPageLive, TEX_PAGE_SOCKET_PATH } from "./texPage/live.js";
 import { ACCESS_SOCKET_PATH, handleAccess, handleAgentActivity, handlePresence, handleTree, TREE_SOCKET_PATH } from "../live/presenceRoute.js";
 import { handleCollaboration } from "../live/collaborationRoute.js";
@@ -64,8 +65,11 @@ import { FOLDER_NOTES_PATH, handleFolderNotes } from "../live/folderNotesRoute.j
 import { PROJECT_LIST_PATH, handleProjectList } from "../live/projectListRoute.js";
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
-import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
-import { MAIL_NOTES_PATH, handleMailNotes } from "../live/mailNotesRoute.js";
+import { MAIL_NOTES_PATH, askMailAhead, handleMailNotes } from "../live/mailNotesRoute.js";
+import { ATTACHMENT_PATH, handleAttachment } from "../live/attachmentRoute.js";
+import { startLaps } from "../live/laps.js";
+import { tidyMailBehind } from "../live/mailTidy.js";
+import { MAIL_SOCKET_PATH, handleMailSocket } from "../live/mailSocketRoute.js";
 import { METRICS_PATH, handleMetrics } from "../live/metricsRoute.js";
 import { SEAT_PATH, handleSeat } from "../live/seatRoute.js";
 import { handleLiveTicket, LIVE_TICKET_PATH } from "../live/ticket.js";
@@ -252,6 +256,8 @@ export async function route(request, env, ctx) {
     // A one-use ticket for one of the sockets here, so none of them carries a token (`live/ticket.js`).
     if (path === LIVE_TICKET_PATH) return await handleLiveTicket(request, env, { slug, pathToken, origin });
     // The app's live file tree and access screens from the objects (`live/treeRoute.js`, `live/accessRoute.js`): sockets, likewise.
+    // Agent Mail's live update (`live/mailSocketRoute.js`): a socket, likewise.
+    if (path === MAIL_SOCKET_PATH) return await handleMailSocket(request, env, { slug, pathToken, origin });
     if (path === TREE_SOCKET_PATH || path === ACCESS_SOCKET_PATH) return await (path === TREE_SOCKET_PATH ? handleTree : handleAccess)(request, env, { slug, pathToken, origin });
 
     // Which notes agents touched lately, for the console's file tree. Its own
@@ -314,18 +320,19 @@ export async function route(request, env, ctx) {
     const treeManifestRoute = path === TREE_MANIFEST_PATH;
     // The Mail page's notes: every note with mail the reader may see, from the workspace's object (`live/mailNotesRoute.js`).
     const mailNotesRoute = path === MAIL_NOTES_PATH;
+    // A file attached to a message on Agent Mail, stored or opened (`live/attachmentRoute.js`).
+    const attachmentRoute = path === ATTACHMENT_PATH;
     // The Areas page's metric readings, worked out from the sheets the reader may read (`live/metricsRoute.js`).
     const metricsRoute = path === METRICS_PATH;
     // The bots page's delegate bar: the reader's own seat, read and set through `personSeat.js` (`live/seatRoute.js`).
     const seatRoute = path === SEAT_PATH;
-    // An outsider's grant, judged by the granting workspace's object (`live/grantReadRoute.js`).
-    const grantRoute = GRANT_PATHS.has(path);
     if (
       summaryRoute ||
       path === "/inbox" ||
       path === "/agent/try" ||
       path === FEEDBACK_SHARING_PATH ||
       path === APP_SEARCH_PATH ||
+      path === APP_TIMINGS_PATH ||
       MACHINE_JOB_PATHS.has(path) ||
       MACHINE_APP_PATHS.has(path) ||
       path === "/collaboration" ||
@@ -339,9 +346,9 @@ export async function route(request, env, ctx) {
       trashListRoute ||
       treeManifestRoute ||
       mailNotesRoute ||
+      attachmentRoute ||
       metricsRoute ||
       seatRoute ||
-      grantRoute ||
       appRoute ||
       texPageRoute ||
       messagesBackupRoute ||
@@ -350,9 +357,11 @@ export async function route(request, env, ctx) {
       const backupRead = messagesBackupRoute && isMessagesBackupRead(path, request.method);
       if (!meetingRoute && !appRoute && !backupRead && request.method !== "POST") return new Response(null, { status: 405 });
       const controlPlane = createControlPlane(env);
+      const laps = startLaps();
       let session;
       try {
         session = await resolvePresentedSession(request, { pathToken: null, path, slug, controlPlane });
+        laps.lap("session");
       } catch (error) {
         if (!(error instanceof SessionRefusal)) throw error;
         // A 403 from workspace selection deliberately drops the slug from its
@@ -412,14 +421,16 @@ export async function route(request, env, ctx) {
         if (refusal) return refusal;
       }
 
-      // A grant is judged by the granting workspace's object, not this session's own store, so none is opened.
-      if (grantRoute) return handleGrantRoute(request, path, session, { env, controlPlane });
+      // How long the app made people wait (`observability/appTimings.js`): no note is read, so no store is opened.
+      if (path === APP_TIMINGS_PATH) return handleAppTimings(request, env, session);
 
       // A tool call that names another workspace opens it beside this one, not after (`contextOpener.js`).
       const openOnce = onceEach((target) => storeForSession(target, env, controlPlane));
       let store;
       try {
+        if (mailNotesRoute) await askMailAhead(request, session, env);
         store = await storeForSession(session, env, controlPlane);
+        laps.lap("store");
       } catch (error) {
         if (!(error instanceof StorageUnavailable)) throw error;
         // Authenticated, but this workspace has no bucket we can reach. A
@@ -463,12 +474,18 @@ export async function route(request, env, ctx) {
       if (projectListRoute) {
         // A writer's open may number projects that have no id yet: recorded as this person's, from the app.
         store.actor = actorFor(session);
-        return handleProjectList(request, store, session);
+        return handleProjectList(request, store, session, Date.now(), env?.CONTEXT_PROJECT_INDEX);
       }
       if (trashListRoute) return handleTrashList(request, store, session);
       if (treeManifestRoute) return handleTreeManifest(request, store, session);
-      if (mailNotesRoute) return handleMailNotes(request, store, session);
-      if (metricsRoute) return handleMetrics(request, store, session);
+      if (mailNotesRoute) {
+        const answer = handleMailNotes(request, store, session, laps);
+        // Behind an owner's page, a few old threads leave their notes (off unless its switch is on).
+        tidyMailBehind(answer, store, session);
+        return answer;
+      }
+      if (attachmentRoute) return handleAttachment(request, store, session);
+      if (metricsRoute) return handleMetrics(request, store, session, ctx);
       if (seatRoute) {
         // The seat is the session's own person's (`personSeat.js` reads who from the actor).
         store.actor = actorFor(session);

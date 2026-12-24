@@ -9,6 +9,7 @@ import { useEffect } from "react";
 import type { LiveEditorProps } from "../../liveEditorWeb/contract";
 import type { HostBridge } from "./bridge";
 import { botFaceMap, subscribeBots } from "../../../faces/botIdentity";
+import { noteUxOn, subscribeNoteUx } from "../../noteUx";
 import { wireListSource, type ExtrasSink } from "./extras";
 
 type FolderLists = LiveEditorProps["folderLists"];
@@ -39,7 +40,12 @@ export function useExtras(
   commentModerator: boolean,
   folderLists: FolderLists,
   canOpenNotes: boolean,
+  /** What a screen reader calls the text box. */
+  name: string,
 ): void {
+  useEffect(() => {
+    bridge.setNoteName(name);
+  }, [bridge, name]);
   useEffect(() => {
     bridge.setCommenter(commenter ?? null, commentModerator);
   }, [bridge, commenter, commentModerator]);
@@ -47,6 +53,10 @@ export function useExtras(
   useEffect(() => {
     bridge.setBots(botFaceMap());
     return subscribeBots(() => bridge.setBots(botFaceMap()));
+  }, [bridge]);
+  useEffect(() => {
+    bridge.setNoteUx(noteUxOn());
+    return subscribeNoteUx(() => bridge.setNoteUx(noteUxOn()));
   }, [bridge]);
   const listsAvailable = folderLists !== undefined && canOpenNotes;
   const listsEditable = folderLists?.setProperty !== undefined;

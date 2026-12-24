@@ -7,13 +7,15 @@
  */
 
 import { app } from "electron";
-import { dropMisaddressed, recoverStaleFinalize } from "../core/sync/outbox.ts";
+import { dropMisaddressed } from "../core/sync/outbox.ts";
+import { recoverStaleFinalize, retryUnexplained } from "../core/sync/outboxRecovery.ts";
 import { memoryTokenStore } from "../core/sync/tokenStore.ts";
 import type { TokenStore } from "../core/sync/tokenStore.ts";
 import { GatewayConnection } from "../core/sync/connection.ts";
 import { run as runCommand } from "../platform/exec.ts";
 import { browserlessRefresher } from "./connect.ts";
 import { sweepAbandonedRuns } from "./localAgent.ts";
+import { readLoginPath } from "./machine.ts";
 import { DesktopStore } from "./store.ts";
 import { keychainTokenStore } from "./tokenStore.ts";
 import { FAKE } from "./launchFlags.ts";
@@ -24,25 +26,36 @@ export interface PreparedLaunch {
   store: DesktopStore;
   tokens: TokenStore;
   connection: GatewayConnection;
-  /** The `claude` found at startup, or `null`. Final once this resolves. */
-  claudeBinary: string | null;
+  /** The `claude` found at startup, or `null`: still being looked for, or already found. Never rejects. */
+  claudeBinary: Promise<string | null>;
+  /** The login shell's PATH for the machine runner, still being read or already read. Never rejects. */
+  loginPath: Promise<string | null>;
 }
 
 export async function prepareLaunch(ctx: MainContext): Promise<PreparedLaunch> {
+  /*
+    The two login shells first, and together.
+
+    Each sources the person's whole profile, which on a Mac with a version
+    manager or two in `.zshrc` is the slowest thing a launch does. They used to
+    run one after the other, each with the window waiting behind it. Now they
+    are only started here, and handed on unanswered: nothing the window needs
+    is in either. Whoever does need one waits for it there (the console's
+    agent panel for `claude`, the machine runner for PATH). Neither can reject.
+  */
+  const claudeBinary = findClaude();
+  const loginPath = readLoginPath();
 
   const store = new DesktopStore(app.getPath("userData"));
   ctx.settings = await store.readSettings();
   ctx.outbox = await store.readOutbox();
   /*
-    A `finalize` that was already stuck when this launch's queue was written to
-    disk is handled the moment it is read back, not thirty seconds from now on
-    the first timer tick: "a meeting stuck on Finalizing for two hours" is
-    exactly a session whose owning process is gone, and the next one to open
-    this queue is this line. `drainOnce` runs the same check on every later
-    pass, so this is belt-and-braces for the one case that matters most —
-    nobody watching the tray between a crash and the next launch.
+    A `finalize` the gateway had already refused for too long when this queue
+    was written to disk is handled the moment it is read back, not thirty
+    seconds from now on the first timer tick. `drainOnce` runs the same check
+    on every later pass.
   */
-  ctx.outbox = recoverStaleFinalize(ctx.outbox, Date.now());
+  ctx.outbox = recoverStaleFinalize(retryUnexplained(ctx.outbox, Date.now()), Date.now());
   /*
     And any words this queue is holding for the wrong meeting go here, once,
     on the way in. `queueWrite` refuses them on every enqueue from now on, but
@@ -74,34 +87,6 @@ export async function prepareLaunch(ctx: MainContext): Promise<PreparedLaunch> {
   await connection.load();
 
   /*
-    Is there a `claude` on this machine to ask?
-
-    Probed once at startup and remembered, rather than on every question: the
-    answer decides which road the console's agent panel offers and it is asked
-    the moment the panel mounts. Someone who installs the CLI while the app is
-    running restarts it, which is the same deal every other thing this app
-    detects at launch gets.
-
-    `command -v` through the login shell rather than reading `process.env.PATH`:
-    a GUI app on macOS is launched by `launchd` and inherits a PATH that has
-    never seen the customer's `.zshrc`, so `claude` installed by npm or
-    Homebrew is invisible to it. The shell is `-lc` for that reason and the
-    argument is a constant — there is no interpolation here and nothing
-    attacker-controlled reaches it.
-  */
-  let claudeBinary: string | null = null;
-  if (!FAKE) {
-    try {
-      const found = await runCommand("/bin/sh", ["-lc", "command -v claude"], { timeoutMs: 5_000 });
-      const line = found.trim().split("\n")[0] ?? "";
-      claudeBinary = line.startsWith("/") ? line : null;
-    } catch {
-      // Not installed, which is the ordinary case and never an error.
-      claudeBinary = null;
-    }
-  }
-
-  /*
     Anything a previous run left behind, before this one starts making more.
 
     A local turn writes the context's bearer grant to a 0600 file so the CLI
@@ -115,5 +100,35 @@ export async function prepareLaunch(ctx: MainContext): Promise<PreparedLaunch> {
   */
   void sweepAbandonedRuns(app.getPath("userData"));
 
-  return { store, tokens, connection, claudeBinary };
+  return { store, tokens, connection, claudeBinary, loginPath };
+}
+
+/**
+ * Is there a `claude` on this machine to ask?
+ *
+ * Probed once at startup and remembered, rather than on every question: the
+ * answer decides which road the console's agent panel offers and it is asked
+ * the moment the panel mounts. Someone who installs the CLI while the app is
+ * running restarts it, which is the same deal every other thing this app
+ * detects at launch gets.
+ *
+ * `command -v` through the login shell rather than reading `process.env.PATH`:
+ * a GUI app on macOS is launched by `launchd` and inherits a PATH that has
+ * never seen the customer's `.zshrc`, so `claude` installed by npm or
+ * Homebrew is invisible to it. The shell is `-lc` for that reason and the
+ * argument is a constant — there is no interpolation here and nothing
+ * attacker-controlled reaches it.
+ *
+ * Never rejects.
+ */
+async function findClaude(): Promise<string | null> {
+  if (FAKE) return null;
+  try {
+    const found = await runCommand("/bin/sh", ["-lc", "command -v claude"], { timeoutMs: 5_000 });
+    const line = found.trim().split("\n")[0] ?? "";
+    return line.startsWith("/") ? line : null;
+  } catch {
+    // Not installed, which is the ordinary case and never an error.
+    return null;
+  }
 }

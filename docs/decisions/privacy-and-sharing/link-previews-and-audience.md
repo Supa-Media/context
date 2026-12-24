@@ -11,6 +11,26 @@ A "nicer" preview showing an owner or a note count would hand anyone in a Slack
 channel an existence oracle for usernames, undoing what the control plane's
 byte-identical errors exist for.
 
+### Each kind of link has its own card, picked by its address alone
+
+Every link but Slack's and Gmail's used to show one product picture. Dev asked
+for a card per kind of link, and for more previews with no picture (2026-12-22).
+
+- A link that asks for something shows a drawing: connecting an app, a workspace
+  invite, a vault link, a Tex page, a group's page, approving a computer. The
+  drawings carry no words, because Messages prints the title under them.
+- A link that only opens something shows its title and no picture: the console,
+  its settings, signing in, a titled note with no card, and every address that
+  names nothing. Only the homepage shows the product picture.
+
+The rule above still holds. The card comes from the address's **shape**
+(`infra/router/src/preview/linkCards.ts`): the token, handle or group words are
+matched and never used, so a live invite, a spent one and a guess are byte for
+byte the same. The only part of a query read is a console link's `settings`,
+which picks between constants. An app without a logo here says "Connect an app
+to Tex", so a made-up app name reads the same as a real one. A dead share link
+is still the generic card exactly. `linkCards.test.ts` holds all of it.
+
 ### A share link's preview may carry a title; nothing else's may
 
 `Link previews reveal nothing about a context`, above, is unchanged for every
@@ -343,16 +363,13 @@ shape: `/s/Chapter-transition-<64 hex>`. Four things about that:
   opened it, and the URL is seen by *more* people than the card is — it survives
   every forward. A slug there would undo the setting through a different door.
 
-**The card *image* still says the opposite, and fixing it has a trap.**
-`CARD_SUBTITLE` in `lib/cardArt.ts` is the constant "Shared with you — sign in
-to read it", and `cardElement` takes no `openToAnyone` — so the meta description
-was corrected and the picture beside it was not. Whoever makes the picture
-honest **must add `openToAnyone` to `cardSignature`, in the control plane's copy
-and the router's mirror both**, or every already-rendered unlisted card keeps
-serving the "sign in" image forever: the Workers cache is per-datacenter and a
-changed URL is the only invalidation there is. It is safe to omit *today* only
-because the flag changes nothing that is drawn, which is precisely the premise
-that fix removes.
+**The card image makes no claim about signing in**, because no words are drawn
+on it (Dev, 2026-12-22;
+[share cards](../app-and-console/share-cards-and-collab-room.md#a-share-card-is-drawn-on-paper-one-kind-of-paper-per-kind-of-link)).
+If that ever changes with the audience, the audience **must** join
+`cardSignature`, in the control plane's copy and the router's mirror both, or
+every card already drawn keeps serving the old picture: a changed URL is the
+only invalidation there is.
 
 **And the card had to stop telling unlisted readers to sign in.** The
 description read "Sign in to read it", which was true of every share there was

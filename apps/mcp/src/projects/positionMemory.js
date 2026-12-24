@@ -8,10 +8,14 @@
  *     lessons/      corrections and when they apply       holder, its assistant, an owner
  *     playbooks/    repeatable, verified procedures       holder, its assistant, an owner
  *     handovers/    outstanding work and the next check   holder, its assistant, an owner
+ *     routines/     the seat's recurring jobs, run for     holder, its assistant, an owner
+ *                   whoever holds it (`positionRoutines.js`)
+ *     ask-rules/    how a kind of ask is settled, a rule  holder, its assistant, an owner
+ *                   a note (`asks/ruleNote.js`)
  *     AGENTS.md     approved operating instructions       an owner only
  *     decisions/    links to authoritative decisions      an owner only
  *
- * Who may act for a position is read from the published chart on every call (`former-position-holders.md`): its bot
+ * Who may act for a position is read from the org chart on every call (`former-position-holders.md`): its bot
  * holder through this connection's bound bots, its person holder signed in, or an Executive assistant holding a
  * power for the person whose `positions` include it (`assistantPowers.js`). A position adds no note reach (`canSee` is
  * unchanged): these rules decide who writes a position's records and whose search reaches them, nothing else.
@@ -27,13 +31,13 @@ import { folderOfSeat, POSITIONS_ROOT } from "./positionPaths.js";
 
 export { POSITIONS_ROOT };
 /** Records a holder keeps; the rest of a position folder is an owner's (instructions and policy are not lessons). */
-const HOLDER_PARTS = new Set(["MEMORY.md", "lessons", "playbooks", "handovers"]);
+const HOLDER_PARTS = new Set(["MEMORY.md", "lessons", "playbooks", "handovers", "routines", "ask-rules"]);
 const OWNER_PARTS = new Set(["AGENTS.md", "decisions"]);
 /** The position's own note: written and searched like any note, so the chart editor keeps working for editors. */
 export const NOTE_PART = "about.md";
 /** Records signed with who wrote them and for which position. */
 const FILE_PARTS = new Set(["MEMORY.md", "AGENTS.md", NOTE_PART]);
-export const SIGNED_PARTS = new Set(["lessons", "playbooks", "handovers"]);
+export const SIGNED_PARTS = new Set(["lessons", "playbooks", "handovers", "ask-rules"]);
 const FOLDER = /^organization\/positions\/([a-z0-9][a-z0-9-]{0,62})\/(.+)$/;
 
 /**
@@ -76,8 +80,8 @@ const named = (value) => typeof value === "string" && value.trim() !== "";
  *
  * @param {object} input
  * @param {Array<{id: string, kind: string, actor?: string|null, aliases?: string[]}>|null} input.seats the published
- *   chart's positions (`mailSeats`), or null when no chart is published
- * @param {object[]} input.links the published chart's links
+ *   chart's positions (read from the position notes), or null when there are none
+ * @param {object[]} input.links the chart's published links
  * @param {string} input.folder the position ID or alias the path or search names
  * @param {"read"|"write"} input.mode
  * @param {string} [input.part] for a write, the record part (`memoryPathOf`)

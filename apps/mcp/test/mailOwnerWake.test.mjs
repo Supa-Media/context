@@ -66,7 +66,33 @@ test("first urgent assignment creates the owner note and appends the authenticat
   assert.equal(calls.length, 1);
   const saved = await base.get(inbox);
   assert.match(await saved.text(), /@nora .*to ledger .*ask/);
+  // SUPA-267: a person's plain send to a bot is urgent anyway, with no toggle: urgent:false is ignored, and the row is
+  // staged for the line as signed (the connection's name), from the authenticated session.
   const normal = await call({ urgent: false, used: 0, topic: "Other" });
   assert.match(text(normal), /as codex/);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
+  assert.deepEqual({ ...calls[1], at: undefined }, { path: inbox, sender: "codex", to: "ledger", at: undefined, human: true });
+});
+
+test("with CONTEXT_OWNER_MAIL_URGENT=off a plain send stages nothing and urgent stays owner-only (SUPA-267 check 12)", async () => {
+  const { call, calls, store } = await fixture();
+  store.env.CONTEXT_OWNER_MAIL_URGENT = "off";
+  const normal = await call({ urgent: false, used: 0, topic: "Other" });
+  assert.ok(!normal.isError, text(normal));
+  assert.deepEqual(calls, []);
+  const { call: other, calls: none, store: lee } = await fixture({ owner: "@lee" });
+  lee.env.CONTEXT_OWNER_MAIL_URGENT = "off";
+  assert.ok((await other()).isError);
+  assert.deepEqual(none, []);
+});
+
+test("a bot card that cannot be read never fails the owner's send: it goes as ordinary mail and says so", async () => {
+  const { store, call, calls } = await fixture();
+  store.treeEntries = async () => { throw new Error("listing down"); };
+  const facts = store.treeFacts;
+  store.treeFacts = async (req) => (req.ask === "props" ? { served: false } : facts(req));
+  const result = await call({ used: 0, topic: "Checks" });
+  assert.ok(!result.isError, text(result));
+  assert.match(text(result), /mail: sent \(ask\) to ledger[\s\S]*Urgent wake skipped/);
+  assert.deepEqual(calls, []);
 });

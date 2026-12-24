@@ -12,7 +12,7 @@
  */
 
 import { describe, expect, jest, test } from "@jest/globals";
-import { createElement } from "react";
+import { act, createElement } from "react";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -264,6 +264,30 @@ describe("the panel", () => {
     expect(one("bot-panel-seat-problem", container).textContent).toContain("Mail the bot directly");
   });
 
+  test("on a phone every run row (Harness to Keys, and Daily limit among them) is 44px tall for touch, like the Setup rows above it; desktop keeps 32px (A-B4 follow-up)", async () => {
+    // Urkel scored #780 at 92 but found Harness through Keys still 32 at 390 while Webhook and Works in were 44, so
+    // the Setup tab was spaced unevenly on a phone (t_ifcl, 02:51Z Dec 14).
+    const heights = async (width: number, me?: string) => {
+      // react-native-web reads the window width from the document element on resize.
+      Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
+      act(() => void window.dispatchEvent(new Event("resize")));
+      const { container } = await panel({ run: fakeIO(status("idle", 1)), ...(me ? { me } : {}) });
+      // Daily limit sits between Runs on and Environment at 390 (Mock Verifier, #800 at 61c4bd6), so it is read too.
+      const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-testid^="bot-run-row-"], [data-testid="bot-spend-limit"]'));
+      expect(rows.some((row) => row.dataset.testid === "bot-spend-limit")).toBe(true);
+      expect(rows.length).toBeGreaterThan(0);
+      return new Set(rows.map((row) => getComputedStyle(row).minHeight));
+    };
+    try {
+      expect(await heights(390)).toEqual(new Set(["44px"]));
+      expect(await heights(390, "@tess")).toEqual(new Set(["44px"]));
+      expect(await heights(1440)).toEqual(new Set(["32px"]));
+    } finally {
+      delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
+      act(() => void window.dispatchEvent(new Event("resize")));
+    }
+  });
+
   test("the daily limit is edited in place and written to the card", async () => {
     const { container, writes } = await panel({ run: fakeIO(status("idle", 4.2)) });
     await press(one("bot-spend-limit-edit", container));
@@ -276,7 +300,7 @@ describe("the panel", () => {
     const { container, writes } = await panel({ run: fakeIO(status("idle", 0)) });
     expect(strip(one("bot-run-value-helpers", container).textContent)).toBe("6");
     await press(one("bot-run-row-helpers", container));
-    for (const invalid of ["0", "7", "13", "1.5", "1e1"]) {
+    for (const invalid of ["0", "21", "23", "1.5", "1e1"]) {
       await type(one("bot-run-helpers-field", container), invalid);
       await press(one("bot-run-helpers-save", container));
       expect(one("bot-run-helpers-field", container).getAttribute("aria-invalid")).toBe("true");
@@ -293,6 +317,21 @@ describe("the panel", () => {
     expect(set.writes).toEqual([["bots/steve-jobs/about.md", [["helper_limit", null]]]]);
     const local = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted" } });
     expect(all("bot-run-row-helpers", local.container)).toHaveLength(0);
+  });
+
+  test("Box reads today's box, its cost per running hour and the helper limit, above Helper limit, and opens nothing (SUPA-241)", async () => {
+    const { container } = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, helper_limit: "1" } });
+    const box = one("bot-run-value-box", container);
+    expect(strip(box.textContent).split(/ · |\n/).map((item) => item.replace(/\u00a0/g, " "))).toEqual(["Standard-1", "4 GiB memory", "0.5 vCPU", "$0.07 per running hour", "1 helper"]);
+    // The flag is off, so no badge; the row is read-only for its owner too.
+    expect(all("bot-run-box-larger", container)).toHaveLength(0);
+    expect(one("bot-run-row-box", container).getAttribute("role")).not.toBe("button");
+    const rows = [...container.querySelectorAll('[data-testid^="bot-run-row-"]')].map((row) => row.getAttribute("data-testid"));
+    expect(rows.indexOf("bot-run-row-box")).toBe(rows.indexOf("bot-run-row-helpers") - 1);
+    const theirs = await panel({ run: fakeIO(status("idle", 0)), me: "@tess" });
+    expect(strip(one("bot-run-value-box", theirs.container).textContent)).toMatch(/6\u00a0helpers$/);
+    const local = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted" } });
+    expect(all("bot-run-row-box", local.container)).toHaveLength(0);
   });
 
   test("Mail batch shows the card's window (15 min when it has none) and writes batch_minutes; out of range is refused", async () => {
@@ -399,7 +438,7 @@ describe("the panel", () => {
 describe("the Bots page list", () => {
   test("its own Cloudflare bot that needs it says Needs you and why under its name", async () => {
     const container = await page(fakeIO(status("idle", 0, { ok: false, why: "stuck", words: "Its mail has waited 40 minutes and no run has started." })));
-    expect(strip(one("areas-bot-needs-Steve Jobs", container).textContent)).toBe("Needs you · Mail waiting 40 min");
+    expect(strip(one("areas-bot-needs-Steve Jobs", container).textContent)).toBe("Needs you: Mail waiting 40 min");
     expect(one("areas-bot-Steve Jobs", container).getAttribute("aria-label")).toContain("Needs you, Mail waiting 40 min");
   });
 
@@ -415,7 +454,7 @@ describe("Add a bot in the panel", () => {
   test("its steps write the card's run lines through addBot, then seal its key for the new mail name", async () => {
     const io = fakeIO(status("idle", 0));
     const added: unknown[][] = [];
-    const container = await render(
+    await render(
       createElement(BotsPage, {
         root: "areas",
         notes: notesWith(CARD),
@@ -430,25 +469,25 @@ describe("Add a bot in the panel", () => {
         run: io,
       }),
     );
-    await press(one("bots-add", container));
-    expect(strip(one("add-bot-step-count", container).textContent)).toBe("Step 1 of 8");
-    await type(one("add-bot-name", container), "Ledger");
-    await press(one("add-bot-next", container));
-    await press(one("add-bot-next", container)); // Harness: Claude Code
-    await press(one("add-bot-next", container)); // Model: Sonnet
-    await press(one("add-bot-billing-anthropic-key", container));
-    await press(one("add-bot-next", container));
-    expect(strip(one("add-bot-step-name", container).textContent)).toBe("Anthropic API key");
-    await type(one("add-bot-key", container), "sk-ant-ledger-4242");
-    await press(one("add-bot-next", container));
-    await press(one("add-bot-next", container)); // $10 a day
-    await press(one("add-bot-next", container)); // Cloudflare
-    await press(one("add-bot-create", container));
+    await press(one("bots-add"));
+    expect(strip(one("add-bot-step-count").textContent)).toBe("Step 1 of 8");
+    await type(one("add-bot-name"), "Ledger");
+    await press(one("add-bot-next"));
+    await press(one("add-bot-next")); // Harness: Claude Code
+    await press(one("add-bot-next")); // Model: Sonnet
+    await press(one("add-bot-billing-anthropic-key"));
+    await press(one("add-bot-next"));
+    expect(strip(one("add-bot-step-name").textContent)).toBe("Anthropic API key");
+    await type(one("add-bot-key"), "sk-ant-ledger-4242");
+    await press(one("add-bot-next"));
+    await press(one("add-bot-next")); // $10 a day
+    await press(one("add-bot-next")); // Cloudflare
+    await press(one("add-bot-create"));
     expect(added).toEqual([
       ["Ledger", "@nora", "Claude Code", [["runs_on", "cloudflare"], ["harness", "claude-code"], ["model", "claude-sonnet-5-5"], ["billing", "anthropic-key"], ["plan", null], ["daily_limit", "10"], ["role", null]]],
     ]);
     expect(io.calls).toContainEqual(["key", "ledger", "anthropic-key", "sk-ant-ledger-4242"]);
-    expect(strip(one("add-bot-created", container).textContent)).toBe("Ledger is added.");
+    expect(strip(one("add-bot-created").textContent)).toBe("Ledger is added.");
   });
 
   test("with the flag off, + Add a bot opens today's inline form", async () => {

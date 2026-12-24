@@ -106,6 +106,8 @@ const byTest = (root: HTMLElement, id: string) => root.querySelector(`[data-test
 describe("DomainPanel", () => {
   test("an owner with Premium and no domain gets one field and one button", () => {
     const root = mount({ settings: settings(), failed: false, homepageChoices: [], actions: actions() });
+    expect(byTest(root, "domain-input")).toBeNull();
+    act(() => (byTest(root, "domain-open") as HTMLElement).click());
     expect(byTest(root, "domain-input")).not.toBeNull();
     expect(root.textContent).toContain("Connect");
     expect(root.textContent).not.toContain("Only an owner");
@@ -126,7 +128,7 @@ describe("DomainPanel", () => {
       homepageChoices: [],
       actions: actions(),
     });
-    expect(byTest(root, "domain-pill")?.textContent).toBe("Add records");
+    expect(byTest(root, "domain-pill")?.textContent).toBe("docs.acme.com · Add records");
     expect(byTest(root, "domain-record-routing")?.textContent).toContain("customers.context.lc");
     expect(byTest(root, "domain-record-routing-status")?.textContent).toBe("Not seen yet");
     expect(byTest(root, "domain-records-toggle")).toBeNull();
@@ -141,7 +143,7 @@ describe("DomainPanel", () => {
       homepageChoices: [],
       actions: actions(),
     });
-    expect(byTest(root, "domain-pill")?.textContent).toBe("Connecting");
+    expect(byTest(root, "domain-pill")?.textContent).toBe("docs.acme.com · Connecting");
     expect(byTest(root, "domain-steps")?.getAttribute("aria-label")).toBe("Step 2 of 3: connected");
     expect(root.textContent).toContain("there's nothing more to do");
     expect(byTest(root, "domain-record-routing")).toBeNull();
@@ -160,8 +162,9 @@ describe("DomainPanel", () => {
       homepageChoices: [{ slug: "intake", title: "Intake form" }],
       actions: actions(),
     });
-    expect(byTest(root, "domain-pill")?.textContent).toBe("Live");
-    expect(root.textContent).toContain("https://docs.acme.com");
+    expect(byTest(root, "domain-pill")?.textContent).toBe("docs.acme.com · Live");
+    act(() => (byTest(root, "domain-open") as HTMLElement).click());
+    expect(byTest(root, "domain-copy")).not.toBeNull();
     expect(root.textContent).toContain("/intake · Intake form");
     expect(byTest(root, "domain-record-routing")).toBeNull();
   });
@@ -177,6 +180,7 @@ describe("DomainPanel", () => {
       homepageChoices: [],
       actions: actions(),
     });
+    act(() => (byTest(waiting, "domain-open") as HTMLElement).click());
     expect(byTest(waiting, "domain-www")?.textContent).toContain(
       "To send www.acme.com here too, add a CNAME for www pointing at customers.context.lc.",
     );
@@ -189,8 +193,8 @@ describe("DomainPanel", () => {
       homepageChoices: [],
       actions: actions(),
     });
-    expect(byTest(done, "domain-www")?.textContent).toContain("www.acme.com sends visitors to acme.com.");
-    expect(byTest(done, "domain-www-pill")?.textContent).toBe("Live");
+    act(() => (byTest(done, "domain-open") as HTMLElement).click());
+    expect(byTest(done, "domain-www")?.textContent).toContain("Live · www.acme.com sends visitors to acme.com.");
   });
 
   test("a live root whose www. certificate is still on its way says so, and can be checked again", () => {
@@ -211,8 +215,9 @@ describe("DomainPanel", () => {
       homepageChoices: [],
       actions: owner,
     });
-    expect(byTest(root, "domain-pill")?.textContent).toBe("Live");
-    expect(byTest(root, "domain-www-pill")?.textContent).toBe("Securing");
+    expect(byTest(root, "domain-pill")?.textContent).toBe("acme.com · Live");
+    act(() => (byTest(root, "domain-open") as HTMLElement).click());
+    expect(byTest(root, "domain-www")?.textContent).toContain("Securing · ");
     expect(byTest(root, "domain-www")?.textContent).toContain("visitors who type it see a security error");
     expect(byTest(root, "domain-www")?.textContent).not.toContain("sends visitors");
     const check = byTest(root, "domain-check");
@@ -240,20 +245,20 @@ describe("DomainPanel", () => {
       homepageChoices: [],
       actions: actions(),
     });
-    expect(byTest(root, "domain-pill")?.textContent).toBe("Needs attention");
+    expect(byTest(root, "domain-pill")?.textContent).toBe("docs.acme.com · Needs attention");
     expect(root.textContent).toContain("We stopped checking");
   });
 
-  test("a member sees the address and status, and not one control", () => {
+  test("a member sees the address and status, and nothing that changes it", () => {
     const root = mount({
       settings: settings({ canManage: false, domain: pending({ records: [] }) }),
       failed: false,
       homepageChoices: [],
     });
     expect(root.textContent).toContain("docs.acme.com");
-    expect(root.textContent).toContain("Being set up by an owner.");
-    expect(root.textContent).toContain("Only an owner of this workspace can change its domain.");
-    expect(root.querySelectorAll("button, [role=button]").length).toBe(0);
+    expect(root.textContent).toContain("Being set up by an owner");
+    // The one press folds the row again; nothing here checks, changes or removes the domain.
+    expect([...root.querySelectorAll("button, [role=button]")].map((node) => node.getAttribute("data-testid"))).toEqual(["domain-open"]);
   });
 
   test("a paused domain promises that nothing was deleted", () => {
@@ -263,8 +268,8 @@ describe("DomainPanel", () => {
       homepageChoices: [],
       actions: actions(),
     });
-    expect(byTest(root, "domain-pill")?.textContent).toBe("Paused");
-    expect(root.textContent).toContain("Domain paused");
+    expect(byTest(root, "domain-pill")?.textContent).toBe("docs.acme.com · Paused");
+    act(() => (byTest(root, "domain-open") as HTMLElement).click());
     expect(root.textContent).toContain(
       "isn't serving right now. Your links still work at context.lc, and nothing has been deleted.",
     );
@@ -346,7 +351,7 @@ for (const os of ["ios", "android"] as const) {
         const root = mount({ settings: settings({ paying: false, domain }), failed: false, homepageChoices: [], actions: actions() });
         expect(root.textContent).not.toMatch(/Premium|turn.*back on/i);
         expect(root.querySelector('[data-testid="domain-upsell"]')).toBeNull();
-        expect(root.textContent).toContain(domain === null ? "No domain connected" : "Domain paused");
+        expect(root.textContent).toContain(domain === null ? "None · opens at context.lc/@acme" : "docs.acme.com · Paused");
       }
     } finally { Object.defineProperty(Platform, "OS", { configurable: true, value: before }); }
   });

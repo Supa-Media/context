@@ -1,12 +1,7 @@
-import { StyleSheet, View } from "react-native";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../../../design/components/Button";
-import { Grow, Row } from "../../../design/components/Card";
-import { Text } from "../../../design/components/Text";
-import { space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
 import { personLabel } from "../../../report/model";
+import { RowButton, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
 
 /**
  * The people this person blocked, each with Unblock.
@@ -22,7 +17,6 @@ import { personLabel } from "../../../report/model";
  * copy of this overlay from asking.
  */
 export function BlockedPeopleCard() {
-  const styles = useThemedStyles(makeStyles);
   const { isAuthenticated } = useConvexAuth();
   const people = useQuery(api.functions.blocks.listBlockedPeople, isAuthenticated ? {} : "skip");
   const unblock = useMutation(api.functions.blocks.unblockPerson);
@@ -30,28 +24,17 @@ export function BlockedPeopleCard() {
   if (people === undefined || people.length === 0) return null;
 
   return (
-    <View>
-      <Text variant="eyebrow" style={styles.head}>
-        Blocked people
-      </Text>
-      <Text variant="rowSub" style={styles.sub}>
-        Nothing they share with you or invite you to reaches you. They are not told, and you still see
-        them in any workspace you both belong to.
-      </Text>
-      <View>
-        {people.map((person, index) => {
-          const label = personLabel(person);
-          return (
-            <Row key={person.userId} divided={index > 0}>
-              <Grow>
-                <Text variant="rowTitle">{label}</Text>
-                {person.name !== null && person.handle !== null ? (
-                  <Text variant="rowSub" style={styles.rowSub}>
-                    {person.name}
-                  </Text>
-                ) : null}
-              </Grow>
-              <Button
+    <SettingsGroup title="Blocked people">
+      {people.map((person) => {
+        const label = personLabel(person);
+        return (
+          <SettingsRow
+            key={person.userId}
+            icon="person"
+            title={label}
+            value={person.name !== null && person.handle !== null ? person.name : null}
+            control={
+              <RowButton
                 label="Unblock"
                 accessibilityLabel={`Unblock ${label}`}
                 onPress={() => {
@@ -59,17 +42,10 @@ export function BlockedPeopleCard() {
                 }}
                 testID={`unblock-${person.userId}`}
               />
-            </Row>
-          );
-        })}
-      </View>
-    </View>
+            }
+          />
+        );
+      })}
+    </SettingsGroup>
   );
 }
-
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    head: { marginBottom: 4 },
-    sub: { marginBottom: space.x3, maxWidth: 546 },
-    rowSub: { marginTop: 2 },
-  });

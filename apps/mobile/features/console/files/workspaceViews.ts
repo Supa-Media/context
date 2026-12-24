@@ -1,0 +1,25 @@
+/**
+ * The views that open a folder or a note, as one chunk: the folder page, the
+ * data folder's pages, the note editor and the conflict view, and Agent Mail,
+ * which opens pages and bots' files in the same editor (`AgentMailPage`).
+ *
+ * With `EXPO_PUBLIC_CODE_SPLIT` on, each is lazy-loaded from this one module
+ * (`FolderPageEntry`, `DataFolderPageEntry`, `NoteEditor`,
+ * `ConflictResolverEntry`), so they share a single chunk. They all reach the
+ * web Live Preview editor, CodeMirror, sheets, comments and the data views.
+ * Expo's web export moves any module two lazy chunks share into `__common`,
+ * which every first load fetches (`@expo/metro-config` serializeChunks), so
+ * as separate chunks that shared code would load up front again.
+ * Projects/app-code-split, S3.
+ */
+export { FolderPage } from "./folderPage/FolderPage";
+export { DataFolderPage } from "./data/DataFolderPage";
+export { NoteEditor } from "./noteEditor/NoteEditor";
+export { ConflictResolver } from "./ConflictResolver";
+export { LiveAgentMail } from "../agentMail/live/LiveAgentMail";
+// The org's Office and Chart (`../orgPage/OrgSlot.tsx`).
+export { OrgViews } from "../orgPage/OrgViews";
+// The Tex chat, for the right panel and Agent Mail's Tex tile alike (`TexChatTabEntry`).
+export { TexChatTab } from "../../tex/chat/TexChatTab";
+// Not a view: what sends mail that waited, over the page's own calls, loaded only when some is waiting.
+export { liveSender } from "../agentMail/live/mailSender";

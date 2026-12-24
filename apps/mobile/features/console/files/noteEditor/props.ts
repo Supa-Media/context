@@ -4,6 +4,7 @@ import type { DrawingCollaboration } from "../drawingCollaboration";
 import type { EditorState } from "../editor";
 import type { ActivityView } from "../../activity/activity";
 import type { NoteLinkOpen } from "../noteLinks";
+import type { LinkRect } from "../linkRect";
 import type { NoteEncryptionController } from "../../encryption/useNoteEncryption";
 import type {
   FormOutcome,
@@ -165,8 +166,12 @@ export interface NoteEditorProps {
    * drawn but take the caret like any other text.
    */
   onOpenTag?: (tag: string) => void;
+  /** A name with no note here was pressed: find it on the server or make it. Absent where this person can't. */
+  onMissingNote?: (target: string, at?: LinkRect) => void;
   /** Paths the console knows of, for bare `[[name]]` links. Usually partial. */
   notePaths?: readonly string[];
+  /** `notePaths` is every note this person can see (`NoteLinkContext.whole`). */
+  notePathsWhole?: boolean;
   /**
    * The phone's path bar, above the notices and above the inline title.
    *

@@ -47,7 +47,7 @@ function mount(props: Partial<Parameters<typeof HandoffCard>[0]> & { storage: Co
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  const calls = { move: 0, stop: 0, download: 0, back: 0 };
+  const calls = { move: 0, stop: 0, back: 0 };
   act(() => {
     root.render(
       createElement(HandoffCard, {
@@ -56,7 +56,6 @@ function mount(props: Partial<Parameters<typeof HandoffCard>[0]> & { storage: Co
         onStop: async () => {
           calls.stop++;
         },
-        onDownload: () => calls.download++,
         onSwitchBack: () => calls.back++,
         now: NOW,
         ...props,
@@ -100,17 +99,17 @@ function mount(props: Partial<Parameters<typeof HandoffCard>[0]> & { storage: Co
 }
 
 describe("the way out of managed storage", () => {
-  test("offers the move to an owner and the download to everyone", () => {
+  test("offers the move to an owner, and to nobody else", () => {
+    // Download a copy is its own row on the page, for everyone (`storageScreens.test.ts`).
     const owner = mount({ storage: managed() });
-    expect(owner.q("storage-handoff")?.textContent).toBe("Move to my own bucket");
-    owner.click("storage-download-all");
-    expect(owner.calls.download).toBe(1);
+    expect(owner.q("storage-handoff")?.textContent).toBe("Move");
+    expect(owner.q("storage-handoff")?.getAttribute("aria-label")).toBe("Move to my own bucket");
+    owner.click("storage-handoff");
+    expect(owner.calls.move).toBe(1);
     owner.unmount();
 
     const member = mount({ storage: managed(), owner: false });
-    expect(member.q("storage-handoff")).toBeNull();
-    expect(member.q("storage-download-all")).not.toBeNull();
-    expect(member.text).toContain("Only an owner");
+    expect(member.text).toBe("");
     member.unmount();
   });
 
@@ -146,7 +145,6 @@ describe("the way out of managed storage", () => {
     });
     expect(screen.q("storage-handoff-stop")).toBeNull();
     expect(screen.q("storage-handoff-step-switch")?.textContent).toContain("Switching over");
-    expect(screen.q("storage-download-all")).not.toBeNull();
     screen.unmount();
   });
 
@@ -243,8 +241,8 @@ describe("the way out of managed storage", () => {
       }),
     });
     expect(screen.q("storage-handoff-failed")).toBeNull();
-    expect(screen.q("storage-handoff-stopped")?.textContent).toContain("Nothing changed");
-    expect(screen.q("storage-handoff")?.textContent).toBe("Move to my own bucket");
+    expect(screen.q("storage-handoff-offer")?.textContent).toContain("Nothing changed");
+    expect(screen.q("storage-handoff")?.textContent).toBe("Move");
     screen.unmount();
   });
 
@@ -252,7 +250,7 @@ describe("the way out of managed storage", () => {
     const kept = mount({
       storage: managed({ managed: false, managedRetainedUntil: NOW + 86_400_000 }),
     });
-    expect(kept.text).toContain("Your workspace now lives in your bucket");
+    expect(kept.text).toContain("Moved to your bucket");
     kept.click("storage-switch-back");
     expect(kept.calls.back).toBe(1);
     kept.unmount();
@@ -263,7 +261,7 @@ describe("the way out of managed storage", () => {
       storage: managed({ managed: false, managedRetainedUntil: NOW - 1 }),
     });
     expect(gone.q("storage-switch-back")).toBeNull();
-    expect(gone.text).not.toContain("Your workspace now lives in your bucket");
+    expect(gone.text).not.toContain("Moved to your bucket");
     gone.unmount();
   });
 });
@@ -304,9 +302,9 @@ describe("moving between the owner's own buckets", () => {
 
   test("offers an owner the move to another bucket, and nothing about Context's storage", () => {
     const screen = mount({ storage: own() });
-    expect(screen.q("storage-own-move")?.textContent).toBe("Move to another bucket");
+    expect(screen.q("storage-own-move")?.getAttribute("aria-label")).toBe("Move to another bucket");
     expect(screen.q("storage-handoff")).toBeNull();
-    expect(screen.text).toContain("left exactly as it is");
+    expect(screen.text).toContain("Move to another bucket");
     expect(screen.text).not.toContain("Context's storage");
     screen.click("storage-own-move");
     expect(screen.calls.move).toBe(1);

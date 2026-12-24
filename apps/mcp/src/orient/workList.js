@@ -3,6 +3,7 @@
  * Identifiers are for reconciliation only. They never grant access to a note.
  */
 import { guidanceQuote } from "../projects/decisionGuidance.js";
+import { forPersonHow } from "./forPeople.js";
 import { shortWords } from "../workspaceStore/lifecycleAsks.js";
 import { toolError, toolText } from "../tools/results.js";
 
@@ -41,13 +42,22 @@ function blockerOf(item, due) {
 
 function disposition(kind, item, blocker) {
   if (kind === "board" || kind === "handover") return "info";
-  if (kind === "sent") return "waiting";
+  // An ask another bot is late on is the asker's to move, until it writes in that thread after the due time
+  // (`workspaceStore/asks/answerBy.js`). Every other ask it sent only waits.
+  if (kind === "sent") return item.chase === true ? "actionable" : "waiting";
   if (kind === "project" && /^(parked|deferred)$/i.test(String(item.status).trim())) return "info";
   // The project's one holder acts on it: the ball is with this bot, whatever else the row says.
   if (item.holds === true && !blockedState(item.state)) return "actionable";
   if (item.holds === false) return "waiting";
+  // A blocked or failed lifecycle step is the holder's, or with no assignee its owner's, to fix and record: actionable,
+  // not waiting (Linus, 2026-12-17, SUPA-250: blocked QA rows sat in "waiting" and the runner skipped them).
+  if (kind !== "project" && item.lifecycle && ["ux", "qa"].includes(String(item.lifecycle.step ?? "").toLowerCase()) &&
+      blockedState(item.lifecycle.state) && item.lifecycle.roles?.includes("owner") && !item.lifecycle.roles?.includes("waiting")) {
+    return "actionable";
+  }
   if (kind === "project") return blocker ? "waiting" : "review";
-  if (kind === "held" || item.via) return "review";
+  // An ask on the person it assists (`workspaceStore/asks/forPerson.js`): to close or leave for them, never its own.
+  if (kind === "held" || kind === "for_person" || item.group === true || item.via) return "review";
   const step = item.lifecycle;
   if (step?.roles?.includes("waiting")) return "actionable"; // another owner waits on this bot
   if (step?.state === "failed" && step.roles?.includes("owner") && blocker?.owner) return "actionable";
@@ -55,6 +65,9 @@ function disposition(kind, item, blocker) {
   if (step?.via?.length || step?.roles?.includes("approve")) return "review";
   return "actionable";
 }
+
+/** Role mail its bot acked and still owes (`workspaceStore/positionMail.js` `positionAccepted`). */
+const ackedRoleMail = (task) => task.kind === "mail" && task.position != null && task.state === "accepted";
 
 async function taskOf(bot, item, kind = item.kind) {
   const note = item.note ?? item.path;
@@ -89,14 +102,21 @@ async function taskOf(bot, item, kind = item.kind) {
     "step",
     "dead",
     "overdue",
+    "chased",
     "reason",
     "assignee",
     "holds",
+    "group",
   ]) {
     if (item[field] != null) task[field] = item[field];
   }
+  if (kind === "for_person") Object.assign(task, { ask: item.ask, person: item.person, topic: item.topic ?? undefined });
   if (step) Object.assign(task, { step: step.step, roles: step.roles, via: step.via, since: step.since, state: step.state ?? task.state });
-  return { ...task, version: await fingerprint([task, step?.unblock]) };
+  // An ack on role mail is told beside the version too: the ask is the same, so a helper's claim on it stays good.
+  const { state, ...unacked } = task;
+  const version = await fingerprint([ackedRoleMail(task) ? unacked : task, step?.unblock]);
+  // Told beside the version, not in it: `seen` moves on every check, and the ask has not.
+  return { ...task, version, ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}) };
 }
 
 async function decisionTask(bot, review) {
@@ -133,6 +153,19 @@ export async function taskItem(bot, items, id, version) {
 }
 
 /**
+ * The comment behind the task `id` at `version`, or null: one written to the bot itself, which it may settle with no reply
+ * (`workspaceStore/serveComments.js`). One asked of a position it works, or of somebody it stands in for, is not its own.
+ */
+export async function ownComment(bot, items, id, version) {
+  for (const item of items) {
+    if (item?.kind !== "comment" || item.position || item.via || typeof item.thread !== "string") continue;
+    const task = await taskOf(bot, item);
+    if (task.id === id) return task.version === version ? item : null;
+  }
+  return null;
+}
+
+/**
  * Every task of a check-in, unsorted and before any task blocker applies: what `workList` lists, and what a blocker on
  * a project, step or decision is matched against (`botCheck.js`).
  */
@@ -145,6 +178,9 @@ export async function workTasks(bot, answer, reviews = []) {
     ["handovers", "handover"],
   ]) {
     for (const entry of answer[source] ?? []) rows.push([entry, kind]);
+  }
+  for (const { person, seen, asks } of answer.forPeople ?? []) {
+    for (const { source, thread, ...entry } of asks) rows.push([{ ...entry, ...(source === "mail" ? { thread } : {}), person, seen, workKey: [person, entry.ask] }, "for_person"]);
   }
   const tasks = await Promise.all([
     ...rows.map(([item, kind]) => taskOf(bot, item, kind)),
@@ -160,7 +196,7 @@ export async function workTasks(bot, answer, reviews = []) {
  * its blocker, while the task is at the version it was blocked at. The version is left as it was, so the bot's claim
  * keys don't move; the snapshot below counts the blocker.
  */
-function withTaskBlock(task, blocks) {
+export function withTaskBlock(task, blocks) {
   // A step someone else waits on this bot for (a retest, a review) is actionable and already carries that waiter as its
   // blocker; the bot's own blocker still holds it (Dev2, 2026-12-17: Bug Basher's blocked QA rows came back every run).
   if (task.disposition === "info" || task.disposition === "waiting") return task;
@@ -172,7 +208,7 @@ function withTaskBlock(task, blocks) {
   return { ...task, disposition: "waiting", state: "blocked", blocker };
 }
 
-export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined }) {
+export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined, settled = undefined }) {
   if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
     return toolError("Work list unavailable. Retry before deciding the queue is empty.");
   }
@@ -183,8 +219,8 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
       Number(b.urgency === "urgent") - Number(a.urgency === "urgent") || (a.due ?? Infinity) - (b.due ?? Infinity) || a.id.localeCompare(b.id),
   );
   const cursor = String(answer.cursor);
-  const snapshot = await fingerprint(tasks.map((task) => (task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : task.version)));
-  const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}) };
+  const snapshot = await fingerprint(tasks.map((task) => (task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : ackedRoleMail(task) ? [task.version, task.state] : task.version)));
+  const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}), ...(typeof settled === "boolean" ? { settled } : {}) };
   if (workPage == null && workSnapshot === snapshot) return toolText(JSON.stringify({ ...head, unchanged: true }));
   let start = 0;
   if (workPage != null) {
@@ -192,6 +228,11 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
     if (!token || token[1] !== snapshot || Number(token[2]) >= tasks.length)
       return toolError("Work list changed or invalid workPage. Restart from the first page.");
     start = Number(token[2]);
+  }
+  // How much of the list its run can start on, in counts only: a run that starts and finds nothing says why here.
+  if (managed && workPage == null) {
+    const count = (disposition) => tasks.filter((task) => task.disposition === disposition).length;
+    console.log(JSON.stringify({ event: "work_list", bot, total: tasks.length, actionable: count("actionable"), review: count("review"), waiting: count("waiting"), blocks: blocks.length }));
   }
   const size = managed ? MANAGED_PAGE_SIZE : DEFAULT_PAGE_SIZE;
   const page = tasks.slice(start, start + size);

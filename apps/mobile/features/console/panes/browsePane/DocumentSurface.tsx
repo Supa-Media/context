@@ -3,6 +3,7 @@ import { ScrollView, View } from "react-native";
 import { ScreenViewport, type useSurfacePadding } from "../../../app/Screen";
 import { PageSlide } from "../../../design/components/PageSlide";
 import { useThemedStyles } from "../../../design/theme";
+import { computerSlideDirection } from "../../home/computerHistory";
 import { slideDirection } from "../../home/phoneBack";
 import { EdgeSwipeHome } from "../../home/EdgeSwipeHome";
 import type { classifyCommsPath } from "../../communications/paths";
@@ -25,10 +26,12 @@ export function DocumentSurface({
   padding,
   openDocument,
   notices,
-  pathBar,
   fill = false,
+  flush = false,
   onSwipeHome,
   topPage = "",
+  noteComing = null,
+  centred = false,
 }: {
   selected: ReturnType<typeof entryAt>;
   compact: boolean;
@@ -36,7 +39,6 @@ export function DocumentSurface({
   padding: ReturnType<typeof useSurfacePadding>;
   openDocument: ReactNode;
   notices: ReactNode;
-  pathBar: ReactNode;
   /**
    * A page that fills the slot edge to edge and scrolls nothing (the live
    * map): no page scroller, no reading margin. On a phone it is still one
@@ -44,10 +46,19 @@ export function DocumentSurface({
    * under them, since a canvas cannot pay for chrome in content padding.
    */
   fill?: boolean;
+  /** A pointer layout's written note, whose editor brings the page's padding itself. */
+  flush?: boolean;
   /** A phone's swipe in from the left edge: straight Home. Absent on Home. */
   onSwipeHome?: () => void;
   /** The page key when nothing is selected: Inbox (`""`) or Folders (`FOLDERS_PAGE`). */
   topPage?: string;
+  /**
+   * The note on its way, with a row or without one yet. The page wears the note's colour and, on a phone, clears the
+   * top bar for the loading bars, which bring no scroller of their own; the slide counts it as the note's page already.
+   */
+  noteComing?: string | null;
+  /** A page of a few words in the middle of the pane (`DidntOpenNote`): it fills the region, and scrolls only on a screen too short for it. */
+  centred?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   /**
@@ -95,7 +106,7 @@ export function DocumentSurface({
    */
   const documentOwnsScroller = selected !== null && (commsRoute === null ? selected.kind === "file" : commsRoute.kind === "channel-day");
 
-  const pageKey = selected?.path ?? topPage;
+  const pageKey = selected?.path ?? noteComing ?? topPage;
   const restoredOffset = usePageScroll(pageKey);
   // One object per offset: a fresh one each render could set the offset again under a scrolling thumb.
   const startAt = useMemo(() => ({ x: 0, y: restoredOffset }), [restoredOffset]);
@@ -148,7 +159,17 @@ export function DocumentSurface({
         */
         <EdgeSwipeHome onHome={onSwipeHome}>
           <PageSlide pageKey={pageKey} directionOf={slideDirection} testID="page-slide">
-            {selected !== null && selected.kind === "file" ? (
+            {centred ? (
+              <ScreenViewport padding={padding} style={styles.statusBand}>
+                <ScrollView
+                  key={pageKey}
+                  style={styles.scroll}
+                  contentContainerStyle={{ flexGrow: 1, paddingTop: padding.content.top, paddingBottom: padding.content.bottom }}
+                >
+                  {openDocument}
+                </ScrollView>
+              </ScreenViewport>
+            ) : selected !== null && selected.kind === "file" && noteComing === null ? (
               openDocument
             ) : (
               /*
@@ -180,12 +201,6 @@ export function DocumentSurface({
                   }}
                   testID="browse-scroll"
                 >
-                  {/*
-                  `pathBar` was the folder path, and is now only who else is in
-                  the note: the way up is the ‹ back button at the top left (see
-                  `BrowsePathBar`, owner's review 2026-10-01).
-                */}
-                  {pathBar}
                   {notices}
                   <View style={styles.bodyCompact}>{openDocument}</View>
                 </ScrollView>
@@ -193,31 +208,41 @@ export function DocumentSurface({
             )}
           </PageSlide>
         </EdgeSwipeHome>
-      ) : documentOwnsScroller ? (
-        <>
-          {notices}
-          <View style={styles.body}>{openDocument}</View>
-        </>
       ) : (
         /*
-          The pointer layout's page scroller, for the documents that do not
-          bring one — see `documentOwnsScroller` for which and why.
-
-          The padding is the content container's rather than the box's, for the
-          same reason the phone's scroller pays its chrome in content padding: a
-          scroller inset by its parent has a hard edge and a track that floats
-          away from the pane. `flexGrow: 1` on the content keeps a short page
-          filling the region, which is what `FolderView`'s own `flexGrow`
-          needs — its right-click background is the whole area, not a strip
-          under the last row, and a content container that hugged its children
-          would shrink that target to the height of the listing.
+          A computer's page arrives too: a small nudge and a fade, where a
+          phone's crosses a third of the screen (`pageArrival`). One slide
+          around both branches below, so going from a folder into a note is
+          one navigation it can see.
         */
-        <>
-          {notices}
-          <ScrollView style={styles.page} contentContainerStyle={styles.pageContent} testID="document-scroll">
-            {openDocument}
-          </ScrollView>
-        </>
+        <PageSlide pageKey={pageKey} directionOf={computerSlideDirection} testID="page-slide">
+          {documentOwnsScroller && !centred ? (
+            <>
+              {notices}
+              <View style={flush ? styles.bodyFlush : styles.body}>{openDocument}</View>
+            </>
+          ) : (
+            /*
+              The pointer layout's page scroller, for the documents that do not
+              bring one — see `documentOwnsScroller` for which and why.
+
+              The padding is the content container's rather than the box's, for the
+              same reason the phone's scroller pays its chrome in content padding: a
+              scroller inset by its parent has a hard edge and a track that floats
+              away from the pane. `flexGrow: 1` on the content keeps a short page
+              filling the region, which is what `FolderView`'s own `flexGrow`
+              needs — its right-click background is the whole area, not a strip
+              under the last row, and a content container that hugged its children
+              would shrink that target to the height of the listing.
+            */
+            <>
+              {notices}
+              <ScrollView style={styles.page} contentContainerStyle={styles.pageContent} testID="document-scroll">
+                {openDocument}
+              </ScrollView>
+            </>
+          )}
+        </PageSlide>
       )}
     </>
   );

@@ -64,10 +64,23 @@ export function loadsSubfolders(config: ListConfig): boolean {
 
 export type PropertyValue = string | readonly string[];
 
+/**
+ * A project's lifecycle as the gateway's project index holds it (`apps/mcp/src/workspaceStore/projectSheets.js`): the
+ * sheet that governs it and that sheet's words, without the columns a list never draws. `etag` null: no sheet anywhere.
+ */
+export interface IndexedLifecycle {
+  readonly path: string;
+  readonly own: boolean;
+  readonly etag: string | null;
+  readonly sealed?: boolean;
+  readonly text: string | null;
+}
+
 /** A note the host can already see, with its frontmatter read. */
 export interface ListNote {
   readonly path: string;
   readonly updatedAt?: number;
+  readonly lifecycle?: IndexedLifecycle;
   readonly properties: Readonly<Record<string, PropertyValue>>;
   /**
    * The `#tags` written in the note's text, kept apart from `properties` so an
@@ -149,6 +162,11 @@ export interface FolderListSource {
    * (a device's copy, a demo), and the page loads each folder above instead.
    */
   loadFront?(folders: readonly string[]): Promise<readonly ListNote[]>;
+  /**
+   * Every `about.md` beneath `folder`, however deep, and no other note: the org chart's areas
+   * (`orgPage/useAreaNotes.ts`). Absent where `load` is cheap, and the whole folder is listed instead.
+   */
+  loadAbouts?(folder: string): Promise<ListSource | null>;
   /**
    * Every note the reader may see whose front matter holds a project id, wherever it sits, with its properties: the
    * Projects List's rows from outside its folder (`folderPage/projects/projectIds.ts`). `null` where the server will

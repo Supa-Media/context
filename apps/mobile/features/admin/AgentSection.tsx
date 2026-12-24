@@ -19,7 +19,8 @@ import { api } from "@context/convex/_generated/api";
 import { Card, Pill, Text, TextField, leading, space, useTheme, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { EmptyNote, NoticeLine, Panel, Skeleton, TwoUp, useCompact } from "./AdminKit";
-import { ListRow, RowValue, TableHead, TableRow, type Column } from "./AdminTable";
+import { ListRow, RowValue } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { AgentChart } from "./AgentChart";
 import { AgentTurn, StepStrip } from "./AgentTurn";
 import { useToneColor } from "./Charts";
@@ -129,7 +130,7 @@ function Body({ report, asked, onOpen }: { report: AgentReport; asked: string; o
   return (
     <>
       {report.truncated ? (
-        <NoticeLine mark="!" tone="warn">
+        <NoticeLine tone="warn">
           This window has more questions than the tab reads at once; the figures cover the newest ones.
         </NoticeLine>
       ) : null}

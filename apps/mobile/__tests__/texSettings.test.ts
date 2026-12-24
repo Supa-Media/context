@@ -47,9 +47,9 @@ jest.mock("../features/tex/page/useMachineFolderStore", () => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { act, createElement } from "react";
+import { act, createElement, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { TexSettings } from "../features/console/settings/panels/TexSettings";
+import { ThisMac, TexVoiceLive } from "../features/console/settings/panels/TexSettings";
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -59,7 +59,7 @@ async function render() {
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(createElement(TexSettings));
+    root!.render(createElement(Fragment, null, createElement(TexVoiceLive), createElement(ThisMac)));
   });
   return host;
 }
@@ -85,6 +85,7 @@ describe("Settings › Tex", () => {
   test("their instructions show as saved, with no quick picks or progress updates (retired 2026-11-11)", async () => {
     mockSaved = { instructions: "Answer in French.", updates: "planOnly", picks: [{ id: "emoji_none", label: "No emoji" }] };
     const view = await render();
+    await act(async () => byTestId("tex-voice-change").click());
     expect((byTestId("tex-instructions") as HTMLTextAreaElement).value).toBe("Answer in French.");
     expect(view.querySelector('[data-testid="tex-picks"]')).toBeNull();
     expect(view.querySelector('[data-testid="tex-updates"]')).toBeNull();
@@ -94,6 +95,7 @@ describe("Settings › Tex", () => {
   test("the box saves what they wrote, once", async () => {
     mockSaved = { instructions: "Be brief." };
     await render();
+    await act(async () => byTestId("tex-voice-change").click());
     const box = byTestId("tex-instructions") as HTMLTextAreaElement;
     await act(async () => {
       box.focus();

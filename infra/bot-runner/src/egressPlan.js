@@ -92,6 +92,10 @@ export async function injectFetch(request, props, fetcher = fetch) {
   }
   if (!props || url.protocol !== "https:" || url.hostname.toLowerCase().replace(/\.$/, "") !== props.host || url.port !== "") return refuse();
   const headers = new Headers(request.headers);
+  // The public gateway health check must observe the unauthenticated boundary even when this host has an
+  // Authorization secret injected for other calls. Keep this opt-out host-specific and strip its marker upstream.
+  const publicGatewayProbe = ["context.lc", "mcp.context.lc"].includes(props.host) && headers.get("x-context-health-check") === "1";
+  headers.delete("x-context-health-check");
   if (props.codexAccount) {
     if (!["NO_CONSTRAINT", "us", "us_cr"].includes(props.route)) return refuse();
     if (request.method === "GET" && url.pathname === "/backend-api/wham/accounts/check") {
@@ -105,7 +109,7 @@ export async function injectFetch(request, props, fetcher = fetch) {
     if (!allowed.some((path) => url.pathname === "/backend-api/codex/" + path) || request.headers.has("upgrade")) return refuse();
     headers.set("ChatGPT-Account-Id", props.codexAccount);
   }
-  headers.set(props.header, props.value);
+  if (!publicGatewayProbe) headers.set(props.header, props.value);
   return fetcher(new Request(request, { headers, redirect: "manual" }));
 }
 

@@ -26,11 +26,11 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { ACTIVITY_PATH, parseFile } from "@context/shared/src/activity.cjs";
+import { ACTIVITY_PATH, parseFile, renderFile } from "@context/shared/src/activity.cjs";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
-import { bodyAtPath } from "./files/keyedNotes.helpers";
+import { bodyAtPath, keyAtPath } from "./files/keyedNotes.helpers";
 import {
   copyTree,
   FAKE_STORAGE,
@@ -354,6 +354,26 @@ describe("a line follows its note", () => {
     expect(entries.some((entry) => entry.paths.includes("1-projects/week-one-renamed.md"))).toBe(
       true,
     );
+  });
+});
+
+describe("a line written by a bot", () => {
+  test("is listed with the bot's name, not refused by the validator", async () => {
+    const f = await fixture();
+    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+      workspaceId: f.workspaceId,
+      path: "1-projects/week-one.md",
+      text: BODY,
+    });
+    // The gateway records the bot's short name on the line; the console's own writes never do.
+    const raw = (await fileAt(f, ACTIVITY_PATH))!;
+    const withBot = parseFile(raw).map((entry: object) => ({ ...entry, bot: "Billy" }));
+    f.backend.seed((await keyAtPath(f, ACTIVITY_PATH))!, renderFile(withBot, raw));
+
+    const entries = await asUser(f.t, f.owner).action(api.functions.files.listActivity, {
+      workspaceId: f.workspaceId,
+    });
+    expect(entries.some((entry) => entry.bot === "Billy")).toBe(true);
   });
 });
 

@@ -4,8 +4,9 @@ The staging app is served at `https://staging.context.lc`, with MCP at
 `https://mcp-staging.context.lc/mcp` and an EAS Update channel named `staging`.
 It has a separate Convex deployment in the existing Context project.
 
-Every merge to `main` runs `Deploy Staging`; it can also be run manually
-against a selected branch. That run does not gate production.
+`Deploy Staging` is kept but manual-only (`workflow_dispatch`): merges to
+`main` skip it (Seyi, Dec 17 2026). Run it by hand against a selected branch
+when staging is needed. It does not gate production.
 `Promote to Production` (`promote-production.yml`) starts `Deploy to
 Production` when CI on `main` succeeds, for the newest commit whose CI
 succeeded (decided by the owner, 2026-11-17). A red CI run does not deploy.
@@ -39,8 +40,16 @@ To release by hand, open **Actions → Deploy to Production → Run workflow** a
 then deploys the components that changed
 since production's last successful run, chosen by the same planner with
 `--target production`: Convex, the Workers, web and router. Tick `full` to
-redeploy everything, for recovery or after rotating a production secret. The
-OTA bundle is exported during the deploy; the upload starts after the backends
+redeploy everything, for recovery or after rotating a production secret.
+
+The bot runner's Worker deploys inside the gateway's job, but only when a file
+it is built from changed since that last successful run (its own folder, its
+image's scripts and the shared files it imports; not its tests or simulator).
+Each build of its image is a new image version even from the same files, and a
+bot whose run spans one starts its next run without its work folder. The plan
+in the run summary has a `bot_runner` row that says which. To force it, tick `full`.
+
+The OTA bundle is exported during the deploy; the upload starts after the backends
 succeed and does not hold the production queue. The gateway suite runs again on that same commit, beside the other deploy
 jobs; only the gateway deploy waits for it, and a failed suite fails the
 release. All jobs use the commit fixed when the action
@@ -234,6 +243,22 @@ layout must be refused and the staff persona's workspace must have none. With
 never-seen phone can't be set up on staging (Tex there answers only the
 persona), so the `/texts` first touch stands in for the text sign-up's layout.
 
+### Position memory, live
+
+**Actions → Position memory (staging)** checks SUPA-235's rule through the
+app's own doors with signed-in people: only whoever holds a position on the
+org chart writes its records, and a lesson is signed with who wrote it. In
+Lumio, Alpha (owner) lays out two throwaway positions, one held by Beta and one
+by Gamma. Beta then types in the console's editor in Chromium, saves whole
+notes the way the app does (`/files/write`) and appends sheet rows. The run
+passes when Beta's writes land and are signed in the position Beta holds, and
+are refused with `POSITION_READ_ONLY` in the other one. It also checks that
+the control plane's own save, the app's fallback, refuses Beta in the other
+position. Screenshots of the editor checks are kept as an artifact. Everything
+the run makes is archived, and every session is signed out. Codes are issued
+inside the job and never printed. It is manual only, and each run needs
+Finance's yes first.
+
 ### Fixture logos
 
 All five seeded workspaces have generated, distinct image logos. Sources and
@@ -277,7 +302,7 @@ Cloudflare token on the log step alone.
 these runs set their fictional numbers up as real production accounts (six were
 left there). `/agent-texts/setup` is now closed to Tex's staging Worker, so a
 new number is set up on a pull request's preview instead: its own Convex
-deployment, its own texts simulator, name-first setup by default. Any account
+deployment, its own texts simulator. Any account
 made with a 555-01XX number is marked a test user
 ([test-users](./decisions/app-and-console/test-users.md)).
 
@@ -286,7 +311,7 @@ made with a 555-01XX number is marked a test user
 `pr<N>`'s preview (it refuses staging). A fresh fictional number (+1, a random
 area code, 555-01XX) is admitted past the preview's waitlist, texts Tex
 through that preview's simulator, introduces itself by name and takes the
-handle Tex suggests (or texts one of its own), the fixed name-first setup a
+handle Tex suggests (or texts one of its own), the same setup a
 real never-seen number gets. It passes when the number's new account has a
 `signupChannels` row with channel `tex` and the usage export that
 `sign-ups.csv` is written from leaves the sign-up out, since a 555-01XX number
@@ -296,7 +321,9 @@ stays on the preview under its fictional number. The log holds step names,
 timings, the channel and the ref, never an account id, a key or Tex's words.
 The preview environment's `CONVEX_PREVIEW_DEPLOY_KEY` (which reaches only
 `pr<N>` deployments) and the Cloudflare token that reads the workers.dev
-subdomain, masked, are its secrets. **Actions → About-you setup live
+subdomain, masked, are its secrets. With `first_texts:
+sources` seven fresh numbers instead open with the words tex.lc types (SUPA-326), and with those words deleted, edited
+and made up; each must sign up with its name saved and the right `ref`, or none. **Actions → About-you setup live
 (preview)** runs the about-you check below the same way.
 
 **Actions → About-you setup live (staging)** runs

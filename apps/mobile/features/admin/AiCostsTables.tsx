@@ -11,7 +11,8 @@ import type { AiCostsReport } from "@context/convex/functions/lib/adminFns/aiCos
 import { Pill, Text, space, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { useCompact } from "./AdminKit";
-import { ListRow, RowValue, TableHead, TableRow, type Column } from "./AdminTable";
+import { ListRow, RowValue } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { Swatch, SplitBar } from "./AiCostsParts";
 import {
   featureName,
@@ -40,7 +41,7 @@ export function FeatureTable({ rows }: { rows: readonly FeatureRow[] }) {
   const compact = useCompact();
   if (rows.length === 0) return <Empty text="Nothing was spent on a feature in this window." />;
   return (
-    <View testID="ai-costs-features">
+    <View role={compact ? undefined : "table"} testID="ai-costs-features">
       {compact ? null : <TableHead columns={FEATURE_COLUMNS} />}
       {rows.map((row, index) => (
         <FeatureLine key={row.feature} row={row} first={index === 0} last={index === rows.length - 1} compact={compact} />
@@ -136,7 +137,7 @@ export function ModelTable({ report }: { report: AiCostsReport }) {
       : []),
   ];
   return (
-    <View testID="ai-costs-models">
+    <View role={compact ? undefined : "table"} testID="ai-costs-models">
       {compact ? null : <TableHead columns={MODEL_COLUMNS} />}
       {lines.map((line, index) => {
         const last = index === lines.length - 1;
@@ -221,7 +222,7 @@ export function AccountTable({
                 first={index === 0}
                 title={accountName(account)}
                 sub={`${questionsLine(account.questionsToday, account.questionsCap)} questions today`}
-                trailing={<RowValue>{formatDollars(account.costUsd)} ›</RowValue>}
+                trailing={<RowValue>{formatDollars(account.costUsd)}</RowValue>}
               />
             </Pressable>
           );

@@ -1,0 +1,38 @@
+name: Preview namespace host
+
+# Only trusted main can publish this private Worker. There is no branch input.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-namespace-host
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ github.ref == 'refs/heads/main' && github.repository == 'Supa-Media/context' }}
+    runs-on: ubuntu-latest
+    environment: preview
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Verify the tenant boundary
+        run: |
+          node --test packages/sandbox/src/pool-*.test.mjs scripts/preview-do-*.test.mjs
+          node scripts/preview-pool-workerd.mjs
+      - name: Publish the private preview pool
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --dir apps/mcp exec wrangler deploy --config ../../packages/sandbox/src/pool/wrangler.jsonc --var "POOL_REVISION:$GITHUB_SHA"

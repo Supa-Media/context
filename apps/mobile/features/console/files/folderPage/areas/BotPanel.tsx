@@ -16,13 +16,14 @@ import { appendMail } from "@context/shared/src/mail.cjs";
 import { worksInLine } from "@context/shared/src/areaRoutines.cjs";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { CloseButton } from "../../../../design/components/CloseButton";
+import { BackButton } from "../../../../design/components/BackButton";
 import { Button } from "../../../../design/components/Button";
-import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { ViewSwitch } from "../../../../design/components/ViewSwitch";
 import { pointerType, radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { agoLabel, timeLabel } from "../../mail/model";
 import { useMailRoute } from "../../../mailPage/MailRouteContext";
 import type { ListNote } from "../../listBlock/model";
@@ -39,7 +40,7 @@ import { GoogleApproval } from "./GoogleSetup";
 import { useGoogleLogin, useLinkedCodex } from "./linkedEnvironment";
 import { HARNESS_LABEL, type RunSettings } from "@context/shared/src/botRunner.cjs";
 import { TextLink } from "../../../../design/components/TextLink";
-import { cardPresence, useBotHealth, useBotFeedback, useBotHookRow, useBotMail, useBotScorecard } from "./botHealth";
+import { cardPresence, useBotHealth, useBotFeedback, useBotHookRow, useBotMail, useBotObligations, useBotScorecard } from "./botHealth";
 import { BotScorecardView } from "./BotScorecardView";
 import { BotHelpers } from "./BotHelpers";
 import { helpersOf } from "./botHelpers";
@@ -82,13 +83,16 @@ export interface BotPanelProps {
   back?: string;
   /** Opens one of its person's environments in the Bots page's editor (null for a new one). */
   editEnvironment?: (name: string | null) => void;
+  /** Opens a helper's thread, its chat, from the Helpers line (the Bots page); absent, it opens in Agent Mail. */
+  openHelper?: (path: string) => void;
+  /** Opens the reader's chat with it in this panel's place (the Bots page's side panel); absent, its button is Mail. */
+  openChat?: () => void;
 }
 
 type Tab = "activity" | "mail" | "seats" | "setup";
 
-export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment }: BotPanelProps) {
+export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment, openHelper, openChat }: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const linkedCodex = useLinkedCodex();
   const loginId = useGoogleLogin();
   const [tab, setTab] = useState<Tab>(linkedCodex ? "setup" : "activity");
@@ -106,6 +110,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const waiting = useBotMail(bot.slug);
   const scorecard = useBotScorecard(bot.slug);
   const feedback = useBotFeedback(bot.slug);
+  const obligations = useBotObligations(bot.slug);
   const routines = routinesOfBot(bot, root, notes);
   // What its card states: its same-owner backup (agent mail v2, change 7).
   const facts = cardFacts(bot, root, notes);
@@ -297,10 +302,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   return (
     <View style={[styles.panel, { width: "100%", maxWidth: width }]} testID="bot-panel">
       {back === undefined ? null : (
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={`Back to ${back}`} style={styles.back} testID="bot-panel-back">
-          <Icon name="chevronLeft" size={20} color={colors.text} />
-          <Text variant="tree" style={styles.strong}>{back}</Text>
-        </Pressable>
+        <BackButton alone to={back} onPress={onClose} touch testID="bot-panel-back" />
       )}
       {loginId && editsCaps && run?.managed?<GoogleApproval key={loginId} loginId={loginId} bot={bot.slug} request={run.managed}/>:null}
       <View style={styles.head}>
@@ -309,10 +311,10 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           <OwnerFace face={faceOf(bot.name)} size={56} />
         </View>
         <View style={styles.headText}>
-          <Text variant="paneTitle" role="heading" aria-level={2} numberOfLines={1}>
+          <Text variant="paneTitle" role="heading" aria-level={2} numberOfLines={2}>
             {bot.name}
           </Text>
-          <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="bot-panel-kind">
+          <Text variant="treeMeta" style={styles.muted} numberOfLines={2} testID="bot-panel-kind">
             {kind}
           </Text>
           {managed && (settings.harness==="antigravity" || live?.active?.harness==="antigravity") ? <>
@@ -321,9 +323,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           </>:null}
         </View>
         {back !== undefined ? null : (
-          <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">
-            <Icon name="close" size={16} color={colors.muted} />
-          </Pressable>
+          <CloseButton onPress={onClose} testID="bot-panel-close" />
         )}
       </View>
 
@@ -333,7 +333,12 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
         <View style={styles.acts}>
           {/* One solid button a view: while its status shows its first setup step, that step is the solid one. */}
-          <Button kind={setupFirst || tab === "mail" ? "quiet" : "primary"} label={`Mail ${bot.name}`} onPress={() => setTab("mail")} testID="bot-panel-mail" />
+          {/* Nothing reaches a bot that isn't set up, so it has no Chat until it is. */}
+          {openChat !== undefined ? setupFirst ? null : (
+            <Button kind={tab === "mail" ? "quiet" : "primary"} label="Chat" accessibilityLabel={`Chat with ${bot.name}`} onPress={openChat} testID="bot-panel-chat" />
+          ) : (
+            <Button kind={setupFirst || tab === "mail" ? "quiet" : "primary"} label={`Mail ${bot.name}`} onPress={() => setTab("mail")} testID="bot-panel-mail" />
+          )}
           {manual ? <Button kind="quiet" label={waking ? "Waking…" : wakeSent ? "Wake requested" : "Wake now"} disabled={waking || wakeSent} onPress={() => void wake()} testID="bot-panel-wake" /> : null}
           {managed && editsCaps ? <Button kind="quiet" label={cardPaused ? "Resume" : "Pause"} onPress={() => void pauseToggle()} testID="bot-panel-pause" /> : null}
         </View>
@@ -353,17 +358,17 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
               </Text>
             </Pressable>
           )}
-          {numbers ? <BotScorecardView card={scorecard} feedback={feedback} now={Date.now()} open={open} /> : null}
-          {/* What it has working for it now; absent for a bot that has never had a helper. */}
-          <BotHelpers helpers={helpers} botFace={faceOf(bot.name)} now={Date.now()} open={open} />
+          {numbers ? <BotScorecardView card={scorecard} feedback={feedback} obligations={obligations} now={Date.now()} open={open} /> : null}
+          {/* What it has working for it now, one quiet line; absent for a bot that has never had a helper. */}
+          <BotHelpers helpers={helpers} now={Date.now()} open={openHelper ?? openMail} />
           {activity.length === 0 ? (
             <Text variant="treeMeta" style={styles.muted}>Nothing yet.</Text>
           ) : (
             activity.map(({ each, last }) => {
               const who = last?.from === bot.slug || last?.from === bot.name.toLowerCase().replace(/\s+/g, "-") ? "Wrote" : helperName(last?.from) !== null ? `${helperName(last?.from)} wrote` : "Got mail";
               return (
-                <Pressable key={each.path} onPress={() => openMail(each.path)} style={styles.line} accessibilityLabel={`${who} in ${each.placeTitle}: ${last?.text ?? ""}`}>
-                  <Text variant="treeMeta" style={styles.when}>{last ? agoLabel(last.at) : ""}</Text>
+                <Pressable key={each.path} role="button" onPress={() => openMail(each.path)} style={styles.line} accessibilityLabel={`${who} in ${each.placeTitle}: ${last?.text ?? ""}`}>
+                  <Text variant="treeMeta" style={styles.when} numberOfLines={1}>{last ? agoLabel(last.at) : ""}</Text>
                   <Text variant="tree" style={styles.lineText} numberOfLines={1}>
                     {`${who} in ${each.placeTitle}`}
                     <Text variant="tree" style={styles.muted}>{last?.text ? ` · ${last.text}` : ""}</Text>
@@ -401,7 +406,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
               const last = threads.get(each.path)?.last;
               const helper = each.mine ? null : helperName(each.sender);
               return (
-                <Pressable key={each.path} onPress={() => openMail(each.path)} style={styles.line} testID={`bot-panel-mail-${each.path}`}>
+                <Pressable key={each.path} role="button" onPress={() => openMail(each.path)} style={styles.line} testID={`bot-panel-mail-${each.path}`}>
                   <OwnerFace face={each.mine ? { kind: "person", name: "You" } : helper !== null ? { kind: "helper", helper: helper.split(" ")[0]!, via: faceOf(bot.name) } : faceOf(each.sender)} size={18} />
                   <View style={styles.lineText}>
                     <Text variant="tree" style={styles.strong} numberOfLines={1}>{`${each.mine ? "You" : (helper ?? each.sender)} ↔ ${each.with === null ? "nobody" : label(each.with)}`}</Text>
@@ -432,7 +437,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             {...(howRows === null ? {} : { runRows: howRows })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
           <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} lead={runRows(["environment", "workspace"])} />
           <Text variant="treeMeta" style={styles.group}>Mail</Text>
-          {runRows(bot.mine ? ["batch", "helpers", "keys"] : ["batch", "helpers"])}
+          {runRows(bot.mine ? ["batch", "box", "helpers", "keys"] : ["batch", "box", "helpers"])}
           <View style={styles.fact} testID="bot-panel-card">
             <Text variant="tree" style={styles.factLabel}>Backup</Text>
             <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>
@@ -524,15 +529,13 @@ const makeStyles = (colors: Colors) =>
     muted: { color: colors.muted },
     warn: { color: colors.warnText },
     problem: { color: colors.critText },
-    iconButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
-    back: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 44, alignSelf: "flex-start" },
     body: { gap: space.x1 },
     top: { gap: space.x2 },
     tabs: { borderBottomWidth: 1, borderBottomColor: colors.line },
     week: { alignSelf: "flex-start", paddingBottom: space.x1 },
     line: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 32 },
     lineText: { flexGrow: 1, flexShrink: 1, minWidth: 0, color: colors.text },
-    when: { color: colors.muted, width: 56 },
+    when: { color: colors.muted, width: 72, flexShrink: 0 },
     group: { color: colors.text2, fontWeight: "600", paddingTop: space.x3, paddingBottom: space.x1 },
     fact: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32 },
     factLabel: { flexGrow: 1, flexShrink: 0 },

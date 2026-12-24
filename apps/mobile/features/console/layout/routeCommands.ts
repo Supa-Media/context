@@ -5,7 +5,7 @@ import {
   useOptionalGlobalSearchParams,
   useOptionalLocalSearchParams,
 } from "../../app/useOptionalLocalSearchParams";
-import { resolveContextRoute, settingsFromQuery, type ConsoleRoute } from "../nav";
+import { resolveContextRoute, settingsFromQuery, settingsPathRedirect, type ConsoleRoute } from "../nav";
 import { changeUsernameFromQuery } from "../changeUsernameLink";
 import { settingsHomeFromQuery } from "../settings/sections";
 import { formerHandleRedirect } from "../formerHandles";
@@ -90,14 +90,17 @@ export function useContextRouteResolution({
   data,
   router,
   pathname,
+  cleanUrls = false,
 }: {
   route: ConsoleRoute;
   data: ConsoleData;
   router: ConsoleRouter;
   pathname: string;
+  /** Clean URLs (SUPA-233): the settings address is written without the `@`. */
+  cleanUrls?: boolean;
 }): string {
   const query = useOptionalGlobalSearchParams<Record<string, string | string[]>>();
-  const resolution = formerHandleRedirect({ route, contexts: data.contexts, query }) ?? resolveContextRoute({
+  const resolution = formerHandleRedirect({ route, contexts: data.contexts, query }) ?? settingsPathRedirect(route, cleanUrls) ?? resolveContextRoute({
     route,
     contexts: data.contexts,
     selectedContextId: data.selectedContextId,

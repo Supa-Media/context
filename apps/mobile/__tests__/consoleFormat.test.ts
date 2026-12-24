@@ -44,8 +44,10 @@ describe("lastUsedLabel", () => {
     expect(lastUsedLabel(undefined, NOW)).toBe("never used");
   });
 
-  test("otherwise reads as the mockup does", () => {
-    expect(lastUsedLabel(NOW - minutes(4), NOW)).toBe("last used 4 minutes ago");
+  test("otherwise is short enough to sit beside the row's button", () => {
+    expect(lastUsedLabel(NOW - hours(2), NOW)).toBe("used 2 h ago");
+    expect(lastUsedLabel(NOW - days(3), NOW)).toBe("used 3 days ago");
+    expect(lastUsedLabel(NOW - minutes(4), NOW)).toBe("used 4 min ago");
   });
 });
 

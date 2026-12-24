@@ -1,18 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { Button } from "../../../design/components/Button";
-import { Grow, Row } from "../../../design/components/Card";
-import { Hint } from "../../../design/components/Field";
 import { FormError, TextField } from "../../../design/components/Input";
-import { StatusWords } from "../../../design/components/StatusWords";
-import { Text } from "../../../design/components/Text";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { RowButton, RowDetail, RowNote, SettingsRow } from "../rows/SettingsRow";
 import {
   INSTALL_NOTE,
   REGISTRY_CAP_NOTE,
   REGISTRY_MAX,
-  REGISTRY_NOTE,
-  REGISTRY_ORDER_NOTE,
   REGISTRY_PAGE,
   annotateResults,
   atRegistryCeiling,
@@ -62,22 +54,10 @@ export const REGISTRY_DEBOUNCE_MS = 350;
 export function PluginBrowse({
   view,
   installed,
-  seed = "",
 }: {
   view: BrowseView;
   installed: Array<Pick<ConsolePlugin, "id" | "source">>;
-  /**
-   * What the panel's own box currently holds.
-   *
-   * It does not search anything by itself — reaching the registry is a request
-   * to a third party on somebody's behalf, and the rule above that nothing
-   * happens without a deliberate press is unchanged. What it does is put the
-   * words on that press, so a person who typed a name is offered a button that
-   * looks for it rather than a generic "Browse" and a box to retype it into.
-   */
-  seed?: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -115,155 +95,104 @@ export function PluginBrowse({
 
   if (!actions) return null;
 
-  if (!open) {
-    return (
-      <View style={styles.card} testID="plugin-browse-closed">
-        <Row style={styles.head}>
-          <Grow>
-            <Text variant="rowTitle">Add a plugin</Text>
-            <Text variant="rowSub">{REGISTRY_NOTE}</Text>
-          </Grow>
-          <Button
-            label={seed.trim() === "" ? "Browse" : `Search for "${seed.trim()}"`}
-            testID="plugin-browse-open"
-            onPress={() => {
-              /*
-                Reopening starts from the panel's box, or clean when it is
-                empty. Without resetting `typed`, the previous session's text is
-                still in `draft` and the debounce fires a search for it straight
-                after this one — so the card would open on what was asked for
-                and then replace it with an old filter nobody typed.
-              */
-              setDraft(seed);
-              typed.current = false;
-              setOpen(true);
-              void actions.search(seed, REGISTRY_PAGE);
-            }}
-          />
-        </Row>
-      </View>
-    );
-  }
+  const start = () => {
+    /*
+      Reopening starts clean. Without resetting `typed`, the previous session's
+      text is still in `draft` and the debounce fires a search for it straight
+      after this one.
+    */
+    setDraft("");
+    typed.current = false;
+    setOpen(true);
+    void actions.search("", REGISTRY_PAGE);
+  };
+  const row = (
+    <SettingsRow
+      icon="plus"
+      title="Add a plugin"
+      value="From Obsidian's community list"
+      control={
+        <RowButton
+          label={open ? "Close" : "Browse"}
+          expanded={open}
+          accessibilityLabel={open ? "Close the plugin list" : "Browse plugins to add"}
+          onPress={open ? () => setOpen(false) : start}
+          testID="plugin-browse-open"
+        />
+      }
+    />
+  );
+  if (!open) return row;
 
   const rows = view.results === undefined ? null : annotateResults(view.results, installed);
   const emptyNote = browseEmptyNote(view.query, view.results, view.searching);
-  const unsearched = view.query.trim() === "";
 
   return (
-    <View style={styles.card} testID="plugin-browse">
-      <Row style={styles.head}>
-        <Grow>
-          <Text variant="rowTitle">Add a plugin</Text>
-          <Text variant="rowSub">{REGISTRY_NOTE}</Text>
-        </Grow>
-        <Button label="Close" onPress={() => setOpen(false)} />
-      </Row>
-
-      <Row style={styles.search}>
-        <Grow>
-          <TextField
-            label="Search"
-            testID="plugin-browse-query"
-            value={draft}
-            onChangeText={(next) => {
-              typed.current = true;
-              setDraft(next);
-            }}
-            placeholder="Name, or what it does"
-            autoCapitalize="none"
-            autoCorrect={false}
-            onSubmitEditing={() => void actions.search(draft, REGISTRY_PAGE)}
-            returnKeyType="search"
-          />
-        </Grow>
-        <Button
-          label={view.searching ? "Searching…" : "Search"}
-          disabled={view.searching}
-          onPress={() => void actions.search(draft, REGISTRY_PAGE)}
+    <>
+      {row}
+      <RowDetail testID="plugin-browse">
+        <TextField
+          label="Search"
+          testID="plugin-browse-query"
+          value={draft}
+          onChangeText={(next) => {
+            typed.current = true;
+            setDraft(next);
+          }}
+          placeholder="Name, or what it does"
+          autoCapitalize="none"
+          autoCorrect={false}
+          onSubmitEditing={() => void actions.search(draft, REGISTRY_PAGE)}
+          returnKeyType="search"
         />
-      </Row>
+        {/* Said before the first Install: installing is not running. */}
+        <RowNote>{INSTALL_NOTE}</RowNote>
+        {view.failure ? <FormError headline="That didn't work" next={view.failure} /> : null}
+        {emptyNote !== null ? <RowNote testID="plugin-browse-empty">{emptyNote}</RowNote> : null}
+      </RowDetail>
 
-      {view.failure ? (
-        <FormError headline="That didn't work" next={view.failure} />
-      ) : null}
-
-      {emptyNote !== null ? (
-        <Text variant="rowSub" style={styles.line} testID="plugin-browse-empty">
-          {emptyNote}
-        </Text>
-      ) : null}
-
-      {rows !== null && rows.length > 0 && unsearched ? (
-        <Text variant="treeMeta" style={styles.order}>
-          {REGISTRY_ORDER_NOTE}
-        </Text>
-      ) : null}
-
-      {rows?.map((row) => (
-        <Row key={row.id} divided style={styles.result}>
-          <Grow>
-            <Row style={styles.resultHead}>
-              <Grow>
-                <Text variant="rowTitle">{row.name}</Text>
-              </Grow>
-              {row.already === "managed" ? <StatusWords tone="quiet">Installed here</StatusWords> : null}
-              {row.already === "vault" ? <StatusWords tone="quiet">In your vault</StatusWords> : null}
-            </Row>
-            <Text variant="treeMeta" style={styles.meta}>
-              {[row.id, row.author].filter(Boolean).join(" · ")}
-            </Text>
-            <Text variant="rowSub" style={styles.line}>
-              {row.description}
-            </Text>
-          </Grow>
-          {row.already === "vault" ? (
-            <Text variant="hint" style={styles.keep} testID={`plugin-browse-keep-${row.id}`}>
-              {keepInVaultNote(row.already)}
-            </Text>
-          ) : (
-            <Button
-              label={busyId === row.id ? "Working…" : installVerb(row.already)}
-              disabled={busyId !== null}
-              onPress={() => {
-                setBusyId(row.id);
-                void Promise.resolve(actions.install(row.id)).finally(() => setBusyId(null));
-              }}
-            />
-          )}
-        </Row>
+      {rows?.map((result) => (
+        <SettingsRow
+          key={result.id}
+          nested
+          title={result.name}
+          value={[result.already === "vault" ? keepInVaultNote(result.already) : null, result.author, result.description].filter(Boolean).join(" · ")}
+          valueTestID={result.already === "vault" ? `plugin-browse-keep-${result.id}` : undefined}
+          control={
+            result.already === "vault" ? null : (
+              <RowButton
+                label={busyId === result.id ? "Working" : installVerb(result.already)}
+                accessibilityLabel={`${installVerb(result.already)} ${result.name}`}
+                disabled={busyId !== null}
+                onPress={() => {
+                  setBusyId(result.id);
+                  void Promise.resolve(actions.install(result.id)).finally(() => setBusyId(null));
+                }}
+              />
+            )
+          }
+        />
       ))}
 
       {canAskForMore(view.results, view.limit) ? (
-        <Button
-          label={view.searching ? "Searching…" : "Show more"}
-          disabled={view.searching}
-          testID="plugin-browse-more"
-          onPress={() => void actions.search(view.query, REGISTRY_MAX)}
+        <SettingsRow
+          nested
+          title="More plugins"
+          control={
+            <RowButton
+              label={view.searching ? "Searching" : "Show more"}
+              disabled={view.searching}
+              testID="plugin-browse-more"
+              onPress={() => void actions.search(view.query, REGISTRY_MAX)}
+            />
+          }
         />
       ) : null}
-
       {atRegistryCeiling(view.results, view.limit) ? (
-        <Text variant="rowSub" style={styles.line} testID="plugin-browse-ceiling">
-          {REGISTRY_CAP_NOTE}
-        </Text>
+        <RowDetail>
+          <RowNote testID="plugin-browse-ceiling">{REGISTRY_CAP_NOTE}</RowNote>
+        </RowDetail>
       ) : null}
-
-      <Hint style={styles.hint}>
-        <Text variant="hint">{INSTALL_NOTE}</Text>
-      </Hint>
-    </View>
+    </>
   );
 }
-
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  card: { marginTop: 11, backgroundColor: colors.surface2 },
-  head: { alignItems: "flex-start", gap: 12 },
-  search: { gap: 8, marginTop: 12, alignItems: "center" },
-  result: { alignItems: "flex-start", gap: 12 },
-  resultHead: { alignItems: "flex-start", gap: 10 },
-  meta: { marginTop: 2, color: colors.muted },
-  line: { marginTop: 4 },
-  order: { marginTop: 8, color: colors.muted },
-  keep: { maxWidth: 260 },
-  hint: { marginTop: 12 },
-});

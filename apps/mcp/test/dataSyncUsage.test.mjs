@@ -29,6 +29,7 @@ import { parseSheet } from "../src/sheets/csv.js";
 import { readFileSync } from "node:fs";
 import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, usageReadsSince, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
 import { usagePersonId } from "../src/usage/person.js";
+import { writeSignupTotal } from "../src/data/sync/signupTotal.js";
 import { deriveSearchQualityKey, searchMac } from "../src/search/quality.js";
 import { forgetSentMarks, markPersonActive } from "../src/usage/mark.js";
 import { markCaller } from "../src/mcp/usage.js";
@@ -42,7 +43,7 @@ test("the deployment names its usage workspace by slug, with or without @", () =
   for (const bad of [undefined, "", "a b", "@", "x/y", 7]) assert.equal(usageWorkspaceOf({ USAGE_WORKSPACE: bad }), null);
 });
 
-test("an owner of the named workspace arms it, and its nine sheets fill, by person id only", { skip }, async () => {
+test("an owner of the named workspace arms it, and its thirteen sheets fill, by person id only", { skip }, async () => {
   const w = await usageWorld();
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.status, 200, JSON.stringify(armed.body));
@@ -57,7 +58,7 @@ test("an owner of the named workspace arms it, and its nine sheets fill, by pers
   assert.deepEqual({ ...byId.get(`2026-11-25:${bea}`) }, { id: `2026-11-25:${bea}`, day: "2026-11-25", person: bea, texted: "1", wrote: "0", called: "0", active: "1", returning: "0", staff: "0" });
   assert.deepEqual({ ...byId.get("2026-11-25:aaaaaaaaaaaaaaaa") }, { id: "2026-11-25:aaaaaaaaaaaaaaaa", day: "2026-11-25", person: "aaaaaaaaaaaaaaaa", texted: "0", wrote: "0", called: "1", active: "0", returning: "0", staff: "0" });
   const signups = await w.usage.sheet("signups");
-  assert.deepEqual(signups.rows.map((row) => ({ ...row })), [{ person: bea, day: "2026-11-25", channel: "", day1_active: "1", ref: "" }]);
+  assert.deepEqual(signups.rows.map((row) => ({ ...row })), [{ person: bea, day: "2026-11-25", channel: "", day1_active: "1", ref: "", ai_day1: "", ai_minutes: "", staff: "0" }]);
   const replies = await w.usage.sheet("replies");
   assert.deepEqual(replies.rows.map((row) => [row.kind, row.seconds, row.answered]).sort(), [["one", "", "0"], ["one", "4.2", "1"]]);
   const calls = await w.usage.sheet("calls");
@@ -103,6 +104,48 @@ test("an owner of the named workspace arms it, and its nine sheets fill, by pers
   assert.equal(again.rows.length, activity.rows.length);
   // The bug sheet has rows now, so it reads back two days too.
   assert.equal(w.bugReads.at(-1), NOW + 3_600_000 - 2 * DAY);
+});
+
+test("each run writes the number of people who texted Tex for tex.lc's counter, and nothing else", { skip }, async () => {
+  const w = await usageWorld();
+  const points = [];
+  w.env.SIGNUP_TOTALS = { writeDataPoint: (point) => points.push(point) };
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok");
+  const signups = await w.usage.sheet("signups");
+  assert.equal(signups.rows.length, 1);
+  assert.deepEqual(points, [{ indexes: ["signups"], blobs: ["signups"], doubles: [1] }]);
+  // A run that changes no row still says the number, so the counter keeps a fresh point.
+  w.clock.now = NOW + 3_600_000;
+  await dataObject(w, "pAlice").instance.alarm();
+  assert.deepEqual(points.at(-1), { indexes: ["signups"], blobs: ["signups"], doubles: [1] });
+});
+
+test("tex.lc's number is the people who texted Tex, each once, staff left out (Dev, 2026-12-21)", { skip }, async () => {
+  const exported = structuredClone(EXPORT);
+  exported.texts.push({ at: NOW - 20_000, userId: "uDan", outcome: "answered" }, { at: NOW - 10_000, userId: "uCal", outcome: "answered" });
+  exported.staffPeople = ["uCal"];
+  const w = await usageWorld({ exported });
+  const points = [];
+  w.env.SIGNUP_TOTALS = { writeDataPoint: (point) => points.push(point) };
+  await arm(w, w.alice, "data/usage/about.md");
+  // Bea (twice) and Dan; Cal is staff. The "aaaa" person only wrote and called.
+  assert.deepEqual(points, [{ indexes: ["signups"], blobs: ["signups"], doubles: [2] }]);
+  // A day later with no new texts, the sheet's held rows still count them.
+  exported.texts = [];
+  w.clock.now = NOW + DAY;
+  await dataObject(w, "pAlice").instance.alarm();
+  assert.deepEqual(points.at(-1), { indexes: ["signups"], blobs: ["signups"], doubles: [2] });
+});
+
+test("the signed-up number is written only as a whole count, and a missing or broken dataset never fails the run", () => {
+  const points = [];
+  const env = { SIGNUP_TOTALS: { writeDataPoint: (point) => points.push(point) } };
+  assert.equal(writeSignupTotal(env, 41), true);
+  for (const bad of [-1, 1.5, NaN, "41", null]) assert.equal(writeSignupTotal(env, bad), false);
+  assert.deepEqual(points, [{ indexes: ["signups"], blobs: ["signups"], doubles: [41] }]);
+  assert.equal(writeSignupTotal({}, 41), false);
+  assert.equal(writeSignupTotal({ SIGNUP_TOTALS: { writeDataPoint: () => { throw new Error("down"); } } }, 41), false);
 });
 
 test("a test user's rows leave every sheet, the ones written before they were marked included (Dev, 2026-12-07)", { skip }, async () => {
@@ -360,7 +403,7 @@ test("returning means active on another day in the 7 before; a day-1 mark is nev
   assert.ok(today.filter((row) => row.returning === "1").length <= today.filter((row) => row.active === "1").length);
   assert.equal(rows.activity.some((row) => row.person === "not-a-mac"), false);
   const old = await usageRows({ signups: [{ at: Date.parse("2026-01-01T10:00:00Z"), userId: "uOld" }] }, { key: KEY, held: { activity: new Map(), signups: new Map([[await usagePersonId(KEY, "uOld"), { day1_active: "1", channel: "invite" }]]) }, now: NOW });
-  assert.deepEqual({ ...old.signups[0], person: "x" }, { person: "x", day: "2026-01-01", channel: "invite", day1_active: "1", ref: "" });
+  assert.deepEqual({ ...old.signups[0], person: "x" }, { person: "x", day: "2026-01-01", channel: "invite", day1_active: "1", ref: "", ai_day1: "", ai_minutes: "", staff: "0" });
 });
 
 test("a person id is a MAC under its own key, never the search log's, and never the account", async () => {
@@ -496,7 +539,7 @@ test("a sign-up's ref token: context.lc?ref=x-contextdotlc with no referrer is k
   for (const who of ["uUrl", "uQuery", "uSpace"]) assert.equal(byPerson.get(await usagePersonId(KEY, who)).ref, "", who);
   assert.equal(JSON.stringify(rows.signups).includes("evil"), false);
   assert.ok(USAGE_SHEETS.signups.columns.some((column) => column.name === "ref"));
-  assert.deepEqual(USAGE_SHEETS.signups.added, ["ref"]);
+  assert.deepEqual(USAGE_SHEETS.signups.added, ["ref", "ai_day1", "ai_minutes", "staff"]);
 });
 
 test("the gateway's ref token is the shared cleaner's", () => {
@@ -512,7 +555,7 @@ test("a sign-ups sheet made before the ref column gains it: the tagged account's
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
   const signups = await w.usage.sheet("signups");
-  assert.deepEqual(signups.columns.map((column) => column.name), ["person", "day", "channel", "day1_active", "ref"]);
+  assert.deepEqual(signups.columns.map((column) => column.name), ["person", "day", "channel", "day1_active", "ref", "ai_day1", "ai_minutes", "staff"]);
   const bea = await usagePersonId(KEY, "uBea");
   const byPerson = new Map(signups.rows.map((row) => [row.person, row]));
   assert.deepEqual([byPerson.get(bea).channel, byPerson.get(bea).ref], ["other", "x-contextdotlc"]);

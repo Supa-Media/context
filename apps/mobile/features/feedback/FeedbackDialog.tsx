@@ -202,7 +202,7 @@ export const OUTCOME_COPY: Record<SubmitOutcome["kind"], { title: string; body: 
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    body: { paddingVertical: 20, paddingHorizontal: 20 },
+    body: { paddingTop: 4 },
     outcome: { gap: 12 },
     problem: { color: colors.critText },
   });

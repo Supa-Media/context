@@ -26,6 +26,13 @@ import { parseSitePreview, siteRoutePath } from "./preview/sites";
 const CONSOLE_APP_SECTIONS = new Set(["search", "map", "connections", "shared"]);
 const STATIC_ROOT_FILE =
   /^\/[a-z0-9][a-z0-9._-]*\.(?:js|png|ico|svg|webmanifest|json|css|woff2?|ttf|txt|map|xml|md)$/i;
+/**
+ * The note editor's spelling dictionaries (`scripts/build-spelling-dictionaries.mjs`), served by the app at a
+ * case-sensitive address: `/spelling/en-US.aff`. Read as `/<workspace>/<path>` they were 301'd to `/spelling/en-us.aff`,
+ * which is no file, so no dictionary loaded and the editor checked no spelling. Only these files, not the segment: a
+ * workspace named `spelling` keeps its site.
+ */
+const SPELLING_DICTIONARY_FILE = /^\/spelling\/[a-z]{2}-[A-Z]{2}\.(?:aff|dic|license\.txt)$/;
 const MESSAGE_ANCHOR_SUFFIX = /#(msg-[0-9a-f]{16})$/i;
 const SITE_CHECK_TIMEOUT_MS = 2_000;
 
@@ -128,14 +135,25 @@ export function cleanUrlRedirect(url: URL): string | null {
     const slug = normalizeWorkspaceSlug(firstRaw);
     if (slug === null) return null;
 
-    // `/console/@slug/settings` keeps its own redirect to `?settings=...` in the app,
-    // except we still strip `@`, lowercase, and strip trailing slash.
+    // `/console/<ws>/settings` (with or without the `@`) is the old path form of
+    // the Settings overlay, `/console/<ws>?settings=home`. It moves here, before
+    // the app loads, and never in the app on a cold load: the console layout's
+    // replace runs before the router has registered its nested navigators, so
+    // on a phone it replaced the whole app screen and the console came back
+    // up without `?settings=`, on the Notes list (Bug Basher QA at main
+    // 311ebad6, 2026-12-19; navigation log on draft #1043, run 50500811388).
+    // A section the address already names is kept; other parameters ride along.
     if (rawSegments.length === 2 && rawSegments[1]!.toLowerCase() === "settings") {
-      const canonical = `/console/${slug}/settings`;
-      const qs = preservedSearch(searchParams, new Set(["slug"]));
-      const target = `${origin}${canonical}${qs}`;
-      return target === url.href ? null : target;
+      const params = new URLSearchParams();
+      params.set("settings", searchParams.get("settings") || "home");
+      for (const [key, value] of searchParams.entries()) {
+        if (key !== "slug" && key !== "settings") params.append(key, value);
+      }
+      return `${origin}/console/${slug}?${params.toString()}`;
     }
+
+    // Agent Mail was `?mail=1` on the console until it had an address of its own (SUPA-290).
+    if (rawSegments.length === 1 && searchParams.get("mail") === "1") return `${origin}/mail/${slug}`;
 
     const hasLegacyQuery = searchParams.has("note") || searchParams.has("slug");
     let canonicalPath: string | null;
@@ -170,6 +188,17 @@ export function cleanUrlRedirect(url: URL): string | null {
     return null;
   }
 
+  // Agent Mail, `/mail/<workspace>/<note path>`: the console's address of the note with one word changed, so the
+  // workspace is written the same way. What it asks for rides along as it is.
+  if (/^\/mail\//i.test(pathname)) {
+    const [first, ...rest] = pathname.slice("/mail/".length).split("/").filter((s) => s !== "");
+    const slug = first === undefined ? null : normalizeWorkspaceSlug(first);
+    if (slug === null) return null;
+    const canonical = `/mail/${[slug, ...rest].join("/")}`;
+    // One whose note needs percent-encoding is left to the app, as the console's is: it reads the workspace either way.
+    return pathname === canonical || canonical.includes("%") ? null : `${origin}${canonical}${search}`;
+  }
+
   // 3. Legacy `/@workspace` and `/%40workspace` (with optional path) -> `/<workspace>` or `/<workspace>/<path>`
   if (pathname.startsWith("/@") || /^\/%40/i.test(pathname)) {
     const rawSegments = pathname.slice(1).split("/").filter((s) => s !== "");
@@ -185,7 +214,7 @@ export function cleanUrlRedirect(url: URL): string | null {
 
   // 4. Clean site canonicalization: uppercase, trailing slash, or percent-encoding
   //    on non-protected `/<workspace>` and `/<workspace>/<path>` routes.
-  if (STATIC_ROOT_FILE.test(pathname)) return null;
+  if (STATIC_ROOT_FILE.test(pathname) || SPELLING_DICTIONARY_FILE.test(pathname)) return null;
   const rawSegments = pathname.slice(1).split("/").filter((s) => s !== "");
   if (rawSegments.length === 0) return null;
 
@@ -216,7 +245,7 @@ export function cleanSiteLookupFrom(
 ): { handle: string; routePath: string; legacySlug: string | null } | null {
   const { pathname } = url;
   if (pathname === "/" || pathname.length > 3072 || /%(?:2f|5c)/i.test(pathname)) return null;
-  if (STATIC_ROOT_FILE.test(pathname)) return null;
+  if (STATIC_ROOT_FILE.test(pathname) || SPELLING_DICTIONARY_FILE.test(pathname)) return null;
 
   const segments = pathname.slice(1).split("/").filter((s) => s !== "");
   if (segments.length === 0) return null;
@@ -238,17 +267,15 @@ export function cleanSiteLookupFrom(
   return { handle, routePath, legacySlug };
 }
 
-/**
- * Ask the control plane whether `<handle>` has a live published site at `routePath`.
- * Returns `false` for unpublished workspaces, unknown workspaces, timeouts, or errors,
- * so the Worker returns 404 without revealing whether a private workspace exists.
- */
-export async function isPublishedCleanSite(
+/** What the published-site check learned about a clean site address. */
+export type CleanSiteCheck = "published" | "missing" | "unknown";
+
+/** One ask of the control plane; `unknown` when it could not answer (timeout, error, non-200). */
+async function askPublishedCleanSite(
   handle: string,
   routePath: string,
-  convexOrigin: string | null,
-): Promise<boolean> {
-  if (convexOrigin === null) return false;
+  convexOrigin: string,
+): Promise<CleanSiteCheck> {
   try {
     const response = await fetch(`${convexOrigin}/site/preview`, {
       method: "POST",
@@ -256,10 +283,34 @@ export async function isPublishedCleanSite(
       body: JSON.stringify({ handle, routePath }),
       signal: AbortSignal.timeout(SITE_CHECK_TIMEOUT_MS),
     });
-    if (!response.ok) return false;
+    if (!response.ok) return "unknown";
     const answer = parseSitePreview(await response.json());
-    return answer.siteName !== null;
+    return answer.siteName !== null ? "published" : "missing";
   } catch {
-    return false;
+    return "unknown";
   }
+}
+
+/**
+ * Ask the control plane whether `<handle>` has a live published site at `routePath`.
+ *
+ * `missing` (a definite "no": unpublished, unknown workspace, or no control
+ * plane configured) is the only answer the Worker turns into its 404. When the
+ * control plane could not be asked, the ask is retried once and then answered
+ * `unknown`: a slow or failed check on a fresh Worker version is not proof the
+ * site is missing. Reading it as missing 404'd `/seyi` and `/supa` for about a
+ * minute right after `CLEAN_URLS` went on (2026-12-19 23:25Z), and `/supa` on 3
+ * of 6 requests at 02:00Z. On `unknown` the Worker serves the app, which asks
+ * for the site itself and draws "Nothing here" for one that is not published,
+ * so an unpublished workspace still never reaches the editor.
+ */
+export async function checkPublishedCleanSite(
+  handle: string,
+  routePath: string,
+  convexOrigin: string | null,
+): Promise<CleanSiteCheck> {
+  if (convexOrigin === null) return "missing";
+  const first = await askPublishedCleanSite(handle, routePath, convexOrigin);
+  if (first !== "unknown") return first;
+  return await askPublishedCleanSite(handle, routePath, convexOrigin);
 }

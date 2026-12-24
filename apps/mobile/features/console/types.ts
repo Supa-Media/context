@@ -69,12 +69,6 @@ export interface ConsoleContext {
    * context, which has no membership row to remember a visit in.
    */
   hasNewActivity?: boolean;
-  /**
-   * Whether this person put the setup checklist away here, on any device —
-   * `workspaceMembers.setupRetiredAt`. Absent on rows from before the field
-   * and on the pinned context. See `useSetupWidget`.
-   */
-  setupRetired?: boolean;
   status: StatusTone;
   /**
    * What this workspace draws in its mark, when its owner chose something
@@ -167,7 +161,7 @@ export interface ConsoleClient {
    * silent.
    */
   context: string;
-  /** "Full access · last used 4 minutes ago" */
+  /** "Full access · used 4 min ago" */
   detail: string;
   /**
    * Whether this is the viewer's own client, from `listGrants`' `isMine`.

@@ -13,7 +13,7 @@ import { OneSignInScreen } from "./OneSignInScreen";
 export function LoginGate() {
   const colors = useColors();
   const settings = useQuery(api.functions.oneSignIn.settings, {});
-  if (settings === undefined) return <View style={{ flex: 1, backgroundColor: colors.ground }} testID="login-waiting" />;
+  if (settings === undefined) return <View style={{ flex: 1, backgroundColor: colors.noteSheet }} testID="login-waiting" />;
   if (settings.on) return <OneSignInScreen google={settings.google} />;
   return <LoginScreen />;
 }

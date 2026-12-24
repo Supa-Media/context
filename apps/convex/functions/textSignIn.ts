@@ -7,7 +7,7 @@ import { hashToken } from "./lib/crypto";
 import { personalWorkspaceOf } from "./textLinks";
 import { hashOneTimeCode } from "./lib/oneTimeCodes";
 import { startStatus, textCodeToHolder, type StartStatus } from "./phoneSignIn";
-import { checkCode } from "./phoneCodes";
+import { checkCode, hasLiveCode } from "./phoneCodes";
 
 /**
  * A ten-digit code that signs `userId` in through `phone-verify`, for a page that has just proved `phone` with a texted
@@ -55,18 +55,29 @@ export async function mintPhoneSignInCode(ctx: MutationCtx, userId: Id<"users">,
  *  - Opening hands back nothing that signs in: only the phone's last four
  *    digits, so the page can say where the code went, and where to go once
  *    signed in.
- *  - It is opened once, within a day. The token is 256 bits and only its hash
- *    is kept. The model never sees a link: the texting Worker asks for it and
- *    sends it (Tex's Worker).
+ *  - It opens as often as it is tapped, for a day (Dev, 2026-12-21: "why can't
+ *    it work for multiple clicks but just remain gated on the code sent"). It
+ *    opened once until then, and a browser that loaded the page twice sent its
+ *    person to the email sign-in. Opening it again asks for the code already
+ *    texted; another is texted only when none is live (`openByHash`), so two
+ *    openings at once never text two codes, the second ending the first.
+ *  - The token is 256 bits and only its hash is kept. The model never sees a
+ *    link: the texting Worker asks for it and sends it (Tex's Worker).
  *  - Where it goes once signed in is built here, never taken from the link.
  *
- * Opening is a button-free page action, not the link itself, so a preview
- * that fetches the address without running the page spends nothing.
+ * "Opening" here is `open`, which the page calls when its button is pressed,
+ * never when it loads (Dev, 2026-12-21), so a preview of the address, or a
+ * page loaded twice, texts nobody.
  */
 
 export const SIGN_IN_LINK_ROUTE = "/signin";
 export const SIGN_IN_LINK_TTL_MS = 24 * 60 * 60 * 1000;
 export const SIGN_IN_CODE_TTL_MS = 5 * 60 * 1000;
+/**
+ * How long an opening that is texting a code speaks for the ones beside it. It outlasts the wait on Tex's line
+ * (`lib/texLineCodes.ts`), after which the code it kept is there to be seen.
+ */
+export const OPENING_TEXTS_MS = 20 * 1000;
 /** The code an opening mints: ten digits, the most the provider takes, so never a texted code's six. */
 export const SIGN_IN_CODE_LENGTH = 10;
 
@@ -133,9 +144,9 @@ const openAnswer = v.union(
 );
 
 /**
- * The page's one call: open the link in `token`. `open` texts the phone a code
- * and hands back the phone and where to go once the code is typed; `spent`
- * (opened before, expired, or never issued) carries where it would have gone,
+ * The page's button: open the link in `token`. `open` texts the phone a code,
+ * unless one is live already, and hands back the phone's last four digits and
+ * where to go once the code is typed; `spent` (expired, or never issued) carries where it would have gone,
  * when known, so the page can send them to the ordinary sign-in on the way there.
  */
 export const open = action({
@@ -143,19 +154,23 @@ export const open = action({
   returns: openAnswer,
   handler: async (ctx, { token }): Promise<OpenAnswer> => {
     if (!TOKEN_SHAPE.test(token)) return { status: "spent" as const };
-    const opened: { status: "spent"; next?: string } | { status: "open"; phone: string; next: string } =
+    const opened: { status: "spent"; next?: string } | { status: "open"; phone: string; next: string; textNow: boolean } =
       await ctx.runMutation(internal.functions.textSignIn.openByHash, { tokenHash: await hashToken(token) });
     if (opened.status !== "open") return opened;
-    const sent = await textCodeToHolder(ctx, opened.phone);
+    const sent = opened.textNow ? await textCodeToHolder(ctx, opened.phone) : "sent";
     return { status: "open", ending: opened.phone.slice(-4), next: opened.next, sent };
   },
 });
 
+/**
+ * Opens a link within its day. `textNow` is false when a code is already on its way or live, so this opening texts none.
+ * Decided and marked in one mutation, so of two openings at once exactly one texts.
+ */
 export const openByHash = internalMutation({
   args: { tokenHash: v.string() },
   returns: v.union(
     v.object({ status: v.literal("spent"), next: v.optional(v.string()) }),
-    v.object({ status: v.literal("open"), phone: v.string(), next: v.string() }),
+    v.object({ status: v.literal("open"), phone: v.string(), next: v.string(), textNow: v.boolean() }),
   ),
   handler: async (ctx, { tokenHash }) => {
     const row = await ctx.db
@@ -164,10 +179,13 @@ export const openByHash = internalMutation({
       .first();
     if (row === null) return { status: "spent" as const };
     const now = Date.now();
-    if (row.openedAt !== undefined || row.expiresAt <= now) return { status: "spent" as const, next: row.next };
-    // Opened, and nothing minted: the code that signs in is the six-digit one texted to the phone.
-    await ctx.db.patch(row._id, { openedAt: now });
-    return { status: "open" as const, phone: row.phone, next: row.next };
+    if (row.expiresAt <= now) return { status: "spent" as const, next: row.next };
+    const textingNow = row.openedAt !== undefined && now - row.openedAt < OPENING_TEXTS_MS;
+    // A code only counts for a link that was opened: a first opening always texts one.
+    const textNow = !textingNow && (row.openedAt === undefined || !(await hasLiveCode(ctx, row.phone)));
+    // Nothing that signs in is minted here: that is the six-digit code texted to the phone.
+    if (textNow) await ctx.db.patch(row._id, { openedAt: now });
+    return { status: "open" as const, phone: row.phone, next: row.next, textNow };
   },
 });
 

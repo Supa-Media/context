@@ -6,6 +6,7 @@ import { attachTreeListing } from "../../functions/lib/nodes/treeNames";
 import { NOTE_ID, keyedFixture, liveAt, rowOf } from "./keyedFixture.helpers";
 import { OWNER, TEAM, start, type Fixture } from "./moveFixture.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { clearScheduled, putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
 
 // Archive keeps the workspace's shape (owner, 2026-10-18; `lib/nodes/archiveTwins.ts`,
 // `archiveMirror.cjs`): each built-in folder has a marked twin in Archive that follows its
@@ -170,6 +171,35 @@ describe("the hourly tidy finds the workspaces that still have date folders", ()
     });
     await f.t.mutation(internal.functions.archiveTidy.catchUp, {});
     expect(await scheduledTidies(f)).toBe(1);
+  });
+
+  // Off Convex (SUPA-93): `owesTidy` reads Convex's copy, which decides nothing once it has stopped for a workspace on
+  // its object. Sabotage (checked): drop the `copyStale` skip and the last line fails.
+  test("a workspace on its object starts no tidy once Convex's copy has stopped", async () => {
+    const f = await withArchive();
+    await f.t.run(async (ctx) => {
+      const archive = await treeNodeAt(ctx.db, f.ws, "9-archive");
+      await ctx.db.insert("nodes", {
+        workspaceId: f.ws,
+        noteId: NOTE_ID(502),
+        path: "9-archive/2026-10-15T22-16-49-545Z",
+        name: "2026-10-15T22-16-49-545Z",
+        parentId: archive!._id,
+        kind: "folder",
+        observedAt: 1,
+      });
+    });
+    const pending = async () =>
+      (await f.t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect())).filter(
+        (job) => job.name.includes("archiveTidy:tidyWorkspace") && job.state.kind === "pending",
+      ).length;
+    await putOnObject(f.t, f.ws);
+    await f.t.mutation(internal.functions.archiveTidy.catchUp, {});
+    expect(await pending()).toBe(1);
+    await clearScheduled(f.t);
+    await stopTreeCopy(f.t);
+    await f.t.mutation(internal.functions.archiveTidy.catchUp, {});
+    expect(await pending()).toBe(0);
   });
 });
 

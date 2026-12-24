@@ -20,7 +20,7 @@ export type LinkHoldAction = "open" | "edit" | "copy" | "remove";
 /** Which rows a held link's menu offers: editing only where the note can be changed. */
 export function linkHoldActions(link: HeldLink, editable: boolean): LinkHoldAction[] {
   return [
-    "open",
+    ...(link.missing === undefined ? (["open"] as const) : []),
     ...(editable ? (["edit"] as const) : []),
     ...(link.url === undefined ? [] : (["copy"] as const)),
     ...(editable && link.removable ? (["remove"] as const) : []),
@@ -95,7 +95,7 @@ export function LinkHoldMenu({
     label: ROWS[action].label,
     danger: action === "remove",
     testID: `link-hold-${action}`,
-    leading: <Icon name={ROWS[action].icon} size={16} color={action === "remove" ? colors.critText : colors.text} />,
+    leading: <Icon name={ROWS[action].icon} size={16} color={action === "remove" ? colors.critText : colors.accent} />,
   }));
   const header = (
     <Pressable
@@ -109,7 +109,7 @@ export function LinkHoldMenu({
       testID="link-hold-card"
     >
       <View style={styles.cardHead}>
-        <Icon name="link" size={18} color={colors.accent} />
+        <Icon name="link" size={18} />
         <Text variant="rowTitle" numberOfLines={2} style={styles.label}>
           {link.label}
         </Text>

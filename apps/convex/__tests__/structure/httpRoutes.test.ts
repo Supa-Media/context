@@ -411,7 +411,9 @@ describe("the gateway's HTTP routes", () => {
     expect(body).toContain("previewTitleForToken");
     // `cover` (owner, 2026-10-27, `docs/decisions/privacy-and-sharing/page-covers.md`):
     // an 8-hex version of a linked page's cover, `null` for every absence and
-    // every card that is not a page's, so the tuple keeps one absence.
+    // every card that is not a page's, so the tuple keeps one absence. `card`
+    // (Dev, 2026-12-22) names one of the edge's pictures: a note, folder or
+    // form, and a pose picked from the title beside it. `null` for every absence.
     expect(body).toMatch(
       /json\(\{\s*title:\s*result\.title,\s*openToAnyone:\s*result\.openToAnyone,\s*cover:/,
     );
@@ -437,7 +439,7 @@ describe("the gateway's HTTP routes", () => {
       expect(
         keys,
         "every sharePreview response returns exactly these fields",
-      ).toEqual(["cover", "openToAnyone", "title"]);
+      ).toEqual(["card", "cover", "openToAnyone", "title"]);
     }
   });
 
@@ -461,19 +463,17 @@ describe("the gateway's HTTP routes", () => {
    * made from anything but the visible names themselves.
    */
   /**
-   * A website page's route is four fields wide, on every return: the page's
-   * title, one line of description, the site's name, and a card version that
-   * is a digest of the two names. Nothing else a page resolution carries
+   * A website page's route is seven fields wide, on every return: the page's
+   * title, one line of description, the site's name, a card version that is a
+   * digest of what the card shows, and the type and size of a picture the site
+   * chose for it (`image:`). Nothing else a page resolution carries
    * (the Markdown, the navigation, the audience, the workspace) may leave.
    */
-  test("the website page route returns four fields and no more", () => {
+  test("the website page route returns seven fields and no more", () => {
     const source = routedSource();
     for (const keys of unauthenticatedRouteResponses(source, "sitePreview")) {
       expect(keys, "every sitePreview response returns exactly these fields").toEqual([
-        "cardVersion",
-        "description",
-        "siteName",
-        "title",
+        "cardHeight", "cardType", "cardVersion", "cardWidth", "description", "siteName", "title",
       ]);
     }
     const body = routeImplementation(source, "sitePreview");
@@ -519,7 +519,7 @@ describe("the gateway's HTTP routes", () => {
       expect(
         keys,
         "every shareNotePreview response returns exactly these fields",
-      ).toEqual(["cardToken", "children", "cover", "title"]);
+      ).toEqual(["card", "cardToken", "children", "cover", "title"]);
     }
     for (const forbidden of [
       "workspaceId",
@@ -582,7 +582,7 @@ describe("the gateway's HTTP routes", () => {
       expect(
         keys,
         "every shareShortLinkPreview response returns exactly these fields",
-      ).toEqual(["cardVersion", "cover", "title"]);
+      ).toEqual(["card", "cardVersion", "cover", "title"]);
     }
 
     for (const forbidden of [

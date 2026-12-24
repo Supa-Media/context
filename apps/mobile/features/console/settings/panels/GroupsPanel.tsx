@@ -1,13 +1,13 @@
+import { errorWords } from "../../files/browser/errorWords";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Button, PressRow } from "../../../design/components/Button";
+import { StyleSheet, View } from "react-native";
+import { PressRow } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
-import { Grow, Row } from "../../../design/components/Card";
-import { Hint } from "../../../design/components/Field";
 import { FormError, TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { radii } from "../../../design/tokens";
+import { RowButton, RowButtons, RowDetail, RowNote, SettingsRow } from "../rows/SettingsRow";
 import { useArming } from "../../useArming";
 import {
   addableMembers,
@@ -55,18 +55,15 @@ export function GroupsPanel({
   view,
   members,
   slug,
-  bare = false,
 }: {
-  /** Drop the heading and lede, for a caller that has already named the block. */
-  bare?: boolean;
   view: GroupsView;
   /** This context's people, for the add control. */
   members: readonly ConsoleMember[];
   /** The workspace's own slug, shown as the fixed half of a new name. */
   slug: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const { actions } = view;
+  const [open, setOpen] = useState(false);
 
   // A query that came back as an error is neither an empty list nor a
   // permanent "Loading…" — the same guard `SharedLinksPanel` makes.
@@ -81,54 +78,34 @@ export function GroupsPanel({
     );
   }
 
+  const names = view.groups.map((group) => group.label).join(", ");
   return (
-    <View>
-      {/*
-        The settings artboard (2026-09-29): a heading and one sentence, then a
-        row per group — its name and who is in it — that opens to the names,
-        the additions and Delete.
-      */}
-      {bare ? null : (
+    <>
+      <SettingsRow
+        icon="people"
+        title="Groups"
+        value={view.loading ? "Loading" : view.groups.length === 0 ? "None yet" : names}
+        control={
+          view.groups.length === 0 && actions === undefined ? null : (
+            <RowButton
+              label={open ? "Close" : actions === undefined ? "View" : "Manage"}
+              expanded={open}
+              accessibilityLabel={open ? "Close groups" : "Groups"}
+              onPress={() => setOpen(!open)}
+              testID="sharing-groups-toggle"
+            />
+          )
+        }
+      />
+      {open ? (
         <>
-          <Text variant="noteTitle">Groups</Text>
-          <Text variant="rowSub" style={styles.lede}>
-            Give a folder to a group instead of naming people one by one.
-          </Text>
+          {view.groups.map((group) => (
+            <GroupRow key={group.groupId} group={group} members={members} actions={actions} />
+          ))}
+          {actions === undefined ? null : <NewGroup slug={slug} actions={actions} />}
         </>
-      )}
-
-      <View style={styles.list}>
-        {view.groups.length === 0 ? (
-          <Row>
-            <Grow>
-              <Text variant="rowSub">
-                {view.loading
-                  ? "Loading…"
-                  : "No groups yet. Make one when you find yourself naming the same people twice."}
-              </Text>
-            </Grow>
-          </Row>
-        ) : null}
-
-        {view.groups.map((group, index) => (
-          <GroupRow
-            key={group.groupId}
-            group={group}
-            members={members}
-            actions={actions}
-            first={index === 0}
-          />
-        ))}
-      </View>
-
-      {actions === undefined ? (
-        <Text variant="foot" style={styles.readOnly}>
-          Only an owner of this workspace can see or change its groups.
-        </Text>
-      ) : (
-        <NewGroup slug={slug} actions={actions} />
-      )}
-    </View>
+      ) : null}
+    </>
   );
 }
 
@@ -136,15 +113,12 @@ function GroupRow({
   group,
   members,
   actions,
-  first,
 }: {
   group: ConsoleGroup;
   members: readonly ConsoleMember[];
   actions?: GroupActions;
-  first: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [open, setOpen] = useState(false);
   const live = group.members.filter((member) => member.live).map(memberLabel);
   const [failure, setFailure] = useState<string | null>(null);
@@ -167,86 +141,66 @@ function GroupRow({
     try {
       await action();
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error));
+      setFailure(errorWords(error, "That didn’t work. Try again."));
     } finally {
       setBusy(false);
     }
   }
 
+  const armed = removal.stage === "armed";
   return (
-    <View style={first ? null : styles.divided}>
-      <Pressable
-        role="button"
-        aria-expanded={open}
-        accessibilityLabel={`${group.label}: ${groupSummary(group)}`}
-        onPress={() => setOpen((was) => !was)}
-        style={styles.groupHead}
-        testID={`group-open-${group.groupId}`}
-      >
-        <Grow>
-          <Text variant="rowTitle">{group.label}</Text>
-          <Text variant="rowSub" style={styles.groupSub}>
-            {[live.length === 0 ? "Nobody yet" : live.join(", "), groupRuleToken(group)].join(" · ")}
-          </Text>
-        </Grow>
-        <Icon name={open ? "chevronDown" : "chevronRight"} size={14} color={colors.muted} />
-      </Pressable>
-
-      {open ? (
-      <Row style={styles.groupBody}>
-      <Grow>
-        <Text variant="rowSub">{groupSummary(group)}</Text>
-        <View style={styles.chips}>
-          {group.members.map((member) => (
-            <MemberChip
-              key={member.userId}
-              member={member}
-              onRemove={
-                actions === undefined
-                  ? undefined
-                  : () => run(() => actions.removeMember(group.groupId, member.userId))
-              }
+    <>
+      <SettingsRow
+        nested
+        title={group.label}
+        value={[live.length === 0 ? "Nobody yet" : live.join(", "), groupRuleToken(group)].join(" · ")}
+        disclosure={{ open, label: `${group.label}: ${groupSummary(group)}`, onToggle: () => setOpen((was) => !was), testID: `group-open-${group.groupId}` }}
+        control={
+          actions === undefined ? null : (
+            <RowButton
+              label={armed ? "Confirm" : "Delete"}
+              confirm={armed}
+              tone="danger"
+              disabled={busy}
+              accessibilityLabel={armed ? `Confirm: delete the group ${group.label}` : `Delete the group ${group.label}`}
+              onPress={removal.press}
+              testID={`group-delete-${group.groupId}`}
             />
-          ))}
-        </View>
-
-        {note === null ? null : (
-          <Text variant="foot" style={styles.note}>
-            {note}
-          </Text>
-        )}
-
-        {actions === undefined || addable.length === 0 ? null : (
-          <View style={styles.chips}>
-            {addable.map((member) => (
-              <Button
-                key={member.userId}
-                label={`+ ${member.name ?? member.email ?? member.userId}`}
-                accessibilityLabel={`Add ${member.name ?? member.email ?? member.userId} to this group`}
-                variant="mini"
-                disabled={busy}
-                onPress={() => run(() => actions.addMember(group.groupId, member.userId))}
-                testID={`group-add-${member.userId}`}
-              />
-            ))}
-          </View>
-        )}
-
-        {failure === null ? null : <FormError headline={failure} />}
-      </Grow>
-
-      {actions === undefined ? null : (
-        <Button
-          label={removal.stage === "armed" ? "Press again to delete" : "Delete"}
-          variant={removal.stage === "armed" ? "danger" : "mini"}
-          disabled={busy}
-          onPress={removal.press}
-          testID={`group-delete-${group.groupId}`}
-        />
-      )}
-      </Row>
+          )
+        }
+      />
+      {open ? (
+        <RowDetail>
+          {group.members.length === 0 ? null : (
+            <View style={styles.chips}>
+              {group.members.map((member) => (
+                <MemberChip
+                  key={member.userId}
+                  member={member}
+                  onRemove={actions === undefined ? undefined : () => run(() => actions.removeMember(group.groupId, member.userId))}
+                />
+              ))}
+            </View>
+          )}
+          {note === null ? null : <RowNote>{note}</RowNote>}
+          {actions === undefined || addable.length === 0 ? null : (
+            <RowButtons>
+              {addable.map((member) => (
+                <RowButton
+                  key={member.userId}
+                  label={`Add ${member.name ?? member.email ?? member.userId}`}
+                  accessibilityLabel={`Add ${member.name ?? member.email ?? member.userId} to this group`}
+                  disabled={busy}
+                  onPress={() => run(() => actions.addMember(group.groupId, member.userId))}
+                  testID={`group-add-${member.userId}`}
+                />
+              ))}
+            </RowButtons>
+          )}
+        </RowDetail>
       ) : null}
-    </View>
+      {failure === null ? null : <FormError headline={failure} />}
+    </>
   );
 }
 
@@ -257,7 +211,6 @@ function MemberChip({
   member: ConsoleGroupMember;
   onRemove?: () => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={[styles.chip, member.live ? null : styles.chipDead]}>
@@ -280,7 +233,7 @@ function MemberChip({
           style={styles.chipRemove}
           testID={`group-drop-${member.userId}`}
         >
-          <Icon name="close" size={12} color={colors.text2} />
+          <Icon name="close" size={12} />
         </PressRow>
       )}
     </View>
@@ -297,7 +250,6 @@ function MemberChip({
  * question "can I call this @leads?" being answered by a refusal.
  */
 function NewGroup({ slug, actions }: { slug: string; actions: GroupActions }) {
-  const styles = useThemedStyles(makeStyles);
   const [label, setLabel] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -309,53 +261,33 @@ function NewGroup({ slug, actions }: { slug: string; actions: GroupActions }) {
       await actions.create(label);
       setLabel("");
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error));
+      setFailure(errorWords(error, "That didn’t work. Try again."));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <View style={styles.new}>
-      <Row>
-        <Text variant="rowSub" style={styles.prefix}>{`@${slug}-`}</Text>
-        <Grow>
-          <TextField
-            label="New group"
-            value={label}
-            onChangeText={setLabel}
-            placeholder="leads"
-            autoCapitalize="none"
-            autoCorrect={false}
-            testID="group-new-label"
-          />
-        </Grow>
-        <Button
-          label="Create"
-          variant="accent"
-          disabled={busy || !canSubmitLabel(label)}
-          onPress={submit}
-          testID="group-create"
-        />
-      </Row>
-      <Hint>
-        The <Text variant="meta">{`@${slug}-`}</Text> is this workspace's own name and cannot be
-        edited. Group names share one list with every username, so the prefix is what keeps
-        yours yours.
-      </Hint>
+    <RowDetail>
+      <TextField
+        label={`New group, @${slug}-`}
+        value={label}
+        onChangeText={setLabel}
+        placeholder="leads"
+        autoCapitalize="none"
+        autoCorrect={false}
+        testID="group-new-label"
+      />
+      <RowButtons>
+        <RowButton label="Create" accessibilityLabel="Create this group" disabled={busy || !canSubmitLabel(label)} onPress={submit} testID="group-create" />
+      </RowButtons>
       {failure === null ? null : <FormError headline={failure} />}
-    </View>
+    </RowDetail>
   );
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  lede: { marginTop: 2, marginBottom: 10 },
-  list: { paddingVertical: 0 },
-  divided: { borderTopWidth: 1, borderTopColor: colors.line },
-  groupHead: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
-  groupSub: { marginTop: 2 },
-  groupBody: { paddingTop: 0, paddingBottom: 12 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   // The chip's close control: a real target around a small mark, not a bare
   // "×" label that read as part of the name.
   chipRemove: { width: 22, height: 22, alignItems: "center", justifyContent: "center" },
@@ -378,8 +310,4 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     borderColor: colors.lineStrong,
   },
   chipDeadText: { color: colors.muted, textDecorationLine: "line-through" },
-  note: { marginTop: 8 },
-  new: { marginTop: 12, gap: 8 },
-  prefix: { fontFamily: "JetBrainsMono_400Regular", color: colors.muted },
-  readOnly: { marginTop: 12 },
 });

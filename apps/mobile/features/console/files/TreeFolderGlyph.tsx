@@ -8,7 +8,7 @@ import { chatServiceOfIcon } from "./chatHomeTitles";
 import { isNestedJobIcon, jobOfIcon, twinJobOfIcon } from "./jobIcons/marker";
 import { contextIconOf, contextPartOf } from "@context/shared/src/contextIcons.cjs";
 import { pointerType, radii } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 
 /**
  * A folder's glyph in the tree: its own emoji, or the plain folder icon, and
@@ -57,7 +57,6 @@ export function TreeFolderGlyph({
   /** The pointer came over the icon or a finger went down on it: the picker is likely next, so start what it will ask for. */
   onIntent?: () => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const ref = useRef<View>(null);
   // A group chat's home draws its app, iMessage or WhatsApp, and only draws it: there is no icon to pick.
@@ -68,7 +67,7 @@ export function TreeFolderGlyph({
   // Archive's copy of a built-in folder: drawn, like the folder it mirrors, so no picker either.
   const twin = twinJobOfIcon(icon);
   if (twin !== null) return <JobIcon job={twin} size={16} archived testID="tree-folder-twin" />;
-  const plain = <Icon name={sheet ? "table" : note ? "file" : "folder"} size={14} color={colors.chromeMuted} />;
+  const plain = <Icon name={sheet ? "table" : note ? "file" : "folder"} size={14} />;
   const glyph =
     icon === null ? (
       plain

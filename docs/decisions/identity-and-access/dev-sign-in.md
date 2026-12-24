@@ -35,6 +35,17 @@ no mailed code and no workflow to run. Production sign-in is untouched.
    signs in through the ordinary `auth:signIn`. Nothing is mailed. Logs carry
    the persona and the email domain, never the address, token or code.
 
+**Bots (2026-12-22).** Seyi decided, at 5:12 PM ET on Dec 22, that bots may sign
+in to test copies (staging and pull request previews) as the made-up personas,
+"from now on": test copies only, never production, a real workspace or a real
+person's account. A bot holds a Cloudflare Access service token; Access adds
+the same signed `Cf-Access-Jwt-Assertion`, with a `common_name` client id and
+no email. The control plane accepts it only when that client id is listed in
+`DEV_SIGN_IN_BOT_CLIENT_IDS` (ids are not secrets; the token's secret half
+never reaches this code, notes or logs; unset means no bot may), after the same
+signature, issuer, audience and date checks, on the same deployments. The log
+says `bot-service-token`, never the client id. Everything below applies unchanged.
+
 **Production is refused three ways**: the deployment check, the two values
 production is never given (`scripts/staging-env.mjs` names them for staging,
 which previews copy), and `issueTarget`, which issues a persona nowhere else.

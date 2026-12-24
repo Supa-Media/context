@@ -300,7 +300,12 @@ describe("a folder's about note", () => {
     expect(strip(one("folder-lede-edit").textContent)).toBe("Add a short description");
     await press(one("folder-lede-edit"));
     await act(async () => {});
-    await type(one("folder-lede-input") as HTMLTextAreaElement, "Things to get done.");
+    const field = one("folder-lede-input") as HTMLTextAreaElement;
+    // The app's shared field, named for a screen reader, asking in the words that were pressed on any folder (Dev, 2026-12-22).
+    expect(field.getAttribute("aria-label")).toBe("Description");
+    expect(field.getAttribute("placeholder")).toBe("Add a short description");
+    expect(getComputedStyle(field).borderTopWidth).toBe("1px");
+    await type(field, "Things to get done.");
     expect(writes).toEqual([["1-projects/do this/about.md", "lede", "Things to get done.", { create: true }]]);
   });
 

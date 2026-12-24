@@ -1,3 +1,5 @@
+import { keepNextVersionReady } from "./nextVersion.web";
+
 /**
  * Register the app-shell service worker — web.
  *
@@ -42,6 +44,7 @@ export function keepAppShellOffline(): void {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
 
   const register = () => {
+    keepNextVersionReady();
     void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
       // See the header: unavailable is the ordinary case, not an error.
     });

@@ -23,13 +23,17 @@
  */
 
 import { afterEach, beforeAll, describe, jest, test } from "@jest/globals";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { act, createElement as h, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/** The app's own fonts, from `public/`: in a machine's stand-in face a line can fit here and be cut in the app. */
+const PUBLIC = resolve(__dirname, "../public");
+const FONTS = readFileSync(resolve(PUBLIC, "context-fonts.css"), "utf8").replaceAll('url("/', `url("file://${PUBLIC}/`);
 
 const OUT = resolve(process.env.DATA_SOURCES_SHOTS_DIR ?? "/tmp/data-sources-shots");
 
@@ -385,7 +389,6 @@ function BoardView({ board, compact }: { board: BoardId; compact: boolean }) {
         h(ConnectSourceDialog, {
           dataFolder: "data",
           taken: new Set<string>(),
-          sheet: compact,
           sources: ws.sources,
           onMake: async () => null,
           onMakeUrl: async () => null,
@@ -485,6 +488,7 @@ function page(title: string, body: string, css: string, size: { width: number; h
   body { -webkit-font-smoothing: antialiased; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   #shot { width: ${size.width}px; ${phone ? "min-height" : "height"}: ${size.height}px; overflow: hidden; position: relative; }
 </style>
+<style>${FONTS}</style>
 <style id="rnw">${css}</style>
 </head><body><div id="shot">${body}</div></body></html>`;
 }
@@ -602,8 +606,13 @@ describe("data sources shots", () => {
     ["07", "07-github-folder", "light", false],
     ["07", "07-github-folder", "light", true],
     ["09", "09-evalci-folder", "light", false],
+    ["09", "09-evalci-folder", "light", true],
+    ["07", "07-github-folder", "dark", false],
     ["10", "10-context-folder", "light", false],
+    ["10", "10-context-folder", "light", true],
+    ["10", "10-context-folder", "dark", false],
     ["11", "11-metrics-folder", "light", false],
+    ["11", "11-metrics-folder", "light", true],
     ["12", "12-metric-note", "light", false],
     ["empty", "x1-empty-data-folder", "light", false],
     ["empty", "x1-empty-data-folder", "light", true],

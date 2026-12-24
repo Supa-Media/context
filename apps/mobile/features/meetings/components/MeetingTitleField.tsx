@@ -1,5 +1,5 @@
 import { memo, useRef } from "react";
-import { StyleSheet, TextInput } from "react-native";
+import { Platform, StyleSheet, TextInput } from "react-native";
 import { fonts, pointerType as t, tracking } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 
@@ -115,6 +115,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     outlineWidth: 0,
     // Safari draws its focus ring whatever the width; only `none` stops it.
     outlineStyle: "none" as never,
+    // A long name ends in "…" while nobody is typing in it, never mid-letter.
+    ...(Platform.OS === "web" ? ({ textOverflow: "ellipsis" } as object) : null),
   },
   compact: {
     fontFamily: fonts.body,

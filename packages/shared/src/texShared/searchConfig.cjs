@@ -31,6 +31,9 @@ const SEARCH_SETTINGS_BOUNDS = Object.freeze({
   phraseBonus: { min: 0, max: 1, integer: false },
   snippetPhraseBonus: { min: 0, max: 1, integer: false },
   boostFactor: { min: 1, max: 10, integer: false },
+  mineBoostFactor: { min: 1, max: 10, integer: false },
+  staffMineBoostFactor: { min: 1, max: 10, integer: false },
+  askerFirstPerson: { min: 0, max: 1, integer: true },
   meaningFloor: { min: 0, max: 1, integer: false },
   looseReads: { min: 0, max: 20, integer: true },
   hits: { min: 1, max: 50, integer: true },
@@ -69,7 +72,7 @@ const SETTINGS_OF = Object.freeze({
   rerank: Object.freeze(["rerankTop", "rerankWeight", "rerankChars", "readLate", "leadChars"]),
   code: Object.freeze([]),
   answer: Object.freeze([]),
-  fuse: Object.freeze(["hits", "rrfK", "loosePenalty", "titleWeight", "phraseBonus", "snippetPhraseBonus", "meaningFloor", "looseReads", "boostFactor", "logPrior", "inboxPrior", "rerankWeight", "sharedWords", "workspaceWeight", "openMine", "openPeople", "openAi"]),
+  fuse: Object.freeze(["hits", "rrfK", "loosePenalty", "titleWeight", "phraseBonus", "snippetPhraseBonus", "meaningFloor", "looseReads", "boostFactor", "mineBoostFactor", "staffMineBoostFactor", "askerFirstPerson", "logPrior", "inboxPrior", "rerankWeight", "sharedWords", "workspaceWeight", "openMine", "openPeople", "openAi"]),
 });
 
 /** The steps every search needs, which a draft may not turn off: the others are passed over when off (`config/nodes.js`). */

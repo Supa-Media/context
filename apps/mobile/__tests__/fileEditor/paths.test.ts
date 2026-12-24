@@ -115,30 +115,30 @@ describe("names the bucket would refuse", () => {
 
 describe("moves that cannot work are refused before the round trip", () => {
   test("into itself", () => {
-    expect(describeMoveProblem("1-projects", "1-projects/plans", new Set())).toMatch(
-      /inside itself/,
-    );
-    expect(describeMoveProblem("1-projects", "1-projects", new Set())).toMatch(
-      /folder you are moving/,
-    );
+    expect(describeMoveProblem("1-projects", "1-projects/plans")).toMatch(/inside itself/);
+    expect(describeMoveProblem("1-projects", "1-projects")).toMatch(/folder you are moving/);
   });
 
   test("to where it already is", () => {
-    expect(describeMoveProblem("1-projects/a.md", "1-projects", new Set())).toMatch(
-      /already there/,
-    );
-  });
-
-  test("onto an existing name — a move never overwrites", () => {
-    expect(describeMoveProblem("1-projects/a.md", "2-areas", new Set(["a.md"]))).toMatch(
-      /already has something called a\.md/,
-    );
+    expect(describeMoveProblem("1-projects/a.md", "1-projects")).toMatch(/already there/);
   });
 
   test("a legal move says nothing and lands where you would expect", () => {
-    expect(describeMoveProblem("1-projects/a.md", "2-areas", new Set(["b.md"]))).toBeNull();
+    expect(describeMoveProblem("1-projects/a.md", "2-areas")).toBeNull();
     expect(moveTargetFor("1-projects/a.md", "2-areas")).toBe("2-areas/a.md");
     expect(moveTargetFor("1-projects/a.md", "")).toBe("a.md");
+  });
+
+  /** Sayo, 2026-12-14: a clash resolves on its own. It was a refusal naming the path it clashed with. */
+  test("onto a name already there, it takes the next free one and never overwrites", () => {
+    const into = (from: string, ...taken: string[]) => moveTargetFor(from, "2-areas", new Set(taken));
+    expect(into("1-projects/a.md", "a.md")).toBe("2-areas/a-2.md");
+    expect(into("1-projects/a.md", "a.md", "a-2.md")).toBe("2-areas/a-3.md");
+    // The two-part extensions decide what a file opens as, so the number never splits one.
+    expect(into("1-projects/map.excalidraw.md", "map.excalidraw.md")).toBe("2-areas/map-2.excalidraw.md");
+    expect(into("1-projects/home.page.md", "home.page.md")).toBe("2-areas/home-2.page.md");
+    // A folder has no extension, whatever its name holds.
+    expect(into("1-projects/v1.2", "v1.2")).toBe("2-areas/v1.2-2");
   });
 });
 

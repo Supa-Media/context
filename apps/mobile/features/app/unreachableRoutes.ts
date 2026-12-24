@@ -32,7 +32,7 @@ export const DELIBERATELY_UNREACHABLE: readonly RouteReachability[] = [
   },
   {
     route: "/console/[slug]/[...note]",
-    file: "app/(app)/console/[slug]/[...note].tsx",
+    file: "app/(app)/(workspace)/console/[slug]/[...note].tsx",
     reachable: false,
     reason:
       "Clean URLs (SUPA-233 Option A) editor path `/console/<workspace>/<note-path>`, " +

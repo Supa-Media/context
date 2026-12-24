@@ -7,10 +7,10 @@
  * published to everybody: turning the site on is that decision, and anyone who
  * opens the link sees the page. So a crawler is told what a visitor would be,
  * and no more — the page's title, its site's name, one line of description, and
- * a card drawn from those two names. The control plane decides whether there
- * is such a page (`/site/preview`), resolving it exactly as it would for an
- * anonymous visitor; this file only shapes the answer, and every absence is
- * the product card byte for byte.
+ * a card: the picture the site chose, else one drawn from those two names. The
+ * control plane decides whether there is such a page (`/site/preview`),
+ * resolving it exactly as it would for an anonymous visitor; this file only
+ * shapes the answer, and every absence is the product card byte for byte.
  */
 
 import { GENERIC_PREVIEW, type PreviewMeta } from "./meta";
@@ -32,6 +32,23 @@ export interface SitePreviewAnswer {
   description: string | null;
   siteName: string | null;
   cardVersion: string | null;
+  /** Set when the card is a picture the site chose (`image:`), not one we drew. */
+  cardImage?: SiteCardImage;
+}
+
+export interface SiteCardImage {
+  type: string;
+  size: { width: number; height: number } | null;
+}
+
+/** The picture types a site's card may be served as. */
+export const SITE_CARD_TYPES: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+
+function siteCardImage(payload: Record<string, unknown>): SiteCardImage | null {
+  const { cardType: type, cardWidth: width, cardHeight: height } = payload;
+  if (typeof type !== "string" || !SITE_CARD_TYPES.has(type)) return null;
+  const edge = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 20_000;
+  return { type, size: edge(width) && edge(height) ? { width, height } : null };
 }
 
 /** The control plane's answer, shape-checked. Anything malformed is absence. */
@@ -43,11 +60,13 @@ export function parseSitePreview(body: unknown): SitePreviewAnswer {
     return clean === "" ? null : clean.slice(0, max);
   };
   const version = payload.cardVersion;
+  const cardImage = siteCardImage(payload);
   return {
     title: text(payload.title, MAX_TITLE),
     description: text(payload.description, MAX_DESCRIPTION),
     siteName: text(payload.siteName, MAX_TITLE),
     cardVersion: typeof version === "string" && VERSION.test(version) ? version : null,
+    ...(cardImage === null ? {} : { cardImage }),
   };
 }
 
@@ -133,6 +152,9 @@ export function previewForSitePage(
       answer.cardVersion === null
         ? null
         : siteCardUrl(place.origin, place.handle, place.routePath, answer.cardVersion),
+    ...(answer.cardImage === undefined
+      ? {}
+      : { imageType: answer.cardImage.type, imageSize: answer.cardImage.size }),
     robots: "noindex, nofollow",
   };
 }

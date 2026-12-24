@@ -191,3 +191,13 @@ test("a stored CSV is read as its rows, never converted, and read again from whe
   assert.match(summed.content[0].text, /Dining: 10\.50 \(2 rows\)/, "4,000 identical coffee rows count once");
   assert.equal((await toolReadFile(store, "private", rules, overrides, path, -3)).isError, true);
 });
+
+test("a bare picture name, as a chat line embeds it, is refused with how to open it through its note", async () => {
+  const { store, rules, overrides } = await world();
+  const bare = text(await toolReadFile(store, "private", rules, overrides, "paste-dcd6514ac6ce0b88.jpg"));
+  assert.match(bare, /^not found\. A picture a note embeds/);
+  assert.match(bare, /args \{ image: "<name>" \}/);
+  // A path in a folder is a real file's address: its refusal stays the bare one, whether hidden or missing.
+  assert.match(text(await toolReadFile(store, "team", rules, overrides, "1-projects/vault/photo.jpg")), /^not found$/);
+  assert.match(text(await toolReadFile(store, "private", rules, overrides, "never.pdf")), /^not found$/);
+});

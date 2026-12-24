@@ -2,19 +2,19 @@
 
 By Urkel, Dec 9, 2026. **Status: approved by Sayo, 12:24 AM ET Dec 9. This guide is the rule.**
 
-This is the plain-text copy for the repository. The live mocks and every review comment stay in the Context project `projects/context-ui-ux-guide/`; the guide there leads, and a rule changes there first, then here in the pull request that follows it ([section 9](./9-how-agents-use-this.md)).
+This is the plain-text copy for the repository. The live mocks and every review comment stay in `resources/design/ui-guide/` in Context; the guide there leads, and a rule changes there first, then here in the pull request that follows it ([section 9](./9-how-agents-use-this.md)).
 
 > **Minimal and stylish at the same time.** Keep the screen quiet, and let one or two hand-drawn marks give it character. If a mark isn't helping, take it out.
 
 Sayo's opening principle, Dec 8, 2026 (added by Claude with Sayo's OK).
 
-**Sayo's picks so far (Dec 8, from the review comments):** R1 pencil and paper, R8 regular buttons (changed from the stamp at 11:33 PM ET), boxed fields in forms, R15 paper on the phone, calls 2 to 8 (below, each marked "picked"), seven pencil moments for motion (section 6), the trimmed account menu with a blue highlighter on the workspace you are in (section 4), and the hard rule **no status pills, anywhere**: status is plain words with a coloured pencil mark (section 2). Sayo also liked the sign-in and sign-up direction in the sign-in sketch (animated Tex, the dizzy reaction); Steve scopes it, and its screens join this guide then.
+**Sayo's picks so far (Dec 8, from the review comments):** R1 pencil and paper, R8 regular buttons (changed from the stamp at 11:33 PM ET), boxed fields in forms, R15 paper on the phone, calls 2 to 8 (below, each marked "picked"), seven pencil moments for motion (section 6), the trimmed account menu with a blue highlighter on the workspace you are in (section 4), and the hard rule **no status pills, anywhere**: status is a small drawn icon, then plain words (section 2; Dev, 2026-12-24, replacing the coloured pencil marks). Sayo also liked the sign-in and sign-up direction in the sign-in sketch (animated Tex, the dizzy reaction); Steve scopes it, and its screens join this guide then.
 
 **Every call answered (Sayo, 11:46 PM ET Dec 8):** keep R2 to R7 and R9 to R14 as they are; call 1 the step track; call 9 A; call 10 the note page #FBF8F1, note titles 32 and wiki-style blue links; call 11 all six behaviour rules. Also confirmed: the motion limits, the blue highlight on the open note in the file list, and bold names instead of dots in the account menu. Sayo approved the guide at 12:24 AM ET Dec 9, so it is the rule: nobody, person or agent, builds or changes Context's UI without reading the section that covers it first ([section 9](./9-how-agents-use-this.md); enforcing it is Steve's process call).
 
 **Freeze:** Sayo froze UI and UX changes at 9:28 PM ET Dec 8 and lifted the freeze when he approved this guide (12:24 AM ET Dec 9). Held UI pull requests are re-checked against the guide before they move.
 
-**The style in one line: pencil and paper** (R1, Sayo, Dec 8, confirmed in review). Warm paper and ink on every screen, one blue that means "yours" and "do this", regular buttons with 10 corners and boxed fields, status as plain words with a coloured pencil mark, picks circled in pencil, serif titles over a plain sans interface, hairlines instead of shadows, and motion you barely notice. It is built only from the app's own tokens and components. Nothing on screen should look like a template.
+**The style in one line: pencil and paper** (R1, Sayo, Dec 8, confirmed in review). Warm paper and ink on every screen, one blue that means "yours" and "do this", regular buttons with 10 corners and boxed fields, status as a small drawn icon and plain words, picks circled in pencil, serif titles over a plain sans interface, hairlines instead of shadows, and motion you barely notice. It is built only from the app's own tokens and components. Nothing on screen should look like a template.
 
 ## Everything decided so far
 
@@ -23,7 +23,7 @@ Sayo, 9:37 PM ET Dec 8: re-evaluate what has already been defined. He answered e
 ```csv
 #,Area,Today's rule,Decided,Alternatives,Recommendation,Sayo (Dec 8)
 R1,The style,"Pencil and paper (A): today's tokens, Libron serif titles, pencil marks, Tex blue main button","Sayo, Dec 8","B Graphite (cool, precise, black buttons); C Soft (lavender, round, shadows)","Keep A: it is the only one that looks like Context and nobody else",Picked: pencil and paper
-R2,Colour,"Warm white ground #FFFDF9, ink text, Tex blue accent; hue only for meaning","Sayo, Dec 4","Brand paper ground #EDE4D3 (the icon's paper); cool neutral white with period blue #2F7BF5","Keep warm white: paper without the beige cast on a full screen",Kept
+R2,Colour,"Warm white ground #FFFDF9, ink text, Tex blue accent; hue only for meaning","Sayo, Dec 4","Brand paper ground #EDE4D3 (the icon's paper); cool neutral white with period blue #2F7BF5","Keep warm white: paper without the beige cast on a full screen","Kept for the page. On desktop the frame around it is beige #F4F1EA (Dev, Dec 22), reversing #681"
 R3,Type sizes,"11 / 12 / 13 / 15 / 16 / 19 / 23 / 30 (34 phone page title)","Sayo, Dec 4","Five sizes 12 / 14 / 16 / 20 / 28; roomier 13 / 14 / 18 / 21 / 34","Keep, and fold the four side scales onto it",Kept
 R4,Faces,"Instrument Sans interface; Libron for note text and titles; mono only for what you copy","Owner Oct 11; Sayo Dec 8","Titles in Instrument Sans too (one face for everything but note text)","Keep Libron titles: the clearest paper-and-pencil signal",Kept
 R5,Spacing,"Option A: 4 / 8 / 12 / 16 / 24 / 32, row height 32, gutters 32","Sayo, Dec 1","B a 4pt scale on a 24 line; a roomier density","Keep A, and drop the stray 20 and 28 tokens",Kept

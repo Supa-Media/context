@@ -128,6 +128,7 @@ import { authorizeLiveRelay } from "./live/relayAuthorization.js";
 import { route } from "./http/route.js";
 import { NoteCapReached } from "./store/noteCap.js";
 import { countInbound } from "./observability/callCounts.js";
+import { captureGatewayError } from "./observability/errorCapture.js";
 import { WorkspaceBusy } from "./store/objectLookup.js";
 
 export { presenceClientKey } from "./live/relayAuthorization.js";
@@ -220,7 +221,8 @@ export const TexTexts = {
       // Decide, the last look, a chat's day, its events, warm and the sticker look are answered in Tex's own Worker, on the
       // chat's home sign-in over `TexMcp` (`docs/decisions/texting-assistant/tex-service.md`); none of them is here.
       return await openTextsSession(request, env, ctx);
-    } catch {
+    } catch (error) {
+      captureGatewayError(env, ctx, "tex-texts", error);
       // The Worker reads anything but a linked answer as "ask Convex".
       return json({ error: "server_error" }, 500);
     }
@@ -235,7 +237,8 @@ export const TexMcp = {
   async fetch(request, env, ctx) {
     try {
       return await serveTexMcp(request, env, ctx);
-    } catch {
+    } catch (error) {
+      captureGatewayError(env, ctx, "tex-mcp", error);
       return json({ error: "server_error" }, 500);
     }
   },
@@ -296,9 +299,13 @@ export const BotRunnerGate = {
 };
 
 const gatewayWorker = {
-  // The daily cron renews Gmail watches (`gmailPush/renew.js`); it does nothing while push is off.
+  // The daily cron renews Gmail watches. Recurring bot work is never a cron here: it is a routine note an area or a
+  // position keeps, which the workspace object runs (`workspaceStore/areaRoutines.js`). Row reads are guarded before merge (scripts/check-do-sqlite-scans.mjs) and
+  // summarised once a day by the MCP Speed Budgets workflow, not by a cron here (SUPA-245).
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(renewGmailWatches(env).catch((error) => console.error("gmail_push_renew_failed", String(error?.name ?? "Error").slice(0, 64))));
+    if (controller.cron === "23 9 * * *") {
+      ctx.waitUntil(renewGmailWatches(env).catch((error) => console.error("gmail_push_renew_failed", String(error?.name ?? "Error").slice(0, 64))));
+    }
   },
   async fetch(request, env, ctx) {
     try {
@@ -310,7 +317,14 @@ const gatewayWorker = {
       if (missing.length) return json({ error: "control_plane_not_configured", settings: missing }, 503);
       // Every request counted by route and client kind, so a busy minute names who made it (`observability/callCounts.js`).
       const began = Date.now();
-      const response = await route(request, env, ctx);
+      let response;
+      try {
+        response = await route(request, env, ctx);
+      } catch (error) {
+        // A request that failed is counted too, as the status answered below: the slowest often end here.
+        countInbound(env, request, error instanceof NoteCapReached ? 403 : error instanceof WorkspaceBusy ? 503 : 500, Date.now() - began);
+        throw error;
+      }
       countInbound(env, request, response?.status, Date.now() - began);
       return response;
     } catch (error) {
@@ -331,6 +345,7 @@ const gatewayWorker = {
       } catch {
         console.error("unhandled", "unknown");
       }
+      captureGatewayError(env, ctx, "gateway", error);
       return json({ error: "server_error" }, 500);
     }
   },

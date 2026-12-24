@@ -30,7 +30,10 @@ import { chaosExtraOf } from "../tree/chaosExtra.js";
 import { folderJobsAnswer } from "./jobsAnswer.js";
 import { dateFactAsks } from "./dateFacts.js";
 import { projectIdAsks } from "./projectIdFacts.js";
+import { projectIndex } from "./projectIndex.js";
+import { projectSheets } from "./projectSheets.js";
 import { workspaceMailIndex } from "./mailIndex.js";
+import { isReadingOnce } from "./readOnce.js";
 
 /** Paths one props ask names: a folder or list read's in one call (`tree/facts.js` `OBJECT_PROPS_REQUEST_PATHS`). */
 export const PROPS_ASK_PATHS = 1_000;
@@ -175,11 +178,23 @@ export function workspaceFacts(sql, objects) {
     return catchUp(byPath) ? byPath : null;
   };
 
+  // Which notes hold a project id, kept as they change, for the Projects List (`projectIndex.js`, SUPA-310).
+  const index = projectIndex({ sql, objects, read });
+  // Each lifecycle sheet's steps at the version handed over, for the same List (`projectSheets.js`).
+  const sheets = projectSheets({ sql });
+
   return {
+    // A note's text changed or went (the object's `onPut` / `onDelete`, `workspaceStore.js`): its project id is read again.
+    projectIndexNoted: index.noted,
+    // A lifecycle sheet's save handed over (`serve.js`): its steps kept at the etag it wrote.
+    projectSheetSaved: sheets.saved,
+    // The sheets behind, for a check-in's sweep, and the row changes that flag it.
+    projectSheetStale: sheets.stale,
+    projectSheetsChanged: sheets.treeChanged,
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
     // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).
-    ...projectIdAsks({ sql, notes, parsed, stale, read }),
+    ...projectIdAsks({ sql, notes, parsed, stale, read, index, sheets }),
     // `mail`: every note the reader may see that holds mail, for the app's Mail page (`mailIndex.js`).
     ...workspaceMailIndex(sql, objects),
 
@@ -193,9 +208,12 @@ export function workspaceFacts(sql, objects) {
      *   `nodeLinkSources.linking`), and every named note whose facts cannot be trusted, so a move still reads it.
      * - `neighborRows` with `path`: `{rows: {present, current, links, byPath, byName}}`, that note's links and the notes
      *   pointing at it by path and by bare name, unfiltered (the control plane's `nodeFacts.neighbors`).
+     * - `jobs`: `{served, jobs, roots}`, which folder does each built-in job and the root folder names, unfiltered (the
+     *   control plane's `folderJobsOf`), for the barrier's job lens once Convex's copy of the tree has stopped (SUPA-93).
      * `{served: false}` when more changed than one ask reads.
      */
     rows(fields) {
+      if (fields.ask === "jobs") return this.jobs(fields, () => true, () => true);
       if (fields.ask === "props") return { served: true, ...this.props({ paths: fields.paths }, () => true) };
       if (fields.ask === "candidates") return this.links({ sources: fields.sources, names: fields.names }, () => true);
       if (fields.ask === "linking") return { served: true, linking: this.linking({ paths: fields.paths }) };
@@ -231,8 +249,10 @@ export function workspaceFacts(sql, objects) {
     props({ paths }, sees) {
       const asked = pathList(paths, PROPS_ASK_PATHS);
       const props = [];
+      // In a check-in that reads once (`readOnce.js`), every note's row is found by one statement, not one each.
+      const found = isReadingOnce(sql) && asked.length > 1 ? notes("AND r.path IN (SELECT value FROM json_each(?))", JSON.stringify(asked)) : null;
       for (const path of asked) {
-        const note = notes("AND r.path = ?", path).get(path);
+        const note = (found ?? notes("AND r.path = ?", path)).get(path);
         // Judged before it is read, so a path the reader may not see is never read.
         if (!note || !sees(path)) continue;
         if (stale(note)) read(note);
@@ -335,7 +355,8 @@ export function workspaceFacts(sql, objects) {
      * (`jobsAnswer.js`, Convex's `gatewayFacts` `jobs` branch). `folderSees` is the reader's `folderVisibleAtScope`.
      */
     jobs(_fields, _sees, folderSees) {
-      const rows = all(sql.exec("SELECT path, kind, role FROM ws_rows WHERE gone = 0 AND kind = 'folder'"));
+      // Asked by nearly every other read here, so only the folders that can matter are read, off `ws_rows_jobs`, never every folder.
+      const rows = all(sql.exec(`SELECT path, kind, role FROM ws_rows WHERE gone = 0 AND ((kind = 'folder' AND instr(path, '/') = 0) OR role IS NOT NULL) AND +kind = 'folder'`));
       return folderJobsAnswer(rows.map((row) => ({ path: row.path, kind: row.kind, role: typeof row.role === "string" ? row.role : null })), folderSees);
     },
   };
@@ -345,7 +366,7 @@ export function workspaceFacts(sql, objects) {
  * The asks a workspace object answers itself. Every other ask is the control plane's. `forwarding` is answered from
  * the ledger copy beside these (`forwardingRows.js`), not from the notes.
  */
-export const OBJECT_FACT_ASKS = new Set(["props", "links", "neighbors", "jobs", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "projectIds", "projectIdFind", "projectList"]);
+export const OBJECT_FACT_ASKS = new Set(["props", "links", "neighbors", "jobs", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "projectIndexParity"]);
 
 /**
  * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, like the control
@@ -353,4 +374,4 @@ export const OBJECT_FACT_ASKS = new Set(["props", "links", "neighbors", "jobs", 
  * `nodeFacts.neighbors`, `nodeLinkSources.linking`), because
  * every caller judges each path itself. Never sent on a person's behalf by the gateway.
  */
-export const OBJECT_FACT_ROW_ASKS = new Set(["props", "links", "chaos", "candidates", "linking", "neighborRows"]);
+export const OBJECT_FACT_ROW_ASKS = new Set(["props", "links", "chaos", "candidates", "linking", "neighborRows", "jobs"]);

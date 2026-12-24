@@ -15,6 +15,7 @@ import { PIPE_DIALECT, type GridDialect } from "./gridDialect";
   module, so the shared half had to stop living there. See `markerToggle.ts`.
 */
 import { MARKERS, planToggle, type MarkerName } from "../markerToggle";
+import { noteUxOn } from "../noteUx";
 /*
   Undo, for the one place the editor's own keymap cannot reach: a keystroke
   made inside a cell never gets to it (`ignoreEvent`), and the browser's
@@ -103,8 +104,8 @@ function dialectOf(wrap: HTMLElement): GridDialect {
 /**
  * The marker chord a keystroke is, or `null`.
  *
- * The same three the editor's keymap binds (`editorSetup.ts`), and the same
- * reason there is no fourth: every obvious chord for an inline code span is
+ * The same ones the editor's keymap binds (`editorSetup.ts`), and the same
+ * reason inline code is not among them: every obvious chord for an inline code span is
  * taken by the browser or by this app.
  */
 function markerChord(event: KeyboardEvent): MarkerName | null {
@@ -113,6 +114,7 @@ function markerChord(event: KeyboardEvent): MarkerName | null {
   if (key === "b" && !event.shiftKey) return "bold";
   if (key === "i" && !event.shiftKey) return "italic";
   if (key === "x" && event.shiftKey) return "strikethrough";
+  if (key === "h" && event.shiftKey && noteUxOn()) return "highlight";
   return null;
 }
 
@@ -198,6 +200,9 @@ export function makeCellEditable(
     moveTo(row + 1, into, "end");
   };
 
+  /** The source has replaced the drawing since the last press ended. */
+  let revealed = false;
+
   cell.addEventListener("focus", () => {
     const drawn = drawnGrids.get(wrap);
     if (drawn !== undefined) drawn.focused = { row, column };
@@ -227,9 +232,23 @@ export function makeCellEditable(
     if ((cell.textContent ?? "") === source) return;
     cell.textContent = source;
     placeCaret(cell, "end");
+    revealed = true;
+  });
+
+  /*
+    A press puts the caret down after the focus it causes, at a place worked out
+    in the drawing the source has just replaced. In the blank part of a cell
+    that place is gone, and the caret fell to the front of the words. So it is
+    put back at their end once the press is over; a drag that selected something
+    is left alone.
+  */
+  cell.addEventListener("mouseup", () => {
+    if (revealed && cell.ownerDocument.defaultView?.getSelection()?.isCollapsed === true) placeCaret(cell, "end");
+    revealed = false;
   });
 
   cell.addEventListener("blur", () => {
+    revealed = false;
     cell.classList.remove("cm-lp-grid-source");
     /*
       Drawn again from the document rather than from what is in the element:

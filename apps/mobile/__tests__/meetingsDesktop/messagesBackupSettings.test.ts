@@ -108,7 +108,6 @@ describe("Settings › Messages", () => {
     expect(mounted.container.textContent).toContain("Texts for +1 ••• 4410 · MacBook Pro");
     expect(mounted.container.textContent).toContain("Copying, newest first");
     expect(mounted.container.textContent).toContain("10 of 40 messages · back to March 2024 so far");
-    expect(mounted.container.textContent).toContain("Never Tex in a group chat.");
     mounted.unmount();
   });
 
@@ -132,7 +131,7 @@ describe("Settings › Messages", () => {
     const mounted = mount(createElement(MessagesPanel, { owned: true }));
     await settle();
 
-    expect(mounted.container.textContent).toContain("What's copied");
+    expect(mounted.container.textContent).toContain("Pictures and documents");
     expect(mounted.container.textContent).toContain("Up to 25 MB each · 1.4 GB so far");
     expect(mounted.container.textContent).toContain("Off. Videos take most of the space.");
     press(mounted.container, "messages-videos-switch");
@@ -171,7 +170,7 @@ describe("Settings › Messages", () => {
     const mounted = mount(createElement(MessagesPanel, { owned: true }));
     await settle();
 
-    expect(mounted.container.textContent).toContain("nothing is copied until it is connected");
+    expect(mounted.container.textContent).toContain("Nothing is copied until it is.");
     expect(has(mounted.container, "this-machine-connect")).toBe(true);
     mounted.unmount();
   });
@@ -193,7 +192,7 @@ describe("Settings › Messages", () => {
     expect(has(mounted.container, "messages-not-on-mac")).toBe(true);
     // Your copy: the folder with the pictures is the Mac app's to write; here, the way to the texts.
     expect(has(mounted.container, "messages-download")).toBe(false);
-    expect(mounted.container.textContent).toContain("Download as folders on your workspace has the texts");
+    expect(mounted.container.textContent).toContain("Turn it on in the Mac app");
     mounted.unmount();
   });
 
@@ -204,7 +203,7 @@ describe("Settings › Messages", () => {
     await settle();
 
     expect(mounted.container.textContent).toContain("Your copy");
-    expect(mounted.container.textContent).toContain("Your texts as they're kept, in JSON lines, with the pictures");
+    expect(mounted.container.textContent).toContain("To your Downloads folder");
     press(mounted.container, "messages-download");
     await settle();
     expect(shell.calls).toContain("imessage.download");
@@ -222,7 +221,7 @@ describe("Settings › Messages", () => {
     press(mounted.container, "messages-delete");
     await settle();
     expect(actionCalls).toEqual([]);
-    expect(mounted.container.textContent).toContain("this Mac stops backing up. Press again to delete.");
+    expect(mounted.container.textContent).toContain("for good, and this Mac stops backing up.");
     press(mounted.container, "messages-delete-keep");
     await settle();
     expect(has(mounted.container, "messages-delete-confirm")).toBe(false);
@@ -258,11 +257,16 @@ describe("Settings › Messages", () => {
     ];
     const mounted = mount(createElement(MessagesPanel, { owned: true, workspaceId: "ws_mine" }));
     await settle();
+    press(mounted.container, "messages-readers");
+    await settle();
+    expect(mounted.container.textContent).toContain("Never Tex in a group chat.");
     const lines = [...mounted.container.querySelectorAll('[data-testid="messages-read"]')].map((line) => line.textContent);
     expect(lines).toEqual(["Claude searched your texts \u00b7 2 hours ago", "You downloaded the backup \u00b7 3 days ago"]);
     mounted.unmount();
     mockReads = [];
     const none = mount(createElement(MessagesPanel, { owned: true, workspaceId: "ws_mine" }));
+    await settle();
+    press(none.container, "messages-readers");
     await settle();
     expect(has(none.container, "messages-reads-none")).toBe(true);
     none.unmount();

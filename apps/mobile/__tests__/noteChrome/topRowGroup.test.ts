@@ -30,8 +30,7 @@ function openShare(app: {
     app.press(document.body.querySelector<HTMLElement>('[data-testid="menu-item-share"]'));
     return;
   }
-  app.press(app.find("note-actions"));
-  app.press(sheet("note-action-share"));
+  app.press(app.find("note-share"));
 }
 
 describe("the top row ends in one group, and it is the note's", () => {
@@ -60,9 +59,9 @@ describe("the top row ends in one group, and it is the note's", () => {
     // button — the workspace's mark — is Home's, which has no page above it.
     expect(app.find("phone-back")).not.toBeNull();
     expect(app.find("account-menu")).toBeNull();
-    // The note's own actions: •••, with Share and reading inside it.
+    // The note's own actions: Share, back on the bar with the foot gone (Quiet, 2026-12-22), and •••.
     expect(app.find("note-actions")).not.toBeNull();
-    expect(app.find("note-share")).toBeNull();
+    expect(app.find("note-share")).not.toBeNull();
 
     // Retired chrome, absent: the two toggles and the chip.
     expect(app.find("frame-drawer-toggle")).toBeNull();
@@ -103,12 +102,15 @@ describe("the top row ends in one group, and it is the note's", () => {
     return label;
   };
 
-  test("the bar carries no eye, and ••• offers reading first", () => {
+  test("the bar carries no eye, and ••• offers a new note, Search, then reading", () => {
     const app = mountConsole(dataWith());
     expect(app.find("note-read")).toBeNull();
     app.press(app.find("note-actions"));
     const rows = [...document.body.querySelectorAll('[data-testid^="note-action-"]')];
-    expect(rows[0]?.getAttribute("data-testid")).toBe("note-action-read");
+    // New note leads because the phone's foot, where it was, is not drawn over a note.
+    expect(rows.slice(0, 3).map((row) => row.getAttribute("data-testid"))).toEqual(["note-action-new", "note-action-search", "note-action-read"]);
+    // Share is a button on the bar, so ••• does not say it twice.
+    expect(sheet("note-action-share")).toBeNull();
   });
 
   test("...and the row names the act", () => {
@@ -204,7 +206,8 @@ describe("the top row ends in one group, and it is the note's", () => {
 
   test("and it is absent — not dimmed — for anybody the server would refuse", () => {
     const editor = mountConsole(dataWith({ canShare: false }));
-    // ••• is still there for an editor — Rename, Move — but Share is not in it.
+    // ••• is still there for an editor — Rename, Move — but Share is nowhere.
+    expect(editor.find("note-share")).toBeNull();
     editor.press(editor.find("note-actions"));
     expect(sheet("note-action-rename")).not.toBeNull();
     expect(sheet("note-action-share")).toBeNull();

@@ -13,7 +13,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { TableGridWidget } from "../features/console/files/livePreview/tableWidget";
 import { markdownLanguage, tableGrids } from "../features/console/files/livePreview";
-import { csvViewAlign, tableAsCsv, tableRowCount } from "../features/console/files/livePreview/tableCsvView";
+import { csvViewAlign, proseColumns, tableAsCsv, tableRowCount } from "../features/console/files/livePreview/tableCsvView";
 
 function gridOf(doc: string) {
   const state = EditorState.create({ doc, extensions: [markdownLanguage()] });
@@ -63,7 +63,8 @@ describe("an old Markdown table in the CSV view", () => {
       const state = EditorState.create({ doc: PRICES, extensions: [markdownLanguage()] });
       const view = new EditorView({ state });
       const dom = new TableGridWidget(tableGrids(state)[0]!, canEdit).toDOM(view);
-      expect(dom.classList.contains("cm-lp-grid-csv")).toBe(true);
+      // The page's own table, not a boxed spreadsheet (Quiet, 2026-12-22).
+      expect(dom.classList.contains("cm-lp-grid-plain")).toBe(true);
       const price = dom.querySelector('td[data-lp-row="0"][data-lp-column="1"]');
       expect(price?.classList.contains("cm-lp-grid-right")).toBe(true);
       expect(dom.querySelector('td[data-lp-row="0"][data-lp-column="0"]')?.classList.contains("cm-lp-grid-right")).toBe(false);
@@ -74,5 +75,30 @@ describe("an old Markdown table in the CSV view", () => {
       view.destroy();
       expect(state.doc.toString()).toBe(PRICES);
     }
+  });
+
+  /*
+    Sayo, 2026-12-24: an eight-column table of sentences was squeezed to the measure and broke its words mid-letter.
+    The columns that hold phrases are marked so the shared table style (`styles/tables.ts`) gives them a floor and the
+    table scrolls instead; a column of short values stays as narrow as its words.
+  */
+  const WIDE = [
+    "| # | Test | Cost |",
+    "| --- | --- | --- |",
+    "| 1 | Know where Tex sign-ups come from. Fill ref from tagged links | Engineering time |",
+    "| 2 | Ask on day one | $0 |",
+  ].join("\n");
+
+  test("a column of phrases is marked as one, and a column of short values is not", () => {
+    expect(proseColumns(gridOf(WIDE))).toEqual([false, true, false]);
+  });
+
+  test("the drawn grid carries the mark on every cell of that column, the header's too", () => {
+    const state = EditorState.create({ doc: WIDE, extensions: [markdownLanguage()] });
+    const view = new EditorView({ state });
+    const dom = new TableGridWidget(tableGrids(state)[0]!, false).toDOM(view);
+    const marked = [...dom.querySelectorAll(".cm-lp-grid-prose")].map((cell) => (cell as HTMLElement).dataset.lpColumn);
+    expect(marked).toEqual(["1", "1", "1"]);
+    view.destroy();
   });
 });

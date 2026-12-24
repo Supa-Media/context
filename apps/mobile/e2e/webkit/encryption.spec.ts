@@ -71,7 +71,7 @@ async function assertStoredCiphertext(page: Page): Promise<string> {
 /** The plaintext note's own CodeMirror buffer — only meaningful before the
  * first lock and after a full removal, when this note is an ordinary one. */
 async function editorText(page: Page): Promise<string> {
-  return (await page.locator('[aria-label="1-projects/e2e-secret.md markdown"]').innerText()).trim();
+  return (await page.locator('[role="textbox"][aria-label="e2e-secret, note"]').innerText()).trim();
 }
 
 /**
@@ -87,7 +87,7 @@ async function editorText(page: Page): Promise<string> {
  * on an element the layout it asked for deliberately does not draw, and every
  * test here died in `beforeEach`'s successor rather than in an assertion.
  *
- * `browse-read` is the replacement because it is true of exactly this
+ * `note-bar` is the replacement because it is true of exactly this
  * condition and no other: `BrowsePane` draws the eye only for
  * `selected.kind === "file"`, so a folder selection does not satisfy it, and
  * it is drawn for a locked note as well as a plaintext one — which the reload
@@ -96,7 +96,7 @@ async function editorText(page: Page): Promise<string> {
  */
 async function openFixtureNote(page: Page): Promise<void> {
   await page.goto(`/e2e-fixture?note=${encodeURIComponent(NOTE_PATH)}`);
-  await page.getByTestId("browse-read").waitFor();
+  await page.getByTestId("note-bar").waitFor();
 }
 
 async function openShareDialog(page: Page): Promise<void> {

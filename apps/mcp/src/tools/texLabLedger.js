@@ -20,10 +20,12 @@
  *   - A group chat's ledger is read as its people read it outside a turn (`sealedLedger.js`): nothing said while
  *     someone in the chat now was away, which is left out and only counted (`sealed`), and no plain hash of anyone's
  *     number. A developer in the chat reads no more of it here than any of its people can.
+ *   - The prompt words a developer's turn kept are answered only until their date (`texStore/capturedPrompt.js`).
  */
 
 import { LAB_LEDGER_OPS, TEX_LAB_LEDGER_ACTION, labLedgerChatOf, labLedgerOwner } from "../../../../packages/shared/src/texContract/labLedger.cjs";
 import { ledgerFor } from "../texStore/wire.js";
+import { datedCaptures } from "../texStore/capturedPrompt.js";
 import { sealedLedger } from "../texStore/sealedLedger.js";
 import { toolError } from "./results.js";
 
@@ -50,7 +52,7 @@ export async function texLabLedgerAction(args, session, door = {}) {
   const opener = typeof door.ledgerOf === "function" ? door.ledgerOf : door.env ? (o) => ledgerFor(door.env, o) : null;
   if (token === null || opener === null || typeof door.controlPlane?.texLabReach !== "function") return toolError(REFUSED);
   if ((await door.controlPlane.texLabReach(token, owner, a.said, a.shares)) !== true) return toolError(REFUSED);
-  const ledger = sealedLedger(opener(owner));
+  const ledger = sealedLedger(opener(owner), { captures: datedCaptures });
   if (ledger === null || typeof ledger?.read !== "function") return ok({ value: { entries: [] } });
   try {
     const value = await ledger.read(a.chat, a.options);

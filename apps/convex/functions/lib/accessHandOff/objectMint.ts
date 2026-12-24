@@ -28,7 +28,14 @@ function objectSecret(): string {
 /** The person's personal workspace when their connections are decided in its object, else `null`. */
 export async function switchedPerson(ctx: ActionCtx, userId: Id<"users">): Promise<Id<"workspaces"> | null> {
   const person = await ctx.runQuery(internal.functions.accessConnections.personOf, { userId });
-  return person !== null && person.access === "object" ? person.personalWorkspaceId : null;
+  return person !== null && "access" in person && person.access === "object" ? person.personalWorkspaceId : null;
+}
+
+/** Who is signed in, with `switchedPerson`'s answer for them, in one trip. `null` without a live session. */
+export async function signedInPerson(ctx: ActionCtx): Promise<{ userId: Id<"users">; sessionId: Id<"authSessions">; personal: Id<"workspaces"> | null } | null> {
+  const person = await ctx.runQuery(internal.functions.accessConnections.personOf, { signedIn: true });
+  if (person === null || !("userId" in person)) return null;
+  return { userId: person.userId, sessionId: person.sessionId, personal: person.home !== null && person.home.access === "object" ? person.home.personalWorkspaceId : null };
 }
 
 /** An access and a refresh token naming `personalWorkspaceId`'s object. */
@@ -38,10 +45,24 @@ export function objectPair(personalWorkspaceId: Id<"workspaces">): { accessToken
 
 type Put = (rows: unknown[]) => Promise<unknown>;
 export type OpenConnections = (ctx: ActionCtx, personalWorkspaceId: Id<"workspaces">) => Put | null;
-const openConnections: OpenConnections = (ctx, personalWorkspaceId) => {
-  const client = consoleWorkspaceClient(ctx, personalWorkspaceId, { caller: "objectMint" }) as unknown as { access?: { connections?: { put?: Put } } } | null;
+function connectionsPut(ctx: ActionCtx, personalWorkspaceId: Id<"workspaces">, ticketAhead?: (settled: Promise<void>) => void): Put | null {
+  const client = consoleWorkspaceClient(ctx, personalWorkspaceId, { caller: "objectMint", ticketAhead }) as unknown as { access?: { connections?: { put?: Put } } } | null;
   return client?.access?.connections?.put ?? null;
-};
+}
+const openConnections: OpenConnections = (ctx, personalWorkspaceId) => connectionsPut(ctx, personalWorkspaceId);
+
+/**
+ * The door to `personalWorkspaceId`'s connections with its ticket already on its way, so the grant's row and the ticket
+ * are made at the same time. Only for a caller already known to be that person. `settled` is waited on when the grant is
+ * refused, so nothing is left running; the ticket then expires unused.
+ */
+export function openConnectionsAhead(ctx: ActionCtx, personalWorkspaceId: Id<"workspaces">): { open: OpenConnections; settled: Promise<void> } {
+  let settled: Promise<void> = Promise.resolve();
+  const put = connectionsPut(ctx, personalWorkspaceId, (ticket) => {
+    settled = ticket;
+  });
+  return { open: () => put, settled };
+}
 
 /** Give the object the grant Convex just wrote behind, or revoke it and fail the mint. */
 export async function keepConnection(
@@ -50,8 +71,10 @@ export async function keepConnection(
   grantId: Id<"oauthGrants">,
   userId: Id<"users">,
   open: OpenConnections = openConnections,
+  /** The grant as the object keeps it, where the mutation that made it answered it; read here otherwise. */
+  connection?: unknown,
 ): Promise<void> {
-  const row = await ctx.runQuery(internal.functions.accessConnections.connectionOf, { grantId });
+  const row = connection ?? await ctx.runQuery(internal.functions.accessConnections.connectionOf, { grantId });
   let kept = false;
   try {
     const put = row === null ? null : open(ctx, personalWorkspaceId);

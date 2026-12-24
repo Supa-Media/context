@@ -176,6 +176,13 @@ export function externalFiles() {
 
 function run() {
   const yaml = readFileSync(resolve(ROOT, ".github/workflows/deploy-staging.yml"), "utf8");
+  // Staging is manual-only (Seyi, Dec 17 2026): with no push trigger there is no
+  // automatic staging deploy to under-trigger. Production decides Convex with
+  // scripts/deploy-plan.mjs, which compares commits rather than a path filter.
+  if (!parseOnBlock(yaml, "deploy-staging.yml").has("push")) {
+    console.log("deploy-staging.yml is manual-only (no push trigger); no staging push paths to check.");
+    return 0;
+  }
   const paths = deployPaths(yaml);
   if (paths.length === 0) {
     console.error("deploy-staging.yml: could not read any push paths — refusing to pass vacuously.");

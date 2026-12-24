@@ -7,10 +7,13 @@ import { useSyncExternalStore } from "react";
 import { AnyBotPanel, type AnyBotPanelProps } from "./LiveBotPanel";
 import { AddBotPanel, type AddBotPanelProps } from "./AddBotPanel";
 import { AnyEnvironmentPanel, type EnvironmentNotes, type EnvironmentPanelProps } from "./EnvironmentPanel";
+import { layout } from "../../../../design/tokens";
+import { useFillSide } from "../../../aside/SideBody";
+import { BotChatScreen, type BotChatScreenProps } from "../../../../botChat/BotChatScreen";
 
 /** A bot's panel, or Add a bot or an environment in the same panel (the bot runner flag). */
 export type EnvironmentHeld = Omit<EnvironmentPanelProps, "width" | "notes"> & { workspaceId?: string; fallback: EnvironmentNotes };
-type Held = Omit<AnyBotPanelProps, "width"> | { readonly add: Omit<AddBotPanelProps, "width"> } | { readonly env: EnvironmentHeld } | null;
+type Held = Omit<AnyBotPanelProps, "width"> | { readonly add: Omit<AddBotPanelProps, "width"> } | { readonly env: EnvironmentHeld } | { readonly chat: BotChatScreenProps } | null;
 
 export function panelSlot() {
   let current: Held = null;
@@ -28,9 +31,19 @@ export function panelSlot() {
   };
 }
 
-export function PanelSlotView({ slot, width }: { slot: ReturnType<typeof panelSlot>; width: number }) {
+/** A bot's chat scrolls itself, so it takes the panel's whole height, edge to edge. */
+function PanelChat(props: BotChatScreenProps) {
+  useFillSide();
+  return <BotChatScreen {...props} />;
+}
+
+/** Each panel fills the side panel however wide it is dragged. */
+export function PanelSlotView({ slot }: { slot: ReturnType<typeof panelSlot> }) {
+  const width = layout.asideMaxWidth;
   const props = useSyncExternalStore(slot.subscribe, slot.get, slot.get);
   if (props === null) return null;
   if ("env" in props) return <AnyEnvironmentPanel {...props.env} width={width} />;
+  // A bot's chat (SUPA-267) in the same panel, at the panel's width.
+  if ("chat" in props) return <PanelChat {...props.chat} />;
   return "add" in props ? <AddBotPanel {...props.add} width={width} /> : <AnyBotPanel {...props} width={width} />;
 }

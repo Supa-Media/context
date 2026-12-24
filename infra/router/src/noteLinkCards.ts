@@ -119,7 +119,7 @@ export function signedNoteMeta(link: SignedNoteLink, answer: { title: string; de
     title: answer.title,
     description: answer.description === "" ? NOTE_LINK_PREVIEW.description : answer.description,
     imageAlt: answer.title,
-    // A name the card faces cannot draw keeps the product's picture rather than a row of tofu.
+    // A name the card faces cannot draw unfurls as its title alone rather than a row of tofu.
     ...(answer.card ? { imageUrl: noteCardUrl(link) } : {}),
   };
 }

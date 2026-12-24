@@ -5,6 +5,7 @@
  * it is made, the way every other panel field is, with "Runs on schedule" (`paused:`), "Open the job" and "Done".
  */
 
+import { errorWords } from "../../browser/errorWords";
 import { useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
@@ -75,7 +76,7 @@ export function RoutineEditor({
       const write = latest.current.onChange;
       if (write === undefined) return;
       const why = await write(written.current, next).catch((error: unknown) =>
-        error instanceof Error && error.message !== "" ? error.message : "The change couldn't be saved. Try again.",
+        errorWords(error, "The change couldn't be saved. Try again."),
       );
       if (why === null) written.current = next;
       else {
@@ -114,7 +115,7 @@ export function RoutineEditor({
     try {
       why = await onCreate({ ...draft, name });
     } catch (error) {
-      why = error instanceof Error && error.message !== "" ? error.message : "The routine couldn't be added. Try again.";
+      why = errorWords(error, "The routine couldn't be added. Try again.");
     } finally {
       creating.current = false;
       setBusy(false);
@@ -175,7 +176,7 @@ export function RoutineEditor({
               style={styles.step}
               testID="area-panel-routine-hours-less"
             >
-              <Icon name="minus" size={11} color={colors.text2} />
+              <Icon name="minus" size={11} />
             </Pressable>
             <Text variant="tree">{draft.everyHours === 1 ? "1 hour" : `${draft.everyHours} hours`}</Text>
             <Pressable
@@ -187,7 +188,7 @@ export function RoutineEditor({
               style={styles.step}
               testID="area-panel-routine-hours-more"
             >
-              <Icon name="plus" size={11} color={colors.text2} />
+              <Icon name="plus" size={11} />
             </Pressable>
           </View>
           {words === "" ? null : <Text variant="treeMeta" style={styles.muted}>{`${words}.`}</Text>}
@@ -234,7 +235,7 @@ export function RoutineEditor({
                     onPress={() => put({ ...draft, times: draft.times.filter((each) => each !== time) })}
                     testID={`area-panel-routine-time-remove-${time}`}
                   >
-                    <Icon name="close" size={10} color={colors.muted} />
+                    <Icon name="close" size={10} />
                   </Pressable>
                 </View>
               ))}
@@ -262,7 +263,7 @@ export function RoutineEditor({
                   style={styles.timeAdd}
                   testID="area-panel-routine-time-add"
                 >
-                  <Icon name="plus" size={11} color={colors.text2} />
+                  <Icon name="plus" size={11} />
                 </Pressable>
               ) : null}
             </View>
@@ -296,7 +297,7 @@ export function RoutineEditor({
           </>
         ) : (
           <>
-            <TextLink label="Open the job ›" onPress={() => onOpen?.()} style={styles.openJob} testID="area-panel-routine-open" />
+            <TextLink label="Open the job" onPress={() => onOpen?.()} style={styles.openJob} testID="area-panel-routine-open" />
             <Pressable hitSlop={8} role="button" onPress={onDone} style={styles.link} testID="area-panel-routine-done">
               <Text variant="treeMeta" style={styles.doneWord}>Done</Text>
             </Pressable>

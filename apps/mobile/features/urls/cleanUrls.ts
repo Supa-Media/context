@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import {
   CLEAN_URLS_FLAG,
   buildCleanPathIndex,
+  isLosslessNotePath,
   resolveCleanNotePath,
   type CleanPathIndex,
   cleanConsolePath,
@@ -10,7 +11,7 @@ import {
   normalizeNotePath,
   normalizeWorkspaceSlug,
 } from "@context/shared/src/cleanUrls.cjs";
-import { useFlagWhereConnected } from "../flags/useFlag";
+import { useFlagOrDefaultWhereConnected } from "../flags/useFlag";
 
 type Listings = Readonly<
   Record<string, { entries: readonly { kind: string; path: string }[] } | undefined>
@@ -41,17 +42,67 @@ export function useCleanPathIndex(listings: Listings, linkPaths: readonly string
  * Off by default (`EXPO_PUBLIC_CLEAN_URLS` must be explicitly `"on"`).
  */
 export function isCleanUrlsEnvOn(): boolean {
-  return typeof process !== "undefined" && process.env?.EXPO_PUBLIC_CLEAN_URLS === "on";
+  // A literal `process.env.EXPO_PUBLIC_CLEAN_URLS`: Expo inlines only that exact form at
+  // build time, so the optional-chained form stayed a runtime lookup and the preview's flag never read on.
+  // No guard on the process global: a browser has none, so a guard read false on web.
+  return process.env.EXPO_PUBLIC_CLEAN_URLS === "on";
 }
 
 /**
- * Whether Clean URLs (SUPA-233 Option A) are active for the current viewer.
- * Off by default until `"urls.clean-urls"` is enabled in feature flags or
- * `EXPO_PUBLIC_CLEAN_URLS="on"` is set.
+ * Whether Clean URLs (SUPA-233 Option A) are active for the current viewer:
+ * `urls.clean-urls`, or `EXPO_PUBLIC_CLEAN_URLS="on"`.
+ *
+ * The flag's `defaultOn: true` answers until the viewer's own flags have, and
+ * for a signed-out visitor, who has none. A signed-in viewer's answer wins
+ * once it is here, so an admin's `off` still rolls it back. It has to be on
+ * from the first render: read as off, `/console/<workspace>/<note>` is no
+ * workspace's page, and a phone draws the note with no way back, no tab bar
+ * and no tree for as long as the flags take, which offline is for good (Sayo,
+ * 2026-12-18). On the public site, `/<handle>` was redirected away.
  */
 export function useCleanUrls(): boolean {
-  const flag = useFlagWhereConnected(CLEAN_URLS_FLAG);
+  const flag = useFlagOrDefaultWhereConnected(CLEAN_URLS_FLAG);
   return flag || isCleanUrlsEnvOn();
+}
+
+/** Reserved names that open sign-in rather than a site (`/sign-in`, `/sign-up`). */
+const SIGN_IN_ALIASES: ReadonlySet<string> = new Set(["sign-in", "sign-up", "signin", "signup"]);
+
+export function isSignInAlias(handle: string): boolean {
+  return SIGN_IN_ALIASES.has(handle.toLowerCase());
+}
+
+/** How long a clean note address waits for the note-path index before it opens as given. */
+export const NOTE_PATHS_WAIT_MS = 4_000;
+
+/**
+ * Whether a console address must hold back until the note-path index answers.
+ *
+ * Only an address the tree cannot resolve yet, and only one that is not
+ * already its own clean form. A lossless path (`projects/x/about.md`) opens as
+ * given at once: the index hands a lossless name to the stored item with that
+ * exact name before any other claimant (`buildCleanPathIndex`), so if a note
+ * is stored there, it is the note the address means (the one exception, a
+ * folder whose name cleans to the same `.md` name, ranks first; the late
+ * index then opens it). If none is, the late index still opens the note
+ * the address does name. Before this, every
+ * cold deep link waited for the whole workspace's path list, up to
+ * NOTE_PATHS_WAIT_MS (Dev, 2026-12-21: notes took about 5 s to open).
+ */
+export function waitsForNoteIndex(options: {
+  cleanUrls: boolean;
+  requested: string | null;
+  resolved: string | null;
+  indexed: boolean | undefined;
+}): boolean {
+  const { cleanUrls, requested, resolved, indexed } = options;
+  if (!cleanUrls || requested === null || resolved !== null || indexed !== false) return false;
+  return !isLosslessNotePath(requested.replace(/^\/+|\/+$/g, ""));
+}
+
+/** The index after the wait: an answer that arrived stays; none yet settles empty. */
+export function settleNotePaths(current: readonly string[] | null): readonly string[] {
+  return current ?? [];
 }
 
 export type { CleanPathIndex };

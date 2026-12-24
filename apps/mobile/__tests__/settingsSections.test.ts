@@ -68,32 +68,24 @@ describe("the order and the grouping", () => {
     }
   });
 
-  test("ten listed rows; six pages live behind a row on another page", () => {
+  test("every page is a row on the home, or on the page it belongs to", () => {
     /*
-      The owner called the fifteen-row list cluttered (2026-10-10). Feedback,
-      Activity, Meetings and Emoji keep their pages and their keys —
-      an old `?settings=emoji` link and a typed "emoji" still reach them — but
-      are `folded`: a row on Profile, People & sharing, Connected apps or
-      General opens each. `plugins` is deprecated behind `shown` and
-      `invitations` appears only while an invitation is pending.
-      Vault was a row here (2026-10-16) until it left Settings for the right
-      rail and a phone's account sheet (Dev, 2026-11-23). Plan is listed only where something
-      is sold (`pricedOnly`): Context is free (2026-10-20). Messages is the
-      ninth (2026-10-26): the texts a Mac backs up, on the boards as a row.
-      Tex is the tenth (Dev2, 2026-11-04): how Tex talks, and Let Tex use this Mac.
+      The settings board (Dev, 2026-12-22): the home lists each page once, and four belong to another
+      page, `folded` here so the home leaves them out: Meetings, Custom emoji and Built-in folders on
+      General, Messages on the Tex page. An old `?settings=emoji` link still opens its page. Plugins is
+      kept behind `shown`, Invitations appears while one is pending, and Plan only where something is
+      sold (`pricedOnly`): Context is free (2026-10-20).
     */
     const all = settingsSectionsFor("personal");
     expect(all.filter((section) => !isFoldedSection(section)).map((section) => section.key)).toEqual([
       "profile",
-      // Tex's own group, How Tex talks first (Dev2, 2026-11-06, board 2).
       "tex",
-      "texApps",
-      // The settings Tex changes by text, as switches (Dev2, 2026-11-13).
-      "texHabits",
-      "messages",
+      "feedback",
+      "spelling",
       "workspace",
       "sharing",
       "integrations",
+      "activity",
       "storage",
       "website",
     ]);
@@ -103,22 +95,20 @@ describe("the order and the grouping", () => {
         .map((section) => section.key),
     ).toContain("premium");
     expect(all.filter(isFoldedSection).map((section) => section.key).sort()).toEqual(
-      // Spelling (2026-10-27) is reached from Profile, like Feedback. Tex was too (Dev2, 2026-10-28) until
-      // Dev2 asked for it in the list (2026-11-04).
-      ["activity", "emoji", "feedback", "folders", "meetings", "spelling"],
+      ["emoji", "folders", "meetings", "messages"],
     );
     expect(
       settingsSectionsFor("personal", { invitations: true }).map((section) => section.key),
-    ).toHaveLength(17);
+    ).toHaveLength(15);
   });
 
   test("every section sits under a heading somebody can answer", () => {
     for (const section of SETTINGS_SECTIONS) {
       // The account/context split, which is a difference in what a row acts
-      // on rather than a category to learn, and Tex's three pages under its
+      // on rather than a category to learn, and Tex's two pages under its
       // own name (Dev2, 2026-11-06). Every context row is ungrouped.
       expect([null, "You", "Tex"]).toContain(section.group);
-      if (["tex", "texApps", "texHabits", "messages"].includes(section.key)) expect(section.group).toBe("Tex");
+      if (["tex", "messages"].includes(section.key)) expect(section.group).toBe("Tex");
     }
   });
 

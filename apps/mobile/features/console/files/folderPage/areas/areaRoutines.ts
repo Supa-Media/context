@@ -19,6 +19,7 @@ import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { cadenceFromFolder, frontMatter, parseTime, parseWeekdays } from "@context/shared/src/routines.cjs";
 import type { ListNote, PropertyValue } from "../../listBlock/model";
 import { readFeedback, readScorecards, type BotFeedback, type BotScorecard } from "./botScorecard";
+import { readObligations, type ObligationWindows } from "./botObligations";
 
 export type Outcome = "sent" | "held" | "no_bot" | "failed";
 export type Repeats = "Daily" | "Weekly" | "Monthly" | "Hourly";
@@ -52,6 +53,8 @@ export interface RoutineState {
   readonly scorecards?: readonly BotScorecard[];
   /** The bots' kudos and critiques, only for a person who may change the workspace (`botScorecard.ts`). */
   readonly feedback?: readonly BotFeedback[];
+  /** Each bot's obligations over 24h and 7d (`botObligations.ts`), only where the gateway logs them. */
+  readonly obligations?: ObligationWindows;
 }
 
 export interface BotMailCount {
@@ -152,7 +155,8 @@ export function readRoutineState(body: unknown): RoutineState | null {
   // No `inbox` at all is a gateway that doesn't count it: nothing is said, rather than "none waiting".
   const scorecards = readScorecards(fields.scorecards);
   const feedback = readFeedback(fields.feedback);
-  return { week: str(fields.week) ?? "", routines, usage, checks, ...(Array.isArray(fields.inbox) ? { inbox } : {}), ...(scorecards === undefined ? {} : { scorecards }), ...(feedback === undefined ? {} : { feedback }) };
+  const obligations = readObligations(fields.obligations);
+  return { week: str(fields.week) ?? "", routines, usage, checks, ...(Array.isArray(fields.inbox) ? { inbox } : {}), ...(scorecards === undefined ? {} : { scorecards }), ...(feedback === undefined ? {} : { feedback }), ...(obligations === undefined ? {} : { obligations }) };
 }
 
 /** A front matter value as its line would read: a list joined with commas, a yes/no as written. */

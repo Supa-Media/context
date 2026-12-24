@@ -33,6 +33,7 @@ import {
   websiteCodeBlock,
   websiteCodeLanguage,
   websiteFolderReference,
+  websitePreviewImage,
   type Link,
   type SiteRemoval,
   type WebsiteRouteStatus,
@@ -342,6 +343,20 @@ export function analyzeSite(input: SiteCheckInput): Omit<SiteCheck, "enabled" | 
         output: full.slice(0, MAX_INSPECTED_OUTPUT),
         truncated: full.length > MAX_INSPECTED_OUTPUT,
       };
+    }
+  }
+
+  /* The picture a page chose for its link preview. */
+  for (const page of live) {
+    if (page.code !== undefined && page.code !== "html") continue;
+    const chosen = websitePreviewImage(text.get(page.objectKey) ?? "");
+    if (chosen === null) continue;
+    if (chosen.leaf !== null) usePicture(chosen.leaf, page.objectKey);
+    else {
+      warnings.push({
+        path: page.objectKey,
+        why: `\`image: ${chosen.value.slice(0, 80)}\` names no picture stored here, so links show the drawn card; attach one with write_note images and name it there`,
+      });
     }
   }
 

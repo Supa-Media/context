@@ -5,6 +5,7 @@ import { Confirm } from "./files/Dialogs";
 import { forgetLocalCopies, unsentMeetingAudio, unsentOnDevice } from "../offline/forget";
 import { signOutWarning } from "../offline/copy";
 import type { ConsoleData } from "./types";
+import { forgetConsoleGrants } from "../agent/forgetConsoleGrants";
 import { resetObservabilityUser, trackButton } from "../observability/client";
 
 const NO_QUEUE = { pending: 0, conflicted: 0, rejected: 0 };
@@ -54,6 +55,8 @@ export function useSignOutFlow(data: ConsoleData): {
     void (async () => {
       await forgetLocalCopies();
       await signOut();
+      // Anything asked for while signing out went with it.
+      forgetConsoleGrants();
       resetObservabilityUser();
       router.replace("/");
     })();

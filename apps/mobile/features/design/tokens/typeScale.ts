@@ -26,6 +26,13 @@
  * `radii`'s pointer/phone split, which this file already argued for and which
  * was previously expressed as three lonely radius values.
  *
+ * ## The interface is 13 on a computer (Dev, 2026-12-24)
+ *
+ * The approved kit (SUPA-337) raised `ui` to 15, and `label` and `meta` to 13,
+ * for one morning. Dev asked for the default sizes back the same day: "if
+ * people want bigger text like that it should be in accessibility settings".
+ * So a larger interface is a setting somebody turns on, never the default.
+ *
  * Note that `title` gets **smaller** on a phone, not larger: the measure it has
  * to fit into is roughly 342pt rather than 640, and a title that wraps to three
  * lines is not emphatic, it is in the way.
@@ -44,20 +51,12 @@ export const pointerType = {
   h3: 19,
   h2: 23,
   /** A note title. */
-  title: 30,
+  title: 28,
   /**
    * The title line of an open note (the H1). Libron 600, letter-spacing
    * -0.015em. 28 on a phone: `touchType.noteTitle`.
    */
   noteTitle: 32,
-  /**
-   * The large title of the phone's two top pages, Inbox and Folders: Apple's
-   * 34pt large title (board 1 of `meeting-2026-10-17/phone-inbox/`, approved
-   * by Dev2 on 2026-10-17 as "EXACTLY like the mockups"). The tenth role, and
-   * the one deliberate addition: a page's name, not a note's, which is why it
-   * does not shrink on a phone the way `title` does.
-   */
-  page: 34,
   /** Marketing and first-run only; nothing in the console is this size. */
   display: 40,
 } as const;

@@ -66,6 +66,7 @@ const JOINED_CAP = 12;
 
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_mail_index (key TEXT PRIMARY KEY, etag TEXT NOT NULL, summary TEXT)",
+  "CREATE INDEX IF NOT EXISTS ws_mail_index_with_summary ON ws_mail_index (key) WHERE summary IS NOT NULL",
   // `mark`: set once every note has been read at its text, the save time asks look from since, so an ask reads only
   // notes with mail and notes saved after it.
   "CREATE TABLE IF NOT EXISTS ws_mail_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -109,7 +110,7 @@ const BUILT_NOTES = `SELECT r.path AS path, w.key AS key, o.etag AS etag, m.etag
 const FENCE = "```mail";
 
 /** What a note's text says about its mail, or null when it holds none. */
-export function mailSummaryOf(text) {
+export function mailSummaryOf(text, path = null) {
   if (typeof text !== "string" || !text.includes(FENCE)) return null;
   const { block, events } = parseMail(text);
   if (block === null) return null;
@@ -127,7 +128,7 @@ export function mailSummaryOf(text) {
     joined,
     apps,
     // The newest ask nobody it went to has answered yet (`mail.cjs` `openAsk`), for the Mail page's Waiting state.
-    waiting: openAsk(events),
+    waiting: openAsk(events, path),
     last:
       newest === undefined
         ? null
@@ -179,7 +180,7 @@ export function workspaceMailIndex(sql, objects, { now = Date.now } = {}) {
       sql.exec("DELETE FROM ws_mail_index WHERE key = ?", note.key);
       return null;
     }
-    const summary = mailSummaryOf(new TextDecoder().decode(found.body));
+    const summary = mailSummaryOf(new TextDecoder().decode(found.body), note.path);
     const json = summary === null ? null : JSON.stringify(summary);
     sql.exec(
       "INSERT INTO ws_mail_index (key, etag, summary) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET etag = excluded.etag, summary = excluded.summary",

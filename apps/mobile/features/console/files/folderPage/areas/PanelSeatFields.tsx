@@ -4,7 +4,7 @@
  * a side panel if its just going to link to this ugly pop up"): Owner and,
  * for a person owner, the area's one Delegate (a bot or Tex that acts for
  * them here; the owner, 2026-11-25: "1 delegate per area", and a person is
- * never one) as values that drop a menu, the modes as chips, and the holder's
+ * never one) as values that open a list under themselves, the modes as chips, and the holder's
  * card (phone and email; or an agent's access and vault item; or a bot's
  * person and its prompt) as fields typed where they are drawn. Then the approval rules,
  * one line each, and the area's notes.
@@ -14,18 +14,15 @@
  * a pop-up.
  */
 
-import { useEffect, useState, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from "react-native";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions, type TextStyle } from "react-native";
+import { densityFor } from "../../../../app/frame";
 import { Icon, type IconName } from "../../../../design/components/Icon";
-import { Menu } from "../../../../design/components/Menu";
-import { anchorFromEvent } from "../../../../design/components/menuAnchor";
-import type { Anchor as Rect } from "../../../../design/components/popoverPlacement";
 import { Text } from "../../../../design/components/Text";
-import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { useFieldFont } from "../../../../design/fieldFont";
 import { fonts, pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
-import type { MenuItem } from "../../menuItem";
 import type { OwnerSearch } from "../../owners";
 import { displayName } from "../../paths";
 import { OwnerFace, type Face } from "../Glyphs";
@@ -36,7 +33,8 @@ import { AddBotForm, UploadLogo, botDetail, usePeopleList } from "./PanelBotFiel
 import { healthWordsTone, cardPresence, unreachable, useBotHealth, type CardPresence } from "./botHealth";
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { KEY_WIDTH, Row } from "./panelFields";
-import { MODES, fileKind, ownersBotsFirst, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
+import { SeatPicker } from "./SeatPicker";
+import { MODES, actingLabel, assistantOf, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
 
 /** What the panel needs to edit an owner where it is drawn. */
 export interface PanelSeatTools {
@@ -63,10 +61,6 @@ export interface PanelSeatTools {
 
 export type PanelWrite = (patch: Partial<SeatEdit>, cards?: readonly Card[]) => void;
 
-type Anchor = Rect | null;
-const NOBODY = "__nobody__";
-const ADD_BOT = "__add_bot__";
-
 /** Owner, delegate, modes and how to reach the holder, as label and value rows. */
 export function PanelOwnerRows({
   seat,
@@ -87,9 +81,13 @@ export function PanelOwnerRows({
   const styles = useThemedStyles(makeStyles);
   const { people, agents, isAgent, cardFor, label, addAgent, storePicture } = tools;
   const same = (a: string | null, b: string) => a !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
-  const [menu, setMenu] = useState<{ which: "owner" | "delegate"; anchor: Anchor } | null>(null);
+  // The list belongs to the area it was opened on: the panel showing another area shows it closed.
+  const [open, setOpen] = useState<{ which: "owner" | "delegate"; folder: string } | null>(null);
+  const picking = canEdit && open?.folder === seat.folder ? open.which : null;
+  const ownerRef = useRef<View>(null);
+  const delegateRef = useRef<View>(null);
   const [addingBot, setAddingBot] = useState(false);
-  const known = usePeopleList(people, menu?.which === "owner" || addingBot);
+  const known = usePeopleList(people, picking === "owner" || addingBot);
   const bots = agents.filter((agent) => cardFor(agent, "agent").bot !== "");
   const plain = agents.filter((agent) => !bots.includes(agent));
   const owner = seat.owner;
@@ -97,6 +95,8 @@ export function PanelOwnerRows({
   const card = owner === null ? null : cardFor(owner, ownerIsAgent ? "agent" : "person");
   // An area a bot owns has no delegate; a person owner has at most one here.
   const delegate = owner === null || ownerIsAgent ? null : seat.delegate;
+  // With no line of its own, the area shows the owner's executive assistant from their card, never "Nobody".
+  const acting = delegate ?? assistantOf(card);
   const delegateBot = delegate === null ? null : bots.find((bot) => same(bot, delegate)) ?? null;
   const writeCard = (patch: Partial<Card>) => {
     if (card === null) return;
@@ -116,38 +116,53 @@ export function PanelOwnerRows({
   };
   const toggleMode = (mode: Mode) => write({ modes: seat.modes.includes(mode) ? seat.modes.filter((each) => each !== mode) : [...seat.modes, mode] });
 
-  const ownerItems: MenuItem<string>[] =
-    menu?.which === "owner"
-      ? [
-          ...unique([...(owner === null ? [] : [owner]), ...known]).filter((word) => !isAgent(word)).map((word) => ({ id: word, label: label(word), checked: same(owner, word) })),
-          // The workspace's bots, each with whose it is, and the line that adds one (the owner, 2026-11-25).
-          ...bots.map((bot, at) => ({ id: bot, label: label(bot), detail: botDetail(cardFor(bot, "agent"), label), checked: same(owner, bot), ...(at === 0 ? { separatorBefore: true } : {}) })),
-          ...(addAgent === undefined ? [] : [{ id: ADD_BOT, label: "+ Add a Grok bot…", ...(bots.length === 0 ? { separatorBefore: true } : {}) }]),
-          ...plain.map((agent, at) => ({ id: agent, label: label(agent), detail: "Agent", checked: same(owner, agent), ...(at === 0 ? { separatorBefore: true } : {}) })),
-          { id: NOBODY, label: "Nobody", checked: owner === null, separatorBefore: true },
-        ]
-      : [
-          // Bots and Tex only: a person is never a delegate (the owner, 2026-11-25).
-          { id: NOBODY, label: "Nobody", checked: delegate === null },
-          { id: "Tex", label: "Tex", checked: same(delegate, "Tex") },
-          ...ownersBotsFirst(bots, owner, (bot) => cardFor(bot, "agent").belongsTo).map((bot, at) => ({ id: bot, label: label(bot), detail: botDetail(cardFor(bot, "agent"), label), checked: same(delegate, bot), ...(at === 0 ? { separatorBefore: true } : {}) })),
-          ...plain.map((agent, at) => ({ id: agent, label: label(agent), detail: "Agent", checked: same(delegate, agent), ...(at === 0 ? { separatorBefore: true } : {}) })),
-        ];
-  const choose = (id: string) => {
-    const which = menu?.which;
-    setMenu(null);
-    if (id === ADD_BOT) return setAddingBot(true);
-    const word = id === NOBODY ? null : id;
+  const toggle = (which: "owner" | "delegate") => setOpen(picking === which ? null : { which, folder: seat.folder });
+  // Closing puts focus back on the value the list was opened from.
+  const close = () => {
+    (picking === "owner" ? ownerRef : delegateRef).current?.focus?.();
+    setOpen(null);
+  };
+  const choose = (word: string | null) => {
+    const which = picking;
+    close();
     // A bot taking the area holds it outright, with no delegate.
     if (which === "owner") write({ owner: word, ...(word !== null && isAgent(word) ? { delegate: null } : {}) });
     else write({ delegate: word });
   };
+  const picker = (which: "owner" | "delegate") =>
+    picking !== which ? null : (
+      <SeatPicker
+        key={which}
+        input={{
+          which,
+          owner,
+          people: which === "owner" ? unique([...(owner === null ? [] : [owner]), ...known]).filter((word) => !isAgent(word)) : [],
+          bots,
+          plain,
+          cardFor,
+          label,
+          faceOf,
+          ...(tools.ownedAreas === undefined ? {} : { ownedAreas: tools.ownedAreas }),
+        }}
+        chosen={which === "owner" ? owner : delegate}
+        onChoose={choose}
+        onClose={close}
+        {...(which === "owner" && addAgent !== undefined
+          ? {
+              onAddBot: () => {
+                setOpen(null);
+                setAddingBot(true);
+              },
+            }
+          : {})}
+      />
+    );
 
   return (
     <View style={styles.grid}>
       <Row label="Owner">
         <View style={styles.inline}>
-          <DropValue editable={canEdit} label="Change owner" onOpen={(anchor) => setMenu({ which: "owner", anchor })} testID="area-panel-owner">
+          <DropValue editable={canEdit} label="Change owner" expanded={picking === "owner"} onPress={() => toggle("owner")} pressRef={ownerRef} testID="area-panel-owner">
             <OwnerFace face={faceOf(owner)} size={18} />
             <Text variant="tree" style={[styles.value, owner === null && styles.muted]} numberOfLines={1}>
               {owner === null ? "Nobody yet" : label(owner)}
@@ -159,6 +174,7 @@ export function PanelOwnerRows({
           ) : null}
         </View>
       </Row>
+      {picker("owner")}
       {/* A bot's setup is on its own page now (Dev, 2026-11-27); here, how it is doing and the way there. */}
       {card !== null && owner !== null && ownerIsAgent && card.bot !== "" ? (
         <BotStatus name={owner} reach={card.reach} presence={cardPresence(card)} detail={botDetail(card, label)} label={label} {...(tools.openBot === undefined ? {} : { onOpen: tools.openBot })} />
@@ -167,15 +183,16 @@ export function PanelOwnerRows({
       {addingBot ? <AddBotForm people={known} label={label} onAdd={addBot} onCancel={() => setAddingBot(false)} /> : null}
       {owner === null || ownerIsAgent ? null : (
         <>
-          <Row label="Delegate">
-            <DropValue editable={canEdit} label="Change delegate" onOpen={(anchor) => setMenu({ which: "delegate", anchor })} testID="area-panel-delegate">
-              {delegate === null ? null : <OwnerFace face={faceOf(delegate)} size={18} />}
-              <Text variant="tree" style={[styles.value, delegate === null && styles.muted]} numberOfLines={1}>
-                {delegate === null ? "Nobody" : label(delegate)}
+          <Row label={actingLabel(delegate, card)}>
+            <DropValue editable={canEdit} label="Change who acts for the owner" expanded={picking === "delegate"} onPress={() => toggle("delegate")} pressRef={delegateRef} testID="area-panel-delegate">
+              {acting === null ? null : <OwnerFace face={faceOf(acting)} size={18} />}
+              <Text variant="tree" style={[styles.value, acting === null && styles.muted]} numberOfLines={1}>
+                {acting === null ? "Nobody" : label(acting)}
               </Text>
             </DropValue>
           </Row>
-          {delegate === null ? null : (
+          {picker("delegate")}
+          {delegate === null || picking === "delegate" ? null : (
             <Text variant="treeMeta" style={[styles.muted, styles.under]}>{`Acts for ${label(owner)} here, with this area's modes and rules.`}</Text>
           )}
         </>
@@ -185,7 +202,7 @@ export function PanelOwnerRows({
           {/* A holder picks each mode as a loop; a reader sees only the modes that are on, as plain words. */}
           {canEdit
             ? MODES.map((mode) => (
-                <LoopChoice key={mode} label={mode} on={seat.modes.includes(mode)} onPress={() => toggleMode(mode)} accessibilityLabel={`${mode} mode`} testID={`area-panel-mode-${mode}`} />
+                <SwipeChoice key={mode} label={mode} on={seat.modes.includes(mode)} onPress={() => toggleMode(mode)} accessibilityLabel={`${mode} mode`} testID={`area-panel-mode-${mode}`} />
               ))
             : MODES.filter((mode) => seat.modes.includes(mode)).map((mode) => (
                 <Text key={mode} variant="tree" testID={`area-panel-mode-${mode}`}>{mode}</Text>
@@ -214,15 +231,6 @@ export function PanelOwnerRows({
       )}
       {owner === null || (ownerIsAgent && card?.bot !== "") ? null : (
         <Text variant="treeMeta" style={[styles.muted, styles.hint]}>{`How to reach ${label(owner)} is one card, shown on every area they hold.`}</Text>
-      )}
-      {menu === null ? null : (
-        <Menu<string>
-          items={ownerItems}
-          {...(menu.anchor === null ? {} : { anchor: menu.anchor })}
-          title={menu.which === "owner" ? "Owner" : "Delegate"}
-          onSelect={choose}
-          onDismiss={() => setMenu(null)}
-        />
       )}
     </View>
   );
@@ -258,23 +266,24 @@ function unique(words: readonly string[]): string[] {
   });
 }
 
-/** A value with a chevron that drops its menu under itself. */
-function DropValue({ editable, label, onOpen, testID, children }: { editable: boolean; label: string; onOpen: (anchor: Anchor) => void; testID: string; children: ReactNode }) {
+/** A value with a chevron that opens its list under itself, and closes it. */
+function DropValue({ editable, label, expanded, onPress, pressRef, testID, children }: { editable: boolean; label: string; expanded: boolean; onPress: () => void; pressRef: Ref<View>; testID: string; children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
+  const phone = densityFor(useWindowDimensions().width) === "compact";
   if (!editable) return <View style={styles.drop}>{children}</View>;
   return (
-    <View collapsable={false} style={styles.dropWrap}>
+    <View style={styles.dropWrap}>
       <Pressable
-        onPress={(event) => onOpen(anchorFromEvent(event) ?? null)}
+        ref={pressRef}
+        onPress={onPress}
         role="button"
-        aria-haspopup="menu"
+        aria-expanded={expanded}
         accessibilityLabel={label}
-        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.drop, styles.dropPress, hovered && styles.hover]}
+        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.drop, styles.dropPress, phone && styles.dropPhone, hovered && styles.hover]}
         testID={testID}
       >
         {children}
-        <Icon name="chevronDown" size={14} color={colors.text2} />
+        <Icon name={expanded ? "chevronUp" : "chevronDown"} size={14} />
       </Pressable>
     </View>
   );
@@ -337,7 +346,6 @@ export function InlineField({
 /** The rules agents read before they act, one line each, edited where they are drawn. */
 export function PanelRules({ seat, canEdit, write }: { seat: Seat; canEdit: boolean; write: PanelWrite }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [adding, setAdding] = useState(false);
   const rules = seat.approvals;
   const put = (index: number, text: string) => {
@@ -353,7 +361,7 @@ export function PanelRules({ seat, canEdit, write }: { seat: Seat; canEdit: bool
           <InlineField value={rule} label="Approval rule" placeholder="A rule" editable={canEdit} multiline onCommit={(text) => put(index, text)} style={styles.rule} testID={`area-panel-rule-${index}`} />
           {canEdit ? (
             <Pressable role="button" accessibilityLabel="Remove rule" onPress={() => put(index, "")} hitSlop={6} style={styles.remove} testID={`area-panel-rule-remove-${index}`}>
-              <Icon name="close" size={11} color={colors.muted} />
+              <Icon name="close" size={11} />
             </Pressable>
           ) : null}
         </View>
@@ -401,7 +409,6 @@ const KIND_WORD: Record<ReturnType<typeof fileKind>, string> = { folder: "folder
 /** The area's own notes, pages, sheets and folders; one press opens one. */
 export function PanelNotes({ files, onOpen }: { files: readonly ItemEntry[]; onOpen: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
     <View>
       {files.map((entry) => {
@@ -416,7 +423,7 @@ export function PanelNotes({ files, onOpen }: { files: readonly ItemEntry[]; onO
             style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.note, hovered && styles.hover]}
             testID={`area-panel-note-${entry.path}`}
           >
-            <Icon name={KIND_ICON[kind]} size={14} color={colors.muted} />
+            <Icon name={KIND_ICON[kind]} size={14} />
             <Text variant="tree" style={styles.noteName} numberOfLines={1}>{name}</Text>
             {KIND_WORD[kind] === "" ? null : <Text variant="treeMeta" style={styles.muted}>{KIND_WORD[kind]}</Text>}
           </Pressable>
@@ -441,6 +448,7 @@ const makeStyles = (colors: Colors) =>
     dropWrap: { alignSelf: "flex-start", maxWidth: "100%" },
     drop: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26 },
     dropPress: { paddingHorizontal: 6, marginLeft: -6, borderRadius: radii.sm, justifyContent: "flex-start" },
+    dropPhone: { minHeight: 44 },
     hover: { backgroundColor: colors.chipFill },
     // One line at every width (Mock Verifier, #665): the loop pads each word, so no gap is needed between them.
     modes: { flexDirection: "row", flexWrap: "nowrap", gap: 0, marginLeft: -space.x1 },

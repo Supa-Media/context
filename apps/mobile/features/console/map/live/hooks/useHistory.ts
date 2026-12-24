@@ -1,4 +1,3 @@
-import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useAction } from "convex/react";
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +13,7 @@ import {
   workspaceHistoryDays,
 } from "../replayHistory";
 import type { MapEvent } from "../types";
+import { useMapGateway } from "./useMapGateway";
 
 /**
  * What happened in `span` — any window, a day or all of history — for a
@@ -33,9 +33,9 @@ export function useReplayHistory(
 ): MapEvent[] | null {
   const list = useAction(listActivityRef);
   const moves = useAction(workspaceMovesRef);
-  const mint = useAction(api.functions.agentGrant.mintConsoleGrant);
-  const calls = useRef({ list, moves, mint });
-  calls.current = { list, moves, mint };
+  const gateway = useMapGateway();
+  const calls = useRef({ list, moves });
+  calls.current = { list, moves };
   const [events, setEvents] = useState<MapEvent[] | null>(null);
   const key = workspaceIds.join("|");
   const from = span?.from ?? null;
@@ -51,11 +51,7 @@ export function useReplayHistory(
     const origin = endpoint === null || typeof fetch !== "function" ? null : gatewayOriginFrom(endpoint);
     const deps: ReplayHistoryDeps = {
       origin,
-      mint: async (id) => await calls.current.mint({ workspaceId: id as Id<"workspaces"> }),
-      fetchJson: async (url, token) => {
-        const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
-        return response.ok ? ((await response.json()) as unknown) : null;
-      },
+      ...gateway,
       listActivity: async (id, since) => await calls.current.list({ workspaceId: id as Id<"workspaces">, since }),
     };
     const each = workspaceIds.map((workspaceId) => workspaceHistory(deps, workspaceId, from, to));
@@ -90,9 +86,7 @@ export function useHistoryDays(
   contextIds: readonly string[],
   endpoint: string | null = MCP_ENDPOINT,
 ): { days: HistoryDay[]; startsAt: number | null; loading: boolean } {
-  const mint = useAction(api.functions.agentGrant.mintConsoleGrant);
-  const call = useRef(mint);
-  call.current = mint;
+  const gateway = useMapGateway();
   const [state, setState] = useState<{ days: HistoryDay[]; startsAt: number | null; loading: boolean }>({
     days: [],
     startsAt: null,
@@ -108,14 +102,7 @@ export function useHistoryDays(
     }
     let stopped = false;
     setState((previous) => ({ ...previous, loading: true }));
-    const deps = {
-      origin,
-      mint: async (id: string) => await call.current({ workspaceId: id as Id<"workspaces"> }),
-      fetchJson: async (url: string, token: string) => {
-        const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
-        return response.ok ? ((await response.json()) as unknown) : null;
-      },
-    };
+    const deps = { origin, ...gateway };
     void Promise.all(contextIds.map((id) => workspaceHistoryDays(deps, id))).then((answers) => {
       if (!stopped) setState({ ...mergeHistoryDays(answers), loading: false });
     });

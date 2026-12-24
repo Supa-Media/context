@@ -21,6 +21,8 @@ const setGranteesArgs = {
   grantees: v.array(granteeRequestValidator),
   base: v.optional(v.union(v.literal("private"), v.literal("team"), v.literal("inherit"))),
   expectedVersion: v.optional(v.number()),
+  /** The fingerprint of the row the dialog read (`shareList`'s `row`); when given, the write is judged against it. */
+  expectedRow: v.optional(v.string()),
 };
 
 /** Whether the signed-in caller owns the workspace: only an owner's write may open a mark in its object. */

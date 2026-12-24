@@ -3,13 +3,14 @@ import { useAction, useConvex } from "convex/react";
 import { useWriteNote } from "../console/files/useWriteNote";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../console/placeholderData";
-import { folderPageThroughGateway, folderNotesUrl, frontNotesThroughGateway, peekNoteThroughGateway, projectNotesThroughGateway } from "./gatewayFolderNotes";
+import { aboutNotesThroughGateway, folderPageThroughGateway, folderNotesUrl, frontNotesThroughGateway, peekNoteThroughGateway, projectNotesThroughGateway } from "./gatewayFolderNotes";
 import { noteReadUrl } from "../console/files/gatewayNoteRead";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { announceBucketWrite } from "../console/files/bucketWrites";
 import { dataUrlFor } from "../console/files/imageBytes";
 import { capabilitiesForRole } from "../console/capabilities";
+import { withinDepth } from "./serverLists";
 import { folderListSource, type ListWriteBack } from "./folderListSource";
 import { neededEtags } from "./mirrorHolds";
 import { openMirrorStore } from "./mirrorStore";
@@ -94,8 +95,13 @@ export function useFolderLists(
           const url = folderNotesUrl(MCP_ENDPOINT);
           return url === null ? null : await frontNotesThroughGateway({ url, token: gatewayToken, folders });
         },
+        aboutNotes: async (folder) => {
+          const url = folderNotesUrl(MCP_ENDPOINT);
+          return url === null ? null : await aboutNotesThroughGateway({ url, token: gatewayToken, folder });
+        },
         // The gateway, read in the workspace's object (`gatewayFolderNotes.ts`). The control plane only for what the
-        // gateway hands back, a workspace whose notes are not in its object yet: a slow or failed gateway is never
+        // gateway hands back, a workspace whose notes are not in its object yet, or where there is no grant to ask the
+        // gateway with (a person's hourly grants ran out): a slow or failed gateway is never
         // asked again through the control plane, which reaches the same object (Dev2, 2026-12-16, @supa: a page that
         // timed out at 8 seconds asked it twice, through Convex the second time).
         folderNotes: async (folder, subfolders, cursor, depth) => {
@@ -110,14 +116,23 @@ export function useFolderLists(
                   subfolders,
                   cursor,
                   depth,
+                  // A folder page's level listing carries its about words, so the page reads none by name.
+                  words: depth !== undefined,
                   timeoutMs: FOLDER_PAGE_TIMEOUT_MS,
                 });
           if (answer === null) throw new Error("folder_notes_unavailable");
           if ("page" in answer) return answer.page;
-          return await withTimeout(
+          const whole = await withTimeout(
             folderNotes({ workspaceId: id, folder, subfolders, ...(cursor === undefined ? {} : { cursor }) }),
             READ_TIMEOUT_MS,
           );
+          if (depth === undefined) return whole;
+          // The control plane answers the whole subtree; the page draws only its own levels, as the gateway cuts them.
+          return {
+            ...whole,
+            notes: whole.notes.filter((note) => withinDepth(folder, note.path, depth)),
+            missing: whole.missing.filter((path) => withinDepth(folder, path, depth)),
+          };
         },
         readNotes: async (paths) =>
           (await withTimeout(readNotes({ workspaceId: id, paths, plain: true }), READ_TIMEOUT_MS)).results,

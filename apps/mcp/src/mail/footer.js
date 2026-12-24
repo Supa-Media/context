@@ -16,9 +16,17 @@
 
 import mail from "../../../../packages/shared/src/mail.cjs";
 import { readNoteForGateway } from "../tools/dispatch.js";
+import { flagOn } from "../flags.js";
+import { phase } from "../mcp/phase.js";
+import { canSee } from "../privacy/engine.js";
+import { loadPrivacyState } from "../privacy/state.js";
+import { getWithLegacyFallback } from "../storageLayout.js";
 import { parseRead } from "../tools/notes/comment.js";
 import { withChaosLines } from "../chaos/report.js";
 import { boundBotsOf } from "./boundBot.js";
+
+/** The footer counts from the mail note's Markdown, never its editing history (`markdownOf`); `off` is the rollback. */
+export const FOOTER_MARKDOWN_FLAG = "mcp.mail-footer-markdown";
 
 /** The store and scope that reach `workspaceId` for this request, or null. */
 async function storeFor(workspaceId, { store, session, targetStore, target }) {
@@ -51,14 +59,36 @@ export async function mailFooter(mailboxId, where) {
     return `mail: mailbox ${mailboxId} joined ${mailbox.path} as "${mailbox.name}", which is not a bot this connection is, so it is not read for you. Join that note's mail again as yourself (${list}) and pass the new mailbox`;
   }
   // Where the note lives in its workspace object, the object counts what is new itself: one call, no note read.
-  const counted = (await reach.store.objectMail?.since(mailbox.path, mailbox.name, mailbox.readThrough)) ?? null;
+  const timed = (name, run) => phase(where.store, name, run);
+  const counted = (await timed("mail_footer_since", () => reach.store.objectMail?.since(mailbox.path, mailbox.name, mailbox.readThrough))) ?? null;
   if (counted !== null) return counted.found === true ? footerLine(counted.fresh ?? [], mailbox, counted.path || mailbox.path, mailboxId) : null;
-  const read = await readNoteForGateway(reach.store, reach.scope, mailbox.path);
+  if (flagOn(where.session, FOOTER_MARKDOWN_FLAG)) {
+    const text = await timed("mail_footer_markdown", () => markdownOf(reach.store, reach.scope, mailbox.path));
+    if (text === null) return null;
+    return footerLine(mail.newFor(mail.parseMail(text).events, mailbox.name, mailbox.readThrough), mailbox, mailbox.path, mailboxId);
+  }
+  const read = await timed("mail_footer_read", () => readNoteForGateway(reach.store, reach.scope, mailbox.path));
   if (read?.isError) return null;
   const parsed = parseRead(read);
   if (!parsed) return null;
   const fresh = mail.newFor(mail.parseMail(parsed.body).events, mailbox.name, mailbox.readThrough);
   return footerLine(fresh, mailbox, parsed.fields.path || mailbox.path, mailboxId);
+}
+
+/**
+ * The mail note's Markdown alone, for the footer's count, or null: a note this connection may not see (`canSee`, as
+ * `read_note` decides it), one not there, or no access rules. `read_note` also reads the note's editing history (in
+ * an object-home workspace, `ws.collab.read` replays it): on a long, append-heavy mail note that was the slowest step
+ * of orient (p50 2.9 s on 18% of orients, MCP step trace, production, 2026-12-19), for a line that needs only the mail
+ * lines the Markdown holds. A sealed note's Markdown holds no mail lines, so it counts nothing, as before.
+ */
+async function markdownOf(store, scope, path) {
+  const privacy = await loadPrivacyState(store);
+  if (privacy.error || !canSee(path, scope, privacy.rules, privacy.overrides)) return null;
+  const object = await getWithLegacyFallback(store, path);
+  if (!object || typeof object.text !== "function") return null;
+  const text = await object.text();
+  return typeof text === "string" ? text : null;
 }
 
 /** The line for what is new, or null when nothing is. */

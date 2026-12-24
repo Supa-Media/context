@@ -305,7 +305,7 @@ describe("a row", () => {
 
   test("an edit made in the app reads as the person, never as the app", () => {
     const { title } = rowText(entry({ kind: "revised", by: "@nora", via: "Context (this app)", paths: ["1-projects/README.md"] }));
-    expect(title).toBe("@nora revised README");
+    expect(title).toBe("@nora changed README");
   });
 
   test("a meeting names the meeting, not the folder it landed in", () => {

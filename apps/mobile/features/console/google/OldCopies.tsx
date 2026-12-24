@@ -1,9 +1,6 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Icon } from "../../design/components/Icon";
-import { Text } from "../../design/components/Text";
-import { space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { View } from "react-native";
+import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../settings/rows/SettingsRow";
 import {
   DELETE_TITLE,
   KEEP_LINE,
@@ -20,30 +17,17 @@ import {
  * `remove-copies`, Dev2 2026-10-21): one row while the copies Context made of
  * mail, calendar and chat are waiting on the owner's answer, gone once they
  * are kept hidden or deleted. Hidden is the default and nothing happens unless
- * the owner chooses. Delete is red text pressed twice, with the count: a
- * one-way step is bold red, inline, never a tinted box.
+ * the owner chooses. Delete says the count and asks once more before it runs.
  */
 export function OldCopiesRow({ summary, onOpen }: { summary: OldCopiesSummary; onOpen: () => void }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <View testID="old-copies">
-      <Text variant="eyebrow" style={styles.rowHead}>
-        Old copies
-      </Text>
-      <Pressable accessibilityRole="button" onPress={onOpen} testID="old-copies-open">
-        <View>
-          <View style={styles.line}>
-            <View style={styles.grow}>
-              <Text variant="rowTitle">{oldCopiesTitle(summary)}</Text>
-              <Text variant="rowSub" style={styles.sub}>
-                {oldCopiesRowLine(summary)}
-              </Text>
-            </View>
-            <Icon name="chevronRight" size={14} />
-          </View>
-        </View>
-      </Pressable>
-    </View>
+    <SettingsRow
+      icon="archive"
+      title={oldCopiesTitle(summary)}
+      value={oldCopiesRowLine(summary)}
+      control={<RowButton label="Choose" accessibilityLabel={`Choose: ${oldCopiesTitle(summary)}`} onPress={onOpen} testID="old-copies-open" />}
+      testID="old-copies"
+    />
   );
 }
 
@@ -58,8 +42,6 @@ export function OldCopiesPage({
   onKeep: () => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,87 +61,28 @@ export function OldCopiesPage({
 
   return (
     <View testID="old-copies-page">
-      <View style={styles.crumbs}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back to Mail and calendar" onPress={onBack} testID="old-copies-back">
-          <Text variant="mini" style={styles.crumbLink}>
-            Mail and calendar
-          </Text>
-        </Pressable>
-        <Text variant="mini" style={styles.crumbSep} aria-hidden>
-          /
-        </Text>
-        <Text variant="mini" style={styles.crumbHere}>
-          Old copies
-        </Text>
-      </View>
-
-      <View>
-        <Text variant="rowTitle">{oldCopiesTitle(summary)}</Text>
-        <Text variant="rowSub" style={styles.sub}>
-          {oldCopiesFrom(summary)}
-        </Text>
-      </View>
-
-      <Text variant="eyebrow" style={styles.head}>
-        Choose
-      </Text>
-      <View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: !armed }}
-          disabled={busy}
-          onPress={() => (armed ? setArmed(false) : void act(onKeep))}
-          style={styles.line}
-          testID="old-copies-keep"
-        >
-          <View style={styles.grow}>
-            <Text variant="rowTitle">{KEEP_TITLE}</Text>
-            <Text variant="rowSub" style={styles.sub}>
-              {KEEP_LINE}
-            </Text>
-          </View>
-          {armed ? null : <Icon name="check" size={14} color={colors.accent} />}
-        </Pressable>
-        <View style={styles.divider} />
-        <Pressable
-          accessibilityRole="button"
-          disabled={busy || !settled}
-          onPress={() => (armed ? void act(onDelete) : setArmed(true))}
-          style={styles.line}
-          testID={armed ? "old-copies-delete-confirm" : "old-copies-delete"}
-        >
-          <View style={styles.grow}>
-            <Text variant="rowTitle" style={styles.danger}>
-              {busy && armed ? "Deleting…" : DELETE_TITLE}
-            </Text>
-            <Text variant="rowSub" style={[styles.sub, armed && styles.dangerLine]}>
-              {deleteLine(summary, armed)}
-            </Text>
-          </View>
-        </Pressable>
-      </View>
-      {error === null ? null : (
-        <Text variant="error" style={styles.foot}>
-          {error}
-        </Text>
-      )}
+      <SettingsPage title="Old copies" back={{ to: "Mail and calendar", onPress: onBack, testID: "old-copies-back" }}>
+        <SettingsGroup title={oldCopiesTitle(summary)}>
+          <SettingsRow icon="archive" title={KEEP_TITLE} value={KEEP_LINE} wrap control={<RowButton label="Keep" accessibilityLabel={KEEP_TITLE} disabled={busy} onPress={() => void act(onKeep)} testID="old-copies-keep" />} />
+          <SettingsRow
+            icon="trash"
+            title={DELETE_TITLE}
+            value={settled ? oldCopiesFrom(summary) : deleteLine(summary)}
+            wrap
+            control={armed ? null : <RowButton tone="danger" label="Delete" accessibilityLabel={DELETE_TITLE} disabled={busy || !settled} onPress={() => setArmed(true)} testID="old-copies-delete" />}
+          />
+          {armed ? (
+            <RowDetail>
+              <RowNote>{deleteLine(summary)}</RowNote>
+              <RowButtons>
+                <RowButton confirm label={busy ? "Deleting" : "Delete"} disabled={busy} onPress={() => void act(onDelete)} testID="old-copies-delete-confirm" />
+                <RowButton label="Cancel" disabled={busy} onPress={() => setArmed(false)} testID="old-copies-delete-cancel" />
+              </RowButtons>
+            </RowDetail>
+          ) : null}
+          {error === null ? null : <RowProblem>{error}</RowProblem>}
+        </SettingsGroup>
+      </SettingsPage>
     </View>
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    head: { marginTop: space.x5, marginBottom: space.x2 },
-    rowHead: { marginTop: space.x2, marginBottom: space.x2 },
-    line: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    grow: { flex: 1, minWidth: 0 },
-    sub: { marginTop: 2 },
-    divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginVertical: space.x3 },
-    danger: { color: colors.critText, fontWeight: "700" },
-    dangerLine: { color: colors.critText, fontWeight: "700" },
-    foot: { marginTop: space.x2 },
-    crumbs: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: space.x5, marginBottom: space.x3 },
-    crumbLink: { color: colors.noteLink },
-    crumbSep: { color: colors.muted },
-    crumbHere: { color: colors.text },
-  });

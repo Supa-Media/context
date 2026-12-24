@@ -6,6 +6,7 @@ import { attachedEmailsOf } from "./signInEmails";
 import { isIsolatedStaging } from "./otpBypass";
 import { isIsolatedPreview } from "./previewDeployment";
 import { STAGING_PERSONAS } from "./issuedSignInCodes";
+import { endSessionGrants } from "./accessHandOff/signedOut";
 import { forgetDevices } from "./signInDevices";
 
 /**
@@ -132,8 +133,10 @@ export async function phoneSignInPaused(ctx: QueryCtx, userId: Id<"users">): Pro
   return pause !== null;
 }
 
-/** Sign out one session: its refresh tokens, its proofs and codes, then the session. */
+/** Sign out one session: the app's tokens it minted, its refresh tokens, its proofs and codes, then the session. */
 export async function signOutSession(ctx: MutationCtx, sessionId: Id<"authSessions">): Promise<void> {
+  const session = await ctx.db.get(sessionId);
+  if (session !== null) await endSessionGrants(ctx, session.userId, sessionId);
   const refreshTokens = await ctx.db
     .query("authRefreshTokens")
     .withIndex("sessionId", (q) => q.eq("sessionId", sessionId))
@@ -150,9 +153,9 @@ export async function signOutSession(ctx: MutationCtx, sessionId: Id<"authSessio
 }
 
 /**
- * Sign out every session of the account, or every one but `keep`. The access
- * token a signed-out device already holds lives out its hour; big changes
- * check the session row itself (`liveSessionOf`), so they stop at once.
+ * Sign out every session of the account, or every one but `keep`. The sign-in
+ * token a signed-out device already holds lives out its hour and opens
+ * nothing: every function checks the session row itself (`liveSessionOf`).
  */
 export async function signOutSessions(
   ctx: MutationCtx,

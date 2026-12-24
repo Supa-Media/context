@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { usePathname } from "expo-router";
 import { EmailCheckScreen } from "../EmailCheckScreen";
 import { browserOrigin, googleRedirectUri } from "../../console/google/google";
+import { rememberFromTex } from "./fromTex";
 import { GmailFirstScreen, useGmailFirstFacts } from "./GmailFirstScreen";
 
 /**
@@ -16,6 +18,11 @@ import { GmailFirstScreen, useGmailFirstFacts } from "./GmailFirstScreen";
 export function EmailGate() {
   const facts = useGmailFirstFacts();
   const [typing, setTyping] = useState(false);
+  // The gate stands in for `/add-gmail`, so that route never gets to say who came from Tex.
+  const pathname = usePathname();
+  useEffect(() => {
+    if (pathname === "/add-gmail") rememberFromTex();
+  }, [pathname]);
   if (facts.loading) return null;
   const canGmail = facts.workspaceId !== null && googleRedirectUri(browserOrigin()) !== null && facts.gmails.length === 0;
   if (!canGmail || typing) {

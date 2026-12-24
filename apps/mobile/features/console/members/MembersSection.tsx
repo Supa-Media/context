@@ -1,18 +1,14 @@
+import { ROW_FACE } from "../../design/components/ListRow";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { Grow, Row } from "../../design/components/Card";
-import { Hint } from "../../design/components/Field";
 import { ChoiceGroup, FormError, TextField } from "../../design/components/Input";
-import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles } from "../../design/theme";
 import {
   ASSIGNABLE_ROLES,
   describeMembersFailure,
-  describeRole,
-  expiryLabel,
-  memberDetail,
+  expiryLine,
   inviteOutcomeMessage,
   memberLabel,
   ownerChoices,
@@ -27,8 +23,8 @@ import {
 import { useArming } from "../useArming";
 import { FaceView } from "../faces/PersonFace";
 import { useFace } from "../faces/useFace";
+import { RowButton, RowButtons, RowDetail, RowNote, SettingsGroup, SettingsRow } from "../settings/rows/SettingsRow";
 import { PickMenu } from "../settings/panels/PickMenu";
-import { radii } from "../../design/tokens/radii";
 
 /**
  * Who can reach this context, and the controls to change it.
@@ -66,7 +62,6 @@ export function MembersSection({
    */
   shareBackWith?: readonly string[];
 }) {
-  const styles = useThemedStyles(makeStyles);
   const { actions } = view;
   const now = Date.now();
   const [inviting, setInviting] = useState(false);
@@ -91,78 +86,45 @@ export function MembersSection({
     );
   }
 
+  const asked = actions !== undefined && inviting;
   return (
-    <View>
+    <SettingsGroup title="People">
+      {view.members.length === 0 ? <SettingsRow icon="people" title={view.loading ? "Loading" : "Nobody yet"} /> : null}
+      {view.members.map((member) => (
+        <MemberRow key={member.userId} member={member} actions={actions} />
+      ))}
       {/*
-        The settings artboard (2026-09-29): "People" as the block's heading,
-        with the one action an owner comes here for beside it, and the list
-        under it — people first, then who is still invited.
+        Sent invitations sit in the same list, under the people who already
+        have access (settings cleanup, 2026-09-29). They were a card of their
+        own titled "Invitations", which on an owner's screen stood beside the
+        account-level "Invitations" row about invitations *to* them: one word
+        for two different lists.
       */}
-      <View style={styles.headRow}>
-        {/* A small sentence-case label, muted: the section heading the mock draws, not a title. */}
-        <Text variant="rowSub" style={styles.sectionLabel}>
-          People
-        </Text>
-        {actions !== undefined ? (
-          // One solid button per view: while the invite form is open, its Send is the solid one and this closes it.
-          <Button
-            label={inviting ? "Close" : "Invite"}
-            kind={inviting ? "quiet" : "primary"}
-            size="md"
-            accessibilityLabel={inviting ? "Close the invite form" : "Invite someone to this workspace"}
-            onPress={() => setInviting((open) => !open)}
-            testID="members-invite-open"
-          />
-        ) : null}
-      </View>
-
-      {actions !== undefined && inviting ? <InviteForm invite={actions.invite} shareBackWith={shareBackWith ?? []} /> : null}
-
-      {/* No fill and no box: the people are rows, separated by hairlines. */}
-      <View style={styles.list}>
-        {view.members.length === 0 ? (
-          <Row>
-            <Grow>
-              <Text variant="rowSub">{view.loading ? "Loading…" : "Nobody has access to this workspace yet."}</Text>
-            </Grow>
-          </Row>
-        ) : null}
-
-        {view.members.map((member, index) => (
-          <MemberRow
-            key={member.userId}
-            member={member}
-            actions={actions}
-            first={index === 0}
-            // Each row above the next, so an open role menu is drawn over the
-            // rows below it rather than under them.
-            layer={view.members.length - index}
-          />
-        ))}
-
-        {/*
-          Sent invitations sit in the same list, under the people who already
-          have access (settings cleanup, 2026-09-29). They were a card of their
-          own titled "Invitations", which on an owner's screen stood beside the
-          account-level "Invitations" row about invitations *to* them: one word
-          for two different lists.
-        */}
-        {view.invitations.map((invitation) => (
-          <InvitationRow key={invitation.invitationId} invitation={invitation} now={now} actions={actions} />
-        ))}
-
-      </View>
-
-      {actions === undefined && view.readOnlyReason !== undefined ? (
-        <Text variant="foot" style={styles.readOnly}>
-          {view.readOnlyReason}
-        </Text>
-      ) : null}
-    </View>
+      {view.invitations.map((invitation) => (
+        <InvitationRow key={invitation.invitationId} invitation={invitation} now={now} actions={actions} />
+      ))}
+      {actions === undefined ? null : (
+        <SettingsRow
+          icon="people"
+          title="Someone new"
+          control={
+            <RowButton
+              label={inviting ? "Close" : "Invite"}
+              expanded={inviting}
+              accessibilityLabel={inviting ? "Close the invite form" : "Invite someone to this workspace"}
+              onPress={() => setInviting((open) => !open)}
+              testID="members-invite-open"
+            />
+          }
+        />
+      )}
+      {asked ? <InviteForm invite={actions.invite} shareBackWith={shareBackWith ?? []} /> : null}
+      {actions === undefined && view.readOnlyReason !== undefined ? <RowNote>{view.readOnlyReason}</RowNote> : null}
+    </SettingsGroup>
   );
 }
 
-function MemberRow({ member, actions, first, layer }: { member: ConsoleMember; actions?: MemberActions; first: boolean; layer: number }) {
+function MemberRow({ member, actions }: { member: ConsoleMember; actions?: MemberActions }) {
   const styles = useThemedStyles(makeStyles);
   const [failure, setFailure] = useState<MembersFailure | null>(null);
   const [busy, setBusy] = useState(false);
@@ -201,70 +163,58 @@ function MemberRow({ member, actions, first, layer }: { member: ConsoleMember; a
     }
   }
 
-  const detail = memberDetail(member);
-
   return (
-    <View style={[styles.rowWrap, first ? null : styles.divided, { zIndex: layer }]}>
-      <View style={styles.row}>
-        <FaceView face={face} name={member.name ?? member.email ?? null} size={28} />
-        <Grow>
-          <Text variant="rowTitle">{member.isMe ? `${memberLabel(member)} · you` : memberLabel(member)}</Text>
-          <Text variant="rowSub" style={styles.rowSub}>
-            {detail ?? describeRole(member.role === "owner" && member.isOwner !== true ? "co-owner" : member.role)}
-          </Text>
-        </Grow>
-        {manageable ? (
-          <PickMenu<RowChoice>
-            label={label}
-            accessibilityLabel={`${memberLabel(member)}: ${label}. Change`}
-            options={rowOptions(member, choices)}
-            selected={coOwnerRow ? null : member.role === "editor" || member.role === "member" ? member.role : null}
-            disabled={busy}
-            onPick={(key) => {
-              if (key === "remove") return removal.press();
-              if (key === "co-owner") return coOwner.press();
-              if (key === "hand-over") return handOver.press();
-              // Stepping a co-owner down, or a co-owner stepping themself down, goes through the owner-role path.
-              if (key === "step-down") return void run(() => actions!.setOwnerRole(member.userId, "editor"));
-              if (coOwnerRow) return void run(() => actions!.setOwnerRole(member.userId, key));
-              if (key !== member.role) void run(() => actions!.setRole(member.userId, key));
-            }}
-            testID={`member-role-${member.userId}`}
-          />
-        ) : (
-          <Text variant="rowSub" style={styles.roleWord}>
-            {label}
-          </Text>
-        )}
-      </View>
+    <>
+      <SettingsRow
+        picture={<FaceView face={face} name={member.name ?? member.email ?? null} size={ROW_FACE} />}
+        title={member.isMe ? `${memberLabel(member)} · you` : memberLabel(member)}
+        value={label}
+        control={
+          manageable ? (
+            <PickMenu<RowChoice>
+              label="Change"
+              accessibilityLabel={`${memberLabel(member)}: ${label}. Change`}
+              options={rowOptions(member, choices)}
+              selected={coOwnerRow ? null : member.role === "editor" || member.role === "member" ? member.role : null}
+              disabled={busy}
+              onPick={(key) => {
+                if (key === "remove") return removal.press();
+                if (key === "co-owner") return coOwner.press();
+                if (key === "hand-over") return handOver.press();
+                // Stepping a co-owner down, or a co-owner stepping themself down, goes through the owner-role path.
+                if (key === "step-down") return void run(() => actions!.setOwnerRole(member.userId, "editor"));
+                if (coOwnerRow) return void run(() => actions!.setOwnerRole(member.userId, key));
+                if (key !== member.role) void run(() => actions!.setRole(member.userId, key));
+              }}
+              testID={`member-role-${member.userId}`}
+            />
+          ) : null
+        }
+      />
       {armed !== undefined ? (
-        <Hint>
-          {armed === handOver ? (
-            <Text variant="hint" style={styles.oneWay}>
-              {`${memberLabel(member)} becomes the owner and you become a co-owner. Only ${memberLabel(member)} can hand it back or step you down.`}
-            </Text>
-          ) : (
-            <Text variant="hint">
-              {armed === coOwner
+        <RowDetail>
+          <RowNote>
+            {armed === handOver
+              ? `${memberLabel(member)} becomes the owner and you become a co-owner. Only ${memberLabel(member)} can hand it back or step you down.`
+              : armed === coOwner
                 ? `${memberLabel(member)} will see every private note and run the workspace with you. Only you can delete it, hand it over, change its storage or card, or add co-owners. You can step them down any time.`
                 : `Removing ${memberLabel(member)} cuts off every AI client they have connected to this workspace, immediately.`}
-            </Text>
-          )}
-          {/* Under the words rather than in the row, so a long name keeps its width on a phone. */}
-          <View style={styles.confirmRow}>
-            <Button
+          </RowNote>
+          <RowButtons>
+            <RowButton
               label="Confirm"
-              variant={armed === coOwner ? "dialogPrimary" : "danger"}
+              confirm={armed !== coOwner}
+              kind="primary"
               disabled={busy}
               accessibilityLabel={`Confirm: ${armedWhat(armed === removal ? "remove" : armed === coOwner ? "co-owner" : "hand-over", memberLabel(member))}`}
               testID={`member-${armed === removal ? "remove" : armed === coOwner ? "co-owner" : "hand-over"}-${member.userId}`}
               onPress={armed.press}
             />
-          </View>
-        </Hint>
+          </RowButtons>
+        </RowDetail>
       ) : null}
       {failure !== null ? <FormError headline={failure.headline} next={failure.next} style={styles.rowError} /> : null}
-    </View>
+    </>
   );
 }
 
@@ -274,37 +224,32 @@ function InvitationRow({ invitation, now, actions }: { invitation: ConsoleInvita
   const [busy, setBusy] = useState(false);
 
   return (
-    <View style={[styles.rowWrap, styles.divided]}>
-      <View style={styles.row}>
-        {/* A dashed ring where a face will be: somebody who has not joined yet. */}
-        <View style={styles.pending} aria-hidden />
-        <Grow>
-          <Text variant="rowTitle">{invitation.invitee}</Text>
-          {/* A pending invitation is a status: plain words with the amber pencil mark, never a tinted badge. */}
-          <StatusWords tone="waiting" variant="rowSub" style={styles.rowSub}>
-            {`${invitedLine(invitation.role)} · ${expiryLabel(invitation.expiresAt, now)}`}
-          </StatusWords>
-        </Grow>
-        {actions !== undefined ? (
-          <Button
-            label={busy ? "Cancelling…" : "Cancel invite"}
-            variant="mini"
-            disabled={busy}
-            accessibilityLabel={`Cancel the invitation to ${invitation.invitee}`}
-            testID={`invitation-withdraw-${invitation.invitationId}`}
-            onPress={() => {
-              setBusy(true);
-              setFailure(null);
-              void actions
-                .withdraw(invitation.invitationId)
-                .catch((error: unknown) => setFailure(describeMembersFailure(error)))
-                .finally(() => setBusy(false));
-            }}
-          />
-        ) : null}
-      </View>
+    <>
+      <SettingsRow
+        picture={<FaceView face={undefined} name={invitation.invitee} size={ROW_FACE} />}
+        title={invitation.invitee}
+        value={`${invitedLine(invitation.role)} · ${expiryLine(invitation.expiresAt, now)}`}
+        control={
+          actions === undefined ? null : (
+            <RowButton
+              label="Cancel"
+              disabled={busy}
+              accessibilityLabel={`Cancel the invitation to ${invitation.invitee}`}
+              testID={`invitation-withdraw-${invitation.invitationId}`}
+              onPress={() => {
+                setBusy(true);
+                setFailure(null);
+                void actions
+                  .withdraw(invitation.invitationId)
+                  .catch((error: unknown) => setFailure(describeMembersFailure(error)))
+                  .finally(() => setBusy(false));
+              }}
+            />
+          )
+        }
+      />
       {failure !== null ? <FormError headline={failure.headline} next={failure.next} style={styles.rowError} /> : null}
-    </View>
+    </>
   );
 }
 
@@ -319,7 +264,7 @@ function rowOptions(member: ConsoleMember, choices: OwnerChoice[]): { key: RowCh
   if (member.role === "owner") {
     if (choices.includes("hand-over")) {
       return [
-        { key: "hand-over", label: "Make the owner…", danger: true },
+        { key: "hand-over", label: "Make the owner", danger: true },
         { key: "editor", label: roleLabel("editor") },
         { key: "member", label: roleLabel("member") },
       ];
@@ -329,7 +274,7 @@ function rowOptions(member: ConsoleMember, choices: OwnerChoice[]): { key: RowCh
   return [
     { key: "editor", label: roleLabel("editor") },
     { key: "member", label: roleLabel("member") },
-    ...(choices.includes("co-owner") ? [{ key: "co-owner" as const, label: "Co-owner…" }] : []),
+    ...(choices.includes("co-owner") ? [{ key: "co-owner" as const, label: "Co-owner" }] : []),
     { key: "remove", label: "Remove from workspace", danger: true },
   ];
 }
@@ -399,8 +344,7 @@ function InviteForm({ invite, shareBackWith }: { invite: (invitee: string, role:
   }
 
   return (
-    <View style={styles.inviteBox} testID="members-invite-form">
-
+    <RowDetail testID="members-invite-form">
       {/*
         The people who shared with you first. Reciprocity is the highest-
         converting invitation there is and it needs no address book — somebody
@@ -410,7 +354,7 @@ function InviteForm({ invite, shareBackWith }: { invite: (invitee: string, role:
       */}
       {shareBackWith.length > 0 ? (
         <View style={styles.shareBack} testID="invite-share-back">
-          <Text variant="foot">Shared their context with you:</Text>
+          <Text variant="rowSub">Shared their workspace with you</Text>
           <View style={styles.shareBackRow}>
             {shareBackWith.map((handle) => (
               <Button
@@ -451,84 +395,29 @@ function InviteForm({ invite, shareBackWith }: { invite: (invitee: string, role:
         onChange={setRole}
         disabled={busy}
         testID="invite-role"
-        style={styles.roles}
       />
 
-      <Button
-        label={busy ? "Sending…" : "Send invitation"}
-        kind="primary"
-        size="md"
-        disabled={busy || invitee.trim().length === 0}
-        accessibilityLabel="Send the invitation"
-        testID="invite-send"
-        style={styles.send}
-        onPress={() => {
-          void send();
-        }}
-      />
+      <RowButtons>
+        <RowButton
+          label={busy ? "Sending" : "Send"}
+          disabled={busy || invitee.trim().length === 0}
+          accessibilityLabel="Send the invitation"
+          testID="invite-send"
+          onPress={() => {
+            void send();
+          }}
+        />
+      </RowButtons>
 
-      {failure !== null && failure.next !== undefined ? (
-        <Hint>
-          <Text variant="hint">{failure.next}</Text>
-        </Hint>
-      ) : null}
-
-      {sent !== null ? (
-        <Hint>
-          <Text variant="hint">
-            <Text variant="hint" style={styles.hintStrong}>
-              {sent.headline}
-            </Text>{" "}
-            {sent.detail}
-          </Text>
-        </Hint>
-      ) : null}
-    </View>
+      {failure !== null && failure.next !== undefined ? <RowNote>{failure.next}</RowNote> : null}
+      {sent !== null ? <RowNote>{`${sent.headline} ${sent.detail}`}</RowNote> : null}
+    </RowDetail>
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
-    headRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 12,
-      marginBottom: 4,
-    },
-    sectionLabel: { color: colors.muted, fontWeight: "600" },
-    // The invite form: a hairline box, no fill.
-    inviteBox: {
-      marginBottom: 11,
-      paddingVertical: 17,
-      paddingHorizontal: 18,
-      borderRadius: radii.card,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: "transparent",
-    },
-    list: { backgroundColor: "transparent" },
-    rowWrap: { paddingVertical: 10 },
-    divided: { borderTopWidth: 1, borderTopColor: colors.line },
-    row: { flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" },
-    roleWord: { color: colors.text2 },
-    pending: {
-      width: 28,
-      height: 28,
-      borderRadius: radii.tile,
-      borderWidth: 1,
-      borderStyle: "dashed",
-      borderColor: colors.muted,
-    },
-    rowSub: { marginTop: 2 },
-    rowError: { marginTop: 8 },
-    shareBack: { gap: 8, marginBottom: 4 },
+    rowError: { marginBottom: 12 },
+    shareBack: { gap: 8 },
     shareBackRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    roles: { marginTop: 13 },
-    send: { marginTop: 13, alignSelf: "flex-start" },
-    readOnly: { marginTop: 13 },
-    hintStrong: { color: colors.hintStrong, fontWeight: "600" },
-    // A step nobody can take back: bold red, inline (`docs/decisions/app-and-console`).
-    oneWay: { color: colors.crit, fontWeight: "700" },
-    confirmRow: { flexDirection: "row", marginTop: 8 },
   });

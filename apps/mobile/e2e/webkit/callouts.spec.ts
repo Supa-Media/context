@@ -96,7 +96,8 @@ test("the box is actually drawn, on every line of the callout", async ({ page })
     const style = getComputedStyle(node);
     return { border: style.borderLeftWidth, background: style.backgroundColor };
   });
-  expect(drawn.border).toBe("1px");
+  // A tint and no edge: no coloured status boxes (UI guide 12; Quiet, 2026-12-22).
+  expect(drawn.border).toBe("0px");
   expect(drawn.background).not.toBe("rgba(0, 0, 0, 0)");
 });
 

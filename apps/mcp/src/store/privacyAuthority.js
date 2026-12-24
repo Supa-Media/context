@@ -20,6 +20,7 @@ import {
   visibilityOf,
 } from "../privacy/engine.js";
 import { ROW_TOKEN_PATTERN } from "../privacy/rowAccess.js";
+import { StorageUnavailable } from "./factory.js";
 import { readOnlyAt, readOnlyRow } from "./readOnlyRows.js";
 
 /**
@@ -28,7 +29,7 @@ import { readOnlyAt, readOnlyRow } from "./readOnlyRows.js";
  * @typedef {{etag: string, folders: FolderRule[], notes: NoteRule[], accessVersion: number, readOnly?: {folders: string[], notes: string[]}}} HeldRules
  * @typedef {Object} PrivacyAuthority
  * @property {HeldRules} rules the rules the control plane renders for this reader
- * @property {(change: {path: string, base: string, expectedVersion?: number, kind?: string, grantees?: unknown}) => Promise<{ok: true, version: number}|{ok: false, code?: string}>} [setAccess]
+ * @property {(change: {path: string, base: string, expectedVersion?: number, expectedRow?: string, kind?: string, grantees?: unknown}) => Promise<{ok: true, version: number}|{ok: false, code?: string}>} [setAccess]
  *   one row's base, from the access version held
  * @property {(change: {path: string, entries: Array<{handle?: string, email?: string, role: string}>}) => Promise<{ok: true, version: number}|{ok: false, code?: string}>} [addGrantees]
  *   people added to one row's list, owner only
@@ -112,6 +113,9 @@ function inheritsTier(held, path, tier) {
  */
 export function withPrivacyAuthority(store, authority, { names } = {}) {
   if (!authority) return store;
+  // An authority with no rules (an object-home workspace whose copy has stopped, where the object held none for this
+  // reader) has nothing to judge by: refused, retryable, never a TypeError on the first read of `held.notes` (SUPA-93).
+  if (!authority.rules || typeof authority.rules !== "object") throw new StorageUnavailable("privacy rules not held");
   /** @type {HeldRules} */
   let held = authority.rules;
   const wrapped = Object.create(store);

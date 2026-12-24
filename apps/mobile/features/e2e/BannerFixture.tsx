@@ -113,7 +113,6 @@ export function BannerFixture() {
             status="ok"
             testID="banner-fixture-ok"
             title="Saved to your notes"
-            icon={({ size, color }) => <Icon name="check" size={size} color={color} />}
             action={<TextLink label="Open note" onPress={noop} testID="banner-fixture-ok-action" />}
             compact={compact}
           >
@@ -123,7 +122,6 @@ export function BannerFixture() {
             status="blocked"
             testID="banner-fixture-blocked"
             title="Couldn't send this meeting"
-            icon={({ size, color }) => <Icon name="close" size={size} color={color} />}
             action={<TextLink label="Try again" onPress={noop} testID="banner-fixture-blocked-action" />}
             compact={compact}
           >
@@ -133,7 +131,6 @@ export function BannerFixture() {
             status="waiting"
             testID="banner-fixture-waiting"
             title="Waiting on the transcript"
-            icon={({ size, color }) => <Icon name="clock" size={size} color={color} />}
             compact={compact}
           >
             It usually takes a minute.

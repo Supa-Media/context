@@ -17,7 +17,10 @@ Already through the gateway, each with the control plane as its fallback:
 - the tree and the change signal: the object's tree socket and its head (`objectTree.ts`, `objectHeads.ts`);
 - folder pages' and Lists' notes with their front matter: `POST /files/folder-notes` (`live/folderNotesRoute.js`,
   `offline/gatewayFolderNotes.ts`), added the same day after the owner timed the Areas page at "like 3 seconds" and
-  asked to "just be able to talk directly to cloudflare"; Convex's `folderNotes` answers what it hands back.
+  asked to "just be able to talk directly to cloudflare"; Convex's `folderNotes` answers what it hands back,
+  and answers when there is no grant to ask the gateway with. A person has 100 console grants an hour
+  (`agentGrant.ts` `CONSOLE_MINT_LIMIT`); on 2026-12-23 they ran out, and every page opened after drew its folder as
+  "0 active". A gateway that was asked and failed is still never asked again through Convex.
 
 Still through Convex's `runFileOperation`:
 

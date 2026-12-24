@@ -119,6 +119,18 @@ describe("one save", () => {
     await expect(save(fakeFetch([{ status: 403, body: { error: "forbidden" } }]))).resolves.toBeNull();
   });
 
+  test("a position record's refusal is said as it is, never handed to the control plane (SUPA-235)", async () => {
+    const message = "permission denied: this connection does not act for that position in the org chart.";
+    const refused = () => save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "POSITION_READ_ONLY", message } }]));
+    await expect(refused()).rejects.toMatchObject({ data: { code: "POSITION_READ_ONLY", message } });
+    const send = queuedWriteSender((async () => refused()) as never);
+    expect(await send("ws1", { path: "organization/positions/lead/lessons/x.md", text: "# x\n", baseEtag: "c2.doc.rev1" } as PendingWrite)).toEqual({
+      kind: "rejected",
+      code: "POSITION_READ_ONLY",
+      message,
+    });
+  });
+
   test("an answer this build cannot read is never taken as one", () => {
     expect(readWritten({ ...WRITTEN, etag: "" })).toBeNull();
     expect(readWritten({ ...WRITTEN, conflictCheck: "none" })).toBeNull();

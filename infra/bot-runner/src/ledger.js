@@ -10,7 +10,7 @@ import { codexFailureWords } from "../../../packages/shared/src/botRunErrors.cjs
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { workspaceOf } from "./workspace.js";
 
-const { costOf, spendDay, batchMinutesOf, DEFAULT_BATCH_MINUTES } = botRunner;
+const { costOf, modelOf, spendDay, batchMinutesOf, DEFAULT_BATCH_MINUTES } = botRunner;
 
 /**
  * Items wait this long so a burst of mail becomes one run, unless the bot's card sets `batch_minutes` (1 to 30). A
@@ -60,7 +60,7 @@ export const LIMITED_ERROR = "The model's subscription hit its usage limit. Work
 export const MAX_QUEUE = 50;
 
 export function freshLedger(day) {
-  return { day, spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runs: 0, pausedMailed: false };
+  return { day, spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runs: 0, pausedMailed: false, urgentExtra: 0 };
 }
 
 /** Today's ledger: yesterday's is dropped at midnight ET. */
@@ -82,12 +82,23 @@ export function charge(ledger, { costUsd, tokensIn, tokensOut }) {
   };
 }
 
-/** Raise for today: the limit goes up, and a pause note may be sent again if the bot hits the new one. */
-export function raise(ledger, usd) {
-  return { ...ledger, raisedUsd: round(ledger.raisedUsd + Math.max(0, Number(usd) || 0)), pausedMailed: false };
+/**
+ * What a start asks the gate about the daily cap (SUPA-267): `urgentHuman` when a person's waking line is queued, with
+ * today's count of runs already let past the cap. The gate holds the bound; this ledger holds the count.
+ */
+export function urgentAsk(queue, ledger) {
+  return Array.isArray(queue) && queue.some((item) => item?.human === "1" && item.urgency === "urgent")
+    ? { urgentHuman: true, urgentExtra: Number.isInteger(ledger?.urgentExtra) ? ledger.urgentExtra : 0 }
+    : {};
 }
 
-const signalKey = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? "", item.version ?? ""]);
+/** Raise for today: the limit goes up, and a pause note may be sent again if the bot hits the new one. */
+export function raise(ledger, usd) {
+  return { ...ledger, raisedUsd: round(ledger.raisedUsd + Math.max(0, Number(usd) || 0)), pausedMailed: false, pauseTries: 0 };
+}
+
+// A runner's signal (`signals.js`) is one event: another of its kind for the same thread, at another time, is not a repeat.
+const signalKey = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? "", item.version ?? "", item.signal ?? "", item.type === "signal" ? item.at ?? "" : ""]);
 
 /** A duplicate may still promote a waiting task to urgent. Unversioned changes in a live run must always signal. */
 export function coversSignal(queue, item) {
@@ -99,8 +110,11 @@ export function coversSignal(queue, item) {
 // Leave headroom under both the Durable Object value limit and the Linux per-variable limit for ITEMS.
 // Context retains the actual assignments. These are bounded signals to re-read them.
 function boundSignals(signals) {
-  const list = signals.slice(-MAX_QUEUE);
-  while (list.length && new TextEncoder().encode(JSON.stringify(list)).length > 96 * 1024) list.shift();
+  const list = [...signals];
+  // A runner's own signal goes before any mail does: a burst of them never pushes a person's line out.
+  const drop = () => list.splice(Math.max(0, list.findIndex((item) => item.type === "signal")), 1);
+  while (list.length > MAX_QUEUE) drop();
+  while (list.length && new TextEncoder().encode(JSON.stringify(list)).length > 96 * 1024) drop();
   return list;
 }
 
@@ -118,9 +132,10 @@ export function enqueue(queue, item) {
  * alarm or waits the bot's batch window (`batchMs`, `BATCH_MS` by default). A bot that is running or paused is not
  * started by mail: its own poll picks the queue up.
  */
-export function nextAlarm({ now, urgent, current, state, batchMs = BATCH_MS }) {
+export function nextAlarm({ now, urgent, human = false, current, state, batchMs = BATCH_MS }) {
   if (state === "running" || state === "finishing") return current;
-  if (state === "paused") return current ?? now + PAUSED_RECHECK_MS;
+  // A person's waking line asks the gate now: it may go past the daily cap, within its bound (SUPA-267 decision 1).
+  if (state === "paused") return urgent && human ? now : current ?? now + PAUSED_RECHECK_MS;
   if (urgent) return now;
   return current ?? now + batchMs;
 }
@@ -144,6 +159,20 @@ export function usageCost(model, usage) {
   const tokensOut = n(u.output_tokens);
   const weightedIn = n(u.input_tokens) + 1.25 * n(u.cache_creation_input_tokens) + 0.1 * n(u.cache_read_input_tokens);
   return { tokensIn, tokensOut, costUsd: costOf(model, weightedIn, tokensOut) };
+}
+
+/**
+ * What a run cost. A coordinator run (SUPA-325) spans models: its own turns on the small one, each thread on its own. So
+ * its tokens are priced per model (`usageByModel`); any with no model we know, and every other run, at the run's.
+ */
+export function runCost(run, { usage, usageByModel } = {}) {
+  if (!run.coordinator || !usageByModel || typeof usageByModel !== "object") return usageCost(run.model, usage);
+  const total = { tokensIn: 0, tokensOut: 0, costUsd: 0 };
+  for (const [model, each] of Object.entries(usageByModel)) {
+    const cost = usageCost(modelOf(model) ? model : run.model, each);
+    for (const key of Object.keys(total)) total[key] += cost[key];
+  }
+  return { ...total, costUsd: round(total.costUsd) };
 }
 
 /** What the panel shows, its health and kept workspace included: never a key, never a line of mail. */
@@ -177,6 +206,7 @@ export function errorOf(exitCode, result) {
       ? "Context could not read the initial inbox." : "The final inbox check failed. Unconfirmed work is queued for recovery.";
     if (result.limited === true) return LIMITED_ERROR;
     if (result.codexFailure) return codexFailureWords(result.codexFailure);
+    if (result.subtype === "error_no_tools") return "The run could not reach its tools. The next runs use the ordinary main session.";
     if (result.subtype === "error_max_turns") return "The run hit its turn limit.";
     if (result.is_error === true) return "The run ended with an error. Check the bot's model sign-in.";
   }

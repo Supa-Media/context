@@ -12,6 +12,7 @@ import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { docTitle } from "./commentInbox";
 import { nameOf } from "./model";
 import { knownPositionWords, positionWords } from "./positionNames";
+import { REVIEW_PATH } from "./reviewPane";
 
 export type OwedSource = "mail" | "comment" | "review";
 
@@ -20,6 +21,8 @@ export interface OwedItem {
   readonly source: OwedSource;
   readonly path: string;
   readonly thread: string;
+  /** A position review's topic (its path is its `rv-` id, not a note); null for anything else. */
+  readonly topic: string | null;
   readonly position: { readonly id: string; readonly title: string | null } | null;
   /** "you", a bot's name, a position id (a review), or null for another person. */
   readonly owedBy: string | null;
@@ -51,6 +54,8 @@ export interface Owed {
   readonly team: readonly OwedItem[];
   readonly counts: { readonly yours: OwedCounts; readonly team: OwedCounts };
   readonly more: boolean;
+  /** The positions the reader holds: a review is decided as one of them. */
+  readonly positions: readonly string[];
 }
 
 const SOURCES = new Set<OwedSource>(["mail", "comment", "review"]);
@@ -68,6 +73,7 @@ function itemOf(raw: unknown): OwedItem | null {
     source: r.source as OwedSource,
     path: r.path,
     thread: r.thread,
+    topic: r.source === "review" ? orNull(r.topic) : null,
     position,
     owedBy: orNull(r.owedBy),
     handledBy: orNull(r.handledBy),
@@ -96,7 +102,7 @@ export function owedFrom(body: unknown): Owed | null {
   if (b.ok !== true || !Array.isArray(b.yours) || !Array.isArray(b.team)) return null;
   const items = (list: unknown[]) => list.map(itemOf).filter((each): each is OwedItem => each !== null);
   const counts = (b.counts ?? {}) as Record<string, unknown>;
-  return { yours: items(b.yours), team: items(b.team), counts: { yours: countsOf(counts.yours), team: countsOf(counts.team) }, more: b.more === true };
+  return { yours: items(b.yours), team: items(b.team), counts: { yours: countsOf(counts.yours), team: countsOf(counts.team) }, more: b.more === true, positions: Array.isArray(b.positions) ? b.positions.filter(text) : [] };
 }
 
 /** What the tab's count says: everything you owe that is still open. */
@@ -114,7 +120,8 @@ const words = (slug: string) => {
  * The row's title: the note the ask is in. Mail reads as the two mailboxes ("Grok bot ↔ Pipeline", from
  * `bots/grok-bot/mail/pipeline.md`); any other note as its folder and name ("Search · Brief").
  */
-export function owedTitle(item: Pick<OwedItem, "path">): string {
+export function owedTitle(item: Pick<OwedItem, "path"> & { readonly topic?: string | null }): string {
+  if (REVIEW_PATH.test(item.path)) return item.topic ?? "Review";
   const parts = item.path.split("/");
   const at = parts.lastIndexOf("mail");
   if (at > 0 && at === parts.length - 2) return `${seatOr(parts[at - 1]!)} ↔ ${seatOr(parts[at + 1]!)}`;
@@ -139,13 +146,13 @@ export function owedWhere(item: Pick<OwedItem, "position" | "owedBy" | "source">
  * The state in words, which say why (UI guide, section 7): "Overdue 3h", "Grok Bot is on it", "You're on it",
  * "Waiting on Grok Bot", "Waiting on you", "Blocked on Billy". `now` for the overdue age.
  */
-export function owedStatus(item: OwedItem, now: number = Date.now()): { words: string; tone: "ok" | "waiting" | "blocked" } {
+export function owedStatus(item: OwedItem, now: number = Date.now()): { words: string; tone: "track" | "waiting" | "blocked" } {
   const handler = item.handledBy ?? item.owedBy;
   const name = (who: string | null) => (who === null ? "a teammate" : who === "you" ? "you" : nameOf(who));
   if (item.state === "blocked") return { words: `Blocked on ${item.blockedOn === null ? "someone else" : nameOf(item.blockedOn)}`, tone: "blocked" };
   if (item.state === "working") {
     const by = item.startedBy ?? handler;
-    return { words: by === "you" ? "You're on it" : `${capital(name(by))} is on it`, tone: "ok" };
+    return { words: by === "you" ? "You're on it" : `${capital(name(by))} is on it`, tone: "track" };
   }
   if (item.overdue && item.dueAt !== null) return { words: `Overdue ${spanLabel(now - item.dueAt)}, on ${name(handler)}`, tone: "blocked" };
   return { words: `Waiting on ${name(handler)}`, tone: "waiting" };

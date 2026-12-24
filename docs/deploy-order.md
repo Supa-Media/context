@@ -49,7 +49,8 @@ wait: the gateway's /health is ok and serves a contract ≥ Tex's pin
 
 ## Previews
 
-The same order, inside one run of `deploy-preview.yml` here:
+The same order, inside one run of `deploy-preview.yml` here. The steps about Tex run only when the pull request
+has a `Tex ref:` line; without one the gateway stays without its bindings to Tex and the router deploys next:
 
 ```
 Convex ─▶ emulators ─▶ gateway (without its bindings to Tex on a first deploy, packages/sandbox/src/bootstrap.mjs)

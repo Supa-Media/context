@@ -28,8 +28,8 @@
  * wakes nobody.
  *
  * Then it tells the control plane (`POST /gateway/bots/mail`), which calls the bot's webhook if one is saved and
- * does nothing otherwise. What it sends: the area, the note's path, the bot's name and who wrote. Never the message;
- * the bot reads that through its own connection, at its own clearance.
+ * does nothing otherwise. What it sends: the area, the note's path, the bot's name and who wrote, and the line's words,
+ * which leave only where the bot reads the note at its own clearance (`hookClearance.js`, GB-276).
  */
 
 import mail from "../../../../packages/shared/src/mail.cjs";
@@ -175,8 +175,12 @@ import {preparePositions, indexPositionLine} from "./positionMail.js";
 import { takePersonLine } from "./personLines.js";
 import { DIRECT_FOLDER, isConversation } from "./positionConversations.js";
 import { isBotPair } from "../mail/botPairs.js";
-import { GROUP_FOLDER, groupMembersOf, isGroupNote } from "../mail/botGroups.js";
+import { TO_GROUP } from "./botInbox.js";
+import { GROUP_FOLDER, groupMembersOf, isGroupNote, isPersonMember } from "../mail/botGroups.js";
 import { obligations } from "./obligations.js";
+import { answerBy } from "./asks/answerBy.js";
+import { seatActorAt } from "./orgChart.js";
+import { isPositionFolder, positionHolderBot } from "./positionRoutines.js";
 
 /**
  * A direct conversation: two positions (SUPA-234), two bots (`mail/botPairs.js`) or a named group of three or more
@@ -203,7 +207,9 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     const area = routines?.areaOfRoutine?.(path) ?? null;
     if (area === null) return;
     const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
-    const holder = botOfArea(about?.props, bots);
+    // A position's routine went to the bot holding the seat (its note's `actor:`, `positionRoutines.js`), which an
+    // area's `owner:` rule never finds: read it the way the clock sent it, or its answer is never counted.
+    const holder = isPositionFolder(area) ? positionHolderBot(about?.props, () => seatActorAt(sql, `${area}/about.md`)) : botOfArea(about?.props, bots);
     if (holder === null || about?.sealed) return;
     routines.recordMail(noteId, area, holder, path);
   }
@@ -222,8 +228,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     if (!object?.body) return;
     const text = new TextDecoder().decode(object.body);
     const events = parseMail(text).events;
-    // A group's members, from its front matter: who its lines reach.
-    const members = isGroupNote(row.path) ? groupMembersOf(text) : null;
+    // A group's bots, from its front matter: who its lines reach. A person in it reads the page, and nothing wakes them.
+    const members = isGroupNote(row.path) ? groupMembersOf(text).filter((each) => !isPersonMember(each)) : null;
     // A bot that just joined is handed the asks it was named in here before (`mailRedeliver.js`, Hermes t_yrxi).
     redeliver(noteId, row, area, events);
     const lines = events.filter((event) => event.kind === "mail");
@@ -288,11 +294,20 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     }
   }
 
+  /** A line `recipient` has to act on or was waiting for: an ask, or anyone's answer in a thread after its own ask. */
+  function awaited(lines, line, recipient, ask) {
+    return ask || (Boolean(line.thread) && lines.slice(0, lines.indexOf(line)).some((each) =>
+      each.thread === line.thread && String(each.from).toLowerCase() === recipient && deliveredKind(each.mailKind) === "ask"));
+  }
+
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
   function noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake, members = null }) {
-    const recipient = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now(), path: row.path, person: takePersonLine(sql, noteId, line) });
-    const writer = line.from.toLowerCase();
+    // The bots its positions reach: one per position it is owed by (`[also: …]` names more than its `to`).
     const at = Date.parse(line.at);
+    const person = takePersonLine(sql, noteId, line);
+    const due = answerBy(facts, line, at, person);
+    const recipients = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now(), path: row.path, person, due });
+    const writer = line.from.toLowerCase();
     // An interrupt is an ask that must be read now (`mail/kinds.js`).
     const ask = deliveredKind(line.mailKind) === "ask";
     // Whom the line went to, for Billy's request rule (`botEvents.js`): one named reader, or everyone.
@@ -316,28 +331,37 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     // An ask from one bot to the other is owed by that bot until it answers in the thread, or the thread is closed
     // (`obligations.js`: every line's receipt is written in `indexPositionLine` above), so it shows in the Owed view.
     if ((pair || (group && members.includes(line.to))) && ask && typeof line.to === "string" && line.to !== writer && !line.to.startsWith("role:") && line.to !== mail.EVERYONE && bots.cardOfMail(line.to) !== null && Number.isSafeInteger(at)) {
-      obligations(sql).open({ source: "mail", noteId, thread: line.thread, owedBy: line.to, at });
+      obligations(sql).open({ source: "mail", noteId, thread: line.thread, owedBy: line.to, at, due });
     }
     // A helper's note is never an ask: its lines reach the bot (`tell`), and the inbox refuses them (`isOwedAsk`).
     const helper = helperOfNote(row.path) !== null;
     const notify = (recipient) => {
-      const message = { bot: recipient, area, note: row.path, from: line.from, ...threadOf(line) };
-      if (!unified(recipient)) return wake(message);
+      // The line's words ride along for the webhook; `hookClearance.js` drops them unless the bot reads this note.
+      const message = { bot: recipient, area, note: row.path, from: line.from, ...threadOf(line), ...(typeof line.text === "string" && line.text.trim() !== "" ? { text: line.text } : {}) };
+      // A person's urgent line ranks first in any bot's work list, a check-in bot's too (SUPA-267 rule 5), so it is
+      // activated before the delivery path is picked. A bot the runner doesn't run is told as before.
+      const urgent = activateUrgency(sql, row.path, line, recipient, now());
+      // Its webhook call says a person's line is urgent, and that they typed it themselves in the app.
+      if (!unified(recipient)) return wake(urgent?.human ? { ...message, urgent: true, ...(urgent.typed ? { typed: true } : {}) } : message);
       // Broadcast notes are informational. Direct notes can resolve dependencies.
       if (!helper && addressed === "everyone" && !writer.startsWith("@")) return;
-      const urgent = activateUrgency(sql, row.path, line, recipient, now());
-      wake({ ...message, version: line.at, ...(urgent ? { urgent: true } : {}) });
+      // A person's second line within a minute (`mailUrgency.js` `humanWake`) is held: no start of its own. One past the
+      // day's 30 starts a run now, but without the `human` flag that would let it go past the bot's daily spend limit.
+      const flags = urgent === null ? {} : urgent.wake === "coalesced" ? { hold: urgent.wake } : { urgent: true, ...(urgent.human && urgent.wake === "wake" ? { human: true } : {}) };
+      wake({ ...message, version: line.at, ...flags, ...(!helper && awaited(lines, line, recipient, ask) ? { awaited: true } : {}) });
     };
     if (line.to?.startsWith("role:")) {
-      if (recipient && recipient !== writer) notify(recipient);
+      for (const recipient of recipients) if (recipient !== writer) notify(recipient);
       return;
     }
     // A group's line reaches the member it names, or every member but its writer when it is to everyone.
     if (group) {
       const to = typeof line.to === "string" ? line.to : "";
       const reached = to === mail.EVERYONE ? members.filter((each) => each !== writer) : members.includes(to) && to !== writer ? [to] : [];
+      // What a person says to all of them waits in each bot's check too; what a bot says to all is a note, as anywhere.
+      const kept = addressed === "everyone" && writer.startsWith("@") ? TO_GROUP : addressed;
       for (const other of reached) {
-        routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed, thread: line.thread, text: line.text });
+        routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed: kept, thread: line.thread, text: line.text });
         if (ask) until.keep({ bot: other, noteId, note: row.path, text: line.text, at, thread: line.thread });
         notify(other);
       }
@@ -407,6 +431,18 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
         const noteId = rows.byPath?.(path)?.noteId;
         if (typeof noteId === "string" && noteId !== "") queue(noteId, true);
       }
+    },
+    /** Wake `bot` once for a mail thread or page something was done in without a line to it (`askCloses.js`). */
+    wake(bot, { noteId, note, from, thread = null, topic = null, version }) {
+      if (bots.cardOfMail(bot) === null) return false;
+      const area = areaOfMailNote(note) ?? (isGroupNote(note) ? GROUP_FOLDER : isDirect(note) ? DIRECT_FOLDER : null);
+      const message = { bot, area, note, from, ...(thread === null ? {} : { thread }), ...(topic === null ? {} : { topic }), ...(unified(bot) ? { version } : {}) };
+      try {
+        Promise.resolve(tell(message)).catch(() => null);
+      } catch {
+        // The line is in the note either way: the bot finds it there.
+      }
+      return true;
     },
     drain,
   };

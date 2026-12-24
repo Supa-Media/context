@@ -284,8 +284,8 @@ const ROUTES: Record<string, Coverage> = {
   "invite/index.tsx": { kind: "screen", mount: () => createElement(InviteListScreen) },
   "invite/[token].tsx": { kind: "screen", mount: () => createElement(InviteScreen) },
   "s/[token].tsx": { kind: "screen", mount: () => createElement(ShareScreen) },
-  // No token is mocked, so the texted sign-in link is spent and paints a bare `Redirect`.
-  "signin/[token].tsx": { kind: "gate", mount: () => createElement(requireRoute("signin/[token].tsx")) },
+  // No token is mocked, so this is the expired step, in the one sign-in's frame like the others.
+  "signin/[token].tsx": { kind: "screen", mount: () => createElement(requireRoute("signin/[token].tsx")) },
   // No pass was handed, so the page sends its visitor home with a bare `Redirect`.
   "render.tsx": { kind: "gate", mount: () => createElement(requireRoute("render.tsx")) },
   "texts/[token].tsx": { kind: "screen", mount: () => createElement(requireRoute("texts/[token].tsx")) },
@@ -294,7 +294,7 @@ const ROUTES: Record<string, Coverage> = {
   // Bare `/tex?…` only sends the person on to their own `/tex/<handle>?…`.
   "tex/index.tsx": { kind: "gate", mount: () => createElement(requireRoute("tex/index.tsx")) },
   "[handle]/index.tsx": { kind: "screen", mount: () => websitePage() },
-  "[handle]/[...path].tsx": { kind: "screen", mount: () => websitePage() },
+  "[handle]/[...segments].tsx": { kind: "screen", mount: () => websitePage() },
   "connect/google.tsx": { kind: "screen", mount: () => createElement(GoogleCallbackScreen) },
   "connect/cli.tsx": { kind: "screen", mount: () => createElement(CliConnectedScreen) },
   "data/github/callback.tsx": { kind: "screen", mount: () => createElement(requireRoute("data/github/callback.tsx")) },
@@ -326,21 +326,10 @@ const ROUTES: Record<string, Coverage> = {
     kind: "screen",
     mount: () => createElement(requireRoute("note/[...address].tsx")),
   },
-  /*
-    The redesigned-onboarding review surface. Two dev-only routes rendering
-    presentational step components with mock props — see the reachability
-    entries in `features/app/reachability.ts` for the same reason. Mounted
-    through `requireRoute` because their default exports are plain screens
-    that read only theme context, no Convex, no auth, no router state beyond
-    the [step] slug the second route already narrows.
-  */
-  "preview/onboarding/index.tsx": {
+  /* The component sheet (SUPA-337): kit components on fake data, theme context only. */
+  "preview/kit.tsx": {
     kind: "screen",
-    mount: () => createElement(requireRoute("preview/onboarding/index.tsx")),
-  },
-  "preview/onboarding/[step].tsx": {
-    kind: "screen",
-    mount: () => createElement(requireRoute("preview/onboarding/[step].tsx")),
+    mount: () => createElement(requireRoute("preview/kit.tsx")),
   },
 
   "(auth)/_layout.tsx": { kind: "gate", mount: () => createElement(requireRoute("(auth)/_layout.tsx")) },
@@ -432,14 +421,17 @@ const ROUTES: Record<string, Coverage> = {
     mount: () => createElement(requireRoute("(app)/meetings/[id].tsx")),
   },
 
-  "(app)/console/_layout.tsx": { kind: "framed" },
-  "(app)/console/index.tsx": { kind: "framed" },
-  "(app)/console/map.tsx": { kind: "framed" },
-  "(app)/console/search.tsx": { kind: "framed" },
-  "(app)/console/shared.tsx": { kind: "framed" },
-  "(app)/console/connections.tsx": { kind: "framed" },
-  "(app)/console/[slug]/index.tsx": { kind: "framed" },
-  "(app)/console/[slug]/[...note].tsx": { kind: "framed" },
+  "(app)/(workspace)/_layout.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/index.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/map.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/search.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/shared.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/connections.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/[slug]/index.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/[slug]/[...note].tsx": { kind: "framed" },
+  "(app)/(workspace)/mail/index.tsx": { kind: "gate", mount: () => createElement(requireRoute("(app)/(workspace)/mail/index.tsx")) },
+  "(app)/(workspace)/mail/[slug]/index.tsx": { kind: "framed" },
+  "(app)/(workspace)/mail/[slug]/[...note].tsx": { kind: "framed" },
   /*
     A `<Redirect>` and nothing else since settings became an overlay — which
     is this census's own definition of a gate. It was left as `framed` for one
@@ -448,9 +440,9 @@ const ROUTES: Record<string, Coverage> = {
     walk cannot see. `Overlay` pays the insets itself; `overlayInsets.test.ts`
     is what actually holds that now.
   */
-  "(app)/console/[slug]/settings.tsx": {
+  "(app)/(workspace)/console/[slug]/settings.tsx": {
     kind: "gate",
-    mount: () => createElement(requireRoute("(app)/console/[slug]/settings.tsx")),
+    mount: () => createElement(requireRoute("(app)/(workspace)/console/[slug]/settings.tsx")),
   },
 };
 

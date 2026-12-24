@@ -46,6 +46,7 @@ jest.mock("expo-router", () => ({
   useNavigation: () => ({ getState: () => ({ index: mockNav.index }) }),
 }));
 jest.mock("convex/react", () => ({
+  useConvex: () => undefined,
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: mockAuth.signedIn }),
   useAction: () => async () => null,
   useQuery: () => (mockAuth.signedIn ? [{ workspaceId: "ws_nora", slug: "nora", kind: "personal", role: "owner" }] : undefined),

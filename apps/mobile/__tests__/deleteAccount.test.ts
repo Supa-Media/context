@@ -44,21 +44,20 @@ function click(node: Element) {
 }
 
 describe("deleting an account", () => {
-  test("takes two presses, and the first deletes nothing", async () => {
+  test("takes two presses in two places, and the first deletes nothing", async () => {
     let calls = 0;
     const { host, root } = mount(async () => {
       calls += 1;
     });
     try {
-      const button = host.querySelector('[data-testid="delete-account"]')!;
-      expect(button.textContent).toContain("Delete account");
-
-      click(button);
+      expect(host.querySelector('[data-testid="delete-account"]')).toBeNull();
+      click(host.querySelector('[data-testid="delete-account-open"]')!);
       expect(calls).toBe(0);
-      expect(button.textContent).toContain("Press again");
-      // Armed, the consequences show without asking: the next press is final.
-      expect(host.textContent).toContain("Any workspace you are the only owner of");
+      // Open, the consequences are read before the press that is final.
+      expect(host.textContent).toContain("any workspace only you own");
 
+      const button = host.querySelector('[data-testid="delete-account"]')!;
+      expect(button.textContent).toBe("Delete account");
       click(button);
       expect(calls).toBe(1);
       expect(host.querySelector('[data-testid="delete-account"]')!.textContent).toContain(
@@ -70,12 +69,15 @@ describe("deleting an account", () => {
     }
   });
 
-  test("says the person's notes stay where they are, behind How this works", () => {
+  test("says notes in a bucket of their own stay there, and Cancel puts it away", () => {
     const { host, root } = mount(async () => {});
     try {
-      expect(host.textContent).not.toContain("stay exactly where they are");
-      click(host.querySelector('[data-testid="delete-account-explain"]')!);
-      expect(host.textContent).toContain("stay exactly where they are");
+      const kept = "Notes in a bucket of your own stay there";
+      expect(host.textContent).not.toContain(kept);
+      click(host.querySelector('[data-testid="delete-account-open"]')!);
+      expect(host.textContent).toContain(kept);
+      click(host.querySelector('[data-testid="delete-account-cancel"]')!);
+      expect(host.textContent).not.toContain(kept);
     } finally {
       act(() => root.unmount());
       host.remove();
@@ -100,14 +102,12 @@ describe("deleting an account", () => {
       },
     );
     try {
-      const button = host.querySelector('[data-testid="delete-account"]')!;
-      click(button);
+      click(host.querySelector('[data-testid="delete-account-open"]')!);
       expect(calls).toBe(0);
-      expect(button.textContent).toContain("Press again to delete and erase");
-      expect(host.textContent).toContain("permanently erased");
+      expect(host.textContent).toContain("This erases your account");
       expect(host.textContent).toContain("@mine");
       expect(host.textContent).toContain("@side-project");
-      click(host.querySelector('[data-testid="delete-account-download-mine"]')!);
+      click(host.querySelector('[data-testid="delete-account-download"]')!);
       click(host.querySelector('[data-testid="delete-account-open-side-project"]')!);
       expect(downloads).toEqual(["here"]);
       expect(opened).toEqual(["ws-other"]);

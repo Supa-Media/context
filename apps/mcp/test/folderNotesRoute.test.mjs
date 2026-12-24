@@ -249,6 +249,36 @@ test("a password-encrypted note is left out, as the control plane leaves it out"
   assert.ok(!body.missing.includes("areas/money.md"));
 });
 
+test("abouts: every about.md beneath the folder, however deep, nothing else, and never one the reader may not see", { skip }, async () => {
+  const w = await world();
+  const deep = await workspace(w.ns, w.env, {
+    pwid: "pCarol",
+    user: "uCarol",
+    slug: "carol",
+    notes: {
+      "areas/about.md": "---\nmetrics: Active people\n---\n",
+      "areas/a/b/c/d/e/about.md": "---\nposition: lead\n---\n",
+      "areas/a/b/c/log.md": "# Log\n",
+      "areas/a/not-about.md": "# No\n",
+      "other/about.md": "# Other\n",
+    },
+  });
+  const { status, body } = await ask(w, deep, { folder: "areas", subfolders: true, abouts: true });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.deepEqual(paths(body), ["areas/a/b/c/d/e/about.md", "areas/about.md"]);
+  assert.equal(JSON.parse(body.notes.find((note) => note.path.includes("/e/")).props).properties.position, "lead");
+  const other = await ask(w, w.alice, { folder: "areas", subfolders: true, abouts: true }, "/@carol");
+  assert.ok(!JSON.stringify(other.body).includes("about.md"), "another person's areas named");
+  for (const bad of [{ abouts: "yes", subfolders: true }, { abouts: true }, { abouts: true, subfolders: true, depth: 2 }]) {
+    assert.equal((await ask(w, deep, { folder: "areas", ...bad })).status, 400, JSON.stringify(bad));
+  }
+
+  const { store, asked } = handlerStore([{ path: "areas/a/about.md" }, { path: "areas/a/mail.md" }, { path: "private/about.md" }]);
+  const judged = await (await handleFolderNotes(request({ folder: "", subfolders: true, abouts: true }), store, TEAM)).json();
+  assert.deepEqual(paths(judged), ["areas/a/about.md"]);
+  assert.deepEqual(asked.facts, ["areas/a/about.md"], "facts were asked for a note that is not an answer");
+});
+
 test("a request that is not one is refused before anything is asked", { skip }, async () => {
   const w = await world();
   for (const body of [{ folder: ".context" }, { folder: "areas", extra: 1 }, { folder: 3 }, { folder: "areas", subfolders: "yes" }, { folder: "areas", cursor: 5 }]) {
@@ -425,4 +455,70 @@ test("a level listing carries its lifecycle sheets, judged as its notes are; a w
   assert.ok(!read.includes("private/c/lifecycle.csv"), "a sheet this reader may not see was read");
   const whole = await (await handleFolderNotes(request({ folder: "", subfolders: true }), store, TEAM)).json();
   assert.equal(whole.sheets, undefined);
+});
+
+// Dev, 2026-12-21: "consolidate all the calls into a unified folderPageDataFetch call … by default we should grab the
+// about and index frontmatter … up to 2 levels deep". A listing of N folders asks their parent once for their front
+// notes (`fronts`), and their about words come in the same answer (`words`), so the app makes one call, not 2N.
+// Sabotage, confirmed: drop the `fronts` filter → "fronts keeps only…" fails (b.md comes back); drop `canSee` from the
+// visible filter → "the gateway judges the reader itself…" fails; the object's own listing still holds the member case.
+test("fronts keeps only the front notes of the folder and its subfolders, and words carries each about's text", { skip }, async () => {
+  const ns = namespace();
+  const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
+  const notes = {
+    "areas/b.md": "# B\n",
+    "areas/about.md": "# Areas\n\nEverything ongoing.\n",
+    "areas/a/about.md": "---\nstatus: doing\n---\n# A\n\nThe A area.\n",
+    "areas/a/index.md": "# A index\n",
+    "areas/a/tasks.md": "# Tasks\n",
+    "areas/c/about.md": "# C\n\nThe C area.\n",
+  };
+  const w = { env, alice: await workspace(ns, env, { pwid: "pFronts", user: "uFronts", slug: "fronts", notes }) };
+  const { status, body } = await ask(w, w.alice, { folder: "areas", depth: 1, fronts: true, words: true });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.deepEqual(paths(body), ["areas/a/about.md", "areas/a/index.md", "areas/about.md", "areas/c/about.md"]);
+  const text = (path) => body.notes.find((note) => note.path === path)?.text;
+  assert.equal(text("areas/a/about.md"), notes["areas/a/about.md"]);
+  assert.equal(text("areas/c/about.md"), notes["areas/c/about.md"]);
+  assert.equal(text("areas/about.md"), notes["areas/about.md"]);
+  assert.equal(text("areas/a/index.md"), undefined, "only an about carries its words");
+  assert.equal(JSON.parse(body.notes.find((note) => note.path === "areas/a/about.md").props).properties.status, "doing");
+
+  const plain = await ask(w, w.alice, { folder: "areas", depth: 1 });
+  assert.ok(paths(plain.body).includes("areas/b.md"), "without fronts the folder's own notes still come back");
+  assert.ok(plain.body.notes.every((note) => note.text === undefined), "without words no text is sent");
+
+  for (const bad of [{ fronts: true }, { words: true }, { depth: 1, fronts: "yes" }, { depth: 1, words: 1 }]) {
+    assert.equal((await ask(w, w.alice, { folder: "areas", ...bad })).status, 400, JSON.stringify(bad));
+  }
+});
+
+// @supa's Projects page, 2026-12-23: its 50-odd abouts were asked for in one call, the object takes fifty, and every
+// about was then read on its own. Sabotage, confirmed: send every path in one call → the refusal is logged and this fails.
+test("the words of more abouts than one object call takes are read in several calls, never refused", { skip }, async (t) => {
+  const ns = namespace();
+  const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40), CONTEXT_BATCH_READS: "on" };
+  const notes = Object.fromEntries(Array.from({ length: 60 }, (_, at) => [`areas/a${at}/about.md`, `# A${at}\n\nArea ${at}.\n`]));
+  const w = { env, alice: await workspace(ns, env, { pwid: "pManyWords", user: "uManyWords", slug: "manywords", notes }) };
+  const logged = [];
+  t.mock.method(console, "log", (line) => logged.push(String(line)));
+  const { status, body } = await ask(w, w.alice, { folder: "areas", depth: 1, words: true });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.equal(body.notes.length, 60);
+  for (const note of body.notes) assert.equal(note.text, notes[note.path], note.path);
+  assert.ok(!logged.some((line) => line.includes("read_many_not_served")), logged.filter((line) => line.includes("not_served")).join("\n"));
+});
+
+test("words never carries an about the reader may not see", { skip }, async () => {
+  const ns = namespace();
+  const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
+  const notes = { "areas/money.md": "# Money\n", "areas/secret.md": "# Secret\n\nNot for members.\n", "areas/open/about.md": "# Open\n\nFor all.\n" };
+  const w = { env, alice: await workspace(ns, env, { pwid: "pWords", user: "uWords", slug: "words", notes }) };
+  w.alice.object.store.members.put("members", [{ userId: w.alice.user, personalWorkspaceId: w.alice.pwid, role: "member", groups: [], at: 1 }]);
+  await workspaceClient(env, w.alice.pwid).access.reach.put([{ workspaceId: w.alice.pwid, slug: "words", kind: "personal", role: "member", groups: [], at: 1 }]);
+  const { status, body } = await ask(w, w.alice, { folder: "areas", depth: 1, words: true });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.ok(!JSON.stringify(body).includes("Not for members"), JSON.stringify(body));
+  assert.ok(!paths(body).includes("areas/secret.md"), "a note held back from a member was listed");
+  assert.equal(body.notes.find((note) => note.path === "areas/open/about.md")?.text, notes["areas/open/about.md"]);
 });

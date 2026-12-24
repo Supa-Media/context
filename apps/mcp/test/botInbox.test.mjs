@@ -111,7 +111,7 @@ test("a routine and a mail line wait for the bot though no webhook took them", {
     ],
   );
   // Never a message's words, in any field.
-  assert.doesNotMatch(JSON.stringify(items), /launch code|4471/);
+  assert.doesNotMatch(JSON.stringify(items), /launch code|\b4471\b/);
   // A second line in the same thread is still one item, at its newest time.
   w.at("2026-11-25T14:02:00.000Z");
   w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", to: "grok-bot", text: "And another.", at: "2026-11-25T14:02:00.000Z", replyTo: "2026-11-25T14:01:00.000Z" }));
@@ -417,7 +417,7 @@ test("a check with something new lists who and where and how to read it, never t
       CHECK_ANSWER_LINE,
     ].join("\n"),
   );
-  assert.doesNotMatch(out, /launch code|4471/);
+  assert.doesNotMatch(out, /launch code|\b4471\b/);
 });
 
 test("a first check-in, or the first after six hours, is answered with the full orient", async () => {

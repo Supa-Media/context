@@ -20,6 +20,19 @@ try {
 const skip = DatabaseSync === null ? "node:sqlite is not in this Node" : false;
 const durableSqlite = skip ? null : (await import("./durableSqlite.mjs")).durableSqlite;
 
+test("a due time that names its zone is read in it, summer and winter; one with none stays Eastern", () => {
+  for (const day of ["2026-12-24", "2026-07-04"]) {
+    const at = Date.parse(`${day}T15:00:00Z`);
+    for (const words of [`${day}T15:00:00Z`, `${day}T15:00Z`, `${day}T15:00:00.000Z`, `${day} 15:00 UTC`, `${day} 3:00 PM UTC`, `${day}T15:00:00+00:00`, `${day}T10:00:00-05:00`, `${day}T20:30+0530`, `${day}T15:00:00Z (proposed)`]) {
+      assert.equal(parseDue(words), at, words);
+    }
+  }
+  assert.equal(parseDue("2026-12-24T15:00:00"), Date.parse("2026-12-24T20:00:00Z"), "no zone is Eastern");
+  assert.equal(parseDue("2026-07-04 15:00"), Date.parse("2026-07-04T19:00:00Z"), "no zone, summer time");
+  assert.equal(parseDue("2026-12-24 10:00-1100"), Date.parse("2026-12-24T15:00:00Z"), "a range of times is no offset");
+  assert.equal(parseDue("2026-12-24"), Date.parse("2026-12-25T04:59:00Z"), "a day alone");
+});
+
 test("due times are read in Eastern Time, a day alone at its end, and words that are no date are skipped", () => {
   assert.equal(parseDue("2026-12-05 2:10 PM ET"), Date.parse("2026-12-05T19:10:00Z"));
   assert.equal(parseDue("2026-12-06 12:00 AM ET"), Date.parse("2026-12-06T05:00:00Z"));
@@ -238,4 +251,19 @@ test("a lifecycle sheet's project holder is its nearest about.md's assignee, by 
   // The assignee who neither owns nor builds gets the project in its check-in.
   assert.deepEqual(watch.owned("ops-bot", () => true).map((each) => [each.path, each.role, each.holds ?? null]),
     [["projects/launch/about.md", "assignee", true], ["projects/plain/about.md", "owner", null]]);
+});
+
+// SUPA-250: backlog projects count in the owned-project list, so an "in progress" backlog project shows as owned work.
+test("a bot's owned projects include unfinished projects under projects/backlog", () => {
+  const { write, watch } = world();
+  const saved = Date.parse("2026-12-06T12:00:00Z");
+  write("b1", "projects/backlog/tex-old-picture-replies/about.md", "Ops Bot", "in progress", [], saved);
+  write("b2", "projects/backlog/mobile-app/ios-launch/about.md", "Ops Bot", "in progress", [], saved);
+  write("b3", "projects/backlog/shipped/about.md", "Ops Bot", "finished", [], saved);
+  write("b4", "projects/backlog/about.md", "Ops Bot", "in progress", [], saved);
+  const paths = watch.owned("ops-bot", () => true).map((each) => each.path);
+  assert.ok(paths.includes("projects/backlog/tex-old-picture-replies/about.md"));
+  assert.ok(paths.includes("projects/backlog/mobile-app/ios-launch/about.md"));
+  assert.ok(!paths.includes("projects/backlog/shipped/about.md"));
+  assert.ok(!paths.includes("projects/backlog/about.md"));
 });

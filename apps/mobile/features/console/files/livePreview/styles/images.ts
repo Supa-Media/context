@@ -27,6 +27,19 @@ export const imageStyles = `
   padding: 10px 0;
   position: relative;
 }
+/*
+  Under the words of its own line: a full-width inline box always wraps onto a
+  row of its own, and the hanging indent of a list item stops at the picture.
+  Closer to its own words above than to the next line's below.
+*/
+.cm-lp-images-inline {
+  display: inline-flex;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 0 12px;
+  text-indent: 0;
+  vertical-align: top;
+}
 .cm-lp-image {
   position: relative;
   margin: 0;

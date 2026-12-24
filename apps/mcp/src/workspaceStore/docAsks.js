@@ -43,6 +43,7 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_doc_asks (note_id TEXT NOT NULL, key TEXT NOT NULL, bot TEXT NOT NULL, due INTEGER, thread TEXT, at INTEGER NOT NULL, PRIMARY KEY (note_id, key))",
   // Notes this watch has read once, so a note with no asks is not read as first seen again.
   "CREATE TABLE IF NOT EXISTS ws_doc_ask_notes (note_id TEXT PRIMARY KEY, at INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS ws_doc_ask_notes_at ON ws_doc_ask_notes (at)",
 ];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);

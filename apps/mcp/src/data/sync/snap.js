@@ -21,7 +21,7 @@
 import { formulaInputs, parseFormula } from "../formula/index.js";
 import { evaluateNow, KEPT_HOUR, KEPT_VALUE } from "../formula/evaluate.js";
 import { effectiveVisibility, sealedCovers } from "../../privacy/engine.js";
-import { parsedRules } from "../../workspaceStore/serve.js";
+import { parsedRules } from "../../workspaceStore/parsedRules.js";
 import { isNotePath, withoutTextExtension } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { mergeSynced } from "./keep.js";
 import { frontMatterFields, runHour } from "./about.js";

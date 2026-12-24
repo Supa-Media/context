@@ -29,6 +29,7 @@ has neither a mapping nor an explicit exclusion.
 ## Explicit limits
 
 - Arbitrary vault-backed API execution is excluded.
+- Saving logins, secrets or payment cards through a Context-hosted form is excluded.
 - Dynamically discovered connected-app reads and changes are excluded.
   `list_connected_apps` lists available connections but executes no app tool.
 - Slack exposes only its individually listed methods, not arbitrary methods.

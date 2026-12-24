@@ -1,0 +1,40 @@
+/**
+ * The asks of finished projects a bot closes on its check-in (SUPA-325; Seyi, 2026-12-24: "Mail about finished projects
+ * closes itself and wakes nobody"): the ones waiting on it, or on a position it holds, and the ones it asked. What makes
+ * a thread over, and what never does (a person's line, an approval, one opened again), is `finishedWork.js`.
+ *
+ * Read only: `asks/ruleRun.js` closes them behind the answer, through the one close act, signed as that bot.
+ */
+
+import { debtorOf } from "../askCloses.js";
+import { mailReader } from "../mailRows/reader.js";
+import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
+import { all } from "../mailRows/walk.js";
+import { obligations } from "../obligations.js";
+import { finishedWork } from "./finishedWork.js";
+import { askIn } from "./unanswered.js";
+
+/** The most one answer hands over; the rest go on the next check-ins. */
+export const MAX_FINISHED = 10;
+
+/** `[{ ask, projects }]`, oldest first: each ask's id as the Asks list gives it, and the finished projects it was about. */
+export function finishedAsks(store, bot, judge) {
+  if (!store?.mailRows || !store.sql || !judge) return [];
+  const { sql } = store;
+  obligations(sql);
+  const reader = mailReader(store, { helper: bot }, judge);
+  const over = finishedWork(store, (path) => judge.sees({ path }));
+  const found = [];
+  for (const thread of all(sql.exec(`SELECT id, note_id, topic, opened_by, waiting_on, since, last_at FROM ${T.threads} INDEXED BY ws_mail_threads_waits WHERE state = 'waiting' AND waiting_on IS NOT NULL AND archived IS NULL ORDER BY last_at`))) {
+    const owed = debtorOf(sql, reader, thread.waiting_on);
+    if (owed.by !== bot && thread.opened_by !== bot) continue;
+    const path = store.rows.byNoteId(thread.note_id)?.path ?? null;
+    if (path === null || !judge.sees({ path })) continue;
+    const projects = over(thread.id);
+    const ask = projects === null ? null : askIn(sql, thread, { account: owed.by, seat: owed.position });
+    if (ask === null) continue;
+    found.push({ ask, projects });
+    if (found.length >= MAX_FINISHED) break;
+  }
+  return found;
+}

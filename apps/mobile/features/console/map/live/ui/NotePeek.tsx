@@ -1,10 +1,10 @@
 import { useEffect, useMemo } from "react";
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, View } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
-import { Icon } from "../../../../design/components/Icon";
+import { CloseButton } from "../../../../design/components/CloseButton";
 import { Text } from "../../../../design/components/Text";
 import { fonts, space, pointerType } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { whenText } from "../feed";
 import type { MapPageState } from "../hooks/useMapPage";
 import { useNotePeek, type NotePeekText } from "../hooks/useNotePeek";
@@ -50,7 +50,6 @@ export function NotePeek({
   onPeek: (next: OpenPeek) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const presence = useMemo(() => peekPresence(page.working, peek), [page.working, peek]);
   const writing = presence.writers.length > 0 && !page.replaying;
   const text = useNotePeek(peek, writing);
@@ -86,9 +85,7 @@ export function NotePeek({
         <Text style={styles.crumbs} numberOfLines={1}>
           {crumbs === "" ? page.book.workspace(peek.workspaceId) : isolateForDisplay(crumbs)}
         </Text>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close preview" style={[styles.close, compact && styles.closePhone]} testID="map-peek-close">
-          <Icon name="close" size={14} color={colors.text2} />
-        </Pressable>
+        <CloseButton onPress={onClose} label="Close preview" touch={compact} testID="map-peek-close" />
       </View>
       <Text style={styles.title} numberOfLines={2}>
         {title}
@@ -250,9 +247,7 @@ const makeStyles = (colors: Colors) =>
     },
     grab: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, marginTop: 8, backgroundColor: colors.lineStrong },
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingLeft: 16, paddingRight: 8, paddingTop: 10 },
-    crumbs: { flex: 1, fontFamily: fonts.body, fontSize: pointerType.meta, color: colors.chromeMuted },
-    close: { width: 32, height: 32, borderRadius: radii.sm, alignItems: "center", justifyContent: "center" },
-    closePhone: { width: 44, height: 44, borderRadius: 22 },
+    crumbs: { flex: 1, fontFamily: fonts.body, fontSize: pointerType.meta, color: colors.frameMuted },
     title: { marginHorizontal: 16, fontFamily: fonts.body, fontSize: pointerType.body, fontWeight: "600", color: colors.text },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 18, paddingTop: 10 },
     chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill, maxWidth: "100%" },
@@ -281,7 +276,7 @@ const makeStyles = (colors: Colors) =>
     strike: { textDecorationLine: "line-through" },
     mark: { backgroundColor: colors.markWash, color: colors.text },
     link: { color: colors.noteLink },
-    linkMissing: { color: colors.chromeMuted },
+    linkMissing: { color: colors.frameMuted },
     caretName: {
       alignSelf: "flex-start",
       marginTop: 2,
@@ -295,7 +290,7 @@ const makeStyles = (colors: Colors) =>
       color: colors.pageSurface,
       backgroundColor: colors.accent,
     },
-    quiet: { fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.chromeMuted },
+    quiet: { fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.frameMuted },
     foot: {
       flexDirection: "row",
       alignItems: "center",
@@ -307,7 +302,7 @@ const makeStyles = (colors: Colors) =>
       borderTopColor: colors.line,
     },
     footPhone: { paddingHorizontal: 18, paddingBottom: 24 },
-    meta: { flex: 1, fontFamily: fonts.body, fontSize: pointerType.meta, color: colors.chromeMuted },
+    meta: { flex: 1, fontFamily: fonts.body, fontSize: pointerType.meta, color: colors.frameMuted },
     expand: { height: 30, paddingHorizontal: 14, borderRadius: radii.sm, alignItems: "center", justifyContent: "center", backgroundColor: colors.text },
     expandPhone: { flex: 1, height: 48, borderRadius: radii.card },
     expandText: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.pageSurface },

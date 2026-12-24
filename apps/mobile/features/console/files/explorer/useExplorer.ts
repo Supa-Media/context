@@ -102,7 +102,7 @@ export function useExplorer({
   /*
     Everything here names a note in a context, so changing context ends it.
 
-    `<Explorer>` is mounted in `app/(app)/console/_layout.tsx` — in the layout,
+    `<Explorer>` is mounted in `app/(app)/(workspace)/_layout.tsx` — in the layout,
     above `<Slot/>` — so it survives `/console/@a` to `/console/@b`, and all of
     this is ordinary `useState` that nothing was resetting. Each one that
     outlives a switch is a control aimed at a context nobody is in any more:

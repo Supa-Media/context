@@ -17,7 +17,7 @@ Sayo set the rule through Billy (2026-12-11, 1:07 PM ET). Seyi signed it through
 
 ## How it's enforced
 
-- Behind `CONTEXT_GROUP_RULE_A` in the Convex env. It takes `on`, `off` or a list of handles, the same shape as `CONTEXT_BATCH_READS`. Unset, it's on for staging and isolated previews only and off in production, as `TEX_NAME_FIRST_SETUP` is. No deploy pushes it; a person sets it in production by hand.
+- Behind the unified feature flag `tex.group-rule-a` (`packages/shared/src/texShared/flags.cjs`, `defaultOn: true`), on for everyone with no console row, production included. It moved off the `CONTEXT_GROUP_RULE_A` Convex env, which nothing reads any more (Seyi's decision relayed by Linus, 2026-12-22, SUPA-209; Seyi's Dec 17 flag policy). The console's Features tab is the switch: `off` is the instant rollback everywhere; `people` keeps it for a list, and then a chat gets rule A only when every person in it is on the list (`lib/textGroupReach.ts` `groupRuleAOn`). The env's old per-workspace list has no equivalent.
 - The control plane (`liveReach`) gives each reached workspace a per-person list `{ userId, role, tier, grantedNames }`, re-read from membership and `grantedNamesFor` on every call, with nothing cached. A chat with a guest who has no account keeps today's rule, since a guest has no standing to check a note against.
 - The gateway checks `canSee` for every person in that list, and all of them must pass. That check sits at one point, `apps/mcp/src/session.js` `roomReading`, which sets the session's tier, names and role to the room's. It is not a new `...Check` or `...Gate` function and doesn't touch the call sites. The gateway has no flag of its own: it acts only on rows that carry people, which the control plane sends only with the flag on.
 - **The room is the whole chat.** An ask runs on the asker's own grant, whose readers are the asker alone, so the control plane judges people against the chat's own row (`textGroups.reachPeople` / `reachGuests`), never the grant's readers. Someone in the chat who isn't a member of a workspace leaves that row on today's rule.
@@ -31,6 +31,6 @@ Sayo set the rule through Billy (2026-12-11, 1:07 PM ET). Seyi signed it through
 
 ## Rollback
 
-Unset `CONTEXT_GROUP_RULE_A` (it's off by default), then revert the pull request. The revert also restores the team-tier cap and the old P-8 text.
+Set `tex.group-rule-a` to `off` in the console's Features tab (the kill-switch; deleting the row leaves rule A on), then revert the pull request if needed. The revert also restores the team-tier cap and the old P-8 text.
 
 Tests: `apps/convex/__tests__/textGroupRuleA.test.ts` (control-plane half), `apps/mcp/test/groupRuleARoom.test.mjs` (gateway half, five made-up-workspace isolation tests) and `apps/mcp/test/groupRuleARefusals.test.mjs` (`view_only`, `askerCanOpen`, the cap lift, personal named shares, `roomRoles`).

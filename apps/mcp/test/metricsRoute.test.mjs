@@ -264,6 +264,40 @@ test("a sheet is parsed once while its etag stands, and read again when it chang
   assert.equal(after, Date.parse("2026-11-28"));
 });
 
+// Dev, 2026-12-24: every metric on the Areas chart showed "…". Thirty-three metrics took the gateway 179 calls to the
+// workspace object, one after another, past the 8 seconds the app waits.
+// SABOTAGE: drop `held` from `askCache` → a sheet is looked up once per metric; drop `links` from the `workMetric` call →
+// the about notes are; read `kept` for every metric in `areaMetrics.js` → a sheet beside each note is looked for.
+test("metrics that share a sheet read it, and its source's about note, once between them", { skip }, async () => {
+  const w = await world();
+  const names = ["merged", "secret", "per-pr", "revenue"];
+  await ask(w, w.alice.token, metrics(...names));
+  w.ns.ops.length = 0;
+  const { body } = await ask(w, w.alice.token, metrics(...names));
+  assert.deepEqual(body.readings.map((each) => each.path), names.map((name) => `data/metrics/${name}.md`), "in the order asked");
+  assert.ok(body.readings.every((each) => each.found), JSON.stringify(body));
+  const count = (op) => w.ns.ops.filter((each) => each === op).length;
+  assert.equal(count("head"), 2, `two sheets, one look each: ${w.ns.ops.join(" ")}`);
+  assert.equal(count("ws.facts"), 2, "the metric notes in one read, the sources' about notes in another");
+});
+
+// SABOTAGE: drop `ctx.waitUntil` in `handleMetrics`, or key the shared sheets without their columns → these fail.
+test("an ask is finished behind an app that gave up on it", { skip }, async () => {
+  const w = await world();
+  const waits = [];
+  const request = new Request(`https://gateway.test/@alice${METRICS_PATH}`, { method: "POST", headers: { authorization: `Bearer ${w.alice.token}`, "content-type": "application/json" }, body: JSON.stringify(metrics("merged")) });
+  await worker.fetch(request, w.env, { ...createWorkerCtx(), waitUntil: (promise) => waits.push(promise) });
+  const settled = await Promise.all(waits);
+  assert.ok(settled.some((each) => each instanceof Response), "the answer itself is waited for");
+});
+
+test("a sheet kept for one ask's columns is never read as another's", { skip }, async () => {
+  const w = await world();
+  await ask(w, w.alice.token, metrics("secret")); // Reads only the pull requests' id.
+  const merged = byPath((await ask(w, w.alice.token, metrics("merged"))).body).get("merged"); // Needs their state too.
+  assert.ok(merged.periods.some((period) => period.status === "ok" && period.value === 5), JSON.stringify(merged));
+});
+
 // The route above runs on an object that also holds back what the reader may not see, so this checks the engine's own
 // gate alone: a store that hands over every sheet, and rules that hold one back.
 // SABOTAGE: drop the `canSee` line in `orient/areaMetrics.js` `sheetAt` → this fails.

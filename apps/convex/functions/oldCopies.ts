@@ -46,6 +46,7 @@ import { isPlumbing } from "./lib/privacy";
 import { dropLinks, removeRow } from "./trash";
 import { located, nodeAt, nodePaths, removalPage } from "./lib/nodes/paths";
 import { notesInObject } from "./lib/nodes/notesHome";
+import { copyStale } from "./lib/nodes/treeCopyStop";
 
 /** Rows one pass looks at. */
 const ROW_PAGE = 300;
@@ -107,6 +108,9 @@ export const catchUp = internalMutation({
       if (record !== null && record.state !== "hiding" && (foldersDone || record.state !== "hidden")) continue;
       // A pass is under way and hands on to the next itself.
       if (record?.passAt !== undefined && Date.now() - record.passAt < PASS_LEASE_MS) continue;
+      // Off Convex (SUPA-93): a pass picks and moves rows in Convex's copy of the tree. Once that copy has stopped for a
+      // workspace on its object those rows are stale, so no pass is started for it.
+      if (await copyStale(ctx, copies.workspaceId)) continue;
       await ctx.scheduler.runAfter(0, internal.functions.oldCopies.hideWorkspace, { workspaceId: copies.workspaceId });
     }
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.functions.oldCopies.catchUp, { cursor: page.continueCursor });

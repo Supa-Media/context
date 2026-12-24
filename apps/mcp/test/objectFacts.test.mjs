@@ -397,3 +397,12 @@ test("the gateway asks the object for jobs first, judged by the reader, and fact
   const notHome = objectFirstFacts(READING({ facts: async () => ({ served: false }) }));
   assert.equal(await notHome({ ask: "jobs" }), null);
 });
+
+test("the door's jobs are unfiltered, for the control plane's job lens once its copy has stopped (SUPA-93)", { skip }, async () => {
+  const ws = await withJobs();
+  // No reader: a private folder's job and root are named, as Convex's `folderJobsOf` names them.
+  assert.deepEqual(await ws.factRows({ ask: "jobs" }), { served: true, jobs: JOBS_BASE, roots: ["Vault", "archive", "projects"] });
+  // The rows decide it, not the rules: none held still answers.
+  assert.deepEqual(await (await withJobs({ rules: null })).factRows({ ask: "jobs" }), { served: true, jobs: JOBS_BASE, roots: ["Vault", "archive", "projects"] });
+  for (const home of [HOMES.BUCKET, HOMES.DUAL]) assert.deepEqual(await (await withJobs({ home })).factRows({ ask: "jobs" }), { served: false });
+});

@@ -6,7 +6,7 @@ import { PersonFace } from "../console/faces/PersonFace";
 import { BotAvatar } from "../console/faces/BotAvatar";
 
 /**
- * Someone's picture with no photo or workspace icon: the Supa mark on the
+ * Someone's picture with no photo or workspace icon: a brush drawing on the
  * handle's colour, never a letter (UI/UX guide, 3-components, "Someone's
  * picture"). Shows a sheet's people table, the face at the guide's three sizes and
  * bots with no logo, as the vault's people rows (28) and the admin account head (28) draw

@@ -1,20 +1,17 @@
-import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { useEffect, useState, type ReactNode } from "react";
+import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useState } from "react";
 import { useConvex } from "convex/react";
 import { Overlay } from "../../design/components/Overlay";
-import { Button } from "../../design/components/Button";
-import { Icon } from "../../design/components/Icon";
-import { Text } from "../../design/components/Text";
 
 import { space } from "../../design/tokens";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles } from "../../design/theme";
 import { OrganizationSettings } from "./organization/OrganizationSettings";
 import { organizationVisible } from "./organization/visibility";
 import { SettingsPane } from "../panes/SettingsPane";
 import { AccountSection } from "./AccountSections";
 import { SettingsHome } from "./home/SettingsHome";
+import { SettingsBackContext, type SettingsBack } from "./settingsBack";
 import { SellingSource } from "./liveRowValues";
-import { atName } from "../format";
 import type { CheckoutOutcome } from "@context/shared";
 import { selectedContext, type ConsoleData } from "../types";
 import {
@@ -58,15 +55,7 @@ export function SettingsOverlay({
   returned = null,
   startOnList = false,
   changeUsername = false,
-  inline = false,
 }: {
-  /**
-   * Draw settings as a page inside the window (explorer, rail and status bar
-   * stay), not as a full-window layer with its own "‹ Notes" bar (UI guide
-   * section 4 and R10, Sayo's next round, Dec 9). The caller mounts it where
-   * the note would be. Ignored on a phone, which pushes its own full page.
-   */
-  inline?: boolean;
   data: ConsoleData;
   section: SettingsSectionKey;
   /**
@@ -122,6 +111,8 @@ export function SettingsOverlay({
     a section is a page pushed over it with Back, the way a phone always did.
   */
   const [listing, setListing] = useState(startOnList);
+  /** A page inside the section (Check-in times), while it is drawn: the bar's back leads out of it first. */
+  const [inner, setInner] = useState<SettingsBack | null>(null);
   /*
     Plugins is deprecated in the console and absent unless this context is
     already using them, or the build turned the experiment on — the two
@@ -206,7 +197,6 @@ export function SettingsOverlay({
       section={active}
       data={data}
       changeUsername={changeUsername}
-      onSignOut={onSignOut}
       onSignOutEverywhere={onSignOutEverywhere}
       onOpenInvitation={onOpenInvitation}
       onSwitchContext={onSwitchContext}
@@ -218,7 +208,6 @@ export function SettingsOverlay({
   ) : (
     <SettingsPane
       data={data}
-      onClose={onDismiss}
       onSelect={(next) => {
         onSelect(next);
         setListing(false);
@@ -235,15 +224,6 @@ export function SettingsOverlay({
       keyboardShouldPersistTaps="handled"
       testID="settings-pane"
     >
-      {!compact || account || active === "workspace" ? null : (
-        /*
-          Which workspace this page changes, on a phone, where the bar has no
-          room for the breadcrumb. General opens with the address, so it skips it.
-        */
-        <Text variant="rowSub" style={styles.scope} testID="settings-scope">
-          {atName(current?.slug ?? "this workspace")}
-        </Text>
-      )}
       {/* One 600 column on a wide window too, as the settings home (R10); a phone is already one column. */}
       {compact ? body : <View style={[styles.column, active === "organization" && styles.organizationColumn]}>{body}</View>}
     </ScrollView>
@@ -254,43 +234,9 @@ export function SettingsOverlay({
       <SellingSource workspaceId={current.id} onSelling={setSelling} />
     ) : null;
 
-  if (inline && !compact) {
-    return (
-      <InlineSettings onDismiss={onDismiss}>
-        {sellingSource}
-        {listing ? (
-          list
-        ) : (
-          <ScrollView
-            contentContainerStyle={styles.inlineBody}
-            keyboardShouldPersistTaps="handled"
-            testID="settings-pane"
-          >
-            <View style={[styles.column, active === "organization" && styles.organizationColumn]}>
-              {/*
-                The way back is an outline button labelled with the parent,
-                inside the page's own column (R10), not a bar across the window.
-              */}
-              <Button
-                kind="quiet"
-                size="sm"
-                label="Settings"
-                accessibilityLabel="Back to settings"
-                leading={<Icon name="chevronLeft" size={16} color={styles.backGlyph.color} />}
-                onPress={() => setListing(true)}
-                style={styles.back}
-                testID="settings-overlay-back"
-              />
-              {body}
-            </View>
-          </ScrollView>
-        )}
-      </InlineSettings>
-    );
-  }
-
   return (
     <Overlay
+      name="Settings"
       /*
         On the home, the page's own "Settings." is the title, drawn in the
         brand's serif, so the bar carries none. On a section the panel below
@@ -298,53 +244,24 @@ export function SettingsOverlay({
         carries the way back to the home.
       */
       closeLabel={compact ? "Close settings" : "Back to your notes"}
-      backLabel="Settings"
-      onBack={listing ? undefined : () => setListing(true)}
-      breadcrumb={
-        compact || listing
-          ? undefined
-          : `${account ? "you" : atName(current?.slug ?? "")} / settings / ${active}`
-      }
+      backLabel={inner === null || listing ? "Settings" : inner.label}
+      onBack={listing ? undefined : (inner?.onBack ?? (() => setListing(true)))}
+      // The list and each section are pages. A page inside a section says so a moment after it is drawn
+      // (`useSettingsBack`), too late to arrive as one, so it still changes at once.
+      page={listing ? "" : active}
       onDismiss={onDismiss}
       testID="settings-overlay"
     >
       {sellingSource}
-      {listing ? list : content}
+      <SettingsBackContext.Provider value={setInner}>{listing ? list : content}</SettingsBackContext.Provider>
     </Overlay>
   );
 }
 
-/**
- * Settings as a page in the window. Esc leaves it, as it leaves every page
- * opened over a note; the explorer and the path are the other ways out.
- */
-function InlineSettings({ onDismiss, children }: { onDismiss: () => void; children: ReactNode }) {
-  useEffect(() => {
-    // Web only, and only where the document can be listened to (a phone has neither).
-    if (Platform.OS !== "web" || typeof document === "undefined" || typeof document.addEventListener !== "function") return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) onDismiss();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onDismiss]);
-  return (
-    <View style={inlineStyles.page} testID="settings-overlay">
-      {children}
-    </View>
-  );
-}
-
-const inlineStyles = StyleSheet.create({ page: { flex: 1, minHeight: 0 } });
-
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
-    scope: { marginBottom: space.x2, color: colors.muted },
-    // One centred column on every settings path, as the mock draws it: the 600 page plus its padding.
-    body: { padding: space.x6, paddingBottom: space.x8, width: "100%", maxWidth: 600 + space.x6 * 2, alignSelf: "center" },
-    inlineBody: { flexGrow: 1, paddingHorizontal: space.x6, paddingTop: space.x6, paddingBottom: space.x8 },
+    // One centred column on every settings path, as the board draws it: the 600 page plus its padding, the home's own.
+    body: { paddingHorizontal: 20, paddingTop: space.x4, paddingBottom: space.x8, width: "100%", maxWidth: 640, alignSelf: "center" },
     column: { width: "100%", maxWidth: 600, alignSelf: "center" },
     organizationColumn: { maxWidth: 1280 },
-    back: { alignSelf: "flex-start", marginBottom: space.x4 },
-    backGlyph: { color: colors.text2 },
   });

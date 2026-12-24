@@ -127,7 +127,12 @@ as Convex holds it. A writer still on Convex can change the same row before the 
 object's list would bring back a grant that writer took away. Convex's version goes to the object's when Convex had
 seen nothing the object had not (`baseVersion`), else one above it with an access push queued, so the object takes
 the merged set. The object never takes rules or a set at or below a version it minted, so a push read before its
-own write landed cannot undo it.
+own write landed cannot undo it. The same holds when the row comes out of the mirror other than the object's record (2026-12-23, SUPA-93 step
+1): Convex's access set sends a share link's named reader as one of the row's grantees, an object write that sets the
+list (or inherit) takes it off, and Convex leaves a share as it is. Taking the object's version there left the two
+judging that row differently with no push able to level them; the mirror now goes one above with a push. The access
+parity run's `resync` does the same for a set an object already holds that way (`heldDetail` `minted:same`).
+Tests: `objectAccessMirror.test.ts` ("a share grant Convex keeps"), `workspaceObjectAccessParity.test.ts`.
 
 **A narrowing answers before the mirror lands** (`WAIT_FOR_MIRROR` false), for the owner's bar of 0.1 s for every
 read and write (2026-11-03; asked on the thread's card, recommended, reversible by the constant). Every gateway read
@@ -136,6 +141,31 @@ still on Convex (the app's Convex listing) may show what was just taken away; th
 move to the object. Tests: `apps/mcp/test/accessWrite.test.mjs`, `apps/mcp/test/objectAccessWrite.test.mjs`,
 `apps/convex/__tests__/objectAccessMirror.test.ts` ("a tier change from an object behind Convex keeps the list as
 Convex holds it").
+
+## Keeping a push in step with the object (2026-12-24)
+
+The object and the control plane each change access, and each hears of the other's changes a little later. The object
+keeps every push and then lays its own recent changes over it, in the same transaction
+(`apps/mcp/src/workspaceStore/pushBehind.js`). The rules it settled on:
+
+- **Laying over only takes access away.** A change made here is judged by its effect on who sees the row, for members
+  and for guests, not by its name: a return to `inherit` may narrow or widen. One that would show a row to anyone the
+  push does not is left out, and the control plane's setting stands.
+- **What is laid over** is every access change still queued for the control plane, and those it took since two seconds
+  before the push was read (its clock may run ahead, as a mark allows). Taken changes are kept ten minutes
+  (`ws_mirror_taken`). Only the last word on each row counts: one closed and opened again here is not closed by the first.
+- **A push is compared at the paths it was sent with**, so a row moved here is not a difference and the object goes on
+  deciding access. The rules are then rendered here, each row at its path now.
+- **Where the two renderings differ**, each path takes the narrower of the rules sent and the object's own rendering.
+  Where rules are kept without a set (a push in several calls sends its set last, and a set may be refused), only the
+  rows this object moved or closed are treated so.
+- **The object asks for a fresh push** when it left a change out, changed the set, or the renderings differed, so a row
+  held narrower than the control plane has it is put right. The ask is a `narrowBases` of no rows against a version the
+  control plane never holds. Five in a row at most, counted afresh once a push needed no other.
+
+What a simplification would cost: rules name rows by path, so a push kept as sent speaks of the paths of the moment it
+was read; and a change laid over by its name alone can undo a later one the control plane made. Tests:
+`apps/mcp/test/pushBehindObject.test.mjs`, and `objectAccessMirror.test.ts` for the ask.
 
 ## Trash and restore are object writes; the tree mirror (2026-11-03)
 
@@ -152,6 +182,35 @@ While the mirror is in flight, Convex may still push rows the move just changed.
 the fields it changed (`own_at`, `own_fields`); a push that disagrees with a claim is skipped, a push that agrees
 releases it, a row the object retired stays retired, and a snapshot never drops a row with a live claim
 (`rows.js`, tested in `workspaceRowsOwnership.test.mjs`). Dropping any of these lets a stale push undo a move.
+
+## What comes back from the trash keeps its access (2026-12-24)
+
+A trashed row keeps its access record, and rules name rows by path. So a restore judges the caller by the rules as they
+stood when the row was trashed (`rulesAsTrashed`, which the Trash list already used), and keeps the rules again once the
+row is back, in the same transaction (`apps/mcp/src/workspaceStore/trashRules.js`): rendered from the access set, or,
+where this object does not render its own, the rules held with each trash name's rule at the name it returned to. A row
+with an access record and no rule is private until the next push. The caller is judged once more by those rules before
+the restore commits.
+
+A folder with an access setting stays when its last note is trashed, though a move or trash otherwise removes a folder
+it empties: the setting is what that note comes back to. The cost is an empty folder left in the tree for its owner.
+
+A note with no setting of its own is read by a folder above it, and that folder may be moved, trashed or remade while
+the note is in the trash. So a trash records the nearest folder above with a setting, by its id and path
+(`trashCovers.js`, table `ws_trash_covers`). While that folder stands there with a setting, the note follows it, as a
+live note does. Otherwise the note is the team's only where the folder, wherever it is now, still is; where it is not,
+or is gone, the note is its owner's in the Trash list and is given a private setting of its own as it is restored, in
+the same transaction and queued for the control plane ahead of the move. So is any restored row the rules then held
+would show to more people than before. The cost: such a note no longer follows its folder, and its owner opens it by
+hand. A restore while a push is part way (its rules here, its set still to come) works on the rules held, not on a
+rendering from the older set.
+
+What is in the trash with no such record (trashed before the object kept them, or by the control plane) is treated the
+same way unless it has a setting of its own: nothing says it was the team's. No date is kept, so a rollback changes
+nothing. The cost: an ordinary team note trashed that way is its owner's until they open it again.
+A folder below the recorded one, at or above the old name, that is open to more people than it does not speak for what
+is in the trash either: that is its owner's too, even where the owner opened that same folder since.
+Test: `apps/mcp/test/trashKeepsAccess.test.mjs`.
 
 ## The app trashes and restores through the object (2026-11-03)
 
@@ -280,7 +339,9 @@ user id, and whether it may write), never by the tool call, and a caller that na
 to the control plane. `DEFER`, `UNKEYED`, an unreachable object or an unknown answer fall back to
 `/gateway/moves/start` unchanged; nothing moved in any of them. What the control plane's row move did beside the rows is
 done in the gateway: open editors are told, the change is recorded, and the forwarding ledger and folder icons follow
-behind the answer; links follow when the mirror takes the move. The tests are `apps/mcp/test/objectMove.test.mjs`. A
+behind the answer; links follow when the mirror takes the move, which queues the rewrite for a note and for a folder of any
+size (until 2026-12-24 only a folder past `ROW_MOVE_MAX` rows queued it, and every other link kept the old name;
+SUPA-346). Up to `ROW_MOVE_MAX` rows, only the links *to* the files follow (`inbound`, `paths-on-read.md`). The tests are `apps/mcp/test/objectMove.test.mjs` and `objectRowsMirrorTree.test.ts`. A
 keyed `move_notes` batch takes it too, note by note (2026-11-09, `queuedFolder.js` `objectBatchMove`): sent to the
 control plane, its versions (the object's rows') never matched Convex's (the bucket's) and every batch was refused as
 changed. A batch whose first note defers goes to the control plane whole; one stopped part-way names what landed
@@ -370,3 +431,35 @@ take-away) are still written: the audit trail stays in the control plane. Turnin
 does not replay what was skipped. It goes on for staff only once trash, Shared with me, share cards, granted notes and
 visibility are all on for staff (Steve Jobs, 2026-12-05), and for everyone only once the server readers of `nodes`
 and `nodeAccess` are moved. The test is `apps/convex/__tests__/treeCopyStop.test.ts`.
+
+Once the copy has stopped for a workspace on its object, the barrier's fallbacks to it (`nodesListing.listServed`,
+`nodes.served`, asked only when the object cannot answer) answer not served instead of listing it, because it is
+then the stale side (`copyStale`, 2026-12-18, SUPA-93). With the flag off they read the copy as before. The test is
+`apps/convex/__tests__/nodes/nodesListing.test.ts`.
+
+The crons that decide from the copy start nothing for such a workspace either (`copyStale`, 2026-12-21, SUPA-93):
+the Archive tidy (`archiveTidy.catchUp`), the old-copies pass (`oldCopies.catchUp`), the missing-layout heal
+(`layoutHeal.relayMissingLayouts`) and the trash's daily erase (`trash.emptyDue`). Each would otherwise move, lay out
+or erase on rows the object has since changed: a note restored in the object can still look trashed in the copy. The
+id-copy cron (`noteIds.keepCurrent`) already skips a workspace on its object. With the flag off all four run as
+before. The tests are in `relayMissingLayouts.test.ts`, `trash/emptying.test.ts`, `oldCopies/oldCopies.test.ts` and
+`nodes/archiveMirror.test.ts`.
+
+The trash is still emptied after 30 days for such a workspace, on the object's word (2026-12-21, SUPA-93). The daily
+pass hands the workspace on whatever the copy says, and the erase asks the object which stamp folder is due
+(`ws.trash.due`, read from its own rows, a folder name and nothing in it). The erasure record takes no bytes keys from
+the copy: a note restored out of a trashed folder in the object is still under that folder in the copy, and its bytes
+would go with the rest. Only the object's erase pages name keys. `trashObject.settle` no longer reads the copy to
+decide an erase finished, so a run that dies between the object's erase and its record leaves those bytes in the
+bucket (a leak, never a loss). The owner's delete of old copies (`oldCopiesObject`) uses the same record, and the
+same rule. An object that is behind on a change, does not serve the ask, or answers with anything but a stamp folder
+erases nothing that pass. The tests are in `trash/objectEmptying.test.ts` and `apps/mcp/test/trashListRoute.test.mjs`.
+
+A path written under a built-in folder's default name (`inbox/...`) is carried to the folder doing that job on the
+object's word for such a workspace (2026-12-21, SUPA-93). The barrier's job lens (`lib/filesFns/jobLens.ts`) asked
+Convex's copy (`jobPaths.carry`, `canonicalJobPath`); once the copy has stopped that query carries nothing and says
+so, and the lens asks the object for its unfiltered folder jobs (`ws.facts.rows`, ask `jobs`: the same `folderJobs`
+over its own folder rows, through `jobPath`). An object that cannot answer refuses the operation as a retryable
+`CONFLICT`: the copy could name a folder renamed since, and an uncarried write is the twin the guard refuses. With the
+flag off the lens reads the copy as before. The tests are `apps/convex/__tests__/jobLensObject.test.ts` and
+`apps/mcp/test/objectFacts.test.mjs`.

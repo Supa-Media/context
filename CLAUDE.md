@@ -350,8 +350,9 @@ change that would break a non-negotiable, or work framed as a spike — each a
 statement of what is blocking, not a request for permission. Longer form:
 [repository-and-review](./docs/decisions/repository-and-review.md).
 
-**Merging deploys staging, and production follows a green main CI.** Every
-merge to `main` runs `Deploy Staging`. `Promote to Production`
+**Merging skips staging, and production follows a green main CI.** `Deploy
+Staging` is kept but manual-only (`workflow_dispatch`); merges to `main` do
+not run it (Seyi, Dec 17 2026). `Promote to Production`
 (`promote-production.yml`) starts `Deploy to Production` when that CI run
 succeeds, for the newest commit on main whose CI succeeded, and not before
 (decided by the owner, 2026-11-17). Staging does not gate it. A red main CI
@@ -395,7 +396,9 @@ checked is not a guard.**
 - **Before every push, run `pnpm precheck`.** It runs the fast guards
   the app
   typecheck, and the architecture check, and runs the gateway, mobile and Convex test files the change
-  reaches (capped; a suite no change reaches is skipped). Do not push a red precheck. It needs
+  reaches (capped; a suite no change reaches is skipped). Do not push a red precheck. A follow-up's
+  `Ran for real:` link can only exist after the first push, so precheck only notes it when the line is missing
+  (`scripts/pr-follows.mjs`); push the draft, run the fix, then add the line before merge. CI still requires it. It needs
   `pnpm install` and stays within a couple of minutes.
 - **Pull request flow.**
   0. Every description has a `Follows:` line: `Follows: none`, or `Follows: #N (kind)` when it fixes what #N broke
@@ -404,6 +407,10 @@ checked is not a guard.**
      It also has a `Project:` line naming the project it serves, `Project: SUPA-12`, or
      `Project: none (<why>)`; CI checks its format
      ([project-ids](./docs/decisions/app-and-console/project-ids.md)).
+     During the one-week trial (Dec 24 to Dec 30, 2026) it also has a `Size:` line, `Size: S`, `M` or `L`:
+     `BASE_SHA=$(git merge-base origin/main HEAD) node scripts/pr-size.mjs` prints yours. S needs no brief or
+     approval, M a half-page brief and one approval, L the usual rules
+     ([lanes](./docs/decisions/repository-and-review.md#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
   1. To iterate on code, open the pull request early as a draft, with auto-merge
      off, and push as often as you need: each push redeploys its preview
      sandbox. Mark it ready only when the work is finished: `pnpm precheck`

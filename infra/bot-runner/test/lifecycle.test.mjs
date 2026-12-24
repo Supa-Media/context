@@ -22,7 +22,7 @@ test("every supported harness registers a launcher, prompt and standalone reader
 test("poll reports only progress codes until the exit marker appears", t => {
   const dir = mkdtempSync(join(tmpdir(), "runner-stage-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const read = () => execFileSync("bash", ["-c", pollCommand(true)[2].replaceAll("/tmp/run", dir)], { encoding: "utf8" }).trim();
+  const read = () => execFileSync("bash", ["-c", pollCommand(true)[2].replaceAll("/tmp/botrun", dir)], { encoding: "utf8" }).trim();
   assert.equal(read(), "");
   writeFileSync(join(dir, "preparing"), "");
   assert.equal(read(), "preparing");
@@ -70,7 +70,7 @@ test("credential cleanup and snapshot failures are distinct, even when the sink 
         return { id: "private-handle" };
       },
     };
-    const result = await keepWorkspace(box, { get: async () => null, put: async () => {} }, { harness: "codex", report });
+    const result = await keepWorkspace(box, { get: async (key) => key === "boxImage" ? "fixture" : null, put: async () => {} }, { harness: "codex", report });
     assert.equal(result.kept, failure === "none");
     assert.equal(snapshots, ["secret", "sweep"].includes(failure) ? 0 : 1);
     assert.deepEqual(events.filter(e => e.outcome !== "started").map(e => e.reason), {

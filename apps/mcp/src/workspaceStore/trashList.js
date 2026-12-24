@@ -16,8 +16,9 @@
  * trashed (`rulesAsTrashed`), so a private note moved to the trash is still private there.
  */
 
-import { canSee, PrivacyOverrides } from "../privacy/engine.js";
+import { canSee, overrideFor, PrivacyOverrides } from "../privacy/engine.js";
 import { TRASH_ROOT } from "./treeOps.js";
+import { closedAt, trashCovers } from "./trashCovers.js";
 import { trashMovers } from "./trashMovers.js";
 
 export const TRASH_KEEP_DAYS = 30;
@@ -63,6 +64,25 @@ function stampFoldersOf(sql) {
     if (at !== null) folders.push({ folder: row.path, at });
   }
   return folders.sort((a, b) => a.at - b.at || a.folder.localeCompare(b.folder));
+}
+
+/**
+ * The oldest stamp folder past its 30 days (`TRASH_KEEP_MS`) at `now`, or null when none is due (`ws.trash.due`): what the daily
+ * emptying erases next, read from the object's own rows (Convex's `trashObject.dueFolder` reads its copy instead). Once
+ * that copy has stopped (`files.tree-copy-stopped`, SUPA-93) it may still hold a folder restored here, or miss one trashed
+ * since, so the control plane asks this. It names a folder and nothing in it, as `ws.write.erase` takes one: no
+ * privacy is judged, and the caller is the control plane's door.
+ */
+export function dueStampFolder(sql, now) {
+  return stampFoldersOf(sql).find((stamp) => stamp.at + TRASH_KEEP_MS <= now)?.folder ?? null;
+}
+
+/**
+ * The object's answer to `ws.trash.list` (the Trash page, judged by `judge()`) or `ws.trash.due` (the stamp folder the
+ * daily emptying erases next, a name only), once `serve.js` has checked the home.
+ */
+export function trashAsk(op, sql, judge) {
+  return op === "ws.trash.due" ? { served: true, folder: dueStampFolder(sql, Date.now()) } : trashListPage(sql, judge());
 }
 
 /** The live row at `path`, or null. */
@@ -120,6 +140,19 @@ export function rulesAsTrashed(live, folder) {
 }
 
 /**
+ * `rulesAsTrashed` for `item` (`{trash, path, kind}`) in the stamp folder `folder`, private where it has no setting of
+ * its own and the folder it was read by no longer stands (`trashCovers.js`): `{as, lost}`.
+ */
+export function rulesOfTrashed(sql, live, folder, item) {
+  const as = rulesAsTrashed(live, folder);
+  const covers = trashCovers(sql);
+  if (!covers.lost(folder, item.trash, live.rules)) return { as, lost: false };
+  const named = item.kind === "file" ? overrideFor(as.overrides, item.path) !== undefined : as.rules.some((rule) => rule.prefix === item.path);
+  if (named && covers.ownSetting(item.trash)) return { as, lost: false };
+  return { as: closedAt(as, item), lost: true };
+}
+
+/**
  * One page of the Trash list for the caller `judge` describes. Answers `{served: false}` where nothing may be judged
  * (no rules held, or no clearance); otherwise `{served: true, items, more}`, each item
  * `{trash, path, kind, at, eraseAt, by, notes}` with `by` the mover's user id or null. The caller's own check of
@@ -146,7 +179,7 @@ export function trashListPage(sql, judge) {
         ? { trash: held.path, path: held.path.slice(stamp.folder.length + 1), kind: held.kind }
         : trashedItemOf(stamp.folder, files);
     if (item === null) continue;
-    const rules = rulesAsTrashed(judge.parsed, stamp.folder);
+    const { as: rules } = rulesOfTrashed(sql, judge.parsed, stamp.folder, item);
     const sees = (path) => canSee(path, judge.clearance.scope, rules.rules, rules.overrides, judge.clearance.names);
     if (!sees(item.path)) continue;
     const notes =

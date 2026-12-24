@@ -18,6 +18,7 @@ import {
   lastMirrorRefreshRequest,
   requestMirrorRefresh,
 } from "./mirrorEvents";
+import { feedPasses } from "./feedPasses";
 import { folderFreshener } from "./folderFreshener";
 import { freshenFolder } from "./mirrorFolder";
 import { holdServerTree, keepServerTree, walkServerTree } from "./serverTree";
@@ -44,8 +45,9 @@ import { visibilityTierForRole, type VisibilityTier } from "../console/visibilit
  * **for which contexts**:
  *
  *  - **When:** on mount once the device says it is online, when it comes back
- *    online, when the app returns to the foreground, when a context's head in
- *    the tree's change log moves (`feed`, `useNodeFeed.ts`), and every
+ *    online, when the app returns to the foreground, for one context when its
+ *    head in the tree's change log moves (`feed`, `useNodeFeed.ts`; at most
+ *    once per `FEED_PASS_FLOOR_MS`, `feedPasses.ts`), and every
  *    `MIRROR_INTERVAL_MS` while it stays there for a context the feed does
  *    not reach. Never while `offline`, and
  *    never on `unknown` either — unlike the queue's drain, which has a person's
@@ -53,7 +55,8 @@ import { visibilityTierForRole, type VisibilityTier } from "../console/visibilit
  *    say, and starting one on a guess is minutes of Convex actions with no
  *    client-side timeout hanging on a socket that is not there.
  *  - **Single flight.** A trigger that lands while a pass is running marks one
- *    more pass to run after it rather than starting a second: two passes over
+ *    more pass to run after it, of the contexts it asked for, rather than
+ *    starting a second: two passes over
  *    one context would read every changed note twice on somebody's quota.
  *  - **For which:** the *live* context list and nothing else. A remembered
  *    list is a memory, not an answer (`useLiveConsoleData` makes the same
@@ -174,7 +177,19 @@ export function useMirrorSync(options: {
   reachabilityRef.current = reachability;
 
   const running = useRef(false);
-  const again = useRef(false);
+  /** What to pass over once the running pass ends: every context, or only these. Null when nothing asked. */
+  const again = useRef<"all" | Set<string> | null>(null);
+  const syncRef = useRef<(only?: readonly string[]) => void>(() => {});
+  /** Made with the hook, not in an effect, so the mount's own pass is counted by it (`passed`). */
+  const passesRef = useRef<ReturnType<typeof feedPasses> | null>(null);
+  if (passesRef.current === null) {
+    passesRef.current = feedPasses({
+      now: () => Date.now(),
+      run: (workspaceIds) => syncRef.current(workspaceIds),
+      schedule: (fn, ms) => setTimeout(fn, ms),
+      cancel: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    });
+  }
   /**
    * The context somebody last opened. Listed first, and downloaded first, on
    * every pass: the list's order is `syncAll`'s priority.
@@ -292,16 +307,21 @@ export function useMirrorSync(options: {
     };
   }, [targets]);
 
-  const sync = useCallback(() => {
+  /** One pass over every context, or over `only`: the contexts whose head moved (`feedPasses.ts`). */
+  const sync = useCallback((only?: readonly string[]) => {
     if (reachabilityRef.current !== "online") return;
-    if (targetsRef.current.length === 0) return;
     if (epochRef.current !== currentEpoch()) return;
+    const wanted = only === undefined ? null : new Set(only);
+    const asked = targetsRef.current.filter((target) => wanted === null || wanted.has(target.workspaceId));
+    if (asked.length === 0) return;
     if (running.current) {
-      again.current = true;
+      if (wanted === null || again.current === "all") again.current = "all";
+      else again.current = new Set([...(again.current ?? []), ...wanted]);
       return;
     }
     running.current = true;
-    again.current = false;
+    // A pass of every context covers each head that moved before it: their floors start again here.
+    if (wanted === null) passesRef.current?.passed(asked.map((target) => target.workspaceId));
 
     void (async () => {
       const store = await openMirrorStore();
@@ -311,7 +331,7 @@ export function useMirrorSync(options: {
       const deps = engine(store);
       const { mine } = deps;
       const first = focused.current;
-      const ordered = [...targetsRef.current].sort(
+      const ordered = [...asked].sort(
         (a, b) => Number(b.workspaceId === first) - Number(a.workspaceId === first),
       );
       const runs = await syncAll(
@@ -335,10 +355,10 @@ export function useMirrorSync(options: {
       })
       .finally(() => {
         running.current = false;
-        if (again.current) {
-          again.current = false;
-          sync();
-        }
+        const next = again.current;
+        again.current = null;
+        if (next === "all") sync();
+        else if (next !== null) sync([...next]);
       });
   }, [engine]);
 
@@ -523,8 +543,11 @@ export function useMirrorSync(options: {
 
   /*
     The feed: a context's head moved, so something this person may see
-    changed there (or the rules did). One pass catches up from the change log
-    (`listForSync`), a page or two rather than the tree, and fetches what moved.
+    changed there (or the rules did). One pass of that context alone catches
+    up (`listForSync`) and fetches what moved, at most once per
+    `FEED_PASS_FLOOR_MS`: a workspace served by its object lists its whole
+    tree on every pass, and one bots write to moves its head every few
+    seconds (`feedPasses.ts`).
   */
   const feedKey = [...(options.feed ?? new Map<string, string>())]
     .map(([workspaceId, token]) => `${workspaceId}=${token}`)
@@ -532,9 +555,13 @@ export function useMirrorSync(options: {
     .join("\n");
   const fedRef = useRef<ReadonlySet<string>>(new Set());
   fedRef.current = new Set(options.feed?.keys() ?? []);
+  const feedRef = useRef(options.feed);
+  feedRef.current = options.feed;
+  syncRef.current = sync;
+  useEffect(() => () => passesRef.current?.stop(), []);
   useEffect(() => {
-    if (feedKey !== "") sync();
-  }, [feedKey, sync]);
+    passesRef.current?.heads(feedRef.current ?? new Map<string, string>());
+  }, [feedKey]);
 
   // A workspace switched to or from online only: drop or fetch its bodies now.
   useEffect(() => onDownloadChoiceChange(() => sync()), [sync]);

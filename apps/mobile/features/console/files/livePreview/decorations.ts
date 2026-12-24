@@ -31,16 +31,23 @@ import {
   imageSelection,
   type ImageRow,
 } from "../imageBlock";
+import { hiddenEmbeds, inlineImageDecorations, inlineImages } from "../imageBlock/inline";
 import { CalloutArrowWidget, CalloutBadgeWidget, CalloutTitleWidget, callouts, plainQuotes } from "./callouts";
 import { CastWidget, castFences } from "./castBlock";
 import { JoinWidget, joinFences } from "./joinBlock";
 import { quietHeadings, revealSelection } from "./engagement";
+import { PIPE_DIALECT } from "./gridDialect";
+import { drawnForTyping } from "./typingSoon";
 import { markSelection, symbolsHidden } from "./symbols";
+import { footnoteAt } from "./footnotes";
 import { frontmatterBlock, frontmatterHidden, frontmatterLine, frontmatterRange } from "./frontmatter";
 import { htmlPreviews } from "./htmlPreview";
 import { drawnMockEmbeds, mockDecorations } from "../mockFrame/decorate";
 import { MermaidWidget, diagramHost, mermaidFences } from "./diagram";
-import { completedTasks, hangingIndents, listGlyphs } from "./lists";
+import { completedTasks, hangingIndents, listGlyphs, orderedMarks } from "./lists";
+import { fenceLines, ruleLines } from "./fences";
+import { rhythmLines } from "./rhythm";
+import { titleRange } from "./titleRange";
 import { BulletWidget, TaskWidget } from "./listWidgets";
 import {
   hiddenMarkRanges,
@@ -151,16 +158,23 @@ export function decorationsFor(state: EditorState): DecorationSet {
     above rather than the mark pass below — see `hangingIndents` and
     `tableLines`.
   */
-  for (const indent of hangingIndents(state, frontEnd)) {
+  const indents = hangingIndents(state, frontEnd);
+  for (const { from, indent, marker, lead } of indents) {
+    // A line with no marker keeps its own leading spaces on screen, so it is pulled back by about their width.
+    const hang = marker > 0 ? `${marker}px` : `${lead / 4}em`;
     lines.push(
       Decoration.line({
         class: "cm-lp-li",
-        attributes: {
-          style: `padding-left:${indent.columns}ch;text-indent:-${indent.columns}ch`,
-        },
-      }).range(indent.from),
+        attributes: { style: `padding-left:${indent}px;text-indent:-${hang}` },
+      }).range(from),
     );
   }
+  /*
+    The air between blocks: a blank line drawn at the height of the gap it
+    stands for, or padding where there is no blank line. See `rhythm.ts`.
+  */
+  const title = titleRange(state);
+  const rhythm = rhythmLines(state, frontEnd, title === null ? null : title.to);
   /*
     A table is either laid out or left as its own pipes, never both: a line
     decoration inside a block replacement is a range set describing two
@@ -212,6 +226,11 @@ export function decorationsFor(state: EditorState): DecorationSet {
   for (const from of tableLines(state, frontEnd)) {
     if (insideGrid(from)) continue;
     lines.push(Decoration.line({ class: "cm-lp-table" }).range(from));
+  }
+
+  for (const line of rhythm) {
+    if (insideGrid(line.from)) continue;
+    lines.push(Decoration.line({ class: `cm-lp-${line.kind} cm-lp-${line.kind}-${line.size}` }).range(line.from));
   }
 
   /*
@@ -294,6 +313,11 @@ export function decorationsFor(state: EditorState): DecorationSet {
     joins.some((join) => pos >= join.from && pos < join.to) ||
     insideGrid(pos);
 
+  // Pictures on a line that also has words: drawn under them, the embed's own text put away (`imageBlock/inline.ts`).
+  const inline = inlineImages(state, frontEnd).filter(({ row }) => !insidePreview(row.from));
+  const embedsAway = hiddenEmbeds(state, inline);
+  const insideEmbed = (pos: number): boolean => embedsAway.some((embed) => pos >= embed.from && pos < embed.to);
+
   /*
     THE MARKERS THIS PASS IS ACTUALLY REPLACING, and why the rest of the file
     has to keep out of them.
@@ -335,7 +359,18 @@ export function decorationsFor(state: EditorState): DecorationSet {
     return null;
   };
 
+  for (const line of fenceLines(state, frontEnd)) {
+    if (!insidePreview(line.from)) lines.push(Decoration.line({ class: line.className }).range(line.from));
+  }
+  // `---` is a hairline, and its own three characters while the caret is on it.
+  const rules = ruleLines(state, frontEnd).filter((rule) => !insidePreview(rule.from));
+  for (const rule of rules) {
+    const drawn = selectionTouches(rule, marks) ? "" : " cm-lp-hr-drawn";
+    lines.push(Decoration.line({ class: `cm-lp-hr${drawn}` }).range(state.doc.lineAt(rule.from).from));
+  }
+
   const styles: Range<Decoration>[] = [];
+  const footnoteMarks: Range<Decoration>[] = [];
   tree.iterate({
     from: 0,
     to: state.doc.length,
@@ -351,6 +386,13 @@ export function decorationsFor(state: EditorState): DecorationSet {
       if (isBracketedText(node.node, state.doc)) return;
       // A #tag being typed or edited is drawn as the text it is, like any mark the caret is in.
       if (node.name === "Tag" && selectionTouches(node, marks)) return;
+      const footnote = node.name === "Link" ? footnoteAt(state.doc, node.from, node.to) : null;
+      if (footnote !== null) {
+        styles.push(Decoration.mark({ class: "cm-lp-footnote" }).range(node.from, node.to));
+        if (footnote.answers !== null) lines.push(Decoration.line({ class: "cm-lp-footnote-line" }).range(footnote.answers));
+        if (!selectionTouches(node, marks)) footnoteMarks.push(...footnote.hidden.map((mark) => hideMark.range(mark.from, mark.to)));
+        return;
+      }
       // A wiki link is painted brackets and all — see `wikiLinkExtent`.
       const { from, to } = wikiLinkExtent(node, state.doc);
       styles.push(Decoration.mark({ class: className }).range(from, to));
@@ -365,7 +407,10 @@ export function decorationsFor(state: EditorState): DecorationSet {
   })
     .filter(
       (range) =>
-        !insidePreview(range.from) && !insideMarker(range.from) && !insideEngagedHead(range.from),
+        !insidePreview(range.from) &&
+        !insideMarker(range.from) &&
+        !insideEmbed(range.from) &&
+        !insideEngagedHead(range.from),
     )
     .map((range) => hideMark.range(range.from, range.to));
 
@@ -456,21 +501,24 @@ export function decorationsFor(state: EditorState): DecorationSet {
     );
   }
 
+  hides.push(...inlineImageDecorations(state, inline, embedsAway));
+
   /*
     And the tables, by the same rule about the passes above keeping out of the
     range a block widget swallows. `tableGrids` has already refused anything
     that does not occupy whole lines.
   */
+  const forTyping = drawnForTyping(state);
   for (const grid of grids) {
     hides.push(
       Decoration.replace({
-        widget: new TableGridWidget(grid, !state.readOnly),
+        widget: new TableGridWidget(grid, !state.readOnly, PIPE_DIALECT, forTyping),
         block: true,
       }).range(grid.from, grid.to),
     );
     // A long one gets the "move it to a CSV" tip under it, in the editor only — see `wantsTableTip`.
     const tipKey = tableTipKey(grid.source);
-    if (wantsTableTip(grid.rows.length, !state.readOnly, tipKey)) {
+    if (wantsTableTip(grid.rows.length, forTyping, tipKey)) {
       hides.push(Decoration.widget({ widget: new TableTipWidget(grid.rows.length, tipKey), block: true, side: 1 }).range(grid.to));
     }
   }
@@ -488,8 +536,8 @@ export function decorationsFor(state: EditorState): DecorationSet {
     without losing a cell, gets the drawing it always had.
   */
   for (const block of csvBlocks) {
-    const grid = state.readOnly ? null : CSV_DIALECT.gridAt(state, block.from);
-    const widget = grid === null ? new CsvFenceWidget(block) : new TableGridWidget(grid, true, CSV_DIALECT);
+    const grid = forTyping ? CSV_DIALECT.gridAt(state, block.from) : null;
+    const widget = grid === null ? new CsvFenceWidget(block) : new TableGridWidget(grid, !state.readOnly, CSV_DIALECT, forTyping);
     hides.push(Decoration.replace({ widget, block: true }).range(block.from, block.to));
   }
   // A csv block showing its Markdown keeps its caption under it, with the way back to the table.
@@ -562,6 +610,15 @@ export function decorationsFor(state: EditorState): DecorationSet {
     they belong with the hides, and they obey the same reveal rule. See
     `listGlyphs`.
   */
+  // A nested item's leading spaces: its indent already says how deep it is.
+  for (const { from, marker, lead } of indents) {
+    if (marker > 0 && lead > 0) hides.push(hideMark.range(from, from + lead));
+  }
+  for (const mark of orderedMarks(state, frontEnd)) {
+    styles.push(
+      Decoration.mark({ class: "cm-lp-number", attributes: { style: `min-width:${mark.width}px` } }).range(mark.from, mark.to),
+    );
+  }
   for (const glyph of listGlyphs(state, frontEnd)) {
     if (glyph.kind === "gone") {
       hides.push(hideMark.range(glyph.from, glyph.to));
@@ -573,7 +630,7 @@ export function decorationsFor(state: EditorState): DecorationSet {
       Decoration.replace({
         widget:
           glyph.kind === "bullet"
-            ? new BulletWidget(spaced)
+            ? new BulletWidget(spaced, state.doc.lineAt(glyph.from).from < glyph.from)
             : new TaskWidget(glyph.checked, spaced),
       }).range(glyph.from, glyph.to),
     );
@@ -582,7 +639,7 @@ export function decorationsFor(state: EditorState): DecorationSet {
   // `sort: true` because the two lists interleave: a heading's style starts
   // before its own `##` mark ends, so neither list alone is in document order
   // once they are concatenated.
-  return RangeSet.of([...lines, ...styles, ...doneText, ...hides], true);
+  return RangeSet.of([...lines, ...styles, ...doneText, ...footnoteMarks, ...hides], true);
 }
 
 /**

@@ -9,3 +9,9 @@ declare module "*.png" {
   const data: ArrayBuffer;
   export default data;
 }
+
+/** The shared file-kind rules (`packages/shared/src/fileKinds.cjs`): which paths are notes. */
+declare module "@context/shared/src/fileKinds.cjs" {
+  export function isNotePath(path: string): boolean;
+  export function kindOf(path: string): "note" | "sheet" | "mock" | "file";
+}

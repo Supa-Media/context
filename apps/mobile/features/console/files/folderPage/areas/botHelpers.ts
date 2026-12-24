@@ -12,6 +12,9 @@
  *   ends: 2026-11-28T03:06:00Z         when its time runs out; past it, a live one reads stopped
  *   progress: Opened PR, CI running
  *   usage: 2                           percent of the bot's week, when it said
+ *   mail: claude-via-grok-bot-a3f1     the mail name it signs with, so a person's line can be addressed to it
+ *   harness: claude-code               a managed run's helper: the app it runs in (SUPA-273)
+ *   seen: 2026-12-23T12:00:00Z         the newest message its live hook handed it, or none (Claude Code only)
  *
  * A helper is shown as its bot, "Grok Bot", never as the app it runs in ("Claude via Grok Bot"; Seyi, 2026-12-05):
  * `helperName`. Its task line says which helper a row is.
@@ -35,6 +38,16 @@ export interface Helper {
   readonly progress: string | null;
   /** Percent of the bot's week, or null when it said none. */
   readonly usage: number | null;
+  /** The mail name it signs with (`claude-via-grok-bot-a3f1`), or null when its note doesn't say. */
+  readonly mail: string | null;
+  /**
+   * Whether a message reaches it while it works (SUPA-273): a managed Claude Code helper's hook hands it new mail at
+   * its next step; a managed Codex or Antigravity helper reads it only after it finishes, when its bot wakes. Absent
+   * for a `start_helper` helper, which checks its note's mail itself.
+   */
+  readonly live?: boolean;
+  /** When the newest message it was handed was written (`seen:`), or null. */
+  readonly seenAt?: number | null;
 }
 
 /** "Grok Bot": the one way a helper is named, anywhere it shows, its bot's own name (Seyi, 2026-12-05). */
@@ -79,6 +92,9 @@ export function helpersOf(bot: { name: string; card: { path: string } }, notes: 
       endedAt: time(p.ended) ?? (lapsed ? ends : null),
       progress: text(p.progress),
       usage: Number.isFinite(usage) ? usage : null,
+      mail: text(p.mail),
+      ...(typeof p.harness === "string" ? { live: p.harness === "claude-code" } : {}),
+      seenAt: time(p.seen),
     });
   }
   const live = (each: Helper) => each.status === "working" || each.status === "waiting";
@@ -98,7 +114,7 @@ export function sinceWords(from: number | null, now: number): string {
 }
 
 /** "11:20 am". */
-function clock(at: number): string {
+export function clock(at: number): string {
   const date = new Date(at);
   const hours = date.getHours();
   const minutes = date.getMinutes();
@@ -130,4 +146,38 @@ export function endedLine(ended: readonly Helper[], now: number): string {
   const word = allDone ? "done" : allStopped ? "stopped" : "ended";
   const today = ended.every((each) => each.endedAt !== null && new Date(each.endedAt).toDateString() === new Date(now).toDateString());
   return `${ended.length} ${word} ${today ? "earlier today" : "this week"}`;
+}
+
+/** One step of a helper's Progress list, as its note keeps it (`- [x] Opened the PR`). */
+export interface HelperStep {
+  readonly text: string;
+  readonly done: boolean;
+}
+
+/** The steps under its note's `## Progress` heading, up to the next heading; empty when it has none. */
+export function progressOf(text: string): HelperStep[] {
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => /^##\s+Progress\s*$/i.test(line.trim()));
+  if (start === -1) return [];
+  const steps: HelperStep[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^#{1,6}\s/.test(line.trim())) break;
+    const step = /^\s*[-*]\s+\[([ xX])\]\s+(.+?)\s*$/.exec(line);
+    if (step !== null) steps.push({ text: step[2]!, done: step[1] !== " " });
+  }
+  return steps;
+}
+
+/** "Progress 3 of 5"; null for a note with no steps. */
+export function progressWords(steps: readonly HelperStep[]): string | null {
+  return steps.length === 0 ? null : `Progress ${steps.filter((step) => step.done).length} of ${steps.length}`;
+}
+
+/**
+ * Where an ended helper's thread says it stopped, in place of the box: "Done at 11:20 AM.", its time written as the
+ * chat writes its own times beside it.
+ */
+export function endedWords(helper: Helper): string {
+  const at = helper.endedAt === null ? "" : ` at ${new Date(helper.endedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  return `${helper.status === "stopped" ? "Stopped" : "Done"}${at}.`;
 }

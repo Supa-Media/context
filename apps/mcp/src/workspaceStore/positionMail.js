@@ -1,8 +1,10 @@
 // The index owns no message text. The note remains the source for the thread
 // and its ACL. Never move a position thread into an occupant's personal queue.
 import folders from "../../../../packages/shared/src/botFolders.cjs";
+import { orgChart } from "./orgChart.js";
 import { assistantWithPower } from "../projects/assistantPowers.js";
-import { obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
+import { isWorking, obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
+import { leftForPerson } from "./asks/looks.js";
 import { orgCoreOn } from "../projects/orgCore.js";
 import { fromPositionOf, isConversation, issueRef } from "./positionConversations.js";
 const { cardOwner } = folders;
@@ -24,17 +26,9 @@ export function preparePositions(sql) {
   const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_position_mail')")).map((c) => c.name);
   if (!columns.includes("routed")) sql.exec("ALTER TABLE ws_position_mail ADD COLUMN routed INTEGER NOT NULL DEFAULT 0");
 }
-/** The published chart's mail seats and links, as role mail reads them. */
+/** The org chart's seats (read from the position notes) and links, as role mail reads them (`orgChart.js`). */
 export function chart(sql) {
-  const row = all(
-    sql.exec("SELECT version,record FROM ws_decisions WHERE id='chart'"),
-  )[0];
-  const record = JSON.parse(row?.record ?? "{}");
-  return {
-    version: row?.version,
-    seats: record.mailSeats ?? [],
-    links: Array.isArray(record.links) ? record.links : [],
-  };
+  return orgChart(sql);
 }
 // A seat answers to its permanent ID and to the slug it had before numbering.
 export const seatOf = (seats, id) => seats.find((s) => s.id === id) ?? seats.find((s) => s.aliases?.includes(id));
@@ -53,7 +47,7 @@ export function orgRouting(env, slug) {
 
 /**
  * Who answers role mail to `id` under CONTEXT_ORG_CORE (SUPA-228 Step 0, "Role mail"): `{handler, owedBy, via,
- * power}`, or null for today's route. Read from the published chart only.
+ * power}`, or null for today's route. Read from the org chart only.
  *
  * - A vacant position goes up to its first held manager position; a bot there answers it.
  * - A person-held position (or the first person up from a vacancy) goes to the one assistant holding that person's
@@ -102,10 +96,15 @@ export function visible(row, seat, bots) {
 // Only explicit addresses create an entry. Subsequent replies stay in that
 // thread. Repeated saves cannot reopen a later answer.
 //
+// Returns the bots to wake for the line: one per addressed position whose handler it reaches, [] for none. A line owed by
+// several positions (`[also: role:pos-5, …]`, `mail.cjs` `alsoOf`) opens an entry, a reference and an obligation for
+// each, so each position's answer clears its own ask only (SUPA-234, "Group and inbox behavior").
+//
 // `person`: the account id of the person who wrote this line from their own connection, as the gateway staged it
 // before the save (`personLines.js`), or null. A mail name proves nobody; only that id lets a person-held position's
 // own holder answer its role mail. `path`: the note's path, so a position conversation's FYI lines owe nothing.
-export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now(), person = null, path = null } = {}) {
+// `due`: when a bot owes its answer to this line (`asks/answerBy.js`), or null.
+export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now(), person = null, path = null, due = null } = {}) {
   const at = Date.parse(line.at);
   let personCleared = [];
   // Every line may be the receipt for an obligation in its thread, whether or not the flag is still on: signed by its
@@ -125,7 +124,7 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
     if (person !== null) owed.start({ source: "mail", noteId, thread: line.thread, by: person, at, account: true });
   }
   const position = line.to?.startsWith("role:") ? line.to.slice(5) : null;
-  if (!position && !line.replyTo) return null;
+  if (!position && !line.replyTo) return [];
   const entries = all(
     sql.exec(
       "SELECT * FROM ws_position_mail WHERE note_id=? AND thread=?",
@@ -133,11 +132,10 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
       line.thread,
     ),
   );
-  if (!position && !entries.length) return null;
+  if (!position && !entries.length) return [];
   const current = chart(sql);
   const { seats } = current;
   const silent = ["close", "ack", "topic"].includes(line.mailKind);
-  const addressed = position && seatOf(seats, position);
   for (const row of entries) {
     const seat = seatOf(seats, row.position);
     if (row.at >= at || !visible(row, seat, bots)) continue;
@@ -166,10 +164,30 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
           store.settle(owed.id, { by: line.from, kind: line.mailKind === "close" ? "close" : "reply", at });
     }
   }
-  if (!addressed || silent) return null;
+  if (!position || silent) return [];
   // In a position conversation (SUPA-234) only an ask is owed: a note or a reply with no ask is an FYI, and opens nothing.
   const conversation = isConversation(path);
-  if (conversation && !["ask", "interrupt"].includes(line.mailKind)) {
+  // A conversation is between its two positions: a line there is owed by the one it is to, never by others it names.
+  const named = [position, ...(conversation ? [] : (line.also ?? []).map((each) => each.slice(5)))];
+  const done = new Set();
+  const told = [];
+  for (const id of named) {
+    const addressed = seatOf(seats, id);
+    if (!addressed || done.has(addressed.id)) continue;
+    done.add(addressed.id);
+    const bot = addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position: id, conversation, orgCore, now, path, person, due });
+    if (bot && !told.includes(bot)) told.push(bot);
+  }
+  return told;
+}
+
+/** One position a line is addressed to: its entry, reference and obligation; the bot to wake, or null. */
+function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position, conversation, orgCore, now, path, person = null, due = null }) {
+  // A person's own line is never an FYI to the bot it is addressed to (Seyi, 2026-12-23: his 18:53Z and 18:55Z
+  // follow-up questions in "Team Output" were plain replies, so they woke Torvalds but reopened nothing, and no run
+  // saw them as owed). It is owed like an ask until that position answers in the thread.
+  const personLine = person !== null || (typeof line.from === "string" && line.from.startsWith("@"));
+  if (conversation && !personLine && !["ask", "interrupt"].includes(line.mailKind)) {
     // An answer in a thread still reaches whoever works the position it is addressed to; a fresh FYI wakes nobody.
     if (!line.replyTo) return null;
     if (!routedSeat(addressed)) return addressed.actor;
@@ -207,7 +225,7 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
       via: delivery.via,
       at,
       // An assistant's (or the manager's assistant's) mail is due in a day; past it the alarm hands it back.
-      due: delivery.power === null ? null : at + ROLE_MAIL_DUE_MS,
+      due: delivery.power === null ? due : at + ROLE_MAIL_DUE_MS,
     });
   // Every ask held by a position has one reference (`positionConversations.js`) and, for a bot-held one, one
   // obligation owed by its holder: a person's or a vacancy's was opened above, when it was routed.
@@ -216,10 +234,20 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
     issueRef(sql, { noteId, thread: line.thread, position: kept, fromPosition: fromPositionOf(current, { path, sender: line.from, position: kept }), at });
   }
   if (!routedSeat(addressed)) {
-    obligations(sql).open({ source: "mail", noteId, thread: line.thread, position: addressed.id, owedBy: addressed.actor, at });
+    obligations(sql).open({ source: "mail", noteId, thread: line.thread, position: addressed.id, owedBy: addressed.actor, at, due });
     return addressed.actor;
   }
   return routed ? delivery.handler : null;
+}
+
+/**
+ * Whether `name` picked up this ask with an ack by reference since its latest line (`positionConversations.js`
+ * `startRef`), while that claim is live. A newer line from the asker, a lapsed claim, or another holder's is not one.
+ */
+export function positionAccepted(sql, { note_id: noteId, thread, position, at }, name, now = Date.now()) {
+  return obligations(sql)
+    .forPosition({ source: "mail", noteId, thread, position })
+    .some((row) => row.started_by === name && row.worked_at >= at && isWorking(row, now));
 }
 
 export function positionAsks(sql, bots, sees, name, { orgCore = false, now = Date.now() } = {}) {
@@ -245,8 +273,11 @@ export function positionAsks(sql, bots, sees, name, { orgCore = false, now = Dat
       )) {
         // Handed back to the person after the assistant let it run late: no longer the assistant's to list.
         if (owed.returned("mail", row.note_id, row.thread, delivery.owedBy)) continue;
+        // Been through and left for the person to decide: theirs until something new is said (`asks/looks.js`).
+        if (leftForPerson(sql, { noteId: row.note_id, thread: row.thread, owedBy: delivery.owedBy }, now)) continue;
         out.push({
           ...row,
+          owedBy: delivery.owedBy,
           assigned: row.at,
           bot: handler,
           kind: "mail",
@@ -300,7 +331,7 @@ export function positionHistory(
     !seat?.actor ||
     !seat.path ||
     !sees(seat.path) ||
-    current.version !== chartVersion ||
+    (current.version ?? 0) !== chartVersion ||
     !Number.isSafeInteger(offset) ||
     offset < 0
   )

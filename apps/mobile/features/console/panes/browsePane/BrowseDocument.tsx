@@ -3,7 +3,7 @@ import type { useConsoleNav } from "../../ConsoleNavContext";
 import { contextFootLine, footNeedsSaying } from "../../files/contextFoot";
 import { atName } from "../../format";
 import type { FileBrowser } from "../../files/browser";
-import { ConflictResolver } from "../../files/ConflictResolver";
+import { ConflictResolver } from "../../files/ConflictResolverEntry";
 import { OrganizationBrowserPage } from "../../files/OrganizationBrowserPage";
 import { organizationFolderContext } from "../../files/organizationFolderContext";
 import { FolderView } from "../../files/FolderView";
@@ -21,14 +21,18 @@ import type { classifyCommsPath } from "../../communications/paths";
 import { Empty } from "./Empty";
 import { LayingOutPage } from "./LayingOutFolders";
 import { UnreadableNote } from "./UnreadableNote";
+import { DidntOpenNote, didntOpenOnScreen } from "./DidntOpenNote";
 import { NotFoundPage } from "./NotFoundPage";
 import { notFoundOnScreen } from "../../files/notFound";
+import { followOrMake, useLinkedNote } from "../../files/useLinkedNote";
+import { WhichNoteMenu } from "../../files/WhichNoteMenu";
+import { searchHref } from "../../nav";
 import { DocumentPage } from "./DocumentPage";
 import { NoteLoading } from "./NoteLoading";
 import { preloadFronts } from "../../files/folderPage/pageCache";
 import { useProjectCommentsHost, useProjectLifecycleHost } from "../../files/folderPage/projects/useProjectCommentsHost";
 import { noteNameEdit } from "./nameEdit";
-import { opensAsDocument, parentPath } from "../../files/paths";
+import { isMarkdown, opensAsDocument, parentPath } from "../../files/paths";
 import type { BrowsePaneProps } from "./props";
 import type { BrowseEncryption } from "./useBrowseEncryption";
 import type { BrowseNoticeState } from "./useBrowseNotices";
@@ -45,7 +49,7 @@ import { useRecordOpen, useRecordRecent } from "../../home/useHomePlaces";
 import { usePeekEditing } from "./usePeekEditing";
 import { useMapRoute } from "../../map/live/MapRouteContext";
 import { useAnnounceOpenNote } from "../../map/live/announce";
-import { MapPage } from "../../map/live/ui/MapPage";
+import { MapPage } from "../../map/live/ui/MapPageEntry";
 import { TrashPage } from "../../trash/TrashPage";
 import { useTrashRoute } from "../../trash/TrashRouteContext";
 import { useMailSlot } from "../../mailPage/MailSlot";
@@ -99,7 +103,6 @@ export function BrowseDocument({
   setFolderDialog,
   noteEncryption,
   notices,
-  pathBar,
   layingOut,
   onNavigate,
   holding = false,
@@ -135,7 +138,6 @@ export function BrowseDocument({
   setFolderDialog: FolderListingState["setFolderDialog"];
   noteEncryption: BrowseEncryption["noteEncryption"];
   notices: ReactNode;
-  pathBar: ReactNode;
   /** The folders after "Start fresh": being written, or just written. */
   layingOut: BrowseNoticeState["layingOut"];
   /** Where the not-found page's Search goes: the search page, for the name's words. */
@@ -268,8 +270,8 @@ export function BrowseDocument({
   */
   const mapRoute = useMapRoute();
   const trashRoute = useTrashRoute();
-  const mailSlot = useMailSlot(compact, files.select); // `?mail=1`: the Mail page, in this slot
-  const orgSlot = useOrgSlot(compact); // `?org=1`: the Org chart page, in this slot
+  const mailSlot = useMailSlot(compact, files.select, { presence, folderLists }); // The Mail page, in this slot
+  const orgSlot = useOrgSlot(compact, { ...(folderPage === undefined ? {} : { host: folderPage }), listings: folderNesting, onSelect: files.select }); // `?org=1`: the Org chart page, in this slot
   const vaultPage = useVaultPage();
   // The phone's first page is Inbox, and All opens Folders (`home/homeView.ts`).
   const homeView = useHomeView();
@@ -307,6 +309,7 @@ export function BrowseDocument({
       iconOf={files.iconOf}
       opening={holding ? files.selectedPath : null}
       onPreload={(folders) => preloadFronts(folderLists, folders)}
+      onShownNotes={files.prefetchShown}
     />
   );
   // Every note and folder in this workspace, for Home and a folder page's counts: a phone only.
@@ -332,6 +335,7 @@ export function BrowseDocument({
       }
       opening={holding ? files.selectedPath : null}
       onPreload={(folders) => preloadFronts(folderLists, folders)}
+      onShownNotes={files.prefetchShown}
     />
   );
   // A visitor on the homepage has no Inbox: their page is the workspace's own.
@@ -380,8 +384,19 @@ export function BrowseDocument({
 
   // In storage but can't be opened: drawn with no editor, so nothing saves over it.
   const unreadable = files.unreadable ?? null;
+  // The server never got to it: one page with Try again, never an empty editor under a notice.
+  const didntOpen = didntOpenOnScreen(files);
   // Asked for and not there (or not shared): drawn as one page, never a notice over a skeleton.
   const notFound = notFoundOnScreen(files.notFound, files.selectedPath, pendingNote) ? (files.notFound ?? null) : null;
+  // Pressing a link to a note that isn't there makes it, for who may add notes (`useLinkedNote.ts`).
+  const linked = useLinkedNote({
+    files,
+    from: notFound ?? files.editor.path,
+    follow: nav?.follow,
+    onSearch: onNavigate === undefined ? undefined : (words) => onNavigate(searchHref(words, current?.slug == null ? [] : [current.slug])),
+    allowed: files.canEdit && data.visitor === undefined && (notFound !== null || !files.editor.readOnly),
+  });
+  const whichNote = linked.asked === null ? null : <WhichNoteMenu name={linked.asked.name} paths={linked.asked.paths} anchor={linked.asked.at} onPick={linked.pick} onDismiss={linked.dismiss} />;
   // Tell the people and tools on the map which note this person has open.
   useAnnounceOpenNote(
     current?.id,
@@ -430,13 +445,15 @@ export function BrowseDocument({
     ) : unreadable !== null && unreadable === files.selectedPath ? (
       <UnreadableNote
         onRetry={() => files.select(unreadable)}
-        pathBar={pathBar}
         notices={compact ? notices : null}
       />
+    ) : didntOpen !== null ? (
+      <DidntOpenNote path={didntOpen} trying={files.opening === didntOpen} onRetry={() => files.select(didntOpen)} />
     ) : notFound !== null ? (
       // With no entry for it, the surface draws the band and path itself (`DocumentSurface`); passing them too doubled them.
       <NotFoundPage path={notFound} files={files} slug={current?.slug} contextLabel={contextLabel} compact={compact} nav={nav}
-        onNavigate={onNavigate} pathBar={compact && selected === null ? undefined : pathBar} notices={compact && selected !== null ? notices : null} />
+        onCreate={linked.create !== undefined && isMarkdown(notFound) ? (at) => linked.create?.(notFound, at) : undefined}
+        onNavigate={onNavigate} notices={compact && selected !== null ? notices : null} />
     ) : selected === null ? (
       /*
         Nothing, rather than "Choose a note", while something is on its way.
@@ -474,7 +491,7 @@ export function BrowseDocument({
             shared={current?.kind === "shared"}
           />
         ) : !compact ? (
-          <Empty contextLabel={contextLabel} />
+          <Empty />
         ) : landing === null && !onNotes ? null : (
           // Notes draws at once on opening, its header and grey rows standing in
           // for what is still on its way (Dev2, 2026-10-18: "when I open the app,
@@ -484,7 +501,7 @@ export function BrowseDocument({
       ) : opensAsDocument(files.opening ?? pendingNote ?? "") ? (
         // A note on its way with nothing yet to draw it from: say so. The surface
         // draws the band itself with nothing selected, so it is not passed in twice.
-        <NoteLoading pathBar={pathBar} />
+        <NoteLoading />
       ) : null
     ) : commsRoute?.kind === "channel-day" ? (
       /*
@@ -505,7 +522,7 @@ export function BrowseDocument({
     ) : selected.kind === "folder" && atContextRoot ? (
       phoneHome
     ) : selected.kind === "folder" ? (
-      <OrganizationBrowserPage context={organizationFolderContext(data, selected)} compact={compact} {...(folderPage === undefined ? {} : { host: folderPage })} onSelect={files.select}>
+      <OrganizationBrowserPage context={organizationFolderContext(data, selected)} compact={compact} {...(folderPage === undefined ? {} : { host: folderPage })} listings={folderNesting} onSelect={files.select}>
         <FolderView
           entry={selected}
           listing={files.listings[selected.path]}
@@ -541,12 +558,12 @@ export function BrowseDocument({
       /*
         A note the listing names, whose body is still on its way. The editor
         here would be empty, with its "Write in markdown…" placeholder, over a
-        note that is not — see `NoteLoading`. `useShownEntry` keeps the page
-        that was already on screen instead whenever there is one; this is the
-        open with nothing before it (the phone's Home, an empty region, a
-        closed note).
+        note that is not — see `NoteLoading`. Every note open draws this
+        (Dev, 2026-12-21): `useShownEntry` no longer keeps the last note or
+        Notes home up while a note is read. On a phone the surface draws the
+        path and the notices above it (`noteComing`).
       */
-      <NoteLoading pathBar={pathBar} notices={compact ? notices : null} />
+      <NoteLoading />
     ) : files.conflict?.path === selected.path ? (
       /*
         A conflict takes the region.
@@ -637,14 +654,13 @@ export function BrowseDocument({
         onStoreImage={files.storeImage}
         onImageProblem={files.say}
         notices={compact ? notices : null}
-        pathBar={pathBar}
         onChange={files.setDraft}
         onSave={files.save}
         onTitleCaret={files.setTitleCaret}
         titleNote={files.titleEdit?.path === files.editor.path ? files.titleEdit.note : null}
         titleFocus={files.titleFocus}
-        // In the trash: read-only and dimmed, Restore the way back (`trashed.tsx`).
-        trashed={trashedViewOf(files)}
+        // In the trash: read-only, Restore the way back (`trashed.tsx`).
+        trashed={trashedViewOf(files, people)}
         nameEdit={trashedViewOf(files) === undefined ? noteNameEdit(files, files.editor.path, files.editor.readOnly) : undefined}
         onDiscard={files.discard}
         onUseTheirs={files.useTheirs}
@@ -669,7 +685,8 @@ export function BrowseDocument({
           landing page's demo — and the editor then draws links as plain text
           rather than as a control that does nothing.
         */
-        onOpenLink={nav?.follow}
+        onOpenLink={followOrMake(nav?.follow, linked.press, files)}
+        onMissingNote={linked.press === undefined ? undefined : (target, at) => linked.press?.(target, undefined, at)}
         // A drawn `#tag` shows the notes carrying it; see `ConsoleNav.openTag`.
         onOpenTag={nav?.openTag}
         // The file tree's own listings, unioned with the search index's
@@ -679,6 +696,7 @@ export function BrowseDocument({
         // to every note in a folder nobody had expanded — which on a phone,
         // where no file tree is drawn at all, was close to every note.
         notePaths={files.linkPaths}
+        notePathsWhole={files.notePathsIndexed === true}
         /*
           Absent wherever there is no context to run the passphrase machinery
           against — `noteEncryption` refuses cleanly with no workspace, but a
@@ -699,7 +717,8 @@ export function BrowseDocument({
       )
     ));
 
-  return openDocument;
+  // Always the one wrapper: a picker that added it would mount the editor again and lose the caret.
+  return <>{openDocument}{whichNote}</>;
 
   /*
     A routine note's run bar and recent runs ask the control plane through this

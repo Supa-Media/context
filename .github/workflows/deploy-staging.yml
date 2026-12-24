@@ -27,9 +27,10 @@ name: Deploy Staging
 #
 # After rotating a staging secret, run this workflow manually with `full`: a
 # component's secrets are synced only when that component deploys.
+# Manual only (Seyi, Dec 17 2026, @supa projects/flag-gated-prod-deploys):
+# merges skip staging and production follows green main CI. Staging stays
+# intact for when it is needed; run it by hand from main.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       full:
@@ -104,6 +105,8 @@ jobs:
       LINQ_API_KEY: ${{ secrets.LINQ_API_KEY }}
       # Tex's dedicated Sendblue line(s): the number the "Text Tex at" SMS names.
       TEX_LINE_NUMBERS: ${{ secrets.TEX_LINE_NUMBERS }}
+      # The number the app tells people to text. Without it "back to Messages" opens a message to nobody.
+      TEX_NUMBER: ${{ vars.TEX_NUMBER }}
       TRANSCRIBE_WORKER_SECRET: ${{ secrets.TRANSCRIBE_WORKER_SECRET }}
       TRANSCRIBE_WORKER_URL: ${{ secrets.TRANSCRIBE_WORKER_URL }}
       ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
@@ -168,6 +171,7 @@ jobs:
       # previews only; production is never given them. Absent: no dev sign-in.
       DEV_SIGN_IN_ACCESS_TEAM_DOMAIN: ${{ vars.DEV_SIGN_IN_ACCESS_TEAM_DOMAIN }}
       DEV_SIGN_IN_ACCESS_AUD: ${{ vars.DEV_SIGN_IN_ACCESS_AUD }}
+      DEV_SIGN_IN_BOT_CLIENT_IDS: ${{ vars.DEV_SIGN_IN_BOT_CLIENT_IDS }}
       # Sign in with Google on the one sign-in door (SUPA-199 step 3,
       # `functions/lib/oneSignIn/`): staging's own Google client, its redirect
       # being this deployment's site URL plus /auth/google/callback. The
@@ -321,7 +325,7 @@ jobs:
         run: |
           set -euo pipefail
           filters=(--filter "${PACKAGE}...")
-          if [ "$WORKER_NAME" = "mcp" ]; then filters+=(--filter "@context/site-shots..." --filter "@context/bot-runner..."); fi
+          if [ "$WORKER_NAME" = "mcp" ]; then filters+=(--filter "@context/site-shots..." --filter "@context/bot-runner..." --filter "@context/workspace-store..."); fi
           pnpm install "${filters[@]}" --frozen-lockfile
       # The gateway binds the screenshot browser (infra/site-shots) as a
       # service, and Cloudflare refuses a binding to a script that does not
@@ -333,6 +337,19 @@ jobs:
       - name: Deploy the gateway's bot runner Worker
         if: ${{ matrix.worker.name == 'mcp' }}
         run: pnpm --dir infra/bot-runner exec wrangler deploy --env staging
+      # The workspace objects' own Worker (infra/workspace-store, SUPA-242 piece 5), only while the staging
+      # environment's WORKSPACE_STORE_WORKER is "on"; see the same step in deploy-mcp.yml.
+      - name: Deploy the workspace objects' own Worker
+        if: ${{ matrix.worker.name == 'mcp' && vars.WORKSPACE_STORE_WORKER == 'on' }}
+        run: |
+          set -euo pipefail
+          node scripts/workspace-store-worker.mjs config apps/mcp/wrangler.toml staging
+          node scripts/workspace-store-worker.mjs deploy staging GATEWAY_SECRET CONTROL_PLANE_URL
+          node scripts/workspace-store-worker.mjs gateway apps/mcp/wrangler.toml staging
+      # The email Worker binds the same objects; it names the store Worker too while the switch is on.
+      - name: Bind the email Worker's workspace objects where they live
+        if: ${{ matrix.worker.name == 'email' && vars.WORKSPACE_STORE_WORKER == 'on' }}
+        run: node scripts/workspace-store-worker.mjs email infra/email-worker/wrangler.jsonc staging
       # Tex's live objects live in Tex's Worker, deployed from Supa-Media/tex; the gateway's
       # bindings to them (`script_name`) are refused until they are there (scripts/wait-durable-object-home.mjs).
       - name: Wait for the objects the gateway binds in other Workers

@@ -4,7 +4,10 @@
  *
  * - `POST /deliver` `{workspaceId, bot, owner, botName, item, urgent}` → `{ok}`: an item for a bot on Cloudflare.
  * - `POST /status` `{workspaceId, bot}` → today's spend, the run's state and its `health` (`health.js`).
+ * - `POST /signed-in` `{workspaceId, bot}` → `{ok}`: its person saved a new sign-in, so an old "no sign-in" is dropped.
+ * - `POST /live` `{workspaceId, bot}` → bounded live mid-run logs, recent events, helper stats and processes (`live.js`).
  * - `POST /reset` `{workspaceId, bot}` → `{ok, dropped}`: the bot's kept workspace is dropped; its next run starts fresh.
+ * - `POST /stop` `{workspaceId, bot}` → `{ok, stopped, state}`: the run going now is stopped; its container is destroyed.
  * - `POST /raise` `{workspaceId, bot, usd}` → `{raisedUsd}`.
  * - `POST /login/start` `{workspaceId, bot}` → `{loginId, url}` or `{error}`.
  * - `POST /login/finish` `{workspaceId, bot, loginId, code}` → `{token}` or `{error}`.
@@ -87,8 +90,11 @@ export default {
         return json(delivered);
       }
       if (path === "/next-run") return json(await objectOf(env,name).nextRun());
+      if (path === "/signed-in") return json(await objectOf(env, name).signedIn());
       if (path === "/status") return json(await objectOf(env, name).status());
+      if (path === "/live") return json(await objectOf(env, name).live());
       if (path === "/reset") return json(await objectOf(env, name).reset());
+      if (path === "/stop") return json(await objectOf(env, name).stop());
       if (path === "/raise") return json(await objectOf(env, name).raise(ask));
       if (path === "/login/start") return json(await objectOf(env, `login:${name}`).loginStart());
       if (path === "/login/finish") return json(await objectOf(env, `login:${name}`).loginFinish(ask));

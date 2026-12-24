@@ -48,6 +48,11 @@ describe("the web build opens a menu from its button, at every width", () => {
     expect(width).toBeLessThanOrEqual(PHONE.width - 16);
   });
 
+  test("a long label is held inside its row, so it can end in an ellipsis", () => {
+    const menu = mountWeb(PHONE, "touch");
+    expect(styleOf(menu.find("menu-label-open")!.parentElement!, "max-width")).toBe("100%");
+  });
+
   test("a compact popover opens from the button's rect: below it, left-aligned to it", () => {
     const button = { x: 40, y: 60, width: 90, height: 32 };
     const menu = mountWeb(PHONE, "touch", button);
@@ -62,7 +67,7 @@ describe("the web build opens a menu from its button, at every width", () => {
 
     expect(menu.find("menu-root")).not.toBeNull();
     expect(menu.find("menu-sheet")).toBeNull();
-    expect(styleOf(menu.find("menu-item-delete")!, "height")).toBe("32px");
+    expect(styleOf(menu.find("menu-item-delete")!, "height")).toBe("30px");
     expect(menu.text()).toContain("⌘D");
   });
 
@@ -74,7 +79,7 @@ describe("the web build opens a menu from its button, at every width", () => {
 
     const wide = mountWeb({ width: layout.narrowBreakpoint, height: 844 }, "web");
     expect(wide.find("menu-root")).not.toBeNull();
-    expect(styleOf(wide.find("menu-item-delete")!, "height")).toBe("32px");
+    expect(styleOf(wide.find("menu-item-delete")!, "height")).toBe("30px");
   });
 
   /**
@@ -124,7 +129,7 @@ describe("the web build opens a menu from its button, at every width", () => {
 
     expect(styleOf(danger!, "color")).not.toBe(styleOf(ordinary!, "color"));
     expect(styleOf(danger!, "color").replace(/\s/g, "")).toBe(
-      `rgb(${[1, 3, 5].map((at) => parseInt(darkColors.critText.slice(at, at + 2), 16)).join(",")})`,
+      `rgb(${[1, 3, 5].map((at) => parseInt(darkColors.crit.slice(at, at + 2), 16)).join(",")})`,
     );
   });
 });

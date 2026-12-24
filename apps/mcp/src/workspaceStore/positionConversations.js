@@ -14,7 +14,7 @@
  *   settles nothing: it is a new topic, and the caller is shown the open asks it may have meant (the candidates).
  *   Nothing is ever settled by subject.
  *
- * Who may answer is read from the published chart on every call: the position's holder, the Executive assistant
+ * Who may answer is read from the org chart on every call: the position's holder, the Executive assistant
  * holding its person's `mail` power (SUPA-228 Step 0), or the manager's assistant the mail was routed to. A vacant
  * position's asks are worked by its first held manager position. A former holder can do nothing at once. An unknown
  * reference, or one the acting position does not work, is the same bare "stale", so nothing about a hidden thread or
@@ -256,7 +256,7 @@ export function startRef(sql, { ref, by, at }) {
   return target ? store.startOne(target.id, { by, at }) : false;
 }
 
-export const POSITION_MAIL_ACTIONS = Object.freeze(["acts", "inbox", "candidates", "answerable", "settle", "start", "reach"]);
+export const POSITION_MAIL_ACTIONS = Object.freeze(["acts", "inbox", "candidates", "answerable", "settle", "start", "reach", "seat"]);
 
 /**
  * The object's answer to the gateway's `write mail` and check-in (`ws.bots.position`): one call per action, every
@@ -289,14 +289,23 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
     const to = toSeat?.id ?? null;
     // Each position's title, so a new conversation names them as people read them (Dev2, 2026-12-16).
     const titled = (seat) => (seat && typeof seat.title === "string" && seat.title.trim() !== "" ? { [seat.id]: seat.title.trim() } : {});
-    return { ok: true, position: acting.seat.id, to, signer: acting.signer, titles: { ...titled(acting.seat), ...titled(toSeat) } };
+    return { ok: true, position: acting.seat.id, to, toBot: toSeat?.kind === "bot" && Boolean(toSeat.actor), signer: acting.signer, titles: { ...titled(acting.seat), ...titled(toSeat) } };
   }
-  // The published chart's positions and links, for the mail-reach check on every bot send (`mail/mailReach.js`): ids,
+  // The org chart's positions and links, for the mail-reach check on every bot send (`mail/mailReach.js`): ids,
   // kinds, holders' names and parents only.
   if (action === "reach") {
     const current = chart(sql);
     const seats = current.seats.map((s) => ({ id: s.id, kind: s.kind, actor: s.actor ?? null, parent: s.parent ?? null, areas: s.areas ?? [], ...(s.aliases?.length ? { aliases: s.aliases } : {}) }));
     return { ok: true, version: current.version ?? null, seats, links: current.links };
+  }
+  // One position, for a line sent to it (`tools/notes/mailRoleTo.js`), as the notes say now: named only to a reader who
+  // may open its note, and a position that is hidden, missing or named twice is the same "none".
+  if (action === "seat") {
+    const current = chart(sql);
+    const found = current.seats.filter((s) => s.id === fields.as);
+    if (found.length !== 1 || typeof found[0].path !== "string" || !sees(found[0].path)) return { ok: false, error: "none" };
+    const [{ id, kind, actor }] = found;
+    return { ok: true, version: current.version ?? null, seat: { id, kind, actor: actor ?? null } };
   }
   if (action === "inbox" || action === "candidates") {
     const found = action === "inbox" ? positionInbox(sql, bots, { as: fields.as, by, ...opts }) : candidatesFrom(sql, bots, { as: fields.as, by, to: fields.to, ...opts });

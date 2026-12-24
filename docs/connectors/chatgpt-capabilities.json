@@ -50,6 +50,7 @@
     "join_note_mail",
     "send_note_mail",
     "prepare_image_upload",
+    "open_project",
     "remember",
     "submit_form",
     "update_submission",
@@ -68,7 +69,6 @@
     "suggest_destination",
     "create_link",
     "revoke_link",
-    "vault_add_link",
     "vault_share_link",
     "vault_view_link",
     "create_workspace",
@@ -81,6 +81,8 @@
     "fill_dates",
     "project_ids",
     "mail_archive",
+    "asks",
+    "mail_pins",
     "data_sync",
     "manage_members",
     "manage_username",
@@ -96,6 +98,7 @@
     "request_position_review",
     "vote_position_review",
     "revise_position_review",
+    "withdraw_position_review",
     "read_owed",
     "claim_owed",
     "set_folder_job",
@@ -217,6 +220,12 @@
       "limitation": "User-requested task summaries only; no raw-history field or automatic capture."
     },
     {
+      "capability": "write.open_project",
+      "tools": [
+        "open_project"
+      ]
+    },
+    {
       "capability": "write.report_problem",
       "tools": [
         "report_problem"
@@ -234,6 +243,7 @@
         "request_position_review",
         "vote_position_review",
         "revise_position_review",
+        "withdraw_position_review",
         "read_owed",
         "claim_owed"
       ]
@@ -312,9 +322,8 @@
     },
     {
       "capability": "manage.vault_add",
-      "tools": [
-        "vault_add_link"
-      ]
+      "tools": [],
+      "exclusion": "Saving a login, secret or card through a Context-hosted form is excluded: this connector never collects passwords, keys or card details in a form."
     },
     {
       "capability": "manage.vault_share",
@@ -415,6 +424,18 @@
       "capability": "manage.mail_archive",
       "tools": [
         "mail_archive"
+      ]
+    },
+    {
+      "capability": "manage.asks",
+      "tools": [
+        "asks"
+      ]
+    },
+    {
+      "capability": "manage.mail_pins",
+      "tools": [
+        "mail_pins"
       ]
     },
     {

@@ -1,3 +1,16 @@
+### The setup checklist is gone (Dev, 2026-12-21)
+
+Dev: "can we get rid of that wizard going through connection steps." The
+"Set up @you · n of 4" widget and its "You're set up." card are removed from
+the console, for everybody. Claude and ChatGPT open their guides from
+Settings → Connections (`?connect=`), storage and "take everything with you"
+are Settings → Storage, and the handle is in Settings. Two things went with
+it and are accepted: the Discord join link, which only the done card showed,
+is no longer on any app screen; and somebody who skipped storage in the first
+run is no longer reminded in the console, only in Settings → Storage. The control plane's `retireSetupWidget` and `setupRetiredAt` stay
+for app builds already installed that still call them. The section below is
+kept as history; its widget bullets no longer describe the app.
+
 ### The first run is two screens, and the rest is a checklist in the console (2026-09-25)
 
 The owner's design canvas draws the first run as **Sign in → Code → Handle →

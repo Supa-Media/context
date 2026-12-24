@@ -102,7 +102,8 @@ describe("Tex look-ahead's new-mail signal", () => {
 
   test("flag off: the job asks for nothing and nothing is sent", async () => {
     const t = setupTest();
-    const { workspaceId, connectionId } = await world(t);
+    const { userId, workspaceId, connectionId } = await world(t);
+    await t.run((ctx) => ctx.db.insert("featureFlags", { flagId: MAIL_ARRIVED_FLAG, mode: "off", updatedAt: 0, updatedBy: userId }));
     const job = await t.query(internal.functions.googleSync.googleForwardSyncJob, { workspaceId, connectionId });
     expect(job).not.toHaveProperty("mailArrived");
     await gmailPass(t, connectionId);

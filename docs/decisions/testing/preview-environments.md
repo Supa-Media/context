@@ -73,13 +73,18 @@ committed file or public log contains it.
 
 A preview is a separate world, not a view onto staging or production.
 
-- **Its own Convex deployment and its own Durable Object namespaces, both
-  empty when created.** Nothing is copied from production or staging, and the
-  preview never reads or writes their data, not even read-only.
-- **Bindings to staging only where a binding has no data of its own.** The
-  site-screenshot and transcription Workers are bound to their
-  staging Workers, because they hold no customer state. Everything else is the
-  preview's own.
+- **A private data boundary per PR.** Convex and environment-dependent objects
+  keep dedicated deployments. On a verified code match, the preview-only
+  Worker can share namespaces for the emulator and four gateway classes.
+  Its trusted service binding selects the PR. Each tenant has independent
+  storage and a registry for revocation and cleanup. Changed object code,
+  schema, build inputs or uncertain dependencies use dedicated namespaces.
+  See [the routing and rollback rules](../../preview-sandbox.md#durable-object-namespace-routing).
+- **No direct staging service or object bindings.** Context strips the legacy
+  screenshot service before deployment and refuses other cross-environment
+  service declarations. The companion Tex change must ship separately.
+  Any future read-only staging interface must enforce its limits outside
+  branch code. Credentials and integrations require separate verification.
 - **No Vectorize, D1 or R2 binding in the preview's
   config.** The Convex side creates those resources itself at run time, and it
   prefixes every one of them with `pr<N>-` (`previewResourcePrefix()` in
@@ -235,6 +240,27 @@ warns below 100 free, and the Preview workflow checks before a new preview's
 first Worker deploys, failing at once with what to do rather than leaving a
 half-deployed preview. A preview whose Workers already exist always redeploys.
 
+**One new preview at a time adds namespaces (2026-12-24).** A count holds
+nothing: that morning two new previews each read the same 41 free within a
+minute, both deployed, and the account reached 503 of 500, with the 20 kept for
+production and staging gone. So a run that will add namespaces takes one place,
+the `preview-namespace-place` concurrency group on the deploy job, before it
+counts, and keeps it until the job ends. GitHub gives the place back when the
+job finishes, fails, is cancelled or loses its runner, so there is no lock of
+ours to leave stuck. `queue: max` keeps up to 100 runs waiting in order; the
+default keeps one and cancels the rest. `scripts/preview-room.mjs` decides who
+takes it: a new, recreated or half-made preview, one adding Tex, one leaving the
+shared host, and any it cannot answer for. A push to a finished preview does not
+wait. If a run would add namespaces without the place, `namespaces.mjs check`
+stops it. A cancelled, failed or pending run also stops the Tex deploy it
+started, which would otherwise go on adding namespaces after the next run had
+counted. While GitHub's rate limit is spent that stop cannot get through either,
+so Tex may still add up to 8 after the place is given back; the 20 kept free
+cover that.
+The group covers this repository's previews only, and production and staging
+never name it. Taking the lock out, or moving the count out of the deploy job,
+brings the bug back; `scripts/preview-room.test.mjs` fails.
+
 A deletion is not done until it is checked (decided 2026-11-20, after the
 first sweeps left every managed bucket behind as "not empty" and never
 revoked a token). `deletePreview` deletes, in order, the Workers (their Durable
@@ -254,6 +280,28 @@ own set of Durable Object classes, and the account allows about 500 of them. At
 about 45 previews the account is close to that limit, so a preview that would
 take the count past the ceiling is a problem for cleanup to surface, not for
 the deploy to work around.
+
+**The shared host is not republished (decided 2026-12-24).** A preview shares
+the namespaces in `context-preview-pool` only while its gateway code matches the
+host's published commit, and main moves away from that commit within minutes. In
+the 24 hours to 11:14 AM ET that day, 112 of 261 merges changed a file the check
+compares, about 10 minutes apart at the median, and five landed
+within 30 minutes of that day's publish. Comparing only what the host itself
+bundles would still leave 58 of 261. So nobody republishes the host, by hand or
+on a schedule. It stays in place as published from `596dd844`; deleting it or
+changing its settings needs the CTO's yes first.
+
+Room comes from letting one new preview at a time add namespaces (context#1660,
+merged 2026-12-24) and from deleting idle previews, keeping at
+least 20 namespaces free. Each deletion needs the owner's yes and three checks:
+its project is finished or closed; nobody is using it and it holds no only copy
+of evidence we need; and the target is that pull request's own preview, never
+production, staging or the shared host.
+
+Sharing comes back only after the host's own code is much smaller, so that it
+rarely changes. Until then a preview that shares, which a branch cut from
+`596dd844` still can, does not count as QA evidence. The purge of a closed
+preview's records, which runs on the host's daily alarm, was not tested.
 
 ## What a simplification would cost
 

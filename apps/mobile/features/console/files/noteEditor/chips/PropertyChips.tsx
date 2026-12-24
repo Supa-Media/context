@@ -1,15 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
-import { Icon } from "../../../../design/components/Icon";
 import { Menu } from "../../../../design/components/Menu";
 import { Text } from "../../../../design/components/Text";
-import { space } from "../../../../design/tokens";
+import { pointerType, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MenuItem } from "../../menuItem";
 import type { FolderListSource } from "../../listBlock/model";
-import { OwnerFace, PriorityGlyph, StatusDot } from "../../folderPage/Glyphs";
-import type { StatusTone } from "../../folderPage/StatusPill";
+import { groupWordsTone, type StatusTone } from "../../folderPage/StatusPill";
 import { OwnerPicker } from "../../folderPage/OwnerPicker";
 import { groupOfStatus, statusMenu, type StatusList } from "../../folderPage/statuses";
 import { ESTIMATES, ESTIMATE_HINTS, priorityWord, type Priority } from "../../folderPage/taskProps";
@@ -17,18 +15,27 @@ import { DuePanel, TagPanel } from "../../folderPage/tasks/QuickAddParts";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../../folderPage/tasks/taskWords";
 import { PROPERTY_CHIP_STYLE, PropertyChip, type Anchor } from "./PropertyChip";
 import { GAP } from "../../../../design/components/popoverPlacement";
-import type { SketchLook } from "../../../../design/components/sketch/sketchGeometry";
+import { StatusIcon } from "../../../../design/components/StatusWords";
 import {
   CHIP_NAMES,
   chipWrite,
   isFresh,
   noteChips,
+  statusLabel,
   withOwner,
   withTag,
   type ChipKey,
+  type NoteChips,
   type SetChip,
 } from "./chipModel";
+import type { PropertyRow } from "../propertyEdit";
+import type { SetProperty } from "../PropertyFields";
+import { Properties } from "../Properties";
+import { LastChangeLine } from "./LastChangeLine";
+import type { LastChange } from "./placement";
 import { useStatusList } from "./useStatusList";
+
+const NO_CHIPS: NoteChips = { set: [], unset: [], more: [] };
 
 /** The whole note changed by `change`; why not, or null once it is in the draft. */
 export type ChipEdit = (change: (current: string) => { text: string } | { error: string }) => string | null;
@@ -40,32 +47,26 @@ type Open =
   | { kind: "due" };
 
 /**
- * The note's common properties as chips under its name — board B of
- * `property-dropdown`, which the owner picked on 2026-10-14.
+ * The one line under a note's name that says what it is: owner, day, status,
+ * then how many more it carries (UI guide 12, "Details"; Quiet, approved by the
+ * owner on 2026-12-22). It replaced two things that said the same: a folded
+ * "N properties" row over the note and a row of drawn chips under its name.
  *
- * A property the note has is a solid chip reading its value; pressing it opens
- * that property's list again, with a way to take it off. One it does not have
- * is a faint outline — Status, Owner, Priority, Due date, and More for the
- * rest — and pressing it adds it through the same list. Each pick is one
- * front matter line written through the editor's own `onChange` (`ChipEdit`,
- * the Properties card's road), so it saves, merges and undoes like typing; a
- * note with no front matter gets a block on the first pick.
+ * Each value opens its own list, with a way to take it off. "N more" opens
+ * every property as rows in place of the line (`Properties`), where any of
+ * them can be typed. A pick is one front matter line written through the
+ * editor's own `onChange` (`ChipEdit`), so it saves, merges and undoes like
+ * typing; a note with no front matter gets a block on the first pick.
  *
- * **When the faint ones show.** On a new note, always: that is the note this
- * was asked for. Otherwise under a pointer only while it is over the name or
- * the chips (`revealed`), so a note that is being read is not trailed by a
- * row of controls. A thumb has no hover, so a written-in note on a phone
- * gives the unset ones one quiet "Add property" chip instead.
+ * **"Add a property"** shows on a new note under a pointer, and otherwise only
+ * while the pointer is over the name or this line (`revealed`), so a note that
+ * is being read is not trailed by a control. A phone has no hover and does not
+ * draw it: ••• → Add property is the way in (`addPropertyAsk.ts`).
  *
- * **Only in the Projects folder** (`tracks`; owner, 2026-10-18, board A of
- * `loose-note-chips`). Status, Owner, Priority and Due date are for tracking
- * work, so a loose note — anywhere outside the folder doing the Projects job —
- * offers none of them. A value it already has is still a solid chip. Under a
- * pointer the one "Add property" chip waits for the hover; on a phone there is
- * nothing over the name at all, and ••• → Add property is the way in
- * (`addPropertyAsk.ts`).
+ * The line keeps its height when it is empty, so nothing below it moves when
+ * the control appears.
  *
- * A reader who may not edit sees the solid chips and nothing to press.
+ * A reader who may not edit sees the values and nothing to press but "N more".
  */
 export function PropertyChips({
   text,
@@ -75,8 +76,11 @@ export function PropertyChips({
   source,
   touch,
   revealed,
-  tracks,
-  onOther,
+  offers,
+  rows,
+  onSet,
+  addAsked,
+  lastChange,
 }: {
   text: string;
   path: string;
@@ -89,10 +93,16 @@ export function PropertyChips({
   touch: boolean;
   /** The pointer is over the name or the chips. */
   revealed: boolean;
-  /** The note is in the Projects folder, where the task properties are offered. */
-  tracks: boolean;
-  /** "Other property…" under More: the Properties card's own Add row. */
-  onOther?: () => void;
+  /** Whether this note's common properties are read out here at all (`chipsFit`). */
+  offers: boolean;
+  /** Every property in the front matter, for the count and the opened rows. */
+  rows: PropertyRow[];
+  /** Changes any property by name; undefined where the note can't be changed. */
+  onSet?: SetProperty;
+  /** Bumped by ••• → Add property: open the rows on a new one. `0` is never asked. */
+  addAsked: number;
+  /** Who changed the note last, when it was not the reader's own hand. */
+  lastChange?: LastChange | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -100,7 +110,16 @@ export function PropertyChips({
   const look = PROPERTY_CHIP_STYLE;
   const [open, setOpen] = useState<Open | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const chips = noteChips(text, now);
+  const [asks, setAsks] = useState(0);
+  const [expanded, setExpanded] = useState(addAsked > 0);
+  useEffect(() => {
+    if (addAsked > 0) setExpanded(true);
+  }, [addAsked]);
+  const other = () => {
+    setAsks((count) => count + 1);
+    setExpanded(true);
+  };
+  const chips = offers ? noteChips(text, now) : NO_CHIPS;
   const fresh = isFresh(text);
   const writable = edit !== undefined;
 
@@ -131,14 +150,14 @@ export function PropertyChips({
         ? { id: `open:${key}`, label: CHIP_NAMES[key] }
         : { id: `open:${key}`, label: CHIP_NAMES[key], items: valueItems(key, chips.set, statuses, now) },
     ),
-    ...(onOther === undefined ? [] : [{ id: "other", label: "Other property…", separatorBefore: keys.length > 0 }]),
+    ...(onSet === undefined ? [] : [{ id: "other", label: "Other property…", separatorBefore: keys.length > 0 }]),
   ];
 
   const select = (id: string, anchor: Anchor | undefined) => {
     setOpen(null);
     const [verb, key, ...rest] = id.split(":");
     const value = rest.join(":");
-    if (verb === "other") onOther?.();
+    if (verb === "other") other();
     else if (verb === "open") choose(key as ChipKey, anchor);
     else if (verb === "clear") write(key as ChipKey, null);
     else if (verb === "pick") setOpen({ kind: "due" });
@@ -146,60 +165,78 @@ export function PropertyChips({
     else if (verb === "set") write(key as ChipKey, value);
   };
 
-  // The faint chips: on their own in a project, else folded into one, which a phone's loose note does not draw.
-  const folded = !tracks || (touch && !fresh);
-  const offered = tracks || !touch;
-  const showUnset = writable && (tracks ? fresh || revealed || open !== null || touch : revealed || open !== null);
-  const unset = folded || !writable ? [] : chips.unset;
-  const more = folded ? [...chips.unset, ...chips.more] : chips.more;
-
-  if (chips.set.length === 0 && (!writable || !offered)) return null;
-  const plus = <Icon name="plus" size={12} color={colors.chromeMuted} />;
+  const shown = chips.set.slice(0, SHOWN);
+  const rest = rows.filter((row) => !shown.some((chip) => chip.key === row.key)).length;
+  const addable = writable && offers && !touch;
+  const showAdd = addable && (fresh || revealed || open !== null);
+  const items: ReactNode[] = [
+    ...shown.map((chip) => (
+      <PropertyChip
+        key={chip.key}
+        style={look}
+        touch={touch}
+        set
+        status={chip.key === "status"}
+        markColor={colors.text}
+        label={chip.label}
+        lead={chip.key === "status" ? <StatusIcon tone={groupWordsTone(statusTone(chip, statuses))} /> : null}
+        accessibilityLabel={writable ? `Change ${CHIP_NAMES[chip.key].toLowerCase()}, ${chip.label}` : `${CHIP_NAMES[chip.key]}, ${chip.label}`}
+        onPress={writable ? (anchor) => choose(chip.key, anchor) : undefined}
+        testID={`note-chip-${chip.key}`}
+      />
+    )),
+    ...(rest === 0
+      ? []
+      : [
+          <PropertyChip
+            key="rest"
+            style={look}
+            touch={touch}
+            markColor={colors.muted}
+            label={shown.length > 0 ? `${rest} more` : rest === 1 ? "1 property" : `${rest} properties`}
+            lead={null}
+            accessibilityLabel={`Show this note's ${rows.length} properties`}
+            onPress={() => setExpanded(true)}
+            opensRows
+            testID="note-properties"
+          />,
+        ]),
+    ...(lastChange == null ? [] : [<LastChangeLine key="last" touch={touch} {...lastChange} />]),
+    ...(addable
+      ? [
+          <PropertyChip
+            key="add"
+            style={look}
+            markColor={colors.muted}
+            label="Add a property"
+            hidden={!showAdd}
+            lead={null}
+            accessibilityLabel="Add a property"
+            onPress={(anchor) => setOpen({ kind: "menu", items: moreItems([...chips.unset, ...chips.more]), title: "Add a property", anchor })}
+            testID="note-chip-more"
+          />,
+        ]
+      : []),
+  ];
 
   return (
     <View style={styles.wrap} testID="note-chips">
-      <View style={styles.row}>
-        {chips.set.map((chip) => (
-          <PropertyChip
-            key={chip.key}
-            style={look}
-            set
-            status={chip.key === "status"}
-            markColor={chip.key === "status" ? statusWordsColor(colors, statusTone(chip, statuses)) : colors.text}
-            statusMark={chip.key === "status" ? statusWordsMark(statusTone(chip, statuses)) : undefined}
-            label={chip.label}
-            lead={look === "marker" && chip.key === "status" ? null : leadFor(chip.key, chip, statuses, colors)}
-            accessibilityLabel={writable ? `Change ${CHIP_NAMES[chip.key].toLowerCase()}, ${chip.label}` : `${CHIP_NAMES[chip.key]}, ${chip.label}`}
-            onPress={writable ? (anchor) => choose(chip.key, anchor) : undefined}
-            testID={`note-chip-${chip.key}`}
-          />
-        ))}
-        {unset.map((key) => (
-          <PropertyChip
-            key={key}
-            style={look}
-            markColor={colors.chromeMuted}
-            label={CHIP_NAMES[key]}
-            hidden={!showUnset}
-            lead={look === "loop" ? leadFor(key, null, statuses, colors) : plus}
-            accessibilityLabel={`Add ${CHIP_NAMES[key].toLowerCase()}`}
-            onPress={(anchor) => choose(key, anchor)}
-            testID={`note-chip-add-${key}`}
-          />
-        ))}
-        {writable && offered && (more.length > 0 || onOther !== undefined) ? (
-          <PropertyChip
-            style={look}
-            markColor={colors.chromeMuted}
-            label={folded ? "Add property" : "More"}
-            hidden={!showUnset}
-            lead={plus}
-            accessibilityLabel={folded ? "Add a property" : "More properties"}
-            onPress={(anchor) => setOpen({ kind: "menu", items: moreItems(more), title: "Add property", anchor })}
-            testID="note-chip-more"
-          />
-        ) : null}
-      </View>
+      {expanded ? (
+        <Properties rows={rows} touch={touch} addAsked={addAsked + asks} onSet={onSet} onClose={() => setExpanded(false)} />
+      ) : (
+        <View style={[styles.row, touch && styles.rowTouch]}>
+          {items.map((item, at) => (
+            <View key={at} style={styles.item}>
+              {at === 0 ? null : (
+                <Text aria-hidden style={[styles.dot, at === items.length - 1 && addable && !showAdd && styles.dotHidden]}>
+                  ·
+                </Text>
+              )}
+              {item}
+            </View>
+          ))}
+        </View>
+      )}
       {open?.kind === "tags" ? (
         <TagPanel
           suggestions={[]}
@@ -261,9 +298,9 @@ export function valueItems(key: ChipKey, set: readonly SetChip[], statuses: Stat
       statusMenu(statuses).forEach((section, at) => {
         const words = section.words.filter((word) => word !== "");
         if (words.length === 0) return;
-        items.push({ id: `head:${at}`, label: section.label, disabled: true, separatorBefore: items.length > 0 });
+        items.push({ id: `head:${at}`, label: section.label, disabled: true, groupName: true, separatorBefore: items.length > 0 });
         for (const word of words) {
-          items.push({ id: `set:status:${word}`, label: isolateForDisplay(word), checked: current?.toLowerCase() === word.toLowerCase() });
+          items.push({ id: `set:status:${word}`, label: isolateForDisplay(statusLabel(word)), checked: current?.toLowerCase() === word.toLowerCase() });
         }
       });
       return [...items, ...clear("No status")];
@@ -294,43 +331,20 @@ export function valueItems(key: ChipKey, set: readonly SetChip[], statuses: Stat
   }
 }
 
-function leadFor(key: ChipKey, chip: SetChip | null, statuses: StatusList, colors: Colors): ReactNode {
-  switch (key) {
-    case "status":
-      return <StatusDot tone={chip === null ? "not-started" : statusTone(chip, statuses)} />;
-    case "owner":
-      return <OwnerFace face={chip === null ? { kind: "nobody" } : { kind: "person", name: chip.raw }} size={14} />;
-    case "priority":
-      return <PriorityGlyph priority={chip === null ? null : (Number(chip.raw.slice(1)) as Priority)} />;
-    case "due":
-      return <Icon name="calendar" size={12} color={chip === null ? colors.chromeMuted : colors.text2} />;
-    case "estimate":
-      return <Icon name="sliders" size={12} color={chip === null ? colors.chromeMuted : colors.text2} />;
-    case "tags":
-      return null;
-  }
-}
-
-/*
-  A status under the title reads as the guide's status words: a green underline
-  while it moves, an amber one when it waits, plain grey before it starts and when
-  it is done. Never blue: blue means where you are.
-*/
-function statusWordsMark(tone: StatusTone): SketchLook | null {
-  return tone === "in-progress" || tone === "unplaced" ? "underline" : null;
-}
-
-function statusWordsColor(colors: Colors, tone: StatusTone): string {
-  return tone === "in-progress" ? colors.ok : tone === "unplaced" ? colors.warn : colors.chromeMuted;
-}
-
 function statusTone(chip: SetChip, statuses: StatusList): StatusTone {
-  return groupOfStatus(chip.raw, statuses) ?? "unplaced";
+  return groupOfStatus(chip.raw, statuses) ?? (chip.label === "On track" ? "in-progress" : "unplaced");
 }
+
+/** Who, when and where it stands: the rest is a press away, so the line stays one line. */
+const SHOWN = 3;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     wrap: { gap: space.x2 },
-    row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, minHeight: 26 },
+    row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", minHeight: 20 },
+    rowTouch: { minHeight: 22 },
+    item: { flexDirection: "row", alignItems: "center", maxWidth: "100%" },
+    dot: { width: 20, textAlign: "center", lineHeight: 20, fontSize: pointerType.ui, color: colors.muted },
+    dotHidden: { opacity: 0 },
     problem: { color: colors.critText },
   });

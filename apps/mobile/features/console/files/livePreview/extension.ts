@@ -28,6 +28,7 @@ import { taskToggle } from "./listWidgets";
 import { tableGrids } from "./tableModel";
 import { wikiLinkKeys } from "./wikiLinkKeys";
 import { writingTable } from "./writingTable";
+import { drawnForTyping } from "./typingSoon";
 
 /**
  * The tables a caret steps over, as a range set.
@@ -100,7 +101,9 @@ export function livePreview() {
   const decorations = StateField.define<DecorationSet>({
     create: (state) => decorationsFor(state),
     update(value, transaction) {
-      const readOnlyChanged = transaction.startState.readOnly !== transaction.state.readOnly;
+      const readOnlyChanged =
+        transaction.startState.readOnly !== transaction.state.readOnly ||
+        drawnForTyping(transaction.startState) !== drawnForTyping(transaction.state);
       /*
         Engagement, which is the fourth input and arrives by its own route: a
         transaction carrying only `setEditorEngaged` changes no document, no

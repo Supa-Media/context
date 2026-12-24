@@ -22,6 +22,7 @@ import { eraseWorkspaceTrash } from "../../functions/lib/trash/erase";
 import { keysOf, eraseInObject, type ObjectEraser } from "../../functions/lib/trash/objectErase";
 import { OWNER, type Fixture } from "../nodes/moveFixture.helpers";
 import { keyedFixture, rowOf } from "../nodes/keyedFixture.helpers";
+import { putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
 type Moved = { kind: "moved"; from: string; to: string };
@@ -344,5 +345,134 @@ describe("the keys the bucket half deletes for an object's files", () => {
     expect(recorded).toMatchObject({ folder });
     expect(recorded!.keys).toContain("notes/good-id.md");
     expect(recorded!.keys.some((k: string) => k.includes(".."))).toBe(false);
+  });
+});
+
+/**
+ * Off Convex (SUPA-93): once `files.tree-copy-stopped` has stopped Convex's copy of a workspace on its object, the copy
+ * is the stale side. The object says what is due (`ws.trash.due`), the record takes no keys from the copy, and the
+ * copy settles nothing. Sabotage (checked): drop the `copyStale` check in `dueFolder` → "the object names what is due" fails;
+ * drop the `copyStale` check in `trashObject.begin` → "a note restored in the object keeps its bytes" fails; drop it in
+ * `settle` → "the stale copy settles nothing" fails.
+ */
+describe("emptying the trash once Convex's copy has stopped", () => {
+  /** An object whose copy no longer follows it: erase answers by `pages`, and `due` answers by `dues`, in turn. */
+  function stoppedObject(dues: unknown[], pages: Record<string, unknown[]>) {
+    const erased: string[] = [];
+    let asked = 0;
+    const client: ObjectEraser = {
+      write: {
+        erase: async ({ path }) => {
+          erased.push(path);
+          return (pages[path] ?? []).shift() ?? { ok: false, code: "NOT_FOUND" };
+        },
+      },
+      trash: {
+        due: async () => {
+          asked += 1;
+          const answer = dues.shift();
+          if (answer instanceof Error) throw answer;
+          return answer ?? { served: true, folder: null };
+        },
+      },
+    };
+    return { client, erased, asked: () => asked };
+  }
+
+  async function stopped(f: Fixture) {
+    await putOnObject(f.t, f.ws);
+    await stopTreeCopy(f.t);
+  }
+
+  test("the object names what is due: a folder the stale copy still holds as due is never asked", async () => {
+    const f = await keyedFixture();
+    const restoredKey = await trash(f, "1-projects/keep.md", Date.now() - 40 * DAY);
+    const dueKey = await trash(f, "1-projects/launch", Date.now() - 31 * DAY);
+    const restoredFolder = stampFolderOf(restoredKey)!;
+    const dueFolder = stampFolderOf(dueKey)!;
+    const [restoredFile] = await filesUnder(f, restoredFolder);
+    const dueFiles = await filesUnder(f, dueFolder);
+    seedBytes(f, [restoredFile, ...dueFiles]);
+    await stopped(f);
+    // In the object, the older trash was restored after the copy stopped: only the newer one is due.
+    const object = stoppedObject([{ served: true, folder: dueFolder }, { served: true, folder: null }], { [dueFolder]: [page(dueFiles, false)] });
+
+    expect(await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => object.client)).toEqual({ claimed: 1, finished: 1, failed: 0 });
+
+    expect(object.erased).toEqual([dueFolder]);
+    for (const file of dueFiles) expect(f.store.snapshot()[file.storageKey!]).toBeUndefined();
+    expect(f.store.snapshot()[restoredFile.storageKey!]).toBeDefined();
+    expect(await audits(f, "file.delete")).toMatchObject([{ paths: [dueFolder] }]);
+  });
+
+  test("a note restored in the object keeps its bytes: the record takes no keys from the stale copy", async () => {
+    const f = await keyedFixture();
+    const key = await trash(f, "1-projects/launch", Date.now() - 31 * DAY);
+    const folder = stampFolderOf(key)!;
+    const files = await filesUnder(f, folder);
+    expect(files.length).toBeGreaterThanOrEqual(2);
+    seedBytes(f, files);
+    await stopped(f);
+    // One note was restored out of the trashed folder in the object; the copy still holds it under the folder.
+    const [restored, ...still] = files;
+    const object = stoppedObject([{ served: true, folder }], { [folder]: [page(still, false)] });
+
+    // The bucket is down first, so the record is read as the run left it.
+    await eraseWorkspaceTrash(f.ctx, f.ws, failingOpen, async () => object.client);
+    const [record] = await erasures(f);
+    expect([...record!.keys].sort()).toEqual(still.map((file) => file.storageKey!).sort());
+
+    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => object.client);
+    for (const file of still) expect(f.store.snapshot()[file.storageKey!]).toBeUndefined();
+    expect(f.store.snapshot()[restored.storageKey!]).toBeDefined();
+  });
+
+  test("an object behind on a change, one that does not serve the ask, a bad folder or a failed call erases nothing", async () => {
+    const f = await keyedFixture();
+    const key = await trash(f, "1-projects/keep.md", Date.now() - 31 * DAY);
+    const folder = stampFolderOf(key)!;
+    await stopped(f);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const answer of [
+      { served: true, folder, behind: true },
+      { served: false },
+      { served: true, folder: "1-projects" },
+      { served: true, folder: `${folder}/1-projects/keep.md` },
+      { served: true, folder: ".context/trash/.." },
+      { served: true, folder: ".context/trash/not-a-stamp" },
+      new Error("down"),
+    ]) {
+      const object = stoppedObject([answer], {});
+      expect(await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => object.client)).toEqual({ claimed: 0, finished: 0, failed: 0 });
+      expect(object.erased).toEqual([]);
+    }
+    expect(await erasures(f)).toEqual([]);
+    expect(await rowOf(f, key)).toMatchObject({ kind: "file" });
+  });
+
+  test("the stale copy settles nothing: a record whose folder the copy never held stays held", async () => {
+    const f = await keyedFixture();
+    const key = await trash(f, "1-projects/keep.md", Date.now() - 31 * DAY);
+    const folder = stampFolderOf(key)!;
+    const [file] = await filesUnder(f, folder);
+    seedBytes(f, [file]);
+    await stopped(f);
+    // A run recorded a page of a folder trashed after the stop (so the copy never held it) and died before its last page.
+    const id = await f.t.mutation(internal.functions.trashObject.begin, { workspaceId: f.ws, folder: ".context/trash/2026-12-20T00-00-00-000Z" });
+    await f.t.mutation(internal.functions.trashObject.append, { id, keys: [file.storageKey!], done: false, audit: false, files: 1 });
+    expect(await f.t.mutation(internal.functions.trashObject.settle, { workspaceId: f.ws })).toBe(0);
+    expect((await erasures(f)).map((row) => row.objectPending)).toEqual([true]);
+  });
+
+  test("with the flag off, the object is not asked what is due: the copy still says", async () => {
+    const f = await keyedFixture();
+    const key = await trash(f, "1-projects/keep.md", Date.now() - 31 * DAY);
+    const folder = stampFolderOf(key)!;
+    await putOnObject(f.t, f.ws);
+    const object = stoppedObject([], { [folder]: [page([], false)] });
+    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => object.client);
+    expect(object.asked()).toBe(0);
+    // The fake has no mirror, so the copy still holds the folder as due, and the loop asks for it until NOT_FOUND.
+    expect(new Set(object.erased)).toEqual(new Set([folder]));
   });
 });

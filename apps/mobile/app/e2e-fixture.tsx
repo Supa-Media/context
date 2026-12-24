@@ -1,5 +1,6 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { FixtureScreen, type FixtureParams } from "../features/e2e/FixtureScreen";
+import type { FixtureParams } from "../features/e2e/FixtureScreen";
+import { FixtureScreen } from "../features/e2e/FixtureScreenEntry";
 
 /**
  * `/e2e-fixture` — the console on demo data, editable, for `apps/mobile/e2e/webkit` alone.

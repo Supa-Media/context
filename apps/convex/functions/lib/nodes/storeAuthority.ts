@@ -5,6 +5,7 @@
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
+import { renderedRules } from "./renderedRules";
 import type { Audience } from "./rowAccess";
 
 /** The rules a store judges by: the rows rendered for a member or a guest, with the rows' version. */
@@ -22,6 +23,7 @@ export interface StorePrivacyAuthority {
     path: string;
     base: string;
     expectedVersion?: number;
+    expectedRow?: string;
     kind?: string;
     grantees?: unknown;
   }) => Promise<{ ok: true; version: number } | { ok: false; code?: string }>;
@@ -34,8 +36,8 @@ export async function storePrivacyAuthority(
   audience: Audience = "member",
 ): Promise<StorePrivacyAuthority> {
   return {
-    rules: await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience }),
-    setAccess: async ({ path, base, expectedVersion, kind, grantees }) => {
+    rules: renderedRules(await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience })),
+    setAccess: async ({ path, base, expectedVersion, expectedRow, kind, grantees }) => {
       // A tier only: an operation never names people, and anything else is a caller's mistake.
       if (grantees !== undefined) return { ok: false, code: "INVALID" };
       if (base !== "private" && base !== "team" && base !== "inherit") return { ok: false, code: "INVALID" };
@@ -45,6 +47,7 @@ export async function storePrivacyAuthority(
         path,
         base,
         ...(expectedVersion === undefined ? {} : { expectedVersion }),
+        ...(expectedRow === undefined ? {} : { expectedRow }),
         ...(kind === undefined ? {} : { kind }),
       });
     },

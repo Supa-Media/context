@@ -40,7 +40,7 @@ import { gatewayOriginFrom } from "../../../meetings/gateway";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { openObjectTree, type ObjectTree } from "./objectTree";
 import { setObjectServes } from "./objectServes";
-import { parentPath } from "../paths";
+import { opensAsDocument, parentPath } from "../paths";
 import type { FolderListing } from "../types";
 import type { Listings } from "./types";
 
@@ -108,7 +108,7 @@ export function vanishedFiles(before: ReadonlySet<string> | undefined, page: Fol
 
 export function useLiveTree(deps: LiveTreeDeps): void {
   const { workspaceId, expanded, selectedPath, listings, commitLive, onVanished, offline } = deps;
-  const selectedIsFolder = selectedPath !== null && listings[selectedPath] !== undefined;
+  const selectedIsFolder = selectedPath !== null && (listings[selectedPath] !== undefined || !opensAsDocument(selectedPath));
   const key = useMemo(
     () => liveFolders(expanded, selectedPath, selectedIsFolder).join("\n"),
     [expanded, selectedPath, selectedIsFolder],

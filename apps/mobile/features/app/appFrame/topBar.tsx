@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
 import { space } from "../../design/tokens";
+import { STEPS_BACK } from "../../design/typingDim";
 import { topBarLeadFor, type Density, type Regions } from "../frame";
 import { ColumnToolsOutlet, type ColumnToolsSlot } from "./columnTools";
 import type { FrameApi } from "./context";
@@ -28,6 +29,7 @@ export function frameTopBar({
   lead,
   tabs,
   syncSlot,
+  paperBar,
   topTrailing,
   onSearch,
   asideToggle,
@@ -48,6 +50,7 @@ export function frameTopBar({
   lead?: ReactNode;
   tabs?: ReactNode;
   syncSlot?: ReactNode;
+  paperBar: boolean;
   topTrailing?: ReactNode;
   onSearch?: () => void;
   asideToggle: boolean;
@@ -112,6 +115,7 @@ export function frameTopBar({
             compact && styles.topTrailCompact,
             compact && syncSlot != null && styles.topTrailAfterSync,
           ]}
+          {...STEPS_BACK}
         >
           {onSearch && !compact ? <SearchTrigger onPress={onSearch} /> : null}
           {topTrailing}
@@ -130,6 +134,7 @@ export function frameTopBar({
       style={[
         styles.topBar,
         compact && styles.topBarCompact,
+        compact && paperBar && styles.topBarPaper,
         compact && { paddingTop: insets.top, height: contentInsets.top },
         /*
           The bar holds the shell's traffic lights: it starts its own
@@ -163,6 +168,7 @@ export function frameTopBar({
             styles.columnHead,
             { width: explorerWidth, paddingLeft: lightsLeadPx || space.x3 },
           ]}
+          {...STEPS_BACK}
           testID="frame-column-head"
         >
           {navigation}
@@ -197,7 +203,7 @@ export function frameTopBar({
               beside it and are now the first row of the navigation band
               inside the scroller — see the prop.
             */
-            <View style={styles.accountLead}>{accountSlot}</View>
+            <View style={[styles.accountLead, paperBar && styles.accountLeadPaper]}>{accountSlot}</View>
           )}
         </>
       ) : lead == null ? null : (
@@ -251,7 +257,9 @@ export function frameTopBar({
           {tabs == null ? (
             <View style={styles.topCardFill} />
           ) : (
-            <View style={styles.topTabs}>{tabs}</View>
+            <View style={styles.topTabs} {...STEPS_BACK}>
+              {tabs}
+            </View>
           )}
           {trailing}
         </View>

@@ -65,7 +65,11 @@ export function useNoteAddress(
   address: (note: string | null, mode: "push" | "replace") => void,
 ): void {
   const seen = useRef<Reconciled | null>(null);
+  /** An address written and not in the URL yet: written once, or Back would have two entries for one step. */
+  const asked = useRef<{ from: string | null; to: string | null } | null>(null);
   const { select, deselect, contextId, selectedPath, navigations } = files;
+  // A delete closed the note and what opens instead is not decided yet (`useLeaving`).
+  const undecided = files.leaving === true && selectedPath === null;
   const { contextId: urlContextId, note } = url;
 
   /*
@@ -78,6 +82,7 @@ export function useNoteAddress(
   addressRef.current = address;
 
   useEffect(() => {
+    if (undecided) return;
     const step = nextAddressStep({
       contextId,
       selectedContextId,
@@ -88,6 +93,7 @@ export function useNoteAddress(
       seen: seen.current,
     });
     if (step.action === "wait") return;
+    if (asked.current !== null && asked.current.from !== note) asked.current = null;
 
     // `contextId === selectedContextId` and that is not null, or the step
     // above was `wait`.
@@ -120,7 +126,10 @@ export function useNoteAddress(
       button that returns to the close somebody was refused.
     */
     else if (step.action === "close" && !deselect()) addressRef.current(selectedPath, "replace");
-    else if (step.action === "address") addressRef.current(step.note, step.mode);
+    else if (step.action === "address" && !(asked.current !== null && asked.current.to === step.note)) {
+      asked.current = { from: note, to: step.note };
+      addressRef.current(step.note, step.mode);
+    }
   }, [
     contextId,
     deselect,
@@ -129,6 +138,7 @@ export function useNoteAddress(
     select,
     selectedContextId,
     selectedPath,
+    undecided,
     urlContextId,
   ]);
 }

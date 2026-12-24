@@ -22,6 +22,7 @@ import { SITE_BASE_CSS, SITE_SCOPE_CLASS, googleFontsUrl, type ResolvedWebsitePa
 import { emojiPictures } from "../../share/emojiPictures";
 import { publishedImages } from "../../share/publishedImages";
 import { PREFETCH_LIMIT } from "../siteAnswers";
+import { stopRecordingForVisit } from "../../observability/client";
 import { designedPageHtml, sitePathOf } from "./designHtml";
 import { loadTurnstile, SITE_KEY } from "../../share/HumanCheck.web";
 import { wireSiteForms, type SiteFormCheck, type SiteFormSubmit } from "./siteForms";
@@ -100,6 +101,8 @@ export function DesignedSite({
   // The sheet is adopted, not written into a <style>, so a style policy cannot
   // refuse it (`siteSheet.ts`); a browser that cannot adopt keeps the element.
   const [inlineStyle, setInlineStyle] = useState(() => !canAdoptSheets());
+  // Before the sheet below: a session recording keeps stylesheets as written, and this one is the site's own.
+  useLayoutEffect(stopRecordingForVisit, []);
   useLayoutEffect(() => {
     if (inlineStyle) return;
     const release = adoptSiteSheet(css);
@@ -138,7 +141,14 @@ export function DesignedSite({
     if (root === null) return;
     let ahead = 0;
     for (const anchor of root.querySelectorAll<HTMLAnchorElement>("a[href]")) {
-      const path = sitePathOf(anchor.getAttribute("href") ?? "", view.routePath);
+      // A link this effect already rewrote keeps the site path it was given.
+      // Reading its rewritten href again took `/seyi/search` for a page named
+      // `seyi/search` and wrote `/seyi/seyi/search`, so whenever the effect ran
+      // twice on the same page (a later render with a new `hrefFor`) every
+      // link doubled the workspace name (prod, 2026-12-19, Clean URLs on).
+      // Only `data-ctx-path` is ours: the sanitizer strips it from a site's own markup.
+      const path =
+        anchor.getAttribute("data-ctx-path") ?? sitePathOf(anchor.getAttribute("href") ?? "", view.routePath);
       if (path === null) continue;
       anchor.setAttribute("data-ctx-path", path);
       anchor.setAttribute("href", hrefFor(path));

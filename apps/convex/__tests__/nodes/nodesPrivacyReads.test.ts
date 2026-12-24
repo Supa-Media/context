@@ -25,6 +25,7 @@ import { setupRules } from "../../functions/lib/texSetupRead";
 import { ensureChatHome } from "../../functions/lib/textGroupHome";
 import { createUser, createWorkspace } from "../fixtures.helpers";
 import { pinnedWorld, setRow, PLAN, type PinnedWorld } from "../pinnedReaders.helpers";
+import { renderedRules } from "../../functions/nodesPrivacy";
 import { countingReader, total, type Reads } from "./readCounter.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -86,7 +87,7 @@ async function both(w: PinnedWorld, workspaceId: Id<"workspaces">, call: Call) {
 
 /** The names a chat holds: the view tokens the guest's rules carry, one of them also with its edit name. */
 async function chatNamesOf(w: PinnedWorld): Promise<string[]> {
-  const guest = await w.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: w.pinned, audience: "guest" });
+  const guest = renderedRules(await w.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: w.pinned, audience: "guest" }));
   const tokens = [...guest.folders.map((rule) => rule.visibility), ...guest.notes.map((note) => note.visibility)].filter((vis) => vis.startsWith("@#"));
   expect(tokens.length).toBeGreaterThan(1);
   return [...tokens, `${tokens[0]}!edit`];
@@ -117,7 +118,7 @@ describe("authority answers exactly as before, from fewer reads", () => {
       const { old, now } = await both(w, w.pinned, call);
       expect([label, now]).toEqual([label, old]);
       // The query itself answers what the computation answers.
-      const viaQuery = await w.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: w.pinned, ...call });
+      const viaQuery = renderedRules(await w.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: w.pinned, ...call }));
       expect([label, viaQuery]).toEqual([label, old]);
     }
     // Not a vacuous comparison: the audiences differ, and a chat reads some paths only to view.

@@ -370,7 +370,7 @@ describe("this machine connects itself when its owner is already signed in", () 
 
     // It approves in its own window, which is what the shell shipped, and this card
     // draws exactly what it drew then.
-    expect(has(mounted.container, "this-machine-title")).toBe(true);
+    expect(has(mounted.container, "this-machine")).toBe(true);
     expect(has(mounted.container, "this-machine-approval")).toBe(false);
     expect(mockMintCalls).toEqual([]);
 

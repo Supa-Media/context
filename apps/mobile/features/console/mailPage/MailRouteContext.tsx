@@ -1,11 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import type { ConsoleRouter } from "../layout/types";
+import { useCleanUrls } from "../../urls/cleanUrls";
+import { browseHref, noteHref } from "../nav";
+import { MAIL_HOME, mailHref, type MailAddress } from "./mailAddress";
 import type { MailPageFixtureProps } from "./MailPage";
 
 /**
- * Whether the URL has the Mail page open: `?mail=1`, beside `?note=` the way
- * the Trash page rides as `?trash=1`, so Browse and the tree stay mounted under
- * it and Back and a shared link both find it. Anything but `1` is closed.
+ * Whether a console URL asks for the Mail page the way it did until it had an address of its own: `?mail=1`. Such a
+ * link opens `/mail/<workspace>` (`mailAddress.ts`). Anything but `1` is closed.
  *
  * The owner, 2026-11-25: "a mail icon underneath the map that opens up in a
  * full page view - and it can show special views for mail to bots, mail to
@@ -25,6 +27,10 @@ export interface MailRoute {
   slug?: string;
   /** The reader's own `@handle`, whose own messages are never new to them; absent until it is known. */
   me?: string;
+  /** What the address asks the page to show; absent where the page has no address (a fixture). */
+  address?: MailAddress;
+  /** Move the address: a step Back returns from, or `replace` for one nobody took. */
+  go?(to: MailAddress, how: "push" | "replace"): void;
   /** The e2e fixture's notes and comments door, passed on to the page (`MailPageFixture.tsx`); absent everywhere else. */
   fixture?: MailPageFixtureProps;
   openMail(): void;
@@ -35,26 +41,28 @@ export interface MailRoute {
   toggle(): void;
 }
 
-/** One page in the document slot at a time: opening the mail closes the map, the trash and Settings. */
+/** The page's own address, so opening it leaves the map, the trash and Settings; closing goes back to the console on `behind`. */
 export function routeMail(
-  router: Pick<ConsoleRouter, "setParams">,
+  router: Pick<ConsoleRouter, "push" | "replace">,
   open: boolean,
   workspaceId: string,
-  me?: string,
-  slug?: string,
+  slug: string,
+  { me, address = MAIL_HOME, behind = null, cleanUrls = false }: { me?: string; address?: MailAddress; behind?: string | null; cleanUrls?: boolean } = {},
 ): MailRoute {
-  const openMail = () =>
-    router.setParams({ mail: "1", map: undefined, trash: undefined, settings: undefined, vault: undefined, org: undefined });
-  const closeMail = () => router.setParams({ mail: undefined });
+  const go = (to: MailAddress, how: "push" | "replace") => router[how](mailHref(slug, to));
+  const openMail = () => go(MAIL_HOME, "push");
+  const closeMail = () => router.push(behind === null ? browseHref(slug, { cleanUrls }) : noteHref(slug, behind, undefined, { cleanUrls }));
   return {
     open,
     workspaceId,
+    slug,
     ...(me === undefined ? {} : { me }),
-    ...(slug === undefined ? {} : { slug }),
+    address,
+    go,
     openMail,
     openThread: (path: string) => {
       wantThread(path);
-      openMail();
+      go({ ...MAIL_HOME, note: path }, "push");
     },
     closeMail,
     toggle: () => (open ? closeMail() : openMail()),
@@ -63,8 +71,8 @@ export function routeMail(
 
 /*
   Which conversation Agent Mail should show when it next draws, asked for from outside the page (Dev2, 2026-11-26:
-  "clicking open your mail doesnt open up in the actual mail page, it opens up the note"). Held here rather than in the
-  URL: the page is already one query parameter, and a path is a conversation's name, not an address to share.
+  "clicking open your mail doesnt open up in the actual mail page, it opens up the note"). The new page reads it from
+  its address; this is for the older one, which reads none.
 */
 let wanted: string | null = null;
 const wanting = new Set<(path: string) => void>();
@@ -147,7 +155,8 @@ export function mailTabLabel<T extends { path: string; label: string | null }>(
 
 export function useConsoleMailRoute(
   router: ConsoleRouter,
-  open: boolean,
+  /** What a mail address asks for; null on any other page. `true` for the address the page had before. */
+  asked: MailAddress | true | null,
   {
     available,
     workspaceId,
@@ -162,13 +171,21 @@ export function useConsoleMailRoute(
     slug?: string;
   },
 ): MailRoute | undefined {
+  const cleanUrls = useCleanUrls();
+  const open = asked !== null;
+  const address = asked === null || asked === true ? undefined : asked;
+  // The params are a new object on every render; what they say is what the page is remade for.
+  const said = JSON.stringify(address ?? null);
   const route = useMemo(
     () =>
-      available && workspaceId !== null
-        ? routeMail(router, open, workspaceId, me, slug)
+      available && workspaceId !== null && slug !== undefined
+        ? routeMail(router, open, workspaceId, slug, { me, address, behind: selectedPath, cleanUrls })
         : undefined,
-    [available, router, open, workspaceId, me, slug],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `said` is `address`.
+    [available, router, open, said, workspaceId, me, slug, selectedPath, cleanUrls],
   );
+  const old = asked === true ? route?.go : undefined;
+  useEffect(() => void old?.(MAIL_HOME, "replace"), [old]);
   const last = useRef(selectedPath);
   const close = route?.closeMail;
   useEffect(() => {

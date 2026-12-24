@@ -63,7 +63,7 @@ describe("TextField", () => {
     expect(fontSizeAt(390)).toBe("16px");
   });
 
-  test("keeps the console's 15px on a desktop", () => {
+  test("is 15px at the large size on a desktop", () => {
     expect(fontSizeAt(1280)).toBe("15px");
   });
 });
@@ -77,7 +77,6 @@ const SIZED_ANOTHER_WAY: Readonly<Record<string, string>> = {
   "features/design/components/Palette.tsx": "the touch sheet sets touchType.lede (17)",
   "features/meetings/components/NotesPad.tsx": "pointerType.body, 16",
   "features/meetings/components/MeetingTitleField.tsx": "pointerType.h2, 23",
-  "features/console/plugins/PluginSuggestDialog.tsx": "pointerType.body, 16",
   "features/console/files/shareDialog/RecipientPicker.tsx": "inputCompact sets touchType.ui on a phone",
   "features/console/files/LiveEditor.tsx": "the phone's fallbackReading is pointerType.body, 16",
   // Known 15px on a phone. The note editor was out of the scope of the change
@@ -97,7 +96,8 @@ function sources(dir: string): string[] {
 describe("every TextInput in the app", () => {
   const root = join(__dirname, "..");
   const withFields = [...sources(join(root, "features")), ...sources(join(root, "app"))]
-    .filter((path) => readFileSync(path, "utf8").includes("<TextInput"))
+    // The element, not a type such as `NativeSyntheticEvent<TextInputKeyPressEventData>` or `useRef<TextInput>`.
+    .filter((path) => /<TextInput\b(?!>)/.test(readFileSync(path, "utf8")))
     .map((path) => relative(root, path));
 
   test("the scan finds the fields it is meant to hold", () => {

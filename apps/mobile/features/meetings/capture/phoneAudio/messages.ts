@@ -1,3 +1,4 @@
+import { errorWords } from "../../../console/files/browser/errorWords";
 import type { CaptureOptions } from "../index";
 
 /**
@@ -148,5 +149,5 @@ export function requireSessionId(options: CaptureOptions | undefined): string {
  * hand goes through `CAPTURE_MESSAGES` instead.
  */
 export function messageOf(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message.length > 0 ? error.message : fallback;
+  return errorWords(error, fallback);
 }

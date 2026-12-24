@@ -5,6 +5,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
+import { replaceChart, seedChart } from "./orgSeats.mjs";
 import { positionHistory } from "../src/workspaceStore/positionMail.js";
 
 function world() {
@@ -32,8 +33,8 @@ function world() {
       ],
     };
     const result = version
-      ? ledger.replace("chart", version, data)
-      : ledger.create("chart", data);
+      ? replaceChart(sql, version, data)
+      : seedChart(sql, data);
     assert.equal(result.ok, true);
     version++;
   }

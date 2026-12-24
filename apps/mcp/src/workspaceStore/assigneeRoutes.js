@@ -1,0 +1,136 @@
+/**
+ * An `assignee:` line that names a person reaches that person's assistant (SUPA-254, assistant-obligation-routing
+ * slice 1; brief approved 2/2 by the engineering org 2026-12-18, `@supa projects/assistant-obligation-routing/brief.md`).
+ *
+ * A project's `about.md` holds one holder in `assignee:` (`ownedProjects.js`). When that holder is a person, the move
+ * is theirs to make, but a person reads nothing: it goes to the bot their person card names in `delegate:` (the one
+ * source for name-to-assistant, `commentReach.js delegateOf`; role mail keeps `deliveryOf` and Acts-for). The ask is
+ * listed in that bot's queue (`botInbox.js`, kind `doc`) and, under the org core, opens one `ws_obligations` row owed
+ * by the person and handled by the assistant under the power `assignee`. The line changing to another name, or
+ * leaving, is the receipt (`resolve` by `note`), the same way a doc ask leaving its note is.
+ *
+ * On by default for everyone; `CONTEXT_ASSIGNEE_ROUTING=off` is the switch. Remove the flag a week after it is live.
+ * A project note seen for the first time that was already here starts clean (its line is remembered, told to nobody).
+ * An assignee that is a bot is not routed here: the bot already holds the project directly.
+ *
+ * What it keeps: per note, the assignee name, the assistant and the time. Never the words of the note.
+ */
+
+import { areaOfMailNote } from "./botMail.js";
+import { obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
+import { assigneeOf } from "./ownedProjects.js";
+
+const PROJECT_NOTE = /^(?:.+\/)?projects\/.+\/about\.md$/;
+const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
+const THREAD = "assignee";
+const POWER = "assignee";
+const SCHEMA = ["CREATE TABLE IF NOT EXISTS ws_assignee_routes (note_id TEXT PRIMARY KEY, assignee TEXT NOT NULL, bot TEXT NOT NULL, at INTEGER NOT NULL)"];
+const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+
+/** Whether the switch is on: everything but an explicit `off` (or `0`, `false`, `no`). */
+export function assigneeRoutingOn(env) {
+  const value = typeof env?.CONTEXT_ASSIGNEE_ROUTING === "string" ? env.CONTEXT_ASSIGNEE_ROUTING.trim().toLowerCase() : "";
+  return !["off", "0", "false", "no"].includes(value);
+}
+
+/** The `assignee:` value in a note's leading front matter, or null. Reads only that block, as one line or a list. */
+export function assigneeLine(text) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
+  if (match === null) return null;
+  const lines = match[1].split(/\r?\n/);
+  const at = lines.findIndex((line) => /^assignee\s*:/i.test(line));
+  if (at < 0) return null;
+  const rest = lines[at].replace(/^assignee\s*:/i, "").trim();
+  const items = [];
+  if (rest !== "") items.push(rest.replace(/^\[|\]$/g, "").replace(/^["']|["']$/g, ""));
+  else for (const line of lines.slice(at + 1)) {
+    const item = /^\s*-\s+(.+)$/.exec(line);
+    if (item === null) break;
+    items.push(item[1].replace(/^["']|["']$/g, ""));
+  }
+  return assigneeOf({ assignee: items });
+}
+
+/**
+ * @param {any} sql
+ * @param {{rows: any, objects: any, inbox: () => any, isBot: (name: string) => boolean, delegateOf: (handle: string) => string | null,
+ *   enabled?: () => boolean, orgCore?: () => boolean, defer?: (work: () => void) => void, now?: () => number}} deps
+ */
+export function assigneeRoutesWatch(sql, { rows, objects, inbox, isBot, delegateOf, enabled = () => true, orgCore = () => false, defer = (work) => queueMicrotask(work), now = Date.now }) {
+  for (const statement of SCHEMA) sql.exec(statement);
+  const owed = obligations(sql);
+  const pending = new Map();
+  const born = new Set();
+  let scheduled = false;
+
+  function sync(noteId, created) {
+    const row = rows.byNoteId(noteId);
+    if (typeof row?.path !== "string") {
+      if (created === true && born.size < 200) born.add(noteId);
+      return;
+    }
+    born.delete(noteId);
+    if (!PROJECT_NOTE.test(row.path) || areaOfMailNote(row.path) !== null) return;
+    const body = objects.get(`notes/${noteId}.md`)?.body;
+    if (!body) return;
+    const at = now();
+    const name = assigneeLine(new TextDecoder().decode(body));
+    const handle = name === null || isBot(name) ? null : name.split(/\s+/)[0].toLowerCase().replace(/^@/, "");
+    const bot = handle === null ? null : delegateOf(handle);
+    const kept = all(sql.exec("SELECT assignee, bot FROM ws_assignee_routes WHERE note_id = ?", noteId))[0] ?? null;
+    const where = { noteId, note: row.path };
+    const current = bot === null ? "" : `${handle}\u0000${bot}`;
+    if (kept !== null && (kept.bot === "" ? "" : `${kept.assignee}\u0000${kept.bot}`) === current) return;
+    // The line moved or left: the old ask ends, a receipt by the note.
+    if (kept !== null && kept.bot !== "") {
+      inbox()?.dropDoc?.(kept.bot, where, THREAD);
+      owed.receipt({ source: "comment", noteId, thread: THREAD, by: "note", kind: "resolve", at });
+    }
+    sql.exec("INSERT INTO ws_assignee_routes (note_id, assignee, bot, at) VALUES (?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET assignee = excluded.assignee, bot = excluded.bot, at = excluded.at", noteId, handle ?? "", bot ?? "", at);
+    const quiet = kept === null && created !== true;
+    if (bot === null || quiet || !enabled()) return;
+    // Tex has no queue: the project is an ask on the person themself, for their Tex to go through (`principals.js`).
+    if (bot === "tex") return void owed.open({ source: "comment", noteId, thread: THREAD, owedBy: `@${handle}`, at });
+    const due = at + ROLE_MAIL_DUE_MS;
+    if (orgCore()) owed.open({ source: "comment", noteId, thread: THREAD, position: null, owedBy: `@${handle}`, handledBy: bot, power: POWER, via: "assistant", at, due });
+    inbox()?.add?.({ bot, noteId, note: row.path, kind: "doc", at, ask: true, addressed: "one", threadKey: THREAD, due });
+  }
+
+  function drain() {
+    scheduled = false;
+    const notes = [...pending];
+    pending.clear();
+    for (const [noteId, created] of notes) {
+      try {
+        sync(noteId, created);
+      } catch {
+        console.log(JSON.stringify({ event: "assignee_routes_failed", noteId }));
+      }
+    }
+  }
+
+  function queue(noteId, created) {
+    pending.set(noteId, pending.get(noteId) === true || created === true);
+    if (!scheduled) {
+      scheduled = true;
+      defer(drain);
+    }
+  }
+
+  return {
+    noted(key, change) {
+      const match = typeof key === "string" ? NOTE_KEY.exec(key) : null;
+      if (match === null || change?.changed !== true) return;
+      queue(match[1], change?.created === true);
+    },
+    treeChanged(change) {
+      if (born.size === 0 || !Array.isArray(change?.paths)) return;
+      for (const path of change.paths.slice(0, 200)) {
+        const noteId = rows.byPath?.(path)?.noteId;
+        if (typeof noteId === "string" && born.has(noteId)) queue(noteId, true);
+      }
+    },
+    drain,
+    sync,
+  };
+}

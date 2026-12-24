@@ -1,0 +1,35 @@
+/**
+ * What a project's `about.md` sets off in the workspace object, when its bytes are saved and when its tree row lands
+ * or moves: its lifecycle asks are read again, and its holder is noted (`projectHolders.js`, SUPA-255: a project's
+ * `assignee:` handed on, or its status done, is an obligation fulfilled). A bot's own card may change what Agent Mail shows of it (`botStates.js`). A failure is a code in the log, never a
+ * path, and never stops the save.
+ */
+
+const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
+
+function holderSaved(store, path, noteId) {
+  try {
+    store.projectHolders?.saved(path, noteId);
+  } catch {
+    console.log(JSON.stringify({ event: "project_holders_failed", noteId }));
+  }
+}
+
+/** A note's bytes changed (`texObjects` `onPut`, with `change.changed` true): `key` is `notes/<id>.md`. */
+export function aboutSaved(store, key) {
+  const noteId = NOTE_KEY.exec(key)?.[1];
+  const path = noteId && store?.rows.byNoteId(noteId)?.path;
+  if (!path?.endsWith("/about.md")) return;
+  store.lifecycleAsks.treeChanged({ paths: [path] });
+  holderSaved(store, path, noteId);
+  store.botStates?.cardSaved(path);
+}
+
+/** A tree change: a new project's row lands after its bytes, so its first holder is seen here, not on the save. */
+export function aboutRowsChanged(store, change) {
+  for (const path of Array.isArray(change?.paths) ? change.paths : []) {
+    if (typeof path !== "string" || !path.endsWith("/about.md")) continue;
+    const noteId = store.rows.byPath?.(path)?.noteId;
+    if (noteId) holderSaved(store, path, noteId);
+  }
+}

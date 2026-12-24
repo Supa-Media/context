@@ -50,7 +50,10 @@ import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import {
   PREFETCH_FRESH_MS,
   PREFETCH_LIMIT,
+  PREFETCH_SHOWN_FRESH_MS,
+  PREFETCH_SHOWN_LIMIT,
   createNotePrefetch,
+  splitBatch,
 } from "../features/console/files/fileBrowser/notePrefetch";
 
 const NOTE = "1-projects/note.md";
@@ -186,6 +189,45 @@ describe("createNotePrefetch", () => {
   });
 });
 
+describe("notes listed on screen (Dev, 2026-12-21)", () => {
+  let clock = 0;
+  const now = () => clock;
+
+  test("a listed note's read outlives a hover's, and is dropped after its own freshness", () => {
+    const early = createNotePrefetch<string>(now);
+    early.prefetch("a", async () => "A", PREFETCH_SHOWN_FRESH_MS);
+    clock += PREFETCH_FRESH_MS + 1;
+    expect(early.wants("a")).toBe(false);
+    expect(early.take("a")).toBeDefined();
+    early.prefetch("b", async () => "B", PREFETCH_SHOWN_FRESH_MS);
+    clock += PREFETCH_SHOWN_FRESH_MS;
+    expect(early.wants("b")).toBe(true);
+    expect(early.take("b")).toBeUndefined();
+  });
+
+  test("one batch is handed out per path; a path it left out is a failed read", async () => {
+    let batches = 0;
+    const reads = splitBatch(["a", "b"], async () => {
+      batches += 1;
+      return new Map([["a", "A"]]);
+    });
+    await expect(reads.get("a")).resolves.toBe("A");
+    await expect(reads.get("b")).rejects.toThrow();
+    expect(batches).toBe(1);
+  });
+
+  test("a failed batch fails every path, with nothing left unhandled", async () => {
+    const reads = splitBatch(["a"], async () => {
+      throw new Error("offline");
+    });
+    await expect(reads.get("a")).rejects.toThrow("offline");
+  });
+
+  test("a list reads ahead about a screen's worth, never the whole folder", () => {
+    expect(PREFETCH_SHOWN_LIMIT).toBeLessThanOrEqual(PREFETCH_LIMIT);
+  });
+});
+
 describe("FileBrowser.prefetch", () => {
   let unmount: (() => void) | null = null;
   const reads = () => calls.filter((call) => call.name === name("readNote"));
@@ -244,6 +286,51 @@ describe("FileBrowser.prefetch", () => {
     const before = reads().length;
     act(() => browser.prefetch?.(NOTE));
     expect(reads()).toHaveLength(before);
+  });
+
+  test("listed notes are read in one batch, and a tap on one opens with no read of its own", async () => {
+    const batches: unknown[] = [];
+    actions[name("readNotes")] = async (args: never) => {
+      batches.push(args);
+      const paths = (args as { paths: string[] }).paths;
+      return { kind: "notes", results: paths.map((path) => ({ path, outcome: "read", note: openNote(path, false) })) };
+    };
+    unmount = mount({ canEdit: true });
+    await settle();
+    await act(async () => {
+      browser.prefetchShown?.([NOTE, FOLDER]);
+    });
+    await settle();
+    expect(batches).toHaveLength(1);
+    expect((batches[0] as { paths: string[] }).paths).toEqual([NOTE]);
+    await act(async () => {
+      browser.select(NOTE);
+    });
+    await settle();
+    expect(reads()).toHaveLength(0);
+    expect(browser.editor.path).toBe(NOTE);
+    expect(browser.editor.draft).toBe("# original\n");
+    // Shown again while that read is still young: nothing new is asked.
+    await act(async () => {
+      browser.prefetchShown?.([NOTE]);
+    });
+    expect(batches).toHaveLength(1);
+  });
+
+  test("a listed note the batch did not answer is read when tapped", async () => {
+    actions[name("readNotes")] = async () => ({ kind: "notes", results: [] });
+    unmount = mount({ canEdit: true });
+    await settle();
+    await act(async () => {
+      browser.prefetchShown?.([NOTE]);
+    });
+    await settle();
+    await act(async () => {
+      browser.select(NOTE);
+    });
+    await settle();
+    expect(reads()).toHaveLength(1);
+    expect(browser.editor.path).toBe(NOTE);
   });
 
   test("a folder is never read as a note", async () => {

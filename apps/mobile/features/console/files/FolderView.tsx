@@ -29,7 +29,7 @@
  * same two capabilities a *note* offers through a different pair of controls in
  * a different place. They are one pair now — a lock and a share, in the group
  * the frame draws — so a folder and a note are acted on identically. See
- * `shareTarget` and `visibilityTarget` in `app/(app)/console/_layout.tsx`, and
+ * `shareTarget` and `visibilityTarget` in `app/(app)/(workspace)/_layout.tsx`, and
  * the note head in `BrowsePane` for the pointer layout.
  *
  * The visibility *sentence* stays. It is the one thing here that says something
@@ -94,8 +94,8 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { densityFor } from "../../app/frame";
 import { documentMargin } from "../panes/browsePane/DocumentPage";
 import type { DragModifier } from "./dnd";
-import { FolderPage, type FolderPageHost } from "./folderPage/FolderPage";
-import { DataFolderPage, isDataPage } from "./data/DataFolderPage";
+import { FolderPage, type FolderPageHost } from "./folderPage/FolderPageEntry";
+import { DataFolderPage, isDataPage } from "./data/DataFolderPageEntry";
 import { areaTitle } from "./folderPage/areas/seat";
 import { phoneSections, type PhoneRows } from "../home/folderRows";
 import { FolderRow } from "./FolderRow";
@@ -110,6 +110,8 @@ import { aboutNoteOf, listedEntries } from "./tree";
 import { ContactsIndex } from "../communications/ContactsIndex";
 import { contactsIndex } from "../communications/contactPages";
 import type { FileEntry, FolderListing } from "./types";
+import { useShownNotes } from "./noteIntent";
+import { useReadShownAhead } from "../home/readShownAhead";
 
 /**
  * The folder listing's menu wiring.
@@ -297,6 +299,8 @@ export function FolderView({
     parent: listing?.path ?? "",
     aboutDrawn: true,
   });
+  // The notes this page lists, the first few read ahead of a tap (`home/readShownAhead.ts`).
+  useReadShownAhead(rows.flatMap((row) => (row.kind === "file" ? [row.path] : [])), useShownNotes());
   // The contacts folder: its letter folders as an A–Z index, everything else
   // as rows (`communications/ContactsIndex.tsx`). `null` for every other folder.
   const contacts = contactsIndex(entry.path, rows);
@@ -371,7 +375,7 @@ export function FolderView({
         A folder listing is a page in the same frame as a note, and it was laid
         out by a different rule: rows pinned to the left edge of a 900pt pane
         with the rest of it empty, beside a note that is a centred measure. The
-        width is `noteColumnWidth` rather than a number of this file's own, so
+        width is `pageColumnWidth` rather than a number of this file's own, so
         the folder's first character lands exactly where the note's first line
         starts — which is also where the breadcrumb above both pages is indented
         to, since `noteGutterFor` is this same centring with the editor's padding
@@ -427,6 +431,7 @@ export function FolderView({
         <FolderPage
           folder={entry.path}
           rows={rows}
+          listingLoading={listing === undefined}
           aboutPath={aboutNoteOf(listing?.entries ?? [])}
           host={page}
           fallbackTitle={folderLabel(baseName(entry.path)) || contextLabel}
@@ -447,13 +452,12 @@ export function FolderView({
                 </Text>
               ) : rows.length === 0 ? (
                 /*
-                  "Nothing you can see", not "nothing here". A member reading a
+                  "Nothing shared", not "Nothing here yet". A member reading a
                   folder whose notes are all private would otherwise be told the
                   folder is empty, which is a different and untrue statement — and
                   the one the visibility rules exist to avoid making.
                 */
-                <EmptyState testID="folder-empty" headline={canSetVisibility ? "Nothing here yet" : "Nothing shared"}
-                  {...(canSetVisibility ? {} : { detail: "Nothing in this folder is shared with you." })} />
+                <EmptyState icon="folder" testID="folder-empty" headline={canSetVisibility ? "Nothing here yet" : "Nothing shared"} />
               ) : (
                 /*
                   ONE CARD, NOT EIGHT — AND NOT LOOSE ROWS EITHER.
@@ -476,8 +480,8 @@ export function FolderView({
                   shown twice.
 
                   Ui-guide 4 (Dec 9) takes the card away: a phone's rows are flat,
-                  hairlines between them, no fill behind the list. The grouping and
-                  the inset rules stay.
+                  no fill behind the list and, since Dec 22, no lines between them.
+                  The grouping stays.
                 */
                 <>
                 {canSelect ? (
@@ -498,19 +502,8 @@ export function FolderView({
                   </Text>
                 )}
                 <View>
-                  {group.rows.map((row, index) => (
+                  {group.rows.map((row) => (
                     <Reveal key={row.path} open={!shown.leaving.has(row.path)} appear={arrived.has(row.path)}>
-                      {/*
-                        The separator is its own element, not a border on the row.
-
-                        It was `borderTopWidth` plus a `marginLeft` to inset it —
-                        and a margin on a row moves the ROW, so every ruled row sat
-                        16pt to the right of the first one. React Native has no
-                        `::before` to hang an inset rule on, so the rule that is
-                        inset has to be a view that is inset. It also keeps a row's
-                        hover fill full-bleed, which a margin would have notched.
-                      */}
-                      {index > 0 ? <View style={compact ? styles.rowRule : styles.rowRuleFull} /> : null}
                       <FolderRow
                         row={row}
                         onSelect={selecting ? selection.toggle : onSelect}
@@ -627,16 +620,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   column: { ...documentMargin.column, gap: space.x2 },
 
   /*
-    Flat rows (ui-guide 4, Dec 9): no fill and no corners behind the list. The
-    rows keep their own press and hover fills; the rules between them are below.
+    Flat rows (ui-guide 4): no fill, no corners and no lines between them (Dev,
+    2026-12-22), as in the sidebar. The rows keep their own press and hover fills.
   */
-  /*
-    The hairline between two rows, drawn as a view between them (a margin on
-    a row would move the row). On a phone it is inset past the glyph's gutter;
-    on a pointer layout it runs the full row (ui-guide 4: hairline dividers).
-  */
-  rowRule: { height: 1, marginLeft: space.x4, backgroundColor: colors.line },
-  rowRuleFull: { height: 1, backgroundColor: colors.line },
   /** A phone's Folders and Notes, each under a muted sentence-case label (ui-guide 4). */
   group: { gap: space.x2, marginBottom: space.x4 },
   groupLabel: { paddingHorizontal: space.x1, fontWeight: "600" },

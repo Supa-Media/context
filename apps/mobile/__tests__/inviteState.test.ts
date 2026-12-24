@@ -1,16 +1,14 @@
 import { describe, expect, test } from "@jest/globals";
 import {
   INVITATION_DEAD,
-  acceptanceLine,
   contextLabel,
   describeInviteFailure,
   findInvitation,
   firstParam,
-  invitationLede,
-  invitationTerms,
+  INVITATION_FROM,
+  canLine,
   invitationTitle,
   joinTitle,
-  workspaceInitials,
   resolveInviteListView,
   resolveInviteView,
   signInHref,
@@ -18,6 +16,7 @@ import {
   type InviteListView,
   type InviteView,
   type PendingInvitation,
+  roleWord,
 } from "../features/invite/invite";
 
 /**
@@ -369,16 +368,11 @@ describe("reading the token out of the URL", () => {
 });
 
 describe("what the screen says an invitation is", () => {
-  test("the title names the context by its handle", () => {
+  test("the title names the workspace, and the handle where the name says nothing more", () => {
     expect(invitationTitle(invitation())).toBe("You've been invited to @ignite");
-    expect(joinTitle(invitation())).toBe("Join @ignite");
-  });
-
-  test("the card's initials come from the display name, else the slug", () => {
-    expect(workspaceInitials(invitation({ displayName: "Ignite Media" }))).toBe("IM");
-    expect(workspaceInitials(invitation({ slug: "dc-chapter", displayName: "" }))).toBe("DC");
-    expect(workspaceInitials(invitation({ slug: "ignite", displayName: "ignite" }))).toBe("I");
-    expect(workspaceInitials(invitation({ slug: "x", displayName: "  —  " }))).toBe("X");
+    expect(joinTitle(invitation({ displayName: "Ignite Media" }))).toBe("Join Ignite Media");
+    expect(joinTitle(invitation({ slug: "ignite", displayName: "Ignite" }))).toBe("Join @ignite");
+    expect(joinTitle(invitation({ slug: "dc-chapter", displayName: "" }))).toBe("Join @dc-chapter");
   });
 
   test("a display name that only repeats the slug is not said twice", () => {
@@ -389,20 +383,16 @@ describe("what the screen says an invitation is", () => {
     expect(contextLabel(invitation({ displayName: "  " }))).toBe("@ignite");
   });
 
-  test("the role sentence is built from the members list's own vocabulary", () => {
-    // Shared with `describeRole`, so the invitation and the members section
-    // cannot drift into disagreeing about what an editor is allowed to do.
-    expect(acceptanceLine("member")).toBe("A member — can read notes.");
-    expect(acceptanceLine("editor")).toBe("An editor — can read and write notes.");
+  test("the role is one word, and one we do not know is said as it came", () => {
+    expect(roleWord("member")).toBe("Member");
+    expect(roleWord("editor")).toBe("Editor");
+    expect(roleWord("auditor")).toBe("auditor");
   });
 
-  test("the terms say the link runs out, in the same words the owner sees", () => {
-    expect(invitationTerms(invitation({ expiresAt: NOW + 6 * DAY }), NOW)).toBe(
-      "Single-use, and only you can use it. This one expires in 6 days.",
-    );
-    expect(invitationTerms(invitation({ expiresAt: NOW + 2 * 60 * 60 * 1000 }), NOW)).toBe(
-      "Single-use, and only you can use it. This one expires today.",
-    );
+  test("what they could do is said for the two roles, and never guessed for another", () => {
+    expect(canLine("editor")).toBe("You can read and write");
+    expect(canLine("member")).toBe("You can read");
+    expect(canLine("auditor")).not.toMatch(/read|write/);
   });
 
   test("nothing rendered contains the raw user id of whoever invited them", () => {
@@ -412,10 +402,11 @@ describe("what the screen says an invitation is", () => {
     const row = invitation({ invitedBy: "usr_deadbeefdeadbeef" });
     const said = [
       invitationTitle(row),
-      invitationLede(row),
+      INVITATION_FROM,
+  canLine,
       contextLabel(row),
-      acceptanceLine(row.role),
-      invitationTerms(row, NOW),
+      roleWord(row.role),
+      joinTitle(row),
     ].join(" ");
     expect(said).not.toContain(row.invitedBy);
     expect(said).not.toContain(row.workspaceId);

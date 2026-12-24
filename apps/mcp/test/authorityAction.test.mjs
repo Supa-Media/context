@@ -96,3 +96,18 @@ test("assistant powers publish only under CONTEXT_ORG_CORE and the grant-down ru
   const run = fixture([], positions);
   assert.equal((await run(withPowers(aide("chief", ["mail", "obligations"])), slug, on)).version, 1);
 });
+
+test("a bot's helper reads its bot's seat but never writes", async () => {
+  const positions = [
+    { id: "chief", parent: null, actor: "alice", kind: "human", areas: ["product"] },
+    { id: "cto", parent: "chief", actor: "torvalds", kind: "bot", areas: [] },
+  ];
+  const run = fixture([], positions);
+  assert.equal((await run({ ...configure, chart: { ...chart, positions } })).version, 1);
+  const helper = { helper: { helperId: "hlp_0123456789abcdef", workspaceId: "w", bot: "torvalds", mail: "torvalds-claude-0123" } };
+  assert.deepEqual((await run({ action: "chart" }, helper)).myPositions, ["cto"]);
+  // Refused: any write, and a helper started in another workspace.
+  await assert.rejects(run({ ...configure, expectedVersion: 1, chart: { ...chart, positions } }, helper));
+  await assert.rejects(run({ action: "claim", id: "x" }, helper));
+  await assert.rejects(run({ action: "chart" }, { helper: { ...helper.helper, workspaceId: "other" } }));
+});

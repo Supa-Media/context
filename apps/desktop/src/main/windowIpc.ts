@@ -13,7 +13,8 @@ import { episodeKey, answered } from "../core/consent/gate.ts";
 import { hostname } from "node:os";
 import { FULL_DISK_ACCESS_SETTINGS_URL } from "../core/imessage/permission.ts";
 import { consoleOrigin, consoleUrl } from "../core/shell/console.ts";
-import { createConsoleWindow } from "./windows.ts";
+import { closeAnswer } from "../core/shell/windowClose.ts";
+import { createConsoleWindow, isQuitting } from "./windows.ts";
 import { createConsoleBridge } from "./consoleBridge.ts";
 import { createConsoleMirror } from "./consoleMirror.ts";
 import { COMMANDS } from "./ipc.ts";
@@ -199,6 +200,28 @@ export function createConsoleWindowOpener(ctx: MainContext): Pick<MainActions, "
       settlingWindow.once("closed", () => finish(false));
     });
     ctx.consoleWindow.once("ready-to-show", () => ctx.consoleWindow?.show());
+    /*
+      Closing the window puts it away; it does not throw the console away.
+
+      It used to be destroyed, so the Dock click after a close loaded the whole
+      console again: the page, the sign-in, the device copy, every folder. Now
+      the window is hidden and that click shows it as it was left. `closed`
+      below still runs when the app quits or installs an update, which are the
+      two times the window really goes (`core/shell/windowClose.ts`).
+    */
+    const closing = ctx.consoleWindow;
+    closing.on("close", (event) => {
+      const answer = closeAnswer({ quitting: isQuitting(), fullScreen: closing.isFullScreen() });
+      if (answer === "close") return;
+      event.preventDefault();
+      if (answer === "hide") {
+        closing.hide();
+        return;
+      }
+      // A full-screen window hidden as it is leaves its empty Space behind on macOS.
+      closing.once("leave-full-screen", () => closing.hide());
+      closing.setFullScreen(false);
+    });
     ctx.consoleWindow.on("closed", () => {
       /*
         The window is gone, so the channels go with it.

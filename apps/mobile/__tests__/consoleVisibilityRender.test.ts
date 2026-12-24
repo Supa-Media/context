@@ -55,6 +55,7 @@ jest.mock("react-native-safe-area-context", () => ({
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { act, createElement } from "react";
+import { SETTINGS_SECTIONS } from "../features/console/settings/sections";
 import { createRoot } from "react-dom/client";
 import { useDemoConsoleData } from "../features/console/useDemoConsoleData";
 import { BrowsePane } from "../features/console/panes/BrowsePane";
@@ -175,7 +176,9 @@ function live(data: ConsoleData): ConsoleData {
 
 function settings(contextId: string): string {
   const data = demoData(contextId);
-  return mount(() => createElement(SettingsPane, { data, onClose: () => {} })).textContent ?? "";
+  return SETTINGS_SECTIONS.map(
+    ({ key }) => mount(() => createElement(SettingsPane, { data, section: key })).textContent ?? "",
+  ).join("\n");
 }
 
 function members(contextId: string): HTMLElement {
@@ -229,27 +232,20 @@ describe("personal communications stay out of shared workspaces", () => {
     // The sections' own words, not ours: every heading is
     // `settingsSectionLabel` now, so none can drift from the row that opens it
     // the way "Integrations" over a row reading "Mail, calendar & chats" did.
-    // "Calendar" used to be asserted on the card's "Bring in Gmail, Calendar
-    // and Chat" line; nothing is brought in since the copies stopped
-    // (2026-10-21), so the section's own heading carries it.
     for (const label of ["Mail and calendar", "Meetings"]) {
       expect(text).toContain(label);
     }
-    expect(text).toContain("Your AI reads mail, calendar and chat from Google when you ask, and during check-ins and routines you allow.");
-    expect(text).toContain("Google accounts");
-    expect(text).not.toContain("Switch to a personal workspace");
+    expect(text).toContain("GoogleNot connected");
+    expect(text).not.toContain("In your personal workspace");
   });
 
-  test("a shared workspace explains that email, chat and iMessage imports do not belong there", () => {
+  test("a shared workspace says mail and calendar are in the personal one", () => {
     const text = settings(EDITOR_OF);
 
-    // The exact sentence a workspace is handed, in the panels that would
-    // otherwise be offering somebody else's mailbox.
-    // One sentence since the 2026-10-10 cleanup, in place of one per panel.
-    expect(text).toContain("Mail and calendar belong to a personal workspace");
-    expect(text).toContain("A shared workspace has no mailbox or calendar of its own");
-    expect(text).not.toContain("Google accounts");
-    expect(text).not.toContain("Connect Google account");
+    // Said where somebody would otherwise be offered somebody else's mailbox.
+    expect(text).toContain("Mail and calendarIn your personal workspace");
+    expect(text).not.toContain("Not connected");
+    expect(text).not.toContain("How Google data is used");
   });
 });
 

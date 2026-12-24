@@ -15,18 +15,15 @@ import { DocumentPage } from "./DocumentPage";
  */
 export function UnreadableNote({
   onRetry,
-  pathBar,
   notices,
 }: {
   onRetry: () => void;
-  pathBar?: ReactNode;
   notices?: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   return (
     <DocumentPage>
-      {pathBar}
       {notices}
       <View style={styles.page} role="alert" testID="note-unreadable">
         <View style={styles.titleRow}>

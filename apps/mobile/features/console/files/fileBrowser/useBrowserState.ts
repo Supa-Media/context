@@ -15,8 +15,11 @@ import type { Clipboard } from "../clipboard";
 import { editorReducer, emptyEditor } from "../editor";
 import { type AutosaveController, createAutosaveController } from "../autosave";
 import type { NoteRename } from "../browser/supportingTypes";
+import { applyRemove } from "../optimistic";
+import { withoutRemoved } from "../paths";
 import { useOnlineMoves } from "./useOnlineMoves";
 import { createSaveLedger, type SaveLedger } from "./saveLedger";
+import { movePage } from "../../home/phoneHistory";
 import type { UnsentCreates } from "./unsentNotes";
 import type { Listings } from "./types";
 
@@ -59,6 +62,20 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
     });
   }, [nextListingStamp]);
   /**
+   * A row taken off the tree the moment it is archived or trashed, before the
+   * bucket answers. `landed` when it has, `refused` to draw the row again.
+   */
+  const drawRemoval = useCallback((path: string): { landed: () => void; refused: () => void } => {
+    const removal = onlineMoves.beginOnlineRemoval(path);
+    return {
+      landed: () => {
+        if (removal.commit()) drawLocally((current) => applyRemove(current, path));
+        setIndexedPaths((current) => withoutRemoved(current, path));
+      },
+      refused: () => { removal.reject(); },
+    };
+  }, [drawLocally, onlineMoves.beginOnlineRemoval]);
+  /**
    * Every note path the search index's docmap knows about for this context,
    * or `null` while there is nothing to answer from — no index yet, offline,
    * or the request has not landed. See `linkPaths` below for what this is
@@ -85,6 +102,8 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
    */
   const [renamed, setRenamed] = useState<NoteRename | null>(null);
   const noteRenamed = useCallback((from: string, to: string) => {
+    // Before the server answers, and offline, where it answers much later.
+    movePage(from, to);
     setRenamed((last) => ({ id: (last?.id ?? 0) + 1, from, to }));
   }, []);
   /*
@@ -105,6 +124,8 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
   const [notice, setNotice] = useState<string | null>(null);
   /** The note whose read came back unreadable (`../unreadable.ts`), or null. */
   const [unreadable, setUnreadable] = useState<string | null>(null);
+  /** The note the server never got to in time, every try spent (`DidntOpenNote`), or null. */
+  const [didntOpen, setDidntOpen] = useState<string | null>(null);
   /** The note whose read came back `FILE_NOT_FOUND` (`NotFoundNote`), or null. */
   const [notFound, setNotFound] = useState<string | null>(null);
   const [toasts, setToasts] = useState<readonly ToastSpec[]>([]);
@@ -147,6 +168,15 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
   */
   const selectedPathRef = useRef(selectedPath);
   selectedPathRef.current = selectedPath;
+
+  /*
+    The note the editor is lent to, over the selection (`useBesideNote`), and
+    the note on screen: that one while there is a loan, else the selection.
+    What a note asks for as itself (its pictures, its forms) names this one,
+    since the server checks the request against the note named.
+  */
+  const besideRef = useRef<string | null>(null);
+  const shownNotePath = useCallback(() => besideRef.current ?? selectedPathRef.current, []);
 
   /*
     Toast identity. A counter rather than the message or the path, because two
@@ -265,12 +295,12 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
   );
 
   return {
-    ...onlineMoves, bucketListings, setListings, listedAtRef, nextListingStamp, drawLocally, indexedPaths, setIndexedPaths, expanded,
+    ...onlineMoves, bucketListings, setListings, listedAtRef, nextListingStamp, drawLocally, drawRemoval, indexedPaths, setIndexedPaths, expanded,
     setExpanded, selectedPath, setSelectedPath, navigations, setNavigations, renamed, noteRenamed,
     opening, setOpening,
-    settleOpening, editor, dispatch, clipboard, setClipboard, notice, setNotice, unreadable, setUnreadable, notFound, setNotFound, toasts,
+    settleOpening, editor, dispatch, clipboard, setClipboard, notice, setNotice, unreadable, setUnreadable, didntOpen, setDidntOpen, notFound, setNotFound, toasts,
     setToasts,
-    busy, setBusy, loading, setLoading, editorRef, collaborationPaths, renamingRef, unsentCreates, selectedPathRef,
+    busy, setBusy, loading, setLoading, editorRef, collaborationPaths, renamingRef, unsentCreates, selectedPathRef, besideRef, shownNotePath,
     nextToastId, dismissToast, say, saveRuns, saveTimers, saveLedger: saveLedger.current, operationRun, openRun, autosaveNowRef,
     autosave,
   };

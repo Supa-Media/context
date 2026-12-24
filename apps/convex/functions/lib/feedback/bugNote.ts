@@ -19,6 +19,23 @@ export const DEFAULT_AREAS_FOLDER = "areas";
 /** Words of the message in the note's name, so a listing says what each is. */
 const NAME_WORDS = 8;
 
+/**
+ * What a report not filed by text adds: the app's button, or another AI. Every field was checked to a fixed shape by
+ * `report.ts`, so none can carry a note's words.
+ */
+export interface BugNoteDetails {
+  source: string;
+  screen: string;
+  platform: string;
+  build?: string;
+  system?: string;
+  errorEventId?: string;
+  agentClient?: string;
+  activity?: string;
+  /** The stored picture's name (`pasteImageLeaf`), embedded so only a reader of the note reaches it. */
+  screenshotLeaf?: string;
+}
+
 export interface BugNoteInput {
   message: string;
   texts?: string;
@@ -28,6 +45,8 @@ export interface BugNoteInput {
   /** The report's reference, as the person was told it. */
   eventId: string;
   now: number;
+  /** Absent for a report filed by text, whose note is unchanged. */
+  details?: BugNoteDetails;
 }
 
 /** The folder doing the Areas job, or `areas` when none does. */
@@ -66,16 +85,36 @@ function titleOf(message: string): string {
   return chars.length > 80 ? `${chars.slice(0, 79).join("")}…` : chars.join("");
 }
 
+function detailLines(details: BugNoteDetails): string[] {
+  const facts: Array<[string, string | undefined]> = [
+    ["Sent from", details.source],
+    ["Screen", details.screen],
+    ["App", details.build === undefined ? details.platform : `${details.platform} ${details.build}`],
+    ["System", details.system],
+    ["AI app", details.agentClient],
+    ["Error", details.errorEventId],
+  ];
+  const text = facts.flatMap(([name, value]) => (value === undefined ? [] : [`${name}: ${value.replace(/\s+/g, " ")}`])).join("\n");
+  const fence = fenceFor(text);
+  const lines = ["## Details", "", `${fence}text`, text, fence, ""];
+  if (details.activity !== undefined) {
+    const activityFence = fenceFor(details.activity);
+    lines.push("## The last ten minutes", "", `${activityFence}text`, details.activity, activityFence, "");
+  }
+  if (details.screenshotLeaf !== undefined) lines.push("## Screenshot", "", `![[${details.screenshotLeaf}]]`, "");
+  return lines;
+}
+
 export function renderBugNote(input: BugNoteInput): string {
   const lines = [
     "---",
     "status: open",
-    "source: texts",
+    `source: ${input.details === undefined ? "texts" : "feedback"}`,
     `filed: ${new Date(input.now).toISOString()}`,
     `from: ${JSON.stringify(input.handle === null ? "an account with no handle" : `@${input.handle}`)}`,
     `reporter: ${input.team ? "team" : "user"}`,
     `reference: ${JSON.stringify(input.eventId)}`,
-    `texts: ${input.texts === undefined ? "not shared" : "shared"}`,
+    ...(input.details === undefined ? [`texts: ${input.texts === undefined ? "not shared" : "shared"}`] : []),
     "---",
     "",
     `# ${titleOf(input.message)}`,
@@ -85,8 +124,9 @@ export function renderBugNote(input: BugNoteInput): string {
   // so an image or link in them is never fetched by whoever opens the note.
   const messageFence = fenceFor(input.message);
   lines.push(`${messageFence}text`, input.message, messageFence, "");
+  if (input.details !== undefined) lines.push(...detailLines(input.details));
   if (input.texts === undefined) {
-    lines.push("They did not share their texts with this report.", "");
+    if (input.details === undefined) lines.push("They did not share their texts with this report.", "");
   } else {
     const fence = fenceFor(input.texts);
     lines.push("## Their recent texts with Tex", "", `${fence}text`, input.texts, fence, "");

@@ -1,6 +1,6 @@
 # 4. Layout and panels
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
 **Rule: one window, drawn from the same five parts everywhere: the explorer on the left, the page in the middle, an optional side panel, the right rail, and the status bar. A new screen is a page or a side panel inside it, never a new frame.** **Call 4 picked** (Sayo, Dec 8): rows that run past the screen edge scroll, with a fade (A). **Account menu picked** (Sayo, Dec 8): trimmed, with a blue highlight.
 
@@ -9,17 +9,20 @@ By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guid
 ```csv
 Part,Size (layout.ts),Rule
 Explorer (file tree),"260 wide, drag 200 to 460","Folds away; the page takes its room. Not on a phone."
-Page,"Centred column; note text 50em; settings 600; lists and boards go wide","The title shares the content's left edge (A-H13)"
+Page,"Centred column; note text 640 (section 12); folder pages 800; settings 600; lists and boards go wide","The title shares the content's left edge (A-H13)"
 Side panel,"340 wide, drag 300 to 520","Opens beside the page and pushes it; never floats over it on desktop"
+"Agent Mail's columns","chat list 300, drag 220 to 460; threads 340; details 300, drag 260 to 520","Dragged narrower, the chat list becomes a 72 strip of faces (Dev, 2026-12-22). The device keeps the widths. Not on a phone."
 Right rail,56,"Apps above the divider open a full page (Search, Map, Agent Mail); apps below open the side panel (Calendar, Tex, Vault, a bot). One list: railApps.ts"
 Status bar,26,"Saved, synced, who is here; never an action that matters"
 Breakpoints,"phone under 880, wide from 1180","Under 880 is the phone layout (section 5), whatever the device"
 ```
 
+**The frame around the page is beige in light** (Dev, 2026-12-22): the explorer, the tab bar, the side panel, the right rail and the status bar are `chromeSurface` #F4F1EA, and the page is `noteSheet` #FBF8F1, for a folder as for a note. This reverses the one flat near-white window of the Dec 9 chrome mock (#681); keep the beige when drawing from that mock. On the frame, quiet words are `frameMuted`, a hovered row is `rowSelected`, and a hovered rail icon is `chipFill`. In dark the frame is #191715 and the page #1C1A17, and a phone, which has no frame beside its page, is the same `noteSheet` throughout.
+
 ## Pages
 
 - A page has one head: the title (Libron, title size), an optional one-line description, then the view switch (List / Board / Lanes) on the same line on desktop.
-- Content starts 32 under the title. Groups are separated by 24, rows by their own padding. Nothing stretches to the window's full width except boards and wide tables, which scroll inside their own box.
+- Content starts 32 under the title. Groups are separated by 24, rows by their own padding, never by a line in a folder's list (Dev, 2026-12-22). Nothing stretches to the window's full width except boards and wide tables, which scroll inside their own box.
 - A folder page and a note page share the head. A page never has its own back button on desktop; the explorer and the path do that.
 - Lists fit beside a side panel (#431). A board beside a panel scrolls sideways and cuts at a column edge, never through a card (A-H21).
 
@@ -31,7 +34,13 @@ Breakpoints,"phone under 880, wide from 1180","Under 880 is the phone layout (se
 
 ## Settings
 
-Every settings page looks like the settings home (Sayo, Dec 4): one 600 column, the outline back button labelled with the parent, a title and a one-line description, sentence-case group headings, flat rows with an icon, words and one control on the right. No cards, no sidebar. Full rules: layout-and-panel-rules.
+Every settings page looks like the settings home (Sayo, Dec 4): one 600 column, a plain "‹ Settings" back at the top left, no box, a title, bold sentence-case group headings, flat rows with an icon, a name, its value now and one control on the right. No description under the title, no helper paragraph, no cards, no pills, no sidebar (Dev, 2026-12-22). What a row needs opens under it (`RowDetail`): a field, a short list, a confirm. Every page is built from `features/console/settings/rows/SettingsRow.tsx`, and buttons on a page share one width. Full rules: layout-and-panel-rules.
+
+A page outside Settings that asks for something or lists something (an invitation, sign-up, a new workspace, connecting a source, importing, connecting an AI app, Shared with me, Activity, Not found) is the same page inside `features/flow/Flow.tsx`: a thin bar with the way out and how far along it is, the title, the rows, at most two buttons of one size at the end (Dev, 2026-12-22).
+
+The page shown when a screen breaks is that page too, with one button straight under its one sentence (Reload on the web, Try again on the phone apps) and "Report this problem" beside it, under it on a phone. Never two buttons that mean the same thing, and never the error's own text (Dev, 2026-12-22).
+
+Settings is a full page over the whole window at every width (Sayo, 2026-12-19): the notes and editor pane, the workspace sidebar, the right rail and the tabs are all hidden while it is open, and each screen has one back control: "‹ Notes" on the settings home, "‹ Settings" on a section. Escape closes it. This replaces the Dec 9 page drawn where the note is.
 
 ## See it: the window
 
@@ -43,9 +52,9 @@ The menu under your picture, top left. **Picked: the trimmed menu with a blue hi
 
 - **Top:** your workspaces (your own once, marked "yours"), Shared with me, New workspace.
 - **A thin line, then quieter rows:** Settings, Invite friends (3 left), Send feedback, Sign out. Sign out is not red.
-- **Where you are:** the current workspace has a blue highlighter swipe behind its name instead of a checkmark (#C3CDFA light, #2E45BF dark). It swipes on when you switch (280 ms, section 6).
+- **Where you are:** the current workspace has a highlighter swipe behind its name instead of a checkmark, in the pick's wash (`pickWash`): yellow in light, #2E45BF blue in dark, the same as a chosen row in Settings (Sayo, 2026-12-23, replacing the #C3CDFA light blue). It swipes on when you switch (280 ms, section 6).
 - **Moved out:** Tex (already in the right rail), Meetings and Trash. Steve's call (Dec 9): Meetings goes in the right rail, and Trash is the last row of the file list.
-- **Confirmed by Sayo (11:46 PM ET Dec 8):** the same blue highlight marks the open note in the file list ("where you are"); filters keep the pencil loop and view switches the plain underline. No pale purple rings or dots on workspace pictures: a workspace with something new shows its name in bold instead.
+- **Confirmed by Sayo (11:46 PM ET Dec 8):** the same highlight marks the open note in the file list ("where you are"), on notes and files only, never on a folder (Sayo, 2026-12-23), and swipes on when you open one; filters have a highlighter swipe behind the pick (Dev, 2026-12-22; a pencil loop before) and view switches the plain underline. No pale purple rings or dots on workspace pictures: a workspace with something new shows its name in bold instead.
 - Still to check: the dark yellow note highlighter looked brown in the review drawings; Urkel checks the app's own dark yellow before it ships.
 
 ## Call 4: rows wider than the screen

@@ -6,7 +6,8 @@
  * the DOM code above them does no arithmetic. What is pinned here is therefore
  * the whole behaviour, not a proxy for it:
  *
- *  - a line that is only embeds is drawn; a sentence with an image in it is not,
+ *  - a line that is only embeds is a row; a sentence with an image in it is not
+ *    (its picture is drawn under it: `imageInline.test.ts`),
  *    and an embed inside a fence is an example rather than an image;
  *  - the reveal rule — the row withdraws the instant the selection reaches it,
  *    because a width you cannot see is a width you cannot edit by hand;
@@ -40,13 +41,14 @@ import {
   type ImageRow,
 } from "../features/console/files/imageBlock";
 import { base64FromBytes, dataUrlFor } from "../features/console/files/imageBytes";
+import { parsed } from "./livePreview/fixtures";
 
 function stateFor(doc: string, cursor?: number): EditorState {
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     extensions: [markdownLanguage()],
     ...(cursor === undefined ? {} : { selection: { anchor: cursor } }),
-  });
+  }));
 }
 
 /** The rows this state would draw. */
@@ -100,10 +102,10 @@ describe("which lines are drawn as images", () => {
   });
 
   test("a read-only note draws every row, because nothing reveals there", () => {
-    const state = EditorState.create({
+    const state = parsed(EditorState.create({
       doc: "![[a.png]]",
       extensions: [markdownLanguage(), EditorState.readOnly.of(true)],
-    });
+    }));
     expect(rowsOf(state).length).toBe(1);
   });
 
@@ -398,10 +400,10 @@ describe("the row, built", () => {
   });
 
   test("a reader who may not write the note gets the row drawn too", () => {
-    const state = EditorState.create({
+    const state = parsed(EditorState.create({
       doc: "![[a.png|320]]\n",
       extensions: [markdownLanguage(), EditorState.readOnly.of(true)],
-    });
+    }));
     expect(() => widgetsOf(state)).not.toThrow();
     expect(widgetsOf(state).some((w) => w instanceof ImageRowWidget)).toBe(true);
   });

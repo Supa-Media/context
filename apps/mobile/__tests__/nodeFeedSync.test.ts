@@ -14,7 +14,11 @@ import type { ManifestPage } from "../features/offline/mirrorSync";
  * change log moves (`useNodeFeed.ts`), and stops its five-minute pass for a
  * context the feed reaches (phase 6 of the Convex tree).
  *
+ * A moved head is a pass of that context alone, at most once per
+ * `FEED_PASS_FLOOR_MS` (`feedPasses.ts`, whose own test holds the timing).
+ *
  * Sabotage: dropping the `feedKey` effect fails "a head that moves is a pass";
+ * passing every context to the feed's pass fails "only the context that moved";
  * dropping the `fedRef` check in `tick` fails "no timed pass while fed".
  */
 
@@ -29,6 +33,7 @@ jest.mock("../features/offline/reachability", () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
+const { FEED_PASS_FLOOR_MS } = require("../features/offline/feedPasses") as typeof import("../features/offline/feedPasses");
 const { useMirrorSync, MIRROR_INTERVAL_MS } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -39,17 +44,21 @@ async function settle(rounds = 40) {
 }
 
 let walks = 0;
+let walked: string[] = [];
 const actions = {
-  syncManifest: async (): Promise<ManifestPage> => {
+  syncManifest: async ({ workspaceId }: { workspaceId: string }): Promise<ManifestPage> => {
     walks += 1;
+    walked.push(workspaceId);
     return { entries: [], folders: [{ path: "", visibility: "private" }], cursor: null, truncated: false, manifestUsable: true };
   },
   readNotes: async () => ({ results: [] }),
 };
-const contexts = [{ workspaceId: "w1", role: "owner" }];
+let contexts = [{ workspaceId: "w1", role: "owner" }];
 
 beforeEach(() => {
   walks = 0;
+  walked = [];
+  contexts = [{ workspaceId: "w1", role: "owner" }];
   jest.useFakeTimers({ doNotFake: ["queueMicrotask", "nextTick", "setImmediate"] });
 });
 afterEach(() => {
@@ -83,13 +92,56 @@ describe("the feed drives the device copy", () => {
     expect(walks).toBe(afterMount);
     feed = new Map([["w1", "nodes:e1|2"]]);
     await harness.rerender();
+    await act(async () => {
+      jest.advanceTimersByTime(FEED_PASS_FLOOR_MS);
+    });
+    await settle();
     expect(walks).toBeGreaterThan(afterMount);
+    await harness.unmount();
+  });
+
+  test("only the context that moved, and not before the floor", async () => {
+    contexts = [
+      { workspaceId: "w1", role: "owner" },
+      { workspaceId: "w2", role: "owner" },
+    ];
+    let feed = new Map([
+      ["w1", "nodes:e1|1"],
+      ["w2", "nodes:e2|1"],
+    ]);
+    const harness = await mount(() => feed);
+    await act(async () => {
+      jest.advanceTimersByTime(FEED_PASS_FLOOR_MS);
+    });
+    await settle();
+    walked = [];
+    feed = new Map([
+      ["w1", "nodes:e1|1"],
+      ["w2", "nodes:e2|2"],
+    ]);
+    await harness.rerender();
+    await act(async () => {
+      jest.advanceTimersByTime(FEED_PASS_FLOOR_MS - 1);
+    });
+    await settle();
+    expect(walked).toEqual([]);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    await settle();
+    expect(walked.length).toBeGreaterThan(0);
+    expect(new Set(walked)).toEqual(new Set(["w2"]));
     await harness.unmount();
   });
 
   test("no timed pass while every context is fed; the timed pass stays for one that is not", async () => {
     let feed: ReadonlyMap<string, string> = new Map([["w1", "nodes:e1|1"]]);
     const harness = await mount(() => feed);
+    // The head first seen at mount is a pass of its own once the floor ends.
+    await act(async () => {
+      jest.advanceTimersByTime(FEED_PASS_FLOOR_MS);
+    });
+    await settle();
     const settled = walks;
     await act(async () => {
       jest.advanceTimersByTime(MIRROR_INTERVAL_MS + 1);

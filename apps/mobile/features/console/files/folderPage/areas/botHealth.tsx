@@ -35,10 +35,11 @@ import { createContext, useContext, type ReactNode } from "react";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { cadenceWords, DEFAULT_CHECK_MINUTES, offlineAfterMs, presenceOf } from "@context/shared/src/botPresence.cjs";
 import { Text } from "../../../../design/components/Text";
-import { StatusWords, type StatusTone as WordsTone } from "../../../../design/components/StatusWords";
+import { type StatusTone as WordsTone } from "../../../../design/components/StatusWords";
 import { useColors } from "../../../../design/theme";
 import { clockAt, type RoutineStateNow } from "./areaRoutines";
 import type { BotFeedback, BotScorecard } from "./botScorecard";
+import type { ObligationWindows } from "./botObligations";
 import { cardSlug } from "./seat";
 import type { HookRow } from "./PanelBotHook";
 
@@ -182,6 +183,8 @@ export interface BotLookups {
   readonly scorecardOf?: (bot: string) => BotScorecard | undefined;
   /** The kudos and critiques it was given; undefined for a reader the gateway sends none to. */
   readonly feedbackOf?: (bot: string) => readonly BotFeedback[] | undefined;
+  /** Every bot's obligations and a test for this bot's name, for its own rows; undefined where the gateway logs none. */
+  readonly obligationsOf?: (bot: string) => { windows: ObligationWindows; same: (name: string) => boolean } | undefined;
   /** Its health; `reach` is its card's, where the caller has the card. */
   readonly healthOf: (bot: string, reach?: string | null, card?: CardPresence) => BotHealth | undefined;
 }
@@ -209,6 +212,7 @@ export function botLookups(rows: readonly HookRow[] | undefined, state: RoutineS
     },
     feedbackOf: (bot) => (state === null || state === "loading" || state.feedback === undefined ? undefined : state.feedback.filter((each) => key(each.recipient) === key(bot))),
     scorecardOf: (bot) => (state === null || state === "loading" ? undefined : state.scorecards?.find((each) => key(each.bot) === key(bot))),
+    obligationsOf: (bot) => (state === null || state === "loading" || state.obligations === undefined ? undefined : { windows: state.obligations, same: (name) => key(name) === key(bot) }),
     healthOf: (bot, reach, card) =>
       botHealth(hookRowOf(bot), runs.filter((run) => run.bot !== null && key(run.bot) === key(bot)), now, {
         ...card,
@@ -239,6 +243,11 @@ export const useBotScorecard = (bot: string | null): BotScorecard | undefined =>
   return bot === null || scorecardOf === undefined ? undefined : scorecardOf(bot);
 };
 
+export const useBotObligations = (bot: string | null) => {
+  const { obligationsOf } = useContext(BotLookupsContext);
+  return bot === null || obligationsOf === undefined ? undefined : obligationsOf(bot);
+};
+
 export const useBotFeedback = (bot: string | null): readonly BotFeedback[] | undefined => {
   const { feedbackOf } = useContext(BotLookupsContext);
   return bot === null || feedbackOf === undefined ? undefined : feedbackOf(bot);
@@ -265,16 +274,17 @@ export function MailCounts({ mail, testID }: { mail: BotMail | undefined; testID
 
 export const useBotHookRow = (bot: string): HookRow | null | undefined => useContext(BotLookupsContext).hookRowOf(bot);
 
+/**
+ * The one word for how a bot is doing now, the same in the list, its panel and its chat (Dev, 2026-12-24, of a bot the
+ * list called Offline and its chat called Online): its run while the runner has one, else its health. Null while unknown.
+ */
+export function botStatusNow(health: BotHealth | undefined, runState: string | null | undefined): { word: string; tone: WordsTone } | null {
+  if (runState === "running") return { word: "Working", tone: "track" };
+  if (runState === "paused") return { word: "Paused", tone: "waiting" };
+  return health === undefined ? null : { word: health.word, tone: healthWordsTone(health.tone) };
+}
+
 /** A health tone as `StatusWords` tone: warn waiting, crit blocked, ok on track, the rest quiet words. */
 export function healthWordsTone(tone: HealthTone): WordsTone {
   return tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : tone === "ok" ? "ok" : "quiet";
-}
-
-/** The health word as status words, one line: "Answering". */
-export function HealthWord({ health, strong = false, testID }: { health: BotHealth; strong?: boolean; testID?: string }) {
-  return (
-    <StatusWords tone={healthWordsTone(health.tone)} variant={strong ? "tree" : "treeMeta"} testID={testID} accessibilityLabel={health.word}>
-      {health.word}
-    </StatusWords>
-  );
 }

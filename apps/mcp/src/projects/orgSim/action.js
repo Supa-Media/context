@@ -1,7 +1,7 @@
 /**
  * `project_authority { action: "simulate" }`: the organization simulator (`engine.js`) run on this workspace's own
  * organization. Positions come from its position notes (`organizationFiles`), links and deciding people from its
- * published chart, each area's routine policy from `organization/policies/<area>/routine_change.md` (`loadDecisionPolicy`, the
+ * org chart, each area's routine policy from `organization/policies/<area>/routine_change.md` (`loadDecisionPolicy`, the
  * reader's own access), and each bot seat's answer times from the bots' scorecards, which count its mail and
  * check-ins. The rest is `CALIBRATED_DEFAULTS`, measured from Supa's own ledger, unless the call says otherwise.
  *

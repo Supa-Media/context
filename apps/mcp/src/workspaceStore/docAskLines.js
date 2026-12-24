@@ -183,6 +183,9 @@ export function bodyLines(text) {
 
 const finishedLine = (line) => /^\s*(?:[-*+]|\d+[.)])\s+\[[xX]\]/.test(line) || /^\s*(?:[-*+]\s+)?~~.*~~\s*$/.test(line);
 
+/** The key an ask is kept by: of a comment (`base` is `<thread>|<author>|<at>`), or of a line of the note. */
+export const docAskKey = (bot, base, isComment) => `${isComment ? "c" : "l"}${shortHash(`${bot}\n${base}`)}`;
+
 /**
  * Every ask in a note: `[{key, bot, due, thread}]`. `botOf(tag)` is the bot a tag names (its mail name) or null for a
  * person, Tex or nobody; only bots are asked this way (a person tagged in a comment is told by the comment's own item).
@@ -199,7 +202,7 @@ export function docAsks(text, { botOf, authorBot = null, comments = [], now }) {
     const due = dueOf(words, now);
     if (due === null) return;
     for (const bot of new Set(bots)) {
-      const key = `${thread === null ? "l" : "c"}${shortHash(`${bot}\n${base}`)}`;
+      const key = docAskKey(bot, base, thread !== null);
       if (!found.has(key) && found.size < MAX_ASKS_PER_NOTE) found.set(key, { key, bot, due, thread });
     }
   };

@@ -29,6 +29,7 @@ import { WriteOpRefused } from "./writeRefusal.js";
 import { handleKey } from "./handleCache.js";
 import { texFolderOf } from "./lookupMiss.js";
 import { texEditRefused, texTeamRefused } from "../../../../packages/shared/src/texFolderEdit.cjs";
+import { accessRowFingerprint, isAccessRowFingerprint } from "../../../../packages/shared/src/accessRowFingerprint.cjs";
 
 /** The client the chat homes are kept under (`lib/nodes/sealedChats.ts` `CHAT_HOMES_CLIENT_ID`). */
 export const CHAT_HOMES_CLIENT_ID = "context_chat_homes";
@@ -97,9 +98,32 @@ const sameList = (a, b) => {
   return a.length === b.length && b.every((grantee) => held.get(keyOf(grantee)) === grantee.role);
 };
 
+/** A grantee as the mirror and the share list take it: who it is and the role, never who wrote it. */
+export const bareGrantee = (grantee) => ({ kind: grantee.kind, id: grantee.id, role: grantee.role });
+
+/**
+ * `list` as the object keeps it, with who wrote each `user` and `email` grant (`accessRows.js` `grantedBy`, SUPA-93
+ * step 2): a grantee still held with the same role keeps its writer; one added, or given another role, was written by
+ * this actor, as `lib/nodes/setAccess.ts` records `grantedBy` for the grants it inserts. No actor account, no writer.
+ */
+export function withGranters(list, heldList, actorUserId) {
+  const held = new Map(heldList.map((grantee) => [keyOf(grantee), grantee]));
+  return list.map((grantee) => {
+    const bare = bareGrantee(grantee);
+    if (grantee.kind !== "user" && grantee.kind !== "email") return bare;
+    const was = held.get(keyOf(grantee));
+    const by = was !== undefined && was.role === grantee.role ? was.grantedBy : actorUserId;
+    return typeof by === "string" && by !== "" ? { ...bare, grantedBy: by } : bare;
+  });
+}
+
 /**
  * `ctx`: `{rows, access, now}` (`serveWrites.js`). `body`: `{path, base?, grantees?, mode?: "set" | "add",
- * expectedVersion?, kind?, actor: {role, userId?, clientId?}}`.
+ * expectedVersion?, expectedRow?, kind?, actor: {role, userId?, clientId?}}`.
+ *
+ * `expectedRow` (`accessRowFingerprint.cjs`) is the fingerprint of the row the caller read: when given, the write is
+ * judged against that row alone, and `expectedVersion` is not asked. A caller that sends only `expectedVersion` is
+ * judged against the whole workspace's version, as before.
  */
 export function writeAccess(ctx, body) {
   if (!text(body.path)) throw new WriteOpRefused("an access write names its path");
@@ -108,6 +132,7 @@ export function writeAccess(ctx, body) {
   const mode = body.mode ?? "set";
   if (mode !== "set" && mode !== "add") throw new WriteOpRefused("an access write sets or adds");
   if (body.expectedVersion !== undefined && !Number.isFinite(body.expectedVersion)) throw new WriteOpRefused("a version is a number");
+  if (body.expectedRow !== undefined && !isAccessRowFingerprint(body.expectedRow)) throw new WriteOpRefused("not a row fingerprint");
   if (body.workspaceKind !== undefined && body.workspaceKind !== "personal" && body.workspaceKind !== "shared") throw new WriteOpRefused("a workspace is personal or shared");
   const actor = body.actor ?? {};
   if (!ACTOR_ROLES.has(actor.role)) throw new WriteOpRefused("an access write names its actor's role");
@@ -122,7 +147,7 @@ export function writeAccess(ctx, body) {
 
   const set = judgingSet(ctx);
   if (set === null) return refusal("NOT_READY");
-  if (body.expectedVersion !== undefined && body.expectedVersion !== set.version) return refusal("CONFLICT", { version: set.version });
+  if (body.expectedRow === undefined && body.expectedVersion !== undefined && body.expectedVersion !== set.version) return refusal("CONFLICT", { version: set.version });
   if (sealedHere(ctx, body.path) && actor.clientId !== CHAT_HOMES_CLIENT_ID) return refusal("FORBIDDEN");
   // Nobody but the person and their Tex writes in a personal workspace's Tex folder (`texFolderEdit.cjs`): no edit grant
   // and no team base there. The gateway says when the workspace is shared; told nothing, the object refuses, as the
@@ -146,6 +171,11 @@ export function writeAccess(ctx, body) {
   const held = set.rows.find((record) => record.token === token && record.kind === row.kind) ?? null;
   const heldBase = held?.base ?? null;
   const heldList = held?.grantees ?? [];
+  // The row as held now against the row the caller read, in the same synchronous step as the write below, so nothing
+  // lands in between: a removal made elsewhere is never silently re-added by a stale dialog.
+  if (body.expectedRow !== undefined && body.expectedRow !== accessRowFingerprint(heldBase, heldList)) {
+    return refusal("CONFLICT", { version: set.version, row: accessRowFingerprint(heldBase, heldList) });
+  }
   const nextBase = body.base === undefined ? heldBase : body.base === "inherit" ? null : body.base;
   let nextList;
   if (mode === "add") nextList = checkGrantees([...heldList, ...asked]);
@@ -159,7 +189,7 @@ export function writeAccess(ctx, body) {
   }
 
   const version = Math.max(ctx.now, set.version + 1);
-  ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: nextBase, grantees: nextList }, version);
+  ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: nextBase, grantees: withGranters(nextList, heldList, actor.userId) }, version);
   keepRules(ctx, version);
   // Whether this may hide something from someone: anything but a base made `team` (or kept) with nobody's grant taken
   // or lowered. Every gateway read is judged by this object, which already has it. Whether the answer also waits for
@@ -176,13 +206,14 @@ export function writeAccess(ctx, body) {
     rowId: row.id,
     baseChanged: nextBase !== heldBase,
     listChanged: added.length > 0 || removed.length > 0,
-    added,
-    removed,
+    // Bare: the mirror's validator takes who and the role (`objectAccessMirror.ts` `accessGranteeValidator`).
+    added: added.map(bareGrantee),
+    removed: removed.map(bareGrantee),
     noteId: row.noteId ?? null,
     path: row.path,
     kind: row.kind,
     base: nextBase,
-    grantees: nextList,
+    grantees: nextList.map(bareGrantee),
     baseVersion: set.version,
     version,
     ...(actor.userId !== undefined ? { actorUserId: actor.userId } : {}),
@@ -254,6 +285,11 @@ function writePending(ctx, body, set, actor, asked) {
   const kind = body.kind ?? "file";
   const base = body.base === "inherit" ? null : body.base;
   const waiting = set.pending.find((entry) => entry.path === body.path && entry.at >= ctx.now - PENDING_TTL_MS) ?? null;
+  // A path with no row yet is compared too: its fingerprint is the waiting entry's base with no list, or the empty row
+  // (Steve Jobs, t_c1t8, 06:59Z Dec 13: a pending path can't go unchecked).
+  if (body.expectedRow !== undefined && body.expectedRow !== accessRowFingerprint(waiting?.base ?? null, [])) {
+    return refusal("CONFLICT", { version: set.version, row: accessRowFingerprint(waiting?.base ?? null, []) });
+  }
   if (waiting === null ? base === null : waiting.base === base && waiting.kind === kind) {
     return { answer: { ok: true, version: set.version }, change: null, narrows: false };
   }

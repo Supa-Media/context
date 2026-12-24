@@ -139,6 +139,21 @@ happens on purpose: a `?note=` naming a file the context genuinely does not have
 lands on the editor's own refusal and stays there, which is where a stale link,
 a note deleted from another device, and a hand-typed path all land.
 
+### A saved list cannot close a note the link just opened
+
+A note can be read by its address before the file list this device holds has
+heard of it: one Tex made a minute ago is not in the tree saved yesterday. The
+tab strip closed any tab its folder's list did not hold, so the note opened,
+closed, and the address went back to the workspace (2026-12-22). A list now
+closes the note on screen only if it held that note while it was open and then
+stopped (`useTabs`). `trashedFromFolderPage.test.ts` fails without it.
+
+The same report showed the address as `/console/<workspace>/undefined?t=…&k=…`.
+On a clean address the note is path segments, and clearing those with
+`setParams` writes the word. An address carrying anything beside the note is
+rebuilt instead, with the rest put back; a note link's `t` and `k` belong to its
+note and go with it (`useNoteUrl`, `noteUrlAnchor.test.ts`).
+
 ### A note link is a path with a keyword in front, because a scheme has a host
 
 `context://note/@supa/1-projects/context-lc-file-page-persistence/overview.md`
@@ -557,3 +572,36 @@ already true is that content scrolls *under* the bar rather than being pushed by
 it, which is the reference's own behaviour — so what is being asked for is a
 hide-on-scroll, and it wants its own decision.
 
+## Pressing a link to a note that isn't there makes it
+
+SUPA-341, 2026-12-24, behind `notes.editor-ux` (off until QA passes). A faded
+`[[Name]]` took the caret and nothing else.
+
+- **The server decides, never the screen.** A link is faded because the folders
+  loaded here hold no such name, and a phone loads almost none. The press reads
+  `notePaths`, which lists the live tree for this viewer, then
+  `planLinkedNote` opens the note, asks which of several, makes it, or says why
+  not. No answer means nothing is made, and Search opens with the name.
+- **The write is a create that refuses an existing file.** Two people pressing at
+  once, or a note this viewer can't see, meets `CONFLICT`, and that path is
+  opened. Nothing new was added to Convex for this.
+- **Where it goes.** A bare name is made beside the note it is in. A path is made
+  at that path, only in a folder that exists: a mistyped one would leave a folder
+  behind.
+- **A link to a path fades too, once the whole list is here.** `notePathsIndexed`
+  says the list holds every note this person can see, so a path not in it is a
+  missing note, drawn and pressed as one. Before that, or where notes can't be
+  added, a path link stays solid: a short list proves nothing.
+- **Only a plain click or a tap.** ⌘-click and middle-click do nothing, a hold
+  opens the link's menu without Open, and a read-only note has nothing to press.
+- **The phone's bridge message goes one way.** `missing-note` carries the name
+  and has no reply: the answer is another note opening. The guest sends it only
+  after the host's `links` said `makes`.
+- **The web can go first.** `notes.editor-ux-web` turns this and Highlight on in
+  the web build only, the desktop app included, and `useNoteUx.ts` is the one
+  place the two flags are read. Nobody has tried a press and a hold on a real
+  iPhone, so `notes.editor-ux` stays off until somebody has, and is not
+  launched by deleting it: that would turn the iPhone app on.
+
+The checks: `linkMakesNote.test.ts`, `linkMakesNoteOnServer.test.ts`,
+`notFoundNote.test.ts`, `noteUxWebOnly.test.ts`.

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { boundElsewhere, missingFrom } from "./wait-durable-object-home.mjs";
+import { boundElsewhere, boundElsewhereJsonc, missingFrom, stripJsonc } from "./wait-durable-object-home.mjs";
 
 const TOML = `
 [[durable_objects.bindings]]
@@ -50,4 +50,28 @@ test("the real config: staging and production wait for Tex's three live objects 
     boundElsewhere(toml, "production").map((entry) => `${entry.scriptName}#${entry.className}`).sort(),
     ["CreditRest", "TexChat", "TexJob"].map((name) => `context-agent#${name}`),
   );
+});
+
+const JSONC = `{
+  // a comment with "quotes" and a url https://x.example/a
+  "durable_objects": {
+    "bindings": [{ "name": "WORKSPACE_STORE", "class_name": "WorkspaceStore", "script_name": "context-mcp" },],
+  },
+  /* block */
+  "env": { "staging": { "durable_objects": { "bindings": [{ "class_name": "WorkspaceStore", "script_name": "context-mcp-staging" }] } } }
+}`;
+
+test("the email Worker's jsonc names the script holding its objects, per env", () => {
+  assert.deepEqual(boundElsewhereJsonc(JSONC, "production"), [{ className: "WorkspaceStore", scriptName: "context-mcp" }]);
+  assert.deepEqual(boundElsewhereJsonc(JSONC, "staging"), [{ className: "WorkspaceStore", scriptName: "context-mcp-staging" }]);
+  assert.deepEqual(boundElsewhereJsonc(JSONC, "other"), []);
+});
+
+test("comment stripping leaves a // inside a string alone", () => {
+  assert.equal(JSON.parse(stripJsonc('{"u": "https://a//b" // x\n}')).u, "https://a//b");
+});
+
+test("the real email Worker config parses and binds WorkspaceStore elsewhere", () => {
+  const text = readFileSync(new URL("../infra/email-worker/wrangler.jsonc", import.meta.url), "utf8");
+  assert.ok(boundElsewhereJsonc(text, "production").some((entry) => entry.className === "WorkspaceStore"));
 });

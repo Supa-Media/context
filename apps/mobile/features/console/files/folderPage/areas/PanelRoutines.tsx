@@ -209,7 +209,7 @@ function BudgetLine({ tools }: { tools: PanelRoutinesTools }) {
   if (budget === null) {
     return (
       <Text variant="treeMeta" style={[styles.warn, styles.budget]} testID="area-panel-routines-budget">
-        No bot holds this area, so its routines aren't sent. Pick a delegate under Owner.
+        This area names no bot, so its routines aren't sent. Pick one under Owner.
       </Text>
     );
   }

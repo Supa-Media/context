@@ -19,8 +19,10 @@ import { useObjectMoves } from "../useObjectMoves";
 import { NOTE_VISIBILITY_FLAG, visibilityThroughObject } from "../objectNoteVisibility";
 import { useFlag } from "../../../flags/useFlag";
 import { objectServes } from "./objectServes";
+import { listOneFolder } from "./folderListing";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
+import { movePage } from "../../home/phoneHistory";
 import { appSearchUrl, searchThroughGateway } from "../../search/gatewaySearch";
 import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
 import { useReadNotes } from "../useReadNotes";
@@ -30,9 +32,17 @@ type FileActionsDeps = { options: FileBrowserOptions; folderIcons: FolderIconsVa
 
 export function useFileActions(deps: FileActionsDeps) {
   const { options, folderIcons } = deps;
-  const { moved } = folderIcons;
+  const { moved: iconMoved } = folderIcons;
 
   const workspaceId = options.workspaceId as Id<"workspaces"> | null;
+  // What follows a file to its new path: its folder's icon, and the phone's ‹.
+  const moved = useCallback(
+    (from: string, to: string) => {
+      iconMoved(from, to);
+      movePage(from, to, workspaceId);
+    },
+    [iconMoved, workspaceId],
+  );
   const workspaceGenerationRef = useRef({ workspaceId, epoch: 0 });
   if (workspaceGenerationRef.current.workspaceId !== workspaceId) {
     workspaceGenerationRef.current = { workspaceId, epoch: workspaceGenerationRef.current.epoch + 1 };
@@ -40,11 +50,10 @@ export function useFileActions(deps: FileActionsDeps) {
   const slug = options.slug ?? null;
 
   /*
-    One folder's listing, from the Convex tree (`nodesListing.listFolder`).
-    The bucket is never listed for it (decided by the owner, 2026-10-13). The
-    query answers `null` where the tree does not serve the workspace; then the
-    `listFiles` action answers instead, from the same rows, and its refusal is
-    the answer.
+    One folder's listing (`folderListing.ts`): from the workspace's object, through the `listFiles` action, when the
+    object serves the tree; otherwise from the Convex tree (`nodesListing.listFolder`) first, and the action when the
+    query answers `null`. The bucket is never listed for it (decided by the owner, 2026-10-13), and the action's
+    refusal is the answer.
   */
   // Read through a ref: `listFiles` keeps one identity for the context's whole
   // life, because the root load re-runs (and resets the tree) whenever it changes.
@@ -53,15 +62,12 @@ export function useFileActions(deps: FileActionsDeps) {
   convex.current = convexClient;
   const listFilesAction = useAction(api.functions.files.listFiles);
   const listFiles = useCallback<typeof listFilesAction>(
-    async (args) => {
-      let fromTree = null;
-      try {
-        fromTree = await convex.current.query(api.functions.nodesListing.listFolder, args);
-      } catch {
-        // The action answers instead, from the same tree, and says why if it refuses.
-      }
-      return fromTree ?? (await listFilesAction(args));
-    },
+    async (args) =>
+      await listOneFolder(args, {
+        objectServes,
+        fromTree: async (treeArgs) => await convex.current.query(api.functions.nodesListing.listFolder, treeArgs),
+        fromAction: listFilesAction,
+      }),
     [listFilesAction],
   );
   const readNoteAction = useAction(api.functions.files.readNote);

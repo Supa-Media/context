@@ -68,7 +68,7 @@ describe("an AI client moving a note between keyed workspaces", { timeout: 30_00
     expect(await liveAt(p, p.to, "work/note-000.md")).not.toBeNull();
   });
 
-  test("a name already taken there is the engine's refusal, and nothing moves", async () => {
+  test("a name already taken there is refused, since an AI client named the exact path, and nothing moves", async () => {
     const p = await keyedPair();
     await connect(p);
 

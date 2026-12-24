@@ -4,6 +4,7 @@ import { WHY_LABEL, type Match, type PaletteItem } from "../../console/files/pal
 import { space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { Text } from "./Text";
+import { PickedName } from "./PickedName";
 import { POINTER_ROW_HEIGHT, PaletteRow, TOUCH_ROW_HEIGHT, highlightRuns } from "./PaletteRow";
 
 /**
@@ -133,21 +134,24 @@ export function PaletteResultRow({
         styles.row,
         { height: touch ? RICH_TOUCH_ROW_HEIGHT : RICH_POINTER_ROW_HEIGHT },
         hovered && !selected && styles.hover,
-        selected && !touch && styles.selected,
       ]}
     >
       <View style={styles.top}>
-        <Text variant={label} numberOfLines={1} style={styles.title}>
-          {title.map((run, index) =>
-            run.matched ? (
-              <Text key={index} variant={label} style={styles.mark} testID="palette-mark">
-                {run.text}
-              </Text>
-            ) : (
-              run.text
-            ),
-          )}
-        </Text>
+        <View style={styles.titleBox}>
+          <PickedName on={selected && !touch} seed={testID}>
+            <Text variant={label} numberOfLines={1} style={[styles.title, selected && !touch && styles.mark]}>
+              {title.map((run, index) =>
+                run.matched ? (
+                  <Text key={index} variant={label} style={styles.mark} testID="palette-mark">
+                    {run.text}
+                  </Text>
+                ) : (
+                  run.text
+                ),
+              )}
+            </Text>
+          </PickedName>
+        </View>
         {reason === null ? null : (
           <Text
             variant="treeMeta"
@@ -186,15 +190,16 @@ const makeStyles = (colors: Colors) =>
       overflow: "hidden",
     },
     hover: { backgroundColor: colors.surface2 },
-    selected: { backgroundColor: colors.accentDim },
     top: { flexDirection: "row", alignItems: "baseline", gap: space.x3, minWidth: 0 },
-    title: { flex: 1, minWidth: 0, color: colors.text },
+    // A row, so a long name gives way inside the highlighter.
+    titleBox: { flex: 1, minWidth: 0, flexDirection: "row" },
+    title: { flexShrink: 1, color: colors.text },
     mark: { color: colors.text, fontWeight: "600" },
     reason: { flexShrink: 0, color: colors.muted },
     // A reason is plain words that count, the same muted ink for every kind (UI guide 1: iris means someone
     // else's workspace and nothing else).
     meaning: { color: colors.muted },
-    snippet: { color: colors.text2, marginTop: 1 },
+    snippet: { color: colors.text2 },
     snippetMark: { color: colors.text, fontWeight: "600" },
-    meta: { marginTop: 2 },
+    meta: {},
   });

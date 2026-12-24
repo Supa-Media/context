@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { Icon } from "../../design/components/Icon";
 import { useColors, useTheme } from "../../design/theme";
 import { castChatLooks, pointerType, radii, space, type CastChatLookColors } from "../../design/tokens";
@@ -157,7 +158,7 @@ function Window({
         </View>
         {onClose === undefined ? null : (
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close the chat" style={styles.close} testID="cast-chat-close">
-            <Icon name="close" size={14} color={look.muted} />
+            <Icon name="close" size={14} />
           </Pressable>
         )}
       </View>
@@ -180,7 +181,7 @@ function Window({
             {window.draft === "" ? "Message…" : window.draft}
           </Text>
           <View style={[styles.send, { backgroundColor: look.chip }]}>
-            <Icon name="arrowRight" size={14} color={look.muted} />
+            <Icon name="arrowRight" size={14} />
           </View>
         </View>
       </View>
@@ -249,7 +250,7 @@ function ToolRow({ tool, look }: { tool: ChatTool; look: CastChatLookColors }) {
       {tool.done ? (
         <Icon name="check" size={13} color={look.ok} />
       ) : (
-        <ActivityIndicator size="small" color={look.muted} style={styles.spinner} />
+        <Busy size={13} color={look.muted} />
       )}
       <Text style={[styles.toolText, { color: look.ink, fontFamily: SYSTEM_FONT }]} numberOfLines={2}>
         {tool.verb} <Text style={{ color: look.muted }}>{tool.what}</Text>
@@ -282,7 +283,6 @@ const styles = StyleSheet.create({
   cardHead: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 34, paddingHorizontal: space.x3 },
   cardTitle: { fontSize: pointerType.ui, fontWeight: "600" },
   tool: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingHorizontal: space.x3, paddingVertical: space.x1, borderTopWidth: 1 },
-  spinner: { width: 13, height: 13, transform: [{ scale: 0.6 }] },
   toolText: { flex: 1, fontSize: pointerType.ui },
   foot: { padding: space.x3 },
   box: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 44, paddingLeft: space.x3, paddingRight: space.x1, borderWidth: 1, borderRadius: radii.control },

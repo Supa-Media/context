@@ -23,6 +23,7 @@ import { objectFirstGrep } from "../src/store/objectLookup.js";
 import { GREP_BYTES_PER_CALL, GREP_JUDGE_ROWS, GREP_LIST_ROWS, GREP_SLICE_BYTES, GREP_SLICE_NOTES, grepHere } from "../src/workspaceStore/grepHere.js";
 import { judgeFor } from "../src/workspaceStore/serve.js";
 import { toolGrepNotes } from "../src/tools/grepNotes.js";
+import { workspaceGrepIndex } from "../src/workspaceStore/grepIndex.js";
 
 let DatabaseSync = null;
 try {
@@ -47,7 +48,7 @@ function durableSql() {
   };
 }
 
-function namespace() {
+function namespace(onStore = null, concurrency = true) {
   const objects = new Map();
   return {
     idFromName: (name) => ({ name }),
@@ -55,7 +56,8 @@ function namespace() {
       if (!objects.has(id.name)) {
         const sql = durableSql();
         const kept = texObjects(sql);
-        const store = { objects: kept, rows: workspaceRows(sql), members: workspaceMembers(sql), facts: workspaceFacts(sql, kept) };
+        const store = { sql, objects: kept, rows: workspaceRows(sql), members: workspaceMembers(sql), facts: workspaceFacts(sql, kept), grepConcurrencyEnabled: concurrency };
+        onStore?.(store);
         objects.set(id.name, { fetch: (request) => serveWorkspaceStore(store, request) });
       }
       return objects.get(id.name);
@@ -81,8 +83,8 @@ const NOTES = [
   ["projects/locked.md", "---\ncontext_encryption: v1\n---\nTODO hidden\n"],
 ];
 
-async function seeded(notes = NOTES) {
-  const env = { WORKSPACE_STORE: namespace() };
+async function seeded(notes = NOTES, { onStore = null, concurrency = true } = {}) {
+  const env = { WORKSPACE_STORE: namespace(onStore, concurrency) };
   const ws = workspaceClient(env, "ws_one");
   await ws.rows.put([
     ...notes.map(([path], n) => ({ id: `n${n}`, noteId: ID(n), path, kind: "file", uploaded: 1_762_000_000_000, at: 10 })),
@@ -93,6 +95,9 @@ async function seeded(notes = NOTES) {
   await ws.setHome(HOMES.OBJECT);
   return ws;
 }
+
+const directGrep = (ws, request = {}) => ws.grep({ scope: "private", groups: [], ...request });
+const manyNotes = (count = 300) => Array.from({ length: count }, (_, n) => [`many/${String(n).padStart(4, "0")}.md`, `needle ${n}\n`]);
 
 const READERS = {
   team: { scope: "team", groups: [] },
@@ -178,6 +183,88 @@ test("a long grep lets another read of the object in between its slices", { skip
   assert.deepEqual(order, ["other", "grep"], "the second read is answered while the first grep is still going");
 });
 
+test("ws.grep queues only after files narrow the candidates", { skip }, async () => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let held = false;
+  const ws = await seeded(manyNotes(), { onStore(store) {
+    const get = store.objects.get.bind(store.objects);
+    store.objects.get = (...args) => {
+      if (!held) { held = true; entered.resolve(); return release.promise.then(() => get(...args)); }
+      return get(...args);
+    };
+  } });
+  const large = directGrep(ws, { pattern: "needle", limit: 500 });
+  await entered.promise;
+  const narrow = await directGrep(ws, { pattern: "needle", files: "many/0000.md" });
+  assert.equal(narrow.total, 1);
+  assert.equal(narrow.queueWaitMs, 0, "a files-filtered one-note grep does not wait for the large scan");
+  release.resolve();
+  assert.equal((await large).read, 300);
+});
+
+test("two large ws.grep scans serialize per object", { skip }, async () => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let active = 0;
+  let maxActive = 0;
+  const ws = await seeded(manyNotes(), { onStore(store) {
+    const get = store.objects.get.bind(store.objects);
+    store.objects.get = async (...args) => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      if (active === 1) { entered.resolve(); await release.promise; }
+      try { return get(...args); } finally { active -= 1; }
+    };
+  } });
+  const first = directGrep(ws, { pattern: "needle", limit: 500 });
+  await entered.promise;
+  const second = directGrep(ws, { pattern: "needle", limit: 500 });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  release.resolve();
+  const [, answer] = await Promise.all([first, second]);
+  assert.ok(answer.queueWaitMs > 0, `second scan waited ${answer.queueWaitMs}ms`);
+});
+
+test("ws.grep concurrency can be disabled per object", { skip }, async () => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let active = 0;
+  let maxActive = 0;
+  const ws = await seeded(manyNotes(), { concurrency: false, onStore(store) {
+    const get = store.objects.get.bind(store.objects);
+    store.objects.get = async (...args) => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      if (active === 1) { entered.resolve(); await release.promise; }
+      try { return get(...args); } finally { active -= 1; }
+    };
+  } });
+  const first = directGrep(ws, { pattern: "needle", limit: 500 });
+  await entered.promise;
+  const second = directGrep(ws, { pattern: "needle", limit: 500 });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  release.resolve();
+  const [, answer] = await Promise.all([first, second]);
+  assert.equal(answer.queueWaitMs, 0, "disabled concurrency records no queue wait");
+  assert.ok(maxActive > 1, "the second large scan overlaps when concurrency is disabled");
+});
+
+test("a failed ws.grep releases the queue", { skip }, async () => {
+  let fail = true;
+  const ws = await seeded(manyNotes(), { onStore(store) {
+    const get = store.objects.get.bind(store.objects);
+    store.objects.get = (...args) => {
+      if (fail) { fail = false; throw new Error("synthetic body read failure"); }
+      return get(...args);
+    };
+  } });
+  await assert.rejects(directGrep(ws, { pattern: "needle", limit: 500 }));
+  const answer = await directGrep(ws, { pattern: "needle", limit: 500 });
+  assert.equal(answer.read, 300);
+  assert.equal(answer.queueWaitMs, 0, "the failed scan left no held queue entry");
+});
+
 test("a partial grep with no match yet says it is not a final answer, on both paths", { skip }, async () => {
   const notes = Array.from({ length: 3 }, (_, n) => [`big/${n}.md`, `${"x".repeat(Math.ceil(GREP_BYTES_PER_CALL / 2) + 1)}\n`]);
   const ws = await seeded(notes);
@@ -227,4 +314,37 @@ test("listing and judging a big tree yield before the first note is read (SUPA-2
   assert.equal(readBeforeFirstYield, false, "the object yielded at least once before reading the first note");
   const expected = Math.floor((files + 2) / GREP_LIST_ROWS) + Math.floor((files + 1) / GREP_JUDGE_ROWS);
   assert.ok(yields >= expected - 1, `yielded ${yields} times while listing and judging ${files + 2} rows`);
+});
+
+test("an answer from the trigram index says what it searched, with no count of the notes it did not read", { skip }, async () => {
+  let held = null;
+  const ws = await seeded(NOTES, { onStore: (store) => {
+    held = store;
+    store.grepIndex = workspaceGrepIndex(store.sql, { rows: store.rows });
+    store.grepIndexServes = true;
+  } });
+  while (held.grepIndex.catchUp() > 0);
+  const { rules, overrides } = parsedRules(RULES);
+  const logged = [];
+  const objectGrep = objectFirstGrep({ client: ws, home: HOMES.OBJECT, scope: "private", names: [], workspaceId: "ws_one", log: (event, fields) => logged.push({ event, ...fields }) });
+  const say = async (args) => (await toolGrepNotes({ objectGrep }, "private", rules, overrides, args)).content.map((part) => part.text).join("\n");
+
+  const all = await say({ grep: "todo" });
+  assert.match(all, /^3 matching lines for "todo" in 3 notes \(searched every note\)\n/, all);
+  assert.match(all, /\[1 encrypted note was not searched\]/, all);
+  assert.deepEqual(logged.map(({ event, served, indexed }) => ({ event, served, indexed })), [{ event: "workspace_object_grep", served: true, indexed: true }]);
+  const first = await say({ grep: "todo", limit: 1 });
+  assert.match(first, /^1 matching line for "todo" in 1 note \(searched every note up to the cursor below\)/, first);
+  assert.match(first, /\[more: there are notes past this one still to search; call search again with the same query and args, and cursor: "areas\/health\/log\.md"\]/, first);
+  const none = await say({ grep: "nowhere", prefix: "projects", cursor: "projects/a.md" });
+  assert.match(none, /^\(no lines match "nowhere"; searched every note asked for from the cursor\)/, none);
+  for (const out of [all, first, none]) assert.doesNotMatch(out, /NaN|null|undefined|read \d/, out);
+
+  // A page that ends with no match yet, as one of very long notes can.
+  const partial = await toolGrepNotes({ objectGrep: async () => ({ served: true, indexed: true, notes: [], read: 3, encrypted: 0, cursor: "big/2.md", total: null, before: null, queueWaitMs: 0 }) }, "private", rules, overrides, { grep: "needle" });
+  assert.match(partial.content[0].text, /^\(no lines match "needle" yet; searched every note up to the cursor below, with more to search, so this is not a final answer\)/);
+
+  held.grepIndexServes = false;
+  assert.match(await say({ grep: "todo" }), /read 4 of 4 notes/);
+  assert.equal(logged.at(-1).indexed, false);
 });

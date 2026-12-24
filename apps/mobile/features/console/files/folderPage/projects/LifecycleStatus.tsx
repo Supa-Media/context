@@ -1,6 +1,6 @@
 /**
  * A project's Status section in the side panel (Seyi, 2026-12-07; doc projects/project-lifecycle/about.md
- * in @supa), on for everyone. Drawn to the UI/UX guide (projects/context-ui-ux-guide, sections 2 and 7): no pill,
+ * in @supa), on for everyone. Drawn to the UI/UX guide (resources/design/ui-guide, sections 2 and 7): no pill,
  * badge, tinted box or coloured dot; a status is plain words with its pencil mark (`StatusWords`), and an open
  * step says when it is due, or "overdue". One line that says what holds the project up, with
  * Approve on it for a waiting approver and the open step's file to open in a new tab, then every step of
@@ -12,6 +12,7 @@
  * 2026-12-09), from the gateway's list (`/files/lifecycle-unknown`).
  */
 
+import { errorWords } from "../../browser/errorWords";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { StatusWords } from "../../../../design/components/StatusWords";
@@ -135,7 +136,7 @@ export function ProjectLifecycle({
       remember(next);
       return true;
     } catch (error) {
-      setProblem(`${failed}: ${error instanceof Error ? error.message : "the file did not save"}`);
+      setProblem(`${failed}: ${errorWords(error, "the file did not save")}`);
       return false;
     }
   };
@@ -160,7 +161,7 @@ export function ProjectLifecycle({
       await host.io.write(own, copy);
       remember(copy);
     } catch (error) {
-      setProblem(`Couldn't start the lifecycle: ${error instanceof Error ? error.message : "the file did not save"}`);
+      setProblem(`Couldn't start the lifecycle: ${errorWords(error, "the file did not save")}`);
     }
   };
   const moved = "The step has moved on. Open the project again to see where it is.";
@@ -414,7 +415,7 @@ function StepLine({
   const due = paused ? null : dueWords(step, now);
   return (
     <View style={styles.step} testID={`lifecycle-step-${step.id}`}>
-      <Pressable onPress={onToggle} role="button" accessibilityLabel={failed ? `${step.step}, failed` : undefined} accessibilityState={{ expanded }} style={[styles.line, phone && styles.lineTap]}>
+      <Pressable onPress={onToggle} role="button" accessibilityLabel={failed ? `${step.step}, failed` : undefined} accessibilityState={{ expanded }} aria-expanded={expanded} style={[styles.line, phone && styles.lineTap]}>
         {step.state === "blocked" || failed ? (
           <StatusWords tone="blocked" numberOfLines={failed ? 2 : 1} style={styles.blockedName} testID={`lifecycle-step-${step.id}-${step.state}`}>
             {failed ? `${step.step} failed` : step.step}

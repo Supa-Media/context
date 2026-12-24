@@ -33,6 +33,7 @@ const SESSION_FIELDS = Object.freeze([
   "setupReach",
   "texChatId",
   "texTaggerId",
+  "texTaggerStaff",
   "helper",
   "expiresAt",
   "toolsListedAt",

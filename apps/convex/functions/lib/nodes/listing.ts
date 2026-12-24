@@ -131,10 +131,22 @@ export function folderRowsStore(
   } as unknown as FileStore;
 }
 
-/** Where this workspace's tree is now, read in the caller's transaction. */
 /** Whether the tree serves this workspace now (`treeServes`). */
 export async function treeServesNow(db: QueryCtx["db"], workspaceId: Id<"workspaces">): Promise<boolean> {
   return treeServes(await treeRowOf(db, workspaceId));
+}
+
+/**
+ * Whether the workspace's notes and rows are read from its workspace object (`workspaceObjectHomes.home` is
+ * `object`), so Convex's `nodes` copy is not what a reader should list. That copy is the one the off-Convex project
+ * stops writing (`files.tree-copy-stopped`, SUPA-93): a reader left on it would list a stale folder once it stops.
+ */
+export async function objectHomeNow(db: QueryCtx["db"], workspaceId: Id<"workspaces">): Promise<boolean> {
+  const record = await db
+    .query("workspaceObjectHomes")
+    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+    .unique();
+  return record?.home === "object";
 }
 
 /** One folder's listing at `clearance`, from the tree's rows and its privacy mirror. */

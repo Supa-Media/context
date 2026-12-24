@@ -1,5 +1,7 @@
 # App and console — property chips
 
+The chips are one details line since 2026-12-22: see [the quiet note page](./quiet-note-page.md). How a pick is written, and which notes have none, still holds.
+
 ## A note's common properties are chips under its name, a new note's included (2026-10-14)
 
 **Decided by the owner, 2026-10-14**, asking for "a dropdown for the
@@ -104,7 +106,7 @@ into three piles, of the pencil loop round filters: "this looks good", then
   text. A status is the marker in its group's colour (`StatusPill`). A picked
   owner in quick add is underlined.
 - **A filter or scope that is on is circled in pencil, and one that is off is
-  plain words** (`sketch/LoopChoice`, `SketchBox`): ⌘K's filter words, the
+  plain words** (`sketch/SwipeChoice`, `SketchBox`): ⌘K's filter words, the
   workspace scope, "In <folder>", Look in, Activity and vault filters, Shared
   with me, and the phone's "Tagged".
 - **The app talking about itself keeps its capsules**: save state, In trash,

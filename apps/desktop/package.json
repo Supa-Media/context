@@ -1,6 +1,6 @@
 {
   "name": "@context/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Meeting capture on the desktop — notices the meeting, records it without a bot joining the call, and writes the note into the customer's own bucket",
   "homepage": "https://context.lc",
@@ -14,6 +14,8 @@
     "build": "node scripts/build.mjs",
     "test": "node --experimental-strip-types --import ../mcp/test/wasmRegister.mjs test/test.mjs",
     "smoke": "node test/launch.smoke.mjs",
+    "verify": "node verify/src/run.mjs",
+    "verify:test": "node verify/test/test.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "echo \"no lint configured yet\" && exit 0",
     "package": "node scripts/build.mjs && electron-builder --mac --config electron-builder.yml --publish never",

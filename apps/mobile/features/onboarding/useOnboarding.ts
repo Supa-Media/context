@@ -120,7 +120,7 @@ export interface OnboardingController {
   connect: (values: ConnectFormValues) => Promise<{ status: string }>;
   connectState: ConnectState;
   managed: ManagedOffer | null;
-  /** "I'll do this later" — out to the console, whose setup widget asks again. */
+  /** "I'll do this later" — out to the console; storage stays in Settings → Storage. */
   skipStorage: () => void;
   continuePastStorage: () => void;
 

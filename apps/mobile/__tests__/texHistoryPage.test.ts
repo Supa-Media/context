@@ -90,20 +90,38 @@ async function type(id: string, value: string) {
 const SHOWN_KINDS = ["text", "tool", "judge", "note", "advisor", "mail_check", "job"];
 
 describe("the chat's history file", () => {
+  // On a phone the control is at the left, and a list lined up by its right edge opened past the screen's edge.
+  test("the day menu opens on the screen from a control at the left of a phone", async () => {
+    Object.defineProperty(document.documentElement, "clientWidth", { value: 390, configurable: true });
+    Object.defineProperty(document.documentElement, "clientHeight", { value: 844, configurable: true });
+    act(() => void window.dispatchEvent(new Event("resize")));
+    await render(fixtureSource());
+    await press("tex-history-open-full");
+    const control = byTestId("tex-history-day-choice")!.parentElement!;
+    control.getBoundingClientRect = () => ({ x: 16, y: 120, left: 16, top: 120, right: 96, bottom: 150, width: 80, height: 30, toJSON: () => ({}) });
+    await press("tex-history-day-choice");
+    const menu = document.querySelector('[role="menu"]') as HTMLElement;
+    const at = getComputedStyle(menu);
+    expect(parseFloat(at.left)).toBe(16);
+    expect(parseFloat(at.left) + parseFloat(at.width)).toBeLessThanOrEqual(390 - 8);
+    for (const day of ["today", "yesterday", "all", "pick"]) expect(menu.contains(byTestId(`tex-history-day-choice-option-${day}`))).toBe(true);
+    expect(byTestId("tex-history-day-choice-option-today")!.getAttribute("aria-checked")).toBe("true");
+  });
+
   test("is one tap from the hub's history, one line a message, the turn in the order it happened", async () => {
     await render(fixtureSource());
     await press("tex-history-open-full");
     expect(byTestId("tex-history")).not.toBeNull();
     expect(byTestId("tex-history-day-2026-11-02")?.textContent).toContain("Today");
     const line = (id: string) => byTestId(`tex-history-entry-${id}`)?.textContent ?? "";
-    expect(line("me-e1")).toBe("9:02 AMYouwhat's on my calendar today?");
+    expect(line("me-e1")).toBe("You9:02 AMwhat's on my calendar today?");
     // The turn's two calls are one line, opened on a tap.
-    expect(line("calls:me-e3")).toBe("▸ 2 tool calls · calendar_events, read_note");
+    expect(line("calls:me-e3")).toBe("Tools2 tool calls · calendar_events, read_note");
     expect(byTestId("tex-history-entry-me-e3")).toBeNull();
     await press("tex-history-entry-calls:me-e3");
     expect(line("me-e3")).toBe("calendar_events");
     expect(line("me-e4")).toBe("read_note · result withheld (another workspace)");
-    expect(line("me-e6")).toBe("9:03 AMTexStandup at 10 and the dentist at 3.");
+    expect(line("me-e6")).toBe("Tex9:03 AMStandup at 10 and the dentist at 3.");
     // Tex's answer is said once: its text, not the gateway's copy of it as well.
     expect(text().split("Standup at 10").length - 1).toBe(1);
     // Thinking is off until asked for.
@@ -161,11 +179,12 @@ describe("the chat's history file", () => {
     expect(asked).toEqual([{ kinds: SHOWN_KINDS, day: "2026-11-02", before: LATEST }]);
     // A job's work is always read, folded under its own line: Tex · Minion 1, its state and how much it did.
     const job = byTestId("tex-history-entry-job:2026-11-02:maritime")?.textContent ?? "";
-    expect(job).toBe("9:10 AMTex · Minion 1▾ Research maritime.shrunning3 steps");
-    expect(byTestId("tex-history-entry-calls:me-j2")?.textContent).toBe("▸ 2 tool calls · browse ×2 · 1 failed");
+    expect(job).toBe("Tex · Minion 19:10 AMResearch maritime.shrunning3 steps");
+    expect(byTestId("tex-history-entry-calls:me-j2")?.textContent).toBe("2 tool calls · browse ×2 · 1 failed");
     expect(byTestId("tex-history-entry-me-j4")?.textContent).toBe("advisor · Pricing page is the one to read; skip the blog.");
     await press("tex-history-entry-calls:me-j2");
-    expect(byTestId("tex-history-entry-me-j3")?.textContent).toBe("✕ browse · failed");
+    expect(byTestId("tex-history-entry-me-j3")?.textContent).toBe("browse · failed");
+    expect(byTestId("tex-history-entry-me-j3")?.querySelector('[data-icon="close"]')).not.toBeNull();
     expect(text()).not.toContain("The blog is old");
     await press("tex-history-show-thinking");
     expect(text()).toContain("advisor thinking · They want cost first. The blog is old.");
@@ -258,11 +277,11 @@ describe("the chat's history file", () => {
   test("a group's history says whose it is and names who sent each text, and a chat that is not yours shows none of it", async () => {
     await render(fixtureSource(), { chat: "g-team", view: "history" });
     expect(text()).toContain("History · Team Night");
-    expect(byTestId("tex-history-entry-g-team-e1")?.textContent).toBe("9:02 AMAdawhat's on my calendar today?");
+    expect(byTestId("tex-history-entry-g-team-e1")?.textContent).toBe("Ada9:02 AMwhat's on my calendar today?");
     // Cy's 👍 sits under the text it was on, never as a line of its own.
     expect(byTestId("tex-history-entry-g-team-e7")).toBeNull();
     expect(byTestId("tex-history-reactions-g-team-e6")?.textContent).toBe("👍 Cy");
-    expect(byTestId("tex-history-entry-g-team-e8")?.textContent).toBe("9:05 AMBo↳ Ada: what's on my calendar today?I'll bring snacks to standup");
+    expect(byTestId("tex-history-entry-g-team-e8")?.textContent).toBe("Bo9:05 AMAda: what's on my calendar today?I'll bring snacks to standup");
     const source = fixtureSource();
     expect((await source.ledger("g-someone-elses", {})).kind).toBe("notYours");
     expect((await source.sees("g-someone-elses")).kind).toBe("notYours");

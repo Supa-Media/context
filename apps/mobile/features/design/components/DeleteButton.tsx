@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 import { radii } from "../tokens";
-import { useColors, useThemedStyles, type Colors } from "../theme";
+import { useThemedStyles, type Colors } from "../theme";
 import { PressRow } from "./Button";
 import { Icon } from "./Icon";
 
@@ -29,7 +29,6 @@ export function DeleteButton({
   disabled?: boolean;
   testID?: string;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   return (
     <PressRow
@@ -42,7 +41,7 @@ export function DeleteButton({
       hitSlop={6}
       testID={testID}
     >
-      <Icon name="trash" size={16} color={colors.text2} />
+      <Icon name="trash" size={16} />
     </PressRow>
   );
 }

@@ -1,14 +1,10 @@
-import { createContext, useState } from "react";
-import { Linking, StyleSheet, View } from "react-native";
+import { createContext, useState, type ReactNode } from "react";
+import { Linking } from "react-native";
 import type { WebsiteStateView } from "@context/shared";
-import { Button } from "../../../design/components/Button";
-import { StatusWords } from "../../../design/components/StatusWords";
-import { Grow, Row } from "../../../design/components/Card";
-import { CopyField } from "../../../design/components/CopyField";
-import { Hint } from "../../../design/components/Field";
 import { FormError } from "../../../design/components/Input";
-import { Text } from "../../../design/components/Text";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { Switch } from "../../../design/components/Switch";
+import { useCopy } from "../../../design/useCopy";
+import { RowButton, RowButtons, RowDetail, RowNote, SettingsRow } from "../rows/SettingsRow";
 import { consoleOrigin } from "../../files/shareOrigin";
 import { useArming } from "../../useArming";
 import { describeWebsiteFailure, websiteAddress, websiteWarning } from "../../website/website";
@@ -26,128 +22,82 @@ import { useWebsite, type WebsiteActions, type WebsiteCardView } from "../../web
  * Who may press them is the server's answer (`canManage`): a member sees the
  * state and no control, absent rather than disabled, like every card here.
  */
-export function WebsiteCard({ view, origin }: { view: WebsiteCardView; origin: string }) {
-  const styles = useThemedStyles(makeStyles);
+export function WebsiteRows({ view, origin, domain }: { view: WebsiteCardView; origin: string; /** The domain's rows, between the address and the way in. */ domain?: ReactNode }) {
   const { state, actions } = view;
-
-  if (view.failed) {
-    return <FormError headline="Couldn't load this workspace's website." next="Reload the page to try again." />;
-  }
-  if (state === undefined) {
-    return (
-      <View>
-        <Text variant="rowSub">Loading…</Text>
-      </View>
-    );
-  }
-
-  const address = websiteAddress(origin, state.handlePath);
-  const on = state.state === "enabled";
-  const open = () => void Linking.openURL(address.url).catch(() => undefined);
-  return (
-    <View>
-      <View testID="website-card">
-        <Row>
-          <Grow>
-            <Text variant="rowTitle">Website</Text>
-          </Grow>
-          <StatusWords tone={on ? "ok" : "quiet"} testID="website-pill">
-            {on ? "Live" : "Off"}
-          </StatusWords>
-        </Row>
-        {on ? (
-          <CopyField value={address.url} label="Copy your website's address" style={styles.block} />
-        ) : (
-          <Text variant="rowSub" style={styles.sub}>
-            {`Your site will open at ${address.short}`}
-          </Text>
-        )}
-        {actions !== undefined ? (
-          <SwitchRow state={state} actions={actions} short={address.short} onOpen={on ? open : undefined} />
-        ) : on ? (
-          <Row divided style={styles.block}>
-            <OpenButton onPress={open} />
-          </Row>
-        ) : null}
-      </View>
-      {actions === undefined ? (
-        <Text variant="foot" style={styles.block}>
-          Only an owner of this workspace can change its website.
-        </Text>
-      ) : null}
-    </View>
-  );
+  if (view.failed) return <>
+    <FormError headline="Couldn't load this workspace's website." next="Reload the page to try again." />
+    {domain}
+  </>;
+  if (state === undefined) return <>
+    <SettingsRow icon="globe" title="Website" value="Loading" />
+    {domain}
+  </>;
+  return <LoadedRows state={state} actions={actions} address={websiteAddress(origin, state.handlePath)} domain={domain} />;
 }
 
-function OpenButton({ onPress }: { onPress: () => void }) {
-  return (
-    <Button
-      variant="mini"
-      label="Open site"
-      accessibilityLabel="Open your website"
-      onPress={onPress}
-      testID="website-open"
-    />
-  );
-}
-
-function SwitchRow({
-  state,
-  actions,
-  short,
-  onOpen,
-}: {
-  state: WebsiteStateView;
-  actions: WebsiteActions;
-  short: string;
-  onOpen?: () => void;
-}) {
-  const styles = useThemedStyles(makeStyles);
+function LoadedRows({ state, actions, address, domain }: { state: WebsiteStateView; actions?: WebsiteActions; address: { url: string; short: string }; domain?: ReactNode }) {
   const on = state.state === "enabled";
+  const copy = useCopy(address.url);
   const [failure, setFailure] = useState<string | undefined>();
+  // Turning it on or off changes what anyone on the internet can open: said first, then pressed once more.
   const arming = useArming(async () => {
     setFailure(undefined);
     try {
-      await (on ? actions.disable() : actions.enable());
+      await (on ? actions?.disable() : actions?.enable());
     } catch (error) {
       setFailure(describeWebsiteFailure(error, !on));
     }
   });
-  const label =
-    arming.stage === "working"
-      ? on
-        ? "Turning off…"
-        : "Turning on…"
-      : arming.stage === "armed"
-        ? "Confirm"
-        : on
-          ? "Turn off"
-          : "Turn on";
+  const working = arming.stage === "working";
   return (
-    <View>
-      <Row divided style={styles.block}>
-        {onOpen !== undefined ? <OpenButton onPress={onOpen} /> : null}
-        <View style={styles.grow} />
-        <Button
-          variant={on ? "danger" : "mini"}
-          label={label}
-          disabled={arming.stage === "working"}
-          accessibilityLabel={
-            arming.stage === "armed" ? (on ? "Confirm turning off your website" : "Confirm turning on your website") : undefined
-          }
-          onPress={arming.press}
-          testID="website-switch"
-        />
-      </Row>
+    <>
+      <SettingsRow
+        icon="globe"
+        title="Website"
+        value={working ? (on ? "Turning off" : "Turning on") : on ? "Live" : "Off"}
+        valueTestID="website-pill"
+        control={
+          actions === undefined ? null : <Switch value={on} disabled={working} onValueChange={arming.press} label="Website" testID="website-switch" />
+        }
+      />
       {arming.stage === "armed" ? (
-        <Hint>
-          <Text variant="hint" testID="website-warning">
-            {websiteWarning(state, short)}
-          </Text>
-        </Hint>
+        <RowDetail>
+          <RowNote testID="website-warning">{websiteWarning(state, address.short)}</RowNote>
+          <RowButtons>
+            <RowButton
+              label={on ? "Turn off" : "Turn on"}
+              confirm={on}
+              kind="primary"
+              accessibilityLabel={on ? "Confirm turning off your website" : "Confirm turning on your website"}
+              onPress={arming.press}
+              testID="website-confirm"
+            />
+          </RowButtons>
+        </RowDetail>
       ) : null}
-      {failure !== undefined ? <FormError headline={failure} style={styles.formError} /> : null}
-    </View>
+      {failure !== undefined ? <FormError headline={failure} /> : null}
+      <SettingsRow
+        icon="link"
+        title="Address"
+        value={address.short}
+        control={on ? <RowButton label={copy.label} accessibilityLabel="Copy your website's address" onPress={copy.copy} testID="website-copy" /> : null}
+      />
+      {domain}
+      {on ? (
+        <SettingsRow
+          icon="out"
+          title="Your site"
+          control={
+            <RowButton
+              label="Open"
+              accessibilityLabel="Open your website"
+              onPress={() => void Linking.openURL(address.url).catch(() => undefined)}
+              testID="website-open"
+            />
+          }
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -158,16 +108,9 @@ function SwitchRow({
  */
 export const WebsiteViewOverride = createContext<WebsiteCardView | null>(null);
 
-/** The card as the Website section mounts it, subscribed to the server's view. */
-export function LiveWebsiteCard({ workspaceId }: { workspaceId: string | null }) {
+/** The rows as the Website section mounts it, subscribed to the server's view. */
+export function LiveWebsiteRows({ workspaceId, domain }: { workspaceId: string | null; domain: ReactNode }) {
   const view = useWebsite(workspaceId);
-  return <WebsiteCard view={view} origin={consoleOrigin()} />;
+  return <WebsiteRows view={view} origin={consoleOrigin()} domain={domain} />;
 }
 
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    sub: { marginTop: 2 },
-    block: { marginTop: 13 },
-    grow: { flex: 1 },
-    formError: { marginTop: 8 },
-  });

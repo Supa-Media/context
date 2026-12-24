@@ -6,18 +6,18 @@
  * Everything a person or the database wrote goes through `esc`. A page never puts a value into
  * HTML any other way.
  */
-import { IC } from "./icons";
+import { drawGraphs } from "./graph";
+import { ic } from "./icons";
 import { S, days, store } from "./state";
-import { face, pencil, status, type Tone } from "./marks";
+import { face, hash, picked, pickedIf, status, waitBox, type Tone } from "./marks";
 
-export { days };
+export { days, hash, ic, picked, pickedIf, waitBox };
 
-export const ic = (k: string, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[k] || ""}</svg>`;
 export const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 export const money = (n: number, d = 2) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 export const plural = (n: number, a: string, b: string) => n + " " + (n === 1 ? a : b);
 export const delta = (v: number, good = true, unit = "") => `<span class="${v >= 0 === good ? "up" : "dn"}">${v >= 0 ? "+" : ""}${v}${unit}</span>`;
-export const REPLAY = '<a class="link" href="https://context.lc/lab" target="_blank" rel="noopener">Open in Replay ↗</a>';
+export const REPLAY = '<a class="link" href="https://context.lc/lab" target="_blank" rel="noopener">Open in Replay</a>';
 
 /** Panels people folded stay folded, in this browser. */
 export const shut = new Set<string>(store.get("shut", ["usage-pages", "usage-buttons", "costs-model", "turns-models"]));
@@ -28,15 +28,15 @@ export function panel(key: string, title: string, meta: string, body: string, ac
 
 /** A number tile. With `attrs` it is a button (a `data-act` that goes somewhere, or `aria-pressed` for a filter). */
 export const kpi = (l: string, v: string | number, d = "", attrs = "", sp = "") =>
-  `<${attrs ? "button" : "div"} class="kpi" ${attrs}><div class="l">${l}${attrs && !/aria-pressed/.test(attrs) ? ic("next") : attrs ? ic("filter") : ""}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ""}${sp ? `<div class="sp">${sp}</div>` : ""}</${attrs ? "button" : "div"}>`;
+  `<${attrs ? "button" : "div"} class="kpi" ${attrs}><div class="l">${pickedIf(/aria-pressed="true"/.test(attrs), l)}${attrs && !/aria-pressed/.test(attrs) ? ic("next") : attrs ? ic("filter") : ""}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ""}${sp ? `<div class="sp">${sp}</div>` : ""}</${attrs ? "button" : "div"}>`;
 
 /** Tones: '' (plain), ok, warn, bad, acc, team. */
-/** Status words with the guide's pencil mark (never a pill; the old name stays for its callers). */
+/** Status words with their icon (never a pill; the old name stays for its callers). */
 export const pill = (t: string, tone = "") => status(esc(t), tone as Tone);
 export const sw = (on: boolean, act: string, id: string, label = "") => `<button class="sw" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-act="${act}" data-id="${esc(id)}"></button>`;
 /** Options are [value, label, count?]; a click calls `act` with `data-v`. */
 export const seg = (name: string, opts: Array<[string, string, (number | string | null)?]>, cur: string, act: string) =>
-  `<div class="seg" role="group" aria-label="${name}">${opts.map(([v, l, n]) => `<button aria-pressed="${v === cur}" data-act="${act}" data-v="${v}">${v === cur ? pencil("underline", l) : ""}${l}${n != null ? ` <span class="n">${n}</span>` : ""}</button>`).join("")}</div>`;
+  `<div class="seg" role="group" aria-label="${name}">${opts.map(([v, l, n]) => `<button aria-pressed="${v === cur}" data-act="${act}" data-v="${v}">${pickedIf(v === cur, l)}${n != null ? ` <span class="n">${n}</span>` : ""}</button>`).join("")}</div>`;
 /** One confirm pattern everywhere: a sentence, the action, Cancel (`data-act="cancel"` is the shell's). */
 export const confirmBox = (q: string, label: string, act: string, id?: string, danger = false) =>
   `<span class="confirm">${q} <button class="primary${danger ? " danger" : ""}" data-act="${act}" data-id="${esc(id || "")}">${label}</button><button class="ghost" data-act="cancel">Cancel</button></span>`;
@@ -106,12 +106,13 @@ export function spark(v: number[], _c = "c1", W = 90, H = 22) {
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="overflow:visible;display:block" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
 }
 
-/** Chart text is drawn in viewBox units; this keeps it at 11px whatever width the chart ends up. */
+/** Chart text is drawn in viewBox units; this keeps it at 11px whatever width the chart ends up. Line graphs draw here too. */
 export function fitCharts(root: ParentNode) {
   root.querySelectorAll("svg.chart").forEach((s) => {
     const k = 640 / ((s as SVGElement).clientWidth || 640);
     s.querySelectorAll("text").forEach((t) => t.setAttribute("font-size", (11 * k).toFixed(1)));
   });
+  drawGraphs(root);
 }
 
 /** A person: their face (the grey person; never their initial), name, and the line under it (the artifact shows @handle, else email, else phone). */

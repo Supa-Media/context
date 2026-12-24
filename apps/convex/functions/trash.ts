@@ -5,7 +5,7 @@
  * trash").
  *
  * `listTrash` answers the Trash page: each thing in the trash this caller may
- * see, judged by its own name as it stood when it was trashed
+ * see, judged by the setting it took to the trash
  * (`lib/trash/bin.ts`, `rulesAsTrashed`), with when it is erased. Restore is
  * the ordinary `restoreTrash` operation, with the trash key answered here.
  *
@@ -43,6 +43,7 @@ import {
   type StampFolder,
 } from "./lib/trash/bin";
 import { nodeAt, removalPage } from "./lib/nodes/paths";
+import { copyStale } from "./lib/nodes/treeCopyStop";
 
 /** Things one Trash page lists: soonest erased first, and `more` past it. */
 export const LIST_MAX = 200;
@@ -143,7 +144,11 @@ export const emptyDue = internalMutation({
     const page = await ctx.db.query("noteIdCopies").paginate({ cursor: cursor ?? null, numItems: WORKSPACE_PAGE });
     for (const copies of page.page) {
       if (copies.keyedAt === undefined) continue;
-      if (!(await owesErasing(ctx, copies.workspaceId, now))) continue;
+      // Off Convex (SUPA-93): what is due is read from Convex's copy of the tree (`stampFolders`). Once that copy has
+      // stopped for a workspace on its object, a folder restored there may still look trashed here, and one trashed
+      // since is not seen. Nothing is decided on that word: the workspace is handed on, and the erase asks the object
+      // what is due (`ws.trash.due`, `lib/trash/objectErase.ts`).
+      if (!(await copyStale(ctx, copies.workspaceId)) && !(await owesErasing(ctx, copies.workspaceId, now))) continue;
       await ctx.scheduler.runAfter(0, internal.functions.trashEmptying.eraseWorkspace, { workspaceId: copies.workspaceId });
     }
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.functions.trash.emptyDue, { cursor: page.continueCursor });

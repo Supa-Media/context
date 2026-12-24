@@ -58,16 +58,30 @@ function helperCounts(value) {
     }
   }
   const failures = helperFailures(value.failures, started);
+  const details = Array.isArray(value.details) ? value.details.slice(0, started).map(item => {
+    if (!item || typeof item !== "object") return null;
+    const detail = {};
+    if (Number.isSafeInteger(item.group) && item.group >= 0) detail.group = item.group;
+    if (typeof item.model === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(item.model)) detail.model = item.model;
+    if (Array.isArray(item.claims)) detail.claims = item.claims.filter(v => typeof v === "string").slice(0, 32);
+    if (Number.isSafeInteger(item.minutes) && item.minutes >= 0) detail.minutes = item.minutes;
+    if (Number.isSafeInteger(item.toolCalls) && item.toolCalls >= 0) detail.toolCalls = item.toolCalls;
+    if (["running", "done", "failed"].includes(item.status)) detail.status = item.status;
+    return detail;
+  }).filter(Boolean) : [];
   const allFailed = started > 0 && failed === started;
   return {limit, started, running, peak, failed, ...(Object.keys(models).length ? {models} : {}),
-    ...(allFailed ? {allFailed: true} : {}), ...(failures.length ? {failures} : {})};
+    ...(allFailed ? {allFailed: true} : {}), ...(failures.length ? {failures} : {}), ...(details.length ? {details} : {}), ...(Array.isArray(value.toolFailures) ? {toolFailures: value.toolFailures.slice(0, 32).filter(x => x && typeof x === "object").map(x => ({name: x.name, path: x.path, errorMessage: x.errorMessage}))} : {})};
 }
 
-const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor"]);
+const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "killed-idle", "killed-memory", "killed-stopped", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor"]);
 const failureWords = {
   "spawn": "could not start",
   "killed-deadline": "stopped at the run's deadline",
   "killed-shutdown": "stopped when the run shut down",
+  "killed-idle": "stopped after producing no output for the idle timeout",
+  "killed-memory": "stopped at its memory limit",
+  "killed-stopped": "stopped by its coordinator",
   "signal": "killed by a signal",
   "exit": "exited with an error code",
   "no-result": "ended without a result",
@@ -91,7 +105,7 @@ function helperFailures(value, started) {
     if (typeof item.model === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(item.model)) failure.model = item.model;
     if (Number.isInteger(item.exit) && item.exit >= 0 && item.exit <= 255) failure.exit = item.exit;
     if (typeof item.signal === "string" && /^SIG[A-Z0-9]{1,12}$/.test(item.signal)) failure.signal = item.signal;
-    if (item.killed === "deadline" || item.killed === "shutdown") failure.killed = item.killed;
+    if (item.killed === "deadline" || item.killed === "shutdown" || item.killed === "idle" || item.killed === "memory" || item.killed === "stopped") failure.killed = item.killed;
     if (typeof item.reported === "boolean") failure.reported = item.reported;
     if (Number.isSafeInteger(item.reportChars) && item.reportChars >= 0) failure.reportChars = Math.min(item.reportChars, 8000);
     if (typeof item.subtype === "string" && /^[a-z0-9_]{1,40}$/.test(item.subtype)) failure.subtype = item.subtype;
@@ -113,12 +127,42 @@ function helperFailureLine(failure) {
   return head + ": " + parts.join(", ") + "." + (failure.stderr ? " stderr: " + failure.stderr : "");
 }
 
+/** The box's memory for one run, in bytes (SUPA-241): cgroup peak and limit, out-of-memory kills, largest helper. */
+function memoryOf(value) {
+  if (!value || typeof value !== "object") return null;
+  const out = {};
+  for (const key of ["peak", "max", "helperPeak"]) {
+    if (Number.isSafeInteger(value[key]) && value[key] > 0) out[key] = value[key];
+  }
+  if (Number.isSafeInteger(value.oomKills) && value.oomKills >= 0) out.oomKills = value.oomKills;
+  if (Array.isArray(value.oomKilled)) {
+    const names = value.oomKilled.filter((n) => typeof n === "string" && /^[A-Za-z0-9_.:-]{1,16}$/.test(n)).slice(-8);
+    if (names.length) out.oomKilled = names;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** One line a person can read for a run's memory: numbers only, in GiB. */
+function memoryLine(memory) {
+  const m = memoryOf(memory);
+  if (!m) return null;
+  const gib = (n) => (n / 1073741824).toFixed(2) + " GiB";
+  const parts = [];
+  if (m.peak) parts.push("The box peaked at " + gib(m.peak) + (m.max ? " of " + gib(m.max) : "") + " (cache included).");
+  else if (m.max) parts.push("The box has " + gib(m.max) + ".");
+  if (m.helperPeak) parts.push("The largest helper, with its tools, used " + gib(m.helperPeak) + ".");
+  if (m.oomKills !== undefined) parts.push(m.oomKills === 0 ? "No out-of-memory kills." : m.oomKills + " out-of-memory kill" + (m.oomKills === 1 ? "" : "s") + "." + (m.oomKilled ? " Killed: " + m.oomKilled.join(", ") + "." : " The kernel log did not name the killed process."));
+  return "Memory: " + parts.join(" ");
+}
+
 function runDiagnostics(value = {}) {
   const result = {};
   const helpers = helperCounts(value?.helpers);
   if (helpers) result.helpers = helpers;
   // Every helper the run started failed: its work was not done, even if the model exited 0 (SUPA-208).
   if (helpers?.allFailed) result.helpersAllFailed = true;
+  const memory = memoryOf(value?.memory);
+  if (memory) result.memory = memory;
   if (value?.poolFailed === true) result.poolFailed = true;
   if (Number.isInteger(value?.modelExit) && value.modelExit >= 0 && value.modelExit <= 255) result.modelExit = value.modelExit;
   if (value?.inboxStage === "start" || value?.inboxStage === "end") {
@@ -156,4 +200,4 @@ function errorLines(run) {
   return lines.length ? ["## Errors", "", ...lines.map(line => "- " + line), ""] : [];
 }
 
-module.exports = { helperCounts, helperFailureLine, codexFailureWords, runDiagnostics, errorLines };
+module.exports = { helperCounts, helperFailureLine, codexFailureWords, runDiagnostics, errorLines, memoryLine, memoryOf };

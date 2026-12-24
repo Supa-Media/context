@@ -17,6 +17,8 @@ import { createRoot } from "react-dom/client";
 import { DesignedSite } from "../features/site/website/DesignedSite.web";
 import { pageSections, sitePathOf } from "../features/site/website/designHtml";
 import { parseNote } from "../features/share/markdown";
+import * as observability from "../features/observability/client";
+import * as siteSheet from "../features/site/website/siteSheet";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -75,6 +77,24 @@ describe("a designed site page", () => {
     const { container } = render(undefined, { ...design, base: false });
     const sheet = container.querySelector("style")!.textContent!;
     expect(sheet).toBe(".ctx-site .card { border-radius: 18px; }");
+  });
+
+  test("a session recording is stopped before the site's own sheet goes on", () => {
+    const order: string[] = [];
+    const spies = [
+      jest.spyOn(observability, "stopRecordingForVisit").mockImplementation(() => void order.push("recording stopped")),
+      jest.spyOn(siteSheet, "canAdoptSheets").mockReturnValue(true),
+      jest.spyOn(siteSheet, "adoptSiteSheet").mockImplementation(() => {
+        order.push("sheet on");
+        return () => {};
+      }),
+    ];
+    try {
+      render();
+      expect(order).toEqual(["recording stopped", "sheet on"]);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
   });
 
   test("the page scrolls itself, from the top of each new page", () => {
@@ -149,6 +169,36 @@ describe("a designed site page", () => {
     expect((container.querySelector(".dec") as HTMLElement).hidden).toBe(true);
     expect((container.querySelector(".jan") as HTMLElement).hidden).toBe(false);
     expect((container.querySelector(".answer") as HTMLInputElement).value).toBe("Serving");
+  });
+
+  test("a re-render never doubles the workspace name on a clean-URL site's links", () => {
+    // HandleSite hands a new `hrefFor` on every render, so the link effect runs
+    // again on links it already rewrote. Reading those rewritten hrefs again
+    // wrote `/supa/supa/music` on some prod loads (2026-12-19, Clean URLs on).
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const cleanHref = (path: string) => `/supa${path === "/" ? "" : path}`;
+    const draw = () =>
+      act(() =>
+        root.render(
+          createElement(DesignedSite, { view, design, navigate: jest.fn<(path: string) => void>(), hrefFor: (path: string) => cleanHref(path) }),
+        ),
+      );
+    cleanups.push(() => act(() => root.unmount()));
+    draw();
+    const hrefs = () => [...container.querySelectorAll<HTMLAnchorElement>("a[data-ctx-path]")].map((a) => a.getAttribute("href"));
+    const first = hrefs();
+    expect(first.length).toBeGreaterThan(0);
+    expect(first).toEqual(expect.arrayContaining(["/supa", "/supa/music", "/supa/togather"]));
+    draw();
+    draw();
+    expect(hrefs()).toEqual(first);
+    expect([...container.querySelectorAll<HTMLAnchorElement>("a[data-ctx-path]")].map((a) => a.getAttribute("data-ctx-path"))).not.toEqual(
+      expect.arrayContaining(["/supa", "/supa/music"]),
+    );
+    const music = container.querySelector<HTMLAnchorElement>('a[href="/supa/music"]')!;
+    expect(music.getAttribute("data-ctx-path")).toBe("/music");
   });
 
   test("loads only Google Fonts", () => {

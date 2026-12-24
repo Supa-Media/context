@@ -6,18 +6,38 @@
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { areasRootOf, botCards, speakersOf } from "../tools/notes/botCards.js";
+import { servedListingStore } from "../tree/served.js";
 
-const { cardMailName, cardName, cardOwner } = botFolders;
+const { cardByMailName, cardName, cardOwner } = botFolders;
+
+/** How long a lookup that could not be read waits before its one second try. */
+const RETRY_MS = 250;
+
+/** The card whose bot signs `bot`, or null; throws where neither the listing nor the cards' own words could be read. */
+async function lookUp(store, bot, { root, me, trace }) {
+  // Runner calls do not go through the tool dispatcher that supplies a tree listing. Use the
+  // session-bound manifest so a mail name can find a card in a differently named folder.
+  const listing = typeof store.treeEntries === "function" ? store : Object.assign(servedListingStore(store, { narrow: true }), { cardLevels: true });
+  const cards = await botCards(listing, { root, owners: me, name: bot, trace });
+  trace.cards = cards.length;
+  // The listing holds every owner's cards: the person's own comes first where two sign with one mail name.
+  const card = cardByMailName(cards.filter((each) => me.includes(cardOwner(each).toLowerCase())), bot) ?? cardByMailName(cards, bot);
+  // Keep the exact-path fallback when it resolves a card. A failed listing or facts read
+  // without a matching card is transient, not proof that the bot belongs to someone else.
+  if (card === null && (!trace.listed || (trace.paths > 0 && !trace.facts))) throw new Error("bot card lookup unavailable");
+  return card;
+}
 
 /** `{path, props, name, owner, mine, home}` (`home`: the Bots page's folder) for the card whose bot signs `bot`, or null when no card names it. */
-export async function runnerCard(store, bot, trace) {
+export async function runnerCard(store, bot, trace = {}) {
   const me = speakersOf(store);
   const root = await areasRootOf(store);
-  // `name` lets the cards be read at their known paths when the tree can't be listed for this session.
-  if (trace) trace.speakers = me.length;
-  const cards = await botCards(store, { root, owners: me, name: bot, trace });
-  if (trace) trace.cards = cards.length;
-  const card = cards.find((each) => cardMailName(each) === bot) ?? null;
+  trace.speakers = me.length;
+  // A read that failed is asked once more here: the runner's own next try is five minutes away, with a person waiting.
+  const card = await lookUp(store, bot, { root, me, trace }).catch(async () => {
+    await new Promise((done) => setTimeout(done, RETRY_MS));
+    return lookUp(store, bot, { root, me, trace });
+  });
   if (card === null) return null;
   const owner = cardOwner(card).toLowerCase();
   return { path: card.path, props: card.props ?? {}, name: cardName(card) || bot, owner, mine: owner !== "" && me.includes(owner), home: areaRoutines.botsHome(root) };

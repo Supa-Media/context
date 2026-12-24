@@ -40,17 +40,10 @@ export function accessoryUp(state: {
 }
 
 /**
- * What the bar occupies above the top of the keyboard, in points.
- *
- * The row itself plus the gap under it. `floatingInset` rather than the frame's
- * own bottom-chrome gap: that gap exists to clear the home indicator, and while
- * the keyboard is up the home indicator is behind the keyboard. What is wanted
- * here is only the visible air between the bar and the keys.
+ * What the bar occupies above the top of the keyboard, in points: the row
+ * itself, flush on the keyboard with no air under it (Quiet, 2026-12-22).
  *
  * **This is a layout constant that `NoteAccessory`'s stylesheet must match**,
- * which is why the stylesheet reads it rather than restating the two numbers.
+ * which is why the stylesheet reads it rather than restating the number.
  */
-export const ACCESSORY_HEIGHT = layout.minTouchTarget + layout.floatingInset;
-
-/** The gap between the bar and the top of the keyboard. See `ACCESSORY_HEIGHT`. */
-export const ACCESSORY_GAP = layout.floatingInset;
+export const ACCESSORY_HEIGHT = layout.writingKeysHeight;

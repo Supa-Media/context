@@ -140,7 +140,8 @@ test("production selects the same way, per reusable workflow", () => {
 });
 
 test("a production component's own workflow redeploys it", () => {
-  assert.deepEqual(promote(".github/workflows/deploy-mcp.yml"), ["gateway"]);
+  assert.deepEqual(promote(".github/workflows/deploy-mcp.yml"), ["bot_runner", "gateway"]);
+  assert.deepEqual(promote(".github/workflows/upload-server-source-map.yml"), ["gateway", "sentry"]);
   assert.deepEqual(promote(".github/workflows/build-mobile-ota.yml"), ["ota"]);
   assert.deepEqual(promote(".github/workflows/deploy-production-ota.yml"), ["ota"]);
   assert.deepEqual(promote(".github/workflows/build-web.yml"), ["router", "web"]);
@@ -148,6 +149,36 @@ test("a production component's own workflow redeploys it", () => {
   const all = Object.keys(TARGETS.production.components).sort();
   assert.deepEqual(promote(".github/workflows/deploy-production.yml"), all);
   assert.deepEqual(promote("pnpm-lock.yaml"), all);
+});
+
+test("the bot runner deploys only when what it is built from changes", () => {
+  // A gateway-only merge leaves the runner's image alone.
+  assert.deepEqual(promote("apps/mcp/src/botRunner/gate.js").filter((name) => name === "bot_runner"), []);
+  assert.ok(promote("apps/mcp/src/botRunner/gate.js").includes("gateway"));
+  assert.deepEqual(promote("infra/bot-runner/sim/run.mjs", "infra/bot-runner/test/warm.test.mjs"), []);
+  // The Worker's code, the scripts its image copies, and everything either imports from elsewhere.
+  const dockerfile = readFileSync(new URL("../infra/bot-runner/Dockerfile", import.meta.url), "utf8");
+  const copied = [...dockerfile.matchAll(/^COPY (.+) \S+$/gm)].flatMap(([, paths]) => paths.split(" ")).map((path) => `infra/bot-runner/${path}`);
+  assert.ok(copied.length > 5);
+  const shared = [...production.bot_runner.files].filter((file) => file.startsWith("packages/shared/"));
+  assert.ok(shared.includes("packages/shared/src/botRunner.cjs"));
+  assert.ok(![...production.bot_runner.files].some((file) => file.startsWith("infra/bot-runner/sim/")));
+  for (const file of ["infra/bot-runner/Dockerfile", "infra/bot-runner/wrangler.jsonc", "infra/bot-runner/src/runner.js", ...copied, ...shared]) {
+    const chosen = promote(file);
+    // The runner's step is inside the gateway's job, so the job must run too.
+    assert.ok(chosen.includes("bot_runner") && chosen.includes("gateway"), file);
+  }
+});
+
+test("the runner's steps follow the plan, and a full deploy or a direct call still runs them", () => {
+  const read = (name) => readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
+  assert.match(read("deploy-production"), /phase: deploy\n(?:\s+#.*\n)*\s+bot_runner: \$\{\{ needs\.validate\.outputs\.bot_runner == 'true' \}\}\n/);
+  const mcp = read("deploy-mcp");
+  assert.match(mcp, /bot_runner:\n\s+description: .*\n\s+type: boolean\n\s+default: true\n/);
+  for (const step of ["Choose a base image registry that answers", "Deploy the gateway's bot runner Worker"])
+    assert.ok(mcp.includes(`- name: ${step}\n        if: steps.config.outputs.found == 'true' && inputs.bot_runner\n`), step);
+  assert.equal((mcp.match(/inputs\.bot_runner/g) ?? []).length, 2, "nothing else in the gateway's job is skipped with it");
+  assert.equal(selectComponents([], production, { full: true, target: "production" }).selected.bot_runner, true);
 });
 
 test("every component the production workflow calls is gated by its plan output", () => {
@@ -205,6 +236,31 @@ test("a preview's Tex Worker deploys from Tex's repository, not from this plan",
   // A failed Tex run fails the preview; only GitHub's rate limit (exit 75) leaves it pending.
   assert.match(workflow, /if \[ "\$code" = "75" \]; then\n\s+echo "PREVIEW_PENDING=true" >> "\$GITHUB_ENV"/);
   assert.doesNotMatch(workflow, /apps\/agent/);
+});
+
+// Dev, 2026-12-21: "let's separate that, and allow context previews to run on its own". Tex's daily CI cap had left
+// every Context preview pending, because each one deployed Tex and waited for it.
+test("a preview starts and waits for Tex only when its pull request asks", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  const deploy = workflow.slice(workflow.indexOf("\n  deploy:\n"));
+  const steps = deploy.split(/\n {6}- (?=name: |uses: )/).slice(1);
+  const touchesTex = /scripts\/tex-run\.mjs|TEX_DISPATCH_TOKEN|PREVIEW_AGENT_ORIGIN\/health|--name "context-agent-pr\$PR"/;
+  const code = (step) => step.split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
+  const found = steps.filter((step) => touchesTex.test(code(step)));
+  assert.deepEqual(found.map((step) => step.split("\n")[0]), [
+    "name: Deploy the texting assistant from Tex's repository",
+    "name: Stop Tex's deploy if this one was cancelled or failed",
+    "name: Wait for the texting assistant",
+    "name: Check the texting assistant holds no line, mail or payment key",
+    "name: Give the preview's pin Tex's setup",
+  ]);
+  for (const step of found) assert.match(step.split("\n")[1], /^\s+if: \$\{\{ env\.PREVIEW_TEX == 'yes' && /, step.split("\n")[0]);
+  // The gateway keeps its Tex-less form, and "live" asks nothing of a Tex that is not there.
+  assert.match(workflow, /env\.GATEWAY_REDEPLOY == 'true' && env\.PREVIEW_TEX == 'yes'/);
+  assert.match(workflow, /\{ \[ "\$PREVIEW_TEX" != "yes" \] \|\| node packages\/sandbox\/src\/guards\.mjs agent-health/);
+  // The web app never depends on it.
+  const router = steps.find((step) => step.startsWith("name: Deploy the router with the web app"));
+  assert.doesNotMatch(router.split("\n")[1], /PREVIEW_TEX/);
 });
 
 test("a preview copies Tex's setup again when its pull request is labelled refresh-tex-setup", () => {

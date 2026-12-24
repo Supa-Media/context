@@ -74,7 +74,7 @@ export const makeSiteStyles = (colors: Colors) => {
     quoteText: { ...run, color: colors.muted, fontStyle: "italic" },
     code: {
       borderRadius: radii.sm,
-      backgroundColor: colors.chromeSurface,
+      backgroundColor: colors.cardSurface,
       paddingVertical: 14,
       paddingHorizontal: 16,
     },

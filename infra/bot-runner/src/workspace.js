@@ -8,7 +8,10 @@
  *   Dockerfile. That reference is the image version: a snapshot is restored only on the image it was taken on, and
  *   one taken on an older image is dropped (Cloudflare ties a snapshot to its image). Nothing to bump by hand. Under
  *   the `default` policy there are no named images, nothing is kept, and a container starts as it always did.
- * - **Credential cleanup.** Before a snapshot the sweep (`scripts.js` `sweepCommand`) deletes `/tmp/run` (the MCP
+ *   The image is noted when the container starts (`boxImage`), not when it is kept: a deploy during a run changes
+ *   `images.base` but not the box, which still has the old image's programs. Kept under the new name, that box came
+ *   back with files the new code doesn't find (2026-12-23, SUPA-325: two bots' runs ended at once). It is not kept.
+ * - **Credential cleanup.** Before a snapshot the sweep (`scripts.js` `sweepCommand`) deletes `/tmp/botrun` (the MCP
  *   config, prompt and output), temporary files and known credential paths, and refuses when
  *   the run's own check found one of the run's secrets written under the bot's home (`secretCheckScript`).
  * - **Reset** drops the handle (`dropWorkspace`). Cloudflare offers no delete from a Worker, so the snapshot itself
@@ -18,11 +21,12 @@
  * node with the container mocked (`test/workspace.test.mjs`).
  */
 
-import { BOT_USER, HOME, PATH, sweepCommand } from "./scripts.js";
+import { AGY_USER, BOT_USER, HOME, PATH, cleanCommand, sweepCommand } from "./scripts.js";
 import { SNAPSHOT_MS, STEP_MS, within } from "./within.js";
+import { dropThreads } from "./threadKeeper.js";
 
-import { IMAGE, INSTANCE, imageOf, freshOptions } from "./container.js";
-export { IMAGE, INSTANCE, imageOf, freshOptions };
+import { IMAGE, INSTANCE, boxFor, imageOf, freshOptions } from "./container.js";
+export { IMAGE, INSTANCE, boxFor, imageOf, freshOptions };
 
 export const RESTORE_FAILED = "Started fresh: the kept workspace couldn't be restored.";
 
@@ -51,20 +55,28 @@ async function ready(container, sleep) {
   return false;
 }
 
+/** Whether the running box is known to be of the image a container would start from now (a deploy may have come since). */
+export async function boxIsCurrent(container, storage) {
+  const image = imageOf(container);
+  return image !== null && (await storage.get("boxImage")) === image;
+}
+
 /**
  * Starts the run's container: from the kept workspace when it was taken on this image, otherwise fresh. A restore
  * that fails is destroyed, its snapshot dropped, and a fresh container started; `note` says so for the bot's status.
  * `beforeStart(container)` runs before each `start()` (outbound intercepts are registered there). A container already
  * running is left as it is.
  */
-export async function openWorkspace(container, storage, { enableInternet = true, beforeStart = async () => {}, sleep = wait } = {}) {
+export async function openWorkspace(container, storage, { enableInternet = true, instance = INSTANCE, beforeStart = async () => {}, sleep = wait } = {}) {
   if (container.running) return { restored: false, note: null };
   const image = imageOf(container);
+  if (image === null) await storage.delete("boxImage");
+  else await storage.put("boxImage", image);
   const kept = (await storage.get("workspace")) ?? null;
   if (image !== null && valid(kept) && kept.image === image) {
     try {
       await beforeStart(container);
-      container.start({ containerSnapshot: { id: kept.snapshot.id }, instance: INSTANCE, enableInternet });
+      container.start({ containerSnapshot: { id: kept.snapshot.id }, instance, enableInternet });
       if (await ready(container, sleep)) return { restored: true, note: null };
     } catch {
       // Falls through to a fresh start.
@@ -72,13 +84,13 @@ export async function openWorkspace(container, storage, { enableInternet = true,
     if (container.running) await container.destroy().catch(() => null);
     await storage.delete("workspace");
     await beforeStart(container);
-    container.start(freshOptions(container, { enableInternet }));
+    container.start(freshOptions(container, { enableInternet }, instance));
     return { restored: false, note: RESTORE_FAILED };
   }
   // Taken on another image (or unreadable): it can never be restored here.
   if (kept !== null) await storage.delete("workspace");
   await beforeStart(container);
-  container.start(freshOptions(container, { enableInternet }));
+  container.start(freshOptions(container, { enableInternet }, instance));
   return { restored: false, note: null };
 }
 
@@ -97,10 +109,19 @@ export async function keepWorkspace(container, storage, { startedAt = 0, now = D
   if (!container.running || image === null) return skip("unsupported");
   const droppedAt = (await storage.get("workspaceDroppedAt")) ?? null;
   if (Number.isFinite(droppedAt) && startedAt <= droppedAt) return skip("reset");
+  if (!(await boxIsCurrent(container, storage))) return skip("old_image");
   report("cleanCredentials", "started", "sweeping");
   let swept;
   try {
-    swept = await within(container.exec(sweepCommand(harness), { user: BOT_USER, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" }).then((p) => p.exitCode), STEP_MS, "sweep");
+    const clean = cleanCommand(harness);
+    if (clean !== null) {
+      swept = await within(container.exec(clean, { user: AGY_USER, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" }).then((p) => p.exitCode), STEP_MS, "clean");
+      if (swept === 0) {
+        swept = await within(container.exec(sweepCommand(harness), { user: BOT_USER, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" }).then((p) => p.exitCode), STEP_MS, "sweep");
+      }
+    } else {
+      swept = await within(container.exec(sweepCommand(harness), { user: BOT_USER, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" }).then((p) => p.exitCode), STEP_MS, "sweep");
+    }
   } catch {
     // A failed exec gives no evidence that credentials were removed.
   }
@@ -127,6 +148,10 @@ export async function keepWorkspace(container, storage, { startedAt = 0, now = D
 export async function dropWorkspace(storage, now = Date.now()) {
   const dropped = valid((await storage.get("workspace")) ?? null);
   await storage.delete("workspace");
+  // A box kept warm (`warm.js`) is the same workspace still running: the next run starts fresh instead.
+  await storage.delete("warm");
   await storage.put("workspaceDroppedAt", now);
+  // The old threads and their conversations are part of what the bot kept (`threadKeeper.js`).
+  await dropThreads(storage);
   return { ok: true, dropped };
 }

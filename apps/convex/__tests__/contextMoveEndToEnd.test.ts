@@ -283,7 +283,7 @@ describe.each([
     expect((await rowAt(p.t, p.to, "work/acme/note-000.md"))?.access).toEqual({ base: "private" });
   });
 
-  test("a move onto a folder the destination already has is refused, and nothing moves", async () => {
+  test("a move onto a folder the destination already has lands beside it, and the two are never merged", async () => {
     const p = await pair({ notes: 4 });
     await writeAs(p, p.mover, p.to, "work/acme/theirs.md", "# theirs\n");
 
@@ -299,9 +299,9 @@ describe.each([
     await drainScheduled(p.t);
 
     const row = await p.t.run((ctx) => ctx.db.get(moveId));
-    expect(row?.status).toBe("failed");
-    expect(row?.movedObjects).toBe(0);
-    expect((await liveFilesUnder(p.t, p.from, "1-projects/acme/")).length).toBe(4);
+    expect([row?.status, row?.movedObjects, row?.to]).toEqual(["complete", 4, "work/acme-2"]);
+    expect(await liveFilesUnder(p.t, p.from, "1-projects/acme/")).toEqual([]);
+    expect(await liveFilesUnder(p.t, p.to, "work/acme-2/")).toHaveLength(4);
     expect((await liveFilesUnder(p.t, p.to, "work/acme/")).map((row) => row.path)).toEqual(["work/acme/theirs.md"]);
   });
 
@@ -323,7 +323,7 @@ describe.each([
     // "Moved 0 notes to @bee-context" over a path that never existed sends
     // somebody looking for a note in a context it was never in.
     expect(row?.status).toBe("failed");
-    expect(row?.error).toContain("nothing at 1-projects/nothing-here");
+    expect(row?.error).toBe("It was already gone.");
   });
 
   test("a stopped move picks up where it left off rather than starting again", async () => {

@@ -1,0 +1,48 @@
+<!doctype html>
+<!--
+  Source for the cards of five links Tex and Context send (`preview/linkCards.ts`,
+  Dev, 2026-12-22): src/og-invite.png, og-vault.png, og-tex-page.png,
+  og-group-page.png and og-approve-computer.png. No words, because Messages
+  prints the link's title under the picture. The lock, the bubbles and the
+  laptop are drawn in Tex's ink (`og-art/`); Tex is the shared figure
+  (`packages/shared/src/texShared/ink/texPoses.cjs`), put in by the script.
+  The grounds are the note cards' boards (`apps/convex/functions/lib/noteCardArt.ts`).
+
+  Render: node scripts/render-og-card.mjs invite (or vault, tex-page, group-page, approve-computer)
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  .card { display: none; width: 1200px; height: 630px; position: relative; overflow: hidden; }
+  .card:target { display: block; }
+  .card > * { position: absolute; }
+  .ground { inset: 0; width: 1200px; height: 630px; }
+  .paper { background: #FAF7F0; }
+  .cream { background: #EDE4D3; }
+</style>
+</head>
+<body>
+<div class="card" id="invite">
+  <svg class="ground" viewBox="0 0 1200 630">
+    <defs>
+      <pattern id="f" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M46.5 0V48M0 46.5H48" fill="none" stroke="#6E8FC0" stroke-opacity=".16"/></pattern>
+      <pattern id="s" width="240" height="240" patternUnits="userSpaceOnUse"><path d="M239 0V240M0 239H240" fill="none" stroke="#6E8FC0" stroke-opacity=".3" stroke-width="2"/></pattern>
+    </defs>
+    <rect width="1200" height="630" fill="#F8F7F2"/><rect width="1200" height="630" fill="url(#f)"/><rect width="1200" height="630" fill="url(#s)"/>
+  </svg>
+  <img data-pose="waving" style="left:340px;top:40px;width:520px">
+</div>
+<div class="card cream" id="vault"><img src="og-art/lock.svg" style="left:400px;top:98px;width:400px"></div>
+<div class="card paper" id="tex-page"><img data-pose="reading" style="left:340px;top:15px;width:520px"></div>
+<div class="card cream" id="group-page">
+  <svg class="ground" viewBox="0 0 1200 630" fill="none" stroke="#2A45CF">
+    <path d="M0 94.5H1200M0 190.5H1200M0 286.5H1200M0 382.5H1200M0 478.5H1200M0 574.5H1200" stroke-opacity=".22" stroke-width="3"/><path d="M121 0V630" stroke-width="2"/>
+  </svg>
+  <img data-pose="waving" style="left:210px;top:85px;width:430px">
+  <img src="og-art/chat.svg" style="left:640px;top:140px;width:430px">
+</div>
+<div class="card paper" id="approve-computer"><img src="og-art/laptop.svg" style="left:310px;top:117px;width:580px"></div>
+</body>
+</html>

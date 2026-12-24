@@ -10,6 +10,7 @@ import { serveRunnerGate } from "../src/botRunner/gate.js";
 import { itemOf, urgentOf, viaRunner } from "../src/botRunner/deliver.js";
 import { harnessInjection, credentialShaped, INJECTED_PLACEHOLDER } from "../src/botRunner/credential.js";
 import { runAskOf } from "../src/botRunner/appRoute.js";
+import { runnerCard } from "../src/botRunner/cards.js";
 
 const WS = "workspace1";
 const TOKEN = "cat_" + "a".repeat(64);
@@ -52,14 +53,46 @@ const start = (body) =>
   new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "@nora", botName: "Ledger", spentUsd: 0, raisedUsd: 0, inject: true, ...body }) });
 const env = { CONTEXT_BOT_RUNNER: "on", PUBLIC_ORIGIN: "https://mcp.example.invalid" };
 
+test("a mail wake finds the owner's renamed card through the session manifest", async () => {
+  const { deps } = harness();
+  const path = "bots/nora/new-folder/about.md";
+  const asked = [];
+  deps.findCard = runnerCard;
+  deps.openStore = async () => ({
+    treeManifest: async ({ folder }) => {
+      asked.push(folder);
+      return { served: true, entries: folder === "bots" ? [{ path }] : [], cursor: null };
+    },
+  });
+  deps.attach = (store) => {
+    store.treeFacts = async ({ ask, paths }) => ask === "jobs"
+      ? { served: true, jobs: { areas: "areas" }, roots: [] }
+      : { served: true, props: paths.filter((p) => p === path).map((p) => ({ path: p, props: JSON.stringify({ properties: { ...CLOUD, bot: "Ledger", mail_name: "ledger", belongs_to: "@nora" } }) })) };
+  };
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.equal(answer.skip, undefined);
+  assert.equal(answer.run.model, "claude-sonnet-5-5");
+  assert.ok(asked.includes("bots"));
+  assert.ok(!asked.includes(undefined), "lookup does not list the whole workspace");
+});
+
+test("an unavailable card listing is retried rather than mistaken for another person's bot", async () => {
+  const { deps } = harness();
+  deps.findCard = runnerCard;
+  deps.openStore = async () => ({ treeManifest: async () => ({ served: false }) });
+  deps.attach = (store) => { store.treeFacts = async () => ({ served: true, jobs: {}, roots: [] }); };
+  assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, "workspace busy");
+});
+
 test("a run starts with placeholders in its environment and the credential and per-run grant as injected secrets, bound as the bot", async () => {
   const { calls, deps } = harness();
   const answer = await (await serveRunnerGate(start({}), env, deps)).json();
   assert.equal(answer.run.model, "claude-sonnet-5-5");
   assert.equal(answer.run.limitUsd, 10);
   assert.equal(answer.run.helperLimit, 6);
-  // Helpers start on the harness's small, medium and large models, by the class the orchestrator gives each group.
-  assert.deepEqual(answer.run.modelClasses, { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.equal(answer.run.warmMinutes, 0, "no box is kept warm unless the card asks");
+  // Helpers start by the class the orchestrator gives each group, never on a smaller model than the card's unless it names one.
+  assert.deepEqual(answer.run.modelClasses, { small: "claude-sonnet-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
   assert.equal(answer.run.mcpUrl, "https://mcp.example.invalid/mcp");
   assert.deepEqual(answer.run.env, { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER, CONTEXT_TOKEN: INJECTED_PLACEHOLDER });
   assert.deepEqual(answer.run.secrets, [
@@ -306,4 +339,110 @@ test("the current bot card controls the helper group limit at run start", async 
   } });
   const answer = await (await serveRunnerGate(start({}), env, deps)).json();
   assert.equal(answer.run.helperLimit, 4);
+});
+
+test("only a card that says coordinator: on makes the run a coordinator's", async () => {
+  for (const [line, on] of [["on", true], ["off", false], [true, false], [undefined, false]]) {
+    const { deps } = harness({ card: {
+      path: "bots/nora/ledger/about.md", props: { ...CLOUD, ...(line === undefined ? {} : { coordinator: line }) }, name: "Ledger", owner: "@nora", mine: true,
+    } });
+    const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+    assert.equal(answer.run.coordinator, on, String(line));
+  }
+});
+
+test("the card's warm_minutes reaches the run, capped at an hour", async () => {
+  for (const [line, minutes] of [["60", 60], [45, 45], ["61", 0], ["soon", 0]]) {
+    const { deps } = harness({ card: {
+      path: "bots/nora/ledger/about.md", props: { ...CLOUD, warm_minutes: line }, name: "Ledger", owner: "@nora", mine: true,
+    } });
+    const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+    assert.equal(answer.run.warmMinutes, minutes, String(line));
+  }
+});
+
+test("by default a pause also mails the card's reports_to, once, and a failed write is logged", async () => {
+  const card = { path: "bots/nora/ledger/about.md", props: { ...CLOUD, reports_to: "Boss" }, name: "Ledger", owner: "@nora", mine: true };
+  const on = env;
+  const rollback = { ...env, CONTEXT_PAUSE_NOTICE_MANAGER: "off" };
+  const both = harness({ card });
+  await serveRunnerGate(start({ spentUsd: 10 }), on, both.deps);
+  assert.deepEqual(both.calls.mailed.map((call) => call.arguments.path), ["bots/nora/ledger/mail/nora.md", "bots/nora/ledger/mail/boss.md"]);
+
+  const off = harness({ card });
+  await serveRunnerGate(start({ spentUsd: 10 }), rollback, off.deps);
+  assert.equal(off.calls.mailed.length, 1);
+
+  const same = harness({ card: { ...card, props: { ...card.props, reports_to: "@Nora" } } });
+  await serveRunnerGate(start({ spentUsd: 10 }), on, same.deps);
+  assert.equal(same.calls.mailed.length, 1);
+
+  const failing = harness({ card });
+  failing.deps.callTool = async (params) => { failing.calls.mailed.push(params); return params.arguments.path.endsWith("nora.md") ? { isError: true } : { content: [] }; };
+  const lines = [];
+  const original = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    const answer = await (await serveRunnerGate(start({ spentUsd: 10 }), on, failing.deps)).json();
+    assert.equal(answer.skip, "limit");
+    assert.equal(answer.mailed, false, "the runner is told the person's notice did not go out");
+  } finally {
+    console.log = original;
+  }
+  assert.equal(failing.calls.mailed.length, 2);
+  assert.ok(lines.some((line) => String(line).includes("pause_mail_failed")));
+});
+
+test("the limit inventory lists cloud cards without daily_limit and changes nothing", async () => {
+  const { cardsWithoutLimit } = await import("../src/botRunner/gate.js");
+  const cards = [{ path: "a/about.md", props: { runs_on: "cloudflare" } }, { path: "b/about.md", props: { runs_on: "cloudflare", daily_limit: "5" } }, { path: "c/about.md", props: {} }];
+  const before = JSON.stringify(cards);
+  assert.deepEqual(cardsWithoutLimit(cards), ["a/about.md"]);
+  assert.equal(JSON.stringify(cards), before);
+});
+
+test("a run carries the person's runner.helper-classes flag, so turning it off puts their bots back on one heavy lock (SUPA-317)", async () => {
+  const on = harness({ flags: ["bots.runner", "runner.helper-classes"] });
+  assert.equal((await (await serveRunnerGate(start({}), env, on.deps)).json()).run.helperClasses, true);
+  const off = harness({ flags: ["bots.runner"] });
+  assert.equal((await (await serveRunnerGate(start({}), env, off.deps)).json()).run.helperClasses, false);
+});
+
+test("helpers keep notes the bot's panel shows, unless the card says helper_notes: off (SUPA-325)", async () => {
+  const notes = async (helper_notes) => {
+    const { deps } = harness({ card: { path: "bots/nora/ledger/about.md", props: { ...CLOUD, ...(helper_notes ? { helper_notes } : {}) }, name: "Ledger", owner: "@nora", mine: true } });
+    return (await (await serveRunnerGate(start({}), env, deps)).json()).run.helperNotes;
+  };
+  assert.deepEqual([await notes(), await notes("on"), await notes("off")], [true, true, false]);
+});
+
+test("a busy workspace at bind is tried again, so a refresh does not end the token it just replaced (Forge, 2026-12-24)", async () => {
+  const { calls, deps } = harness();
+  let tries = 0;
+  const waits = [];
+  deps.wait = async (ms) => { waits.push(ms); };
+  deps.bind = async (_store, what) => {
+    calls.bound.push(what);
+    tries += 1;
+    if (tries === 1) return { error: "the workspace could not be reached. Wait a moment" };
+    if (tries === 2) throw Error("busy");
+    return { ok: true };
+  };
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.equal(answer.skip, undefined);
+  assert.ok(answer.run);
+  assert.equal(calls.bound.length, 3);
+  assert.deepEqual(waits, [500, 1500]);
+  assert.equal(calls.ended, 0);
+});
+
+test("a workspace still unreachable after three binds starts nothing and ends the grant; a real refusal is not retried", async () => {
+  for (const [bound, tries] of [[{ error: "the workspace could not be reached. Wait a moment" }, 3], [{ error: "that bot belongs to someone else" }, 1]]) {
+    const { calls, deps } = harness({ bound });
+    deps.wait = async () => {};
+    const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+    assert.equal(answer.skip, "not bound");
+    assert.equal(calls.bound.length, tries);
+    assert.equal(calls.ended, 1);
+  }
 });

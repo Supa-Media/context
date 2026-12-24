@@ -17,6 +17,7 @@ import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { botFolderMail, botPairNames, botPairPath } from "../../mail/botPairs.js";
 import { botCards } from "./botCards.js";
+import { listed } from "./mailRoleTo.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 import { effectiveVisibility } from "../../privacy/engine.js";
@@ -57,7 +58,7 @@ export async function botPairTarget(store, args, { mailboxName = null } = {}) {
   if (!toDirect && pairNamed === null && folderMail === null) return null;
   const sender = await senderOf(store, request, mailboxName);
   if (sender === null) return toDirect ? { error: 'mail to "mail/direct" with a bot\'s name is sent by a bound bot: pass as (the bot you write as), or bind this connection with manage area { bind_bot }' } : null;
-  const cards = await botCards(store).catch(() => []);
+  const cards = await botCards(listed(store)).catch(() => []);
   const isBot = (name) => typeof name === "string" && cardByMailName(cards, name) !== null;
   let other = null;
   if (toDirect) {

@@ -53,7 +53,7 @@ describe("the native menu draws the menu it was given", () => {
     expect(dangerColor).not.toBe(styleOf(ordinary!, "color"));
     // …and it is the palette's critical colour, not merely "some other colour".
     expect(dangerColor.replace(/\s/g, "")).toBe(
-      `rgb(${[1, 3, 5].map((at) => parseInt(darkColors.critText.slice(at, at + 2), 16)).join(",")})`,
+      `rgb(${[1, 3, 5].map((at) => parseInt(darkColors.crit.slice(at, at + 2), 16)).join(",")})`,
     );
   });
 

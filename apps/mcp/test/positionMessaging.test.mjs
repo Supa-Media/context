@@ -10,11 +10,15 @@ import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
+import { botCheckAnswer } from "../src/orient/botCheck.js";
+import { owedOf } from "../../../infra/bot-runner/src/work.mjs";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
 import { conversationPath, conversationPositions, servePositionMail } from "../src/workspaceStore/positionConversations.js";
-import { isWorking, obligations } from "../src/workspaceStore/obligations.js";
+import { isWorking, obligations, WORKING_IDLE_MS } from "../src/workspaceStore/obligations.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
+import { seedChart, replaceChart } from "./orgSeats.mjs";
+import { stagePersonLine } from "../src/workspaceStore/personLines.js";
 
 const RULES = [{ prefix: "inbox", vis: "team" }, { prefix: "bots", vis: "team" }];
 const card = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@ana"\nreach: webhook\n---\n\n# ${holder}\n`;
@@ -46,7 +50,7 @@ async function world() {
   const sql = sqlite();
   const ledger = workspaceDecisionLedger(sql);
   let version = 1;
-  assert.equal(ledger.create("chart", { mailSeats: SEATS, links: [] }).ok, true);
+  assert.equal(seedChart(sql, { mailSeats: SEATS, links: [] }).ok, true);
   const bots = { cardOfMail: (name) => (["beacon", "atlas", "wren"].includes(name) ? { props: { belongs_to: "@ana" } } : null), mailOf: (v) => v };
   const ids = new Map();
   const texts = new Map();
@@ -92,10 +96,10 @@ async function world() {
   const reassign = (id, actor) => {
     const i = SEATS.findIndex((s) => s.id === id);
     SEATS[i] = { ...SEATS[i], actor };
-    assert.equal(ledger.replace("chart", version, { mailSeats: SEATS, links: [] }).ok, true);
+    assert.equal(replaceChart(sql, version, { mailSeats: SEATS, links: [] }).ok, true);
     version += 1;
   };
-  return { store, sync, as, text, sql, bots, pathOf, reassign };
+  return { store, sync, as, text, sql, bots, pathOf, reassign, inbox };
 }
 
 const said = (result) => result.content.map((part) => part.text).join("\n");
@@ -216,7 +220,7 @@ test("position mail needs a bound bot and a position it acts as", async () => {
   assert.match(said(refused), /cannot act as/);
   await as("beacon");
   assert.match(said(await write(store, "inbox/mail/direct", { kind: "ask", topic: "x", text: "x" })), /pass to: "role:/);
-  assert.match(said(await write(store, "inbox/mail/direct", { to: "role:nobody", kind: "ask", topic: "x", text: "x" })), /no position in the published chart/);
+  assert.match(said(await write(store, "inbox/mail/direct", { to: "role:nobody", kind: "ask", topic: "x", text: "x" })), /no position in the org chart/);
   assert.match(said(await write(store, "inbox/mail/direct", { to: "role:ops-lead", kind: "ask", topic: "x", text: "x" })), /two different numbered positions/);
 });
 
@@ -251,6 +255,51 @@ test("an ack by reference marks the ask as being worked on and settles nothing; 
   assert.equal(owed.workload(Date.now()).positions.find((p) => p.position === "pos-2"), undefined);
 });
 
+// SUPA-309: on Dec 23, 2026 Urkel acked a person's role mail within a minute; the work list never said so, and the runner
+// started three more runs for an ask that was not left unanswered, then gave up on it.
+test("role mail its bot acked reads as accepted in the work list, so the runner does not owe it again", async () => {
+  const { store, sync, as, inbox, text, sql } = await world();
+  await as(null);
+  const ask = await write(store, "inbox/mail/direct", { to: "role:cto", kind: "ask", topic: "Highlights", text: "Make them yellow" });
+  assert.equal(ask.isError, undefined, said(ask));
+  await sync();
+  const check = async (bot, at, options = {}) => {
+    const items = inbox.check(bot, () => true, at, true);
+    const answer = await botCheckAnswer({ objectBots: { check: async () => ({ items, cursor: 0 }) } }, bot, null, 100, async () => [{ bot, name: bot }], { work: true, ...options });
+    return JSON.parse(answer.content[0].text);
+  };
+  const owed = (page) => owedOf({ scope: null, view: { tasks: page.tasks.map((task) => ({ ...task, from: "@ana" })) } }).length;
+  const before = await check("atlas");
+  assert.equal(before.tasks[0].state, undefined);
+  assert.equal(owed(before), 1, "read and not answered is owed");
+
+  await as("atlas");
+  const [{ ref }] = inbox.check("atlas", () => true, undefined, true);
+  assert.equal((await write(store, "x.md", { reply_to: ref, kind: "ack", text: "On it" })).isError, undefined);
+  await sync();
+  // The runner's last read passes the snapshot it holds: it must not hear "unchanged".
+  const after = await check("atlas", undefined, { workSnapshot: before.snapshot });
+  assert.equal(after.unchanged, undefined);
+  assert.equal(after.tasks[0].state, "accepted");
+  assert.equal(after.tasks[0].disposition, "actionable", "an ack settles nothing: the work is still the bot's");
+  assert.equal(after.tasks[0].version, before.tasks[0].version, "a helper's claim on the ask stays good");
+  assert.equal(owed(after), 0);
+
+  assert.equal(owed(await check("atlas", Date.now() + WORKING_IDLE_MS + 60_000)), 1, "an ack with nothing after it lapses");
+
+  // A newer line from the person has not been acked.
+  await as(null);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal((await write(store, "inbox/mail/direct/pos-2--pos-5.md", { to: "role:pos-2", reply_to: after.tasks[0].thread, text: "And folders?" })).isError, undefined);
+  // As the gateway does for a line a person sends from their own connection (`personLines.js`).
+  const mine = (await lines(text, "inbox/mail/direct/pos-2--pos-5.md")).at(-1);
+  stagePersonLine(sql, { noteId: sql.exec("SELECT note_id FROM ws_position_mail").toArray()[0].note_id, sender: mine.from, at: mine.at, account: "u1" });
+  await sync();
+  const again = await check("atlas");
+  assert.equal(again.tasks[0].state, undefined);
+  assert.equal(owed(again), 1);
+});
+
 // Dev2, 2026-12-16 ("anything should be doable over MCP"): a person's own connection, bound as no bot, writes position
 // mail as the position they hold, and only that one; a bot whose name reads like their account id is not them.
 test("a person's own connection writes position mail as the position they hold", async () => {
@@ -267,7 +316,7 @@ test("a person's own connection writes position mail as the position they hold",
 
 test("the object takes a person's account only from the reader, and never lets a bot act as a person's position", () => {
   const sql = sqlite();
-  assert.equal(workspaceDecisionLedger(sql).create("chart", { mailSeats: START, links: [] }).ok, true);
+  assert.equal(seedChart(sql, { mailSeats: START, links: [] }).ok, true);
   const bots = { cardOfMail: () => null, mailOf: (v) => v };
   const ask = (fields) => servePositionMail(sql, bots, { action: "acts", as: "pos-5", audience: "member", ...fields }, { sees: () => true, pathOf: () => null, routing: { hold: [] } });
   assert.equal(ask({ by: "u1", userId: "u1", human: true }).position, "pos-5");
@@ -277,4 +326,35 @@ test("the object takes a person's account only from the reader, and never lets a
   assert.equal(ask({ by: "u1", userId: "u1" }).ok, false);
   // And a person can't act as a bot's position by naming its bot.
   assert.equal(servePositionMail(sql, bots, { action: "acts", as: "pos-2", by: "atlas", userId: "atlas", human: true, audience: "member" }, { sees: () => true, pathOf: () => null, routing: { hold: [] } }).ok, false);
+});
+
+// Seyi, 2026-12-23: his 18:53Z and 18:55Z follow-up questions to Torvalds in "Team Output" were plain replies in the
+// pos-1--pos-3 conversation. They woke Torvalds, but a plain reply in a conversation opened nothing, so no run saw them
+// as owed and they went unanswered.
+test("a person's plain follow-up in a position conversation is owed by the bot again", async () => {
+  const { store, sync, as, text, sql, bots, pathOf } = await world();
+  const PAIR = "inbox/mail/direct/pos-2--pos-5.md";
+  const inbox = () => servePositionMail(sql, bots, { action: "inbox", by: "atlas", as: "pos-2" }, { sees: () => true, pathOf, routing: { hold: [] } });
+  await as(null);
+  const asked = await write(store, "inbox/mail/direct", { to: "role:cto", kind: "ask", topic: "Team output", text: "Why so slow?" });
+  assert.equal(asked.isError, undefined, said(asked));
+  await sync();
+  const [ask] = inbox().items;
+  assert.ok(ask, "the person's ask is owed");
+  await as("atlas");
+  const answered = await write(store, "inbox/mail/direct", { reply_to: ask.ref, text: "Here is the status." });
+  assert.equal(answered.isError, undefined, said(answered));
+  await sync();
+  assert.equal(inbox().items.length, 0, "the bot's answer settles the ask");
+  // The person follows up in the same thread without marking it an ask.
+  await as(null);
+  const followUp = await write(store, PAIR, { to: "role:cto", reply_to: ask.thread, text: "ok so what is the blocker?" });
+  assert.equal(followUp.isError, undefined, said(followUp));
+  // As the gateway does for a line a person sends from their own connection (`personLines.js`).
+  const mine = (await lines(text, PAIR)).at(-1);
+  const id = sql.exec("SELECT note_id FROM ws_position_mail WHERE thread = ?", ask.thread).toArray()[0].note_id;
+  stagePersonLine(sql, { noteId: id, sender: mine.from, at: mine.at, account: "u1" });
+  await sync();
+  const last = (await lines(text, PAIR)).at(-1);
+  assert.equal(inbox().items.length, 1, "the person's follow-up is owed by the bot again");
 });

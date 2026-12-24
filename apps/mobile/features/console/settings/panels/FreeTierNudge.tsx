@@ -1,7 +1,6 @@
 import { StyleSheet, View } from "react-native";
-import { Text } from "../../../design/components/Text";
-import { leading, space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { space } from "../../../design/tokens";
+import { SettingsRow } from "../rows/SettingsRow";
 import { PaymentStep } from "../../../onboarding/redesign/PaymentStep";
 import { foundingAtNoCharge } from "./founding";
 import { formatBytes, formatPrice, type PremiumStatus } from "./premium";
@@ -40,16 +39,16 @@ export function FreeTierNudge({
   /** Absent where the panel has no Storage section to open. */
   onBringOwn?: () => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const usage = freeTierUsage(status);
   if (status === null || usage === null) return null;
   if (!usage.full) {
     return (
-      <View style={styles.line} testID="premium-free-usage">
-        <Text variant="rowSub" style={styles.lineText}>
-          {`${foundingAtNoCharge(status) ? "Founding member" : "Free plan"}: ${usage.used.toLocaleString("en-US")} of ${usage.cap.toLocaleString("en-US")} notes.`}
-        </Text>
-      </View>
+      <SettingsRow
+        icon="folder"
+        title={foundingAtNoCharge(status) ? "Founding member" : "Free plan"}
+        value={`${usage.used.toLocaleString("en-US")} of ${usage.cap.toLocaleString("en-US")} notes`}
+        testID="premium-free-usage"
+      />
     );
   }
   return (
@@ -67,9 +66,4 @@ export function FreeTierNudge({
   );
 }
 
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    line: { marginBottom: space.x4 },
-    lineText: { color: colors.text2, lineHeight: leading(12.5, 1.6) },
-    nudge: { marginBottom: space.x5 },
-  });
+const styles = StyleSheet.create({ nudge: { marginBottom: space.x5 } });

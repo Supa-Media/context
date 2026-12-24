@@ -1,13 +1,16 @@
 import { StyleSheet } from "react-native";
 import { layout, space } from "../../../design/tokens";
+import { noteColumnWidth } from "../../../app/frame";
 import type { Colors } from "../../../design/theme";
 
 /** Shared by every part of the Browse pane, so they all draw from one sheet of styles. */
 export const makeStyles = (colors: Colors) => StyleSheet.create({
   /** The editor region: chrome on its top edge, the document filling the rest. */
-  region: { flex: 1, minHeight: 0 },
-  /** An open note's sheet: the region paints it only when a note is the selection (`BrowsePane`). */
-  noteRegion: { backgroundColor: colors.noteSheet },
+  /**
+   * One colour for every page here, a note, a folder or neither, so going from one to the other never changes the
+   * ground (Dev, 2026-12-22: "lets make them the same"). The map and mail pages paint their own over it.
+   */
+  region: { flex: 1, minHeight: 0, backgroundColor: colors.noteSheet },
   /**
    * The breadcrumb takes the room it needs; Share sits at the end of the line.
    *
@@ -60,14 +63,9 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
    * rather than being guarded against.
    */
   crumb: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-  /** The crumb with "In trash" after it, on the path's own line. */
-  crumbTrashed: { flexDirection: "row", alignItems: "center" },
-  /**
-   * On the path's own line: the crumb's bar pads 16 above and 8 below, so the
-   * pill comes down to its text, and back over the bar's trailing padding.
-   */
-  trashedPill: { marginTop: space.x3, marginLeft: -space.x4, flexShrink: 0 },
   body: { flex: 1, minHeight: 0, padding: space.x4 },
+  /** A written note: its editor brings the page's own padding (`liveEditorWeb/stylesheet.ts`). */
+  bodyFlush: { flex: 1, minHeight: 0 },
   /**
    * The pointer layout's page scroller, and its content.
    *
@@ -88,11 +86,9 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   /**
    * The listing's scroller, and its ground.
    *
-   * `chromeSurface`, because this branch is the phone's **folder** screen and a
-   * listing is not a document — it is the furniture you pick a document from.
-   * `Phone-Browse.dc.html` grounds it a step down from the cards on it, which
-   * is the whole reason those cards read as cards; `Phone-Note.dc.html` leaves
-   * the note on the page surface, because a note IS the page.
+   * `noteSheet`, the note's own colour, so a folder and the note opened from it
+   * are one page (Dev, 2026-12-22). It was `chromeSurface` while the rows sat
+   * on a card; they have been flat since Dec 9 (ui-guide 4).
    *
    * On the scroller rather than on `FolderView`'s own container, which was
    * where it went first: that view sits inside this scroller's content, which
@@ -101,13 +97,13 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
    * below it. Measured in a browser — nothing in the suite can see a band that
    * ends early.
    */
-  scroll: { flex: 1, minHeight: 0, backgroundColor: colors.chromeSurface },
+  scroll: { flex: 1, minHeight: 0, backgroundColor: colors.noteSheet },
   /**
    * The phone's status-bar band above that scroller, in the scroller's own
    * colour. Unpainted, it showed the frame's ground: a white forehead over a
    * cream page on every iPhone (owner, 2026-10-15).
    */
-  statusBand: { backgroundColor: colors.chromeSurface },
+  statusBand: { backgroundColor: colors.noteSheet },
   /**
    * No padding, and no `flex: 1`.
    *
@@ -120,10 +116,15 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
 
   notices: { paddingHorizontal: space.x4, paddingTop: space.x3, gap: space.x2 },
   noticesCompact: { paddingHorizontal: layout.readingMargin, paddingTop: space.x2 },
+  /** Over a written note: down the note's own column, so a line about it starts where its words do. */
+  noticesNote: { alignSelf: "center", width: "100%", maxWidth: noteColumnWidth + layout.notePadX * 2, paddingHorizontal: layout.notePadX },
   notice: {
     gap: 10,
   },
   noticeWarn: {},
+  /** One folder of the main folders band: its icon, then its words. */
+  noticeLine: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 24 },
+  moveWords: { alignSelf: "center" },
   noticeWarnText: { color: colors.warnText },
   dismiss: { alignSelf: "flex-start" },
   /**
@@ -142,7 +143,7 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   noticeInline: {
     flexDirection: "row",
     flexWrap: "wrap",
-    alignItems: "baseline",
+    alignItems: "center",
     columnGap: space.x3,
     rowGap: space.x1,
   },

@@ -294,6 +294,7 @@ export const APP_SEGMENTS: ReadonlySet<string> = new Set([
   "join",
   "lab",
   "login",
+  "mail",
   "meetings",
   "not-me",
   "note",

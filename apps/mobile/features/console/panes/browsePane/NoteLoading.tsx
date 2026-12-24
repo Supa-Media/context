@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { radii, space } from "../../../design/tokens";
@@ -28,7 +28,7 @@ const LINES = [0.46, 0.92, 0.84, 0.88, 0.6] as const;
  * flashes a loading state either. Past it, quiet bars the shape of a heading
  * and a paragraph, breathing unless the viewer asked for reduced motion.
  */
-export function NoteLoading({ pathBar, notices }: { pathBar?: ReactNode; notices?: ReactNode }) {
+export function NoteLoading() {
   const styles = useThemedStyles(makeStyles);
   const [shown, setShown] = useState(false);
   const reduced = useReducedMotion();
@@ -53,8 +53,6 @@ export function NoteLoading({ pathBar, notices }: { pathBar?: ReactNode; notices
 
   return (
     <DocumentPage>
-      {pathBar}
-      {notices}
       <View
         style={styles.page}
         role="progressbar"

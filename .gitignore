@@ -111,3 +111,4 @@ wrangler.preview.bootstrap.jsonc
 # The preview deploy: the keyless build staged into main's checkout, and the branch checked out as data (deploy-preview.yml).
 .preview-build/
 .preview-branch/
+.lab-grant.json

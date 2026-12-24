@@ -1,6 +1,6 @@
 import { space } from "../../design/tokens";
 import { View } from "react-native";
-import { FolderPage } from "../files/folderPage/FolderPage";
+import { FolderPage } from "../files/folderPage/FolderPageEntry";
 import { botsFolder } from "../files/folderPage/areas/seat";
 import type { FolderPageHost } from "../files/folderPage/useFolderPage";
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";

@@ -34,6 +34,8 @@ import { toolFillDates } from "./fillDates.js";
 import { toolProjectAuthority } from "./projectAuthority.js";
 import { toolProjectIds } from "./projectIds.js";
 import { toolMailArchive } from "./mailArchive.js";
+import { toolAsks } from "./asks.js";
+import { toolMailPins } from "./mailPins.js";
 import { toolDataSync } from "./dataSync.js";
 import { toolManageMembers } from "./members.js";
 import { toolManageUsername } from "./username.js";
@@ -51,6 +53,7 @@ import { takePartialEtags } from "./partialEtag.js";
 import { readWithNamedAlike } from "./notes/namedAlike.js";
 import { toolReadNotePart, wantsPart } from "./notes/readPart.js";
 import { toolWriteNotePart, withoutBlankPart, writesPart } from "./notes/writePart.js";
+import { toolOpenProject } from "./notes/openProject.js";
 import { toolListNoteVersions, toolReadNoteVersion, toolRestoreNoteVersion } from "./notes/versions.js";
 import { capBatch, capWhole } from "./notes/readCapped.js";
 import { toolExistenceMasked } from "./registry.js";
@@ -95,14 +98,21 @@ import { positionMemoryMove } from "./notes/positionMemorySave.js";
 import { toolImageUploadLinks } from "../notes/imageUploads.js";
 import { toolRemember } from "./notes/remember.js";
 import { toolCommentNote } from "./notes/comment.js";
-import { toolMailNote, toolReadMail } from "./notes/mail.js";
+import { toolMailNote } from "./notes/mail.js";
+import { toolReadMail } from "./notes/mailRead.js";
+import { toolSearchMail } from "./notes/mailSearch.js";
 import { toolSiteAction } from "./notes/site.js";
 import { toolEvaluateLists } from "./evaluateLists.js";
 import { toolConnectApp, toolSlackApi } from "./connectors.js";
 import { toolAppChange, toolAppRead } from "./apps.js";
 import { servedListingStore, TreeUnavailable } from "../tree/served.js";
+import { ORIENT_NARROW_LISTING_FLAG } from "../orient/area.js";
+import { ORIENT_BATCHED_READS_FLAG } from "./notes/personSeat.js";
+import { CHECK_SWEEP_BEHIND_FLAG } from "../orient/lifecycleSweep.js";
+import { flagOn } from "../flags.js";
 import { WorkspaceBusy } from "../store/objectLookup.js";
 import { reportOpenedNote } from "../search/quality.js";
+import { firstPersonQuery } from "../search/fuse.js";
 import { countAiRead } from "../search/opens.js";
 import { countAiMailRead } from "../mail/reads.js";
 
@@ -135,6 +145,31 @@ function pathsNamed(value, found = []) {
   return found;
 }
 
+/**
+ * One orient call's store with its reads batched (`ORIENT_BATCHED_READS_FLAG`): marked `orientBatchedReads` for the
+ * callers that batch (`personSeat.js`, `botCards.js`, `orient/lifecycleSweep.js`), and which folder does each job
+ * (`treeFacts({ask: "jobs"})`) asked once, where every area owner's seat and every bot card lookup asked it again
+ * (21 times in one overview of ten person-owned areas, `test/orientBatchedReads.test.mjs`). A failed answer is not
+ * remembered. The view lives for this call only.
+ */
+export function batchedReadsView(view) {
+  const oriented = Object.assign(Object.create(view), { orientBatchedReads: true });
+  if (typeof view.treeFacts === "function") {
+    let jobs = null;
+    const treeFacts = (request) => {
+      if (request?.ask !== "jobs" || Object.keys(request).length !== 1) return view.treeFacts(request);
+      jobs ??= view.treeFacts(request).catch((error) => {
+        jobs = null;
+        throw error;
+      });
+      return jobs;
+    };
+    // Defined, not assigned: a store below may hold `treeFacts` read-only.
+    Object.defineProperty(oriented, "treeFacts", { value: treeFacts, enumerable: false, writable: false, configurable: true });
+  }
+  return oriented;
+}
+
 export async function callTool(name, args, store, scope, options = {}) {
   // A part's etag (`;part`, `notes/readPart.js`) is made plain here for every tool, and a whole-note save made from one is refused.
   {
@@ -150,7 +185,29 @@ export async function callTool(name, args, store, scope, options = {}) {
     if (refusal !== undefined) return toolError(refusal);
   }
   try {
-    const result = await runTool(name, args, TREE_LISTING_TOOLS.has(name) ? servedListingStore(store) : store, scope, options);
+    const view = TREE_LISTING_TOOLS.has(name) ? servedListingStore(store, { narrow: flagOn(options.session, ORIENT_NARROW_LISTING_FLAG) }) : store;
+    // One orient call's reads, batched and read once (`ORIENT_BATCHED_READS_FLAG`): marked on a view of its own, so
+    // what it remembers lives only as long as this call.
+    let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
+    // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`orient/lifecycleSweep.js`).
+    if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
+    if (name === "orient" && flagOn(options.session, "mcp.orient-parallel-binding")) {
+      oriented = Object.create(oriented);
+      oriented.orientParallelBinding = true;
+    }
+    if (name === "orient" && flagOn(options.session, "mcp.orient-bound-held")) {
+      oriented = Object.create(oriented);
+      oriented.orientHeldBinding = true;
+    }
+    if (name === "orient" && flagOn(options.session, "mcp.orient-one-trip-check")) {
+      oriented = Object.create(oriented);
+      oriented.orientOneTripCheck = true;
+    }
+    if (name === "orient" && flagOn(options.session, "mcp.orient-check-once")) {
+      oriented = Object.create(oriented);
+      oriented.orientCheckOnce = true;
+    }
+    const result = await runTool(name, args, oriented, scope, options);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);
     // And one AI read of the note, counted apart from people's opens for search to rank by (`search/opens.js`).
@@ -200,7 +257,7 @@ async function runTool(name, args, store, scope, options = {}) {
   let memoryMove;
   switch (name) {
     case "orient":
-      return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, all: args.all === true, for: args.for, check: args.check, wait: args.wait, cursor: args.cursor, work: args.work, workPage: args.workPage, workSnapshot: args.workSnapshot, block: args.block });
+      return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, all: args.all === true, for: args.for, check: args.check, wait: args.wait, cursor: args.cursor, work: args.work, workPage: args.workPage, workSnapshot: args.workSnapshot, block: args.block, onAsks: options.onAsks });
     case "scope_info":
       return toolScopeInfo(store, scope, rules, overrides, args.path, args.workspaces === true);
     case "list_notes":
@@ -264,6 +321,8 @@ async function runTool(name, args, store, scope, options = {}) {
       if (args.rows !== undefined) return toolWriteSheetRows(store, scope, rules, overrides, args, options.noteWrite);
       if (args.comment !== undefined) return toolCommentNote(store, scope, rules, overrides, args);
       if (args.mail !== undefined) return toolMailNote(store, scope, rules, overrides, args, options.session);
+      // A new tracked project in one call (`notes/openProject.js`, projects/project-tracking-gate).
+      if (args.open_project !== undefined) return toolOpenProject(store, scope, rules, overrides, args, options.noteWrite);
       // One of the note's recent versions put back, as a new save (`notes/versions.js`).
       if (args.restore !== undefined) return toolRestoreNoteVersion(store, scope, rules, overrides, args, options.noteWrite);
       // One section, or find-and-replace edits: the gateway builds the whole text and saves it as below (`writePart.js`).
@@ -296,10 +355,18 @@ async function runTool(name, args, store, scope, options = {}) {
       // Exact lines, or note paths by pattern, in this one workspace (`grepNotes.js`).
       if (typeof args.grep === "string") return toolGrepNotes(store, scope, rules, overrides, args, { markPrivate: options.markPrivate === true });
       if (typeof args.glob === "string") return toolGlobNotes(store, scope, rules, overrides, args, { markPrivate: options.markPrivate === true });
+      // Agent mail's messages (`notes/mailSearch.js`).
+      if (args.mail === true) return toolSearchMail(store, scope, rules, overrides, args);
       // A range of days: what the notes say is on each, across workspaces (`searchDates.js`).
       if (args.from !== undefined || args.to !== undefined) return toolSearchDated(store, scope, rules, overrides, args);
-      // `boost` ranks a named workspace's hits up and never filters (`search.js`).
-      return toolSearchNotes(store, scope, rules, overrides, args.query, args.prefix, { boost: typeof args.boost === "string" ? args.boost : undefined, markPrivate: options.markPrivate === true });
+      // `boost` ranks a named workspace's hits up and never filters (`search.js`). `asker_text` is reduced here to one
+      // fact, whether the person's own words are first person (`firstPersonQuery`), so their text never enters the
+      // search, its step logs or its counted row (SUPA-212 W4).
+      return toolSearchNotes(store, scope, rules, overrides, args.query, args.prefix, {
+        boost: typeof args.boost === "string" ? args.boost : undefined,
+        askerFirstPerson: firstPersonQuery(args.asker_text),
+        markPrivate: options.markPrivate === true,
+      });
     case "related_notes":
       return toolRelatedNotes(store, scope, rules, overrides, args);
     case "archive_note":
@@ -318,13 +385,17 @@ async function runTool(name, args, store, scope, options = {}) {
         return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [])) ??
-        toolMoveNotes(store, scope, rules, overrides, args.moves, args.dry_run === true)
+        (args.dry_run === true
+          ? toolMoveNotes(store, scope, rules, overrides, args.moves, true)
+          : toolMoveNotes(store, scope, rules, overrides, args.moves, false))
       );
     case "move_folder":
       if ((memoryMove = await positionMemoryMove(store, [args.source, args.destination]))) return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, [args.destination], true)) ??
-        toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, args.dry_run === true)
+        (args.dry_run === true
+          ? toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, true)
+          : toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, false))
       );
     // A list's folders in one object transaction (`moveItems.js`): only the gateway's own fan-out asks it.
     case "move_folders":
@@ -425,6 +496,10 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolProjectIds(store, scope, args, rules, overrides);
     case "mail_archive":
       return toolMailArchive(store, scope, rules, overrides, args);
+    case "asks":
+      return toolAsks(store, scope, rules, overrides, args, options.session);
+    case "mail_pins":
+      return toolMailPins(store, scope, rules, overrides, args);
     case "data_sync":
       // The routed caller's session (`tools/session.js` passes it for this tool only), never a caller's own `options.session`.
       return toolDataSync(store, args, options.session);

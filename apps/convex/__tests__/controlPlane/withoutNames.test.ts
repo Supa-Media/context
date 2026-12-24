@@ -72,7 +72,10 @@ const counted = () =>
   vi.mocked(pinnedReaders.pinReaderNames).mock.calls.length +
   vi.mocked(pinnedReaders.guestNamesIn).mock.calls.length;
 
-const stripped = (rows: Row[]) => rows.map(({ grantedNames: _names, ...rest }) => rest);
+// `withoutNames` also drops rule A's `people` (each person's `grantedNames`), which home-only rows carry now that
+// Rule A (`tex.group-rule-a`) is on by default (SUPA-209).
+type RoomRow = Row & { people?: unknown };
+const stripped = (rows: RoomRow[]) => rows.map(({ grantedNames: _names, people: _people, ...rest }) => rest);
 
 /**
  * Mel holds names every way there is: a member of the pin and of a shared workspace, in a group in each, named on a
@@ -178,8 +181,9 @@ test("reads no names with the option, and the same names as before without it", 
       "a pin reader": 2,
       // A background client holds no names of its own; the pin's reader names are read for every client.
       "a Context background client": 1,
-      // The home row's names are constants, read from nothing.
-      "a home-only group grant": 0,
+      // The home row's names are constants, read from nothing; with rule A on by default (SUPA-209) each shared row
+      // reads the names of the chat's two people, ada and bo.
+      "a home-only group grant": 2,
       // A group chat's client holds no names on its own row; the pin's are read: its guests' for the chat home, or the
       // tagger's reader names.
       "a Texts group grant, its chat's home in the pin": 1,

@@ -300,7 +300,7 @@ export interface HomeOnlyRow {
   chatHome?: string;
   homeOnly?: true;
   askerOwn?: true;
-  /** Rule A only (`CONTEXT_GROUP_RULE_A`): each person in the chat as they stand in this workspace now (`RoomPerson`). */
+  /** Rule A only (flag `tex.group-rule-a`): each person in the chat as they stand in this workspace now (`RoomPerson`). */
   people?: RoomPerson[];
   /** Rule A only, a shared workspace: each person's display name and role, and the asker's role (Tex's RIGHT NOW line). */
   roomRoles?: RoomRole[];
@@ -314,7 +314,13 @@ export interface HomeOnlyRow {
  * so a note any one of them could not open is not reachable. The reach is re-read now, for every person and the
  * sponsor, so someone removed from a workspace drops it from this request on. `[]` when the chat has no home.
  */
-export async function homeOnlyRows(ctx: QueryCtx, grant: Doc<"oauthGrants">, workspace: Doc<"workspaces">): Promise<HomeOnlyRow[]> {
+export async function homeOnlyRows(
+  ctx: QueryCtx,
+  grant: Doc<"oauthGrants">,
+  workspace: Doc<"workspaces">,
+  /** False when the caller drops `people` (note mail's `withoutNames`): rule A then reads none of the room's names. */
+  roomNames = true,
+): Promise<HomeOnlyRow[]> {
   const groupId = grant.texGroup?.groupId;
   if (groupId === undefined) return [];
   const home = await chatHomeOf(ctx, groupId);
@@ -336,7 +342,7 @@ export async function homeOnlyRows(ctx: QueryCtx, grant: Doc<"oauthGrants">, wor
   // Rule A judges by the whole chat as its row last worked it out, never by the asker alone (`ChatRoom`).
   const chat = await ctx.db.get(groupId);
   const room = chat === null ? undefined : { people: chat.reachPeople ?? [], guests: chat.reachGuests ?? [] };
-  for (const reach of await liveReach(ctx, grant.texGroup?.reach, grant.texGroup?.reachPeople, grant.userId, grant.texGroup?.reachGuests ?? [], Date.now(), askerGrant, room)) {
+  for (const reach of await liveReach(ctx, grant.texGroup?.reach, grant.texGroup?.reachPeople, grant.userId, grant.texGroup?.reachGuests ?? [], Date.now(), askerGrant, room, roomNames)) {
     const roomFields = {
       ...(reach.people !== undefined ? { people: reach.people } : {}),
       ...(reach.roomRoles !== undefined ? { roomRoles: reach.roomRoles } : {}),

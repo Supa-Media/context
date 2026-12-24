@@ -45,12 +45,16 @@ function demoData(): ConsoleData {
 const data = demoData();
 
 describe("every setting is on the page", () => {
-  test("every section this context has is a row, once", () => {
+  test("every section is a row once, but for the ones that belong to another page", () => {
+    // General opens the first three; the Tex page opens Messages.
+    const onAPage = ["folders", "meetings", "emoji", "messages"];
     const home = settingsHome({ data, sections: SETTINGS_SECTIONS, texLine: "+15555550177", canSignOut: true });
     const opened = home
       .flatMap((section) => section.rows)
       .flatMap((row) => (row.action.kind === "open" ? [row.action.key] : []));
-    for (const entry of SETTINGS_SECTIONS) expect(opened).toContain(entry.key);
+    expect([...opened].sort()).toEqual(
+      SETTINGS_SECTIONS.map((entry) => entry.key as string).filter((key) => !onAPage.includes(key)).sort(),
+    );
   });
 
   test("a section this context does not have is absent, not greyed", () => {
@@ -104,11 +108,11 @@ describe("the settings Tex changes by text have switches in the app", () => {
     expect(Object.keys(FIELD_OF).sort()).toEqual([...rows].sort());
   });
 
-  test("the Tex section opens them as one row with a page behind it", () => {
+  test("the Tex section is one page, and it holds them", () => {
     const home = settingsHome({ data, sections: SETTINGS_SECTIONS, canSignOut: true });
     const tex = home.find((section) => section.id === "tex")!;
-    expect(tex.rows.map((row) => row.id)).toEqual(["tex", "texHabits", "texApps", "messages"]);
-    expect(tex.rows.find((row) => row.id === "texHabits")?.action).toEqual({ kind: "open", key: "texHabits", label: "Change" });
+    expect(tex.rows.map((row) => row.id)).toEqual(["tex"]);
+    expect(tex.rows[0]?.action).toEqual({ kind: "open", key: "tex", label: "Change" });
   });
 });
 

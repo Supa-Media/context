@@ -8,7 +8,7 @@
  *
  * Sabotage, each confirmed to fail a case here:
  *  - drop the `canSee` check in `listTrash` and a member is listed the private note;
- *  - drop `rulesAsTrashed` and a note private by its own row reads as its folder's;
+ *  - drop `rulesAsTrashed` and a note private by its own row reads as its folder's (more cases in `trashedAccess.test.ts`);
  *  - drop the date check in `claimErasure` and a fresh trash is erased;
  *  - drop the keyed check in `claimErasure` and an unkeyed workspace's rows are erased;
  *  - delete the keys before recording them and a failed bucket leaves bytes nobody remembers;
@@ -28,6 +28,7 @@ import { OWNER, fixture, type Fixture } from "../nodes/moveFixture.helpers";
 import { keyedFixture, liveAt, rowOf } from "../nodes/keyedFixture.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 import { withSession } from "../session.helpers";
+import { clearScheduled, putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
 type Moved = { kind: "moved"; from: string; to: string };
@@ -63,6 +64,8 @@ describe("the Trash page lists what is in the trash", () => {
   test("a trashed note, where it was, who moved it, and when it is erased", async () => {
     const f = await keyedFixture();
     const at = Date.now() - 3 * DAY;
+    // Its own setting, which goes to the trash with it: without one a trashed note is its owner's only.
+    await f.t.mutation(internal.functions.nodesAccess.setOperationTier, { workspaceId: f.ws, path: "1-projects/keep.md", base: "team" });
     const key = await trash(f, "1-projects/keep.md", at);
 
     const { items, keepDays } = await list(f.owner, f);
@@ -226,5 +229,25 @@ describe("emptying the trash after 30 days", () => {
     await trash(f, "1-projects/launch", Date.now() - 31 * DAY);
     await f.t.mutation(internal.functions.trash.emptyDue, {});
     expect(await scheduled()).toMatchObject([{ args: [{ workspaceId: f.ws }] }]);
+  });
+
+  // Off Convex (SUPA-93): what is due is read from Convex's copy (`stampFolders`). Once that copy has stopped for a
+  // workspace on its object, nothing is decided on its word: the workspace is handed on even with nothing due in the
+  // copy, and the erase asks the object (`ws.trash.due`, `objectEmptying.test.ts`). Sabotage (checked): drop the
+  // `copyStale` check and the last line fails.
+  test("the daily pass hands on a workspace whose copy has stopped, whatever the copy says is due", async () => {
+    const f = await keyedFixture();
+    const pending = async () =>
+      (await f.t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect())).filter(
+        (job) => job.name.includes("trashEmptying") && job.state.kind === "pending",
+      );
+    await trash(f, "1-projects/launch", Date.now() - 2 * DAY);
+    await putOnObject(f.t, f.ws);
+    await f.t.mutation(internal.functions.trash.emptyDue, {});
+    expect(await pending()).toEqual([]);
+    await clearScheduled(f.t);
+    await stopTreeCopy(f.t);
+    await f.t.mutation(internal.functions.trash.emptyDue, {});
+    expect(await pending()).toMatchObject([{ args: [{ workspaceId: f.ws }] }]);
   });
 });

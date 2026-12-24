@@ -2,7 +2,7 @@
  * A bot's run on Cloudflare (SUPA-208), behind the gateway's secret only (`gatewayRoute`):
  *
  *  - `POST /gateway/bots/run-grant` `{ workspaceId, owner, bot, botName }` →
- *    `{ grant: { accessToken, grantId, expiresAt } | null }`. `owner` is the bot's person as a handle (`@seyi` or
+ *    `{ grant: { accessToken, grantId, expiresAt, workspaceId } | null }`. `workspaceId` in the body may be the workspace's slug, resolved here (SUPA-266). `owner` is the bot's person as a handle (`@seyi` or
  *    `seyi`), `bot` its mail name, `botName` its display name (at most 64 characters). Null for every reason the
  *    person may not be acted for there.
  *  - `POST /gateway/bots/run-end` `{ workspaceId, owner, bot }` → `{ status: "ended" | "none" | "unknown" }`.
@@ -53,7 +53,7 @@ export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<str
   if (granted === null) return json({ grant: null });
   // The object did not take it: the row is revoked, no token is handed out, and the runner tries again next run.
   if (person !== null && !(await kept(ctx, person, granted.grantId))) return json({ error: "connection_not_kept" }, 503);
-  return json({ grant: { accessToken, grantId: granted.grantId, expiresAt: granted.expiresAt } });
+  return json({ grant: { accessToken, grantId: granted.grantId, expiresAt: granted.expiresAt, workspaceId: granted.workspaceId } });
 }
 
 async function kept(ctx: ActionCtx, person: { userId: Id<"users">; personal: Id<"workspaces"> }, grantId: Id<"oauthGrants">): Promise<boolean> {

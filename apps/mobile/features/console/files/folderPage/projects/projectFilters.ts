@@ -228,23 +228,32 @@ export function threadsOf(item: Pick<ProjectRow, "properties">): ProjectThread[]
 }
 
 /** The quick filters over the List, the mock's count chips. */
-export type ProjectQuick = "active" | "progress" | "todo" | "attention" | "nopriority";
+export type ProjectQuick = "active" | "progress" | "verifying" | "todo" | "attention" | "nopriority";
 
-export const QUICKS: readonly ProjectQuick[] = ["active", "progress", "todo", "attention", "nopriority"];
+export const QUICKS: readonly ProjectQuick[] = ["active", "progress", "verifying", "todo", "attention", "nopriority"];
 
 const QUICK_WORDS: Record<ProjectQuick, string> = {
   active: "active",
   progress: "in progress",
+  verifying: "verifying",
   todo: "to do",
   attention: "need attention",
   nopriority: "no priority",
 };
+
+/** Human-readable status label for Priority-view rows ("verifying" -> "Verifying"). */
+export function formatStatusLabel(status: string): string {
+  const trimmed = status.trim();
+  if (trimmed === "") return "";
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
 
 /** Whether a project falls under a quick filter. `isDone` says a finished status word. */
 export function inQuick(item: ProjectRow, quick: ProjectQuick, now: number, isDone: (status: string) => boolean): boolean {
   if (isDone(item.status)) return false;
   if (quick === "active") return true;
   if (quick === "progress") return lower(item.status) === "in progress";
+  if (quick === "verifying") return lower(item.status) === "verifying";
   if (quick === "todo") return ["to do", "todo", "not started"].includes(lower(item.status));
   if (quick === "attention") return healthOf(item, now).tone !== "ok";
   return priorityOf(item.properties) === null;

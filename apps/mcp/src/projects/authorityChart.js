@@ -1,10 +1,8 @@
-import { authorityBinding, entrustedIds } from "./authorityBinding.js";
 import { positionGraph } from "./positionGraph.js";
 import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
 import { assistantLinkProblems, carriesPowers } from "./assistantPowers.js";
 import { orgCoreOn } from "./orgCore.js";
-import { grantsForFiles } from "./authorityBinding.js";
 import { adminAssistantFor, assistantChartProblems, publishedBy } from "./assistantAdmin.js";
 
 /**
@@ -39,11 +37,13 @@ export async function saveRecord(client, decisionId, expectedVersion, record, ex
   ensure(result?.ok);
   return result.decision;
 }
-// Only a workspace owner may publish which exact policy revision governs a
-// lifecycle gate. Editing Markdown alone cannot expand a bot's authority.
-// The owner's own connection publishes anything; one bound as their Executive assistant holding `admin` on the
-// published chart publishes the owner's own assistant links and seat changes, never anything about its own bots'
-// positions (`assistantAdmin.js`; Dev2, 2026-12-16: "anything should be able to be done through the MCP").
+// Only a workspace owner may publish which exact policy revision governs a lifecycle gate, and who approves each area.
+// The owner's own connection publishes anything; one bound as their Executive assistant holding `admin` publishes the
+// owner's own assistant links, never anything about its own bots' positions (`assistantAdmin.js`; Dev2, 2026-12-16:
+// "anything should be able to be done through the MCP").
+//
+// What is published is the decision grants alone (links, rules, authorizedHumans). The seats are the position notes,
+// read live by every reader (`workspaceStore/orgChart.js`), never stored here (Dev, 2026-12-20).
 export async function publishChart({ client, reader, session, store, args, principal, previous, files }) {
   ensure(session.role === "owner" && !principal.observer && args.expectedVersion === (previous?.version ?? 0));
   const { links, authorizedHumans, rules } = args.chart;
@@ -51,19 +51,14 @@ export async function publishChart({ client, reader, session, store, args, princ
   let acting = null;
   if (!principal.human) {
     ensure(previous && orgCoreOn(store?.env, session.workspaceSlug));
-    // Who the assistant acts for is read off what the person last published. While the files match it, those are
-    // today's positions; once an organization file changed (a seat moved, so the chart reads `authorityStale`), the
-    // published seats, so the assistant can publish the person's seat change instead of being locked out by it.
+    // Who the assistant acts for is read off today's positions and the links the person last published.
     // `assistantChartProblems` below still refuses any change to its own bots' positions.
-    const { authorityStale } = await grantsForFiles(previous, files);
-    const seats = authorityStale ? previous.record?.mailSeats : positions;
     const published = previous.record?.links;
-    ensure(Array.isArray(seats) && Array.isArray(published));
-    acting = adminAssistantFor({ positions: seats, links: published, userId: session.actorUserId, bots: principal.actors, now: Date.now() });
+    ensure(Array.isArray(published));
+    acting = adminAssistantFor({ positions, links: published, userId: session.actorUserId, bots: principal.actors, now: Date.now() });
     ensure(acting);
   }
-  ensure(!issues.length && Array.isArray(args.chart.positions));
-  ensure(await authorityBinding(args.chart.positions) === await authorityBinding(positions));
+  ensure(!issues.length);
   ensure(
     Array.isArray(rules) &&
       authorizedHumans &&
@@ -91,7 +86,6 @@ export async function publishChart({ client, reader, session, store, args, princ
   }
   const gates = new Set();
   const pinned = [];
-  const eligible = new Set();
   for (const { project, step, area, decision } of rules) {
     const gate = JSON.stringify([project, step, decision]);
     ensure(
@@ -106,24 +100,10 @@ export async function publishChart({ client, reader, session, store, args, princ
     const { policyMarkdown, policyRevision } = await loadDecisionPolicy({ client, reader, area, decision });
     const policy = parsePolicy(policyMarkdown);
     ensure(!orgCoreOn(store?.env, session.workspaceSlug) || quorumReachable(policy, positions));
-    for (const id of policy.eligiblePositions) {
-      ensure(positions.some((p) => p.id === id));
-      eligible.add(id);
-    }
+    for (const id of policy.eligiblePositions) ensure(positions.some((p) => p.id === id));
     pinned.push({ project, step, area, decision, policyRevision });
   }
-  const ids = entrustedIds(positions, links, authorizedHumans, eligible);
-  const binding = await authorityBinding(positions.filter((p) => ids.includes(p.id)));
-  // A position is a stable address even if its title, holder or areas change.
   const now = Date.now();
-  // A numbered seat keeps its slug as an alias, so mail indexed under the slug before numbering stays its own.
-  // `parent` and `areas` let role mail find a vacant position's manager and a person's assistant (SUPA-228 Step 0).
-  // `title` is the office's label for a position (`workspaceStore/orgLive.js`).
-  const mailSeats = positions.map(({ id, kind, actor, path, aliases, parent, areas, title }) => {
-    const prior = previous?.record.mailSeats?.find(seat =>
-      (seat.id === id || aliases?.includes(seat.id)) && seat.kind === kind && seat.actor === actor);
-    return { id, kind, actor, path, parent: parent ?? null, areas: [...areas], since: prior?.since ?? now, ...(aliases?.length ? { aliases } : {}), ...(typeof title === "string" && title.trim() ? { title: title.trim() } : {}) };
-  });
   if (acting) {
     const problems = assistantChartProblems({
       previous: previous.record,
@@ -137,7 +117,7 @@ export async function publishChart({ client, reader, session, store, args, princ
   }
   const by = publishedBy({ session, acting, now });
   log({ workspaceId: session.workspaceId, grantId: session.grantId, ...by });
-  return saveRecord(client, "chart", args.expectedVersion, { binding, ids, links, authorizedHumans, rules: pinned, mailSeats, publishedBy: by });
+  return saveRecord(client, "chart", args.expectedVersion, { links, authorizedHumans, rules: pinned, publishedBy: by });
 }
 
 /** Ids only: who published the chart, and for whom. */

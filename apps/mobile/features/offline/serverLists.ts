@@ -2,7 +2,7 @@ import { inlineTags, noteHeading, noteProperties } from "../../../mcp/src/lists.
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { noteLede } from "../console/files/folderPage/lede";
 import type { BatchRead } from "./mirrorSync";
-import type { ListNote, ListSource, PropertyValue } from "../console/files/listBlock/model";
+import type { IndexedLifecycle, ListNote, ListSource, PropertyValue } from "../console/files/listBlock/model";
 
 /**
  * The notes a folder List or Board chooses from, read from the server.
@@ -34,7 +34,7 @@ export interface ServerListIO {
 
 export interface FolderNotesPage {
   available: boolean;
-  notes: { path: string; updatedAt?: number; props: string }[];
+  notes: { path: string; updatedAt?: number; props: string; text?: string; lifecycle?: IndexedLifecycle }[];
   cursor: string | null;
   missing: string[];
   /** A level listing's lifecycle sheets with their words; absent from a server that does not carry them. */
@@ -70,9 +70,11 @@ export async function tableListNotes(io: ServerListIO, folder: string, subfolder
         path: row.path,
         ...(row.updatedAt === undefined ? {} : { updatedAt: row.updatedAt }),
         properties: parsed.properties ?? {},
+        ...(row.lifecycle === undefined ? {} : { lifecycle: row.lifecycle }),
         ...(Array.isArray(parsed.inlineTags) && parsed.inlineTags.length > 0 ? { inlineTags: parsed.inlineTags } : {}),
         heading: parsed.heading ?? null,
         lede: parsed.lede ?? null,
+        ...(row.text === undefined ? {} : { text: row.text }),
       });
     }
     missing.push(...answer.missing);

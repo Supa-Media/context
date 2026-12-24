@@ -1,6 +1,6 @@
 /**
  * "How this organization works" in orient (`src/orient/orgGuide.js`; Dev2, 2026-12-16): a bot's positions, powers,
- * the mail rules and where lessons go, read from the published chart and the policy notes on every orient, for any
+ * the mail rules and where lessons go, read from the position notes and the policy notes on every orient, for any
  * organization that has a chart and nothing for one that has none. The organization, people and bots are invented.
  *
  * ## Sabotage record
@@ -36,7 +36,7 @@ test("a bot's positions say its manager, its reports, its areas and its folder; 
   const chart = chartOf();
   const out = orgGuideText(chart, seatsHeldBy(SEATS, { bots: ["Kite"] }), { now: NOW });
   assert.match(out, /^## How this organization works/);
-  assert.match(out, /published org chart \(version 4\)/);
+  assert.match(out, /Read from this workspace's position notes/);
   assert.match(out, /\*\*pos-3 Ops lead\*\*\n  - reports to pos-2 Chief of staff \(held by wren\)/);
   assert.match(out, /reporting to it: pos-4 ops-analyst \(vacant\)/);
   assert.match(out, /areas: `areas\/ops\/`/);
@@ -63,7 +63,7 @@ test("a changed position shows on the next orient: the chart is read on every ca
   const after = await orgGuideSection(store, { bots: ["kite"], since: EARLIER + 1, now: NOW });
   assert.doesNotMatch(after, /\*\*pos-3 Ops lead\*\*/);
   assert.match(after, /\*\*pos-4 ops-analyst\*\*\n  - reports to pos-3 Ops lead \(held by nova\)/);
-  assert.match(after, /### Changed since your last check-in \(2026-12-16T08:00:00Z\)\n- You now hold pos-4 ops-analyst \(since 2026-12-16T10:00:00Z\)\.\n- The chart was republished at 2026-12-16T10:00:00Z/);
+  assert.match(after, /### Changed since your last check-in \(2026-12-16T08:00:00Z\)\n- You now hold pos-4 ops-analyst \(since 2026-12-16T10:00:00Z\)\.\n- The owner changed the chart's decision grants at 2026-12-16T10:00:00Z/);
 });
 
 test("only what moved since the last check-in is flagged, and nothing without one", () => {
@@ -103,7 +103,7 @@ test("the mail rules name the org's own mail policy when it has one, and say so 
   assert.match(out, /### Where lessons go\n- What you learn in a position belongs to the position/);
 });
 
-test("a workspace with no published chart, or a public connection, gets nothing", async () => {
+test("a workspace with no positions, or a public connection, gets nothing", async () => {
   const none = { objectReading: { home: "object", workspaceId: "ws-x", scope: "team", client: { readDecision: async () => ({ ok: false, reason: "missing" }) } } };
   assert.equal(await orgGuideSection(none, { bots: ["kite"] }), "");
   assert.equal(await orgGuideSection({}, { bots: ["kite"] }), "");
@@ -119,7 +119,7 @@ test("a cheap check-in gets one line when the chart moved for it, and none other
   assert.equal(await orgChangedLine(store(SEATS, EARLIER), "kite", null, "x"), null);
   const moved = SEATS.map((s) => (s.id === "pos-4" ? { ...s, actor: "kite", since: LATER } : s));
   assert.match(await orgChangedLine(store(moved, LATER), "kite", EARLIER + 1, 'orient { for: "Kite" }'), /changed since your last check-in: you now hold pos-4 ops-analyst\. orient \{ for: "Kite" \} says/);
-  assert.match(await orgChangedLine(store(SEATS, LATER), "kite", EARLIER + 1, "x"), /the org chart was republished/);
+  assert.match(await orgChangedLine(store(SEATS, LATER), "kite", EARLIER + 1, "x"), /the owner changed the chart's decision grants/);
 });
 
 test("orient { for } carries the section, flagged against the bot's previous check-in, and a bot with no area still gets it", async () => {
@@ -167,11 +167,15 @@ test("a refresh is due for a seated bot when the chart or the guide changed sinc
   const store = (seats, at) => ({ objectReading: { home: "object", workspaceId: "ws-x", scope: "team", client: { readDecision: async () => ({ ok: true, decision: { version: 2, record: { mailSeats: seats, links: [], publishedBy: { at } } } }) } } });
   const old = EARLIER - 1;
   assert.equal(await orgRefreshDue(store(SEATS, EARLIER), "kite", LATER, old), false); // nothing changed since
-  assert.equal(await orgRefreshDue(store(SEATS, LATER), "kite", EARLIER, old), true); // chart republished
+  assert.equal(await orgRefreshDue(store(SEATS, LATER), "kite", EARLIER, old), true); // grants republished
   assert.equal(await orgRefreshDue(store(SEATS, EARLIER), "kite", LATER, NOW), true); // the guide's rules changed
   assert.equal(await orgRefreshDue(store(SEATS, LATER), "stray", EARLIER, NOW), false); // holds no seat
   assert.equal(await orgRefreshDue(store(SEATS, LATER), "kite", null, NOW), false); // first check-in: already full
   assert.equal(await orgRefreshDue({}, "kite", EARLIER, NOW), false); // no chart
+  // A handover is a saved position note, with no publish: the new holder still gets the full orient once.
+  const handed = SEATS.map((s) => (s.id === "pos-4" ? { ...s, actor: "kite", since: LATER } : s));
+  assert.equal(await orgRefreshDue(store(handed, EARLIER), "kite", EARLIER + 1, old), true);
+  assert.equal(await orgRefreshDue(store(handed, EARLIER), "kite", LATER + 1, old), false);
   assert.ok(Number.isFinite(ORG_GUIDE_REVISION));
 });
 
@@ -216,5 +220,25 @@ test("orient { about: \"org\" } is the org section alone, for a bot runner's fir
   assert.match(out, /### Where lessons go/);
   const store = seatedWorld(null);
   store.objectReading.client.mail.bound = async () => ({ served: true, bots: [] });
-  assert.match(said(await toolOrient(store, "team", RULES, new PrivacyOverrides(), { about: "org" })), /No published org chart seats this connection's bots/);
+  assert.match(said(await toolOrient(store, "team", RULES, new PrivacyOverrides(), { about: "org" })), /No position note seats this connection's bots/);
+});
+
+// @supa, 2026-12-24: the org section listed the whole tree, ten thousand keys, to read the policies.
+// Sabotage: drop `POLICIES_ROOTS` from either `visibleEntries` call in `orient/tool.js` → the whole tree is asked.
+test("the org section lists the policies' folders alone where the listing can narrow", async () => {
+  const store = seatedWorld(ORG_GUIDE_REVISION + 60_000);
+  const whole = store.treeEntries;
+  const asked = [];
+  store.treeEntries = async () => {
+    asked.push("whole");
+    return await whole();
+  };
+  store.treeEntriesUnder = async (folders) => {
+    asked.push(folders);
+    return (await whole()).filter(({ key }) => folders.some((folder) => key.startsWith(`${folder}/`)));
+  };
+  const narrow = said(await toolOrient(store, "team", RULES, new PrivacyOverrides(), { about: "org" }));
+  assert.ok(!asked.includes("whole"), JSON.stringify(asked));
+  assert.ok(asked.some((folders) => Array.isArray(folders) && folders.includes("organization/policies") && folders.includes("policies")));
+  assert.equal(narrow, said(await toolOrient(seatedWorld(ORG_GUIDE_REVISION + 60_000), "team", RULES, new PrivacyOverrides(), { about: "org" })));
 });

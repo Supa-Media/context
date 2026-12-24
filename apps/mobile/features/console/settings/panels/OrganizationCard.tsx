@@ -1,14 +1,9 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { Button } from "../../../design/components/Button";
-import { Grow, Row } from "../../../design/components/Card";
 import { Switch } from "../../../design/components/Switch";
-import { Text } from "../../../design/components/Text";
-import { space } from "../../../design/tokens";
-import { useThemedStyles } from "../../../design/theme";
+import { RowButton, RowControls, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
 import { PickMenu } from "./PickMenu";
 import {
   NO_OFFER,
@@ -27,7 +22,6 @@ import {
  * switch per domain, and what the people joining that way can do.
  */
 export function OrganizationCard({ workspaceId }: { workspaceId: string }) {
-  const styles = useThemedStyles(makeStyles);
   const id = workspaceId as Id<"workspaces">;
   const card = useQuery(api.functions.workspaceDomains.listWorkspaceDomains, { workspaceId: id });
   const addDomain = useMutation(api.functions.workspaceDomains.addWorkspaceDomain);
@@ -46,26 +40,18 @@ export function OrganizationCard({ workspaceId }: { workspaceId: string }) {
   }
 
   if (card === undefined) return null;
-  const addable = card.offer.filter((row) => row.status === "ok");
-
   return (
-    <View testID="organization">
-      <Text variant="rowTitle" style={styles.head}>
-        Your organization
-      </Text>
-      <Text variant="rowSub" style={styles.sub}>
-        {ORGANIZATION_INTRO}
-      </Text>
-      <View>
-        {card.domains.map((row, index) => (
-          <Row key={row.domain} divided={index > 0}>
-            <Grow>
-              <Text variant="rowTitle">{domainTitle(row.domain)}</Text>
-              <Text variant="rowSub">{joinedLine(row.joined, row.enabled)}</Text>
-            </Grow>
-            <View style={styles.controls}>
+    <SettingsGroup title="Your organization" testID="organization">
+      {card.domains.map((row, index) => (
+        <SettingsRow
+          key={row.domain}
+          icon="people"
+          title={domainTitle(row.domain)}
+          value={`${ROLE_LABELS[row.role]} · ${joinedLine(row.joined, row.enabled)}`}
+          control={
+            <RowControls>
               <PickMenu<DomainRole | "remove">
-                label={ROLE_LABELS[row.role]}
+                label="Change"
                 options={[
                   { key: "member", label: ROLE_LABELS.member },
                   { key: "editor", label: ROLE_LABELS.editor },
@@ -88,22 +74,40 @@ export function OrganizationCard({ workspaceId }: { workspaceId: string }) {
                 label={domainTitle(row.domain)}
                 testID={`organization-switch-${index}`}
               />
-            </View>
-          </Row>
-        ))}
-        {adding ? (
-          <View style={styles.offer}>
-            {card.offer.length === 0 ? <Text variant="rowSub">{NO_OFFER}</Text> : null}
-            {card.offer.map((row) => (
-              <Row key={row.domain}>
-                <Grow>
-                  <Text variant="rowTitle">{row.domain}</Text>
-                  <Text variant="rowSub">{offerLine(row.status, row.email)}</Text>
-                </Grow>
-                {row.status === "ok" ? (
-                  <Button
+            </RowControls>
+          }
+        />
+      ))}
+      <SettingsRow
+        icon="plus"
+        title={card.domains.length === 0 ? "Everyone at your organization" : "Another domain"}
+        control={
+          <RowButton
+            label={adding ? "Close" : "Add"}
+            expanded={adding}
+            accessibilityLabel={adding ? "Close the list of domains" : "Add a domain"}
+            onPress={() => setAdding(!adding)}
+            testID="organization-add"
+          />
+        }
+      />
+      {adding ? (
+        <>
+          {/* What adding a domain gives, said where it is given. */}
+          <RowDetail>
+            <RowNote>{card.offer.length === 0 ? NO_OFFER : ORGANIZATION_INTRO}</RowNote>
+          </RowDetail>
+          {card.offer.map((row) => (
+            <SettingsRow
+              key={row.domain}
+              nested
+              title={row.domain}
+              value={offerLine(row.status, row.email)}
+              control={
+                row.status === "ok" ? (
+                  <RowButton
                     label="Add"
-                    variant="accent"
+                    accessibilityLabel={`Add ${row.domain}`}
                     onPress={() =>
                       void run(async () => {
                         await addDomain({ workspaceId: id, domain: row.domain });
@@ -112,41 +116,13 @@ export function OrganizationCard({ workspaceId }: { workspaceId: string }) {
                     }
                     testID={`organization-add-${row.domain}`}
                   />
-                ) : null}
-              </Row>
-            ))}
-            <View style={styles.cancel}>
-              <Button label="Cancel" onPress={() => setAdding(false)} />
-            </View>
-          </View>
-        ) : (
-          <Row divided={card.domains.length > 0}>
-            <Grow>
-              <Text variant="rowSub">
-                {addable.length > 0 || card.offer.length === 0
-                  ? "Let everyone at your organization in without inviting each person."
-                  : "Every domain you sign in with is already here or can't be added."}
-              </Text>
-            </Grow>
-            <Button label="Add a domain" onPress={() => setAdding(true)} testID="organization-add" />
-          </Row>
-        )}
-      </View>
-      {error === null ? null : (
-        <Text variant="error" role="alert" style={styles.error}>
-          {error}
-        </Text>
-      )}
-    </View>
+                ) : null
+              }
+            />
+          ))}
+        </>
+      ) : null}
+      {error === null ? null : <RowProblem>{error}</RowProblem>}
+    </SettingsGroup>
   );
 }
-
-const makeStyles = () =>
-  StyleSheet.create({
-    head: { marginBottom: space.x1 },
-    sub: { marginBottom: space.x3 },
-    controls: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    offer: { paddingVertical: space.x2 },
-    cancel: { paddingHorizontal: space.x3, paddingTop: space.x2, alignItems: "flex-start" },
-    error: { marginTop: space.x2 },
-  });

@@ -33,7 +33,7 @@ export function offerLine(status: OfferStatus, email: string): string {
 }
 
 export const NO_OFFER =
-  "Add a work email in Settings › Account first. You can only open this workspace to a domain you sign in with.";
+  "Add a work email in Settings › Profile first. You can only open this workspace to a domain you sign in with.";
 
 /** What a joining person is told, once, on the note they opened. */
 export function joinedNotice(name: string, domain: string): string {

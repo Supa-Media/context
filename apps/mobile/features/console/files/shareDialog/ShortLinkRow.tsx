@@ -89,7 +89,7 @@ export function ShortLinkRow({
 
   return (
     <View style={[styles.subRow, styles.subRowLast, { alignItems: "flex-start" }]} testID="share-short-link">
-      <Icon name="link" size={16} color={colors.muted} style={{ marginTop: 3 }} />
+      <Icon name="link" size={16} style={{ marginTop: 3 }} />
       <View style={styles.rowMain}>
         <Text style={nameStyle}>Short link</Text>
         {claimed !== null ? (

@@ -235,7 +235,7 @@ describe("the map on a phone", () => {
         setSearchScope: noop,
         canCreate: true,
         setBarDialog: noop,
-        note: null,
+        noteOpen: false,
         mapOpen,
       });
     expect(bar(true)).toBeUndefined();

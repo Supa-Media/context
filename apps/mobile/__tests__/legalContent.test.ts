@@ -4,7 +4,7 @@ import { privacyContent, supportContent, termsContent } from "../features/legal/
 
 describe("the privacy policy describes connected AI assistants", () => {
   test("names their access, workspace boundary, third-party terms, and training", () => {
-    expect(privacyContent.updated).toBe("November 29, 2026");
+    expect(privacyContent.updated).toBe("December 24, 2026");
     expect(privacyContent.intro).toContain(
       "what an AI assistant you connect can see and do",
     );
@@ -73,6 +73,8 @@ describe("the privacy policy describes early-beta diagnostics", () => {
     const text = diagnostics?.body.join(" ") ?? "";
     expect(text).toContain("Sentry");
     expect(text).toContain("PostHog");
+    // Where a feedback report goes, every place it goes.
+    expect(text).toContain("to a private note only our team can read, and to Sentry");
     expect(text).toContain("never include your notes, their titles, your folder names, your links");
     expect(text).toContain("Feedback");
     expect(text).toContain("only the attachments you left ticked");
@@ -230,8 +232,15 @@ describe("the policy describes Google data as the code uses it", () => {
     expect(diagnostics).toContain("Nothing else in the address you arrived at is kept.");
   });
 
+  test("says what each web visit sends about its source and whether a person was there", () => {
+    const diagnostics = privacyContent.sections.find((section) => section.title === "Diagnostics and feedback")!.body.join(" ");
+    expect(diagnostics).toContain("one word for where it came from, picked from a fixed list");
+    expect(diagnostics).toContain("first scrolled, tapped or typed, never where or what");
+    expect(diagnostics).toContain("opened by a known bot");
+  });
+
   test("both pages carry the date of their last change", () => {
-    expect(privacyContent.updated).toBe("November 29, 2026");
+    expect(privacyContent.updated).toBe("December 24, 2026");
     expect(termsContent.updated).toBe("November 29, 2026");
   });
 });

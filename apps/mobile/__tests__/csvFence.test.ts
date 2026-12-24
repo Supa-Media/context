@@ -36,16 +36,17 @@ import { decorationsFor, markdownLanguage } from "../features/console/files/live
 import { csvFences } from "../features/console/files/csvEmbed/fence";
 import { CsvFenceWidget } from "../features/console/files/csvEmbed/fenceWidget";
 import { CSV_EMBED_ROWS } from "../features/console/files/csvEmbed/model";
+import { parsed } from "./livePreview/fixtures";
 
 function stateFor(doc: string, options: { cursor?: number; readOnly?: boolean } = {}): EditorState {
   const { readOnly = false } = options;
   // With no cursor given, the caret rests on a closing line of its own text, away from every fence.
   const text = options.cursor === undefined ? `${doc}\n\nend` : doc;
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc: text,
     selection: { anchor: options.cursor ?? text.length },
     extensions: [markdownLanguage(), EditorState.readOnly.of(readOnly)],
-  });
+  }));
 }
 
 const PLAN = "phase,owner,days:number\nA1,Steve,2\nA2,Billy,3\nA3,Tess,5\n";

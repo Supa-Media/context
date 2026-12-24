@@ -112,6 +112,8 @@ export function mountFrame(
     explorerNode?: ReactNode;
     accountSlot?: boolean;
     aside?: boolean;
+    /** The page fills the window (Agent Mail), so the caller hands no tree and no tabs. */
+    wholePage?: boolean;
   } = {},
 ): Mounted {
   // Widening the window in jsdom takes more than it looks like it should, and
@@ -146,6 +148,7 @@ export function mountFrame(
   act(() => {
     root.render(
       createElement(AppFrame, {
+        wholePage: options.wholePage,
         lead: createElement("span", { "data-testid": "switcher" }, "@nora"),
         // The account button's fallback, drawn only while the tree is not a column.
         account: createElement("span", { "data-testid": "account-fallback" }, "S"),

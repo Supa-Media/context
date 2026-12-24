@@ -1,33 +1,21 @@
-import { View } from "react-native";
-import { Button } from "../design/components/Button";
-import { CenteredScroll } from "../design/components/CenteredScroll";
-import { Text } from "../design/components/Text";
-import { useThemedStyles } from "../design/theme";
+import { FlowButton, FlowNote, FlowPage } from "../flow/Flow";
 import { JOINED_BODY, JOINED_TITLE } from "./phoneCheck";
 import { useSwitchAccount } from "./useSwitchAccount";
-import { makeAccountSetupStyles } from "./accountSetupStyles";
 
 /**
- * What "Make your account" says when the phone it was given already belonged
- * to another account, which this one has closed into (`phoneCheck.ts`). The
- * person signs in again to land there, as on the phone check.
+ * What sign-up says when the phone it was given already belonged to another
+ * account, which this one has closed into (`phoneCheck.ts`). The person signs
+ * in again to land there.
  */
-export function AccountSetupJoined() {
-  const styles = useThemedStyles(makeAccountSetupStyles);
+export function AccountSetupJoined({ testID = "account-setup" }: { testID?: string } = {}) {
   const switchAccount = useSwitchAccount();
   return (
-    <CenteredScroll style={styles.screen} testID="account-setup">
-      <View style={styles.form}>
-        <Text role="heading" aria-level={1} style={styles.pitch}>
-          {JOINED_TITLE}
-        </Text>
-        <Text variant="rowSub" style={styles.body}>
-          {JOINED_BODY}
-        </Text>
-        <View style={styles.primaryRow}>
-          <Button label="Sign in again" variant="accent" onPress={() => switchAccount("/")} testID="account-setup-sign-in" />
-        </View>
-      </View>
-    </CenteredScroll>
+    <FlowPage
+      title={JOINED_TITLE}
+      testID={testID}
+      foot={<FlowButton kind="primary" label="Sign in again" onPress={() => switchAccount("/")} testID={`${testID}-sign-in`} />}
+    >
+      <FlowNote>{JOINED_BODY}</FlowNote>
+    </FlowPage>
   );
 }

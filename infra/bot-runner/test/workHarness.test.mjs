@@ -1,5 +1,5 @@
 // Exercise the actual shell, permission-shaped work replies, run command and
-// continuation signal together. Keep these tests isolated from /tmp/run.
+// continuation signal together. Keep these tests isolated from /tmp/botrun.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -10,6 +10,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
 import { resultCommand, runCommand, mcpConfigOf, leftoverCommand, itemsOf } from "../src/scripts.js";
+// SUPA-317: a fixed box size (Standard-4), so the light-helper count never depends on the machine running the tests.
+process.env.BOX_MEMORY_MIB ??= "12288";
 
 for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined", "poolFailed", "restarted"]) {
   test("managed bot launch with " + scenario + " work", { skip: process.platform !== "linux" }, async (t) => {
@@ -50,22 +52,27 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
     };
     const local = (text) =>
       text
-        .replaceAll("/tmp/run", dir)
+        .replaceAll("/tmp/botrun", dir)
         .replaceAll("/home/bot/work", base)
         .replaceAll("/usr/local/lib/helperPool.mjs", base + "/helperPool.mjs")
         .replaceAll("/usr/local/lib/context-work.mjs", base + "/context-work.mjs");
     writeFileSync(join(base, "helperPool.mjs"), scenario === "poolFailed" ? "process.exit(1)" : local(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
+    writeFileSync(join(base, "managedHelperNote.mjs"), readFileSync(new URL("../src/managedHelperNote.mjs", import.meta.url), "utf8"));
+    writeFileSync(join(base, "helperMessages.mjs"), readFileSync(new URL("../src/helperMessages.mjs", import.meta.url), "utf8"));
     writeFileSync(join(base, "context-work.mjs"), local(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
+    writeFileSync(join(base, "personFirst.mjs"), readFileSync(new URL("../src/personFirst.mjs", import.meta.url), "utf8"));
+    // SUPA-317: work.mjs counts light helpers through budget.mjs and the box's lock script, installed beside it.
+    for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs", "coordinatorLedger.mjs", "workHints.mjs", "threads.mjs", "scrub.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs"]) writeFileSync(join(base, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
     writeFileSync(
       join(base, "claude"),
       local(
         [
           "#!/bin/bash",
           "set -e",
-          "touch /tmp/run/model-started",
-          'key=$(/tmp/run/work list | node -p \'JSON.parse(require("fs").readFileSync(0,"utf8"))[0].claim\')',
-          '/tmp/run/work claim "$key"',
-          scenario === "combined" ? "exit 1" : ["complete", "restarted"].includes(scenario) ? '/tmp/run/work verified "$key" "test report passed"' : "true",
+          "touch /tmp/botrun/model-started",
+          'key=$(/tmp/botrun/work list | node -p \'JSON.parse(require("fs").readFileSync(0,"utf8"))[0].claim\')',
+          '/tmp/botrun/work claim "$key"',
+          scenario === "combined" ? "exit 1" : ["complete", "restarted"].includes(scenario) ? '/tmp/botrun/work verified "$key" "test report passed"' : "true",
         ].join("\n"),
       ),
       { mode: 0o755 },

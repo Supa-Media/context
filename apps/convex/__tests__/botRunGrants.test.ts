@@ -71,6 +71,16 @@ describe("a bot's run grant", () => {
     expect(JSON.stringify(rows)).not.toContain(body.grant.accessToken);
   });
 
+  test("the workspace may be named by its slug: the grant is for that workspace, and ending works the same way", async () => {
+    const { t, nora, supa } = await world();
+    const body = await json(await mint(t, { workspaceId: "supa", owner: "@nora", bot: "sweep", botName: "Sweep" }));
+    expect(body.grant.workspaceId).toBe(supa);
+    expect(await sessionFor(t, body.grant.accessToken)).toMatchObject({ actorUserId: nora, workspaceId: supa, role: "owner" });
+    expect((await json(await mint(t, { workspaceId: "@Supa", owner: "@nora", bot: "sweep", botName: "Sweep" }))).grant.grantId).toBe(body.grant.grantId);
+    expect((await json(await mint(t, { workspaceId: "nosuch", owner: "@nora", bot: "sweep", botName: "Sweep" }))).grant).toBeNull();
+    expect((await json(await gatewayPost(t, "/gateway/bots/run-end", { workspaceId: "supa", owner: "@nora", bot: "sweep" }))).status).toBe("ended");
+  });
+
   test("an editor's bot gets one too, named without the @", async () => {
     const { t, ana, supa } = await world();
     const body = await json(await mint(t, { workspaceId: supa, owner: "ana", bot: "ops-2", botName: "Ops" }));

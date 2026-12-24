@@ -136,6 +136,113 @@ test("the redesign's List is grouped P0 to P4, then No priority", async ({ page 
   await expect(page.getByText(/proposes|changed rank/)).toHaveCount(0);
 });
 
+/** Seyi, 2026-12-23: a long step name ran on under "Waiting on ...", and neither could be read. */
+for (const width of [1440, 1100]) {
+  test(`at ${width} wide a long step is cut before the health words, never under them`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openRedesign(page, "&lifecycle=1");
+    const step = page.getByTestId("projects-row-step").first();
+    const nameWidth = () => step.evaluate((node) => node.parentElement!.firstElementChild!.getBoundingClientRect().width);
+    const before = await nameWidth();
+    // The page's own row and styles, with the step he saw in it.
+    await step.evaluate((node) => (node.textContent = "W2 own-workspace search boost (flag off, staff first), then live"));
+    // The name gives nothing up for the step: a fraction of a pixel is enough to draw "Harb…".
+    expect(await nameWidth()).toBe(before);
+    expect(await step.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+    expect((await step.boundingBox())!.width).toBeGreaterThan(20);
+    for (const each of await page.getByTestId("projects-row").all()) {
+      const health = await each.getByTestId("projects-trail").boundingBox();
+      for (const words of await each.getByTestId("projects-row-step").all()) {
+        const box = (await words.boundingBox())!;
+        expect(box.x + box.width).toBeLessThanOrEqual(health!.x);
+      }
+    }
+  });
+}
+
+/** A-H27: a long name took the whole cell and its status word was drawn 0 wide. */
+for (const lifecycle of ["", "&lifecycle=1"]) {
+  test(`a status word is whole and clear of the health words beside a long name${lifecycle === "" ? "" : " and a long step"}`, async ({ page }) => {
+    await openRedesign(page, lifecycle);
+    if (lifecycle !== "") {
+      // The page's own row and styles, with a long name and a long step in it.
+      const row = page.getByTestId("projects-row").filter({ has: page.getByTestId("projects-row-step") }).first();
+      await row.getByTestId("projects-row-step").evaluate((node) => {
+        node.textContent = "W2 own-workspace search boost (flag off, staff first), then live";
+        node.parentElement!.firstElementChild!.textContent = "Renew the supplier contracts for every site and every seasonal menu before the autumn review";
+      });
+    }
+    let words = 0;
+    for (const row of await page.getByTestId("projects-row").all()) {
+      const health = (await row.getByTestId("projects-trail").boundingBox())!;
+      for (const status of await row.getByTestId("projects-status").all()) {
+        words += 1;
+        expect(await status.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+        const box = (await status.boundingBox())!;
+        expect(box.width).toBeGreaterThan(20);
+        expect(box.x + box.width).toBeLessThan(health.x);
+      }
+      for (const step of await row.getByTestId("projects-row-step").all()) {
+        const box = (await step.boundingBox())!;
+        expect(box.x + box.width).toBeLessThanOrEqual(health.x);
+      }
+    }
+    expect(words).toBeGreaterThan(5);
+  });
+}
+
+/** Nothing in it is cut: the words' own box is asked too, since the box round them shrinks with them and never overflows. */
+const isWhole = (node: Element) => [node, ...node.querySelectorAll("*")].every((each) => each.scrollWidth <= each.clientWidth);
+const LONG_STATUS = "Waiting on the landlord and the council before work can start";
+
+/** The List's widths: the table, the middle row (a tablet, or a laptop with the panel open), with the steps on and off. */
+for (const [width, query] of [
+  [1440, ""],
+  [1100, ""],
+  [900, ""],
+  [768, ""],
+  [1440, "&open=ledger"],
+  [1100, "&open=ledger"],
+] as const) {
+  for (const lifecycle of ["", "&lifecycle=1"]) {
+    const where = `at ${width}${query === "" ? "" : " with the panel open"}${lifecycle === "" ? "" : ", steps on"}`;
+
+    // A-H28: beside a long name in the middle width "Not started" was drawn "Not …".
+    test(`${where} short health words are whole beside a long name, and a long blocker leaves the name its room`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openRedesign(page, `${lifecycle}${query}`);
+      const row = page.locator('[data-testid="projects-row"], [data-testid="projects-row-open"]').filter({ hasText: "Renew the supplier" });
+      const health = row.getByTestId("projects-health");
+      // An on-track row says no health in the middle width, on purpose (`RankedTrail`).
+      if (lifecycle !== "") await expect(health).toHaveText("Not started");
+      if ((await health.count()) === 0) return;
+      expect(await health.evaluate(isWhole)).toBe(true);
+      await health.evaluate((node) => {
+        const words = [...node.querySelectorAll("*"), node].find((each) => each.childElementCount === 0 && each.textContent !== "")!;
+        words.textContent = "Blocked: the council has not answered the second letter about the terrace";
+      });
+      const name = (await row.getByText("Renew the supplier").boundingBox())!;
+      expect(name.width).toBeGreaterThanOrEqual(120);
+      const box = (await row.boundingBox())!;
+      const trail = (await row.getByTestId("projects-trail").boundingBox())!;
+      expect(trail.x + trail.width).toBeLessThanOrEqual(box.x + box.width + 1);
+    });
+
+    // A-P40: a status of 59 characters took the whole cell and "Harbor" was 0 wide.
+    test(`${where} a very long status ends in "…" and the name stays whole`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openRedesign(page, `${lifecycle}${query}`);
+      const status = page.getByTestId("projects-row").filter({ hasText: "Harbor" }).getByTestId("projects-status");
+      await status.evaluate((node, words) => (node.textContent = words), LONG_STATUS);
+      expect(await status.evaluate(isWhole)).toBe(false);
+      const name = status.locator("xpath=preceding-sibling::*[1]");
+      await expect(name).toContainText("Harbor");
+      expect(await name.evaluate(isWhole)).toBe(true);
+      expect((await name.boundingBox())!.width).toBeGreaterThan(30);
+    });
+  }
+}
+
 test("Lanes draws one column per owner, bots by name, nobody's last", async ({ page }) => {
   await page.goto(`${REDESIGN}&view=lanes`);
   const columns = page.getByTestId("folder-board-column");

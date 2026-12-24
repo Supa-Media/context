@@ -20,6 +20,7 @@
 import type { Env } from "./index";
 import type { RouteDecision } from "./route";
 import { SITE_MISSING_HTML, siteRoute, type SiteBinding } from "./site";
+import { isSitePictureRequest, sitePictureResponse } from "./sitePictures";
 import { isSitePageRequest, sitePageResponse } from "./sitePages";
 import { isPageFrameRequest, pageFrameResponse } from "./pageFrame";
 
@@ -210,6 +211,9 @@ export async function siteResponse(
 
   if (binding !== null && isSitePageRequest(url)) {
     return await sitePageResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx, binding);
+  }
+  if (binding !== null && isSitePictureRequest(url)) {
+    return await sitePictureResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx, binding);
   }
   const decision = siteRoute(url, request.headers.get("User-Agent"), binding);
   if (decision.kind === "site-missing") {

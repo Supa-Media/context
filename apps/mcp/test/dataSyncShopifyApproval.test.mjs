@@ -483,7 +483,15 @@ test("a pending install connects one workspace, once; only an owner claims it, i
   const { query } = await installAndReturn(w);
   const { body } = await publicCall(w, "/shopify/return", { query, nonce: NONCE });
   assert.equal((await claim(w, w.alice, body.pending, "data/status/about.md")).status, 400, "not a Shopify source");
-  assert.equal((await claim(w, w.alice, `${body.pending.slice(0, -2)}xx`)).status, 400, "a forged pending install");
+  // A forgery that always changes the MAC itself. Changing the last character instead is flaky: it carries 2 unused
+  // bits, so `xx` decodes to the same bytes as a signature ending in `xw` (about 1 run in 1,000), and the real one is let in.
+  const [pendingBody, pendingMac] = body.pending.split(".");
+  const mid = Math.floor(pendingMac.length / 2);
+  const forgedMac = `${pendingMac.slice(0, mid)}${pendingMac[mid] === "A" ? "B" : "A"}${pendingMac.slice(mid + 1)}`;
+  const forged = `${pendingBody}.${forgedMac}`;
+  assert.notEqual(forged, body.pending, "the forgery differs from the pending install");
+  assert.equal(Buffer.from(forgedMac, "base64url").equals(Buffer.from(pendingMac, "base64url")), false, "the forgery's MAC decodes to different bytes");
+  assert.equal((await claim(w, w.alice, forged)).status, 400, "a forged pending install");
   assert.equal((await claim(w, w.alice, body.pending)).status, 200);
   const again = await claim(w, w.alice, body.pending);
   assert.equal(again.status, 400, "taken already");

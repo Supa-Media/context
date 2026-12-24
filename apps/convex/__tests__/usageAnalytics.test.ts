@@ -49,7 +49,7 @@ describe("connecting", () => {
   test("the key goes to PostHog's query endpoint, in the header and nowhere else", async () => {
     const { calls, fetchImpl } = posthog({});
     await usageAnalytics(ENV, 7, { fetchImpl, now: NOW });
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(8);
     for (const call of calls) {
       expect(call.url).toBe("https://us.posthog.com/api/projects/12345/query/");
       expect((call.init.headers as Record<string, string>).Authorization).toBe(`Bearer ${ENV.POSTHOG_PERSONAL_API_KEY}`);

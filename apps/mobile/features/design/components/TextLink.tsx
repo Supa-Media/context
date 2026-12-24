@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, type StyleProp, type TextStyle } from "react-native";
+import { listenForLinkKeys } from "../linkKeys";
 import { pointerType as t } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { Text } from "./Text";
+
+listenForLinkKeys();
 
 /**
  * A secondary action drawn as words: link blue (#3B5BDB on paper, #657CE6 on
@@ -95,10 +98,10 @@ const makeStyles = (colors: Colors) =>
       textDecorationLine: "none",
       paddingVertical: 8,
     },
-    linkHover: { textDecorationLine: "underline" },
+    linkHover: { color: colors.text },
     quietBox: { minHeight: 44, justifyContent: "center", alignSelf: "center" },
     quiet: { fontSize: t.ui, fontWeight: "500", color: colors.muted },
-    quietHover: { color: colors.text2 },
+    quietHover: { color: colors.text },
     pressed: { opacity: 0.82 },
     disabled: { opacity: 0.5 },
   });

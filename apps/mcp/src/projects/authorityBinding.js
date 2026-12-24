@@ -1,37 +1,21 @@
-// The ledger authenticates a grant against the meaning of the visible notes.
-// It does not own the chart. A new title or metric is not a new approver.
-export async function authorityBinding(positions) {
-  const entries = positions.map(({ id, kind, actor, parent, areas }) =>
-    [id, kind, actor, parent, [...areas].sort()]);
-  entries.sort(([a], [b]) => a < b ? -1 : a === b ? 0 : 1);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(entries)));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-// Only depend on the positions the owner has entrusted and their management
-// chains. An unrelated private position must not freeze all public work.
-export function entrustedIds(positions, links, authorizedHumans, eligible) {
-  const ids = new Set([...Object.values(authorizedHumans).flat(), ...eligible]);
-  for (const { from, to } of links) { ids.add(from); ids.add(to); }
-  const byId = new Map();
-  for (const position of positions) {
-    byId.set(position.id, position);
-    if (position.areas.some((area) => Object.hasOwn(authorizedHumans, area))) ids.add(position.id);
-  }
-  for (const id of ids) {
-    const parent = byId.get(id)?.parent;
-    if (parent) ids.add(parent);
-  }
-  return [...ids].sort();
-}
-
+/**
+ * The decision grants an owner published (links, rules, authorizedHumans), applied to the positions as the reader's
+ * position notes give them now. Seats are never stored with the grants (Dev, 2026-12-20: the notes are the org
+ * chart), so a holder change in a note holds at once with no republish. A grant naming a position this reader cannot
+ * see is left out, so the grants never reveal a seat the notes hold back; position notes with issues hold every grant
+ * back until they are fixed.
+ */
 export async function grantsForFiles(stored, files) {
   const { positions, issues } = files;
   const grant = stored?.record;
-  const bound = grant?.ids ? positions.filter(({ id }) => grant.ids.includes(id)) : positions;
-  const valid = !!grant?.binding && !issues.length && grant.binding === await authorityBinding(bound);
-  const record = valid
-    ? { positions, links: grant.links, rules: grant.rules, authorizedHumans: grant.authorizedHumans }
-    : { positions, links: [], rules: [], authorizedHumans: {} };
+  const valid = !!grant && !issues.length;
+  const visible = new Set(positions.map((p) => p.id));
+  const authorizedHumans = {};
+  for (const [area, ids] of Object.entries(valid ? grant.authorizedHumans ?? {} : {})) {
+    const seen = Array.isArray(ids) ? ids.filter((id) => visible.has(id)) : [];
+    if (seen.length) authorizedHumans[area] = seen;
+  }
+  const links = (valid ? grant.links ?? [] : []).filter((l) => visible.has(l.from) && visible.has(l.to));
+  const record = { positions, links, rules: valid ? grant.rules ?? [] : [], authorizedHumans };
   return { chart: { version: stored?.version ?? 0, record }, authorityStale: !!stored && !valid };
 }

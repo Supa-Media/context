@@ -18,7 +18,7 @@ import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { appKey, appOf, reachOf, relays } from "@context/shared/src/botApps.cjs";
 import { agoLabel, timeLabel } from "../../mail/model";
-import { HealthWord, type BotHealth } from "./botHealth";
+import { botStatusNow, healthWordsTone, type BotHealth } from "./botHealth";
 import type { Bot } from "./bots";
 import { RunHealthLine } from "./RunHealthLine";
 import type { HealthFix } from "./runHealth";
@@ -64,6 +64,8 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
   }
   if (live !== null) {
     const paused = live.run.state === "paused";
+    const now = botStatusNow(health, live.run.state) ?? { word: "Online", tone: "ok" as const };
+    const last = live.run.lastRunAt === null ? `${live.run.runsToday} ${live.run.runsToday === 1 ? "run" : "runs"} today` : `last run ${agoLabel(new Date(live.run.lastRunAt).toISOString())}`;
     return (
       <View style={styles.box} testID="bot-panel-health">
         {paused ? (
@@ -76,12 +78,10 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
         ) : null}
         <RunHealthLine health={live.run.health} fresh={fresh} onFix={onFix} />
         {paused || !live.run.health.ok ? null : (
-          <Text variant="tree" style={styles.reason} testID="bot-panel-status">
-            <StatusWords tone="ok" variant="tree">
-              {live.run.state === "running" ? "Running" : "Answering"}
-            </StatusWords>
-            {` ${live.run.lastRunAt === null ? `${live.run.runsToday} ${live.run.runsToday === 1 ? "run" : "runs"} today` : `last run ${agoLabel(new Date(live.run.lastRunAt).toISOString())}`}`}
-          </Text>
+          // A bad health says why (mail it missed, a routine unanswered); a good one, when it last ran.
+          <StatusWords tone={now.tone} variant="tree" testID="bot-panel-status">
+            {`${now.word}, ${health?.bad === true && live.run.state !== "running" ? shortWhy(health, null) : last}`}
+          </StatusWords>
         )}
       </View>
     );
@@ -89,12 +89,9 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
   if (managedCard) {
     return (
       <View style={styles.box} testID="bot-panel-health">
-        <Text variant="tree" style={styles.reason} testID="bot-panel-status">
-          <StatusWords tone="quiet" variant="tree">
-            No answer
-          </StatusWords>
-          {" from the runner. New mail still starts a run."}
-        </Text>
+        <StatusWords tone={health === undefined ? "quiet" : healthWordsTone(health.tone)} variant="tree" testID="bot-panel-status">
+          {`${health === undefined ? "" : `${health.word}. `}No answer from the runner. New mail still starts a run.`}
+        </StatusWords>
       </View>
     );
   }
@@ -158,12 +155,10 @@ export function shortWhy(health: BotHealth, lastCallAt: number | null): string {
 
 /** The word with its mark, then why, on one wrapping line. */
 function Line({ health, why }: { health: BotHealth; why: string }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <Text variant="tree" style={[styles.reason, styles.shrink]} testID="bot-panel-status">
-      <HealthWord health={health} strong />
-      {` ${why}`}
-    </Text>
+    <StatusWords tone={healthWordsTone(health.tone)} variant="tree" testID="bot-panel-status">
+      {`${health.word}, ${why}`}
+    </StatusWords>
   );
 }
 
@@ -171,7 +166,6 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     box: { gap: space.x2 },
     reason: { color: colors.text2 },
-    shrink: { flexShrink: 1 },
     muted: { color: colors.muted },
     actions: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     inline: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.x2 },

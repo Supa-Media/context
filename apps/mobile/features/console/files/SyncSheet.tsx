@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, PressRow } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
+import { statusForTone } from "../../design/components/Pill";
+import { StatusIcon } from "../../design/components/StatusWords";
 import { FocusRing } from "../../design/components/FocusRing";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../../design/theme";
+import { useThemedStyles, type Colors, type Shadows } from "../../design/theme";
 import type { SyncFacts } from "../../offline/copy";
 import { baseName, displayName, displayPath, parentPath } from "./paths";
 import { describeSyncMark, type OpRow as QueuedOp, type PendingMarks } from "./pendingMarks";
@@ -76,7 +77,7 @@ export function SyncPill({
       hoverStyle={styles.pillHover}
       testID="sync-pill"
     >
-      <Dot tone={pill.tone} />
+      <StatusIcon tone={statusForTone(pill.tone)} />
       <Text
         variant="pill"
         numberOfLines={1}
@@ -132,10 +133,11 @@ export function SyncSheet({
   }, [sections.length, downloads.length, onDismiss]);
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onDismiss}>
-      <Pressable style={styles.scrim} accessibilityLabel="Close sync details" onPress={onDismiss}>
+    <Modal aria-label="Sync" transparent animationType="slide" visible onRequestClose={onDismiss}>
+      <Pressable tabIndex={-1} style={styles.scrim} accessibilityLabel="Close sync details" onPress={onDismiss}>
         {/* Swallow presses inside the sheet so only the scrim dismisses it. */}
         <Pressable
+          tabIndex={-1}
           style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
           accessibilityLabel="Sync"
@@ -187,7 +189,7 @@ function Section({
   return (
     <View style={styles.section} testID={`sync-section-${section.id}`}>
       <View style={styles.sectionHead}>
-        <Dot tone={section.tone === "quiet" ? "neutral" : section.tone} />
+        <StatusIcon tone={section.tone === "quiet" ? "quiet" : statusForTone(section.tone)} />
         <Text
           variant="rowTitle"
           style={
@@ -250,7 +252,6 @@ function OperationRow({
   onOpen?: () => void;
   onAnswer?: (id: string, answer: "override" | "retry" | "discard") => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const status = describeSyncMark(op.mark);
   return (
@@ -262,7 +263,7 @@ function OperationRow({
         disabled={onOpen === undefined}
         style={styles.opText}
       >
-        <Icon name="file" size={17} color={colors.muted} />
+        <Icon name="file" size={17} />
         <View style={styles.rowText}>
           <Text variant="rowTitle" numberOfLines={2}>
             {`${op.text} · ${status}`}
@@ -306,7 +307,6 @@ function NoteRow({
   mark: ReturnType<PendingMarks["stateFor"]>;
   onPress: () => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
   const folder = parentPath(path);
@@ -322,7 +322,7 @@ function NoteRow({
       style={styles.row}
       testID={`sync-note-${path}`}
     >
-      <Icon name="file" size={17} color={colors.muted} />
+      <Icon name="file" size={17} />
       <View style={styles.rowText}>
         <Text variant="rowTitle" numberOfLines={1}>
           {name}

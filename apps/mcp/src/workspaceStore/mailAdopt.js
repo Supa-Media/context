@@ -65,7 +65,7 @@ const THREAD_COLUMNS = ["thread_key", "thread"];
  * With `threads`, only rows of those threads move, and a table that names no thread moves only with `rest` (the note's
  * own pair takes what is not any one thread's).
  */
-function moveRows(sql, oldId, oldPath, newId, newPath, { threads = null, rest = true } = {}) {
+export function moveRows(sql, oldId, oldPath, newId, newPath, { threads = null, rest = true } = {}) {
   let moved = 0;
   const only = Array.isArray(threads) ? threads : null;
   for (const { table, id, path } of BY_ID) {

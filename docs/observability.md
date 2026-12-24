@@ -1,7 +1,9 @@
 # Observability
 
-Context uses Sentry for crash/error diagnosis and PostHog for product analytics
-and privacy-masked web session replay. Telemetry is optional: a missing key
+Context uses PostHog for errors on the web and on our servers, product analytics
+and privacy-masked web session replay, and Sentry for native iOS and Android
+crashes. Web and server errors go to both while they run side by side
+([Moving errors to PostHog](#moving-errors-to-posthog-supa-256)). Telemetry is optional: a missing key
 disables that pipeline, and an initialization failure never prevents the app
 from rendering.
 
@@ -11,12 +13,18 @@ Context is a notes product. Telemetry may describe app behavior, never note
 content.
 
 - PostHog web replay masks every text input, rendered text node, image,
-  sensitive DOM attribute, video, canvas, and file input.
+  video, canvas, and file input, and every DOM attribute except the ones a
+  replay needs to draw the page (`replayAttributes.ts`). Comments are dropped,
+  and a website page with its own design stops the recording for that visit.
+- Campaign tags, click ids and search words never leave as event properties.
 - Native replay is disabled. The native SDK cannot globally mask rendered text,
   so enabling it would expose context names and other private interface text.
 - Replay does not capture console logs or network telemetry.
 - Screen names replace context handles and invite/share capabilities with route
   parameters.
+- The phone app's PostHog events never carry the address that opened the app or
+  person fields. Events saved on the phone by an earlier version are cleaned
+  before they are sent.
 - Sentry does not send default PII. Its final event and breadcrumb processors
   redact authorization, cookie, secret, token, note-content, OAuth-code, and AWS
   access-key shaped values.
@@ -34,6 +42,12 @@ Never preserve the event's incoming value, and never exempt nested `token`
 fields from redaction: without the routing key PostHog silently drops the
 event, while a broader exemption could leak a real credential.
 
+The web transport builds each PostHog event from four top-level fields: `uuid`,
+`event`, `properties` and `timestamp`. The SDK's person fields (`$set`,
+`$set_once`, `$unset`) are never sent, and neither is the browser tab's title.
+The SDK's feature flag requests are off: we use no flags, and those requests do
+not pass through the event filter.
+
 ## Feedback reports and the Privacy & feedback switches
 
 Signed-in people can send a report from the bug button in the desktop top bar
@@ -41,14 +55,26 @@ Signed-in people can send a report from the bug button in the desktop top bar
 Settings → Privacy & feedback, and "Report this problem" on the broken page.
 The design was approved on the private-beta artboard (2026-09-29).
 
-- A report goes to the control plane, not straight to Sentry: the app calls
+- A report goes to the control plane, never straight to a vendor: the app calls
   `submitFeedback` (`apps/convex/functions/feedback.ts`), which checks it and
-  sends it on as one Sentry user-feedback envelope, in the same project as the
-  error it is about and linked to it by event id. The app holds no Sentry key
-  for feedback; the deployment's `FEEDBACK_SENTRY_DSN` (synced from the app's
-  public DSN) is the only address, and `FEEDBACK_INTAKE=disabled` stops intake
-  without a deploy. With neither, `feedbackAvailable` is false and the app
-  draws no report button.
+  sends it on (`lib/feedback/route.ts`). It becomes a private note beside the
+  bug reports filed by text (`functions/bugNotes.ts`), which the team reads and
+  nobody reaching that workspace through its pin does, with the masked picture
+  embedded. During the side-by-side run the same report also goes to Sentry as
+  one user-feedback envelope; either one landing counts as sent.
+- `FEEDBACK_DESTINATION`, set by hand on the deployment, decides: unset files
+  both, `notes` ends the Sentry copy, `sentry` goes back to Sentry alone. A
+  deployment with no pinned workspace always uses Sentry.
+  `FEEDBACK_SENTRY_DSN` (synced from the app's public DSN) is Sentry's address,
+  and `FEEDBACK_INTAKE=disabled` stops intake without a deploy. With nowhere to
+  send, `feedbackAvailable` is false and the app draws no report button.
+- A report about somebody's content (`functions/reports.ts`) is never a note: it
+  stays in the staff Reports tab and the support mail.
+- Each delivered report also sends one `feedback_report` event to PostHog
+  (`lib/observability/posthog.ts`), linked to the error by
+  `$exception_event_id`. It carries only fixed-list values (source, channel,
+  platform, whether a picture was attached) and the report id: never the
+  message, screen, activity log, picture, account or build.
 - The server checks every limit the report screen promises, whatever client
   sent it (`lib/feedback/report.ts`, shapes shared with the app in
   `packages/shared/src/feedbackReport.ts`): signed in; a message of at most
@@ -99,7 +125,7 @@ present, each governed by a Privacy & feedback switch (above).
 | --- | --- | --- |
 | Sentry | Unhandled and reported errors, auto session tracking, sampled traces, sanitized route breadcrumbs, and the internal Convex user id. | The same data, but only in a binary that includes the gated native module. |
 | PostHog | Sanitized screen views, named button presses, a thirty-second "in use" tick, two error-boundary recovery actions, the deployment (`app_env`), the internal Convex user id, and sampled replay with text and media masking. Autocapture, page views, console capture, and network bodies are off. Sent through `/ingest` on our own hosts (see below). | Sanitized screen views, named button presses, the "in use" tick, the two recovery actions, lifecycle events, `app_env`, and the internal Convex user id. Replay and automatic error tracking are off. |
-| Convex | Backend exceptions through Convex's Sentry integration. | The same control-plane pipeline serves every client. |
+| Servers | Convex exceptions through Convex's own integration; an unhandled gateway or incident-inbox error as its class name, where it was caught and our own function, line and column for each stack frame, to PostHog. | The same control-plane pipeline serves every client. |
 
 The application does not set a retention period. Sentry and PostHog retain data
 according to their project settings, which this repository cannot verify; that
@@ -123,8 +149,8 @@ window. Asked for by the owner on 2026-10-21; the approach (read PostHog rather
 than count in Convex) and the artboard were approved the same day.
 
 - **Where the figures come from.** `functions/usageAnalytics.ts` (staff only)
-  asks PostHog's query API seven HogQL questions
-  (`functions/lib/adminFns/usageAnalytics.ts`) and returns hosts, days, cleaned
+  asks PostHog's query API eight HogQL questions
+  (`functions/lib/adminFns/usageAnalytics.ts`, `usageAudience.ts`) and returns hosts, days, cleaned
   routes, fixed button names and counts. PostHog's own error text never reaches
   the screen, and a route that is not a cleaned route or a button that is not
   in the list is dropped on the server whatever PostHog holds.
@@ -133,6 +159,17 @@ than count in Convex) and the artboard were approved the same day.
   context.lc or tex.lc, and a native one
   when it says `app_env = production`. Visits are sessions; visitors are
   PostHog's merged people.
+- **Who, when and from where** (Dev, 2026-12-22). Every web page load sends
+  `visit_started { source }`, one word from `VISIT_SOURCES` in
+  `@context/shared`, and `visit_touched` the first time somebody scrolls, taps
+  or types. A visit is signed in when it came signed in or opened
+  `/admin` (tex.lc tells PostHog no account); likely a person when
+  it was not and was touched; and unclear otherwise. Crawlers and automated
+  browsers the SDK recognizes arrive as `$bot_pageview` and nothing else, and
+  are in no other figure. The graphs and sources count likely people only, in
+  Eastern Time. Visits from before these events count as people when they
+  pressed something or sent five `app_active` ticks, which an untouched page
+  cannot. If this question fails, only these sections say so.
 - **Buttons are named, never read.** A press is `button_tapped` with
   `{ button }`, from the fixed list `USAGE_BUTTONS` in `@context/shared`, which
   the app's `trackButton` takes as its type and the server filters by. Element
@@ -227,8 +264,9 @@ older binaries that receive a newer OTA bundle. A fresh EAS build is required
 before native crashes become available. PostHog analytics is cross-platform;
 masked replay is web-only and does not need a native bridge.
 
-Convex backend exceptions use Convex's native Sentry integration rather than
-the mobile SDK. Configure it independently for every Convex deployment in
+Convex backend exceptions use Convex's own exception-reporting integrations rather
+than the mobile SDK: Sentry today, and PostHog Error Tracking for the move
+(below). Configure it independently for every Convex deployment in
 Deployment Settings → Integrations, using the same Sentry DSN and a static
 `service=context-control-plane` tag. The production integration is expected to
 be Active; mobile/EAS environment variables do not configure it.
@@ -238,7 +276,77 @@ allowlists, select total-privacy masking, and leave console-log, canvas, network
 header, and payload capture disabled. SDK masking remains the primary boundary;
 the project settings are defense in depth.
 
+## Moving errors to PostHog (SUPA-256)
+
+Asked for by the owner (2026-12-18): PostHog holds every error except native
+crashes, inside its free 100,000 exceptions a month. Capture is on for everyone;
+each switch is the way back. Both tools run for a day, then Sentry's copy ends.
+
+| Part | What reaches PostHog | Back to Sentry alone | Ends the Sentry copy |
+| --- | --- | --- | --- |
+| Web | Error class, first-party frames, deployment, build, Sentry's id for the same error (`runtime.web.ts`) | repository variable `POSTHOG_ERRORS_ENABLED=false`, next deploy | repository variable `SENTRY_WEB=off`, next deploy |
+| Gateway, incident inbox | Error class, which door caught it, and our own file, function, line and column for each stack frame (`packages/shared/src/stackFrames.cjs`); the gateway sends each class and door once a minute at most (`apps/mcp/src/observability/errorCapture.js`) | the same variable | never sent to Sentry |
+| Convex | What Convex's integration sends: message, stack, function, request id and the caller's token identifier | turn off the PostHog card | turn off the Sentry card |
+| Feedback | That a report was sent; the report itself is a private note | `FEEDBACK_DESTINATION=sentry` on the deployment | `FEEDBACK_DESTINATION=notes` |
+| Incident notes | nothing; PostHog's alert files the note | delete the alert | delete Sentry's webhook |
+
+A message is never sent from the web or a Worker: it can hold a note's words.
+Nor is a web function's name: each frame says `?`, because PostHog's reader
+rejects the whole event, and so files no issue or alert, when the field is absent.
+Convex's integrations send it as Convex always has to Sentry, and nothing in
+this repository can scrub that, so turning on its PostHog card is a choice made
+in the dashboard: Deployment Settings → Integrations → PostHog Error Tracking,
+with the project's public token.
+
+**Source maps.** `build-web.yml` exports maps, uploads them with
+`posthog-cli` and deletes them before the site is packaged, whether or not the
+upload worked. A failed upload leaves that build's stacks unreadable and never
+holds a release. Repository variable `POSTHOG_WEB_SOURCEMAPS=0` turns it off.
+
+The gateway and the incident inbox each run as one bundled file, so a frame's
+line is a line of that file. A job of its own (`upload-server-source-map.yml`),
+with PostHog's key and no other secret, builds the bundle once more and uploads its
+map (`scripts/server-source-map.mjs`). The deploy builds what it is about to ship
+and, only when that is the bundle whose map was uploaded, hands the Worker
+`ERROR_SOURCE_MAP`: the file, the map's id and which lines are ours. The Worker leaves out every
+frame outside those lines, a dependency's included, and PostHog reads the rest
+back as our files. The stack's text is never read, because it starts with the
+error's message; frames come from V8's call sites. When the upload fails, that
+deploy's errors carry no frames and the deploy goes on. Repository variable
+`SERVER_SOURCE_MAPS=0` turns it off.
+
+**Alerts.** In PostHog, Error tracking → Alerting → HTTP Webhook, for issue
+created and issue reopened: the inbox Worker's address with the path
+`/posthog`, signature format *HMAC-SHA256 of the body*, the signing secret
+stored as `POSTHOG_WEBHOOK_SECRET` (at least 24 characters), and this body:
+
+```json
+{
+  "event": "{event.event}",
+  "issue_id": "{event.distinct_id}",
+  "environment": "{event.properties.app_env}",
+  "severity": "{event.properties.level}"
+}
+```
+
+Until that secret is set, `/posthog` answers 404.
+
 ## Release verification
+
+**PostHog source maps (SUPA-256, moving web errors from Sentry to PostHog).**
+Before web errors go to PostHog, the `PostHog source map check` workflow
+(`.github/workflows/posthog-sourcemap-check.yml`, manual, from `main`) proves
+that `POSTHOG_PERSONAL_API_KEY` can upload source maps: it bundles a made-up
+script, uploads its map with `posthog-cli`, sends one made-up `$exception`
+tagged `app_env: ci-check`, and reads it back until PostHog resolves the frame
+to the made-up file and line. A refusal at `inject` or `upload` means the key
+lacks error tracking scopes; the slice waits for a key that has them.
+
+**Error volume (SUPA-256).** The `Error volume check` workflow
+(`.github/workflows/error-volume-check.yml`, manual, from `main`) reads 30 days
+of errors from Sentry and PostHog and says whether they fit PostHog's free
+100,000 a month, and whether production web errors, and server errors, read back with our source. Its
+log is public, so it prints bands and yes or no, never a count.
 
 For staging first:
 
@@ -259,11 +367,10 @@ For staging first:
 
 ## Quiet incident inbox and alerts
 
-Sentry remains the diagnostic source, but a signed internal-integration webhook
-also files each newly created issue as one compact note under the configured
+A signed webhook from Sentry, or a signed alert from PostHog, files each newly created issue as one compact note under the configured
 Context incident prefix. The note contains a generic `What is happening`
 sentence, bounded Sentry identifiers, closed severity and environment values,
-and a link back to Sentry. Vendor-supplied error text, raw events, stack traces,
+and a link back to the issue. Vendor-supplied error text, raw events, stack traces,
 note content, and request payloads are not copied. A stable issue id produces a
 stable note path, so retries and recurrences do not create a stream of duplicate
 files.
@@ -308,6 +415,9 @@ or switching analytics off discards that queue.
 | `note_opened` | The main editor displays a loaded note or cached copy | cached |
 | `note_save_started` | The editor starts its bucket write | none |
 | `note_save_result` | That write succeeds, fails, times out, or is queued offline | result |
+| `visit_started` | A web page loads | source, from `VISIT_SOURCES` |
+| `visit_touched` | The first tap, key, wheel or touch after a web page loads | none |
+| `$bot_pageview` | The SDK recognizes a crawler or automated browser | the pageview's own |
 | `button_tapped` | A named console action is pressed | button, from `USAGE_BUTTONS` |
 | `landing_cta_clicked` | Tex header navigation is pressed | action, placement |
 | `tex_messages_opened` | Open Messages is pressed | first_text |

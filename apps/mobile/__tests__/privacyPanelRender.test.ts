@@ -42,10 +42,10 @@ jest.mock("react-native-safe-area-context", () => ({
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { act, createElement } from "react";
+import { act, createElement, Fragment } from "react";
 import { createRoot } from "react-dom/client";
 import { useDemoConsoleData } from "../features/console/useDemoConsoleData";
-import { PrivacyPanel } from "../features/console/settings/panels/PrivacyPanel";
+import { PrivacyExplain, PrivacyPanel } from "../features/console/settings/panels/PrivacyPanel";
 import { SettingsOverlay } from "../features/console/settings/SettingsOverlay";
 import type { ConsoleContext, ConsoleData } from "../features/console/types";
 import type { FileEntry, FolderListing, Visibility } from "../features/console/files/types";
@@ -161,14 +161,14 @@ function panel(options: Options): HTMLElement {
     },
   };
   /*
-    The block itself, not the pane around it. Privacy is one of four blocks on
+    The block itself and its How privacy works row, not the pane around them. Privacy is one of four blocks on
     Sharing & Access now, and the assertions here are about what *this* block
     may say — a sweep of the whole screen would be reading the shared-links
     list's paths as if the privacy rules had named them. The screen's own
     wiring is covered by the reachability test above and by
     `settingsOverlayRender`.
   */
-  mount(() => createElement(PrivacyPanel, { data }));
+  mount(() => createElement(Fragment, null, createElement(PrivacyPanel, { data }), createElement(PrivacyExplain, { data })));
   return document.body;
 }
 
@@ -196,16 +196,15 @@ describe("the block is reachable inside Sharing & Access", () => {
     );
     const text = document.body.textContent ?? "";
     expect(text).toContain("Who sees each folder");
-    expect(text).toContain("Nothing here is public.");
+    expect(text).toContain("How privacy works");
     // One section at a time: the neighbouring panels stay shut.
-    expect(text).not.toContain("Plain files in storage you own");
+    expect(text).not.toContain("Cloudflare storage");
   });
 });
 
 describe("what a reader is told", () => {
-  test("the two words, and that neither of them is public", () => {
+  test("the two words, and what each means, behind How privacy works", () => {
     const host = panel({ role: "owner", kind: "personal" });
-    expect(host.textContent ?? "").toContain("Nothing here is public.");
     // The explanation sits behind one small disclosure, closed by default.
     expect(host.querySelector('[data-testid="privacy-explain"]')).toBeNull();
     press(host, "privacy-explain-toggle");
@@ -337,7 +336,7 @@ describe("the control, and who is offered one", () => {
     expect(wrote).toEqual([]);
     // And it says what it is about to do, by name, in between.
     expect(host.textContent ?? "").toContain("Press again to open 2-areas");
-    expect(label2(host)).toBe("Press again to confirm");
+    expect(label2(host)).toBe("Press again");
     press(host, "privacy-set-2-areas");
     expect(wrote).toEqual(["folder 2-areas team"]);
   });
@@ -467,7 +466,7 @@ describe("a filtered view says so and does not fill in the gap", () => {
       selectedContextId: "ctx",
       files: { listings: { "": listing("", "private", [folder("1-projects", "team")]) } },
     } as unknown as ConsoleData;
-    mount(() => createElement(PrivacyPanel, { data }));
+    mount(() => createElement(Fragment, null, createElement(PrivacyPanel, { data }), createElement(PrivacyExplain, { data })));
     expect(document.body.textContent ?? "").toContain("1-projects");
   });
 

@@ -237,11 +237,19 @@ export async function toolJoinWorkspace(store, args) {
   const answer = args.answer;
   if (answer !== undefined && answer !== "join" && answer !== "decline") return toolError("answer is join or decline.");
   if (!slug && answer !== undefined) return toolError("workspace is required with answer: the @handle they were invited to.");
-  if (slug && answer === undefined) return toolError("answer is required with workspace: join or decline, as the person said.");
+  // A workspace with no answer is a look-up of that one invitation, never an answer: it reads the same list as no
+  // args and keeps only that workspace's line. Tex's invite ask (SUPA-202, staging run 50396250939) named the
+  // workspace the chat already held when it looked a second invitation up, was refused, and texted a failed step.
+  const answering = slug !== "" && answer !== undefined;
 
-  const reply = await calls.invitations(slug ? { slug, answer } : {});
+  const reply = await calls.invitations(answering ? { slug, answer } : {});
   if (reply === null || reply.ok !== true) return refused(reply);
-  if (!slug) return toolText(invitationsText(Array.isArray(reply.list) ? reply.list : []));
+  if (!answering) {
+    const list = Array.isArray(reply.list) ? reply.list : [];
+    if (!slug) return toolText(invitationsText(list));
+    const mine = list.filter((row) => row?.slug === slug);
+    return toolText(mine.length > 0 ? invitationsText(mine) : `No invitation to @${slug} is waiting for the person.`);
+  }
   const workspace = reply.workspace ?? { slug, name: slug };
   return toolText(
     answer === "join"

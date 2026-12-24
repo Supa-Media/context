@@ -97,7 +97,7 @@ export function PositionInbox({
           ) : result === null ? (
             <>
               <Text variant="rowSub" role="alert">
-                Couldn’t open this inbox. Check the published holder and your
+                Couldn’t open this inbox. Check who holds this position and your
                 access.
               </Text>
               <Button label="Retry" onPress={() => retry((a) => a + 1)} />

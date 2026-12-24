@@ -27,6 +27,8 @@ export interface LinkRepairResult {
   links: number;
   /** The rewrite could not run (the rules unreadable, the walk too large or unfinished); the next pass tries again. */
   capped: boolean;
+  /** Notes that could not be read or saved: the entry waits, and its next pass takes these alone. */
+  failed: string[];
 }
 
 export async function repairLinks(
@@ -35,14 +37,17 @@ export async function repairLinks(
   store: FileStore,
   clearance: Clearance,
   pairs: readonly { from: string; to: string }[],
+  only?: readonly string[],
+  inbound?: boolean,
+  queued?: readonly string[],
 ): Promise<LinkRepairResult> {
   attachTreeListing(ctx, workspaceId, store);
   const state = await loadPrivacyState(store);
   // Rules that do not read are no rules to judge a referrer's readers by: nothing is rewritten.
-  if (state.invalid) return { kind: "linksRepaired", notes: 0, links: 0, capped: true };
+  if (state.invalid) return { kind: "linksRepaired", notes: 0, links: 0, capped: true, failed: [] };
   const renames = new Map(pairs.filter((pair) => pair.from !== pair.to).map((pair) => [pair.from, pair.to]));
-  const done = await rewriteReferences(store, { clearance, state, renames });
-  return { kind: "linksRepaired", notes: done.notes, links: done.links, capped: done.capped };
+  const done = await rewriteReferences(store, { clearance, state, renames, only, inbound: inbound ? { queued: queued ?? null } : undefined });
+  return { kind: "linksRepaired", notes: done.notes, links: done.links, capped: done.capped, failed: done.failed };
 }
 
 /**

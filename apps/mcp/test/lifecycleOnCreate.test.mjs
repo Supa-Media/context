@@ -343,3 +343,41 @@ test("builder-owned execution and joint evidence gathering preserve approval bou
   assert.deepEqual(copy("Engineer").map(r => r.state), ["active", "waiting", "waiting", "waiting"]);
   assert.equal(copy("Engineer")[0].approved, "");
 });
+
+// Internal engineering briefs (Seyi, 2026-12-18): 2 engineering-org approvals are enough, the owner is not an approver.
+// The owner's name is built here so this test names no real person (e2eFixtureNames).
+const OWNER = "S" + "eyi";
+const SUPA_TEMPLATE = [
+  "id:text,step:text,type:text,owner:text,approvers:text,done when:text",
+  `brief,Write the brief,blocking,project owner; project builder,${OWNER}; Steve Jobs; Urkel; Finance (only for a budget of $1 or more),every approver approved`,
+  "fields,Planning and assignment,blocking,project owner,,fields set",
+  "live,Live,blocking,project owner,,deployed",
+  "",
+].join("\n");
+
+test(`an internal engineering project's brief drops ${OWNER} as an approver; other projects keep the template's approvers`, () => {
+  const briefOf = (copy) => rowsOf(copy).find((row) => row.id === "brief").approvers;
+  for (const area of ["devops/Architecture", "organization/areas/devops", "organization/areas/devops/Architecture", "DevOps/Workhorse"]) {
+    assert.equal(briefOf(lifecycleCopy(SUPA_TEMPLATE, { area })), "Steve Jobs; Urkel; Finance (only for a budget of $1 or more)", area);
+  }
+  for (const area of [null, "", "organization/areas/product", "areas/finance", "devopsx"]) {
+    assert.equal(briefOf(lifecycleCopy(SUPA_TEMPLATE, { area })), `${OWNER}; Steve Jobs; Urkel; Finance (only for a budget of $1 or more)`, String(area));
+  }
+  // Only the brief row changes.
+  assert.equal(rowsOf(lifecycleCopy(SUPA_TEMPLATE, { area: "devops/Architecture" })).find((row) => row.id === "fields").approvers, "");
+  // A template that names only the owner and Finance leaves the engineering-org approvers in his place.
+  const ownerOnly = SUPA_TEMPLATE.replace(`${OWNER}; Steve Jobs; Urkel; Finance`, `${OWNER} (via Grok Bot); Finance`);
+  assert.equal(briefOf(lifecycleCopy(ownerOnly, { area: "devops/Architecture" })), "Linus (CTO); Bug Basher (DevOps); Finance (only for a budget of $1 or more)");
+  // A template without the owner is copied as written.
+  const noOwner = SUPA_TEMPLATE.replace(`${OWNER}; `, "");
+  assert.equal(briefOf(lifecycleCopy(noOwner, { area: "devops/Architecture" })), "Steve Jobs; Urkel; Finance (only for a budget of $1 or more)");
+});
+
+test(`a new DevOps project's saved about.md gets a brief row without ${OWNER}`, async () => {
+  const { store, objects, overrides } = memoryStore();
+  objects.set("projects/lifecycle.csv", { etag: "t1", text: SUPA_TEMPLATE });
+  await write(store, overrides, "projects/runner-logs/about.md", "---\nstatus: to do\npriority: p1\nbuilder: Workhorse\narea: devops/Architecture\n---\n# Runner logs\n");
+  assert.equal(rowsOf(objects.get("projects/runner-logs/lifecycle.csv").text)[0].approvers, "Steve Jobs; Urkel; Finance (only for a budget of $1 or more)");
+  await write(store, overrides, "projects/product-thing/about.md", "---\nstatus: to do\npriority: p1\nbuilder: Workhorse\narea: organization/areas/product\n---\n# Product thing\n");
+  assert.equal(rowsOf(objects.get("projects/product-thing/lifecycle.csv").text)[0].approvers, `${OWNER}; Steve Jobs; Urkel; Finance (only for a budget of $1 or more)`);
+});

@@ -24,6 +24,8 @@ export interface TexChatBarProps {
   canEdit: boolean;
   /** Unsend is offered on the person's own rows that can be unsent or edited. */
   canUnsend: boolean;
+  /** False hides the six tapbacks (a bot's chat: a tapback means nothing to a bot, SUPA-267 chat-ui-spec 3). */
+  reacts?: boolean;
   /** Skips the fade and the rise. The parent resolves this once, so the bar never waits on it. */
   reduced: boolean;
   onReact: (emoji: ReactionEmoji) => void;
@@ -75,7 +77,7 @@ export function TexChatBar(props: TexChatBarProps) {
       onPointerLeave={props.onPointerLeave}
       testID={`tex-bar-${rowId}`}
     >
-      {TAPBACKS.map((emoji) => {
+      {props.reacts === false ? null : TAPBACKS.map((emoji) => {
         const own = props.ownReaction === emoji;
         return (
           <Pressable
@@ -91,22 +93,22 @@ export function TexChatBar(props: TexChatBarProps) {
         );
       })}
 
-      <View style={styles.separator} />
+      {props.reacts === false ? null : <View style={styles.separator} />}
 
       <IconButton
         icon="reply"
         label="Reply"
         testID={`tex-reply-${rowId}`}
         onPress={props.onReply}
-        color={colors.muted}
+        color={colors.accent}
         styles={styles}
       />
-      <IconButton icon="copy" label="Copy" testID={`tex-copy-${rowId}`} onPress={copy} color={colors.muted} styles={styles} />
+      <IconButton icon="copy" label="Copy" testID={`tex-copy-${rowId}`} onPress={copy} color={colors.accent} styles={styles} />
       {props.canEdit ? (
-        <IconButton icon="pencil" label="Edit" testID={`tex-edit-${rowId}`} onPress={props.onEdit} color={colors.muted} styles={styles} />
+        <IconButton icon="pencil" label="Edit" testID={`tex-edit-${rowId}`} onPress={props.onEdit} color={colors.accent} styles={styles} />
       ) : null}
       {props.canUnsend ? (
-        <IconButton icon="undo" label="Unsend" testID={`tex-unsend-${rowId}`} onPress={props.onUnsend} color={colors.muted} styles={styles} />
+        <IconButton icon="undo" label="Unsend" testID={`tex-unsend-${rowId}`} onPress={props.onUnsend} color={colors.accent} styles={styles} />
       ) : null}
     </Animated.View>
   );

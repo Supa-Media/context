@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { gatewayBootstrap } from "./bootstrap.mjs";
+import { parseJsonc, previewSection, renderConfig, stripLegacySiteShots } from "./config.mjs";
+import { emulatorPoolConfig, emulatorProvisionLocal, poolConfig, provisionLocal } from "./pool/config.mjs";
+
+const source = new URL("../../../apps/mcp/wrangler.toml", import.meta.url);
+const pr = 801;
+const gateway = renderConfig(stripLegacySiteShots(readFileSync(source, "utf8")), { pr, subdomain: "fake-sub" });
+const poolBinding = '[[env.preview.services]]\nbinding = "PREVIEW_POOL"\nservice = "context-preview-pool"\nentrypoint = "PreviewPool"\nprops = { tenant = "pr801" }';
+const presenceBinding = poolBinding.replace("PREVIEW_POOL", "PREVIEW_PRESENCE").replace("PreviewPool", "PreviewPresence").replace('tenant = "pr801"', 'tenant = "pr801", subdomain = "fake-sub"');
+const routes = ["LIVE_TICKET", "GMAIL_PUSH_MAILBOX", "SEARCH_QUALITY_KEY", "SEARCH_TEST_SET", "CREDIT_REST", "PRESENCE_ROOM"];
+const migrations = ["v4-live-ticket", "v13-gmail-push", "v6-search-quality-key", "v15-search-test-set", "v9-credit-rest", "v1-presence"];
+
+test("fresh pooled gateways replace exactly the dedicated bindings and migration tags", () => {
+  const config = poolConfig(gateway, pr, "fake-sub");
+  const preview = previewSection(config, "toml");
+  for (const binding of routes) {
+    assert.ok(!preview.includes(`name = "${binding}"`));
+    assert.ok(config.includes(`name = "${binding}"`), "the non-preview bindings remain");
+  }
+  for (const tag of migrations) assert.ok(!config.includes(`tag = "${tag}"`));
+  assert.ok(preview.includes('binding = "TEXTING"'));
+  assert.equal(preview.split(poolBinding).length, 2);
+
+  assert.equal(preview.split(presenceBinding).length, 2);
+
+  const bootstrap = gatewayBootstrap(config, { pr });
+  assert.ok(bootstrap.includes(poolBinding));
+  assert.ok(bootstrap.includes(presenceBinding));
+  assert.ok(!previewSection(bootstrap, "toml").includes('name = "CREDIT_REST"'));
+  assert.ok(!previewSection(bootstrap, "toml").includes('binding = "TEXTING"'));
+});
+
+test("the pool transform refuses a different PR and unexpected binding or migration shapes", () => {
+  assert.throws(() => poolConfig(gateway, "801\n", "fake-sub"), /PR number/);
+  assert.throws(() => poolConfig(gateway, 802, "fake-sub"), /sanitized preview gateway/);
+  assert.throws(() => poolConfig(gateway, pr, "invalid.workers.dev"), /invalid preview subdomain/);
+  for (const config of [
+    gateway.replace('[[env.preview.durable_objects.bindings]]\nname = "LIVE_TICKET"', '[[env.preview.durable_objects.bindings]]\nname = "WRONG"'),
+    gateway.replace('tag = "v4-live-ticket"\nnew_sqlite_classes = ["LiveTicket"]', 'tag = "v4-live-ticket"\nnew_sqlite_classes = ["LiveTicket", "Other"]'),
+    gateway + '\n[[env.preview.migrations]]\ntag = "new"\nnew_sqlite_classes = ["Other"]\n',
+    gateway + '\n[[env.preview.durable_objects.bindings]]\nname = "ALIAS"\nclass_name = "LiveTicket"\n',
+    gateway + '\n[[migrations]]\ntag = "recreate"\nnew_sqlite_classes = ["LiveTicket"]\n',
+    gateway + '\n[[env.preview.services]]\nbinding = "PREVIEW_POOL"\nservice = "context-agent-pr801"\n',
+    poolConfig(gateway, pr, "fake-sub"),
+  ]) assert.throws(() => poolConfig(config, pr, "fake-sub"));
+});
+
+test("an existing shared gateway can move to its own DO classes without deleting any worker", () => {
+  const local = provisionLocal(gateway, pr);
+  assert.ok(local.includes('POOL_CONVERTED = "v1"'));
+  assert.ok(!local.includes("PREVIEW_POOL"));
+  for (const binding of routes) assert.ok(previewSection(local, "toml").includes('name = "' + binding + '"'));
+  assert.equal(local.match(/tag = "pool-to-local-v1"/g)?.length, 1);
+  assert.ok(local.indexOf('tag = "pool-to-local-v1"') < local.indexOf("[env.preview]"));
+  const bootstrap = gatewayBootstrap(local, { pr });
+  assert.ok(bootstrap.includes('tag = "pool-to-local-v1"'));
+  assert.ok(!previewSection(bootstrap, "toml").includes('binding = "TEXTING"'));
+  assert.throws(() => provisionLocal(local, pr));
+  const duplicate = gateway.replace("[env.preview]", '[[migrations]]\ntag = "pool-to-local-v1"\nnew_sqlite_classes = ["Other"]\n\n[env.preview]');
+  assert.throws(() => provisionLocal(duplicate, pr));
+  assert.throws(() => provisionLocal(gateway + '\n[[migrations]]\ntag = "unexpected-late-tag"\nnew_sqlite_classes = ["Other"]\n', pr));
+  assert.ok(local.includes('new_sqlite_classes = ["LiveTicket","GmailPushMailbox","SearchQualityKey","SearchTestSet","CreditRest","PresenceRoom"]'));
+});
+
+test("the pool transform requires the supported presence delegate setting", () => {
+  const enabled = 'CONTEXT_DELEGATE_SEAT = "on"';
+  for (const altered of ['', 'CONTEXT_DELEGATE_SEAT = "@nora"', `${enabled}\n${enabled}`]) {
+    assert.throws(() => poolConfig(gateway.replace(enabled, altered), pr, "fake-sub"), /pooled presence requires CONTEXT_DELEGATE_SEAT/);
+  }
+});
+
+const emulator = readFileSync(new URL("../../../packages/emulators/wrangler.jsonc", import.meta.url), "utf8");
+
+test("fresh shared emulator uses one scoped pool entrypoint and preserves locally provisionable config", () => {
+  const local = parseJsonc(emulator);
+  const shared = parseJsonc(emulatorPoolConfig(emulator, pr, "fake-sub"));
+  assert.equal(emulatorProvisionLocal(emulator), emulator);
+  assert.ok(!("migrations" in shared));
+  assert.ok(!("durable_objects" in shared));
+  assert.ok(!("durable_objects" in shared.env.preview));
+  assert.deepEqual(shared.env.preview.define, local.env.preview.define);
+  assert.deepEqual(shared.env.preview.services, [{
+    binding: "PREVIEW_EMULATOR",
+    service: "context-preview-pool",
+    entrypoint: "PreviewEmulator",
+    props: { tenant: "pr801", origin: "https://context-emulators-pr801.fake-sub.workers.dev" },
+  }]);
+});
+
+test("the emulator transform rejects altered classes, migration history, and service selectors", () => {
+  assert.throws(() => emulatorPoolConfig(emulator, "0801", "fake-sub"), /PR number/);
+  assert.throws(() => emulatorPoolConfig(emulator, pr, "fake-sub.workers.dev"), /subdomain/);
+  for (const modify of [
+    (config) => { config.durable_objects.bindings[0].class_name = "Different"; },
+    (config) => { config.env.preview.durable_objects.bindings[0].class_name = "Different"; },
+    (config) => { config.migrations[0].new_sqlite_classes.push("Different"); },
+    (config) => { config.env.preview.migrations = []; },
+    (config) => { config.env.preview.services = [{ binding: "PREVIEW_EMULATOR", service: "context-mcp-pr801" }]; },
+  ]) {
+    const config = parseJsonc(emulator);
+    modify(config);
+    assert.throws(() => emulatorPoolConfig(JSON.stringify(config), pr, "fake-sub"), /binding or migration/);
+    assert.throws(() => emulatorProvisionLocal(JSON.stringify(config)));
+  }
+});
+
+test("only trusted routing may mark pooled and converted gateway authentication", () => {
+  for (const render of [poolConfig, provisionLocal]) {
+    const config = render(gateway, pr, "fake-sub");
+    assert.equal(previewSection(config, "toml").split('POOL_AUTH = "v1"').length, 2);
+    for (const line of ['POOL_AUTH = "v1"', 'binding = "POOL_AUTH"', 'name = "POOL_CONVERTED"']) {
+      assert.throws(() => render(gateway + "\n" + line + "\n", pr, "fake-sub"));
+    }
+  }
+});

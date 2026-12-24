@@ -9,6 +9,8 @@
  * - `{op: "raise", bot}` → `{ok, raisedUsd}`: today's limit goes up by `RAISE_STEP` dollars, until midnight ET.
  * - `{op: "reset", bot}` → `{ok, dropped}`: the bot's kept workspace (its last run's container snapshot) is dropped,
  *   so its next run starts from a fresh container.
+ * - `{op: "stop", bot}` → `{ok, stopped, state}`: the run going now is stopped and its container destroyed, so a wedged
+ *   run ends now instead of at its 2-hour cap; queued mail then starts the next run. The kept workspace stays.
  * - `{op: "key", bot, billing, secret}` → `{ok, ends}`: the credential sealed in the vault (`credential.js`).
  * - `{op: "login-start", bot}` → `{loginId, url}`: `claude setup-token` started in a short-lived container; the app
  *   opens `url` and the person signs in to Claude.
@@ -20,6 +22,9 @@
  *   The app's only: an agent's `secret` is refused (`mcpAct.js`).
  * - `{op: "secrets", bot, environment}` → `{secrets: [{environment, host, header, scheme}]}`: never a value.
  * - `{op: "secret-remove", bot, environment, host}` → `{ok, removed}`.
+ * - `environment-status`, `environment-login-start`, `environment-login-finish`, `environment-disconnect`: the
+ *   environment's own Claude, ChatGPT and Antigravity sign-ins, which its person's bots run on when they have none of their own
+ *   (SUPA-300, `environmentSignInAct.js`).
  *
  * Only the bot's own person: a bot whose card names somebody else is refused. A bot with no card yet may have its
  * credential saved (Add a bot signs in before it creates the card), and only its own person's entry is ever opened.
@@ -29,6 +34,7 @@
 
 import { createGoogleBot } from "./antigravity.js";
 import { isSwitchAsk, validSwitchAsk, switchAct } from "./switch.js";
+import { environmentSignInAct, isEnvironmentSignInAsk, validEnvironmentSignInAsk } from "./environmentSignInAct.js";
 import { isGoogle as isGoogleAsk } from "./antigravity.js";
 import { adminAssistantOf } from "../projects/assistantAdmin.js";
 import { helperCounts } from "../../../../packages/shared/src/botRunErrors.cjs";
@@ -38,6 +44,8 @@ import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
 import { unifiedInbox } from "./unified.js";
 import { speakerOf } from "../tools/notes/botCards.js";
+import { botCardOf } from "../tools/notes/botBind.js";
+import { humanMailUrgentOn } from "../tools/notes/urgentMail.js";
 import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
@@ -53,12 +61,12 @@ export function runnerOn(env) {
 
 const MAX_BODY_BYTES = 4096;
 const MANUAL_OPS = new Set(["wake", "urgent"]);
-const OPS = new Set([...MANUAL_OPS, "status", "raise", "reset", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
+const OPS = new Set([...MANUAL_OPS, "chat", "status", "live", "raise", "reset", "stop", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
 const ENVIRONMENT_OPS = new Set(["secret", "secrets", "secret-remove"]);
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
-const WRITES = new Set([...MANUAL_OPS, "raise", "reset", "key", "login-start", "login-finish", "secret", "secret-remove"]);
+const WRITES = new Set([...MANUAL_OPS, "chat", "raise", "reset", "stop", "key", "login-start", "login-finish", "secret", "secret-remove"]);
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HOST = /^[A-Za-z0-9.*-]{1,253}$/;
 
@@ -79,11 +87,13 @@ export async function runAskOf(request) {
 /** The ask from a parsed body (the app's POST or the MCP door's `bot_run`), or null for anything malformed. */
 export function askOfBody(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
+  // Before a harness switch's check: these carry `harness` too.
+  if (isEnvironmentSignInAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validEnvironmentSignInAsk(body) ? body : null;
   if (isSwitchAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validSwitchAsk(body) ? body : null;
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
   if (!OPS.has(body.op) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
-  if (MANUAL_OPS.has(body.op) && Object.keys(body).length !== 2) return null;
+  if ((MANUAL_OPS.has(body.op) || body.op === "chat") && Object.keys(body).length !== 2) return null;
   if (body.op === "key" && (!BILLINGS.includes(body.billing) || typeof body.secret !== "string")) return null;
   if (ENVIRONMENT_OPS.has(body.op) && (typeof body.environment !== "string" || !ENVIRONMENT.test(body.environment))) return null;
   if ((body.op === "secret" || body.op === "secret-remove") && (typeof body.host !== "string" || !HOST.test(body.host))) return null;
@@ -143,40 +153,63 @@ export async function handleBotRun(request, store, session, env) {
 const refused = (message) => [{ error: "refused", message }, 409];
 const ok = (body) => [body, 200];
 
+/** What a caller is told when its bot's card, or who the connection speaks as, could not be read: never "not yours". */
+export const BUSY = "This workspace is busy, so whose bot this is couldn't be checked. Try again in a few seconds.";
+
 /** A wake spends the owner's budget. An empty bot list from a failed lookup
  * cannot prove a grant is unbound, so check the authoritative bindings directly. */
 export async function unboundOwner(store, session, card) {
+  return (await ownerConnection(store, session, card)) === "owner";
+}
+
+/**
+ * `"owner"` for the owner's own connection, `"bot"` for one bound as a bot, `"unread"` where the bindings could not be
+ * read (nothing is allowed on it, and the caller is told to try again), else `"other"`.
+ */
+async function ownerConnection(store, session, card) {
   const actor = store?.actor;
-  if (!actor || !session || card?.mine !== true || actor.helper || session.helper || actor.groupChat || session.texChatId) return false;
-  if (!hasScope(session, SCOPE_READ) || !hasScope(session, SCOPE_WRITE)) return false;
+  if (!actor || !session || card?.mine !== true || actor.helper || session.helper || actor.groupChat || session.texChatId) return "other";
+  if (!hasScope(session, SCOPE_READ) || !hasScope(session, SCOPE_WRITE)) return "other";
   const { actorClientId, actorUserId, workspaceId, grantId } = session;
-  if (![actorClientId, actorUserId, workspaceId, grantId].every((id) => typeof id === "string" && id.trim() !== "")) return false;
-  if (actor.clientId !== actorClientId || actor.userId !== actorUserId || actor.grantId !== grantId || actor.workspaceId !== workspaceId) return false;
-  if (actorClientId.startsWith("context_bot_runner_") || actorClientId === "context_tex_machine_run") return false;
+  if (![actorClientId, actorUserId, workspaceId, grantId].every((id) => typeof id === "string" && id.trim() !== "")) return "other";
+  if (actor.clientId !== actorClientId || actor.userId !== actorUserId || actor.grantId !== grantId || actor.workspaceId !== workspaceId) return "other";
+  if (actorClientId.startsWith("context_bot_runner_") || actorClientId === "context_tex_machine_run") return "other";
   try {
     const reader = objectReader(store.objectReading ?? {});
-    if (reader?.workspaceId !== workspaceId || reader.judged.audience !== "member") return false;
+    if (reader === null) return "unread";
+    if (reader.workspaceId !== workspaceId || reader.judged.audience !== "member") return "other";
     const answer = await reader.client.mail.bound({ ...reader.judged, grantId });
-    if (answer?.served !== true || !Array.isArray(answer.bots) || answer.bots.length !== 0) return false;
+    if (answer?.served !== true || !Array.isArray(answer.bots)) return "unread";
+    if (answer.bots.length !== 0) return "bot";
     // Bindings created before the workspace migration can still be carried on first use.
     if (typeof store.botHooks === "function") {
       const carried = await store.botHooks({ action: "carried" });
-      if (carried?.bot !== null) return false;
+      if (carried?.bot !== null) return "bot";
     }
-    return true;
+    return "owner";
   } catch {
-    return false;
+    return "unread";
   }
 }
 
 /** The switch ops an Executive assistant holding `admin` takes for its person: test a model, then switch to it. */
-const ASSISTANT_SWITCH_OPS = new Set(["models", "test", "switch", "status"]);
+const ASSISTANT_SWITCH_OPS = new Set(["models", "test", "switch", "status", "live"]);
 
 /**
  * Whether a bot-bound connection of the bot's own person may test and switch how that bot runs, as their Executive
- * assistant holding `admin` on the published chart (`projects/assistantAdmin.js`; Dev2, 2026-12-16). Never its own
+ * assistant holding `admin` on the org chart (`projects/assistantAdmin.js`; Dev2, 2026-12-16). Never its own
  * bot, never a sign-in, disconnect or Google step (those stay the person's), and logged as who acted for whom.
  */
+/**
+ * A sign-in step for Codex, Antigravity or Claude: starting it, finishing or polling it, or cancelling it. Never a
+ * harness switch, a model choice, a test or a disconnect.
+ */
+export function isSignInAsk(ask) {
+  if (ask === null || typeof ask !== "object") return false;
+  if (!["login-start", "login-finish", "login-cancel", "device-check"].includes(ask.op) && !(ask.op === "status" && ask.loginId !== undefined)) return false;
+  return ask.harness === undefined || ["codex", "antigravity"].includes(ask.harness);
+}
+
 export async function assistantMaySwitch(ask, store, session, card) {
   if (card?.mine !== true || isGoogleAsk(ask) || !ASSISTANT_SWITCH_OPS.has(ask.op) || (ask.op === "status" && ask.loginId !== undefined)) return false;
   const acting = await adminAssistantOf(store, session);
@@ -195,12 +228,18 @@ export async function assistantMaySwitch(ask, store, session, card) {
  */
 export async function runAct(ask, store, session, env, { consoleDoor = false } = {}) {
   const person = consoleDoor && session?.actorClientId === "context_console";
-  if ((ask.op === "urgent" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
+  if ((ask.op === "urgent" || ask.op === "chat" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
+  if (ask.op === "chat") return chatTicket(ask, store, session, env);
   if (!runnerOn(env)) return ok({ on: false });
   if (WRITES.has(ask.op) && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
   const workspaceId = store?.actor?.workspaceId;
-  const card = await runnerCard(store, ask.bot).catch(() => null);
+  // The one ownership check, for every op. A card that could not be read is neither "no such bot" nor "not yours".
+  const card = await runnerCard(store, ask.bot).catch(() => undefined);
+  if (card === undefined) {
+    log({ op: ask.op, workspaceId, bot: ask.bot, refused: "card_unread" });
+    return refused(BUSY);
+  }
   if (card !== null && !card.mine) return refused("Only the bot's own person changes how it runs.");
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;
@@ -210,17 +249,36 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
     if (card || !validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,{mine:true})))) return refused("Use an unbound owner connection and a new bot name.");
     return createGoogleBot(ask,store,session);
   }
+  if (isEnvironmentSignInAsk(ask)) {
+    if (!validEnvironmentSignInAsk(ask)) return [{ error: "invalid_request" }, 400];
+    if (ask.op !== "environment-status" && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
+    // As a bot's own: any of the person's own bots may run the sign-in steps; a disconnect is the person's alone,
+    // in the app or on an owner connection no bot is bound to.
+    if (ask.op !== "environment-status" && consoleDoor && !person) return [{ error: "forbidden" }, 403];
+    if (ask.op === "environment-disconnect" && !person && (consoleDoor || !(await unboundOwner(store, session, card)))) return [{ error: "forbidden" }, 403];
+    return environmentSignInAct(ask, store, session, env, card).catch(() => refused("Couldn't check the environment's sign-in. Try again."));
+  }
   if (isSwitchAsk(ask)) {
     if (!validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE)) return [{error:"forbidden"},403];
-    if (!person && (consoleDoor || (!await unboundOwner(store,session,card) && !await assistantMaySwitch(ask,store,session,card)))) return [{error:"forbidden"},403];
+    // Any of the owner's bots may sign a bot in to Codex, Antigravity or Claude (Seyi, 2026-12-18: "any bot should be
+    // able to do the sign in"). Only sign-in steps: switching harness, models, tests and disconnects stay owner-only.
+    const botSignIn = isSignInAsk(ask) && card?.mine === true && !consoleDoor;
+    if (!person && !botSignIn && (consoleDoor || (!await unboundOwner(store,session,card) && !await assistantMaySwitch(ask,store,session,card)))) return [{error:"forbidden"},403];
     return switchAct(ask,store,session,env,card,person).catch(()=>refused("Couldn't check the connection. Reopen Setup and try again."));
   }
 
-  const manual = (MANUAL_OPS.has(ask.op) || ask.op === "status") && hasScope(session, SCOPE_WRITE) && card?.mine === true &&
-    botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug) &&
-    (person || (!consoleDoor && await unboundOwner(store, session, card)));
+  // Past ownership, a wake asks two more things: the bot is one Context runs, and the owner's own connection asks, never a bot's.
+  const managed = card !== null && botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug);
+  const asker = !managed || !(MANUAL_OPS.has(ask.op) || ask.op === "status") || !hasScope(session, SCOPE_WRITE) ? "other"
+    : person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, card);
+  const manual = asker === "owner";
   if (MANUAL_OPS.has(ask.op)) {
-    if (!manual) return refused("Wake is available only for your managed bots.");
+    if (card === null) return refused("Add the bot first.");
+    if (!managed) return refused("Wake is only for a bot Context runs, and this one runs elsewhere.");
+    if (asker !== "owner") log({ op: ask.op, workspaceId, bot: ask.bot, refused: asker });
+    if (asker === "unread") return refused(BUSY);
+    if (asker === "bot") return refused("This connection is signed in as a bot, and only the owner's own connection can wake one.");
+    if (!manual) return refused("Only the owner's own connection can wake a bot.");
     if (ask.op === "urgent") {
       // Stage one interrupt against this person's own mail note. The ordinary
       // note write still enforces clearance and checks the current revision.
@@ -237,6 +295,12 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
       urgent: true, item: { type: "wake", unified: "1", urgency: "urgent", version: crypto.randomUUID() },
     });
     return answer?.ok === true ? ok({ ok: true }) : refused("The runner couldn't be reached. Try again.");
+  }
+  if (ask.op === "live") {
+    if (card === null) return ok({ on: true, live: { running: false, state: "idle", lastRunAt: null, elapsedMs: null, queueLength: 0, active: null } });
+    const answer = await callRunner(env, "/live", where, { timeoutMs: 15_000 });
+    if (answer === null) return refused("The runner couldn't be reached. Try again.");
+    return ok({ on: true, live: answer });
   }
   if (ask.op === "status") {
     if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
@@ -255,9 +319,17 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
     if (answer === null || answer.ok !== true) return refused("The runner couldn't be reached. Try again in a minute.");
     return ok({ ok: true, dropped: answer.dropped === true });
   }
+  if (ask.op === "stop") {
+    if (card === null) return refused("Add the bot first.");
+    const answer = await callRunner(env, "/stop", where);
+    if (answer === null || answer.ok !== true) return refused("The runner couldn't be reached. Try again in a minute.");
+    return ok({ ok: true, stopped: answer.stopped === true, state: typeof answer.state === "string" ? answer.state.slice(0, 20) : null });
+  }
   if (ask.op === "key") {
     const saved = await saveCredential(store, { bot: ask.bot, name, billing: ask.billing, secret: ask.secret }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));
-    return saved.error ? refused(saved.error) : ok({ ok: true, ends: saved.ends });
+    if (saved.error) return refused(saved.error);
+    await tellSignedIn(env, where);
+    return ok({ ok: true, ends: saved.ends });
   }
   if (ask.op === "secrets") return ok({ secrets: await listNetworkSecrets(store, ask.environment) });
   if (ask.op === "secret") {
@@ -281,7 +353,31 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
     return refused(typeof answer?.error === "string" ? answer.error : "That code didn't work. Start the sign-in again.");
   }
   const saved = await saveCredential(store, { bot: ask.bot, name, billing: CLAUDE_SIGN_IN, secret: answer.token }).catch(() => ({ error: "The vault couldn't be reached. Sign in again." }));
-  return saved.error ? refused(saved.error) : ok({ ok: true, ends: saved.ends });
+  if (saved.error) return refused(saved.error);
+  await tellSignedIn(env, where);
+  return ok({ ok: true, ends: saved.ends });
+}
+
+/** The bot's runner drops an old "no sign-in" now rather than at its next run. The key is saved whether it hears or not. */
+const tellSignedIn = (env, where) => callRunner(env, "/signed-in", where, { timeoutMs: 3_000 });
+
+/**
+ * SUPA-267: the app chat's ticket. The person signed in to the app stages their next line to any bot they can mail as
+ * urgent (rule 2: every person who can mail the bot, not only its owner), against their own thread with it,
+ * `<bot folder>/mail/<handle>.md`. The sender and path come from the session; the object refuses a note the session
+ * can't see, and the ticket only takes effect on the matching line, saved through the ordinary note write.
+ */
+async function chatTicket(ask, store, session, env) {
+  if (!hasScope(session, SCOPE_WRITE) || !humanMailUrgentOn(env)) return refused("Chat is unavailable here.");
+  const card = await botCardOf(store, ask.bot, { byMail: true }).catch(() => null);
+  if (typeof card?.path !== "string" || !card.path.endsWith("/about.md") || card.mail !== ask.bot) return refused("No bot by that name here.");
+  const sender = speakerOf(store).toLowerCase();
+  if (!/^@[a-z0-9][a-z0-9-]{0,63}$/.test(sender)) return refused("Reopen the chat and try again.");
+  const path = card.path.slice(0, -"/about.md".length) + "/mail/" + sender.slice(1) + ".md";
+  const at = new Date().toISOString();
+  const result = await store.objectMail?.urgent?.(path, { sender, to: ask.bot, at, human: true, typed: true });
+  log({ op: "chat", workspaceId: store?.actor?.workspaceId, bot: ask.bot, staged: result?.ok === true });
+  return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Couldn't mark this message urgent. Try again.");
 }
 
 /** Ids only: never a key, a code or a token. */

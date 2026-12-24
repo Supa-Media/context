@@ -8,7 +8,7 @@
   width: 380px;
   border-radius: var(--radius-console);
   background: var(--surface);
-  border: 1px solid rgba(255, 255, 255, 0.10);
+  border: 1px solid var(--line-strong);
   box-shadow: 0 30px 70px -20px rgba(0, 0, 0, 0.95);
   overflow: hidden;
 }
@@ -184,7 +184,7 @@
 }
 
 .switch[data-on="true"] {
-  background: var(--accent);
+  background: var(--switch-on);
   border-color: transparent;
   justify-content: flex-end;
 }

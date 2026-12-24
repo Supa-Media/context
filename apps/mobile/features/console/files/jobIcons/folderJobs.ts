@@ -17,7 +17,6 @@ import {
   DATA_FOLDER,
   DEFAULT_FOLDER,
   JOB_LABEL,
-  ROLE_DESCRIPTION,
   folderJobs,
   isRowRole,
   jobAt,
@@ -185,15 +184,14 @@ export function dataFolder(listings: JobListings): string {
 }
 
 /**
- * The line under a built-in folder's title (board 9): "Built-in Inbox." and
- * what lands there, or `null` when its name already says the job (an Inbox
- * still called Inbox, or `0-inbox`). Plain words, in the folder's own terms.
+ * The line under a renamed built-in folder's title: "Built-in Inbox.", or
+ * `null` when its name already says the job (an Inbox still called Inbox, or
+ * `0-inbox`).
  */
 export function builtInLine(job: RowRole, name: string): string | null {
   const label = JOB_LABEL[job];
   if (name.toLowerCase().includes(label.toLowerCase())) return null;
-  const about = (ROLE_DESCRIPTION as Readonly<Record<string, string>>)[job];
-  return about === undefined ? `Built-in ${label}.` : `Built-in ${label}. ${about}`;
+  return `Built-in ${label}.`;
 }
 
 /** The line under the title of Tex's folder: where its notes are kept, and that export still takes them. */

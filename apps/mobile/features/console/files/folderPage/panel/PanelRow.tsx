@@ -11,7 +11,7 @@ import { Icon } from "../../../../design/components/Icon";
 import { anchorFromEvent } from "../../../../design/components/menuAnchor";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { Anchor } from "../tasks/QuickAddParts";
 
 /** A project's panel in the redesign: rows at the approved mock's height (about 26 rather than 32). */
@@ -69,10 +69,9 @@ export function Value({
 }
 
 export function Remove({ label, onPress, testID }: { label: string; onPress: () => void; testID: string }) {
-  const colors = useColors();
   return (
     <Pressable onPress={onPress} role="button" accessibilityLabel={label} hitSlop={6} testID={testID}>
-      <Icon name="close" size={10} color={colors.chromeMuted} />
+      <Icon name="close" size={10} />
     </Pressable>
   );
 }

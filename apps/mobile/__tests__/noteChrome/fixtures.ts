@@ -123,7 +123,7 @@ jest.mock("../../features/console/useLiveConsoleData", () => ({
 const { emptyEditor } =
   require("../../features/console/files/editor") as typeof import("../../features/console/files/editor");
 const ConsoleLayout = (
-  require("../../app/(app)/console/_layout") as { default: () => unknown }
+  require("../../app/(app)/(workspace)/_layout") as { default: () => unknown }
 ).default;
 
 export { emptyEditor };

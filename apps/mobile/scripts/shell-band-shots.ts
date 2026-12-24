@@ -91,7 +91,7 @@ jest.mock("expo-router", () => {
     Slot: () => {
       const { createElement: h } = require("react") as typeof import("react");
       const Route = (
-        require("../app/(app)/console/[slug]/index") as { default: () => unknown }
+        require("../app/(app)/(workspace)/console/[slug]/index") as { default: () => unknown }
       ).default;
       return h(Route as never);
     },
@@ -151,7 +151,7 @@ const LoginScreen = (
   require("../features/auth/LoginScreen") as { LoginScreen: () => unknown }
 ).LoginScreen;
 const ConsoleLayout = (
-  require("../app/(app)/console/_layout") as { default: () => unknown }
+  require("../app/(app)/(workspace)/_layout") as { default: () => unknown }
 ).default;
 
 /**

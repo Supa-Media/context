@@ -161,8 +161,8 @@ test("refusals say the fix: unknown id, a one-note project, an owner nobody hold
   const loose = await send(store, { mail: { to: "project:SUPA-11", text: "hi", topic: "x", used: 1 } });
   assert.match(said(loose), /is one note \(projects\/one-note\.md\), not a folder/);
   const nobody = await send(store, { mail: { to: "project:SUPA-7", text: "hi", topic: "x", used: 1 } });
-  assert.match(said(nobody), /owner \(Claude Project\) holds no position in the published chart and is no bot here; set owner_position:/);
-  assert.equal(await text(MAIL), null, "nothing was written");
+  assert.match(said(nobody), /owner \(Claude Project\) holds no position in the org chart and is no bot here; set owner_position:/);
+  assert.equal(await lastMail(text, MAIL), undefined, "no line was written");
   const wrongPath = await send(store, { path: "areas/devops/mail/ana.md", mail: { to: "project:SUPA-7", text: "hi", topic: "x", used: 1 } });
   assert.match(said(wrongPath), /SUPA-7's mail is projects\/launch\/mail\.md; leave path out, or pass that one/);
   const bad = await send(store, { mail: { to: "project:launch", text: "hi", used: 1 } });
@@ -196,4 +196,32 @@ test("on the real store, an ask to the owner position in a project's mail wakes 
   // The same line in a note that is no mail note opens nothing: the project's mail.md is what makes it mail.
   const loose = w.write("projects/launch/notes.md", { from: "quill", to: "role:pos-3", mailKind: "ask", text: "[topic: Elsewhere] same ask" });
   assert.equal(w.sql.exec("SELECT COUNT(*) AS n FROM ws_obligations WHERE note_id = ?", loose.noteId).toArray()[0].n, 0);
+});
+
+// One line owed by several positions (SUPA-234, `mailAlso.js`): `also` names the others, each read from the chart.
+test("project mail with also: one line to the owner position, naming the other positions after its topic", async () => {
+  const { store, text } = await world();
+  const sent = await send(store, { mail: { to: "project:SUPA-7", also: ["role:cto"], text: "Can you each sign off?", topic: "Sign-off", kind: "ask", used: 1 } });
+  assert.equal(sent.isError, undefined, said(sent));
+  const line = await lastMail(text, MAIL);
+  assert.equal(line.to, "role:pos-3");
+  assert.deepEqual(line.also, ["role:pos-4"], "the slug is kept as its permanent id");
+  assert.equal(line.topic, "Sign-off");
+  assert.match(line.text, /^\[topic: Sign-off\] \[also: role:pos-4\] Can you each sign off\?$/);
+});
+
+test("also is refused for a name that is no position, in a position conversation, and on a reply by reference", async () => {
+  const { store, text } = await world();
+  const notRole = await send(store, { mail: { to: "project:SUPA-7", also: ["quill"], text: "x", topic: "A", kind: "ask", used: 1 } });
+  assert.equal(notRole.isError, true);
+  assert.match(said(notRole), /each "role:<pos-N or slug>"/);
+  const unknown = await send(store, { mail: { to: "project:SUPA-7", also: ["role:pos-99"], text: "x", topic: "B", kind: "ask", used: 1 } });
+  assert.equal(unknown.isError, true, said(unknown));
+  const direct = await send(store, { path: "inbox/mail/direct", mail: { to: "role:pos-3", also: ["role:pos-4"], text: "x", kind: "ask" } });
+  assert.equal(direct.isError, true);
+  assert.match(said(direct), /between two positions/);
+  const byRef = await send(store, { mail: { reply_to: "r_aaaaaaaaaaaaaaaaaaaa", also: ["role:pos-4"], text: "x" } });
+  assert.equal(byRef.isError, true);
+  assert.match(said(byRef), /answers one ask/);
+  assert.equal(await lastMail(text, MAIL), undefined, "no line was written");
 });

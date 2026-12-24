@@ -53,6 +53,12 @@ function repoFile(relative: string): string {
  * exists to make loud.
  */
 const SET_ELSEWHERE: Record<string, string> = {
+  POSTHOG_ERRORS_ENABLED:
+    "the way back, set by hand to exactly `false`; error capture is on wherever POSTHOG_PROJECT_TOKEN is set, and a " +
+    "deploy must not silently stop it",
+  FEEDBACK_DESTINATION:
+    "set by hand: `notes` ends the Sentry copy of feedback after the side-by-side run, `sentry` is the way back; " +
+    "absent files both (docs/observability.md), and a deploy must not change which",
   APP_ENV: "synced only by scripts/staging-env.mjs; absent production value keeps the staging bypass disabled",
   STAGING_CONVEX_DEPLOYMENT: "synced only by scripts/staging-env.mjs from the staging GitHub environment variable",
   CONVEX_TEST_MAP_RECORD:
@@ -93,8 +99,8 @@ const SET_ELSEWHERE: Record<string, string> = {
     "a self-host's switch back to open sign-up, set by hand; our deployments are invite-only " +
     "and a deploy must never be able to open them",
   TEX_NAME_FIRST_SETUP:
-    "set by hand once Tess signs off the name-first texts (`lib/textSetup/nameFirst.ts`); absent, " +
-    "only staging and previews run name first, so a deploy must not switch production's sign-up copy",
+    "set by hand (`lib/textSetup/nameFirst.ts`); absent, only staging and previews answer that the about-you comes " +
+    "before Gmail, so a deploy must not switch what production's ready answer says",
   SPLICED_SCAN_FULL:
     "set by hand only after the splice scan's full scope is signed off (`functions/splicedScan.ts`); absent, " +
     "the scan reads activity files only, so a deploy must never widen it",
@@ -104,9 +110,6 @@ const SET_ELSEWHERE: Record<string, string> = {
   TEXTS_LINK_ORIGIN:
     "set only on a preview, by its own Convex env (`packages/sandbox/src/convex-env.mjs`) when dev sign-in " +
     "is on; read only on an isolated preview, so staging and production never push it",
-  CONTEXT_GROUP_RULE_A:
-    "rule A for Tex group chats (`lib/textGroupReach.ts` `groupRuleACovers`), set by hand only after the staging " +
-    "day and both prod yeses; absent, it runs on staging and previews alone, so a deploy must never turn it on in production",
   HOME_SITE_HANDLE:
     "a self-host's own homepage handle; our deployments leave it unset and get the " +
     "default, `context-lc`, which is also the router's default",

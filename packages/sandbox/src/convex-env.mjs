@@ -6,13 +6,8 @@
 //     --cmd 'node packages/sandbox/src/convex-env.mjs' \
 //     --cmd-url-env-var-name PREVIEW_CONVEX_URL --preview-run functions/seed:preview
 //
-// A preview is a copy of the staging backend with its identity changed. It
-// keeps the staging secrets it needs to run (signing keys, the storage
-// encryption key) and loses everything that would reach a real person or a
-// real line: the texting lines, real email, payments, and the staging
-// deployment's own name. Those names are in FORBIDDEN_PREVIEW_KEYS
-// (packages/sandbox/src/guards.mjs), and they are also removed from the deployment,
-// because a project default can carry them.
+// Trusted deployment supplies per-PR credentials. Remove legacy provider
+// values, including defaults inherited from the Convex project, before upload.
 //
 // Values are written to a 0600 file in $RUNNER_TEMP (or the OS temp directory),
 // handed to `convex env set --from-file`, and deleted in `finally`. Only the
@@ -42,26 +37,18 @@ export const EMULATED_GOOGLE = {
   CALENDAR_CONNECT_ENABLED: 'true',
 };
 
-/** Names this script sets itself, so a staging value for them is never copied. */
-const OWN_NAMES = ['APP_ENV', 'APP_ORIGIN', 'SITE_URL', 'STORAGE_MOVER_ORIGIN', 'TEX_AGENT_ORIGIN', 'TEXTS_LINK_ORIGIN', 'PREVIEW_NAME', 'MANAGED_R2_ACCOUNT_ID', ...Object.keys(EMULATED_GOOGLE), 'EMULATORS_ORIGIN'];
-/**
- * A preview's staff gains the fictional alpha persona (staging's list is kept: the pinned `context-lc` a preview made
- * before stays vouched for by whoever made it, `lib/personaSeed.ts`). Alpha already owns that pinned workspace there,
- * so this makes alpha the preview's Tex developer and the Lab's test chats run there for a pull request's code
- * (Tex's code, Dev2 2026-11-22).
- */
+// Only the fictional alpha persona is a preview administrator.
 export const PREVIEW_STAFF = 'alpha@supa.media';
 
 /** Staging values a preview never gets: custom domains, Google push and the Stripe price. */
 const NOT_COPIED = ['STAGING_CONVEX_DEPLOYMENT', 'CUSTOM_DOMAINS_ZONE_ID', 'CUSTOM_DOMAINS_TARGET', 'GOOGLE_PUSH', 'STRIPE_PRICE_ID'];
 
-/** The staging names copied to the preview: the backend keys, less what a preview must not have. */
-export const COPIED_KEYS = backendKeys.filter(
-  (name) => !OWN_NAMES.includes(name) &&
-    !NOT_COPIED.includes(name) &&
-    !name.startsWith('GOOGLE_PUSH_') &&
-    !FORBIDDEN_PREVIEW_KEYS.includes(name),
-);
+// Staging provides names to scrub, never the source of preview values.
+export const COPIED_KEYS = [
+  'GATEWAY_SECRET', 'AGENT_WORKER_SECRET', 'EMAIL_WORKER_SECRET', 'JWT_PRIVATE_KEY', 'JWKS',
+  'STORAGE_SECRET_ENCRYPTION_KEY', 'STORAGE_SECRET_ENCRYPTION_KEY_ID',
+  'DEV_SIGN_IN_ACCESS_TEAM_DOMAIN', 'DEV_SIGN_IN_ACCESS_AUD', 'DEV_SIGN_IN_BOT_CLIENT_IDS',
+];
 
 /** `pr<N>`, the preview name (`previewName` in apps/convex/functions/lib/previewDeployment.ts). */
 export function previewNameOf(value) {
@@ -116,7 +103,7 @@ export function assertPreviewKey(key) {
 }
 
 /**
- * What the preview's deployment must hold: the copied staging values, the
+ * What the preview's deployment must hold: the scoped credentials, the
  * preview's own identity, and the forbidden names to remove. A value that is
  * absent or empty is not set, the same rule `convex-env-sync.mjs` keeps.
  */
@@ -147,14 +134,15 @@ export function previewEnvValues(env) {
     // With dev sign-in on, Tex's texted links open on the preview's preview.context.lc address, where the tester's
     // Access sign-in is (`functions/lib/gatewayRoutes/agentTexts.ts`); the workers.dev address stays APP_ORIGIN.
     ...(env.DEV_SIGN_IN_ACCESS_TEAM_DOMAIN ? { TEXTS_LINK_ORIGIN: `https://${name}.preview.context.lc` } : {}),
-    ADMIN_EMAILS: [...new Set([...String(set.ADMIN_EMAILS ?? '').split(/[\s,]+/).filter(Boolean), PREVIEW_STAFF])].join(','),
+    ADMIN_EMAILS: PREVIEW_STAFF,
   });
   for (const key of Object.keys(set)) {
     if (FORBIDDEN_PREVIEW_KEYS.includes(key) || key === 'STAGING_CONVEX_DEPLOYMENT') {
       throw new Error(`Refusing to set ${key} on a preview.`);
     }
   }
-  const remove = [...new Set([...FORBIDDEN_PREVIEW_KEYS, 'STAGING_CONVEX_DEPLOYMENT'])];
+  const remove = [...new Set([...FORBIDDEN_PREVIEW_KEYS, ...NOT_COPIED, ...backendKeys])]
+    .filter(key => !Object.hasOwn(set, key));
   return { set, remove };
 }
 

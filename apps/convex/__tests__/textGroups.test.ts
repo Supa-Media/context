@@ -6,6 +6,7 @@ import { addMember, asUser, createUser, createWorkspace, gatewayPost, setupTest,
 import { hashToken } from "../functions/lib/crypto";
 import { TEXTS_GROUP_CLIENT_ID } from "../functions/textGroups";
 import { SCOPE_PRIVATE } from "../functions/lib/consentScopes";
+import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
 
 /**
  * TEX IN A GROUP CHAT: WHO COUNTS, AND WHAT THE CHAT MAY REACH.
@@ -406,6 +407,23 @@ describe("Tex's setup in a group chat", () => {
     await turn(t, ADA, [ADA, BO, CY, LINE]);
     const earlier = (await resolves(t, first.accessToken as string)) as { texTaggerId?: string } | null;
     if (earlier !== null) expect(earlier.texTaggerId).toBeUndefined();
+  });
+
+  // Staff in a group (Dev, 2026-12-21): a group's session is the room's, so Tex learns its tagger is staff only from
+  // Context's own staff list. Only the tagger's own token says so, and never for anyone else.
+  // Sabotage: drop `texTaggerStaff` in `controlPlane/session.ts` `resolveGrant` and the first check fails.
+  test("a staff tagger's own turn says they are staff, and nobody else's does", async () => {
+    const t = setupTest();
+    await pin(t);
+    vi.stubEnv(ADMIN_EMAILS_ENV_VAR, "staff@example.invalid, ada@example.invalid");
+    await crew(t);
+    const adas = await turn(t, ADA, [ADA, BO, CY, LINE]);
+    expect((await resolves(t, adas.accessToken as string)) as unknown).toMatchObject({ texTaggerStaff: true });
+    const bos = (await resolves(t, (await turn(t, BO, [ADA, BO, CY, LINE])).accessToken as string)) as { texTaggerStaff?: true } | null;
+    expect(bos?.texTaggerStaff).toBeUndefined();
+    // An earlier token of Ada's, once Bo has tagged, names nobody, so it says nobody is staff either.
+    const earlier = (await resolves(t, adas.accessToken as string)) as { texTaggerId?: string; texTaggerStaff?: true } | null;
+    if (earlier !== null && earlier.texTaggerId === undefined) expect(earlier.texTaggerStaff).toBeUndefined();
   });
 
   // A group chat's turn never reads anyone's account (decided by the owner, 2026-11-26: "ask your personal Tex" is deleted,

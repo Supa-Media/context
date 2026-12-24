@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { callTool } from "../src/tools/dispatch.js";
+import { areaToolDefinitions } from "../src/tools/schemas/areas.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
@@ -268,8 +269,8 @@ test("status without a kept workspace, or from an older runner, reads as nothing
   assert.deepEqual(answer(await call({ op: "status", bot: "ledger" })).run.workspace, { kept: false, at: null });
 });
 
-async function manualWorld() {
-  const fixture = await world({ runner: { "/deliver": { ok: true } } });
+async function manualWorld({ name, runner = { "/deliver": { ok: true } } } = {}) {
+  const fixture = await world({ name, runner });
   const { store, session } = fixture;
   store.env.CONTEXT_UNIFIED_INBOX = "team";
   Object.assign(session, { actorClientId: "client", actorUserId: "user", grantId: "grant" });
@@ -315,22 +316,65 @@ test("MCP manual wake denies bots, helpers, unknown bindings, read-only grants a
   }
 });
 
+test("the owner can wake every bot they can stop, whatever runs it; another member can do neither", async () => {
+  const CODEX = CARD.replace("mail_name: ledger", "mail_name: tally").replace("holder: Ledger", "holder: Tally").replace("runs_on: cloudflare", "runs_on: cloudflare\nharness: codex\nmodel: gpt-5.4\nbilling: subscription\ncoordinator: on");
+  const both = { "/deliver": { ok: true }, "/stop": { ok: true, stopped: true, state: "waiting" } };
+  for (const [name, allowed] of [["@nora", true], ["@kim", false]]) {
+    const { store, call, calls } = await manualWorld({ name, runner: both });
+    await store.put("bots/nora/tally/about.md", CODEX);
+    for (const bot of ["ledger", "tally"]) for (const op of ["stop", "wake"]) {
+      const result = await call({ op, bot });
+      assert.equal(result.isError !== true, allowed, `${name} ${op} ${bot}: ${said(result)}`);
+      if (!allowed) assert.match(said(result), /Only the bot's own person/);
+    }
+    assert.equal(calls.length, allowed ? 4 : 0);
+  }
+});
+
+test("a card that can't be read is never 'not your bot' or 'no such bot': every op says to try again and reaches nothing", async () => {
+  const { store, call, calls } = await manualWorld();
+  store.treeEntries = async () => { throw new Error("overloaded"); };
+  store.treeFacts = async () => { throw new Error("overloaded"); };
+  const get = store.get.bind(store);
+  store.get = async (path, ...rest) => { if (path.startsWith("bots/")) throw new Error("overloaded"); return get(path, ...rest); };
+  for (const op of ["wake", "stop", "reset", "raise", "status", "key"]) {
+    const result = await call({ op, bot: "ledger" });
+    assert.equal(result.isError, true, op);
+    assert.match(said(result), /busy.*Try again/, op);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("a refused wake says why: bindings unread, signed in as a bot, run elsewhere, or no such bot", async () => {
+  const unread = await manualWorld();
+  unread.store.objectReading.client.mail.bound = async () => { throw new Error("overloaded"); };
+  assert.match(said(await unread.call({ op: "wake", bot: "ledger" })), /busy.*Try again/);
+  const bound = await manualWorld();
+  bound.store.objectReading.client.mail.bound = async () => ({ served: true, bots: [{ bot: "ledger" }] });
+  assert.match(said(await bound.call({ op: "wake", bot: "ledger" })), /signed in as a bot/);
+  const elsewhere = await manualWorld();
+  await elsewhere.store.put("bots/nora/tally/about.md", CARD.replace("mail_name: ledger", "mail_name: tally").replace("runs_on: cloudflare\n", ""));
+  assert.match(said(await elsewhere.call({ op: "wake", bot: "tally" })), /runs elsewhere/);
+  assert.match(said(await elsewhere.call({ op: "wake", bot: "unknown" })), /Add the bot first/);
+  for (const { calls } of [unread, bound, elsewhere]) assert.equal(calls.length, 0);
+});
+
 test("only the card owner can set or clear a bot's concurrent helper limit", async () => {
   const { store, session } = await world();
   const set = (helper_limit, name = "Ledger") =>
     callTool("set_area", { area: "areas/finance", create: true, bot: { name, helper_limit } }, store, "team", { session });
   const read = async () => (await store.get("bots/nora/ledger/about.md")).text();
-  for (const n of [1, 6]) {
+  for (const n of [1, 6, 10, 20]) {
     const saved = await set(n);
     assert.equal(saved.isError, undefined, said(saved));
     assert.match(await read(), new RegExp('^helper_limit: "?' + n + '"?$', "m"));
   }
-  for (const invalid of [0, 7, 12, 2.5, "six", false, "4"]) {
+  for (const invalid of [0, 21, 22, 2.5, "six", false, "4"]) {
     const refused = await set(invalid);
     assert.equal(refused.isError, true);
-    assert.match(said(refused), /1 to 6/);
+    assert.match(said(refused), /1 to 20/);
   }
-  assert.match(await read(), /^helper_limit: "?6"?$/m);
+  assert.match(await read(), /^helper_limit: "?20"?$/m);
   assert.equal((await set(null)).isError, undefined);
   assert.doesNotMatch(await read(), /helper_limit/);
   assert.match(said(await set(5, "Money")), /own person/);
@@ -340,8 +384,8 @@ test("only the card owner can set or clear a bot's concurrent helper limit", asy
 test("run settings parse helper counts from the card, falling back to six", async () => {
   const { default: runner } = await import("../../../packages/shared/src/botRunner.cjs");
   assert.equal(runner.runSettings().helperLimit, 6);
-  for (const value of ["1", 3, "6"]) assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, Number(value));
-  for (const value of [0, 7, 12, 3.1, true, "2e0", "1.5", null]) {
+  for (const value of ["1", 3, "6", 7, "10", 15, "20"]) assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, Number(value));
+  for (const value of [0, 21, 22, 3.1, true, "2e0", "1.5", null]) {
     assert.equal(runner.helperLimitOf(value), null);
     assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, 6);
   }
@@ -402,7 +446,7 @@ test("Codex owner authorizes on OpenAI and completes through MCP without the con
 test("Codex settings reject bot-bound grants, unknown models and malformed operations",async()=>{
   const {call,store}=await manualWorld();
   store.objectReading.client.mail.bound=async()=>({served:true,bots:[{bot:"ledger"}]});
-  for(const ask of [{op:"login-start",harness:"codex"},{op:"login-finish",harness:"codex",loginId:"a".repeat(32)},{op:"models",harness:"codex"},{op:"test",model:"bogus",harness:"codex"},{op:"switch",testId:"fake",revision:"old"}]){
+  for(const ask of [{op:"models",harness:"codex"},{op:"test",model:"bogus",harness:"codex"},{op:"switch",testId:"fake",revision:"old"}]){
     assert.equal((await call({bot:"ledger",...ask})).isError,true);
   }
 });
@@ -464,6 +508,52 @@ test("managed switch through MCP preserves the card and Claude key, rejects stal
   assert.equal(restored.current.harness,"claude-code");
   assert.equal((await openCredential(store,bot)).token,claude);
   assert.match(await (await store.get(path)).text(),/Keep this/);
+});
+
+test("disconnect erases a bot's own Claude sign-in only when its environment can take over, and nobody else's",async()=>{
+  const {call,store,session}=await manualWorld();
+  session.scope="team";
+  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,7).toString("base64")}};
+  const {saveCredential,openCredential}=await import("../src/botRunner/credential.js");
+  const {saveEnvironmentClaude,restEnvironmentAccount}=await import("../src/botRunner/environmentSignIns.js");
+  const bot="ledger",path="bots/nora/ledger/about.md",harness="claude-code";
+  const token=(label)=>"example-claude-"+label+"-"+"x".repeat(30);
+  const as=(userId)=>Object.assign(Object.create(store),{actor:{...store.actor,userId}});
+  const own=async(from=store,name=bot)=>(await openCredential(from,name))?.token??null;
+  await saveCredential(store,{bot,billing:"subscription",secret:token("own")});
+  await saveCredential(store,{bot:"other",billing:"subscription",secret:token("other")});
+  await saveCredential(as("user_lin"),{bot,billing:"subscription",secret:token("lin")});
+  const revisionNow=async()=>answer(await call({bot,op:"status",harness})).revision;
+  const refused=async(revision)=>{
+    assert.equal((await call({bot,op:"disconnect",harness,revision})).isError,true);
+    assert.equal(await own(),token("own"));
+  };
+
+  await refused(await revisionNow()); // The card names no environment.
+  await store.put(path,CARD.replace("\n---\n","\nenvironment: web\n---\n"));
+  await refused(await revisionNow()); // The environment holds no sign-in.
+  await saveEnvironmentClaude(as("user_lin"),"web",token("lin-shared"));
+  await refused(await revisionNow()); // Another person's shared sign-in is not this bot's.
+  await saveEnvironmentClaude(store,"web",token("shared"));
+  await restEnvironmentAccount(store,"web",harness,"account-1");
+  await refused(await revisionNow()); // The only shared one is resting.
+  await saveEnvironmentClaude(store,"web",token("shared-2"));
+  store.env.CONTEXT_BOT_ENVIRONMENT_SIGN_INS="off";
+  await refused(await revisionNow());
+  delete store.env.CONTEXT_BOT_ENVIRONMENT_SIGN_INS;
+  await refused("an old revision");
+
+  const done=await call({bot,op:"disconnect",harness,revision:await revisionNow()});
+  assert.deepEqual(answer(done),{ok:true,removed:true});
+  assert.doesNotMatch(said(done),/example-claude/);
+  assert.equal(await own(),null);
+  assert.equal(await own(store,"other"),token("other"));
+  assert.equal(await own(as("user_lin")),token("lin"));
+  assert.equal(answer(await call({bot,op:"status",harness})).connected,false);
+
+  await saveCredential(store,{bot,billing:"anthropic-key",secret:token("key")});
+  assert.deepEqual(answer(await call({bot,op:"disconnect",harness,revision:await revisionNow()})),{ok:true,removed:false});
+  assert.equal(await own(),token("key"));
 });
 
 test("ChatGPT checks an early 401 once with a renewed token and never retries 403", async () => {
@@ -683,6 +773,33 @@ test("migration holds old mail, checks webhooks without waking and restores the 
   assert.equal(await (await store.get(path)).text(),original);
 });
 
+test("live returns bounded mid-run logs and processes from runner /live", async () => {
+  const livePayload = {
+    running: true,
+    state: "running",
+    phase: "executing",
+    harness: "claude-code",
+    model: "claude-opus-5-5",
+    elapsedMs: 120000,
+    idleMs: 5000,
+    outBytes: 4096,
+    errBytes: 0,
+    recentEvents: [{ who: "tool", helper: false, name: "Bash", result: "ok", error: false }],
+    errTail: "",
+    setupTail: "",
+    helpers: { started: 2, running: 1, peak: 2, failed: 0, models: {}, failures: [] },
+    processes: ["42 1 120 S claude -p"],
+  };
+  const { call } = await world({ runner: { "/live": livePayload } });
+  const res = answer(await call({ op: "live", bot: "ledger" }));
+  assert.equal(res.on, true);
+  assert.equal(res.live.running, true);
+  assert.equal(res.live.phase, "executing");
+  assert.equal(res.live.outBytes, 4096);
+  assert.equal(res.live.recentEvents.length, 1);
+  assert.equal(res.live.processes[0], "42 1 120 S claude -p");
+});
+
 test("status carries observed parallel helper counts without container text", async () => {
   const counts = {limit:10,running:5,peak:9,started:18,failed:1,startedAt:100,observedAt:130};
   const read = async helpers => {
@@ -691,4 +808,55 @@ test("status carries observed parallel helper counts without container text", as
   };
   assert.deepEqual((await read({...counts, report:"private"})).helpers,counts);
   assert.equal((await read({...counts, peak:11})).helpers,undefined);
+});
+
+test("an environment's sign-in steps go through the door: the handoff and status only, for the person's own environment", async () => {
+  const { store, call, calls } = await world({ runner: { "/codex/start": { code: "ABCD-EFGH", loginId: "a".repeat(32) } } });
+  await store.put("bots/nora/environments/web.md", "---\nnetwork: none\n---\n");
+  store.actor.userId = "user_nora";
+  store.encryptionKey = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
+  const started = answer(await call({ op: "environment-login-start", bot: "ledger", environment: "web", harness: "codex" }));
+  assert.equal(started.code, "ABCD-EFGH");
+  assert.match(started.next, /loginId only/);
+  assert.match(calls.at(-1).body.bot, /^env-[a-f0-9]{32}$/);
+  const status = answer(await call({ op: "environment-status", bot: "ledger", environment: "web" }));
+  assert.deepEqual(status.signIns.map((each) => each.connected), [false, false, false]);
+  assert.match(said(await call({ op: "environment-status", bot: "ledger", environment: "api" })), /No api environment/);
+  assert.match(said(await call({ op: "environment-status", bot: "money", environment: "web" })), /refused/);
+});
+
+test("stop ends the run going now through the bot's own runner, and says whether one was stopped", async () => {
+  const { call, calls } = await world({ runner: { "/stop": { ok: true, stopped: true, state: "running" } } });
+  const body = answer(await call({ op: "stop", bot: "ledger" }));
+  assert.equal(body.ok, true);
+  assert.equal(body.stopped, true);
+  assert.equal(body.state, "running");
+  assert.match(body.next, /stopped/);
+  assert.deepEqual(calls.at(-1), { path: "/stop", body: { workspaceId: "ws-test", bot: "ledger" } });
+  const idle = await world({ runner: { "/stop": { ok: true, stopped: false, state: "waiting" } } });
+  const none = answer(await idle.call({ op: "stop", bot: "ledger" }));
+  assert.equal(none.stopped, false);
+  assert.match(none.next, /nothing was stopped/);
+});
+
+test("stop: another person's bot is refused, and so is a read-only connection, before the runner is reached", async () => {
+  const { call, calls } = await world({ runner: { "/stop": { ok: true, stopped: true, state: "running" } } });
+  assert.match(said(await call({ op: "stop", bot: "money" })), /Only the bot's own person/);
+  const readOnly = { workspaceId: "ws-test", workspaceSlug: "team", scopes: ["context:read"] };
+  const { store, calls: roCalls } = await world({ runner: { "/stop": { ok: true, stopped: true } } });
+  const result = await callTool("set_area", { bot_run: { op: "stop", bot: "ledger" } }, store, "team", { session: readOnly });
+  assert.equal(result.isError, true);
+  assert.equal(calls.length, 0);
+  assert.equal(roCalls.length, 0);
+});
+
+// Dec 23, 2026: stop was live in the runner and in the handler, but the schema's own list left it out, so every real
+// call was refused before the handler ran. The tests above call the handler past that check.
+test("every op the handler's own words name is allowed by the advertised schema, stop included", async () => {
+  const { call } = await world();
+  const shape = said(await call({ op: "no-such-op", bot: "ledger" }));
+  const named = [...shape.slice(0, shape.indexOf(", bot:")).matchAll(/"([a-z-]+)"/g)].map((match) => match[1]);
+  const { op } = areaToolDefinitions()[0].inputSchema.properties.bot_run.properties;
+  assert.ok(named.includes("stop"));
+  assert.deepEqual(named.filter((name) => !op.enum.includes(name)), []);
 });

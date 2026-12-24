@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { StyleSheet, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import type { MenuActionId, MenuItem } from "../../console/files/menu";
-import { motion, radii, space } from "../tokens";
+import { motion, radii } from "../tokens";
 import { MARGIN, place, placeFrom, type Anchor, type Box } from "./popoverPlacement";
 import {
   ROW_HEIGHT,
   TOUCH_ROW_MIN_HEIGHT,
   PADDING,
-  BORDER,
   BACK_ROW_BLOCK,
   widthFor,
+  fadeFrom,
+  hasIcons,
+  pointerRowHeight,
   heightFor,
   headingFor,
   compactWidthFor,
@@ -18,11 +20,11 @@ import {
   fixedAt,
   scrollDismisses,
 } from "./menuGeometry";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../theme";
-import { useReducedMotion } from "../useReducedMotion";
-import { ItemRow, Row, Separator } from "./MenuRow";
+import { useThemedStyles, type Colors, type Shadows } from "../theme";
+import { ItemRow, MenuHeading, Row, Separator } from "./MenuRow";
 import { Icon } from "./Icon";
-import { Text } from "./Text";
+import { useSharedReducedMotion } from "./Reveal";
+import { arriveAlone, leaveBehind } from "../leaving";
 import { densityFor } from "../../app/frame";
 
 /**
@@ -93,6 +95,72 @@ function roomFor(box: Box, hasHeader: boolean, view: { height: number }): Box {
   return { ...box, height: Math.max(box.height, view.height - box.top - MARGIN) };
 }
 
+/**
+ * A menu grows out of the corner it was opened from (Dev, 2026-12-24: "depth,
+ * spacing, and subtle motion rather than heavy borders"), at the middle speed
+ * on the app's one curve: nothing overshoots. With reduced motion it simply
+ * appears.
+ *
+ * The keyframes are made by `StyleSheet.create` because that is the only place
+ * react-native-web turns `animationKeyframes` into a rule: in a style object
+ * built per render it is dropped, the duration lands on an animation with no
+ * name, and the menu just appears (measured in a browser: `animation-name:
+ * none`). Only the corner is worked out per menu.
+ *
+ * Reduced motion is the answer the whole app shares (`useSharedReducedMotion`),
+ * because a menu has to know on its first frame: the hook that asks again per
+ * component starts at "reduced", and a menu told to move a moment after it
+ * was drawn would show whole, vanish and then grow.
+ */
+const GROW = { animationDuration: `${motion.layoutMs}ms`, animationTimingFunction: motion.ease };
+const arriving = StyleSheet.create({
+  fromAbove: { animationKeyframes: { from: { opacity: 0, transform: "scale(.94) translateY(-6px)" }, to: { opacity: 1, transform: "none" } }, ...GROW },
+  fromBelow: { animationKeyframes: { from: { opacity: 0, transform: "scale(.94) translateY(6px)" }, to: { opacity: 1, transform: "none" } }, ...GROW },
+  fade: { animationKeyframes: { from: { opacity: 0 }, to: { opacity: 1 } }, ...GROW },
+} as unknown as Record<"fromAbove" | "fromBelow" | "fade", ViewStyle>);
+
+function arrival(box: Box, anchor: Anchor | undefined, reduced: boolean): StyleProp<ViewStyle> {
+  if (reduced) return null;
+  const x = anchor !== undefined && anchor.x + (anchor.width ?? 0) / 2 > box.left + box.width / 2 ? "right" : "left";
+  const y = anchor !== undefined && box.top < anchor.y ? "bottom" : "top";
+  return [y === "top" ? arriving.fromAbove : arriving.fromBelow, { transformOrigin: `${x} ${y}` } as ViewStyle];
+}
+
+function fadeIn(reduced: boolean): StyleProp<ViewStyle> {
+  return reduced ? null : arriving.fade;
+}
+
+/**
+ * How a menu comes and goes around the others (UI guide, section 6).
+ *
+ * Dismissed, it leaves at the quick speed, shrinking back toward where it grew
+ * from (`leaveBehind`). One whose item was chosen leaves at once, so what the
+ * choice opens arrives alone: `chose()` says so before the menu is taken away.
+ * Either way a phone's page steps forward again at the quick speed rather
+ * than snapping bright. And a menu arrives alone: one still fading from a
+ * moment ago goes at once, so two menus are never drawn over each other.
+ */
+function useLeaving(parts: () => { menus: readonly (HTMLElement | null)[]; veil?: HTMLElement | null }): () => void {
+  const chosen = useRef(false);
+  const latest = useRef(parts);
+  latest.current = parts;
+  useLayoutEffect(() => {
+    // A menu does not dim the page: a question still leaving loses its card and keeps fading its dimming.
+    arriveAlone("popup", true);
+    return () => {
+      const { menus, veil } = latest.current();
+      leaveBehind(veil ?? null, { layer: "veil" });
+      if (chosen.current) return;
+      for (const menu of menus) {
+        if (menu !== null) leaveBehind(menu, { to: `scale(.94) translateY(${menu.style.transformOrigin.includes("bottom") ? 6 : -6}px)` });
+      }
+    };
+  }, []);
+  return () => {
+    chosen.current = true;
+  };
+}
+
 /* -------------------------------------------------------------------------- */
 /*                                 the popover                                */
 /* -------------------------------------------------------------------------- */
@@ -106,8 +174,14 @@ function Panel({
   onHover,
   testID,
   header,
+  title,
+  titleDetail,
+  arrive,
 }: {
   header?: ReactNode;
+  title?: string;
+  titleDetail?: string;
+  arrive: StyleProp<ViewStyle>;
   items: readonly MenuItem<string>[];
   box: Box;
   focus: number;
@@ -117,15 +191,21 @@ function Panel({
   testID: string;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const gutter = hasIcons(items);
+  const height = pointerRowHeight(items);
   return (
-    <View ref={nodeRef} role="menu" testID={testID} style={[styles.panel, fixedAt(box)]}>
+    <View ref={nodeRef} role="menu" testID={testID} style={[styles.panel, fixedAt(box), arrive]}>
+      {title === undefined ? null : <MenuHeading title={title} detail={titleDetail} touch={false} />}
       {header ?? null}
       {items.map((item, index) => (
         <View key={item.id}>
-          {item.separatorBefore === true ? <Separator touch={false} /> : null}
+          {item.separatorBefore === true ? <Separator /> : null}
           <ItemRow
             item={item}
             touch={false}
+            first={index === 0 || items[index - 1]?.groupName === true}
+            gutter={gutter}
+            height={height}
             focused={focus === index}
             onActivate={() => onActivate(item, index)}
             onHover={() => onHover(item, index)}
@@ -139,13 +219,17 @@ function Panel({
 function Popover<Id extends string = MenuActionId>({
   items,
   anchor,
+  title,
+  titleDetail,
   header,
   onSelect,
   onDismiss,
 }: MenuProps<Id>) {
+  const reduced = useSharedReducedMotion();
   const view = useWindowDimensions();
   const rootNode = useRef<HTMLElement | null>(null);
   const subNode = useRef<HTMLElement | null>(null);
+  const chose = useLeaving(() => ({ menus: [rootNode.current, subNode.current] }));
 
   /** The submenu's parent, by id, and whether the keyboard is inside it. */
   const [openId, setOpenId] = useState<Id | null>(null);
@@ -159,7 +243,7 @@ function Popover<Id extends string = MenuActionId>({
 
   const rootPlaced = placeFrom(
     anchor ?? { x: MARGIN, y: MARGIN },
-    { width: widthFor(items), height: heightFor(items) },
+    { width: widthFor(items), height: heightFor(items) + headingFor(title, titleDetail) },
     view,
     { minHeight: ROW_HEIGHT },
   );
@@ -170,13 +254,14 @@ function Popover<Id extends string = MenuActionId>({
       ? null
       : place(
           root.left + root.width,
-          root.top + offsetOfRow(items, openIndex) - PADDING,
+          root.top + headingFor(title, titleDetail) + offsetOfRow(items, openIndex) - PADDING,
           { width: widthFor(children), height: heightFor(children) },
           view,
           { across: root.width, minHeight: ROW_HEIGHT },
         );
 
   const close = (id: Id) => {
+    chose();
     onSelect(id);
     onDismiss();
   };
@@ -323,7 +408,10 @@ function Popover<Id extends string = MenuActionId>({
     <>
       <Panel
         items={items}
+        title={title}
+        titleDetail={titleDetail}
         header={header}
+        arrive={arrival(root, anchor, reduced)}
         box={root}
         focus={inSub ? -1 : focus}
         nodeRef={(node) => {
@@ -359,6 +447,7 @@ function Popover<Id extends string = MenuActionId>({
       {parent === null || sub === null ? null : (
         <Panel
           items={children}
+          arrive={arrival(sub, { x: root.left + root.width, y: sub.top }, reduced)}
           box={sub}
           focus={subFocus}
           nodeRef={(node) => {
@@ -388,9 +477,8 @@ function Popover<Id extends string = MenuActionId>({
  * second page inside the box. A page replaces the rows and opens with a back
  * row, so the way out of it is a row of its own, in the same place every time.
  *
- * It arrives with the motion of a menu, `motion.layoutMs` on `motion.ease`
- * (UI guide 6-motion, "a menu arriving"), and with reduced motion it simply
- * appears. Dismissal is the wide popover's: an outside press, Escape, a scroll
+ * It arrives as every menu does (`arrival`), with the page behind it stepped
+ * back. Dismissal is the wide popover's: an outside press, Escape, a scroll
  * of the page under it, or the window losing focus. A scroll of its own list
  * does not dismiss it, so a long menu scrolls inside itself.
  */
@@ -405,17 +493,17 @@ function Compact<Id extends string = MenuActionId>({
   onDismiss,
 }: MenuProps<Id>) {
   const view = useWindowDimensions();
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const reduced = useReducedMotion();
+  const reduced = useSharedReducedMotion();
   const rootNode = useRef<HTMLElement | null>(null);
-  const [shown, setShown] = useState(false);
-
+  const fadeNode = useRef<HTMLElement | null>(null);
+  const chose = useLeaving(() => ({ menus: [rootNode.current], veil: fadeNode.current }));
   const items = sheet?.items ?? pointerItems;
   /** The submenu's parent, by id, so a re-render with new items cannot leave a stale page on screen. */
   const [openId, setOpenId] = useState<Id | null>(null);
   const parent = items.find((item) => item.id === openId && item.items !== undefined) ?? null;
   const page = parent?.items ?? items;
+  const gutter = hasIcons(page);
 
   // Wide enough for the root and the page it may open, so paging does not resize the box.
   const width = compactWidthFor([...items, ...(parent?.items ?? [])], view.width);
@@ -429,12 +517,6 @@ function Compact<Id extends string = MenuActionId>({
     view,
     { minHeight: TOUCH_ROW_MIN_HEIGHT },
   );
-
-  // Arrive on the next frame at opacity 0 → 1, so the first paint is the start of the fade.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setShown(true));
-    return () => cancelAnimationFrame(frame);
-  }, []);
 
   useEffect(() => {
     const onPointerDown = (event: Event) => {
@@ -466,41 +548,27 @@ function Compact<Id extends string = MenuActionId>({
     };
   }, [onDismiss]);
 
-  const arrival = {
-    opacity: shown ? 1 : 0,
-    transition: reduced ? "none" : `opacity ${motion.layoutMs}ms ${motion.ease}`,
-  } as unknown as ViewStyle;
-
   // Portalled to `document.body` for the reason the popover is: a `View`'s own
   // stacking context would otherwise bound this box's z-order.
   return createPortal(
+    <>
+    <View
+      ref={(node) => {
+        fadeNode.current = node as HTMLElement | null;
+      }}
+      aria-hidden
+      style={[styles.fade, fadeFrom(anchor), fadeIn(reduced)]}
+      testID="menu-fade"
+    />
     <View
       ref={(node) => {
         rootNode.current = node as HTMLElement | null;
       }}
       role="menu"
       testID="menu-root"
-      style={[styles.panel, fixedAt(roomFor(box, parent === null && (sheet?.header ?? header) !== undefined, view)), arrival]}
+      style={[styles.panel, fixedAt(roomFor(box, parent === null && (sheet?.header ?? header) !== undefined, view)), arrival(box, anchor, reduced)]}
     >
-      {parent === null && title !== undefined ? (
-        <View style={styles.heading}>
-          <Text
-            variant="rowSub"
-            numberOfLines={1}
-            role="heading"
-            aria-level={2}
-            testID="menu-title"
-            style={styles.muted}
-          >
-            {title}
-          </Text>
-          {titleDetail === undefined ? null : (
-            <Text variant="treeMeta" numberOfLines={1} testID="menu-title-detail" style={styles.muted}>
-              {titleDetail}
-            </Text>
-          )}
-        </View>
-      ) : null}
+      {parent === null && title !== undefined ? <MenuHeading title={title} detail={titleDetail} touch /> : null}
       {parent === null ? (sheet?.header ?? header ?? null) : null}
       {parent === null ? null : (
         <>
@@ -510,32 +578,36 @@ function Compact<Id extends string = MenuActionId>({
             testID="menu-back"
             label={parent.label}
             accessibilityLabel={`Back to ${parent.label}`}
-            leading={<Icon name="chevronLeft" size={16} color={colors.muted} />}
+            leading={<Icon name="chevronLeft" size={20} />}
             touch
             onActivate={() => setOpenId(null)}
           />
-          <Separator touch />
+          <Separator />
         </>
       )}
-      {page.map((item) => (
+      {page.map((item, index) => (
         <View key={item.id}>
-          {item.separatorBefore === true ? <Separator touch /> : null}
+          {item.separatorBefore === true ? <Separator /> : null}
           <ItemRow
             item={item}
             touch
+                  first={index === 0 || page[index - 1]?.groupName === true}
+                  gutter={gutter}
             onActivate={() => {
               // A parent opens its page and dispatches nothing; see `menu.ts`.
               if (item.items !== undefined) {
                 setOpenId(item.id);
                 return;
               }
+              chose();
               onSelect(item.id);
               onDismiss();
             }}
           />
         </View>
       ))}
-    </View>,
+    </View>
+    </>,
     document.body,
   );
 }
@@ -554,24 +626,17 @@ export function Menu<Id extends string = MenuActionId>(props: MenuProps<Id>) {
 const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
   /* ------------------------------- compact ------------------------------- */
 
-  heading: {
-    paddingHorizontal: space.x5,
-    paddingTop: space.x2,
-    paddingBottom: space.x2,
-    gap: 2,
-  },
-  muted: { color: colors.muted },
 
   /* ------------------------------- popover ------------------------------- */
 
+  /** The page behind a phone's menu, stepped back. It takes no press: the page's own does the dismissing. */
+  fade: { position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 9999, pointerEvents: "none", backgroundColor: colors.pageFade } as unknown as ViewStyle,
+
   panel: {
     paddingVertical: PADDING,
-    borderWidth: BORDER,
-    borderColor: colors.lineStrong,
-    borderRadius: radii.xl,
-    backgroundColor: colors.surface2,
-    // The floating elevation token, so light and dark carry the same weight (UI guide mock: --cx-shadow-floating).
-    boxShadow: shadows.floating,
+    borderRadius: radii.popup,
+    backgroundColor: colors.menuSurface,
+    boxShadow: shadows.popup,
     overflow: "hidden",
     /*
       Above react-native-web's `Modal` (its ModalAnimation layer is 9999), so

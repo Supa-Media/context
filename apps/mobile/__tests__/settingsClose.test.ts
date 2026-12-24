@@ -28,7 +28,7 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import Route from "../app/(app)/console/[slug]/settings";
+import Route from "../app/(app)/(workspace)/console/[slug]/settings";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -66,7 +66,8 @@ describe("the settings path somebody already has", () => {
     render();
     // Not `/console/@nora` — that is Browse with settings closed, which is the
     // dead page this redirect exists to avoid.
-    expect(redirected).toEqual(["/console/@nora?settings=home"]);
+    // Clean URLs are on until a viewer's flags say otherwise.
+    expect(redirected).toEqual(["/console/nora?settings=home"]);
   });
 
   test("does not invent a context when the URL names none", () => {

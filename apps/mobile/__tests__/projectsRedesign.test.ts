@@ -208,6 +208,6 @@ describe("projectName, shortAgo, prsOf and quickCounts (the approved mock, Dev2 
       project("b", { status: "to do" }),
       project("c", { status: "done" }),
     ];
-    expect(quickCounts(rows, NOW, (status) => status === "done").map((each) => each.label)).toEqual(["2 active", "1 in progress", "1 to do", "0 need attention", "1 no priority"]);
+    expect(quickCounts(rows, NOW, (status) => status === "done").map((each) => each.label)).toEqual(["2 active", "1 in progress", "0 verifying", "1 to do", "0 need attention", "1 no priority"]);
   });
 });

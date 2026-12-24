@@ -25,9 +25,12 @@ import { restoreFor } from "../../../offline/restore";
 import { NOT_CACHED, cachedNotice } from "../../../offline/copy";
 import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
-import type { RestoredDraft } from "../editor";
+import { carriedDraft } from "./carriedDraft";
 import { INSTANT_OPEN_MS } from "./timing";
-import { createNotePrefetch, type NotePrefetch } from "./notePrefetch";
+import { useFollowRename } from "./useFollowRename";
+import { useReadAhead, type NoteRead } from "./useReadAhead";
+import { noteReaderHandoff } from "../noteReaderHandoff";
+import { retryUnfinishedRead } from "./retryRead";
 import { createLedgerReads, type LedgerReads } from "./saveLedger";
 import { leaveBlankNewNote } from "./unsentNotes";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -36,7 +39,7 @@ import type { ListingsValues } from "./useListings";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 
 type OpenNoteDeps =
-  & Pick<FileActionsValues, "readNote" | "workspaceId" | "workspaceGenerationRef">
+  & Pick<FileActionsValues, "readNote" | "readNotesAction" | "workspaceId" | "workspaceGenerationRef">
   & Pick<
     BrowserStateValues,
     | "pendingMoveTo"
@@ -48,11 +51,13 @@ type OpenNoteDeps =
     | "dispatch"
     | "editorRef"
     | "openRun"
+    | "selectedPathRef"
     | "setNavigations"
     | "setNotice"
     | "setOpening"
     | "setSelectedPath"
     | "setUnreadable"
+    | "setDidntOpen"
     | "setNotFound"
     | "settleOpening"
     | "unsentCreates"
@@ -60,14 +65,15 @@ type OpenNoteDeps =
   & Pick<OfflineQueueValues, "listings" | "listingsRef" | "offlineRef">
   & Pick<ListingsValues, "ensureListing" | "refresh" | "reportRefreshFailure">;
 
-/** What one `readNote` answers. */
-type NoteRead = Awaited<ReturnType<FileActionsValues["readNote"]>>;
+
+/** The server never got to the read, every try spent: not a refusal, so asking again is worth offering. */
+const neverAnswered = (error: unknown): boolean => isServerRefusal(error) && !refusesOpen(error);
 
 export function useOpenNote(deps: OpenNoteDeps) {
   const {
-    autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, refresh,
-    reportRefreshFailure, setNavigations, setNotice, setOpening, setSelectedPath, setUnreadable, setNotFound,
-    settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, renamingRef, unsentCreates,
+    autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, readNotesAction, refresh,
+    reportRefreshFailure, setNavigations, setNotice, setOpening, setSelectedPath, setUnreadable, setDidntOpen, setNotFound,
+    settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, unsentCreates,
     saveLedger,
   } = deps;
 
@@ -81,19 +87,16 @@ export function useOpenNote(deps: OpenNoteDeps) {
     leaveBlankNewNote(editorRef.current, next, unsentCreates.current, offlineRef.current);
 
   /*
-    Reads asked for before the press (`notePrefetch.ts`), keyed by context and
-    the path the bucket knows the note by.
-  */
-  const readAhead = useRef<NotePrefetch<NoteRead> | null>(null);
-  /*
     A note opened by an address that outlived it (a reload on `?note=`) and
     found in the trash: shown there, read-only, with Restore, rather than as
     "That file does not exist". Set by `useTrashedNote`, which is declared after
     this part; it answers whether it showed the note.
   */
   const openMissing = useRef<((path: string, current: () => boolean) => Promise<boolean>) | null>(null);
-  if (readAhead.current === null) readAhead.current = createNotePrefetch<NoteRead>();
-  const earlyKey = (path: string) => `${workspaceId ?? ""}\n${path}`;
+  // Reads asked for before the press: a pointer on a row, or a list on screen (`useReadAhead.ts`).
+  const { readAhead, earlyKey, prefetch, prefetchShown } = useReadAhead({
+    workspaceId, readNotesAction, ledgerReads, timedRead, pendingMoveTo, pendingCreateTo, offlineRef, editorRef,
+  });
 
   /*
     A note that is in storage and can't be opened (`../unreadable.ts`) closes
@@ -104,31 +107,21 @@ export function useOpenNote(deps: OpenNoteDeps) {
     exist." in the band over a skeleton that looked like it was still loading.
   */
   const refuse = (error: unknown, path: string) => {
+    noteReaderHandoff().dismiss();
+    // A browser copy never outlives a refusal: access gone or note gone, and the saved words go with it.
+    if (offlineRef.current.browserCopy === true) offlineRef.current.forgetNote(offlineRef.current.serverPathOf(path));
     dispatch({ type: "closed" });
     if (isUnreadable(error)) setUnreadable(path);
     else if (toFileError(error).code === "FILE_NOT_FOUND") setNotFound(path);
-    else setNotice(toFileError(error).message);
+    // Said by the page itself (`DidntOpenNote`), which the open puts up as it ends.
+    else if (!neverAnswered(error)) setNotice(toFileError(error).message);
   };
   /** Not found, and shown in the trash instead (`openMissing`): nothing left to refuse. */
   const shownTrashed = async (error: unknown, path: string, current: () => boolean): Promise<boolean> =>
     toFileError(error).code === "FILE_NOT_FOUND" && openMissing.current !== null && (await openMissing.current(path, current));
 
-  /*
-    The text the editor was holding at `from`, when it is still on `from` and
-    holds something the bucket's copy at the new name does not — typing that
-    went on while the rename was in flight. Read at the moment the answer
-    lands rather than when the rename was asked for, so a word typed during
-    the read itself is not the one dropped.
-  */
-  const carriedDraft = (from: string | undefined, note: OpenNote): RestoredDraft | undefined => {
-    if (from === undefined || note.readOnly || note.encrypted === true) return undefined;
-    // A shared document carries its own keystrokes across a rename; the room
-    // at the new name is the authority there, not this draft.
-    if (collaborationPaths.current.has(from)) return undefined;
-    const shown = editorRef.current;
-    if ((shown.path !== from && shown.path !== note.path) || shown.draft === note.text || shown.draft === shown.baseline) return undefined;
-    return { text: shown.draft, status: "dirty" };
-  };
+  /** The note last asked for, while the editor may still hold the one before it. See `followRename`. */
+  const headedTo = useRef<string | null>(null);
 
   /**
    * Put a note in the editor, from the bucket if it can be reached and from the
@@ -175,8 +168,11 @@ export function useOpenNote(deps: OpenNoteDeps) {
       */
       openRun.current += 1;
       const mine = openRun.current;
+      let unanswered = false;
+      headedTo.current = path;
       setOpening(path);
       setUnreadable(null);
+      setDidntOpen((shut) => (shut === path ? shut : null));
       setNotFound(null);
       try {
         /*
@@ -232,7 +228,19 @@ export function useOpenNote(deps: OpenNoteDeps) {
           */
           const asked = readAhead.current?.take(earlyKey(source));
           const reusable = carriedFrom === undefined && editorRef.current.path !== path;
-          const reading = (reusable ? asked : undefined) ?? timedRead(source);
+          // The note reader's read of this very note, taken before the app booted (`../noteReaderHandoff.ts`):
+          // the first open's only, and not where a queued write or a draft is restored against what it reads.
+          const handed = reusable ? noteReaderHandoff().takeRead({ workspaceId, path: source }) : null;
+          const handedUsable = handed !== null && offline.pendingFor(path) === undefined && (await offline.savedDraft(path)) === null;
+          // The try whose answer is used: `newest` judges it by when that one left.
+          let attempt = (handedUsable ? ledgerReads.current!.read(() => Promise.resolve(handed as NoteRead)) : undefined) ??
+            (reusable ? asked : undefined) ?? timedRead(source);
+          // Asked again while the server is too busy to finish it (`retryRead.ts`); the page shows it is loading.
+          const reading = retryUnfinishedRead({
+            first: attempt,
+            again: () => (attempt = timedRead(source)),
+            current: () => openRun.current === mine,
+          });
           /*
             Online, the mirror answers first when the bucket is slow.
 
@@ -266,7 +274,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
           */
           // In the apps the copy does not wait (owner, 2026-11-09); a read already answered still wins.
           const quick = await raceTimeout(reading, {
-            ms: offline.deviceFirst === true ? 0 : INSTANT_OPEN_MS,
+            ms: offline.deviceFirst === true || offline.browserCopy === true ? 0 : INSTANT_OPEN_MS,
             schedule: (fn, ms) => setTimeout(fn, ms),
             cancel: (handle) => clearTimeout(handle),
           });
@@ -285,7 +293,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
             }
           }
           try {
-            const read = ledgerReads.current!.newest(reading, quick.kind === "value" ? quick.value : await reading);
+            const answered = quick.kind === "value" ? quick.value : await reading;
+            const read = ledgerReads.current!.newest(attempt, answered);
             offline.rememberNote(read);
             // A link to a note's old name, forwarded by the move ledger: it opens at the new name (phone audit
             // N-H4). Relabelled, it sat under a gone path and fell back to a folder list. Not for an unsent rename.
@@ -319,6 +328,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
               // after this one.
               if (openRun.current !== mine) return;
               if ((await shownTrashed(error, path, () => openRun.current === mine)) || openRun.current !== mine) return;
+              unanswered = neverAnswered(error);
               refuse(error, path);
               return;
             }
@@ -376,7 +386,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         // in an editor that has moved on to another context, another note, or
         // no note at all — see the module comment at the top of this file.
         if (openRun.current !== mine) return;
-        const carried = carriedDraft(carriedFrom, note);
+        const carried = carriedDraft(carriedFrom, note, editorRef.current, collaborationPaths.current);
         dispatch({ type: "opened", note, fromCache, notice, restored: restored ?? carried });
         // Not a navigation: the address is corrected in place (`noteAddress.ts`, a `replace`), so Back never returns to the dead name.
         if (forwardedTo !== null) setSelectedPath(forwardedTo);
@@ -396,28 +406,13 @@ export function useOpenNote(deps: OpenNoteDeps) {
           could still race a same-path reopen and clear a flag belonging to
           the call that came after it.
         */
-        if (openRun.current === mine) settleOpening(path);
+        if (openRun.current === mine) {
+          settleOpening(path);
+          setDidntOpen(unanswered ? path : null);
+        }
       }
     },
     [readNote, settleOpening, workspaceId],
-  );
-
-  /**
-   * Start reading a note somebody is about to open — see `notePrefetch.ts`.
-   * Only where `openNote` would ask the bucket anyway: online, a note that
-   * exists there, and not the one the editor is holding.
-   */
-  const prefetch = useCallback(
-    (path: string): void => {
-      if (workspaceId === null || !opensAsDocument(path)) return;
-      if (pendingMoveTo(path) !== undefined || pendingCreateTo(path) !== undefined) return;
-      const offline = offlineRef.current;
-      if (offline.reachability === "offline" || offline.pendingCreate(path) !== undefined) return;
-      if (editorRef.current.path === path) return;
-      const source = offline.serverPathOf(path);
-      readAhead.current?.prefetch(earlyKey(source), () => timedRead(source));
-    },
-    [readNote, workspaceId],
   );
 
   const select = useCallback(
@@ -466,11 +461,13 @@ export function useOpenNote(deps: OpenNoteDeps) {
         leaveBlankNew(path);
         const epoch = workspaceGenerationRef.current.epoch;
         const mine = ++openRun.current;
+        headedTo.current = path;
         setSelectedPath(path);
         setNavigations((count) => count + 1);
         setOpening(path);
         setNotice(null);
         setUnreadable(null);
+        setDidntOpen((shut) => (shut === path ? shut : null));
         setNotFound(null);
         void pending.done.then((committed) => {
           if (workspaceGenerationRef.current.epoch !== epoch || openRun.current !== mine) return;
@@ -498,6 +495,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
       setNavigations((count) => count + 1);
       setNotice(null);
       setUnreadable(null);
+      setDidntOpen((shut) => (shut === path ? shut : null));
       setNotFound(null);
 
       /**
@@ -633,66 +631,15 @@ export function useOpenNote(deps: OpenNoteDeps) {
     setOpening(null);
     setNotice(null);
     setUnreadable(null);
+    setDidntOpen(null);
     setNotFound(null);
     dispatch({ type: "closed" });
     return true;
   }, [autosave]);
 
-  /**
-   * The open note, renamed: the editor goes on to its new name with what it is
-   * holding. Not `select`, which is a navigation — it flushes the autosave to
-   * the path the editor is on, which is the name the file just left, and opens
-   * the bucket's copy over whatever was typed while the rename was in flight.
-   * That was the rename "bugging out": the words typed after a title came back
-   * as a second note at the old name, and vanished from the one on screen.
-   */
-  const followRename = useCallback(
-    (from: string, to: string, prepare?: () => Promise<void>, onLeave?: (path: string, text: string) => Promise<void>): void => {
-      if (workspaceId === null || editorRef.current.path !== from) return;
-      const epoch = workspaceGenerationRef.current.epoch;
-      const mine = ++openRun.current;
-      const shown = editorRef.current;
-      // Identity follows the committed move immediately. Keep its content
-      // until the canonical destination read can carry/rebase the draft.
-      editorRef.current = { ...shown, path: to };
-      dispatch({ type: "renamed", from, to });
-      setSelectedPath(to);
-      const hold = { path: to, held: shown.draft !== shown.baseline ? shown.draft : null };
-      renamingRef.current = hold;
-      void (async () => {
-        try {
-          if (prepare !== undefined) await raceTimeout(prepare(), {
-            ms: 10_000,
-            schedule: (fn, ms) => setTimeout(fn, ms),
-            cancel: (handle) => clearTimeout(handle),
-          });
-          if (workspaceGenerationRef.current.epoch !== epoch || openRun.current !== mine) return;
-          const reading = openNote(to, from);
-          const readRun = openRun.current;
-          const reread = await raceTimeout(reading, {
-            ms: 10_000,
-            schedule: (fn, ms) => setTimeout(fn, ms),
-            cancel: (handle) => clearTimeout(handle),
-          });
-          if (reread.kind === "timeout" && workspaceGenerationRef.current.epoch === epoch && openRun.current === readRun) {
-            // The move is committed; a lost confirmation read must not hold
-            // all future typing or overwrite it if the old read answers later.
-            openRun.current += 1;
-            settleOpening(to);
-          }
-        } finally {
-          if (workspaceGenerationRef.current.epoch === epoch) {
-            if (renamingRef.current === hold) renamingRef.current = null;
-            if (editorRef.current.path === to && editorRef.current.status === "dirty") autosave.edited(to);
-            else if (editorRef.current.path !== to && hold.held !== null) void onLeave?.(to, hold.held);
-          }
-        }
-      })();
-    },
-    [openNote, workspaceId, workspaceGenerationRef, autosave],
-  );
+  const followRename = useFollowRename({ ...deps, openNote, headedTo });
 
-  return { openNote, prefetch, select, deselect, followRename, openMissing };
+  return { openNote, prefetch, prefetchShown, select, deselect, followRename, openMissing };
 }
 
 export type OpenNoteValues = ReturnType<typeof useOpenNote>;

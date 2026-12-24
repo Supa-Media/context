@@ -47,8 +47,8 @@ import { errorOf } from "../src/ledger.js";
 
 test("recover only fixed failure codes from terminal events and CLI diagnostics", () => {
   const run = (events, stderr = "") => {
-    const script = resultCommand()[2].replace('"/tmp/run/out.jsonl"', "0")
-      .replace('read("/tmp/run/err.log")', JSON.stringify(stderr));
+    const script = resultCommand()[2].replace('"/tmp/botrun/out.jsonl"', "0")
+      .replace('read("/tmp/botrun/err.log")', JSON.stringify(stderr));
     const raw = execFileSync("bash", ["-c", script], {
       input: events.map(e => JSON.stringify(e)).join("\n"), encoding: "utf8",
     });
@@ -73,7 +73,7 @@ test("failed Codex turns disclose only a fixed category, including on a failed i
     ["unrecognized", /Codex turn failed/],
   ]) {
     const input = JSON.stringify({type:"turn.failed",error:{message:message+" private@example.org"}});
-    const raw = execFileSync("bash", ["-c",script.replace('"/tmp/run/out.jsonl"', "0")],{input, encoding:"utf8"});
+    const raw = execFileSync("bash", ["-c",script.replace('"/tmp/botrun/out.jsonl"', "0")],{input, encoding:"utf8"});
     const result = JSON.parse(raw);
     assert.doesNotMatch(raw, /private|example.org|https:/);
     assert.match(errorOf(1,result),expected);
@@ -108,7 +108,7 @@ test("managed Codex uses plain JSON through the relay and only configured MCP se
 });
 
 test("bad Context configuration stops Codex before inference", () => {
-  const setup = codexSetup(true).replaceAll("/tmp/run", "$scratch");
+  const setup = codexSetup(true).replaceAll("/tmp/botrun", "$scratch");
   const result = execFileSync("bash", ["-c", [
     'scratch=$(mktemp -d) || exit 1',
     "trap 'rm -rf \"$scratch\"' EXIT",
@@ -120,7 +120,7 @@ test("bad Context configuration stops Codex before inference", () => {
 test("a subscription usage limit is read as limited, never as its text, and waits instead of counting a crash", async () => {
   const { LIMITED_ERROR, LIMITED_RETRY_MS } = await import("../src/ledger.js");
   const run = (result) => {
-    const script = resultCommand()[2].replace('"/tmp/run/out.jsonl"', "0");
+    const script = resultCommand()[2].replace('"/tmp/botrun/out.jsonl"', "0");
     const raw = execFileSync("bash", ["-c", script], { input: JSON.stringify({ type: "result", is_error: true, result }), encoding: "utf8" });
     assert.doesNotMatch(raw, /Dec 18|resets/);
     return JSON.parse(raw);

@@ -7,6 +7,8 @@
 // owner's bot" fails (the backup path is also refused by `backupOf`, so it passes on that alone); drop the paused skip
 // in `sweep` → "a paused bot's asks stay with it when its seat is replaced too" fails. The offline case of a paused bot
 // passes without the skip, because `presenceOf` reads a paused card as paused, not offline.
+// Drop `handoverLines` from either full answer in `orient/botCheck.js`, or from `orient { for }` in `orient/tool.js` →
+// that path's "is told in the full orient" case fails.
 import test from "node:test";
 import assert from "node:assert/strict";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
@@ -14,6 +16,10 @@ import botPresence from "../../../packages/shared/src/botPresence.cjs";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { botHandover } from "../src/workspaceStore/botHandover.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
+import { toolOrient } from "../src/orient/tool.js";
+import { PrivacyOverrides } from "../src/privacy/engine.js";
+import { objectFirstBots } from "../src/store/objectBots.js";
+import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
 
 let DatabaseSync = null;
 try {
@@ -95,6 +101,16 @@ test("an offline bot's open ask moves to its same-owner backup, the sender hears
   assert.equal(notes.length, 1);
   assert.deepEqual({ from: notes[0].from, to: notes[0].to, why: notes[0].why, thread: notes[0].thread }, { from: "tally", to: "quill", why: "offline", thread: "t_1" });
   assert.deepEqual(h.handover.noticesFor("@ben", () => true), [], "the sender is told once");
+});
+
+test("a message to an offline bot's group stays with it: its backup is not in that group", { skip }, () => {
+  const h = harness({ cards: cardsOf([TALLY, QUILL]) });
+  h.inbox.check("tally", undefined, T - 3 * HOUR);
+  h.inbox.check("quill", undefined, T - MIN);
+  ask(h.inbox, "tally", { note: "inbox/mail/groups/regatta.md", ask: false, addressed: "group" });
+  assert.deepEqual(h.handover.sweep(T), { handed: 0 });
+  assert.equal(h.inbox.check("quill").length, 0);
+  assert.equal(h.inbox.check("tally").length, 1);
 });
 
 test("a backup of another owner is refused, and no ask moves to it", { skip }, () => {
@@ -219,3 +235,65 @@ test("a paused bot's asks stay with it when its seat is replaced too: the skip i
   assert.equal(h.inbox.check("tally").length, 1);
   assert.equal(h.inbox.check("quill").length, 0);
 });
+
+// ---- A notice is marked told when it is read, so the full orient that answers in place of a check-in must carry it ----
+
+/**
+ * Sable asked Tally, whose seat is now Quill's, so Sable is owed one notice. Sable's connection orients through the real
+ * check-in, `lastCheck` ms ago (null: never), with a chart that seats it, republished `published` ms ago.
+ */
+function senderWorld({ lastCheck, published = 24 * HOUR }) {
+  const now = Date.now();
+  const cards = cardsOf([TALLY, QUILL, SABLE]);
+  const sql = durableSql();
+  const inbox = botInbox(sql, { now: () => Date.now() });
+  const bots = botsOf(cards);
+  const handover = botHandover(sql, { inbox, bots, facts: factsOf({ "areas/product/about.md": { owner: "Quill" } }), now: () => Date.now() });
+  inbox.check("tally", undefined, now - MIN);
+  if (lastCheck !== null) inbox.check("sable", undefined, now - lastCheck);
+  ask(inbox, "tally", { from: "sable", at: now - HOUR, seat: "areas/product" });
+  const object = { sql, areaRoutines: { bots, inbox, handover } };
+  const seats = [{ id: "pos-1", kind: "bot", actor: "sable", parent: null, areas: [], path: "organization/positions/scout/about.md", aliases: ["scout"], title: "Scout", since: now - 48 * HOUR }];
+  const client = {
+    botsState: async () => null,
+    botsCheck: async (fields) => await serveBotCheck(object, fields, () => true),
+    mail: { bound: async () => ({ served: true, bots: [{ bot: "sable", name: "Sable" }] }) },
+    readDecision: async () => ({ ok: true, decision: { version: 1, record: { mailSeats: seats, links: [], publishedBy: { at: now - published } } } }),
+  };
+  const reading = { client, home: "object", scope: "team", names: [], workspaceId: "ws-test", userId: "u1" };
+  const store = {
+    treeEntries: async () => [],
+    objectBots: objectFirstBots(reading),
+    objectReading: reading,
+    actor: { workspaceId: "ws-test", workspaceKind: "shared", grantId: "grant-1", role: "editor", name: "@ben" },
+  };
+  return async (options) => (await toolOrient(store, "team", [], new PrivacyOverrides(), options)).content.map((part) => part.text).join("\n");
+}
+
+const NOTICE = /your ask in areas\/product\/mail\/ben\.md \(thread t_1\) passed from tally to quill: tally was replaced in its seat/g;
+const times = (out) => (out.match(NOTICE) ?? []).length;
+const CHECK = { for: "Sable", check: true };
+
+test("an ordinary check-in tells a handover once", { skip }, async () => {
+  const orient = senderWorld({ lastCheck: MIN });
+  const first = await orient(CHECK);
+  assert.match(first, /^1 new for Sable:/);
+  assert.equal(times(first), 1);
+  assert.equal(times(await orient(CHECK)), 0);
+});
+
+for (const [when, world, options] of [
+  ["a first check-in", { lastCheck: null }, CHECK],
+  ["a check-in after a long gap", { lastCheck: 7 * HOUR }, CHECK],
+  ["a check-in after the chart was republished", { lastCheck: HOUR, published: MIN }, CHECK],
+  ["orient { for } without check", { lastCheck: HOUR }, { for: "Sable" }],
+  ["orient { about: \"for <bot>\" }", { lastCheck: HOUR }, { about: "for Sable" }],
+]) {
+  test(`a handover is told in the full orient, once: ${when}`, { skip }, async () => {
+    const orient = senderWorld(world);
+    const first = await orient(options);
+    assert.doesNotMatch(first, /new for Sable:|Nothing new/, "the full orient, not the short check-in");
+    assert.equal(times(first), 1, "the notice is in the answer that used it up");
+    assert.equal(times(await orient(CHECK)), 0, "and is not told again");
+  });
+}

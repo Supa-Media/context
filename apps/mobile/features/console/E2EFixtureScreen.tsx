@@ -8,7 +8,7 @@ import { ConsoleNavProvider, type ConsoleNav } from "./ConsoleNavContext";
 import { PhoneBack } from "./home/PhoneBack";
 import { goToLevel, phoneBackLevels } from "./home/phoneBack";
 import { useHomeView } from "./home/homeView";
-import { usePreviousPage } from "./home/phoneHistory";
+import { usePhoneHistoryEnd, usePreviousPage } from "./home/phoneHistory";
 import type { CheckoutOutcome } from "@context/shared";
 import { SettingsOverlay } from "./settings/SettingsOverlay";
 import {
@@ -35,7 +35,7 @@ import type { VoicePage } from "../voice/VoiceButton";
  * mockup — a fake window with its own rail, used only so the landing page can
  * show "the real console components running on demo data" beside a hero.
  *
- * The real supplier is `app/(app)/console/_layout.tsx`. Its phone top-left is
+ * The real supplier is `app/(app)/(workspace)/_layout.tsx`. Its phone top-left is
  * `consoleAccountSlot`: ‹ back on any page below Home (owner, 2026-10-01),
  * which this draws from the same `phoneBackLevels` and `PhoneBack`, and the
  * workspace's mark on Home — the real `SwitcherMenu` phone trigger, which is
@@ -45,7 +45,7 @@ import type { VoicePage } from "../voice/VoiceButton";
  *
  * `AppFrame`'s bottom toolbar is not part of this: none of the WebKit cases
  * presses it, and pulling in `AppFrame`, `EditorRegion` and `useTabs` would
- * mean reproducing `(app)/console/_layout.tsx`'s tab strip and keyboard scope
+ * mean reproducing `(app)/(workspace)/_layout.tsx`'s tab strip and keyboard scope
  * for no case that exercises them. If a future case needs the toolbar, it
  * belongs here rather than as a second fixture.
  *
@@ -94,7 +94,7 @@ import type { VoicePage } from "../voice/VoiceButton";
  * `__tests__/accountSettingsControl.test.ts` exists to keep on screen,
  * mounted from `AccountBlock` rather than reproduced.
  *
- * The section is component state where `app/(app)/console/_layout.tsx` reads
+ * The section is component state where `app/(app)/(workspace)/_layout.tsx` reads
  * it out of `?settings=` and writes it with `router.setParams`. That is the
  * same substitution the rest of this file makes: `onSelect` keeps what the
  * navigation *does* — which section is drawn — and `onDismiss` keeps what
@@ -115,7 +115,8 @@ import type { VoicePage } from "../voice/VoiceButton";
 export function E2EFixtureScreen({
   returned = null,
   note = null,
-  trashed = false,
+  trashed = null,
+  line = null,
 }: {
   /** What a return from Stripe said, read by the route and handed down. */
   returned?: CheckoutOutcome | null;
@@ -125,10 +126,11 @@ export function E2EFixtureScreen({
    * message a channel-day scrolls to — `commsInbox.spec.ts`'s anchor case.
    */
   note?: string | null;
-  /** `?trashed=1`: the open note drawn as moved to the trash (`trashedFixture.ts`). */
-  trashed?: boolean;
+  /** `?trashed=1`, `opened`, `soon` and `?line=deleted`, `refused`, `offline` (`trashedFixture.ts`). */
+  trashed?: string | null;
+  line?: string | null;
 } = {}) {
-  const data = useTrashedFixture(useE2EFixtureConsoleData(), trashed);
+  const data = useTrashedFixture(useE2EFixtureConsoleData(), trashed, line);
   const notePath = noteFromQuery(note ?? undefined);
   const anchor = anchorFromQuery(note ?? undefined);
   const select = data.files.select;
@@ -187,7 +189,7 @@ export function E2EFixtureScreen({
   const phone = densityFor(useWindowDimensions().width) === "compact";
 
   /*
-    The microphone over the note, wired exactly as `(app)/console/_layout.tsx`
+    The microphone over the note, wired exactly as `(app)/(workspace)/_layout.tsx`
     wires it — the same copied-from-the-real-layout rule this file already
     follows for `NavBandProvider`.
 
@@ -204,6 +206,7 @@ export function E2EFixtureScreen({
   // The phone's ‹ back, as `consoleAccountSlot` draws it in the product's top bar.
   const homeView = useHomeView();
   const previous = usePreviousPage();
+  usePhoneHistoryEnd();
   const levels = phone ? phoneBackLevels(data.files.selectedPath, false, homeView, false, previous) : [];
 
   const voiceHost: VoiceHost = {
@@ -317,19 +320,6 @@ export function E2EFixtureScreen({
               />
             </View>
           ) : null}
-            {settings !== null && !phone ? (
-              /* Settings as a page where the note is, as `ConsoleFrame` draws it at pointer widths. */
-              <SettingsOverlay
-                data={data}
-                inline
-                section={settings}
-                returned={returned}
-                startOnList={settingsHome}
-                onSelect={setSettings}
-                onSwitchContext={openContext}
-                onDismiss={() => setSettings(null)}
-              />
-            ) : (
             <VoiceHostProvider value={voiceHost}>
             <ConsoleNavProvider value={nav}>
             <BrowsePane
@@ -339,7 +329,6 @@ export function E2EFixtureScreen({
             />
             </ConsoleNavProvider>
             </VoiceHostProvider>
-            )}
         </View>
         {phone ? null : (
           <View style={styles.accountFoot}>
@@ -366,7 +355,8 @@ export function E2EFixtureScreen({
         )}
       </View>
 
-      {settings === null || !phone ? null : (
+      {/* A full page over the window at every width, as `ConsoleFrame` draws it. */}
+      {settings === null ? null : (
         <SettingsOverlay
           data={data}
           section={settings}

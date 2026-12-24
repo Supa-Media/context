@@ -4,7 +4,8 @@
  * { seat, dead_letter }` runs, so the app and an agent are held by one guard and one flag.
  *
  * `{}` answers `{ kind: "seat", on, seat, dead_letter, bots }`: whether `CONTEXT_DELEGATE_SEAT` is on for the reader,
- * the two names their card holds now ("" for none), and their own bots, the only ones a seat may name. `{ seat }`,
+ * the two names their card holds now ("" for none), and their own bots, the only ones a seat may name beside Tex, which
+ * the menu adds itself (their seat only, never missed asks). `{ seat }`,
  * `{ dead_letter }` or both (a bot's name, or null to take it away) set them, then answer the same shape. While the
  * seat is off for the reader the answer is `on: false` and nothing else, and a set is refused; the bar is not drawn.
  */
@@ -15,8 +16,9 @@ import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { factProps } from "../tree/facts.js";
 import { areasRootOf, botCards, speakerOf } from "../tools/notes/botCards.js";
-import { personCardPath, seatsOn, toolSetSeat } from "../tools/notes/personSeat.js";
+import { personCardPath, seatsOn, texSeated, toolSetSeat } from "../tools/notes/personSeat.js";
 import { change } from "../tools/notes/setArea.js";
+import { listed } from "../tools/notes/mailRoleTo.js";
 
 const { cardMailName, cardName, cardOwner } = botFolders;
 
@@ -49,7 +51,10 @@ export async function seatAskOf(request) {
 
 const text = (value) => (typeof value === "string" ? value.trim() : "");
 
-/** The reader's seat as the bar shows it, or `{ on: false }` while the seat is off for them. */
+/**
+ * The reader's seat as the bar shows it, or `{ on: false }` while the seat is off for them. Tex in the position under
+ * theirs is their delegate whatever bot the card names, so the bar says Tex.
+ */
 export async function seatState(store) {
   const me = speakerOf(store).toLowerCase();
   if (me === "" || !seatsOn(store, me)) return { kind: "seat", on: false };
@@ -57,14 +62,15 @@ export async function seatState(store) {
   const path = personCardPath(root, me);
   const properties = path === null ? null : ((await factProps(store, [path]))?.get(path)?.props?.properties ?? null);
   const person = properties !== null && properties.kind === "person";
-  const cards = await botCards(store, { root, owners: [me] });
+  const cards = await botCards(listed(store), { root, owners: [me] });
   const bots = cards
     .filter((card) => cardOwner(card).toLowerCase() === me)
     .map((card) => ({ name: cardName(card), mail: cardMailName(card) }))
     .filter((bot) => bot.name !== "" && bot.mail !== "tex")
     .sort((a, b) => a.name.localeCompare(b.name))
     .slice(0, MAX_SEAT_BOTS);
-  return { kind: "seat", on: true, me, seat: person ? text(properties.delegate) : "", dead_letter: person ? text(properties.dead_letter) : "", bots };
+  const tex = await texSeated(store, me, properties);
+  return { kind: "seat", on: true, me, seat: tex ? "Tex" : person ? text(properties.delegate) : "", dead_letter: person ? text(properties.dead_letter) : "", bots };
 }
 
 /** Serves the bar for `session` on `store`; `store.actor` is the session's person (`http/route.js`). */

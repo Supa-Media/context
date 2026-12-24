@@ -5,7 +5,6 @@ import {
   activityCategory,
   buildActivity,
   isRoutineActivity,
-  shortAgo,
 } from "../features/console/advanced/auditActivity";
 
 const MINUTE = 60_000;
@@ -178,19 +177,13 @@ describe("the activity page", () => {
   });
 });
 
-describe("a phone's times", () => {
-  test("today reads 4m and 1h; other days keep the clock", () => {
-    expect(shortAgo(NOW - 4 * MINUTE, NOW)).toBe("4m");
-    expect(shortAgo(NOW - 90 * MINUTE, NOW)).toBe("1h");
-    expect(shortAgo(NOW - 10_000, NOW)).toBe("now");
-    const page = buildActivity([event({ at: NOW - 22 * MINUTE })], {
-      filter: "all",
-      showRoutine: false,
-      now: NOW,
-      names,
-      short: true,
-    });
-    expect(page.days[0]?.rows[0]?.when).toBe("22m");
+describe("today's times", () => {
+  test("read 22 min ago and 1 h ago at every width", () => {
+    const whenOf = (at: number) =>
+      buildActivity([event({ at })], { filter: "all", showRoutine: false, now: NOW, names }).days[0]?.rows[0]?.when;
+    expect(whenOf(NOW - 22 * MINUTE)).toBe("22 min ago");
+    expect(whenOf(NOW - 90 * MINUTE)).toBe("1 h ago");
+    expect(whenOf(NOW - 10_000)).toBe("just now");
   });
 });
 

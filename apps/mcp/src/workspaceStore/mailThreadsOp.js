@@ -68,7 +68,7 @@ export function threadsUnder(store, judge, { prefixes, all: everything = false, 
   // Archived mail is read by nobody's views: a prefix under `archive/` reads nothing.
   for (const prefix of [...new Set(prefixes)].filter((prefix) => !isArchivedPath(prefix))) {
     const rows = all(
-      store.sql.exec("SELECT id, kind, path, storage_key FROM ws_rows WHERE gone = 0 AND kind = 'file' AND substr(path, 1, ?) = ? ORDER BY path", prefix.length, prefix),
+      store.sql.exec("SELECT id, kind, path, storage_key FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path >= ? AND path < ? ORDER BY path", prefix, `${prefix.slice(0, -1)}0`),
     ).filter((row) => typeof row.path === "string" && !row.path.slice(prefix.length).includes("/") && isNotePath(row.path));
     for (const row of rows) {
       if (read >= MAX_NOTES) return { notes, truncated: true };
@@ -76,7 +76,7 @@ export function threadsUnder(store, judge, { prefixes, all: everything = false, 
       const found = store.objects.get(row.storage_key, {});
       if (found?.body === undefined || found?.body === null) continue;
       read += 1;
-      const threads = threadsOf(parseMail(new TextDecoder().decode(found.body)).events, now).filter((thread) => everything || thread.state !== "closed");
+      const threads = threadsOf(parseMail(new TextDecoder().decode(found.body)).events, now, row.path).filter((thread) => everything || thread.state !== "closed");
       if (threads.length === 0) continue;
       const shaped = { id: row.id, kind: row.kind, path: row.path, storageKey: row.storage_key };
       // `counts`: how many threads stand each way and the note's size, no thread itself (`tools/mailArchive.js`, which

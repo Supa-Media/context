@@ -1,6 +1,6 @@
 /**
  * The two routes a crawler uses to unfurl a website page: what it says, and
- * its picture.
+ * its picture: the one the site chose with `image:`, else a drawn card.
  *
  * Registered in `http.ts` beside the short-link pair they mirror; this module
  * registers nothing. Both take a handle and a route path, both resolve the page
@@ -27,13 +27,28 @@ export async function sitePreviewHandler(
   ctx: ActionCtx,
   request: Request,
 ): Promise<Response> {
-  const preview = await previewFor(ctx, request);
-  if (preview === null) {
-    return json({ title: null, description: null, siteName: null, cardVersion: null });
+  const found = await previewFor(ctx, request);
+  if (found === null) {
+    return json({
+      title: null,
+      description: null,
+      siteName: null,
+      cardVersion: null,
+      cardType: null,
+      cardWidth: null,
+      cardHeight: null,
+    });
   }
+  const { preview, picture } = found;
+  // The site's own picture has no title to draw, so no font has to cover it.
   // No version, no picture: a title the card faces cannot draw would be tofu
   // cached forever by every unfurler, so the tags carry no image instead.
-  const version = isRenderableSiteCard(siteCardFacts(preview)) ? siteCardVersion(preview) : null;
+  const version =
+    picture !== null
+      ? picture.version
+      : isRenderableSiteCard(siteCardFacts(preview))
+        ? siteCardVersion(preview)
+        : null;
   // Named rather than spread, for the reason `http.ts` states over every
   // unauthenticated route: a spread is a shape nobody reviewed.
   return json({
@@ -41,6 +56,10 @@ export async function sitePreviewHandler(
     description: preview.description,
     siteName: preview.siteName,
     cardVersion: version,
+    // Null for a card we draw, which is always the same PNG.
+    cardType: picture?.contentType ?? null,
+    cardWidth: picture?.size?.width ?? null,
+    cardHeight: picture?.size?.height ?? null,
   });
 }
 
@@ -50,7 +69,14 @@ export async function siteCardHandler(
 ): Promise<Response> {
   const body = await readJsonBody(request.clone());
   const asked = body === null ? null : stringField(body, "version");
-  const preview = await previewFor(ctx, request);
+  const found = await previewFor(ctx, request);
+  const preview = found?.preview ?? null;
+  const picture = found?.picture ?? null;
+  if (picture !== null) {
+    return asked === picture.version
+      ? cardResponse(picture.bytes, picture.contentType)
+      : new Response(null, { status: 404 });
+  }
   const facts = preview === null ? null : siteCardFacts(preview);
   // Drawn only for the version the page's tags currently name. Any other
   // version is a 404 before a render is spent, so a stream of made-up
@@ -72,10 +98,14 @@ export async function siteCardHandler(
   } catch {
     return new Response(null, { status: 404 });
   }
+  return cardResponse(bytes, "image/png");
+}
+
+function cardResponse(bytes: ArrayBuffer, contentType: string): Response {
   return new Response(bytes, {
     status: 200,
     headers: {
-      "Content-Type": "image/png",
+      "Content-Type": contentType,
       // The router caches under a key carrying the card version.
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",

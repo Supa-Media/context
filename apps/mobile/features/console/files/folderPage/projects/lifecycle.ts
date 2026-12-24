@@ -128,6 +128,37 @@ export const repairOwner = (step: LifecycleStep): string => step.builder?.trim()
 
 export const isClosedStep = (step: LifecycleStep): boolean => step.state === "done" || step.state === "skipped" || step.state === "historical";
 
+/** Status words in `about.md` that override lifecycle.csv derivation (Steve Jobs, t_iict, 2026-12-19). */
+const MANUAL_STATUS_OVERRIDES = new Set(["parked", "canceled"]);
+/** Verification steps checked for the `verifying` derived status. */
+const VERIFY_STEP_IDS = new Set(["ux", "qa", "live"]);
+
+/**
+ * Derive a project's canonical status from its own `lifecycle.csv` steps (Steve Jobs, t_iict, 2026-12-19):
+ * - `parked` and `canceled` in `about.md` are the ONLY manual overrides and win over derivation.
+ * - With no own lifecycle rows, falls back to `aboutStatus`.
+ * - Every row `done` or `skipped` (or `historical`) -> `"finished"`.
+ * - The `code` step is `done` and a verify step (`ux`, `qa`, `live`) is not closed -> `"verifying"`.
+ * - Any other row `active` or `done` -> `"in progress"`.
+ * - No row started -> `"not started"`.
+ * - A `blocked` or `waiting` row does not change the status; it stays on the `need attention` chip.
+ */
+export function deriveProjectStatus(steps: readonly LifecycleStep[] | null, aboutStatus: string): string {
+  const manual = aboutStatus.trim().toLowerCase();
+  if (MANUAL_STATUS_OVERRIDES.has(manual)) return manual;
+  if (steps === null || steps.length === 0) return aboutStatus;
+  if (steps.every((step) => isClosedStep(step))) return "finished";
+  const codeStep = steps.find((step) => step.id.trim().toLowerCase() === "code");
+  if (
+    codeStep?.state === "done" &&
+    steps.some((step) => VERIFY_STEP_IDS.has(step.id.trim().toLowerCase()) && !isClosedStep(step))
+  ) {
+    return "verifying";
+  }
+  if (steps.some((step) => step.state === "active" || step.state === "done")) return "in progress";
+  return "not started";
+}
+
 /**
  * The steps open now: the first step not done, and, when it is a verification step, the verification
  * steps right after it (they run side by side). Empty once every step is closed. A parked step
@@ -268,7 +299,7 @@ export function dueWords(step: LifecycleStep, now: number): { words: string; ove
  * when it needs something, with the tone of its pencil mark. "Write the brief: waiting on Ada and Grace" (amber),
  * "Code complete: blocked, no quote" (red), "UX review" (green, moving).
  */
-export function trackLabel(step: LifecycleStep): { tone: "ok" | "waiting" | "blocked"; words: string } {
+export function trackLabel(step: LifecycleStep): { tone: "track" | "waiting" | "blocked"; words: string } {
   if (step.state === "failed") {
     const builder = repairOwner(step);
     const hold = externalHold(step);
@@ -287,7 +318,7 @@ export function trackLabel(step: LifecycleStep): { tone: "ok" | "waiting" | "blo
   const owed = waitingOn(step);
   if (owed.length > 0) return { tone: "waiting", words: `${step.step}: waiting on ${joinNames(owed)}` };
   if (step.owner === "") return { tone: "waiting", words: `${step.step}: no owner` };
-  return { tone: "ok", words: step.step };
+  return { tone: "track", words: step.step };
 }
 
 /** Why a skipped, parked or blocked step is so: its `note`, else (an older copy, or an agent's hand edit) its `link`. */

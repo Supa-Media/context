@@ -3,6 +3,7 @@ import { Pressable, View } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
 import { layout } from "../../design/tokens";
 import type { FrameState, Regions } from "../frame";
+import { STEPS_BACK } from "../../design/typingDim";
 import { asideUnfolded } from "./useFrameController";
 import { CARD_LEFT } from "./noteCardStyles";
 
@@ -78,7 +79,9 @@ export function frameBody({
   return (
     <View style={styles.body}>
       {regions.explorer === "column" ? (
-        <View style={[styles.explorerColumn, { width: state.explorerWidth }]}>{explorer}</View>
+        <View style={[styles.explorerColumn, { width: state.explorerWidth }]} {...STEPS_BACK}>
+          {explorer}
+        </View>
       ) : null}
 
       {/*
@@ -112,6 +115,8 @@ export function frameBody({
       <View
         style={[styles.editor, !compact && styles.editorCard]}
         testID="frame-note-card"
+        // Where "skip to the main content" goes: past the bar and the file tree.
+        role="main"
         {...(regions.scrim ? INERT : null)}
         importantForAccessibility={regions.scrim ? "no-hide-descendants" : "auto"}
       >

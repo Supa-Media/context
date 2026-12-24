@@ -32,8 +32,11 @@ let sentry: SentrySdk | null = null;
 let posthog: AnalyticsClient | null = null;
 let initPromise: Promise<void> | null = null;
 let currentUserId: string | null = null;
+/** Auth said nobody is signed in before the SDK was ready to hear it. */
+let accountToForget = false;
 
 const pendingErrors: Array<{ error: unknown; context?: ErrorContext }> = [];
+const pendingWebErrors: Array<{ error: unknown; sentryEventId?: string }> = [];
 type PendingAnalytics = { kind: "screen"; name: string } | { kind: "event"; name: string; properties?: TelemetryProperties };
 const pendingAnalytics: PendingAnalytics[] = [];
 let analyticsStarting: Promise<void> | null = null;
@@ -47,6 +50,7 @@ const MAX_PENDING = 20;
 const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN?.trim() ?? "";
 const posthogKey = process.env.EXPO_PUBLIC_POSTHOG_KEY?.trim() ?? "";
 const posthogHost = process.env.EXPO_PUBLIC_POSTHOG_HOST?.trim() || "https://us.i.posthog.com";
+const webPostHogErrors = Platform.OS === "web" && process.env.EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED !== "false";
 
 function sampleRate(raw: string | undefined, fallback: number): number {
   if (raw === undefined || raw.trim() === "") return fallback;
@@ -117,6 +121,9 @@ async function initSentry(): Promise<void> {
   for (const item of pendingErrors.splice(0)) sendErrorToSentry(item.error, item.context);
 }
 
+/** Set by a page that must never be recorded (`stopRecordingForVisit`). */
+let recordingStopped = false;
+
 function initPostHog(): Promise<void> {
   if (analyticsStarting !== null) return analyticsStarting;
   analyticsStarting = startPostHog().finally(() => { analyticsStarting = null; });
@@ -126,15 +133,17 @@ function initPostHog(): Promise<void> {
 async function startPostHog(): Promise<void> {
   if (posthogKey === "" || posthog !== null) return;
   const prefs = await loadPreferences();
-  if (!prefs.screenCounts) { pendingAnalytics.length = 0; return; }
+  if (!prefs.screenCounts && !(webPostHogErrors && prefs.crashReports)) { pendingAnalytics.length = 0; return; }
   const client = await createAnalyticsClient({
     apiKey: posthogKey,
     host: posthogHost,
-    replaySampleRate: prefs.recordings
+    replaySampleRate: prefs.recordings && !recordingStopped
       ? sampleRate(process.env.EXPO_PUBLIC_POSTHOG_REPLAY_SAMPLE_RATE, __DEV__ ? 1 : 0.1)
       : 0,
   });
   await client.ready();
+  if (accountToForget && currentUserId === null) client.forgetAccount();
+  accountToForget = false;
   client.register({
     app_env: analyticsEnvironment(),
     app_product: typeof location !== "undefined" && /^(?:tex\.lc|tex-staging\.context\.lc)$/.test(location.hostname) ? "tex" : "context",
@@ -148,10 +157,13 @@ async function startPostHog(): Promise<void> {
     pendingAnalytics.length = 0;
     client.setCapturing(false);
     client.stopRecording();
+    if (webPostHogErrors) flushWebErrors();
     return;
   }
+  if (webPostHogErrors) client.setCapturing(true);
+  if (webPostHogErrors) flushWebErrors();
   if (currentUserId !== null) client.identify(currentUserId);
-  if (!preferences().recordings) client.stopRecording();
+  if (!preferences().recordings || recordingStopped) client.stopRecording();
   for (const item of pendingAnalytics.splice(0)) {
     if (item.kind === "screen") client.screen(item.name);
     else client.capture(item.name, item.properties);
@@ -164,6 +176,7 @@ async function startPostHog(): Promise<void> {
  * recording mid-session would skip the sampling the rate exists to apply.
  */
 onPreferencesChange((next) => {
+  if (!next.crashReports) pendingErrors.length = 0;
   if (!next.screenCounts) {
     pendingAnalytics.length = 0;
     posthog?.setCapturing(false);
@@ -173,8 +186,22 @@ onPreferencesChange((next) => {
     posthog.setCapturing(true);
     if (currentUserId !== null) posthog.identify(currentUserId);
   }
+  if (webPostHogErrors) {
+    if (!next.crashReports) pendingWebErrors.length = 0;
+    if (posthog === null && next.crashReports) void initPostHog().catch(() => {});
+    else posthog?.setCapturing(next.screenCounts);
+  }
   if (!next.recordings) posthog?.stopRecording();
 });
+
+/**
+ * For a page that must never be recorded. It stays off until the next visit, like a recording switched off in Settings,
+ * and also when the page opens before the SDK is ready. Events are still counted.
+ */
+export function stopRecordingForVisit(): void {
+  recordingStopped = true;
+  posthog?.stopRecording();
+}
 
 /** Idempotent and deliberately non-fatal: telemetry can never stop the app. */
 export function initObservability(): Promise<void> {
@@ -191,6 +218,7 @@ export function initObservability(): Promise<void> {
 }
 
 function sendErrorToSentry(error: unknown, context?: ErrorContext): string | undefined {
+  if (!preferences().crashReports) return undefined;
   if (sentry === null) {
     pendingErrors.push({ error, context });
     if (pendingErrors.length > MAX_PENDING) pendingErrors.shift();
@@ -208,12 +236,30 @@ function sendErrorToSentry(error: unknown, context?: ErrorContext): string | und
   return eventId;
 }
 
+function sendWebError(error: unknown, sentryEventId?: string): string | undefined {
+  if (!preferences().crashReports) return undefined;
+  if (posthog === null) {
+    pendingWebErrors.push({ error, sentryEventId });
+    if (pendingWebErrors.length > MAX_PENDING) pendingWebErrors.shift();
+    return undefined;
+  }
+  try { return posthog.captureException?.(error, sentryEventId); } catch { return undefined; }
+}
+
+function flushWebErrors(): void {
+  for (const item of pendingWebErrors.splice(0)) sendWebError(item.error, item.sentryEventId);
+}
+
 /**
- * Reports an error and answers the Sentry event id, so a feedback report
- * written about it can point at it. `undefined` while Sentry is starting.
+ * Reports an error and answers the event id, so a feedback report
+ * written about it can point at it. `undefined` while the reporter is starting.
+ * While both run on the web the id is Sentry's, and PostHog's copy carries it,
+ * so one reference finds the error in either; once Sentry is off it is PostHog's.
  */
 export function reportError(error: unknown, context?: ErrorContext): string | undefined {
-  const eventId = sendErrorToSentry(error, context);
+  const sentryEventId = sendErrorToSentry(error, context);
+  const postHogEventId = webPostHogErrors ? sendWebError(error, sentryEventId) : undefined;
+  const eventId = sentryEventId ?? postHogEventId;
   // This session is no longer a clean one (`./vitals`).
   noteVital("error");
   // The error's class name and a reference, never its message: a message can
@@ -270,7 +316,7 @@ export function setObservabilityUser(userId: string): void {
   if (currentUserId === userId) return;
   currentUserId = userId;
   sentry?.setUser({ id: userId });
-  posthog?.identify(userId);
+  if (preferences().screenCounts) posthog?.identify(userId);
   for (const listener of userListeners) listener();
 }
 
@@ -281,6 +327,17 @@ export function resetObservabilityUser(): void {
   sentry?.setUser(null);
   posthog?.reset();
   if (changed) for (const listener of userListeners) listener();
+}
+
+/**
+ * Auth resolved and nobody is signed in. Somebody who was is signed out as `resetObservabilityUser` does it. A visitor
+ * who never was keeps their id and what the page has queued: this is every signed-out page load, and dropping the queue
+ * here lost each one's first screen and source, since auth answers before the SDK is ready.
+ */
+export function noteNobodySignedIn(): void {
+  if (currentUserId !== null) resetObservabilityUser();
+  else if (posthog === null) accountToForget = true;
+  else posthog.forgetAccount();
 }
 
 const userListeners = new Set<() => void>();

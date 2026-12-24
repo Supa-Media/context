@@ -22,6 +22,7 @@ import { getMembership } from "../workspaceAuth";
 import { accessVersionOf } from "./accessRows";
 import { MAX_DOMAINS_PER_WORKSPACE } from "../../workspaceDomains";
 import { nodeAt } from "./paths";
+import { accessRowFingerprint } from "@context/shared/src/accessRowFingerprint.cjs";
 
 const roleValidator = v.union(v.literal("view"), v.literal("edit"));
 
@@ -69,6 +70,11 @@ export const shareListValidator = v.union(
     grantees: v.array(shareEntryValidator),
     /** The domains whose people join this workspace when they sign in, switched on (`workspaceDomains`). */
     domains: v.array(v.string()),
+    /**
+     * The fingerprint of this row's own base and owner's list (`accessRowFingerprint.cjs`), not the folder's it
+     * follows: the dialog sends it back as `expectedRow`, so its write is judged against this row alone (t_c1t8).
+     */
+    row: v.optional(v.string()),
   }),
 );
 
@@ -225,7 +231,12 @@ export async function shareFrameOf(
 }
 
 /** The list a row's owner is shown, from its frame, its kind and its governing setting (already read). */
-export function shareListOf(frame: ShareFrame, kind: "file" | "folder", governing: Governing<ShareEntry>): ShareList {
+export function shareListOf(
+  frame: ShareFrame,
+  kind: "file" | "folder",
+  governing: Governing<ShareEntry>,
+  row?: string,
+): ShareList {
   return {
     version: frame.version,
     kind,
@@ -234,6 +245,7 @@ export function shareListOf(frame: ShareFrame, kind: "file" | "folder", governin
     from: governing.from,
     grantees: governing.grantees,
     domains: frame.domains,
+    ...(row === undefined ? {} : { row }),
   };
 }
 
@@ -249,6 +261,8 @@ export async function shareListHandler(
   if (row === null) return null;
 
   const own = await listOf(ctx, row);
+  // The row's own setting, as `setAccessRow` fingerprints it before a write (`rowFingerprint`).
+  const fingerprint = accessRowFingerprint(row.access?.base ?? null, granteesOf(own));
   if (row.access?.base !== undefined || own.length > 0) {
     // A list on a row with no base of its own is rendered as the list alone (`rowAccess.ts`), which is private.
     const base = row.access?.base ?? null;
@@ -257,7 +271,7 @@ export async function shareListHandler(
       tier: tierOf(base),
       from: null,
       grantees: await entriesOf(ctx, frame.workspace, granteesOf(own)),
-    });
+    }, fingerprint);
   }
   for (const path of ancestorsOf(args.path)) {
     const folder = await rowAt(ctx, args.workspaceId, path);
@@ -269,9 +283,9 @@ export async function shareListHandler(
       tier: tierOf(folder.access?.base),
       from: path,
       grantees: await entriesOf(ctx, frame.workspace, granteesOf(list)),
-    });
+    }, fingerprint);
   }
-  return shareListOf(frame, row.kind, { base: null, tier: "private", from: null, grantees: [] });
+  return shareListOf(frame, row.kind, { base: null, tier: "private", from: null, grantees: [] }, fingerprint);
 }
 
 /** A row's setting as the workspace object sends it (`shares.list`): its base and its grantees. */

@@ -59,9 +59,9 @@ function SidebarSlot({ entry, router, foot }: { entry: SharedEntry; router: Cons
 function StatusSlot({ entry }: { entry: SharedEntry }) {
   const selected = useOpenKey();
   const open = selected === null ? undefined : entry.items?.find((item) => sharedItemKey(item) === selected);
-  const count = entry.items?.length ?? 0;
+  const count = entry.items?.length;
   const text =
-    open !== undefined ? `Shared by ${sharerLabel(open)}` : `Shared with me · ${count} item${count === 1 ? "" : "s"}`;
+    open !== undefined ? `Shared by ${sharerLabel(open)}` : count === undefined ? "Shared with me" : `Shared with me · ${count} item${count === 1 ? "" : "s"}`;
   return (
     <StatusBar
       segments={[{ id: "path", text, tone: "quiet" }]}

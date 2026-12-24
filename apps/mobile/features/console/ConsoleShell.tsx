@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { PressRow, WindowDots } from "../design/components/Button";
-import { Dot } from "../design/components/Dot";
-import { Pill } from "../design/components/Pill";
+import { statusForTone } from "../design/components/Pill";
+import { StatusIcon } from "../design/components/StatusWords";
+import { StatusWords } from "../design/components/StatusWords";
 import { PageTitle } from "../design/components/PageTitle";
 import { Text } from "../design/components/Text";
 import { layout, pointerType as t, radii } from "../design/tokens";
@@ -68,7 +69,7 @@ export function ConsoleShell({
         <View style={styles.switcher}>
           {insideContext ? (
             <>
-              <Dot tone={current?.status ?? "warn"} />
+              <StatusIcon tone={statusForTone(current?.status ?? "warn")} />
               <Text variant="wsSwitch">{atName(current?.slug ?? route.slug)}</Text>
               <Text variant="wsSwitch" style={styles.switcherKind}>
                 {current?.kind ?? ""}
@@ -136,7 +137,7 @@ export function ConsoleShell({
                 accessibilityLabel={`Open ${atName(context.slug)}`}
                 selected={route.kind === "context" && route.slug === context.slug}
                 onPress={() => onNavigate(selectContextRoute(context.slug))}
-                leading={<Dot tone={context.status} />}
+                leading={<StatusIcon tone={statusForTone(context.status)} />}
               />
             ))}
           </View>
@@ -262,9 +263,8 @@ export function TierChip({ role }: { role: string | null | undefined }) {
   const label = tierChipLabel(role);
   if (label === null) return null;
   return (
-    <Pill tone="neutral" leading={<Dot tone="neutral" />}>
-      {label}
-    </Pill>
+    // Plain words: no pill and no dot for a status (UI guide 7).
+    <StatusWords tone="quiet">{label}</StatusWords>
   );
 }
 

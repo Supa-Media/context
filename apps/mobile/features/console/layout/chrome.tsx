@@ -1,12 +1,12 @@
 import { atName } from "../format";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
 import { Pill } from "../../design/components/Pill";
 import { StatusBar } from "../../design/components/StatusBar";
 import { layout, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { withMirrorSegment } from "../../offline/mirrorCopy";
+import { emptyEditor } from "../files/editor";
 import { saveChip, statusSegments } from "../files/status";
 import { describeIndexProgress } from "../search/fastSearch";
 import { noteLimitLabel } from "../noteLimit";
@@ -59,7 +59,7 @@ export function StorageChip({
   if (data.loading || data.storage !== null) return null;
 
   const pill = (
-    <Pill tone="warn" leading={<Dot tone="warn" />}>
+    <Pill tone="warn">
       no bucket connected
     </Pill>
   );
@@ -98,7 +98,7 @@ export function NoteLimitChip({
   const limit = data.noteLimit;
   if (limit === undefined || limit === null) return null;
   const pill = (
-    <Pill tone={limit.full ? "warn" : "neutral"} leading={limit.full ? <Dot tone="warn" /> : undefined}>
+    <Pill tone={limit.full ? "warn" : "neutral"}>
       {noteLimitLabel(limit)}
     </Pill>
   );
@@ -134,9 +134,12 @@ function workspaceWords(context: ReturnType<typeof selectedContext>): string | n
 
 export function Status({
   data,
+  aboutNote = true,
   onOpenSync,
 }: {
   data: ConsoleData;
+  /** Off while a page fills the window: the words and the save state are of a note nobody can see. */
+  aboutNote?: boolean;
   /**
    * Opens the sync sheet — the phone's, reused, so the rows and the answers on
    * them are one implementation. Given only where the sheet can open (Browse),
@@ -146,7 +149,7 @@ export function Status({
 }) {
   const styles = useThemedStyles(makeStyles);
   const segments = statusSegments({
-    editor: data.files.editor,
+    editor: aboutNote ? data.files.editor : emptyEditor,
     conflictCheck: data.files.editor.conflictCheck,
     // The workspace's name, on the right of the bar (the mock). The provider
     // and bucket are no longer drawn here: the bucket's name is in the
@@ -182,7 +185,7 @@ export function Status({
     state would be the bar saying the same thing twice. The homepage's visitor
     keeps the mark, whose words say the device, not the bucket.
   */
-  const save = data.visitor === undefined ? saveChip({ editor: data.files.editor, now: Date.now() }) : null;
+  const save = data.visitor === undefined && aboutNote ? saveChip({ editor: data.files.editor, now: Date.now(), trashed: data.files.trashed != null }) : null;
   const withSave = save === null ? segments : [save, ...segments];
   const withMirror = withMirrorSegment(withSave, data.files.sync, Date.now()).map((segment) =>
     onOpenSync !== undefined && (segment.id === "queue" || segment.id === "connection")
@@ -196,7 +199,7 @@ export function Status({
     link's reader edits nothing, so there is no save to mark.
   */
   const saveMark =
-    save !== null || (data.visitor !== undefined && !data.files.canEdit) ? null : (
+    save !== null || !aboutNote || data.files.trashed != null || (data.visitor !== undefined && !data.files.canEdit) ? null : (
       <SaveMark editor={data.files.editor} local={data.visitor !== undefined} />
     );
   return (

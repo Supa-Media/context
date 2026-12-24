@@ -6,9 +6,11 @@
  * The `ws.*` calls carry JSON bodies and answer JSON.
  */
 
+import { BOT_STATE_OP, serveBotState } from "./botStates.js";
 import { serveMachineCall } from "./serveMachines.js";
 import { liveRowByPath } from "./rowsByPath.js";
-import { canSee, PrivacyOverrides } from "../privacy/engine.js";
+import { canSee } from "../privacy/engine.js";
+import { parsedRules } from "./parsedRules.js";
 import { serveTexStore } from "../texStore/wire.js";
 import { HOMES, isWorkspaceObjectKey, MAX_READ_IDS } from "./api.js";
 import { ACCESS_HOMES, ACCESS_OPS, AccessRowRefused } from "./access.js";
@@ -21,17 +23,18 @@ import { isTokenIndexCall, serveTokenIndex } from "./tokenIndex.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
 import { ROW_PAGES } from "./manifest.js";
-import { trashListPage } from "./trashList.js";
+import { trashAsk } from "./trashList.js";
 import { orientSurvey } from "./orientSurvey.js";
-import { grepHere } from "./grepHere.js";
+import { settledGrep } from "./grepHere.js";
 import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
-import { accessCall, applyAccess } from "./serveAccess.js";
+import { accessCall, accessOfPush } from "./serveAccess.js";
 import { shareCall } from "./serveShares.js";
 import { isShareIndexCall, serveShareIndex, shareTokenCall } from "./shareTokens.js";
 import { grantCall } from "./grantView.js";
 import { isWriteOp, serveWrites } from "./serveWrites.js";
 import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
+import { readAhead, withReadClocks } from "./readBeside.js";
 import { serveCollabCommit, serveCollabReplace } from "./collabReplace.js";
 import { serveCreateNote } from "./createNote.js";
 import { withOpen } from "./sessionOpen.js";
@@ -45,33 +48,38 @@ import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listin
 import { withLookupBody } from "./lookupBody.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
-import { serveBotCheck } from "./serveBotCheck.js";
+import { serveBotCheck, withArrival } from "./serveBotCheck.js";
+import { serveBotCheckIn, staleSheets } from "./serveBotCheckIn.js";
 import { isCommentOp, serveComments } from "./serveComments.js";
 
 import { positionHistory } from "./positionMail.js";
 import { serveOwed } from "./owedList.js";
 import { servePositionMail } from "./positionConversations.js";
-import { ORG_LIVE_OP, serveOrgLive } from "./orgLive.js";
+import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "./orgLive.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 import { changed } from "./treeChanged.js";
+
+export { parsedRules };
 
 const DECISION_CALLS = new Set(Object.values(DECISION_OPS));
 const CALL = "x-tex-call";
 
 const SCOPES = new Set(["private", "team"]);
+/** A sheet's save handed over is also the project index's (`projectSheets.js`, SUPA-310); never fails the hand-over. */
+function sheetHandedOver(store, fields) {
+  try {
+    store.facts?.projectSheetSaved?.({ path: fields.path, text: fields.text, etag: typeof fields.etag === "string" ? fields.etag : null, sealed: fields.sealed === true });
+  } catch {
+    // The index is derived: a missed save leaves that sheet behind, and the List reads it the old way.
+  }
+}
+
 function opOf(request) {
   try {
     return JSON.parse(decodeURIComponent(request.headers.get(CALL) ?? "null"))?.op ?? null;
   } catch {
     return null;
   }
-}
-
-/** The held rules as `canSee` takes them: folder rules and per-note overrides (as `store/privacyAuthority.js` renders them). */
-export function parsedRules(rules) {
-  const overrides = new PrivacyOverrides();
-  for (const note of rules.notes) overrides.set(note.path, note.visibility);
-  return { rules: rules.folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides };
 }
 
 /**
@@ -228,20 +236,6 @@ function treeListing(store, fields) {
 }
 
 /**
- * A note read by its path, with its clocks beside the text (`dateFacts.js` `dates`, clocks only): the read's date
- * header lines without a second call (`notes/addedDates.js`). The reader was judged before the read was asked.
- */
-function withReadClocks(store, fields, answer) {
-  if (answer?.served !== true || !answer.markdown || fields?.byPath !== true || typeof fields.path !== "string" || typeof store.facts?.dates !== "function") return answer;
-  try {
-    const dates = store.facts.dates({ path: fields.path, clocksOnly: true }, () => true)?.dates;
-    return dates ? { ...answer, clocks: { created: dates.created ?? null, saved: dates.saved ?? null } } : answer;
-  } catch {
-    return answer;
-  }
-}
-
-/**
  * A note facts ask (`workspaceStore/facts.js`), judged like a read: the reader's audience, scope and row tokens over
  * this object's rows and rules. Served only once the notes live here (home `object`): before that the text here may
  * be behind the bucket's, and the control plane answers.
@@ -256,7 +250,7 @@ function answerFacts(store, fields) {
   // Held rules nobody can judge by (no rules, or a member the object does not know) are the control plane's to answer.
   if ((fields.ask === "jobs" || fields.ask === "forwarding") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
-  if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees) : { served: false };
+  if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
   return store.facts[fields.ask](fields, sees, folderSees);
 }
 
@@ -350,7 +344,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           console.log(JSON.stringify({ event: "doc_bootstrap_failed" }));
         }
       }
-      return Response.json({ ...binding, waitedMs: Date.now() - waitStarted });
+      const read = await readAhead(store, binding, behind, fields);
+      return Response.json({ ...binding, waitedMs: Date.now() - waitStarted, ...(read !== null ? { read } : {}) });
     }
     if (opened !== null) return opened;
     // The grant rows and the rules rendered from them (`serveAccess.js`).
@@ -374,19 +369,22 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const judge = op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND || op === MAIL_OPS.UNBIND ? null : judgeFor(rows, fields, store.members ?? null);
       return Response.json(await serveMail(store, op, fields, judge));
     }
+    // How a bot is doing, from its runner (`botStates.js`): checked against the bot's card there, and no reader's call.
+    if (op === BOT_STATE_OP) return Response.json(rows.home() === HOMES.OBJECT ? serveBotState(store, fields) : { ok: true, kept: false });
     // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
       return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path }), undefined, { scorecards: fields.scorecards === true, feedback: fields.feedback === true }) });
     }
-    if (op === ORG_LIVE_OP) return Response.json(serveOrgLive(store, fields, judgeFor(rows, fields, store.members ?? null)));
+    if (op === ORG_LIVE_OP || op === OBLIGATION_LOG_OP) return Response.json((op === ORG_LIVE_OP ? serveOrgLive : serveObligations)(store, fields, judgeFor(rows, fields, store.members ?? null)));
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
-    if (op === "ws.bots.check") {
+    if (op === "ws.bots.check" || op === "ws.bots.checkin") {
       if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      if (op === "ws.bots.checkin") return Response.json(await serveBotCheckIn(store, fields, () => judgeFor(rows, fields, store.members ?? null), (request) => answerFacts(store, { ...fields, ...request }), timing));
       const judge = judgeFor(rows, fields, store.members ?? null);
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
-      return Response.json(await serveBotCheck(store, fields, (path) => judge.sees({ path })));
+      return Response.json(withArrival(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }), timing));
     }
     // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
     if (op === "ws.bots.position") {
@@ -439,6 +437,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (path === "" || !judge.sees({ path })) return Response.json({ served: true, outcome: null });
       return Response.json({ served: true, ...store.areaRoutines.runNow(path) });
     }
+    if (op === "ws.lifecycle.unreached") return Response.json(store.lifecycleAsks !== undefined && rows.home() === HOMES.OBJECT ? { served: true, unreached: store.lifecycleAsks.unreached(Array.isArray(fields.names) ? fields.names : []) } : { served: false }); // names only, no note read (`projects/lifecycleOwners.js`)
     // Lifecycle steps in the bots' inboxes (`lifecycleAsks.js`): a sheet handed over, the sheets whose saves this
     // object has not read, for a check-in's sweep (`orient/lifecycleSweep.js`), and the names with no inbox, for
     // orient's health, each judged as a read is.
@@ -446,13 +445,15 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (store.lifecycleAsks === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
       const sees = (path) => judge.sees({ path });
-      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: store.lifecycleAsks.stale(sees) });
+      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: staleSheets(store, sees) });
       if (op === "ws.lifecycle.unknown") return Response.json({ served: true, unknown: store.lifecycleAsks.unknown(sees) });
       const path = typeof fields.path === "string" ? fields.path : "";
       if (path === "" || !sees(path)) return Response.json({ served: true, watched: false });
+      sheetHandedOver(store, fields);
       return Response.json({ served: true, ...store.lifecycleAsks.saved({ path, text: fields.text }) });
     }
     // A sheet's save is also a lifecycle's (`lifecycleAsks.js`), whatever the form watch makes of it; never fails it.
+    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) sheetHandedOver(store, fields);
     if (op === "ws.form.saved" && store.lifecycleAsks !== undefined && rows.home() === HOMES.OBJECT) {
       try {
         store.lifecycleAsks.saved({ path: fields.path, text: fields.text });
@@ -524,13 +525,12 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           for (const [audience, held] of Object.entries(fields.rules ?? {})) {
             rules[audience] = minted !== null && Number(held?.accessVersion) <= minted ? { kept: false, accessVersion: minted } : rows.putRules(held, audience);
           }
-          // The access set the rules were rendered from, kept and checked against the rules now held (this push's, or
-          // its first call's), in the same transaction.
-          const access = fields.access === undefined ? null : applyAccess(store, fields.access, { member: rows.rules("member"), guest: rows.rules("guest") });
+          const access = accessOfPush(store, fields, rules);
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });
         changed(store, { paths, rules: Object.values(answer.rules).some((rule) => rule.kept) });
+        if (answer.access?.asks) await store.mirrorSoon();
         return Response.json(answer);
       }
       case "ws.rows.lookup":
@@ -554,7 +554,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.grep":
         // `search` with `grep`, over this object's own notes for one reader (`grepHere.js`).
         if (!store.objects || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => grepHere(store, judgeFor(rows, fields, store.members ?? null), fields)));
+        return Response.json(await settledAnswer(store, () => settledGrep(store, () => judgeFor(rows, fields, store.members ?? null), fields)));
       case "ws.search":
         // The gateway's search, over this object's own word index (`searchIndex.js`); its `canSee` filters the rows.
         if (!store.search || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -614,10 +614,10 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.rows.tree":
         if (op === "ws.rows.tree" && rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
         return Response.json(await settledAnswer(store, () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null))));
-      case "ws.trash.list":
-        // The Trash page's list, from this object's own rows and movers (`trashList.js`): members only, as `listTrash` is.
-        if (rows.home() !== HOMES.OBJECT || !store.sql || fields.audience !== "member") return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => trashListPage(store.sql, judgeFor(rows, fields, store.members ?? null))));
+      case "ws.trash.list": // The Trash page's list (members only, as `listTrash` is), or what the emptying erases next (`trashList.js`).
+      case "ws.trash.due":
+        if (rows.home() !== HOMES.OBJECT || !store.sql || (op === "ws.trash.list" && fields.audience !== "member")) return Response.json({ served: false });
+        return Response.json(await settledAnswer(store, () => trashAsk(op, store.sql, () => judgeFor(rows, fields, store.members ?? null))));
       case "ws.mark.open":
         if (!store.marks) throw new WorkspaceRowRefused("this object keeps no marks");
         return Response.json(store.marks.open(fields.token, fields.ttlMs));

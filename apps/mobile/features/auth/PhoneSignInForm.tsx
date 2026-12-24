@@ -1,10 +1,11 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Button } from "../design/components/Button";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
-import { fonts, leading, pointerType as t, space, tracking } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useColors, useThemedStyles } from "../design/theme";
 import { CodeBoxes, OTP_LENGTH } from "./CodeBoxes";
+import { makeOneSignInStyles } from "./oneSignIn/OneSignInFrame";
 import { PhoneNumberField } from "./PhoneNumberField";
 import { ALREADY_HEADING, JOINED_HEADING, PHONE_SIGN_IN_HEADING, WAITLIST_WHY } from "./phoneSignIn";
 import type { PhoneSignIn } from "./usePhoneSignIn";
@@ -14,7 +15,7 @@ import type { PhoneSignIn } from "./usePhoneSignIn";
  * code. A number not let in yet goes on the waitlist, said here in place
  * ("login and waitlist sign up" by phone, Dev2 2026-10-09). Email stays one
  * small link away. `usePhoneSignIn` is the state; the
- * page around it (`LoginScreen`) draws the wordmark and the picture.
+ * page around it (`LoginScreen`) draws the #.
  */
 export function PhoneSignInForm({
   flow,
@@ -27,20 +28,22 @@ export function PhoneSignInForm({
   headingLevel?: 1 | 2;
 }) {
   const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
+  const shared = useThemedStyles(makeOneSignInStyles);
+  // The homepage has a layout of its own and reads from the left.
+  const styles = headingLevel === 1 ? shared : { ...shared, ...FROM_THE_LEFT(shared) };
   const { sentTo, submitting, error } = flow;
-  const spinner = submitting ? <ActivityIndicator color={colors.ink} size="small" /> : null;
+  const spinner = submitting ? <Busy color={colors.primaryDisabledLabel} /> : null;
 
   if (flow.waitlist !== null) {
     return (
       <View testID="login-phone-waitlist">
-        <Text role="heading" aria-level={headingLevel} style={styles.pitch}>
+        <Text role="heading" aria-level={headingLevel} style={styles.title}>
           {flow.waitlist === "joined" ? JOINED_HEADING : ALREADY_HEADING}
         </Text>
-        <Text variant="rowSub" style={styles.sent}>
+        <Text variant="rowSub" style={styles.sub}>
           {WAITLIST_WHY}
         </Text>
-        <Text variant="foot" style={styles.foot}>
+        <Text variant="foot" style={styles.status}>
           <TextLink label="Use a different number" onPress={flow.changeNumber} testID="login-phone-change" />
           {" · Invited by email? "}
           <TextLink label="Use email instead" onPress={onUseEmail} testID="login-use-email" />
@@ -52,10 +55,10 @@ export function PhoneSignInForm({
   if (sentTo === null) {
     return (
       <View>
-        <Text role="heading" aria-level={headingLevel} style={styles.pitch}>
+        <Text role="heading" aria-level={headingLevel} style={styles.title}>
           {PHONE_SIGN_IN_HEADING}
         </Text>
-        <View style={styles.field}>
+        <View style={styles.first}>
           <PhoneNumberField
             value={flow.phone}
             onChangeText={flow.setPhone}
@@ -71,18 +74,19 @@ export function PhoneSignInForm({
             {error}
           </Text>
         ) : null}
-        <View style={styles.primaryRow}>
+        <View style={styles.gap}>
           <Button
             label="Text me a code"
-            variant="accent"
+            kind="primary"
+            size="lg"
             disabled={submitting || !flow.canSend}
             onPress={() => void flow.send()}
             trailing={spinner}
-            style={styles.stretch}
+            style={styles.block}
             testID="login-phone-send"
           />
         </View>
-        <Text variant="foot" style={styles.foot}>
+        <Text variant="foot" style={styles.status}>
           No phone?{" "}
           <TextLink label="Use email instead" onPress={onUseEmail} testID="login-use-email" />
         </Text>
@@ -92,16 +96,15 @@ export function PhoneSignInForm({
 
   return (
     <View>
-      <Text role="heading" aria-level={headingLevel} style={styles.pitch}>
-        Check your texts.
+      <Text role="heading" aria-level={headingLevel} style={styles.title}>
+        Check your texts
       </Text>
-      <Text variant="rowSub" style={styles.sent}>
+      <Text variant="rowSub" style={styles.sub}>
         We texted a code to <Text style={styles.strong}>{sentTo}</Text>.
       </Text>
-      <Text variant="eyebrow" style={styles.label}>
-        Code
-      </Text>
+      <View style={[styles.first, styles.codeRow]}>
       <CodeBoxes
+        onSheet
         value={flow.code}
         editable={!submitting}
         onChange={(value) => {
@@ -110,8 +113,9 @@ export function PhoneSignInForm({
         }}
         testID="login-phone-code"
       />
+      </View>
       {flow.resent ? (
-        <Text variant="foot" role="status" style={styles.resent}>
+        <Text variant="foot" role="status" style={styles.status}>
           A new code is on its way. The last one no longer works.
         </Text>
       ) : null}
@@ -120,18 +124,19 @@ export function PhoneSignInForm({
           {error}
         </Text>
       ) : null}
-      <View style={styles.primaryRow}>
+      <View style={styles.gap}>
         <Button
-          label="Continue →"
-          variant="accent"
+          label="Continue"
+          kind="primary"
+            size="lg"
           disabled={submitting || flow.code.length !== OTP_LENGTH}
           onPress={() => void flow.verify()}
           trailing={spinner}
-          style={styles.stretch}
+          style={styles.block}
           testID="login-phone-verify"
         />
       </View>
-      <Text variant="foot" style={styles.foot}>
+      <Text variant="foot" style={styles.status}>
         <TextLink label="Text a new code" onPress={() => void flow.send(true)} testID="login-phone-resend" />
         {" · "}
         <TextLink label="Use a different number" onPress={flow.changeNumber} testID="login-phone-change" />
@@ -140,23 +145,10 @@ export function PhoneSignInForm({
   );
 }
 
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    pitch: {
-      fontFamily: fonts.display,
-      fontSize: t.h2,
-      lineHeight: leading(26, 1.25),
-      letterSpacing: tracking(26, -0.015),
-      fontWeight: "600",
-      color: colors.text,
-    },
-    field: { marginTop: space.x6 },
-    sent: { marginTop: space.x3, color: colors.text2, lineHeight: leading(12.5, 1.5) },
-    strong: { fontWeight: "600", color: colors.text },
-    label: { marginTop: space.x5, marginBottom: space.x2, color: colors.muted },
-    resent: { marginTop: space.x3, color: colors.muted },
-    error: { marginTop: space.x3 },
-    primaryRow: { marginTop: space.x5, alignSelf: "stretch" },
-    stretch: { alignSelf: "stretch", justifyContent: "center" },
-    foot: { marginTop: space.x4, color: colors.muted, lineHeight: leading(12.5, 1.5) },
-  });
+const FROM_THE_LEFT = (shared: ReturnType<typeof makeOneSignInStyles>) => ({
+  title: { ...shared.title, textAlign: "left" as const },
+  sub: { ...shared.sub, textAlign: "left" as const },
+  status: { ...shared.status, textAlign: "left" as const },
+  error: { ...shared.error, textAlign: "left" as const },
+  codeRow: { alignSelf: "flex-start" as const },
+});

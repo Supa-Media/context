@@ -1,7 +1,6 @@
 import { Platform, View } from "react-native";
 import { noteGutterFor } from "../../../app/frame";
 import { layout } from "../../../design/tokens";
-import { Reveal } from "../../../design/components/Reveal";
 import { DrawingEditor } from "../DrawingEditor";
 import { SourceSheetView } from "../data/SourceSheetView";
 import { PageView } from "../pageView/PageView";
@@ -10,22 +9,22 @@ import { ACTIVITY_PATH } from "../../activity/activity";
 import { lastChangeOf } from "../../activity/lastChange";
 import { LockedNoteView } from "../../encryption/LockedNoteView";
 import { LiveEditor } from "../LiveEditor";
-import { Properties } from "./Properties";
+import { displayName } from "../paths";
+import { withoutVisibility } from "./Properties";
 import { StarterLine } from "./StarterLine";
 import { StarterAskPlacement } from "./StarterAskPlacement";
 import { StarterAsk } from "./StarterAsk";
 import { isAskStarter, onlyStarterMark } from "./starterLine";
-import { changeProperty } from "./propertyEdit";
+import { changeProperty, propertyRows } from "./propertyEdit";
 import { NoteRoutineBar, type NoteEdit } from "../../routines/RoutineBar";
 import { ContactHeader } from "../../communications/ContactHeader";
 import { RecentRunsSection } from "../../routines/RecentRuns";
 import { editChangesTitle } from "../linkedTitle";
 import { ChipsPlacement } from "./chips/ChipsPlacement";
 import { chipsFit } from "./chips/chipModel";
-import { dataFolderNow, inProjectsNow } from "../jobIcons/jobFoldersNow";
+import { dataFolderNow } from "../jobIcons/jobFoldersNow";
 import { isMetricNotePath } from "../data/metrics";
 import { MetricNoteView } from "../data/MetricNoteView";
-import { parentPath } from "../paths";
 import type { NoteView } from "./view";
 
 /**
@@ -52,6 +51,7 @@ export function noteDocument(view: NoteView) {
     compact,
     styles,
     setDocWidth,
+    docRef,
     passphraseLocked,
     frontmatter,
     docWidth,
@@ -60,7 +60,6 @@ export function noteDocument(view: NoteView) {
     activityShared,
     openedAt,
     state,
-    activityEditable,
     onOpenNote,
     drawing,
     sheet,
@@ -75,7 +74,7 @@ export function noteDocument(view: NoteView) {
     presence,
     bodyOnly,
     body,
-    editable,
+    editable, typingSoon,
     collaborativeChange,
     collaborativeVersionedChange,
     onSave,
@@ -83,15 +82,17 @@ export function noteDocument(view: NoteView) {
     titleHint,
     itemHint,
     setLineState,
-    setHeldLink,
+    holdLink,
     moving,
     settledAt,
     setFocused,
     scroller,
     offset,
     notePaths,
+    notePathsWhole,
     onOpenLink,
     onOpenTag,
+    onMissingNote,
     onSuggest,
     onPickSuggestion,
     voice,
@@ -116,7 +117,6 @@ export function noteDocument(view: NoteView) {
     chipHost,
     askHost,
     addAsked,
-    setAddAsked,
   } = view;
   /*
     The native editor says focus and nothing finer, so there "in the title"
@@ -148,12 +148,11 @@ export function noteDocument(view: NoteView) {
         }
       : undefined;
   /*
-    The common properties as chips under the note's name (`chips/`), on every
-    note somebody writes in — a new one with no front matter included — and
-    not on a website page or `privacy.md` (`chipsFit`), a drawing, the
-    activity list, or a locked or encrypted note. Status, Owner, Priority and
-    Due date are offered only in the Projects folder (`tracks`); elsewhere only
-    a value the note already has shows.
+    The note's details line under its name (`chips/PropertyChips.tsx`): its
+    owner, day and status, how many more properties it has, and who changed it
+    last. On every note somebody writes in, a new one included; a website page
+    or `privacy.md` gets it only for the properties it has (`chipsFit`). Not on
+    a drawing, a sheet, the activity list, or a locked or encrypted note.
   */
   const adding = addAsked > 0 && wholeEdit !== undefined;
   /*
@@ -176,10 +175,9 @@ export function noteDocument(view: NoteView) {
   /*
     Not on a starter note whose only property is its starter mark, unless
     somebody else changed it last (SUPA-205): its plain line sits under the name
-    where the chips' row would, and the row's quiet "Add property" box put a
-    second gap between that line and the first paragraph, which the approved
-    mock does not have. ••• → Add property still opens the Properties card.
+    where this one would. ••• → Add property still opens the rows.
   */
+  const rows = metricNote ? [] : withoutVisibility(propertyRows(frontmatter));
   const chipsOn =
     state.path !== null &&
     !passphraseLocked &&
@@ -187,20 +185,20 @@ export function noteDocument(view: NoteView) {
     !drawing &&
     !sheet &&
     !activityList &&
-    chipsFit(state.path) &&
-    !(onlyStarterMark(frontmatter) && lastChange === null);
+    (chipsFit(state.path) || rows.length > 0 || adding) &&
+    !(onlyStarterMark(frontmatter) && lastChange === null && !adding);
   // The Ask Tex starter's one button, under its first paragraph (`StarterAskPlacement`).
   const askStarter = isAskStarter(presence?.collaboration?.text ?? state.draft, state.path ?? null);
   // Where the note's own first character is — see the Properties call below.
-  const gutter = compact ? layout.readingMargin : noteGutterFor(docWidth);
+  const gutter = compact ? layout.noteMargin : noteGutterFor(docWidth);
   const localTitleEdit = (text: string) => {
     if (Platform.OS === "web") return;
     if (editChangesTitle(presence?.collaboration?.text ?? state.draft, text)) onTitleCaret?.(true);
   };
   return (
     <View
-      // A note in the trash is dimmed, and reads as one that is not being written.
-      style={[compact ? undefined : styles.document, view.trashed !== undefined && styles.trashedDocument]}
+      ref={docRef}
+      style={compact ? undefined : styles.document}
       /*
         The column's width, so the Properties row can start where the note's
         own first character does. Measured rather than derived from the
@@ -212,30 +210,6 @@ export function noteDocument(view: NoteView) {
         compact ? undefined : (event) => setDocWidth(event.nativeEvent.layout.width)
       }
     >
-        {/*
-          The filing metadata, folded away — see `Properties` below and
-          `frontmatter.ts`. Not for a passphrase note: its frontmatter is the
-          marker and nothing a person filed.
-
-          **This was compact only, and it is every density now** — half of
-          the answer to "the desktop shows raw YAML". A phone was handed the
-          body and this disclosure; a pointer layout was handed the file and
-          drew `--- updated: … ---` in a dim mono block above the note's own
-          title, on every note anybody had ever filed anything on.
-
-          The other half is in `livePreview.ts`: the block is *hidden* in the
-          editor until the caret is in it, the way every other mark in live
-          preview behaves. That left nobody a way to change a property who
-          did not already know the YAML was there, and a phone no way at all,
-          so the panel edits too — one line at a time, through the editor's
-          own `onChange` (see `Properties` and `propertyEdit.ts`).
-
-          It is drawn only where there is a block to fold. It used to add a
-          `visibility` row of its own on a phone, drawn from `privacy.md`, and
-          that row is gone: it controlled nothing, it read like a setting, and
-          it was the first thing a new person saw on a note that had no
-          frontmatter at all. Who can read a note is the Share dialog's answer.
-        */}
         {/*
           A contact page's name, identifiers and "Contact" mark, over its
           Properties and body (`communications/ContactHeader.tsx`). Nothing
@@ -269,33 +243,6 @@ export function noteDocument(view: NoteView) {
         {!metricNote && !passphraseLocked && !pageView && !drawing && !sheet ? (
           <StarterLine frontmatter={frontmatter} path={state.path ?? null} gutter={gutter} />
         ) : null}
-        <Reveal open={!metricNote && !passphraseLocked && !pageView && !drawing && !sheet && ((frontmatter !== "" && !onlyStarterMark(frontmatter)) || adding)}>
-        {!metricNote && !passphraseLocked && !pageView && !drawing && !sheet && ((frontmatter !== "" && !onlyStarterMark(frontmatter)) || adding) ? (
-          <Properties
-            frontmatter={frontmatter}
-            addAsked={addAsked}
-            /*
-              A phone pays the note's reading margin; a pointer layout pays
-              whatever puts this at the same character as the first line of
-              the document, which is not a constant — the column is centred
-              and moves with the width. `noteGutterFor` is the sum, and the
-              editor below spends the same one in CSS.
-            */
-            gutter={gutter}
-            compact={compact}
-            /*
-              Through the same `onChange` a keystroke takes, so a property
-              change saves, merges into a collaborator's typing and shows in the
-              editor exactly as if it had been typed into the YAML.
-            */
-            onSet={
-              wholeEdit === undefined
-                ? undefined
-                : (key, value, adding) => wholeEdit((current) => changeProperty(current, key, value, adding))
-            }
-          />
-        ) : null}
-        </Reveal>
         {/*
           A routine note's schedule, last run, Run now and Pause, and on a
           medium window its recent runs folded under it (`routines/`). Nothing
@@ -334,7 +281,6 @@ export function noteDocument(view: NoteView) {
             shared={activityShared}
             now={openedAt}
             source={state.draft}
-            editable={activityEditable}
             onOpen={onOpenNote ?? (() => {})}
           />
         ) : pageView ? (
@@ -454,6 +400,7 @@ export function noteDocument(view: NoteView) {
         <>
         {chipsOn ? (
           <ChipsPlacement
+            key={state.path}
             host={chipHost}
             gutter={gutter}
             compact={compact}
@@ -462,8 +409,14 @@ export function noteDocument(view: NoteView) {
             now={openedAt}
             edit={wholeEdit}
             source={folderLists}
-            tracks={inProjectsNow(parentPath(state.path!))}
-            onOther={wholeEdit === undefined ? undefined : () => setAddAsked(addAsked + 1)}
+            offers={chipsFit(state.path!)}
+            rows={rows}
+            addAsked={adding ? addAsked : 0}
+            onSet={
+              wholeEdit === undefined
+                ? undefined
+                : (key, value, adding) => wholeEdit((current) => changeProperty(current, key, value, adding))
+            }
             lastChange={lastChange}
           />
         ) : null}
@@ -499,6 +452,7 @@ export function noteDocument(view: NoteView) {
           */
           value={bodyOnly ? body : state.draft}
           editable={editable}
+          typingSoon={typingSoon}
           presence={presence}
           /*
             The accessory bar's keys go out through *this* `onChange`, which
@@ -583,9 +537,10 @@ export function noteDocument(view: NoteView) {
                   scroller.current?.scrollTo({ y: offset.current + delta, animated: true })
               : undefined
           }
-          accessibilityLabel={`${state.path} markdown`}
+          accessibilityLabel={state.path === null ? "Note" : `${displayName(state.path.slice(state.path.lastIndexOf("/") + 1))}, note`}
           notePath={state.path}
           notePaths={notePaths}
+          notePathsWhole={notePathsWhole}
           /*
             A click and a tap go to the note; a ⌘-click opens it behind. The
             asymmetry is the gesture's, not the destination's — see
@@ -594,7 +549,8 @@ export function noteDocument(view: NoteView) {
           */
           onOpenNote={onOpenLink === undefined ? undefined : onOpenLink}
           onOpenTag={onOpenTag}
-          onLinkHold={setHeldLink}
+          onMissingNote={onMissingNote}
+          onLinkHold={holdLink}
           onSuggest={onSuggest}
           onPickSuggestion={onPickSuggestion}
           /*

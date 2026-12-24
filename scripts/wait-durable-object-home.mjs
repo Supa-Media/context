@@ -10,6 +10,9 @@
  *
  *   node scripts/wait-durable-object-home.mjs <wrangler.toml> <env|production> [--timeout-ms N]
  *
+ * A `.jsonc` file (the email Worker's) is read the same way. `--timeout-ms 0` checks once and fails at once with the
+ * missing names: the email Worker's deploy uses it, as it must not deploy before the bound Worker holds the class.
+ *
  * Reads CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. A config with no `script_name` binding exits at once. Prints
  * script and class names only.
  */
@@ -35,6 +38,37 @@ export function boundElsewhere(toml, env) {
   }
   if (block !== null && block.scriptName) found.push(block);
   return found.filter((entry) => entry.className !== null);
+}
+
+/** JSONC text as plain JSON: comments and trailing commas removed, string contents left alone. */
+export function stripJsonc(text) {
+  let out = "";
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+      out += text.slice(i, j + 1);
+      i = j;
+    } else if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i += 1;
+      out += "\n";
+    } else if (ch === "/" && text[i + 1] === "*") {
+      const end = text.indexOf("*/", i + 2);
+      i = end === -1 ? text.length : end + 1;
+    } else out += ch;
+  }
+  return out.replace(/,(\s*[}\]])/g, "$1");
+}
+
+/** The same as `boundElsewhere`, for a wrangler.jsonc (the email Worker's config). */
+export function boundElsewhereJsonc(jsonc, env) {
+  const config = JSON.parse(stripJsonc(jsonc));
+  const scope = env === "production" ? config : config.env?.[env];
+  const bindings = scope?.durable_objects?.bindings ?? [];
+  return bindings
+    .filter((binding) => binding.script_name && binding.class_name)
+    .map((binding) => ({ className: binding.class_name, scriptName: binding.script_name }));
 }
 
 /** Which of `wanted` are missing from the account's namespaces (`[{ script, class }]`). */
@@ -66,7 +100,8 @@ async function main() {
   }
   const timeoutAt = rest.indexOf("--timeout-ms");
   const timeoutMs = timeoutAt === -1 ? 15 * 60_000 : Number(rest[timeoutAt + 1]);
-  const wanted = boundElsewhere(readFileSync(file, "utf8"), env);
+  const text = readFileSync(file, "utf8");
+  const wanted = file.endsWith(".jsonc") ? boundElsewhereJsonc(text, env) : boundElsewhere(text, env);
   if (wanted.length === 0) {
     console.log("No Durable Object binding names another Worker; nothing to wait for.");
     return;

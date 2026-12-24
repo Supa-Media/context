@@ -143,6 +143,11 @@ export async function writeNoteThroughGateway(options: {
   if (answer.status === 403 && fields.code === "MAIL_READ_ONLY" && typeof fields.message === "string") {
     throw new ConvexError({ code: "MAIL_READ_ONLY", message: fields.message });
   }
+  // A position's record this person may not write (`positionMemorySave.js`, SUPA-235): refused, never handed to the
+  // control plane, whose save does not read the org chart.
+  if (answer.status === 403 && fields.code === "POSITION_READ_ONLY" && typeof fields.message === "string") {
+    throw new ConvexError({ code: "POSITION_READ_ONLY", message: fields.message });
+  }
   if (answer.status === 503 && fields.code === "STORAGE_UNSAFE" && typeof fields.message === "string") {
     throw new ConvexError({ code: "STORAGE_UNSAFE", message: fields.message });
   }

@@ -28,6 +28,10 @@ export { AS_ONE_OF_SEVERAL, searchOne } from "../search/config/nodes.js";
  * higher and never filters: every workspace the person reaches is still searched, and the answer names them all
  * in `searched`. The named one is reached even when it is the pinned workspace (`PINNED_CONTEXT_NAME`), as `only` reaches it.
  *
+ * `askerFirstPerson`, from an assistant's call (`search_notes` with `asker_text`, reduced to this one fact by the
+ * dispatcher), says the person's own words were first person when the query it searches for may not be: "Merge across
+ * workspaces" then treats the query as first person if its `askerFirstPerson` setting is on (SUPA-212 W4, `fuse.js`).
+ *
  * `config` is a Lab draft's search config, to search on it instead of main's.
  *
  * `record`, false from the Lab's try-outs, answers the same and writes no counted row (`reportCountedSearch`): a
@@ -50,7 +54,7 @@ export function searchStepPhase(node) {
   return `search_${String(node).replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
 }
 
-export async function findNotes(store, scope, rules, overrides, query, prefix = "", { only = null, boost = null, config = undefined, log = null, record = true } = {}) {
+export async function findNotes(store, scope, rules, overrides, query, prefix = "", { only = null, boost = null, askerFirstPerson = false, config = undefined, log = null, record = true } = {}) {
   store.lastSearch = null;
   // The one counted row for this search is written from here, after the answer is fused (`search/quality.js`).
   store.searchRowPending = true;
@@ -70,7 +74,7 @@ export async function findNotes(store, scope, rules, overrides, query, prefix = 
     };
     // A bench run's draft (`search/config/benchDraft.js`) when no config is named.
     const chosen = config ?? store.searchConfig
-    const answer = await runSearch({ store, scope, rules, overrides, query, prefix, only, boost, ...(chosen ? { config: chosen } : {}), log: keep });
+    const answer = await runSearch({ store, scope, rules, overrides, query, prefix, only, boost, askerFirstPerson, ...(chosen ? { config: chosen } : {}), log: keep });
     logStepTimes(steps);
     if (record) reportCountedSearch(store, answer.hits.map((hit) => hit.key));
     return answer;
@@ -87,7 +91,7 @@ export async function findNotes(store, scope, rules, overrides, query, prefix = 
  */
 export const PRIVATE_HIT_LABEL = "private note";
 
-export async function toolSearchNotes(store, scope, rules, overrides, query, prefixArg, { boost, markPrivate = false } = {}) {
+export async function toolSearchNotes(store, scope, rules, overrides, query, prefixArg, { boost, askerFirstPerson = false, markPrivate = false } = {}) {
   if (!query || typeof query !== "string") return toolError("query required");
   const asked = prefixArg ? normalizePath(prefixArg) : "";
   if (prefixArg && asked === null) return toolError("invalid prefix: pass a folder path, like projects/, or leave prefix out");
@@ -95,7 +99,7 @@ export async function toolSearchNotes(store, scope, rules, overrides, query, pre
   const memory = await positionMemorySearch(store, asked);
   if (memory.refusal) return toolError(memory.refusal);
   const { prefix, keep } = memory;
-  const searched = await findNotes(store, scope, rules, overrides, query, prefix, { boost });
+  const searched = await findNotes(store, scope, rules, overrides, query, prefix, { boost, askerFirstPerson });
   const kept = searched.hits.filter((hit) => keep(hit.key));
   const left = searched.hits.length - kept.length;
   const found = left ? { ...searched, hits: kept, matchCount: Math.max(kept.length, searched.matchCount - left) } : searched;

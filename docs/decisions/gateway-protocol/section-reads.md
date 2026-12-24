@@ -31,6 +31,13 @@ What counts as a heading is what a reader draws as one: never inside a code fenc
 captured message's untrusted fence. A note's machine blocks (the ```` ```comments ```` and ```` ```mail ```` fences)
 belong to no section, so a section can never take a thread or a mail record with it.
 
+**Those blocks can be anywhere in a note** (2026-12-22). They are written at its end, but text added after one, by hand
+or by a client that appends, puts it in the middle. Only the block's own lines are set apart (`noteStructure`'s
+`machine`, a list of line ranges); the text below it is the note's like any other, so edits reach it, an append lands
+after it, the shrink guard counts it, and a restore keeps each block where it was. Until then everything from the first
+block on was treated as the block, and an edit below it said "0 matches". A section with a block inside it is read and
+replaced only as far as the block, and its read names the lines that go on below.
+
 ## A model's fetch of a long note is capped
 
 A `fetch` with no part named reads a note up to 32,000 characters as before. A longer one returns its outline and the
@@ -52,8 +59,8 @@ stands and saves it through the ordinary whole save (`tools/notes/writePart.js`)
   as it stands now, never the whole note.
 - **`section` with `insert: "append"` or `"prepend"`** adds `content` at the section's end or start, with no etag.
 - **`insert: "append"` or `"prepend"` with no `section`** (2026-11-30) adds `content` to the note's body, with no
-  etag (`tools/notes/writeBody.js`): an append after its last line with words, before its machine blocks (comments,
-  mail) and never inside them; a prepend after its front matter and after a `# Title` that opens the body. A note
+  etag (`tools/notes/writeBody.js`): an append after its last line with words, before the machine blocks (comments,
+  mail) that end it and never inside one; a prepend after its front matter and after a `# Title` that opens the body. A note
   that does not exist yet is created with the content. `insert: "replace"` with no `section` is still a whole save.
   Before this, an insert with no section fell through to a whole save with `insert` ignored, and on 2026-11-28 a
   64-line note was replaced three times by the 13 lines meant to be added to it.

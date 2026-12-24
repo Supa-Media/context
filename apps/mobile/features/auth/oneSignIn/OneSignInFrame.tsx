@@ -64,7 +64,8 @@ export const BLOCK_HEIGHT = 48;
 
 export const makeOneSignInStyles = (colors: Colors) =>
   StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
+    // The page colour the rest of the app has (Dev, 2026-12-24): the note sheet, never the bare `ground`.
+    ground: { flex: 1, backgroundColor: colors.noteSheet },
     body: { flexGrow: 1, justifyContent: "center" },
     column: {
       width: "100%",
@@ -83,8 +84,10 @@ export const makeOneSignInStyles = (colors: Colors) =>
       letterSpacing: tracking(26, -0.015),
       fontWeight: "600",
       color: colors.text,
+      // Web-only, and not in React Native's types: a title of two lines never leaves one word on the second.
+      ...({ textWrap: "balance" } as object),
     },
-    sub: { marginTop: space.x3, textAlign: "center", color: colors.text2, lineHeight: leading(12.5, 1.5) },
+    sub: { marginTop: space.x3, textAlign: "center", color: colors.text2, lineHeight: leading(12.5, 1.5), ...({ textWrap: "pretty" } as object) },
     strong: { fontWeight: "600", color: colors.text },
     // CodeBoxes pins its row to the start; centring the wrapper centres the boxes in the column.
     codeRow: { alignSelf: "center" },
@@ -96,7 +99,7 @@ export const makeOneSignInStyles = (colors: Colors) =>
     orLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
     orWord: { color: colors.muted },
     error: { marginTop: space.x3, textAlign: "center" },
-    status: { marginTop: space.x3, textAlign: "center", color: colors.muted },
+    status: { marginTop: space.x3, textAlign: "center", color: colors.muted, ...({ textWrap: "balance" } as object) },
     links: { marginTop: space.x4, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.x6 },
     legal: {
       textAlign: "center",

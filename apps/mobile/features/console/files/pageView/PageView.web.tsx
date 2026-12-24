@@ -5,6 +5,7 @@ import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { answerPage } from "./pageAnswer";
 import type { PageViewProps } from "./props";
 import { PAGE_CHANNEL, pageFrameUrls, readPageMessage } from "./pageHost";
+import { useLinkTaker, type LinkTaker } from "../linkTaker";
 
 /** How long the sites-domain copy of the runtime has to say it is alive before the deployment's own copy is used. */
 const READY_TIMEOUT_MS = 8_000;
@@ -27,8 +28,8 @@ export const PAGE_VIEW_AVAILABLE = true;
  */
 export function PageView({ source, editable, author, onEdit, onOpenNote, onLoadImage, scrolls = false, topInset = 0 }: PageViewProps) {
   const scheme = useScheme();
-  // The workspace in the address (`/console/<slug>/…`), read from the location rather than the router so this stays a leaf.
-  const rawSlug = typeof window === "undefined" ? undefined : /^\/console\/([^/]+)/.exec(window.location.pathname)?.[1];
+  // The workspace in the address (`/console/<slug>/…`, or Agent Mail's `/mail/<slug>/…`), read from the location rather than the router so this stays a leaf.
+  const rawSlug = typeof window === "undefined" ? undefined : /^\/(?:console|mail)\/([^/]+)/.exec(window.location.pathname)?.[1];
   const slug = typeof rawSlug === "string" ? rawSlug.replace(/^@/, "").toLowerCase() : null;
   const [urls] = useState(() =>
     typeof window === "undefined" ? [] : pageFrameUrls({ hostname: window.location.hostname, origin: window.location.origin }, slug),
@@ -40,6 +41,8 @@ export function PageView({ source, editable, author, onEdit, onOpenNote, onLoadI
   const shown = useRef<string | null>(null);
   // Context's own look for pages (`cssContext.cjs`), while it is reviewed.
   const contextStyle = useFlagWhereConnected("pages.context-style");
+  const taker = useRef<LinkTaker | null>(null);
+  taker.current = useLinkTaker();
   const latest = useRef({ source, editable, author, onEdit, onOpenNote, onLoadImage, dark: scheme === "dark", topInset, contextStyle });
   latest.current = { source, editable, author, onEdit, onOpenNote, onLoadImage, dark: scheme === "dark", topInset, contextStyle };
 
@@ -90,6 +93,7 @@ export function PageView({ source, editable, author, onEdit, onOpenNote, onLoadI
         },
         open: (href, kind) => {
           if (typeof window === "undefined") return;
+          if (kind === "web" && taker.current?.(href) === true) return;
           if (kind === "web") window.open(href, "_blank", "noopener,noreferrer");
           else window.location.assign(href);
         },

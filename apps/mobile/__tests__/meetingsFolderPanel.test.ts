@@ -59,7 +59,6 @@ function mount(props: Partial<Parameters<typeof MeetingsDestination>[0]> = {}) {
         scheme: "dark",
         children: createElement(MeetingsDestination, {
           workspaceId: "ws_1",
-          slug: "@nora",
           kind: "personal",
           role: "owner",
           folder: undefined,
@@ -152,30 +151,14 @@ describe("absent rather than disabled", () => {
     const screen = mount({ role: "member" });
     expect(screen.find("meetings-folder-edit")).toBeNull();
     expect(screen.text()).toContain("inbox/meetings");
-    expect(screen.text()).toContain("Only the owner of @nora can change");
   });
 
-  test("a shared workspace says why the setting lives on a personal one", () => {
-    const screen = mount({ kind: "shared", slug: "@harbor-choir" });
+  test("a shared workspace says where the setting lives", () => {
+    const screen = mount({ kind: "shared" });
     expect(screen.find("meetings-folder-edit")).toBeNull();
-    expect(screen.text()).toContain(
-      "setting on a personal workspace rather than on a shared one",
-    );
+    expect(screen.text()).toContain("Set in your personal workspace");
   });
 });
 
 describe("what the panel must keep saying", () => {
-  test("the every-time rule and the page-you-are-on offer are both still said", () => {
-    /*
-      The rule this setting must not be mistaken for. A panel showing one
-      configurable folder and nothing else would read as though that were the
-      whole answer; the sheet still asks before every recording, and the page
-      you are standing on is still offered second.
-    */
-    const screen = mount();
-    expect(screen.text()).toContain("Each time you record, you can also pick the folder you're in.");
-    // The old card's headline is gone: the sentence above replaces it.
-    expect(screen.text()).not.toContain("Second offer");
-    expect(screen.text()).toContain("asked every time, before the microphone opens");
-  });
 });

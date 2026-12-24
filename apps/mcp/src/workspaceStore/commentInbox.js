@@ -7,11 +7,14 @@
  * Each item: `{noteId, path, thread, quote, text, from, at, reason, unread, overdue, via, textChanged, resolved}`.
  * `unread` until it is answered (a reply there by its holder, or the thread resolved), never by being listed.
  * `overdue` for a delegate's item routed for someone else and untouched for `DELEGATE_OVERDUE_MS`.
+ * `position` on an item a position holds (`commentRoles.js`): `whos` names it only while this reader works it. Where the
+ * reader holds an item of their own on the same thread too, or works two positions asked there, the thread is listed once.
  * `textChanged` when the quoted words are no longer in the note as they were quoted.
  */
 
 import comments from "../../../../packages/shared/src/comments.cjs";
-import { DELEGATE_OVERDUE_MS } from "./commentPings.js";
+import { isRole } from "./commentRoleKeys.js";
+import { DELEGATE_OVERDUE_MS, PING_REASONS, whoKey } from "./commentPings.js";
 import { TAG_WORDS_SHOWN } from "./commentTags.js";
 
 const { parseComments, MARKER_RE } = comments;
@@ -53,7 +56,7 @@ function readThread(text, thread, commentKey) {
 export function commentInbox(store, pings, whos, sees, { filter = "all", now = Date.now() } = {}) {
   const listed = [];
   const counts = { total: 0, unread: 0, overdue: 0 };
-  for (const item of pings.itemsOf(whos)) {
+  for (const item of oncePerThread(pings.itemsOf(whos), whos)) {
     const row = store.rows.byNoteId(item.noteId);
     if (row === null || typeof row?.path !== "string") {
       pings.drop(item.who, item.noteId);
@@ -83,10 +86,33 @@ export function commentInbox(store, pings, whos, sees, { filter = "all", now = D
       via: item.via,
       textChanged: read === null ? true : read.textChanged,
       resolved: read?.resolved === true,
-      ...(item.who.startsWith("@") ? {} : { bot: item.who }),
+      ...(item.who.startsWith("@") ? {} : isRole(item.who) ? { position: item.who.slice("role:".length) } : { bot: item.who }),
     });
   }
   return { items: listed, counts };
+}
+
+/**
+ * A position's item beside the reader's own on the same thread is the same thread: the one still unread is listed, then
+ * the one for the stronger reason, then the reader's own. A position's item whose newest comment is the reader's (an assistant asking the person it
+ * assists) is not news to them.
+ */
+function oncePerThread(items, whos) {
+  if (!items.some((item) => isRole(item.who))) return items;
+  const mine = new Set(whos.map(whoKey));
+  const best = new Map();
+  const rank = (item) => (item.answeredAt === null ? 0 : 100) + 2 * PING_REASONS.indexOf(item.reason) + (isRole(item.who) ? 1 : 0);
+  const others = [];
+  for (const item of items) {
+    if (isRole(item.who) && item.from !== null && mine.has(whoKey(item.from))) continue;
+    const key = `${item.noteId}|${item.thread}`;
+    const held = best.get(key);
+    // Two items of the reader's own (a former handle's) are listed as they always were.
+    if (held !== undefined && !isRole(item.who) && !isRole(held.who)) others.push(item);
+    else if (held === undefined || rank(item) < rank(held)) best.set(key, item);
+  }
+  const kept = new Set([...best.values(), ...others]);
+  return items.filter((item) => kept.has(item));
 }
 
 function matches(filter, item, unread) {

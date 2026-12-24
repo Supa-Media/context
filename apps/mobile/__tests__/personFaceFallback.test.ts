@@ -7,7 +7,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
 /**
- * Someone's picture falls back to the Supa mark, never a letter (UI guide,
+ * Someone's picture falls back to a brush drawing, never a letter (UI guide,
  * 3-components, "Someone's picture"; Dev2, 2026-09-28). A sheet's person
  * cell used to draw the name's first letter in a tinted square; it now draws
  * the same face as every other surface (`PersonFace`).
@@ -39,7 +39,7 @@ function mount(element: ReturnType<typeof createElement>): HTMLElement {
 }
 
 describe("a sheet's person cell", () => {
-  test("draws the Supa mark face, not the first letter", () => {
+  test("draws a brush drawing, not the first letter", () => {
     const host = mount(createElement(CellDisplay, { type: "person", text: "Ada Lovelace", optionIndex: 0 }));
     expect(host.querySelector('[data-testid="person-face-drawn"]')).not.toBeNull();
     const words = Array.from(host.querySelectorAll("div"))
@@ -53,7 +53,7 @@ describe("a sheet's person cell", () => {
 describe("a bot with no logo", () => {
   const bot = { name: "Hermes", src: null } as unknown as import("../features/console/faces/botIdentity").BotIdentity;
 
-  test("draws the Supa mark on a tile, not its first letter", () => {
+  test("draws a brush drawing on a tile, not its first letter", () => {
     const { BotAvatar } =
       require("../features/console/faces/BotAvatar") as typeof import("../features/console/faces/BotAvatar");
     const host = mount(createElement(BotAvatar, { bot, size: 20 }));

@@ -26,7 +26,9 @@ import {
   type RunGrantInfo,
 } from "./liveGrants";
 import { TEX_MACHINE_RUN_CLIENT_ID } from "../texMachineRules";
+import { askerOf } from "../textGroupReach";
 import { resolveHelperGrant, type HelperInfo } from "./helperGrants";
+import { userIsStaff } from "../admin";
 
 export const resolveLivePresenceGrantsArgs = {
   expectedWorkspaceId: v.string(),
@@ -158,6 +160,12 @@ export const resolveGrantByAccessTokenReturns = v.union(
     /** The account whose own tag this turn is, in that chat (`textGroups.ts` `ownTagToken`): logins they saved for themselves count. */
     texTaggerId: v.optional(v.id("users")),
     /**
+     * That tagger is staff (`lib/admin.ts` `userIsStaff`: a verified `ADMIN_EMAILS` address), so Tex counts the turn as
+     * a staff turn for a flag set to "staff". A group chat's session is the room's, never the sender's, so without
+     * this no group turn could be one. Present only beside `texTaggerId`.
+     */
+    texTaggerStaff: v.optional(v.literal(true)),
+    /**
      * A bot's helper's token (`helperGrants.ts`): which bot it works for and its own name and note, so the gateway
      * signs and shows what it does as "<name> via <bot>". Names and paths only; it acts as the bot's grant.
      */
@@ -195,7 +203,7 @@ export const resolveGrantByAccessTokenReturns = v.union(
         // A home-only group chat's grant (`lib/textGroupHomeOnly.ts`): the one row it reads, the chat's home in the pin.
         homeOnly: v.optional(v.literal(true)),
         askerOwn: v.optional(v.literal(true)),
-        // Rule A (`CONTEXT_GROUP_RULE_A`, `lib/textGroupReach.ts` `RoomPerson`): each person in a group chat as they stand here.
+        // Rule A (flag `tex.group-rule-a`, `lib/textGroupReach.ts` `RoomPerson`): each person in a group chat as they stand here.
         people: v.optional(
           v.array(
             v.object({
@@ -274,6 +282,8 @@ async function resolveGrant(
         .withIndex("by_clientId", (q) => q.eq("clientId", live.grant.clientId))
         .unique();
   const chatId = await texChatIdOf(ctx, live);
+  const ownTag = ownTagOf(live, chatId, args.hashedAccessToken);
+  const taggerStaff = ownTag.texTaggerId !== undefined && (await userIsStaff(ctx, ownTag.texTaggerId));
   // One row kept: build the list fresh, reading names for that row only. The saved list is skipped, since it is
   // saved only by `/gateway/session`, which a session the person's object answers never reaches (2026-11-28).
   const loaded =
@@ -295,7 +305,8 @@ async function resolveGrant(
       expiresAt: live.run ? live.run.expiresAt : live.helper ? live.helper.expiresAt : (live.grant.accessTokenExpiresAt as number),
       toolsListedAt: live.grant.toolsListedAt ?? live.grant.createdAt,
       ...(chatId === null ? {} : { texChatId: chatId }),
-      ...ownTagOf(live, chatId, args.hashedAccessToken),
+      ...ownTag,
+      ...(taggerStaff ? { texTaggerStaff: true as const } : {}),
       ...(live.helper ? { helper: (({ expiresAt, ...rest }) => rest)(live.helper) } : {}),
       // A run's token acts as Tex on a computer, never as a bot its parent grant bound.
       workspaceId: live.grant.workspaceId,
@@ -410,9 +421,13 @@ export function gatewayEditorClearance(
 
 export const editorClearanceForGatewayReturns = v.union(
   v.null(),
-  v.object({ workspaceId: v.id("workspaces"), actorUserId: v.id("users"), clientId: v.string(), texChatId: v.optional(v.string()) }),
+  v.object({ workspaceId: v.id("workspaces"), actorUserId: v.id("users"), clientId: v.string(), texChatId: v.optional(v.string()), chatNotAsked: v.optional(v.literal(true)) }),
 );
 
+/**
+ * `chatNotAsked` marks a home-only chat's grant that is no account holder's own ask (`askerOf`): a routine's, or a
+ * guest's standing on the sponsor's. A website's caller refuses it (`websites/agentSite.ts`).
+ */
 export async function editorClearanceForGatewayHandler(
   ctx: QueryCtx,
   args: ObjectType<typeof ownerClearanceForGatewayArgs>,
@@ -426,7 +441,14 @@ export async function editorClearanceForGatewayHandler(
   );
   if (workspaceId === null) return null;
   const chatId = await texChatIdOf(ctx, live);
-  return { workspaceId, actorUserId: live.grant.userId, clientId: live.grant.clientId, ...(chatId === null ? {} : { texChatId: chatId }) };
+  const chatNotAsked = live.grant.texGroup?.homeOnly === true && askerOf(live.grant) === null;
+  return {
+    workspaceId,
+    actorUserId: live.grant.userId,
+    clientId: live.grant.clientId,
+    ...(chatId === null ? {} : { texChatId: chatId }),
+    ...(chatNotAsked ? { chatNotAsked: true as const } : {}),
+  };
 }
 
 /**

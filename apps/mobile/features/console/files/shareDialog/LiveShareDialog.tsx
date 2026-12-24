@@ -1,5 +1,5 @@
 import { useConvex } from "convex/react";
-import { ShareDialog } from "../ShareDialog";
+import { ShareDialog } from "./ShareDialogEntry";
 import { HandleProbe } from "./HandleProbe";
 import type { ShareDialogProps } from "./props";
 import { useShareGrants } from "./useShareGrants";

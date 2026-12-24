@@ -38,7 +38,7 @@ export function rowStepOf(text: string | null, status = ""): { kind: "blocked" |
 export function RowStep({ source, project, kind, status = "" }: { source: FolderListSource; project: string; kind: "folder" | "note"; status?: string }) {
   const styles = useThemedStyles(makeStyles);
   const candidates = useMemo(() => lifecycleCandidates(project, kind), [project, kind]);
-  const nearest = useNearestLifecycle(source, candidates);
+  const nearest = useNearestLifecycle(source, candidates, true);
   // Only the project's own copy: a folder's steps above it mean it has not started.
   const own = nearest !== null && nearest.path === candidates[0] && nearest.body.kind === "text" ? nearest.body.text : null;
   const step = useMemo(() => rowStepOf(own, status), [own, status]);
@@ -67,7 +67,9 @@ export function RowStep({ source, project, kind, status = "" }: { source: Folder
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // The words take what the name leaves; the name is never cut for them (Mock Verifier, #529).
-    quiet: { color: colors.chromeMuted, flexShrink: 1, minWidth: 0 },
-    marked: { alignSelf: "center", flexShrink: 1, minWidth: 0 },
+    // The words take what the name leaves, and no more; the name is never cut for them (Mock Verifier, #529). They ask
+    // for no width of their own (basis 0), since the name can shrink and would lose a letter to them. They once kept
+    // their full width and ran under the health words (Seyi, 2026-12-23).
+    quiet: { color: colors.chromeMuted, flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
+    marked: { alignSelf: "center", flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
   });

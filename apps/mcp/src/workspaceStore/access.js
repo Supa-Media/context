@@ -64,6 +64,8 @@ export const ACCESS_OPS = Object.freeze({
   CONNECTIONS_ROTATE: "person.connections.rotate",
   /** `{tokenHash, clientId, at}` → `{revoked, grantId}`: RFC 7009, by either of a connection's token hashes, only for the client that holds it. */
   CONNECTIONS_REVOKE_TOKEN: "person.connections.unplug",
+  /** `{grantIds}` → `{ended, live, all}`: which of them have ended here (`personRows.js` `ended`). A workspace object's own ask. */
+  CONNECTIONS_ENDED: "person.connections.ended",
   /** `{userId, personalWorkspaceId}`: which person this object belongs to, set once. `{}` → `{userId, home}`. */
   PERSON_PIN: "person.pin",
   PERSON_STATE: "person.state",

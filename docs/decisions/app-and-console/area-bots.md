@@ -19,10 +19,14 @@ keeps its notes there and knows what its modes ask of it.
   another is one word in `BOT_KINDS` (`packages/shared/src/areaBots.cjs`).
   A card never holds a login, a key or a webhook address: those are kept
   sealed on the server (non-negotiable 1).
-- **Picking one.** The area panel's Owner menu lists the workspace's bots in
-  their own group, each with whose it is ("Alice's Grok bot"), and
-  "+ Add a Grok bot…", which asks whose bot it is and its name where it is
+- **Picking one.** Owner and Delegate each open one searchable list inside
+  the area panel, under the row it changes (Sayo's pick, 2026-12-08, replacing
+  a menu over the panel: "this dropdown ui to pick bots is terrible"). Bots are
+  grouped by whose they are, the area owner's first, each with its face and
+  what it holds; plain agents are folded. An owner's list has people before
+  bots and "Add a bot", which asks whose bot it is and its name where it is
   drawn, then writes the agents list, the card and the owner line.
+  `seatPicker.test.ts` holds the order and the keyboard.
 - **Its prompt.** A bot holding an area shows "Prompt for <name>" with Copy
   prompt: who it is and whose, the area it owns, `orient { area }` first, its
   notes and goals in the area, projects in the Projects folder with an
@@ -153,7 +157,12 @@ keeps its notes there and knows what its modes ask of it.
   `apps/convex/__tests__/botHooks.test.ts` checks both. Its body
   is the workspace, the bot, the area, the note's path and who wrote it. The bot reads
   the message and answers through its own Context connection, at its own
-  clearance, so the control plane never carries a note's body.
+  clearance, so the control plane never stores a note's body. Narrowed by
+  GB-276 (Seyi, 2026-12-23; "A call carries the fields a relay filters on"
+  below): a mail, comment or wake call may also carry the one line's words,
+  cut to 4,000 characters, where the bot already reads that note at the team
+  floor; the control plane passes them to that one signed call and never
+  stores or logs them.
 - **One call names one bot, first** (Dev, 2026-11-30, after bots said they were
   woken for mail that was not theirs). Context calls only the bots a new line
   is for: the folder's holder and the note's other senders, each by its own
@@ -290,7 +299,8 @@ keeps its notes there and knows what its modes ask of it.
   A logo that reads on only one background has a second: `avatar-dark:`
   is drawn on a dark screen and `avatar:` everywhere else (Dev, 2026-11-27:
   Grok Bot's white mark vanished on light); `manage area` takes
-  `bot.avatar_dark` the same way.
+  `bot.avatar_dark` the same way. With no logo it is a character, which it can pick
+  ([agent-identity](./agent-identity.md#a-bot-with-no-picture-is-a-keyboard-character-seyi-2026-12-22)).
   Grok bots of one person share a workspace where each saves its current
   profile picture to one file, so the picture step has each take a lock
   folder, copy the picture to a name of its own, release the lock and upload
@@ -380,6 +390,34 @@ mail, not who may read the note), or watching only the gateway's comment tool
 `apps/mcp/test/commentTags.test.mjs`, `apps/convex/__tests__/botHooks.test.ts`
 ("a comment that tagged a bot") and `apps/mobile/__tests__/mentionBots.test.ts`.
 
+## What a person types reaches the bot as urgent and theirs
+
+Seyi, 2026-12-22: "anything coming from a human typed in here should be urgent
+btw, and should be marked as coming from that human". A message typed in Agent
+Mail had reached its bot only as the later `wake`, which names nothing, for two
+reasons, both fixed:
+
+- A conversation between two positions, two bots or a group
+  (`inbox/mail/direct/`, `inbox/mail/groups/`) is in no area's `mail/`, and the
+  door in front of the webhook allowed only that. It now allows a note directly
+  in those two folders, and nothing beside or under them
+  (`functions/botHooks.ts` `authorizeObjectMail`).
+- A new thread was sent as a plain line, which between positions is for
+  information and reaches nobody. Agent Mail starts one as an ask
+  (`apps/mcp/src/live/mailActRoute.js`).
+
+A mail call for a person's line carries `urgent: true`, and
+`sender_type: "human"` when they typed it in the Context app, with `from` their
+handle and the note and thread as before. Both come from the row the gateway
+stages from the session before the save (`urgentMail.js`, `mailUrgency.js`),
+never from the request or a name on the line, so a bot or an AI client on the
+same account cannot claim `sender_type`. A line to a position is staged under
+the position and given to each bot it is delivered to. What a simplification
+would cost: reading `from` alone would let any line signed with an `@handle`
+call itself a person's. Tests: `apps/mcp/test/mailActRoute.test.mjs` ("what a
+person types reaches the bot"), `humanMailUrgent.test.mjs` and
+`apps/convex/__tests__/botHooks.test.ts` ("mail in a direct conversation").
+
 ## An ask still unread wakes its bot once more
 
 Agent mail v2, change 9, the webhook half (approved by Seyi, 2026-12-05 7:10 PM
@@ -389,16 +427,68 @@ and the 5-minute check stays. Added: an ask owed an answer (`isOwedAsk`) that
 arrived in the last hour and is still unread by its bot five minutes later
 wakes the bot's webhook with one `type: "wake"` call, on the workspace
 object's alarm, never on a save or a send
-(`apps/mcp/src/workspaceStore/botWake.js`). The call names only the bot and
-says to run its own check (`orient { for, check: true }`): no note, area or
-thread, so it shows nothing the bot's check would not show it at its own
-clearance. One wake covers every ask waiting then; the same asks never wake it
+(`apps/mcp/src/workspaceStore/botWake.js`). The call says to run its own
+check (`orient { for, check: true }`). It named only the bot until GB-276
+(2026-12-23, below); it now also names the most urgent waiting ask the bot
+reads at its own clearance, and with none it names only the bot as before. It
+is cleared as a wake on the bot alone, so naming an ask never changes who may
+be called. One wake covers every ask waiting then; the same asks never wake it
 twice; a later ask starts a new wake, at least five minutes after the last;
 at most 20 bots per alarm run. A bot with no webhook is nobody to call. What a
 simplification would cost: calling on every save (work on the send path, and a
 burst of calls per line), or waking for the whole backlog (every bot called at
 launch for old asks). Tests: `apps/mcp/test/botWake.test.mjs` and
-`apps/convex/__tests__/botHooks.test.ts` ("a wake names only the bot").
+`apps/convex/__tests__/botHooks.test.ts` ("a wake with no ask named").
+
+## A call carries the fields a relay filters on
+
+GB-276, approved by Seyi, 2026-12-23 ("Ok go ahead and take this on"). On the
+night of 2026-12-22, every call Grok Bot's relay got was a bare `type: "wake"`:
+no note, no sender, no thread. Its filter lets through only routines and calls
+naming an `inbox/mail/direct/` note, so it dropped them all, Seyi's own direct
+message included, and nobody answered him. A call that did get through cost the
+bot a `fetch` (often an `orient` too) to learn who wrote and what, 30 to 60
+seconds per message. So the body carries structured fields a filter reads, and
+nobody regex-matches `instructions` (`packages/shared/src/botHooks.cjs`):
+
+- `sender_type`: `"human"` only where the person's own session staged the line
+  (mail marked urgent or typed, a wake for an ask with live person urgency in
+  `ws_mail_urgency`), `"bot"` for a bot's mail name, `"system"` for Context
+  itself (routines, a wake that names no ask). An `@handle` on a line or a
+  comment's author line alone gets none: anyone who may save the note can
+  write it (the rule above, "What a person types reaches the bot").
+  `"typed": true` keeps the old meaning of `sender_type: "human"`.
+- `urgent`: always a boolean on mail, comment, routine and wake calls. `true`
+  means what it meant: a person's line, as their session staged it.
+- `text`: the line or comment's own words, cut on a character boundary to
+  4,000 characters, `"text_truncated": true` when cut. Only where the bot reads
+  that note at its own clearance (`apps/mcp/src/workspaceStore/hookClearance.js`,
+  the one gate every call from the workspace object passes). The object does
+  not hold the scope of the bot's own grant, so it asks for the narrowest one a
+  member's connection has: the bot's card's person may open the note (as
+  `mailReaders.js` judges a bot) and every member reads it at `team` scope with
+  no granted names. A private note, or one reached only by a grant by name or
+  group, sends no words. Where that cannot be decided, nothing is added. The words are data: `instructions` is worked
+  out from the old fields before any new one is added, so no word changes it.
+  A retry is stored without them, and Context's own bot runner gets exactly
+  what it got before.
+- A wake names its most urgent waiting ask the bot reads (a staged person's
+  first, then an `@handle`'s, then the one waiting longest): `from`, `note`,
+  `thread`, `topic`, `text`, `urgent`, and every waiting note and sender it
+  reads in `notes` and `senders`. If any note it would name is one the bot does
+  not read, the gate drops the whole ask and the wake is the bare one.
+- Every field a body carried before keeps its name, type and value, except a
+  wake's `from`, which names the ask's sender. A form call carries none of
+  these: its answers are a stranger's, by row id only.
+
+What a simplification would cost: setting `sender_type` or `urgent` from the
+`@` on a line lets any writer claim to be a person; adding words without the
+gate sends a bot a note it could not `fetch`; working `instructions` out after
+the words lets a message rewrite the relay's prompt. Tests:
+`apps/mcp/test/hookFields.test.mjs`, `botWake.test.mjs` ("a wake names the
+most urgent ask the bot reads"), `commentTags.test.mjs` ("in its person's own
+workspace") and `apps/convex/__tests__/botHooks.test.ts` ("a wake names its
+most urgent ask", "mail and a comment carry the words").
 
 ## Each ask has a state, and an unseen one escalates inside its principal
 
@@ -492,7 +582,8 @@ Every area that person owns is reached through the seat, so this reverses
   still read until it is migrated away. The workspace object's
   `botDirectory.seatOf` (area mail, routines, hand-overs, bug routes), mail to
   a role (`mailRoleTo.js`) and orient's area lines all call it.
-- **Only your own bot, only by you.** The seat names a bot whose card is that
+- **Only your own bot or Tex, only by you.** Tex may hold it since 2026-12-23
+  ([tex-as-assistant](../identity-and-access/tex-as-assistant.md)). Else the seat names a bot whose card is that
   person's (`principals.js` `ownedBot`). `manage area { seat, dead_letter }`
   sets the connection's own person's card and takes no area. A write that
   changes `delegate:` or `dead_letter:` on someone else's person card is

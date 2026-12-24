@@ -6,6 +6,10 @@ import { describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
+jest.mock("react-native-safe-area-context", () => ({
+  ...(jest.requireActual("react-native-safe-area-context") as object),
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 jest.mock("../features/onboarding/vaultPicker", () => ({
   pickObsidianVault: async () => ({
     kind: "selected",
@@ -55,7 +59,6 @@ describe("the reusable notes importer", () => {
       root.render(
         createElement(VaultImportBody, {
           workspaceId: "w1" as never,
-          existingData: true,
           startJob: jest.fn(async () => jobStatus()),
           importBatch: jest.fn(async () => jobStatus()),
           testIDPrefix: "settings-vault",
@@ -63,13 +66,12 @@ describe("the reusable notes importer", () => {
       );
     });
 
-    expect(container.textContent ?? "").toContain("Import Markdown");
-    expect(container.textContent ?? "").toContain("How should these notes be added?");
-    expect(container.textContent ?? "").toContain("Merge without replacing");
-    expect(container.textContent ?? "").toContain("Keep it in its own folder");
-    expect(container.textContent ?? "").toContain("Replace everything");
-    expect(container.textContent ?? "").not.toContain("Keep this tab open while files upload");
-    expect(container.textContent ?? "").not.toMatch(/overwrite existing/i);
+    expect(document.body.textContent ?? "").toContain("Import notes");
+    expect(document.body.textContent ?? "").toContain("Add to my notes");
+    expect(document.body.textContent ?? "").toContain("Keep in one folder");
+    expect(document.body.textContent ?? "").toContain("Replace everything");
+    expect(document.body.textContent ?? "").not.toContain("Keep this tab open while files upload");
+    expect(document.body.textContent ?? "").not.toMatch(/overwrite existing/i);
 
     act(() => root.unmount());
     container.remove();
@@ -98,7 +100,6 @@ describe("the reusable notes importer", () => {
     await act(async () => {
       root.render(createElement(VaultImportBody, {
         workspaceId: "w1" as never,
-        existingData: true,
         startJob,
         importBatch,
         clearReplacementBatch,
@@ -106,41 +107,42 @@ describe("the reusable notes importer", () => {
       }));
     });
 
-    const replace = container.querySelector('[data-testid="settings-vault-replace"]') as HTMLElement;
+    const replace = document.body.querySelector('[data-testid="settings-vault-replace"]') as HTMLElement;
     await act(async () => replace.click());
-    expect(container.textContent ?? "").toContain("permanently deletes every existing file in this bucket");
-    expect(container.textContent ?? "").toContain("Context cannot undo this");
-    expect(container.textContent ?? "").toContain("Type “I understand” to continue");
-    expect(container.querySelector('[data-testid="settings-vault-choose"]')).toBeNull();
+    expect(document.body.textContent ?? "").toContain("Every file here is deleted");
+    expect(document.body.textContent ?? "").toContain("This can't be undone");
+    expect(document.body.textContent ?? "").toContain("Type “I understand”");
+    const chooseIsOff = () => (document.body.querySelector('[data-testid="settings-vault-choose"]') as HTMLButtonElement).getAttribute("aria-disabled") === "true";
+    expect(chooseIsOff()).toBe(true);
 
-    const input = container.querySelector('[data-testid="settings-vault-replace-confirmation"]') as HTMLInputElement;
+    const input = document.body.querySelector('[data-testid="settings-vault-replace-confirmation"]') as HTMLInputElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       setter?.call(input, "i understand");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(container.querySelector('[data-testid="settings-vault-choose"]')).not.toBeNull();
+    expect(chooseIsOff()).toBe(false);
 
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       setter?.call(input, "I UNDERSTAND");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(container.querySelector('[data-testid="settings-vault-choose"]')).not.toBeNull();
+    expect(chooseIsOff()).toBe(false);
 
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       setter?.call(input, "  I Understand  ");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(container.querySelector('[data-testid="settings-vault-choose"]')).not.toBeNull();
+    expect(chooseIsOff()).toBe(false);
 
-    const choose = container.querySelector('[data-testid="settings-vault-choose"]') as HTMLElement;
+    const choose = document.body.querySelector('[data-testid="settings-vault-choose"]') as HTMLElement;
     await act(async () => {
       choose.click();
       await Promise.resolve();
     });
-    const upload = container.querySelector('[data-testid="settings-vault-upload"]') as HTMLElement;
+    const upload = document.body.querySelector('[data-testid="settings-vault-upload"]') as HTMLElement;
     await act(async () => {
       upload.click();
       await Promise.resolve();
@@ -152,7 +154,7 @@ describe("the reusable notes importer", () => {
     }));
     expect(clearReplacementBatch).toHaveBeenCalledTimes(1);
     expect(importBatch).toHaveBeenCalledTimes(1);
-    expect(container.textContent ?? "").toContain("Import complete");
+    expect(document.body.textContent ?? "").toContain("Import complete");
 
     act(() => root.unmount());
     container.remove();
@@ -174,7 +176,6 @@ describe("the reusable notes importer", () => {
       root.render(
         createElement(VaultImportBody, {
           workspaceId: "w1" as never,
-          existingData: true,
           startJob,
           importBatch: imported,
           testIDPrefix: "settings-vault",
@@ -183,24 +184,23 @@ describe("the reusable notes importer", () => {
     });
 
     const click = async (testID: string) => {
-      const node = container.querySelector(`[data-testid="${testID}"]`) as HTMLElement;
+      const node = document.body.querySelector(`[data-testid="${testID}"]`) as HTMLElement;
       await act(async () => {
         node.click();
         await Promise.resolve();
       });
     };
 
-    expect(container.textContent ?? "").toContain("Have an Obsidian vault or existing Markdown notes?");
+    expect(document.body.textContent ?? "").toContain("Keeps folders, skips duplicates");
     await click("settings-vault-merge");
-    await click("settings-vault-choose");
-    expect(container.textContent ?? "").toContain("Ready to upload");
-    expect(container.textContent ?? "").toContain("Keep this tab open");
-    expect(container.textContent ?? "").toContain("Upload 1 file");
+    expect(document.body.textContent ?? "").toContain("Ready to import");
+    expect(document.body.textContent ?? "").toContain("Keep this tab open");
+    expect(document.body.textContent ?? "").toContain("1 file · 5 B");
     await click("settings-vault-upload");
 
     expect(imported).toHaveBeenCalledTimes(1);
     expect(startJob).toHaveBeenCalledTimes(1);
-    expect(container.textContent ?? "").toContain("Import complete");
+    expect(document.body.textContent ?? "").toContain("Import complete");
 
     act(() => root.unmount());
     container.remove();
@@ -215,7 +215,6 @@ describe("the reusable notes importer", () => {
       root.render(
         createElement(VaultImportBody, {
           workspaceId: "w1" as never,
-          existingData: true,
           existingJob: {
             strategy: "merge",
             completedFiles: 620,
@@ -231,11 +230,11 @@ describe("the reusable notes importer", () => {
       );
     });
 
-    expect(container.textContent ?? "").toContain("620 of 1800 files finished");
-    expect(container.textContent ?? "").toContain("34%");
-    expect(container.textContent ?? "").toContain("Choose the same vault to resume");
-    expect(container.textContent ?? "").toContain("Choose a vault or notes folder");
-    expect(container.textContent ?? "").not.toContain("How should these notes be added?");
+    expect(document.body.textContent ?? "").toContain("620 of 1800 files uploaded");
+    expect(document.body.textContent ?? "").toContain("34%");
+    expect(document.body.textContent ?? "").toContain("Choose the same folder to carry on");
+    expect(document.body.textContent ?? "").toContain("Choose folder");
+    expect(document.body.textContent ?? "").not.toContain("Add to my notes");
 
     act(() => root.unmount());
     container.remove();
@@ -249,7 +248,6 @@ describe("the reusable notes importer", () => {
     await act(async () => {
       root.render(createElement(VaultImportBody, {
         workspaceId: "w1" as never,
-        existingData: true,
         existingJob: {
           strategy: "replace",
           replacement: {
@@ -269,9 +267,39 @@ describe("the reusable notes importer", () => {
       }));
     });
 
-    expect(container.textContent ?? "").toContain("620 of 1800 existing files removed");
-    expect(container.textContent ?? "").toContain("34%");
-    expect(container.textContent ?? "").not.toContain("0 of 1200 files finished");
+    expect(document.body.textContent ?? "").toContain("620 of 1800 files deleted");
+    expect(document.body.textContent ?? "").toContain("34%");
+    expect(document.body.textContent ?? "").not.toContain("0 of 1200 files");
+
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  test("closing the page puts it away without stopping an import under way", async () => {
+    let finish: (job: ReturnType<typeof jobStatus>) => void = () => {};
+    const importBatch = jest.fn(() => new Promise<ReturnType<typeof jobStatus>>((resolve) => (finish = resolve)));
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const draw = (open: boolean) =>
+      act(async () => {
+        root.render(createElement(VaultImportBody, { workspaceId: "w1" as never, open, startJob: async () => jobStatus(), importBatch, testIDPrefix: "settings-vault" }));
+      });
+    const click = (testID: string) =>
+      act(async () => {
+        (document.body.querySelector(`[data-testid="${testID}"]`) as HTMLElement).click();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+    await draw(true);
+    await click("settings-vault-merge");
+    await click("settings-vault-upload");
+    expect(document.body.textContent ?? "").toContain("0 of 1 files uploaded");
+    await draw(false);
+    expect(document.body.querySelector('[data-testid="settings-vault-import"]')).toBeNull();
+    await act(async () => finish(jobStatus({ completedBatches: [0], completedFiles: 1, createdFiles: 1, status: "complete" })));
+    await draw(true);
+    expect(document.body.textContent ?? "").toContain("Import complete");
 
     act(() => root.unmount());
     container.remove();

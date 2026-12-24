@@ -23,6 +23,7 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import { isArchiveStamp } from "@context/shared/src/archiveMirror.cjs";
 import { folderJobsOf } from "./lib/nodes/folderJobs";
 import { nodeAt } from "./lib/nodes/paths";
+import { copyStale } from "./lib/nodes/treeCopyStop";
 
 const WORKSPACE_PAGE = 20;
 /** Passes one workspace's tidy makes in a row (one date folder each) before leaving the rest to the next hour. */
@@ -49,6 +50,9 @@ export const catchUp = internalMutation({
     const page = await ctx.db.query("noteIdCopies").paginate({ cursor: cursor ?? null, numItems: WORKSPACE_PAGE });
     for (const copies of page.page) {
       if (!(await owesTidy(ctx, copies.workspaceId))) continue;
+      // Off Convex (SUPA-93): `owesTidy` reads Convex's copy of the tree. Once that copy has stopped for a workspace on
+      // its object it is the stale side, so it decides nothing here: no tidy is started from it.
+      if (await copyStale(ctx, copies.workspaceId)) continue;
       await ctx.scheduler.runAfter(0, internal.functions.archiveTidy.tidyWorkspace, { workspaceId: copies.workspaceId });
     }
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.functions.archiveTidy.catchUp, { cursor: page.continueCursor });

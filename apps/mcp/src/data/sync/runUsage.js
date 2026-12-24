@@ -2,7 +2,7 @@
  * One hourly run of the Context usage source (`docs/decisions/data-and-metrics/usage-source.md`):
  * Context-wide activity, by person ids nobody can turn back into an account, written into the one workspace this
  * deployment's config names (`USAGE_WORKSPACE`, a slug; decided by the owner, 2026-11-25: "Only @supa, named in
- * gateway config"), in eleven sheets only its owners can open: four of activity, the app's own vitals, one row per bug report people
+ * gateway config"), in thirteen sheets only its owners can open: four of activity, the app's own vitals, one row per bug report people
  * sent, from the app or by texting Tex (decided by the owner, 2026-11-25: "user reported bugs going into a sheet"), and one row
  * per outbound connector call (`connector-calls.csv`, the Call success metric), from its own unsampled dataset, and
  * Tex onboarding's events and each recent sign-up's life rung (`onboarding.csv`, `rungs.csv`).
@@ -13,7 +13,7 @@
  * 2. **That the person who armed it is still an owner**, by the workspace object's own members.
  * 3. **That the source still is one**: its `about.md` by note id, in a source folder of the Data folder, saying
  *    `source: usage`.
- * 4. **That its eleven sheets are owners only**, by both of the workspace's renderings (member and guest): each must
+ * 4. **That its thirteen sheets are owners only**, by both of the workspace's renderings (member and guest): each must
  *    be `private`, and none sealed. A sheet anyone else could open stops the source before anything is read, so
  *    loosening a sheet or its folder never publishes a row. This holds for an optional sheet that is missing too: its
  *    path is checked before anything is read, and only then is it skipped.
@@ -24,7 +24,7 @@
  */
 
 import { effectiveVisibility, sealedCovers } from "../../privacy/engine.js";
-import { parsedRules } from "../../workspaceStore/serve.js";
+import { parsedRules } from "../../workspaceStore/parsedRules.js";
 import { createControlPlane } from "../../controlPlane.js";
 import { usagePersonId, usagePersonKeyOf } from "../../usage/person.js";
 import { frontMatterFields } from "./about.js";
@@ -33,7 +33,10 @@ import { routeBugReports } from "./bugRouting.js";
 import { alertWhenStuck } from "./usageAlert.js";
 import { bugRoutingOn } from "../../workspaceStore/bugRoutes.js";
 import { sourceFolderOf } from "./run.js";
+import { writeSignupTotal } from "./signupTotal.js";
 import { ownerReader } from "./runApp.js";
+import { COHORT_SHEET, cohortRows } from "./usageCohorts.js";
+import { GUEST_CHAT_SHEET, cutSaid, guestChatRows } from "./usageGuestChats.js";
 import { TOOL_SHEETS, toolCallRows, toolDayRows, toolsSinceOf } from "./usageToolCalls.js";
 import { failed, noteAndDataFolder, noteText, openStoreFor, readSheet, sheetRowAt, stopped, writeOver } from "./runParts.js";
 
@@ -82,7 +85,7 @@ const RETURNING_DAYS = 7;
 export const ONBOARDING_CAPABILITIES = Object.freeze(["habit", "calendar", "email", "checkins", "connectors", "logins", "knows_context"]);
 
 /**
- * The eleven sheets: their file, key, date column, columns and how long each keeps its rows. An `optional` sheet was
+ * The thirteen sheets: their file, key, date column, columns and how long each keeps its rows. An `optional` sheet was
  * added after the source was armed, so a deployment whose owners have not made it yet still runs the others: a missing
  * one is skipped (its path is still checked owners only), and the run says so.
  */
@@ -91,7 +94,8 @@ export const USAGE_SHEETS = Object.freeze({
     file: "activity.csv",
     key: "id",
     date: "day",
-    keepDays: 90,
+    // 400 days, not 90: tex.lc's count of people who texted Tex reads every row (2026-12-21).
+    keepDays: 400,
     columns: [
       { name: "id", type: "text" },
       { name: "day", type: "date" },
@@ -120,8 +124,15 @@ export const USAGE_SHEETS = Object.freeze({
       // The first touch's `ref` token (Billy, 2026-12-01), added after the sheet was made: an older sheet gains it,
       // empty for every account before it, and nothing is guessed for them.
       { name: "ref", type: "text" },
+      // SUPA-349: whether they connected an AI app (never Tex or Context's own clients) within 24 hours of signing up,
+      // empty until those 24 hours are over; the minutes it took, for those who did; and `staff` as in activity.csv.
+      // Rows older than the export's month keep them empty, so a count asks for `ai_day1 >= 0`; of those, only somebody
+      // on today's staff list is marked `staff`.
+      { name: "ai_day1", type: "number" },
+      { name: "ai_minutes", type: "number" },
+      { name: "staff", type: "number" },
     ],
-    added: ["ref"],
+    added: ["ref", "ai_day1", "ai_minutes", "staff"],
   },
   replies: {
     file: "tex-replies.csv",
@@ -260,6 +271,10 @@ export const USAGE_SHEETS = Object.freeze({
   },
   // Tex's tool calls and their daily snapshot, the Tool failures area's live reading (`usageToolCalls.js`).
   ...TOOL_SHEETS,
+  // Each week's sign-ups and how many came back, counts only, from the two sheets above (`usageCohorts.js`).
+  cohorts: COHORT_SHEET,
+  // Each week's group-chat guests and how many started their own chat, counted in the control plane (`usageGuestChats.js`).
+  guestChats: GUEST_CHAT_SHEET,
 });
 
 /**
@@ -326,6 +341,16 @@ export async function ownersOnly(client, paths) {
  * Pure but for the MAC.
  */
 /** The person ids of the export's test users (or its staff, `staffPeople`); none when it names none. */
+/** How many people texted Tex in these activity rows: one each, however many days, staff (by MAC) left out. */
+export function textedTex(rows, staff = new Set()) {
+  const people = new Set();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const person = String(row?.person ?? "");
+    if (person !== "" && String(row?.texted ?? "") === "1" && !staff.has(person)) people.add(person);
+  }
+  return people.size;
+}
+
 export async function testPersonIds(key, testPeople) {
   const ids = new Set();
   for (const userId of Array.isArray(testPeople) ? testPeople : []) {
@@ -334,6 +359,22 @@ export async function testPersonIds(key, testPeople) {
     if (typeof person === "string" && person !== "") ids.add(person);
   }
   return ids;
+}
+
+/**
+ * A sign-up's `ai_day1` and `ai_minutes`, both empty until its first 24 hours are over, connected or not: a share that
+ * counted the early connections but not the people still to connect would read high. After that a connection once
+ * written stays, whatever happens to its grant since; with no entry (an older control plane, or an account past the
+ * export's month) what the sheet holds stays.
+ */
+function firstDayCells(entry, old, now) {
+  const kept = { ai_day1: String(old?.ai_day1 ?? ""), ai_minutes: String(old?.ai_minutes ?? "") };
+  if (entry === undefined) return kept;
+  if (now - entry.at <= DAY_MS) return { ai_day1: "", ai_minutes: "" };
+  if (kept.ai_day1 === "1") return kept;
+  const took = Number.isFinite(entry.aiAt) ? entry.aiAt - entry.at : null;
+  if (took !== null && took <= DAY_MS) return { ai_day1: "1", ai_minutes: String(Math.max(0, Math.round(took / 60_000))) };
+  return { ai_day1: "0", ai_minutes: "" };
 }
 
 export async function usageRows(exported, { key, held, now, staff = new Set() }) {
@@ -388,7 +429,17 @@ export async function usageRows(exported, { key, held, now, staff = new Set() })
 
   // Sign-ups: one row per person, active on their sign-up day or the day after.
   const signups = [];
-  for (const made of exported.signups ?? []) {
+  // The last month's accounts and their first AI connection. An account this run doesn't export as a sign-up is written
+  // again only when the sheet holds it: its first day may have ended, or it connected, since its row was written.
+  const firstDays = new Map();
+  for (const entry of exported.firstDay ?? []) {
+    const person = await mac(entry?.userId);
+    if (person !== null && Number.isFinite(entry.at)) firstDays.set(person, entry);
+  }
+  const exportedPeople = new Set();
+  for (const made of exported.signups ?? []) exportedPeople.add(await mac(made?.userId));
+  const again = [...firstDays].filter(([person]) => !exportedPeople.has(person) && held.signups.has(person)).map(([, entry]) => ({ at: entry.at, userId: entry.userId }));
+  for (const made of [...(exported.signups ?? []), ...again]) {
     const person = await mac(made?.userId);
     if (person === null || !Number.isFinite(made.at)) continue;
     const day = dayOf(made.at);
@@ -401,8 +452,12 @@ export async function usageRows(exported, { key, held, now, staff = new Set() })
     const channel = real !== "" ? real : typeof old?.channel === "string" ? old.channel : "";
     // The ref token the same way: the export's when it is a token, else what the sheet holds, never cleared.
     const ref = typeof made.ref === "string" && REF_TOKEN.test(made.ref) ? made.ref : typeof old?.ref === "string" && REF_TOKEN.test(old.ref) ? old.ref : "";
-    signups.push({ person, day, channel, day1_active: activeThen || flag(old?.day1_active) === "1" ? "1" : "0", ref });
+    signups.push({ person, day, channel, day1_active: activeThen || flag(old?.day1_active) === "1" ? "1" : "0", ref, ...firstDayCells(firstDays.get(person), old, now), staff: staff.has(person) ? "1" : "0" });
   }
+  // Every other sign-up the sheet holds keeps its row. Only somebody on today's staff list is marked: an account that is
+  // gone is on no list, so a mark already there stays and a blank one stays blank, never a guessed 0 (SUPA-347).
+  const written = new Set(signups.map((row) => row.person));
+  for (const [person, old] of held.signups) if (!written.has(person)) signups.push({ ...old, staff: staff.has(person) ? "1" : String(old.staff ?? "") });
 
   for (const reply of exported.replies ?? []) {
     if (!Number.isFinite(reply?.at) || !Number.isFinite(reply.seconds) || (reply.kind !== "one" && reply.kind !== "group")) continue;
@@ -562,7 +617,8 @@ async function runUsageOnce(deps) {
     const bugsSince = firstBugs ? now - FIRST_SINCE_MS : reach;
     // Tex's tool calls are asked for only once their sheet is there, from its newest row.
     const toolsSince = present.includes("toolCalls") ? toolsSinceOf(read.toolCalls.sheet.rows, now) : undefined;
-    exported = typeof deps.usageExport === "function" ? await deps.usageExport(since, bugsSince, toolsSince) : await createControlPlane(env).usageExport(since, bugsSince, toolsSince);
+    const asked = [since, bugsSince, toolsSince, present.includes("guestChats")];
+    exported = typeof deps.usageExport === "function" ? await deps.usageExport(...asked) : await createControlPlane(env).usageExport(...asked);
   } catch {
     return failed(`Context couldn't read usage just now; ${LATER}.`);
   }
@@ -578,16 +634,23 @@ async function runUsageOnce(deps) {
   // Staff (SUPA-188): kept, but every activity row of theirs is marked, so a count can leave them out.
   const staff = await testPersonIds(key, exported.staffPeople);
   const rows = await usageRows(exported, { key, held: { activity: keyed("activity"), signups: keyed("signups") }, now, staff });
+  rows.guestChats = guestChatRows(exported.guestChats);
   rows.toolCalls = toolCallRows(exported.toolCalls);
   rows.toolDays = present.includes("toolCalls") ? toolDayRows(read.toolCalls.sheet.rows, rows.toolCalls, now) : [];
   if (testPeople.size > 0) for (const name of Object.keys(rows)) rows[name] = rows[name].filter(notTest);
+  // After the test users are gone, from every row both sheets will hold.
+  rows.cohorts = present.includes("cohorts") ? cohortRows({ signups: rows.signups, activity: rows.activity, now, channels: SIGNUP_CHANNELS }) : [];
+  // tex.lc's counter (`signupTotal.js`): the people who have texted Tex, staff and test accounts left out, from the
+  // activity sheet's rows and this run's (Dev, 2026-12-21: "people that have texted tex", "no staff no test").
+  if (present.includes("activity")) writeSignupTotal(env, textedTex([...read.activity.sheet.rows, ...rows.activity], staff));
   let total = 0;
   // A sheet that would pass the cap is held back and named; the others are still written, so one sheet's size never
   // stops bug-reports.csv and the routing that reads it (2026-12-04 to 12-08: calls.csv held every sheet back).
   const refused = [];
   for (const name of present) {
     const spec = USAGE_SHEETS[name];
-    const { sheet, text, current } = read[name];
+    const { text, current } = read[name];
+    const sheet = spec.derived === true ? { ...read[name].sheet, rows: [] } : read[name].sheet;
     const merged = mergeSynced({ path: pathOf[name], sheet: sheet.columns.length > 0 ? sheet : null, columns: spec.columns, incoming: rows[name], key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays, handColumns: spec.hand ?? [], addedColumns: spec.added ?? [], fillColumns: spec.fill ?? [], trimToCap: name === "calls" });
     if (!merged.ok) {
       refused.push(merged.refused);
@@ -607,7 +670,7 @@ async function runUsageOnce(deps) {
     }
   }
   if (refused.length > 0) return failed(`The other sheets were written, but ${refused.join("; ")}.`);
-  if (exported.cut === true) return failed("Some rows were written, but there were more than one read holds; the next run reads the rest.");
+  if (exported.cut === true) return failed(cutSaid(exported));
   // Sentences for what this run could not do, each once: a sheet not made yet, and a timing list not read.
   const said = [];
   for (const name of absent) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);

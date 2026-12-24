@@ -17,6 +17,7 @@
  * so the keyboard and the pointer both go through the same handlers.
  */
 
+import { Icon } from "../../../design/components/Icon";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { FlatList, Platform, Pressable, ScrollView, StyleSheet, View, type ListRenderItemInfo } from "react-native";
 import { Text } from "../../../design/components/Text";
@@ -24,6 +25,7 @@ import { pointerType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { selectOptions } from "../../../../../mcp/src/sheets/csv.js";
 import { CellDisplay } from "./CellDisplay";
+import { spokenCell } from "./spokenCell";
 import { CellEditor, type EditorKeys } from "./CellEditor";
 import {
   columnWidths,
@@ -47,11 +49,11 @@ import {
   GUTTER_MIN_WIDTH,
   gutterWidth,
   isNumeric,
-  TYPE_GLYPH,
   type SheetColumn,
   type SheetData,
   type SheetViewState,
 } from "./sheetModel";
+import { TypeMark } from "./TypeMark";
 
 export { COLUMN_WIDTH, ROW_HEIGHT };
 const ADD_WIDTH = 44;
@@ -197,8 +199,10 @@ export function SheetGrid({
   // Rows grow to their wrapped cells, so the list measures them; without wrapping every row is one height.
   const wrapping = columns.some(wraps);
   const bodyCap = maxBodyHeight === undefined ? MAX_BODY_HEIGHT : Math.max(MIN_BODY_ROWS * ROW_HEIGHT, maxBodyHeight);
+  // Wrapped rows are as tall as they draw: the list's own measure once it has one, an estimate until then.
+  const [measured, setMeasured] = useState<number | null>(null);
   const bodyHeight = wrapping
-    ? Math.min(bodyCap, Math.max(ROW_HEIGHT, order.slice(0, 60).reduce((sum, row) => sum + estimateRowHeight(sheet, row, columns, widths), 0)))
+    ? Math.min(bodyCap, measured ?? Math.max(ROW_HEIGHT, order.slice(0, 60).reduce((sum, row) => sum + estimateRowHeight(sheet, row, columns, widths), 0)))
     : Math.min(bodyCap, Math.max(1, order.length) * ROW_HEIGHT);
   // The rule the drag draws down the grid, at the dragged column's right edge.
   const dragAt = drag ? gutterW + widths.slice(0, columns.findIndex((c) => c.name === drag.name) + 1).reduce((sum, w) => sum + w, 0) : 0;
@@ -307,7 +311,7 @@ export function SheetGrid({
             <Pressable
               key={c.name}
               accessibilityRole="button"
-              accessibilityLabel={`${c.name}, row ${index + 1}${marked ? ", has comments" : ""}`}
+              accessibilityLabel={`${c.name}, row ${index + 1}, ${spokenCell(c.type, text)}${marked ? ", has comments" : ""}`}
               onPress={() => onCellPress(row, c.name)}
               style={[...cellStyle, opened && { backgroundColor: colors.commentWash }]}
               testID="sheet-cell"
@@ -356,16 +360,12 @@ export function SheetGrid({
                 style={[styles.headCell, widthOf[c.name], dragging && styles.headDragging]}
                 testID="sheet-header"
               >
-                <Text variant="mono" numberOfLines={1} style={styles.typeGlyph} accessibilityLabel={c.type}>
-                  {TYPE_GLYPH[c.type]}
-                </Text>
+                <TypeMark type={c.type} label={c.type} />
                 <Text variant="meta" numberOfLines={1} style={styles.headName}>
                   {c.name}
                 </Text>
                 {sort === null ? null : (
-                  <Text variant="meta" style={styles.sortMark}>
-                    {sort === "asc" ? "▲" : "▼"}
-                  </Text>
+                  <Icon name={sort === "asc" ? "chevronUp" : "chevronDown"} size={12} />
                 )}
               </Pressable>
               {onResize === undefined || touch ? null : (
@@ -392,9 +392,7 @@ export function SheetGrid({
           })}
           {readOnly ? null : (
             <Pressable accessibilityRole="button" accessibilityLabel="Add a column" onPress={onAddColumn} style={styles.addHead} testID="sheet-add-column">
-              <Text variant="body" style={styles.plus}>
-                +
-              </Text>
+              <Icon name="plus" size={16} />
             </Pressable>
           )}
         </View>
@@ -408,6 +406,7 @@ export function SheetGrid({
           onScrollToIndexFailed={(info) => {
             listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
           }}
+          onContentSizeChange={(_, height) => setMeasured(order.length === 0 ? null : Math.ceil(height))}
           style={{ height: bodyHeight }}
           initialNumToRender={20}
           keyboardShouldPersistTaps="handled"
@@ -489,7 +488,8 @@ const makeStyles = (colors: Colors) =>
     dragRule: { position: "absolute", top: 0, bottom: 0, width: 2, backgroundColor: colors.accent, zIndex: 4 },
     rowTall: { height: "auto" as unknown as number, minHeight: ROW_HEIGHT, alignItems: "stretch" },
     tall: { height: "auto" as unknown as number, minHeight: ROW_HEIGHT },
-    tallTop: { justifyContent: "flex-start", paddingVertical: WRAP_PAD },
+    // One line and its padding make ROW_HEIGHT exactly, the cell's own rule included.
+    tallTop: { justifyContent: "flex-start", paddingTop: WRAP_PAD, paddingBottom: WRAP_PAD - 1 },
     header: { flexDirection: "row", height: 32, backgroundColor: colors.surface2, borderBottomWidth: 1, borderColor: colors.line },
     gutterHead: { width: GUTTER_MIN_WIDTH, borderRightWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2 },
     gutterHeadMark: { alignItems: "flex-end", justifyContent: "center", paddingHorizontal: space.x2 },
@@ -504,11 +504,8 @@ const makeStyles = (colors: Colors) =>
       borderRightWidth: 1,
       borderColor: colors.line,
     },
-    typeGlyph: { color: colors.muted, minWidth: 18, textAlign: "center" },
     headName: { color: colors.text2, flexShrink: 1, fontWeight: "500" },
-    sortMark: { color: colors.accentText, fontSize: pointerType.label },
     addHead: { width: ADD_WIDTH, alignItems: "center", justifyContent: "center" },
-    plus: { color: colors.muted, lineHeight: 18 },
     row: { flexDirection: "row", height: ROW_HEIGHT },
     rowHover: { backgroundColor: colors.chipFill },
     rowMenu: { backgroundColor: colors.accentDim },

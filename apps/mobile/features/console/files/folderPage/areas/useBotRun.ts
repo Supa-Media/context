@@ -31,19 +31,19 @@ export interface BotRun {
   undoFresh(): void;
 }
 
-export function useBotRun(io: BotRunIO | undefined, bot: string): BotRun {
+export function useBotRun(io: BotRunIO | undefined, bot: string, everyMs: number = EVERY_MS): BotRun {
   const [status, setStatus] = useState<RunStatus | null | undefined>(undefined);
   useEffect(() => {
     if (io === undefined) return;
     let live = true;
     const read = () => void io.status(bot).then((next) => live && setStatus(next));
     read();
-    const timer = setInterval(read, EVERY_MS);
+    const timer = setInterval(read, everyMs);
     return () => {
       live = false;
       clearInterval(timer);
     };
-  }, [io, bot]);
+  }, [io, bot, everyMs]);
   const raise = useCallback(async () => {
     if (io === undefined) return null;
     const answer = await io.raise(bot);

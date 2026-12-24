@@ -57,7 +57,10 @@
 import {
   isCrawler,
   OG_CARD_PATH,
-  CONNECT_SLACK_CARD_PATH,
+  linkCardFrom,
+  shareCardFrom,
+  type ShareCard,
+  type LinkCardName,
   GOOGLE_CONNECT_GUIDE_PATH,
   consoleNoteFrom,
   noteLinkFrom,
@@ -139,7 +142,10 @@ export type RouteDecision =
   | { kind: "ingest"; target: string }
   // The Worker's own OpenGraph card image, served from the bundle.
   | { kind: "og-card" }
-  | { kind: "connect-slack-card" }
+  /** The picture of one kind of link (`preview/linkCards.ts`). */
+  | { kind: "link-card"; name: LinkCardName }
+  /** The picture a shared link shows (`preview/shareCards.ts`). */
+  | { kind: "share-picture"; card: ShareCard }
   | { kind: "google-connect-guide" }
   // The site's favicons, served from the bundle. See `icons.ts`.
   | { kind: "icon"; name: IconName }
@@ -306,11 +312,12 @@ export function route(
   if (pathname === OG_CARD_PATH) {
     return { kind: "og-card" };
   }
-  // The card a Slack connect link unfurls with (`preview/meta.ts`).
-  if (pathname === CONNECT_SLACK_CARD_PATH) {
-    return { kind: "connect-slack-card" };
-  }
-  // The picture Tex texts with a Google connect link (`apps/mcp/src/tools/workspaces.js`).
+  // The card a Connect Gmail link unfurls with (`preview/meta.ts`).
+  const linkCard = linkCardFrom(pathname);
+  if (linkCard !== null) return { kind: "link-card", name: linkCard };
+  const sharePicture = shareCardFrom(pathname);
+  if (sharePicture !== null) return { kind: "share-picture", card: sharePicture };
+
   if (pathname === GOOGLE_CONNECT_GUIDE_PATH) {
     return { kind: "google-connect-guide" };
   }
@@ -414,17 +421,6 @@ export function route(
     return { kind: "proxy", upstream: "expo", path };
   }
 
-  // Clean URLs (SUPA-233 Option A, off by default): 301 redirects from legacy
-  // encoded console/note/handle URLs, uppercase paths, and trailing slashes.
-  // Runs AFTER all machine/Worker/public/legal/card/immutable routes so none
-  // of them can ever be displaced.
-  if (options?.cleanUrls === true) {
-    const cleanRedirect = cleanUrlRedirect(url);
-    if (cleanRedirect !== null) {
-      return { kind: "redirect", location: cleanRedirect };
-    }
-  }
-
   // Everything left is a page. Crawlers do not run JavaScript, so the SPA's
   // single index.html would unfurl every URL identically and wrongly; they get
   // real tags instead. `previewFor` reads only the path, and only to look it
@@ -503,7 +499,23 @@ export function route(
       const routePath = siteRoutePath(homePage);
       return routePath === null ? { kind: "not-found" } : { kind: "home-page-preview", routePath };
     }
-    return { kind: "preview", meta: previewFor(pathname) };
+    return { kind: "preview", meta: previewFor(pathname, url.searchParams.get("settings")) };
+  }
+
+  // Clean URLs (SUPA-233 Option A, off by default): 301 redirects from legacy
+  // encoded console/note/handle URLs, uppercase paths, and trailing slashes.
+  // Runs AFTER all machine/Worker/public/legal/card/immutable routes so none
+  // of them can ever be displaced, and AFTER the crawler branch: a link-preview
+  // crawler gets the card for the address it asked about. Ahead of that branch,
+  // the redirect sent `/note/@context/deploy-check.md` to
+  // `/console/context/deploy-check.md` (and `/console/@slug?note=...` likewise),
+  // where no note card is served, so iMessage showed the generic Context card
+  // (Deploy to Production, 2026-12-20 03:00Z). A person still gets the 301.
+  if (options?.cleanUrls === true) {
+    const cleanRedirect = cleanUrlRedirect(url);
+    if (cleanRedirect !== null) {
+      return { kind: "redirect", location: cleanRedirect };
+    }
   }
 
   // A page link opens the page viewer, not the app (`pageViewer.ts`). After

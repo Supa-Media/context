@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { authorityBinding, grantsForFiles } from "../src/projects/authorityBinding.js";
+import { grantsForFiles } from "../src/projects/authorityBinding.js";
 
 const lead = { id: "lead", kind: "human", actor: "alice", parent: null, areas: ["finance"] };
 const bot = { id: "bot", kind: "bot", actor: "assistant", parent: "lead", areas: [] };
@@ -15,23 +15,29 @@ test("a role note is visible immediately but never grants authority by itself", 
   assert.equal(chart.version, 0);
 });
 
-test("signed grant bindings ignore prose and ordering but cover identity, assignments and reporting lines", async () => {
-  const binding = await authorityBinding(files.positions);
-  const stored = { version: 3, record: { ...grants, binding } };
-  const changed = { ...lead, title: "Ops", metrics: ["speed"], etag: "v2" };
-  const live = await grantsForFiles(stored, { ...files, positions: [bot, changed] });
-  assert.equal(live.authorityStale, false);
-  assert.equal(live.chart.record.positions[1].title, "Ops");
-  assert.deepEqual(live.chart.record.authorizedHumans, grants.authorizedHumans);
-  for (const patch of [{ actor: "eve" }, { areas: [] }, { parent: "bot" }, { kind: "bot" }, { id: "other" }]) {
-    const stale = await grantsForFiles(stored, { ...files, positions: [{ ...lead, ...patch }, bot] });
-    assert.equal(stale.authorityStale, true);
-    assert.deepEqual(stale.chart.record.authorizedHumans, {});
+test("the owner's grants follow the position notes as they are now: a seat change needs no republish", async () => {
+  const stored = { version: 3, record: grants };
+  for (const patch of [{ actor: "eve" }, { areas: [] }, { title: "Ops" }, { parent: "bot" }]) {
+    const live = await grantsForFiles(stored, { ...files, positions: [{ ...lead, ...patch }, bot] });
+    assert.equal(live.authorityStale, false);
+    assert.equal(live.chart.version, 3);
+    assert.deepEqual(live.chart.record.authorizedHumans, grants.authorizedHumans);
+    assert.deepEqual(live.chart.record.positions[0], { ...lead, ...patch });
   }
-  const hidden = await grantsForFiles(stored, { ...files, positions: [bot] });
-  assert.equal(hidden.authorityStale, true);
-  assert.doesNotMatch(JSON.stringify(hidden), /alice|finance/);
-  const old = await grantsForFiles({ version: 2, record: { ...files, ...grants } }, { positions: [], issues: [] });
-  assert.equal(old.authorityStale, true);
-  assert.doesNotMatch(JSON.stringify(old), /alice|finance/);
+  // Seats an old chart row still carries are never read: the notes are the chart.
+  const legacy = { version: 3, record: { ...grants, mailSeats: [{ ...lead, actor: "mallory" }] } };
+  assert.equal((await grantsForFiles(legacy, files)).chart.record.positions[0].actor, "alice");
+});
+
+test("position notes with issues hold back the grants until they are fixed", async () => {
+  const broken = await grantsForFiles({ version: 3, record: grants }, { ...files, issues: ["Position notes use duplicate IDs."] });
+  assert.equal(broken.authorityStale, true);
+  assert.deepEqual(broken.chart.record.authorizedHumans, {});
+});
+
+test("a grant naming a position this reader cannot see is left out of what it reads", async () => {
+  const stored = { version: 3, record: { ...grants, links: [{ from: "bot", to: "lead", powers: ["mail"] }] } };
+  const hidden = await grantsForFiles(stored, { ...files, positions: [{ ...bot, parent: null }] });
+  assert.equal(hidden.authorityStale, false);
+  assert.doesNotMatch(JSON.stringify(hidden), /alice|finance|"lead"/);
 });

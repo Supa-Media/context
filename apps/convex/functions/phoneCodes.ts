@@ -1,7 +1,7 @@
 import { checkTwilioVerification, sendTwilioSms, sendTwilioVerification, twilioSmsKeys } from "@supa-media/convex/auth";
 import type { TwilioCheckResult, TwilioSendResult } from "@supa-media/convex/auth";
 import { v } from "convex/values";
-import { internalQuery, type ActionCtx } from "../_generated/server";
+import { internalQuery, type ActionCtx, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { internal } from "../_generated/api";
 import { contextVerifyKeys } from "./lib/phoneCheck";
@@ -31,6 +31,8 @@ import { isFictionalPhone } from "./lib/testAccounts";
 const CODE_LIFETIME_MS = 10 * 60 * 1000;
 /** Wrong codes allowed against one texted code; the per-hour limits sit on top. */
 const MAX_ATTEMPTS = 5;
+/** A code with less than this left is not worth asking for: it would die while being typed. */
+const LIVE_CODE_MIN_MS = 60 * 1000;
 
 /** Six digits, every one equally likely. */
 export function newCode(): string {
@@ -122,6 +124,15 @@ export async function checkCode(ctx: ActionCtx, phone: string, code: string): Pr
   // No code of ours for this phone: Verify sent it, before or without a number.
   const verify = contextVerifyKeys();
   return verify === null ? "wrong" : await checkTwilioVerification(verify, phone, code);
+}
+
+/** Whether `phone` holds a texted code that can still be typed: not used, not out of tries, and not about to expire. */
+export async function hasLiveCode(ctx: QueryCtx, phone: string): Promise<boolean> {
+  const row = await ctx.db
+    .query("phoneCodes")
+    .withIndex("by_phone", (q) => q.eq("phone", phone))
+    .first();
+  return row !== null && row.attempts < MAX_ATTEMPTS && row.expiresAt - Date.now() > LIVE_CODE_MIN_MS;
 }
 
 export const storedSender = internalQuery({

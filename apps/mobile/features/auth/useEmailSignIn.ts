@@ -70,7 +70,12 @@ export function sendError(caught: unknown): string {
   return SEND_FAILED;
 }
 
-export function useEmailSignIn(options: { source: "homepage" | "login"; onSignedIn: () => void }) {
+export function useEmailSignIn(options: {
+  source: "homepage" | "login";
+  onSignedIn: () => void;
+  /** Empty the boxes after a refused code, as the phone flow does: for a screen whose sixth digit is the only submit. */
+  clearsWrongCode?: boolean;
+}) {
   const { signIn } = useAuthActions();
   const enter = useMutation(api.functions.waitlist.enter);
   const describe = useMutation(api.functions.waitlist.describe);
@@ -166,10 +171,14 @@ export function useEmailSignIn(options: { source: "homepage" | "login"; onSigned
       const result = await signIn(signInProviderForEmail(normalized), { email: normalized, code: value.trim() });
       trackEvent("signin_code_result", { method: "email", source: options.source, result: result.signingIn ? "success" : "failed" });
       if (result.signingIn) options.onSignedIn();
-      else setError(CODE_FAILED);
+      else {
+        setError(CODE_FAILED);
+        if (options.clearsWrongCode) setCode("");
+      }
     } catch {
       trackEvent("signin_code_result", { method: "email", source: options.source, result: "failed" });
       setError(CODE_FAILED);
+      if (options.clearsWrongCode) setCode("");
     } finally {
       setSubmitting(false);
     }

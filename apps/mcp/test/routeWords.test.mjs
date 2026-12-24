@@ -22,11 +22,11 @@ import { APP_ROUTES } from "../src/http/appRoutes.js";
 import { TEX_COMPUTER_PATHS } from "../src/http/texComputer.js";
 import { TEX_PAGE_PATHS } from "../src/http/texPage/serve.js";
 import { APP_SEARCH_PATH } from "../src/http/appSearch.js";
+import { APP_TIMINGS_PATH } from "../src/observability/appTimings.js";
 import { TEX_PAGE_SOCKET_PATH } from "../src/http/texPage/live.js";
 import { ACCESS_SOCKET_PATH, TREE_SOCKET_PATH } from "../src/live/presenceRoute.js";
 import { LIVE_TICKET_PATH } from "../src/live/ticket.js";
 import { FILE_OP_PATHS } from "../src/live/fileOpsRoute.js";
-import { GRANT_PATHS } from "../src/live/grantReadRoute.js";
 import { MEETING_SUMMARY_PATH } from "../src/meetings/summarize.js";
 import { MOVER_PAGE_PATH } from "../src/moves/mover.js";
 import { TEX_STORE_PATH } from "../src/texStore/door.js";
@@ -48,6 +48,7 @@ import { PROJECT_LIST_PATH } from "../src/live/projectListRoute.js";
 import { TRASH_LIST_PATH } from "../src/live/trashListRoute.js";
 import { TREE_MANIFEST_PATH } from "../src/live/treeManifestRoute.js";
 import { MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
+import { ATTACHMENT_PATH } from "../src/live/attachmentRoute.js";
 import { METRICS_PATH } from "../src/live/metricsRoute.js";
 import { SEAT_PATH } from "../src/live/seatRoute.js";
 
@@ -60,6 +61,7 @@ const ROUTE_SETS = {
   TEX_COMPUTER_PATHS,
   TEX_PAGE_PATHS,
   APP_SEARCH_PATH: [APP_SEARCH_PATH],
+  APP_TIMINGS_PATH: [APP_TIMINGS_PATH],
   TEX_PAGE_SOCKET_PATH: [TEX_PAGE_SOCKET_PATH],
   LIVE_SOCKETS: [TREE_SOCKET_PATH, ACCESS_SOCKET_PATH, LIVE_TICKET_PATH],
   FILE_OP_PATHS,
@@ -88,9 +90,9 @@ const ROUTE_SETS = {
   TRASH_LIST_PATH: [TRASH_LIST_PATH],
   TREE_MANIFEST_PATH: [TREE_MANIFEST_PATH],
   MAIL_NOTES_PATH: [MAIL_NOTES_PATH],
+  ATTACHMENT_PATH: [ATTACHMENT_PATH],
   METRICS_PATH: [METRICS_PATH],
   SEAT_PATH: [SEAT_PATH],
-  GRANT_PATHS,
   // Exact paths `route.js` names inline.
   INLINE: ["/mcp", "/mcp/chatgpt", "/mcp/chatgpt/v2", "/inbox", "/agent", "/presence", "/collaboration", "/agent-activity", "/approvals"],
 };
@@ -126,6 +128,6 @@ test("every route constant the front door dispatches on is in ROUTE_SETS", () =>
   // `http/route.js` must name a set here (or one built from it).
   const route = readFileSync(new URL("../src/http/route.js", import.meta.url), "utf8");
   const named = new Set([...route.matchAll(/path === ([A-Z][A-Z0-9_]+)|([A-Z][A-Z0-9_]+)\.has\(path\)/g)].map((m) => m[1] ?? m[2]));
-  const covered = new Set([...Object.keys(ROUTE_SETS), "TREE_SOCKET_PATH", "ACCESS_SOCKET_PATH", "LIVE_TICKET_PATH"]);
+  const covered = new Set([...Object.keys(ROUTE_SETS), "TREE_SOCKET_PATH", "ACCESS_SOCKET_PATH", "MAIL_SOCKET_PATH", "LIVE_TICKET_PATH"]);
   assert.deepEqual([...named].filter((n) => !covered.has(n)), [], "route constants with no route set here");
 });

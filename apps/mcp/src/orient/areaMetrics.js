@@ -9,10 +9,13 @@
  * visible too, or the metric is "not found", whatever it is called.
  */
 
-import { evaluate, formatValue, held, parseFormula, plainReading, series } from "../data/formula/index.js";
+import { evaluate, formatValue, held, isRightNow, newestRowAt, parseFormula, plainReading, series } from "../data/formula/index.js";
+import { columnKey } from "../data/formula/parse.js";
+import { formulaRefs } from "../data/formula/refs.js";
+import { narrowSheet } from "../data/narrowSheet.js";
 import { linkedSheets } from "../data/sheetLinks.js";
 import { canSee } from "../privacy/engine.js";
-import { dateMs, parseSheet } from "../sheets/csv.js";
+import { parseSheet } from "../sheets/csv.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { factProps } from "../tree/facts.js";
 import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
@@ -53,8 +56,12 @@ async function metricNote(store, entries, dataFolder, name) {
   return null;
 }
 
-/** A sheet's text parsed as the app and the engine read it, or null for one too large to read. */
-function sheetOf(text) {
+/**
+ * A sheet's text parsed as the app and the engine read it, or null for one too large to read. With `columns`, only the
+ * cells of those columns are kept (`data/narrowSheet.js`).
+ */
+function sheetOf(text, columns) {
+  if (columns !== undefined) return narrowSheet(text, columns);
   const sheet = parseSheet(text);
   return sheet.tooLarge ? null : { columns: sheet.columns, rows: sheet.rows };
 }
@@ -66,22 +73,28 @@ async function textOf(object) {
 /**
  * A sheet's rows as this connection reads them, or null (missing and unseen alike). `cache` (`data/sheetCache.js`)
  * keeps a parsed sheet by its stored etag; it is asked only after this connection's own `canSee` passed, never instead.
+ * One made for a single ask (`live/metricsRoute.js`) also answers `held`, a sheet that ask has already read.
  */
-async function sheetAt(store, scope, rules, overrides, path, groups, cache) {
+async function sheetAt(store, scope, rules, overrides, path, groups, cache, columns) {
   if (!canSee(path, scope, rules, overrides, groups)) return null;
   try {
     if (!cache) {
       const object = await getWithLegacyFallback(store, path);
-      return object ? sheetOf(await textOf(object)) : null;
+      return object ? sheetOf(await textOf(object), columns) : null;
     }
+    const already = cache.held?.(path);
+    if (already !== undefined) return already;
     const head = typeof store.head === "function" ? await store.head(path).catch(() => null) : null;
     const etag = typeof head?.etag === "string" && head.etag !== "" ? head.etag : null;
     const kept = etag === null ? undefined : cache.get(path, etag);
     if (kept !== undefined) return kept;
     const object = await getWithLegacyFallback(store, path);
-    if (!object) return null;
+    if (!object) {
+      cache.missing?.(path);
+      return null;
+    }
     const text = await textOf(object);
-    const sheet = sheetOf(text);
+    const sheet = sheetOf(text, columns);
     const stored = typeof object.etag === "string" && object.etag !== "" ? object.etag : etag;
     if (stored !== null) cache.set(path, stored, sheet, text.length);
     return sheet;
@@ -90,16 +103,62 @@ async function sheetAt(store, scope, rules, overrides, path, groups, cache) {
   }
 }
 
-/** The newest date in a sheet's first date column, in ms, or null: as the app's `lastRowAt` reads it. */
-function lastRowAt(sheet) {
-  const column = sheet?.columns?.find((each) => each.type === "date");
-  if (!column) return null;
-  let latest = null;
-  for (const row of sheet.rows) {
-    const ms = dateMs(row[column.name] ?? "");
-    if (!Number.isNaN(ms) && (latest === null || ms > latest)) latest = ms;
+/** The sheets a formula reads, `[{source, dataset}]`, at most `MAX_SHEETS`. */
+function inputsOf(ast) {
+  const wanted = [];
+  const walk = (node) => {
+    if (node?.type === "agg") wanted.push({ source: node.source, dataset: node.dataset });
+    else if (node?.type === "binary") {
+      walk(node.left);
+      walk(node.right);
+    }
+  };
+  walk(ast);
+  return wanted.slice(0, MAX_SHEETS);
+}
+
+/** The path a formula's `source/dataset` names, by the sheets that source's about note links. */
+const pathOf = (dataFolder, { source, dataset }, links) =>
+  links.find((each) => each.name.toLowerCase() === String(dataset).toLowerCase())?.path ?? `${dataFolder}/${source}/${dataset}.csv`;
+
+/** The sheets each of `abouts` links, by its path, in one read; one this connection cannot see links none. */
+async function linksIn(store, scope, rules, overrides, abouts, groups) {
+  const seen = abouts.filter((path) => canSee(path, scope, rules, overrides, groups));
+  const props = seen.length === 0 ? null : await factProps(store, seen);
+  return new Map(abouts.map((path) => [path, linkedSheets(props?.get(path)?.props?.properties ?? {})]));
+}
+
+/**
+ * What several metrics read together: `links` (each source's linked sheets, by its about note, one read for all of
+ * them), `sheets`, each note's sheet paths by the note's path, so a caller can work out the ones that share a sheet
+ * one after another, and `columns`, the columns they read of each sheet. Paths only: `sheetAt` still judges and reads
+ * each sheet.
+ */
+export async function metricInputs(store, scope, rules, overrides, notes, { groups } = {}) {
+  const inputs = notes.map(({ note, dataFolder }) => {
+    const parsed = parseFormula(word(note.properties.formula));
+    return { path: note.path, dataFolder, ast: parsed.ok ? parsed.ast : null, on: word(note.properties.on), wanted: parsed.ok ? inputsOf(parsed.ast) : [] };
+  });
+  const aboutOf = (dataFolder, source) => `${dataFolder}/${source}/about.md`;
+  const abouts = [...new Set(inputs.flatMap(({ dataFolder, wanted }) => wanted.map(({ source }) => aboutOf(dataFolder, source))))];
+  const links = await linksIn(store, scope, rules, overrides, abouts, groups);
+  const sheets = new Map(
+    inputs.map(({ path, dataFolder, wanted }) => [path, [...new Set(wanted.map((each) => pathOf(dataFolder, each, links.get(aboutOf(dataFolder, each.source)))))]]),
+  );
+  const columns = new Map();
+  for (const { dataFolder, ast, on } of inputs) if (ast !== null) columnsOf(ast, on, (input) => pathOf(dataFolder, input, links.get(aboutOf(dataFolder, input.source)) ?? []), columns);
+  return { links, sheets, columns };
+}
+
+/** Adds to `into`, by sheet path, the columns `ast` reads and the one that places its rows in time. */
+function columnsOf(ast, on, pathFor, into = new Map()) {
+  for (const { source, dataset, column } of formulaRefs(ast)) {
+    const path = pathFor({ source, dataset });
+    if (!into.has(path)) into.set(path, new Set());
+    into.get(path).add(columnKey(column));
+    if (on) into.get(path).add(columnKey(on));
   }
-  return latest;
+  return into;
 }
 
 /**
@@ -107,9 +166,10 @@ function lastRowAt(sheet) {
  * and the app's Areas page (`live/metricsRoute.js`). `note` is `{path, properties}` and `dataFolder` the folder its
  * `metrics/` is in. Answers `{parsed, every, format, empty, latest, series, newest}`: `latest` and each of `series`
  * (oldest first, the current period last) are the engine's results, `newest` the newest dated row across the sheets
- * read. Every sheet is judged by `canSee` on its own path, with `groups` the session's granted names.
+ * read. Every sheet is judged by `canSee` on its own path, with `groups` the session's granted names. A caller working
+ * out several metrics hands each the same `cache`, `links` and `columns` (`metricInputs`) and `dates` (`evaluate.js`).
  */
-export async function workMetric(store, scope, rules, overrides, note, dataFolder, { at = Date.now(), periods = PERIODS_SHOWN, groups, cache } = {}) {
+export async function workMetric(store, scope, rules, overrides, note, dataFolder, { at = Date.now(), periods = PERIODS_SHOWN, groups, cache, links, columns, dates } = {}) {
   const formula = word(note.properties.formula);
   const every = word(note.properties.every) || "week";
   const format = word(note.properties.format);
@@ -124,32 +184,30 @@ export async function workMetric(store, scope, rules, overrides, note, dataFolde
 
   // Each input read once, as the app reads it: `<data>/<source>/<dataset>.csv`, or a sheet its source's about links.
   const sheets = new Map();
-  const linksOf = new Map();
-  const wanted = [];
-  const walk = (node) => {
-    if (node?.type === "agg") wanted.push({ source: node.source, dataset: node.dataset });
-    else if (node?.type === "binary") {
-      walk(node.left);
-      walk(node.right);
-    }
+  const linksOf = links ?? new Map();
+  const linked = async ({ source }) => {
+    const about = `${dataFolder}/${source}/about.md`;
+    if (!linksOf.has(about)) linksOf.set(about, (await linksIn(store, scope, rules, overrides, [about], groups)).get(about));
+    return linksOf.get(about);
   };
-  walk(parsed.ast);
-  for (const { source, dataset } of wanted.slice(0, MAX_SHEETS)) {
-    const key = `${source}\u0000${dataset}`.toLowerCase();
+  const inputs = inputsOf(parsed.ast);
+  for (const input of inputs) await linked(input);
+  const pathFor = (input) => pathOf(dataFolder, input, linksOf.get(`${dataFolder}/${input.source}/about.md`) ?? []);
+  const wanted = columns ?? columnsOf(parsed.ast, on, pathFor);
+  for (const input of inputs) {
+    const key = `${input.source}\u0000${input.dataset}`.toLowerCase();
     if (sheets.has(key)) continue;
-    if (!linksOf.has(source)) {
-      const about = `${dataFolder}/${source}/about.md`;
-      const props = canSee(about, scope, rules, overrides, groups) ? (await factProps(store, [about]))?.get(about)?.props?.properties : null;
-      linksOf.set(source, linkedSheets(props ?? {}));
-    }
-    const linked = linksOf.get(source).find((each) => each.name.toLowerCase() === String(dataset).toLowerCase());
-    sheets.set(key, await sheetAt(store, scope, rules, overrides, linked ? linked.path : `${dataFolder}/${source}/${dataset}.csv`, groups, cache));
+    const path = pathFor(input);
+    sheets.set(key, await sheetAt(store, scope, rules, overrides, path, groups, cache, wanted.get(path)));
   }
-  const kept = await sheetAt(store, scope, rules, overrides, `${withoutTextExtension(note.path)}.csv`, groups, cache);
-  const ctx = { rowsOf: (source, dataset) => sheets.get(`${source}\u0000${dataset}`.toLowerCase()) ?? null, every, now: at, ...(on ? { on } : {}), ...(kept ? { kept } : {}) };
+  const rowsOf = (source, dataset) => sheets.get(`${source}\u0000${dataset}`.toLowerCase()) ?? null;
+  // Only a "right now" metric has readings kept in a sheet of its own; for any other there is none to look for.
+  const now = isRightNow(parsed.ast, { rowsOf, ...(on ? { on } : {}) }) === true;
+  const kept = now ? await sheetAt(store, scope, rules, overrides, `${withoutTextExtension(note.path)}.csv`, groups, cache) : null;
+  const ctx = { rowsOf, every, now: at, dates: dates ?? new WeakMap(), ...(on ? { on } : {}), ...(kept ? { kept } : {}) };
   let newest = null;
   for (const sheet of sheets.values()) {
-    const last = lastRowAt(sheet);
+    const last = sheet === null ? null : newestRowAt(sheet, ctx.dates);
     if (last !== null && (newest === null || last > newest)) newest = last;
   }
   const worked = series(parsed.ast, ctx, periods);

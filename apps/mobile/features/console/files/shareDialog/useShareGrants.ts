@@ -14,8 +14,11 @@ type ShareList = NonNullable<FunctionReturnType<typeof api.functions.nodesAccess
 /** What the share dialog is handed to edit one row's list. See `grants.ts`. */
 export interface ShareGrants {
   list: GrantList;
-  /** Writes a list and its base. Answers once it lands: a sentence to show, or `null`. */
-  save: (write: GrantWrite, expectedVersion: number) => Promise<string | null>;
+  /**
+   * Writes a list and its base. Answers once it lands: a sentence to show, or `null`. `expectedRow` is the list's `row`
+   * fingerprint, when the server gave one: the write is then judged against that row alone (t_c1t8).
+   */
+  save: (write: GrantWrite, expectedVersion: number, expectedRow?: string) => Promise<string | null>;
   /** True while a write is on its way, so the list does not take a second press as a first. */
   saving: boolean;
 }
@@ -73,7 +76,7 @@ export function useShareGrants(workspaceId: string | null, path: string): ShareG
   const setGrantees = useAction(api.functions.nodesAccessFirst.setGrantees);
   const [saving, setSaving] = useState(false);
   const save = useCallback(
-    async (write: GrantWrite, expectedVersion: number): Promise<string | null> => {
+    async (write: GrantWrite, expectedVersion: number, expectedRow?: string): Promise<string | null> => {
       if (workspaceId === null) return grantProblem("NOT_FOUND");
       setSaving(true);
       try {
@@ -83,6 +86,7 @@ export function useShareGrants(workspaceId: string | null, path: string): ShareG
           base: write.base,
           grantees: write.grantees,
           expectedVersion,
+          ...(expectedRow === undefined ? {} : { expectedRow }),
         });
         if (!answer.ok) return grantProblem(answer.code);
         setSaves((count) => count + 1);

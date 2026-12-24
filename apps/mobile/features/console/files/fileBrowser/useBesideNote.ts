@@ -14,8 +14,9 @@
  * the selection like any other.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { guardLeaving } from "../editor";
+import { opensAsDocument } from "../paths";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { OpenNote } from "../types";
@@ -23,17 +24,16 @@ import type { OpenNoteValues } from "./useOpenNote";
 
 type BesideDeps =
   & Pick<FileActionsValues, "workspaceId">
-  & Pick<BrowserStateValues, "autosave" | "dispatch" | "editorRef" | "openRun" | "selectedPathRef" | "setNotice" | "setOpening">
+  & Pick<BrowserStateValues, "autosave" | "besideRef" | "dispatch" | "editorRef" | "openRun" | "selectedPathRef" | "setNotice" | "setOpening">
   & OpenNoteValues;
 
 export function useBesideNote(deps: BesideDeps) {
-  const { autosave, dispatch, editorRef, openNote, openRun, select: selectNote, deselect: deselectNote, selectedPathRef, setNotice, setOpening, workspaceId } = deps;
+  const { autosave, besideRef, dispatch, editorRef, openNote, openRun, select: selectNote, deselect: deselectNote, selectedPathRef, setNotice, setOpening, workspaceId } = deps;
   const [beside, setBeside] = useState<string | null>(null);
-  const besideRef = useRef<string | null>(null);
   const lend = useCallback((path: string | null) => {
     besideRef.current = path;
     setBeside(path);
-  }, []);
+  }, [besideRef]);
 
   // A loan belongs to one context: switching ends it with everything else the browser resets.
   useEffect(() => lend(null), [workspaceId, lend]);
@@ -71,10 +71,13 @@ export function useBesideNote(deps: BesideDeps) {
       // A read still on its way for it must not open it again after this.
       openRun.current += 1;
       setOpening(null);
-      if (editorRef.current.path === path) dispatch({ type: "closed" });
+      // Lent over a note (Agent Mail opens over one) rather than a folder: the editor goes back to that note.
+      const under = selectedPathRef.current;
+      if (under !== null && opensAsDocument(under)) void openNote(under);
+      else if (editorRef.current.path === path) dispatch({ type: "closed" });
       return true;
     },
-    [autosave, dispatch, editorRef, lend, openRun, selectedPathRef, setNotice, setOpening],
+    [autosave, besideRef, dispatch, editorRef, lend, openNote, openRun, selectedPathRef, setNotice, setOpening],
   );
 
   const select = useCallback(

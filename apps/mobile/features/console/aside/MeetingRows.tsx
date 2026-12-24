@@ -5,7 +5,7 @@ import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { pointerType, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 
 /**
  * The Meetings panel's one row shape (owner, 2026-11-19: "looks ugly ...
@@ -67,7 +67,8 @@ export function MeetingRow({
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
-      role="button"
+      // It holds a button of its own, and nothing inside a button is announced.
+      role="link"
       accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => [styles.row, (hovered || pressed) && styles.rowHover]}
       testID={testID}
@@ -101,7 +102,6 @@ export function JoinPill({
 /** The open-note mark at the end of a past row, shown on hover. */
 export function OpenNoteButton({ onPress, accessibilityLabel, testID }: { onPress: () => void; accessibilityLabel: string; testID?: string }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
     <Pressable
       onPress={onPress}
@@ -110,7 +110,7 @@ export function OpenNoteButton({ onPress, accessibilityLabel, testID }: { onPres
       style={({ pressed }) => [styles.square, pressed && styles.pressed]}
       testID={testID}
     >
-      <Icon name="openTab" size={14} color={colors.text2} />
+      <Icon name="openTab" size={14} />
     </Pressable>
   );
 }
@@ -139,7 +139,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: space.x2,
       borderRadius: radii.md,
     },
-    rowHover: { backgroundColor: colors.surface3 },
+    rowHover: { backgroundColor: colors.rowSelected },
     when: { width: 64, color: colors.muted, fontVariant: ["tabular-nums"] },
     // In ink, heavier: blue is only for where you are, never for status (the guide).
     whenNow: { color: colors.text, fontWeight: "600" },

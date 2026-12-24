@@ -106,6 +106,8 @@ export async function gatewaySessionHandler(
       // A group chat's own key, on its turn's grant only (`liveGrants.ts` `texChatIdOf`): the chat whose Tex notes it reaches.
       ...(session.texChatId === undefined ? {} : { texChatId: session.texChatId }),
       ...(session.texTaggerId === undefined ? {} : { texTaggerId: session.texTaggerId }),
+      // That tagger is staff (`controlPlane/session.ts`), so a flag Tex sets to "staff" is on for their group turn.
+      ...(session.texTaggerStaff === true ? { texTaggerStaff: true } : {}),
       // A bot's helper (`helperGrants.ts`): who it works for, so the gateway signs it "<name> via <bot>".
       ...(session.helper === undefined ? {} : { helper: session.helper }), // whose own tag: logins they saved for themselves count (`vault/access.js`)
       // The acting person's feature flags (`lib/featureFlags.ts`): ids only.

@@ -24,6 +24,11 @@ export interface OfflineNotes {
    * desktop apps. Absent means server-first, as a browser tab is.
    */
   deviceFirst?: boolean;
+  /**
+   * A browser tab shows the copy of a note it opened before, read-only, while the current version is asked
+   * (`app.browser-copy`, SUPA-272 option C). Absent or false: server-first, as before.
+   */
+  browserCopy?: boolean;
   reachability: Reachability;
   outbox: Outbox;
   counts: OutboxCounts;

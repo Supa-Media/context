@@ -6,6 +6,8 @@ import test from "node:test";
 import { orient, work, refresh } from "../src/work.mjs";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
 import { helperAgentsOf, promptOf, runCommand } from "../src/scripts.js";
+// SUPA-317: a fixed box size (Standard-4), so the light-helper count never depends on the machine running the tests.
+process.env.BOX_MEMORY_MIB ??= "12288";
 
 // `work helpers` holds its answer while every group runs (HELPERS_HOLD_MS); tests answer at once unless they set it.
 process.env.WORK_HELPERS_HOLD_MS = "0";
@@ -128,7 +130,7 @@ test("withdrawal before expiry skips the model, urgent arrivals refresh, late si
 
 test("fleet orchestrator checks work before and after the model and a wake alone never closes an ask", () => {
   const prompt = promptOf({ bot: "test", botName: "Test", cardPath: "card.md", unified: true });
-  assert.match(prompt, /first action[^\n]*\/tmp\/run\/work overview/i);
+  assert.match(prompt, /first action[^\n]*\/tmp\/botrun\/work overview/i);
   assert.match(prompt, /work refresh --overview/);
   assert.match(prompt, /up to 6 helper groups/);
   assert.match(promptOf({ bot: "test", unified: true, helperLimit: 4 }), /up to 4 helper groups/);
@@ -350,11 +352,11 @@ test("seven assignments can share one of six helper groups until its last claim 
   assert.equal(new Set((await invoke("claimed")).map((row) => row.group)).size, 6);
 });
 
-test("helper limit accepts 1 through 6 and falls back to six for invalid values", async (t) => {
-  for (const [value, limit] of [["1", 1], ["4", 4], ["6", 6], ["7", 6], ["12", 6], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
+test("helper limit accepts 1 through 20 and falls back to six for invalid values", async (t) => {
+  for (const [value, limit] of [["1", 1], ["4", 4], ["6", 6], ["7", 7], ["10", 10], ["15", 15], ["20", 20], ["21", 6], ["12", 12], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
     await t.test(value, async (t) => {
       setHelperLimit(t, value);
-      const { invoke } = setup(t, Array.from({ length: 15 }, (_, i) => ({ kind: "doc", note: i + ".md" })));
+      const { invoke } = setup(t, Array.from({ length: 25 }, (_, i) => ({ kind: "doc", note: i + ".md" })));
       await invoke("start");
       const rows = await invoke("overview");
       for (const row of rows.slice(0, limit)) await invoke("claim", row.claim);
@@ -372,6 +374,9 @@ test("managed helpers reconcile the addressed thread without self-referral or bl
     assert.match(prompt, /same principal.*one vote/i);
     assert.match(prompt, /original thread.*reply_to/i);
     assert.match(prompt, /never close the whole note/i);
+    // An ask settled without a reply closes its own thread, or it is listed again every run (Workhorse, 2026-12-19:
+    // 31 answered rows came back each run and the bot parked).
+    assert.match(prompt, /needs no reply.*close: "<thread id>"/i);
     assert.match(prompt, /existing open ask.*before sending/i);
   }
 });
@@ -421,7 +426,7 @@ test("all managed adapters share dispatch policy and configured capacity", async
 test("dispatch reserves a wave atomically and holds each slot until its helper exits", async t => {
   setHelperLimit(t, "2");
   const { dir, invoke } = setup(t, Array.from({ length: 4 }, (_, i) => ({
-    kind: "doc", note: i + ".md", thread: "lifecycle:code", at: i,
+    kind: "doc", note: i + ".md", thread: "lifecycle:qa", at: i,
   })));
   await invoke("start");
   const [a,b,c,d] = (await invoke("list")).map(row => row.claim);
@@ -440,7 +445,7 @@ test("dispatch reserves a wave atomically and holds each slot until its helper e
 });
 
 test("work helpers holds its answer while every group runs, and answers as soon as one reports", async t => {
-  const { invoke, dir } = setup(t, Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: i + ".md", thread: "lifecycle:code", at: i })));
+  const { invoke, dir } = setup(t, Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: i + ".md", thread: "lifecycle:qa", at: i })));
   await invoke("start");
   const [a, b] = (await invoke("list")).map(row => row.claim);
   await invoke("dispatch", a, "+", b);
@@ -454,6 +459,28 @@ test("work helpers holds its answer while every group runs, and answers as soon 
   started = Date.now();
   assert.deepEqual((await invoke("helpers")).map(h => h.status), ["done", "running"]);
   assert.ok(Date.now() - started < 5000, "a result ends the hold");
+});
+
+test("after 110 minutes work helpers and work wait say wrap up, so the orchestrator ends before the 2-hour stop", async t => {
+  const { invoke, dir } = setup(t, Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: i + ".md", thread: "lifecycle:qa", at: i })));
+  await invoke("start");
+  const [a, b] = (await invoke("list")).map(row => row.claim);
+  await invoke("dispatch", a, "+", b);
+  writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" }));
+  const file = join(dir, "tasks.json");
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  // Before the wrap-up time the answer is the groups alone, and wait keeps its usual answers.
+  assert.equal((await invoke("helpers")).some(row => row.note), false);
+  assert.doesNotMatch(await invoke("wait"), /wrap up/);
+  writeFileSync(file, JSON.stringify({ ...state, startedAt: Date.now() - 111 * 60_000 }));
+  process.env.WORK_HELPERS_HOLD_MS = "60000";
+  t.after(() => { process.env.WORK_HELPERS_HOLD_MS = "0"; });
+  const started = Date.now();
+  const answer = await invoke("helpers");
+  assert.ok(Date.now() - started < 5000, "no hold once it is time to wrap up");
+  assert.deepEqual(answer.slice(0, 2).map(h => h.status), ["done", "running"]);
+  assert.match(answer[2].note, /^wrap up:/);
+  assert.match(await invoke("wait"), /^wrap up:/);
 });
 
 test("a blocker is kept on the ask in Context, so the next run skips it until it lapses or new mail arrives", async t => {
@@ -544,4 +571,64 @@ test("a blocker is kept on the task's newer version when its helper changed the 
   assert.equal(kept.length, 1);
   assert.equal(kept[0].id, claim.split(":")[0]);
   assert.notEqual(kept[0].version, claim.split(":")[1]);
+});
+
+test("a blocker that can't be saved says why, in the gateway's own short words", async t => {
+  // Tex Worker, 2026-12-18: three blocks on pair mail never saved, with no reason in the transcript, and the bot parked.
+  const item = { kind: "mail", note: "m.md", thread: "t_x", at: 1, workKey: ["m", "t_x"] };
+  const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
+  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) => {
+    const { block, ...rest } = JSON.parse(init.body).params.arguments;
+    if (block) return Response.json({ result: { isError: true, content: [{ type: "text", text: "Work list unavailable. The blocker wasn't saved; try again. <x>" }] } });
+    return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, rest) });
+  });
+  const invoke = (...args) => work(dir, call, args);
+  await invoke("start");
+  const [{ claim }] = await invoke("list");
+  await invoke("claim", claim);
+  item.at = 2;
+  const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
+  const answer = await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref");
+  assert.match(answer, /^blocked \(not saved in Context: .*Work list unavailable.*; then .*Work list unavailable.*; the next run will see it again\)$/);
+  assert.doesNotMatch(answer, /[<>]/);
+});
+
+test("a blocker goes on the same ask when the helper's reply moved it to a new task id", async t => {
+  // Tex Worker, 2026-12-18: the claimed task left the list after the helper's reply, and the same note and thread came
+  // back as a new actionable row every run, so the bot parked after three continuations.
+  const item = { kind: "mail", note: "m.md", thread: "t_x", at: 1, workKey: ["m", "t_x"] };
+  const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
+  const kept = [];
+  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) => {
+    const { block, ...rest } = JSON.parse(init.body).params.arguments;
+    if (block) {
+      const [task] = JSON.parse((await workList("worker", { items: [item], cursor: 5 }, {})).content[0].text).tasks;
+      if (task.id !== block.id || task.version !== block.version) {
+        return Response.json({ result: { isError: true, content: [{ type: "text", text: "Stale: that task isn't in your work list at that version." }] } });
+      }
+      kept.push(block);
+      return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, { blocked: true }) });
+    }
+    return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, rest) });
+  });
+  const invoke = (...args) => work(dir, call, args);
+  await invoke("start");
+  const [{ claim }] = await invoke("list");
+  await invoke("claim", claim);
+  item.workKey = ["m", "t_x", "reply"]; // a new row for the same note and thread
+  const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
+  assert.equal(await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref"), "blocked");
+  assert.equal(kept.length, 1);
+  assert.notEqual(kept[0].id, claim.split(":")[0]);
+  // A row on another thread of the same note is never taken for it.
+  await invoke("start");
+  const [{ claim: second }] = await invoke("list");
+  await invoke("claim", second);
+  Object.assign(item, { thread: "t_other", workKey: ["m", "t_other"] });
+  assert.match(await invoke("blocked", second, "Owner", "Wait for approval", deadline, "ref"), /not saved in Context: Stale.*; then Gone from the work list;/);
+  assert.equal(kept.length, 1);
 });

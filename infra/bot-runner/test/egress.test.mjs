@@ -83,6 +83,27 @@ test("the secret's handler sets its header on its own host and hands redirects b
   assert.equal((await entry.fetch(new Request("https://evil.example.com/"))).status, 403);
 });
 
+test("the public gateway health probe can opt out of injected authorization", async () => {
+  const sent = [];
+  const request = new Request("https://context.lc/mcp", {
+    method: "POST",
+    headers: { "x-context-health-check": "1", "content-type": "application/json" },
+    body: "{}",
+  });
+  const answer = await injectFetch(request, { host: "context.lc", header: "Authorization", value: "Bearer private" }, (forwarded) => (sent.push(forwarded), new Response("ok")));
+  assert.equal(answer.status, 200);
+  assert.equal(sent[0].headers.has("authorization"), false);
+  assert.equal(sent[0].headers.has("x-context-health-check"), false);
+});
+
+test("the gateway health probe opt-out also covers the MCP gateway host", async () => {
+  const sent = [];
+  const request = new Request("https://mcp.context.lc/mcp", { method: "POST", headers: { "x-context-health-check": "1" }, body: "{}" });
+  await injectFetch(request, { host: "mcp.context.lc", header: "Authorization", value: "Bearer private" }, (forwarded) => (sent.push(forwarded), new Response("ok")));
+  assert.equal(sent[0].headers.has("authorization"), false);
+  assert.equal(sent[0].headers.has("x-context-health-check"), false);
+});
+
 test("the secret's handler refuses another host, plain HTTP and another port", async () => {
   let reached = 0;
   const fetcher = async () => ((reached += 1), new Response("ok"));

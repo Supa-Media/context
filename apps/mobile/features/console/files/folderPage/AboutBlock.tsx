@@ -220,7 +220,7 @@ const makeStyles = (colors: Colors) =>
     wordsHover: { color: colors.text2 },
     // Held room: laid out, never seen.
     unseen: { opacity: 0 },
-    // The hover tint and the field share the Lede's inset, so pressing moves no word.
+    // The Lede's inset, so the hover tint clears the words.
     press: { marginHorizontal: -6, paddingHorizontal: 6, borderRadius: radii.sm, cursor: "text" as never },
     tap: { minHeight: 44, justifyContent: "center" },
     actions: { flexDirection: "row", alignItems: "center", gap: space.x4, marginTop: space.x1 },

@@ -23,3 +23,32 @@ nobody fails `apps/mcp/test/botGroupMail.test.mjs`; one that left a mixed half's
 
 A simplification that wrote each line where the sender named, sorted a merge by note instead of time, merged without
 the object's marks, or opened no obligation for a pair ask fails `apps/mcp/test/botPairMail.test.mjs`.
+
+## People in a group, started from Agent Mail (Seyi, 2026-12-24)
+
+Seyi: "easily create groups", and, asked who can read a group a person starts, "Open to the whole team".
+
+- **Members.** Bots by mail name and people by `@handle`, 3 to 12 at the start. The workspace object settles each name
+  (`mailRows/who.js`): a handle that is no member of this workspace, an app, a bot without a card and an empty position
+  are refused, whoever asks. So that an editor can pick a colleague the object has not met, the control plane's
+  `resolveHandles` answers an editor too, for this workspace's own members only; an owner's answer is unchanged.
+- **Who can read one.** The team, as for a person's direct mail to a bot. Members say whose Inbox it sits in and who a
+  line reaches, never who may read it: that is the note's own access. No link is made, and a guest finds nothing of it.
+  The New group and Add someone screens say so in one line. Someone added later sees the earlier mail: it is one note.
+- **Starting one.** From New message, or with the same `write mail` a bot uses. A person may leave the name out, and it
+  is called by the others in it; a bot still names its group first. Pressed again after a lost answer, it is the same
+  group. A group bots start among themselves keeps the access its members' cards give it, and stays out of the Inbox.
+- **Changing one.** Whoever is in it adds, takes out or renames: `write mail` on its note with `group`, `add` or
+  `remove` and no text. Two stay at least. The note keeps its path, so its chat, links and threads stay.
+- **One name, one group.** A new group or a new name is checked against what groups are called now, not against their
+  notes' names, which a rename leaves behind. The same name and people is that group. A group the asker can't open is
+  not told to them, so theirs may share its name.
+- **Bots that check in hear it.** What a person says to everyone in a group waits in each member bot's check until the
+  bot reads the note or writes in the thread. It is nobody's to answer: never counted, timed, escalated or handed to
+  a bot outside the group (`botInbox.js` `TO_GROUP`). What a bot says to everyone stays a note, as anywhere else.
+- **A line for one person** goes to everyone with their handle in front. A mail line's `to` can't hold an `@handle`:
+  readers older than this would drop the line.
+
+A simplification that let a stranger in, left a group out of its members' Inbox, or let someone outside it change it
+fails `apps/mcp/test/mailGroupPeople.test.mjs`; one that told an editor of accounts outside the workspace fails
+`apps/convex/__tests__/nodes/setAccess.test.ts`.

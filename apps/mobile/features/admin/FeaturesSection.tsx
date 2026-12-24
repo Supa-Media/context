@@ -12,6 +12,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Text, fonts, space, useThemedStyles, type Colors } from "../design";
+import { StatusWords } from "../design/components/StatusWords";
 import { useCompact, Skeleton } from "./AdminKit";
 import { messageFor } from "./SecretDialogs";
 import { relativeTime } from "./report";
@@ -89,7 +90,7 @@ function FlagRow({ flag, groups }: { flag: Listed["flags"][number]; groups: List
   const { busy, problem, act } = useAct();
   const unlisted = groups.filter((g) => !flag.groups.some((on) => on.groupId === g.groupId));
   const testers = flag.people.length + flag.groups.reduce((n, g) => n + g.size, 0);
-  const expiryTone = flag.daysLeft < 0 ? styles.crit : flag.due ? styles.warn : null;
+  const expiry = flag.daysLeft < 0 ? "blocked" : flag.due ? "waiting" : null;
   return (
     <Row testID={`admin-flag-${flag.id}`}>
       <View style={compact ? styles.headStack : styles.head}>
@@ -100,17 +101,23 @@ function FlagRow({ flag, groups }: { flag: Listed["flags"][number]; groups: List
             <Text variant="meta" style={styles.mono}>
               {flag.id}
             </Text>
-            {" · "}
-            <Text variant="meta" style={expiryTone} testID={`admin-flag-${flag.id}-expiry`}>
-              {expiryLine(flag.daysLeft, flag.expires)}
-            </Text>
+            {expiry === null ? (
+              <Text variant="meta" testID={`admin-flag-${flag.id}-expiry`}>{` · ${expiryLine(flag.daysLeft, flag.expires)}`}</Text>
+            ) : null}
             {flag.updatedAt === null ? null : ` · Changed ${relativeTime(flag.updatedAt)}`}
           </Text>
+          {expiry === null ? null : (
+            <StatusWords tone={expiry} testID={`admin-flag-${flag.id}-expiry`}>
+              {expiryLine(flag.daysLeft, flag.expires)}
+            </StatusWords>
+          )}
         </View>
         <ModeSwitch
           label={`Who has ${flag.label}`}
           options={MODES}
           value={flag.mode as Mode}
+          // No saved mode reads as Off, but staff can still have the flag from code (`staff: true`): a saved Off takes it.
+          unset={flag.mode === "off" && flag.updatedAt === null}
           onChange={(mode) => void act(() => setMode({ flagId: flag.id, mode }), "That did not change. Try again.")}
           disabled={busy}
           testID={`admin-flag-${flag.id}`}
@@ -179,6 +186,5 @@ const makeStyles = (colors: Colors) =>
     words: { flex: 1, minWidth: 0, gap: 2 },
     facts: { marginTop: 4, color: colors.muted },
     mono: { fontFamily: fonts.mono, color: colors.muted },
-    warn: { color: colors.warnText, fontWeight: "600" },
     crit: { color: colors.critText, fontWeight: "600" },
   });

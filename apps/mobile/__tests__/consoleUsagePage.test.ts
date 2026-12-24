@@ -125,9 +125,9 @@ function eventsPanel(html: string): string {
 }
 
 describe("console Usage page", () => {
-  test("is the Usage page, windowed, with no filters and no legacy section", () => {
+  test("is the Usage page, windowed, with the site switch and no legacy section", () => {
     expect(usagePage.key).toBe("usage");
-    expect(usagePage.filters).toEqual({});
+    expect(usagePage.filters).toEqual({ site: "both" });
     expect(usagePage.windowed).toBe(true);
     expect(usagePage.Legacy).toBeUndefined();
   });
@@ -150,7 +150,7 @@ describe("console Usage page", () => {
     expect(html).toContain("214");
     expect(html).toContain("6 · mail 5 · calendar 6 · chat 1");
     expect(html).toContain("@sam");
-    expect(html).not.toContain("Loading…");
+    expect(html).not.toContain('aria-label="Loading"');
   });
 
   test("escapes a client name typed as markup", () => {
@@ -181,7 +181,7 @@ describe("console Usage page", () => {
     const html = renderUsage(undefined);
     expect(html).toContain("context.lc visits");
     expect(html).toContain('<div class="v">—</div>');
-    expect(html.match(/Loading…/g)?.length).toBe(4);
+    expect(html.match(/aria-label="Loading"/g)?.length).toBe(7);
     for (const key of ["u-ev", "u-j", "u-cli", "u-cap"])
       expect(html).toContain(`data-k="${key}"`);
   });
@@ -189,17 +189,17 @@ describe("console Usage page", () => {
   test("the events panel waits for usage, the 14-day daily report and the notes count, all three", () => {
     const noUsage = fake();
     noUsage.usage = undefined;
-    expect(eventsPanel(renderUsage(noUsage))).toContain("Loading…");
+    expect(eventsPanel(renderUsage(noUsage))).toContain('aria-label="Loading"');
 
     const noDaily = fake();
     noDaily.daily = undefined;
-    expect(eventsPanel(renderUsage(noDaily))).toContain("Loading…");
+    expect(eventsPanel(renderUsage(noDaily))).toContain('aria-label="Loading"');
 
     const noNotes = fake();
     noNotes.notes = undefined;
-    expect(eventsPanel(renderUsage(noNotes))).toContain("Loading…");
+    expect(eventsPanel(renderUsage(noNotes))).toContain('aria-label="Loading"');
 
-    expect(eventsPanel(renderUsage(fake()))).not.toContain("Loading…");
+    expect(eventsPanel(renderUsage(fake()))).not.toContain('aria-label="Loading"');
   });
 
   test("the events panel reads the window's totals and the daily trend, with today against yesterday", () => {
@@ -217,7 +217,7 @@ describe("console Usage page", () => {
     const data = fake();
     data.notes = null;
     const panel = eventsPanel(renderUsage(data));
-    expect(panel).not.toContain("Loading…");
+    expect(panel).not.toContain('aria-label="Loading"');
     expect(panel).toContain("Notes created");
   });
 });
