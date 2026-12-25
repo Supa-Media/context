@@ -52,8 +52,54 @@ export function withLateWords(given: {
   // Its own words can come back from a room joined before: only added to, and all there already, they are not put in twice.
   if (since !== null && !isTextOf(since, incoming) && hasEveryWord(shown, incoming) &&
     textEdits(since, shown).every((edit) => edit.kind === "insert")) return null;
-  const { text, gained } = since === null
-    ? mergeTyping(shown, keepBoth(shown, incoming), shown, true)
-    : mergeTyping(since, incoming, shown, true);
+  if (since === null) {
+    const { text, gained } = mergeTyping(shown, keepBoth(shown, incoming), shown, true);
+    return { text, place: (at) => movedPlace(at, gained) };
+  }
+  if (isTextOf(since, incoming)) {
+    const { text, gained } = mergeTyping(since, incoming, shown, true);
+    return { text, place: (at) => movedPlace(at, gained) };
+  }
+  /*
+    The arriving text has moved on from the last one both sides had, so it may already hold some of what was typed
+    since: a room this page filled, then changed by somebody else. The part of each typed insert it holds, as a whole
+    line, counts as agreed, so it is not put in again (Bug Basher's review of context#2059); the rest is merged.
+  */
+  const base = heldSince(since, shown, incoming);
+  if (base === shown) return null;
+  const { text, gained } = mergeTyping(base, incoming, shown, true);
+  if (text === incoming && base !== since) return null;
   return { text, place: (at) => movedPlace(at, gained) };
+}
+
+/**
+ * `since` with the start of each insert typed into `shown` that `incoming` already has. It counts as had when it
+ * makes, with the rest of its line, a whole line of `incoming` that follows the same line as here (or starts both).
+ * A match anywhere else in the note doesn't count, nor a single character.
+ */
+function heldSince(since: string, shown: string, incoming: string): string {
+  const theirs = incoming.split("\n");
+  let base = since;
+  // `textEdits` gives each place in the text as the edits before it left it; `base` has their deletes, and only the
+  // held part of their inserts.
+  let lag = 0;
+  for (const edit of textEdits(since, shown)) {
+    if (edit.kind === "delete") { lag += edit.count; continue; }
+    const at = edit.at + lag;
+    const start = base.lastIndexOf("\n", at - 1) + 1;
+    const endAt = base.indexOf("\n", at);
+    const head = base.slice(start, at);
+    const tail = base.slice(at, endAt === -1 ? base.length : endAt);
+    const above = start === 0 ? null : base.slice(base.lastIndexOf("\n", start - 2) + 1, start - 1);
+    let held = 0;
+    theirs.forEach((line, i) => {
+      if ((i === 0 ? null : theirs[i - 1]) !== above) return;
+      if (line.length < head.length + tail.length || !line.startsWith(head) || !line.endsWith(tail)) return;
+      const part = line.slice(head.length, line.length - tail.length);
+      if ((part.length > 1 || part.length === edit.text.length) && part.trim() !== "" && edit.text.startsWith(part)) held = Math.max(held, part.length);
+    });
+    base = base.slice(0, at) + edit.text.slice(0, held) + base.slice(at);
+    lag -= edit.text.length - held;
+  }
+  return base;
 }
