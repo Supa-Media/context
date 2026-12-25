@@ -537,3 +537,38 @@ needed a brief and two approvals whatever its size. The lane comes from what a c
 
 `node scripts/pr-size.mjs --self-test` fails when a guarded path stops tripping, a faster lane passes, or the trial
 does not end. Loosening the list to make a pull request small removes the only review it would have had.
+
+## Stack pull requests that build on each other
+
+Asked for by the owner (Seyi, 2026-12-25): the team stacks changes that build on
+each other, using [GitHub's stacked pull requests](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs).
+This changes no approval rule, required check or setting.
+
+**When.** Stack a change that needs an earlier, still open pull request. Keep
+unrelated changes as separate pull requests into `main`. All of a stack lives in
+one repository and is a single line, with no two branches on the same layer.
+
+**Steps.**
+
+1. Open the first pull request into `main` as usual.
+2. Branch the next one from the first one's branch and open it against that
+   branch: `gh pr create --draft --base <lower-branch>`.
+3. Link them, listed from bottom to top:
+   `gh api -X POST repos/<owner>/<repo>/stacks -F 'pull_requests[]=<bottom>' -F 'pull_requests[]=<top>'`.
+4. Review and approve each layer on its own exact commit, as its size asks.
+   Each layer runs its own checks.
+5. Settle the lower layers before asking for approval higher up. A push to a
+   lower layer means the layers above need rebasing, and a new commit needs its
+   checks and approvals again. GitHub keeps its own review approvals through a
+   rebase that leaves a diff unchanged, but ours name a commit.
+6. Merge bottom-up, only when every layer being merged is approved, green and
+   unheld. Merging a layer merges everything under it:
+   `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge-async -f merge_method=squash`.
+   Then confirm each layer shows as merged.
+
+**What the usual tooling does not do.** The auto-merge sweep
+(`auto-merge-on-ready.yml`) reads only pull requests into `main`, and its stalled
+merge call cannot merge a stack. Do not rely on it for upper layers.
+
+**Not yet known.** Whether stacking saves any checks or re-reviews. The first
+trial is context#1621 with context#1762, compared against separate pull requests.
