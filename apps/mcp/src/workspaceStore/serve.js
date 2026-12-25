@@ -56,7 +56,7 @@ import { serveOwed } from "./owedList.js";
 import { servePositionMail } from "./positionConversations.js";
 import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "./orgLive.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
-import { changed } from "./treeChanged.js";
+import { changed, pathsTouched, renamedBy } from "./treeChanged.js";
 
 export { parsedRules };
 
@@ -269,19 +269,6 @@ function listingAnswer(store, fields) {
   const { rows: children, more } = tree.children(folder);
   const clearance = { scope: fields.scope, names: new Set(Array.isArray(fields.groups) ? fields.groups.filter((group) => typeof group === "string") : []) };
   return { served: true, listing: listFolderFromRows({ folder, clearance, held, children, more, own: tree.own(folder), roots: tree.jobRows(), sortAt: (path) => tree.sortAt(path) }) };
-}
-
-/** The paths a row change touches, before and after, for a tree watcher (`store.onTreeChange`). */
-function pathsTouched(rows, ids, incoming = []) {
-  const before = rows.get(ids).map((row) => row.path);
-  return [...new Set([...before, ...incoming.map((row) => row?.path).filter((path) => typeof path === "string")])];
-}
-
-/** The rows a push gives another path, read before it lands, as `{from, to}`: a move may take a note out of reach (`treeHead.js`). */
-function renamedBy(rows, incoming) {
-  if (!Array.isArray(incoming)) return [];
-  const to = new Map(incoming.map((row) => [row?.id, row?.path]));
-  return rows.get([...to.keys()]).filter((row) => to.get(row.id) !== row.path).map((row) => ({ from: row.path, to: to.get(row.id) }));
 }
 
 /**

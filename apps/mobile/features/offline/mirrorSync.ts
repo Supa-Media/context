@@ -254,8 +254,7 @@ export async function commitListing(
 /**
  * Walk one context's manifest and commit its metadata — no bodies. What the
  * console asks for when a person opens a context, so the tree is current
- * before any download starts. `failed` when the walk could not be made or was cut
- * short, so what the device holds may still name notes this person lost.
+ * before any download starts. `failed`: no whole walk, so the device may still hold notes this person lost.
  */
 export async function refreshMetadata(
   deps: MirrorSyncDeps,
