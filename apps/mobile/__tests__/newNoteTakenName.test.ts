@@ -43,10 +43,16 @@ let mockCache: ConsoleGrantCache;
 const mockGrant = ({ workspaceId }: { workspaceId: string }, refresh: GrantRefresh = false) =>
   mockCache.get(workspaceId, mockIssue, refresh);
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockGrant }));
+// The socket's one-use ticket is the gateway's; here it is the token, marked, so a room that is asked for is seen.
+jest.mock("@context/shared/src/liveTicket.cjs", () => ({
+  ...jest.requireActual<Record<string, unknown>>("@context/shared/src/liveTicket.cjs"),
+  fetchLiveTicket: async ({ token }: { token: string }) => `ticket-${token}`,
+}));
 
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useTabs } from "../features/console/files/useTabs";
 import { useNoteRoom } from "../features/console/presence/useNoteRoom";
+import { isUnsaved } from "../features/console/files/editor";
 import { roomPathOf } from "../features/console/files/noteEditor/trashed";
 import { legacyDraftFor } from "../features/console/collaboration/legacyDraft";
 
@@ -62,9 +68,15 @@ let room: ReturnType<typeof useNoteRoom>;
 /** Whether the note took typing, on every render: a freeze between two checks cannot hide. */
 let typable: { path: string | null; typable: boolean }[];
 
+/** The notes whose live room was asked for, in order. */
+let joined: string[] = [];
 /** A presence socket that never opens: this is about the durable controller. */
 class QuietSocket {
   static OPEN = 1;
+  constructor(url: string) {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith("/presence")) joined.push(searchParams.get("note")!);
+  }
   readyState = 0;
   onopen = null;
   onclose = null;
@@ -87,6 +99,7 @@ function mount() {
       endpoint: "https://gateway.example/mcp",
       notePath: roomPathOf(browser),
       conflicted: browser.editor.status === "conflict",
+      unsaved: isUnsaved(browser.editor),
       textForSeed: () => browser.editor.draft,
       etagForSeed: () => browser.editor.etag,
       legacyDraft: () => legacyDraftFor(browser.editor),
@@ -133,6 +146,7 @@ describe("a new note whose untitled name was taken", () => {
     jest.setSystemTime(new Date(2026, 10, 4, 22, 0, 0));
     localStorage.clear();
     typable = [];
+    joined = [];
     server = { doc: new Y.Doc(), revision: 1, path: FROM, shared: false, delayMs: 0 };
     server.doc.getText("note").insert(0, "# untitled-2026-11-04\n\nolder\n");
     files.clear();
@@ -198,6 +212,27 @@ describe("a new note whose untitled name was taken", () => {
     expect(browser.editor.path).toBe(`${FOLDER}/Shopping.md`);
     expect(files.get(`${FOLDER}/Shopping.md`)).toBe("# Shopping\n\n");
     expect(files.get(FROM)).toBe("# untitled-2026-11-04\n\nolder\n");
+  });
+
+  /*
+    M10 (SUPA-343): a new note is on no server until something is typed in it,
+    so its room answered "not found" for as long as it was empty, and the
+    header said "Reconnecting". SABOTAGE: dropping `!options.unsaved` from
+    `useNoteRoom` fails this at the first check.
+  */
+  test("its live room is joined once it is saved, and not before", async () => {
+    await settle(10);
+    await act(async () => browser.toggleFolder(FOLDER));
+    await act(async () => browser.createUntitled(FOLDER, "note"));
+    await settle(10_000);
+    expect(browser.editor.path).toBe(FROM);
+    expect(joined).toEqual([]);
+    expect(room.presence.summary).toBe("");
+    await act(async () => browser.setTitleCaret!(true));
+    await type("# Shopping\n\n");
+    await settle(5000);
+    expect(joined).toContain(browser.editor.path);
+    expect(joined).not.toContain(FROM);
   });
 
   test("the title is not selected again over what was typed", async () => {

@@ -469,6 +469,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A mid-run reply forks the live run, and hands its directive back](./app-and-console/bot-runner.md#a-mid-run-reply-forks-the-live-run-and-hands-its-directive-back-2026-12-23) (2026-12-23)
 - [A bot can be a coordinator of its own threads](./app-and-console/bot-coordinators.md) (2026-12-23)
 - [The door between Context and Tex for a bot](./app-and-console/bot-door.md) (2026-12-24)
+- [A bot's helpers on Tex run in the bot's own box](./app-and-console/bot-box-helpers.md) (2026-12-24)
 - [Each run of a bot has its own grant](./app-and-console/bot-run-grants.md) (2026-12-24)
 - [One kind of bot](./app-and-console/one-kind-of-bot.md) (2026-12-24)
 - [Each run of a bot has its own grant](./app-and-console/bot-run-grants.md) (2026-12-24)

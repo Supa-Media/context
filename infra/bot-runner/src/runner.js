@@ -55,6 +55,7 @@ import { COORDINATOR_REST_MS, coordinatorOn, coordinatorSwitch, hasLoop, neverRe
 import { sendState } from "./botState.js";
 import { boxWork, stoppedWork, workOf } from "./workSignal.js";
 import { bringThreads, saveThreads } from "./threadKeeper.js";
+import { TEX_KIND, assignHelper, cancelHelper, helperSpend, helperStatus, messageHelper, tickHelpers } from "./texHelpers.js";
 import { PULLS_MS, lastSignals, sendSignals, signalsOn, splitSignals } from "./signals.js";
 
 const GRACE_MS = 2 * 60 * 1000;
@@ -363,7 +364,9 @@ export class BotRunner extends DurableObject {
   }
 
   async alarm() {
-    if ((await this.read("kind")) === "login") return this.endLogin();
+    const kind = await this.read("kind");
+    if (kind === "login") return this.endLogin();
+    if (kind === TEX_KIND) return tickHelpers(this, log);
     const state = await this.read("state", "idle");
     if (state === "running" || state === "finishing") return this.poll();
     return this.start();
@@ -803,6 +806,13 @@ export class BotRunner extends DurableObject {
       return null;
     }
   }
+
+  // The helpers of a bot on Tex, in an object of their own (`texHelpers.js`); the spend is told to the bot's own.
+  assignHelper(ask) { return assignHelper(this, ask); }
+  helperStatus(ask) { return helperStatus(this, ask); }
+  messageHelper(ask) { return messageHelper(this, ask); }
+  cancelHelper(ask) { return cancelHelper(this, ask); }
+  helperSpend(ask) { return helperSpend(this, ask); }
 
   // Sign-in and probes use dedicated objects. Neither can restore a bot snapshot or reach its MCP grant.
   antigravity(ask) { return this.#handoff(() => agyAction(this, this.ctx, ask)); }

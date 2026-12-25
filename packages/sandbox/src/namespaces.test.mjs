@@ -86,3 +86,29 @@ test("a new preview with every gateway class in one budgets its gateway's, its e
   const deployed = summarize([...ns("context-mcp", 470), ...ns("context-mcp-pr801"), ...ns("context-emulators-pr801")]);
   assert.equal(headroomFor(deployed, 801, { objects: "v2", tex: false }).adds, false, "a push to it takes no turn");
 });
+
+test("a finished preview made before BotStore takes no turn in either older layout; anything still to be made does", () => {
+  const adds = (own, options) => headroomFor(summarize([...ns("context-mcp", 400), ...own]), 5, options).adds;
+  const emulators = ns("context-emulators-pr5");
+  const tex = ns("context-agent-pr5", TEX_NAMESPACES);
+  // Ten gateway classes apart, or four of them in one beside the other six; and the emulators' one.
+  for (const [objects, gateway, total] of [[null, 10, 11], ["v1", 7, 8]]) {
+    const finished = [...ns("context-mcp-pr5", gateway), ...emulators];
+    assert.equal(finished.length, total);
+    assert.equal(adds(finished, { objects, tex: false }), false, `${total}, finished`);
+    assert.equal(adds([...finished, ...tex], { objects }), false, `${total}, finished with Tex`);
+    assert.equal(adds(finished, { objects }), true, `${total}, adding Tex`);
+    assert.equal(adds(finished, { objects, tex: false, recreate: true }), true, `${total}, made again`);
+    assert.equal(adds(finished.slice(1), { objects, tex: false }), true, `${total}, one more class missing`);
+    assert.equal(adds([], { objects, tex: false }), true, "new");
+  }
+  assert.equal(adds(emulators, { objects: "v2", tex: false }), true, "all in one, only the emulators made");
+  assert.equal(adds([], { objects: "v2", tex: false }), true, "all in one, new");
+});
+
+test("a finished older preview still needs its room above the reserve", () => {
+  const own = [...ns("context-mcp-pr5", 10), ...ns("context-emulators-pr5")];
+  const at = (free) => headroomFor(summarize([...ns("context-mcp", NAMESPACE_LIMIT - own.length - free), ...own]), 5, { tex: false });
+  assert.deepEqual(at(RESERVED_NAMESPACES + 2), { ok: true, needed: 2, existing: 11, adds: false });
+  assert.equal(at(RESERVED_NAMESPACES + 1).ok, false);
+});
