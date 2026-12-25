@@ -17,7 +17,8 @@
  *    list in .github/change-filters.yml; then jest asks which tests relate to the changed
  *    source files. A change to a file a committed bundle is built from also
  *    runs that bundle's own test, which reads its sources by path
- *    (`BUNDLE_TESTS`), whatever the filter or the cap says.
+ *    (`BUNDLE_TESTS`), whatever the filter or the cap says, and a change to
+ *    the app's own source runs every test that scans it by path (`scanTests`).
  *  - convex (apps/convex): the same for the convex list, then
  *    `vitest list --changed` for the tests that import a changed module,
  *    plus the structure tests that read function modules by path
@@ -40,7 +41,7 @@
  *   node scripts/precheck-tests.mjs [--root <dir>] [--base <sha>] [--dry-run]
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHANGE_FILTERS, changeFilter, matches, workspacePaths } from "./check-ci-path-gates.mjs";
@@ -210,14 +211,42 @@ export function bundleTests(root, changed) {
 }
 
 /**
+ * Does this test file list the app's folders itself? Such a test (the palette's, say) reads every file it finds by
+ * path, so jest never links it to a change: context#2007 named a colour in a new page, its checks passed, and main was
+ * red until context#2031. Told by what the file does, so a new one is covered the day it is written.
+ */
+export const listsFolders = (text) => /\breaddir(Sync)?\b|\bopendir(Sync)?\b|\bglob(Sync)?\(|\bls-files\b/.test(text);
+export const scansApp = (text) => listsFolders(text) && /["'`/](features|app)["'`/]/.test(text);
+
+/** The app's own source: what its screens and routes are made of. A deleted file counts. */
+const APP_SOURCE = new RegExp(`^${MOBILE}/(features|app)/.*\\.(ts|tsx|js|jsx|mjs|cjs)$`);
+
+/** Every file under the mobile tests' folder, as repository paths. */
+export function mobileTestFiles(root) {
+  const folder = join(root, MOBILE, "__tests__");
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .map((file) => `${MOBILE}/__tests__/${file.replaceAll("\\", "/")}`)
+    .filter((file) => SOURCE.test(file) && isFile(join(root, file)));
+}
+
+/** The tests that scan the whole app, when the app's source changed; none otherwise. */
+export function scanTests(root, changed) {
+  if (!changed.some((file) => APP_SOURCE.test(file))) return [];
+  return mobileTestFiles(root)
+    .filter((file) => /\.test\.[a-z]+$/.test(file) && scansApp(readFileSync(join(root, file), "utf8")))
+    .sort(byPath);
+}
+
+/**
  * The mobile tests related to the branch's changed source files, through jest's
  * own dependency walk. Only a change that touches the mobile filter's paths
  * asks jest at all; the answer is repository-relative test paths.
  */
 export function selectMobile({ root, changed }) {
   if (!existsSync(join(root, MOBILE))) return { tests: [], skipped: `${MOBILE} is not in this checkout` };
-  // Asked first: a bundle has sources outside the mobile filter's paths, and a deleted one is a change too.
-  const always = bundleTests(root, changed);
+  // Asked first: a bundle has sources outside the mobile filter's paths, and a deleted file is a change too.
+  const always = [...new Set([...bundleTests(root, changed), ...scanTests(root, changed)])].sort(byPath);
   const only = (skipped) => (always.length > 0 ? { tests: always, always } : { tests: [], skipped });
   if (reachesSuite(root, "mobile", changed).length === 0) return only("no changed file reaches it");
   const sources = changed.filter((file) => SOURCE.test(file) && isFile(join(root, file)));
