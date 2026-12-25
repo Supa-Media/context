@@ -20,7 +20,7 @@
 import { effectiveVisibility } from "../privacy/engine.js";
 import { indexableText } from "../encryption/format.js";
 import { isIndexableNote } from "../search/indexable.js";
-import { deleteStatements, FTS_TABLE, projectNote, upsertStatements } from "../search/d1/project.js";
+import { FTS_TABLE, ftsTableFor, projectNote } from "../search/d1/project.js";
 import { rankedRows, rankedSearchParams, rankedSearchSql, searchParams, searchSql, withWholeLines } from "../search/d1/query.js";
 import { fieldWordCounts } from "../search/sharedWords.js";
 import { searchesArchive } from "../search/priors.js";
@@ -93,8 +93,8 @@ const SCHEMA = [
 
 const FTS_TABLES = Object.values(FTS_TABLE);
 const TABLES = new Set(FTS_TABLES);
-/** A statement into one of the full-text tables: whether it removes or adds, and which table. */
-const FTS_STATEMENT = new RegExp(`^\\s*(DELETE FROM|INSERT INTO) (${FTS_TABLES.join("|")})\\b`);
+/** What a chunk is searched by: a chunk is written again only when one of these changed. */
+const CHUNK_FIELDS = ["title", "headings", "tags", "body"];
 
 export class SearchAskRefused extends Error {
   constructor(message) {
@@ -143,24 +143,46 @@ export function workspaceSearch(sql, { rows, objects }) {
     const held = all(sql.exec(`SELECT etag, size FROM ${table} WHERE key = ?`, where.key))[0];
     return held === undefined ? undefined : { etag: held.etag, size: Number(held.size ?? 0) };
   };
+  /** The chunks held for `path`: `at` is the entry's own rowid in `ws_search_chunks`, `id` the chunk's in `tbl`. */
+  const heldChunks = (path) => all(sql.exec("SELECT rowid AS at, tbl, id FROM ws_search_chunks WHERE path = ?", path));
+  const dropChunk = ({ at, tbl, id }) => {
+    sql.exec(`DELETE FROM ${tbl} WHERE rowid = ?`, id);
+    sql.exec("DELETE FROM ws_search_chunks WHERE rowid = ?", at);
+  };
   /**
-   * Run the search database's own statements for `path` (`search/d1/project.js`), except that its chunks are removed
-   * by the rowids kept for them, and each chunk inserted has its rowid kept.
+   * Make `path`'s entry what `projected` (`projectNote`) says, writing only what differs: a chunk with the same words
+   * is left alone, a changed one is updated where it is, and one the note no longer has is removed. A chunk in the other
+   * tier's table is always removed. A visibility with no table (`ftsTableFor`) keeps no chunk at all.
    */
-  const run = (path, statements) => {
-    for (const table of FTS_TABLES) {
-      sql.exec(`DELETE FROM ${table} WHERE rowid IN (SELECT id FROM ws_search_chunks WHERE path = ? AND tbl = ?)`, path, table);
+  const keep = (path, { note, chunks }) => {
+    const table = ftsTableFor(note.visibility);
+    const held = new Map();
+    for (const entry of heldChunks(path)) {
+      const chunk = entry.tbl === table ? all(sql.exec(`SELECT ord, title, headings, tags, body FROM ${table} WHERE rowid = ?`, entry.id))[0] : undefined;
+      if (chunk === undefined || held.has(Number(chunk.ord))) dropChunk(entry);
+      else held.set(Number(chunk.ord), { ...entry, chunk });
     }
-    sql.exec("DELETE FROM ws_search_chunks WHERE path = ?", path);
-    for (const statement of statements) {
-      const into = FTS_STATEMENT.exec(statement.sql);
-      if (into?.[1] === "DELETE FROM") continue;
-      sql.exec(statement.sql, ...statement.params);
-      if (into?.[1] === "INSERT INTO") sql.exec("INSERT INTO ws_search_chunks (path, tbl, id) VALUES (?, ?, last_insert_rowid())", path, into[2]);
+    for (const chunk of table === undefined ? [] : chunks) {
+      const was = held.get(chunk.ord);
+      held.delete(chunk.ord);
+      if (was === undefined) {
+        sql.exec(`INSERT INTO ${table} (path, ord, title, headings, tags, body) VALUES (?, ?, ?, ?, ?, ?)`, path, chunk.ord, chunk.title, chunk.headings, chunk.tags, chunk.body);
+        sql.exec("INSERT INTO ws_search_chunks (path, tbl, id) VALUES (?, ?, last_insert_rowid())", path, table);
+      } else if (CHUNK_FIELDS.some((field) => was.chunk[field] !== chunk[field])) {
+        sql.exec(`UPDATE ${table} SET title = ?, headings = ?, tags = ?, body = ? WHERE rowid = ?`, chunk.title, chunk.headings, chunk.tags, chunk.body, was.id);
+      }
     }
+    for (const entry of held.values()) dropChunk(entry);
+    sql.exec(
+      `INSERT INTO notes (path, version, visibility, title, uploaded, chunks, indexed_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(path) DO UPDATE SET version = excluded.version, visibility = excluded.visibility, title = excluded.title,
+         uploaded = excluded.uploaded, chunks = excluded.chunks, indexed_at = excluded.indexed_at`,
+      path, note.version, note.visibility, note.title, note.uploaded, note.chunks, note.indexed_at,
+    );
   };
   const drop = (path) => {
-    run(path, deleteStatements(path));
+    for (const entry of heldChunks(path)) dropChunk(entry);
+    sql.exec("DELETE FROM notes WHERE path = ?", path);
     sql.exec("DELETE FROM ws_search_held WHERE path = ?", path);
   };
 
@@ -189,10 +211,9 @@ export function workspaceSearch(sql, { rows, objects }) {
       }
       read = found.body.byteLength ?? 0;
       const content = indexableText(new TextDecoder().decode(found.body));
-      const projected = projectNote(want.path, { version: want.etag, uploaded: null, visibility: want.visibility, content });
-      run(want.path, upsertStatements(want.path, projected));
+      keep(want.path, projectNote(want.path, { version: want.etag, uploaded: null, visibility: want.visibility, content }));
     }
-    sql.exec("INSERT INTO ws_search_held (path, row_id) VALUES (?, ?) ON CONFLICT(path) DO UPDATE SET row_id = excluded.row_id", want.path, id);
+    sql.exec("INSERT INTO ws_search_held (path, row_id) VALUES (?, ?) ON CONFLICT(path) DO UPDATE SET row_id = excluded.row_id WHERE row_id IS NOT excluded.row_id", want.path, id);
     return read;
   };
 

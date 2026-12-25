@@ -87,6 +87,32 @@ export function mirrorOutbox(sql) {
       return [...taken, ...queued].sort((a, b) => Number(a.seq) - Number(b.seq)).flatMap((row) => JSON.parse(row.change).record.moves);
     },
 
+    /** Whether the access changes kept here last put `kind:id` on any row. */
+    lastPut(kind, id) {
+      const on = new Set();
+      const holds = (grantee) => grantee.kind === kind && grantee.id === id;
+      for (const { op, record } of outbox.unseen(0)) {
+        if (op === "dropGrantee" && holds(record)) on.clear();
+        if (op !== "access") continue;
+        const row = `${record.kind}:${record.noteId ?? record.rowId}`;
+        if ((record.removed ?? []).some(holds)) on.delete(row);
+        if ((record.added ?? []).some(holds)) on.add(row);
+      }
+      return on.size > 0;
+    },
+
+    /** Who the access changes kept here last put on a row: `kind:id` to `{kind, id, role}`. Whoever they last took off is not named. */
+    lastList(token, kind) {
+      const list = new Map();
+      for (const { op, record } of outbox.unseen(0)) {
+        if (op === "dropGrantee") list.delete(`${record.kind}:${record.id}`);
+        if (op !== "access" || (record.noteId ?? record.rowId) !== token || record.kind !== kind) continue;
+        for (const grantee of record.removed ?? []) list.delete(`${grantee.kind}:${grantee.id}`);
+        for (const grantee of record.added ?? []) list.set(`${grantee.kind}:${grantee.id}`, { kind: grantee.kind, id: grantee.id, role: grantee.role });
+      }
+      return list;
+    },
+
     /**
      * Ask the control plane for a push of its access as it is after everything queued: a change of nothing, judged
      * against a version it never holds (`objectAccessMirror.ts` `settleVersion`). Returns whether it was queued.

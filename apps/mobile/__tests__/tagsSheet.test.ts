@@ -163,3 +163,30 @@ describe("the Tags sheet", () => {
     expect(closed).toEqual([]);
   });
 });
+
+describe("the tags in the box (SUPA-337)", () => {
+  test("taking one off puts the cursor back in the box", () => {
+    mount(["client", "lead"]);
+    const chip = all("tag-chip")[0] as HTMLElement;
+    act(() => {
+      chip.focus();
+      chip.click();
+    });
+    expect(all("tag-chip")).toHaveLength(1);
+    expect(document.activeElement).toBe(byLabel("Add a tag"));
+  });
+
+  test("a long one is cut to the box, with its × kept", () => {
+    mount(["a long tag that nobody would ever fit in one line of a phone"]);
+    const chip = all("tag-chip")[0] as HTMLElement;
+    expect(getComputedStyle(chip).maxWidth).toBe("100%");
+    const words = [...chip.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent!.startsWith("a long tag"))!;
+    expect(getComputedStyle(words).textOverflow).toBe("ellipsis");
+    expect(getComputedStyle(words).flexShrink).toBe("1");
+  });
+
+  test("on a phone one is a finger's 44 tall", () => {
+    mount(["client"]);
+    expect(getComputedStyle(all("tag-chip")[0]!).minHeight).toBe("44px");
+  });
+});

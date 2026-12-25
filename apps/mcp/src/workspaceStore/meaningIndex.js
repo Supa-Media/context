@@ -29,7 +29,7 @@
 
 import { effectiveVisibility } from "../privacy/engine.js";
 import { isIndexableNote } from "../search/indexable.js";
-import { meaningPassages, meaningTierFor } from "../search/meaning/project.js";
+import { meaningPassages, meaningTierFor, passageHash } from "../search/meaning/project.js";
 import { EMBED_BATCH, MEANING_DIMENSIONS } from "../search/meaning/embed.js";
 import { parsedRules } from "./parsedRules.js";
 import { TEX_TABLES, texObjects } from "../texStore/objects.js";
@@ -53,8 +53,12 @@ export const QUERY_TOP_K = 50;
 /** Passages scored by their bytes after the bits' scan. */
 export const CANDIDATES = 400;
 const WORDS = MEANING_DIMENSIONS / 32;
-/** The index's own layout; an index from an earlier one is emptied and built again. */
-const LAYOUT = "1";
+/**
+ * The index's own layout; an index from an earlier one is emptied and built again. A new model
+ * (`search/meaning/embed.js`) needs a new layout here: fingerprints of two models must never sit in one index
+ * (`meaningKeepsPassages.test.mjs` fails until both change).
+ */
+export const LAYOUT = "1";
 const TIERS = ["private", "team"];
 /** Ids per `IN (...)`: a Durable Object binds at most 100 parameters a statement. */
 const IN_BATCH = 90;
@@ -172,6 +176,10 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
       const columns = new Set(all(sql.exec("SELECT name FROM pragma_table_info('ws_meaning_held')")).map((column) => column.name));
       if (!columns.has("ids")) sql.exec("ALTER TABLE ws_meaning_held ADD COLUMN ids BLOB");
       if (!columns.has("bits")) sql.exec("ALTER TABLE ws_meaning_held ADD COLUMN bits BLOB");
+      // What each passage's fingerprint was made from (`passageHash`), so an edit keeps the ones it did not change. Empty
+      // on a passage from before 2026-12-24, which is made again the next time its note's text changes.
+      const has = all(sql.exec("SELECT 1 AS hit FROM pragma_table_info('ws_meaning_passages') WHERE name = 'hash'")).length > 0;
+      if (!has) sql.exec("ALTER TABLE ws_meaning_passages ADD COLUMN hash TEXT");
       log.ensure();
       if (meta("layout") !== LAYOUT) {
         sql.exec("DELETE FROM ws_meaning_passages");
@@ -300,27 +308,71 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
     return { ids: new Uint8Array(numbers.buffer), bits };
   };
 
-  /** Keep `vectors` (one per passage) as the row's passages, in place of what it had. */
-  const keep = (rowId, want, vectors) => {
-    forgetRow(rowId);
-    const kept = [];
-    vectors.forEach((values, chunk) => {
+  /** The passages held for a row, with what each was made from: `[{id, path, chunk, tier, hash}]`. */
+  const passagesOf = (rowId) => all(sql.exec("SELECT id, path, chunk, tier, hash FROM ws_meaning_passages WHERE row_id = ? ORDER BY id", rowId))
+    .map((row) => ({ id: Number(row.id), path: row.path, chunk: Number(row.chunk), tier: row.tier, hash: row.hash ?? null }));
+
+  /**
+   * Pairs each of a note's passages with one held for its row that was made from the same words, wherever in the note it
+   * was: one held passage or `null` for each of `hashes`, no passage given twice.
+   */
+  const matched = (rowId, hashes) => {
+    const free = new Map();
+    for (const passage of passagesOf(rowId)) if (passage.hash !== null) free.set(passage.hash, [...(free.get(passage.hash) ?? []), passage]);
+    return hashes.map((hash) => free.get(hash)?.shift() ?? null);
+  };
+
+  /**
+   * Make a row's passages these, in one step with no wait in it. `passages` is one `{hash, values}` for each passage in
+   * order: `values` its fingerprint, or `null` where the one held for the same words stands. A passage that stands
+   * still takes the note's path, tier and its place now, in the table, in memory and in the packed copy. A new one is
+   * written over one no longer wanted where there is one. Answers whether it could: `false`, with nothing written,
+   * where a passage meant to stand is not held.
+   */
+  const keep = (rowId, want, passages) => {
+    const standing = matched(rowId, passages.map(({ hash, values }) => (values === null ? hash : undefined)));
+    if (passages.some(({ values }, chunk) => values === null && standing[chunk] === null)) return false;
+    const stay = new Set(standing.filter((passage) => passage !== null).map((passage) => passage.id));
+    const spare = passagesOf(rowId).filter((passage) => !stay.has(passage.id)).map((passage) => passage.id);
+    passages.forEach(({ hash, values }, chunk) => {
+      const was = standing[chunk];
+      if (was !== null) {
+        if (was.path !== want.path || was.chunk !== chunk || was.tier !== want.tier) sql.exec("UPDATE ws_meaning_passages SET path = ?, chunk = ?, tier = ? WHERE id = ?", want.path, chunk, want.tier, was.id);
+        if (held?.has(was.id)) {
+          const entry = held.get(was.id);
+          held.set(was.id, passageEntry(want.path, chunk, want.tier, entry.words, entry.at));
+        }
+        return;
+      }
       const vector = unit(values);
       if (vector === null) return;
       const bits = signBits(vector);
       const { q, scale } = quantized(vector);
-      sql.exec(
-        "INSERT INTO ws_meaning_passages (row_id, path, chunk, tier, bits, q, scale) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        rowId, want.path, chunk, want.tier, new Uint8Array(bits.buffer), new Uint8Array(q.buffer), scale,
-      );
-      const id = Number(all(sql.exec("SELECT last_insert_rowid() AS id"))[0]?.id);
-      kept.push({ id, chunk, bits: new Uint8Array(bits.buffer) });
+      const made = [want.path, chunk, want.tier, new Uint8Array(bits.buffer), new Uint8Array(q.buffer), scale, hash];
+      let id = spare.shift();
+      if (id === undefined) {
+        sql.exec("INSERT INTO ws_meaning_passages (row_id, path, chunk, tier, bits, q, scale, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rowId, ...made);
+        id = Number(all(sql.exec("SELECT last_insert_rowid() AS id"))[0]?.id);
+      } else sql.exec("UPDATE ws_meaning_passages SET path = ?, chunk = ?, tier = ?, bits = ?, q = ?, scale = ?, hash = ? WHERE id = ?", ...made, id);
       if (held !== null) held.set(id, passageEntry(want.path, chunk, want.tier, bits));
     });
-    const copy = packedCopy(kept);
-    sql.exec("INSERT INTO ws_meaning_held (row_id, path, etag, tier, ids, bits) VALUES (?, ?, ?, ?, ?, ?)", rowId, want.path, want.etag, want.tier, copy.ids, copy.bits);
+    for (const id of spare) {
+      sql.exec("DELETE FROM ws_meaning_passages WHERE id = ?", id);
+      held?.delete(id);
+    }
+    const copy = packedCopy(heldBits(rowId));
+    sql.exec(
+      `INSERT INTO ws_meaning_held (row_id, path, etag, tier, ids, bits) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(row_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, tier = excluded.tier, ids = excluded.ids, bits = excluded.bits`,
+      rowId, want.path, want.etag, want.tier, copy.ids, copy.bits,
+    );
     packed = null;
+    return true;
   };
+
+  /** A row's passages as `packedCopy` takes them, in passage id order. */
+  const heldBits = (rowId) => all(sql.exec("SELECT id, chunk, bits FROM ws_meaning_passages WHERE row_id = ? ORDER BY id", rowId))
+    .map((row) => ({ id: Number(row.id), chunk: Number(row.chunk), bits: bytesOf(row.bits) }));
 
   /**
    * Pack up to `limit` rows an index from before the packed copy holds without one, from their passages: what a
@@ -333,8 +385,7 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
     if (allPacked) return false;
     const unpacked = all(sql.exec("SELECT row_id FROM ws_meaning_held WHERE ids IS NULL LIMIT ?", limit + 1));
     for (const { row_id: rowId } of unpacked.slice(0, limit)) {
-      const passages = all(sql.exec("SELECT id, chunk, bits FROM ws_meaning_passages WHERE row_id = ? ORDER BY id", rowId)).map((row) => ({ id: Number(row.id), chunk: Number(row.chunk), bits: bytesOf(row.bits) }));
-      const copy = packedCopy(passages);
+      const copy = packedCopy(heldBits(rowId));
       sql.exec("UPDATE ws_meaning_held SET ids = ?, bits = ? WHERE row_id = ?", copy.ids, copy.bits, rowId);
     }
     allPacked = unpacked.length <= limit;
@@ -417,7 +468,7 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
     const refused = new Set();
     for (const entry of round) {
       try {
-        vectors.push(...(await embedAll(entry.texts)));
+        vectors.push(...(await embedAll(entry.fresh)));
       } catch (error) {
         if (!isRefusedInput(error)) {
           for (const again of round) log.again(again.rowId);
@@ -481,12 +532,20 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
         }
         if (full) break;
       }
+      // What each passage is made from, worked out before anything is written: a passage already held for the same words
+      // stands, and only the others go to the model. No other call changes these rows' passages while this one waits
+      // (`running`), and `keep` looks again.
+      for (const entry of round) {
+        entry.hashes = await Promise.all(entry.texts.map(passageHash));
+        entry.stands = matched(entry.rowId, entry.hashes).map((passage) => passage !== null);
+        entry.fresh = entry.texts.filter((_, chunk) => !entry.stands[chunk]);
+      }
       // Every row of the round in one go: its passages asked of the model `EMBED_PARALLEL` calls at a time, not a
       // note at a time one after another (2026-11-03: about 130 ms a call made a 512-passage build take a minute).
       let vectors;
       let refused = null;
       try {
-        vectors = await embedAll(round.flatMap((entry) => entry.texts));
+        vectors = await embedAll(round.flatMap((entry) => entry.fresh));
       } catch (error) {
         if (!isRefusedInput(error)) {
           // The model failed: the round waits for the next build.
@@ -500,17 +559,17 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
         ({ vectors, refused } = await embedEach(round));
       }
       let at = 0;
-      for (const { rowId, want, texts } of round) {
+      for (const { rowId, want, hashes, stands, fresh } of round) {
         if (refused?.has(rowId)) {
           const now = wantFor(rowId, parsed, overrides);
           if (now !== null && now.etag === want.etag && now.path === want.path) keep(rowId, want, []);
           continue;
         }
-        const mine = vectors.slice(at, (at += texts.length));
+        const mine = vectors.slice(at, (at += fresh.length));
         // Written only if the row is still what was embedded; otherwise its change is already on the log.
         const now = wantFor(rowId, parsed, overrides);
         if (now === null || now.etag !== want.etag || now.path !== want.path) continue;
-        keep(rowId, want, mine);
+        if (!keep(rowId, want, hashes.map((hash, chunk) => ({ hash, values: stands[chunk] ? null : mine.shift() })))) log.again(rowId);
       }
       const waiting = log.pending();
       if (waiting === 0 && meta("complete") === null) setMeta("complete", String(Date.now()));

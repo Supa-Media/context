@@ -20,15 +20,18 @@
  *     somebody's own card".
  *  7. The site check before the ask dropped -> "a card saved for its sites pays
  *     only there".
+ *  8. `vault_pay` dropped from `askedByText` -> "a payment Tex asks about in the app is shown there".
+ *  9. `asked_by_text` not set by `rearmForText` -> "a payment first asked in the app and then sent by text".
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { FILL_CARD_TOOL, fillCardTool } from "../src/vault/agent/fillCard.js";
 import { newEntryId, readMeta, writeEntry } from "../src/vault/entries.js";
 import { normalizeCard } from "../src/vault/card.js";
 import { handleApprovals } from "../src/http/approvals.js";
-import { PENDING_PREFIX } from "../src/tools/approvals.js";
+import { PENDING_PREFIX, armForText } from "../src/tools/approvals.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 
 // The card networks' published test number: never a real card.
@@ -307,4 +310,150 @@ test("the model's arguments are checked before anything opens", async () => {
   }
   assert.equal(pending(store).length, 0);
   assert.equal(fills(computer).length, 0);
+});
+
+const TEX = { ...AI, clientId: "context_texts", client: "Tex" };
+
+/** A texted turn in the person's own workspace, whose card is saved in `@team` (the store `vaultWith` makes). */
+async function cardElsewhere() {
+  const { store: team, id } = await vaultWith();
+  team.actor = { ...TEX };
+  team.contexts = [{ name: "@team", current: true }];
+  const home = createMemoryStore({ conditionalWrite: true });
+  Object.defineProperty(home, "encryptionKey", { value: KEYS, enumerable: false });
+  home.actor = { ...TEX, workspaceId: "ws_home" };
+  home.contexts = [{ name: "@home", current: true }, { name: "@team", current: false }];
+  home.openContext = async (name) => {
+    if (name !== "@team") throw new Error("not a member");
+    return { store: team };
+  };
+  const pay = async () => {
+    const computer = fakeComputer({ url: "https://shop.example/checkout" });
+    const asks = { asked: [] };
+    const tool = fillCardTool(computer, home, { asks });
+    const result = await tool.call({ entry: id, ...PAY });
+    return { computer, asks, result, inApp: tool.inApp() };
+  };
+  return { team, home, id, pay };
+}
+
+// Bug report 4ed86655: Tex sent the person to the app, and the app hid the question and refused its yes.
+test("a payment Tex asks about in the app is shown there, approved there, and then fills", async () => {
+  const { team, home, pay } = await cardElsewhere();
+  const first = await pay();
+  assert.equal(first.result.isError, true);
+  assert.deepEqual(first.asks.asked, [], "no text question is raised for a card saved elsewhere");
+  assert.equal(pending(home).length, 0);
+  assert.equal(first.inApp, true, "Tex's code is told the yes is the app's");
+
+  const listed = await app(team, "GET");
+  assert.equal(listed.body.approvals.length, 1, "the app shows it");
+  assert.equal(listed.body.approvals[0].kind, "vault_pay");
+  assert.deepEqual(listed.body.approvals[0].choices, ["approve", "deny"]);
+
+  const answered = await app(team, "POST", { id: listed.body.approvals[0].id, action: "approve" });
+  assert.equal(answered.body.ok, true, JSON.stringify(answered));
+  team.actor = { ...TEX };
+  const { computer, result, inApp } = await pay();
+  assert.notEqual(result.isError, true, JSON.stringify(result));
+  assert.equal(fills(computer).length, 3);
+  assert.equal(inApp, false);
+});
+
+test("a payment Tex asks about in the app can be refused there, and nothing fills", async () => {
+  const { team, pay } = await cardElsewhere();
+  await pay();
+  const [waiting] = (await app(team, "GET")).body.approvals;
+  const answered = await app(team, "POST", { id: waiting.id, action: "deny" });
+  assert.equal(answered.body.status, "denied");
+  assert.equal(pending(team).length, 0);
+  team.actor = { ...TEX };
+  assert.equal(fills((await pay()).computer).length, 0);
+});
+
+test("a payment asked by text stays out of the app, and the app can't answer it", async () => {
+  const { store, id } = await vaultWith();
+  store.actor = { ...TEX };
+  const asks = { asked: [] };
+  await fillCardTool(fakeComputer({ url: "https://shop.example/checkout" }), store, { asks }).call({ entry: id, ...PAY });
+  assert.equal(asks.asked.length, 1);
+  assert.deepEqual((await app(store, "GET")).body.approvals, []);
+  for (const action of ["approve", "deny"]) assert.equal((await app(store, "POST", { id: asks.asked[0].id, action })).status, 404, action);
+  assert.equal(pending(store).length, 1, "it still waits for the text's answer");
+});
+
+test("a payment first asked in the app and then sent by text leaves the app", async () => {
+  const { store, id } = await vaultWith();
+  store.actor = { ...TEX };
+  const call = (asks) => fillCardTool(fakeComputer({ url: "https://shop.example/checkout" }), store, { asks }).call({ entry: id, ...PAY });
+  await call(null);
+  assert.equal((await app(store, "GET")).body.approvals.length, 1);
+  store.actor = { ...TEX };
+  const asks = { asked: [] };
+  await call(asks);
+  await armForText(store, { userId: TEX.userId, ids: [asks.asked[0].id] });
+  assert.deepEqual((await app(store, "GET")).body.approvals, []);
+});
+
+/** `store` with deletes that honour a condition, as the real ones do and the shared memory store doesn't. */
+function withConditionalDeletes(store) {
+  const remove = store.delete.bind(store);
+  store.delete = async (key, options) => {
+    const expected = options?.onlyIf?.etagMatches;
+    if (expected !== undefined && (await store.get(key))?.etag !== expected) return null;
+    return await remove(key);
+  };
+  return store;
+}
+
+for (const action of ["approve", "deny"]) {
+  test(`a payment answered in the app while it is being sent by text stays answered (${action})`, async () => {
+    const { store, id } = await vaultWith();
+    withConditionalDeletes(store);
+    store.actor = { ...TEX };
+    const call = (asks) => fillCardTool(fakeComputer({ url: "https://shop.example/checkout" }), store, { asks }).call({ entry: id, ...PAY });
+    await call(null);
+    store.actor = { ...TEX };
+    const asks = { asked: [] };
+    await call(asks);
+    const askId = asks.asked[0].id;
+    const put = store.put.bind(store);
+    let answered = null;
+    store.put = async (key, value, options) => {
+      if (answered === null && key.startsWith(PENDING_PREFIX)) {
+        answered = {};
+        answered = await app(store, "POST", { id: askId, action });
+        store.actor = { ...TEX };
+      }
+      return await put(key, value, options);
+    };
+    await assert.rejects(armForText(store, { userId: TEX.userId, ids: [askId] }));
+    assert.equal(answered.body.status ?? (answered.body.ok ? "approved" : null), action === "approve" ? "approved" : "denied", JSON.stringify(answered));
+    assert.equal(pending(store).length, 0, "nothing is left waiting");
+  });
+}
+
+test("a payment record armed for text is the text's, whatever else it says", async () => {
+  const { store, id } = await vaultWith();
+  store.actor = { ...TEX };
+  await fillCardTool(fakeComputer({ url: "https://shop.example/checkout" }), store, { asks: null }).call({ entry: id, ...PAY });
+  const [{ key }] = (await store.list({ prefix: PENDING_PREFIX })).objects;
+  const record = JSON.parse(await (await store.get(key)).text());
+  await store.put(key, JSON.stringify({ ...record, texting: true }));
+  assert.deepEqual((await app(store, "GET")).body.approvals, []);
+});
+
+test("Tex is told no text approves a card saved elsewhere, nothing is paid, and where to approve it", async () => {
+  const { pay } = await cardElsewhere();
+  const said = (await pay()).result.content[0].text;
+  assert.match(said, /no text can approve it, a yes included/);
+  assert.match(said, /Nothing is paid and nothing is allowed yet/);
+  assert.match(said, /never say you are paying/);
+  assert.match(said, /Agent Mail in @team, under Needs you, where they press Go ahead or Not now/);
+  // The words the app draws, so the two can't drift apart.
+  const drawn = (path) => readFileSync(new URL(`../../mobile/features/${path}`, import.meta.url), "utf8");
+  assert.match(drawn("console/agentMail/parts/MiddleBar.tsx"), />Needs you</);
+  const card = drawn("tex/chat/TexApprovalCard.tsx");
+  assert.match(card, /"Go ahead"/);
+  assert.match(card, /"Not now"/);
 });

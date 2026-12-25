@@ -99,11 +99,13 @@ export const makeStyles = (colors: Colors) =>
       gap: 6,
       height: 28,
       paddingLeft: 3,
-      paddingRight: 6,
       borderRadius: radii.control,
       borderWidth: 1,
       borderColor: colors.line,
     },
+    chipClose: { flexShrink: 0, width: 26, height: 26, marginLeft: -6, alignItems: "center", justifyContent: "center" },
+    // A finger's 44, past the chip on every side; its icon sits where it does on a computer.
+    chipCloseTouch: { flexShrink: 0, width: 44, height: 44, marginLeft: -15, marginRight: -9, marginVertical: -8, alignItems: "center", justifyContent: "center" },
     chipText: { flexShrink: 1, fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "500", color: colors.text },
     roleChoice: { flexDirection: "row", gap: 8, marginTop: -10 },
     roleOption: {
