@@ -837,3 +837,4 @@ test/loginRuns.test.mjs
 test/loginOut.test.mjs
 test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs
+test/loginCodex.test.mjs

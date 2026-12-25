@@ -37,7 +37,7 @@ test("an API key is said as one, and a sign-in goes before it", async () => {
   assert.equal((await of([...keys, { meta: { createdBy: "user_nora", madeBy: "bot-runner", runnerEnvironment: { environment: "prod", harness: "claude-code" } } }])).claude, "sign-in");
   // Not another environment's, not a colleague's, not one disconnected, and never Context's own address or a later one's.
   assert.equal(await of([meta("api.openai.com", "Authorization", { createdBy: "user_ade" }), { meta: { createdBy: "user_nora", runnerNetwork: { environment: "dev", host: "a.example.org", header: "x" } } }, { meta: { createdBy: "user_nora", madeBy: "bot-runner", runnerEnvironment: { environment: "prod", harness: "claude-code", off: true } } }]), null);
-  for (const host of ["mcp.context.lc", "context.lc", "x.context.lc", "github.com", "api.github.com", "raw.githubusercontent.com", "*.example.org", "localhost", "127.0.0.1", "169.254.169.254"]) assert.equal(await of([meta(host, "Authorization")]), null, host);
+  for (const host of ["mcp.context.lc", "context.lc", "x.context.lc", "github.com", "api.github.com", "raw.githubusercontent.com", "chatgpt.com", "www.chatgpt.com", "*.example.org", "localhost", "127.0.0.1", "169.254.169.254"]) assert.equal(await of([meta(host, "Authorization")]), null, host);
 });
 
 test("with the switch off nothing changes: no logins, no approval asked, nothing written", async () => {

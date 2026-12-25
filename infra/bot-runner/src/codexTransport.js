@@ -88,6 +88,10 @@ http.createServer((req, res) => {
     "x-codex-beta-features","x-openai-subagent","x-client-request-id"]) {
     if (req.headers[key]) headers[key] = req.headers[key];
   }
+  // A person's own computer runs whichever Codex they have, and the gateway has chosen its headers already
+  // (apps/mcp/src/http/codexSignIn.js). A newer one's say how its body is written, so they go with it.
+  if (req.headers["x-context-chosen"] === "1") for (const key of Object.keys(req.headers))
+    if (/^(session-id|thread-id|x-(codex|openai)-[a-z0-9-]+)$/.test(key)) headers[key] = req.headers[key];
   const upstream = https.request({
     hostname: "chatgpt.com", method: req.method, path: req.url, headers, agent: false,
   }, reply => {

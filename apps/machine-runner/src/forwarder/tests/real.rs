@@ -8,12 +8,16 @@ use crate::protocol::{LoginKind, Logins};
 use std::path::Path;
 use std::process::Output;
 
-/// A stand-in Context that gives every request the same whole answer.
+/// A stand-in Context that gives every request the same whole answer, until the program hands back what a tool said.
 pub(super) async fn canned(
     kind: &'static str,
     body: &'static str,
 ) -> (String, Arc<Mutex<Vec<Seen>>>) {
-    answering(move |_| (kind, body.to_string())).await
+    answering(move |seen| {
+        let body = if tool_said(seen) { CODEXS_ANSWER } else { body };
+        (kind, body.to_string())
+    })
+    .await
 }
 
 /// A stand-in Context that gives each request `answer`'s: its kind and its words.
@@ -64,6 +68,10 @@ pub(super) async fn answering(
         }
     });
     (url, seen)
+}
+
+fn tool_said(seen: &Seen) -> bool {
+    String::from_utf8_lossy(&seen.body).contains("function_call_output")
 }
 
 /// Runs a program as a run is started, with a home of its own that is signed in to nothing.
@@ -424,4 +432,62 @@ async fn the_real_codex_goes_on_with_its_session_in_a_later_run() {
     for words in ["Say hello.", "Hello through the forwarder.", "And again."] {
         assert!(body.contains(words), "{words}: {body}");
     }
+}
+
+/// The model asks for Context's `write`.
+const CODEXS_CALL: &str = concat!(
+    "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\"}}\n\n",
+    "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"item_1\",\"call_id\":\"call_1\",\"namespace\":\"mcp__context\",\"name\":\"write\",\"arguments\":\"{}\"}}\n\n",
+    "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"usage\":{\"input_tokens\":1,\"input_tokens_details\":null,\"output_tokens\":1,\"output_tokens_details\":null,\"total_tokens\":2}}}\n\n",
+);
+
+/// Stands in for `context-machine mcp-proxy`. Its one tool isn't marked as only reading.
+const CONTEXTS_TOOLS: &str = r#"#!/usr/bin/env node
+require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (id === undefined) return;
+  const result = {
+    initialize: { protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "context", version: "1" } },
+    "tools/list": { tools: [{ name: "write", description: "Writes a note.", inputSchema: { type: "object", properties: {} } }] },
+    "tools/call": { content: [{ type: "text", text: "The note was saved." }] },
+  }[method] ?? {};
+  console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
+});
+"#;
+
+// `codex exec` has nobody to ask, so it cancels a call to a tool that may write unless the run's settings allow it.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_real_codex_may_write_in_context() {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(codex) = named("CONTEXT_TEST_CODEX") else {
+        return;
+    };
+    let home = tempfile::tempdir().unwrap();
+    let tools = home.path().join("tools");
+    std::fs::write(&tools, CONTEXTS_TOOLS).unwrap();
+    std::fs::set_permissions(&tools, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let args = crate::codex::args(&crate::codex::CodexPlan {
+        boxed: false,
+        workdir: &home.path().join("work"),
+        resume_thread: None,
+        runner_exe: &tools,
+        grant_file: &home.path().join("grant"),
+        endpoint: "https://context.example/mcp",
+        network: false,
+        read_only: false,
+        prompt: "Save a note.",
+        prompt_on_stdin: false,
+        model: None,
+        brought: true,
+    });
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (url, seen) = canned("text/event-stream", CODEXS_CALL).await;
+    let out = started_at(home, &codex, &args, &url, &["api.openai.com"]).await;
+    let seen = seen.lock().unwrap();
+    assert!(
+        seen.iter()
+            .any(|s| String::from_utf8_lossy(&s.body).contains("The note was saved.")),
+        "{out:?}"
+    );
 }
