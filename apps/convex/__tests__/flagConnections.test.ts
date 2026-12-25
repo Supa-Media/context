@@ -277,7 +277,7 @@ describe("what an allowed connection can do", () => {
       "mcp.mail-footer-markdown", "mcp.review-sheet-once", "mcp.review-candidates-only",
       "mcp.authority-markdown-reads", "mcp.fetch-one-hop", "mcp.check-sweep-behind", "mcp.orient-batched-reads",
       "mcp.orient-narrow-listing", "mcp.waiting-prefetch", "notes.editor-ux", "notes.editor-ux-web",
-      "app.instant-pages", "app.no-empty-frame", "bots.engine-choice", "bots.one-home", "bots.work-list",
+      "app.instant-pages", "app.no-empty-frame", "app.quiet-note-bar", "bots.engine-choice", "bots.one-home", "bots.work-list",
     ];
     expect(Object.keys(FLAGS).filter((id) => !FLAGS[id]!.guarded && !safe.includes(id))).toEqual([]);
   });
