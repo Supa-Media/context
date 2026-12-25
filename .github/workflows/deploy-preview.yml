@@ -275,9 +275,9 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           path: .preview-branch
+          persist-credentials: false
           # The branch's contract version is counted from its history (scripts/tex-contract.mjs).
           fetch-depth: 0
-          persist-credentials: false
 
       - uses: pnpm/action-setup@v4
 
