@@ -150,6 +150,8 @@ export interface UsageExport {
    * first wrote it.
    */
   firstDay: FirstDayConnection[];
+  /** True when there were too many app registrations to tell our desktop app apart, so `firstDay` is empty; `cut` does not say so. */
+  firstDayCut?: true;
   /** True when a list stopped at `MAX_EXPORT_ROWS`: the run says so rather than writing a short week as whole. */
   cut: boolean;
 }
@@ -264,7 +266,7 @@ export const exportRows = internalQuery({
     // the calls the lists above left of the ones Convex allows this query.
     const guests = args.guestChats === true ? await guestOwnChatWeeks(plain, now, staff, undefined, callsMade()) : null;
 
-    return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), ...(guests === null ? {} : { guestChats: guests.weeks, guestChatsCut: guests.cut }), cut };
+    return { activity, texts, signups, firstDay: firstDay.rows, ...(firstDay.cut ? { firstDayCut: true as const } : {}), bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), ...(guests === null ? {} : { guestChats: guests.weeks, guestChatsCut: guests.cut }), cut };
   },
 });
 
