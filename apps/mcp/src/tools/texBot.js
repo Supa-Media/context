@@ -15,6 +15,7 @@
  * token stands for, and one that turned out to be anybody else's is ended and refused.
  */
 
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { cardEnvironment } from "../../../../packages/shared/src/botEnvironment.cjs";
 import { BOT_ACTION, MAX_ENDED_GRANTS } from "../../../../packages/shared/src/texContract/botDoor.cjs";
 import { engineLinesOf } from "../../../../packages/shared/src/texContract/engineChoice.cjs";
@@ -143,6 +144,7 @@ function settingsOf({ props, source, bot = null, botId = null, name = null, owne
     problems,
     environment: typeof environment === "string" ? environment : null,
     paused: source === "bot" && props.paused === "true",
+    model: source === "bot" ? botRunner.ourModelOf(props) : null,
   };
 }
 
