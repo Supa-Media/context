@@ -9,7 +9,7 @@ import { Clock, Scope, installGlobals, runIn, seeded } from "../sim/clock.mjs";
 import { SCENARIOS, namedDay, randomDay } from "../sim/days.mjs";
 import { orchestratorOf } from "../sim/orchestrated.mjs";
 import { scoreOf } from "../sim/score.mjs";
-import { verdictOf, verdictWords } from "../sim/verdict.mjs";
+import { LIMITS, verdictOf, verdictWords } from "../sim/verdict.mjs";
 import { Workflows, durationOf } from "../sim/workflows.mjs";
 import { loadCode } from "../sim/world.mjs";
 
@@ -226,10 +226,10 @@ test("one that forgets the daily limit does not pass, though it scores higher fo
   });
   const [score, rival] = [await named("paused", spender), await box("paused")];
   assert.ok(score.score > rival.score);
-  assert.equal(rival.pastLimit, 0);
+  assert.deepEqual(rival.pastLimit, {});
   const verdict = verdictOf(asResult(score), asResult(rival));
   assert.equal(verdict.ok, false);
-  assert.match(verdict.why.join(), /started 1 helpers past a daily limit/);
+  assert.match(verdict.why.join(), /started 1 helpers past quill's daily limit, the box coordinator 0/);
 });
 
 test("one whose code throws does not pass, and the report says what it threw", async () => {
@@ -305,5 +305,46 @@ test("a helper killed in a heavy command gives its slot back", async () => {
     assert.deepEqual(host.box.heavy, { held: 1, waiting: 0 }, name);
     await step(1, () => node.cancel(name));
     assert.deepEqual(host.box.heavy, { held: 0, waiting: 0 }, name);
+  }
+});
+
+test("whatever throws is a flaw, wherever it is called from: the mail's delivery, the alarm and the runner's own door", async () => {
+  const throwing = {
+    deliver: (Bot) => class extends Bot { async deliver(ask) { await super.deliver(ask); throw new Error("lost it"); } },
+    alarm: (Bot) => class extends Bot { async alarm() { await super.alarm(); throw new Error("lost it"); } },
+  };
+  const rival = asResult(await box("mid-run"));
+  for (const [method, change] of Object.entries(throwing)) {
+    const score = await named("mid-run", broken(change));
+    assert.match(score.flaws[0] ?? "", new RegExp(`^harbor: ${method}: Error: lost it`), method);
+    assert.equal(verdictOf(asResult(score), rival).ok, false, method);
+  }
+  const { world } = namedDay(code, "mid-run", { seed: 1, orchestrator: broken((Bot) => class extends Bot { async status() { throw new Error("lost it"); } }) });
+  await assert.rejects(world.host("harbor").ask("status"), /lost it/);
+  assert.match(world.flaws[0], /^harbor: status: Error: lost it/);
+});
+
+test("both sides are delivered the same mail, on the same card", async () => {
+  const soon = [];
+  const listening = broken((Bot) => class extends Bot { async deliver(ask) { soon.push(ask.soon === true); return super.deliver(ask); } });
+  // A card the caller gives never takes the box coordinator's line off this side alone.
+  for (const cardFields of [{}, { coordinator: "off" }]) {
+    soon.length = 0;
+    const { world, minutes } = namedDay(code, "mid-run", { seed: 1, orchestrator: listening, cardFields });
+    assert.equal(world.host("harbor").card.coordinator, "on");
+    await played({ world, minutes });
+    assert.ok(soon.includes(true), "nothing was marked soon");
+  }
+});
+
+test("one bot past its limit is not hidden by another that keeps it, and every verdict says what it does not cover", async () => {
+  const score = await box("mid-run");
+  const rival = { ...score, pastLimit: { ledger: 9 } };
+  const verdict = verdictOf(asResult({ ...score, pastLimit: { quill: 2 } }), asResult(rival));
+  assert.deepEqual(verdict.why, ["it started 2 helpers past quill's daily limit, the box coordinator 0"]);
+  assert.equal(verdictOf(asResult({ ...score, pastLimit: { ledger: 9 } }), asResult(rival)).ok, true);
+  for (const ok of [true, false]) {
+    const text = verdictWords({ orchestrator: "x", verdict: { ...verdict, ok } }).join("\n");
+    for (const line of LIMITS) assert.ok(text.includes(line));
   }
 });

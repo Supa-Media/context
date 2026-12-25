@@ -19,7 +19,7 @@ const PARTS = Object.freeze(["session", "store", "rules", "object", "answer"]);
 export const SURFACES = Object.freeze(["inbox", "team", "asks", "chat", "thread", "page", "closed", "search", "names", "ahead", "act"]);
 
 /** What a person did on the page (`MAIL_ACTS` in `live/mailActRoute.js`), each with a line of its own beside its read's. */
-export const ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "pin", "closeAsks", "answerAsk", "reopen"]);
+export const ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "later", "pin", "closeAsks", "answerAsk", "reopen"]);
 
 /** One `mail_act` line as `{ act, ms, served }`, or null for anything else. */
 export function actOf(event) {

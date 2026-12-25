@@ -10,6 +10,7 @@ import type { Id } from "../_generated/dataModel";
 import { handleWorkspaceStoreDoor } from "../../mcp/src/workspaceStore/door.js";
 import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
+import { phoneIndexClient } from "../../mcp/src/workspaceStore/phoneIndex.js";
 import { personRows } from "../../mcp/src/workspaceStore/personRows.js";
 import { workspaceMarks } from "../../mcp/src/workspaceStore/marks.js";
 import { texObjects } from "../../mcp/src/texStore/objects.js";
@@ -49,6 +50,7 @@ type ObjectStore = {
   objects: ReturnType<typeof texObjects>;
   marks: ReturnType<typeof workspaceMarks>;
   person: ReturnType<typeof personRows>;
+  phoneIndex: ReturnType<typeof phoneIndexClient>;
   sql: ReturnType<typeof durableSql>;
   transact: <T>(work: () => T) => T;
 };
@@ -74,7 +76,7 @@ export async function world() {
       get: (name: string) => {
         if (!stores.has(name)) {
           const sql = durableSql();
-          stores.set(name, { rows: workspaceRows(sql), objects: texObjects(sql), marks: workspaceMarks(sql), person: personRows(sql), sql, transact: (work) => sql.transact(work) });
+          stores.set(name, { rows: workspaceRows(sql), objects: texObjects(sql), marks: workspaceMarks(sql), person: personRows(sql), phoneIndex: phoneIndexClient(env), sql, transact: (work) => sql.transact(work) });
         }
         const held = stores.get(name)!;
         return { fetch: (request: Request) => serveWorkspaceStore(held, request) };

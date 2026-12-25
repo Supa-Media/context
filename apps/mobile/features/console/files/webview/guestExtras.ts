@@ -34,6 +34,7 @@ import { setNoteUx } from "../noteUx";
 import { listHost, type ListHostRef, type ListNote, type ListSource, type PropertyValue } from "../listBlock/model";
 import type { NoteLinkRef } from "../noteLinks";
 import { PROTOCOL_VERSION, type ToGuest, type ToHost } from "./protocol";
+import { sidewaysTouch } from "./sidewaysTouch";
 
 export interface GuestExtras {
   /** Installed beside `editorStateFor`'s own. */
@@ -106,6 +107,7 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
       commentSheet({ placement: "inline" }),
       noteMail(),
       listHost.of(lists),
+      sidewaysTouch(() => post({ v: PROTOCOL_VERSION, type: "sideways" })),
     ],
     documentReplaced: () => {
       lists.generation = (lists.generation ?? 0) + 1;

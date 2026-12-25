@@ -14,6 +14,7 @@ import { TextField } from "../../../../design/components/Input";
 import { TextLink } from "../../../../design/components/TextLink";
 import { Switch } from "../../../../design/components/Switch";
 import { Text } from "../../../../design/components/Text";
+import { useFieldEdge } from "../../../../design/fieldEdge";
 import { useFieldFont } from "../../../../design/fieldFont";
 import { fonts, pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -51,6 +52,7 @@ export function RoutineEditor({
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const fieldFont = useFieldFont(pointerType.ui);
+  const { edge, marks } = useFieldEdge();
   const adding = onCreate !== undefined;
   const [draft, setDraft] = useState(initial);
   const [name, setName] = useState(initial.name);
@@ -132,13 +134,17 @@ export function RoutineEditor({
         <TextInput
           value={name}
           onChangeText={setName}
-          onBlur={commitName}
+          onFocus={marks.onFocus}
+          onBlur={() => {
+            marks.onBlur();
+            commitName();
+          }}
           onSubmitEditing={commitName}
           autoFocus={adding}
           accessibilityLabel="Routine name"
           placeholder="e.g. Pipeline check"
           placeholderTextColor={colors.muted}
-          style={[styles.input, fieldFont, !adding && styles.inputQuiet]}
+          style={[styles.input, fieldFont, !adding && styles.inputQuiet, edge]}
           testID="area-panel-routine-name"
         />
       </Field>

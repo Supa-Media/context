@@ -75,8 +75,10 @@ exports and what it is given is at the top of `orchestrated.mjs`; `exampleOrches
 no bot runs on. One module plays every bot and every day, so it must keep nothing outside its object's storage.
 
 **The verdict** (`verdict.mjs`) is the report's first lines. An orchestrator is "NOT good enough" when its runner score is
-below the box coordinator's, when it starts more helpers past a daily limit, or when its code throws. It also names every
-part and known failure that is lower, even when the whole is not. The command still exits 0: a person reads the verdict.
+below the box coordinator's, when it starts more helpers past any one bot's daily limit, or when its code throws, in the
+mail's delivery and its alarm too. Both sides get the same card, `coordinator: on` included, so both are delivered the
+same mail. It also names every part and known failure that is lower, even when the whole is not, and what no verdict
+covers. The command still exits 0: a person reads the verdict.
 
 - **Real:** the gateway's checks, notices, mail and work list, and the orchestrator's own code.
 - **Played:** the main chat's model and each helper (the same scripts the runner's bots follow), the node runner on the

@@ -7,6 +7,9 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { useMeetingsSnapshot } from "../../meetings/useMeetings";
 import { MeetingsTab } from "./MeetingsTabEntry";
 import { VaultTab } from "../vault/VaultTab";
+import { ComputersTab, type ComputersTarget } from "../computers/ComputersTab";
+import { OWN_COMPUTERS_FLAG } from "../computers/ownComputersFlag";
+import { useFlagWhereConnected } from "../../flags/useFlag";
 import type { PastWorkspace } from "../../meetings/usePastMeetings";
 import { TexChatTab } from "../../tex/chat/TexChatTabEntry";
 import type { SeenBody } from "../../tex/chat/appChatSeen";
@@ -16,6 +19,7 @@ import { SideBody } from "./SideBody";
 import { AsideStrip } from "./AsideStrip";
 import { changedSinceSeen, leaveArea, rememberBeforeArea, useAsideChoice } from "./asideChoice";
 import { useFrame } from "../../app/AppFrame";
+import { useSideClosing } from "../../app/appFrame/SideRoom";
 import type { CalendarEvent } from "../../meetings/protocol";
 import { asideTabFor, visibleAsideTabs, type AsideTab } from "./tabs";
 import { openPanelApp } from "./openPanel";
@@ -59,6 +63,7 @@ export function AsidePanel({
   texSeen = null,
   vault = null,
   vaultAt = null,
+  computers: computersOffered = null,
   texAt = null,
   onNewMeeting = null,
   resume = null,
@@ -69,6 +74,11 @@ export function AsidePanel({
    * no Vault tab. The vault left Settings for the rail (Dev, 2026-11-23).
    */
   vault?: { workspaceId: string } | null;
+  /**
+   * The person's own personal workspace, for the Computers tab: the computers their bots can run on. `null` on
+   * the demo and for someone with no personal workspace, and then there is no Computers tab.
+   */
+  computers?: ComputersTarget | null;
   /** When something last asked for the Vault tab (`?vault=1`), a counter as `started` is. */
   vaultAt?: number | null;
   /** When something last asked for the Tex tab (`?tex=1`), a counter as `started` is. */
@@ -123,6 +133,8 @@ export function AsidePanel({
   /** Carry on a meeting that just stopped, from the top of the Meetings list. `null` hides the row. */
   resume?: { detail: string; onResume: () => void } | null;
 }) {
+  // Staff only until its flag is launched.
+  const computers = useFlagWhereConnected(OWN_COMPUTERS_FLAG) ? computersOffered : null;
   const styles = useThemedStyles(makeStyles);
   const [chosen, setChosen] = useAsideChoice();
   const waiting = approvals?.items.length ?? 0;
@@ -136,6 +148,12 @@ export function AsidePanel({
     note: map?.noteKey != null,
     tex: tex !== null,
     vault: vault !== null,
+    /*
+      Desktop and web only for now: a phone has no side panel, and the tab has
+      no phone page yet. There the Tex page's own machine screens
+      (`/tex/@handle/machines`) still list and set every computer.
+    */
+    computers: computers !== null,
   });
   // A chosen tab that has gone (the note closed, the map left) falls back to the map's Activity, else Meetings.
   const showing: AsideTab = tabs.includes(wanted) ? wanted : tabs.includes("activity") ? "activity" : "meetings";
@@ -194,7 +212,10 @@ export function AsidePanel({
   }, [areaShown, setChosen, frame]);
   // Folded, or shut where the frame keeps a column for it (`regionsFor`), the
   // panel is its rail alone. Drawn outside a frame it is whole.
-  const strip = frame.state.asideFolded || (!frame.state.asideOpen && frame.regions?.aside === "column");
+  const shut = frame.state.asideFolded || (!frame.state.asideOpen && frame.regions?.aside === "column");
+  // Closing, it stays drawn until its room has gone (`SideRoom`).
+  const closing = useSideClosing();
+  const strip = shut && !closing;
   const texWarm = useWarmAfterLoad(tex !== null && showing === "tex" && (warmTex || !strip), warmTex);
   // The warm chat is drawn only in the open panel: folded, it stays mounted and hidden behind the rail.
   const texShowing = showing === "tex" && tex !== null && !strip;
@@ -261,6 +282,10 @@ export function AsidePanel({
         ) : showing === "vault" && vault !== null ? (
           <View style={styles.body} testID="aside-vault">
             <VaultTab workspaceId={vault.workspaceId} />
+          </View>
+        ) : showing === "computers" && computers !== null ? (
+          <View style={styles.body} testID="aside-computers">
+            <ComputersTab {...computers} />
           </View>
         ) : texShowing ? null : (
           <MeetingsTab
