@@ -82,7 +82,7 @@ export async function directoryCall(params, store, session) {
     case "update_note": {
       if (!ordinaryPath(args.path)) return toolError("This endpoint writes ordinary Markdown notes only.");
       if (parseFormBlocks(args.content).length) return toolError("Form creation is not available through note writes on this endpoint.");
-      return invoke("write_note", { path: args.path, content: args.content, ...context, ...(args.expected_etag ? { expected_etag: args.expected_etag } : {}) }, { noteWrite: { mustCreate: params.name === "create_note" } });
+      return invoke("write_note", { path: args.path, content: args.content, ...context, ...(args.expected_etag ? { expected_etag: args.expected_etag } : {}) }, { noteWrite: { mustCreate: params.name === "create_note", commentDeletedWith: "the Context app" } });
     }
     case "move_note": {
       if (!ordinaryPath(args.path) || !ordinaryPath(args.destination)) return toolError("Only ordinary notes in the same workspace may be moved.");

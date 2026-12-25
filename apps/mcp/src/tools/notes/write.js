@@ -44,6 +44,7 @@ import { positionMemorySave } from "./positionMemorySave.js";
 import { statusAdvice, statusListAhead } from "./statusList.js";
 import { frontMatterChanged } from "../../activity/changes.js";
 import { mailInSave } from "./writeMail.js";
+import { commentsInSave, savedCommentLines } from "./writeComments.js";
 import { aboutMeTooLong } from "../../../../../packages/shared/src/texContract/aboutNoteLimits.cjs";
 import { isAboutNotePath, stampAboutLines } from "../../../../../packages/shared/src/texContract/aboutLines.cjs";
 import { phase, phaseTook } from "../../mcp/phase.js";
@@ -405,6 +406,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       restoredOpening = true;
     }
   }
+  // The note's comments in a whole-note save: any it left out or changed are put back (`writeComments.js`).
+  const commented = await commentsInSave(store, path, storedBody, content, options);
+  content = commented.content;
   // The note's mail in a whole-note save: kept, put back, and a memo's rule (`writeMail.js`).
   const mailed = sheet ? { content, keptMail: false, mailPutBack: false } : await mailInSave(store, path, storedBody, content, options);
   if (mailed.refusal) return toolError(mailed.refusal);
@@ -677,6 +681,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
         ? "\nfront matter: the opening --- line was missing, so it was put back; the properties above it would otherwise have been lost"
         : "") +
       savedMailLines(keptMail, mailPutBack, store.explicitToolContract?.next) +
+      savedCommentLines(commented.kept, options.commentDeletedWith ?? store.explicitToolContract?.next?.commentDeletedWith) +
       (publishedForLink
         ? " (published to this workspace so the link can open it; the answers note keeps its own visibility)"
         : "") +
