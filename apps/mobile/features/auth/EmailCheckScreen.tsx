@@ -7,6 +7,8 @@ import { Text } from "../design/components/Text";
 import { SettingsRow } from "../console/settings/rows/SettingsRow";
 import { FlowButton, FlowField, FlowFields, FlowGroup, FlowPage } from "../flow/Flow";
 import { FlowEnd } from "../flow/FlowEnd";
+import { forgetSavedCopies } from "../offline/forget";
+import { joinedMover } from "../offline/moveFiled";
 import { forgetConsoleGrants } from "../agent/forgetConsoleGrants";
 import { resetObservabilityUser } from "../observability/client";
 import { confirmError, startError } from "../console/settings/panels/signInEmails";
@@ -67,7 +69,9 @@ export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {
     setBusy(true);
     setError(null);
     try {
+      const move = joinedMover();
       const result = await confirmAdd({ code: value });
+      await move(result.account);
       setError(confirmError(result.status));
       if (result.status === "moved") setMoved(true);
       else if (result.status !== "added") setCode("");
@@ -80,6 +84,7 @@ export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {
 
   const signInAgain = () => {
     void (async () => {
+      await forgetSavedCopies();
       await signOut();
       // Anything asked for while signing out went with it.
       forgetConsoleGrants();

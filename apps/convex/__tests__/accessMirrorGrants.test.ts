@@ -5,14 +5,16 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { AGAIN_MS, dropInObject, type GranteeDropper } from "../functions/accessMirrorGrants";
+import { dropInObject, OUT_OF_TRIES, type GranteeDropper } from "../functions/accessMirrorGrants";
+import { againMs, MAX_TRIES, takeGrantsOut } from "../functions/lib/grants/takeGrantsOut";
+import { leaveDroppedDomains } from "../functions/lib/domainMembership";
 import { gatewayRowsMirrorHandler } from "../functions/lib/gatewayRoutes/rowsMirror";
 import { flushMirror } from "../../mcp/src/workspaceStore/mirrorFlush.js";
 import { serveWrites } from "../../mcp/src/workspaceStore/serveWrites.js";
 import { HELD, NOTE, object, WS } from "../../mcp/test/pushedObject.mjs";
-import { addMember, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
+import { addMember, asUser, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -49,6 +51,10 @@ const remove = (shared: Id<"workspaces">, member: Id<"users">, by: Id<"users">) 
 /** The drops booked for later: what each will ask with. */
 const again = (t: TestConvex) =>
   t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.name.includes("accessMirrorGrants") && job.args[0].tries !== undefined).map((job) => job.args[0]));
+
+/** Every `drop` or `fallback` booked, oldest first. */
+const booked = (t: TestConvex, name: "drop" | "fallback") =>
+  t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.name.includes("accessMirrorGrants") && job.name.endsWith(name)));
 
 function dropper(answer: unknown | Error) {
   const calls: unknown[] = [];
@@ -211,14 +217,29 @@ describe("a drop is asked again until the object has answered", () => {
     expect(await again(t)).toEqual([]);
   });
 
-  test("it gives up after the last wait, and says so", async () => {
-    const { t, args } = await leaver();
+  test("it gives up after the last wait, says so, and books the error with the grants out", async () => {
+    const { t, shared, member, args } = await leaver();
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
-    await dropInObject(runner(t), { ...args, tries: AGAIN_MS.length - 1 }, dropper(new Error("down")).client);
+    await dropInObject(runner(t), { ...args, tries: MAX_TRIES - 1 }, dropper(new Error("down")).client);
     expect(await again(t)).toHaveLength(1);
-    await dropInObject(runner(t), { ...args, tries: AGAIN_MS.length }, dropper(new Error("down")).client);
-    expect(await again(t)).toHaveLength(1);
+    expect(await booked(t, "fallback")).toHaveLength(1);
+    await dropInObject(runner(t), { ...args, tries: MAX_TRIES }, dropper(new Error("down")).client);
     expect(said.mock.calls.flat().join()).toContain("drop_grantee_gave_up");
+    expect(await grants(t, shared, member)).toEqual([]);
+    const last = (await again(t)).slice(1);
+    expect(last).toEqual([{ ...args, tries: MAX_TRIES + 1 }]);
+    expect(await booked(t, "fallback")).toHaveLength(1);
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("workspaceMembers").withIndex("by_user", (q) => q.eq("userId", member)).collect()) if (row.workspaceId === shared) await ctx.db.delete(row._id);
+    });
+    await expect(t.action(internal.functions.accessMirrorGrants.drop, last[0] as never)).rejects.toThrow(OUT_OF_TRIES);
+    expect(await booked(t, "drop")).toHaveLength(2);
+  });
+
+  test("the error's words are fixed, and nobody is reported who is a member again", async () => {
+    const { t, args } = await leaver();
+    expect(OUT_OF_TRIES).toBe("A background job ran out of tries");
+    expect(await t.action(internal.functions.accessMirrorGrants.drop, { ...args, tries: MAX_TRIES + 1 })).toBe("member");
   });
 
   test("somebody who is a member again keeps their grants", async () => {
@@ -230,13 +251,155 @@ describe("a drop is asked again until the object has answered", () => {
   test("whoever took them off is named with the role that let them, though no longer a member", async () => {
     const { t, owner, shared, member } = await leaver();
     const editor = await createUser(t, "drop-editor@example.com");
-    const drops = async () => (await t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect())).filter((job) => job.name.includes("accessMirrorGrants")).map((job) => job.args[0].actorRole);
+    const drops = async () => (await booked(t, "drop")).map((job) => job.args[0].actorRole);
     await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, editor));
     expect(await drops()).toEqual(["editor"]);
     await addMember(t, shared, member, "member", owner);
     await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, member));
     expect(await drops()).toEqual(["editor", "member"]);
   });
+
+  test("a removal decided in the object books its look back too", async () => {
+    const { t, owner, shared, member } = await leaver();
+    await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, owner));
+    const [drop] = await booked(t, "drop");
+    const looks = await booked(t, "fallback");
+    expect(looks).toHaveLength(1);
+    expect(looks[0].args[0]).toMatchObject({ workspaceId: shared, userId: member, job: drop._id, again: { tries: 1 } });
+  });
+
+  for (const [how, kind] of [["waiting", "pending"], ["running", "inProgress"]] as const) {
+    test(`a removal decided in the object, its first try still ${how}: Convex's own are out at the look back, beside one try`, async () => {
+      const { t, owner, shared, member } = await leaver();
+      await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, owner));
+      const [drop] = await booked(t, "drop");
+      const [look] = await booked(t, "fallback");
+      if (kind === "inProgress") await t.run(async (ctx) => await ctx.db.patch(drop._id as never, { state: { kind } } as never));
+      expect((await booked(t, "drop"))[0].state.kind).toBe(kind);
+      expect(await grants(t, shared, member)).toHaveLength(1);
+      await t.mutation(internal.functions.accessMirrorGrants.fallback, look.args[0] as never);
+      expect(await grants(t, shared, member)).toEqual([]);
+      expect(await booked(t, "drop")).toHaveLength(1);
+      const looks = await booked(t, "fallback");
+      expect(looks).toHaveLength(2);
+      expect(looks[1].args[0]).toEqual(look.args[0]);
+    });
+  }
+});
+
+describe("each try is booked with a look back at it", () => {
+  const booking = async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { t, owner, shared, member } = await world("object");
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("workspaceMembers").withIndex("by_user", (q) => q.eq("userId", member)).collect()) if (row.workspaceId === shared) await ctx.db.delete(row._id);
+      await takeGrantsOut(ctx, { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner" });
+    });
+    const [look] = await booked(t, "fallback");
+    const back = (over: object = {}) => t.mutation(internal.functions.accessMirrorGrants.fallback, { ...look.args[0], ...over } as never);
+    return { t, owner, shared, member, look, back };
+  };
+
+  test("one try and one look back, and Convex's own grants are out at once", async () => {
+    const { t, shared, member, look } = await booking();
+    const drops = await booked(t, "drop");
+    expect(drops).toHaveLength(1);
+    expect(look.args[0]).toMatchObject({ userId: member, job: drops[0]._id, again: { actorRole: "owner", tries: 1 } });
+    expect(look.scheduledTime).toBeGreaterThan(drops[0].scheduledTime);
+    expect(await grants(t, shared, member)).toEqual([]);
+  });
+
+  test("a try that never finished is made again, with its own look back", async () => {
+    const { t, look, back } = await booking();
+    await t.run(async (ctx) => await ctx.scheduler.cancel(look.args[0].job));
+    await back();
+    const drops = await booked(t, "drop");
+    expect(drops.map((job) => job.args[0].tries)).toEqual([undefined, 1]);
+    const looks = await booked(t, "fallback");
+    expect(looks.at(-1)?.args[0]).toMatchObject({ job: drops[1]._id, again: { tries: 2 } });
+  });
+
+  test("a try that is only late is looked at again, with no second try beside it", async () => {
+    const { t, look, back } = await booking();
+    expect((await booked(t, "drop"))[0].state.kind).toBe("pending");
+    await back();
+    expect(await booked(t, "drop")).toHaveLength(1);
+    const looks = await booked(t, "fallback");
+    expect(looks).toHaveLength(2);
+    expect(looks[1].args[0]).toEqual(look.args[0]);
+  });
+
+  test("a try that finished is left alone", async () => {
+    const { t, back } = await booking();
+    // No gateway is set up here, so the try ends in Convex's own cleanup and asks for nothing more.
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+    expect((await booked(t, "drop"))[0].state.kind).toBe("success");
+    await back();
+    expect(await booked(t, "drop")).toHaveLength(1);
+  });
+
+  test("somebody who is a member again keeps their grants, and nothing more is booked", async () => {
+    const { t, owner, shared, member, back } = await booking();
+    await addMember(t, shared, member, "member", owner);
+    await t.run(async (ctx) => {
+      const node = await ctx.db.query("nodes").first();
+      await ctx.db.insert("nodeAccess", { workspaceId: shared, nodeId: node!._id, granteeKind: "user", granteeUserId: member, role: "view", at: 2, source: "owner" });
+    });
+    await back();
+    expect(await grants(t, shared, member)).toHaveLength(1);
+    expect(await booked(t, "drop")).toHaveLength(1);
+  });
+
+  test("the waits are short, and half an hour at most", () => {
+    expect([1, 2, 3, 4, MAX_TRIES].map(againMs)).toEqual([10_000, 60_000, 300_000, 1_800_000, 1_800_000]);
+  });
+});
+
+describe("a person's grants, taken out in one place", () => {
+  for (const home of ["object", "bucket"] as const) {
+    const asked = home === "object" ? 1 : 0;
+    const setup = async () => {
+      const w = await world(home);
+      // Members decided in Convex.
+      await w.t.run(async (ctx) => {
+        const row = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", w.shared)).unique();
+        await ctx.db.patch(row!._id, { access: "convex" });
+      });
+      vi.useFakeTimers();
+      return w;
+    };
+    const out = async (t: TestConvex, shared: Id<"workspaces">, member: Id<"users">, by: object) => {
+      expect(await grants(t, shared, member)).toEqual([]);
+      const drops = await booked(t, "drop");
+      expect(drops).toHaveLength(asked);
+      expect(await booked(t, "fallback")).toHaveLength(asked);
+      if (asked === 1) expect(drops[0].args[0]).toMatchObject({ workspaceId: shared, userId: member, ...by });
+    };
+
+    test(`taken off by an owner, notes in the ${home}`, async () => {
+      const { t, owner, shared, member } = await setup();
+      expect(await asUser(t, owner).mutation(api.functions.workspaces.removeMember, { workspaceId: shared, userId: member })).toEqual({ removed: true });
+      await out(t, shared, member, { actorUserId: owner, actorRole: "owner" });
+    });
+
+    test(`leaving, notes in the ${home}`, async () => {
+      const { t, shared, member } = await setup();
+      expect(await asUser(t, member).mutation(api.functions.workspaces.leaveWorkspace, { workspaceId: shared })).toEqual({ left: true });
+      await out(t, shared, member, { actorUserId: member, actorRole: "member" });
+    });
+
+    test(`leaving with an email domain, notes in the ${home}`, async () => {
+      const { t, shared, member } = await setup();
+      await t.run(async (ctx) => {
+        const row = await ctx.db.query("workspaceMembers").withIndex("by_user", (q) => q.eq("userId", member)).filter((q) => q.eq(q.field("workspaceId"), shared)).unique();
+        await ctx.db.patch(row!._id, { viaDomain: "gone.example" });
+        await leaveDroppedDomains(ctx, member);
+      });
+      await out(t, shared, member, { actorUserId: member, actorRole: "member" });
+    });
+  }
 });
 
 describe("a removed member's grants where the notes are in the bucket", () => {

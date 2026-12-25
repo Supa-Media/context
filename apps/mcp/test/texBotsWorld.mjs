@@ -19,7 +19,7 @@ export const hashOf = (token) => createHash("sha256").update(token).digest("hex"
 export const cardText = (lines = {}) => `---\n${Object.entries({ kind: "agent", holder: "Ledger", bot: "claude", mail_name: "ledger", belongs_to: '"@nora"', system: "tex", harness: "pi", ...lines }).filter(([, value]) => value !== null).map(([key, value]) => `${key}: ${value}`).join("\n")}\n---\n`;
 
 /** The real workspace object, with one bot's card in it. */
-export async function objectOf(workspaceId, { lines = {}, exports, env = {}, now = null } = {}) {
+export async function objectOf(workspaceId, { lines = {}, exports, env = {}, now = null, sockets = [] } = {}) {
   const { sql, transact } = durableSqlite();
   const waits = [];
   const object = new WorkspaceStore(
@@ -27,7 +27,7 @@ export async function objectOf(workspaceId, { lines = {}, exports, env = {}, now
       id: { toString: () => `object-${workspaceId}` },
       storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {} },
       waitUntil: (promise) => waits.push(promise),
-      getWebSockets: () => [],
+      getWebSockets: (tag) => sockets.filter((ws) => ws.tag === tag),
       acceptWebSocket() {},
       setWebSocketAutoResponse() {},
       exports,

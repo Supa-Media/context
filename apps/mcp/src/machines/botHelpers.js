@@ -23,7 +23,8 @@ import { bindRetried, openForBot } from "../botRunner/gate.js";
 import { runnerCard } from "../botRunner/cards.js";
 import { loginsFor, readForLogins } from "../botRunner/computerLogins.js";
 import { environmentOf } from "../botRunner/environment.js";
-import { COMPUTER_TOOLS, environmentNeedsSecrets } from "../botRunner/machineRunGate.js";
+import { gitIdentityOf } from "../botRunner/github.js";
+import { COMPUTER_TOOLS, environmentNeedsSecrets, githubWords } from "../botRunner/machineRunGate.js";
 import { asPerson, botOfRun, helperComputerOf, texBotCard } from "../botRunner/texBotCard.js";
 import { actorFor } from "../context/identity.js";
 import { dedicatedTo } from "../workspaceStore/machines.js";
@@ -35,7 +36,7 @@ import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { listMeta } from "../vault/entries.js";
-import { call, callerWorkspace, ID, invalid, partDeadline, refused } from "./jobCalls.js";
+import { call, callerWorkspace, ID, invalid, KEPT_PART_MS, partDeadline, refused } from "./jobCalls.js";
 import { startNode, startOf, workOf } from "./nodeRoutes.js";
 import { workToolsOf } from "./turnTools.js";
 
@@ -75,9 +76,9 @@ async function anyOwn(body, { env, workspaceId, bot, dedicated, whole }) {
 }
 
 /** One more run grant of the bot's, checked to be its own person's here and bound as the bot; null when it could not be. */
-async function helperGrant({ env, session, controlPlane, card, owner, bot }, { openStore = storeForSession, resolve = resolveSession, attach = attachLinkCalls, findCard = runnerCard, bind = bindBot, wait } = {}) {
+async function helperGrant({ env, session, controlPlane, card, owner, bot, long }, { openStore = storeForSession, resolve = resolveSession, attach = attachLinkCalls, findCard = runnerCard, bind = bindBot, wait } = {}) {
   const { workspaceId } = session;
-  const opened = await openForBot({ workspaceId, bot, botName: card.name }, owner, { owner: `@${owner}`, bot, helper: true }, env, { controlPlane, openStore, resolve, findCard, attach }).catch(() => ({ skipped: true }));
+  const opened = await openForBot({ workspaceId, bot, botName: card.name }, owner, { owner: `@${owner}`, bot, helper: true, ...(long ? { long } : {}) }, env, { controlPlane, openStore, resolve, findCard, attach }).catch(() => ({ skipped: true }));
   if (opened.skipped) return null;
   const mine = opened.session.actorUserId === session.actorUserId && opened.session.workspaceId === workspaceId;
   const bound = mine ? await bindRetried(() => bind(opened.store, { bot, name: opened.card.name }), wait) : null;
@@ -115,7 +116,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
   let picked = null;
   let version;
   if (approving) {
-    const read = await readForLogins(card, { store: as, session, readNote }).catch(() => ({ skip: "unread" }));
+    const read = await readForLogins(card, { store: as, session, env, readNote }).catch(() => ({ skip: "unread" }));
     if (read.skip) return refused("environment");
     ({ version } = read);
     picked = { environment: read.environment };
@@ -157,8 +158,16 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     if (!own.runners.some((runner) => runner.dedicated)) return refused("needsSecrets");
   }
 
+  // On a computer kept for this person's bots a helper may last as long as in the cloud. Its grant lasts as long, so the
+  // object asks again as it starts whether the computer is still kept. A turn is short anywhere.
+  const kept = async (id) => {
+    if (turn || !dedicatedOn(session)) return null;
+    const found = await call(env, workspaceId, "ws.machine.get", { id }).catch(() => null);
+    return found?.ok === true && dedicatedTo(found.machine, bot.ownerId) ? { deadline: partDeadline(body.deadline, now(), KEPT_PART_MS), fields: { dedicated: true } } : null;
+  };
   const model = typeof card.props.model === "string" && card.props.model.trim().toLowerCase() === settings.model ? settings.model : null;
-  const brief = body.system === undefined && typeof body.brief === "string" && body.brief.trim() !== "" ? `${helperBackground({ bot: name, name: card.name, path: card.path })}\n\n${body.brief}` : body.brief;
+  const github = logins?.hosts.includes("github.com") ? githubWords(picked.environment.repos, logins, gitIdentityOf(env, card.name)) : "";
+  const brief = body.system === undefined && typeof body.brief === "string" && body.brief.trim() !== "" ? `${helperBackground({ bot: name, name: card.name, path: card.path })}${github}\n\n${body.brief}` : body.brief;
   return await startNode({
     env,
     controlPlane,
@@ -168,8 +177,9 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     deadline: partDeadline(body.deadline, now()),
     // Picked only once a repeat has found its own run: the computer it is on may have no room for another.
     place: machineId === ANY ? () => anyOwn(body, { env, workspaceId, bot, dedicated: needs, whole }) : async () => machineId,
-    mint: () => helperGrant({ env, session, controlPlane, card, owner: card.owner.replace(/^@/, ""), bot: name }, deps),
-    fields: { ...workOf(body), ...(turn ? { turn: { id: body.turnId, tools: workTools } } : {}), brief, chatName: undefined, dedicated: needs, ...whole, logins: logins === null ? undefined : { url: `${origin.replace(/\/+$/, "")}/machines/out`, ...logins, whose: { owner: card.owner.replace(/^@/, "") } }, settings: model === null || (body.tool === "codex") !== (settings.harness === "codex") ? {} : { [body.tool === "codex" ? "codexModel" : "claudeModel"]: model } },
+    kept,
+    mint: ({ long }) => helperGrant({ env, session, controlPlane, card, owner: card.owner.replace(/^@/, ""), bot: name, long }, deps),
+    fields: { ...workOf(body), ...(body.system === undefined ? {} : { system: `${body.system}${github === "" ? "" : `\n\n${github.trim()}`}` }), ...(turn ? { turn: { id: body.turnId, tools: workTools } } : {}), brief, chatName: undefined, dedicated: needs, ...whole, logins: logins === null ? undefined : { url: `${origin.replace(/\/+$/, "")}/machines/out`, ...logins, whose: { owner: card.owner.replace(/^@/, ""), repos: picked.environment.repos ?? [] } }, settings: model === null || (body.tool === "codex") !== (settings.harness === "codex") ? {} : { [body.tool === "codex" ? "codexModel" : "claudeModel"]: model } },
     shown: (code) => (HIDDEN.has(code) ? "unknown_machine" : code),
   });
 }

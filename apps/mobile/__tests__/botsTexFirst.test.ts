@@ -14,6 +14,7 @@ import { createElement, type ReactNode } from "react";
 import { FrameContext, useFrame } from "../features/app/appFrame/context";
 import { chooseAsideTab, forgetAsideChoice } from "../features/console/aside/asideChoice";
 import { botPlaceWords } from "../features/console/files/folderPage/areas/botPlace";
+import { addBotAsked, askToAddBot } from "../features/console/files/folderPage/areas/addBotMemory";
 import { BotsPage, type BotsPageProps } from "../features/console/files/folderPage/areas/BotsPage";
 import { forgetWentToTex } from "../features/console/files/folderPage/areas/TexFirst";
 import type { ListNote } from "../features/console/files/listBlock/model";
@@ -176,6 +177,18 @@ describe("someone with only Tex", () => {
     const again = await list(none);
     expect(mockOpened).toEqual(["tex"]);
     expect(all("bots-add", again)).toHaveLength(1);
+  });
+
+  test("sent from Agent Mail to add a bot, the page opens on that, once, and not on Tex", async () => {
+    askToAddBot("ws-other");
+    await list({ ...none, workspaceId: "ws-elsewhere" });
+    expect(mockOpened).toEqual(["tex"]);
+    mockOpened.length = 0;
+    askToAddBot("ws-1");
+    const container = await list({ ...none, workspaceId: "ws-1" });
+    expect(mockOpened).toEqual([]);
+    expect(one("bots-add", container).getAttribute("aria-current")).toBe("true");
+    expect(addBotAsked("ws-1")).toBe(false);
   });
 
   test("a list still being read sends nobody away", async () => {

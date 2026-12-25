@@ -13,7 +13,7 @@ the same pull request.
 
 Behind `bots.own-computers`, on for staff and nobody else. It was off for staff too until 2026-12-25, when Seyi asked
 for flags to be on by default instead of waiting on QA. A bot starts only on a runner that says it takes bots (0.3.0 or
-newer; an older one answers `runnerTooOld`), and only on a computer whose owner lets that bot in. Off, the rail has no
+newer; an older one answers `runnerTooOld`) and that [its service paired](#paired-by-the-service), and only on a computer whose owner lets that bot in. Off, the rail has no
 Computers panel, a bot's card and Add a bot offer no
 computer, and the gateway starts no bot on one (`notOn`), so a card written by hand gets nowhere either.
 
@@ -178,6 +178,18 @@ Said plainly on the panel and the bot card rather than hidden:
 - no spend ledger: the model use is the computer owner's own plan;
 - one workspace per runner: a computer serves the workspace it was paired into.
 
+## Paired by the service
+
+Bots, a person's own turns and helpers, and an environment's logins go only to a computer that the runner's own system
+service paired. Any other computer still does the jobs its person asks Tex for, and answers the rest with `runnerTooOld`:
+installing the service is the update it needs. It can't be [kept for its owner's bots](#a-server-only-for-your-bots) either.
+
+- The service says so once, with `service: true` in its request to pair. The computer's row keeps it from then on. No
+  hello, setting, sign-in from the app or second pairing adds it, so a computer paired another way pairs again.
+- It is the runner's own word. It keeps work off a computer that was set up another way; it does not prove what runs there.
+
+Dropping the rule sends bots to a runner that was never installed to take them: `machineService.test.mjs` fails.
+
 ## A server only for your bots
 
 Seyi (as Dev2), 2026-12-25: "I was thinking we could just treat our rented server as someones own computer", and, of the
@@ -191,7 +203,8 @@ nowhere else:
   them (non-negotiable 1 stands): the bot uses what the computer itself is signed in to, such as its own GitHub login. It is told its
   repositories, and that saved secrets it may count on are not there, so it says what is missing instead of guessing.
 - **A run may last two hours, as in the cloud, not one.** Its grant lives as long, and still ends with the run. Only a
-  bot with a grant for each run gets one (`bots.grant-per-run`). A helper's grant and its time stay as they are anywhere.
+  bot with a grant for each run gets one (`bots.grant-per-run`). A bot's helper has the same two hours there and the same
+  grant (2026-12-25: two of 29 helpers in one real run took 48 and 51 minutes). A bot's own turn stays at 30 minutes.
 
 What holds it:
 

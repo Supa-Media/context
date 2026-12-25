@@ -49,7 +49,7 @@ type SendResult = {
   status: "sent" | "invalid_phone" | "taken" | "too_many" | "failed" | "not_needed" | "has_account";
   phone?: string;
 };
-type ConfirmResult = { status: "confirmed" | "joined" | "wrong" | "taken" | "too_many" | "failed" | "has_account" };
+type ConfirmResult = { status: "confirmed" | "joined" | "wrong" | "taken" | "too_many" | "failed" | "has_account"; account?: Id<"users"> };
 
 /**
  * "joined": the number was another account's, and this one (owning nothing)
@@ -212,7 +212,7 @@ export const spendCheck = internalMutation({
  */
 export const recordConfirmedPhone = internalMutation({
   args: { userId: v.id("users"), phone: v.string() },
-  returns: v.union(v.literal("confirmed"), v.literal("joined"), v.literal("taken"), v.literal("has_account")),
+  returns: v.union(v.literal("confirmed"), v.object({ joined: v.id("users") }), v.literal("taken"), v.literal("has_account")),
   handler: async (ctx, { userId, phone }) => {
     // Somebody let in by address has no phone on Tex's list until now.
     // A changed phone frees the old number's slot, so a person holds one.
@@ -220,7 +220,7 @@ export const recordConfirmedPhone = internalMutation({
     const before = await ctx.db.get(userId);
     const previous = before === null ? null : await currentPhoneOf(ctx, before);
     const recorded = await recordPhone(ctx, userId, phone);
-    if (admitted !== null && (recorded === "confirmed" || recorded === "joined")) {
+    if (admitted !== null && (recorded === "confirmed" || typeof recorded === "object")) {
       await ctx.scheduler.runAfter(0, internal.functions.waitlistTex.putOnLine, {
         waitlistId: admitted,
         phone,
@@ -232,11 +232,14 @@ export const recordConfirmedPhone = internalMutation({
   },
 });
 
+/** `joined` names the account this one closed into. */
+type Recorded = "confirmed" | "taken" | "has_account" | { joined: Id<"users"> };
+
 async function recordPhone(
   ctx: MutationCtx,
   userId: Id<"users">,
   phone: string,
-): Promise<"confirmed" | "joined" | "taken" | "has_account"> {
+): Promise<Recorded> {
   const user = await ctx.db.get(userId);
   const current = user === null ? null : await currentPhoneOf(ctx, user);
   if (current !== null && current !== phone) return await changePhone(ctx, userId, phone);
@@ -245,7 +248,7 @@ async function recordPhone(
   if (join.kind === "guarded") return "has_account";
   if (join.kind !== "free") {
     await joinOnPhone(ctx, userId, phone, join);
-    return join.kind === "into" ? "joined" : "confirmed";
+    return join.kind === "into" ? { joined: join.holder } : "confirmed";
   }
   if (await phoneHeldByAnother(ctx, phone, userId)) return "taken";
   await ctx.db.patch(userId, { phone, phoneVerificationTime: Date.now() });
@@ -256,7 +259,7 @@ async function recordPhone(
 /** Confirm the code texted to `phone`. */
 export const confirmPhoneCode = action({
   args: { phone: v.string(), code: v.string() },
-  returns: v.object({ status: confirmStatus }),
+  returns: v.object({ status: confirmStatus, account: v.optional(v.id("users")) }),
   handler: async (ctx, args): Promise<ConfirmResult> => {
     const userId = requireSignedIn((await getAuthUserId(ctx)) as Id<"users"> | null);
     if (!canTextCodes()) return { status: "failed" as const };
@@ -268,8 +271,8 @@ export const confirmPhoneCode = action({
     }
     const checked = await checkCode(ctx, phone, code);
     if (checked !== "approved") return { status: checked };
-    const recorded: "confirmed" | "joined" | "taken" | "has_account" = await ctx.runMutation(internal.functions.phoneCheck.recordConfirmedPhone, { userId, phone });
-    return { status: recorded };
+    const recorded: Recorded = await ctx.runMutation(internal.functions.phoneCheck.recordConfirmedPhone, { userId, phone });
+    return typeof recorded === "object" ? { status: "joined", account: recorded.joined } : { status: recorded };
   },
 });
 

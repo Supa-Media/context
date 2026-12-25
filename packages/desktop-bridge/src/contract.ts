@@ -47,7 +47,7 @@
 import type { TranscriptSegment } from "@context/meetings/protocol";
 import type { LocalAgentAsk, LocalAgentReply, LocalAgentStatus } from "./localAgent.ts";
 import type { ImessageStatus, MessagesBackupDownload, MessagesBackupFilesChoice } from "./messagesBackup.ts";
-export type { ImessageStatus, MessagesBackupDownload, MessagesBackupFiles, MessagesBackupFilesChoice, MessagesBackupPhase, MessagesBackupView } from "./messagesBackup.ts";
+export type { ImessageSending, ImessageStatus, MessagesBackupDownload, MessagesBackupFiles, MessagesBackupFilesChoice, MessagesBackupPhase, MessagesBackupView, MessagesLivePhase, MessagesLiveView } from "./messagesBackup.ts";
 
 export type { TranscriptSegment };
 export type { LocalAgentAsk, LocalAgentReply, LocalAgentStatus };
@@ -644,6 +644,8 @@ export interface DesktopBridge {
     download?(): Promise<MessagesBackupDownload>;
     /** After Delete the backup: turn it off here and start its cursor over. Absent before it existed. */
     forget?(): Promise<void>;
+    /** Texting from this Mac. Turning it on may show macOS's own question. Offered only when `status().sending` is there. */
+    setSending?(enabled: boolean): Promise<void>;
     onChange(handler: (status: ImessageStatus) => void): Unsubscribe;
   };
 
@@ -788,6 +790,7 @@ export const BRIDGE_CHANNELS = Object.freeze({
   imessageSetFiles: "context:imessage-set-files",
   imessageDownload: "context:imessage-download",
   imessageForget: "context:imessage-forget",
+  imessageSetSending: "context:imessage-set-sending",
 
   agentStatus: "context:agent-status", // Version 7: is there a local CLI to ask, and asking it.
   agentAsk: "context:agent-ask",

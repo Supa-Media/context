@@ -2,10 +2,11 @@
 export const asksSchema = {
   type: "object",
   properties: {
-    op: { type: "string", enum: ["list", "leave", "close", "reopen", "rules", "teach"], description: "list: the asks waiting on them. leave: looked at these, the person has to decide. close: these are settled. reopen: closed, but still needed. rules: their standing rules for asks. teach: save or change a rule." },
+    op: { type: "string", enum: ["list", "leave", "close", "reopen", "later", "rules", "teach"], description: "list: the asks waiting on them. leave: looked at these, the person has to decide. close: these are settled. reopen: closed, but still needed. later: put off for them until a time. rules: their standing rules for asks. teach: save or change a rule." },
     for: { type: "string", minLength: 1, maxLength: 256, description: 'Whose asks: "@handle", a position ("pos-1") or a bot\'s mail name. Yours when left out.' },
     next: { type: "string", minLength: 1, maxLength: 512, description: "The next value the last list answered, for the following page." },
-    asks: { type: "array", minItems: 1, maxItems: 50, items: { type: "string", minLength: 1, maxLength: 256 }, description: "With leave, close and reopen: the ask ids from the list. A close answers each ref, which reopens it." },
+    asks: { type: "array", minItems: 1, maxItems: 50, items: { type: "string", minLength: 1, maxLength: 256 }, description: "With leave, close, reopen and later: the ask ids from the list. A close answers each ref, which reopens it." },
+    until: { type: "string", maxLength: 40, description: 'With later: when they come back, an ISO time with its offset, or "now".' },
     seen: { type: "integer", description: "With leave: the at your list answered. An ask with a newer message answers newer: read it first." },
     why: { type: "string", maxLength: 200, description: "With leave: one line the person sees, saying what they have to decide." },
     reason: { type: "string", minLength: 1, maxLength: 200, description: "With close: one line saying what settled them, which whoever asked reads. With reopen: why it is still needed; may be left out." },

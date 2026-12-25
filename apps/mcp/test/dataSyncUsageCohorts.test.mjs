@@ -163,7 +163,7 @@ test("the hourly run writes cohorts.csv, no person in it, and rewrites it whole"
 test("with no cohorts.csv the other sheets are written and nothing is counted: its off switch", { skip }, async () => {
   const w = await usageWorld({ exported: cohortExport(), without: ["cohorts"] });
   const armed = await arm(w, w.alice, "data/usage/about.md");
-  assert.equal(armed.body.last.outcome, "ok");
+  assert.equal(armed.body.last.outcome, "partial");
   assert.match(armed.body.last.said, /cohorts\.csv is missing, so weekly sign-up cohorts weren't written/);
   assert.equal((await w.usage.sheet("signups")).rows.length, 6);
 });

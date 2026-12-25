@@ -282,7 +282,9 @@ function entryOf(note: OpenNote, now: number, previous?: MirrorEntry): MirrorEnt
  * as a sync doing it, and it is the older of the two: the read cache did it
  * too, whenever a note with a parked write was opened online.
  *
- * `extra` runs inside the same lock, for the sync's bookkeeping.
+ * `listedOnly` is for a download, which can take minutes: a note no longer in the index left it meanwhile (a newer
+ * listing dropped it, because this person may no longer read it), and saving it would put it back. Judged under the
+ * index's lock, so no listing can land between the check and the write.
  */
 export function putMirroredNotes(
   store: MirrorStore,
@@ -292,10 +294,15 @@ export function putMirroredNotes(
   notes: readonly (OpenNote & { updatedAt?: number })[],
   needed: Needed,
   now: number,
-  extra?: (index: MirrorIndex) => void,
+  options: { listedOnly?: boolean } = {},
 ): Promise<boolean> {
   return updateIndex(store, epoch, scope, workspaceId, async (index) => {
     for (const note of notes) {
+      if (!index.entries.has(note.path)) {
+        if (options.listedOnly === true) continue;
+        // A note no listing named yet: a list like the last would not say when it is lost, so the next is read.
+        delete index.said;
+      }
       const placed = await placeBody(
         store,
         epoch,
@@ -311,7 +318,6 @@ export function putMirroredNotes(
       if (placed.base !== undefined) entry.base = placed.base;
       index.entries.set(note.path, entry);
     }
-    extra?.(index);
     return true;
   });
 }
@@ -573,6 +579,8 @@ export function adoptCachedNotes(
       });
       if (!written) return false;
       index.entries.set(note.path, entryOf(note, copy.cachedAt));
+      // As in `putMirroredNotes`: no list has named it, so the next is read.
+      delete index.said;
       adopted = true;
     }
     return adopted;

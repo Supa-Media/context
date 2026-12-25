@@ -7,6 +7,7 @@ test/agentMakeLogin.test.mjs
 test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
 test/payOwnTurn.test.mjs
+test/payOnePayment.test.mjs
 test/groupPayAsker.test.mjs
 test/answerOnce.test.mjs
 test/askAnswerBy.test.mjs
@@ -92,6 +93,7 @@ test/setAreaCharacter.test.mjs
 test/botHookUpload.test.mjs
 test/botRunnerCards.test.mjs
 test/reportProblem.test.mjs
+test/routineRunNow.test.mjs
 test/routineSignal.test.mjs
 test/routines.test.mjs
 test/routinesTexRoot.test.mjs
@@ -112,6 +114,7 @@ test/chatMailReply.test.mjs
 test/noteMailDelivery.test.mjs
 test/toolTitles.test.mjs
 test/treeFacts.test.mjs
+test/treeHeadAccess.test.mjs
 test/treeLinks.test.mjs
 test/treeRecord.test.mjs
 test/treeReferenceInventory.test.mjs
@@ -310,6 +313,7 @@ test/upstreamStatus.test.mjs
 test/texPageComputer.test.mjs
 test/texPageJobPlaces.test.mjs
 test/texPageLive.test.mjs
+test/texPageLoad.workerd.test.mjs
 test/texPageNotes.test.mjs
 test/texPageRoutes.test.mjs
 test/texInstructionsNote.test.mjs
@@ -328,6 +332,7 @@ test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
 test/pushBehindObject.test.mjs
+test/apartRows.test.mjs
 test/trashKeepsAccess.test.mjs
 test/accessBetweenCalls.test.mjs
 test/trashOwnName.test.mjs
@@ -366,6 +371,7 @@ test/machineInstall.test.mjs
 test/machineSignIn.test.mjs
 test/machineSockets.test.mjs
 test/machineRoutes.test.mjs
+test/machineService.test.mjs
 test/machineJobs.test.mjs
 test/machineReachAsker.test.mjs
 test/machineRunSettings.test.mjs
@@ -392,6 +398,7 @@ test/inFlight.test.mjs
 test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
+test/heldObject.test.mjs
 test/errorCapture.test.mjs
 test/incidentInboxRepeat.test.mjs
 test/dueTimes.test.mjs
@@ -610,6 +617,7 @@ test/texLineRoutesDoor.test.mjs
 test/writeSafety.test.mjs
 test/noteVersions.test.mjs
 test/answerReport.test.mjs
+test/featureFlagsTool.test.mjs
 test/botMailRules.test.mjs
 test/activitySplicedHeal.test.mjs
 test/activityConcurrentWrite.test.mjs
@@ -643,6 +651,7 @@ test/mailBoardPost.test.mjs
 test/mailBotReads.test.mjs
 test/mailLater.test.mjs
 test/projectStalls.test.mjs
+test/projectSteps.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
 test/mailFooterMarkdown.test.mjs
@@ -692,6 +701,7 @@ test/grepIndex.test.mjs
 test/grepIndexAccess.test.mjs
 test/grepIndexBuild.test.mjs
 test/grepInObject.test.mjs
+test/grepMemory.test.mjs
 test/grepObjectFallback.test.mjs
 test/grepWaitAccess.test.mjs
 test/groupRuleARoom.test.mjs
@@ -754,6 +764,7 @@ test/orgGuide.test.mjs
 test/orgGuide-latency.test.mjs
 test/orientLatency.test.mjs
 test/orientOneTrip.test.mjs
+test/checkInCard.test.mjs
 test/oneTripLostAnswer.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
@@ -781,10 +792,12 @@ test/mailRowsReads.test.mjs
 test/mailRowsReach.test.mjs
 test/mailRowsLive.test.mjs
 test/mailRowsSeen.test.mjs
+test/mailMute.test.mjs
 test/mailRowsPins.test.mjs
 test/mailPins.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
+test/mailHand.test.mjs
 test/closeAsks.test.mjs
 test/mailRowsClosed.test.mjs
 test/reopenAsks.test.mjs
@@ -829,12 +842,16 @@ test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
 test/hasTable.test.mjs
+test/texAwayComputer.test.mjs
 test/texBotBox.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
 test/indexWritesThroughStore.test.mjs
+test/botRunOrder.test.mjs
 test/loginRuns.test.mjs
 test/loginOut.test.mjs
 test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs
+test/loginCodex.test.mjs
+test/loginGithub.test.mjs

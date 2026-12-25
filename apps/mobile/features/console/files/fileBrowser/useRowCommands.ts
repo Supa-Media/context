@@ -26,8 +26,7 @@ import {
   describeNameProblem,
   displayName,
   isMarkdown,
-  ensureMarkdown,
-  joinPath,
+  renamedPath,
   parentPath,
 } from "../paths";
 import { namesIn } from "../tree";
@@ -161,10 +160,10 @@ export function useRowCommands(deps: RowCommandsDeps) {
   const rename = useCallback(
     (path: string, rawName: string) => {
       const folder = parentPath(path);
-      const name = path.toLowerCase().endsWith(".md") ? ensureMarkdown(rawName) : rawName.trim();
+      const to = renamedPath(path, rawName);
+      const name = to.slice(folder === "" ? 0 : folder.length + 1);
       const problem = describeNameProblem(name) ?? collision(listings, folder, name);
       if (problem !== null) return setNotice(problem);
-      const to = joinPath(folder, name);
       const was = baseName(path);
       if (viaQueue(path)) return queueMoveOf(path, to, `Renamed to ${displayName(name)}.`);
       if (isLeaving(to)) return setNotice(`${displayName(name)} is still being moved away. Try again when it finishes.`);

@@ -50,6 +50,8 @@ const MINUTE = 60_000;
 export const PENDING_KEPT_MS = 7 * 24 * 60 * MINUTE;
 /** A start or a finish that never came back (the object restarted under it) is given up on after this. */
 const STUCK_MS = 3 * MINUTE;
+/** What a machine says that may let a waiting bot start: it connected, it is ready, or a slot is free. */
+const MOVED = new Set(["online", "status", "result", "refused"]);
 /** While a run goes, the alarm looks at it this often, for a result that never arrived. */
 const WATCH_MS = 5 * MINUTE;
 /** Past a run's cap by this much with no result, it is cancelled here. */
@@ -376,7 +378,7 @@ export function botComputers(sql, deps) {
         if (row !== null) later(finishRun(row));
       }
       // A computer came online, said it is ready, or freed a slot: whatever waits is tried again.
-      if (event?.kind === "online" || event?.kind === "status" || event?.kind === "result" || event?.kind === "refused") retry({ fromEvent: true });
+      if (MOVED.has(event?.kind)) retry({ fromEvent: true });
     },
 
     /** Stops the run going now: the machine is told to cancel, and a run on a computer that is gone ends here. */
@@ -489,12 +491,14 @@ export function viaComputer(computers, message, card) {
  * Every other event goes to Tex as before, and the bots hear of it too, because a computer that connected or freed
  * a slot may now take one that waits. A machine's `status` is news only here.
  */
-export async function routeMachineEvent(event, { machines, computers, tex }) {
+export async function routeMachineEvent(event, { machines, computers, tex, onTex = null }) {
   const run = typeof event?.runId === "string" ? machines.run(event.runId) : null;
   const botRun = run?.chat === "bot" || (typeof event?.runId === "string" && computers?.owns(event.runId) === true);
   // A turn's or a helper's caller reads its own run; the job objects these events are for do not know it.
   if (!botRun && !isNode(run?.kind) && event?.kind !== "status") await tex(event);
   await computers?.event(event);
+  // A bot on Tex's system that waits for its person's computer (`workspaceStore/texBatch.js`).
+  if (MOVED.has(event?.kind)) onTex?.computerMoved();
 }
 
 /** The gateway's call to a workspace object's `ws.bot.computer`: the answer, or null when it can't be reached. */

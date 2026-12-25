@@ -164,13 +164,27 @@ keeps every push and then lays its own recent changes over it, in the same trans
 - **Until a push's set lands, the object does not decide access.** While the rules held are newer than the set, access
   changes and moves go to the control plane, as they do after a refused set: a rendering from the older set would be
   refused, or would undo what those rules say. A restore works on the rules held.
+- **A row the two hold at different paths is on record** (`ws_apart`, `apartRows.js`), one record a row with no time
+  limit, and reads by the narrower of its two places in every rendering. The record ends when the control plane takes
+  a move of that row or names it where the object has it, or when it no longer has the row. A folder gone in the
+  object alone keeps its record, or is given one when the move that emptied it is not taken: it is the same row when its
+  name is used again, and the control plane may move it yet. What only a record closes is left out
+  where a move, a new note or a tier is judged (`accessRows.js` `memberRules`), so a row takes a setting of its own
+  there. One made while the control plane keeps no copy (`files.tree-copy-stopped`) counts only under rules without a
+  set, until any change is answered otherwise.
+- **Two folders at one name here** are two in the control plane: the one on record, and its own at the name that one
+  was given. What a push or a taken change names in its own is on record at that path, and the rest is the first
+  folder's, so the two are told apart when the name is moved again.
+- **A path two rows share** reads by the narrowest of what each would read as, its folder included. A folder the object
+  made is not a second row beside what the control plane names there, unless it is on record elsewhere: a set names it by
+  its Convex `_id`, which the object does not hold.
 - **The object asks for a fresh push** when it left a change out, changed the set, or the renderings differed, so a row
   held narrower than the control plane has it is put right. The ask is a `narrowBases` of no rows against a version the
   control plane never holds. Five in a row at most, counted afresh once a push needed no other.
 
 What a simplification would cost: rules name rows by path, so a push kept as sent speaks of the paths of the moment it
 was read; and a change laid over by its name alone can undo a later one the control plane made. Tests:
-`apps/mcp/test/pushBehindObject.test.mjs`, and `objectAccessMirror.test.ts` for the ask.
+`apps/mcp/test/pushBehindObject.test.mjs`, `apps/mcp/test/apartRows.test.mjs`, and `objectAccessMirror.test.ts` for the ask.
 
 ## Trash and restore are object writes; the tree mirror (2026-11-03)
 

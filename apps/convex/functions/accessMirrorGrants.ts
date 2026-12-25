@@ -14,32 +14,22 @@
  * reach someone the owner removed, so no answer leaves the grants where they were.
  *
  * The object has the drop in its own order only once it has answered `ok` or `NOT_READY`, so any other outcome is asked
- * again (`AGAIN_MS`), booked in the same transaction as the cleanup here. Asking twice changes nothing more. It stops
- * when the account is a member again, whose grants are then its own.
+ * again (`lib/grants/takeGrantsOut.ts`), booked in the same transaction as the cleanup here. Asking twice changes nothing
+ * more. It stops when the account is a member again, whose grants are then its own. When the tries run out, `drop` is
+ * booked once more only to throw, in a transaction of its own, so the error is reported and the cleanup stands.
  */
 
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import { internalAction, type ActionCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { removeUserGrantsIn } from "./lib/grants/removeUserGrants";
+import { againMs, bookDrop, LOST_AFTER_MS, MAX_TRIES, type DropArgs } from "./lib/grants/takeGrantsOut";
+import { getMembership } from "./lib/workspaceAuth";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
 
 export type GranteeDropper = {
   write: { dropGrantee: (body: { kind: "user"; id: string; actor: { role: "owner" | "editor" | "member"; userId: string } }) => Promise<unknown> };
-};
-
-/** How long after each try the object is asked again: about a day and a half in all. */
-export const AGAIN_MS = [10_000, 60_000, 5 * 60_000, 30 * 60_000, 2 * 3_600_000, 8 * 3_600_000, 24 * 3_600_000];
-
-export type DropArgs = {
-  workspaceId: Id<"workspaces">;
-  userId: Id<"users">;
-  actorUserId: Id<"users">;
-  actorRole: "owner" | "editor" | "member";
-  /** How many times the object has been asked before this one. */
-  tries?: number;
 };
 
 /** The object drops the grants; anything but an `ok` that dropped some drops them in Convex. Answers where they were taken out. */
@@ -79,23 +69,40 @@ const dropArgs = {
   tries: v.optional(v.number()),
 };
 
+/** What `drop` throws once the tries have run out. Fixed words: error reports carry the message. */
+export const OUT_OF_TRIES = "A background job ran out of tries";
+
 export const drop = internalAction({
   args: dropArgs,
   returns: v.union(v.literal("object"), v.literal("convex"), v.literal("member")),
   handler: async (ctx, args): Promise<"object" | "convex" | "member"> => {
     if (args.tries !== undefined && (await ctx.runQuery(internal.functions.contextPlugins.membershipFor, { workspaceId: args.workspaceId, userId: args.userId })) !== null) return "member";
+    if (args.tries !== undefined && args.tries > MAX_TRIES) throw new Error(OUT_OF_TRIES);
     return await dropInObject(ctx, args, consoleWorkspaceClient(ctx, args.workspaceId, { caller: "accessMirrorGrants" }));
   },
 });
 
-/** The grants taken out in Convex, watched, so the row push carries the access set to the object. `again`: the object is asked once more. */
+/** The grants taken out in Convex, watched, so the row push carries the access set to the object.
+ * `again`: the object is asked once more. `job`: this looks back at that try. One that finished is left alone, and one
+ * still waiting or running is looked at again later, with the grants out now and no second try beside it. */
 export const fallback = internalMutation({
-  args: { workspaceId: v.id("workspaces"), userId: v.id("users"), actorUserId: v.id("users"), again: v.optional(v.object({ actorRole: roleValidator, tries: v.number() })) },
+  args: { workspaceId: v.id("workspaces"), userId: v.id("users"), actorUserId: v.id("users"), again: v.optional(v.object({ actorRole: roleValidator, tries: v.number() })), job: v.optional(v.id("_scheduled_functions")) },
   returns: v.number(),
-  handler: async (ctx, { again, ...args }): Promise<number> => {
-    const wait = again === undefined ? undefined : AGAIN_MS[again.tries - 1];
-    if (again !== undefined && wait !== undefined) await ctx.scheduler.runAfter(wait, internal.functions.accessMirrorGrants.drop, { ...args, ...again });
-    else if (again !== undefined) console.error(JSON.stringify({ event: "drop_grantee_gave_up", workspaceId: args.workspaceId, tries: again.tries }));
+  handler: async (ctx, { again, job, ...args }): Promise<number> => {
+    if (job !== undefined) {
+      const state = (await ctx.db.system.get(job))?.state.kind;
+      if (state === "success") return 0;
+      if ((await getMembership(ctx, args.workspaceId, args.userId)) !== null) return 0;
+      if (state === "pending" || state === "inProgress") {
+        await ctx.scheduler.runAfter(LOST_AFTER_MS, internal.functions.accessMirrorGrants.fallback, { ...args, again, job });
+        return await removeUserGrantsIn(ctx, args);
+      }
+    }
+    if (again !== undefined && again.tries <= MAX_TRIES) await bookDrop(ctx, { ...args, ...again }, againMs(again.tries));
+    else if (again !== undefined) {
+      console.error(JSON.stringify({ event: "drop_grantee_gave_up", workspaceId: args.workspaceId, tries: again.tries }));
+      await ctx.scheduler.runAfter(0, internal.functions.accessMirrorGrants.drop, { ...args, ...again });
+    }
     return await removeUserGrantsIn(ctx, args);
   },
 });

@@ -36,7 +36,7 @@ for (const [family, actions] of Object.entries(ACTIONS)) {
     assert.ok(row.tools.length || row.exclusion, `Neither implemented nor explicitly excluded: ${row.capability}`);
   }
 }
-assert.deepEqual(chatgptCoverage().filter(r => r.exclusion).map(r => r.capability).sort(), ["manage.pair_device", "manage.run_model", "manage.vault_add", "send.answer_report", "send.api", "send.app"]);
+assert.deepEqual(chatgptCoverage().filter(r => r.exclusion).map(r => r.capability).sort(), ["manage.flags", "manage.pair_device", "manage.run_model", "manage.vault_add", "send.answer_report", "send.api", "send.app"]);
 const documented = JSON.parse(readFileSync(new URL("../../../docs/connectors/chatgpt-capabilities.json", import.meta.url), "utf8"));
 assert.deepEqual(documented.capabilities, chatgptCoverage());
 assert.deepEqual(documented.tool_names, chatgptOperations().map(op => op.name));
@@ -484,6 +484,8 @@ for (const words of REFUSAL_WORDS) {
 const everyField = new Set(allTools.flatMap(t => fieldNames(t.inputSchema)));
 for (const words of REFUSAL_WORDS) {
   const said = inChatgptNames(words);
+  // Listed because it is reworded: one that comes back as it was has lost its rewording. A tool's own name is swapped for the operation's later.
+  if (!/calendar_event|google_chat|forward_rule/.test(words)) assert.notEqual(said, words, `listed as reworded, and is not: ${words}`);
   for (const [, key] of said.matchAll(/(?<![\w"-])([a-z_]+): (?=true\b|false\b|["[{<])/g)) assert.ok(everyField.has(key), `${key}: ${said}`);
   assert.doesNotMatch(said, /fetch calendar:|\bargs \{|\bsite: \{|with site /, said);
 }

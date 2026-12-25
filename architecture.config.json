@@ -70,6 +70,11 @@
       "path": "apps/machine-runner/Cargo.lock",
       "reason": "Cargo lockfile; machine-generated.",
       "command": "cd apps/machine-runner && cargo generate-lockfile"
+    },
+    {
+      "path": "apps/desktop-tauri/Cargo.lock",
+      "reason": "Cargo lockfile; machine-generated.",
+      "command": "cd apps/desktop-tauri && cargo generate-lockfile"
     }
   ],
   "reviewed": {

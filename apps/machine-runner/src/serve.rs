@@ -1,10 +1,11 @@
 //! `run`: connected, taking jobs until told to stop. The whole runner in one process, or either half of the system
 //! service (`guard.rs`): the worker with its runs, or the keeper with the key and the connection.
 
+use crate::ending::{app_gone, watch_stdin};
 use crate::state::{self, State};
 use crate::{
-    awake, conn, default_endpoint, facts, goodbye_error, guard, keeper, machine, pair, protocol,
-    update,
+    awake, boxes, conn, default_endpoint, facts, goodbye_error, guard, keeper, logins, machine,
+    pair, protocol, update,
 };
 use anyhow::{bail, Result};
 use std::path::PathBuf;
@@ -18,9 +19,12 @@ pub(crate) struct RunOpts {
     pub machine_id: Option<String>,
     pub status_json: bool,
     pub no_keep_awake: bool,
+    pub stop_with_stdin: bool,
     pub name: Option<String>,
     /// The other half of the system service, which has the key and the connection.
     pub keeper: Option<keeper::Pair>,
+    /// Everything runs in boxes: this computer is a server (`boxes.rs`).
+    pub boxes: bool,
 }
 
 /// The socket to dial: the flag, else the one saved at pairing, else the
@@ -66,11 +70,12 @@ fn dial(state: &State, opts: &RunOpts) -> Result<conn::Dial> {
 }
 
 /// The keeper: this computer's key and its connection, and nothing that a run could ask of it.
-pub(crate) async fn keep(state: &State) -> Result<()> {
+pub(crate) async fn keep(state: &State, server: bool) -> Result<()> {
     let worker = keeper::Pair::inherited()?;
     let dial = dial(state, &RunOpts::default())?;
+    let runs = keeper::Runs::new(state, &dial, &default_endpoint(state), server)?;
     let reason = tokio::select! {
-        ended = keeper::keep(state, dial, worker) => ended?,
+        ended = keeper::keep(state, dial, worker, runs) => ended?,
         _ = shutdown() => return Ok(()),
     };
     if reason == protocol::GoodbyeReason::Revoked {
@@ -88,7 +93,22 @@ fn key_apart(by_keeper: bool) -> bool {
     by_keeper && std::env::var_os(guard::REACHES_ROOT).is_none()
 }
 
+/// This computer's facts. On a server the two tools are in the boxes' image, and nobody is signed in to them.
+async fn gather(boxes: bool) -> protocol::MachineFacts {
+    let mut facts = facts::gather().await;
+    if boxes {
+        for tool in facts.tools.iter_mut() {
+            if tool.name == "claude" || tool.name == "codex" {
+                (tool.installed, tool.signed_in) = (true, false);
+            }
+        }
+        (facts.sign_in, facts.install) = (None, None);
+    }
+    facts
+}
+
 pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
+    let app = opts.stop_with_stdin.then(watch_stdin);
     let say = |line: serde_json::Value| {
         if opts.status_json {
             println!("{line}");
@@ -101,11 +121,19 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
         None => Some(dial(&state, &opts)?),
     };
     let saved = state.machine();
+    let apart = key_apart(keeper.is_some());
+    if let (Some(pair), true) = (&keeper, apart) {
+        logins::ask(pair.asker());
+    }
     let swept = state.sweep_secrets();
     if swept > 0 {
         eprintln!("removed {swept} credential file(s) left by runs that did not finish");
     }
-    let facts = facts::gather().await;
+    if opts.boxes {
+        // Offline until boxes work: a server that can't make one takes nothing, and nothing runs outside one.
+        boxes::ready(&state).await;
+    }
+    let facts = gather(opts.boxes).await;
     let name = opts
         .name
         .clone()
@@ -115,7 +143,11 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
     let exe = std::env::current_exe()?;
     let mut m = machine::Machine::new(state.clone(), facts, out_tx, exe, name);
     m.by_keeper = keeper.is_some();
-    m.key_apart = key_apart(m.by_keeper);
+    m.key_apart = apart;
+    if opts.boxes {
+        m.room = Some(boxes::room::Room::of(facts::memory().total_mb));
+        tokio::spawn(boxes::look_after(state.clone()));
+    }
 
     if !opts.no_keep_awake {
         tokio::spawn(awake::keep_awake_while_plugged_in());
@@ -134,7 +166,7 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(600)).await;
-            let f = facts::gather().await;
+            let f = gather(refresh.room.is_some()).await;
             refresh.inner.lock().await.facts = f;
         }
     });
@@ -172,14 +204,22 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
         }
     };
     let ended: Result<()> = tokio::select! {
-        reason = connected => reason.and_then(|reason| {
-            if reason == protocol::GoodbyeReason::Revoked {
-                // The grant is dead: delete it so nothing tries it again.
-                let _ = std::fs::remove_file(state.dir.join("grant"));
+        reason = connected => match reason {
+            Err(e) => Err(e),
+            Ok(reason) => {
+                if reason == protocol::GoodbyeReason::Revoked {
+                    // The grant is dead: delete it so nothing tries it again.
+                    let _ = std::fs::remove_file(state.dir.join("grant"));
+                    if opts.boxes {
+                        boxes::end_all().await;
+                    }
+                    logins::sessions::forget(&state.dir);
+                }
+                Err(goodbye_error(reason))
             }
-            Err(goodbye_error(reason))
-        }),
+        },
         _ = shutdown() => { eprintln!("stopping"); Ok(()) }
+        _ = app_gone(app) => Ok(()),
     };
     if let Some(task) = status_task {
         task.abort();

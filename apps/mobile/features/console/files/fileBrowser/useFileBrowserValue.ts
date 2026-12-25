@@ -230,6 +230,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       sync: {
         reachability: offline.reachability,
         counts: offline.counts,
+        ownCounts: offline.ownCounts,
         ready: offline.ready,
         durable: offline.durable,
         conditionalWrite: options.conditionalWrite,
