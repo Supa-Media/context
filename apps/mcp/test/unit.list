@@ -639,6 +639,7 @@ test/mailBoardPost.test.mjs
 test/mailBotReads.test.mjs
 test/mailLater.test.mjs
 test/projectStalls.test.mjs
+test/projectSteps.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
 test/mailFooterMarkdown.test.mjs
