@@ -20,6 +20,7 @@ createServer((ask, answer) => {
   ask.on("end", () => {
     const body = Buffer.concat(parts);
     if (ping) return answer.end("ok");
+    if (ask.url === "/asked") return log("the key heard a press"), answer.end("ok");
     if (!(ask.headers["content-type"] ?? "").startsWith("application/json")) log(`#${n} all here after ${Date.now() - from} ms`);
     if (ask.url === "/mode") return (mode = body.toString()), log(`mode ${mode}`), answer.end("ok");
     if (ask.url === "/api/action") {

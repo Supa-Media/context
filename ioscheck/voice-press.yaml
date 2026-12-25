@@ -1,0 +1,45 @@
+# Is a press ever lost? Twelve, in three fresh starts. The store logs each one the key heard.
+appId: lc.context.mobile
+---
+- launchApp: { stopApp: true, permissions: { microphone: allow } }
+- openLink: "context://e2e-fixture?screen=agent-mail&at=voice"
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: { id: "agent-mail-chat-.*" }, timeout: 60000 }
+- tapOn: { id: "agent-mail-chat-.*", index: 0 }
+- tapOn: { id: "agent-mail-topic-.*", index: 0 }
+- extendedWaitUntil: { visible: { id: "agent-mail-mic" }, timeout: 20000 }
+- repeat:
+    times: 4
+    commands:
+      - tapOn: { id: "agent-mail-mic", retryTapIfNoChange: false }
+      - extendedWaitUntil: { visible: "Use AI to type what you say\\?", timeout: 10000 }
+      - tapOn: { id: "transcription-consent-decline" }
+      - waitForAnimationToEnd: { timeout: 3000 }
+- launchApp: { stopApp: true, permissions: { microphone: allow } }
+- openLink: "context://e2e-fixture?screen=agent-mail&at=voice"
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: { id: "agent-mail-chat-.*" }, timeout: 60000 }
+- tapOn: { id: "agent-mail-chat-.*", index: 0 }
+- tapOn: { id: "agent-mail-topic-.*", index: 0 }
+- extendedWaitUntil: { visible: { id: "agent-mail-mic" }, timeout: 20000 }
+- repeat:
+    times: 4
+    commands:
+      - tapOn: { id: "agent-mail-mic", retryTapIfNoChange: false }
+      - extendedWaitUntil: { visible: "Use AI to type what you say\\?", timeout: 10000 }
+      - tapOn: { id: "transcription-consent-decline" }
+      - waitForAnimationToEnd: { timeout: 3000 }
+- launchApp: { stopApp: true, permissions: { microphone: allow } }
+- openLink: "context://e2e-fixture?screen=agent-mail&at=voice"
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: { id: "agent-mail-chat-.*" }, timeout: 60000 }
+- tapOn: { id: "agent-mail-chat-.*", index: 0 }
+- tapOn: { id: "agent-mail-topic-.*", index: 0 }
+- extendedWaitUntil: { visible: { id: "agent-mail-mic" }, timeout: 20000 }
+- repeat:
+    times: 4
+    commands:
+      - tapOn: { id: "agent-mail-mic", retryTapIfNoChange: false }
+      - extendedWaitUntil: { visible: "Use AI to type what you say\\?", timeout: 10000 }
+      - tapOn: { id: "transcription-consent-decline" }
+      - waitForAnimationToEnd: { timeout: 3000 }

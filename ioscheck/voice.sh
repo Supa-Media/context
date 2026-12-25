@@ -17,6 +17,7 @@ for i in $(seq 24); do sysctl -n vm.loadavg | awk '{exit !($2 < 5)}' && break; s
 said=0
 try() { echo "== $1 ${2:-}" >> store.log; flow "$1" 420 "${2:-}"; r=$?; [ $r = 0 ] || { said=$r; xcrun simctl io "$ID" screenshot "$1-${2:-}-stopped.png"; }; }
 try voice-first
+try voice-press
 try voice-reply light
 xcrun simctl ui "$ID" appearance dark
 try voice-reply dark

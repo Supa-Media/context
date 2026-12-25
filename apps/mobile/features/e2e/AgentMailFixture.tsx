@@ -160,5 +160,5 @@ const styles = StyleSheet.create({ page: { flex: 1 } });
 /** Throwaway: the account's answer held in memory; the recording goes by the app's own sending code to a stand-in on this machine. */
 function standInSpeech() {
   let yes = false;
-  return { ...liveSpeech({} as never, { url: "http://127.0.0.1:4777", token: () => "made-up" }), allowed: async () => yes, allow: async () => void (yes = true) };
+  return { ...liveSpeech({} as never, { url: "http://127.0.0.1:4777", token: () => "made-up" }), allowed: async () => (await fetch("http://127.0.0.1:4777/asked", { method: "POST" }).catch(() => null), yes), allow: async () => void (yes = true) };
 }
