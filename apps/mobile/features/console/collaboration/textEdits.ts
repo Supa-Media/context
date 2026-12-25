@@ -148,9 +148,9 @@ export function textEdits(from: string, to: string): TextEdit[] {
   return edits;
 }
 
-/** The words only `other` has, as inserts into `text`, and none taken out: for two texts with no known common one. By whole words, so one word is never read as part of another. */
+/** The words only `other` has, as inserts into `text`, and none taken out: for two texts with no known common one. By whole words, each with the space before it, so one is never read as part of another or run into it. */
 export function keepBoth(text: string, other: string): TextEdit[] {
-  const words = (of: string) => of.match(/\s|[^\s]+/g) ?? [];
+  const words = (of: string) => of.match(/\s*\S+|\s+$/g) ?? [];
   const script = shortestScript(words(text), words(other), CHAR_EDIT_LIMIT) ?? [{ kind: "insert" as const, text: other }];
   const edits: TextEdit[] = [];
   let at = 0;
@@ -170,6 +170,25 @@ export function hasEveryWord(text: string, other: string): boolean {
 
 export function applyTextDiff(target: Y.Text, from: string, to: string): void {
   applyTextEdits(target, textEdits(from, to));
+}
+
+/** `applyTextDiff` for two texts whose lines end in `\n` alone, into a target whose lines may still end the Windows way. */
+export function applyLineDiff(target: Y.Text, from: string, to: string): void {
+  target.doc?.transact(() => {
+    for (const edit of textEdits(from, to)) {
+      const raw = target.toString();
+      const at = placeInLines(raw, edit.at);
+      if (edit.kind === "delete") target.delete(at, placeInLines(raw, edit.at + edit.count) - at);
+      else target.insert(at, edit.text);
+    }
+  });
+}
+
+/** Where the place `at`, counted with every line end as one letter, is in `raw`. */
+function placeInLines(raw: string, at: number): number {
+  let place = 0;
+  for (let counted = 0; counted < at; counted += 1) place += raw.startsWith("\r\n", place) ? 2 : 1;
+  return place;
 }
 
 export function applyTextEdits(target: Y.Text, edits: TextEdit[]): void {

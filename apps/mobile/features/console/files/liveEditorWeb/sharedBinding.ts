@@ -13,11 +13,11 @@ import type { EditorView } from "@codemirror/view";
 import { yCollab } from "y-codemirror.next";
 import { setCaretDocument } from "../../presence/remoteCarets";
 import type { SharedDoc } from "../../presence/sharedDoc";
-import { applyTextDiff } from "../../collaboration/textEdits";
+import { applyLineDiff } from "../../collaboration/textEdits";
 import { replaceDocument } from "../editorSetup";
 import type { LiveEditorProps } from "./contract";
 import { refreshNote } from "./sameNote";
-import { withLateWords } from "./lateWords";
+import { linesOf, withLateWords } from "./lateWords";
 
 /**
  * Take the collaborative binding out, in a transaction that changes nothing
@@ -236,7 +236,7 @@ export function bindSharedDocument({
     const own = [...(reported?.current ?? []), latestValue.current];
     const held = room.text.toString();
     const late = live.state.readOnly ? null : withLateWords({ shown, incoming: held, own, agreed: durable ? shown : savedText?.current });
-    if (late !== null) applyTextDiff(room.text, held, late.text);
+    if (late !== null) applyLineDiff(room.text, linesOf(held), late.text);
     const roomText = room.text.toString();
     if (roomText !== shown) {
       latestValue.current = roomText;

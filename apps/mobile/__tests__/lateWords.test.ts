@@ -36,7 +36,7 @@ describe("the text that arrives, with the words typed since", () => {
     expect(late(`${BASE} three`, front + BASE, [BASE])).toBe(`${front}${BASE} three`);
   });
   test("with no common text known, both are kept and nothing is dropped", () => {
-    expect(late("# Trip\nmine here", "# Trip\ntheirs there", ["# Trip\nmine"])).toBe("# Trip\nmine theirs here there");
+    expect(late("# Trip\nmine here", "# Trip\ntheirs there", ["# Trip\nmine"])).toBe("# Trip\nmine\ntheirs here there");
   });
   test("the caret stays after the words typed", () => {
     const kept = withLateWords({ shown: `${BASE} mine`, incoming: `# Trip\ntheirs\nold line\none two theirs`, own: [BASE], agreed: BASE })!;
@@ -77,6 +77,11 @@ describe("joining a live room", () => {
     const joined = join(BASE, BASE, () => ({ from: 7, to: 16, insert: "" }), `${BASE} theirs`);
     expect(joined.shown).toBe("# Trip\none two theirs");
     expect(joined.room).toBe(joined.shown);
+  });
+  test("a room whose lines end the Windows way gains the late words and nothing else", () => {
+    const room = BASE.replace(/\n/g, "\r\n");
+    const joined = join(BASE, BASE, () => ({ from: 15, insert: " more" }), room);
+    expect(joined.room).toBe(room.replace("old line", "old line more"));
   });
   test("words typed earlier and not saved yet go in too", () => {
     const joined = join(`${BASE} three`, BASE, (at) => ({ from: at, insert: " four" }), `${BASE}\ntheirs`);

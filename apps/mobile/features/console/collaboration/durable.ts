@@ -408,7 +408,7 @@ export class DurableCollaborationController {
     if (holdsDocument(this.record.snapshot)) {
       this.applyServer(this.record.snapshot);
       this.readyState = true;
-      this.unseen.leaves(this.options.base?.().text ?? this.options.initialText, this.doc.markdown());
+      this.unseen.leaves(this.options.base?.().text, this.doc.markdown());
       this.emit("local");
       this.options.onText(this.doc.markdown());
       this.putInLate();
@@ -800,7 +800,7 @@ export class DurableCollaborationController {
       // Only the server's Yjs update may establish IDs; response.text is presentation data and never seeds the CRDT.
       if (response.update) this.applyServer(response.update);
       // The page still shows the text it opened with, so a key typed next is an edit of that.
-      if (!this.readyState) this.unseen.leaves(this.options.base?.().text ?? this.options.initialText, this.doc.markdown());
+      if (!this.readyState) this.unseen.leaves(this.options.base?.().text, this.doc.markdown());
       const coldStart = this.record.snapshot === "" && this.record.pending.length === 0;
       this.readyState = true;
       if (coldStart && this.options.legacyDraft !== undefined) {

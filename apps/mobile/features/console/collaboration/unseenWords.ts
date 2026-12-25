@@ -132,8 +132,8 @@ export class UnseenWords {
   }
 
   /** The note is `kept` from now on, and the editor goes on showing `screen` until it next draws. */
-  leaves(screen: string, kept: string): void {
-    if (this.behind !== null || screen === kept) return;
+  leaves(screen: string | undefined, kept: string): void {
+    if (this.behind !== null || screen === undefined || screen === kept) return;
     this.mine = kept;
     this.behind = screen;
     this.lacksTheirs = true;
