@@ -21,7 +21,7 @@ export function Finding({ finding, back, onRetry }: { finding: NonNullable<Follo
 
 const MIDDLE = { alignItems: "center" } as const;
 
-export function AllClear({ back, children }: { back: ReactNode; children: ReactNode }) {
+export function AllClear({ back, foot, children }: { back: ReactNode; /** What was just done to the last of it. */ foot: ReactNode; children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.empty}>
@@ -29,6 +29,7 @@ export function AllClear({ back, children }: { back: ReactNode; children: ReactN
       <View style={styles.centre}>
         <EmptyState icon="checkCircle" headline="All caught up" testID="agent-mail-clear">{children}</EmptyState>
       </View>
+      {foot}
     </View>
   );
 }

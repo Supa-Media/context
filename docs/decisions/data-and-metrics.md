@@ -225,8 +225,11 @@ gateway by `deploy-mcp.yml`. Without all five, connecting GitHub answers 501.*
   `deploys.csv` (production deployments only, kept 90 days) and
   `workflow-runs.csv` (finished runs on the default branch plus every run of
   each production deploy workflow on any branch, since a deploy may run on a
-  `prod-deploy/<sha>` branch; each read keeps its own catch-up window; kept 30
-  days, because a busy repository runs thousands a week). Which workflows
+  `prod-deploy/<sha>` branch; each read keeps its own catch-up window; kept 14
+  days, and at most 20,000 rows at the start of a run: every deploy and release
+  run stays, and past that the busiest workflows give up their oldest rows, so a
+  quiet workflow such as CI keeps its days (`thinRuns`; 2026-12-24, when one
+  day added 10,800 rows and the sheet neared 5 MB)). Which workflows
   deploy to production is read from each repository's own workflow list by
   name, a deploy word and a production word in the workflow's name or file
   name, never a file name of ours, so the sheet works for any customer's

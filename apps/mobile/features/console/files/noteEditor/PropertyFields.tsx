@@ -7,6 +7,7 @@ import { radii } from "../../../design/tokens";
 import { useColors, useThemedStyles } from "../../../design/theme";
 import type { PropertyRow } from "./propertyEdit";
 import { makeStyles } from "./styles";
+import { isComposing } from "../../../engine/composing";
 
 /**
  * Sets one property (a string) or removes it (`null`). Answers `null` when the
@@ -24,6 +25,7 @@ type KeyPress = NativeSyntheticEvent<TextInputKeyPressEventData>;
  * field already submits on Enter, through `onSubmitEditing`).
  */
 function keys(event: KeyPress, onEnter: (() => void) | null, onEscape: () => void) {
+  if (isComposing(event.nativeEvent)) return;
   const key = event.nativeEvent.key;
   if (key === "Enter" && onEnter !== null) {
     event.preventDefault();

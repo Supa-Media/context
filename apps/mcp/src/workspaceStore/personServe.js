@@ -9,6 +9,8 @@ import { ACCESS_OPS, AccessRowRefused } from "./access.js";
 import { CONSOLE_CLIENT_ID, sessionFor, withoutHashes } from "./personRows.js";
 import { TEXTING_OPS } from "./personTexting.js";
 import { FLAGS_OPS } from "./personFlags.js";
+import { PHONES_OPS } from "./personPhones.js";
+import { servePhones } from "./phoneSend.js";
 
 const TABLE_OF = { reach: "reach", shared: "shared", connections: "connections" };
 
@@ -76,6 +78,13 @@ export async function servePersonCall(store, op, fields, now = Date.now()) {
         return Response.json(person.flags.put(fields.record));
       case FLAGS_OPS.GET:
         return Response.json({ record: person.flags.get() });
+      case PHONES_OPS.SAVE:
+      case PHONES_OPS.REMOVE:
+      case PHONES_OPS.STATE:
+      case PHONES_OPS.OPEN:
+      case PHONES_OPS.SIGNED_OUT:
+      case PHONES_OPS.ALERT:
+        return Response.json(await servePhones(store, op, fields, now, PHONES_OPS));
       case ACCESS_OPS.PERSON_STATE:
         return Response.json({ home: person.home(), person: person.person() });
       default:

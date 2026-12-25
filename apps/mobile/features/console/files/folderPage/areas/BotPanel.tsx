@@ -181,7 +181,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const manual = managed && editsCaps && live.manual === true && live.run.state !== "paused" && live.run.state !== "off" ? run : undefined;
 
   const base: BotView = {
-    status: statusOf(managed ? live.run : null, managedCard ? null : (health ?? null), paused, live?.place ?? null),
+    status: statusOf(managed ? live.run : null, managedCard ? null : (health ?? null), paused, computerCard ? (live?.place ?? null) : null),
     ...(wrong
       ? { trouble: <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={asking} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={showMore} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} /> }
       : {}),

@@ -33,8 +33,8 @@ on 2026-11-27. `apps/mcp/src/data/sync/object.js` (`syncLine`),
   `about.md`, the source says "Its settings can't be read" and the file's row
   opens the note. If it lists none, it says "Last row 2h ago" from its dated
   rows, else "No settings to show", and lists no `about.md`: a note hidden
-  from the reader is not listed either, so the two look the same on purpose. A refresh that fails takes nothing off the page
-  (`sourceNotes.ts`).
+  from the reader is not listed either, so the two look the same on purpose. A
+  refresh that fails takes nothing off the page (`sourceNotes.ts`).
 - **"Not synced yet" is the sync's own answer.** Until it comes the line is
   "Checking the last sync". After three failed tries in a row (about 20
   seconds when each fails at once), or 30 seconds with nothing back, it is
@@ -44,6 +44,13 @@ on 2026-11-27. `apps/mcp/src/data/sync/object.js` (`syncLine`),
   binding refuses every try and ends there too. The Data page's cards use the
   same words. An app's card with dated rows still says "Last row 2h ago",
   which is true whether or not the sync has answered.
+- **A run that dies stops nothing else** (2026-12-24: GitHub's three sheets ran
+  @supa's sync object out of memory, the platform gave up on the alarm, and no
+  source there synced again). The next hour is set before a run starts. A source
+  whose run never ended goes last, and after two such runs is passed over once,
+  saying so. Reading any source's status sets a lost alarm again. Sheets are
+  parsed a piece at a time (`parseSheetInPieces`): the shared parser's cells held
+  about 15 times their text. Test: `apps/mcp/test/dataSyncMemory.test.mjs`.
 
 **What a simplification would cost.** Keeping only the last run hides how
 long a failing source has been failing. Writing the status into `about.md`

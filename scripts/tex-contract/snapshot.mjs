@@ -21,8 +21,7 @@
  *   node scripts/tex-contract/snapshot.mjs --tex DIR       write all three from a Tex checkout at DIR (Supa-Media/tex)
  *   node scripts/tex-contract/snapshot.mjs --check [--tex DIR]   fail when one is stale
  *
- * A change to one of them is a contract change: bump scripts/tex-contract/package.json and run
- * node scripts/tex-contract.mjs --write.
+ * A change to one of them is a contract change. It needs no version: that is counted when it is published.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";

@@ -19,6 +19,7 @@ import { roleThreadOf } from "../commentRoleKeys.js";
 import { docAskKey } from "../docAskLines.js";
 import { obligations } from "../obligations.js";
 import { placeOf, refOf, seatOfRow, topicOf } from "../owedList.js";
+import { TEX } from "../texInbox.js";
 import { positionReviews } from "../positionReviews.js";
 import { headOf, noteTitle } from "./chatSides.js";
 import { MAIL_ROW_TABLES as T, PAGE } from "./schema.js";
@@ -45,10 +46,10 @@ function ready(sql) {
   made.add(sql);
 }
 
-/** Whether any mail ask in these notes (their ids as JSON) is past when it was due, but for the threads in `off` (as JSON). */
+/** Whether any mail ask in these notes (their ids as JSON) is past when it was due, but for the threads in `off` (as JSON) and what Tex has, which is not late for its person yet. */
 export function overdueIn(sql, noteIds, now, off = "[]") {
   ready(sql);
-  return all(sql.exec("SELECT 1 FROM ws_obligations WHERE receipt IS NULL AND note_id IN (SELECT value FROM json_each(?)) AND due_at < ? AND source = 'mail' AND note_id || ':' || thread NOT IN (SELECT value FROM json_each(?)) LIMIT 1", noteIds, now, off)).length > 0;
+  return all(sql.exec("SELECT 1 FROM ws_obligations WHERE receipt IS NULL AND note_id IN (SELECT value FROM json_each(?)) AND due_at < ? AND source = 'mail' AND NOT (handled_by = ? AND power IS NOT NULL) AND note_id || ':' || thread NOT IN (SELECT value FROM json_each(?)) LIMIT 1", noteIds, now, TEX, off)).length > 0;
 }
 
 /**
@@ -109,7 +110,10 @@ function openAsks(ctx, now) {
       if (section === 0) asked.add(`${thread}|you`);
       if (seat !== null) asked.add(`${thread}|${seat.id}`);
     }
-    found.push({ ref: row.ref, section, path, seat, at: row.opened_at, late: Number.isSafeInteger(row.due_at) && row.due_at < now ? 0 : 1 });
+    // Tex has it (`../texInbox.js`): on its person's list for Tex to go through, and not on their page until it is theirs.
+    const tex = section === 0 && row.handled_by === TEX && reader.texSeats.size > 0;
+    if (tex && ctx.withTex !== true) continue;
+    found.push({ ref: row.ref, section, path, ...(tex ? { tex } : {}), seat, at: row.opened_at, late: Number.isSafeInteger(row.due_at) && row.due_at < now ? 0 : 1 });
   }
   const waits = openWaits(ctx, now).filter((wait) => !(wait.section === 0 && asked.has(`${wait.id}|you`)) && !(wait.seat !== null && asked.has(`${wait.id}|${wait.seat.id}`)));
   const settled = settledIn(ctx, waits);
@@ -246,6 +250,7 @@ export function askOf(ctx, found, row, now) {
     waiting_on: ctx.id(waitingOn(ctx, row, found.seat)),
     since: row.opened_at,
     // A formal review is one with no marking.
+    ...(found.tex ? { with_tex: true } : {}),
     approval: row.source === "review" || (thread !== null && isApproval(ctx.sql, thread.id)),
     due_at: due,
     overdue: due !== null && due < now,
