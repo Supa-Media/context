@@ -99,3 +99,25 @@ test("a 1 written during the first day before this rule is emptied, and is back 
   const over = { userId: "uEarly", at: early.at - DAY, aiAt: early.aiAt - DAY };
   assert.deepEqual(cells((await rowsOf({ signups: [over], firstDay: [over] }, { held: [{ ...row, ai_day1: "", ai_minutes: "" }] })).get(person)), ["1", "12", "0"]);
 });
+
+const heldOne = (person, at) => ({ person, day: new Date(at).toISOString().slice(0, 10), channel: "tex", day1_active: "1", ref: "", ai_day1: "1", ai_minutes: "5", staff: "0" });
+
+test("a 1 our desktop app caused is corrected: 0 with no AI app, the AI app's own minutes with one (SUPA-347)", async () => {
+  const person = await id("uDesk");
+  const at = NOW - 20 * DAY;
+  const run = async (entry, more = {}) => cells((await rowsOf({ firstDay: [{ userId: "uDesk", at, ...entry }] }, { held: [{ ...heldOne(person, at), ...more }] })).get(person));
+  const desktopAt = at + 5 * MINUTE;
+  assert.deepEqual(await run({ desktopAt }), ["0", "", "0"]);
+  assert.deepEqual(await run({ desktopAt, aiAt: at + 60 * MINUTE }), ["1", "60", "0"]);
+  // Once corrected it stays so, run after run.
+  assert.deepEqual(await run({ desktopAt }, { ai_day1: "0", ai_minutes: "" }), ["0", "", "0"]);
+  assert.deepEqual(await run({ desktopAt, aiAt: at + 60 * MINUTE }, { ai_minutes: "60" }), ["1", "60", "0"]);
+});
+
+test("a 1 the desktop app did not cause stays, though its grant is gone (SUPA-347)", async () => {
+  const person = await id("uKept");
+  const at = NOW - 20 * DAY;
+  const run = async (entry) => cells((await rowsOf({ firstDay: [{ userId: "uKept", at, ...entry }] }, { held: [heldOne(person, at)] })).get(person));
+  assert.deepEqual(await run({ desktopAt: at + 9 * MINUTE }), ["1", "5", "0"]);
+  assert.deepEqual(await run({}), ["1", "5", "0"]);
+});

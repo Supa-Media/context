@@ -124,8 +124,8 @@ export const USAGE_SHEETS = Object.freeze({
       // The first touch's `ref` token (Billy, 2026-12-01), added after the sheet was made: an older sheet gains it,
       // empty for every account before it, and nothing is guessed for them.
       { name: "ref", type: "text" },
-      // SUPA-349: whether they connected an AI app (never Tex or Context's own clients) within 24 hours of signing up,
-      // empty until those 24 hours are over; the minutes it took, for those who did; and `staff` as in activity.csv.
+      // SUPA-349: whether they connected an AI app (never Tex, our desktop app or Context's other clients) within 24
+      // hours of signing up, empty until those 24 hours are over; the minutes it took, for those who did; and `staff` as in activity.csv.
       // Rows older than the export's month keep them empty, so a count asks for `ai_day1 >= 0`; of those, only somebody
       // on today's staff list is marked `staff`.
       { name: "ai_day1", type: "number" },
@@ -365,15 +365,17 @@ export async function testPersonIds(key, testPeople) {
  * A sign-up's `ai_day1` and `ai_minutes`, both empty until its first 24 hours are over, connected or not: a share that
  * counted the early connections but not the people still to connect would read high. After that a connection once
  * written stays, whatever happens to its grant since; with no entry (an older control plane, or an account past the
- * export's month) what the sheet holds stays.
+ * export's month) what the sheet holds stays. The one exception is a 1 our own desktop app caused, from before it was
+ * left out (SUPA-347): its minutes are the desktop app's, so the row is worked out again.
  */
 function firstDayCells(entry, old, now) {
   const kept = { ai_day1: String(old?.ai_day1 ?? ""), ai_minutes: String(old?.ai_minutes ?? "") };
   if (entry === undefined) return kept;
   if (now - entry.at <= DAY_MS) return { ai_day1: "", ai_minutes: "" };
-  if (kept.ai_day1 === "1") return kept;
-  const took = Number.isFinite(entry.aiAt) ? entry.aiAt - entry.at : null;
-  if (took !== null && took <= DAY_MS) return { ai_day1: "1", ai_minutes: String(Math.max(0, Math.round(took / 60_000))) };
+  const minutes = (at) => String(Math.max(0, Math.round((at - entry.at) / 60_000)));
+  const fromDesktop = Number.isFinite(entry.desktopAt) && kept.ai_minutes === minutes(entry.desktopAt);
+  if (kept.ai_day1 === "1" && !fromDesktop) return kept;
+  if (Number.isFinite(entry.aiAt) && entry.aiAt - entry.at <= DAY_MS) return { ai_day1: "1", ai_minutes: minutes(entry.aiAt) };
   return { ai_day1: "0", ai_minutes: "" };
 }
 

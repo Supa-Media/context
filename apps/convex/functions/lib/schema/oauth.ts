@@ -69,7 +69,10 @@ export const oauthTables = {
      */
     softwareId: v.optional(v.string()),
     createdAt: v.number(),
-  }).index("by_clientId", ["clientId"]),
+  })
+    .index("by_clientId", ["clientId"])
+    /** Our desktop app's registrations, by either claim it makes (`lib/firstDayConnections.ts`). */
+    .index("by_softwareId_clientName", ["softwareId", "clientName"]),
 
   /**
    * An authorization request parked by the gateway, and — once a human has
