@@ -210,6 +210,16 @@ describe("the report screen", () => {
     expect(ui.closed).toEqual(["closed"]);
   });
 
+  test("on a phone the three answers to a failed send stack, so none is cut off", async () => {
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    let row = ui.find("feedback-delete")!.parentElement!;
+    while (!row.contains(ui.find("feedback-retry"))) row = row.parentElement!;
+    expect(getComputedStyle(row).flexDirection).toBe("column-reverse");
+  });
+
   test("a report this device could not save says so, and a tap outside does not lose it", async () => {
     mockOutcome.next = { kind: "failed", saved: false };
     const ui = await mount();

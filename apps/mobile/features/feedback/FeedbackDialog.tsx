@@ -154,28 +154,32 @@ function Outcome({
 }) {
   const styles = useThemedStyles(makeStyles);
   const copy = outcomeCopy(phase);
+  const failed = phase.kind === "failed";
+  const kept = phase.kind === "offline" || (phase.kind === "failed" && phase.saved);
   return (
     <View style={styles.outcome} testID={`feedback-${phase.kind}`}>
-      <Text variant="paneSub" style={phase.kind === "failed" || phase.kind === "rejected" ? styles.problem : null}>
+      <Text variant="paneSub" style={failed || phase.kind === "rejected" ? styles.problem : null}>
         {phase.kind === "sent"
           ? `Report ${phase.code}. We read every one. If we need more, we'll email you.`
           : copy.body}
       </Text>
       <DialogActions>
-        {phase.kind === "failed" ? (
-          <>
-            <Button label="Delete report" variant="dialog" onPress={onDelete} testID="feedback-delete" />
-            {phase.saved ? <Button label="Keep and close" variant="dialog" onPress={onDone} testID="feedback-keep" /> : null}
-            <Button label="Try again" variant="dialogPrimary" onPress={onRetry} testID="feedback-retry" />
-          </>
-        ) : phase.kind === "offline" ? (
-          <>
-            <Button label="Delete report" variant="dialog" onPress={onDelete} testID="feedback-delete" />
-            <Button label="Keep and close" variant="dialogPrimary" onPress={onDone} testID="feedback-keep" />
-          </>
-        ) : (
+        {/* Direct children, not a fragment: DialogActions counts them to stack three on a phone. */}
+        {failed || kept ? (
+          <Button label="Delete report" variant="dialog" onPress={onDelete} testID="feedback-delete" />
+        ) : null}
+        {kept ? (
+          <Button
+            label="Keep and close"
+            variant={failed ? "dialog" : "dialogPrimary"}
+            onPress={onDone}
+            testID="feedback-keep"
+          />
+        ) : null}
+        {failed ? <Button label="Try again" variant="dialogPrimary" onPress={onRetry} testID="feedback-retry" /> : null}
+        {!failed && !kept ? (
           <Button label="Done" variant="dialogPrimary" onPress={onDone} testID="feedback-done" />
-        )}
+        ) : null}
       </DialogActions>
     </View>
   );
