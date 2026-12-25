@@ -140,7 +140,8 @@
     "apps/mobile/features/console/nav.ts": "The console's single URL parser and builder for legacy and clean /console/<slug>/<path> routes (SUPA-233); kept together so round-trip parsing and canonical link building share one source of truth.",
     "infra/router/src/index.ts": "The edge router Worker entry point; crossed 700 (718 lines) by wiring the off-by-default CLEAN_URLS branch and unpublished-workspace 404 handling (SUPA-233) alongside existing site-preview and proxy handlers.",
     "apps/mcp/test/botRunMcp.test.mjs": "Single-subject MCP bot_run contract test suite; grew past 700 lines (721) adding coverage for op=live log tailing and poll heartbeats (SUPA-244).",
-    "infra/bot-runner/src/runner.js": "Core bot-runner orchestration loop: one Durable Object's deliveries, polls and run ending over shared state. Sign-in, live inspection, heartbeats and coordinator signals already live in their own modules (SUPA-325)."
+    "infra/bot-runner/src/runner.js": "Core bot-runner orchestration loop: one Durable Object's deliveries, polls and run ending over shared state. Sign-in, live inspection, heartbeats and coordinator signals already live in their own modules (SUPA-325).",
+    "apps/mobile/features/offline/outbox.ts": "One pure reducer for the queue of writes and ops not yet in the bucket, and its stated rules; it passed 700 before this change and grew with a new note taking the next free name (SUPA-457), which is the same queue rewriting its own entries."
   },
   "baseline": {},
   "forbidden": [

@@ -1,4 +1,5 @@
-import { getOutbox, moveNewDraft, putOutbox } from "./cache";
+import { getOutbox, putOutbox } from "./cache";
+import { moveNewDraft } from "./newNoteDraft";
 import { parseKey } from "./keys";
 import { collaborationOwnedPaths } from "./collaborationOwnership";
 import type { KeyValueStore } from "./memory";

@@ -6,8 +6,8 @@ import {
   retireCopies,
   sweep,
   type Draft,
-  moveNewDraft,
 } from "./cache";
+import { moveNewDraft } from "./newNoteDraft";
 import { openStore } from "./store";
 import { currentEpoch } from "./epoch";
 import { adoptCachedNotes } from "./mirror";
