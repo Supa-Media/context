@@ -212,12 +212,30 @@ network rule and setup script are not applied there, as on any computer.
 Removing the owner check, or the second look in `admit`, lets a run that leans on one person's sign-ins start somewhere it
 was never allowed: `botOnDedicated.test.mjs` fails.
 
-## A server with no screen
+## The computer's key is not in the person's account
 
-`context-machine service install --system` writes a system unit that runs the runner as
-the installing user at boot, with no login session, and `install.sh --service` does the
-install, the pairing and the unit in one line. Pairing still ends with a person's yes on a
-short code: a server is never trusted because it asked.
+Bug Basher, 2026-12-25: a run has its person's reach, and the runner's key is kept where that reach ends. A computer
+takes bots, turns and helpers only with the **system service** (`apps/machine-runner/src/guard.rs`, `src/keeper.rs`):
+the key, the grant and the socket are held by one process under a system account nobody logs in to, the runs are
+started by another in the person's account, and the program is in a folder only root changes.
+
+- **It costs one administrator password, at install.** Only a separate account is a wall the system itself keeps, and
+  making one takes an administrator. So there is no version of this without the password. Updates never ask again.
+- **Without it a computer still does its owner's own jobs**, as before 0.3.0, and says nothing of bots: the runner
+  leaves `botRuns`, `turnRuns` and `helperRuns` out of its facts, so the workspace object refuses it (`runnerTooOld`),
+  and refuses one itself (`not_ready`). The Mac app's runner is such a one.
+- **An earlier key is given up, not moved.** Installing the service pairs again with a new key and gives the old grant
+  back. If Context doesn't confirm that, the install says which computer to remove there. The settings start fresh.
+- **Nothing in the person's account can ask for a signature.** The keeper signs the hello for a challenge that came in
+  on its own socket. A "sign this" would be the key in all but name. Whatever else must be signed is made in the
+  keeper.
+- **An account that becomes root without a password is refused**, at install and at every start: `NOPASSWD`, doas's
+  `nopass`, the `docker` group, a Docker socket it can open. A check that fails counts as a way in. What isn't looked
+  for: a root service that runs a program the person can change, as some Homebrew services do.
+
+`tests/real/system.rs` installs the service with two real accounts and has a run try everything it can reach. The
+service also serves a computer with no screen: it starts at boot with nobody logged in. Pairing still ends with a
+person's yes on a short code: a server is never trusted because it asked.
 
 ## Each computer is a note
 
