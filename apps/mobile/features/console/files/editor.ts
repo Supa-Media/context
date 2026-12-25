@@ -162,6 +162,8 @@ export interface EditorState {
  * lives or how it is stored. The offline hook builds one of these.
  */
 export interface RestoredDraft {
+  /** What was on screen here when a rename's reread was asked for. Typing since then is newer (`typedSince`). */
+  typedHere?: true;
   text: string;
   /**
    * Where this draft got to. `dirty` was typed and never saved; `queued` is
@@ -178,8 +180,6 @@ export interface RestoredDraft {
    * `undefined` for a restore that is not a conflict.
    */
   baseEtag?: string | null;
-  /** What was on screen here when a rename's reread was asked for. Typing since then is newer (`typedSince`). */
-  typedHere?: true;
 }
 
 export const emptyEditor: EditorState = {
@@ -336,6 +336,8 @@ function typedSince(state: EditorState, { note, restored }: Extract<EditorAction
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case "opened": {
+      const typed = typedSince(state, action);
+      if (typed !== undefined) return editorReducer(state, { ...action, restored: typed });
       const opened: EditorState = {
         status: "clean",
         path: action.note.path,
@@ -358,8 +360,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...(state.earlierPaths !== undefined && state.path === action.note.path ? { earlierPaths: state.earlierPaths } : {}),
         message: action.notice,
       };
-      const restored = typedSince(state, action) ?? action.restored;
-      if (restored === undefined) return opened;
+      if (action.restored === undefined) return opened;
       /*
         There was work waiting for this note. The queue's text wins over the
         bucket's — it is what the person typed and has not got back yet — while
@@ -368,11 +369,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       */
       return {
         ...opened,
-        status: restored.status,
-        draft: restored.text,
-        message: restored.message ?? action.notice,
-        conflictEtag: restored.conflictEtag,
-        draftBase: restored.baseEtag,
+        status: action.restored.status,
+        draft: action.restored.text,
+        message: action.restored.message ?? action.notice,
+        conflictEtag: action.restored.conflictEtag,
+        draftBase: action.restored.baseEtag,
       };
     }
 
