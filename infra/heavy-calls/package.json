@@ -1,0 +1,13 @@
+{
+  "name": "@context/heavy-calls",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Logs each call to a workspace object that computed for a second or more, from the records Cloudflare hands it.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/heavyCalls.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.124.0"
+  }
+}

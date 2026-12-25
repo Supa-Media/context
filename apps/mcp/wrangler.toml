@@ -862,6 +862,10 @@ CONTEXT_TEX_INBOX = "on"
 # Projects List people get. Unset it was shadow here. Remove with production's by 2026-12-30.
 CONTEXT_PROJECT_INDEX = "serve"
 
+# Proof only, never merged.
+[[env.preview.tail_consumers]]
+service = "context-emulators-__PREVIEW__"
+
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
 class_name = "PresenceRoom"

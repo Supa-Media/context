@@ -120,7 +120,8 @@ async function serveDoor(request, env, { controlPlane = null } = {}, door, meter
     if (fields?.open !== undefined) return json({ error: "forbidden" }, 403);
   }
   try {
-    return await door.step("object", () => stub.fetch(new Request("https://workspace-store.internal/door", { method: "POST", headers: { [CALL]: call }, body })));
+    // The op's name alone after the path, for the log of heavy calls, which reads no header (`infra/heavy-calls`).
+    return await door.step("object", () => stub.fetch(new Request(`https://workspace-store.internal/door?op=${encodeURIComponent(door.call)}`, { method: "POST", headers: { [CALL]: call }, body })));
   } catch (error) {
     // The object did not answer: queued past its limit at a busy hour ("Durable Object is overloaded"), reset under
     // the call by a deploy, or thrown. Until 2026-12-09 that escaped as the Worker's own "unhandled Error" (about

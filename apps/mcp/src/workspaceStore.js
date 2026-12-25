@@ -134,6 +134,20 @@ function closeQuietly(ws) {
   }
 }
 
+// Proof only, never merged: a few calls on this preview compute for over a second, one only waits, and each says so.
+const proofs = { before: 2, after: 2, waits: 2, alarm: 2 };
+function proof(kind, op) {
+  if (proofs[kind] <= 0) return false;
+  proofs[kind] -= 1;
+  console.log(JSON.stringify({ event: "proof_call", kind, op }));
+  return true;
+}
+function burn() {
+  let x = 0;
+  for (let i = 0; i < 400_000_000; i += 1) x = (x * 31 + i) % 1_000_003;
+  return x;
+}
+
 export class WorkspaceStore {
   constructor(state, env) {
     this.state = state;
@@ -675,7 +689,11 @@ export class WorkspaceStore {
     const caller = objectCaller(request, { tex });
     countObjectCall(this.env, this.state.id?.toString?.(), op, caller);
     try {
-      return await this.answer(request, { arrived, tex });
+      if (op === "ws.open" && proof("before", op)) burn();
+      if (op === "ws.rows.lookup" && proof("waits", op)) await new Promise((resolve) => setTimeout(resolve, 1_500));
+      const answered = await this.answer(request, { arrived, tex });
+      if (caller === "convex" && proof("after", op)) burn();
+      return answered;
     } finally {
       this.costed(op, caller, arrived);
       this.armGrepBuild();
@@ -752,6 +770,7 @@ export class WorkspaceStore {
     this.alarmStarts = (this.alarmStarts ?? 0) + 1;
     const started = this.held.began({ isAlarm: true });
     try {
+      if (proof("alarm", "alarm")) burn();
       await this.runAlarm();
     } finally {
       this.alarmRunning = false;

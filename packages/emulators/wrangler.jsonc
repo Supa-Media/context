@@ -16,6 +16,7 @@
   // define and durable_objects are not inherited by an environment, so they are repeated.
   "env": {
     "preview": {
+      "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "invocation_logs": false } },
       "define": { "import.meta.url": "\"file:///emulators/index.js\"" },
       "durable_objects": { "bindings": [{ "name": "EMULATORS", "class_name": "Emulators" }] }
     }
