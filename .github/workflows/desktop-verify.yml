@@ -182,6 +182,15 @@ jobs:
       - name: Verify
         working-directory: apps/desktop
         run: node verify/src/run.mjs --app "$INSTALLED" --runs 0 --out "$RUNNER_TEMP/signed.json"
+      - name: Record an offline meeting
+        if: always()
+        working-directory: apps/desktop
+        run: |
+          # Opened as an app here, and macOS would ask about a download first.
+          xattr -dr com.apple.quarantine "$INSTALLED"
+          bash verify/mac-desk.sh "$INSTALLED"
+          node verify/src/run.mjs --app "$INSTALLED" --runs 0 --sound --only offlineMeeting --out "$RUNNER_TEMP/offline.json"
+          killall afplay
       - name: Time it in turn with the released Electron app
         if: always()
         working-directory: apps/desktop

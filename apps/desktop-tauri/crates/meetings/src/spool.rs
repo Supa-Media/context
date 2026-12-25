@@ -11,7 +11,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use aws_lc_rs::aead::{Aad, Nonce, RandomizedNonceKey, AES_256_GCM, NONCE_LEN};
 use serde::{Deserialize, Serialize};
@@ -97,7 +97,9 @@ pub struct Spool {
     /// False in a second copy of the app: the first one owns what is here.
     ours: bool,
     ask: AudioKey,
-    key: OnceLock<Option<RandomizedNonceKey>>,
+    key: OnceLock<RandomizedNonceKey>,
+    /// One asks at a time, so two can never each make a key.
+    asking: Mutex<()>,
 }
 
 impl Spool {
@@ -107,19 +109,24 @@ impl Spool {
             ours,
             ask,
             key: OnceLock::new(),
+            asking: Mutex::default(),
         }
     }
 
     fn key(&self) -> io::Result<&RandomizedNonceKey> {
-        self.key
-            .get_or_init(|| {
-                let key = (self.ask)().filter(|_| self.ours);
-                if key.is_none() {
-                    log::warn!("meeting_audio_not_kept no keychain, or another copy of the app");
-                }
-                RandomizedNonceKey::new(&AES_256_GCM, &key?).ok()
-            })
-            .as_ref()
+        let _asking = self.asking.lock().unwrap();
+        if let Some(key) = self.key.get() {
+            return Ok(key);
+        }
+        // Asked again next time: a keychain that is locked now may open later.
+        let key = self.ours.then(|| (self.ask)()).flatten();
+        if key.is_none() {
+            log::warn!(
+                "meeting_audio_not_kept no key from the keychain, or another copy of the app"
+            );
+        }
+        key.and_then(|key| RandomizedNonceKey::new(&AES_256_GCM, &key).ok())
+            .map(|key| self.key.get_or_init(|| key))
             .ok_or_else(|| io::Error::other("there is no key to seal audio with"))
     }
 

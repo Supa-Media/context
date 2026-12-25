@@ -185,7 +185,7 @@ export function judgeOffline({ online, offline, fresh, freshCode, running }) {
 }
 
 /** `early` is what the gateway had before the audio could get through, `sent` what it had in the end. */
-export function judgeOfflineMeeting({ ended, early, sent }) {
+export function judgeOfflineMeeting({ ended, early, sent, heard }) {
   const words = sent.indexOf("segments");
   return [
     row("offline meeting: it records", ended?.started?.ok === true, show(ended)),
@@ -193,6 +193,7 @@ export function judgeOfflineMeeting({ ended, early, sent }) {
     row("offline meeting: so does ending it, and it names no note yet", valueOf(ended?.ended)?.audioWaiting >= 1 && !valueOf(ended?.ended)?.notePath, show(ended?.ended)),
     row("offline meeting: the ending waits for the words", !early.includes("finalize"), show(early)),
     row("offline meeting: the words arrive once it can send, and before the ending", sent.includes("transcribe") && words >= 0 && words < sent.indexOf("finalize"), show(sent)),
+    row("offline meeting: both sides of it are there", heard.join(" ") === "mic system", show(heard)),
   ];
 }
 

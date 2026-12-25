@@ -18,6 +18,12 @@ export function kindsOf({ received }, id) {
   return about.map((each) => (each.path.endsWith("/sessions") ? "session" : each.path.split("/").at(-1)));
 }
 
+/** Whose words one meeting's note got: `mic` is the person, `system` the others. */
+export function channelsOf({ received }, id) {
+  const words = received.filter((each) => each.path.endsWith("/segments") && each.body.sessionId === id).flatMap((each) => each.body.segments);
+  return [...new Set(words.map((each) => each.channel))].sort();
+}
+
 export class Gateway {
   #server;
   #parked = new Map();

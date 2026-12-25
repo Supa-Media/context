@@ -156,7 +156,9 @@ const offlineMeeting = () => ({
   ended: { started: ok(null), stopped: ok({ audioWaiting: 2 }), ended: ok({ queued: true, notePath: null, audioWaiting: 2 }) },
   early: ["session"],
   sent: ["session", "transcribe", "segments", "finalize"],
+  heard: ["mic", "system"],
 });
+sabotage("half a call", offlineMeeting, judge.judgeOfflineMeeting, (m) => m.heard.pop(), "both sides");
 sabotage("a bridge that drops the count", offlineMeeting, judge.judgeOfflineMeeting, (m) => delete m.ended.stopped.value.audioWaiting, "stopping tells the page");
 sabotage("an answer that drops it", offlineMeeting, judge.judgeOfflineMeeting, (m) => delete m.ended.ended.value.audioWaiting, "so does ending it");
 sabotage("a note closed early", offlineMeeting, judge.judgeOfflineMeeting, (m) => m.early.push("finalize"), "waits for the words");
