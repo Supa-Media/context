@@ -1,7 +1,6 @@
 /**
  * The guides under /guides/: each is a page with the approved search title and
- * description, and its markdown is served beside it. The first guide
- * (/guides/claude-code) is not approved, so its address must stay unserved.
+ * description, and its markdown is served beside it.
  */
 
 import { describe, expect, it } from "vitest";
@@ -15,14 +14,15 @@ const GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.co
 const serve = (path: string, method = "GET") => publicPageResponse(publicPageFor(path)!, method);
 
 describe("the guides", () => {
-  it("are exactly the two approved pages", () => {
+  it("are exactly the three approved pages", () => {
     expect(GUIDE_PAGES.map(({ path, title }) => [path, title])).toEqual([
+      ["/guides/claude-code", "How to share notes between Claude Code and other AI tools"],
       ["/guides/mcp-configuration", "How to connect one set of notes to every AI tool you use"],
       ["/guides/zero-curation", "How to stop re-explaining your project to every AI"],
     ]);
   });
 
-  it.each(["/guides", "/guides/claude-code", "/guides/claude-code.md", "/guides/zero-curation/x", "/guides/zero-curation.md/"])(
+  it.each(["/guides", "/guides/claude", "/guides/claude-code/x", "/guides/zero-curation/x", "/guides/zero-curation.md/"])(
     "%s is not a guide",
     (path) => expect(publicPageFor(path)).toBeNull(),
   );
@@ -44,7 +44,7 @@ describe("the guides", () => {
       const data = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!);
       expect(data).toMatchObject({ "@type": "TechArticle", headline: guide.title, url: `https://context.lc${guide.path}` });
       expect(html.match(/<h1>/g)).toHaveLength(1);
-      expect(html).toContain(`<h1>${guide.title}</h1>`);
+      expect(html).toContain(`<h1>${/^# (.+)/.exec(guide.markdown)![1]}</h1>`);
       expect(html).not.toMatch(/\*\*|```|\]\(/);
     });
 
@@ -62,8 +62,14 @@ describe("the guides", () => {
     });
   });
 
+  it("claude-code says a connected tool can save a chat, and that the plugin does unless it is turned off", () => {
+    const { markdown } = GUIDE_PAGES.find(({ path }) => path === "/guides/claude-code")!;
+    expect(markdown).toContain("A connected tool can still save a summary or the conversation itself as a note, sometimes without being asked");
+    expect(markdown).toContain("it saves your messages and the tool's replies when a session ends, unless you turn that off");
+  });
+
   it("zero-curation says Tex tidies without asking, and how to turn it off", () => {
-    const { markdown } = GUIDE_PAGES[1]!;
+    const { markdown } = GUIDE_PAGES.find(({ path }) => path === "/guides/zero-curation")!;
     expect(markdown).toContain("It can move, archive and merge notes without asking first.");
     expect(markdown).toContain('you can turn off "Tidy my notes" in your Tex settings');
   });

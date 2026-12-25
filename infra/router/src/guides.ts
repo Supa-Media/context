@@ -17,6 +17,75 @@ export interface GuidePage {
   markdown: string;
 }
 
+const SHARE_WITH_CLAUDE_CODE = `# How to share notes between Claude Code and your other AI tools
+
+Connect Claude Code and your other AI tools to the same Context account. They then read and write one set of notes, so a decision you save in Claude Code can be read in Claude, Codex or Grok Build (formerly Cursor), and the other way round.
+
+Context is shared Markdown notes for you, your team and the AI tools you use. You connect a tool by adding one address and signing in: \`${MCP_ENDPOINT}\`. There is no API key to paste, and Context does not charge for an account.
+
+## 1. Connect Claude Code
+
+In a terminal, run:
+
+\`\`\`
+claude mcp add --transport http --scope user context ${MCP_ENDPOINT}
+\`\`\`
+
+Then open Claude Code, run \`/mcp\`, choose \`context\`, then Authenticate. Your browser opens, you approve the connection, and you decide whether it may read notes you marked private.
+
+\`--scope user\` makes Context available in every project on your computer. Leave it out to add Context to the current project only.
+
+## 2. Connect your other AI tools
+
+Use the same address each time and sign in to the same Context account.
+
+- **Claude on the web or desktop:** open Customize, then Connectors, and add a custom connector. The [Claude guide](https://context.lc/claude) shows each step. A free Claude plan allows one custom connector. On a Team or Enterprise plan, an owner adds it first.
+- **Codex CLI:** run \`codex mcp add context --url ${MCP_ENDPOINT}\`, then \`codex mcp login context\`.
+- **Grok Build (formerly Cursor) and other tools that accept remote MCP servers:** add the same address as a remote server and sign in. If the tool uses a settings file with \`mcpServers\`, add this:
+
+\`\`\`json
+{"mcpServers": {"context": {"url": "${MCP_ENDPOINT}"}}}
+\`\`\`
+
+## 3. Check that it works
+
+1. In Claude Code, ask: "Save a note in Context: we chose Postgres for this project because the team already knows it."
+2. In your other tool, ask: "Check my Context notes. Which database did we choose for this project?"
+
+The second tool should find the note the first one saved. If it doesn't, check that both are signed in to the same Context account and that you let both read private notes. A note saved by a tool with private access may be private, and a tool without that access can't find it.
+
+## What gets shared, and what doesn't
+
+- **Shared:** the notes saved in Context. Every tool you connect can read them, within the access you gave it.
+- **Your chats:** with the setup above, Context doesn't copy your chats automatically. A connected tool can still save a summary or the conversation itself as a note, sometimes without being asked, because Context tells it to save what matters. If you don't want that, tell the tool. Our separate Context plugin for coding tools works differently: once you sign in to it, it saves your messages and the tool's replies when a session ends, unless you turn that off.
+
+## Questions
+
+### Does Claude Code remember my notes by itself?
+
+Once connected, Claude Code can look up your notes and save new ones. Context tells it to look at your notes first, but if it doesn't, ask it to "check Context".
+
+### Can I share the notes with my team?
+
+Yes. Create a shared workspace and invite people to it. Editors can change the team's notes, and members can read them. Each person signs in with their own Context account.
+
+### Does \`--scope project\` share my notes with everyone on the repo?
+
+No. It shares the server address in a file called \`.mcp.json\`. Each person still signs in as themselves and sees only what their own account can see.
+
+### Can I take my notes with me?
+
+Yes. You can download everything as folders of plain Markdown files.
+
+### Can I disconnect a tool later?
+
+Yes. Each tool has its own access, and you can revoke it in your Context settings.
+
+## Start
+
+Sign up at [context.lc](https://context.lc), then run the command in step 1.
+`;
+
 const CONNECT_EVERY_TOOL = `# How to connect one set of notes to every AI tool you use
 
 Connect each AI tool to the same Context account, using the same address every time: \`${MCP_ENDPOINT}\`. They then read and write one set of notes, so what you save in one tool can be read in the others.
@@ -148,6 +217,13 @@ Sign up at [context.lc](https://context.lc), connect one tool, and save one deci
 `;
 
 export const GUIDE_PAGES: readonly GuidePage[] = [
+  {
+    path: "/guides/claude-code",
+    title: "How to share notes between Claude Code and other AI tools",
+    description:
+      "Connect Claude Code, Claude, Codex and other AI tools to one set of notes. Add one address, sign in, and what one tool saves, the others can read.",
+    markdown: SHARE_WITH_CLAUDE_CODE,
+  },
   {
     path: "/guides/mcp-configuration",
     title: "How to connect one set of notes to every AI tool you use",
