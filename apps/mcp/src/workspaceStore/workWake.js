@@ -63,6 +63,9 @@ const STATUS_TIMEOUT_MS = 5_000;
 /** `why` of a bot whose last runs failed (`infra/bot-runner/src/health.js`), the runner's retries included. */
 const FAILING = "failing";
 
+/** Marks mail its bot settled as blocked in the rows a look keeps (`wakesFor`). */
+const WAITS = "waits";
+
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_work_wakes (bot TEXT PRIMARY KEY, look_at INTEGER NOT NULL, woke_at INTEGER, work TEXT, still INTEGER NOT NULL DEFAULT 0, rested INTEGER NOT NULL DEFAULT 0)",
   "CREATE INDEX IF NOT EXISTS ws_work_wakes_look ON ws_work_wakes (look_at)",
@@ -105,18 +108,21 @@ export function notFree(status, card) {
 }
 
 /**
- * Whether to wake for `work` (`[[id, version]]`), and what to remember. `before` is what the last look kept: `work` as it
- * was, `still` (wakes in a row that moved no row), `wokeAt`, and `rested` once the bot was left to rest.
+ * Whether to wake for `work` (`[[id, version]]`, with `WAITS` third on mail its bot settled as blocked), and what to
+ * remember. `before` is what the last look kept: `work` as it was, `still` (wakes in a row that moved no
+ * row), `wokeAt`, and `rested` once the bot was left to rest.
  *
  * The first look after a wake compares rows, not versions: a bot's own reply changes a row's version, and that is not new
  * work. Once it rests, the list it left is the one to compare with, so any row that is new or changed since wakes it.
+ * Settled mail keeps its version, so the end of its wait is told by `WAITS` going; the start of one is no news.
  */
 export function wakesFor(work, { work: was = null, still = 0, wokeAt = null, rested = false } = {}, at) {
   if (work.length === 0) return { wake: false, still: 0, rested: false };
   if (was === null || wokeAt === null) return { wake: true, still: 0, rested: false };
   if (rested) {
-    const kept = new Set(was.map((pair) => pair.join("@")));
-    if (work.some((pair) => !kept.has(pair.join("@")))) return { wake: true, still: 0, rested: false };
+    const kept = new Map(was.map(([id, version, waits]) => [`${id}@${version}`, waits]));
+    const news = ([id, version, waits]) => !kept.has(`${id}@${version}`) || (kept.get(`${id}@${version}`) === WAITS && waits !== WAITS);
+    if (work.some(news)) return { wake: true, still: 0, rested: false };
     // Rested long enough: one more try, not another pair of them.
     return at - wokeAt >= REST_MS ? { wake: true, still: MAX_STILL - 1, rested: false } : { wake: false, still, rested: true };
   }
@@ -257,7 +263,7 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
   const waits = tasks.filter((task) => !moves.includes(task) && stuck(task, at));
   const open = [...moves, ...waits];
   // A late ask to another bot wakes its asker once: asking again is one try, so it earns no second wake.
-  return { work: open.map((task) => [task.id, task.version]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), moves: moves.filter((task) => task.kind !== "sent").length, plan: planOf(open) };
+  return { work: open.map((task) => [task.id, task.version, ...(task.kind === "mail" && task.state === "blocked" ? [WAITS] : [])]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), moves: moves.filter((task) => task.kind !== "sent").length, plan: planOf(open) };
 }
 
 /** Tex's answer for a bot on its system, in the runner's words, or null when it does not say in time. */

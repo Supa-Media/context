@@ -1,9 +1,12 @@
 //! `run`: connected, taking jobs until told to stop. The whole runner in one process, or either half of the system
 //! service (`guard.rs`): the worker with its runs, or the keeper with the key and the connection.
 
-use crate::ending::{app_gone, shutdown, watch_stdin, Ended};
+use crate::ending::{app_gone, watch_stdin};
 use crate::state::{self, State};
-use crate::{awake, conn, default_endpoint, facts, guard, keeper, machine, pair, protocol, update};
+use crate::{
+    awake, conn, default_endpoint, facts, goodbye_error, guard, keeper, logins, machine, pair,
+    protocol, update,
+};
 use anyhow::{bail, Result};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -65,17 +68,18 @@ fn dial(state: &State, opts: &RunOpts) -> Result<conn::Dial> {
 }
 
 /// The keeper: this computer's key and its connection, and nothing that a run could ask of it.
-pub(crate) async fn keep(state: &State) -> Result<()> {
+pub(crate) async fn keep(state: &State, server: bool) -> Result<()> {
     let worker = keeper::Pair::inherited()?;
     let dial = dial(state, &RunOpts::default())?;
+    let runs = keeper::Runs::new(state, &dial, &default_endpoint(state), server)?;
     let reason = tokio::select! {
-        ended = keeper::keep(state, dial, worker) => ended?,
+        ended = keeper::keep(state, dial, worker, runs) => ended?,
         _ = shutdown() => return Ok(()),
     };
     if reason == protocol::GoodbyeReason::Revoked {
         let _ = std::fs::remove_file(state.dir.join("grant"));
     }
-    Err(Ended(reason).into())
+    Err(goodbye_error(reason))
 }
 
 /// Whether this computer's key is out of a run's reach (`Machine::key_apart`).
@@ -101,6 +105,10 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
         None => Some(dial(&state, &opts)?),
     };
     let saved = state.machine();
+    let apart = key_apart(keeper.is_some());
+    if let (Some(pair), true) = (&keeper, apart) {
+        logins::ask(pair.asker());
+    }
     let swept = state.sweep_secrets();
     if swept > 0 {
         eprintln!("removed {swept} credential file(s) left by runs that did not finish");
@@ -115,7 +123,7 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
     let exe = std::env::current_exe()?;
     let mut m = machine::Machine::new(state.clone(), facts, out_tx, exe, name);
     m.by_keeper = keeper.is_some();
-    m.key_apart = key_apart(m.by_keeper);
+    m.key_apart = apart;
 
     if !opts.no_keep_awake {
         tokio::spawn(awake::keep_awake_while_plugged_in());
@@ -177,7 +185,7 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
                 // The grant is dead: delete it so nothing tries it again.
                 let _ = std::fs::remove_file(state.dir.join("grant"));
             }
-            Err(Ended(reason).into())
+            Err(goodbye_error(reason))
         }),
         _ = shutdown() => { eprintln!("stopping"); Ok(()) }
         _ = app_gone(app) => Ok(()),
@@ -248,4 +256,18 @@ async fn status_lines(m: machine::Machine, mut conn: tokio::sync::watch::Receive
             _ = tokio::time::sleep(Duration::from_secs(5)) => {}
         }
     }
+}
+
+async fn shutdown() {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("signal handler");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
 }

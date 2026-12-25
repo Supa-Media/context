@@ -48,7 +48,7 @@ export function SuggestionMenu({ anchor, suggestions, highlight, onPick }: Sugge
     // A press here must not take focus from the field: its blur would commit what is typed before the pick lands.
     <div onMouseDown={(event) => event.preventDefault()}>
     <View
-      style={[styles.menu, styles.floating, { position: "fixed" as "absolute", left: at?.left ?? 0, top: at?.top ?? 0, minWidth: Math.max(180, at?.width ?? 0), zIndex: 1000, opacity: at === null ? 0 : 1 }]}
+      style={[styles.menu, { position: "fixed" as "absolute", left: at?.left ?? 0, top: at?.top ?? 0, minWidth: Math.max(180, at?.width ?? 0), zIndex: 1000, opacity: at === null ? 0 : 1 }]}
       testID="sheet-cell-suggestions"
     >
       <ScrollView keyboardShouldPersistTaps="always">

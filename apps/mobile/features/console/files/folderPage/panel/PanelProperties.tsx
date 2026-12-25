@@ -29,7 +29,6 @@ import { projectsLook } from "../projectsLook";
 import { estimateChoices } from "../EstimateCell";
 import { DuePanel, TagPanel, type Anchor } from "../tasks/QuickAddParts";
 import { useFocusBack } from "../tasks/usePanelBox";
-import { GAP } from "../../../../design/components/popoverPlacement";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../tasks/taskWords";
 import { dueLong, ownersValue } from "./panelModel";
 import { SketchBox } from "../../../../design/components/sketch/SketchBox";
@@ -240,7 +239,7 @@ export function PanelProperties({
             prefer={actions.owners.prefer}
             {...(suggest === undefined ? {} : { suggest })}
             {...(actions.owners.addAgent === undefined ? {} : { onAddAgent: actions.owners.addAgent })}
-            anchor={menu.anchor === null ? null : { x: menu.anchor.x, y: menu.anchor.y + (menu.anchor.height ?? 0) + GAP }}
+            anchor={menu.anchor}
             savesTo={item.creates ? NEW_FRONT_NOTE : null}
             onChoose={(value) =>
               write(

@@ -58,7 +58,7 @@ export function PressRow({
   delayLongPress?: number;
   selected?: boolean;
   accessibilityLabel: string;
-  role?: "button" | "tab" | "link" | "checkbox";
+  role?: "button" | "tab" | "link" | "checkbox" | "menuitem";
   /**
    * `StyleProp`, not a bare `ViewStyle`, so a caller can layer an accent over
    * the sizing style a mode picked. The three below stay bare objects: they are

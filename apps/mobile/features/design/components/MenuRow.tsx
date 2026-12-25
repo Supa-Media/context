@@ -45,10 +45,12 @@ import { Text } from "./Text";
  * the two are only valid together — a `menuitemradio` with no state and a
  * `menuitem` with one are each invalid ARIA.
  */
-function roleFor(checked: boolean | undefined): {
+function roleFor(checked: boolean | undefined, option: boolean): {
   role: Role;
   "aria-checked"?: boolean;
+  "aria-selected"?: boolean;
 } {
+  if (option) return { role: "option", "aria-selected": checked === true };
   if (checked === undefined) return { role: "menuitem" };
   return { role: "menuitemradio" as Role, "aria-checked": checked };
 }
@@ -70,6 +72,7 @@ export function Row({
   checked,
   disabled = false,
   focused = false,
+  option = false,
   onActivate,
   onHover,
   testID,
@@ -107,6 +110,8 @@ export function Row({
    */
   disabled?: boolean;
   focused?: boolean;
+  /** One of the results under a search field, not an act of a menu. */
+  option?: boolean;
   onActivate: () => void;
   onHover?: () => void;
   /** `MenuItem.testID`, or the `menu-item-<id>` default. */
@@ -122,7 +127,7 @@ export function Row({
 
   return (
     <Pressable
-      {...roleFor(checked)}
+      {...roleFor(checked, option)}
       accessibilityLabel={accessibilityLabel ?? label}
       testID={testID ?? `menu-item-${id}`}
       aria-disabled={disabled || undefined}

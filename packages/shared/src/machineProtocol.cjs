@@ -189,6 +189,15 @@ function pairSigningText(pairingId) {
 }
 
 /**
+ * The exact text a runner signs for one request Context is to add a login to (`apps/mcp/src/http/loginOut.js`). `address`
+ * is the whole https address, `grantHash` the SHA-256 of the run's own grant, in hex. Bound to all of them, so a signature
+ * made for one request, run or computer is good for no other.
+ */
+function machineOutSigningText({ machineId, runId, method, address, at, nonce, grantHash }) {
+  return ["context-machine-out:v1", machineId, runId, method, address, String(at), nonce, grantHash].join("\n");
+}
+
+/**
  * Slot counts from a machine's memory and cores (design, "Slots"): about
  * 1.5 GB and half a core per session. Recommended keeps 4 GB for the person;
  * most keeps 2 GB. Both are at least 1 and at most 8.
@@ -231,5 +240,6 @@ module.exports = {
   parseServerFrame,
   helloSigningText,
   pairSigningText,
+  machineOutSigningText,
   slotCounts,
 };

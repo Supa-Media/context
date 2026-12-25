@@ -117,7 +117,23 @@ struct Shared {
     client: reqwest::Client,
 }
 
-pub async fn open(mut spec: Spec) -> io::Result<Forwarder> {
+pub async fn open(spec: Spec) -> io::Result<Forwarder> {
+    let (shared, ca_pem) = ready(spec)?;
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+    let opened = Opened {
+        port: listener.local_addr()?.port(),
+        password: shared.password.clone(),
+        ca_pem,
+    };
+    let left = Duration::from_millis(shared.spec.ends_at_ms.saturating_sub(now_ms()));
+    let task = tokio::spawn(async move {
+        let _ = tokio::time::timeout(left, accept(listener, Arc::new(shared))).await;
+    });
+    Ok(Forwarder { opened, task })
+}
+
+/// What every connection of the run needs, and the certificate authority the run is to trust.
+fn ready(mut spec: Spec) -> io::Result<(Shared, String)> {
     check(&mut spec)?;
     let (tls, ca_pem) = certificates(&spec.hosts, spec.ends_at_ms).map_err(io::Error::other)?;
     let client = reqwest::Client::builder()
@@ -125,23 +141,13 @@ pub async fn open(mut spec: Spec) -> io::Result<Forwarder> {
         .connect_timeout(PATIENCE)
         .build()
         .map_err(|_| io::Error::other("no HTTP client"))?;
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
-    let opened = Opened {
-        port: listener.local_addr()?.port(),
+    let shared = Shared {
         password: random(32),
-        ca_pem,
-    };
-    let left = Duration::from_millis(spec.ends_at_ms.saturating_sub(now_ms()));
-    let shared = Arc::new(Shared {
-        password: opened.password.clone(),
         spec,
         tls,
         client,
-    });
-    let task = tokio::spawn(async move {
-        let _ = tokio::time::timeout(left, accept(listener, shared)).await;
-    });
-    Ok(Forwarder { opened, task })
+    };
+    Ok((shared, ca_pem))
 }
 
 /// Refuses what would send the machine's grant somewhere else, and names that are not plain websites.
@@ -281,9 +287,14 @@ async fn connection(mut stream: TcpStream, shared: Arc<Shared>) {
             .await;
         return;
     }
-    let Some(mut website) = reach(&host, port, shared.spec.server).await else {
-        return say(&mut stream, "502 Bad Gateway").await;
-    };
+    match reach(&host, port, shared.spec.server).await {
+        Some(website) if !came_back(&website) => through(stream, website).await,
+        _ => say(&mut stream, "502 Bad Gateway").await,
+    }
+}
+
+/// A website that is not one of the run's: what it and the program say to each other, as it is.
+async fn through(mut stream: TcpStream, mut website: TcpStream) {
     say(&mut stream, "200 Connection established").await;
     let _ = tokio::io::copy_bidirectional(&mut stream, &mut website).await;
 }
@@ -367,6 +378,14 @@ async fn reach(host: &str, port: u16, server: bool) -> Option<TcpStream> {
         None
     };
     tokio::time::timeout(PATIENCE, connect).await.ok()?
+}
+
+/// Whether a connection ended on this computer: by its address on a network, which `this_computer` can't know by looking.
+fn came_back(s: &TcpStream) -> bool {
+    match (s.local_addr(), s.peer_addr()) {
+        (Ok(here), Ok(there)) => here.ip().to_canonical() == there.ip().to_canonical(),
+        _ => true,
+    }
 }
 
 /// Whether a run may open this address through the forwarder.
