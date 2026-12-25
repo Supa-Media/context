@@ -63,12 +63,19 @@ computer, nobody logged in. Why it asks: the runner becomes three processes
 - `keep` signs the hello of its own connection and nothing it is asked to.
 - `--for NAME` picks the account the work runs in (default: whoever ran
   `sudo`). It is never root, and never one that can become root without a
-  password (`NOPASSWD` in sudoers, the `docker` group). An account that becomes
+  password (`NOPASSWD` in sudoers, `nopass` in doas, the `docker` group, a
+  Docker socket it can open), or where that can't be checked. One way isn't
+  looked for: a root service that runs a program the person can change, as some
+  Homebrew services do. Don't run bots beside one. An account that becomes
   one later stops taking bots.
-- An earlier pairing on the computer is given up, not moved. The computer is a
+- An earlier pairing on the computer is given up, not moved. If Context doesn't
+  confirm that, the install says so, and the old computer has to be removed in
+  Context: until then a copy of its key would go on working. The computer is a
   new one in Context, and its settings start fresh.
-- `sudo context-machine forget` removes all of it;
-  `sudo context-machine service uninstall --system` only the service.
+- The program is not on anyone's PATH, so give its whole address:
+  `sudo /opt/context-machine/bin/context-machine forget` removes all of it, and
+  `service uninstall --system` in place of `forget` only the service. The
+  install prints the line for this computer.
 - The Mac app's own runner keeps its key in your account, so it takes no bots.
 
 ### Updates

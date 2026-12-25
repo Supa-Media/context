@@ -90,6 +90,7 @@ if [ "$SERVICE" = "system" ]; then
   PATH="/usr/bin:/bin:/usr/sbin:/sbin"
   export PATH
 fi
+# `curl -q` below: nor does curl read a settings file of theirs.
 command -v curl >/dev/null 2>&1 || die "curl is required"
 [ -z "$PERSON" ] || [ "$SERVICE" = "system" ] || die "--for goes with --service=system"
 
@@ -100,7 +101,7 @@ if [ -n "$VERSION" ]; then
     *) TAG="${TAG_PREFIX}${VERSION}" ;;
   esac
 else
-  TAG="$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=30" \
+  TAG="$(curl -q -fsSL "https://api.github.com/repos/$REPO/releases?per_page=30" \
     | grep '"tag_name"' \
     | sed -e 's/.*"tag_name": *"\([^"]*\)".*/\1/' \
     | grep "^$TAG_PREFIX" \
@@ -140,14 +141,16 @@ if [ "$SERVICE" = "system" ]; then
   for base in /var/lib /var/db; do
     [ -n "$tmp" ] || [ ! -d "$base" ] || tmp="$(mktemp -d "$base/context-machine-install.XXXXXX" 2>/dev/null || true)"
   done
+  # Never the temporary folder a Mac's sudo keeps: it is the person's own.
+  [ -n "$tmp" ] || die "no folder of root's to unpack in"
 fi
 [ -n "$tmp" ] || tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 
 echo "Downloading context-machine $TAG for $target..."
-curl -fsSL -o "$ARCHIVE" "$BASE/$ARCHIVE" || die "could not download $BASE/$ARCHIVE"
-curl -fsSL -o "$ARCHIVE.sha256" "$BASE/$ARCHIVE.sha256" || die "could not download the checksum"
+curl -q -fsSL -o "$ARCHIVE" "$BASE/$ARCHIVE" || die "could not download $BASE/$ARCHIVE"
+curl -q -fsSL -o "$ARCHIVE.sha256" "$BASE/$ARCHIVE.sha256" || die "could not download the checksum"
 
 # Refuse anything that does not match the published digest.
 if command -v sha256sum >/dev/null 2>&1; then

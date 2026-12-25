@@ -375,4 +375,47 @@ mod tests {
         writing.await.unwrap();
         assert!(b.next().await.is_none(), "the other end is gone");
     }
+
+    // Threat: "the worker says who this computer is after the keeper has". One hello for each connection, the keeper's.
+    #[tokio::test]
+    async fn a_second_hello_and_a_frame_no_runner_sends_never_reach_the_gateway() {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::Message;
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let state = State::open(Some(d.path().to_path_buf())).unwrap();
+        let dial = Dial {
+            socket_url: format!("ws://{}/machines/socket", l.local_addr().unwrap()),
+            grant: "cmg_made-up".into(),
+            machine_id: "m_mine".into(),
+        };
+        let (mut worker, keeper) = pairs();
+        let keeping = tokio::spawn(async move { keep(&state, dial, keeper).await });
+        let (tcp, _) = l.accept().await.unwrap();
+        let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+        let challenge = serde_json::json!({ "type": "challenge", "protocol": 1, "nonce": "nonce_0123456789abcdef0123456789abcdef" });
+        ws.send(Message::Text(challenge.to_string())).await.unwrap();
+        assert!(matches!(worker.next().await, Some(Line::Gateway(_))));
+        let again = serde_json::to_string(&RunnerMsg::Hello(hello("mine"))).unwrap();
+        worker.gateway(&again).await.unwrap();
+        worker.gateway(&again).await.unwrap();
+        worker.gateway("{\"type\":\"sign\"}").await.unwrap();
+        let accept = "{\"type\":\"accept\",\"runId\":\"run_1\"}";
+        worker.gateway(accept).await.unwrap();
+        let mut heard = vec![];
+        while heard.len() < 2 {
+            let frame = tokio::time::timeout(Duration::from_secs(5), ws.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            if let Message::Text(t) = frame {
+                heard.push(serde_json::from_str::<serde_json::Value>(&t).unwrap());
+            }
+        }
+        assert_eq!(heard[0]["type"], "hello");
+        assert_eq!(heard[0]["machineId"], "m_mine");
+        assert_eq!(heard[1]["type"], "accept", "{heard:?}");
+        keeping.abort();
+    }
 }

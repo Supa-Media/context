@@ -333,10 +333,11 @@ pub async fn install(
         }
     }
     // The earlier runner in the person's account: its key was readable all along, so it is given up, not moved.
-    let _ = as_account(&p.exe, &person, None, &["retire"])
+    let retired = as_account(&p.exe, &person, None, &["retire"])
         .stdin(Stdio::null())
         .status()
-        .await;
+        .await
+        .is_ok_and(|s| s.success());
     let body = match platform {
         Platform::Linux => service::guard_unit(&p.exe, &person.name)?,
         Platform::Mac => service::guard_plist(&p.exe, &person.name)?,
@@ -345,6 +346,10 @@ pub async fn install(
     println!();
     println!("Done. The runner is on, and starts when this computer does.");
     println!("Next, on this computer's page in Context, say whose bots may use it.");
+    println!("To remove it: sudo {} forget", p.exe.display());
+    if !retired {
+        println!("One thing is left: the earlier pairing in {}'s account may still work. See the message above.", person.name);
+    }
     Ok(())
 }
 
@@ -387,13 +392,20 @@ fn own_folder(dir: &Path, who: &Account) -> Result<()> {
 }
 
 /// In the person's account, after the system service took over: stops the earlier service, gives its grant back so
-/// Context forgets that computer, and deletes its key.
+/// Context forgets that computer, and deletes its key. When Context doesn't confirm, the grant stays for the next
+/// install to try again, and the person is told what is still true: a copy of that key would go on working.
 pub async fn retire(state: &State, home: &Path) -> Result<()> {
     if service::is_installed(home) {
         println!("{}", service::uninstall(home)?);
     }
     if state.grant(None).is_ok() {
         let endpoint = crate::default_endpoint(state);
+        if !crate::join::give_back(state, &endpoint, 3).await? {
+            let _ = std::fs::remove_file(state.dir.join("key"));
+            let name = state.machine().name;
+            bail!("Context did not confirm that this computer's earlier pairing{} ended. Remove that computer in Context, under Computers: until then, a copy of its key would go on working. Or run the install again to try once more.",
+                if name.is_empty() { String::new() } else { format!(", \"{name}\",") });
+        }
         crate::join::leave(state, &endpoint).await?;
         println!("This computer's earlier pairing is given up: its key was readable by anything in this account. Its settings in Context start fresh.");
     }
@@ -415,10 +427,13 @@ pub async fn uninstall(forget: bool) -> Result<()> {
     let p = places();
     if let Some(keeper) = account::named(p.account)? {
         if p.state.exists() && p.exe.exists() {
-            let _ = as_account(&p.exe, &keeper, Some(&p.state), &["leave"])
+            let left = as_account(&p.exe, &keeper, Some(&p.state), &["leave"])
                 .stdin(Stdio::null())
                 .status()
                 .await;
+            if !left.is_ok_and(|s| s.success()) {
+                println!("Remove this computer in Context too, under Computers.");
+            }
         }
     }
     let _ = std::fs::remove_dir_all(&p.state);
@@ -457,5 +472,60 @@ mod tests {
         let since = Instant::now();
         assert_eq!(shell_path(&shell, Duration::from_millis(300)), None);
         assert!(since.elapsed() < Duration::from_secs(10));
+    }
+
+    /// A stand-in Context that gives this answer to every request. Returns its address and how often it was asked.
+    fn answering(status: &'static str) -> (String, std::sync::Arc<std::sync::atomic::AtomicU32>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}", l.local_addr().unwrap());
+        let asked = std::sync::Arc::<std::sync::atomic::AtomicU32>::default();
+        let count = asked.clone();
+        std::thread::spawn(move || {
+            while let Ok((mut s, _)) = l.accept() {
+                let _ = s.read(&mut [0u8; 4096]);
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 {status}\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}"
+                );
+            }
+        });
+        (at, asked)
+    }
+
+    // Threat: "the install says the old key is dead while it still works".
+    #[tokio::test]
+    async fn an_earlier_pairing_is_given_up_only_when_context_says_so() {
+        for (status, given) in [
+            ("200 OK", true),
+            ("401 Unauthorized", true),
+            ("500 Internal Server Error", false),
+        ] {
+            let d = tempfile::tempdir().unwrap();
+            let state = State::open(Some(d.path().join("s"))).unwrap();
+            let (at, asked) = answering(status);
+            state.public_key().unwrap();
+            crate::state::write_private(&state.dir.join("grant"), b"cmg_made-up").unwrap();
+            let machine = serde_json::json!({ "machineId": "m_1", "endpoint": at, "name": "old mac", "socketUrl": "" });
+            crate::state::write_private(
+                &state.dir.join("machine.json"),
+                machine.to_string().as_bytes(),
+            )
+            .unwrap();
+            let said = retire(&state, d.path()).await;
+            assert_eq!(said.is_ok(), given, "{status}: {said:?}");
+            assert!(!state.dir.join("key").exists(), "{status}");
+            // Kept for the next install to try again.
+            assert_eq!(state.dir.join("grant").exists(), !given, "{status}");
+            if let Err(e) = said {
+                assert!(asked.load(std::sync::atomic::Ordering::SeqCst) >= 3);
+                let words = format!("{e:#}");
+                assert!(
+                    words.contains("\"old mac\"") && words.contains("Remove that computer"),
+                    "{words}"
+                );
+            }
+        }
     }
 }

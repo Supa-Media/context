@@ -224,12 +224,13 @@ started by another in the person's account, and the program is in a folder only 
   leaves `botRuns`, `turnRuns` and `helperRuns` out of its facts, so the workspace object refuses it (`runnerTooOld`),
   and refuses one itself (`not_ready`). The Mac app's runner is such a one.
 - **An earlier key is given up, not moved.** Installing the service pairs again with a new key and gives the old grant
-  back. The computer's settings start fresh.
+  back. If Context doesn't confirm that, the install says which computer to remove there. The settings start fresh.
 - **Nothing in the person's account can ask for a signature.** The keeper signs the hello for a challenge that came in
   on its own socket. A "sign this" would be the key in all but name. Whatever else must be signed is made in the
   keeper.
-- **An account that becomes root without a password is refused** (`NOPASSWD`, the `docker` group), at install and at
-  every start.
+- **An account that becomes root without a password is refused**, at install and at every start: `NOPASSWD`, doas's
+  `nopass`, the `docker` group, a Docker socket it can open. A check that fails counts as a way in. What isn't looked
+  for: a root service that runs a program the person can change, as some Homebrew services do.
 
 `tests/real/system.rs` installs the service with two real accounts and has a run try everything it can reach. The
 service also serves a computer with no screen: it starts at boot with nobody logged in. Pairing still ends with a

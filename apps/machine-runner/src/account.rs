@@ -111,37 +111,162 @@ const LIKE_ROOT: &[&str] = &[
     "disk",
 ];
 
+/// Sockets of root services that do what they are told by whoever opens them.
+const LIKE_ROOTS_SOCKETS: &[&str] = &[
+    "/run/docker.sock",
+    "/var/run/docker.sock",
+    "/run/podman/podman.sock",
+    "/run/containerd/containerd.sock",
+    "/var/lib/lxd/unix.socket",
+    "/var/lib/incus/unix.socket",
+    "/var/snap/lxd/common/lxd/unix.socket",
+];
+
+const DOAS_RULES: &[&str] = &["/etc/doas.conf", "/usr/local/etc/doas.conf"];
+
 /// Why programs in this account can reach root's files with no password, or None. Asked as root: a service may not use
-/// `sudo` itself, though a program the account starts elsewhere could.
+/// `sudo` itself, though a program the account starts elsewhere could. A check that fails counts as a way: this must
+/// never say "no" because it could not look.
 pub fn reaches_root(a: &Account) -> Option<String> {
     if a.uid == 0 {
         return Some("it is root".into());
     }
-    let said = |program: &str, args: &[&str]| {
-        Command::new(program)
-            .args(args)
-            .env("PATH", ROOT_PATH)
-            .env("LC_ALL", "C")
-            .stdin(std::process::Stdio::null())
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    let Some(groups) = asked("id", &["-Gn", "--", &a.name]).filter(|g| !g.trim().is_empty()) else {
+        return Some("its groups could not be read".into());
     };
+    let groups: Vec<&str> = groups.split_whitespace().collect();
     // A Mac's Docker is a virtual machine that runs as the person.
     if !cfg!(target_os = "macos") {
-        let groups = said("id", &["-Gn", "--", &a.name]).unwrap_or_default();
-        if let Some(g) = groups.split_whitespace().find(|g| LIKE_ROOT.contains(g)) {
+        if let Some(g) = groups.iter().find(|g| LIKE_ROOT.contains(g)) {
             return Some(format!(
                 "it is in the group {g}, whose members can read any file"
             ));
         }
+        let open = LIKE_ROOTS_SOCKETS
+            .iter()
+            .find(|s| Path::new(s).exists() && opens(a, Path::new(s)));
+        if let Some(socket) = open {
+            return Some(format!(
+                "it can open {socket}, and that service can read any file"
+            ));
+        }
     }
-    let sudo = said("sudo", &["-n", "-l", "-U", &a.name]).unwrap_or_default();
-    without_password(&sudo).then(|| "it can use sudo without a password".to_string())
+    for rules in DOAS_RULES {
+        match std::fs::read_to_string(rules) {
+            Ok(text) if doas_without_password(&text, a, &groups) => {
+                return Some("it can use doas without a password".into())
+            }
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Some(format!("{rules} could not be read"))
+            }
+            _ => {}
+        }
+    }
+    if !sudo_is_here() {
+        return None;
+    }
+    let listing = asked("sudo", &["-n", "-l", "-U", &a.name]).unwrap_or_default();
+    match sudo_says(&listing) {
+        Sudo::Never | Sudo::WithPassword => None,
+        Sudo::Free => Some("it can use sudo without a password".into()),
+        Sudo::Unclear => Some("what sudo lets it do could not be read".into()),
+    }
 }
 
-/// Whether `sudo -l` lists anything the account may run with no password.
-fn without_password(listing: &str) -> bool {
-    listing.contains("NOPASSWD:") || listing.contains("!authenticate")
+/// What a program of root's prints, both ways, or None when it can't be run.
+fn asked(program: &str, args: &[&str]) -> Option<String> {
+    let o = Command::new(program)
+        .args(args)
+        .env("PATH", ROOT_PATH)
+        .env("LC_ALL", "C")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let mut said = String::from_utf8_lossy(&o.stdout).into_owned();
+    said.push_str(&String::from_utf8_lossy(&o.stderr));
+    Some(said)
+}
+
+fn sudo_is_here() -> bool {
+    ROOT_PATH
+        .split(':')
+        .chain(["/usr/local/bin", "/opt/homebrew/bin", "/run/wrappers/bin"])
+        .any(|d| Path::new(d).join("sudo").exists())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Sudo {
+    Never,
+    WithPassword,
+    Free,
+    Unclear,
+}
+
+/// Reads `sudo -l -U name`. Anything but its two plain answers is unclear.
+fn sudo_says(listing: &str) -> Sudo {
+    if listing.contains("NOPASSWD:") || listing.contains("!authenticate") {
+        Sudo::Free
+    } else if listing.contains(" may run the following commands") {
+        Sudo::WithPassword
+    } else if listing.contains(" is not allowed to run sudo ") {
+        Sudo::Never
+    } else {
+        Sudo::Unclear
+    }
+}
+
+/// Whether a line of doas's rules lets the account through with no password: by its name, its number or a group.
+fn doas_without_password(rules: &str, a: &Account, groups: &[&str]) -> bool {
+    rules.lines().any(|line| {
+        let words: Vec<&str> = line
+            .split('#')
+            .next()
+            .unwrap_or("")
+            .split_whitespace()
+            .map(|w| w.trim_matches('"'))
+            .collect();
+        words.first() == Some(&"permit")
+            && words.contains(&"nopass")
+            && words.iter().any(|w| match w.strip_prefix(':') {
+                Some(group) => groups.contains(&group),
+                None => *w == a.name || *w == a.uid.to_string(),
+            })
+    })
+}
+
+/// Whether the account itself may write to this socket, asked as that account. True when it can't be asked.
+#[cfg(not(target_os = "macos"))]
+fn opens(a: &Account, socket: &Path) -> bool {
+    use std::os::unix::process::CommandExt;
+    let Some(gids) = asked("id", &["-G", "--", &a.name]) else {
+        return true;
+    };
+    let gids: Vec<libc::gid_t> = gids
+        .split_whitespace()
+        .filter_map(|g| g.parse().ok())
+        .collect();
+    let (uid, gid) = (a.uid, a.gid);
+    let mut test = Command::new("test");
+    test.arg("-w").arg(socket).env("PATH", ROOT_PATH);
+    // SAFETY: only system calls between fork and exec, on values made before it.
+    unsafe {
+        test.pre_exec(move || {
+            if libc::setgroups(gids.len() as _, gids.as_ptr()) != 0
+                || libc::setgid(gid) != 0
+                || libc::setuid(uid) != 0
+            {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    // `test` says 1 for no. Anything else is not an answer.
+    test.status().map_or(true, |s| s.code() != Some(1))
+}
+
+#[cfg(target_os = "macos")]
+fn opens(_: &Account, _: &Path) -> bool {
+    true
 }
 
 /// Whether only root can change this file, or put another in its place.
@@ -255,20 +380,69 @@ mod tests {
         assert!(named("a\nb").is_err() && named("-x").is_err());
     }
 
+    // Threat: "a check that failed is read as a safe answer". Only sudo's own two plain answers are.
     #[test]
-    fn sudo_with_no_password_is_noticed() {
-        assert!(without_password(
-            "User dev may run the following commands on box:\n    (ALL) NOPASSWD: ALL\n"
-        ));
-        assert!(without_password(
-            "Matching Defaults entries for dev on box:\n    !authenticate\n"
-        ));
-        assert!(!without_password(
-            "User dev may run the following commands on box:\n    (ALL : ALL) ALL\n"
-        ));
-        assert!(!without_password(
-            "User dev is not allowed to run sudo on box.\n"
-        ));
+    fn sudo_with_no_password_is_noticed_and_silence_is_not_an_answer() {
+        let may = "User dev may run the following commands on box:\n";
+        assert_eq!(
+            sudo_says(&format!("{may}    (ALL) NOPASSWD: ALL\n")),
+            Sudo::Free
+        );
+        let defaults = "Matching Defaults entries for dev on box:\n    !authenticate\n";
+        assert_eq!(
+            sudo_says(&format!("{defaults}{may}    (ALL) ALL\n")),
+            Sudo::Free
+        );
+        assert_eq!(
+            sudo_says(&format!("{may}    (ALL : ALL) ALL\n")),
+            Sudo::WithPassword
+        );
+        assert_eq!(
+            sudo_says("User dev is not allowed to run sudo on box.\n"),
+            Sudo::Never
+        );
+        for unclear in ["", "sudo: unable to open /etc/sudoers: Permission denied\n"] {
+            assert_eq!(sudo_says(unclear), Sudo::Unclear);
+        }
+    }
+
+    #[test]
+    fn doas_with_no_password_is_noticed() {
+        let dev = Account {
+            name: "dev".into(),
+            uid: 1000,
+            gid: 1000,
+            home: "/home/dev".into(),
+            shell: "/bin/sh".into(),
+        };
+        let free = |rules: &str| doas_without_password(rules, &dev, &["dev", "wheel"]);
+        assert!(free("permit nopass dev as root\n"));
+        assert!(free("deny :wheel\npermit nopass keepenv :wheel\n"));
+        assert!(free("permit nopass 1000 cmd id\n"));
+        assert!(!free("permit persist :wheel\n# permit nopass dev\n"));
+        assert!(!free("permit nopass sam\npermit nopass :other\n"));
+        assert!(!free("deny nopass dev\n"));
+    }
+
+    // Threat: "a Docker socket anybody can open", with nobody in the group. Asked as the account, so it needs root.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_socket_the_account_can_open_is_noticed() {
+        use std::os::unix::fs::PermissionsExt;
+        if uid() != 0 {
+            return;
+        }
+        let nobody = named("nobody").unwrap().unwrap();
+        let d = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(d.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let socket = d.path().join("docker.sock");
+        let _l = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let mode =
+            |m| std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o660);
+        assert!(!opens(&nobody, &socket));
+        mode(0o666);
+        assert!(opens(&nobody, &socket));
     }
 
     // Threat: "a bot swaps the program root starts", at the file or by moving a folder above it.

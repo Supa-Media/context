@@ -179,12 +179,8 @@ async fn fetch_newer_than(exe: &Path, here: (u64, u64, u64)) -> Result<Option<St
     if bytes.len() as u64 > MOST_BYTES {
         bail!("the download is bigger than any runner should be");
     }
-    let got = hex(&Sha256::digest(&bytes));
-    if got != want {
-        bail!("the download did not match its checksum; nothing was changed");
-    }
     let version = format!("{}.{}.{}", newest.0, newest.1, newest.2);
-    place(exe, &bytes).await?;
+    place(exe, &bytes, &want).await?;
     Ok(Some(version))
 }
 
@@ -192,8 +188,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Unpacks the archive beside `exe` and swaps its `context-machine` in, in one rename.
-async fn place(exe: &Path, archive: &[u8]) -> Result<()> {
+/// Unpacks the archive beside `exe` and swaps its `context-machine` in, in one rename. Only an archive whose digest is
+/// `want`.
+async fn place(exe: &Path, archive: &[u8], want: &str) -> Result<()> {
+    if hex(&Sha256::digest(archive)) != want {
+        bail!("the download did not match its checksum; nothing was changed");
+    }
     let dir = exe
         .parent()
         .ok_or_else(|| anyhow!("this runner's folder is unknown"))?;
@@ -358,6 +358,11 @@ mod tests {
         assert!(std::fs::metadata(&exe).unwrap().len() > 1_000_000);
     }
 
+    async fn put(exe: &Path, archive: &Path) -> Result<()> {
+        let bytes = std::fs::read(archive).unwrap();
+        place(exe, &bytes, &hex(&Sha256::digest(&bytes))).await
+    }
+
     #[tokio::test]
     async fn a_new_binary_is_swapped_in_by_one_rename() {
         let dir = tempfile::tempdir().unwrap();
@@ -378,9 +383,7 @@ mod tests {
             .status()
             .unwrap();
         assert!(made.success());
-        place(&exe, &std::fs::read(&archive).unwrap())
-            .await
-            .unwrap();
+        put(&exe, &archive).await.unwrap();
         assert_eq!(std::fs::read(&exe).unwrap(), b"new");
         let left: Vec<_> = std::fs::read_dir(&bin)
             .unwrap()
@@ -404,11 +407,14 @@ mod tests {
                 .status()
                 .unwrap();
             assert!(made.success());
-            place(&exe, &std::fs::read(&archive).unwrap())
-                .await
-                .unwrap();
+            put(&exe, &archive).await.unwrap();
             assert_ne!(std::fs::metadata(&exe).unwrap().uid(), 12345);
         }
+        // Nor does one that is not what its checksum says.
+        let bytes = std::fs::read(&archive).unwrap();
+        let other = hex(&Sha256::digest(b"another"));
+        assert!(place(&exe, &bytes, &other).await.is_err());
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new");
         // An archive without the runner changes nothing.
         std::fs::write(stage.join("other"), b"x").unwrap();
         std::process::Command::new("tar")
@@ -419,9 +425,7 @@ mod tests {
             .arg("other")
             .status()
             .unwrap();
-        assert!(place(&exe, &std::fs::read(&archive).unwrap())
-            .await
-            .is_err());
+        assert!(put(&exe, &archive).await.is_err());
         assert_eq!(std::fs::read(&exe).unwrap(), b"new");
     }
 }

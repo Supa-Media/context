@@ -135,30 +135,36 @@ fn start_runner(r: &Rig, port: u16) -> tokio::process::Child {
 
 /// `work` is the runner's own work folder (`@work`), kept inside the rig.
 fn start_runner_in(r: &Rig, port: u16, work: &Path) -> tokio::process::Child {
+    runner_command(r, port, work)
+        .env("CONTEXT_MACHINE_TEST_KEY_APART", "1")
+        .spawn()
+        .unwrap()
+}
+
+fn runner_command(r: &Rig, port: u16, work: &Path) -> tokio::process::Command {
     let path = format!(
         "{}:{}",
         r.bin.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    tokio::process::Command::new(env!("CARGO_BIN_EXE_context-machine"))
-        .args([
-            "--data-dir",
-            r.state.to_str().unwrap(),
-            "run",
-            "--no-keep-awake",
-            "--status-json",
-            "--socket-url",
-            &format!("ws://127.0.0.1:{port}/machines/socket"),
-        ])
-        .env("PATH", path)
-        .env("CONTEXT_MACHINE_WORK", work)
-        .env("CONTEXT_MACHINE_TEST_KEY_APART", "1")
-        .env("FAKE_LOG", &r.log)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap()
+    let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_context-machine"));
+    cmd.args([
+        "--data-dir",
+        r.state.to_str().unwrap(),
+        "run",
+        "--no-keep-awake",
+        "--status-json",
+        "--socket-url",
+        &format!("ws://127.0.0.1:{port}/machines/socket"),
+    ])
+    .env("PATH", path)
+    .env("CONTEXT_MACHINE_WORK", work)
+    .env_remove("CONTEXT_MACHINE_TEST_KEY_APART")
+    .env("FAKE_LOG", &r.log)
+    .stdout(std::process::Stdio::piped())
+    .stderr(std::process::Stdio::null())
+    .kill_on_drop(true);
+    cmd
 }
 
 type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
@@ -580,6 +586,38 @@ fn bot_assignment(run: &str, bot: &str, brief: &str) -> Value {
     a["fromOwner"] = json!(false);
     a.as_object_mut().unwrap().remove("repo");
     a
+}
+
+// Threat: "a bot runs beside this computer's key". Without the system service the runner offers no bots, turns or
+// helpers, and refuses each when it is sent all the same. The owner's ordinary jobs go on.
+#[tokio::test]
+async fn without_the_system_service_a_runner_offers_no_bots_and_refuses_them() {
+    let r = rig();
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    let _runner = runner_command(&r, port, &r.root.join("work"))
+        .spawn()
+        .unwrap();
+    let (mut ws, hello) = accept(&r, &l, &[]).await;
+    for fact in ["botRuns", "turnRuns", "helperRuns"] {
+        assert!(hello["facts"][fact].is_null(), "{fact}: {hello}");
+    }
+    for kind in ["bot", "turn", "helper"] {
+        let mut a = bot_assignment(&format!("run_{kind}"), "bot_1", "hello");
+        a["kind"] = json!(kind);
+        a["fromOwner"] = json!(true);
+        if kind != "bot" {
+            a["system"] = json!("words");
+        }
+        send(&mut ws, a).await;
+        let refused = tokio::time::timeout(Duration::from_secs(10), next(&mut ws, "refuse"))
+            .await
+            .unwrap_or_else(|_| panic!("a {kind} was taken"));
+        assert_eq!(refused["code"], "not_ready", "{kind}");
+    }
+    send(&mut ws, assignment("run_own", "job_1", &r.repo, "say hi")).await;
+    next(&mut ws, "accept").await;
+    next(&mut ws, "result").await;
 }
 
 // docs/decisions/app-and-console/computers.md, "A bot run on a machine".

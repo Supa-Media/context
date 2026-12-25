@@ -322,6 +322,10 @@ async fn real_main(args: Args) -> Result<()> {
         println!("Forgot this computer's key and grant.");
         return Ok(());
     }
+    // It may be root, for the system service, and needs no folder of the runner's.
+    if matches!(args.command, Command::Update) {
+        return update_now().await;
+    }
     let state = State::open(args.dir.clone())?;
     let home = rules::home_dir().context("HOME is not set")?;
     match args.command {
@@ -343,7 +347,14 @@ async fn real_main(args: Args) -> Result<()> {
             run(state, opts).await
         }
         Command::Retire => guard::retire(&state, &home).await,
-        Command::Leave => join::leave(&state, &default_endpoint(&state)).await,
+        Command::Leave => {
+            let given = join::give_back(&state, &default_endpoint(&state), 3).await?;
+            state.forget()?;
+            if !given {
+                bail!("Context did not confirm that this computer's pairing ended");
+            }
+            Ok(())
+        }
         Command::Run {
             endpoint,
             grant_file,
@@ -390,27 +401,6 @@ async fn real_main(args: Args) -> Result<()> {
             action: ServiceAction::Uninstall { .. },
         } => {
             println!("{}", service::uninstall(&home)?);
-            Ok(())
-        }
-        Command::Update => {
-            let exe = if service::system_installed() {
-                if account::uid() != 0 {
-                    bail!("the system service updates itself; to do it now, run this with sudo");
-                }
-                guard::places().exe
-            } else {
-                update::this_exe()?
-            };
-            match update::fetch_newer(&exe).await? {
-                None => println!(
-                    "context-machine {} is the newest.",
-                    env!("CARGO_PKG_VERSION")
-                ),
-                Some(v) => {
-                    println!("Updated to {v}.");
-                    service::restart_if_running();
-                }
-            }
             Ok(())
         }
         Command::Stop => {
@@ -481,8 +471,30 @@ async fn real_main(args: Args) -> Result<()> {
         Command::Mail {
             action: MailAction::Wait { timeout },
         } => mail_wait(&state, timeout).await,
-        Command::McpProxy { .. } | Command::Guard { .. } => unreachable!(),
+        Command::McpProxy { .. } | Command::Guard { .. } | Command::Update => unreachable!(),
     }
+}
+
+async fn update_now() -> Result<()> {
+    let exe = if service::system_installed() {
+        if account::uid() != 0 {
+            bail!("the system service updates itself; to do it now, run this with sudo");
+        }
+        guard::places().exe
+    } else {
+        update::this_exe()?
+    };
+    match update::fetch_newer(&exe).await? {
+        None => println!(
+            "context-machine {} is the newest.",
+            env!("CARGO_PKG_VERSION")
+        ),
+        Some(v) => {
+            println!("Updated to {v}.");
+            service::restart_if_running();
+        }
+    }
+    Ok(())
 }
 
 /// Waits for this device's mail and prints it; exit 3 on a timeout. Its pid is kept so the hooks know one is waiting.
