@@ -119,6 +119,8 @@ jobs:
           node scripts/check-convex-run-stderr.mjs
           node scripts/tex-tool-catalog.mjs
           node scripts/tex-contract.mjs --self-test
+          node scripts/tex-contract-merge.mjs --self-test
+          node --test scripts/tex-contract-merge.test.mjs
           node scripts/tex-contract.mjs
           node scripts/check-public-values.mjs --self-test
           node scripts/check-public-values.mjs
