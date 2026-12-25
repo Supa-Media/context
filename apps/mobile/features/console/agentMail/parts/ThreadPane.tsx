@@ -20,6 +20,7 @@ import { Composer, type Draft } from "./Composer";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { ChatFace } from "./Faces";
 import { NoteContext } from "./filesPort";
+import { ThreadPictures } from "./PictureShow";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
 import { PagePane } from "./PagePane";
@@ -156,9 +157,11 @@ export function ThreadPane({
         </View>
         )}
         <NoteContext.Provider value={thread?.note ?? null}>
-          <QuoteLayer onAdd={onSend === null || page !== null ? null : quote}>
-            <ThreadLog held={held} back={back} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} bots={bots} clock={clock} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
-          </QuoteLayer>
+          <ThreadPictures rows={held?.rows ?? held?.unsent}>
+            <QuoteLayer onAdd={onSend === null || page !== null ? null : quote}>
+              <ThreadLog held={held} back={back} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} bots={bots} clock={clock} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
+            </QuoteLayer>
+          </ThreadPictures>
         </NoteContext.Provider>
       </View>
       {page === null ? null : (
