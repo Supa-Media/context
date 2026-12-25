@@ -56,7 +56,7 @@ export class Context {
     minute();
   }
 
-  /** The 15-minute look at idle bots (`workWake.js`), or null for a checkout from before it. */
+  /** The hourly look at idle bots (`workWake.js`), or null for a checkout from before it. */
   #workWake(tell) {
     const { workWake, workList } = this.gateway;
     if (!workWake) return null;
@@ -66,8 +66,8 @@ export class Context {
       workOf: async (bot, _card, at) => {
         const tasks = await workList.workTasks(bot, { items: this.#items(bot) });
         const moves = tasks.filter((task) => workWake.movable(task, at));
-        const open = [...moves, ...tasks.filter((task) => !moves.includes(task) && workWake.stuck(task, at))];
-        return { work: open.map((task) => [task.id, task.version]), moves: moves.length };
+        const dues = moves.map((task) => task.due).filter((due) => workWake.dueWithinHour(due, at));
+        return { work: moves.map((task) => [task.id, task.version]), moves: moves.length, soonestDue: dues.length === 0 ? null : Math.min(...dues) };
       },
       recent: () => this.world.hosts.map((host) => host.bot.mail),
       tell, now: () => this.world.clock.now,
