@@ -3,7 +3,7 @@ import type { LegalPageContent } from "./LegalPage";
 export const privacyContent: LegalPageContent = {
   eyebrow: "Privacy",
   title: "Privacy Policy",
-  updated: "December 24, 2026",
+  updated: "December 25, 2026",
   intro:
     "Context.lc is a workspace for notes and connected information. This policy explains what we collect, why we collect it, how Google-connected data is used, and what an AI assistant you connect can see and do.",
   sections: [
@@ -25,7 +25,7 @@ export const privacyContent: LegalPageContent = {
         "Some Google data is kept in your personal workspace as part of your conversations with Tex. What you asked, Tex's answers, and the quotes, summaries and source names (such as a sender, a subject or an event title) those answers use are saved in Tex's transcripts and conversation history, and check-ins keep a record of what they looked at and texted. Anything you, Tex or an assistant you connected save as a note is kept the same way. These notes stay until you delete them.",
         "Before October 21, 2026, Context.lc copied Gmail, Calendar and Google Chat into notes in your workspace. Those historical copies are hidden from search and from AI, are included when you download your workspace, and stay until you delete them, which you can do from Settings.",
         "Google data may be processed by Tex and by AI assistants you connect, within the access you grant them. Disconnecting a Google account stops all future access to it. It does not delete notes already in your workspace, such as saved conversations and historical copies; deleting those is a separate step. Revoking Google access and deleting saved notes are separate controls.",
-        "We do not sell Google user data, use it for advertising, or use it to train third-party AI models.",
+        "We do not sell Google user data, use it for advertising, or use it to train third-party AI models. When Tex texts something from your mail, calendar or Google Chat, to you or to a group chat, the company that carries the text receives it. That company handles it under its own terms, which may allow uses we don't make ourselves, such as training AI models, as described under \"Sharing\".",
       ],
     },
     {
@@ -63,6 +63,7 @@ export const privacyContent: LegalPageContent = {
         "Recording a meeting or sending a voice message to the assistant you text turns speech into text with an AI provider. Today that is Whisper, a speech recognition model made by OpenAI that runs on Cloudflare Workers AI. The audio goes to Cloudflare, not to OpenAI. A meeting's summary is written from its transcript and your typed notes by Anthropic's Claude, reached through Cloudflare. The recording can include your voice, other people's voices, and anything personal said during it.",
         "Nothing is sent until you allow it. The first time you start a meeting, Context.lc asks once whether to use AI for meeting notes, which covers both transcripts and summaries. The question names Cloudflare for transcripts and Anthropic for summaries before you choose. If you choose Not now, no audio is recorded or sent, no summary is written, and you can still type notes. Your answer is kept on your account, so another person's answer never covers you. We ask again if the provider or what the AI is used for changes. The providers can change; this section always names the ones in use. A voice message you send to the assistant you text is different: sending it is asking the assistant to listen, so it is transcribed without this question, the same way a typed message is read without one.",
         "You can turn it off at any time in Settings, under Meetings. The device you turn it off on stops sending straight away, including from a recording that is already running, and audio still waiting on it to be sent is deleted. No new summaries are written once it is off. Your other devices and our servers stop once the change reaches them, which takes moments when they are online. A piece of audio that was already on its way when you turned it off cannot be called back.",
+        "If you dictate a message in the phone app, and only after you allow it, the recording is sent through Context.lc to Cloudflare to be turned into text. We do not store the recording. Cloudflare states that it does not keep it once the text is returned, except where its legal obligations or agreements require it to. This is a separate choice from the one for meetings, and you can turn it off in Settings, under Meetings.",
         "Context.lc does not store the audio: it is passed to Cloudflare for transcription and discarded once the words are in your note. Audio recorded without a connection waits on your device until it can be sent, or until you turn transcription off. Cloudflare states that it does not use content sent to Workers AI to train AI models.",
       ],
     },
@@ -88,7 +89,7 @@ export const privacyContent: LegalPageContent = {
       title: "Sharing",
       body: [
         "Your private context is not shared with other users unless you explicitly share it, invite someone, publish a note, or move information into a workspace with broader access.",
-        "We process data with service providers that help operate Context.lc: Convex (accounts and workspace records), Cloudflare (hosting, storage, transcription and AI), Anthropic and Google (AI), Browserbase (the web browser Tex uses when you ask it to visit a site), Brave Search (Tex's web searches), Sendblue, Linq and Whapi (carrying your texts with Tex over iMessage, SMS and WhatsApp), Sentry and PostHog (diagnostics), Resend (email), Twilio (text messages and sign-in codes) and Stripe (payments, on the web). They are permitted to process data only for the service we provide.",
+        "We process data with service providers that help operate Context.lc: Convex (accounts and workspace records), Cloudflare (hosting, storage, transcription and AI), Anthropic and Google (AI), Browserbase (the web browser Tex uses when you ask it to visit a site), Brave Search (Tex's web searches), Photon, Sendblue, Linq and Whapi (carrying your texts with Tex over iMessage, SMS and WhatsApp), Sentry and PostHog (diagnostics), Resend (email), Twilio (text messages and sign-in codes) and Stripe (payments, on the web). We give them data so they can help us run the service. Some of them may also use data for their own purposes under their own terms, such as preventing fraud, improving their products and training machine-learning models. For example, Photon, which carries iMessages, may do this with data from your texts, including anything Tex includes from your notes, mail, calendar or chats, once it no longer reasonably identifies you.",
       ],
     },
     {

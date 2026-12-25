@@ -47,6 +47,8 @@ impl State {
                 .context("HOME is not set")?
                 .join(".context-machine"),
         };
+        #[cfg(unix)]
+        not_somebody_elses(&dir)?;
         make_private_dir(&dir)?;
         make_private_dir(&dir.join("runs"))?;
         Ok(State { dir })
@@ -159,6 +161,7 @@ impl State {
             let _ = fs::remove_file(self.dir.join(name));
         }
         let _ = fs::remove_dir_all(self.runs_dir());
+        crate::logins::sessions::forget(&self.dir);
         Ok(())
     }
 
@@ -191,6 +194,25 @@ impl State {
 
 /// Files in a run folder that hold a credential.
 pub const SECRET_FILES: &[&str] = &["grant", "mcp.json", "system.md"];
+
+/// As root, never a folder of somebody else's: a Mac's `sudo` keeps their HOME, and a link in it would have root change
+/// whatever it points at.
+#[cfg(unix)]
+fn not_somebody_elses(dir: &Path) -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    if crate::account::uid() != 0 {
+        return Ok(());
+    }
+    // The folder itself, or the nearest one above it that is there.
+    let owner = dir
+        .ancestors()
+        .find_map(|p| fs::symlink_metadata(p).ok())
+        .map(|m| m.uid());
+    if owner.is_some_and(|o| o != 0) {
+        anyhow::bail!("{} is not root's: run this without sudo", dir.display());
+    }
+    Ok(())
+}
 
 pub fn make_private_dir(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
@@ -299,7 +321,36 @@ mod tests {
         let s = State::open(Some(d.path().to_path_buf())).unwrap();
         s.public_key().unwrap();
         s.save_grant("g").unwrap();
+        let sessions = crate::logins::sessions::root(&s.dir);
+        make_private_dir(&sessions).unwrap();
         s.forget().unwrap();
+        assert!(!sessions.exists());
         assert!(!s.dir.join("key").exists() && !s.dir.join("grant").exists());
+    }
+
+    // Threat: "sudo, with the person's HOME, opens a folder where a run left a link".
+    #[cfg(unix)]
+    #[test]
+    fn as_root_nobody_elses_folder_is_opened() {
+        use std::os::unix::fs::{chown, MetadataExt, PermissionsExt};
+        if crate::account::uid() != 0 {
+            return;
+        }
+        let d = tempfile::tempdir().unwrap();
+        let (home, other) = (d.path().join("home"), d.path().join("other"));
+        for p in [&home, &other] {
+            fs::create_dir(p).unwrap();
+        }
+        fs::set_permissions(&other, fs::Permissions::from_mode(0o755)).unwrap();
+        let dir = home.join(".context-machine");
+        fs::create_dir(&dir).unwrap();
+        std::os::unix::fs::symlink(&other, dir.join("runs")).unwrap();
+        chown(&dir, Some(12345), None).unwrap();
+        chown(&home, Some(12345), None).unwrap();
+        assert!(State::open(Some(dir.clone())).is_err());
+        assert_eq!(fs::metadata(&other).unwrap().mode() & 0o777, 0o755);
+        // Nor is one made there.
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(State::open(Some(dir.clone())).is_err() && !dir.exists());
     }
 }

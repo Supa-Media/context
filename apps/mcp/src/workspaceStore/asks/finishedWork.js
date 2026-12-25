@@ -36,7 +36,7 @@ export function finishedWork(store, sees) {
   /** When a finished project's sheet was last saved; null for one that is open, unknown or unreadable. */
   function endedAt(id) {
     if (ended.has(id)) return ended.get(id);
-    projects ??= new Map((facts.projectList?.({ index: "serve" }, sees)?.projects ?? []).map((project) => [project.id, project]));
+    projects ??= new Map((facts.projectList?.({ index: "serve", sheets: false }, sees)?.projects ?? []).map((project) => [project.id, project]));
     const { path, updatedAt } = projects.get(id) ?? {};
     let at = null;
     try {

@@ -12,7 +12,7 @@ import { FACTS, machineWorld } from "./machineWorld.mjs";
 
 const GB = 1024;
 const OWNER = "user_owner";
-const server = (gb, more = {}) => ({ ownerId: OWNER, bots: "mine", dedicated: true, facts: { memoryMb: gb * GB - 700 }, ...more });
+const server = (gb, more = {}) => ({ ownerId: OWNER, bots: "mine", dedicated: true, service: true, facts: { memoryMb: gb * GB - 700 }, ...more });
 const heavy = { memoryMb: 6144 };
 const turn = { kind: "turn", memoryMb: 2048 };
 const fill = (machine, ask) => {

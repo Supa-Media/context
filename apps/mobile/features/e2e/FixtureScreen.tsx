@@ -68,6 +68,7 @@ import { WhatsNewFixture } from "./WhatsNewFixture";
 import { RailFrameFixture } from "./RailFrameFixture";
 import { ShareDialogFixture } from "./ShareDialogFixture";
 import { VaultPanelFixture } from "./VaultPanelFixture";
+import { workingNow } from "./workingNowFixture";
 
 /**
  * Which fixture `/e2e-fixture` is showing, decided off the query.
@@ -316,6 +317,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
               // A folder nothing in is shared with the reader; `at=empty-folder` is its owner's, with nothing in it.
               : first(params.at) === "note-didnt-open" || first(params.at) === "note-long-name" || first(params.at) === "note-trying"
                 ? { data: (d: ConsoleData) => noteDidntOpen(d, first(params.at) ?? "") }
+              : first(params.at) === "working-now"
+                ? { data: workingNow }
               : first(params.at) === "empty-folder" || first(params.at) === "unshared-folder"
                 ? { data: (d: ConsoleData) => emptyFolder(d, first(params.at) === "empty-folder") }
                 : {}),

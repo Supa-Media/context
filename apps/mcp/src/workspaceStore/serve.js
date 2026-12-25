@@ -17,6 +17,7 @@ import { ACCESS_HOMES, ACCESS_OPS, AccessRowRefused } from "./access.js";
 import { judgedReader } from "./members.js";
 import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
+import { pathsTouched, renamedBy } from "./treeChanged.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 import { isPersonCall, servePersonCall } from "./personServe.js";
 import { isTokenIndexCall, serveTokenIndex } from "./tokenIndex.js";
@@ -271,12 +272,6 @@ function listingAnswer(store, fields) {
   return { served: true, listing: listFolderFromRows({ folder, clearance, held, children, more, own: tree.own(folder), roots: tree.jobRows(), sortAt: (path) => tree.sortAt(path) }) };
 }
 
-/** The paths a row change touches, before and after, for a tree watcher (`store.onTreeChange`). */
-function pathsTouched(rows, ids, incoming = []) {
-  const before = rows.get(ids).map((row) => row.path);
-  return [...new Set([...before, ...incoming.map((row) => row?.path).filter((path) => typeof path === "string")])];
-}
-
 /**
  * `store` is `{rows: workspaceRows(sql), objects: texObjects(sql), onTreeChange?}`. `onTreeChange({paths, rules})`
  * runs after a row or rules change lands (the app's live tree), and never fails the call.
@@ -322,7 +317,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     if (op === "ws.open" && fields.runnerWorkspace) rows.runnerWorkspace(fields.runnerWorkspace);
     const membership = await serveMembersCall(store, op, fields);
     if (membership !== null) return membership;
-    // The computers this workspace owns and their runs (`serveMachines.js`).
+    // The computers this workspace owns and their runs, and the person's Mac (`serveMachines.js`).
     const machine = await serveMachineCall(store, op, fields);
     if (machine !== null) return machine;
     // The sealed binding and the one call a request's store is opened from (`bindingRows.js`).
@@ -493,8 +488,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(await rows.digest());
       case "ws.rows.put": {
         const paths = Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : [];
+        const renamed = renamedBy(rows, fields.rows);
         const answer = rows.put(fields.rows);
-        changed(store, { paths, rules: false });
+        changed(store, { paths, rules: false, renamed });
         return Response.json(answer);
       }
       case "ws.rows.remove": {
@@ -515,6 +511,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           ...(Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : []),
           ...(Array.isArray(fields.removed) ? pathsTouched(rows, fields.removed) : []),
         ];
+        const renamed = renamedBy(rows, fields.rows);
         const answer = run(() => {
           const kept = Array.isArray(fields.rows) && fields.rows.length > 0 ? rows.put(fields.rows).kept : 0;
           const removed = Array.isArray(fields.removed) && fields.removed.length > 0 ? rows.remove(fields.removed, fields.at).removed : 0;
@@ -529,7 +526,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });
-        changed(store, { paths, rules: Object.values(answer.rules).some((rule) => rule.kept) });
+        changed(store, { paths, rules: Object.values(answer.rules).some((rule) => rule.kept), renamed });
         if (answer.access?.asks) await store.mirrorSoon();
         return Response.json(answer);
       }
