@@ -224,9 +224,19 @@ export function writeAccess(ctx, body) {
   else nextList = asked ?? (body.base === "inherit" ? [] : heldList);
   if (nextList.length > MAX_GRANTEES) return refusal("INVALID");
 
+  // Who this write says is on the row or off it, whoever a push left out (`pushBehind.js`): everybody where a list is
+  // given, only the built-in grants where an owner sets a whole `tier`, which keeps the people named.
+  const says = (grantee) =>
+    mode === "set" && (body.tier === undefined ? listChanges : actor.role === "owner" && (grantee.kind === "members" || grantee.kind === "accounts"));
+  ctx.access.forgetLeftOut((entry) => entry.token === token && says(entry));
+
+  // Who this object last put on the row, where the set held says otherwise: the control plane is told of them too.
+  const nextRoles = new Map(nextList.map((grantee) => [keyOf(grantee), grantee.role]));
+  const differs = [...(ctx.lastList?.(token, row.kind) ?? new Map()).values()].filter((grantee) => says(grantee) && nextRoles.get(keyOf(grantee)) !== grantee.role);
+
   // Already so. A retry of a change still on its way to the mirror (a `MIRROR_PENDING` answer, retried) waits for it
   // like the change did, so a narrowing is never reported done before Convex has it.
-  if (nextBase === heldBase && sameList(heldList, nextList)) {
+  if (nextBase === heldBase && differs.length === 0 && sameList(heldList, nextList)) {
     return { answer: { ok: true, version: set.version }, change: null, narrows: WAIT_FOR_MIRROR && ctx.mirrorPending?.() === true };
   }
 
@@ -241,9 +251,9 @@ export function writeAccess(ctx, body) {
   // What changed, as well as where it ended: the mirror applies the change onto Convex's row as Convex holds it, so a
   // list change Convex took that this object has not seen yet is kept, never overwritten by this object's older list.
   const heldRoles = new Map(heldList.map((grantee) => [keyOf(grantee), grantee.role]));
-  const nextKeys = new Set(nextList.map(keyOf));
-  const added = nextList.filter((grantee) => heldRoles.get(keyOf(grantee)) !== grantee.role);
-  const removed = heldList.filter((grantee) => !nextKeys.has(keyOf(grantee)));
+  const told = new Set(differs.map(keyOf));
+  const added = nextList.filter((grantee) => heldRoles.get(keyOf(grantee)) !== grantee.role || told.has(keyOf(grantee)));
+  const removed = [...heldList, ...differs.filter((grantee) => !heldRoles.has(keyOf(grantee)))].filter((grantee) => !nextRoles.has(keyOf(grantee)));
   const record = {
     rowId: row.id,
     baseChanged: nextBase !== heldBase,

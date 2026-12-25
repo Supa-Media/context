@@ -297,6 +297,27 @@ describe("late answers and stale callbacks change nothing", () => {
     expect(sockets).toHaveLength(1);
   });
 
+  test("a reconnect names the note its first welcome was for, and a note opened next does not", async () => {
+    await mount();
+    const held = (socket: Socket) => new URL(socket.url).searchParams.get("held");
+    const welcome = (socket: Socket, note: string) => event(() => {
+      socket.welcome();
+      socket.receive({ t: "welcome", v: 1, you: "self", members: [], note });
+    });
+    expect(held(sockets[0])).toBeNull();
+    await welcome(sockets[0], "note-1");
+    await event(() => sockets[0].drop());
+    await advance(1_000);
+    expect(held(sockets[1])).toBe("note-1");
+    // Whatever a later welcome says, the document is still the first note's.
+    await welcome(sockets[1], "note-2");
+    await event(() => sockets[1].drop());
+    await advance(1_000);
+    expect(held(sockets[2])).toBe("note-1");
+    await mount("notes/b.md");
+    expect(held(sockets[sockets.length - 1])).toBeNull();
+  });
+
   test("the gateway's refusal close code is final", async () => {
     await mount();
     await event(() => sockets[0].welcome());
