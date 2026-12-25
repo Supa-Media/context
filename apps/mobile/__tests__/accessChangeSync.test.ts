@@ -22,7 +22,10 @@ import type { ManifestPage } from "../features/offline/mirrorSync";
  * - dropping `atOnce` fails "the workspace on screen";
  * - `accessOf` answering "" for an older head fails both "before the server is updated" tests;
  * - dropping the `failed` retry fails "a listing that failed";
- * - dropping `listAgain` fails "a download under way".
+ * - `putMirroredNotes` without `listedOnly` in `mirrorSync.ts` fails "a download under way", and in
+ *   `mirrorFolder.ts` "a project folder's own download";
+ * - dropping `owed`, or an offline listing answering "nothing", fails "asked while offline";
+ * - an overtaken listing always answering "listed" fails "a listing that a newer one overtook".
  */
 
 jest.mock("../features/offline/mirrorStore", () => {
@@ -31,13 +34,17 @@ jest.mock("../features/offline/mirrorStore", () => {
   let store = memoryMirrorStore();
   return { openMirrorStore: async () => store, mirrorSupported: () => true, freshStore: () => (store = memoryMirrorStore()) };
 });
-jest.mock("../features/offline/reachability", () => ({ useReachability: () => "online" }));
+let mockReach = "online";
+jest.mock("../features/offline/reachability", () => ({ useReachability: () => mockReach }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { FEED_PASS_FLOOR_MS, PROMPT_FLOOR_MS } = require("../features/offline/feedPasses") as typeof import("../features/offline/feedPasses");
 const { openMirrorStore, freshStore } = require("../features/offline/mirrorStore") as typeof import("../features/offline/mirrorStore") & { freshStore: () => void };
-const { requestMirrorRefresh } = require("../features/offline/mirrorEvents") as typeof import("../features/offline/mirrorEvents");
+const { requestMirrorFolder, requestMirrorRefresh } = require("../features/offline/mirrorEvents") as typeof import("../features/offline/mirrorEvents");
 const { useMirrorSync } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
+const { readIndex, updateIndex } = require("../features/offline/mirror") as typeof import("../features/offline/mirror");
+const { refreshMetadata } = require("../features/offline/mirrorSync") as typeof import("../features/offline/mirrorSync");
+const { currentEpoch } = require("../features/offline/epoch") as typeof import("../features/offline/epoch");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const NOTE = "projects/shared.md";
@@ -53,17 +60,31 @@ let walks: string[] = [];
 /** Set, a download waits for it: a read answered before the note was lost, and saved after. */
 let reading: Promise<void> | null = null;
 let etag = "e1";
-const actions = {
+/** The change log's place and the rules' version: a catch-up answers what is newer than the first, whole when the second moved. */
+let logged = 1;
+let ruled = 1;
+const entry = () => ({ path: NOTE, etag, size: 5, ...SHOWN });
+/** The log a server with one offers (`syncTreeChanges`): with it, a listing soon after another is only what changed since. */
+const syncTreeChanges = async ({ workspaceId, since, privacy }: { workspaceId: string; since: number; privacy: string }) => {
+  walks.push(workspaceId);
+  if (refused) throw new Error("busy");
+  const full = privacy !== `p${ruled}`;
+  const entries = !full && since < logged && (readable || workspaceId !== "w1") ? [entry()] : [];
+  return { full, entries, folders: [], gone: [], goneFolders: [], since: logged, after: "", more: false, privacy: `p${ruled}`, manifestUsable: true };
+};
+const actions: Record<string, unknown> = {
   syncManifest: async ({ workspaceId }: { workspaceId: string }): Promise<ManifestPage> => {
     walks.push(workspaceId);
     if (refused) throw new Error("busy");
     const shown = readable || workspaceId !== "w1";
     return {
-      entries: shown ? [{ path: NOTE, etag, size: 5, ...SHOWN }] : [],
+      entries: shown ? [entry()] : [],
       folders: [{ path: "", visibility: "private" }],
       cursor: null,
       truncated: false,
       manifestUsable: true,
+      since: logged,
+      privacy: `p${ruled}`,
     } as ManifestPage;
   },
   readNotes: async ({ paths }: { paths: string[] }) => (await reading, { results: paths.map((path) => ({ path, outcome: "read", note: { path, text: "hello", etag, ...SHOWN } })) }),
@@ -87,6 +108,10 @@ beforeEach(() => {
   refused = false;
   reading = null;
   etag = "e1";
+  logged = 1;
+  ruled = 1;
+  mockReach = "online";
+  delete actions.syncTreeChanges;
   walks = [];
   freshStore();
   jest.useFakeTimers({ doNotFake: ["queueMicrotask", "nextTick", "setImmediate"] });
@@ -118,6 +143,10 @@ async function openApp(first: string, opened: string) {
   return {
     hears: async (next: string) => {
       feed = new Map([...feed, ["w1", next]]);
+      await render();
+    },
+    reach: async (now: string) => {
+      mockReach = now;
       await render();
     },
     signal: async () => {
@@ -190,24 +219,93 @@ describe("with the server updated", () => {
     await app.close();
   });
 
-  test("a download under way when the note was lost cannot keep it: a minute later it is gone", async () => {
+  test("asked while offline, or by a listing that failed: a pass that fails too does not cancel it", async () => {
+    for (const heard of ["online", "offline"]) {
+      const app = await openApp(head(1, 1), "w1");
+      readable = false;
+      refused = true;
+      await app.reach(heard);
+      await app.hears(head(2, 2));
+      await app.reach("offline");
+      await wait(1_000);
+      await app.reach("online");
+      expect(await saved()).toBe(true);
+      refused = false;
+      // Saves go on meanwhile, and none of them says that access changed.
+      for (let at = 3; at < 9; at += 1) {
+        await app.hears(head(at, 2));
+        await wait(10_000);
+      }
+      expect(await saved()).toBe(false);
+      await app.close();
+      readable = true;
+      freshStore();
+    }
+  });
+
+  for (const opened of ["w1", "w2"]) {
+    for (const log of [false, true]) {
+      test(`a download under way when the note was lost does not save it again: open on ${opened}, ${log ? "with" : "without"} a change log`, async () => {
+        if (log) actions.syncTreeChanges = syncTreeChanges;
+        const app = await openApp(head(1, 1), opened);
+        let finish = () => {};
+        reading = new Promise((resolve) => (finish = resolve));
+        etag = "e2";
+        logged = 2;
+        await app.hears(head(2, 1));
+        readable = false;
+        ruled = 2;
+        // A listing no older than the download's own, so what follows is the read and not the clock.
+        await wait(1);
+        await app.hears(head(3, 2));
+        await wait(MINUTE / 2);
+        expect(await saved()).toBe(false);
+        finish();
+        await settle();
+        expect(await saved()).toBe(false);
+        // Nor does the copy call itself short of a note that is no longer this person's.
+        const index = await readIndex((await openMirrorStore())!, "team", "w1");
+        expect([index?.complete, index?.remaining]).toEqual([true, 0]);
+        await wait(30 * MINUTE);
+        expect(await saved()).toBe(false);
+        await app.close();
+      });
+    }
+  }
+
+  test("a project folder's own download does not save it again either", async () => {
+    actions.syncTreeChanges = syncTreeChanges;
     const app = await openApp(head(1, 1), "w1");
     let finish = () => {};
     reading = new Promise((resolve) => (finish = resolve));
     etag = "e2";
-    await app.hears(head(2, 1));
+    logged = 2;
+    await act(async () => requestMirrorFolder("w1", "projects"));
+    await settle();
     readable = false;
-    // A listing no older than the download's own, so what follows is the read and not the clock.
+    ruled = 2;
     await wait(1);
-    await app.hears(head(3, 2));
+    await app.hears(head(2, 2));
     expect(await saved()).toBe(false);
     finish();
     await settle();
-    expect(await saved()).toBe(true);
-    await wait(PROMPT_FLOOR_MS);
     expect(await saved()).toBe(false);
     await app.close();
   });
+});
+
+test("a listing that a newer one overtook has only landed if the newer one was whole", async () => {
+  for (const [whole, answer] of [[true, "listed"], [false, "failed"]] as const) {
+    freshStore();
+    const store = (await openMirrorStore())!;
+    const page = { entries: [], folders: [], cursor: null, truncated: false, manifestUsable: true };
+    const deps = { store, epoch: currentEpoch(), mine: () => true, now: () => 1, needed: async () => () => new Set<string>(), readNotes: async () => [] };
+    const manifest = async () => {
+      await updateIndex(store, currentEpoch(), "team", "w1", (index) => Object.assign(index, { listedAt: 2, listedComplete: whole }) === index);
+      return page;
+    };
+    expect(await refreshMetadata({ ...deps, manifest }, { workspaceId: "w1", tier: "team" })).toBe(answer);
+  }
 });
 
 describe("before the server is updated", () => {

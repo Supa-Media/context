@@ -60,6 +60,8 @@ export function feedPasses(options: {
   schedule: (fn: () => void, ms: number) => unknown;
   cancel: (handle: unknown) => void;
   floorMs?: number;
+  /** Whether only this context's own pass answers for its moved head, so one made for another reason leaves it due. */
+  owed?: (workspaceId: string) => boolean;
   /** Whether a moved head of this context waits for no floor at all. */
   atOnce?: (workspaceId: string) => boolean;
 }): FeedPasses {
@@ -116,6 +118,7 @@ export function feedPasses(options: {
     passed(workspaceIds) {
       const now = options.now();
       for (const workspaceId of workspaceIds) {
+        if (due.has(workspaceId) && options.owed?.(workspaceId) === true) continue;
         startedAt.set(workspaceId, now);
         due.delete(workspaceId);
       }

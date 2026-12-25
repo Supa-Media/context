@@ -202,25 +202,23 @@ export function useMirrorSync(options: {
    */
   const promptRef = useRef<ReturnType<typeof feedPasses> | null>(null);
   const relistRef = useRef<(workspaceId: string) => void>(() => {});
-  /** Contexts relisted for access while a pass ran: a note it had already read is saved after, so they are listed again. */
-  const listAgain = useRef(new Set<string>());
+  /** Whether this context's head says when access moved. Those listings stay owed until one of them succeeds. */
+  const told = useCallback((workspaceId: string) => accessOf(feedRef.current?.get(workspaceId)) !== null, []);
   if (promptRef.current === null) {
     promptRef.current = feedPasses({
       now: () => Date.now(),
       run: (workspaceIds) => {
-        const told = (workspaceId: string) => accessOf(feedRef.current?.get(workspaceId)) !== null;
-        for (const workspaceId of workspaceIds.filter(told)) {
-          if (running.current) listAgain.current.add(workspaceId);
-          relistRef.current(workspaceId);
-        }
+        for (const workspaceId of workspaceIds.filter(told)) relistRef.current(workspaceId);
         const untold = workspaceIds.filter((workspaceId) => !told(workspaceId));
         if (untold.length > 0) syncRef.current(untold);
       },
       schedule: (fn, ms) => setTimeout(fn, ms),
       cancel: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
       floorMs: PROMPT_FLOOR_MS,
+      // A pass of every context may fail as the listing before it did, so it does not stand in for one.
+      owed: told,
       // The context on screen lost a note at once, by the tree signal, before that signal had a floor.
-      atOnce: (workspaceId) => workspaceId === focused.current && accessOf(feedRef.current?.get(workspaceId)) !== null,
+      atOnce: (workspaceId) => workspaceId === focused.current && told(workspaceId),
     });
   }
   /**
@@ -392,9 +390,6 @@ export function useMirrorSync(options: {
       })
       .finally(() => {
         running.current = false;
-        const unsure = [...listAgain.current];
-        listAgain.current.clear();
-        if (mounted.current) for (const workspaceId of unsure) promptRef.current?.moved(workspaceId);
         const next = again.current;
         again.current = null;
         if (next === "all") sync();
@@ -455,15 +450,15 @@ export function useMirrorSync(options: {
       .catch(() => {})
       .finally(() => inFlight.delete(workspaceId));
   }, []);
-  /** One device listing now. One that failed is asked again a minute later: a note this person lost may still be here. */
+  /** One device listing now. One that failed, or came while offline, is asked again a minute later: a note this person lost may still be here. */
   const relist = useCallback(
     (workspaceId: string) =>
       runRefresh(workspaceId, async () => {
         const target = targetsRef.current.find((each) => each.workspaceId === workspaceId);
         const store = await openMirrorStore();
         if (target === undefined || store === null || epochRef.current !== currentEpoch()) return;
-        if (reachabilityRef.current !== "online") return;
-        const listed = await refreshMetadata(engine(store), target);
+        const online = reachabilityRef.current === "online";
+        const listed = online ? await refreshMetadata(engine(store), target).catch(() => "failed") : "failed";
         if (listed === "failed" && mounted.current) promptRef.current?.moved(workspaceId);
       }),
     [engine, runRefresh],
@@ -576,13 +571,13 @@ export function useMirrorSync(options: {
         }
         // Only the tree signal asking, which cannot say what changed. Where the head says when access did, a pass once
         // the floor allows; where it cannot, a listing now, since this may be a share taken back.
-        if (request.background === true && accessOf(feedRef.current?.get(workspaceId)) !== null) {
+        if (request.background === true && told(workspaceId)) {
           passesRef.current?.moved(workspaceId);
           return;
         }
         relist(workspaceId);
       }),
-    [freshener, relist, runRefresh, serverDeps],
+    [freshener, relist, runRefresh, serverDeps, told],
   );
 
   useEffect(() => onMirrorFolderRequest((workspaceId, folder) => freshener.request(workspaceId, folder)), [freshener]);

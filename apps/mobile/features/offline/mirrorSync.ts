@@ -174,7 +174,6 @@ export const COMMIT_BYTES = 4 * 1024 * 1024;
 /** Batches in flight within one context. */
 export const MIRROR_CONCURRENCY = 2;
 
-
 /**
  * Commit a listing's metadata to the index, before any body is fetched.
  *
@@ -252,9 +251,8 @@ export async function commitListing(
 }
 
 /**
- * Walk one context's manifest and commit its metadata — no bodies. What the
- * console asks for when a person opens a context, so the tree is current
- * before any download starts. `failed`: no whole walk, so the device may still hold notes this person lost.
+ * Walk one context's manifest and commit its metadata — no bodies. What the console asks for when a person opens a
+ * context, so the tree is current before any download starts. `failed`: no whole walk landed, so the device may still hold notes this person lost.
  */
 export async function refreshMetadata(
   deps: MirrorSyncDeps,
@@ -266,7 +264,9 @@ export async function refreshMetadata(
   const committed = await commitListing(deps, listing);
   if (committed !== null && deps.mine()) deps.onListed?.(listing.workspaceId);
   if (listing.incomplete === "interrupted") return "failed";
-  return committed === null ? "nothing" : "listed";
+  if (committed !== null) return "listed";
+  // A newer listing stands, and takes a lost note off the device only if it was whole.
+  return (await readIndex(deps.store, listing.scope, listing.workspaceId))?.listedComplete === true ? "listed" : "failed";
 }
 
 /** Sync one context. `null` when there is nothing this run may do for it. */
@@ -461,7 +461,7 @@ async function fetchContext(
         sessionEnded = true;
         return;
       }
-      const written = await putMirroredNotes(store, epoch, scope, workspaceId, notes, needed, deps.now());
+      const written = await putMirroredNotes(store, epoch, scope, workspaceId, notes, needed, deps.now(), { listedOnly: true });
       if (!written) {
         sessionEnded = true;
         return;
@@ -520,7 +520,7 @@ async function fetchContext(
       if (gone.has(entry.path)) continue;
       const local = index.entries.get(entry.path);
       if (superseded) {
-        if (kept(entry.path) && (local === undefined || !local.body)) remaining += 1;
+        if (kept(entry.path) && local?.body === false) remaining += 1; // not in the index: the newer walk lost it
         continue;
       }
       if (!isNotePath(entry.path)) {

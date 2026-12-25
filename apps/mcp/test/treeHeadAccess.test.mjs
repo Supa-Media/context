@@ -6,6 +6,9 @@
 // Sabotage record (2026-12-24), each run and seen to fail:
 // - `accessMark` answering "" fails "a note or folder this reader loses", "home object" and "home convex".
 // - `movedNarrower` answering false fails "a note moved into a private folder".
+// - `inside` asking about `<folder>/x` fails "a folder with an ordinary name"; a constant secret fails "no plain digest".
+// - `renamed` left out of `ws.apply`, or a whole copy not counted (`changed` in `treeSockets.js`), fails "a note moved".
+// - dropping `judgedAgain` from `members.remove` fails "a member removed".
 // - dropping `judgedAgain` from `members.put` in `accessWatch.js` fails "home object".
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -124,11 +127,40 @@ test("a note or folder this reader loses moves the access half; somebody else's 
   }
 });
 
+test("a folder with an ordinary name cannot answer for the folder it is in", async () => {
+  const w = world();
+  const team = await w.open();
+  const inner = { prefix: "projects/x", visibility: "private" };
+  await w.call("ws.rules.put", { rules: rules(2, { folders: [...TEAM_FOLDER, inner], notes: [] }) });
+  await w.pass();
+  const before = headAccess(token(team));
+  await w.call("ws.rules.put", { rules: rules(3, { folders: [{ prefix: "projects", visibility: "private" }, TEAM_FOLDER[1], inner], notes: [] }) });
+  await w.pass();
+  assert.notEqual(headAccess(token(team)), before);
+});
+
+test("the access half is no plain digest of the rules, so nobody can test a guess at a hidden name", async () => {
+  // Two workspaces with the same rules and rows: only what each object keeps to itself differs.
+  const [one, other] = [world(), world()];
+  const [a, b] = [await one.open(), await other.open()];
+  assert.notEqual(headAccess(token(a)), headAccess(token(b)));
+  assert.equal(headAccess(token(await one.open())), headAccess(token(a)), "and it is the same after a reconnect");
+});
+
 test("a note moved into a private folder moves the access half, by the object's own move or a push; a trash does not", async () => {
   const w = world();
   const team = await w.open();
   let last = headAccess(token(team));
   await w.call("ws.rows.put", { rows: [{ ...ROWS[2], path: "private/plan.md", at: 2 }] });
+  await w.pass();
+  assert.notEqual(headAccess(token(team)), last);
+  last = headAccess(token(team));
+  // The control plane's push, with no rule in it, and a whole copy, which does not say what moved.
+  await w.call("ws.apply", { rows: [{ ...ROWS[3], path: "private/design.md", at: 3 }], removed: [], at: 3, rules: {} });
+  await w.pass();
+  assert.notEqual(headAccess(token(team)), last);
+  last = headAccess(token(team));
+  await w.call("ws.rows.snapshot", { epoch: 9, rows: ROWS, last: true, mode: "merge" });
   await w.pass();
   assert.notEqual(headAccess(token(team)), last);
   last = headAccess(token(team));
@@ -160,6 +192,16 @@ test("home object: leaving a group, or its deletion, tells the open socket now",
   await w.pass();
   assert.equal(ws.readyState, 1, "still a member, so the socket stays");
   assert.notEqual(headAccess(token(ws)), headAccess(before));
+});
+
+test("home object: a member removed is told now too, by the object asking every open socket again", async () => {
+  const w = world();
+  await put(w, ["design"], 1);
+  w.store.members.setHome(ACCESS_HOMES.OBJECT);
+  const ws = await w.open({ userId: "u1", groups: ["@design"] });
+  w.store.members.remove("members", ["u1"], 2);
+  await w.pass();
+  assert.equal(ws.readyState, 3, "closed, so it goes back through the gateway, which refuses it");
 });
 
 test("home convex: the group is gone from the reader the next socket opens with, and its access half differs", async () => {

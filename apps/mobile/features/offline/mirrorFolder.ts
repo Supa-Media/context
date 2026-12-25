@@ -109,7 +109,7 @@ export async function freshenFolder(
     queue.unshift(...deferred);
     const needed = await deps.needed(workspaceId);
     if (!deps.mine()) return fetched;
-    const kept = await putMirroredNotes(store, epoch, scope, workspaceId, read, needed, deps.now()).catch(() => false);
+    const kept = await putMirroredNotes(store, epoch, scope, workspaceId, read, needed, deps.now(), { listedOnly: true }).catch(() => false);
     if (!kept) return fetched;
     fetched += read.length;
     deps.onFetched?.(workspaceId);

@@ -37,8 +37,8 @@ async function digest(text) {
 export const clearanceKey = (clearance) => `${clearance.scope}|${[...clearance.names].sort().join(",")}`;
 
 const NO_OVERRIDES = new PrivacyOverrides();
-/** Asked inside a folder, to be judged by its rule: a rule's own key may be a note's. */
-const inside = (folder) => (folder === "" ? "x" : `${folder}/x`);
+/** Asked inside a folder, to be judged by its rule alone: a rule's own key may be a note's, and no path is this name. */
+const inside = (folder) => (folder === "" ? "\u0000" : `${folder}/\u0000`);
 const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
 /** By the held rules object (one until its stored text changes, as `parsedRules`), then by clearance. */
@@ -90,9 +90,9 @@ export function movedNarrower(held, moves) {
  * @param {{exec: Function}} sql
  * @param {object|null} held  the rules as `rows.rules("member")` holds them
  * @param {{scope: "private"|"team", names: ReadonlySet<string>}} clearance
- * @param {number} narrowed  how many moves took a note somewhere fewer may read (`movedNarrower`)
+ * @param {string} salt  the object's own secret and its count of narrowing moves (`treeSockets.js` `ws_tree_mark`)
  */
-export async function headFor(sql, held, clearance, narrowed = 0) {
+export async function headFor(sql, held, clearance, salt) {
   if (held === null || held === undefined) return null;
   const { rules, overrides } = parsedRules(held);
   const lines = [`${held.accessVersion ?? ""}|${held.etag ?? ""}`];
@@ -101,5 +101,5 @@ export async function headFor(sql, held, clearance, narrowed = 0) {
     if (typeof file.path !== "string" || !canSee(file.path, clearance.scope, rules, overrides, clearance.names)) continue;
     lines.push(`${file.path}\u0000${file.etag ?? ""}`);
   }
-  return `${await digest(lines.join("\n"))}${await digest(`${narrowed}\n${accessMark(held, clearance)}`)}`;
+  return `${await digest(lines.join("\n"))}${await digest(`${salt}\n${accessMark(held, clearance)}`)}`;
 }

@@ -47,13 +47,20 @@ everything the reader may see, then a digest of the access alone
 what this reader may see is decided differently: a share taken back, a note or
 folder made private, a note moved somewhere fewer may read, a group left or
 deleted. A save, and a change to what other people may see, leave it alone.
+The access half also covers a secret the object keeps to itself
+(`ws_tree_mark`): it is made from names the reader may not see, and a plain
+digest would let them test a guess at one.
 
 - **The access half moved:** the workspace on screen is listed at once, any
   other at once or within `PROMPT_FLOOR_MS`, a minute, of its last such
   listing. The listing is metadata alone, so it never waits behind a download,
-  and it removes the lost notes. One that fails is asked again a minute later,
-  and so is one made while a download was under way, which could save a note it
-  had read just before.
+  and it removes the lost notes. One that fails, or comes while offline, is
+  asked again every minute until one succeeds; a pass made for another reason
+  does not cancel it, since that pass may fail too.
+- **A download saves only what the newest listing still names**
+  (`putMirroredNotes` `listedOnly`), whether it is a pass's or an open project
+  folder's. One that had read a lost note just before would otherwise put it
+  back, and a catch-up from the change log would never name it again.
 - **Leaving a group** now reaches the open socket (`accessWatch.js`
   `judgedAgain`) where the object decides members. Before, only the reconnect
   every five minutes showed it. Where the control plane still decides, the
