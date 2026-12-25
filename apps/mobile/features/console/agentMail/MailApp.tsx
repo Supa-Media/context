@@ -25,6 +25,7 @@ import { waitingId } from "./data/outgoing";
 import type { Prompt } from "./data/prompts";
 import { pageName } from "./data/words";
 import { useDoublePress } from "./data/useDoublePress";
+import { useDoneFind } from "./data/useDoneFind";
 import { useDrafts } from "./data/useDrafts";
 import { useEscape } from "./data/useEscape";
 import { useMailAddress } from "./data/useMailAddress";
@@ -144,6 +145,9 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const parties = group !== undefined ? groupRow!.with : place?.kind === "chat" ? place.parties : (open?.parties ?? []);
   const threads = chat === null ? undefined : state.threads[chat];
   const [closedShown, setClosedShown] = useClosedShown(store, chat, threads);
+  /** Done is what shows, chosen or because the open topic is one of its. */
+  const doneOn = chat !== null && (closedShown[chat] === true || (open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread) === true));
+  const doneFind = useDoneFind(ports.api, doneOn ? chat : null);
   /** The chat whose box for a new topic was asked for with New topic. */
   const [writing, setWriting] = useState<string | null>(null);
   const topicPicks = useTopicPicks(chat, threads?.open.rows);
@@ -454,9 +458,10 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         people={people}
         now={now}
         open={open?.thread ?? null}
-        closedShown={closedShown[place.chat] === true || (open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread) === true)}
+        closedShown={doneOn}
         narrow={stacked}
         picks={topicPicks}
+        find={{ ...doneFind, toggle: () => (setClosedShown({ ...closedShown, [place.chat]: true }), doneFind.toggle()) }}
         {...topicActs(store, acts, topicPicks, place.chat, turns)}
         wanted={acts.next?.ask ?? null}
         onArrived={acts.arrived}
@@ -465,9 +470,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onThread={(row) => pressThread({ thread: row.thread, chat: place.chat, parties: place.parties })}
         onExpect={(thread) => store.expect({ thread })}
         onClosed={() => {
-          const was = closedShown[place.chat] === true;
-          setClosedShown({ ...closedShown, [place.chat]: !was });
-          if (was && open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread)) hide();
+          setClosedShown({ ...closedShown, [place.chat]: !doneOn });
+          if (doneOn && open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread)) hide();
         }}
         onRetry={() => void store.readThreads(place.chat)}
       />
@@ -492,11 +496,12 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const topicColumn = (
     <View {...DROP_AREA} style={split ? [styles.topics, { width: fit.topics }] : styles.middle} testID="agent-mail-topics">
       {middleBar}
-      <ScrollView style={styles.grow} contentContainerStyle={[split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch], place?.kind === "asks" && state.asks.sections === null && styles.waitFill]} scrollEventThrottle={64} onScroll={(event) => {
+      <ScrollView style={styles.grow} contentContainerStyle={[split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch], place?.kind === "asks" && state.asks.sections === null && styles.waitFill]} keyboardShouldPersistTaps="handled" scrollEventThrottle={64} onScroll={(event) => {
         if (!nearEnd(event.nativeEvent)) return;
         if (place?.kind === "asks") void store.readAsks(true);
         else if (place?.kind === "closed") void readClosed(true);
-        else if (chat !== null && threads?.open.next != null) void store.readThreads(chat, { more: true });
+        else if (!doneOn) void (chat !== null && threads?.open.next != null && store.readThreads(chat, { more: true }));
+        else if (doneFind.rows !== null) doneFind.more();
         else if (chat !== null && threads?.closed.rows != null) void store.readClosed(chat, { more: true });
       }}>
         {wideChat && place?.kind === "chat" ? <ChatHead parties={parties} title={titleOf(place.chat)} count={inIt} info={info} onInfo={toggleInfo} onNew={writes ? null : () => setWriting(place.chat)} /> : null}

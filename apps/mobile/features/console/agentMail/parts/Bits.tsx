@@ -19,13 +19,14 @@ import { useHoverTitle } from "../../../design/useHoverTitle";
 import { useMailLook } from "./look";
 
 /** A square icon key in a bar. */
-export function Key({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {
+export function Key({ icon, label, expanded, onPress, testID }: { icon: IconName; label: string; /** It shows something, and whether that is showing. */ expanded?: boolean; onPress: () => void; testID?: string }) {
   const look = useMailLook();
   return (
     <Button
       kind="icon"
       size={look.compact ? "lg" : "sm"}
       label={label}
+      expanded={expanded}
       onPress={onPress}
       style={{ width: look.key, height: look.key, alignSelf: "center" }}
       icon={({ color }) => <Icon name={icon} size={look.icon} color={color} />}
