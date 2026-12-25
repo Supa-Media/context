@@ -55,6 +55,7 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
     a.extend(["--json".into(), "--skip-git-repo-check".into()]);
     if p.brought {
         a.push(crate::logins::CODEXS_ARG.into());
+        a.extend(crate::logins::CODEXS_OFF.iter().map(|w| w.to_string()));
     }
     if let Some(model) = p.model {
         a.extend(["--model".into(), model.into()]);

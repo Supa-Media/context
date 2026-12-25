@@ -27,11 +27,21 @@ async fn canned(kind: &'static str, body: &'static str) -> (String, Arc<Mutex<Ve
                         headers: head.headers,
                         body: b,
                     });
+                    let (state, kind, body) = match chatgpts(kept.lock().unwrap().last()) {
+                        Some(false) => {
+                            ("refused", "application/json", r#"{"error":"not_allowed"}"#)
+                        }
+                        Some(true) => ("used", "application/json", ACCOUNTS),
+                        None => ("used", kind, body),
+                    };
                     let mut r = Response::new(http_body_util::Full::new(Bytes::from_static(
                         body.as_bytes(),
                     )));
+                    if state == "refused" {
+                        *r.status_mut() = hyper::StatusCode::FORBIDDEN;
+                    }
                     let h = r.headers_mut();
-                    h.insert("x-context-out", HeaderValue::from_static("used"));
+                    h.insert("x-context-out", HeaderValue::from_static(state));
                     h.insert("content-type", HeaderValue::from_static(kind));
                     Ok::<_, hyper::Error>(r)
                 }
@@ -48,6 +58,30 @@ async fn canned(kind: &'static str, body: &'static str) -> (String, Arc<Mutex<Ve
 /// Runs a program as a run is started, with a home of its own that is signed in to nothing.
 async fn started(program: &Path, args: &[&str], url: &str, hosts: &[&str]) -> Output {
     started_at(tempfile::tempdir().unwrap(), program, args, url, hosts).await
+}
+
+/// Context's own answer about the account (`apps/mcp/src/http/codexSignIn.js`).
+const ACCOUNTS: &str = r#"{"accounts":[{"id":"context-adds-this","workspace_backend_origin":"https://chatgpt.com","account_routing_override":"NO_CONSTRAINT"}]}"#;
+
+/// What Context does with a request for ChatGPT: answers which account it is, lets a question to the model through (None,
+/// as for every other website), and refuses the rest.
+fn chatgpts(seen: Option<&Seen>) -> Option<bool> {
+    let to = address(seen?);
+    let path = to.strip_prefix("https://chatgpt.com/backend-api/")?;
+    match path {
+        "wham/accounts/check" => Some(true),
+        "codex/responses" => None,
+        _ => Some(false),
+    }
+}
+
+/// Codex is on a ChatGPT sign-in where ChatGPT is among the websites, as Context names them.
+fn codexs(hosts: &[&str]) -> LoginKind {
+    if hosts.contains(&"chatgpt.com") {
+        LoginKind::SignIn
+    } else {
+        LoginKind::Key
+    }
 }
 
 async fn started_at(
@@ -68,7 +102,7 @@ async fn started_at(
         url: url.into(),
         hosts: vec![],
         claude: Some(LoginKind::SignIn),
-        codex: Some(LoginKind::Key),
+        codex: Some(codexs(hosts)),
     };
     let env = RunEnv::new(held, &logins, home.path()).await.unwrap();
     let work = home.path().join("work");
@@ -284,5 +318,40 @@ async fn no_setting_sends_codex_round_it() {
             assert!(!seen.lock().unwrap().is_empty());
         }
         _ = elsewhere.accept() => panic!("the run went round the forwarder"),
+    }
+}
+
+// Threat: "Codex on a ChatGPT sign-in tries to renew the made-up one, or goes to ChatGPT itself".
+#[tokio::test]
+async fn the_real_codex_answers_on_a_chatgpt_sign_in() {
+    let Some(codex) = named("CONTEXT_TEST_CODEX") else {
+        return;
+    };
+    let (url, seen) = canned("text/event-stream", CODEXS_ANSWER).await;
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(home.path().join(".codex")).unwrap();
+    // The person's own Codex, signed in to something else.
+    let own = r#"{"OPENAI_API_KEY":"the-computers-own"}"#;
+    std::fs::write(home.path().join(".codex/auth.json"), own).unwrap();
+    let flag = crate::logins::CODEXS_ARG;
+    let mut args = vec!["exec", "--skip-git-repo-check", flag];
+    args.extend(crate::logins::CODEXS_OFF);
+    args.push("Say hello.");
+    let hosts = ["chatgpt.com", "api.openai.com", "auth.openai.com"];
+    let out = started_at(home, &codex, &args, &url, &hosts).await;
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("Hello through the forwarder."), "{out:?}");
+    let seen = seen.lock().unwrap();
+    let asked: Vec<String> = seen.iter().map(address).collect();
+    assert!(
+        asked.contains(&"https://chatgpt.com/backend-api/codex/responses".to_string()),
+        "{asked:?}"
+    );
+    for a in &asked {
+        assert!(a.starts_with("https://chatgpt.com/backend-api/"), "{a}");
+        assert!(!a.contains("/ps/"), "the person's own apps: {a}");
+    }
+    for s in seen.iter() {
+        assert!(!format!("{:?}", s.headers).contains("the-computers-own"));
     }
 }

@@ -76,6 +76,30 @@ async fn the_computers_own_login_never_reaches_the_run() {
     assert!(!got.contains_key("CLAUDE_CODE_OAUTH_TOKEN"));
 }
 
+// Threat: "a run on the environment's ChatGPT sign-in uses, or changes, the one this computer has".
+#[tokio::test]
+async fn codex_on_a_sign_in_has_a_made_up_home_that_goes_with_the_run() {
+    let d = tempfile::tempdir().unwrap();
+    let env = RunEnv::new(held(), &logins(None, Some(LoginKind::SignIn)), d.path())
+        .await
+        .unwrap();
+    let before = CODEXS.iter().chain(&["CODEX_HOME"]);
+    let before: Vec<(&str, &str)> = before.map(|k| (*k, "the-computers-own")).collect();
+    let got = sees(&env, &before).await;
+    assert!(!got.values().any(|v| v == "the-computers-own"), "{got:?}");
+    for key in ["CODEX_API_KEY", "OPENAI_API_KEY"] {
+        assert!(!got.contains_key(key), "a key would go before the sign-in");
+    }
+    let home = d.path().join("codex");
+    assert_eq!(got["CODEX_HOME"], home.display().to_string());
+    let auth = std::fs::read_to_string(home.join("auth.json")).unwrap();
+    let auth: Value = serde_json::from_str(&auth).unwrap();
+    assert_eq!(auth["tokens"]["account_id"], MADE_UP);
+    crate::state::check_private(&home.join("auth.json")).unwrap();
+    drop(env);
+    assert!(!home.exists());
+}
+
 #[tokio::test]
 async fn the_certificates_keep_the_computers_own_and_go_with_the_run() {
     let d = tempfile::tempdir().unwrap();

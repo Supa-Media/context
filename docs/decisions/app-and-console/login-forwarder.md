@@ -21,6 +21,9 @@ it and checks again on every request, is a change of its own.
 - **It never reaches this computer's own ports** for the run, because it may run as another account.
 - **A refused request is not sent again.** The answer carries `x-should-retry: false`, which Claude Code follows: after
   `unreachable`, the website may already have had the first one.
+- **Codex on a ChatGPT sign-in gets a home of its own for the run** (`CODEX_HOME`), with a made-up sign-in that never asks
+  to be renewed, and without the apps and plugins of the person's account. The computer's own `~/.codex` is neither read nor
+  changed, and the home goes with the run.
 - **The person's own Claude Code and Codex settings are left out of such a run.** An `env` in `~/.claude/settings.json`
   wins over what a run starts with, and Codex's `config.toml` can name another address, so either could send the run
   round the forwarder. The folder's `.claude` settings are still read, as in every run, but can't change Claude's
