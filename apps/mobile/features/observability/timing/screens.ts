@@ -18,8 +18,9 @@ import { noteTiming, now, type TimingEnd } from "./queue";
  * It looks every `LOOK_MS`, and only while something is loading or just after a press, so a page at rest costs
  * nothing.
  *
- * A phone's first page draws nothing until sign-in is back: `/` only sends people on, and the gates say they are
- * waiting (`STARTING`). Until then the launch goes on, through the redirect, to the first page that draws.
+ * A phone's first page draws nothing until sign-in is back: `/` and `/console` only send people on, and they and the
+ * gates say they are waiting (`STARTING`). An address that changes during a launch with nothing pressed is a redirect,
+ * so the launch goes on, under the new page's name, to the page it ends on.
  *
  * In the phone apps a page's last part is the last loading state going, or its first drawing where it has none. A
  * screen that waits without one of the shared loading states reads there as drawn at once.
@@ -111,6 +112,11 @@ function starting(): boolean {
   return native() && open !== null && open.kind === "launch" && open.first === null && (open.name === "/" || busyParts().some(({ id }) => id === STARTING));
 }
 
+/** Whether a new address is the launch being sent on, rather than somebody going there. */
+function sentOn(): boolean {
+  return native() && open !== null && open.kind === "launch" && pressedAt < open.at;
+}
+
 function partChanged(): void {
   if (open === null || starting()) return;
   const at = now();
@@ -122,8 +128,9 @@ function finish(end: TimingEnd): void {
   if (open === null) return;
   const { kind, name, at, first, lastBusy } = open;
   const until = end !== "ok" ? now() : now() - at > LONGEST_MS ? (lastBusy ?? first) : open.last;
-  // A page nothing ever arrived on (a redirect, a blank first page) has no load to time.
-  if (first !== null && until !== null) noteTiming({ kind, name, end, gap: Math.max(0, until - first) }, at, until);
+  // A page nothing ever arrived on (a redirect, a blank first page) has no load to time, but a launch given up on does.
+  const began = first ?? (kind === "launch" && end === "stopped" ? until : null);
+  if (began !== null && until !== null) noteTiming({ kind, name, end, gap: Math.max(0, until - began) }, at, until);
   open = null;
   changes?.disconnect();
 }
@@ -164,8 +171,9 @@ function keepLooking(): void {
 export function pageOpened(pathname: string): void {
   if (!native() && !hasPage()) return;
   const at = now();
-  if (open !== null && starting()) {
-    open.name = pageName(pathname);
+  if (open !== null && sentOn()) {
+    // What the page before it drew was on the way, so the page it ends on is timed from its own first part.
+    Object.assign(open, { name: pageName(pathname), first: null, last: null, lastBusy: null });
     partChanged();
     return;
   }
@@ -194,6 +202,8 @@ function used(): void {
 }
 
 function pressed(): void {
+  // Nothing is drawn yet, so a press can't have asked for anything.
+  if (starting()) return;
   used();
   pressedAt = now();
   keepLooking();

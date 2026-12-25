@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
  * Pages, loading states and sent messages timed in the iPhone and Android apps, where there is no page to read
  * (`features/observability/timing/`, docs/decisions/observability/app-timings.md).
  *
- * Sabotage: draw the first page at once (`starting()` always false), drop `changed()` from `useBusyPart`'s cleanup, call `pressed()` for every touch, or drop the `online`
+ * Sabotage: draw the first page at once (`starting()` always false), end the launch at a redirect (`sentOn()` always false), drop `changed()` from `useBusyPart`'s cleanup, call `pressed()` for every touch, or drop the `online`
  * check in `sendClock` → a test here fails.
  */
 const mockApp = { currentState: "active", heard: (_: string): void => {} };
@@ -97,6 +97,72 @@ describe("pages and loading states", () => {
     expect(timing!.ms).toBeGreaterThanOrEqual(4200);
     expect(timing!.ms).toBeLessThan(4300);
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  /** Everything timed since the launch: one line for it, and nothing else. */
+  const onlyLaunch = (name: string, end: string, from: number) => {
+    const [timing, ...rest] = queue.takeTimings(10);
+    expect(rest).toEqual([]);
+    expect(timing).toMatchObject({ kind: "launch", name, end });
+    expect(timing!.ms).toBeGreaterThanOrEqual(from);
+    expect(timing!.ms).toBeLessThanOrEqual(from + screens.LOOK_MS);
+    return timing!;
+  };
+
+  test.each([["at once", 0], ["after waiting for the workspace list", 4000]])(
+    "the launch goes on through /console, which draws nothing, sent on %s (Forge, Dec 25, 2026)",
+    (_, listed) => {
+      const signingIn = loading("app-starting");
+      screens.pageOpened("/");
+      pass(3500);
+      signingIn();
+      screens.pageOpened("/console");
+      const waiting = listed > 0 ? loading("app-starting") : null;
+      pass(listed);
+      waiting?.();
+      pass(20);
+      screens.pageOpened("/console/@nora");
+      const inbox = loading("phone-inbox-loading");
+      pass(700);
+      inbox();
+      pass(2000);
+      expect(onlyLaunch("/console/:context", "ok", 4220 + listed).gap).toBe(700);
+    },
+  );
+
+  test("signed out, a launch onto a workspace page ends on the login page", () => {
+    const signingIn = loading("app-starting");
+    screens.pageOpened("/console/@nora");
+    pass(1000);
+    touch(0, 0);
+    signingIn();
+    pass(20);
+    screens.pageOpened("/login");
+    pass(2000);
+    onlyLaunch("/login", "ok", 1020);
+  });
+
+  test("a sign-in that takes over a minute is a launch given up on", () => {
+    const signingIn = loading("app-starting");
+    screens.pageOpened("/");
+    pass(61_000);
+    onlyLaunch("/", "stopped", 60_000);
+    signingIn();
+  });
+
+  test("a press that leaves the first page before it has loaded still leaves it", () => {
+    screens.pageOpened("/console/@nora");
+    const inbox = loading("phone-inbox-loading");
+    pass(500);
+    touch(0, 0);
+    pass(50);
+    screens.pageOpened("/tex");
+    inbox();
+    pass(2000);
+    expect(queue.takeTimings(10)).toMatchObject([
+      { kind: "launch", name: "/console/:context", end: "left" },
+      { kind: "open", name: "/tex", end: "ok" },
+    ]);
   });
 
   test("a launch straight onto a page waits for its gate too, and a tap meanwhile doesn't end it", () => {

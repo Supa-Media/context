@@ -46,9 +46,11 @@ particular does not feel snappy". So a page is timed there too: from the press t
 loading state going. The shared loading states (`Loading`, `NoteLoading`, the phone's Inbox and Notes, a folder) say
 they are on screen through `timing/busy.ts`. A press is heard on a view round the whole app, and a scroll is not one.
 
-**The first page** is timed from when the app's code starts to the first page that draws. `/` only sends people on, and
-the two gates that wait for sign-in (`RootScreen`, `app/(app)/_layout.tsx`) say they are waiting, so a slow sign-in is in
-the number. The time before the code starts isn't visible from here.
+**The first page** is timed from when the app's code starts to the page the launch ends on. `/` only sends people on, as does
+`/console`, once it knows the workspace. They and the gate that waits for sign-in (`RootScreen`, `app/(app)/_layout.tsx`)
+say they are waiting, and an address that changes during a launch with nothing pressed is taken as the app sending the
+person on. So a slow sign-in and a slow list of workspaces are in
+the number. One that takes over a minute counts as given up on. The time before the code starts isn't visible from here.
 
 **What that misses:** a screen that waits without one of those reads as drawn at once. Such a screen should use
 `Loading`. Context in a phone's browser is still timed as a page, as `web-phone`.
