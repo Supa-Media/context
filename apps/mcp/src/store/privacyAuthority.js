@@ -217,5 +217,13 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
       return await store.copy(source, destination, options);
     };
   }
+  // The note's shared-editing history, saved in the workspace object in one call: the same refusal as a `put`.
+  for (const door of ["replaceInObject", "commitInObject"]) {
+    if (typeof store[door] !== "function") continue;
+    wrapped[door] = async (path, ...rest) => {
+      if (viewOnly(path)) throw readOnlyRow(path);
+      return await store[door](path, ...rest);
+    };
+  }
   return wrapped;
 }

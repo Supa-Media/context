@@ -136,9 +136,9 @@ export function bearerToken(request) {
  * Returns `{ workspaceId, scope, actorUserId, actorClientId, scopes, ... }`.
  * Throws `SessionRefusal` for everything else — there is no third outcome, and
  * in particular no "carry on with a default". `transport` says how the token
- * came (`http/presentedToken.js`) and changes nothing about the answer.
+ * came (`http/presentedToken.js`) and changes nothing about the answer. `ownFolder` is `sessionFromPayload`'s.
  */
-export async function resolveSession(token, slug, controlPlane, transport = null) {
+export async function resolveSession(token, slug, controlPlane, transport = null, { ownFolder = false } = {}) {
   if (!token) {
     throw new SessionRefusal(401, "invalid_token", "An OAuth access token is required.");
   }
@@ -168,15 +168,19 @@ export async function resolveSession(token, slug, controlPlane, transport = null
   if (resolved === null) {
     throw new SessionRefusal(401, "invalid_token", "The access token is invalid or expired.");
   }
-  return sessionFromPayload(resolved, slug, token);
+  return sessionFromPayload(resolved, slug, token, { ownFolder });
 }
 
 /**
  * The session for a control plane's answer about a token (`resolveSession`'s second half): the payload checked, the
  * workspace selected and clamped, the token carried non-enumerable. Also how a Lab test chat serves its turn on a
  * chat's grant read without its token (`labSandbox/harness.js`), with the caller's token carried instead.
+ *
+ * `ownFolder` lets a bot's own run hold its own folder's name (`ownFolderNames`). Only the agents' door (`/mcp`, Tex's)
+ * and the start of a run ask for it. The app's routes and sockets take any grant, a run's included, and write to a note
+ * its caller can see, so a session there never holds it.
  */
-export function sessionFromPayload(resolved, slug, token) {
+export function sessionFromPayload(resolved, slug, token, { ownFolder = false } = {}) {
   const session = normalizeSession(resolved);
 
   if (typeof session.expiresAt === "number" && session.expiresAt <= Date.now()) {
@@ -192,7 +196,7 @@ export function sessionFromPayload(resolved, slug, token) {
   const scopes = room?.scopes ?? effectiveScopes(session.scopes, workspace.role);
   const grantedGroups = room?.grantedGroups ?? (workspace.askerOwn === true ? askerOwnNames() : grantedGroupsOf(workspace.grantedNames));
   // A bot's own run reads its own folder where it is private, in its person's personal workspace alone.
-  if (room === null || room === undefined) for (const name of ownFolderNames(session, workspace)) grantedGroups.add(name);
+  if (ownFolder && (room === null || room === undefined)) for (const name of ownFolderNames(session, workspace)) grantedGroups.add(name);
   const resolvedSession = {
     grantId: session.grantId,
     workspaceId: workspace.workspaceId,

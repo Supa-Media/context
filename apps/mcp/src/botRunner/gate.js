@@ -344,7 +344,7 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
   let session;
   let store;
   try {
-    session = await resolve(grant.accessToken, null, controlPlane);
+    session = await resolve(grant.accessToken, null, controlPlane, null, { ownFolder: true });
     if (session.workspaceId !== (typeof grant.workspaceId === "string" ? grant.workspaceId : body.workspaceId)) return { skipped: end("wrong workspace") };
     if (where.helper === true && helperOfClient(session.actorClientId) !== body.bot) return { skipped: end("not marked") };
     store = await openStore(session, env, controlPlane);

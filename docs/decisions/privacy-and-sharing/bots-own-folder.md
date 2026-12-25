@@ -27,6 +27,10 @@ store itself (`store/privacyAuthority.js` `viewOnly`), so no tool can miss it. A
 the name (`rulesForMoves`, `withoutOwnFolder`) and says "not found" as before: landing in a team folder would publish
 the note. So such a bot can't yet answer a mail kept in its private folder or save its memory there.
 
+**The name is held at the agents' door alone** (`/mcp`, Tex's) and at the start of a run (`session.js`
+`sessionFromPayload`, `ownFolder`). The app's routes and sockets take any grant, a run's included, so a session there
+never holds it, and the workspace object judges a trash, a restore or a move without it whoever asks.
+
 **The card must be the one in the folder.** An editor in the person's workspace could write a second card under the
 same mail name and have the bot read its private folder on their instructions. `openForBot` starts no run from a card
 elsewhere while the folder has one of its own.
@@ -35,4 +39,4 @@ elsewhere while the folder has one of its own.
 its own private folder. That is the bot's judgement, as it is for everything else it reads. Keep what the bot must not
 repeat out of its folder.
 
-`apps/mcp/test/botOwnFolder.test.mjs` fails if any of these is dropped.
+`apps/mcp/test/botOwnFolder.test.mjs` and `botOwnFolderRoutes.test.mjs` fail if any of these is dropped.

@@ -32,7 +32,7 @@ const payload = (over = {}) => ({
   flags: ["bots.own-folder"],
   ...over,
 });
-const session = (over, slug = null) => sessionFromPayload(payload(over), slug, "cat_fake");
+const session = (over, slug = null) => sessionFromPayload(payload(over), slug, "cat_fake", { ownFolder: true });
 const names = (over, slug) => [...session(over, slug).grantedGroups];
 
 test("a bot's own run, and its helper's, hold their own folder in their person's personal workspace", () => {
@@ -129,6 +129,24 @@ test("it reads its own private notes and changes none of them", async () => {
   assert.equal(store.readOnlyAt("open/x.md"), false);
   assert.match(await text(path), /secret words/);
   assert.deepEqual(tiers, [], "no tier was asked for");
+});
+
+test("it sends mail and comments on a note in it no more than it saves one, where the same calls land on a team note", async () => {
+  const { base, call, text } = await world();
+  const lines = "# Mail\n\nA line.\n";
+  for (const path of [`${OWN}/mail/claude.md`, "open/claude.md"]) {
+    await base.put(path, lines);
+    const asks = [{ mail: { text: "hello there", to: "everyone", used: 1 } }, { comment: { action: "add", quote: "A line.", text: "a thought" } }];
+    for (const ask of asks) {
+      const said = await call("write_note", { path, ...ask });
+      if (path.startsWith("open/")) assert.equal(said.error, false, `${JSON.stringify(ask)}: ${said.text}`);
+      else {
+        assert.equal(said.error, true, JSON.stringify(ask));
+        assert.match(said.text, /^permission denied/, JSON.stringify(ask));
+        assert.equal(await text(path), lines);
+      }
+    }
+  }
 });
 
 test("nothing else private is read or written", async () => {

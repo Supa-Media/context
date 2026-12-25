@@ -124,5 +124,6 @@ export async function resolvePresentedSession(request, { pathToken, path, slug, 
   const ticket = protocol === null ? null : offeredTicket(request, protocol);
   if (ticket !== null) return await redeemTicket(env, ticket, { socket: path, slug, controlPlane });
   const { token, transport } = presentedToken(request, pathToken, path);
-  return await resolveSession(token, slug, controlPlane, transport);
+  // A bot's own private folder opens at the agents' door alone (`session.js` `sessionFromPayload`).
+  return await resolveSession(token, slug, controlPlane, transport, { ownFolder: path === "/mcp" });
 }
