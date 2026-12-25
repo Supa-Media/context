@@ -88,6 +88,13 @@ first mirror (built with the file's own `entryFor`, so its substance rules
 hold), and the stored reads. Rows carry times, kinds, paths, `by`/`via` and
 the event-time flag — **never note text, never a line's summary**.
 
+**A save writes only the lines that differ.** D1 charges by the row written and
+the mirror runs on every change, so a row's id is its line's time and its place
+among lines of that same time, never its position in the file: the newest line
+is first, and one new line used to rewrite the whole span, about 1,200 rows
+written where 2 were needed. `apps/mcp/test/historyMirrorWrites.test.mjs`
+counts the rows each kind of save writes and compares the table with the file.
+
 It is a **disposable derivative** (non-negotiable #3): rebuilt from the bucket
 by a resumable, budgeted backfill that goes back only as far as somebody asks
 and says `complete: false` until it gets there; deleting the database loses

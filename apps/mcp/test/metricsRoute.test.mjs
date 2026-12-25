@@ -335,7 +335,7 @@ test("large sheets are read side by side, each once, and a kept one is known unc
 // Torvalds, 2026-12-24: the limit must count the sheets of every request together, and a request with no room waits.
 // SABOTAGE: give each ask a `sheetRoom()` of its own in `serveMetrics` → all three read at once; drop `room.release()` →
 // the third never answers.
-test("three asks of 40 metrics at once share one limit: the third waits, and all three answer the same", { skip }, async () => {
+test("three asks of 40 metrics at once share one limit: the third waits, and all three answer the same", { skip }, async (t) => {
   const each = 2 * 1024 * 1024;
   const notes = { "data/github/about.md": NOTES["data/github/about.md"] };
   for (let n = 0; n < 5; n += 1) notes[`data/github/sheet-${n}.csv`] = bigSheet(each);
@@ -350,17 +350,31 @@ test("three asks of 40 metrics at once share one limit: the third waits, and all
     await soon();
     return await call();
   });
-  let getsAtFirstAnswer = null;
-  const answers = await Promise.all([1, 2, 3].map(async () => {
-    const answer = await ask(w, w.alice.token, metrics(...names));
-    getsAtFirstAnswer ??= gets;
-    return answer;
-  }));
+  // No sheet is read until all three have asked for room, and who has it is counted as the first gives it back, not as
+  // it answers: the third may start reading in between.
+  let allAsked;
+  const asked = new Promise((done) => { allAsked = done; });
+  let asks = 0;
+  let given = 0;
+  let givenAtFirstRelease = null;
+  let getsAtFirstRelease = null;
+  const take = isolateSheetRoom.take;
+  t.mock.method(isolateSheetRoom, "take", async (bytes) => {
+    const taking = take(bytes);
+    if ((asks += 1) === 3) allAsked();
+    const lease = await taking;
+    given += 1;
+    await asked;
+    await soon(50);
+    return { ...lease, release: () => { givenAtFirstRelease ??= given; getsAtFirstRelease ??= gets; lease.release(); } };
+  });
+  const answers = await Promise.all([1, 2, 3].map(() => ask(w, w.alice.token, metrics(...names))));
   assert.ok(answers.every(({ status, body }) => status === 200 && body.complete && body.readings.length === 40));
   assert.ok(answers.every(({ body }) => body.readings.every(({ latest, periods }) => latest.status !== "hidden" && periods.some(({ value }) => value === 50))), JSON.stringify(answers[2].body.readings[0]));
   assert.ok(3 * 5 * each > SHEET_ROOM_BYTES, "the three don't fit together");
   assert.ok(held > 5 * each && held <= SHEET_ROOM_BYTES, `two at once, within the limit: ${held}`);
-  assert.equal(getsAtFirstAnswer, 10, "the third read no sheet until one had answered");
+  assert.equal(givenAtFirstRelease, 2, "the third had no room, so read no sheet, until one gave its own back");
+  assert.ok(getsAtFirstRelease <= 10, `nor before it had room: ${getsAtFirstRelease}`);
   assert.equal(gets, 15, "and then read its own");
   assert.equal(isolateSheetRoom.taken(), 0);
 });
@@ -377,6 +391,41 @@ test("a sheet whose read fails gives its room back, and the next ask is served",
   assert.equal(isolateSheetRoom.taken(), 0);
   broken = false;
   assert.ok(byPath((await ask(w, w.alice.token, metrics("merged"))).body).get("merged").periods.some(({ value }) => value === 50));
+});
+
+// SABOTAGE: drop `throws: true` in `serveMetrics` → the first is 409; in `metricInputs` → the second is 200, with the
+// linked sheet's metric hidden.
+test("an object too busy to answer is 503, never 409 or a hidden metric", { skip }, async () => {
+  const w = await world({
+    ...NOTES,
+    "data/github/about.md": "---\nsource: github\nsheets:\n  - \"[[data/github/2026/pulls.csv]]\"\n---\n# GitHub\n",
+  });
+  let facts = 0;
+  let failAt = 1;
+  onObject(w, async (op, call) => {
+    if (op === "ws.facts" && (facts += 1) === failAt) throw new Error("Durable Object is overloaded. Requests queued for too long.");
+    return await call();
+  });
+  for (failAt of [1, 2]) {
+    facts = 0;
+    const answer = await ask(w, w.alice.token, metrics("merged"));
+    assert.equal(facts, failAt);
+    assert.deepEqual([answer.status, answer.body], [503, { error: "workspace_busy" }]);
+  }
+  facts = 9;
+  assert.equal((await ask(w, w.alice.token, metrics("merged"))).status, 200);
+});
+
+// SABOTAGE: return null for every error in `sheetAt` → the metric is hidden, and this fails.
+test("a sheet that could not be read is an error that says so, and the other metrics keep their values", { skip }, async () => {
+  const w = await world({ ...NOTES, "data/github/pull-requests.csv": bigSheet(200_000) });
+  onObject(w, async (op, call) => {
+    if (op === "get") throw new Error("Durable Object is overloaded. Requests queued for too long.");
+    return await call();
+  });
+  const readings = byPath((await ask(w, w.alice.token, metrics("merged", "per-pr", "revenue"))).body);
+  for (const name of ["merged", "per-pr"]) assert.deepEqual(readings.get(name).latest, { value: null, status: "error", note: "its data couldn't be read just now" });
+  assert.equal(readings.get("revenue").periods.some(({ value }) => value === 612), true);
 });
 
 // SABOTAGE: two gates stand here, the `canSee` filter in `serveMetrics` and the object's own judgment of the lookup, and
