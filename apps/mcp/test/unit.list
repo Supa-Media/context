@@ -724,6 +724,7 @@ test/organizationPermission.test.mjs
 test/orgCoreAcceptance.test.mjs
 test/formerPositionHolder.test.mjs
 test/positionMessaging.test.mjs
+test/texInbox.test.mjs
 test/positionGroupMail.test.mjs
 test/positionReviewTimeouts.test.mjs
 test/positionReviews.test.mjs
@@ -811,6 +812,5 @@ test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
 test/texBotBox.test.mjs
-test/texInbox.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
