@@ -381,6 +381,8 @@ async function main() {
         row.together=await until(async()=>(await state(a.page)).members===1&&(await state(b.page)).members===1,{timeout:15000});
       }
       row.anaPicked=(await state(a.page)).saver;
+      // Only which window the room picks, for a larger sample of that alone.
+      if(process.env.PICK_ONLY){row.seen=a.seen;row.outcome=row.together?"picked":"broke";return row;}
       if(q.kind==="intitle") await a.page.keyboard.type(" ANASECOND words",{delay:15}); else await type(a.page,"\nANASECOND words");
       const started=Date.now();
       row.secondStored=await has(at,"ANASECOND",LOSS_WAIT);row.secondMs=Date.now()-started;
