@@ -18,12 +18,13 @@
  *   - Only what was said, each day's summary and the names given to guests (`FIELDS`), each entry by its named fields
  *     alone: never a tool call or what it returned, Tex's thinking, a step, a number, or a draft that was held back and
  *     never reached the chat, whatever kinds the call asks for. A field added to the ledger later stays out until named.
- *   - `members` answers the chat's newest whole members-log snapshot, keyed ids and times and no word of the chat, and
- *     whether it keeps a log at all: Tex's code reads a chat by it, and shows it to no model and writes it to no log.
+ *   - `members` answers one member's own times in the chat (`member`, their id in its members log) and what was released
+ *     to them, never anyone else's and no word of the chat: Tex's code reads a chat by it, and shows it to no model and
+ *     writes it to no log. It always says which of three it found: no log, a whole one, or one it couldn't read.
  */
 
 import { TEXTS_CLIENT_ID } from "../machines/reach.js";
-import { MEMBERS_SNAPSHOT_READ, MEMBERS_STEP } from "../../../../packages/shared/src/texContract/membersSeal.cjs";
+import { MEMBERS_SNAPSHOT_READ, membersSnapshot } from "../../../../packages/shared/src/texContract/membersSeal.cjs";
 import { sealedLedger } from "../texStore/sealedLedger.js";
 import { ledgerFor } from "../texStore/wire.js";
 import { toolError } from "./results.js";
@@ -64,20 +65,22 @@ function shown(entry) {
   return out;
 }
 
-/** The newest snapshot in `entries` that is whole, as its steps, and whether the chat keeps a members log. */
-function newestSnapshot(entries) {
-  const steps = (Array.isArray(entries) ? entries : []).filter((entry) => entry?.kind === "step" && entry.step === MEMBERS_STEP);
-  const parts = new Map();
-  for (const step of steps) if (typeof step.output?.snap === "string") parts.set(step.output.snap, [...(parts.get(step.output.snap) ?? []), step]);
-  const whole = [...parts.values()].filter((held) => new Set(held.map((step) => step.output.part)).size === held[0].output.of);
-  const newest = whole.sort((a, b) => Math.max(...b.map((step) => step.at)) - Math.max(...a.map((step) => step.at)))[0] ?? [];
-  const shownStep = ({ id, at, output: { snap, part, of, started, members, releases } }) => ({ id, at, kind: "step", step: MEMBERS_STEP, output: { snap, part, of, started, members, releases } });
-  return { logged: steps.length > 0, entries: newest.map(shownStep) };
+/**
+ * `member`'s own times by the chat's members log: `{ log: "none" }`, `{ log: "unreadable" }`, or `{ log: "whole", started,
+ * stays, releases }`, `stays` null when the log doesn't have them. A log with no whole, readable snapshot is unreadable.
+ */
+function ownTimes(answer, member) {
+  if (!Array.isArray(answer?.entries)) return { log: "unreadable" };
+  const snapshot = membersSnapshot(answer.entries);
+  if (snapshot === null) return { log: "none" };
+  if (snapshot.broken) return { log: "unreadable" };
+  const releases = snapshot.releases.filter((release) => release.to === member).map(({ spans, stopped }) => ({ spans, stopped }));
+  return { log: "whole", started: snapshot.started, stays: snapshot.members.get(member) ?? null, releases };
 }
 
 /**
- * One `tex_group_read` call: `{ op: "read", group, options }` or `{ op: "members", group }` as `session`. `door` is what the `TexMcp` binding hands
- * over (`env`, `controlPlane`); `door.ledgerOf(owner)` is a test's seam for the chat's ledger.
+ * One `tex_group_read` call: `{ op: "read", group, options }` or `{ op: "members", group, member }` as
+ * `session`. `door` is what the `TexMcp` binding hands over (`env`, `controlPlane`); `door.ledgerOf(owner)` is a test's seam for the chat's ledger.
  */
 export async function texGroupReadAction(args, session, door = {}) {
   const a = isObject(args) ? args : {};
@@ -92,10 +95,15 @@ export async function texGroupReadAction(args, session, door = {}) {
     .then(() => door.controlPlane.texterGroups(token, session.workspaceId))
     .catch(() => null);
   if (!Array.isArray(groups) || !groups.some((group) => group?.key === a.group)) return toolError(REFUSED);
-  const ledger = sealedLedger(opener({ chat: a.group }));
+  const chat = opener({ chat: a.group });
+  const ledger = sealedLedger(chat);
   if (ledger === null || typeof ledger?.read !== "function") return toolError(REFUSED);
   try {
-    if (a.op === "members") return ok({ value: newestSnapshot((await ledger.read(a.group, { ...MEMBERS_SNAPSHOT_READ }))?.entries) });
+    if (a.op === "members") {
+      // Off the chat's own ledger: the sealed one answers a garbled read with no entries, which would pass for no log.
+      const log = await Promise.resolve().then(() => chat.read(a.group, { ...MEMBERS_SNAPSHOT_READ })).catch(() => null);
+      return ok({ value: ownTimes(log, a.member) });
+    }
     const value = await ledger.read(a.group, readOptions(a.options));
     // Kinds are asked of the ledger and checked again here, so a ledger that ignored the ask still answers no more.
     const entries = (Array.isArray(value?.entries) ? value.entries : []).map(shown).filter((entry) => entry !== null);

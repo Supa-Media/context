@@ -12,7 +12,7 @@
  * 2. Any grant answered: "only a person's own chat is answered" fails.
  * 3. The ledger read without its seal: "what was said while someone here now was away" fails.
  * 4. Entries passed whole, another kind let through, or a held draft kept: "only texts, day summaries ..." fails.
- * 5. A snapshot with a part missing counted as whole: "the members log comes back ..." fails.
+ * 5. An unreadable log said as none, or someone else's times left in: "a member's own times come back ..." fails.
  */
 
 import "./gatewayConnected.mjs";
@@ -138,20 +138,28 @@ test("what was said while someone here now was away is left out", async () => {
 
 const snapshot = (snap, at, part, of, extra = {}) => ({ id: `${snap}-${part}`, kind: "step", at, step: "members", ok: true, secret: "secret field", output: { snap, part, of, started: T0, members: { [String(part + 1).repeat(32)]: [[null, null]] }, releases: [], ...extra } });
 
-test("the members log comes back as its newest whole snapshot alone, under the same checks", async () => {
-  const members = async (ledger, d = door({ ledgers: { [MOVIE]: ledger } })) => (await texGroupReadAction({ op: "members", group: MOVIE }, ana, d)).structuredContent?.value;
-  assert.deepEqual(await members(chatLedger(MOVIE)), { logged: false, entries: [] });
-  const old = snapshot("s1", JOINED, 0, 1);
-  const whole = [snapshot("s2", JOINED + 8_000, 0, 2), snapshot("s2", JOINED + 8_000, 1, 2)];
+test("a member's own times come back, and which of three the log was: none, whole or unreadable", async () => {
+  const [ME, BO] = ["1".repeat(32), "2".repeat(32)];
+  const members = async (ledger, member = ME) => (await texGroupReadAction({ op: "members", group: MOVIE, member }, ana, door({ ledgers: { [MOVIE]: ledger } }))).structuredContent?.value;
+  assert.deepEqual(await members(chatLedger(MOVIE)), { log: "none" });
+  const release = (to, id) => ({ id, by: BO, to, spans: [[T0, JOINED]], at: JOINED });
+  const old = snapshot("s1", JOINED, 0, 1, { members: { [ME]: [[null, null]] } });
+  const whole = [
+    snapshot("s2", JOINED + 8_000, 0, 2, { members: { [ME]: [[null, JOINED + 1_500]] }, releases: [release(ME, "r00000001"), release(BO, "r00000002")] }),
+    snapshot("s2", JOINED + 8_000, 1, 2, { members: { [BO]: [[null, null]] } }),
+  ];
   const torn = snapshot("s3", JOINED + 9_000, 0, 2);
   const value = await members(chatLedger(MOVIE, [old, ...whole, torn]));
-  assert.equal(value.logged, true);
-  assert.deepEqual(value.entries.map((entry) => [entry.output.snap, entry.output.part]).sort(), [["s2", 0], ["s2", 1]]);
-  assert.ok(!/secret|ScreenX|\+1555/.test(JSON.stringify(value)), "no word of the chat");
-  // A log with no whole snapshot still says there is one, so its reader can shut.
-  assert.deepEqual(await members(chatLedger(MOVIE, [torn])), { logged: true, entries: [] });
+  assert.deepEqual(value, { log: "whole", started: T0, stays: [[null, JOINED + 1_500]], releases: [{ spans: [[T0, JOINED]], stopped: null }] }, "their own alone, by the newest whole snapshot");
+  assert.ok(!/secret|ScreenX|\+1555/.test(JSON.stringify(value)) && !JSON.stringify(value).includes(BO), "no word of the chat, nobody else");
+  // Someone the log doesn't have, and a call that names nobody.
+  for (const member of ["3".repeat(32), null, { w: ME }]) assert.deepEqual(await members(chatLedger(MOVIE, whole), member), { log: "whole", started: T0, stays: null, releases: [] });
+  // A log that is there and can't be read is said to be, never taken for none.
+  const garbled = snapshot("s4", JOINED, 0, 1, { members: { [ME]: "torn" } });
+  for (const steps of [[torn], [garbled]]) assert.deepEqual(await members(chatLedger(MOVIE, steps)), { log: "unreadable" });
+  for (const read of [async () => { throw new Error("down"); }, () => { throw new Error("down"); }, async () => ({})]) assert.deepEqual(await members({ read }), { log: "unreadable" });
   const stranger = door({ groups: [] });
-  assert.equal((await texGroupReadAction({ op: "members", group: MOVIE }, ana, stranger)).isError, true);
+  assert.equal((await texGroupReadAction({ op: "members", group: MOVIE, member: ME }, ana, stranger)).isError, true);
   assert.deepEqual(stranger.opened, []);
   // A read never carries the log's steps, whatever kinds it names.
   const read_ = await texGroupReadAction({ op: "read", group: MOVIE, options: { kinds: ["step"], steps: ["members"] } }, ana, door({ ledgers: { [MOVIE]: chatLedger(MOVIE, whole) } }));
