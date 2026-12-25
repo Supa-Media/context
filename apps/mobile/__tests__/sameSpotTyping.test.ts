@@ -182,18 +182,19 @@ test.each(["stopped", "typing on", "after a reload"])("%s: somebody's next line,
   }
 }, 30_000);
 
-test("both sentences stay whole when the other person also took a line out", async () => {
-  const [mine, theirs] = [" Monday works for me.", " Can Ola bring chairs?"];
-  for (let round = 0; round < 6; round += 1) {
-    const note = await noteWith("# T\n\nOld line.\n\nSome text here.");
+test("both list lines stay whole when they start alike and the other person also took the line above out", async () => {
+  const [head, old] = ["# List\n\n", "- [ ] Ask Tunde about parking\n"];
+  const [mine, theirs] = ["- [ ] Book the hall for Friday\n", "- [ ] Book the hall\n"];
+  for (let round = 0; round < 8; round += 1) {
+    const note = await noteWith(head + old);
     note.refuse("503");
     await note.open();
-    await note.type("# T\n\nOld line.\n\nSome text here.", mine);
+    await note.type(head + old, mine);
     await wait(800);
-    await note.peer((text) => { text.insert(text.length, theirs); text.delete(5, 11); });
+    await note.peer((text) => { text.insert(text.length, theirs); text.delete(head.length, old.length); });
     note.refuse("none");
     const { saved } = await note.settle();
-    expect(bothWhole(HEAD, mine, theirs)).toContain(saved);
+    expect(bothWhole(head, mine, theirs)).toContain(saved);
   }
 }, 30_000);
 
