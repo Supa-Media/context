@@ -576,7 +576,7 @@ impl Service {
                 rejected: None,
             });
         }
-        let owner = self.controller.owner_of(session_id);
+        let owner = self.controller.owner_of(session_id, kind, &body);
         self.queue
             .queue(session_id, kind, body, context, owner.as_ref())?;
         match kind {
