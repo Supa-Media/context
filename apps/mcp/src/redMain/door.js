@@ -46,7 +46,7 @@ async function switchedOn(client, reader) {
     const row = (await client.rows.lookup({ paths: [SWITCH_NOTE], withBody: true, ...reader }))?.rows?.[0];
     if (!row) return null;
     if (row.found !== true) return true;
-    return typeof row.body?.text === "string" ? String(frontMatterFields(row.body.text).mail ?? "").trim().toLowerCase() !== "off" : null;
+    return typeof row.body?.text === "string" ? !/^off\b/i.test(String(frontMatterFields(row.body.text).mail ?? "").trim()) : null;
   } catch {
     return null;
   }
@@ -113,9 +113,12 @@ export async function handleRedMain(request, env, { keys = githubKeys, fetcher =
 
   /** `count` is the lines written now; `complete` is whether everyone who must hear has, now or in an earlier try. */
   async function send() {
-    const merges = await mergesOf(env, suspects, { drill: KINDS[kind].drill, fetcher });
+    const found = await mergesOf(env, suspects, { drill: KINDS[kind].drill, fetcher });
+    const boxes = (await client.redMain.boxes({ positions: [...new Set([DEVOPS_LEAD, ...positionsFor(kind, found)])] }))?.boxes ?? {};
+    // A bot in two positions has one mailbox and hears once, so its merges go under one of them: the lead's, if it is that.
+    const shared = (position) => Object.keys(boxes).sort((a) => (a === DEVOPS_LEAD ? -1 : 0)).find((each) => boxes[position] && boxes[each]?.path === boxes[position].path) ?? position;
+    const merges = found.map((merge) => ({ ...merge, position: shared(merge.position) }));
     const wanted = positionsFor(kind, merges);
-    const boxes = (await client.redMain.boxes({ positions: [...new Set([...wanted, DEVOPS_LEAD])] }))?.boxes ?? {};
     const opened = await openStoreFor({ env, ...(openStore ? { openStore } : {}), ...(controlPlane ? { controlPlane } : {}) }, home.workspaceId, home.userId);
     if (opened.result) return { count: 0, complete: false };
     const missed = [];

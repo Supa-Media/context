@@ -73,6 +73,12 @@ test("main green again, or a run that did not fail: no mail", async () => {
   }
 });
 
+test("a newer run that timed out by the first read does not hide the red one", async () => {
+  const w = world({ runs: [run(3, sha("d"), "timed_out"), RED, GREEN] });
+  assert.deepEqual(await w.go(), { sent: 1 });
+  assert.equal(w.sent[0].body.run, "2");
+});
+
 test("no green run in reach, or too many merges to name: the run alone", async () => {
   assert.deepEqual(await redSpell([RED], history), { run: "2", green: null, suspects: [], failedAt: START });
   const many = Array.from({ length: MAX_SUSPECTS + 1 }, (_, i) => commit(i.toString(16).padStart(40, "0"))).concat(commit(sha("a")));

@@ -218,6 +218,19 @@ test("a card as the org chart really writes one, position and bot link and all, 
   assert.equal(w.team.areaRoutines.inbox.list("worker", () => true).length, 1);
 });
 
+test("a bot in two positions hears of all its merges, in one notice", async () => {
+  const w = await world();
+  await w.team.objects.put(`notes/${w.idAt("organization/positions/empty/about.md")}.md`, seat(26, "bot", "basher"));
+  assert.deepEqual(await w.post({ ...RED, suspects: [A, B, C] }, await w.token()), { status: 200, sent: 2 });
+  const [line, ...rest] = w.lines(LEAD_BOX);
+  assert.equal(rest.length, 0);
+  assert.match(line.text, /You merged \[context#103\]/);
+  assert.match(line.text, /can't tell which bot merged \[context#102\]/);
+  await w.team.objects.put(`notes/${w.idAt("organization/positions/empty/about.md")}.md`, seat(26, "bot", "worker"));
+  assert.equal((await w.post({ ...RED, run: "5003", suspects: [A, C] }, await w.token())).sent, 1);
+  assert.match(w.lines(TEX_BOX).at(-1).text, /You merged \[context#101\]\S+, \[context#103\]/);
+});
+
 test("an empty position goes to the DevOps lead too", async () => {
   const w = await world();
   assert.equal((await w.post({ ...RED, suspects: [C] }, await w.token())).sent, 1);
@@ -247,6 +260,10 @@ test("the off switch is a line in a team note, read on every call: no merge, no 
   assert.deepEqual(await w.post(RED, await w.token()), { status: 200, sent: 0, off: true });
   assert.equal(w.all().length, 0);
   const key = `notes/${w.idAt(SWITCH_NOTE)}.md`;
+  for (const off of ["off # until Monday", "Off", '"off"']) {
+    await w.team.objects.put(key, `---\nmail: ${off}\n---\n\n# Mail about a red main\n`);
+    assert.equal((await w.post(RED, await w.token())).off, true, off);
+  }
   await w.team.objects.put(key, "---\nmail: on\n---\n\n# Mail about a red main\n");
   assert.equal((await w.post(RED, await w.token())).sent, 1);
 });
