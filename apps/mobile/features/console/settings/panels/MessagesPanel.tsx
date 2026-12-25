@@ -43,6 +43,9 @@ export function MessagesPanel({ owned, workspaceId = null }: { owned: boolean; w
   );
 }
 
+/** A Mac app that reports no backup: a release without Messages in it, or one from before the backup. */
+const NOT_IN_VERSION = "Not in this version of the Mac app";
+
 function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
   if (backup.bridge === null || backup.bridge.imessage === undefined) {
     return <SettingsRow icon="phone" title="Back up Messages" value="Turn it on in the Mac app" valueTestID="messages-not-on-mac" />;
@@ -52,7 +55,7 @@ function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
   }
   const here = backupOnThisMac(backup.status);
   if (here.kind === "outdated") {
-    return <SettingsRow icon="phone" title="Back up Messages" value="Quit and reopen the Mac app to update it" wrap valueTestID="messages-outdated" />;
+    return <SettingsRow icon="phone" title="Back up Messages" value={`${NOT_IN_VERSION}. What's already copied stays.`} wrap valueTestID="messages-not-in-version" />;
   }
 
   const progress = progressLines(here.enabled, here.view, { now: Date.now(), lastCopiedAt: backup.status.lastSyncedAt });
@@ -101,12 +104,13 @@ function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
 function DownloadRow({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
-  const download = backup.download;
+  const missing = backup.status !== null && backupOnThisMac(backup.status).kind === "outdated";
+  const download = missing ? null : backup.download;
   return (
     <SettingsRow
       icon="archive"
       title="Download messages"
-      value={said ?? (download === null ? "In the Mac app" : "To your Downloads folder")}
+      value={said ?? (missing ? NOT_IN_VERSION : download === null ? "In the Mac app" : "To your Downloads folder")}
       wrap={said !== null}
       valueTestID={said === null ? "messages-download-detail" : "messages-download-result"}
       control={

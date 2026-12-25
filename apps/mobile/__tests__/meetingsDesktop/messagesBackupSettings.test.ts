@@ -47,6 +47,7 @@ import { has, installShell, mount, resetDesktop, teardownDesktop } from "./fixtu
  *   the card's Turn off doing nothing                                       1
  *   the videos switch sending the pictures switch                           1
  *   Download offered off the Mac app                                        1
+ *   Download offered on a Mac app with no backup                            1
  *   Download not saying what it saved                                       1
  *   Delete the backup deleting on the first press                           1
  *   Delete the backup not turning this Mac's backup off first               1
@@ -175,13 +176,29 @@ describe("Settings › Messages", () => {
     mounted.unmount();
   });
 
-  test("a Mac app from before the backup is asked to update, and offered no switch", async () => {
-    installShell(shellWith(null));
-    const mounted = mount(createElement(MessagesPanel, { owned: true }));
+  test("a Mac app that has no backup says so, in both rows, and offers no switch and no download", async () => {
+    actionCalls.length = 0;
+    const shell = shellWith(null);
+    installShell(shell);
+    const mounted = mount(createElement(MessagesPanel, { owned: true, workspaceId: "ws_mine" }));
     await settle();
 
-    expect(has(mounted.container, "messages-outdated")).toBe(true);
+    const text = (id: string) => mounted.container.querySelector(`[data-testid="${id}"]`)?.textContent;
+    const line = "Not in this version of the Mac app";
+    expect(text("messages-not-in-version")).toBe(`${line}. What's already copied stays.`);
+    expect(text("messages-download-detail")).toBe(line);
+    expect(mounted.container.textContent).not.toContain("Quit and reopen");
     expect(has(mounted.container, "messages-switch")).toBe(false);
+    expect(has(mounted.container, "messages-download")).toBe(false);
+
+    // What an earlier app copied can still be deleted.
+    press(mounted.container, "messages-delete");
+    await settle();
+    press(mounted.container, "messages-delete-confirm");
+    await settle();
+    expect(shell.calls).toContain("imessage.forget");
+    expect(actionCalls).toEqual([{ workspaceId: "ws_mine" }]);
+    expect(mounted.container.textContent).toContain("Deleted.");
     mounted.unmount();
   });
 
