@@ -23,6 +23,7 @@ The rules, each with a test in `apps/mcp/test/nodeRunner.test.mjs`:
   its cost, off the plan a card picks. `only_my_computers` still leaves everything else out.
 - **Among computers, the one with the fewest of this bot's threads is next,** then the one with the most room. A thread
   counts from the moment its runner is picked, so starts made together spread out.
+  A computer kept for its owner's bots is different: see "Room on a server".
 - **A runner that is full, offline or closed for now is waited for** when nothing else fits. When no runner can ever fit,
   nothing starts, and the answer names the need that none has.
 - **Every runner passed over says why,** so the bot and its page can too.
@@ -44,6 +45,30 @@ Tex states its own Worker and box. `tex_bot { op: "runners" }` answers for the r
   with nowhere to run.
 - **It is a description, not a permission.** `admit` and the environment's gate still decide as each run starts.
 - **Names and counts only:** no sign-in, secret, variable or host.
+
+## Room on a server
+
+Seyi, 2026-12-25: count room by task or resource, not by bot, and prefer one server for a bot's helpers. The sizes come
+from 590 real runs (`server-as-empty-box.md` in @supa). They are calculated, not load-tested.
+
+A computer its owner marked as kept for their own bots (`dedicated`) is counted by memory
+(`apps/mcp/src/workspaceStore/machineRoom.js`). Any other computer keeps its slots and today's order.
+
+- **Each run is kept with the most it may use:** 2 GB for a quick turn or light work, 6 GB for heavy work. Work that
+  doesn't say is heavy.
+- **Room is the computer's memory less 8 GB for the system** (a quarter on a small one) **less what its runs hold,** and
+  never more than its runner says is free. So work that has only just started is already counted.
+- **One 2 GB turn for every 16 GB, up to eight, is kept for quick turns.** Long work never takes it, so a full server still
+  answers. That gives 8, 17 and 28 heavy runs on 64, 128 and 192 GB.
+- **A small computer with nothing running takes one heavy run,** or it would never take any.
+- **A start that doesn't fit is refused as `busy`,** which means "wait", never "failed". `admit` decides as the run starts.
+- **A thread goes to a server before a person's own computer,** first to one that already has the bot's threads.
+- **A runner that says `sizedRuns` is told the size** (`Assign.memoryMb`) and is held by memory alone. No released runner
+  says so yet, so until one does its slots, eight at most, hold too.
+
+**What replacing it costs.** Counting only what is free now lets five builds start together on room for one. Counting bots
+instead of tasks gives one busy bot a whole server's limit. Without the room kept for turns, long work stops people's bots
+from answering. Tests: `machineRoom.test.mjs`, `nodeRunner.test.mjs`.
 
 ## For the next runner release
 

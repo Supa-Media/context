@@ -55,6 +55,7 @@ async function environmentRunner({ store, session, env, bot, card, picked, setti
     online: runnerBound(env),
     // How many may run at once is the work list's own count, against the card's helper limit.
     room: null,
+    freeMb: null,
     closed: !open ? "off" : picked.skip ? "badEnvironment" : resting ? "plan_limit" : null,
   };
 }
