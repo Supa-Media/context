@@ -29,6 +29,8 @@ import type { ManifestPage } from "../features/offline/mirrorSync";
  * - keeping `said` in `putMirroredNotes` fails "a note opened here before any listing named it";
  * - `refreshMetadata` answering "nothing" for every unchanged list fails "saved while the list was on its way";
  * - keeping `said` in `adoptCachedNotes` fails "an old copy taken in";
+ * - keeping `changes` in `leaveUnnamed` fails all "with the object's marker, a note" and "an old copy"; `takeChanges` without its check on the place
+ *   it was asked from, or `refreshMetadata` without `stillStands` after a catch-up, fails "other changes were on their way";
  * - an overtaken listing always answering "listed" fails "a listing that a newer one overtook".
  */
 
@@ -442,6 +444,59 @@ describe("with the server updated", () => {
     expect(await store.readBody("team", "w1", "current", OLD)).toBeNull();
     await app.close();
   });
+
+  // What changed since the object's marker names nothing here, as when a note came and went between two asks.
+  test("with the object's marker, a note opened here before any listing named it leaves too", async () => {
+    const NEW = "projects/new.md";
+    Object.assign(actions, FOLLOWING["the object's marker"]);
+    const app = await openApp(head(1, 1), "w1");
+    const store = (await openMirrorStore())!;
+    expect((await readIndex(store, "team", "w1"))?.changes?.privacy).toBe(marker());
+    const note = { path: NEW, text: "new", etag: "n1", ...SHOWN } as never;
+    await putMirroredNotes(store, currentEpoch(), "team", "w1", [note], () => new Set<string>(), Date.now());
+    expect(await store.readBody("team", "w1", "current", NEW)).not.toBeNull();
+    await app.hears(head(2, 2));
+    expect(await store.readBody("team", "w1", "current", NEW)).toBeNull();
+    // And the next ask is for what changed again.
+    expect((await readIndex(store, "team", "w1"))?.changes?.privacy).toBe(marker());
+    await app.close();
+  });
+
+  test("with the object's marker, an old copy taken in from the read cache leaves too", async () => {
+    const OLD = "projects/old.md";
+    Object.assign(actions, FOLLOWING["the object's marker"]);
+    const app = await openApp(head(1, 1), "w1");
+    const store = (await openMirrorStore())!;
+    const note = { path: OLD, text: "old", etag: "o1", ...SHOWN };
+    await adoptCachedNotes(store, currentEpoch(), "team", "w1", [{ value: note, cachedAt: Date.now() }] as never);
+    await app.hears(head(2, 2));
+    expect(await store.readBody("team", "w1", "current", OLD)).toBeNull();
+    await app.close();
+  });
+
+  for (const others of [false, true]) {
+    test(`with the object's marker, a note saved while ${others ? "other changes were on their way" : "an answer of nothing was"} leaves within a minute`, async () => {
+      const NEW = "projects/new.md";
+      let answer = () => {};
+      let held: Promise<void> | null = null;
+      Object.assign(actions, FOLLOWING["the object's marker"]);
+      actions.gatewayChanges = async (asked: { workspaceId: string; marker: string }) => (await held, gatewayChanges(asked));
+      const app = await openApp(head(1, 1), "w1");
+      const store = (await openMirrorStore())!;
+      held = new Promise((resolve) => (answer = resolve));
+      if (others) (etag = "e2"), (logged = 2);
+      await app.hears(head(2, 2));
+      const note = { path: NEW, text: "new", etag: "n1", ...SHOWN } as never;
+      await putMirroredNotes(store, currentEpoch(), "team", "w1", [note], () => new Set<string>(), Date.now());
+      expect(await store.readBody("team", "w1", "current", NEW)).not.toBeNull();
+      held = null;
+      answer();
+      await settle();
+      await wait(PROMPT_FLOOR_MS);
+      expect(await store.readBody("team", "w1", "current", NEW)).toBeNull();
+      await app.close();
+    });
+  }
 });
 
 test("a listing that a newer one overtook has only landed if the newer one was whole", async () => {

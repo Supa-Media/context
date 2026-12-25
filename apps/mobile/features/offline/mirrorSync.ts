@@ -180,6 +180,8 @@ export async function refreshMetadata(
   const committed = await commitListing(deps, listing);
   if (committed !== null && deps.mine()) deps.onListed?.(listing.workspaceId);
   if (listing.incomplete === "interrupted") return "failed";
+  // A note saved while a catch-up was on its way: what changed cannot say whether that note was lost, a whole list does.
+  if (listing.delta !== undefined && !(await stillStands(deps, listing))) return "failed";
   if (committed !== null) return "listed";
   // A newer listing stands, and takes a lost note off the device only if it was whole.
   return (await readIndex(deps.store, listing.scope, listing.workspaceId))?.listedComplete === true ? "listed" : "failed";
@@ -556,6 +558,8 @@ function keeping(deps: MirrorSyncDeps, workspaceId: string) {
 /** Move on where the next catch-up starts, with the folders a catch-up to there named. */
 function takeChanges(index: MirrorIndex, listing: ContextListing): void {
   if (!listing.changes) return;
+  // The place it was asked from has gone since (`leaveUnnamed`), so nothing follows from it: the next list is whole.
+  if (listing.delta !== undefined && index.changes === undefined) return;
   index.changes = listing.changes;
   if (listing.delta === undefined) return;
   for (const folder of listing.delta.goneFolders) index.folders.delete(folder);
