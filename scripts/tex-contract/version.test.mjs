@@ -12,13 +12,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { contractVersion } from "../tex-contract.mjs";
+import { contractVersion, takenBack } from "../tex-contract.mjs";
+import { judge, parseArgs } from "../wait-health.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const CONTRACT = "packages/shared/src/texContract";
 const SHARED = "packages/shared/src/texShared";
 
-/** A repository with one contract file, whose first commit is the base, at 0.16.232. */
+/** A repository with a file in each contract folder, whose second commit is the base, at 0.16.232. */
 function repository() {
   const dir = mkdtempSync(join(tmpdir(), "tex-contract-"));
   const git = (...args) =>
@@ -30,9 +31,10 @@ function repository() {
     git("commit", "-q", "-m", path);
   };
   git("init", "-q", "-b", "main");
+  commit(`${SHARED}/s.cjs`, "1");
   commit(`${CONTRACT}/a.cjs`, "1");
   const base = { commit: git("rev-parse", "HEAD"), version: "0.16.232" };
-  return { dir, git, commit, base, version: () => contractVersion(dir, base) };
+  return { dir, git, commit, base, version: () => contractVersion(dir, base), takenBack: () => takenBack(dir, base) };
 }
 
 test("each commit that changes either folder is the next version, and no other commit is", () => {
@@ -85,6 +87,37 @@ test("a shallow clone or a history without the base is refused, never guessed at
   execFileSync("git", ["clone", "-q", "--depth", "1", `file://${repo.dir}`, shallow], { stdio: "pipe" });
   assert.throws(() => contractVersion(shallow, repo.base), /shallow/);
   assert.throws(() => contractVersion(repo.dir, { ...repo.base, commit: "f".repeat(40) }), /not in this commit's history/);
+});
+
+/** What the gateway's deploy says to a live Tex on `tex`, as the workflows ask it. */
+function deployCheck(repo, tex) {
+  const args = parseArgs(["https://tex.example/health", "--max-contract", repo.version(), "--not-contract", repo.takenBack().join(",")]);
+  return judge(200, { ok: true, contract: tex }, args);
+}
+
+test("a revert cannot deploy from under a live Tex that uses what it took away", () => {
+  const repo = repository();
+  repo.commit(`${CONTRACT}/a.cjs`, "2"); // 0.16.233
+  repo.commit(`${CONTRACT}/door.cjs`, "1"); // 0.16.234, the one Tex took
+  assert.deepEqual(repo.takenBack(), []);
+  assert.equal(deployCheck(repo, "0.16.234"), null);
+
+  repo.git("revert", "--no-edit", "HEAD"); // 0.16.235, the bytes of 0.16.233
+  assert.equal(repo.version(), "0.16.235");
+  assert.deepEqual(repo.takenBack(), ["0.16.234"]);
+  assert.match(deployCheck(repo, "0.16.234"), /tex-contract 0\.16\.234, which this commit takes back/);
+  for (const fine of ["0.16.231", "0.16.232", "0.16.233", "0.16.235"]) assert.equal(deployCheck(repo, fine), null, fine);
+  assert.match(deployCheck(repo, "0.16.236"), /newer than/);
+
+  repo.git("revert", "--no-edit", "HEAD"); // 0.16.236, the door is back
+  for (const fine of ["0.16.234", "0.16.235", "0.16.236"]) assert.equal(deployCheck(repo, fine), null, fine);
+});
+
+test("both gateway deploys ask about the versions a commit went back from", () => {
+  for (const file of ["deploy-mcp.yml", "deploy-staging.yml"]) {
+    const workflow = readFileSync(join(ROOT, ".github/workflows", file), "utf8");
+    assert.match(workflow, /taken_back="\$\(node scripts\/tex-contract\.mjs --taken-back\)"\n +node scripts\/wait-health\.mjs .*--max-contract "\$contract" --not-contract "\$taken_back"/, file);
+  }
 });
 
 test("nothing in the repository carries the version or a fingerprint", () => {

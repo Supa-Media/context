@@ -360,7 +360,8 @@ jobs:
         run: |
           set -euo pipefail
           contract="$(node scripts/tex-contract.mjs --version)"
-          node scripts/wait-health.mjs workers.dev:context-agent --name "Tex's Worker" --max-contract "$contract" --timeout-ms 60000 --interval-ms 15000 --soft
+          taken_back="$(node scripts/tex-contract.mjs --taken-back)"
+          node scripts/wait-health.mjs workers.dev:context-agent --name "Tex's Worker" --max-contract "$contract" --not-contract "$taken_back" --timeout-ms 60000 --interval-ms 15000 --soft
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

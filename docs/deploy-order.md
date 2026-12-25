@@ -21,8 +21,12 @@ They meet in three places, and each one fixes part of the order:
   version ([how it is worked out](./decisions/texting-assistant/tex-service.md#the-contracts-version-is-counted-never-carried-2026-12-24)). Then bump the pin in Tex. Tex's deploy waits until the live gateway's `/health` serves a contract at
   least as new as its pin, so a Tex that merges early waits instead of calling a door that is not there.
 - Removing a door: Tex stops calling it and deploys first. Then Context removes it.
-- A revert here that takes the contract back below what live Tex was built against is refused: the gateway's deploy
-  reads Tex's `/health` and fails when Tex names a newer contract than the commit going out.
+- A revert here that takes away what live Tex was built against is refused: the gateway's deploy reads Tex's `/health`
+  and fails when Tex names a newer contract than the commit going out, or one that commit has gone back from. The second
+  half is needed because a revert is a new commit and so counts up to a newer version (`scripts/tex-contract.mjs
+  --taken-back`). It sees a contract put back exactly to an earlier version, not one door removed by hand.
+- Tex's own wait does not have that second half yet: a Tex pinned to a version that was taken back here, but not yet
+  deployed, would still accept the newer number. Move Tex's pin before deploying it after a revert here.
 - Neither side's outage holds the other's deploy. The check on the other repository's Worker is soft when that Worker
   is down; only a Worker that answers with an out-of-range contract fails it.
 

@@ -14,9 +14,10 @@
  * `scripts/tex-contract/package.json` stays `0.0.0` and is filled in only in the packed copy.
  *
  *   node scripts/tex-contract.mjs --version [REPO]  print the version of the commit checked out in REPO (default: here)
+ *   node scripts/tex-contract.mjs --taken-back      print the versions this commit has gone back from (a revert), or an empty line
  *   node scripts/tex-contract.mjs --pack DIR        lay the package out in DIR, an empty folder, as `npm publish` takes it
  *
- * Both need the whole history (`fetch-depth: 0` in a workflow, `git fetch --unshallow` in a shallow clone).
+ * All need the whole history (`fetch-depth: 0` in a workflow, `git fetch --unshallow` in a shallow clone).
  * Publishing is `publish-tex-contract.yml`, by hand and from main only, as for every package this repository ships.
  */
 
@@ -50,9 +51,11 @@ export function contractFiles(source = SOURCE) {
  */
 export const BASE = { commit: "be12997388d8dbc5ab519d0a6828bc4081e32d8c", version: "0.16.232" };
 
-/** The contract version of the commit checked out in `repo`. Throws, never guesses, when git cannot say. */
-export function contractVersion(repo = ROOT, base = BASE) {
-  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const PATHS = FOLDERS.map((folder) => `packages/shared/src/${folder}`);
+
+/** The commits after `base` that changed the contract, oldest first. Throws, never guesses, when git cannot say. */
+function contractCommits(repo, base) {
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }).trim();
   if (git("rev-parse", "--is-shallow-repository") !== "false") {
     throw new Error("The contract's version is counted from git history and this clone is shallow: use fetch-depth: 0, or git fetch --unshallow.");
   }
@@ -62,9 +65,37 @@ export function contractVersion(repo = ROOT, base = BASE) {
     throw new Error(`The contract's version is counted from ${base.commit.slice(0, 12)}, which is not in this commit's history. Merge main, or set BASE in scripts/tex-contract.mjs if main was rewritten.`);
   }
   // --full-history: whether a commit counts depends on that commit alone, so a later commit never counts fewer.
-  const changes = Number(git("rev-list", "--count", "--full-history", `${base.commit}..HEAD`, "--", ...FOLDERS.map((folder) => `:(top)packages/shared/src/${folder}`)));
+  const listed = git("rev-list", "--reverse", "--topo-order", "--full-history", `${base.commit}..HEAD`, "--", ...PATHS.map((path) => `:(top)${path}`));
+  return { git, commits: listed === "" ? [] : listed.split("\n") };
+}
+
+/** The version `changes` contract commits after `base`. */
+function versionAt(base, changes) {
   const [major, minor, patch] = base.version.split(".").map(Number);
   return `${major}.${minor}.${patch + changes}`;
+}
+
+/** The contract version of the commit checked out in `repo`. */
+export function contractVersion(repo = ROOT, base = BASE) {
+  return versionAt(base, contractCommits(repo, base).commits.length);
+}
+
+/**
+ * The versions this commit has gone back from: its contract is, byte for byte, that of an earlier version, and lacks
+ * something theirs had. A revert is a new commit, so it counts up and "at least Tex's version" alone would let it out from under a
+ * live Tex that uses what it took away. The gateway's deploy refuses a Tex on one of these (`wait-health.mjs
+ * --not-contract`, docs/deploy-order.md). Empty for a commit that went back to nothing.
+ */
+export function takenBack(repo = ROOT, base = BASE) {
+  const { git, commits } = contractCommits(repo, base);
+  const states = [base.commit, ...commits];
+  const trees = git("rev-parse", ...states.flatMap((commit) => PATHS.map((path) => `${commit}:${path}`))).split("\n");
+  const contractOf = (at) => trees.slice(at * PATHS.length, (at + 1) * PATHS.length).join(" ");
+  const now = contractOf(states.length - 1);
+  const first = states.findIndex((_, at) => contractOf(at) === now);
+  // Putting something back only adds to the version in between, and a Tex on that one loses nothing.
+  const loses = (at) => git("diff", "--no-renames", "--numstat", states[at], "HEAD", "--", ...PATHS.map((path) => `:(top)${path}`)).split("\n").some((line) => line !== "" && line.split("\t")[1] !== "0");
+  return states.map((_, at) => at).filter((at) => at > first && contractOf(at) !== now && loses(at)).map((at) => versionAt(base, at));
 }
 
 function pack(dir) {
@@ -82,8 +113,9 @@ function pack(dir) {
 function main(argv) {
   const [command, dir] = argv;
   if (command === "--version") return console.log(contractVersion(dir));
+  if (command === "--taken-back") return console.log(takenBack(dir).join(","));
   if (command === "--pack" && dir) return pack(dir);
-  console.error("usage: tex-contract.mjs --version [REPO] | --pack DIR");
+  console.error("usage: tex-contract.mjs --version [REPO] | --taken-back [REPO] | --pack DIR");
   process.exit(2);
 }
 

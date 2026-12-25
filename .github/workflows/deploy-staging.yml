@@ -365,7 +365,8 @@ jobs:
         run: |
           set -euo pipefail
           contract="$(node scripts/tex-contract.mjs --version)"
-          node scripts/wait-health.mjs workers.dev:context-agent-staging --name "Tex's staging Worker" --max-contract "$contract" --timeout-ms 60000 --interval-ms 15000 --soft
+          taken_back="$(node scripts/tex-contract.mjs --taken-back)"
+          node scripts/wait-health.mjs workers.dev:context-agent-staging --name "Tex's staging Worker" --max-contract "$contract" --not-contract "$taken_back" --timeout-ms 60000 --interval-ms 15000 --soft
       - name: Deploy staging Worker
         # The gateway records its commit (TEX_CODE_VERSION) on what it serves Tex.
         # Photon secrets go on this deploy, not a later secret put: that second

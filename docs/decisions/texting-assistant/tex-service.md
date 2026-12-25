@@ -75,10 +75,11 @@ Decided by Dev2. A pull request that changes the contract saves no version numbe
 
 - The version in `scripts/tex-contract/package.json` stays `0.0.0`. The packed copy gets the real one.
 - It needs the whole history, so those jobs check out with `fetch-depth: 0`. A shallow clone, or a history without the starting commit, is refused rather than guessed at.
+- A revert counts up like any other change, so the gateway's deploy also refuses a live Tex on a version the commit has gone back from ([deploy order](../../deploy-order.md)).
 - Only main is published, because a branch can count to a number main also reaches.
 - What a contract file holds is written at the top of that file, never in a list by version in the package's README, which conflicted the same way.
 
-Reversing it brings the conflicts back. `scripts/tex-contract/version.test.mjs` fails if a number is saved again, if two branches from one commit cannot merge, or if a later commit could get a lower version.
+Reversing it brings the conflicts back. `scripts/tex-contract/version.test.mjs` fails if a number is saved again, if two branches from one commit cannot merge, if a later commit could get a lower version, or if a revert could deploy under a Tex that uses what it took away.
 
 Each side's `/health` names the contract version it was built with, and never a setting's value. A deploy that needs a version the other side does not yet run waits for that side's `/health` to report it. If the wait times out, the deploy fails and the old version keeps running. It never deploys anyway.
 
