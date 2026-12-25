@@ -3,6 +3,7 @@ import { currentAccount, homeOf } from "./account";
 import { isOwnTyping, parseKey, type ParsedKey } from "./keys";
 import type { KeyValueStore } from "./memory";
 import { counts, parseOutbox, type OutboxCounts } from "./outbox";
+import { cleanUpOwed, isSavedCopy } from "./savedCopies";
 
 const SEP = "\u001f";
 const PREFIX = `context.lc.own${SEP}v1${SEP}`;
@@ -39,14 +40,24 @@ export interface Filed {
   device: KeyValueStore;
 }
 
-export function filedStore(device: KeyValueStore, opened: string | null = currentAccount()): KeyValueStore {
+/**
+ * One account's view of the device. While a clean-up is owed it has no saved
+ * copies in it and takes no new ones, except in the view a clear works on (`everyCopy`).
+ */
+export function filedStore(device: KeyValueStore, opened: string | null = currentAccount(), whole = false): KeyValueStore {
   let mine = opened;
   const account = () => homeOf((mine ??= currentAccount()));
   const deviceKey = (key: string) => (isFiledKind(key) ? filedKey(account(), key) : key);
+  const hidden = (key: string) => !whole && cleanUpOwed() && !isFiledKind(key) && isSavedCopy(key);
   return {
     durable: device.durable,
-    get: (key) => device.get(deviceKey(key)),
-    set: (key, value) => device.set(deviceKey(key), value),
+    get: async (key) => {
+      const value = await device.get(deviceKey(key));
+      return hidden(key) ? null : value;
+    },
+    set: async (key, value) => {
+      if (!hidden(key)) await device.set(deviceKey(key), value);
+    },
     remove: (key) => device.remove(deviceKey(key)),
     keys: async () => {
       const own = account();
@@ -54,7 +65,7 @@ export function filedStore(device: KeyValueStore, opened: string | null = curren
       for (const key of await device.keys()) {
         const filed = parseFiled(key);
         if (filed === null) {
-          if (!key.startsWith(PREFIX)) shown.push(key);
+          if (!key.startsWith(PREFIX) && !hidden(key)) shown.push(key);
         } else if (own !== null && filed.account === own) shown.push(filed.key);
       }
       return shown;
@@ -66,6 +77,11 @@ export function filedStore(device: KeyValueStore, opened: string | null = curren
 /** Everybody's records, for a store that is a view; the store itself when it is not. */
 export function deviceOf(store: KeyValueStore): KeyValueStore {
   return store.filed?.device ?? store;
+}
+
+/** The same account's view with every saved copy in it, for a clear and its check. */
+export function everyCopy(store: KeyValueStore): KeyValueStore {
+  return store.filed === undefined ? store : filedStore(store.filed.device, store.filed.account(), true);
 }
 
 export function maySend(store: KeyValueStore): boolean {

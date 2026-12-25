@@ -13,7 +13,7 @@ import { currentEpoch, currentTypingEpoch } from "./epoch";
 import { maySend, unfiledCounts } from "./filed";
 import { adoptCachedNotes } from "./mirror";
 import { holdAncestors, releaseAncestors } from "./mirrorHolds";
-import { openMirrorStore } from "./mirrorStore";
+import { openSavedCopies } from "./savedCopies";
 import type { KeyValueStore } from "./memory";
 import { emptyOutbox, opsOf, type Outbox, type PendingOp, type PendingWrite } from "./outbox";
 import type { DrainReport, OpOutcome, OpSent, WriteOutcome } from "./sync";
@@ -289,7 +289,7 @@ export function useOfflineNotes(options: {
         session that ended part-way (the adoption refused by the barrier)
         leaves the copies for `forgetLocalCopies`, which is already taking them.
       */
-      const mirror = await openMirrorStore();
+      const mirror = await openSavedCopies();
       if (mirror !== null && mine()) {
         let handedOver = true;
         for (const group of await cachedNoteCopies(store)) {

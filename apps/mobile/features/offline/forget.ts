@@ -27,9 +27,10 @@ import { forgetNoteLedes } from "../console/home/noteLedes";
 import { forgetTexPages } from "../tex/page/texPageMemory";
 import { forgetMirrorSearch } from "./mirrorSearch";
 import { accountLeaving, currentAccount } from "./account";
-import { clearSavedRecords, deviceOf, parseFiled } from "./filed";
+import { clearSavedRecords, deviceOf, everyCopy, parseFiled } from "./filed";
 import { rememberNobody } from "./lastAccount";
 import { clearCopies, rootsOf } from "./mirrorFiled";
+import { isSavedCopy } from "./savedCopies";
 
 /**
  * The hygiene layer, wired to the platform's store.
@@ -274,13 +275,11 @@ function forgetInMemory(): void {
 async function clearSavedCopies(): Promise<ForgetResult> {
   try {
     const store = openStore();
-    const isCopy = (key: string) =>
-      ownedKeys([key]).length > 0 || placeKeys([key]).length > 0 || setupKeys([key]).length > 0;
-    await clearSavedRecords(store, isCopy);
+    await clearSavedRecords(store, isSavedCopy);
     const mirror = await openMirrorStore();
     const mirrorRoots = mirror === null ? 0 : await clearCopies(mirror, store, () => true);
     if (!store.durable && mirrorRoots === 0) return { verdict: "unmeasured" };
-    const left = (await deviceOf(store).keys()).filter((key) => parseFiled(key) === null && isCopy(key)).length + mirrorRoots;
+    const left = (await deviceOf(store).keys()).filter((key) => parseFiled(key) === null && isSavedCopy(key)).length + mirrorRoots;
     if (left > 0) {
       warnLeftBehind("switching account", left);
       return { verdict: "left-behind" };
@@ -307,7 +306,7 @@ async function clearEverything(): Promise<ForgetResult> {
   const audio = forgetSpooledAudio();
   try {
     // Through the mail store, which also holds what the device had no room for.
-    const store = openMailStore();
+    const store = everyCopy(openMailStore());
     await forgetEverything(store);
     await clearSavedRecords(store, () => false);
     /*
@@ -422,7 +421,7 @@ export async function forgetContextCopies(workspaceId: string): Promise<ForgetRe
 
 async function clearContext(workspaceId: string): Promise<ForgetResult> {
   try {
-    const store = openMailStore();
+    const store = everyCopy(openMailStore());
     await forgetWorkspace(store, workspaceId);
     // A context somebody left takes its guide record with it, for the reason
     // sign-out takes all of them: `written` names notes in a context they can
@@ -523,7 +522,7 @@ export async function forgetDepartedContexts(
 
 async function clearDeparted(known: readonly string[]): Promise<ForgetResult> {
   try {
-    const store = openStore();
+    const store = everyCopy(openStore());
     await forgetDeparted(store, known);
     const live = new Set(known);
     const mirror = await openMirrorStore();

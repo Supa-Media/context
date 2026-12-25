@@ -20,6 +20,7 @@ import {
 } from "../mirror";
 import { neededEtags } from "../mirrorHolds";
 import { openMirrorStore } from "../mirrorStore";
+import { cleanUpOwed, openSavedCopies } from "../savedCopies";
 import { deviceFirst } from "../deviceFirst";
 import { keptServerTree, serverTree } from "../serverTree";
 import type { KeyValueStore } from "../memory";
@@ -168,7 +169,7 @@ export function buildOfflineNotesApi({
       if (copies === null || !mine()) return;
       const epoch = epochRef.current;
       void (async () => {
-        const mirror = await openMirrorStore();
+        const mirror = await openSavedCopies();
         if (mirror === null) {
           await putNote(store, copies.scope, copies.workspaceId, note, Date.now());
           return;
@@ -199,7 +200,7 @@ export function buildOfflineNotesApi({
       if (copies === null || !mine()) return;
       const epoch = epochRef.current;
       void (async () => {
-        const mirror = await openMirrorStore();
+        const mirror = await openSavedCopies();
         if (mirror === null) {
           await putListing(store, copies.scope, copies.workspaceId, listing, Date.now());
           return;
@@ -211,21 +212,21 @@ export function buildOfflineNotesApi({
     },
     cachedNote: async (path) => {
       if (copies === null) return null;
-      const mirror = await openMirrorStore();
+      const mirror = await openSavedCopies();
       return mirror === null
         ? getNote(store, copies.scope, copies.workspaceId, path)
         : mirroredNote(mirror, copies.scope, copies.workspaceId, path);
     },
     cachedListing: async (path) => {
       if (copies === null) return null;
-      const mirror = await openMirrorStore();
+      const mirror = await openSavedCopies();
       return mirror === null
         ? getListing(store, copies.scope, copies.workspaceId, path)
         : mirroredListing(mirror, copies.scope, copies.workspaceId, path);
     },
     cachedTree: async (workspaceId) => {
       if (copies === null || copies.workspaceId !== workspaceId) return null;
-      const mirror = await openMirrorStore();
+      const mirror = await openSavedCopies();
       // A browser tab keeps no copy; it has the tree it walked this session.
       return mirror === null
         ? (serverTree(copies.scope, copies.workspaceId, epochRef.current) ??
@@ -234,7 +235,7 @@ export function buildOfflineNotesApi({
     },
     instantCopy: async (path) => {
       if (copies === null) return null;
-      const mirror = await openMirrorStore();
+      const mirror = await openSavedCopies();
       if (mirror !== null) return mirroredNote(mirror, copies.scope, copies.workspaceId, path);
       if (!browserCopy) return null;
       /*
@@ -249,7 +250,7 @@ export function buildOfflineNotesApi({
       if (copies === null) return null;
       const mirror = await openMirrorStore();
       if (mirror !== null) {
-        const found = await mirroredAncestor(mirror, copies.scope, copies.workspaceId, path, baseEtag);
+        const found = cleanUpOwed() ? null : await mirroredAncestor(mirror, copies.scope, copies.workspaceId, path, baseEtag);
         if (baseEtag === null || found?.etag === baseEtag) return found;
         return (await filedAncestor(mirror, store.filed?.account() ?? null, copies.workspaceId, path, baseEtag)) ?? found;
       }
@@ -456,7 +457,7 @@ export function buildOfflineNotesApi({
       if (copies === null || !mine()) return;
       const epoch = epochRef.current;
       void (async () => {
-        const mirror = await openMirrorStore();
+        const mirror = await openSavedCopies();
         if (mirror === null) return;
         await keepPicture(mirror, epoch, copies.scope, copies.workspaceId, { leaf, src }, Date.now());
       })().catch(() => {});
@@ -466,7 +467,8 @@ export function buildOfflineNotesApi({
       const mirror = await openMirrorStore();
       if (mirror === null) return null;
       const own = filedRoot(store.filed?.account() ?? null, copies.workspaceId);
-      return (await devicePicture(mirror, copies.scope, copies.workspaceId, leaf)) ?? devicePicture(mirror, FILED_SCOPE, own, leaf);
+      const shown = cleanUpOwed() ? null : await devicePicture(mirror, copies.scope, copies.workspaceId, leaf);
+      return shown ?? devicePicture(mirror, FILED_SCOPE, own, leaf);
     },
     queuePicture: async ({ leaf, src, contentType }) => {
       const account = store.filed?.account() ?? null;

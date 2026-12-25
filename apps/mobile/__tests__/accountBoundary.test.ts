@@ -235,6 +235,9 @@ test("file waiting edits by account 10", async () => {
     // Not locked out for good, and still owed.
     await openAs(tab, "bo");
     expect(localStorage.getItem(LAST)).not.toBe("bo");
+    // What could not be cleared is not opened.
+    expect(has("words read here")).toBe(true);
+    expect(await tab.cache.getNote(tab.openStore(), "team", "w1", "a.md")).toBeNull();
   } finally {
     device.free();
   }

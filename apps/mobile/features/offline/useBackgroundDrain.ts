@@ -8,7 +8,7 @@ import { mirroredPathsWithin, moveMirroredBody } from "./mirrorMove";
 import { isFolderOp } from "./outboxPaths";
 import type { PendingOp } from "./outbox";
 import { neededEtags } from "./mirrorHolds";
-import { openMirrorStore } from "./mirrorStore";
+import { openSavedCopies } from "./savedCopies";
 
 /**
  * One pass over every context's queue except the open one, on reconnection.
@@ -114,7 +114,7 @@ export function useBackgroundDrain(options: {
         if (!mine() || done.kind === "folder") return;
         const epoch = epochRef.current;
         void (async () => {
-          const mirror = await openMirrorStore();
+          const mirror = await openSavedCopies();
           if (mirror === null || !mine()) return;
           // A folder's op: every note under it, at every clearance.
           const paths = isFolderOp(done) ? await mirroredPathsWithin(mirror, workspaceId, done.path) : [done.path];
@@ -130,7 +130,7 @@ export function useBackgroundDrain(options: {
         if (!mine()) return;
         const epoch = epochRef.current;
         void (async () => {
-          const mirror = await openMirrorStore();
+          const mirror = await openSavedCopies();
           if (mirror === null) return;
           const needed = await neededEtags(store, workspaceId);
           if (!mine()) return;
