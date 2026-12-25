@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { dropInObject, type GranteeDropper } from "../functions/accessMirrorGrants";
+import { AGAIN_MS, dropInObject, type GranteeDropper } from "../functions/accessMirrorGrants";
 import { gatewayRowsMirrorHandler } from "../functions/lib/gatewayRoutes/rowsMirror";
 import { flushMirror } from "../../mcp/src/workspaceStore/mirrorFlush.js";
 import { serveWrites } from "../../mcp/src/workspaceStore/serveWrites.js";
@@ -45,6 +45,10 @@ const remove = (shared: Id<"workspaces">, member: Id<"users">, by: Id<"users">) 
   workspaceId: shared,
   change: { op: "remove_member" as const, userId: String(member), at: 3, by: String(by) },
 });
+
+/** The drops booked for later: what each will ask with. */
+const again = (t: TestConvex) =>
+  t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.name.includes("accessMirrorGrants") && job.args[0].tries !== undefined).map((job) => job.args[0]));
 
 function dropper(answer: unknown | Error) {
   const calls: unknown[] = [];
@@ -131,7 +135,8 @@ describe("changes to one person's grants, sent in the order they were made", () 
         },
       },
     };
-    const leave = () => dropInObject(runner(t), { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner" }, client);
+    const ask = (over: object = {}, to: GranteeDropper = client) => dropInObject(runner(t), { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner", ...over }, to);
+    const leave = () => ask();
     /** Everything queued, sent: how many grants the person has in Convex after each change. */
     const send = async () => {
       const after: [string, number][] = [];
@@ -148,8 +153,21 @@ describe("changes to one person's grants, sent in the order they were made", () 
       expect(done).toEqual({ done: true });
       return after;
     };
-    return { t, shared, member, answers, leave, send };
+    return { t, owner, shared, member, answers, ask, leave, send };
   }
+
+  test("a drop with no answer is asked again, and Convex holds what the last one says", async () => {
+    const { t, shared, member, ask, send } = await leaving();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await ask({}, dropper(new Error("down")).client)).toBe("convex");
+    expect(await grants(t, shared, member)).toEqual([]);
+    const [next] = await again(t);
+    expect(next).toMatchObject({ userId: member, tries: 1 });
+    expect(await ask(next)).toBe("convex");
+    expect((await send()).at(-1)).toEqual(["dropGrantee", 0]);
+    expect(await grants(t, shared, member)).toEqual([]);
+    expect(await again(t)).toHaveLength(1);
+  });
 
   test("Convex holds what the last one says", async () => {
     const { t, shared, member, answers, leave, send } = await leaving();
@@ -162,6 +180,62 @@ describe("changes to one person's grants, sent in the order they were made", () 
     expect(await grants(t, shared, member)).toEqual([]);
     // The object is sent the access as Convex now has it.
     expect((await outbox(t)).some((entry) => entry.access === true)).toBe(true);
+  });
+});
+
+describe("a drop is asked again until the object has answered", () => {
+  const leaver = async () => {
+    const { t, owner, shared, member } = await world("object");
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    return { t, owner, shared, member, args: { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner" as const } };
+  };
+
+  for (const [why, answer, times] of [
+    ["no answer", new Error("down"), 1],
+    ["an answer it does not know", { ok: false, code: "TRY_LATER" }, 1],
+    ["NOT_READY", { ok: false, code: "NOT_READY" }, 0],
+    ["an ok that dropped some", { ok: true, version: 5, dropped: 1 }, 0],
+    ["an ok that dropped none", { ok: true, version: 5, dropped: 0 }, 0],
+  ] as const) {
+    test(`${why}: ${times === 1 ? "once more" : "not again"}`, async () => {
+      const { t, args } = await leaver();
+      await dropInObject(runner(t), args, dropper(answer).client);
+      expect(await again(t)).toHaveLength(times);
+    });
+  }
+
+  test("with no object to ask, not again", async () => {
+    const { t, args } = await leaver();
+    await dropInObject(runner(t), args, null);
+    expect(await again(t)).toEqual([]);
+  });
+
+  test("it gives up after the last wait, and says so", async () => {
+    const { t, args } = await leaver();
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    await dropInObject(runner(t), { ...args, tries: AGAIN_MS.length - 1 }, dropper(new Error("down")).client);
+    expect(await again(t)).toHaveLength(1);
+    await dropInObject(runner(t), { ...args, tries: AGAIN_MS.length }, dropper(new Error("down")).client);
+    expect(await again(t)).toHaveLength(1);
+    expect(said.mock.calls.flat().join()).toContain("drop_grantee_gave_up");
+  });
+
+  test("somebody who is a member again keeps their grants", async () => {
+    const { t, shared, member, args } = await leaver();
+    expect(await t.action(internal.functions.accessMirrorGrants.drop, { ...args, tries: 1 })).toBe("member");
+    expect(await grants(t, shared, member)).toHaveLength(1);
+  });
+
+  test("whoever took them off is named with the role that let them, though no longer a member", async () => {
+    const { t, owner, shared, member } = await leaver();
+    const editor = await createUser(t, "drop-editor@example.com");
+    const drops = async () => (await t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect())).filter((job) => job.name.includes("accessMirrorGrants")).map((job) => job.args[0].actorRole);
+    await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, editor));
+    expect(await drops()).toEqual(["editor"]);
+    await addMember(t, shared, member, "member", owner);
+    await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, member));
+    expect(await drops()).toEqual(["editor", "member"]);
   });
 });
 
