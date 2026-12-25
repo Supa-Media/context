@@ -27,5 +27,3 @@ export { liveSender } from "../agentMail/live/mailSender";
 export { PhoneTools } from "../phoneShell/PhoneTools";
 // The phone's Tex tab, over the same chat (`../phoneShell/PhoneTexEntry.tsx`).
 export { PhoneTex } from "../phoneShell/PhoneTex";
-// Inbox, for the demo on a phone (`../home/PhoneInboxEntry.tsx`).
-export { PhoneInbox } from "../home/PhoneInbox";

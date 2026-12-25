@@ -39,7 +39,7 @@ import type { FolderListingState } from "./useFolderListing";
 import { useTaskHost } from "./useTaskHost";
 import { folderCounts } from "../../home/folderHead";
 import { phoneRows } from "../../home/folderRows";
-import { PhoneFolderButtons, PhoneFolderHead } from "../../phoneShell/PhoneViewsEntry";
+import { PhoneFolderButtons, PhoneFolderHead } from "../../home/PhoneFolderHead";
 import { folderTagTarget } from "../../home/folderTags";
 import { showTagOnHome } from "../../home/homeTag";
 import type { HomeSource } from "../../home/useHomeSource";

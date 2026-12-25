@@ -98,7 +98,7 @@ import { MailRouteProvider, mailRouteFacts, mailTabLabel, useConsoleMailRoute } 
 import { OrgRouteProvider, useConsoleOrgRoute } from "./orgPage/OrgRouteContext";
 import { useHomeView } from "./home/homeView";
 import { commenterFor } from "./files/comments/model";
-import { PhoneNoteMenu } from "./phoneShell/PhoneViewsEntry";
+import { PhoneNoteMenu } from "./phoneShell/PhoneNoteMenu";
 import { PhoneNotesKeys } from "./phoneShell/PhoneNotesKeys";
 import { PhoneShell } from "./phoneShell/PhoneShell";
 import { PhoneNoteKeys, PhoneTopLead, PhoneTopSearch } from "./phoneShell/phoneTop";
