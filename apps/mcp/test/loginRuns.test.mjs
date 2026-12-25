@@ -147,6 +147,8 @@ test("the yes is taken back while the workspace's cards can't be read, and nothi
   assert.deepEqual(await ask("logins-withdraw"), [{ ok: true }, 200]);
   assert.equal(sent.length, 1);
   assert.equal((await ask("logins-withdraw", { actorClientId: "some_app" }))[1], 409);
+  // Nor does a sign-in that may only read.
+  assert.equal((await ask("logins-withdraw", { scopes: ["context:read"] }))[1], 403);
   for (const op of ["logins-status", "logins-approve"]) assert.equal((await ask(op))[1], 409, op);
   assert.equal(sent.length, 1);
 });
