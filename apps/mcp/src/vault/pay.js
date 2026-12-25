@@ -105,7 +105,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
   const chat = askedIn?.chat ?? null;
   const texted = Array.isArray(asks?.asked);
   if (askedIn !== null && needsFlag(meta, actor, texted) && !payFlagOn(actor)) {
-    return { allowed: false, message: "Nothing was filled and nobody was asked: paying in a group chat with this card isn't available yet. Tell them that. A card shared with the whole workspace can be used here." };
+    return { allowed: false, message: `${SAY}"I can't pay with that card in a group chat yet, so nothing was paid."` };
   }
   if (typeof total !== "string" || payTotal(total) !== total) return { allowed: false, message: "Pass total: the checkout's total as the page shows it, like $131.50." };
   if (yesFor(meta, { clientId, userId, host, total, chat, now })) {
