@@ -31,10 +31,11 @@ createServer((ask, answer) => {
     }
     if (mode === "drop") return log("dropped an upload"), ask.socket.destroy();
     const magic = body.subarray(0, 4).toString("hex");
-    const kind = magic.startsWith("ffd8") ? "jpeg" : magic === "89504e47" ? "png" : body.subarray(0, 4).toString() === "%PDF" ? "pdf" : `unknown ${magic}`;
+    const heic = body.subarray(4, 8).toString() === "ftyp";
+    const kind = heic ? "heic" : magic.startsWith("ffd8") ? "jpeg" : magic === "89504e47" ? "png" : body.subarray(0, 4).toString() === "%PDF" ? "pdf" : `unknown ${magic}`;
     const hash = createHash("sha256").update(body).digest("hex");
-    const picture = kind === "jpeg" || kind === "png";
-    const leaf = picture ? `upload-${hash.slice(0, 16)}.${kind === "png" ? "png" : "jpg"}` : `file-${hash.slice(0, 32)}.pdf`;
+    const picture = ["jpeg", "png", "heic"].includes(kind);
+    const leaf = picture ? `upload-${hash.slice(0, 16)}.${kind === "jpeg" ? "jpg" : kind}` : `file-${hash.slice(0, 32)}.pdf`;
     const refused = picture && body.length > 5_000_000;
     log(`store as ${type}: really ${kind}, ${body.length} bytes${refused ? ", REFUSED over 5 MB" : ""}`);
     if (!refused) held.set(leaf, { type, body });
