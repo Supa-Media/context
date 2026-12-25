@@ -15,7 +15,7 @@
 import mail from "../../../../packages/shared/src/mail.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { handleSees } from "./commentReach.js";
-import { canSee, PrivacyOverrides } from "../privacy/engine.js";
+import { canSee, effectiveVisibility, PrivacyOverrides } from "../privacy/engine.js";
 import { HOMES } from "./api.js";
 
 const { parseMail } = mail;
@@ -42,14 +42,36 @@ export function botReads(store, bot, path) {
   }
 }
 
-/** Whether every member reads `path` at `team` scope with no granted names, under this object's held rules. */
-function teamFloor(store, path) {
+/** The rules this object holds for a member, as the privacy engine takes them, or null where it holds none. */
+function memberRules(store) {
   const held = store?.rows?.home?.() === HOMES.OBJECT && typeof store.rows.rules === "function" ? store.rows.rules("member") : null;
-  if (held === null || held === undefined || !Array.isArray(held.folders) || !Array.isArray(held.notes)) return false;
+  if (held === null || held === undefined || !Array.isArray(held.folders) || !Array.isArray(held.notes)) return null;
   const overrides = new PrivacyOverrides();
   for (const note of held.notes) overrides.set(note.path, note.visibility);
   const rules = held.folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility }));
-  return canSee(path, "team", rules, overrides, new Set()) === true;
+  return { rules, overrides };
+}
+
+/** Whether every member reads `path` at `team` scope with no granted names, under this object's held rules. */
+function teamFloor(store, path) {
+  const held = memberRules(store);
+  return held !== null && canSee(path, "team", held.rules, held.overrides, new Set()) === true;
+}
+
+/**
+ * Whether a bot's card is private, open to the workspace's owners alone. A run Context starts for a bot reads at a
+ * normal connection's scope, so it can't read such a card and never gets going. False wherever this object can't tell,
+ * and for a card shared with a group or a person, which the bot's person may well be in. It only words a reason:
+ * nothing is opened or refused on its answer.
+ */
+export function cardIsPrivate(store, path) {
+  if (typeof path !== "string" || path === "") return false;
+  try {
+    const held = memberRules(store);
+    return held !== null && effectiveVisibility(path, held.rules, held.overrides) === "private";
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -7,6 +7,8 @@ export type Internet = "full" | "listed" | "none";
 export type Payer = "us" | "environment" | "computer";
 export type Need = "engine" | "machine" | "internet" | "repo" | "memory" | "conversation";
 
+export type Weight = "light" | "heavy";
+
 /** Null is "not known", never "no". */
 export interface Runner {
   id: string;
@@ -22,6 +24,7 @@ export interface Runner {
   resumes: boolean;
   online: boolean;
   room: number | null;
+  freeMb: number | null;
   closed: string | null;
 }
 export interface RunnerNeeds {
@@ -30,6 +33,8 @@ export interface RunnerNeeds {
   repo?: string | null;
   internet?: boolean;
   memoryMb?: number | null;
+  /** Heavy when it isn't said. */
+  weight?: Weight | null;
   conversation?: { place: RunnerPlace; computer: string | null } | null;
 }
 export interface RunnerPlaceChoice {
@@ -60,13 +65,15 @@ export declare const PAYERS: readonly Payer[];
 export declare const NEEDS: readonly Need[];
 export declare const LASTING: readonly string[];
 export declare const DEFAULT_HELPER_ENGINE: Engine;
+export declare const WEIGHT_MB: Readonly<Record<Weight, number>>;
+export declare function weightMb(weight?: Weight | null): number;
 export declare function runnerId(place: RunnerPlace, computer?: string | null): string;
 export declare function runnerOf(value: unknown): Runner | null;
 export declare function runnersOf(value: unknown): Runner[];
-export declare function runnerOrder(lines?: { choice?: EngineChoice | null; onlyMine?: boolean }, options?: { cloud?: "environment" | "box" }): RunnerPlaceChoice[];
+export declare function runnerOrder(lines?: { choice?: EngineChoice | null; onlyMine?: boolean; helperComputer?: string | null }, options?: { cloud?: "environment" | "box" }): RunnerPlaceChoice[];
 export declare function pickRunner(
   needs: RunnerNeeds,
   runners: Runner[],
   order: RunnerPlaceChoice[],
-  options?: { held?: Record<string, { threads?: number; pending?: number }>; refused?: string[] },
+  options?: { held?: Record<string, { threads?: number; pending?: number; pendingMb?: number }>; refused?: string[] },
 ): PickedRunner;

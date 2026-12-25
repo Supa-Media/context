@@ -32,6 +32,8 @@ test("a card's lines say which places are tried, in what order and with which en
   assert.deepEqual(order({ harness: "claude-code", runs_on: "cloudflare" }), [["environment", null, "claude-code"], ["worker", null, "pi"]]);
   // Our own models run no commands, so a bot on them has its coding done by a tool in its environment.
   assert.deepEqual(order({ harness: "pi" }), [["worker", null, "pi"], ["environment", null, "claude-code"]]);
+  // One that names a computer for its helpers has it done there first, and in the environment when that can't take it.
+  assert.deepEqual(order({ harness: "pi", computer: "mac_1" }), [["worker", null, "pi"], ["computer", "mac_1", "claude-code"], ["environment", null, "claude-code"]]);
   // A card that chooses nothing, or can't be read, is no place: never a guess. `only_my_computers` holds even then.
   for (const props of [{}, { harness: "codex" }, { harness: "codex", runs_on: "laptop" }, { harness: "codex", runs_on: "cloudflare", only_my_computers: "on" }, { harness: "pi", only_my_computers: "maybe" }]) assert.deepEqual(order(props), [], JSON.stringify(props));
   assert.deepEqual(runnerOrder(undefined), []);
@@ -105,6 +107,8 @@ test("work that needs no machine goes where the card says first, and to our mode
   assert.equal(on({ harness: "claude-code", runs_on: "cloudflare" }, NOTES), "environment");
   assert.equal(on({ harness: "pi" }, NOTES), "worker");
   assert.equal(on({ harness: "pi" }, CODE), "environment");
+  assert.deepEqual([on({ harness: "pi", computer: "any" }, CODE), on({ harness: "pi", computer: "any" }, NOTES)], ["computer:a", "worker"]);
+  assert.equal(on({ harness: "pi", computer: "any" }, CODE, [worker(), environment(), computer("a", { closed: "runnerTooOld" })]), "environment");
   // As the last backup, and never with only_my_computers on.
   const away = [worker(), environment({ online: false }), computer("a", { online: false })];
   assert.equal(on({ harness: "claude-code", runs_on: "computer" }, NOTES, away), "worker");
@@ -138,7 +142,7 @@ test("missing names only what no allowed runner has", () => {
 test("a runner that can't be read says nothing it might not have", () => {
   for (const bad of [null, "x", [], {}, { place: "laptop" }, { place: "computer" }, { place: "computer", computer: "../x" }]) assert.equal(runnerOf(bad), null);
   assert.deepEqual(runnerOf({ place: "environment", engines: ["pi", "bash", 3], machine: "yes", internet: "some", repos: ["acme/site", "../x", 4], pays: "them", memoryMb: -1, room: "2", online: 1, closed: {} }), {
-    id: "environment", place: "environment", computer: null, name: "", engines: ["pi"], machine: false, internet: null, repos: ["acme/site"], pays: null, memoryMb: null, resumes: false, online: false, room: null, closed: "closed",
+    id: "environment", place: "environment", computer: null, name: "", engines: ["pi"], machine: false, internet: null, repos: ["acme/site"], pays: null, memoryMb: null, resumes: false, online: false, room: null, freeMb: null, closed: "closed",
   });
   // The id is made from the place, never taken from the answer, and one runner is listed once.
   assert.deepEqual(runnersOf([{ place: "computer", computer: "a", id: "worker" }, { place: "computer", computer: "a", online: true }, null]).map(({ id, online }) => [id, online]), [["computer:a", false]]);

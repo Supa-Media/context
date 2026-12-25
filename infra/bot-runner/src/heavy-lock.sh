@@ -484,8 +484,8 @@ while :; do
     # Counted as waiting before the admission lock is let go, so no helper starts in between.
     if [ -z "$waiting" ]; then
       { ensure "$lockdir/heavy.wait.$$" && exec 6<"$lockdir/heavy.wait.$$"; } 2>/dev/null || { flock -u 5; cannot_open; }
-      flock -n -x 6
-      waiting=1
+      # A status check may hold the file for a moment while it looks, so wait for it; still refused, try again next time.
+      flock -w 5 -x 6 && waiting=1
     fi
     flock -u 5
     [ "$WHY" != "$said" ] && echo "$WHY" >&2

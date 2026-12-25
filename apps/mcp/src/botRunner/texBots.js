@@ -34,7 +34,9 @@ import { callToolForSession } from "../tools/session.js";
 import { runnerCard } from "./cards.js";
 import { bindRetried, mailPause, openForBot, pauseManager } from "./gate.js";
 import { noticeToPerson } from "./notices.js";
-import { cardOnTex, flagOnTex, texRunsBots } from "./onTex.js";
+import { call as callMachines } from "../machines/jobCalls.js";
+import { callComputers } from "./machineRun.js";
+import { cardOnOurModels, flagOnTex, onlyComputerOf, onTexFor, texRunsBots } from "./onTex.js";
 import { botOfClient } from "./runClient.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
@@ -52,6 +54,8 @@ const BOX_AT_WORK = new Set(["running", "finishing"]);
 const RUN = /^[0-9a-f]{64}$/;
 /** Tex queues and answers; one that has not by now is told again later. */
 const TEX_TIMEOUT_MS = 20_000;
+/** A message held for a computer is offered again this often, if nobody says sooner that the computer is back. */
+const COMPUTER_LOOK_MS = 15 * 60 * 1000;
 
 function log(fields) {
   try {
@@ -99,7 +103,7 @@ async function openTexBot(env, who, tools) {
     return { why };
   };
   if (!flagOnTex(session)) return refuse("off");
-  if (!cardOnTex(card)) return refuse("runner");
+  if (!onTexFor(card, session)) return refuse("runner");
   if (String(card.props?.paused) === "true") return refuse("paused");
   if (who.userId !== undefined && session.actorUserId !== who.userId) return refuse("not_their_run");
   if (who.path !== undefined && card.path !== who.path) return refuse("another_bot");
@@ -143,13 +147,15 @@ function inTime(asked, ms) {
  * bot's message is taken and waits in its queue, as the runner leaves it. With `wait`, `"wait"` for a bot Tex would run
  * now and has no turn going for: nothing was handed over, and the object keeps the message for the ones that follow.
  * `"held"` for one past its day's limit, with `until`: the object keeps the message till then, and its person was told.
- * `human` marks a person's urgent line, which may start a run past the limit. Answers `{answer, until?}`.
+ * `human` marks a person's urgent line, which may start a run past the limit. `"held"` too, with `computerFor` (the
+ * bot's person), for a card held to its person's computers while none can take it: nothing was tried, so nothing is lost
+ * and nothing can be done twice. Answers `{answer, until?, computerFor?}`.
  */
 export async function giveToTex(call, env, deps = {}) {
   const { workspaceId, bot, message } = call;
-  const say = (answer, why = null, until = undefined) => {
+  const say = (answer, why = null, until = undefined, more = {}) => {
     log({ op: "message", workspaceId, bot, type: String(message.type).slice(0, 20), answer, ...(why === null ? {} : { why }) });
-    return { answer, ...(until === undefined ? {} : { until }) };
+    return { answer, ...(until === undefined ? {} : { until }), ...more };
   };
   // Before anything is minted, and before the person is known: whether Tex runs a bot for anyone at all.
   try {
@@ -163,6 +169,20 @@ export async function giveToTex(call, env, deps = {}) {
   const asked = await openTexBot(env, call, tools);
   if (asked.why !== undefined) return say(TODAYS_PATH.includes(asked.why) ? "today" : asked.why === "paused" ? "taken" : "not_taken", asked.why);
   const { opened, end } = asked;
+  // The same for a run its computer had going the old way when the bot moved.
+  if (!cardOnOurModels(opened.card) && (await computerAtWork(deps.computers ?? callComputers, env, workspaceId, bot))) {
+    await end();
+    return say("not_taken", "computer_at_work");
+  }
+  const only = onlyComputerOf(opened.card);
+  if (only !== null) {
+    const { actorUserId } = opened.session;
+    const free = await computerFree(deps.machines ?? callMachines, env, workspaceId, { bot: { ownerId: actorUserId, name: bot }, ...only });
+    if (free !== true) {
+      await end();
+      return free === null ? say("not_taken", "computer_unread") : say("held", "computer_away", (deps.now ?? Date.now)() + COMPUTER_LOOK_MS, { computerFor: actorUserId });
+    }
+  }
   if (call.wait === true && (await nothingGoing(env, workspaceId, bot, deps.timeoutMs ?? TEX_TIMEOUT_MS))) {
     await end();
     return say("wait");
@@ -227,6 +247,18 @@ async function boxAtWork(env, workspaceId, bot) {
   if (!runnerBound(env)) return false;
   const status = await callRunner(env, "/status", { workspaceId, bot });
   return typeof status?.state !== "string" || BOX_AT_WORK.has(status?.state);
+}
+
+/** Whether a computer has a run of this bot going that Tex did not start, or can't say. */
+async function computerAtWork(ask, env, workspaceId, bot) {
+  const answer = await Promise.resolve(ask(env, workspaceId, { action: "status", bot })).catch(() => null);
+  return answer?.ok !== true || answer.status?.state === "running";
+}
+
+/** Whether a computer its card allows would take a turn of this bot now, by the rule that starts it; null when nobody can say. */
+async function computerFree(ask, env, workspaceId, want) {
+  const answer = await Promise.resolve(ask(env, workspaceId, "ws.machine.forBot", want)).catch(() => null);
+  return answer?.ok === true && Array.isArray(answer.machines) ? answer.machines.length > 0 : null;
 }
 
 /**

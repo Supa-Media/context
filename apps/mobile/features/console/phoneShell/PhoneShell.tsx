@@ -9,6 +9,7 @@ import { takeThreads } from "../files/editorReach";
 import { SelectActionsBar } from "../files/SelectActionsBar";
 import { useSelectBar } from "../files/selectActions";
 import type { MailRoute } from "../mailPage/MailRouteContext";
+import { stopWaitingForMail } from "../mailPage/openWhenHere";
 import { useNewMail } from "../mailPage/useNewMail";
 import type { ConsoleData } from "../types";
 import { entryAt } from "../files/tree";
@@ -102,6 +103,8 @@ function Drawn({ shell, data, page, mail, files, tools, you, makes, children }: 
   const line = path === null ? null : noteLine(path, entryAt(data.files.listings, path)?.updatedAt, Date.now());
 
   const go = (next: PhoneTab) => {
+    // Any tab pressed ends a wait for Mail, the one already on screen included.
+    stopWaitingForMail();
     if (next === tab) return;
     if (over === "tex" && Platform.OS !== "web") dismissKeyboard();
     if (next === "you" || next === "tex") return setOver(next);

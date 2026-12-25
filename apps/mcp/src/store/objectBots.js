@@ -78,11 +78,11 @@ export function objectFirstBots(options) {
      * on `actor`'s own grant: `{bot, answer}`, `{bot, stale}` with the lifecycle sheets to hand over before the check,
      * `{refused: true}` where it would not say yes, or null where unserved. Only the first records a check-in.
      */
-    async checkIn(asked, { actor, after = null, fullAfterMs = null, work = false, id = null, once = false }) {
+    async checkIn(asked, { actor, after = null, fullAfterMs = null, work = false, id = null, once = false, cardAnswerOff = false }) {
       if (typeof client.botsCheckIn !== "function" || typeof actor?.grantId !== "string" || actor.grantId === "") return null;
       try {
         const sentAt = Date.now();
-        const answer = await client.botsCheckIn({ ...judged, asked, grantId: actor.grantId, clientId: actor.clientId ?? null, names: speakersOf({ actor }), after, fullAfterMs, ...(work ? { work } : {}), ...(id !== null ? { id } : {}), ...(once ? { once } : {}) });
+        const answer = await client.botsCheckIn({ ...judged, asked, grantId: actor.grantId, clientId: actor.clientId ?? null, names: speakersOf({ actor }), after, fullAfterMs, ...(cardAnswerOff ? { cardAnswerOff } : {}), ...(work ? { work } : {}), ...(id !== null ? { id } : {}), ...(once ? { once } : {}) });
         const trip = tripOf(answer, sentAt);
         if (answer?.served !== true) return null;
         if (typeof answer.bot !== "string" || answer.bot === "") return { refused: true };

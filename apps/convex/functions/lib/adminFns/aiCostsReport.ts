@@ -408,12 +408,10 @@ export async function aiCostsAccountHandler(
 
   // Every capped feature used today, and the assistant always; the cap is per
   // workspace, so it is summed over the workspaces this account owns.
-  const today = FEATURE_NAMES.map((feature) => ({
-    feature,
-    label: JEV_FEATURES[feature].label,
-    used: askedToday.get(feature) ?? 0,
-    cap: JEV_FEATURES[feature].dailyCallsPerWorkspace * owned.length,
-  }))
+  const today = FEATURE_NAMES.flatMap((feature) => {
+    const { label, dailyCallsPerWorkspace: cap } = JEV_FEATURES[feature];
+    return cap === null ? [] : [{ feature, label, used: askedToday.get(feature) ?? 0, cap: cap * owned.length }];
+  })
     .filter((entry) => entry.used > 0 || entry.feature === "assistant")
     .sort((a, b) => b.used - a.used);
 

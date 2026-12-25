@@ -442,6 +442,11 @@ checked is not a guard.**
      commit. To retry a flaky check, re-run the failed
      job (`gh run rerun <id> --failed`). Do not push.
   4. Done means live in production. Open to live in 10 minutes, 30 at most.
+  5. Stack changes that build on each other (Seyi, 2026-12-25); keep unrelated ones separate. A push to a lower
+     layer means re-checking and re-approving those above, so settle it first. The steps to open, link and merge a
+     stack are in [repository-and-review](./docs/decisions/repository-and-review.md#stack-pull-requests-that-build-on-each-other).
+     Screen changes add rules (the score names its commit; the stack merges all at once): see
+     `resources/engineering/stacked-pull-requests.md` in @supa.
 - **Sabotage-test rather than trusting a green run**: break the invariant
   deliberately and confirm the right tests fail.
 - **Small, tested increments.** Atomic commits; describe *why*.

@@ -181,7 +181,7 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
       {run === undefined ? null : (
         <>
           <Section head="Settings">
-            <View style={styles.pad}><BotRunRows {...run.rows} only={["harness", "model"]} names={{ model: "Model set" }} /></View>
+            <View style={styles.pad}><BotRunRows {...run.rows} only={["harness", "order", "model"]} names={{ model: "Model set" }} /></View>
           </Section>
           {onComputer ? null : (
             <Section head="Limits">

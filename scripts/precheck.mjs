@@ -45,6 +45,7 @@ import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { changedFiles, skipsTypecheck } from "./precheck-tests.mjs";
+import { architectureCommand, assertArchitectureException, newLockfileOnly } from "./precheck-architecture.mjs";
 import { assertChainedBaseFetchRefused } from "./precheck-fetch.mjs";
 import { assertCheckScriptsDrift, assertMergeCheckDrift } from "./precheck-merge-check.mjs";
 
@@ -67,17 +68,6 @@ export const TYPECHECK_HEAP = "--max-old-space-size=6144";
  */
 export function testsWait(total = totalmem(), limit = process.constrainedMemory?.() ?? 0) {
   return Math.min(total, limit > 0 ? limit : Infinity) < 10 * 1024 ** 3;
-}
-/**
- * Local run of the architecture check CI turns on with `architecture-check: true`.
- * The argv lives in `Supa-Media/supa-framework/.github/workflows/ci.yml`
- * (`pnpm exec supa-architecture-check --base origin/<base ref>` on a pull
- * request, and the same command without `--base` on a push). This repository
- * only passes the boolean, so the self-test asserts that input and does not
- * compare this string to itself.
- */
-export function architectureCommand(baseRef) {
-  return `pnpm exec supa-architecture-check --base ${baseRef}`;
 }
 
 /** YAML `|` strips the block's common indent; a heredoc terminator has to land in column 0. */
@@ -321,6 +311,7 @@ function selfTest() {
   assertShallowFetchStripped();
   assertChainedBaseFetchRefused(assertGuards, scriptsToRun);
   assertDirectInvocation();
+  assertArchitectureException();
   assertCiDrift();
   assertMergeCheckDrift(readFileSync(MERGE_CHECK, "utf8"), readFileSync(GUARDS, "utf8"));
   assertCheckScriptsDrift(readFileSync(join(ROOT, "package.json"), "utf8"));
@@ -683,7 +674,7 @@ if (process.argv.includes("--self-test")) {
     runGuards(env).then(stamp("fast guards")),
     typed,
     typed.then(() => runShell("convex", "node scripts/precheck-convex.mjs", env)).then(stamp("Convex typecheck")),
-    runShell("architecture", architectureCommand(ref), env).then(stamp("architecture check")),
+    runShell("architecture", architectureCommand(ref, newLockfileOnly(ROOT, base)), env).then(stamp("architecture check")),
     (testsWait() ? typed : Promise.resolve()).then(() => runShell("tests", "node scripts/precheck-tests.mjs", env)).then(stamp("reached tests")),
   ]);
   const groups = [guards, typecheck, convex, architecture, tests].filter(Boolean);

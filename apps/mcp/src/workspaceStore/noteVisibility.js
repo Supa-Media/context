@@ -14,9 +14,8 @@
  * writes the same audit event, activity line and search retier that the Convex action wrote, after the row change.
  */
 
-import { isBuiltIn, judgingSet, touchesChatHomes, writeAccess } from "./accessWrite.js";
+import { folderTiers, isBuiltIn, judgingSet, touchesChatHomes, writeAccess } from "./accessWrite.js";
 import { WriteOpRefused } from "./writeRefusal.js";
-import { visibilityOf } from "../privacy/engine.js";
 
 const VISIBILITIES = new Set(["private", "team"]);
 const ACTOR_ROLES = new Set(["owner", "editor", "member"]);
@@ -78,8 +77,7 @@ export function writeNoteVisibility(ctx, body) {
   if (row === null || row.kind !== "file") return DEFER;
 
   // The tier the note's folders give it, read as Convex reads them for a member (`visibilityOf`, folders only).
-  const folders = ctx.access.render("member", undefined, ctx.now)?.folders ?? [];
-  const inherited = visibilityOf(row.path, folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })));
+  const [inherited, lasting] = folderTiers(ctx, row.path);
 
   const token = row.noteId ?? row.id;
   const held = set.rows.find((record) => record.token === token && record.kind === row.kind) ?? null;
@@ -88,7 +86,7 @@ export function writeNoteVisibility(ctx, body) {
   const tier = asked.members ? "private" : asked.visibility;
   const grantees = listForTier(own, builtIn);
   const listed = (grantees ?? own).length > 0;
-  const base = tier === inherited && !listed ? "inherit" : tier;
+  const base = tier === inherited && tier === lasting && !listed ? "inherit" : tier;
 
   const result = writeAccess(ctx, {
     path: row.path,

@@ -25,6 +25,8 @@ jest.mock("../features/tex/chat/useAppChat", () => ({
   },
 }));
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Approval, DecisionAction } from "../features/approvals/gateway";
@@ -276,7 +278,13 @@ describe("a vault key's first use", () => {
     const tab = mount([], fakeApprovals({ items: [pay] }).view);
     expect(tab.find("tex-approval-always-ap_pay")).toBeNull();
     expect(tab.find("tex-approval-approve-ap_pay")).not.toBeNull();
-    expect(tab.find("tex-approval-pay-ap_pay")?.textContent).toContain("once, on this site only");
+    // The terms a yes really gives, read from where they are set, so the card can't promise others.
+    const pays = readFileSync(join(__dirname, "../../mcp/src/vault/pay.js"), "utf8");
+    const minutes = /PAY_TTL_MS = (\d+) \* 60 \* 1000/.exec(pays)?.[1];
+    const fills = /FILLS_PER_YES = (\d+)/.exec(pays)?.[1];
+    const said = tab.find("tex-approval-pay-ap_pay")?.textContent;
+    expect(said).toContain(`one purchase on this site, at this total, in the next ${minutes} minutes`);
+    expect(said).toContain(`filled up to ${fills} times`);
   });
 });
 

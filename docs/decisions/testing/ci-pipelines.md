@@ -18,6 +18,13 @@ touches the convex list in `.github/change-filters.yml`, and the gateway,
 mobile and Convex tests the change reaches, up to precheck's caps. It is the only name branch protection
 requires.
 
+A change to the title, the description or a label starts a new Merge check and
+cancels the one under way, which takes GitHub up to 18 seconds. An old run that
+finished green in that time could let auto-merge through, so the check notes the
+three before any guard reads them and compares them in its last step
+(`scripts/check-pr-unchanged.mjs`, 2026-12-25). Dropping either step, or putting
+anything slow after the last one, opens that gap again; its self-test fails.
+
 Everything else runs on main, in `full-checks.yml`. One run goes at a time, and
 merges that land meanwhile wait as one group and are tested once, on the
 newest. Production deploys only a commit that run passed on.
@@ -78,7 +85,9 @@ Each of those jobs says `continue-on-error`, because a job that calls a reusable
 workflow cannot, and the verdict lets their failure or timeout through
 (`DOES_NOT_HOLD` in `scripts/full-checks.mjs`). The machine runner's Linux tests
 and its end-to-end run still hold the deploy, and
-`release-machine-runner.yml` runs the Mac tests before it publishes.
+`release-machine-runner.yml` runs the Mac tests before it publishes. It publishes
+only when `publish` is ticked, so signing can be tried without a release: every
+runner that updates itself has a published one within hours, and none goes back.
 
 What would break if "simplified":
 
@@ -405,7 +414,8 @@ typecheck is the `mobile-typecheck` job: `pnpm typecheck` with
 `architecture-check: true` on the supa-framework workflow `ci.yml` calls. The
 command itself, `pnpm exec supa-architecture-check --base origin/<base>`,
 lives in that workflow; precheck runs it against `origin/main` (or `main`
-when that is the ref that exists). It needs `pnpm install` already. CLAUDE.md
+when that is the ref that exists), and lets one new exception through, a new
+`Cargo.lock` ([why](../repository-and-review.md#no-handwritten-file-over-1000-lines-and-the-allowance-only-shrinks)). It needs `pnpm install` already. CLAUDE.md
 requires it before a push.
 
 The script is the main module only when `fileURLToPath(import.meta.url)` is

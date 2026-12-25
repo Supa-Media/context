@@ -22,6 +22,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { normalizeMovePath } from "./contextMoveAuthorize";
 import { pinnedContextWorkspace } from "./pinnedContext";
 import { subtreeOf } from "./nodes/rowMove";
+import { listedOf } from "./chatRoster";
 import { chatHomeOf, ensureChatHome } from "./textGroupHome";
 import { oldNoteMoveAccess } from "./chatOldNotes";
 
@@ -92,9 +93,10 @@ export async function openChatHomeMove(
   if (pinned === null || pinned._id === chat.workspaceId) return { refused: "NO_PIN" };
   const actor = homeActor(chat);
   if (actor === null) return { refused: "NO_ACTOR" };
-  // A home that is not there yet is made for the people the chat already names; its next tag names the rest.
+  // A home that is not there yet is made for the people the chat already names; its next tag names the rest. Its own
+  // names follow the chat's newest list already (`chatRoster.ts`); the others are asked of it here.
   if ((await chatHomeOf(ctx, groupId)) === null) {
-    const people = [...new Set([actor, ...(chat.homeUsers ?? []), ...(chat.guestFolderUsers ?? [])])];
+    const people = [...new Set([...(chat.homeUsers ?? []), ...(await listedOf(ctx, chat, [actor, ...(chat.guestFolderUsers ?? [])]))])];
     await ensureChatHome(ctx, chat, people, actor);
   }
   const home = await chatHomeOf(ctx, groupId);

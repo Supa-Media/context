@@ -9,7 +9,7 @@
 
 import { Menu } from "../../../design/components/Menu";
 import type { MenuItem } from "../menuItem";
-import type { Anchor } from "./Popover";
+import type { Anchor } from "../../../design/components/Popover";
 
 type RowId = "above" | "below" | "delete" | "deleteNow";
 

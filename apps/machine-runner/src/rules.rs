@@ -22,6 +22,9 @@ pub const LONGEST_RUN_CEILING_MS: u64 = 24 * 60 * 60 * 1000;
 /// owner's; it is never a path, so it can never name somewhere else.
 pub const WORK_FOLDER: &str = "@work";
 pub const MAX_SLOTS: u32 = 8;
+/// What a computer's day and week are until its owner says otherwise (`DEFAULT_LIMITS` in `machineProtocol.cjs`).
+const USUAL_DAY_MS: u64 = 4 * 60 * 60 * 1000;
+const USUAL_WEEK_MS: u64 = 20 * 60 * 60 * 1000;
 
 /// Narrowing the owner keeps on the machine itself. Every field is optional;
 /// what is set only takes away.
@@ -144,6 +147,9 @@ pub struct Snapshot<'a> {
     /// Whether anyone is at the computer and whether it is on battery, read
     /// when the assignment arrived (`idle.rs`). Only `when: away` looks at it.
     pub presence: Presence,
+    /// On a server that runs everything in boxes (`boxes.rs`), whether one more of this run's size fits. It is held by
+    /// that and not by slots.
+    pub box_fits: Option<bool>,
 }
 
 /// A refusal, with when it stops holding where the runner knows.
@@ -236,7 +242,7 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
         return Err(no(Rule));
     }
     let l = &rules.limits;
-    if s.running >= l.slots {
+    if !s.box_fits.unwrap_or(s.running < l.slots) {
         return Err(no(Busy));
     }
     if !a.from_owner && l.keep_one_for_owner == Some(true) && s.running + 1 >= l.slots {
@@ -256,13 +262,15 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
     let day = s.ledger.day_of(s.now_ms, s.utc_offset_minutes);
     let tomorrow = Some(s.ledger.day_start_ms(day + 1, s.utc_offset_minutes));
     let today = s.ledger.day(day);
-    if today.total_ms() >= l.day_ms {
+    // Many runs at once use up the usual day in minutes, so a server counts only a limit its owner chose.
+    let counted = |ms: u64, usual: u64| s.box_fits.is_none() || ms != usual;
+    if counted(l.day_ms, USUAL_DAY_MS) && today.total_ms() >= l.day_ms {
         return Err(Refused {
             code: LimitDay,
             until: tomorrow,
         });
     }
-    if s.ledger.week_ms(day) >= l.week_ms {
+    if counted(l.week_ms, USUAL_WEEK_MS) && s.ledger.week_ms(day) >= l.week_ms {
         return Err(no(LimitWeek));
     }
     if let Some(cap) = l.week_tokens {

@@ -173,6 +173,7 @@ export function useRowInteractions(options: RowInteractionOptions): RowInteracti
    */
   useEffect(() => {
     attached.current?.setAttribute("draggable", latest.current.canDrag ? "true" : "false");
+    attached.current?.setAttribute("data-row-path", latest.current.path);
   });
 
   const ref = useCallback(
@@ -342,6 +343,8 @@ export function useRowInteractions(options: RowInteractionOptions): RowInteracti
       ];
 
       element.setAttribute("draggable", latest.current.canDrag ? "true" : "false");
+      // Which file this row is, so the focus can follow it through a rename (`FocusReturn`).
+      element.setAttribute("data-row-path", latest.current.path);
       for (const [type, handler, capture] of listeners) {
         element.addEventListener(type, handler, capture === true);
       }

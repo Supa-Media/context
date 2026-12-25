@@ -34,7 +34,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { deleteConvexPreview, emptyAndDeleteBucket, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
+import { deleteConvexPreview, emptyAndDeleteBucket, keyCountLine, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
 
 // The optional -preview suffix is the stray Worker name left by the secret bug (see deploy-preview.yml).
 const PREVIEW_WORKER = /^context-(mcp|agent|router|emulators)-pr([1-9][0-9]{0,6})(?:-preview)?$/;
@@ -293,9 +293,11 @@ export async function sweep(env, { log = console.log, runWrangler = wrangler, op
     .filter(Boolean);
   // A scoped token whose bucket was deleted by an older cleanup is still its pull request's.
   const tokenNumbers = [];
-  for (const account of storageAccounts(env)) {
+  for (const [at, account] of storageAccounts(env).entries()) {
     try {
-      for (const token of await listAccountTokens(tokenApi, account)) {
+      const tokens = await listAccountTokens(tokenApi, account);
+      log(keyCountLine(tokens.length, at, storageAccounts(env).length, "as the sweep starts"));
+      for (const token of tokens) {
         const of = previewTokenOf(token?.name);
         if (of) tokenNumbers.push(of.pr);
       }

@@ -33,6 +33,12 @@
  *    once. `acted: true`: a tool that can change something was asked, so nothing is repeated and a person sees it.
  *    Any 2xx is received; anything else may be sent again.
  *
+ * 5. `TexRoutines.botTurnWork({ workspaceId, bot, turnId, name, args })`, Context to Tex over the `TEXTING` binding →
+ *    `{ ok, text }`: a thread tool asked for by the bot's own turn on its owner's computer. Tex started that turn on
+ *    `/agent/machine/assign` with `kind: "turn"`, `turnId` and `workTools: [{ name, description, inputSchema }]`, and
+ *    Context shows those tools to that run's grant alone. Tex takes a call only for the turn it is running now. No
+ *    answer means it may have been done.
+ *
  * Pure, with no imports. It holds no wording and no secret.
  */
 "use strict";

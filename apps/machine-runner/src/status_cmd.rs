@@ -13,7 +13,9 @@ pub(crate) async fn status(state: &State, home: &std::path::Path, json: bool) ->
     let ledger = state.ledger();
     let day = ledger.day_of(machine::now_ms(), offset);
     let m = state.machine();
-    let paired = state.grant(None).is_ok();
+    // The system service's grant is out of this account's reach; what it paired as is not a secret.
+    let system = service::system_installed();
+    let paired = state.grant(None).is_ok() || (system && !m.machine_id.is_empty());
     let today = ledger.day(day).total_ms() / 60_000;
     let week = ledger.week_ms(day) / 60_000;
     let (day_limit, week_limit) = (rules.limits.day_ms / 60_000, rules.limits.week_ms / 60_000);
@@ -55,11 +57,14 @@ pub(crate) async fn status(state: &State, home: &std::path::Path, json: bool) ->
     println!(
         "Service: {}",
         match service {
-            Some("system") => "installed (system unit, starts at boot)",
+            Some("system") => "installed (starts with this computer)",
             Some(_) => "installed",
             None => "not installed",
         }
     );
+    if !system {
+        println!("Bots: off. They need the system service, which keeps this computer's key in an account of its own:\n  {}", crate::guard::INSTALL_COMMAND);
+    }
     for line in when_lines(when, standing) {
         println!("{line}");
     }

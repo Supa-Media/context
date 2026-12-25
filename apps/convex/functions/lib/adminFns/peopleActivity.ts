@@ -21,6 +21,7 @@ import type { Doc, Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { dayKey } from "../usage";
 import { activePeopleValidator } from "./activePeople";
+import { growthTotalsValidator } from "./growthTotals";
 import { datasets, sql, type Fetcher, type Row, type TexStatsEnv } from "./texStats";
 
 export const ACTIVITY_DAYS = 30;
@@ -62,6 +63,8 @@ export const activityRowsValidator = v.object({
   truncated: v.boolean(),
   /** Only when the Active people page asked (`activePeople.ts`); `people` is empty then. */
   active: v.optional(activePeopleValidator),
+  /** Only when the Growth page asked (`growthTotals.ts`): counts, nobody's name; `people` is empty then. */
+  totals: v.optional(growthTotalsValidator),
 });
 export type ActivityRows = Infer<typeof activityRowsValidator>;
 
@@ -147,6 +150,8 @@ export const peopleActivityValidator = v.object({
   notesError: v.union(v.string(), v.null()),
   /** The Active people page's answer, when it asked with `window` (`activePeople.ts`); `people` is empty then. */
   active: v.optional(activePeopleValidator),
+  /** Only when the Growth page asked (`growthTotals.ts`): counts, nobody's name; `people` is empty then. */
+  totals: v.optional(growthTotalsValidator),
 });
 export type PeopleActivity = Infer<typeof peopleActivityValidator>;
 

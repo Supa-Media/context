@@ -1,0 +1,287 @@
+/**
+ * A LOGIN ADDED TO A REQUEST ON ITS WAY OUT OF A PERSON'S OWN COMPUTER (SUPA-316,
+ * docs/decisions/app-and-console/computer-logins.md; the wire is `machineProtocol.cjs` `machineOutSigningText`).
+ *
+ * A bot's run on a computer its person keeps for their bots holds no login. The computer's runner sends the run's
+ * requests for the websites the assignment named to `/machines/out`, signed with the computer's key. This checks, opens
+ * the login that same person saved, adds it, sends the request on and streams the answer back.
+ *
+ * WHO MAY SPEND ONE. The workspace object says whether this is a live run of this computer, started from the version
+ * its person approved (`workspaceStore/loginRuns.js`), and the run's own grant must resolve to that person and that
+ * bot. The vault opens only what that person saved. While an answer streams, the object is asked again and the answer
+ * cut once the run is over or the computer's mark is gone.
+ *
+ * WHAT IS KEPT. Nothing that passes: no address, header, body or answer is written or logged. The log has ids, which
+ * kind of login, how it ended and the website's status. The address comes in a header named so that Cloudflare's own
+ * request logs leave it out.
+ */
+
+import { computerLoginsOn } from "../machines/ownComputers.js";
+import { actorFor } from "../context/identity.js";
+import { createControlPlane, sha256Hex } from "../controlPlane.js";
+import { allowedAddress, CLAUDE_HOST, OPENAI_HOST } from "../botRunner/computerLogins.js";
+import { environmentSignInFacts, environmentSignInsOn } from "../botRunner/environmentSignIns.js";
+import { openNetworkSecrets } from "../botRunner/networkSecrets.js";
+import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
+import { botSpentHere, countBotSpend, spendMicroUsd } from "../botRunner/spend.js";
+import { call } from "../machines/jobCalls.js";
+import { resolveSession, SessionRefusal, storeForSession } from "../session.js";
+import { claudeHeaders, withClaudeSignIn } from "./claudeSignIn.js";
+import { accountsAnswer, CHATGPT_HOST, codexWayOut, withCodexSignIn } from "./codexSignIn.js";
+import { GITHUB_HOSTS, githubLogin, githubRequest } from "./githubOut.js";
+import { holds, spellingsOf, withoutLogins } from "./loginScan.js";
+import { countedBody } from "./planUsage.js";
+
+export const LOGIN_OUT_PATH = "/machines/out";
+const STATE = "x-context-out";
+const MAX_ADDRESS = 8192;
+/** A sign-in's request is held, since it may be sent on a second one, at Anthropic's own ceiling; any other body is streamed through. */
+const MAX_HELD_BYTES = 32 * 1024 * 1024;
+/** While an answer is on its way, whether the run may still have it is asked this often. */
+const LOOK_AGAIN_MS = 15_000;
+/** Looks in a row that could not be answered before the answer is cut all the same. */
+const MISSES = 2;
+
+const STATUS = { unauthorized: 401, unknown_run: 403, not_allowed: 403, no_login: 409, over_limit: 409, login_in_answer: 502, unreachable: 502, busy: 503 };
+const refused = (error) => Response.json({ error }, { status: STATUS[error], headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
+
+/**
+ * A connection's own, the login's, or a proxy's: never sent on, whatever the runner passed. Nor a range: a login a website
+ * repeats is only seen whole. Nor one that some websites take for another address or method than the one that was checked.
+ */
+const NOT_SENT = /^(authorization|x-api-key|cookie2?|host|content-length|connection|keep-alive|te|trailer|transfer-encoding|upgrade|expect|accept-encoding|range|if-range|forwarded|via|proxy-.*|cf-.*|x-forwarded-.*|x-real-ip|x-original-.*|x-rewrite-.*|x-envoy-.*|x-(http-)?method(-override)?|x-context-.*|x-out-.*)$/;
+const NOT_RETURNED = /^(set-cookie2?|connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade|content-length|content-encoding|alt-svc|x-context-.*)$/;
+
+function log(fields) {
+  try {
+    console.log(JSON.stringify({ event: "login_out", ...fields }));
+  } catch {
+    // Logging never breaks the answer.
+  }
+}
+
+/** What the runner says of the request, or null when any of it is missing or malformed. */
+function askOf(request) {
+  const header = (name) => request.headers.get(name) ?? "";
+  const grant = /^Bearer (cmg_[0-9a-f]{64})$/.exec(header("Authorization"))?.[1];
+  const runGrant = header("x-context-run-token");
+  const packed = header("x-context-out-token");
+  const at = /^[0-9]{13}$/.test(header("x-context-at")) ? Number(header("x-context-at")) : null;
+  if (grant === undefined || at === null || !/^[!-~]{16,512}$/.test(runGrant) || packed === "" || packed.length > MAX_ADDRESS || !/^[A-Za-z0-9_-]+$/.test(packed)) return null;
+  let address;
+  try {
+    address = atob(packed.replace(/-/g, "+").replace(/_/g, "/"));
+  } catch {
+    return null;
+  }
+  // A URL is plain ASCII once written out; nothing else is one.
+  if (!/^https:\/\/[!-~]+$/.test(address)) return null;
+  return { grant, runGrant, address, at, runId: header("x-context-run"), nonce: header("x-context-nonce"), signature: header("x-context-signature"), method: request.method };
+}
+
+/** The coding tool's own headers, as the runner passed them. */
+function toolHeaders(request) {
+  const headers = new Headers();
+  for (const [name, value] of request.headers) {
+    const own = name.startsWith("x-out-") ? name.slice("x-out-".length) : "";
+    if (own !== "" && !NOT_SENT.test(own)) headers.set(own, value);
+  }
+  return headers;
+}
+
+/** The run's person, from the run's own grant: its session and store, or null when it is not `run`'s any more. */
+async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve, openStore }) {
+  let session;
+  try {
+    session = await resolve(runGrant, null, controlPlane);
+  } catch (error) {
+    if (error instanceof SessionRefusal) return null;
+    throw error;
+  }
+  const bot = botOfClient(session.actorClientId) ?? helperOfClient(session.actorClientId);
+  if (session.workspaceId !== workspaceId || session.actorUserId !== run.ownerId || bot !== run.bot || !computerLoginsOn(session)) return null;
+  const store = await openStore(session, env, controlPlane);
+  store.actor = actorFor(session);
+  return { session, store };
+}
+
+/** One request with its login: `{response, secrets, kind}`, or null when none could be used. */
+async function sent({ env, url, run, store, headers, body, request, signal, fetcher, renew, out, now }) {
+  const environment = run.environment;
+  const send = (base) => async (header, value) => {
+    const all = new Headers(base);
+    all.set("accept-encoding", "identity");
+    all.set(header, value);
+    return await fetcher(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body, ...(body instanceof ReadableStream ? { duplex: "half" } : {}) }) });
+  };
+  if (url.hostname === CLAUDE_HOST) {
+    const signIns = environmentSignInsOn(env) ? (await environmentSignInFacts(store, environment, { now: now() })).find((each) => each.harness === "claude-code") : null;
+    // Someone signed in with a plan is never moved to a key that costs money because the plan rests.
+    if (signIns?.connected) {
+      const answer = await withClaudeSignIn(store, environment, { bot: run.bot, now, send: send(claudeHeaders(headers, { signIn: true })) });
+      return answer === null ? null : { ...answer, kind: "claude" };
+    }
+  }
+  if (url.hostname === CHATGPT_HOST) {
+    if (!environmentSignInsOn(env)) return null;
+    const known = accountsAnswer(url);
+    if (known !== null) return { response: known, secrets: [], kind: "codex" };
+    if (out === null) return null;
+    const answer = await withCodexSignIn(store, environment, { env, bot: run.bot, now, given: headers, fetcher: renew, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
+    return answer === null ? null : { ...answer, kind: "codex" };
+  }
+  if (GITHUB_HOSTS.includes(url.hostname)) {
+    if (githubRequest(url, request.method, run.repos) === "stranger") return { response: await send(headers)("accept", headers.get("accept") ?? "*/*"), secrets: [], kind: "github_public" };
+    const login = await githubLogin(env, { workspaceId: store.actor.workspaceId, repos: run.repos, host: url.hostname, fetcher: renew, now });
+    if (login === null) return null;
+    const response = await send(headers)(login.header, login.value);
+    // One GitHub no longer takes is not used again; the tool asks again by itself.
+    if (response.status === 401) login.forget();
+    return { response, secrets: [login.value], kind: "github" };
+  }
+  const [secret] = await openNetworkSecrets(store, environment, { host: url.hostname });
+  if (secret === undefined) return null;
+  const base = url.hostname === CLAUDE_HOST ? claudeHeaders(headers, { signIn: false }) : headers;
+  return { response: await send(base)(secret.header, secret.value), secrets: [secret.value], kind: url.hostname === CLAUDE_HOST ? "claude_key" : url.hostname === OPENAI_HOST ? "openai_key" : "website" };
+}
+
+/** Whether the bot is over its card's limit for today; the count itself, once an answer says what it used. */
+const spendHere = (env, workspaceId, { owner, bot }) => ({
+  over: async () => (await botSpentHere(env, workspaceId, { owner, bot })).over === true,
+  add: async (model, usage, key) => await countBotSpend(env, workspaceId, { owner, bot, usd: spendMicroUsd(model, usage) / 1e6, key }),
+});
+
+/** `/machines/out`, any method. */
+export async function handleLoginOut(request, env, deps = {}) {
+  const { fetcher = (...args) => fetch(...args), resolve = resolveSession, codexOut = codexWayOut(env), openStore = storeForSession, callWorkspace = call, spendOf = spendHere, now = Date.now, lookAgainMs = LOOK_AGAIN_MS } = deps;
+  const ask = askOf(request);
+  if (ask === null) return refused("unauthorized");
+  const controlPlane = deps.controlPlane ?? createControlPlane(env);
+  let where = {};
+  try {
+    const machine = await controlPlane.texMachineResolve(ask.grant);
+    if (machine === null) return refused("unauthorized");
+    const { machineId, workspaceId } = machine;
+    const { grant: _grant, runGrant, ...signed } = ask;
+    const answered = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "use", machineId, ...signed, grantHash: await sha256Hex(runGrant) });
+    where = { workspaceId, machineId };
+    if (answered?.ok !== true) {
+      const code = ["unauthorized", "unknown_run"].includes(answered?.code) ? answered.code : "busy";
+      log({ ...where, outcome: code });
+      return refused(code);
+    }
+    const { run } = answered;
+    where = { ...where, runId: ask.runId, bot: run.bot };
+    const url = allowedAddress(ask.address, ask.method, run.hosts, run.repos);
+    if (url === null) {
+      log({ ...where, outcome: "not_allowed" });
+      return refused("not_allowed");
+    }
+    const person = await personOf(run, runGrant, workspaceId, env, { controlPlane, resolve, openStore });
+    if (person === null) {
+      log({ ...where, outcome: "unknown_run" });
+      return refused("unknown_run");
+    }
+    // A model's use is held to the bot's own limit for the day, whoever pays, as in the cloud.
+    const model = [CLAUDE_HOST, OPENAI_HOST, CHATGPT_HOST].includes(url.hostname);
+    const spend = model ? spendOf(env, workspaceId, run) : null;
+    if (spend !== null && (await spend.over())) return refused("over_limit");
+    return await passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, now, lookAgainMs });
+  } catch {
+    // What went wrong could quote the request or a login.
+    log({ ...where, outcome: "failed" });
+    return refused("busy");
+  }
+}
+
+/** Watches the run while its request is out: `signal` ends the request once the run may not have the answer any more. */
+function watching({ env, where, run, callWorkspace, now, lookAgainMs, request }) {
+  const controller = new AbortController();
+  let missed = 0;
+  let looking = false;
+  const stop = () => {
+    clearInterval(timer);
+    clearTimeout(end);
+    request.signal?.removeEventListener("abort", cut);
+  };
+  const cut = () => {
+    stop();
+    controller.abort();
+  };
+  const look = async () => {
+    if (looking) return;
+    looking = true;
+    const answer = await callWorkspace(env, where.workspaceId, "ws.machine.logins", { act: "live", machineId: where.machineId, runId: where.runId }).catch(() => null);
+    looking = false;
+    missed = typeof answer?.ok === "boolean" ? 0 : missed + 1;
+    if (answer?.ok === false || missed >= MISSES) cut();
+  };
+  const timer = setInterval(() => void look(), lookAgainMs);
+  const end = setTimeout(cut, Math.max(0, run.deadline - now()));
+  if (request.signal?.aborted) cut();
+  else request.signal?.addEventListener("abort", cut, { once: true });
+  return { signal: controller.signal, stop, cut };
+}
+
+/** The request's body: none, a sign-in's whole within the ceiling, or the stream as it is; false when it is too long. */
+async function bodyOf(request, url) {
+  if (request.body === null || request.method === "GET" || request.method === "HEAD") return null;
+  if (![CLAUDE_HOST, CHATGPT_HOST].includes(url.hostname)) return request.body;
+  if (Number(request.headers.get("content-length")) > MAX_HELD_BYTES) return false;
+  const bytes = await request.arrayBuffer();
+  return bytes.byteLength > MAX_HELD_BYTES ? false : bytes;
+}
+
+async function passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, now, lookAgainMs }) {
+  const body = await bodyOf(request, url);
+  if (body === false) return refused("not_allowed");
+  const watch = watching({ env, where, run, callWorkspace, now, lookAgainMs, request });
+  let answer;
+  let reached = false;
+  const noted = (send) => send && ((...args) => ((reached = true), send(...args)));
+  try {
+    answer = await sent({ env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
+  } catch {
+    watch.stop();
+    log({ ...where, outcome: reached ? "unreachable" : "vault_unread" });
+    return refused(reached ? "unreachable" : "busy");
+  }
+  if (answer === null) {
+    watch.stop();
+    log({ ...where, outcome: "no_login" });
+    return refused("no_login");
+  }
+  const { response, secrets, kind } = answer;
+  const spellings = spellingsOf(secrets);
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  let leaked = holds(response.statusText ?? "", spellings);
+  for (const [name, value] of response.headers) {
+    if (holds(`${name}: ${value}`, spellings)) leaked = true;
+    if (!NOT_RETURNED.test(name)) headers.set(name, value);
+  }
+  // `fetch` has undone gzip and brotli by here. Anything else can't be read, so it can't be looked through.
+  const packing = (response.headers.get("content-encoding") ?? "identity").toLowerCase();
+  if (leaked || !["identity", "gzip", "br", ""].includes(packing)) {
+    watch.cut();
+    log({ ...where, kind, outcome: leaked ? "login_in_answer" : "unreadable", status: response.status });
+    return refused(leaked ? "login_in_answer" : "unreachable");
+  }
+  headers.set(STATE, "used");
+  log({ ...where, kind, outcome: "used", status: response.status });
+  if (response.body === null) {
+    watch.stop();
+    return new Response(null, { status: response.status, headers });
+  }
+  const counted = spend === null || !response.ok ? response.body : countedBody(response.body, async (name, usage) => {
+    // The answer is on its way by the time its cost is known, so a count that can't be written is said in the log.
+    if (name !== null) await spend.add(name, usage, `${ask.runId}:${ask.nonce}`).catch(() => log({ ...where, outcome: "spend_unwritten" }));
+  });
+  const passed = withoutLogins(counted, spellings, {
+    done: (how) => {
+      if (how === "whole") watch.stop();
+      else watch.cut();
+      if (how === "login" || how === "cut") log({ ...where, kind, outcome: how === "login" ? "login_in_answer" : "cut" });
+    },
+  });
+  return new Response(passed, { status: response.status, headers });
+}

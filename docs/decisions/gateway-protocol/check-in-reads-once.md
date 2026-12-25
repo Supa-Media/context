@@ -32,3 +32,23 @@ machines' clocks, so a skew moves time between them without changing the sum.
 A negative time is not recorded: when the clocks differ by more than the trip
 on the wire, only the other number is kept, and it is too large. Judge only
 check-ins that have both.
+
+### The project list, flag or no flag (2026-12-25)
+
+A check-in that finds a mail thread about a project asks whether that project is
+finished (`asks/finishedWork.js`), which read the whole project list: three
+statements a project, then each project's lifecycle sheet, which it never used.
+The list now finds its projects in one statement (`projectIndex.js` `HELD`), and
+`sheets: false` leaves the sheets out. The answer is the same, so it has no flag;
+tests hold it to the rows read one at a time.
+
+### A bot's last 24 hours, flag or no flag (2026-12-25)
+
+Every check-in ends with that bot's own last 24 hours of obligations
+(`obligationLog.js` `summary`). To say it, the object read every bot's events of
+the day, about 5,100 rows a check-in in production, and looked up the note
+behind each of the bot's own events, one at a time. It now reads that bot's rows
+by its index and looks each note up once. The counts are the same, so it has no
+flag; a test holds it to the answer worked out from every bot's rows. A read
+that names who holds each position still takes every row, because a review
+waiting on a position counts for its holder.

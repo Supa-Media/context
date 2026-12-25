@@ -2,7 +2,8 @@
 
 [One kind of bot](./one-kind-of-bot.md) puts Tex's graph in charge of every bot. Tex runs in its own Worker and holds no
 card, no list of grants and no sign-in, so what it needs of a bot it asks Context for. This note is the rules of that
-door. Every part is behind a flag that is on for staff alone, and with the flags off each path answers as it did before.
+door. Every part is behind a flag
+([who has each](./one-kind-of-bot.md#flags)), and with the flags off each path answers as it did before.
 
 ## One read of the card, checked every time
 
@@ -13,6 +14,18 @@ the next call, and the common read is one note, not a listing. The log line `tex
 whether the place was kept (`botRunner/texBotCard.js`).
 
 Another person's bot and a bot that isn't there get one answer. A card that couldn't be read is an error, never "nothing chosen".
+
+## The model is the card's (Dev2, 2026-12-25)
+
+"It should run whatever model is specified on the bots card." The settings answer carries `model`, which
+`botRunner.cjs` `ourModelOf` reads from the card's `model:` line, and Tex runs the bot's turns on it:
+
+- a Claude model we list runs as named;
+- another provider's model, which our road can't run, has the Claude model of its size, never a smaller one;
+- no `model:` line, or a name we don't list, has the default every bot has, Claude Sonnet 5.5.
+
+What it costs is counted at that model's list price, on the bot's own `daily_limit` and on its person. The meter in the
+control plane needs a price row for every model named here, or a turn is counted at a fraction of its cost.
 
 ## A run's grant, and its end
 
@@ -34,23 +47,21 @@ A bot that runs on Tex gets a grant for each run, as the runner's do, and the to
 
 A bot's run spends the built-in model through `tex_model` with the purpose `bot-run`, and with no other purpose. It is
 counted on its person's personal workspace, whichever workspace the bot works in, so a shared workspace never pays for
-one member's bot. No new cap: it is the cap their own texts are under.
+one member's bot. It is counted there apart from their texts, for the costs report, and no count of turns stops it (Dev2,
+2026-12-25: "why do they have limits? they already have budgetary limits"). Its card's `daily_limit` in dollars does, read
+before each start and each round (below). What sharing one count cost: a busy bot used up the 500 turns its person's own
+texts are held to, and Tex stopped answering them.
 
-## A person's plan, spent without Tex holding it
+## Tex's cloud never runs on a saved login
 
-Seyi, 2026-12-24, on whether Context may keep a person's Claude sign-in to run their bot in our cloud: sign-ins are tied
-to the bot's environment. So nothing new stores one. Claude Code runs in Tex's box with no sign-in, and each model request
-it makes comes to `/tex-mcp/plan-model` (`http/planModelDoor.js`). The gateway opens the environment's saved sign-in, adds
-it to that one request and streams the answer back. Tex, its box and the model never hold it.
+A Claude login saved in an environment is for use on its owner's own computer, and Tex's cloud isn't one (Dev2, 2026-12-25;
+asked whether Tex answers on our usual model when that computer is off: "exactly"). So `/tex-mcp/plan-model`
+(`http/planModelDoor.js`) answers "none" to everyone who may ask, and opens nothing: no store, no login, no request
+onward. It was built on 2026-12-24 to add the saved login to each request from Tex's box. The path stays because the
+published contract names it, and "none" sends an older Tex to our usual model.
 
-- **Who can spend it.** The person who saved it, on their own texting grant, or a bot's run that is theirs. The vault
-  matches the person who saved each entry, so an environment or a card somebody else wrote opens nothing.
-- **Only in a person's own personal workspace, for now.** `mayUseWorkspace` is the one line that says so. A shared
-  workspace's environment answers "no environment", as one that isn't there does. Opening it is a decision, not a fix.
-- **A request that may have run is never sent twice.** Another of the person's sign-ins is tried only when the provider
-  refused the sign-in itself (401, 403 or 429). A plan the provider says is at its limit rests until the time it gives.
-- **What comes back.** A refusal is scrubbed of the sign-in, a failed request answers a fixed phrase, and the log has
-  ids, a slot name and a status.
+An API key of the person's own could be served here one day. That is a new decision, not a switch: a key of its own kind
+in the environment, opened only for the person who saved it, sent as a key and not as a login, and billed to its owner.
 
 ## Moving a bot, and its work list
 
@@ -74,7 +85,8 @@ day, with the box's prices and weights. A model with no list price is counted as
 - **Read before each round, written after it.** A count that can't be read runs nothing. A round whose cost can't be
   written is not handed back. The person's plan counts too, at list price; that answer streams, so a count that fails
   there is said in the log and missed.
-- **Two limits, told apart.** `daily_cap` is the person's own allowance, `bot_limit` the card's. Each refusal says when it
+- **Two limits, told apart.** `daily_cap` is the person's own allowance, which no bot's run is held to since 2026-12-25,
+  and `bot_limit` the card's. Each refusal says when it
   lifts. Anything else that goes wrong carries neither, so it is never read as over the limit.
 - **A helper in the bot's box joins the same count** through `countBotSpend` (`botRunner/spend.js`), on the bot and never
   its person. Each report has a key, so one sent twice counts once.
@@ -93,7 +105,7 @@ to stop as them: its grants have ended, so it can write nothing to Context, and 
 
 ## Known limits
 
-Both were weighed in review and accepted for the staff stage.
+Both were weighed in review and accepted. The second needs `bots.engine-choice`, which is on for staff alone.
 
 - **A run can get another grant for the same bot before its own ends,** as the runner's can today.
 - **Only a refusal is scrubbed of the sign-in.** A successful answer is streamed as it arrives, so nothing reads it first.
