@@ -18,7 +18,8 @@ import { Text } from "../../../../design/components/Text";
 import { layout, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { RowText } from "./RowText";
-import { dropWords, usesLine, type OrderState, type Provider, type ProviderId, type RunOrder } from "./runOrder";
+import type { Provider, ProviderId, RunOrder } from "./runOrder";
+import { dropWords, usesLine, type OrderState } from "./runOrderWords";
 import type { BotRunIO } from "./useBotRunIO";
 
 export interface OrderControl {

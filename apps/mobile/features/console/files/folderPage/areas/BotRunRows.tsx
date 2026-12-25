@@ -30,7 +30,7 @@ import type { EnvironmentSummary } from "./environments";
 import { workspaceWords, type KeptWorkspace } from "./runHealth";
 import { WorkspaceEditor, type FreshControl } from "./WorkspaceRow";
 import { RunOrderEditor, useRunOrder } from "./RunOrderRow";
-import { orderValue } from "./runOrder";
+import { orderValue } from "./runOrderWords";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
 import { BotLoginsEditor, loginsWords, useBotLogins } from "./BotLogins";
 import { COMPUTERS_ELSEWHERE_NOTE, COMPUTER_HELPER_NOTE, COMPUTER_NOTE, NO_COMPUTERS_NOTE, computerChoices, computerWords, noComputers, type RunComputer } from "./botComputers";

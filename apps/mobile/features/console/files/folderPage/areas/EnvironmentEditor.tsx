@@ -14,7 +14,7 @@ import { StyleSheet } from "react-native";
 import type { PropertyChanges } from "../useFolderPage";
 import { summaryWords, titleOf, type EnvironmentSummary } from "./environments";
 import { EditFoot, Note, OptionRows } from "./RunParts";
-import { lostWords } from "./runOrder";
+import { lostWords } from "./runOrderWords";
 import { useSecretCounts } from "./EnvironmentsList";
 import type { BotRunIO } from "./useBotRunIO";
 
