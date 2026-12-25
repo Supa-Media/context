@@ -64,6 +64,19 @@ describe("the list of flags", () => {
     expect(real.flagProblems(kept, "2027-01-31")).toEqual([]);
   });
 
+  test("the two flags moved to January 15, 2027 still run out that day", async () => {
+    // `longLived` lets a flag pass the 7-day limit but also ends the date check, so the date is checked here. A flag
+    // launched since is no longer in the list, and that is fine; take its id out here too.
+    const real = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
+    const today = real.todayOf();
+    for (const id of ["console.growth-page", "tex.group-roster"]) {
+      const flag = real.FLAGS[id];
+      if (flag === undefined) continue;
+      expect(flag.expires <= "2027-01-15", `${id}: moved past January 15, 2027`).toBe(true);
+      expect(real.daysLeft(flag, today), `${id}: expired on ${flag.expires}. Launch it (delete the flag, keep the code).`).toBeGreaterThanOrEqual(0);
+    }
+  });
+
   test("every flag the code reads is in the list", async () => {
     // A check on an id not in the list is always off, so a typo or a launched flag left behind would silently never
     // run. Every `flagOn`, `useFlag`, `flagOnFor`, `peopleWithFlag` and `flagMode` naming a literal id is checked.
