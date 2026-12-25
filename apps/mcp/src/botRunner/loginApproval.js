@@ -3,7 +3,7 @@
  * of `/app/bots/run`:
  *
  * - `{op: "logins-status", bot}` → `{on, version, approved, changed, approvedAt, environment, hosts, repos}`: the hash of the bot's
- *   card and environment as they are now, whether that very version was approved, which of the two changed since an
+ *   card and environment as they are now, and of whether GitHub is offered there; whether that very version was approved, which of the two changed since an
  *   earlier yes, when that yes was, the websites a login is added for, and the environment's
  *   repositories. Never a login.
  * - `{op: "logins-approve", bot, version}` → `{ok}`: approves the version the person was shown. One that changed since
@@ -50,7 +50,7 @@ export async function loginsAct(ask, store, session, env, card, { person, comput
     const gone = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "withdraw", ...of }).catch(() => null);
     return gone?.ok === true ? [{ ok: true }, 200] : refused(BUSY);
   }
-  const read = await readForLogins(card, { store, session, readNote }).catch(() => ({ skip: "unread" }));
+  const read = await readForLogins(card, { store, session, env, readNote }).catch(() => ({ skip: "unread" }));
   if (read.skip) return refused(read.skip === "unread" ? BUSY : "The bot's card or its environment can't be read. Check both, then try again.");
   if (ask.op === "logins-status") {
     const kept = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "approved", ...of }).catch(() => null);

@@ -71,6 +71,25 @@ account (its conversations, settings, apps and plugins) is refused.
 **Turning sign-ins off reaches computers too.** With `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off`, no new run is offered an
 environment's Claude or ChatGPT sign-in and a run already going gets none for its next request. Saved keys go on working.
 
+**GitHub** (`apps/mcp/src/http/githubOut.js`). A run gets it when its environment lists repositories and the bots' GitHub App is
+for its workspace. Context makes the App's token for exactly those repositories, so GitHub itself refuses any other, keeps it in
+memory for ten minutes and never sends it to the computer. The list is the one its person approved: it is kept with the run, and
+a changed one needs approving again. Whether GitHub is offered at all is part of what they approve (the hash is `v2` since), so a
+yes from before a workspace had it doesn't cover it. Whether the App is for the workspace is also asked on every request, before a
+kept token is used.
+
+- github.com: git's own three addresses of those repositories get the token. Any other page may be read as a stranger reads it,
+  with no login, so a public repository can still be cloned and a release downloaded.
+- api.github.com: the parts of a repository a bot works with (its files, branches, issues, pull requests, checks, releases and
+  Actions runs), GraphQL, which `gh` uses, and search. The App's own rights hold there too: it has none to issues today. Its keys, hooks, people, settings, secrets and runners are refused, and
+  so are GitHub's addresses that make a token. GraphQL is one address, so there only the token's own rights hold a run back.
+- A GitHub key a person saved for themselves is never used: it may reach far more than the environment's repositories.
+- A download of a private archive, a run's log or an artifact is answered with GitHub's own short-lived link. That link does
+  reach the computer, and works for whoever has it until it runs out.
+- A push may change the workflow files of those repositories, as in the cloud.
+- Not yet: Git LFS and uploading a release's files. In JavaScript alone, looking a clone through for the token took about 18 ms
+  a megabyte on a developer's machine, so a clone of a gigabyte or more should be tried before it is relied on.
+
 **Nothing that passes is kept.** No address, header, body or answer is written or logged: only ids, which kind of login, how it
 ended and the website's status. The gateway's own request logging is off (`invocation_logs = false`), and the address travels in
 a header with "token" in its name, which Cloudflare leaves out of its logs.
@@ -81,7 +100,7 @@ a header with "token" in its name, which Cloudflare leaves out of its logs.
   the bot may use what the run uses. It can't take the login away with it. Accepted for the owner's own bots alone.
 - **It does not judge what a bot reads.** Notes beside the card, such as its MEMORY.md, are not part of the approval. A bot that is
   talked into something can use its logins for it until its run ends, as it can in the cloud.
-- **Not in the first version:** GitHub and Antigravity.
+- **Not in the first version:** Antigravity.
 
-Reversing any of this fails `loginRuns.test.mjs`, `loginOut.test.mjs` or `loginCodex.test.mjs`; each check there was broken on purpose and seen to
+Reversing any of this fails `loginRuns.test.mjs`, `loginOut.test.mjs`, `loginCodex.test.mjs` or `loginGithub.test.mjs`; each check there was broken on purpose and seen to
 fail.

@@ -35,6 +35,7 @@ use tokio::process::Command;
 
 pub mod disk;
 pub mod door;
+mod environment;
 mod filter;
 pub mod image;
 pub mod room;
@@ -72,6 +73,17 @@ pub fn refused(a: &Assign) -> bool {
         || !a.network
         || a.computer_use
         || !crate::logins::brings(a, a.tool)
+}
+
+/// Whether this computer can't take the run, `boxed` or not. An environment brings a script and a network rule. They are
+/// only for a box: elsewhere the script would run on somebody's computer, and nothing would hold the run to the rule.
+/// And a box takes no run without one: a rule that is missing must not mean every website.
+pub fn turned_away(a: &Assign, boxed: bool) -> bool {
+    if boxed {
+        refused(a) || a.environment.is_none()
+    } else {
+        a.environment.is_some()
+    }
 }
 
 fn program() -> PathBuf {
@@ -212,6 +224,8 @@ pub struct Boxed {
     state: State,
     _door: Option<door::Host>,
     port: u16,
+    /// What its first program puts in it (`environment.rs`).
+    environment: Option<PathBuf>,
     disk: Option<disk::Watch>,
     /// `close` has ended it, so there is nothing left to end.
     closed: bool,
@@ -256,16 +270,22 @@ impl Boxed {
             // Podman would make it to put the sign-in in, for the account that starts the box and not for the run.
             make_private_dir(&folder.join("home/.codex")).map_err(io::Error::other)?;
         }
+        let run_dir = state.run_dir(&a.run_id);
+        let environment = match &a.environment {
+            Some(environment) => Some(environment::write(&run_dir, environment)?),
+            None => None,
+        };
         Ok(Some(Boxed {
             name: format!("context-{}", a.run_id),
             folder,
-            run_dir: state.run_dir(&a.run_id),
+            run_dir,
             runner_exe: runner_exe.to_path_buf(),
             size: Size::of(a),
             ends_in_s: a.deadline.saturating_sub(now_ms) / 1000 + GRACE_S,
             state: state.clone(),
             _door: None,
             port: 0,
+            environment,
             disk: None,
             closed: false,
             using: Some(using),
@@ -321,10 +341,11 @@ impl Boxed {
         cmd.arg(image::NAME)
             .arg(RUNNER)
             .args(["box-door", "--port", &self.port.to_string(), "--socket"])
-            .arg(self.socket())
-            .arg("--")
-            .arg(exe)
-            .args(args);
+            .arg(self.socket());
+        if let Some(environment) = &self.environment {
+            cmd.arg("--environment").arg(environment);
+        }
+        cmd.arg("--").arg(exe).args(args);
         Ok(cmd)
     }
 
@@ -499,16 +520,26 @@ fn only_the_conversation(folder: &Path) {
 /// Waits until a box can start here, building the image if need be.
 pub async fn ready(state: &State) {
     sweep(state, true).await;
+    let mut failed = 0;
     loop {
-        if let Err(why) = image::renew(&homes(state).join("empty")).await {
-            eprintln!("the box's image was not built: {why}");
+        match image::renew(&homes(state).join("empty")).await {
+            Ok(()) => failed = 0,
+            Err(why) => {
+                failed += 1;
+                eprintln!("the box's image was not built: {why}");
+            }
         }
         match missing(state).await {
             None => return,
             Some(why) => eprintln!("no box can start here yet: {why}"),
         }
-        tokio::time::sleep(Duration::from_secs(60)).await;
+        tokio::time::sleep(until_next_try(failed)).await;
     }
+}
+
+/// A minute, and twice as long after each build that failed, up to an hour: every one may download it all again.
+fn until_next_try(failed: u32) -> Duration {
+    Duration::from_secs(60 << failed.saturating_sub(1).min(6)).min(Duration::from_secs(60 * 60))
 }
 
 /// Once a day: conversations a week old go, and the image is built again when it is that old too.

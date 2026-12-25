@@ -86,7 +86,15 @@ jobs:
         run: |
           sudo apt-get install -y -q podman uidmap catatonit passt dbus-user-session
           sudo loginctl enable-linger "$USER"
-          podman build --quiet --tag localhost/context-box:now --file box/Containerfile "$(mktemp -d)"
+          # Amazon's registry sometimes refuses GitHub's machines (as in deploy-mcp.yml); the same image is at Google's.
+          list="$RUNNER_TEMP/box-list"
+          cp box/Containerfile "$list"
+          if ! podman pull --quiet public.ecr.aws/docker/library/node:24-trixie-slim; then
+            echo "::warning::Amazon's registry did not answer; building from Google's copy"
+            sed -i 's#^FROM public.ecr.aws/docker/library/#FROM mirror.gcr.io/library/#' "$list"
+            grep -q '^FROM mirror.gcr.io/library/' "$list"
+          fi
+          podman build --quiet --tag localhost/context-box:now --file "$list" "$(mktemp -d)"
           cargo test --bins --no-run
           test="$(cargo test --bins --no-run --message-format=json | jq -r 'select(.profile.test == true and .executable != null) | .executable')"
           sudo systemd-run --wait --pipe --quiet --collect --uid="$USER" --working-directory="$PWD" \
