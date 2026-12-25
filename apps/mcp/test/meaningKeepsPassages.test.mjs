@@ -194,7 +194,8 @@ test("passages cut from many notes are gone from memory too, and take no place i
   };
   others.forEach((id, i) => kept.rows.put([{ id: `o${i}`, noteId: id, path: `plans/o${i}.md`, kind: "file", storageKey: `notes/${id}.md`, at: 5_000 + i }]));
   await putAll(text);
-  const asked = fingerprint(meaningPassages("plans/a.md", text)[1]);
+  // As far as can be from the short notes, so any passage left behind is nearer.
+  const asked = fingerprint("Plan\n\nshort").map((value) => -value);
   kept.meaning.query(asked);
   assert.ok(kept.held().passages.length > 400, "more passages than a query scores");
   await putAll("# Plan\n\nshort\n");
