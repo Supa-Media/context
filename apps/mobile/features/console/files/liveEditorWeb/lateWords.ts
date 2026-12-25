@@ -69,16 +69,22 @@ export function withLateWords(given: {
   return { text, place: (at) => movedPlace(at, gained) };
 }
 
+/** Most lengths tried for the part of one insert already there: a long paste is checked at its first ends only. */
+const ENDS_TRIED = 200;
+
 /**
- * `since` with the start of each insert typed into `shown` that `incoming` already has. It counts as had when it
- * makes, with the rest of its line, a whole line of `incoming` that follows the same line as here (or starts both).
- * A match anywhere else in the note doesn't count, nor a single character.
+ * `since` with the start of each insert typed into `shown` that `incoming` already has. It counts as had where it was
+ * typed: from the start of its line, over as many lines as it runs, to the rest of its last line, it is `incoming`'s
+ * text from the start of a line that follows the same line as here, or is at the same line number. A match anywhere
+ * else in the note doesn't count, nor a single character.
  */
 function heldSince(since: string, shown: string, incoming: string): string {
-  const theirs = incoming.split("\n");
+  const starts = [0];
+  for (let i = incoming.indexOf("\n"); i !== -1; i = incoming.indexOf("\n", i + 1)) starts.push(i + 1);
+  const lineAt = (i: number) => incoming.slice(starts[i], i + 1 < starts.length ? starts[i + 1]! - 1 : incoming.length);
   let base = since;
-  // `textEdits` gives each place in the text as the edits before it left it; `base` has their deletes, and only the
-  // held part of their inserts.
+  // `textEdits` gives each place as the edits before it left it; `base` has their deletes, and only the held part of
+  // their inserts.
   let lag = 0;
   for (const edit of textEdits(since, shown)) {
     if (edit.kind === "delete") { lag += edit.count; continue; }
@@ -87,13 +93,23 @@ function heldSince(since: string, shown: string, incoming: string): string {
     const endAt = base.indexOf("\n", at);
     const head = base.slice(start, at);
     const tail = base.slice(at, endAt === -1 ? base.length : endAt);
+    const lineNo = base.slice(0, start).split("\n").length - 1;
     const above = start === 0 ? null : base.slice(base.lastIndexOf("\n", start - 2) + 1, start - 1);
+    const typed = head + edit.text;
     let held = 0;
-    theirs.forEach((line, i) => {
-      if ((i === 0 ? null : theirs[i - 1]) !== above) return;
-      if (line.length < head.length + tail.length || !line.startsWith(head) || !line.endsWith(tail)) return;
-      const part = line.slice(head.length, line.length - tail.length);
-      if ((part.length > 1 || part.length === edit.text.length) && part.trim() !== "" && edit.text.startsWith(part)) held = Math.max(held, part.length);
+    starts.forEach((from, j) => {
+      if ((j === 0 ? null : lineAt(j - 1)) !== above && j !== lineNo) return;
+      let same = 0;
+      while (same < typed.length && from + same < incoming.length && typed[same] === incoming[from + same]) same += 1;
+      let tries = 0;
+      for (let k = same - head.length; k > held && tries < ENDS_TRIED; k -= 1, tries += 1) {
+        const after = from + head.length + k;
+        const rest = incoming.slice(after, after + tail.length + 1);
+        if (rest !== tail && rest !== `${tail}\n`) continue;
+        const part = edit.text.slice(0, k);
+        if ((k > 1 || k === edit.text.length) && part.trim() !== "") held = k;
+        break;
+      }
     });
     base = base.slice(0, at) + edit.text.slice(0, held) + base.slice(at);
     lag -= edit.text.length - held;

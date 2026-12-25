@@ -53,3 +53,14 @@ test("a word typed here that only shows up in somebody else's new line is still 
   expect(after.room).toBe("# Trip\none two and\nbread and butter");
   expect(after.screen).toBe(after.room);
 });
+
+test.each([
+  ["two lines", "title\nx\n\none\ntwo", "title!\nx\n\none\ntwo"],
+  ["three lines", "title\nx\n\none\ntwo\nthree", "title!\nx\n\none\ntwo\nthree"],
+])("words typed over %s that the room already has go in once (Bug Basher's round 2)", (_name, mine, roomText) => {
+  expect(bind(roomText, mine, "title\nx\n\n")).toEqual({ room: roomText, screen: roomText });
+});
+
+test("the room has the first of two typed lines, under a line somebody else changed: the second goes in once", () => {
+  expect(bind("a!\none", "a\none\ntwo", "a\n").room).toBe("a!\none\ntwo");
+});
