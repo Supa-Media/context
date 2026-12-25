@@ -69,7 +69,7 @@ type Answer = ListSource | Error | "never";
 const whole = (notes: ListNote[]): ListSource => ({ notes, complete: true });
 const NO_ANSWER: ListSource = { notes: [], complete: false };
 
-function world(answers: Answer[]) {
+function world(answers: Answer[], { entries = LISTINGS[USAGE]!.entries, csv = null as string | null } = {}) {
   let changed: () => void = () => {};
   let reads = 0;
   const source = {
@@ -82,13 +82,13 @@ function world(answers: Answer[]) {
       return answer;
     },
     loadFront: async () => [],
-    readBody: async () => null,
+    readBody: async () => (csv === null ? null : { text: csv, encrypted: false }),
     subscribe: (listener: () => void) => {
       changed = listener;
       return () => {};
     },
   } as unknown as FolderListSource;
-  return { source, change: () => changed(), reads: () => reads };
+  return { source, listings: { ...LISTINGS, [USAGE]: listing(USAGE, entries) } as Record<string, FolderListing>, change: () => changed(), reads: () => reads };
 }
 
 const json = (body: unknown, status = 200) => ({ status, json: async () => body }) as unknown as Response;
@@ -130,10 +130,12 @@ async function pass(ms = 0) {
   }
 }
 
+const opened: string[] = [];
 async function open(w: ReturnType<typeof world>, folder = USAGE): Promise<void> {
-  const nesting = { listingOf: (path: string) => LISTINGS[path], loadListing: () => {} } as unknown as RowNesting;
+  opened.length = 0;
+  const nesting = { listingOf: (path: string) => w.listings[path], loadListing: () => {} } as unknown as RowNesting;
   const host = { source: w.source, workspaceId: "w1", people: [] } as unknown as FolderPageHost;
-  const page: ReactElement = h(DataFolderPage, { folder, host, nesting, compact: false, pageWidth: 1000, onSelect: () => true });
+  const page: ReactElement = h(DataFolderPage, { folder, host, nesting, compact: false, pageWidth: 1000, onSelect: (path: string) => (opened.push(path), true) });
   const node = document.createElement("div");
   document.body.appendChild(node);
   const root = createRoot(node);
@@ -210,18 +212,54 @@ describe("notes that arrive without this source's about.md", () => {
     expect(find("data-source-page")).not.toBeNull();
   });
 
-  test("a whole read with none says its settings can't be read, with no sync claimed", async () => {
+  test("one that is listed but can't be read says so, claims no sync, and its row opens the note", async () => {
     await open(world([whole([])]));
     expect(find("data-source-page")).not.toBeNull();
     expect(text()).toContain("Its settings can't be read");
     expect(text()).not.toContain("the last sync");
     claimsNothing();
     expect(fetchMock).not.toHaveBeenCalled();
+    const row = [...document.querySelectorAll('[data-testid="data-file-row"]')].find((each) => each.textContent!.includes("about.md"))!;
+    row.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(opened).toEqual([ABOUT]);
   });
 
   test("a source made since the last read is loading, not unreadable, until the read after it", async () => {
     await open(world([whole([]), "never"]));
     expect(find("data-source-loading")).not.toBeNull();
+  });
+});
+
+// A folder of sheets with no about.md, and one whose about.md is hidden from this reader, are listed the same.
+describe("a source whose folder lists no about.md", () => {
+  const entries = [entry(`${USAGE}/daily.csv`)];
+  const dated = `date:date,calls:number\n${new Date(Date.now() - 26 * 3_600_000).toISOString()},4\n`;
+  const undated = "name,calls:number\nsearch,4\n";
+
+  test.each([
+    ["dated rows says when the last one is", dated, "Last row 1d ago"],
+    ["no dated rows says there are no settings to show", undated, "No settings to show"],
+  ])("with %s, on its page and its card", async (_name, csv, words) => {
+    await open(world([whole([])], { entries, csv }));
+    expect(find("data-source-page")!.textContent).toContain(words);
+    expect(text()).not.toContain("can't be read");
+    expect(text()).not.toContain("the last sync");
+    expect(text()).not.toContain("Not synced yet");
+    // The file that isn't there is neither listed nor counted.
+    expect(text()).not.toContain("about.md");
+    expect(document.querySelectorAll('[data-testid="data-file-row"]')).toHaveLength(1);
+    expect(text()).toContain("1 file ·");
+
+    await open(world([whole([{ path: "data/metrics/a.md", properties: {} }])], { entries, csv }), "data");
+    expect(find("source-card")!.textContent).toContain(words);
+    expect(find("source-card")!.textContent).not.toContain("can't be read");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("an empty folder says it has no files, not zero of them", async () => {
+    await open(world([whole([])], { entries: [] }));
+    expect(text()).toContain("No files yet.");
+    expect(text()).not.toContain("0 files");
   });
 });
 

@@ -29,8 +29,11 @@ on 2026-11-27. `apps/mcp/src/data/sync/object.js` (`syncLine`),
   of source it is, and "Couldn't load <name>" with Try again when it can't be.
   A read that lands empty and incomplete, or names that `about.md` in
   `missing`, is not an answer: it is asked twice more, then says couldn't
-  load. A whole read with none says "Its settings can't be read" and nothing
-  about a sync. A refresh that fails takes nothing off the page
+  load. A whole read with none claims no sync. If the folder lists an
+  `about.md`, the source says "Its settings can't be read" and the file's row
+  opens the note. If it lists none, it says "Last row 2h ago" from its dated
+  rows, else "No settings to show", and lists no `about.md`: a note hidden
+  from the reader is not listed either, so the two look the same on purpose. A refresh that fails takes nothing off the page
   (`sourceNotes.ts`).
 - **"Not synced yet" is the sync's own answer.** Until it comes the line is
   "Checking the last sync". After three failed tries in a row (about 20

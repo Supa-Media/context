@@ -7,7 +7,7 @@
 import { dateMs } from "../../../../../mcp/src/sheets/csv.js";
 import { parseEvery } from "../../../../../mcp/src/data/formula/windows.js";
 import type { DataSource, SourceKind } from "./sources";
-import { signsIn, textOf } from "./sources";
+import { hasAbout, signsIn, textOf } from "./sources";
 import type { SourceNotes } from "./sourceNotes";
 import type { Sheet } from "./workOut";
 
@@ -105,18 +105,32 @@ export function sourceLastRow(source: DataSource, sheets: ReadonlyMap<string, Sh
   return latest;
 }
 
+/** "Last row 2h ago", from the newest dated row in its sheets; null for a source with none. */
+function lastRowStatus(source: DataSource, sheets: ReadonlyMap<string, Sheet | null>, now: number): Status | null {
+  const last = sourceLastRow(source, sheets);
+  if (last === null) return null;
+  const when = ago(last, now);
+  return { tone: "ok", text: `Last row ${when}`, short: `last row ${when}` };
+}
+
 /** The kinds whose runs the sync object keeps, so the only ones that can be "Not synced yet". */
 export const SYNCED: ReadonlySet<SourceKind> = new Set<SourceKind>(["fetch", "usage", "mail", "stripe", "cloudflare", "github", "shopify", "posthog"]);
 
-/** What a source says while its about.md, which says what it is, is not here (`sourceNotes.ts`). */
-function unreadStatus(notes: SourceNotes): Status {
+/**
+ * What a source says while its about.md, which says what it is, is not here (`sourceNotes.ts`). Where none is listed
+ * the words are true whether it was never written or is hidden from this reader, and never say which.
+ */
+function unreadStatus(source: DataSource, sheets: ReadonlyMap<string, Sheet | null>, now: number, notes: SourceNotes): Status {
   if (notes === "loading") return { tone: "quiet", text: "Loading", short: "loading" };
+  if (notes === "unreadable" && !hasAbout(source)) {
+    return lastRowStatus(source, sheets, now) ?? { tone: "quiet", text: "No settings to show", short: "no settings to show" };
+  }
   if (notes === "unreadable") return { tone: "quiet", text: "Its settings can't be read", short: "settings can't be read" };
   return { tone: "quiet", text: "Couldn't load", short: "couldn't load" };
 }
 
 export function sourceStatus(source: DataSource, sheets: ReadonlyMap<string, Sheet | null>, now: number, sync?: SyncState, notes: SourceNotes = "ready"): Status {
-  if (notes !== "ready") return unreadStatus(notes);
+  if (notes !== "ready") return unreadStatus(source, sheets, now, notes);
   if (source.kind === "context") return { tone: "ok", text: "Built in · live", short: "Built in · live" };
   if (sync?.stopped === true) {
     const when = sync.failedAt ?? sync.syncedAt;
@@ -131,13 +145,10 @@ export function sourceStatus(source: DataSource, sheets: ReadonlyMap<string, She
     return { tone: "ok", text: `Synced ${when}`, short: when };
   }
   // A url source says only what its sync object says: a row's own date is the source's, not when it was fetched.
-  const last = source.kind === "fetch" || source.kind === "usage" || source.kind === "mail" ? null : sourceLastRow(source, sheets);
-  if (last === null) {
-    const text = !SYNCED.has(source.kind) ? "No rows yet" : sync?.known === true ? "Not synced yet" : sync?.unchecked === true ? UNCHECKED_SYNC : CHECKING_SYNC;
-    return { tone: "quiet", text, short: `${text.charAt(0).toLowerCase()}${text.slice(1)}` };
-  }
-  const when = ago(last, now);
-  return { tone: "ok", text: `Last row ${when}`, short: `last row ${when}` };
+  const last = source.kind === "fetch" || source.kind === "usage" || source.kind === "mail" ? null : lastRowStatus(source, sheets, now);
+  if (last !== null) return last;
+  const text = !SYNCED.has(source.kind) ? "No rows yet" : sync?.known === true ? "Not synced yet" : sync?.unchecked === true ? UNCHECKED_SYNC : CHECKING_SYNC;
+  return { tone: "quiet", text, short: `${text.charAt(0).toLowerCase()}${text.slice(1)}` };
 }
 
 /** "Send from your code" beside a push source's name on its card. */
