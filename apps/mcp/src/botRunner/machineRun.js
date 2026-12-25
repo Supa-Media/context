@@ -68,7 +68,7 @@ const HARD_MAX_MS = 30 * MINUTE;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Refusals no machine event can lift: the card, its environment or its person must change first. */
-const HARD = new Set(["needsSecrets", "paused", "harness", "notTheirBot", "noGrant", "noSession", "environment", "vaultUnread", "notBound", "noCard"]);
+const HARD = new Set(["needsSecrets", "paused", "onTex", "harness", "notTheirBot", "noGrant", "noSession", "environment", "vaultUnread", "notBound", "noCard"]);
 /** Why no machine took it, the most hopeful first: one that is only busy says more than one that is not lent. */
 const WHY_ORDER = ["busy", "limit_day", "limit_week", "limit_others", "plan_limit", "not_ready", "tool", "runnerTooOld", "offline", "off", "needsSecrets", "botsNotAllowed"];
 

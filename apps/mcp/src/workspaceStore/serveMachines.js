@@ -28,6 +28,7 @@ export const MACHINE_OPS = Object.freeze({
   REMOVE: "ws.machine.remove",
   CLAIM: "ws.machine.claim",
   GIVEN: "ws.machine.given",
+  TURN: "ws.machine.turn",
   ASSIGN: "ws.machine.assign",
   DELIVER: "ws.machine.deliver",
   INTERRUPT: "ws.machine.interrupt",
@@ -142,7 +143,7 @@ function assign(store, fields) {
   const why = invalid("Assign", frame);
   if (why !== null) return refused("bad_assign", { why });
   if (node && new TextEncoder().encode(JSON.stringify(frame)).length > MAX_SERVER_FRAME_BYTES) return refused("too_large");
-  machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null, ...(node ? { kind: fields.kind, powers, grantHash: fields.grantHash ?? null, ...(bot !== null ? { bot: bot.name, grantOwner: fields.grantOwner ?? null } : {}) } : {}) });
+  machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null, ...(node ? { kind: fields.kind, powers, grantHash: fields.grantHash ?? null, ...(bot !== null ? { bot: bot.name, grantOwner: fields.grantOwner ?? null, ...(fields.turn ? { turn: fields.turn } : {}) } : {}) } : {}) });
   if (!machineSockets.send(machineId, frame)) {
     machines.end(runId, { outcome: "lost", error: "offline", wallMs: 0, ...(node ? { unsent: true } : {}) });
     return refused("offline");
@@ -245,6 +246,9 @@ export async function serveMachineCall(store, op, fields) {
         return Response.json({ ok: true, machine: shown(store, store.machines.add(fields.machine)) });
       case MACHINE_OPS.GIVEN:
         return Response.json({ ok: true, given: store.machines.grantGiven(String(fields.grantHash ?? "")) });
+      // A bot's own turn, by the grant its run holds, while that run goes (`machines/turnTools.js`).
+      case MACHINE_OPS.TURN:
+        return Response.json({ ok: true, turn: store.machines.turnGiven(String(fields.grantHash ?? "")) });
       case MACHINE_OPS.LIST:
         store.machineSockets.prune?.();
         return Response.json({ ok: true, machines: store.machines.list().map((machine) => shown(store, machine)) });

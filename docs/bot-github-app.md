@@ -37,6 +37,12 @@ Worker on each deploy; all are optional.
 
 The first three turn tokens on; the last two make commits show as the App's bot (`<id>+<slug>[bot]@users.noreply.github.com`).
 
+`BOT_GITHUB_WORKSPACES` is not a secret: a variable in `apps/mcp/wrangler.toml` listing the workspaces the App is for,
+each as the SHA-256 of its id (`printf %s <workspace id> | shasum -a 256`), split on commas. The id is the `workspaceId`
+in the gateway's `bot_runner_gate` log lines. A workspace not listed gets no token, and with none listed nobody does.
+Add a workspace here before its bots need GitHub: until then a run whose environment lists repositories stops with
+"repository unavailable".
+
 ## Then apply the ruleset
 
 Bot-runner paths are code-owned by Seyi (`.github/CODEOWNERS`); turn on "Require review from Code Owners" on main's
