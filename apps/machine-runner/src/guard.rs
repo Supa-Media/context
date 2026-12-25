@@ -191,17 +191,20 @@ pub async fn guard(person: &str, server: bool) -> Result<()> {
         let mut unpaired = false;
         let stopping = tokio::select! {
             s = keep.wait() => {
-                unpaired = s.as_ref().is_ok_and(|s| s.code() == Some(crate::EXIT_GRANT_REFUSED));
+                unpaired = says_unpaired(&s);
                 eprintln!("the keeper ended ({})", how(s));
                 false
             }
-            s = work.wait() => { eprintln!("the worker ended ({})", how(s)); false }
+            s = work.wait() => {
+                unpaired = says_unpaired(&s);
+                eprintln!("the worker ended ({})", how(s));
+                false
+            }
             _ = term.recv() => true,
             _ = tokio::signal::ctrl_c() => true,
         };
         tokio::join!(stop(&mut keep), stop(&mut work));
-        // The worker does this itself when it hears the goodbye. It hears none when the keeper finds the pairing gone
-        // as it connects, or when it is stopped first.
+        // Here, whatever the worker did itself as it heard the goodbye: no run is left by now to write another.
         if unpaired {
             forget_sessions(&exe, &person).await;
         }
@@ -222,6 +225,13 @@ pub async fn guard(person: &str, server: bool) -> Result<()> {
             _ = term.recv() => return Ok(()),
         }
     }
+}
+
+/// Either half's word that Context ended this computer's pairing.
+fn says_unpaired(status: &std::io::Result<std::process::ExitStatus>) -> bool {
+    status
+        .as_ref()
+        .is_ok_and(|s| s.code() == Some(crate::EXIT_GRANT_REFUSED))
 }
 
 fn how(status: std::io::Result<std::process::ExitStatus>) -> String {

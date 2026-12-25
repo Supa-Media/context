@@ -15,7 +15,8 @@ pub fn root(state_dir: &Path) -> PathBuf {
     state_dir.join(FOLDER)
 }
 
-/// All of them, once the computer is unpaired.
+/// All of them, once the computer is unpaired. Every way it can be unpaired ends here, in the account the runs work in:
+/// whatever else is kept of a run's conversation goes here too.
 pub fn forget(state_dir: &Path) {
     let _ = std::fs::remove_dir_all(root(state_dir));
 }
