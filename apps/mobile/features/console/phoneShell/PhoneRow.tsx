@@ -34,11 +34,14 @@ export function PhoneRow({
   waits = false,
   strong = false,
   end,
+  endMark,
   busy = false,
   label,
   picked,
   onPress,
   onIntent,
+  onLongPress,
+  delayLongPress,
   testID,
 }: {
   mark: ReactNode;
@@ -51,6 +54,8 @@ export function PhoneRow({
   /** Unread. */
   strong?: boolean;
   end?: ReactNode;
+  /** A quiet drawing before that word. */
+  endMark?: ReactNode;
   /** Pressed and still opening. */
   busy?: boolean;
   label?: string;
@@ -59,6 +64,8 @@ export function PhoneRow({
   onPress: () => void;
   /** A finger is on it: it is probably next. */
   onIntent?: () => void;
+  onLongPress?: () => void;
+  delayLongPress?: number;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -66,6 +73,8 @@ export function PhoneRow({
     <Pressable
       onPress={onPress}
       onPressIn={onIntent}
+      onLongPress={onLongPress}
+      delayLongPress={delayLongPress}
       accessibilityRole={picked === undefined ? "button" : "checkbox"}
       aria-checked={picked}
       accessibilityLabel={label ?? [title, aside, waits ? `Waiting on you: ${sub}` : sub, typeof end === "string" ? end : ""].filter(Boolean).join(", ")}
@@ -88,6 +97,7 @@ export function PhoneRow({
           </Text>
         )}
       </View>
+      {endMark}
       {typeof end === "string" ? <Text style={styles.end}>{end}</Text> : end}
     </Pressable>
   );

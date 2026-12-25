@@ -365,6 +365,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const asksNow = (state.asks.counts?.you ?? 0) + prompts.count;
   const asksShown = asksNow === 0 && (state.asks.counts === null || state.updating || state.asks.failed || ports.offline) ? null : asksNow;
   const yours = new Set((state.chats.inbox.rows ?? []).filter(isYours).map((each) => each.with[0]!.id));
+  const listed = { pins: state.pins, people, onPin: store.pin.bind(store), quiet: quietActs(ports.api, store, { thread: open?.thread ?? null, leave: hide }) };
   const listColumn =
     mode === "group" ? (
       <NewGroup api={ports.api} me={ports.me} yours={yours} group={making} onGroup={setMaking} onBack={() => setMode("new")} onStart={(picked) => {
@@ -385,14 +386,13 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     ) : inShell ? (
       <PhoneMailList
         list={state.chats[view]}
-        pins={state.pins}
-        people={people}
         now={now}
         asks={state.asks.sections?.you ?? null}
         waiting={asksNow}
         tex={texHere ? ports.tex : null}
         status={status}
         ways={first?.screen ?? null}
+        {...listed}
         onAsk={(ask) => {
           // Back returns to this list, wherever the thread is kept; one asked on a page returns to the asks.
           if (ask.thread !== null && ask.chat !== null) {
@@ -418,8 +418,6 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         view={view}
         onView={changeView}
         list={state.chats[view]}
-        pins={state.pins}
-        people={people}
         now={Math.floor(now / HOUR_MS) * HOUR_MS}
         open={chat}
         asksOpen={fromAsks}
@@ -432,9 +430,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onTex={() => go({ kind: "tex" })}
         onChat={(row) => openChat(row.chat, row.with)}
         onExpect={(row) => store.expect({ chat: row.chat })}
-        onPin={(row, on, section) => store.pin(row, on, section)}
+        {...listed}
         ways={first === null || stacked ? first : { ...first, screen: null }}
-        quiet={quietActs(ports.api, store, { thread: open?.thread ?? null, leave: hide })}
         onMore={() => void store.moreChats(view)}
         onRetry={() => void store.readChats(view)}
         onHold={(held) => store.hold(held)}

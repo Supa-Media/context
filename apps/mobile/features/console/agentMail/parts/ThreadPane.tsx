@@ -89,7 +89,7 @@ export function ThreadPane({
   /** Null for a thread begun offline: it takes a reply once it has gone. */
   onSend: ((draft: Draft) => Promise<string | null>) | null;
   offline: boolean;
-  /** What else can be done to it, in its •••. Not on a phone yet, whose own head is drawn apart. */
+  /** What else can be done to it, in its •••. */
   menu?: ReactNode;
   /** What was just done in it, with its Undo, over the box to write in. */
   foot?: ReactNode;
@@ -130,7 +130,7 @@ export function ThreadPane({
       */}
       <View style={[styles.pane, page !== null && styles.under]} aria-hidden={page !== null} testID="agent-mail-thread-log">
         {inShell ? (
-          <PhoneChatHead back={<BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" />} name={who} line={thread?.topic ?? ""} trouble={trouble ?? ""} onInfo={onNames} onDone={mayClose ? onClose : undefined} status={status} />
+          <PhoneChatHead back={<BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" />} name={who} line={thread?.topic ?? ""} trouble={trouble ?? ""} onInfo={onNames} onDone={mayClose ? onClose : undefined} more={mayClose ? menu : null} status={status} />
         ) : (
         <View style={[styles.head, alone && styles.headTouch]}>
           {alone ? <BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}

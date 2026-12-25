@@ -8,7 +8,7 @@ import { layout, radii, space, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { CapsuleKey, PhoneCapsule } from "../../phoneShell/PhoneKeys";
 
-export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, onDone, status = null }: {
+export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, onDone, more = null, status = null }: {
   back: ReactNode;
   name: string;
   /** Under the name: the topic, or what they do. */
@@ -19,6 +19,8 @@ export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, onD
   onInfo?: () => void;
   /** Marks the topic done; absent where it cannot be. */
   onDone?: () => void;
+  /** The ••• with the rest, in place of the details, which the name opens. */
+  more?: ReactNode;
   status?: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -34,7 +36,7 @@ export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, onD
         {onInfo === undefined && onDone === undefined ? null : (
           <PhoneCapsule>
             {onDone === undefined ? null : <CapsuleKey icon="check" label="Mark done" onPress={onDone} testID="agent-mail-close" />}
-            {onInfo === undefined ? null : <CapsuleKey icon="info" label={`About ${name}`} onPress={onInfo} testID="agent-mail-info" />}
+            {more !== null ? more : onInfo === undefined ? null : <CapsuleKey icon="info" label={`About ${name}`} onPress={onInfo} testID="agent-mail-info" />}
           </PhoneCapsule>
         )}
       </View>

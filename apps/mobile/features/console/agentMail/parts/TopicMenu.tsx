@@ -11,6 +11,9 @@ import { space } from "../../../design/tokens";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import type { MenuItem } from "../../files/menuItem";
 import type { MailApi, MailParty } from "../data/types";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
+import { CapsuleKey } from "../../phoneShell/PhoneKeys";
+import { useMailLook } from "./look";
 import { HandOver, type HandedOver } from "./HandOver";
 import { laterItems, untilOf, WhenBox, type LaterItem } from "./LaterMenu";
 
@@ -34,6 +37,9 @@ export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, 
   onMute: (() => void) | null;
 }) {
   const trigger = useMenuAnchor();
+  const { compact } = useMailLook();
+  /** In the head of the phone's tabs, one of its capsule's keys. */
+  const phone = usePhoneShell() !== null && compact;
   const [menu, setMenu] = useState<Anchor | null>(null);
   const [hand, setHand] = useState<Anchor | null>(null);
   const [when, setWhen] = useState<Anchor | null>(null);
@@ -47,7 +53,7 @@ export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, 
   if (list.length === 0) return null;
   return (
     <View ref={trigger.ref} style={{ alignSelf: "center" }}>
-      <Button kind="icon" size="sm" label={`More for ${topic}`} tip="More" hasPopup="menu" expanded={menu !== null || hand !== null || when !== null} onPress={() => trigger.measure(setMenu)} icon={({ color }) => <Icon name="more" size={16} color={color} />} testID="agent-mail-topic-more" />
+      {phone ? <CapsuleKey icon="more" label={`More for ${topic}`} onPress={() => trigger.measure(setMenu)} testID="agent-mail-topic-more" /> : <Button kind="icon" size="sm" label={`More for ${topic}`} tip="More" hasPopup="menu" expanded={menu !== null || hand !== null || when !== null} onPress={() => trigger.measure(setMenu)} icon={({ color }) => <Icon name="more" size={16} color={color} />} testID="agent-mail-topic-more" />}
       {menu === null ? null : (
         <Menu<Item>
           items={list}
