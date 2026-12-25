@@ -45,6 +45,10 @@ Tex states its own Worker and box. `tex_bot { op: "runners" }` answers for the r
   with nowhere to run.
 - **It is a description, not a permission.** `admit` and the environment's gate still decide as each run starts.
 - **Names and counts only:** no sign-in, secret, variable or host.
+- **On a server for a person's own bots, a login counts as signed in** (2026-12-25). Nothing is signed in there: Context adds
+  the environment's login to each request ([computer-logins](./computer-logins.md)). So an installed tool is ready when that
+  person saved a login for it in the bot's environment and the runner can pass requests on. Until they approve the bot's card
+  and environment the server is `loginApproval`, which a thread waits for, as a start there would be refused.
 
 ## Room on a server
 
