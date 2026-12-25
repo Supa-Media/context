@@ -62,10 +62,13 @@ export function routeMail(
     go,
     openMail,
     openThread: (path: string) => {
-      wantThread(path);
-      const to = { ...MAIL_HOME, note: path };
-      if (open) go(to, "push");
-      else openWhenHere(() => go(to, "push"));
+      // Asked for as it opens, so a press taken back leaves nothing for the next visit.
+      const show = () => {
+        wantThread(path);
+        go({ ...MAIL_HOME, note: path }, "push");
+      };
+      if (open) show();
+      else openWhenHere(show);
     },
     closeMail,
     // Pressed again while the page is still waited for: the press is taken back.
@@ -157,6 +160,12 @@ export function mailTabLabel<T extends { path: string; label: string | null }>(
   return titleEdit;
 }
 
+/** What the console's address has open besides Mail and the note: a full page, Settings, or a panel on the right. */
+export function openBeside(params: Partial<Record<"mapOpen" | "trashOpen" | "orgOpen" | "vaultOpen" | "meetingsOpen" | "texOpen" | "openSettingsSection" | "openSettingsHome", unknown>>): string {
+  const { mapOpen, trashOpen, orgOpen, vaultOpen, meetingsOpen, texOpen, openSettingsSection, openSettingsHome } = params;
+  return JSON.stringify([mapOpen, trashOpen, orgOpen, vaultOpen, meetingsOpen, texOpen, openSettingsSection, openSettingsHome].map((each) => each ?? false));
+}
+
 export function useConsoleMailRoute(
   router: ConsoleRouter,
   /** What a mail address asks for; null on any other page. `true` for the address the page had before. */
@@ -174,6 +183,8 @@ export function useConsoleMailRoute(
     me?: string;
     slug?: string;
   },
+  /** What else the address has open (`openBeside`): another map, page or panel is a later choice than Mail. */
+  beside = "",
 ): MailRoute | undefined {
   const cleanUrls = useCleanUrls();
   const open = asked !== null;
@@ -190,8 +201,8 @@ export function useConsoleMailRoute(
   );
   const old = asked === true ? route?.go : undefined;
   useEffect(() => void old?.(MAIL_HOME, "replace"), [old]);
-  // Another note, another workspace, or the page itself: a wait for it is over.
-  useEffect(() => () => void stopWaitingForMail(), [selectedPath, workspaceId, open]);
+  // Another note, another workspace, another page or panel, or Mail itself: a wait for it is over.
+  useEffect(() => () => void stopWaitingForMail(), [selectedPath, workspaceId, open, beside]);
   const last = useRef(selectedPath);
   const close = route?.closeMail;
   useEffect(() => {

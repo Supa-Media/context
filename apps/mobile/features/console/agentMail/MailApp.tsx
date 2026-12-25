@@ -21,6 +21,7 @@ import { useClosedAsks } from "./data/closed";
 import { useClosedShown } from "./data/closedShown";
 import { askOpen, showingOf, type AskedPage, type OpenThread, type Place } from "./data/address";
 import { boxName, changedGroup, GROUP_LEAST, groupKey, nameProblem, newGroupName, newGroupOf, NO_GROUP, type NewGroup as Making } from "./data/groups";
+import { takeNewPress } from "./data/pressedNew";
 import { foundHeld } from "./data/foundHeld";
 import { waitingId } from "./data/outgoing";
 import type { Prompt } from "./data/prompts";
@@ -38,7 +39,7 @@ import { BackKey, Waiting } from "./parts/Bits";
 import type { OpenFile } from "./parts/BotDetails";
 import { Details } from "./parts/Details";
 import { ColumnEdge } from "./parts/ColumnEdge";
-import { fitColumns, useColumns, type Column } from "./parts/columns";
+import { ACROSS_FROM, fitColumns, SPLIT_FROM, useColumns, type Column } from "./parts/columns";
 import { ClosedBar, ClosedFoot, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
 import { ChatHead } from "./parts/ChatHead";
 import { AsksBar, ChatBar } from "./parts/MiddleBar";
@@ -67,10 +68,6 @@ import { useTopicPicks } from "./parts/useTopicPicks";
 import { DROP_AREA } from "./parts/useTakesFiles";
 import type { MailPorts } from "./ports";
 
-/** Narrower than this a thread takes the middle whole, its topics a step back. */
-const SPLIT_FROM = 900;
-/** Narrower than this the page is one column at a time, as on a phone. A computer's narrow window can be. */
-const ACROSS_FROM = 620;
 /** As fine as a row's time is said: given another number each time, every row would be drawn again each time. */
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -287,6 +284,10 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   }, [teamRows === null]);
 
   const openMode = (next: "find" | "new") => (setWords(""), setMaking(NO_GROUP), setMode(next));
+  const openNew = (kind: "message" | "group") => {
+    openMode("new");
+    if (kind === "group") setMode("group");
+  };
   const closeMode = () => setMode(null);
   // In the phone's tabs this list is one of them, drawn as they are; its New key is the bar's.
   const shell = usePhoneShell();
@@ -294,9 +295,14 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   // Tex has a tab of its own there, so Mail is mail alone.
   const texHere = ports.Tex !== null && !(inShell && shell.texTab);
   usePhoneMailList(inShell && place === null && mode === null && follow.finding === null, (kind) => {
-    openMode("new");
-    if (kind === "group") setMode("group");
+    openNew(kind);
   });
+  // New pressed while the page's code was on its way (`MailFrame.tsx`).
+  useEffect(() => {
+    const kind = takeNewPress();
+    if (kind !== null) openNew(kind);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page arrives.
+  }, []);
   const viewOf = (key: string) => (state.chats.inbox.rows?.some((each) => each.chat === key) ? "inbox" : state.chats.team.rows?.some((each) => each.chat === key) ? "team" : view);
   const titleOf = (key: string): string | null => chatRow(key)?.title ?? newGroupName(key) ?? Object.values(state.mail).find((each) => each.thread?.chat === key)?.thread?.title ?? null;
   const toHit = (hit: SearchHit, with_: MailParty[]) => {
