@@ -63,8 +63,15 @@ pub struct QueueStatus {
 
 /// The durable outbox. Text only: audio never goes in it.
 pub trait MeetingQueue: Send + Sync {
+    /// A recording begins. Whose it is stays written down, also after its last
+    /// write has gone, for when the page writes to it again.
+    fn belongs(&self, session_id: &str, owner: Option<&Owner>) -> Result<(), String>;
+    /// Whether the queue would know a meeting that started then, in Unix
+    /// milliseconds. No for one from before it kept owners.
+    fn would_know(&self, started_at_ms: i64) -> bool;
     /// On disk before it returns. `owner` is whose meeting it is, and it goes
-    /// out on their connection only. With `None` it is kept and not sent.
+    /// out on their connection only. With `None` it is kept and not sent. A
+    /// meeting the queue already knows keeps the owner it has.
     fn queue(
         &self,
         session_id: &str,
