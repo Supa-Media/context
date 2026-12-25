@@ -113,3 +113,27 @@ their stored text stands (the text is still read and compared on each call, so a
 and a walk names the columns it needs and reads them from an index of the live files (`rows.js` `FILE_SHAPES`). On a made-up
 tree of 20,000 notes and 1,500 note rules: judging one path went from 5.1 to 0.13 ms, and finding who holds which area
 from 102 to 0.3 ms. Test: `test/objectReadCost.test.mjs`.
+
+## Which call held the object (2026-12-25)
+
+A workspace object writes one log line, `workspace_object_held`, each time a call holds it for a second or more
+(`apps/mcp/src/observability/heldObject.js`). Why: at 3:39 and 4:10 AM ET on 2026-12-25 one call computed for 2.07 and
+1.40 seconds, the calls behind it were refused, and the `cost` points, which are sampled and show no computing, had
+neither call.
+
+- **What is timed.** The object's clock stands still while it computes, so a call cannot time itself. `heldMs` runs from
+  the call's last wait to the next clock the object reads: the next call to start or end, or a timer set as the call
+  ended. It is how long the object was not free, not Cloudflare's CPU figure.
+- **What the line holds.** `op`, `caller`, `workspaceId`, `heldMs`, `earlierMs` (from the call's start to its last wait),
+  `rowsRead`, `othersOpen` (calls under way as it ended), and `objectAgeMs` with `objectCalls`, which tell an object
+  that has just restarted from a busy one. An alarm's line also has the `steps` it ran since its last wait. Never a
+  path, a search, a note id or a person.
+- **The request and route.** Cloudflare files the line under the call's own request id. Its trace id is shared with the
+  gateway request that made the call, whose lines carry the route.
+- **What it misses.** Computing done before a call's last wait is only in `earlierMs`, mixed with waiting, and is not
+  logged. A socket frame is `frame`, without its kind. Where `othersOpen` is above 0, a call that resumed first can own
+  part of the time. A call whose timer is lost writes nothing.
+- **Load.** One zero-length timer for each call. Holds cannot overlap, so an object writes at most one line a second,
+  and none of the calls queued behind a hold writes its own.
+
+To read them: `workspace_object_held` in the logs of `context-workspace-store`. Test: `test/heldObject.test.mjs`.
