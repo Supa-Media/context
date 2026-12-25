@@ -123,6 +123,8 @@ Context does not charge for an account. Anyone can sign up. One connection reach
 - [Claude](${GUIDE_ORIGIN}/claude.md): set up Context in Claude and Claude Code
 - [Grok Bot](${GUIDE_ORIGIN}/grokbot.md): set up Context in Grok Bot
 - [Connect over MCP](${GUIDE_ORIGIN}/mcp.md): the endpoint, the transport, and the sign-in for any MCP client
+- [Connect every AI tool you use](${GUIDE_ORIGIN}/guides/mcp-configuration.md): one set of notes for Claude, Claude Code, Codex, Grok Build, and other tools
+- [Stop re-explaining your project](${GUIDE_ORIGIN}/guides/zero-curation.md): how a new session picks up what the last one saved
 - [Everything in one file](${GUIDE_ORIGIN}/llms-full.txt): the agent guide and every setup guide
 
 ## Pages
