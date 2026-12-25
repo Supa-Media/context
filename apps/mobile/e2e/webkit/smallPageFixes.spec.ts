@@ -32,7 +32,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.goto(`${FIXTURE}phone-shell&notes=5`);
       await expect(page.getByTestId("phone-note-row")).toHaveCount(5);
       const list = await settled(page, "phone-notes");
-      expect(list.y + list.height).toBeGreaterThanOrEqual(844);
+      // WebKit lays out in 64ths of a pixel, so the bottom can be 843.98.
+      expect(list.y + list.height).toBeGreaterThan(843.5);
     });
 
     test("a long Notes list still scrolls its last note clear of the bar", async ({ page }) => {
