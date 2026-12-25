@@ -799,3 +799,4 @@ test/texBotDoor.test.mjs
 test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
+test/texBotBox.test.mjs
