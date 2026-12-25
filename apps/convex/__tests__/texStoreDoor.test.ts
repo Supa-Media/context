@@ -223,6 +223,24 @@ describe("wiping one owner's Tex notes", () => {
     }
   });
 
+  test("a wipe that fails for days is said in the logs and still asked again, at most six hours later", async () => {
+    const { t, workspaceId } = await world();
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
+    vi.stubEnv("GATEWAY_SECRET", TEST_GATEWAY_SECRET);
+    vi.stubGlobal("fetch", (async () => {
+      throw new Error("gateway unreachable");
+    }) as typeof fetch);
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await t.action(internal.functions.texStoreWipe.wipeOwner, { owner: `chat:${CHAT}`, workspaceId, attempt: 40 });
+      expect(await pendingWipes(t)).toEqual([{ owner: `chat:${CHAT}`, workspaceId, attempt: 41 }]);
+      expect(said.mock.calls.flat().join(" ")).toContain("tex_store_wipe_failed");
+    } finally {
+      said.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   test("a failed wipe is retried later, for the same owner, one attempt on", async () => {
     const { t, workspaceId, objects, fetchImpl } = await world();
     vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);

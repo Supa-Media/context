@@ -63,7 +63,7 @@ export function ConsoleSidebarNavFixture() {
     };
   }, [baseData, order]);
 
-  const cleanIndex = useCleanPathIndex(data.files.listings, data.files.linkPaths);
+  const cleanIndex = useCleanPathIndex(data.files.contextId, data.files.listings, data.files.linkPaths);
   const selectedPath = data.files.selectedPath;
 
   useEffect(() => {

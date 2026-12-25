@@ -67,6 +67,7 @@ import { PROJECT_LIST_PATH, handleProjectList } from "../live/projectListRoute.j
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { BOT_STORES_PATH, handleBotStores } from "../live/botStoresRoute.js";
 import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
+import { PHONES_PATH, handlePhones } from "../live/phonesRoute.js";
 import { MAIL_NOTES_PATH, askMailAhead, handleMailNotes } from "../live/mailNotesRoute.js";
 import { ATTACHMENT_PATH, handleAttachment } from "../live/attachmentRoute.js";
 import { startLaps } from "../live/laps.js";
@@ -332,6 +333,8 @@ export async function route(request, env, ctx) {
     const metricsRoute = path === METRICS_PATH;
     // The bots page's delegate bar: the reader's own seat, read and set through `personSeat.js` (`live/seatRoute.js`).
     const seatRoute = path === SEAT_PATH;
+    // Alerts on the person's phone: turned on and off, and where a tapped one goes (`live/phonesRoute.js`).
+    const phonesRoute = path === PHONES_PATH;
     if (
       summaryRoute ||
       path === "/inbox" ||
@@ -356,6 +359,7 @@ export async function route(request, env, ctx) {
       attachmentRoute ||
       metricsRoute ||
       seatRoute ||
+      phonesRoute ||
       appRoute ||
       texPageRoute ||
       messagesBackupRoute ||
@@ -430,6 +434,9 @@ export async function route(request, env, ctx) {
 
       // How long the app made people wait (`observability/appTimings.js`): no note is read, so no store is opened.
       if (path === APP_TIMINGS_PATH) return handleAppTimings(request, env, session);
+
+      // A person's phones are in their own object, not this session's own store, so none is opened.
+      if (phonesRoute) return handlePhones(request, session, { env });
 
       // A tool call that names another workspace opens it beside this one, not after (`contextOpener.js`).
       const openOnce = onceEach((target) => storeForSession(target, env, controlPlane));

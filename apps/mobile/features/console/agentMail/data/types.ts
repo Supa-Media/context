@@ -73,6 +73,8 @@ export interface ThreadRow {
   topic: string;
   state: ThreadState;
   waiting_on: string | null;
+  /** Whoever it waits on has sent an update since they were asked, and no answer yet. */
+  progress?: true;
   since: string | null;
   last_at: string;
   last_from: string;
@@ -148,6 +150,8 @@ export interface AskRow extends ChatSides {
   topic: string;
   from: string;
   waiting_on: string;
+  /** Whoever it waits on has sent an update since they were asked, and no answer yet. */
+  progress?: true;
   since: string;
   due_at: string | null;
   overdue: boolean;

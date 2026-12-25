@@ -275,6 +275,28 @@ describe("a choice that opens a box", () => {
     expect(app.changes).toEqual([]);
   });
 
+  test("Escape, or a saved day, gives the focus back to the date", async () => {
+    const app = mount({ draft: DUE });
+    document.body.appendChild(app.host()!);
+    const open = async () => {
+      await app.press(app.chip("note-chip-due"));
+      await app.press(app.anywhere("menu-item-pick:due"));
+      return app.anywhere("quick-add-due-field") as HTMLInputElement;
+    };
+    const key = (field: HTMLElement, name: string) => act(() => void field.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
+    key(await open(), "Escape");
+    expect(app.anywhere("quick-add-due-panel")).toBeNull();
+    expect(document.activeElement).toBe(app.chip("note-chip-due"));
+    const field = await open();
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "2026-11-03");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    key(field, "Enter");
+    expect(app.latest()).toContain("due: 2026-11-03");
+    expect(document.activeElement).toBe(app.chip("note-chip-due"));
+  });
+
   test("Tags, under Add a property, opens the tag box", async () => {
     const app = mount();
     await add(app, "tags");

@@ -86,7 +86,6 @@
     "data_sync",
     "manage_members",
     "manage_username",
-    "pair_device",
     "tex_line",
     "set_area",
     "read_organization",
@@ -446,9 +445,8 @@
     },
     {
       "capability": "manage.pair_device",
-      "tools": [
-        "pair_device"
-      ]
+      "tools": [],
+      "exclusion": "Approving a computer's pairing code is excluded: this connector takes no code that lets another device in."
     },
     {
       "capability": "manage.tex_line",

@@ -13,4 +13,13 @@ const EVERY_CHAT = Symbol.for("context.asks.every_chat");
 /** A card's payment ask (`apps/mcp/src/vault/pay.js`). */
 const VAULT_PAY = "vault_pay";
 
-module.exports = { TEX_ASKS_TOOL, TEXTING_TTL_MS, EVERY_CHAT, VAULT_PAY };
+/**
+ * `tex_asks` `pay_state` with a group's `chat`: how its payment questions stand for the person whose turn it is.
+ *   `own`: their last one: "open", "accepted", "unclear" (a yes is being taken), "closed", or null for none lately.
+ *   `moved`: Tex asked the chat something after it. `shown`: the text it went out as.
+ *   `other`: one asked by somebody else is open. Never whose, nor its card, shop or total.
+ * A settle of one may also answer `not_asker` (`reason` "unnamed" or "other") or `two_open`: nothing paid, still open.
+ */
+const PAY_STATE = "pay_state";
+
+module.exports = { TEX_ASKS_TOOL, TEXTING_TTL_MS, EVERY_CHAT, VAULT_PAY, PAY_STATE };

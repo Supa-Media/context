@@ -11,6 +11,7 @@ import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { seatOf } from "../positionMail.js";
 import { mailBots } from "../mailBots.js";
 import { reach } from "../owedList.js";
+import { texInboxIn } from "../texInbox.js";
 import { yourPeople } from "./yourPeople.js";
 import { cardsOf, handlesKept, sameChats, seatHeldBy, seatsOf } from "./sameChat.js";
 
@@ -57,6 +58,11 @@ export function mailReader(store, fields, judge) {
   const names = new Set([...(person === null ? bots : handles), ...held.flatMap((seat) => [seat.id, ...(seat.aliases ?? [])])]);
   /** Every way a mail line writes this reader, for a lookup by index. */
   const forms = [...names].flatMap((name) => (name.startsWith("@") ? [name] : [name, `role:${name}`]));
+  /** The positions of this person's that Tex works (`../texInbox.js`), the ways a line names them, and `forms` without those. */
+  const texHeld = person !== null && texInboxIn(sql) ? held.filter((seat) => seat.tex === true) : [];
+  const texSeats = new Set(texHeld.map((seat) => seat.id));
+  const texForms = texHeld.flatMap((seat) => [seat.id, ...(seat.aliases ?? [])]).flatMap((name) => [name, `role:${name}`]);
+  const ownForms = forms.filter((form) => !texForms.includes(form));
   const isMe = (name) => text(name) && (forms.includes(name) || forms.includes(idOf(name)) || mine.has(idOf(name)));
 
   const personOf = (account) => people.find((each) => each.account === account)?.handle ?? null;
@@ -112,8 +118,8 @@ export function mailReader(store, fields, judge) {
   /** The reader's own ids as an answer writes them: their names and each position they hold. */
   const me = [...new Set([...(person === null ? bots : handles), ...mine])];
   /** Which chat each note is shown in, the reader's own handles known as well as those kept here. */
-  const chats = sameChats(store, { seats, cards, people: person === null ? people : [...people, ...handles.map((handle) => ({ handle, account: person }))] });
-  return { person, actors, chats, seats, mine, team, directs, yours, forms, me, titled, isMe, isApp, idOf, seatFor, botAt, botNamed, handlesOf, describe };
+  const chats = sameChats(store, { seats, cards, person, people: person === null ? people : [...people, ...handles.map((handle) => ({ handle, account: person }))] });
+  return { person, actors, chats, seats, mine, team, directs, yours, forms, ownForms, texForms, texSeats, me, titled, isMe, isApp, idOf, seatFor, botAt, botNamed, handlesOf, describe };
 }
 
 /** The people an answer names, gathered as it is made: `{ id: { id, name, seat, kind } }`. */

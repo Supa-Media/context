@@ -118,6 +118,37 @@ day: the staff step that has to come before Convex's tree copy stops.
 launch outside review and outside a revert. The check:
 `apps/convex/__tests__/featureFlags.test.ts` ("a flag on for staff in code").
 
+Since 2026-12-24 one thing comes before the console's row, for the two check-in flags only: the off switch
+[below](#the-two-check-in-flags-have-an-off-switch-a-bot-can-press-2026-12-24).
+
 ## Default on for everyone and 7-day expiry (2026-12-17)
 
 The owner decided on 2026-12-17 (SUPA-249) that new behavior ships **on for everyone by default** (`defaultOn: true` in `packages/shared/src/texShared/flags.cjs`) behind a flag kept strictly as an instant rollback switch (setting the flag's console row to `off` overrides `defaultOn: true` with no deploy). Every flag must be cleaned up within **7 days** (`MAX_FLAG_DAYS = 7` — either launch it by deleting the flag and keeping the code, or remove the feature), unless the owner explicitly asked for a `longLived: true` flag.
+
+## The two check-in flags have an off switch a bot can press (2026-12-24)
+
+`mcp.orient-one-trip-check` and `mcp.orient-check-once` change how bots check in, including the bots that would revert
+them. A revert waits for a deploy and then the hourly reconcile, so Torvalds and Bug Basher asked for a faster way back
+before either goes on for staff (SUPA-322, [PR #1724](https://github.com/Supa-Media/context/pull/1724)).
+
+`check-in-flags-off.yml`, started by hand from main, puts the time in the flag's own Convex setting
+(`CHECK_IN_FLAGS_OFF_ONE_TRIP` or `CHECK_IN_FLAGS_OFF_CHECK_ONCE`). `functions/lib/featureFlags.ts` reads that before the
+console's row and the code, so the flag is off for everyone. The workflow then writes every person's set again with the
+reconcile that already runs hourly (`all: true`), and passes only once one whole walk has written everybody and failed
+nobody. It does not trust the record of earlier writes: a write whose answer was lost is in the person's object and not
+in that record. `clear` removes the setting. On production it needs a review on #1724 whose whole text is
+"Approved to clear" and the flag's id, from our bots or somebody GitHub lists as owner, member or collaborator, on
+#1724's newest commit and made after the off. GitHub can list an admin as a contributor, and then the admin's own
+approval does not count, which only leaves the flag off. Any later review that is not an approval stops it, whoever
+wrote it, until a new approval follows. Bots share one GitHub login, so that is a record and not a lock, and it does not
+see comments or mail.
+
+- It can only turn off, and only these two. Clearing gives back what the code and the console's row say, so an Off set
+  by a person in the console still holds.
+- No Convex table, field or function was added ([convex-auth-only](../storage-and-credentials/convex-auth-only.md)), so
+  there is no line in the admin audit trail. The workflow run is the record of what was switched and when, and the bot that
+  started it adds a line with the run's link to SUPA-322.
+- It goes when the flags go: a test fails if it names a flag that is no longer in the list.
+
+**What replacing it costs.** Without it a fault in the check-in can stop the bots that would undo it. The checks:
+`scripts/check-in-flags-off.test.mjs` and `apps/convex/__tests__/flagObjects.test.ts` ("the check-in off switch").

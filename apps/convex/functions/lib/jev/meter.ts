@@ -42,6 +42,10 @@ export const MODEL_USD_PER_MTOK: ReadonlyMap<string, ModelUsdPerMtok> = new Map(
   // Before this row they fell back to GLM's rates, so a planned turn's Opus rounds were counted at a fiftieth of their price or less.
   [OPUS_MODEL, { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }],
   [SONNET_MODEL, { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 }],
+  // What a bot's card may name (`packages/shared/src/botRunner.cjs` has the same list prices).
+  ["anthropic/claude-opus-5-6", { input: 4, output: 20, cacheRead: 0.4, cacheWrite: 5 }],
+  ["anthropic/claude-sonnet-5-6", { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 }],
+  ["anthropic/claude-fable-5-2", { input: 8, output: 40, cacheRead: 0.8, cacheWrite: 10 }],
   // Tex's make_picture (its `gateway/agent/pictureMaker.js`): Google's list price, 2026-10-19.
   // A 1K picture is 1,290 output tokens on 2.5 Flash Image, about $0.039; 1,120 on 3.1 Flash-Lite, $0.034.
   ["google/gemini-2.5-flash-image", { input: 0.3, output: 30, cacheRead: 0.03, cacheWrite: 0.3 }],

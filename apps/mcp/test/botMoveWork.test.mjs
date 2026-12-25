@@ -33,7 +33,7 @@ test("a move writes the card's system line and nothing else, and comes back", as
   const w = await world({ notes: { [PATH]: before } });
   const over = await mcp(w, own(), { op: "move", bot: "ledger", to: "tex" });
   assert.deepEqual([over.changed, over.system, over.choice.place], [true, "tex", "box"]);
-  assert.match(over.next, /Tex runs only bots on our own models so far/, "a bot on Claude Code stays with the runner, and is told so");
+  assert.match(over.next, /Tex runs no bot in a cloud box/, "a bot on Claude Code stays with the runner, and is told so");
   assert.equal((await w.read(PATH)).trim(), before.replace("\n---\n\n", "\nsystem: tex\n---\n\n").trim());
   assert.equal((await mcp(w, own(), { op: "move", bot: "ledger", to: "tex" })).changed, false, "asked twice, written once");
   assert.equal((await mcp(w, own(), { op: "move", bot: "ledger", to: "runner" })).system, "runner");

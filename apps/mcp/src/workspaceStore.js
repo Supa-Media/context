@@ -29,6 +29,7 @@ import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { texFirst, viaRunner } from "./botRunner/deliver.js";
 import { BOT_COMPUTER_OP, botComputers, routeMachineEvent } from "./botRunner/machineRun.js";
+import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
@@ -37,11 +38,12 @@ import { workspaceMarks } from "./workspaceStore/marks.js";
 import { workspaceOpens } from "./workspaceStore/opens.js";
 import { workspaceHandles } from "./workspaceStore/handleCache.js";
 import { workspaceAccess } from "./workspaceStore/accessRows.js";
-import { texObjects } from "./texStore/objects.js";
+import { allOrNone, texObjects } from "./texStore/objects.js";
 import { TexObjectRefused } from "./texStore/objects.js";
 import { callTexStore } from "./texStore/wire.js";
 import { workspaceStub } from "./workspaceStore/api.js";
 import { workspaceMembers } from "./workspaceStore/members.js";
+import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
@@ -51,7 +53,10 @@ import { workspaceSearch } from "./workspaceStore/searchIndex.js";
 import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
 import { bindingEmbedder } from "./search/meaning/embed.js";
 import { personRows } from "./workspaceStore/personRows.js";
-import { tokenIndexClient } from "./workspaceStore/tokenIndex.js";
+import { isTokenIndexCall, tokenIndexClient } from "./workspaceStore/tokenIndex.js";
+import { phoneAlertWatch } from "./workspaceStore/phoneAlertWatch.js";
+import { phoneIndexClient } from "./workspaceStore/phoneIndex.js";
+import { phoneAlertsOn, phoneSender } from "./workspaceStore/phoneSend.js";
 import { shareIndexClient } from "./workspaceStore/shareIndex.js";
 import { workspaceShareTokens } from "./workspaceStore/shareTokens.js";
 import { serveWorkspaceStore } from "./workspaceStore/serve.js";
@@ -80,7 +85,7 @@ import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { workWakeHere } from "./workspaceStore/workWake.js";
 import { MIN_GAP_MS as PERSON_WAKE_GAP_MS, personAskWakeHere } from "./workspaceStore/asks/personWake.js";
-import { askLine, botReads, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
+import { askLine, botReads, cardIsPrivate, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
 import { personUrgency } from "./workspaceStore/mailUrgency.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
@@ -97,6 +102,7 @@ import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
 import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
+import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceStore/texInbox.js";
 import { obligationsDue } from "./workspaceStore/obligations.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
@@ -172,10 +178,15 @@ export class WorkspaceStore {
     return this.texSide;
   }
 
+  /** This object's SQL, its rows counted for `costed`. */
+  sql() {
+    this.meter ??= meteredSql(this.state.storage.sql);
+    return this.meter.sql;
+  }
+
   ready() {
     if (this.store !== null) return this.store;
-    this.meter = meteredSql(this.state.storage.sql);
-    const sql = this.meter.sql;
+    const sql = this.sql();
     // Each note saved here counted as created or edited, by its id (`observability/callCounts.js`), for tex.lc/admin.
     // And a new line in an area's mail, for the bot that holds the area (`workspaceStore/botMail.js`).
     let botMail = null;
@@ -195,6 +206,7 @@ export class WorkspaceStore {
     // And Agent Mail's rows, written from the note as it lands (`workspaceStore/mailRows/`, SUPA-292); null while off.
     let mailRows = null;
     const objects = texObjects(sql, {
+      together: allOrNone(this.state.storage),
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
       onDelete: (key) => (mailRows?.removed(key), this.store?.facts?.projectIndexNoted?.(key), this.store?.grepBuild?.saved([key])),
       onPut: (key, change) => {
@@ -222,6 +234,7 @@ export class WorkspaceStore {
     // What changed in the tree since an open app last asked, in memory only (`workspaceStore/treeChanges.js`).
     rows.treeLog = treeChanges(rows);
     const access = workspaceAccess(sql);
+    const facts = grantFacts(sql);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
     const store = {
@@ -255,11 +268,14 @@ export class WorkspaceStore {
       // A personal workspace's object is also its person's: reach, shares to them and their connections.
       person: personRows(sql, this.personOptions()),
       sql,
+      // Whose phone an alert address is now (`workspaceStore/phoneIndex.js`).
+      phoneIndex: phoneIndexClient(this.env),
       // The positions whose subtree keeps today's route (CONTEXT_ORG_CORE_HOLD), for position reviews (SUPA-236).
       orgHold: () => orgRouting(this.env, rows.runnerWorkspace())?.hold ?? [],
       // Every connection it keeps is findable from an old refresh token (`workspaceStore/tokenIndex.js`).
       indexRefresh: async (hash, personalWorkspaceId) => await tokenIndexClient(this.env, hash)?.set(personalWorkspaceId),
-      members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows) }),
+      members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows, facts) }),
+      grantFacts: facts,
       // A person's own object (`workspace:<personalWorkspaceId>`), told of a member change (`serveMembers.js`).
       reach: (personalWorkspaceId) => {
         const stub = workspaceStub(this.env, personalWorkspaceId);
@@ -336,6 +352,8 @@ export class WorkspaceStore {
         botwake: { wake: () => store.botWake?.wake() ?? null },
         // Idle managed bots with work they can move, one looked at each time (`workspaceStore/workWake.js`).
         workwake: { wake: () => store.workWake?.wake() ?? null },
+        // Messages waiting to go to a bot on Tex's system together (`workspaceStore/texBatch.js`).
+        texbatch: { wake: () => store.texBatch?.wake() ?? null },
         personwake: { gap: PERSON_WAKE_GAP_MS, wake: () => store.personWake?.wake() ?? null },
         obligations: { wake: () => store.obligationsDue?.wake() ?? null },
         stalls: { gap: STALE_GAP_MS, wake: () => store.projectStalls?.wake() ?? null },
@@ -344,6 +362,10 @@ export class WorkspaceStore {
         mailrows: { wake: () => store.mailRows?.wake() ?? null },
         // Bot logins whose connection has ended, cleared once a day (`workspaceStore/botLogins.js`).
         botlogins: { wake: () => store.botLogins?.wake() ?? null },
+        // New messages waiting to alert a person's phone (`workspaceStore/phoneAlertWatch.js`); never due while off.
+        phonealerts: { wake: () => store.phoneAlerts?.wake() ?? null },
+        // A person's phones whose time is up, deleted (`workspaceStore/personPhones.js`).
+        phonesgone: { wake: () => store.person.phones.clearAt() },
         // The stores of bots whose cards were deleted for good, to empty (`workspaceStore/botStores.js`).
         botstores: { wake: () => store.erasedBotStores?.wake() ?? null },
         // Bots waiting for a lent computer, or running on one (`botRunner/machineRun.js`).
@@ -371,13 +393,17 @@ export class WorkspaceStore {
     const orTex = (today) =>
       texFirst(
         {
-          gate: this.state.exports?.TexBotGate,
+          // In production the objects run in a Worker of their own, which binds the gateway's gate; anywhere else it is this Worker's.
+          gate: this.env?.TEX_BOT_GATE ?? this.state.exports?.TexBotGate,
           workspaceId: () => rows.workspaceId(),
           cardOfMail: runnerCards,
           clear: (message) => clearForHook(message, reads),
-          sent: (_message, answer) => {
+          batch: () => store.texBatch,
+          sent: (message, answer) => {
             store.botWake?.told();
             this.state.waitUntil?.(answer);
+            // One Tex took a message for is looked at for open work, as the box's are.
+            this.state.waitUntil?.(answer.then((said) => said?.ok === true && store.texBatch?.onTex(runnerCards(message.bot)) && store.workWake?.noted(message.bot)));
           },
         },
         today,
@@ -406,6 +432,7 @@ export class WorkspaceStore {
       return sent;
     });
     store.tellTexAgain = tellBot;
+    store.texBatch = texBatchHere(store, { tell: tellBot, arm: () => this.armFor("texbatch") });
     routines = areaRoutinesWatch(sql, {
       rows,
       objects,
@@ -435,7 +462,8 @@ export class WorkspaceStore {
     store.workWake = workWakeHere(store, { env: this.env, managed: unified, cardOf: runnerCards, tell: tellBot, arm: () => this.armFor("workwake") });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
-    store.obligationsDue = obligationsDue(sql);
+    store.obligationsDue = obligationsDue(sql, { handedBack: (handed) => tellHandedBack(store, handed) });
+    setTexInbox(sql, () => texInboxOn(this.env, rows.runnerWorkspace()), texWake(this.env, (work) => this.state.waitUntil?.(work)));
     botMail = botMailWatch(sql, {
       unified,
       // SUPA-228 Step 0: role mail to a person-held or vacant position reaches its assistant or manager.
@@ -498,6 +526,7 @@ export class WorkspaceStore {
         delegateOf: (who) => delegateOf(routines.bots, store.facts, () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null, who),
       },
       tell: (message) => void tellBot(message),
+      alert: (comment) => store.phoneAlerts?.commented(comment),
     });
     const areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
     const sees = (who, path) => handleSees(store, pings, who, path);
@@ -561,6 +590,11 @@ export class WorkspaceStore {
     });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
     store.mailRows = mailRows;
+    // A new message for a person, sent to their phones by their own object (SUPA-376); off without `CONTEXT_PHONE_ALERTS`.
+    store.phoneSender = phoneSender(sql, { person: store.person, env: this.env, holder: async (address) => (await store.phoneIndex?.get(address)) ?? null });
+    store.armPhones = () => this.armFor("phonesgone");
+    store.phoneAlerts = mailRows === null ? null : phoneAlertWatch(sql, { store, enabled: () => phoneAlertsOn(this.env), arm: () => this.armFor("phonealerts") });
+    mailRows?.changes.listen((change) => store.phoneAlerts.mailChanged(change));
     store.erasedBotStores = erasedBotStores(sql, this.env, rows);
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
@@ -610,6 +644,7 @@ export class WorkspaceStore {
       machines: this.store.machines,
       sockets: this.machines,
       cardOf: runnerCards,
+      cardPrivate: (card) => cardIsPrivate(this.store, card?.path),
       workspaceId: () => rows.workspaceId(),
       start: async (ask, place, steps) => (await computerGate()).startComputerRun(this.env, ask, place, steps),
       finish: async (done) => (await computerGate()).finishComputerRun(this.env, done),
@@ -659,6 +694,9 @@ export class WorkspaceStore {
       if (answer.ok && TEX_SAVES.has(call?.op)) this.store?.grepBuild?.saved(call.op === "wipe" ? null : [call.keys ?? call.key].flat().map((key) => `tex ${key}`));
       return answer;
     }
+    // An old refresh token's index object holds two rows and is never a workspace, so none of a workspace's tables are
+    // made for it: they were about 255 rows written for each new token (SUPA-399).
+    if (isTokenIndexCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
     const store = this.ready();
     // A computer bot's status, stop and wake, for the app's route (`botRunner/machineRun.js` `serve`).
     if (opOf(request) === BOT_COMPUTER_OP) {
@@ -755,6 +793,7 @@ export class WorkspaceStore {
     // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
     await runIfDue("botwake", "bot_wake_failed", () => store.botWake.run());
     await runIfDue("personwake", "person_ask_wake_failed", () => store.personWake.run());
+    await runIfDue("texbatch", "tex_batch_failed", () => store.texBatch.run());
     await runIfDue("workwake", "work_wake_failed", () => store.workWake.run());
     // Obligations an assistant left overdue, handed back to their person (`workspaceStore/obligations.js`).
     await runIfDue("obligations", "obligations_hand_back_failed", () => store.obligationsDue.run());
@@ -764,6 +803,8 @@ export class WorkspaceStore {
     await runIfDue("forms", "form_rows_failed", () => store.formRows.runDue());
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());
     await runIfDue("botlogins", "bot_logins_failed", () => store.botLogins.clear());
+    await runIfDue("phonealerts", "phone_alerts_failed", () => store.phoneAlerts?.run());
+    await runIfDue("phonesgone", "phones_gone_failed", () => store.person.phones.clear());
     await runIfDue("botstores", "bot_stores_failed", () => store.erasedBotStores.run());
     // Bots waiting for a lent computer are tried again, and a run whose result never came is settled.
     await runIfDue("botcomputers", "bot_computers_failed", () => store.botComputers.run());

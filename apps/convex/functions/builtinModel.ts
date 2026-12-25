@@ -67,7 +67,7 @@ import { usageRow, utcDay, writingCostMicroUsd } from "./lib/jev/meter";
 import { recordGroupUsage, usageWho, type UsageWho } from "./lib/textGroupUsage";
 import { GLM_MODEL } from "./lib/jev/models";
 import { personalWorkspaceOf, TEXTS_CLIENT_ID } from "./textLinks";
-import { BOT_RUNNER_CLIENT_PREFIX } from "./lib/botRunGrants";
+import { BOT_RUNNER_CLIENT_PREFIX, isBotHelperClient } from "./lib/botRunGrants";
 import { flagOnFor } from "./lib/featureFlags";
 import { TEXTS_GROUP_CLIENT_ID } from "./textGroups";
 import { ROUTINES_CLIENT_ID } from "./lib/routines/model";
@@ -129,8 +129,10 @@ async function chargedWorkspace(
     return { workspaceId: charged, chat: true, group: { groupId: grant.texGroup.groupId, who: usageWho(grant) } };
   }
   // One run of a person's bot on Tex (SUPA-367): their own personal workspace's cap and meter, whichever workspace the
-  // bot works in, so a shared workspace never pays for one member's bot. Only while bots run on Tex for them.
+  // bot works in, so a shared workspace never pays for one member's bot. Only while bots run on Tex for them,
+  // and never on a helper's grant.
   if (turn.clientId.startsWith(BOT_RUNNER_CLIENT_PREFIX)) {
+    if (isBotHelperClient(turn.clientId)) return { refused: "not_texts" };
     const grant = (await resolveLiveGrant(ctx, hashedAccessToken))?.grant ?? null;
     if (grant === null || !(await flagOnFor(ctx, grant.userId, BOTS_ON_TEX_FLAG))) return { refused: "not_texts" };
     const charged = await personalWorkspaceOf(ctx, grant.userId);

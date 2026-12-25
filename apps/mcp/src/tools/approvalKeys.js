@@ -7,3 +7,5 @@
 export const APPROVALS_PREFIX = ".context/approvals/";
 export const PENDING_PREFIX = `${APPROVALS_PREFIX}pending/`;
 export const DONE_PREFIX = `${APPROVALS_PREFIX}done/`;
+/** The last payment question each person was asked in a group chat (`vault/groupPay.js`). */
+export const ASKED_PREFIX = `${APPROVALS_PREFIX}asked/`;

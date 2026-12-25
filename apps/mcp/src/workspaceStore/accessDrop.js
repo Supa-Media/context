@@ -28,9 +28,11 @@ export function dropGrantee(ctx, body) {
 
   const set = judgingSet(ctx);
   if (set === null) return refusal("NOT_READY");
+  ctx.access.forgetLeftOut((entry) => entry.kind === "user" && entry.id === body.id);
   const holds = (grantee) => grantee.kind === "user" && grantee.id === body.id;
   const touched = set.rows.filter((record) => record.grantees.some(holds));
-  if (touched.length === 0) return { answer: { ok: true, version: set.version, dropped: 0 }, change: null, narrows: false };
+  // Put on a note here, where the set held says otherwise: the control plane is told of them too.
+  if (touched.length === 0 && ctx.lastPut?.("user", body.id) !== true) return { answer: { ok: true, version: set.version, dropped: 0 }, change: null, narrows: false };
 
   const version = Math.max(ctx.now, set.version + 1);
   let dropped = 0;
@@ -39,6 +41,7 @@ export function dropGrantee(ctx, body) {
     dropped += record.grantees.length - grantees.length;
     ctx.access.writeRecord({ ...record, grantees }, version);
   }
+  if (touched.length === 0) ctx.access.mint(version);
   keepRules(ctx, version);
   const record = { kind: "user", id: body.id, actorUserId: actor.userId, baseVersion: set.version, version, dropped };
   return { answer: { ok: true, version, dropped }, change: { op: "dropGrantee", record, objectAt: version }, narrows: WAIT_FOR_MIRROR, rules: true };
