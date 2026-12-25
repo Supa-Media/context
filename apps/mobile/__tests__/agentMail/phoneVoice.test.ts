@@ -22,13 +22,21 @@
  * 12. `gone.abort()` dropped from `over` in `engine.ts` → "never goes once the app has given up" and "never goes once the message is put away";
  * 13. `stopSpeaking` emptied → "never goes once this is turned off";
  * 14. `putAway` dropped from the turn-off in `engine.ts`, leaving `mine.gone.abort()` → "turned off while the microphone opens", "… it listens" and "… the finished file is read";
- * 15. `off` ignored in `usePhoneSpeech` → "turned off while the account is asked".
+ * 15. `off` ignored in `usePhoneSpeech` → "turned off while the account is asked";
+ * 16. `mine.signal.aborted` ignored in `allow` in `usePhoneSpeech` → "Not now while the yes is saving opens no microphone" and "turned off while the yes is saving";
+ * 17. `saving.current?.abort()` dropped from `close` → the same two;
+ * 18. `refused()` dropped from the catch in `liveSpeech` → "is taken back once the person is told it didn't save";
+ * 19. the abort listener dropped from `allow` in `liveSpeech` → "is taken back after Not now";
+ * 20. `owed` not waited for in `allowed` → "the account isn't read until the no has landed";
+ * 21. `here.current` ignored in `ask` → "leaving a message while the account is asked opens no microphone";
+ * 22. `engine?.leave()` dropped → "leaving the app types what was said".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, AppState } from "react-native";
 import { createRoot, type Root } from "react-dom/client";
+import { getFunctionName } from "convex/server";
 import { DICTATION_CONSENT_COPY } from "@context/shared";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -180,6 +188,54 @@ describe("the microphone in the phone app", () => {
     expect(mockMic.on).toBe(true);
   });
 
+  test("Not now while the yes is saving opens no microphone", async () => {
+    yes = false;
+    let saved: () => void = () => {};
+    let gone: AbortSignal | null = null;
+    await open({ ...speech, allow: (signal) => ((gone = signal), new Promise<void>((done) => (saved = done))) });
+    await press(find("agent-mail-mic"));
+    await press(find("transcription-consent-allow"));
+    expect(gone!.aborted).toBe(false);
+    await press(find("transcription-consent-decline"));
+    expect(gone!.aborted).toBe(true);
+    saved();
+    await settle(20);
+    expect(mockMic.opened).toBe(0);
+    // The next press asks again, and a yes that saves is not taken back.
+    await press(find("agent-mail-mic"));
+    await press(find("transcription-consent-allow"));
+    saved();
+    await settle(20);
+    expect(mockMic.on).toBe(true);
+    expect(gone!.aborted).toBe(false);
+  });
+
+  test("leaving a message while the account is asked opens no microphone", async () => {
+    let answer: (yes: boolean) => void = () => {};
+    await open({ ...speech, allowed: () => new Promise((done) => (answer = done)) });
+    await press(find("agent-mail-mic"));
+    act(() => root.render(null));
+    answer(true);
+    await settle(20);
+    expect(mockMic.opened).toBe(0);
+  });
+
+  test("leaving the app types what was said", async () => {
+    const heard: ((state: string) => void)[] = [];
+    const spy = jest.spyOn(AppState, "addEventListener").mockImplementation(((_name: string, tell: (state: string) => void) => (heard.push(tell), { remove: () => {} })) as never);
+    try {
+      await open();
+      await press(find("agent-mail-mic"));
+      expect(mockMic.on).toBe(true);
+      await act(async () => heard.forEach((tell) => tell("background")));
+      await settle();
+      expect(mockMic.on).toBe(false);
+      expect(words()).toBe("The winch is in.");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test("Send while speaking types it first, to be read", async () => {
     const mail = await open();
     await press(find("agent-mail-mic"));
@@ -308,6 +364,20 @@ describe("the microphone in the phone app", () => {
       answer(true);
       await settle();
       expect(mockMic.opened).toBe(0);
+      await nothingWent([]);
+    });
+    test("the yes is saving", async () => {
+      yes = false;
+      let saved: () => void = () => {};
+      await open({ ...speech, allow: () => new Promise<void>((done) => (saved = done)) });
+      await press(find("agent-mail-mic"));
+      await press(find("transcription-consent-allow"));
+      await off();
+      expect(find("transcription-consent")).toBeNull();
+      saved();
+      await settle(20);
+      expect(mockMic.opened).toBe(0);
+      yes = true;
       await nothingWent([]);
     });
     test("the microphone opens", async () => {
@@ -446,10 +516,68 @@ test("the account's own answer about speaking is the one read, saved and sent wi
   const port = liveSpeech(client as never, { url: "https://made-up.convex.cloud", token: () => "mine", fetchImpl });
   // A yes to meetings is not one to this.
   expect(await port.allowed()).toBe(false);
-  await port.allow();
+  await port.allow(new AbortController().signal);
   expect(await port.toText({ base64: "U0FJRA==", mimeType: "audio/mp4", durationMs: 900 }, new AbortController().signal)).toBe("The winch is in.");
   expect(asked).toEqual([{ version: 1, about: "dictation" }, { audioBase64: "U0FJRA==", mimeType: "audio/mp4", chunkId: expect.stringMatching(/^spoken-[\d-]+$/), offsetMs: 0, durationMs: 900, about: "dictation" }]);
   expect(signed).toBe("https://made-up.convex.cloud/api/action Bearer mine");
+});
+
+/** The live connection keeps what it couldn't send and sends it later, in order, as Convex's does. */
+describe("a yes that saves late", () => {
+  function away() {
+    let account = false;
+    let online = false;
+    const line: (() => void)[] = [];
+    const flush = () => online && line.splice(0).forEach((go) => go());
+    const client = {
+      query: async () => ({ dictation: { allowed: account } }),
+      mutation: (name: never) =>
+        new Promise<null>((done) => {
+          line.push(() => {
+            account = getFunctionName(name).endsWith(":allowTranscription");
+            done(null);
+          });
+          flush();
+        }),
+    };
+    const port = liveSpeech(client as never, { url: "https://made-up.convex.cloud", token: () => "mine" });
+    return { port, account: () => account, line, reconnect: () => ((online = true), flush()) };
+  }
+  beforeEach(() => void jest.useFakeTimers());
+  afterEach(() => void jest.useRealTimers());
+
+  test("is taken back once the person is told it didn't save", async () => {
+    const { port, account, reconnect } = away();
+    const told = port.allow(new AbortController().signal).catch(() => "not saved");
+    await jest.advanceTimersByTimeAsync(6_000);
+    expect(await told).toBe("not saved");
+    reconnect();
+    expect(account()).toBe(false);
+    // Asked again, a yes is kept.
+    await port.allow(new AbortController().signal);
+    expect(await port.allowed()).toBe(true);
+  });
+  test("is taken back after Not now", async () => {
+    const { port, account, reconnect } = away();
+    const gone = new AbortController();
+    void port.allow(gone.signal);
+    gone.abort();
+    reconnect();
+    await jest.advanceTimersByTimeAsync(10);
+    expect(account()).toBe(false);
+    expect(await port.allowed()).toBe(false);
+  });
+  test("the account isn't read until the no has landed", async () => {
+    const { port, line } = away();
+    const gone = new AbortController();
+    void port.allow(gone.signal);
+    gone.abort();
+    // Only the yes has arrived.
+    line.shift()!();
+    const read = port.allowed().catch(() => "unread");
+    await jest.advanceTimersByTimeAsync(6_000);
+    expect(await read).toBe("unread");
+  });
 });
 
 /** Convex's own HTTP client over a network that is down: what is asked waits, and goes when it is back unless it was stopped. */

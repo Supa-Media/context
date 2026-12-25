@@ -39,6 +39,8 @@ export function usePhoneSpeech(): PhoneSpeech | null {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [unread, setUnread] = useState(false);
+  /** The yes being saved, until it has or the person takes it back. */
+  const saving = useRef<AbortController | null>(null);
   const here = useRef(true);
   useEffect(() => {
     here.current = true;
@@ -53,7 +55,10 @@ export function usePhoneSpeech(): PhoneSpeech | null {
   }, [engine]);
   if (port === null || engine === null) return null;
 
+  /** Not now, at any point: a yes still being saved is taken back, and its press never starts. */
   const close = () => {
+    saving.current?.abort();
+    saving.current = null;
     setAsking(null);
     setBusy(false);
     setFailed(null);
@@ -61,15 +66,19 @@ export function usePhoneSpeech(): PhoneSpeech | null {
   const allow = () => {
     setBusy(true);
     setFailed(null);
-    port.allow().then(
+    const mine = new AbortController();
+    saving.current = mine;
+    port.allow(mine.signal).finally(untilTurnedOff(close)).then(
       () => {
-        if (!here.current) return;
+        if (!here.current || mine.signal.aborted) return;
+        saving.current = null;
         const go = asking?.go;
         close();
         go?.();
       },
       () => {
-        if (!here.current) return;
+        if (!here.current || mine.signal.aborted) return;
+        saving.current = null;
         setBusy(false);
         setFailed(CONSENT_NOT_SAVED);
       },

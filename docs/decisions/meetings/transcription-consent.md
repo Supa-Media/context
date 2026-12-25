@@ -17,6 +17,12 @@ treats as no answer about meetings. The app names what it is sending
 (`about: "dictation"`) and the server checks that answer. Settings › Meetings ›
 AI typing from your voice turns it off.
 
+**Not now wins, even late.** The yes does go over the live connection, so it can
+save after the person was told it didn't, or after they pressed Not now while it
+was saving. In both cases the app sends a no straight after it, on the same
+connection, which keeps their order. The next press doesn't read the answer until
+that no has landed, and no microphone opens for a press that was called off.
+
 **What we claim.** We don't keep the recording: the phone's copy is read into
 memory and deleted as the recording ends, sent once, and never queued, so a
 failure means saying it again. It goes as one request of its own, not over the live Convex connection, which keeps

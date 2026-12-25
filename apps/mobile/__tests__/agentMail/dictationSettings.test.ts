@@ -9,7 +9,8 @@
  *
  * Each was applied, run, seen to fail the named case, and reverted:
  *  1. `stopSpeaking()` dropped from `turnOff` → "turning it off stops a recording still waiting to be sent, before the account hears" and "turning it off closes a microphone that is still open";
- *  2. the switch allowing without asking → "turning it on asks first".
+ *  2. the switch allowing without asking → "turning it on asks first";
+ *  3. the withdraw dropped from `decline` → "Not now while the yes is still saving takes it back".
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -21,6 +22,7 @@ import { createRoot, type Root } from "react-dom/client";
 const mockDone: string[] = [];
 let mockAnswer: unknown;
 let mockFails = false;
+let mockHeld: null | Promise<void> = null;
 jest.mock("convex/react", () => {
   const { getFunctionName } = jest.requireActual("convex/server") as typeof import("convex/server");
   return {
@@ -29,6 +31,7 @@ jest.mock("convex/react", () => {
     useQuery: () => mockAnswer,
     useMutation: (ref: never) => async (args: { about: string }) => {
       mockDone.push(`${getFunctionName(ref).split(":")[1]} ${args.about}`);
+      await mockHeld;
       if (mockFails) throw new Error("offline");
     },
   };
@@ -61,6 +64,7 @@ function speak(toText: SpeechPort["toText"]) {
 beforeEach(() => {
   mockDone.length = 0;
   mockFails = false;
+  mockHeld = null;
   mockAnswer = { allowed: false, dictation: { allowed: true, version: DICTATION_CONSENT_VERSION } };
   host = document.createElement("div");
   document.body.append(host);
@@ -95,6 +99,32 @@ test("turning it off closes a microphone that is still open", async () => {
   await settle();
   expect([...mockDone].sort()).toEqual(["microphone closed", "withdrawTranscription dictation"]);
   expect(heard.said).toEqual(["ended"]);
+});
+
+test("Not now while the yes is still saving takes it back", async () => {
+  await show();
+  const phone = jest.requireActual<typeof import("react-native")>("react-native").Platform;
+  const was = phone.OS;
+  phone.OS = "ios";
+  try {
+    mockAnswer = { allowed: true, dictation: { allowed: false } };
+    await show();
+    // A plain Not now writes nothing.
+    await press("dictation-consent-switch");
+    await press("transcription-consent-decline");
+    expect(mockDone).toEqual([]);
+    let saved: () => void = () => {};
+    mockHeld = new Promise<void>((done) => (saved = done));
+    await press("dictation-consent-switch");
+    await press("transcription-consent-allow");
+    await press("transcription-consent-decline");
+    saved();
+    await settle();
+    expect(mockDone).toEqual(["allowTranscription dictation", "withdrawTranscription dictation"]);
+    expect(find("transcription-consent")).toBeNull();
+  } finally {
+    phone.OS = was;
+  }
 });
 
 test("turning it on asks first", async () => {
