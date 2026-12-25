@@ -6,7 +6,7 @@
  */
 
 import { BOT_STATE_OP, serveBotState, serveTexBots } from "./botStates.js";
-import { isBotRowsOp, serveBotRows } from "./botSpend.js";
+import { isBotRowsOp, isOwnSpend, serveBotRows } from "./botSpend.js";
 import { serveMachineCall } from "./serveMachines.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { canSee } from "../privacy/engine.js";
@@ -370,7 +370,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // How a bot is doing, from its runner (`botStates.js`): checked against the bot's card there, and no reader's call.
     if (op === BOT_STATE_OP) return Response.json(rows.home() === HOMES.OBJECT ? serveBotState(store, fields) : { ok: true, kept: false });
     if (op?.startsWith("ws.bots.tex")) return Response.json(await serveTexBots(store, op, fields));
-    if (isBotRowsOp(op)) return Response.json(await settledAnswer(store, () => serveBotRows(store, op, fields, judgeFor(rows, fields, store.members ?? null)))); // `botStores.js`, `botSpend.js`
+    if (isBotRowsOp(op)) return Response.json(await settledAnswer(store, () => serveBotRows(store, op, fields, judgeFor(rows, fields, isOwnSpend(op, fields) ? null : store.members ?? null)))); // `botStores.js`, `botSpend.js`
     // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });

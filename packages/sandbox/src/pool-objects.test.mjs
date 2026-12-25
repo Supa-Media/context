@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import creditRest from "../../shared/src/models/creditRest.cjs";
+import texStoreWire from "../../shared/src/texContract/texStoreWire.cjs";
 import {
-  MAX_NAME_BYTES, OBJECTS_VERSIONS, WHOLE_NAMES, bundleExports, objectsEnv, parseSharedName, previewObjectsClass, sharedName,
+  MAX_NAME_BYTES, OBJECTS_VERSIONS, WHOLE_NAMES, bundleExports, objectsEnv, ownState, parseSharedName, previewObjectsClass, sharedName,
 } from "./pool/objects.mjs";
 
 /** A namespace as the runtime hands it: ids by name, and a stub that says which name it was asked for. */
@@ -200,6 +202,40 @@ test("an object with no kind in its name runs nothing and is dropped", async () 
   assert.equal(made.length, 0, "no kind's code ran");
 });
 
+test("a kind's own class sees its own name, and the runtime's state otherwise", async () => {
+  // As the bot's store does it: a call is answered only when the object is named for its owner.
+  const { BotStore } = await import("../../../apps/mcp/src/botStore.js");
+  class Runtime {
+    #stored = "kept";
+    id = { name: "BotStore\u001fbot:w1:b1", toString: () => "id-text", equals: (other) => other === "same" };
+    get storage() {
+      return this.#stored;
+    }
+    waitUntil(work) {
+      return [this.#stored, work];
+    }
+  }
+  const given = ownState(new Runtime(), "bot:w1:b1");
+  assert.equal(given.id.name, "bot:w1:b1");
+  assert.equal(`${given.id}`, "id-text");
+  assert.ok(given.id.equals(given.id) && given.id.equals("same") && !given.id.equals("other"));
+  // The runtime's getters and methods refuse any receiver but the real state, as a private field does.
+  assert.equal(given.storage, "kept");
+  assert.deepEqual(given.waitUntil("x"), ["kept", "x"]);
+
+  let seen = null;
+  const Objects = previewObjectsClass({ BotStore: class extends BotStore {
+    constructor(st, env) {
+      super(st, env);
+      seen = this;
+    }
+  } });
+  const sql = { exec: () => ({ toArray: () => [] }) };
+  new Objects({ id: { name: sharedName("BotStore", texStoreWire.placedName("bot:w1:b1")) }, storage: { sql } }, {});
+  assert.equal(seen.belongsTo("bot:w1:b1"), true, "its own bot");
+  assert.equal(seen.belongsTo("bot:w1:b2"), false, "another bot's");
+});
+
 test("the class is made only from kinds a name can carry", () => {
   assert.throws(() => previewObjectsClass({ "Bad Kind": class {} }), TypeError);
   assert.throws(() => previewObjectsClass({ TexStore: undefined }), TypeError);
@@ -210,4 +246,14 @@ test("a bundle's exports are read from its closing export list", () => {
   assert.deepEqual([...bundleExports(text)].sort(), ["DataSync", "PreviewObjects", "default"]);
   assert.ok(!bundleExports('const s = `\n  export { PreviewObjects }`;\nexport {\n  PreviewObjects2 as Other\n};\n').has("PreviewObjects"));
   assert.equal(bundleExports(undefined).size, 0);
+});
+
+test("the preview's entry has every door and class the gateway's own has", () => {
+  // Written out one by one there, so a new one is easily left out: the preview then misses it while production has it.
+  // `TexBotGate` was, and no message reached a bot on Tex in any preview (SUPA-367).
+  const named = (path) => [...readFileSync(new URL(path, import.meta.url), "utf8").matchAll(/^export const ([A-Z][A-Za-z0-9]*) =/gm)].map((match) => match[1]);
+  const gateway = named("../../../apps/mcp/src/index.js");
+  assert.ok(gateway.includes("TexBotGate") && gateway.includes("WorkspaceStore"), "the gateway's exports were read");
+  const preview = new Set(named("./pool/index.js"));
+  assert.deepEqual(gateway.filter((name) => !preview.has(name)), []);
 });

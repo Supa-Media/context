@@ -7,7 +7,8 @@
  * only their own texting grant may pass it:
  *
  *   { op: "settings", bot, context? } → { bot, botId, name, owner, path, system, choice, onlyMine, problems,
- *                                         environment, paused }
+ *                                         environment, paused, model }; `model` is the
+ *                                       Claude model it thinks with on our models, from its card
  *   { op: "settings" }                → the person's own lines in tex/about.md, in the same shape: `bot`, `botId`,
  *                                       `system` and the rest a card alone has are null
  *   { op: "grant", bot, context? }    → { accessToken, expiresAt, grant, workspaceId }, for one more run

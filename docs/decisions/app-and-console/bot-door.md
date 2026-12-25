@@ -14,6 +14,18 @@ whether the place was kept (`botRunner/texBotCard.js`).
 
 Another person's bot and a bot that isn't there get one answer. A card that couldn't be read is an error, never "nothing chosen".
 
+## The model is the card's (Dev2, 2026-12-25)
+
+"It should run whatever model is specified on the bots card." The settings answer carries `model`, which
+`botRunner.cjs` `ourModelOf` reads from the card's `model:` line, and Tex runs the bot's turns on it:
+
+- a Claude model we list runs as named;
+- another provider's model, which our road can't run, has the Claude model of its size, never a smaller one;
+- no `model:` line, or a name we don't list, has the default every bot has, Claude Sonnet 5.5.
+
+What it costs is counted at that model's list price, on the bot's own `daily_limit` and on its person. The meter in the
+control plane needs a price row for every model named here, or a turn is counted at a fraction of its cost.
+
 ## A run's grant, and its end
 
 A bot that runs on Tex gets a grant for each run, as the runner's do, and the token's SHA-256 is its name.

@@ -51,13 +51,14 @@ export function botSpendOf(store, session) {
 /**
  * The same count for the gateway's own use, where there is no session: what a helper spent in the bot's box, which its
  * runner reports. The caller has already matched `owner` and `bot` to the run it is about; nothing here comes from a
- * person's or a model's call.
+ * person's or a model's call. `own` says so: with no person to name, a workspace that keeps its own members would
+ * otherwise judge the call as nobody's and count nothing.
  */
 async function askHere(env, workspaceId, op, { owner, bot, ...fields }) {
   const client = workspaceClient(env, workspaceId);
   const handle = String(owner ?? "").replace(/^@/, "");
   if (client === null || handle === "") throw new Error("no count here");
-  const answer = await client.botSpend[op]({ ...fields, scope: "private", groups: [], audience: "member", bot, handles: [`@${handle}`] });
+  const answer = await client.botSpend[op]({ ...fields, own: true, scope: "private", groups: [], audience: "member", bot, handles: [`@${handle}`] });
   if (answer?.served !== true || typeof answer.bot !== "string") throw new Error("not counted");
   return answer;
 }

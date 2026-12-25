@@ -21,7 +21,7 @@
  *    listed with `choices`, and also takes `action: "approve_always"`. It is
  *    answered by writing the yes into the key, never by replaying a call.
  *  - A card's payment ask (`kind: "vault_pay"`, `vault/pay.js`) is the same,
- *    listed with `choices` of approve or deny only: one fill, on one site.
+ *    listed with `choices` of approve or deny only: one purchase, on one site.
  *
  * An approved call runs once, here, through the same dispatcher an AI
  * client's call goes through, under this person's own session marked
@@ -175,6 +175,7 @@ export async function handleApprovals(request, store, session) {
     userId: session.actorUserId,
     action: action === "deny" ? "deny" : "approve",
     actorScope: session.scope,
+    inApp: true,
     run: async (record) => {
       if (record.kind === VAULT_PAY) {
         const granted = await grantPay(store, record, { userId: session.actorUserId });

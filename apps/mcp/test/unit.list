@@ -180,6 +180,7 @@ test/searchSettings.test.mjs
 test/searchCodeLike.test.mjs
 test/tokens.test.mjs
 test/presence/movedNotice.test.mjs
+test/presence/roomNote.test.mjs
 test/searchKeyed/census.test.mjs
 test/agentGroupSignIn.test.mjs
 test/agentGroupOffer.test.mjs
@@ -330,7 +331,9 @@ test/trashOwnName.test.mjs
 test/accessHandles.test.mjs
 test/objectAddGrantees.test.mjs
 test/workspaceSearchIndex.test.mjs
+test/wordIndexKeepsChunks.test.mjs
 test/workspaceMeaningIndex.test.mjs
+test/meaningKeepsPassages.test.mjs
 test/workspaceIndexBuild.test.mjs
 test/orientIndexOnce.test.mjs
 test/orientMostRecent.test.mjs
@@ -794,11 +797,13 @@ test/checkInTimes.test.mjs
 test/objectReadCost.test.mjs
 test/mailSendCost.test.mjs
 test/rowNames.test.mjs
+test/grantFacts.test.mjs
 test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
 test/checkInReadsOnce.test.mjs
 test/phoneAlerts.test.mjs
+test/phoneAlertsTexInbox.test.mjs
 test/phonesRoute.test.mjs
 test/texSeatGrant.test.mjs
 test/oneKindOfBot.test.mjs
@@ -808,9 +813,11 @@ test/texBatch.test.mjs
 test/texLimits.test.mjs
 test/texBots.test.mjs
 test/texBots.workerd.test.mjs
+test/savesInPlace.test.mjs
 test/tokenStoreSmall.workerd.test.mjs
 test/texBotDoor.test.mjs
 test/nodeRunner.test.mjs
+test/machineRoom.test.mjs
 test/botRunners.test.mjs
 test/botOnDedicated.test.mjs
 test/planModelDoor.test.mjs
@@ -818,6 +825,7 @@ test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
 test/hasTable.test.mjs
 test/texBotBox.test.mjs
+test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
 test/keepComments.test.mjs

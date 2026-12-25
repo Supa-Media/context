@@ -61,3 +61,70 @@ test("a position they may not open is not named to them, whoever holds it", asyn
   assert.deepEqual(hidden, await store.objectBots.position("seat", { as: "pos-99" }), "hidden and missing read the same");
   assert.equal(hidden.ok, false);
 });
+
+/**
+ * How many calls deep the longest line of them is, one waiting for another: each call takes one turn of a clock of our
+ * own, and turns are counted. A busy object makes each turn a wait of its own (2026-12-25: 0.1 to 0.8 seconds each), so
+ * this, more than the number of calls, is how long a person's message takes to be saved.
+ */
+async function turnsOf(w, work) {
+  const get = w.env.WORKSPACE_STORE.get.bind(w.env.WORKSPACE_STORE);
+  const held = new Map();
+  let waiting = [];
+  let turns = 0;
+  let done = false;
+  w.env.WORKSPACE_STORE.get = (id) => {
+    const object = get(id);
+    if (!held.has(object)) {
+      const { fetch } = object;
+      held.set(object, fetch);
+      object.fetch = async (request, ...rest) => {
+        const op = [...request.headers.values()].map((value) => /"op":"([^"]+)"/.exec(decodeURIComponent(value))?.[1]).find(Boolean);
+        if (op !== "ws.meaning.build") await new Promise((go) => waiting.push(go));
+        return await fetch.call(object, request, ...rest);
+      };
+    }
+    return object;
+  };
+  try {
+    const answer = work().finally(() => (done = true));
+    let idle = 0;
+    while (!done) {
+      const before = waiting.length;
+      await new Promise((go) => setTimeout(go, 5));
+      // Everything that can be asked by now has been: the calls held go together, as one turn.
+      idle = waiting.length > 0 && waiting.length === before ? idle + 1 : 0;
+      if (idle < 2) continue;
+      const now = waiting;
+      waiting = [];
+      turns += 1;
+      idle = 0;
+      now.forEach((go) => go());
+    }
+    return { answer: await answer, turns };
+  } finally {
+    w.env.WORKSPACE_STORE.get = get;
+    for (const [object, fetch] of held) object.fetch = fetch;
+  }
+}
+
+// Sabotage: take `askAhead` or the `Promise.all` out of `reply` → the reply's turns; read the note again in
+// `mailNoteAt` (drop `takeRead`) → both; look the row up after the save (drop `landed`) → both.
+test("a reply and a close wait for the object in few turns, asking at once what does not depend on the answer before", async () => {
+  const w = await actWorld();
+  const start = await w.act("nora", { start: { to: "pos-2", topic: "Budget", text: "Can you check it?" } });
+  const reply = await turnsOf(w, () => w.act("nora", { reply: { thread: start.thread, text: "And this one?" } }));
+  assert.equal(reply.answer.status, 200, JSON.stringify(reply.answer));
+  assert.ok(reply.turns <= 10, `a reply waited ${reply.turns} turns`);
+  const close = await turnsOf(w, () => w.act("nora", { close: start.thread }));
+  assert.equal(close.answer.status, 200, JSON.stringify(close.answer));
+  assert.ok(close.turns <= 10, `a close waited ${close.turns} turns`);
+});
+
+test("a reply to a note that changed after it was read keeps both lines", async () => {
+  const w = await actWorld();
+  const start = await w.act("nora", { start: { to: "pos-2", topic: "Budget", text: "Can you check it?" } });
+  const [one, two] = await Promise.all([w.act("nora", { reply: { thread: start.thread, text: "First of two" } }), w.act("kim", { start: { to: "atlas", topic: "Other", text: "Hello" } }).then(() => w.act("nora", { reply: { thread: start.thread, text: "Second of two" } }))]);
+  assert.deepEqual([one.status, two.status], [200, 200], JSON.stringify([one, two]));
+  assert.deepEqual([one.thread, two.thread], [start.thread, start.thread]);
+});
