@@ -79,7 +79,7 @@ test("turning it off stops a recording still waiting to be sent, before the acco
   mockFails = true;
   const fetchImpl = ((_url: string, init: { signal: AbortSignal }) =>
     new Promise((_done, drop) => init.signal.addEventListener("abort", () => (mockDone.push("recording stopped"), drop(new Error("aborted")))))) as unknown as typeof fetch;
-  const port = liveSpeech({} as never, { url: "https://made-up.convex.cloud", token: () => "mine", fetchImpl });
+  const port = liveSpeech({} as never, { url: "https://example-deployment.convex.cloud", token: () => "mine", fetchImpl });
   const heard = speak(port.toText);
   heard.engine.finalize();
   await settle();

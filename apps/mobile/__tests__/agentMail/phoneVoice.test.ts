@@ -513,13 +513,13 @@ test("the account's own answer about speaking is the one read, saved and sent wi
     const body = { status: "success", value: { segments: [{ text: " The winch" }, { text: "is in. " }] }, logLines: [] };
     return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
   }) as unknown as typeof fetch;
-  const port = liveSpeech(client as never, { url: "https://made-up.convex.cloud", token: () => "mine", fetchImpl });
+  const port = liveSpeech(client as never, { url: "https://example-deployment.convex.cloud", token: () => "mine", fetchImpl });
   // A yes to meetings is not one to this.
   expect(await port.allowed()).toBe(false);
   await port.allow(new AbortController().signal);
   expect(await port.toText({ base64: "U0FJRA==", mimeType: "audio/mp4", durationMs: 900 }, new AbortController().signal)).toBe("The winch is in.");
   expect(asked).toEqual([{ version: 1, about: "dictation" }, { audioBase64: "U0FJRA==", mimeType: "audio/mp4", chunkId: expect.stringMatching(/^spoken-[\d-]+$/), offsetMs: 0, durationMs: 900, about: "dictation" }]);
-  expect(signed).toBe("https://made-up.convex.cloud/api/action Bearer mine");
+  expect(signed).toBe("https://example-deployment.convex.cloud/api/action Bearer mine");
 });
 
 /** The live connection keeps what it couldn't send and sends it later, in order, as Convex's does. */
@@ -540,7 +540,7 @@ describe("a yes that saves late", () => {
           flush();
         }),
     };
-    const port = liveSpeech(client as never, { url: "https://made-up.convex.cloud", token: () => "mine" });
+    const port = liveSpeech(client as never, { url: "https://example-deployment.convex.cloud", token: () => "mine" });
     return { port, account: () => account, line, reconnect: () => ((online = true), flush()) };
   }
   beforeEach(() => void jest.useFakeTimers());
@@ -590,7 +590,7 @@ describe("a recording that couldn't be sent", () => {
         init.signal.addEventListener("abort", () => drop(new Error("aborted")));
         held.push(() => void (init.signal.aborted || arrived.push(JSON.parse(init.body).args[0].audioBase64)));
       })) as unknown as typeof fetch;
-    const port = liveSpeech({} as never, { url: "https://made-up.convex.cloud", token: () => "mine", fetchImpl });
+    const port = liveSpeech({} as never, { url: "https://example-deployment.convex.cloud", token: () => "mine", fetchImpl });
     const said: string[] = [];
     const spoken = { base64: "U0FJRA==", mimeType: "audio/mp4", durationMs: 900 };
     const engine = phoneEngine({ start: async () => null, finish: async () => spoken, drop: async () => {} }, port.toText);
