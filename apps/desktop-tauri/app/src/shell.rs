@@ -112,6 +112,7 @@ impl Shell {
             tokens: connection.clone(),
             machine_grant,
             fake: shell.flags.fake,
+            preview: shell.flags.preview,
             audio_key,
             events: Arc::new(Events(shell.clone())),
         });
