@@ -12,6 +12,8 @@ pub mod macos;
 pub mod resample;
 #[cfg(target_os = "macos")]
 pub mod screen_capture;
+#[cfg(windows)]
+pub mod windows;
 
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -66,7 +68,9 @@ pub fn system_backend() -> Arc<dyn AudioBackend> {
     return Arc::new(macos::CoreAudio);
     #[cfg(target_os = "linux")]
     return Arc::new(linux::PulseAudio::default());
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    return Arc::new(windows::Wasapi);
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         struct Unsupported;
         impl AudioBackend for Unsupported {
@@ -553,6 +557,8 @@ pub fn supported() -> (bool, bool) {
     return (true, macos::has_system_audio());
     #[cfg(target_os = "linux")]
     return (linux::installed(), linux::installed());
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    return (true, true);
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     (false, false)
 }

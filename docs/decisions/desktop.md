@@ -180,3 +180,8 @@ See [The meeting queue in Rust](./desktop/meeting-outbox.md).
 ### The runner stays its own program
 
 See [The runner stays its own program](./desktop/machine-host.md).
+
+### Releasing the Rust app, and the way back to Electron
+
+Two runs by hand: one signs, one publishes those same files. See
+[Releasing the Rust app](./desktop/release.md).

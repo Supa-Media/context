@@ -12,10 +12,9 @@ use context_meetings::gateway::WriteKind;
 use context_meetings::protocol::Channel;
 use context_meetings::service::Host;
 use context_meetings::Service;
-#[cfg(unix)]
 use serde_json::Value;
 use support::bench::{bench, Bench, BOTH};
-use support::{eventually, World};
+use support::{eventually, files, World};
 
 /// The words as the next launch files them.
 fn relaunch(folder: &Path) -> (World, Option<String>) {
@@ -116,7 +115,6 @@ fn victim() {
     std::thread::sleep(Duration::from_secs(60));
 }
 
-#[cfg(unix)]
 #[test]
 fn a_meeting_cut_off_by_a_kill_is_filed_at_the_next_launch() {
     let folder = tempfile::tempdir().unwrap();
@@ -129,10 +127,16 @@ fn a_meeting_cut_off_by_a_kill_is_filed_at_the_next_launch() {
     let read = || -> Option<Value> {
         serde_json::from_slice(&fs::read(folder.path().join("open-meeting.json")).ok()?).ok()
     };
+    // Killed before a piece is let go, it would be sent again first.
+    let waiting = || {
+        let kept = files(folder.path());
+        kept.iter()
+            .any(|(path, _)| path.extension().is_some_and(|kind| kind == "audio"))
+    };
     eventually("a recording with words in it", || {
-        read().is_some_and(|open| open["segmentCount"] == 1)
+        read().is_some_and(|open| open["segmentCount"] == 1) && !waiting()
     });
-    child.kill().unwrap(); // SIGKILL: nothing of its own runs after this.
+    child.kill().unwrap(); // Nothing of its own runs after this.
     child.wait().unwrap();
     let open = read().unwrap();
 

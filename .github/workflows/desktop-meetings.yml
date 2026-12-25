@@ -4,6 +4,7 @@
 # Most of its tests use pretend devices and run anywhere. `mac` is the one place
 # a real Mac plays a sound and the recorder has to hear it, both through the
 # process tap (macOS 14.2 and later) and through ScreenCaptureKit (macOS 13).
+# `windows` does the same on a real Windows.
 #
 # No `paths:` filter, for the reason machine-runner.yml gives: `changes` decides
 # instead, and the last job always reports. One Mac job, because the
@@ -122,10 +123,48 @@ jobs:
       - name: Record from real devices
         run: mac/check-devices.sh "$RUNNER_TEMP/app/Context recording test.app"
 
+  windows:
+    name: A real Windows hears both sides
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri
+
+      - name: Clippy
+        run: cargo clippy --locked -p context-meetings --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked -p context-meetings
+
+      - name: Build the recording test
+        run: cargo build --locked -p context-meetings --example recording_test
+
+      # These machines have no sound card. This adds a cable that carries what
+      # is played to a microphone.
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+
+      - name: Record from real devices
+        run: windows/check-devices.ps1 ../../target/debug/examples/recording_test.exe
+
   required-gate:
     name: required gate (desktop-meetings)
     if: ${{ always() }}
-    needs: [changes, test, mac]
+    needs: [changes, test, mac, windows]
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     defaults:
@@ -141,4 +180,4 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: node scripts/ci-required-gate.mjs --allow-skip test=changes.code!=true --allow-skip mac=changes.code!=true
+        run: node scripts/ci-required-gate.mjs --allow-skip test=changes.code!=true --allow-skip mac=changes.code!=true --allow-skip windows=changes.code!=true

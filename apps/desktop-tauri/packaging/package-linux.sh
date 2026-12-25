@@ -13,12 +13,16 @@ case "$(uname -m)" in
   aarch64) deb=arm64; appimage=arm64; deb_before=96339200; appimage_before=128381609 ;;
   *) echo "no Linux build for $(uname -m)" >&2; exit 1 ;;
 esac
+# A release's own number (`lib.sh`). Anything else keeps the committed one.
+version=()
+[ -z "${RELEASE_RUN:-}" ] || version=(--config "{\"version\":\"$(release_version)\"}")
 target="$(rustc -vV | sed -n 's/^host: //p')"
 build_runner "$target"
 rm -rf "$tauri_folder/target/release/bundle"
 # linuxdeploy's own strip is older than the libraries it meets.
 (cd "$tauri_folder/app" && NO_STRIP=true APPIMAGE_EXTRACT_AND_RUN=1 \
-  tauri build --bundles deb,appimage --config ../packaging/bundle.conf.json --config ../packaging/links.conf.json -- --locked)
+  tauri build --bundles deb,appimage --config ../packaging/bundle.conf.json --config ../packaging/links.conf.json \
+  ${version[@]+"${version[@]}"} -- --locked)
 # The names `context.lc/download/linux` already points at.
 cp "$tauri_folder"/target/release/bundle/deb/*.deb "$out/Context-linux-$deb.deb"
 cp "$tauri_folder"/target/release/bundle/appimage/*.AppImage "$out/Context-linux-$appimage.AppImage"

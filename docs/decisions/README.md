@@ -782,6 +782,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - What the Rust app holds in memory
 - The meeting queue in Rust, and where it differs from Electron's
 - The runner stays its own program
+- Releasing the Rust app, and the way back to Electron
 
 ## [Updating the Mac without shipping a Mac](./desktop-updates.md)
 

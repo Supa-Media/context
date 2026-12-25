@@ -83,10 +83,15 @@ pub fn native(plumbing: Plumbing) -> Native {
     }
 }
 
+/// Whether this app reads and sends Messages. Off until the server's half is in
+/// production: Settings then says it is not in this version, nothing dials, and
+/// what the Electron app backed up stays where it is.
+const MESSAGES: bool = false;
+
 /// Messages is only on a Mac. A copy running on made-up data never opens the
 /// person's own.
 fn messages(plumbing: &Plumbing) -> Option<Arc<dyn ImessageService>> {
-    if !cfg!(target_os = "macos") || plumbing.fake {
+    if !MESSAGES || !cfg!(target_os = "macos") || plumbing.fake {
         return None;
     }
     let library = Library::of_this_person()?;

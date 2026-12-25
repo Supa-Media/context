@@ -135,11 +135,6 @@ fn start_runner(r: &Rig, port: u16) -> tokio::process::Child {
 }
 
 fn runner(r: &Rig, port: u16) -> tokio::process::Command {
-    runner_in(r, port, &r.root.join("work"))
-}
-
-/// `work` is the runner's own work folder (`@work`), kept inside the rig.
-fn runner_in(r: &Rig, port: u16, work: &Path) -> tokio::process::Command {
     let path = format!(
         "{}:{}",
         r.bin.display(),
@@ -157,7 +152,8 @@ fn runner_in(r: &Rig, port: u16, work: &Path) -> tokio::process::Command {
             &format!("ws://127.0.0.1:{port}/machines/socket"),
         ])
         .env("PATH", path)
-        .env("CONTEXT_MACHINE_WORK", work)
+        // The runner's own work folder (`@work`), kept inside the rig.
+        .env("CONTEXT_MACHINE_WORK", r.root.join("work"))
         .env("FAKE_LOG", &r.log)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
@@ -407,6 +403,7 @@ async fn pairs_runs_survives_a_drop_and_resumes_the_same_session() {
         .await
         .expect("runner stopped")
         .unwrap();
+    // The desktop app reads this code as "a person disconnected it", and does not connect it again by itself.
     assert_eq!(status.code(), Some(3));
     assert!(!r.state.join("grant").exists());
     let mut lines = String::new();
@@ -712,8 +709,8 @@ async fn a_bot_runs_in_the_work_folder_with_its_own_words_and_leaves_no_grant() 
 // The Mac app forgets its stored grant only when the runner exits 3
 // (`EXIT_GRANT_REFUSED`, apps/desktop/src/main/machineRunner.ts).
 #[tokio::test]
-async fn a_revoked_grant_exits_3_and_any_other_goodbye_exits_1() {
-    for (reason, code, grant_kept) in [("revoked", 3, false), ("replaced", 1, true)] {
+async fn a_revoked_grant_exits_3_and_no_other_goodbye_does() {
+    for (reason, code, grant_kept) in [("revoked", 3, false), ("replaced", 5, true)] {
         let r = rig();
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut runner = start_runner(&r, l.local_addr().unwrap().port());

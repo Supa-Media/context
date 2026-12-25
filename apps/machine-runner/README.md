@@ -124,8 +124,8 @@ JSON line per change: `state` is `starting`, `online`, `offline`, `paused`,
 SIGTERM exits 0. With `--stop-with-stdin` it also stops, the same way, when stdin
 closes: the app holds that pipe open, so a crash or a force quit ends the runner
 too. A `goodbye` exits non-zero: `revoked` exits 3 and deletes the grant (the app
-forgets its stored grant on 3 and registers again), any other exits 1. With
-`--stop-with-stdin` they are told apart: bad signature 3, `revoked` 4, replaced 5.
+forgets its stored grant), a grant that does not fit this machine's key exits 4,
+another runner taking over exits 5, any other exits 1.
 
 Release assets: `context-machine-<target>.tar.gz` with a `.sha256`, for
 `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`,

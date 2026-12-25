@@ -1,0 +1,53 @@
+# Releasing the Rust app, and the way back to Electron
+
+Up: [the desktop shell](../desktop.md). Written by Claude, Dec 24, 2026
+(SUPA-345).
+
+## Two runs, and the second builds nothing
+
+`Deploy Desktop` with `app: rust-release` builds, signs and checks the Mac apps
+and the Linux packages, and keeps them for 14 days. Nobody else sees them. After
+they have been tried, `app: rust-publish` with `publish: true` and
+`signed_run: <that run>` makes the GitHub Release out of those files.
+
+A release that builds again would ship something nobody tried. So
+`packaging/publish.sh` compiles nothing, and refuses unless the run is that
+workflow, started by hand, and succeeded, with the eight files expected, all of
+one version, above every version released before.
+
+- The version is `<major>.<minor>.<run number>`, as for Electron, and from the
+  same workflow. So any later release of either app has the higher number.
+- The Mac update file is `latest-mac.yml`, in electron-builder's shape, because
+  the installed Electron apps read it once more to get here.
+- Linux apps have never updated themselves. People there download again, and the
+  `.deb` replaces the Electron one because both are the package `context`.
+- Nothing is released for Windows until it is signed.
+
+## The way back
+
+The Rust app copies what the Electron app kept and never changes or deletes it
+(`~/Library/Application Support/@context/desktop`), and it installs any newer
+app our certificate signed. So the way back is an ordinary Electron release:
+`Deploy Desktop` with `app: electron` and `publish: true`, on `main`. Its number
+is higher, so Rust apps take it as their update, within hours or from "Check for
+Updates". A signing run proves each time that the two apps accept each other's
+signature.
+
+For one person: quit Context, download the Electron app from the v0.2.4 release,
+and put it over the one in Applications. It would update itself to the Rust app
+again, so publish an Electron release if more than one person needs it.
+
+What does not go back by itself:
+
+- **Signing in.** The sign-in moved to the Rust app, so the old app asks again.
+- **What was made in the Rust app and never sent**, such as a meeting recorded
+  offline. It stays in `~/Library/Application Support/lc.context.desktop`, and
+  goes out when the Rust app next opens online. Notes that were saved are in the
+  workspace, and both apps show them.
+
+## Messages is not in the first release
+
+The Rust app reads Messages on request instead of backing them up, and the
+server's half is not in production. `MESSAGES` in `app/src/services.rs` is off:
+no line is opened and nothing is copied. What the Electron app backed up stays in
+the workspace, where it can still be read and deleted.

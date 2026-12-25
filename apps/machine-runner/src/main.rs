@@ -165,10 +165,7 @@ enum ServiceAction {
     },
 }
 
-/// `EXIT_GRANT_REFUSED` in the Mac app's `machineRunner.ts`.
-pub(crate) const EXIT_GRANT_REFUSED: i32 = 3;
-
-/// The exit code for an error: what `Ended` says for a goodbye, and 1 for anything else.
+/// The exit code for an error: the gateway's goodbye has its own (`Ended`), anything else is 1.
 fn exit_code(e: &anyhow::Error) -> i32 {
     e.downcast_ref::<Ended>().map_or(1, Ended::exit_code)
 }
@@ -425,31 +422,26 @@ fn dial_url(opts: &RunOpts, saved: &state::Machine, endpoint: &str) -> Result<St
     Ok(url)
 }
 
-/// The gateway ended this runner for good. The app that started it decides what to do by the exit code
-/// (`apps/desktop-tauri/crates/machine-host`). The Electron app (`machineRunner.ts`) knows only 3 and 1, so the
-/// finer codes are for a runner started with `--stop-with-stdin`, which only the Rust app passes.
+/// The gateway ended this runner for good. The app that started it decides what to do by the exit code: the Mac app
+/// (`apps/desktop/src/main/machineRunner.ts`) knows only `EXIT_GRANT_REFUSED`, the Tauri one
+/// (`apps/desktop-tauri/crates/machine-host`) all of them.
 #[derive(Debug)]
-struct Ended {
-    reason: protocol::GoodbyeReason,
-    finer: bool,
-}
+struct Ended(protocol::GoodbyeReason);
+
+/// The machine grant is dead: the owner disconnected this computer in Context, or the gateway no longer knows it.
+pub(crate) const EXIT_GRANT_REFUSED: i32 = 3;
+/// The grant does not go with this machine's key.
+const EXIT_WRONG_KEY: i32 = 4;
+/// Another runner connected as this machine.
+const EXIT_REPLACED: i32 = 5;
 
 impl Ended {
     fn exit_code(&self) -> i32 {
         use protocol::GoodbyeReason::*;
-        if !self.finer {
-            return if matches!(self.reason, Revoked) {
-                EXIT_GRANT_REFUSED
-            } else {
-                1
-            };
-        }
-        match self.reason {
-            // The grant does not go with this key. The app forgets the grant and registers again.
-            BadSignature => EXIT_GRANT_REFUSED,
-            // A person disconnected this machine, so only a person may connect it again.
-            Revoked => 4,
-            Replaced => 5,
+        match self.0 {
+            Revoked => EXIT_GRANT_REFUSED,
+            BadSignature => EXIT_WRONG_KEY,
+            Replaced => EXIT_REPLACED,
             Protocol => 1,
         }
     }
@@ -458,7 +450,7 @@ impl Ended {
 impl std::fmt::Display for Ended {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         use protocol::GoodbyeReason::*;
-        f.write_str(match self.reason {
+        f.write_str(match self.0 {
             Revoked => "this machine was disconnected in Context; run `context-machine pair` to connect it again",
             Replaced => "another runner connected as this machine",
             BadSignature => "the gateway did not accept this machine's key; run `context-machine pair` again",
@@ -560,7 +552,7 @@ pub(crate) async fn run(state: State, opts: &RunOpts) -> Result<()> {
                 // The grant is dead: delete it so nothing tries it again.
                 let _ = std::fs::remove_file(state.dir.join("grant"));
             }
-            Err(Ended { reason, finer: opts.stop_with_stdin }.into())
+            Err(Ended(reason).into())
         }
         _ = shutdown() => { eprintln!("stopping"); Ok(()) }
         _ = app_gone(app) => Ok(()),
@@ -678,40 +670,24 @@ mod tests {
 
     /// The Mac app clears its stored grant only on exit code 3
     /// (`EXIT_GRANT_REFUSED` in `machineRunner.ts`). `run` used to exit 1 for
-    /// every error, so a disconnected Mac kept trying a dead grant.
+    /// every error, so a disconnected Mac kept trying a dead grant. The Tauri
+    /// app also tells 4 and 5 apart.
     #[test]
     fn a_revoked_grant_exits_3_and_nothing_else_does() {
         use protocol::GoodbyeReason::*;
-        let ended = |reason, finer| anyhow::Error::new(Ended { reason, finer });
-        assert_eq!(exit_code(&ended(Revoked, false)), 3);
-        for reason in [Replaced, BadSignature, Protocol] {
-            assert_eq!(exit_code(&ended(reason, false)), 1, "{reason:?}");
-        }
-        assert_eq!(exit_code(&anyhow::anyhow!("pair first")), 1);
-        // Context added on the way up does not hide it.
-        assert_eq!(exit_code(&ended(Revoked, false).context("run")), 3);
-        assert!(format!("{:#}", ended(Revoked, false)).contains("context-machine pair"));
-    }
-
-    /// The Rust app (`crates/machine-host`) tells these apart.
-    #[test]
-    fn the_rust_app_is_told_why() {
-        use protocol::GoodbyeReason::*;
+        let ended = |reason| anyhow::Error::from(Ended(reason));
         for (reason, code) in [
-            (BadSignature, 3),
-            (Revoked, 4),
+            (Revoked, 3),
+            (BadSignature, 4),
             (Replaced, 5),
             (Protocol, 1),
         ] {
-            assert_eq!(
-                Ended {
-                    reason,
-                    finer: true
-                }
-                .exit_code(),
-                code
-            );
+            assert_eq!(exit_code(&ended(reason)), code, "{reason:?}");
         }
+        assert_eq!(exit_code(&anyhow::anyhow!("pair first")), 1);
+        // Context added on the way up does not hide it.
+        assert_eq!(exit_code(&ended(Revoked).context("run")), 3);
+        assert!(format!("{:#}", ended(Revoked)).contains("context-machine pair"));
     }
 
     #[test]
