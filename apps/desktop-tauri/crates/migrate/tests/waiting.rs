@@ -113,3 +113,75 @@ fn a_connection_that_comes_at_a_later_launch_does_not_send_them_either() {
     assert_eq!(sent_as(&computer, &owner), 0);
     assert_still_waiting(&computer);
 }
+
+/// Until there is a screen that shows them, this file is the only place they are.
+#[test]
+fn a_held_meeting_stays_whole_and_readable_through_many_launches() {
+    const DAY: i64 = 24 * 60 * 60 * 1000;
+    // As the Electron app wrote it, from the menu bar: refused for a long time, and one write given up on.
+    let queue = serde_json::json!({ "version": 1, "entries": [
+        { "id": "m1:session", "sessionId": "m1", "kind": "session", "context": null, "attempts": 9,
+          "queuedAt": 1, "updatedAt": 1, "nextAttemptAt": 2, "state": "pending", "refusedAt": 1, "answeredAt": 1,
+          "body": { "id": "m1", "title": "Budget", "startedAt": "2026-12-20T15:00:00.000Z" } },
+        { "id": "m1:segments", "sessionId": "m1", "kind": "segments", "context": null, "state": "parked",
+          "parked": { "code": "meeting_forbidden", "message": "no", "noticedAt": 1 },
+          "body": { "segments": [
+              { "id": "m1-mic-0-s000", "startMs": 0, "text": "Zoë said 12 000 €" },
+              { "id": "m1-system-0-s000", "startMs": 900, "text": "and \"nobody\" objected" }] } },
+        { "id": "m1:notes", "sessionId": "m1", "kind": "notes", "context": "team", "state": "pending",
+          "body": { "markdown": "# Typed\n- by hand" } },
+        { "id": "m1:finalize", "sessionId": "m1", "kind": "finalize", "context": null, "state": "pending",
+          "queuedAt": 1, "refusedAt": 1, "retriedAt": 2, "answeredAt": 3,
+          "body": { "endedAt": "2026-12-20T15:30:00.000Z", "segmentCount": 2 } },
+        // Only its ending is left, which is when a meeting can be said to have failed.
+        { "id": "m2:finalize", "sessionId": "m2", "kind": "finalize", "context": null, "state": "pending",
+          "queuedAt": 1, "refusedAt": 1, "retriedAt": 2, "answeredAt": 3,
+          "body": { "endedAt": "2026-12-21T15:30:00.000Z", "segmentCount": 0 } }] });
+    let computer = Computer::with_old_app();
+    let imported = a_meeting_was_waiting(&computer);
+    fs::write(computer.old.join("outbox.json"), queue.to_string()).unwrap();
+    let sink = Sink::default();
+    for day in 1..=30 {
+        let _ = computer.import(Scope::Everything, &sink);
+        let shelf = Shelf::open(&computer.new, |event| {
+            assert!(!matches!(event, context_outbox::Event::Damaged(_)));
+        })
+        .unwrap();
+        for (who, id) in [(&imported, "theirs"), (&somebody_else(), "somebody")] {
+            // A meeting of their own comes and goes beside it.
+            let kind = context_outbox::Kind::Notes;
+            let body = serde_json::Map::new();
+            let id = format!("{id}-{day}");
+            shelf
+                .queue(&id, kind, body, None, Some(who), day * DAY)
+                .unwrap();
+            let grant = || {
+                Some(Grant {
+                    base_url: "https://gateway.example.test".into(),
+                    token: "fake-token".into(),
+                    scope: None,
+                    owner: who.clone(),
+                })
+            };
+            let sent = std::cell::RefCell::new(vec![]);
+            let send = |_: &Grant, entry: &context_outbox::Entry| {
+                sent.borrow_mut().push(entry.session_id.clone());
+                Outcome::Sent { note_path: None }
+            };
+            shelf.pass(grant, send, || day * DAY);
+            assert_eq!(sent.into_inner(), [id]);
+        }
+        assert_eq!(shelf.status().pending, 4);
+        assert_eq!(shelf.status().parked, 1);
+    }
+    let file = computer.new_file("outbox.json").unwrap();
+    assert!(file.contains("Zoë said 12 000 €"), "in plain words");
+    let kept: serde_json::Value = serde_json::from_str(&file).unwrap();
+    let (kept, was) = (&kept["entries"], &queue["entries"]);
+    assert_eq!(kept.as_array().unwrap().len(), 5);
+    for (kept, was) in kept.as_array().unwrap().iter().zip(was.as_array().unwrap()) {
+        for part in ["id", "sessionId", "kind", "context", "body"] {
+            assert_eq!(kept[part], was[part], "{part} of {}", was["id"]);
+        }
+    }
+}
