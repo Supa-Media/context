@@ -86,6 +86,7 @@ import {
   themeVars,
 } from "./webview/host";
 import { listSink, useExtras } from "./webview/host/useExtras";
+import { scrollToThread, useWantedThread } from "./webview/host/useWantedThread";
 import { holdSwipe } from "../phoneShell/swipeHold";
 import { getSpelling, subscribeSpelling } from "./spelling/store";
 import { ACCESSORY_HEIGHT, accessoryUp } from "./accessory";
@@ -423,6 +424,7 @@ export function LiveEditor({
           onPickSuggestion: (index) =>
             handlers.current.onPickSuggestion?.(index) ?? Promise.resolve(null),
           ...listSink(() => handlers.current.folderLists),
+          onThreadAt: (top) => scrollToThread(host.current, top, covering.current.windowHeight, handlers.current.onScrollBy),
         },
       ),
     [keepCaretClear, placed],
@@ -548,6 +550,7 @@ export function LiveEditor({
   }, [bridge, onSuggest]);
 
   useExtras(bridge, commenter, commentModerator === true, folderLists, onOpenNote !== undefined, accessibilityLabel);
+  useWantedThread(bridge, notePath);
 
   /**
    * KEEPING THE CARET OFF THE KEYBOARD, and it is answered differently at the

@@ -330,6 +330,7 @@ test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
 test/pushBehindObject.test.mjs
+test/apartRows.test.mjs
 test/trashKeepsAccess.test.mjs
 test/accessBetweenCalls.test.mjs
 test/trashOwnName.test.mjs
