@@ -26,7 +26,7 @@ const GATEWAY = `http://127.0.0.1:${PORT}`;
 const SECRET = "local-verification-secret-not-real";
 const TOKEN = "cat_local_verification_token_ana";
 /** Names OpenAI's review refused, or that the same fault left behind. ChatGPT is offered none of them. */
-const ABSENT = /(?<!\w)(?:vault_add_link|vault_list|app_read|app_change|write_note|slack_api|vault_api|calendar_event|google_chat|forward_rule|manage (?:connect|connect_google|pair_device|area))(?!\w)|(?<!\w)(?:write|manage) \{|(?<!\w)args: \{|write action \w+|(?<!\w)share=/g;
+const ABSENT = /(?<!\w)(?:vault_add_link|vault_list|app_read|app_change|write_note|slack_api|vault_api|calendar_event|google_chat|forward_rule|search_web|draw_visual|manage (?:connect|connect_google|pair_device|area))(?!\w)|(?<!\w)(?:write|manage) \{|(?<!\w)args: \{|(?<!\w)with args \{|with action rows|(?<!\w)pass grep(?!\w)|write action \w+|(?<!\w)share=/g;
 
 let failed = 0;
 const check = (label, passed, detail = "") => {
@@ -94,10 +94,10 @@ try {
   check("the tool list answers", names.has("orient") && names.has("vault_share_link") && names.has("connect_app"), `${tools.length} tools`);
   const bad = tools.flatMap((t) => stale(t).filter((name) => !names.has(name)).map((name) => `${t.name} names ${name}`));
   check("no tool's description or fields name a missing tool", tools.length > 0 && !bad.length, bad.join("; "));
-  for (const [name, args] of [["orient", {}], ["scope_info", {}], ["create_note", { path: "tex/live.md", content: "# Sample\n" }], ["add_comment", { path: "tex/live.md", quote: "Sample", text: "Look here" }], ["read_note", { path: "tex/live.md" }], ["fetch", { id: "tex/live.md" }], ["list_saved_credentials", {}], ["vault_share_link", { entry: "x", with: "@sam" }], ["vault_view_link", { entry: "x" }], ["list_connected_apps", {}], ["send_google_chat_message", { to: "sam@example.com", text: "sample" }], ["create_calendar_event", { title: "Sample", start: "2027-01-04T10:00:00-05:00" }]]) {
+  for (const [name, args] of [["orient", {}], ["orient", { about: "pages" }], ["orient", { about: "access" }], ["orient", { about: "search" }], ["orient", { about: "asks" }], ["orient", { about: "send_email" }], ["scope_info", {}], ["create_note", { path: "tex/live.md", content: "# Sample\n" }], ["add_comment", { path: "tex/live.md", quote: "Sample", text: "Look here" }], ["read_note", { path: "tex/live.md" }], ["fetch", { id: "tex/live.md" }], ["list_saved_credentials", {}], ["vault_share_link", { entry: "x", with: "@sam" }], ["vault_view_link", { entry: "x" }], ["list_connected_apps", {}], ["send_google_chat_message", { to: "sam@example.com", text: "sample" }], ["create_calendar_event", { title: "Sample", start: "2027-01-04T10:00:00-05:00" }]]) {
     const { status, result } = await rpc("tools/call", { name, arguments: args });
     const words = result?.content?.map((part) => part.text ?? "").join("\n") ?? "";
-    check(`${name} answers without naming a missing tool`, status === 200 && words.length > 0 && !stale(words).length, stale(words).join(", ") || words.split("\n")[0].slice(0, 110));
+    check(`${name}${args.about ? ` about ${args.about}` : ""} answers without naming a missing tool`, status === 200 && words.length > 0 && !stale(words).length, stale(words).join(", ") || words.split("\n")[0].slice(0, 110));
   }
   // `set_area` once took a webhook's Authorization value, its signing key and a sign-in code. The value here is made up.
   const fields = Object.keys(tools.find((t) => t.name === "set_area")?.inputSchema.properties ?? {});

@@ -140,7 +140,7 @@ export async function toolReadSheet(store, scope, rules, overrides, args = {}) {
   const problemLines = sheet.errors.slice(0, MAX_PROBLEMS).map((e) => `problem: line ${e.line}: ${e.message}`);
   if (sheet.errors.length > MAX_PROBLEMS) problemLines.push(`and ${sheet.errors.length - MAX_PROBLEMS} more problems`);
   const words = args.comments === true ? ["", ...commentWords(sheet)] : [];
-  const parts = [...head, "", ...(problemLines.length ? [...problemLines, ""] : []), table(columns, rows), ...words, "", HINT];
+  const parts = [...head, "", ...(problemLines.length ? [...problemLines, ""] : []), table(columns, rows), ...words, "", store.explicitToolContract?.next.addRows ?? HINT];
   return toolText(parts.join("\n"));
 }
 
