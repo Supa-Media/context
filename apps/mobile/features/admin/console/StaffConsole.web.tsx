@@ -19,8 +19,8 @@ import { StaffOnly } from "../StaffOnly.web";
 import { StaffFactorGate } from "../StaffFactorGate";
 import { ensureFontsLoaded } from "../../design/fonts.web";
 import { CONSOLE_CSS } from "./consoleCss";
-import { esc, fitCharts, ic, lgOpen, seg, shut } from "./kit";
-import { pencil } from "./marks";
+import { oneWait } from "./marks";
+import { esc, fitCharts, ic, lgOpen, pickedIf, seg, shut } from "./kit";
 import { ROW, SECTIONS, hashForOldPath, windowedNow } from "./pages/registry";
 import { useNeeds } from "./pages/needs.web";
 import { FDEF, S, closeProps, focus, focusKey, getVersion, go, onScrollTop, parse, phone, render, runUndo, sel, setD, setQ, store, subscribe, toastState } from "./state";
@@ -133,7 +133,7 @@ function caretOf(box: HTMLInputElement | HTMLTextAreaElement): number | null {
 
 /** What a page that could not load says in its slot. */
 const failedHtml = (name: string, why: string) =>
-  `<div class="banner" role="alert"><b>${esc(name)} could not load.</b> ${esc(why)}</div>`;
+  `<div class="banner" role="alert"><b>${esc(name)} could not load.</b> <span class="sub">${esc(why)}</span><button class="ghost" data-act="again">Try again</button></div>`;
 
 type Factor = React.ComponentProps<typeof StaffFactorGate>["factor"];
 
@@ -287,6 +287,7 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
     const el = root.current;
     if (!el) return;
     fitCharts(el);
+    oneMark(el);
     if (caret.current != null) {
       const q = el.querySelector<HTMLInputElement>("#q");
       if (q) {
@@ -334,7 +335,7 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
       rows
         .map((r) => {
           const nd = needs.filter((n) => n.to.p === r.key).length;
-          return `<button class="rowi" aria-current="${S.p === r.key}" data-act="go" data-p="${r.key}">${ic(r.icon)}<span class="nm">${S.p === r.key ? `<span class="here">${pencil("marker", r.name)}<span class="w">${r.name}</span></span>` : r.name}</span>${nd ? `<span class="ct hot">${nd}</span>` : ""}</button>`;
+          return `<button class="rowi" aria-current="${S.p === r.key}" data-act="go" data-p="${r.key}">${ic(r.icon)}<span class="nm">${pickedIf(S.p === r.key, r.name)}</span>${nd ? `<span class="ct hot">${nd}</span>` : ""}</button>`;
         })
         .join(""),
   ).join("");
@@ -366,16 +367,11 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
         <NeedsData onNeeds={onNeeds} v={version} />
       </Guard>
       <div className="bar">
-        <button className="ib" id="sideBtn" aria-label="Show or hide the sidebar" data-act="side">
-          <svg className="i" viewBox="0 0 24 24">
-            <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
-            <path d="M9 4.5v15" />
-          </svg>
-        </button>
+        <button className="ib" id="sideBtn" aria-label="Show or hide the sidebar" data-act="side" dangerouslySetInnerHTML={{ __html: ic("side") }} />
         <nav className="modes" aria-label="Staff tools">
-          <button aria-current="true">Console</button>
+          <button aria-current="true" dangerouslySetInnerHTML={{ __html: pickedIf(true, "Console") }} />
           <a href="https://tex.lc/lab" target="_blank" rel="noopener" title="Opens the live Lab">
-            Lab<span className="lbl"> ↗</span>
+            Lab
           </a>
         </nav>
         <div className="crumb" id="crumb" dangerouslySetInnerHTML={{ __html: crumb }} />
@@ -386,7 +382,7 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
           aria-label="Theme"
           id="thm"
           dangerouslySetInnerHTML={{
-            __html: THEMES.map(([v, i, l]) => `<button role="radio" aria-checked="${theme === v}" aria-label="${l}" title="${l}" data-act="theme" data-v="${v}">${ic(i)}</button>`).join(""),
+            __html: THEMES.map(([v, i, l]) => `<button role="radio" aria-checked="${theme === v}" aria-label="${l}" title="${l}" data-act="theme" data-v="${v}">${pickedIf(theme === v, ic(i))}</button>`).join(""),
           }}
         />
       </div>
@@ -424,6 +420,9 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
     </div>
   );
 }
+
+/** One # on the page, or in the side panel where that covers it. */
+const oneMark = (root: HTMLElement) => oneWait(root, phone() ? root.querySelector<HTMLElement>("#props") : null, S.p);
 
 type ShellCtx = { root: HTMLElement; needs: Need[] };
 
@@ -479,12 +478,16 @@ const SHELL: Record<string, (e: HTMLElement, c: ShellCtx) => void> = {
     e.closest(".pn")?.classList.toggle("shut");
     e.setAttribute("aria-expanded", String(!shut.has(k)));
     fitCharts(c.root);
+    oneMark(c.root);
   },
   lg(e) {
     const k = e.dataset.k!;
     lgOpen[k] = lgOpen[k] === false;
     store.set("lg", lgOpen);
     render();
+  },
+  again() {
+    window.location.reload();
   },
   win(e) {
     setD(e.dataset.v!);

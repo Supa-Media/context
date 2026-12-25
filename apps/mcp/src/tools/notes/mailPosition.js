@@ -19,7 +19,10 @@
  */
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { toolError, toolText } from "../results.js";
+import { answerMinutes } from "../../asks/askPolicy.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
+import { askDueAt, easternLabel } from "../../workspaceStore/askDue.js";
+import { dueWithin } from "../../workspaceStore/asks/answerBy.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 
@@ -131,13 +134,24 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
   const candidates = request.reply_to === undefined ? await bots.position("candidates", { by, as: acts.position, to: acts.to, human }) : null;
   return {
     args: { ...args, path, mail: { ...request, to: `role:${acts.to}`, ...(sender.as ? { as: sender.as } : {}) } },
-    after: async (result) => {
+    after: async (sent) => {
+      const result = request.kind === "ask" && acts.toBot === true && !human ? withLine(sent, await dueLine(store, acts.to, request.text)) : sent;
       const open = candidates?.ok ? candidates.items : [];
       if (open.length === 0) return result;
       const list = open.slice(0, 10).map((item) => `${item.ref} (${item.path}, thread ${item.thread})`).join("; ");
       return withLine(result, `mail: this line answers no ask. ${acts.to} is still owed by ${acts.position}: ${list}. To answer one, send again with reply_to: "<its reference>"`);
     },
   };
+}
+
+/** When the bot asked is due to answer, and that a later time the ask names does not move it; null with no limit set. */
+async function dueLine(store, to, text) {
+  const at = Date.now();
+  const minutes = await answerMinutes(store);
+  const due = dueWithin(minutes, text, at);
+  if (due === null) return null;
+  const later = (askDueAt(text, at) ?? 0) > due ? ", not the later time you gave" : "";
+  return `mail: ${to} owes you an answer by ${easternLabel(due)}${later}. Bots here answer each other within ${minutes} minutes. If it is late, your check-in says so: ask whoever else can do it, or their manager`;
 }
 
 /** `write mail` for position mail: prepared, sent through `send` (the ordinary mail path), then settled or annotated. */
@@ -175,6 +189,6 @@ export function conversationText(x, y, titles = {}) {
 }
 
 function withLine(result, line) {
-  if (!result || result.isError || !Array.isArray(result.content) || typeof result.content[0]?.text !== "string") return result;
+  if (line === null || !result || result.isError || !Array.isArray(result.content) || typeof result.content[0]?.text !== "string") return result;
   return { ...result, content: [{ ...result.content[0], text: `${result.content[0].text}\n${line}` }, ...result.content.slice(1)] };
 }

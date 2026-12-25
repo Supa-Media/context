@@ -14,6 +14,7 @@
 
 import type { Colors } from "../../../design/theme";
 import { radii } from "../../../design/tokens/radii";
+import { motion } from "../../../design/tokens/motion";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
 /** The colours comments are drawn in. */
@@ -59,7 +60,7 @@ function marginStyles(colors: CommentPalette): string {
   cursor: pointer;
 }
 .cm-lp-root .cm-cmt-hl-resolved { background: transparent; border-bottom: 2px dotted ${colors.warn}; }
-.cm-lp-root .cm-cmt-hl { transition: background-color 120ms ease; }
+.cm-lp-root .cm-cmt-hl { transition: background-color ${motion.quickMs}ms ${motion.ease}; }
 .cm-cmt-msg { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: start; }
 .cm-cmt-av {
   width: 22px; height: 22px; border-radius: 50%;
@@ -158,7 +159,8 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
 .cm-cmt-sheet .cm-cmt-resolve { border-color: ${colors.line}; }
 .cm-cmt-sheet .cm-cmt-primary { background: ${colors.primaryFill}; color: ${colors.primaryLabel}; font-weight: 600; }
 .cm-cmt-sheet .cm-cmt-danger { background: ${colors.critText}; color: ${colors.surface}; font-weight: 600; }
-.cm-cmt-sheet .cm-cmt-close { min-height: 36px; padding: 2px 10px; font-size: ${typeScale.h2}px; line-height: 1; color: ${colors.muted}; }
+.cm-cmt-sheet .cm-cmt-close { min-height: 36px; padding: 2px 10px; color: ${colors.accent}; }
+.cm-cmt-close-icon { width: 20px; height: 20px; display: block; }
 .cm-cmt-sheet .cm-cmt-input, .cm-cmt-sheet .cm-cmt-signin {
   box-sizing: border-box; width: 100%;
   min-height: 44px; padding: 10px 12px;

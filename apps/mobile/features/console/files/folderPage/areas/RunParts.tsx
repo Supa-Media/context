@@ -7,11 +7,13 @@
 
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
+import { SolidButton } from "../../../../design/components/SolidButton";
 import { Icon } from "../../../../design/components/Icon";
 import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { Text } from "../../../../design/components/Text";
 import { layout, radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { RowText } from "./RowText";
 
 export interface Way<T extends string> {
   readonly id: T;
@@ -51,19 +53,23 @@ export function OptionRows<T extends string>({ options, value, onPick, label, te
     <View style={styles.options} role="radiogroup" accessibilityLabel={label}>
       {options.map((option) => {
         const on = value === option.id;
+        // One that can't be picked stays listed, dimmed, with why in its meta (UI guide section 7, Disabled).
+        const off = option.disabled === true;
         return (
           <Pressable
             key={option.id}
             role="radio"
             aria-checked={on}
+            aria-disabled={off}
+            disabled={off}
             onPress={() => onPick(option.id)}
-            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.option, on && styles.optionOn, hovered === true && !on && styles.optionHover]}
+            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.option, on && styles.optionOn, hovered === true && !on && !off && styles.optionHover, off && styles.off]}
             testID={`${testID}-${option.id}`}
           >
             <View style={styles.check}>{on ? <Icon name="check" size={12} /> : null}</View>
-            <Text variant="tree" style={styles.optionWord} numberOfLines={1}>
+            <RowText style={styles.optionWord} numberOfLines={1}>
               {option.label}
-            </Text>
+            </RowText>
             {option.meta === undefined ? null : (
               <Text variant="treeMeta" numberOfLines={1}>
                 {option.meta}
@@ -85,7 +91,7 @@ export function EditFoot({ touch = false, onCancel, onSave, busy, note = "Applie
         {note}
       </Text>
       <Button label="Cancel" kind="quiet" size={touch ? "lg" : "sm"} onPress={onCancel} testID={`${testID}-cancel`} />
-      <Button label={busy ? "Saving…" : saveLabel} kind="primary" size={touch ? "lg" : "sm"} disabled={busy} onPress={onSave} testID={`${testID}-save`} />
+      <SolidButton label={busy ? "Saving…" : saveLabel} size={touch ? "lg" : "sm"} disabled={busy} onPress={onSave} testID={`${testID}-save`} />
     </View>
   );
 }

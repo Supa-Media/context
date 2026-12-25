@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { radii, space } from "../../../design/tokens";
+import { motion } from "../../../design/tokens/motion";
 import { useReducedMotion } from "../../../design/useReducedMotion";
 import { DocumentPage } from "./DocumentPage";
 
@@ -43,8 +44,8 @@ export function NoteLoading() {
     if (!shown || reduced) return;
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulse, { toValue: 0.45, duration: 700, useNativeDriver: false }),
-        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: false }),
+        Animated.timing(pulse, { toValue: 0.45, duration: motion.breathMs, useNativeDriver: false }),
+        Animated.timing(pulse, { toValue: 1, duration: motion.breathMs, useNativeDriver: false }),
       ]),
     );
     loop.start();

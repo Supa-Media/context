@@ -9,17 +9,20 @@
  *   pnpm sim --against ../main     the same days on another checkout too, side by side
  *   pnpm sim --var RELIABLE_ASKS=0  with one of the runner's own settings changed
  *   pnpm sim --card coordinator=on with one line changed on every bot's card
+ *   pnpm sim --orchestrator <file> an orchestrator outside the box, beside the box coordinator
  *   pnpm sim --seed 7 --trace      what the runner and its work command did, minute by minute
  */
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 import { resolve as resolvePath } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { stopwatch } from "./clock.mjs";
 import { SCENARIOS, namedDay, randomDay } from "./days.mjs";
 import { assumptionsOf, breakdownOf } from "./money.mjs";
+import { orchestratorOf } from "./orchestrated.mjs";
 import { PARTS, scoreOf } from "./score.mjs";
+import { verdictOf, verdictWords } from "./verdict.mjs";
 import { loadCode } from "./world.mjs";
 
 
@@ -28,6 +31,8 @@ const { values: options } = parseArgs({
     seed: { type: "string" }, days: { type: "string", default: "20" }, hours: { type: "string", default: "8" }, scenario: { type: "string" },
     repo: { type: "string", default: fileURLToPath(new URL("../../../", import.meta.url)) }, against: { type: "string" }, var: { type: "string", multiple: true }, card: { type: "string", multiple: true },
     calm: { type: "boolean" }, trace: { type: "boolean" }, json: { type: "boolean" }, markdown: { type: "boolean" },
+    // `alone` is this command's own, for the processes it shares its days out to: no other side to compare with.
+    orchestrator: { type: "string" }, alone: { type: "boolean" },
   },
 });
 
@@ -50,8 +55,12 @@ function traced(world) {
   return world;
 }
 
+/** What plays the bots on this side: the file given, or null for the runner. */
+const orchestratorFile = options.orchestrator ? resolvePath(options.orchestrator) : null;
+let orchestrator = null;
+
 async function play(code, { name, seed }) {
-  const shared = { seed, switches, cardFields };
+  const shared = { seed, switches, cardFields, orchestrator };
   const { world, minutes } = name ? namedDay(code, name, shared) : randomDay(code, { ...shared, hours: Number(options.hours), trouble: options.calm !== true });
   await traced(world).run(minutes);
   return scoreOf(world);
@@ -76,7 +85,7 @@ const another = (args) => new Promise((resolve, reject) => {
 async function shared(repo, seeds) {
   const count = Math.min(seeds.length, availableParallelism());
   const hands = Array.from({ length: count }, (_, i) => seeds.filter((_seed, at) => at % count === i));
-  const answers = await Promise.all(hands.map((hand) => another(["--repo", repo, "--seed", hand.join(",")])));
+  const answers = await Promise.all(hands.map((hand) => another(["--repo", repo, "--seed", hand.join(","), "--alone", ...(orchestratorFile ? ["--orchestrator", orchestratorFile] : [])])));
   return answers.flatMap((answer) => answer.days).sort((a, b) => a.seed - b.seed);
 }
 
@@ -86,6 +95,8 @@ async function scoresOf(repo) {
   const names = options.scenario ? [options.scenario] : options.seed ? [] : Object.keys(SCENARIOS);
   const wide = !options.seed && seeds.length > 1 ? await shared(repo, seeds) : null;
   const code = await loadCode(repo);
+  // Only now, so what it imports from Cloudflare is the simulator's.
+  if (orchestratorFile) orchestrator = orchestratorOf(await import(pathToFileURL(orchestratorFile).href));
   const days = wide ?? [];
   if (wide === null) for (const seed of seeds) days.push(await play(code, { seed }));
   const scenarios = [];
@@ -98,7 +109,7 @@ const one = (value) => value.toFixed(1);
 const change = (now, before) => (before === undefined ? "" : `  (was ${one(before)}, ${now - before >= 0 ? "+" : ""}${one(now - before)})`);
 
 function report(result, before) {
-  const lines = [`Runner score: ${one(result.score)} / 100${change(result.score, before?.score)}`, ""];
+  const lines = [...(result.verdict ? verdictWords(result) : []), `Runner score: ${one(result.score)} / 100${change(result.score, before?.score)}`, ""];
   for (const [key, { name, score, words }] of Object.entries(result.breakdown)) {
     lines.push(`  ${name.padEnd(30)} ${one(score).padStart(5)} / 100${change(score, before?.breakdown[key].score)}`, `    ${words}.`);
     if (before) lines.push(`    Was: ${before.breakdown[key].words}.`);
@@ -131,8 +142,12 @@ function report(result, before) {
 const started = stopwatch();
 // The other checkout is played in its own process, so the two never share a module.
 const same = options.seed ? ["--seed", options.seed] : options.scenario ? ["--scenario", options.scenario] : ["--days", options.days];
-const before = options.against ? await another(["--repo", resolvePath(options.against), ...same]) : undefined;
+// An orchestrator is always scored beside the box coordinator it would replace, from this checkout unless another is named.
+const rival = orchestratorFile && !options.alone ? ["--card", "coordinator=on"] : [];
+const other = options.against ?? (rival.length ? options.repo : undefined);
+const before = other ? await another(["--repo", resolvePath(other), ...rival, ...same]) : undefined;
 const result = await scoresOf(resolvePath(options.repo));
+if (rival.length) Object.assign(result, { orchestrator: orchestrator.name, verdict: verdictOf(result, before) });
 const broken = [...result.days, ...result.scenarios].flatMap((day) => day.errors);
 if (options.json) console.log(JSON.stringify(before ? { ...result, against: before } : result));
 else {

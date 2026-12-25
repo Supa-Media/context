@@ -83,7 +83,8 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   lists each account made in the last 31 days and when it first connected an AI app, if within 24 hours: a grant of a
   client registered through OAuth, never `context_*` (the app, Tex, the bot runner), and one revoked since still counts
   (`apps/convex/functions/lib/firstDayConnections.ts`). Which app is never exported. `sign-ups.csv` gets `ai_day1` (1,
-  0, or empty while the 24 hours run), `ai_minutes` for those who did, and `staff`. The share is
+  0, or empty while the 24 hours run, even for somebody who has connected already), `ai_minutes` for those who did,
+  and `staff`. The share is
   `count(person where ai_day1 = 1 and staff = 0) / count(person where ai_day1 >= 0 and staff = 0)`; asking for
   `ai_day1 >= 0` leaves out the accounts still in their first day and the rows older than the export reaches.
 - **The console's Active people page names who the count counts** (SUPA-188), without turning a sheet's id back
@@ -154,6 +155,10 @@ chat brings people to Tex.*
 - **This week and the three before, each run**: a 1:1 turn's mark is kept 30 days. Older weeks keep their last row.
 - **Left out:** staff, test and synthetic accounts, and fictional 555-01XX numbers. A guest who unlinks their number
   before the week is final reads as not having started a chat.
+- **It never costs the other sheets.** Convex allows one query 4,096 `db.get` and `db.query` calls and refuses all of it
+  past that. The count runs last and stops at 3,800, the export's own calls included. The week it stops in and those
+  after it are not answered, so they keep the row they had, and the run fails saying the count is incomplete. It does
+  not say the next run reads the rest: each run starts again from the newest chats.
 - **Owners only and optional.** The run asks for the count only while the sheet is there, so removing
   `guest-chats.csv` turns it off on both sides.
 
@@ -298,7 +303,9 @@ owners who may not read the report. Tests: `apps/mcp/test/dataSyncUsage.test.mjs
 - **An optional sheet.** It was added after the source was armed, so a
   deployment whose owners have not made it yet still runs its other sheets.
   A missing `connector-calls.csv` is skipped (no read, no write) and the run
-  comes back `partial`, not `ok`, and says so, with the columns to make it. Its path is still checked owners only
+  comes back `partial`, not `ok`, and says so, with the columns to make it.
+  This holds for every optional sheet. One removed on purpose to turn its
+  count off reads "Partly synced" every hour, which is expected. Its path is still checked owners only
   before anything is read, so a loosened path stops the source as it stops the
   others.
 

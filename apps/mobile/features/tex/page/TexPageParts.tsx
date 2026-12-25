@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { StyleSheet, Text as RNText, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Tex } from "../../chaos/Tex";
-import { fonts, pointerType, texPageType, touchType } from "../../design/tokens";
+import { fonts, pointerType, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { Mood } from "./texPageTypes";
 import { radii } from "../../design/tokens/radii";
@@ -67,7 +67,7 @@ export function T({
   testID,
 }: {
   children: ReactNode;
-  /** Left out, it is the body size: 15 on a pointer, 16 on a phone. */
+  /** Left out, it is the body size: 13 on a pointer, 16 on a phone. */
   size?: number;
   weight?: "400" | "500" | "600";
   tone?: Tone;
@@ -231,19 +231,8 @@ const makeStyles = (colors: Colors) =>
     think: { gap: 6, paddingVertical: 14, borderTopWidth: 1, borderTopColor: colors.line },
   });
 
-/** The styles the page's own sections share, for the screens. A field is a thumb's height on a phone (`wide` false). */
-export const pageStyles = (colors: Colors, wide = true) =>
+/** The card the page's own sections share, for the screens. */
+export const pageStyles = (colors: Colors) =>
   StyleSheet.create({
     card: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.popup, padding: 18 },
-    input: {
-      height: wide ? 36 : 48,
-      borderRadius: radii.control,
-      borderWidth: 1,
-      borderColor: colors.controlLine,
-      backgroundColor: "transparent",
-      color: colors.text,
-      paddingHorizontal: 12,
-      fontSize: texPageType.field,
-      fontFamily: fonts.body,
-    },
   });

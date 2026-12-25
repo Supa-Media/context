@@ -1,12 +1,16 @@
 import { useState } from "react";
-import { Linking, Pressable, StyleSheet, Text as RNText, View, useWindowDimensions, type ViewStyle } from "react-native";
-import { Link } from "expo-router";
-import { ScreenScroll } from "../app/Screen";
-import { Banner } from "../design/components/Banner";
-import { writeClipboard } from "../design/clipboard";
+import { Linking, StyleSheet, View } from "react-native";
+import { useRouter } from "expo-router";
 import { Button } from "../design/components/Button";
+import { Text } from "../design/components/Text";
+import { TextLink } from "../design/components/TextLink";
+import { ViewSwitch } from "../design/components/ViewSwitch";
+import { useCopy } from "../design/useCopy";
+import { CopiedTick } from "../design/components/CopiedTick";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
-import { fonts, leading, pointerType as t } from "../design/tokens";
+import { fonts, leading, pointerType as t, radii, space } from "../design/tokens";
+import { RowButton, RowDetail, RowNote, SettingsRow, useCompactSettings } from "../console/settings/rows/SettingsRow";
+import { FlowGroup, FlowNote, FlowPage, FlowStep } from "../flow/Flow";
 import { PLATFORM_ORIGIN } from "../site/host";
 import {
   AGENT_CARD_LEAD,
@@ -21,11 +25,6 @@ import {
   type InstallStep,
   type InstallTab,
 } from "./installGuide";
-import { radii } from "../design/tokens/radii";
-import { ViewSwitch } from "../design/components/ViewSwitch";
-
-/** Below this the tabs use their short labels and code wraps rather than scrolls. */
-const NARROW_PX = 520;
 
 /**
  * `context.lc/download`: how to put Context on a Mac, a Linux computer or a
@@ -35,148 +34,108 @@ const NARROW_PX = 520;
  */
 export function InstallPage({ initialTab = "mac" }: { initialTab?: InstallTab }) {
   const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const narrow = width < NARROW_PX;
+  const router = useRouter();
+  const compact = useCompactSettings();
   const [tab, setTab] = useState<InstallTab>(initialTab);
   const [showPrompt, setShowPrompt] = useState(false);
   const section = sectionFor(tab);
 
   return (
-    <ScreenScroll style={styles.ground} contentContainerStyle={styles.scroll}>
-      <View style={styles.wrap}>
-        <View style={styles.nav}>
-          <Link href="/" style={styles.brand} accessibilityLabel="Context home">
-            Context.lc
-          </Link>
+    <FlowPage title={INSTALL_TITLE} bar={{ back: { label: "Context", onPress: () => router.replace("/") } }}>
+      <FlowNote>{INSTALL_LEAD}</FlowNote>
+      <ViewSwitch
+        options={INSTALL_SECTIONS.map((s) => ({ value: s.tab, label: compact ? s.shortLabel : s.label }))}
+        value={tab}
+        onChange={setTab}
+        label="Install for"
+        wrap
+        optionTestID={(value) => `install-tab-${value}`}
+      />
+      {section.intro ? <FlowNote>{section.intro}</FlowNote> : null}
+
+      <FlowGroup testID={`install-steps-${tab}`}>
+        {section.steps.map((step, i) => (
+          <Step key={step.title} n={i + 1} step={step} />
+        ))}
+      </FlowGroup>
+
+      {section.aside ? (
+        <View style={styles.aside}>
+          <FlowNote>{section.aside}</FlowNote>
+          {section.asideLinks?.map((link) => <TextLink key={link.href} label={link.label} onPress={() => openDownload(link.href)} />)}
         </View>
+      ) : null}
 
-        <RNText role="heading" aria-level={1} style={[styles.title, narrow ? styles.titleNarrow : null]}>
-          {INSTALL_TITLE}
-        </RNText>
-        <RNText style={styles.lead}>{INSTALL_LEAD}</RNText>
-
-        <ViewSwitch
-          options={INSTALL_SECTIONS.map((s) => ({ value: s.tab, label: narrow ? s.shortLabel : s.label }))}
-          value={tab}
-          onChange={setTab}
-          label="Install for"
+      <FlowGroup title={AGENT_CARD_TITLE} testID="install-agent">
+        <SettingsRow
+          icon="chat"
+          title="Paste this into Claude Code or Codex"
+          value={AGENT_CARD_LEAD}
           wrap
-          style={styles.tabs}
-          optionTestID={(value) => `install-tab-${value}`}
+          control={<CopyButton text={agentInstructions(tab)} name="Copy instructions" testID="install-agent-copy" />}
         />
-
-        {section.intro ? <RNText style={[styles.body, styles.intro]}>{section.intro}</RNText> : null}
-
-        <View style={styles.steps} testID={`install-steps-${tab}`}>
-          {section.steps.map((step, i) => (
-            <Step key={step.title} n={i + 1} step={step} narrow={narrow} />
-          ))}
-        </View>
-
-        {section.aside ? (
-          <Banner style={{ marginTop: 20 }}>
-            <RNText style={styles.small}>
-              {section.aside}
-              {section.asideLinks?.map((link, i) => (
-                <RNText key={link.href}>
-                  {i === 0 ? " " : " · "}
-                  <RNText style={styles.link} onPress={() => openDownload(link.href)}>
-                    {link.label}
-                  </RNText>
-                </RNText>
-              ))}
-            </RNText>
-          </Banner>
-        ) : null}
-
-        <View style={styles.agent} testID="install-agent">
-          <View style={styles.agentHead}>
-            <View style={{ flex: 1, minWidth: 200, gap: 4 }}>
-              <RNText style={styles.agentTitle}>{AGENT_CARD_TITLE}</RNText>
-              <RNText style={styles.small}>{AGENT_CARD_LEAD}</RNText>
-            </View>
-            <CopyButton text={agentInstructions(tab)} label="Copy instructions" primary style={{ alignSelf: "center" }} testID="install-agent-copy" />
-          </View>
-          <Pressable onPress={() => setShowPrompt((v) => !v)} accessibilityRole="button" testID="install-agent-toggle">
-            <RNText style={[styles.small, styles.link]}>{showPrompt ? "Hide them" : "Show them"}</RNText>
-          </Pressable>
+        <RowDetail attached>
+          <TextLink label={showPrompt ? "Hide the instructions" : "Read the instructions"} onPress={() => setShowPrompt((v) => !v)} testID="install-agent-toggle" />
           {showPrompt ? (
-            <RNText selectable style={styles.prompt} testID="install-agent-text">
+            <Text selectable style={styles.prompt} testID="install-agent-text">
               {agentInstructions(tab)}
-            </RNText>
+            </Text>
           ) : null}
-        </View>
-
-        <RNText style={[styles.small, styles.foot]}>{INSTALL_FOOT}</RNText>
-      </View>
-    </ScreenScroll>
+        </RowDetail>
+      </FlowGroup>
+      <FlowNote>{INSTALL_FOOT}</FlowNote>
+    </FlowPage>
   );
 }
 
-function Step({ n, step, narrow }: { n: number; step: InstallStep; narrow: boolean }) {
+/** A numbered thing to do, then what it needs: the downloads, or the lines to paste. */
+function Step({ n, step }: { n: number; step: InstallStep }) {
   const styles = useThemedStyles(makeStyles);
+  const more = step.links !== undefined || step.commands !== undefined || step.note !== undefined;
   return (
-    <View style={styles.step}>
-      <View style={styles.num}>
-        <RNText style={styles.numText}>{n}</RNText>
-      </View>
-      <View style={styles.stepBody}>
-        <RNText style={styles.stepTitle}>{step.title}</RNText>
-        {step.body && !step.commands ? <RNText style={styles.body}>{step.body}</RNText> : null}
-        {step.links ? (
-          <View style={styles.buttons}>
-            {step.links.map((link) => (
-              <DownloadButton key={link.href} link={link} />
-            ))}
-          </View>
-        ) : null}
-        {step.commands ? <Code lines={step.commands} narrow={narrow} /> : null}
-        {step.body && step.commands ? <RNText style={styles.body}>{step.body}</RNText> : null}
-        {step.note ? <RNText style={styles.small}>{step.note}</RNText> : null}
-      </View>
+    <View>
+      <FlowStep n={n} value={step.body}>
+        {step.title}
+      </FlowStep>
+      {more ? (
+        <RowDetail attached>
+          {step.links ? (
+            <View style={styles.buttons}>
+              {step.links.map((link) => (
+                <DownloadButton key={link.href} link={link} />
+              ))}
+            </View>
+          ) : null}
+          {step.commands ? <Code lines={step.commands} /> : null}
+          {step.note ? <RowNote small>{step.note}</RowNote> : null}
+        </RowDetail>
+      ) : null}
     </View>
   );
 }
 
-function Code({ lines, narrow }: { lines: readonly string[]; narrow: boolean }) {
+function Code({ lines }: { lines: readonly string[] }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   return (
     <View style={styles.code}>
-      <RNText selectable style={[styles.codeText, narrow ? styles.codeWrap : null]}>
+      <Text selectable style={styles.codeText}>
         {lines.map((line, i) => (
-          <RNText key={line}>
+          <Text key={line} style={styles.codeText}>
             {i > 0 ? "\n" : ""}
-            <RNText style={{ color: colors.muted }}>{"$ "}</RNText>
+            <Text style={[styles.codeText, { color: colors.muted }]}>{"$ "}</Text>
             {line}
-          </RNText>
+          </Text>
         ))}
-      </RNText>
-      <View style={styles.codeCopy}>
-        <CopyButton text={lines.join("\n")} label="Copy" small />
-      </View>
+      </Text>
+      <CopyButton text={lines.join("\n")} name="Copy the command" />
     </View>
   );
 }
 
-function CopyButton({ text, label, primary = false, small = false, style, testID }: { text: string; label: string; primary?: boolean; small?: boolean; style?: ViewStyle; testID?: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    if (await writeClipboard(text)) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
-  return (
-    <Button
-      label={copied ? "Copied" : label}
-      kind={primary ? "primary" : "quiet"}
-      size={small ? "sm" : "md"}
-      style={style}
-      onPress={() => void copy()}
-      testID={testID}
-    />
-  );
+function CopyButton({ text, name, testID }: { text: string; name: string; testID?: string }) {
+  const { label, copied, copy } = useCopy(text);
+  return <RowButton label={label} leading={<CopiedTick on={copied} />} accessibilityLabel={name} onPress={copy} testID={testID} />;
 }
 
 function DownloadButton({ link }: { link: InstallLink }) {
@@ -190,33 +149,9 @@ function openDownload(href: string) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
-    scroll: { minHeight: "100%" },
-    wrap: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: 16, paddingTop: 24, paddingBottom: 72 },
-    nav: { minHeight: 44, flexDirection: "row", alignItems: "center", marginBottom: 40 },
-    brand: { fontFamily: fonts.display, fontSize: t.lede, fontWeight: "600", color: colors.text, textDecorationLine: "none" },
-    title: { fontFamily: fonts.reading, fontSize: t.title, lineHeight: leading(t.title, 1.2), fontWeight: "500", color: colors.text, marginBottom: 8 },
-    titleNarrow: { fontSize: t.title, lineHeight: leading(t.title, 1.2) },
-    lead: { fontFamily: fonts.body, fontSize: t.body, lineHeight: leading(t.body, 1.5), color: colors.text2, marginBottom: 24, maxWidth: 580 },
-    tabs: { marginBottom: 22 },
-    intro: { marginBottom: 18 },
-    steps: { gap: 20 },
-    step: { flexDirection: "row", gap: 12 },
-    num: { width: 24, height: 24, borderRadius: radii.card, backgroundColor: colors.accentDim, alignItems: "center", justifyContent: "center", marginTop: 1 },
-    numText: { fontFamily: fonts.body, fontSize: t.ui, fontWeight: "600", color: colors.accent },
-    stepBody: { flex: 1, minWidth: 0, gap: 6 },
-    stepTitle: { fontFamily: fonts.body, fontSize: t.lede, lineHeight: leading(t.lede, 1.45), fontWeight: "600", color: colors.text },
-    body: { fontFamily: fonts.body, fontSize: t.lede, lineHeight: leading(t.lede, 1.5), color: colors.text2 },
-    small: { fontFamily: fonts.body, fontSize: t.ui, lineHeight: leading(t.ui, 1.45), color: colors.muted },
-    link: { color: colors.noteLink },
-    buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2 },
-    code: { flexDirection: "row", alignItems: "flex-start", gap: 8, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface2, borderRadius: radii.sm, paddingVertical: 10, paddingLeft: 12, paddingRight: 8 },
-    codeText: { flex: 1, minWidth: 0, fontFamily: fonts.mono, fontSize: t.ui, lineHeight: leading(t.ui, 1.55), color: colors.text },
-    codeWrap: { overflowWrap: "anywhere" } as object,
-    codeCopy: { flexShrink: 0 },
-    agent: { marginTop: 28, padding: 18, gap: 10, borderRadius: radii.card, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface2 },
-    agentHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 },
-    agentTitle: { fontFamily: fonts.body, fontSize: t.h3, fontWeight: "600", color: colors.text },
-    prompt: { fontFamily: fonts.mono, fontSize: t.meta, lineHeight: leading(t.meta, 1.6), color: colors.text2, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radii.sm, padding: 12 },
-    foot: { marginTop: 24, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line },
+    aside: { flexDirection: "row", flexWrap: "wrap", columnGap: space.x3, rowGap: space.x1 },
+    buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
+    code: { flexDirection: "row", alignItems: "center", gap: space.x3, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.popup, paddingVertical: 10, paddingLeft: 14, paddingRight: 10 },
+    codeText: { flexShrink: 1, flexGrow: 1, minWidth: 0, fontFamily: fonts.mono, fontSize: t.ui, lineHeight: leading(t.ui, 1.55), color: colors.text, ...({ overflowWrap: "anywhere" } as object) },
+    prompt: { fontFamily: fonts.mono, fontSize: t.ui, lineHeight: leading(t.ui, 1.6), color: colors.text2 },
   });

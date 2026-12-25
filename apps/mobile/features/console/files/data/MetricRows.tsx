@@ -11,6 +11,7 @@ import { SketchBox } from "../../../design/components/sketch/SketchBox";
 import { Text } from "../../../design/components/Text";
 import { pointerType, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useTurnedOn } from "../../../design/useEased";
 import { FileGlyph } from "./Marks";
 import { Spark, ValueText } from "./Parts";
 import type { MetricView } from "./views";
@@ -61,6 +62,7 @@ const METRIC_COLUMNS: readonly Column[] = [{ label: "Name" }, { label: "Latest",
 function DesktopRow({ metric, onOpen, selected, asFiles, last }: { metric: MetricView; onOpen: (path: string) => void; selected: boolean; asFiles: boolean; last: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
+  const justPicked = useTurnedOn(selected);
   const broken = metric.problem !== null && metric.parts.length === 0;
   const name = (
     <Text style={[styles.nameText, selected && styles.nameOn]} numberOfLines={1}>
@@ -79,7 +81,7 @@ function DesktopRow({ metric, onOpen, selected, asFiles, last }: { metric: Metri
         <View key="name" style={styles.name}>
           {asFiles ? <FileGlyph size={16} color={colors.accent} /> : null}
           {selected ? (
-            <SketchBox look="pick" color={colors.pickWash} seed={`metric:${metric.path}`} style={styles.pick}>
+            <SketchBox look="pick" color={colors.pickWash} seed={`metric:${metric.path}`} arrives={justPicked} style={styles.pick}>
               {name}
             </SketchBox>
           ) : (
@@ -127,10 +129,10 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     table: { marginBottom: 26 },
     name: { flexDirection: "row", alignItems: "center", gap: 8, maxWidth: "100%" },
-    nameText: { fontSize: pointerType.ui, lineHeight: 21, color: colors.text, flexShrink: 1 },
+    nameText: { fontSize: pointerType.ui, lineHeight: 18, color: colors.text, flexShrink: 1 },
     nameOn: { fontWeight: "600", color: colors.pickInk },
     pick: { flexShrink: 1, marginLeft: -5, paddingHorizontal: 5 },
-    used: { fontSize: pointerType.meta, lineHeight: 18, color: colors.muted },
+    used: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     problem: { fontSize: pointerType.meta, lineHeight: 16, color: colors.critText },
     phoneList: { marginBottom: 10 },
     phoneRow: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line, gap: 4 },

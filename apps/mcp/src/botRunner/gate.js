@@ -16,7 +16,9 @@ import { flagOn } from "../flags.js";
  *   mailed once a day, by the bot, in its own mail. The run's `secrets` (header values for the runner's outbound
  *   intercept, such as the bots' GitHub App token, `github.js`) and its non-secret `gitIdentity` come with it; a
  *   secret is never in `env`.
- * - `POST /runner/end` `{workspaceId, bot, owner}` → `{ok}`: the run's grant expires now.
+ * - `POST /runner/end` `{workspaceId, bot, owner, grants?}` → `{ok}`: the run's grants expire now. `grants` are the
+ *   `run.grant` of its start and of each refresh: the token's SHA-256, which names it and opens nothing. The control
+ *   plane decides whether each run has its own (`bots.grant-per-run`); if not, or with no `grants`, all the bot's end.
  * - `POST /runner/transcript` `{workspaceId, bot, owner, botName, harness, model, startedAt, endedAt, exit, asks,
  *   events}` → `{ok, path}` or `{skip}`: the run's visible transcript, scrubbed again here and saved as the bot at
  *   `bots/<owner>/<bot>/sessions/<UTC timestamp>.md` beside its card (`botTranscript.cjs`). A grant is minted for the
@@ -34,7 +36,7 @@ import { flagOn } from "../flags.js";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botTranscript from "../../../../packages/shared/src/botTranscript.cjs";
 import modelClasses from "../../../../packages/shared/src/modelClasses.cjs";
-import { createControlPlane } from "../controlPlane.js";
+import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { actorFor } from "../context/identity.js";
 import { json } from "../http/responses.js";
 import { attachLinkCalls } from "../http/routing.js";
@@ -54,6 +56,7 @@ import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
+import { heldForTex } from "./onTex.js";
 import { chooseSignIn } from "./signInSteps.js";
 
 const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
@@ -87,6 +90,14 @@ async function bodyOf(request, max) {
 
 const skip = (reason, extra = {}) => json({ skip: reason, ...extra });
 
+/** The run's own tokens as its runner names them, by hash: undefined when it names none, null when malformed. */
+const TOKEN_HASH = /^[0-9a-f]{64}$/;
+function namedGrants(body) {
+  if (body.grants === undefined) return undefined;
+  const good = Array.isArray(body.grants) && body.grants.length > 0 && body.grants.length <= 8 && body.grants.every((each) => typeof each === "string" && TOKEN_HASH.test(each));
+  return good ? body.grants : null;
+}
+
 /** Extra runs a day past the daily cap for a person's urgent mail (SUPA-267 decision 1: bounded at 30). */
 export const URGENT_EXTRA_RUNS = 30;
 
@@ -113,8 +124,31 @@ function secretsOf(list) {
   return list.filter((entry) => entry && typeof entry === "object" && typeof entry.host === "string" && SECRET_HOST.test(entry.host) && typeof entry.header === "string" && entry.header !== "" && typeof entry.value === "string" && entry.value !== "");
 }
 
+/** Pauses between bind tries (`BIND_RETRY_MS`). */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Waits before the second and third bind tries. A busy workspace object answers a bind with "could not be reached";
+ * on a credential refresh that refusal ended the grant just minted, and minting had already replaced the running
+ * token on its one row, so the run lost Context mid-way (Forge, 2026-12-24 15:12Z, HTTP 401 for the rest of its run).
+ */
+export const BIND_RETRY_MS = [500, 1500];
+
+/** Binds as the bot, trying again only while the workspace could not be reached (or the call threw). */
+export async function bindRetried(once, wait = sleep) {
+  let bound = { error: "unbound" };
+  for (let attempt = 0; attempt <= BIND_RETRY_MS.length; attempt += 1) {
+    if (attempt > 0) await wait(BIND_RETRY_MS[attempt - 1]);
+    bound = await Promise.resolve().then(once).catch(() => ({ error: "could not be reached", threw: true }));
+    if (bound?.ok === true) return bound;
+    const transient = bound?.threw === true || (typeof bound?.error === "string" && bound.error.includes("could not be reached"));
+    if (!transient) return bound ?? { error: "unbound" };
+  }
+  return bound;
+}
+
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, wait = sleep } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : path === RUNNER_STATE_PATH ? MAX_STATE_BODY_BYTES : MAX_BODY_BYTES);
@@ -123,6 +157,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const owner = body.owner.replace(/^@/, "").toLowerCase();
   const where = { owner: `@${owner}`, bot: body.bot };
   if (path === RUNNER_END_PATH) {
+    const grants = namedGrants(body);
+    if (grants === null) return json({ error: "invalid_request" }, 400);
     let rested = false;
     if (body.rateLimited === true && environmentSignInsOn(env) && validAccount(body.environmentAccount) && ENVIRONMENT_HARNESSES.includes(body.harness)) {
       const endOpened = await openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach }).catch(() => null);
@@ -132,10 +168,13 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
           const outcome = await restEnvironmentAccount(endOpened.store, picked.environment.name, body.harness, body.environmentAccount).catch(() => ({ ok: false }));
           rested = outcome.ok === true;
         }
+        // The grant opened for this look is not the run's: it ends by itself, so the run's list keeps its bound.
+        if (grants !== undefined) await controlPlane.botRunEnd(body.workspaceId, endOpened.mine).catch(() => null);
       }
     }
-    await controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
-    log({ event: "end", workspaceId: body.workspaceId, bot: body.bot, ...(body.rateLimited === true ? { rateLimited: true, rested } : {}) });
+    const end = await controlPlane.botRunEnd(body.workspaceId, { ...where, ...(grants === undefined ? {} : { grants }) }).catch(() => null);
+    // How many grants the run named (0: it named none, so all the bot's end), and what the control plane did. No hash.
+    log({ event: "end", workspaceId: body.workspaceId, bot: body.bot, grants: grants?.length ?? 0, ended: end?.status ?? "failed", ...(body.rateLimited === true ? { rateLimited: true, rested } : {}) });
     return json({ ok: true, ...(body.rateLimited === true ? { rested } : {}) });
   }
   if (path !== RUNNER_START_PATH && path !== RUNNER_TRANSCRIPT_PATH && path !== RUNNER_ALERT_PATH) return json({ error: "not_found" }, 404);
@@ -144,10 +183,13 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
 
   const opened = await openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach });
   if (opened.skipped) return opened.skipped;
-  const { grant, store, session, card, end } = opened;
-  if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, where, owner, log }));
-  if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end });
+  const { grant, mine, store, session, card, end } = opened;
+  if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, mine, owner, log }));
+  if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end });
 
+  // A bot on Tex's system is answered there, so the box starts nothing for it (`onTex.js`).
+  const held = await heldForTex(card, session, env);
+  if (held !== null) return end(held);
   const primary = runSettings(card.props);
   const primaryAdapter = harnessOf(primary.harness);
   if (!primaryAdapter) return end("self-hosted");
@@ -193,7 +235,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const { settings, adapter, credential, signIn, step, more } = chosen;
   const fellBack = settings !== primary;
   // What this run writes is signed as the bot, not as its person's app.
-  const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
+  const bound = await bindRetried(() => bind(store, { bot: body.bot, name: card.name }), wait);
   if (bound.ok !== true) return end("not bound", { limitUsd });
 
   const networkSecrets = environment === null ? [] : await openSecrets(store, environment.name).catch(() => []);
@@ -216,6 +258,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
       unified,
+      // Which grant this is, for the runner to name when the run ends: the token's hash, never the token.
+      grant: mine.grants[0],
       model: settings.model,
       harness: settings.harness,
       // Started on the card's fallback rather than its own harness; or, on its own harness, one to fall back to.
@@ -252,15 +296,17 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
 
 /**
  * A grant for the bot's person, bound to this bot, the session and store it opens, and the bot's card, checked as
- * theirs; or `{skipped}`, the answer to give. Every refusal after the grant is minted ends it.
+ * theirs; or `{skipped}`, the answer to give. Every refusal after the grant is minted ends it. `mine` names this one
+ * grant to `botRunEnd`, so ending it leaves the bot's other runs alone.
  */
 export async function openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach }) {
   const botName = typeof body.botName === "string" && body.botName.trim() !== "" ? body.botName.trim().slice(0, 64) : body.bot;
   const minted = await controlPlane.botRunGrant(body.workspaceId, { ...where, botName }).catch(() => null);
   const grant = minted?.grant ?? null;
   if (grant === null || typeof grant.accessToken !== "string") return { skipped: skip("no grant") };
+  const mine = { ...where, grants: [await sha256Hex(grant.accessToken)] };
   const end = (reason, extra) => {
-    void controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
+    void controlPlane.botRunEnd(body.workspaceId, mine).catch(() => null);
     log({ event: "skip", reason, workspaceId: body.workspaceId, bot: body.bot });
     return skip(reason, extra);
   };
@@ -296,14 +342,15 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
     // A card that could not be read (a busy workspace object) is not another person's: the run waits and tries again.
     return { skipped: end(threw ? "workspace busy" : "not their bot") };
   }
-  return { grant, store, session, card, end };
+  return { grant, mine, store, session, card, end };
 }
 
 /**
  * The run's transcript, scrubbed (again) and written as the bot beside its card. The path comes from the card, never
- * from the runner, and the grant minted for the write ends either way.
+ * from the runner, and the grant minted for the write ends either way. A run on a lent computer is written by the
+ * same writer (`machineRunGate.js`).
  */
-async function saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end }) {
+export async function saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end }) {
   const startedAt = Number.isFinite(body.startedAt) ? body.startedAt : Date.now();
   const path = sessionPathOf(card.path, startedAt);
   if (path === null) return end("no folder");
@@ -329,7 +376,7 @@ async function saveTranscript(body, { store, session, card }, { controlPlane, ca
   } catch {
     saved = false;
   }
-  await controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
+  await controlPlane.botRunEnd(body.workspaceId, mine).catch(() => null);
   log({ event: "transcript", workspaceId: body.workspaceId, bot: body.bot, saved, events: Array.isArray(body.events) ? body.events.length : 0 });
   return saved ? json({ ok: true, path }) : skip("not saved");
 }

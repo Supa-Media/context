@@ -13,6 +13,9 @@ because react-native-web does not. The change ships as JavaScript through OTA.
 
 ### The phone's account sheet is its own sheet, not the file menu (2026-11-06)
 
+_The sheet was replaced on 2026-12-10 by the pointer's account card on the phone too, and `AccountSheet` was deleted on
+2026-12-24; `consoleChrome/switcherAndNav.test.ts` holds the card._
+
 Dev2 called the phone's account sheet and Settings "awful" (2026-11-06) and
 approved the boards in project files `settings-redesign-2026-11-06/`. The
 sheet behind the top-left @name had been the shared `Menu` sheet fed the

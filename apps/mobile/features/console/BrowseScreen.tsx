@@ -9,6 +9,7 @@ import { useRouter } from "expo-router";
 import type { SetupAgent } from "../agentSetup/guides";
 import { useMeetingSummary } from "../meetings/useMeetingSummary";
 import { legacyDraftFor } from "./collaboration/legacyDraft";
+import { isUnsaved } from "./files/editor";
 import { roomPathOf } from "./files/noteEditor/trashed";
 import { BrowsePane } from "./panes/BrowsePane";
 import { useNoteRoom } from "./presence/useNoteRoom";
@@ -44,6 +45,7 @@ export function BrowseScreen({ data, slug, note, anchor }: {
     // None for a note in the trash: read-only, and its room is not joined (`roomPathOf`).
     notePath: roomPathOf(data.files),
     conflicted: data.files.editor.status === "conflict",
+    unsaved: isUnsaved(data.files.editor),
     /*
       A function rather than a value: it is read once, by whichever client
       arrives to an empty room, and passing the draft itself would re-open the

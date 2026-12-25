@@ -36,7 +36,7 @@ import { sourceFolderOf } from "./run.js";
 import { writeSignupTotal } from "./signupTotal.js";
 import { ownerReader } from "./runApp.js";
 import { COHORT_SHEET, cohortRows } from "./usageCohorts.js";
-import { GUEST_CHAT_SHEET, guestChatRows } from "./usageGuestChats.js";
+import { GUEST_CHAT_SHEET, cutSaid, guestChatRows } from "./usageGuestChats.js";
 import { TOOL_SHEETS, toolCallRows, toolDayRows, toolsSinceOf } from "./usageToolCalls.js";
 import { failed, noteAndDataFolder, noteText, openStoreFor, readSheet, sheetRowAt, stopped, writeOver } from "./runParts.js";
 
@@ -362,15 +362,19 @@ export async function testPersonIds(key, testPeople) {
 }
 
 /**
- * A sign-up's `ai_day1` and `ai_minutes`. A connection once written stays, whatever happens to its grant since; with no
- * entry (an older control plane, or an account past the export's month) what the sheet holds stays.
+ * A sign-up's `ai_day1` and `ai_minutes`, both empty until its first 24 hours are over, connected or not: a share that
+ * counted the early connections but not the people still to connect would read high. After that a connection once
+ * written stays, whatever happens to its grant since; with no entry (an older control plane, or an account past the
+ * export's month) what the sheet holds stays.
  */
 function firstDayCells(entry, old, now) {
   const kept = { ai_day1: String(old?.ai_day1 ?? ""), ai_minutes: String(old?.ai_minutes ?? "") };
-  if (kept.ai_day1 === "1" || entry === undefined) return kept;
+  if (entry === undefined) return kept;
+  if (now - entry.at <= DAY_MS) return { ai_day1: "", ai_minutes: "" };
+  if (kept.ai_day1 === "1") return kept;
   const took = Number.isFinite(entry.aiAt) ? entry.aiAt - entry.at : null;
   if (took !== null && took <= DAY_MS) return { ai_day1: "1", ai_minutes: String(Math.max(0, Math.round(took / 60_000))) };
-  return { ai_day1: now - entry.at > DAY_MS ? "0" : "", ai_minutes: "" };
+  return { ai_day1: "0", ai_minutes: "" };
 }
 
 export async function usageRows(exported, { key, held, now, staff = new Set() }) {
@@ -666,7 +670,7 @@ async function runUsageOnce(deps) {
     }
   }
   if (refused.length > 0) return failed(`The other sheets were written, but ${refused.join("; ")}.`);
-  if (exported.cut === true) return failed("Some rows were written, but there were more than one read holds; the next run reads the rest.");
+  if (exported.cut === true) return failed(cutSaid(exported));
   // Sentences for what this run could not do, each once. A sheet not made yet makes the run partial: the others were written.
   const said = [];
   for (const name of absent) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);

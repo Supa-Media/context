@@ -110,7 +110,7 @@ launched to everyone and was deleted on 2026-12-02
 (`shares.shared-with-me-in-objects`) followed for staff on 2026-12-06, the off-Convex
 launch dates Steve Jobs agreed (staff first, then everyone); the trash list
 launched to everyone and was deleted on 2026-12-09. Share cards
-(`files.share-cards-in-objects`), granted notes (`shares.granted-in-objects`)
+(`files.share-cards-in-objects`), granted notes (`shares.granted-in-objects`, removed unused in SUPA-369)
 and visibility (`notes.app-visibility-in-objects`) went on for staff the same
 day: the staff step that has to come before Convex's tree copy stops.
 

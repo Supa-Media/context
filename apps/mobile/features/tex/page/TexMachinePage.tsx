@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Linking, StyleSheet, TextInput, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
+import { NO_GROUP_LENDING_FLAG } from "@context/shared/src/texContract/computerTool.cjs";
+import { useFlagWhereConnected } from "../../flags/useFlag";
 import { Switch } from "../../design/components/Switch";
-import { useFieldFont } from "../../design/fieldFont";
-import { useColors, useThemedStyles } from "../../design/theme";
-import { texPageType } from "../../design/tokens";
+import { TextField } from "../../design/components/Input";
+import { useThemedStyles } from "../../design/theme";
 import type { ViewProps } from "./TexPageBody";
-import { Ghost, InList, ListBox, ListRow, pageStyles, SectionHead, SubPage, T, useNow, useWide } from "./TexPageParts";
+import { Ghost, InList, ListBox, ListRow, SectionHead, SubPage, T, useNow, useWide } from "./TexPageParts";
 import { TexSelect, type SelectOption } from "./TexSelect";
 import { Button, ButtonRow, DotLine, Meter, Notice, Pips, RowLink, Stepper } from "./TexMachineParts";
 import {
@@ -50,6 +51,8 @@ const OTHERS_OPTIONS: readonly SelectOption[] = OTHERS_PER_DAY.map((n) => ({ key
 export function MachinePage(props: ViewProps) {
   const { source, page, chat, go, machine: id } = props;
   const [again, setAgain] = useState(0);
+  // Lending to group chats has ended for them (SUPA-367): nobody else starts jobs here, and "Shared with" would list only themselves.
+  const lendingEnded = useFlagWhereConnected(NO_GROUP_LENDING_FLAG);
   const read = useTexMachines(source, chat, page.changes, again);
   const now = useNow();
   // The coding tool being signed in from here, while its panel is open.
@@ -62,10 +65,8 @@ export function MachinePage(props: ViewProps) {
     const timer = setTimeout(() => setAgain((n) => n + 1), 2000);
     return () => clearTimeout(timer);
   }, [busy, again]);
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const wide = useWide();
-  const field = useFieldFont(texPageType.field);
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -191,21 +192,18 @@ export function MachinePage(props: ViewProps) {
         />
         {editing ? (
           <InList>
-            <TextInput
+            <TextField
+              label="Folders Tex may work in"
+              labelHidden
+              size={wide ? "md" : "lg"}
               value={draft}
               onChangeText={setDraft}
               multiline
               placeholder={`One folder per line, like ${folderExample(m.kind)}`}
-              placeholderTextColor={colors.muted}
-              accessibilityLabel="Folders Tex may work in"
-              style={[pageStyles(colors, wide).input, field, styles.editorInput]}
+              style={styles.editorInput}
+              {...(folderError === null ? {} : { error: folderError })}
               testID="tex-machine-folders-input"
             />
-            {folderError !== null ? (
-              <T size={13} tone="warn" testID="tex-machine-folders-error">
-                {folderError}
-              </T>
-            ) : null}
             <ButtonRow>
               <Button label="Save" look="outline" onPress={saveFolders} testID="tex-machine-folders-save" />
               <Button label="Cancel" look="outline" onPress={() => setEditing(false)} testID="tex-machine-folders-cancel" />
@@ -264,21 +262,23 @@ export function MachinePage(props: ViewProps) {
             />
           }
         />
-        <ListRow
-          title="Jobs others can start a day"
-          sub="Across every chat it is in"
-          testID="tex-machine-others-row"
-          right={
-            <TexSelect
-              look="sel"
-              label="Jobs others can start a day"
-              options={OTHERS_OPTIONS}
-              selected={String(m.othersPerDay)}
-              onPick={(key) => set({ othersPerDay: Number(key) })}
-              testID="tex-machine-others"
-            />
-          }
-        />
+        {lendingEnded ? null : (
+          <ListRow
+            title="Jobs others can start a day"
+            sub="Across every chat it is in"
+            testID="tex-machine-others-row"
+            right={
+              <TexSelect
+                look="sel"
+                label="Jobs others can start a day"
+                options={OTHERS_OPTIONS}
+                selected={String(m.othersPerDay)}
+                onPick={(key) => set({ othersPerDay: Number(key) })}
+                testID="tex-machine-others"
+              />
+            }
+          />
+        )}
         <ListRow
           title="Pause near my plan's limit"
           sub="When Claude Code says you are close, new jobs wait or go to the cloud"
@@ -323,15 +323,16 @@ export function MachinePage(props: ViewProps) {
   };
   const nameRow = renaming ? (
     <View style={styles.editor} testID="tex-machine-name-editor">
-      <TextInput
+      <TextField
+        label="This computer's name"
+        labelHidden
+        size={wide ? "md" : "lg"}
         value={nameDraft}
         onChangeText={setNameDraft}
         maxLength={100}
         autoFocus
         onSubmitEditing={saveName}
         returnKeyType="done"
-        accessibilityLabel="This computer's name"
-        style={[pageStyles(colors, wide).input, field]}
         testID="tex-machine-name-input"
       />
       <ButtonRow>
@@ -404,7 +405,7 @@ export function MachinePage(props: ViewProps) {
       {notReady ? null : codingTools}
       {canUse}
       {notReady ? null : limits}
-      {notReady ? null : shared}
+      {notReady || lendingEnded ? null : shared}
       {confirming ? (
         <View style={styles.confirm}>
           <T testID="tex-machine-disconnect-confirm">

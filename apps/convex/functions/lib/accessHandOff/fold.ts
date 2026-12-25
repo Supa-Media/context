@@ -16,13 +16,13 @@
  */
 
 import type { Doc, Id } from "../../../_generated/dataModel";
-import { internal } from "../../../_generated/api";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { accessHomeOf } from "../accessObjects/home";
 import { groupNames } from "../accessObjects/expected";
 import { personalWorkspaceOf } from "../faces/people";
 import type { AccessWrite } from "./record";
 import type { TakeAwayStep } from "./takeAway";
+import { bookTry } from "./tries";
 import { objectIdentity } from "../workspaces/aliases";
 
 /** Queue the objects' half of a fold, when any of its workspaces decides its members in its object. */
@@ -31,7 +31,7 @@ export async function queueFold(ctx: MutationCtx, fromId: Id<"users">, intoId: I
   for (const workspaceId of workspaceIds) if ((await accessHomeOf(ctx.db, workspaceId, "workspace")) !== "convex") switched.push(workspaceId);
   if (switched.length === 0) return;
   const id = await ctx.db.insert("accessTakeAways", { kind: "fold", userId: fromId, intoId, workspaceIds: switched, at: Date.now(), attempt: 0 });
-  await ctx.scheduler.runAfter(0, internal.functions.accessTakeAway.run, { id });
+  await bookTry(ctx, id, "fold");
 }
 
 /** Whether `write` is one of a queued fold's own membership rows. */

@@ -1,12 +1,12 @@
 /**
  * A workspace object's answer to one call (`workspaceStore/api.js`).
  *
- * Bucket-shaped calls (`head`, `get`, `put`, `delete`, `list`) are Tex's
- * objects' own (`texStore/wire.js` `serveTexStore`), over the same storage.
+ * Bucket-shaped calls (`head`, `get`, `put`, `delete`, `list`) are Tex's objects' own (`texStore/wire.js` `serveTexStore`), over the same storage.
  * The `ws.*` calls carry JSON bodies and answer JSON.
  */
 
-import { BOT_STATE_OP, serveBotState } from "./botStates.js";
+import { BOT_STATE_OP, serveBotState, serveTexBots } from "./botStates.js";
+import { isBotStoreOp, serveBotStores } from "./botStores.js";
 import { serveMachineCall } from "./serveMachines.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { canSee } from "../privacy/engine.js";
@@ -25,10 +25,10 @@ import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.
 import { ROW_PAGES } from "./manifest.js";
 import { trashAsk } from "./trashList.js";
 import { orientSurvey } from "./orientSurvey.js";
-import { grepHere } from "./grepHere.js";
+import { settledGrep } from "./grepHere.js";
 import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
-import { accessCall, applyAccess } from "./serveAccess.js";
+import { accessCall, accessOfPush } from "./serveAccess.js";
 import { shareCall } from "./serveShares.js";
 import { isShareIndexCall, serveShareIndex, shareTokenCall } from "./shareTokens.js";
 import { grantCall } from "./grantView.js";
@@ -45,12 +45,12 @@ import { SearchAskRefused } from "./searchIndex.js";
 import { MeaningAskRefused } from "./meaningIndex.js";
 import { OpensRefused } from "./opens.js";
 import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listing.js";
-import { withLookupBody } from "./lookupBody.js";
+import { withLookupBody, withLookupSheets } from "./lookupBody.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
-import { serveBotCheck } from "./serveBotCheck.js";
+import { serveBotCheck, withArrival } from "./serveBotCheck.js";
+import { serveBotCheckIn, staleSheets } from "./serveBotCheckIn.js";
 import { isCommentOp, serveComments } from "./serveComments.js";
-
 import { positionHistory } from "./positionMail.js";
 import { serveOwed } from "./owedList.js";
 import { servePositionMail } from "./positionConversations.js";
@@ -370,6 +370,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     }
     // How a bot is doing, from its runner (`botStates.js`): checked against the bot's card there, and no reader's call.
     if (op === BOT_STATE_OP) return Response.json(rows.home() === HOMES.OBJECT ? serveBotState(store, fields) : { ok: true, kept: false });
+    if (op?.startsWith("ws.bots.tex")) return Response.json(await serveTexBots(store, op, fields));
+    if (isBotStoreOp(op)) return Response.json(await settledAnswer(store, () => serveBotStores(store, op, fields, judgeFor(rows, fields, store.members ?? null)))); // `botStores.js`
     // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -378,11 +380,12 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     }
     if (op === ORG_LIVE_OP || op === OBLIGATION_LOG_OP) return Response.json((op === ORG_LIVE_OP ? serveOrgLive : serveObligations)(store, fields, judgeFor(rows, fields, store.members ?? null)));
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
-    if (op === "ws.bots.check") {
+    if (op === "ws.bots.check" || op === "ws.bots.checkin") {
       if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      if (op === "ws.bots.checkin") return Response.json(await serveBotCheckIn(store, fields, () => judgeFor(rows, fields, store.members ?? null), (request) => answerFacts(store, { ...fields, ...request }), timing));
       const judge = judgeFor(rows, fields, store.members ?? null);
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
-      return Response.json(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }));
+      return Response.json(withArrival(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }), timing));
     }
     // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
     if (op === "ws.bots.position") {
@@ -443,7 +446,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (store.lifecycleAsks === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
       const sees = (path) => judge.sees({ path });
-      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: [...new Set([...store.lifecycleAsks.stale(sees), ...(store.facts?.projectSheetStale?.(sees) ?? [])])] });
+      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: staleSheets(store, sees) });
       if (op === "ws.lifecycle.unknown") return Response.json({ served: true, unknown: store.lifecycleAsks.unknown(sees) });
       const path = typeof fields.path === "string" ? fields.path : "";
       if (path === "" || !sees(path)) return Response.json({ served: true, watched: false });
@@ -523,18 +526,17 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           for (const [audience, held] of Object.entries(fields.rules ?? {})) {
             rules[audience] = minted !== null && Number(held?.accessVersion) <= minted ? { kept: false, accessVersion: minted } : rows.putRules(held, audience);
           }
-          // The access set the rules were rendered from, kept and checked against the rules now held (this push's, or
-          // its first call's), in the same transaction.
-          const access = fields.access === undefined ? null : applyAccess(store, fields.access, { member: rows.rules("member"), guest: rows.rules("guest") });
+          const access = accessOfPush(store, fields, rules);
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });
         changed(store, { paths, rules: Object.values(answer.rules).some((rule) => rule.kept) });
+        if (answer.access?.asks) await store.mirrorSoon();
         return Response.json(answer);
       }
       case "ws.rows.lookup":
-        // An edit's one lookup carries its note's Markdown too (`withBody`, `lookupBody.js`), for this reader's found row only.
-        return Response.json(await settledAnswer(store, () => withLookupBody(store, lookUp(rows, fields, "path", store.members ?? null, store.access ?? null), fields)));
+        // An edit's lookup carries its note's Markdown, a metrics ask's its sheets' sizes (`lookupBody.js`): this reader's found rows only.
+        return Response.json(await settledAnswer(store, () => withLookupSheets(store, withLookupBody(store, lookUp(rows, fields, "path", store.members ?? null, store.access ?? null), fields), fields)));
       case "ws.rows.resolve":
         return Response.json(await settledAnswer(store, () => lookUp(rows, fields, "noteId", store.members ?? null)));
       case "ws.rows.names":
@@ -553,7 +555,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.grep":
         // `search` with `grep`, over this object's own notes for one reader (`grepHere.js`).
         if (!store.objects || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => grepHere(store, judgeFor(rows, fields, store.members ?? null), fields)));
+        return Response.json(await settledAnswer(store, () => settledGrep(store, () => judgeFor(rows, fields, store.members ?? null), fields)));
       case "ws.search":
         // The gateway's search, over this object's own word index (`searchIndex.js`); its `canSee` filters the rows.
         if (!store.search || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });

@@ -204,7 +204,7 @@ export function FilterMenu({
   }
 
   return (
-    <Popover anchor={anchor} width={phone ? 340 : 264} maxHeight={380} onDismiss={onClose} testID="sheet-filter-menu">
+    <Popover name="Filter" anchor={anchor} width={phone ? 340 : 264} maxHeight={380} onDismiss={onClose} testID="sheet-filter-menu">
       <View style={styles.body}>{body}</View>
     </Popover>
   );

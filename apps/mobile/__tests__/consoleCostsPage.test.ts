@@ -3,6 +3,7 @@
  * daily chart, feature and Tex step tables, accounts, and the side panel for one account. Fixtures
  * use fake numbers in the shapes the server returns.
  */
+import { waitBox } from "../features/admin/console/marks";
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import type { AiCostsAccount, AiCostsReport } from "@context/convex/functions/lib/adminFns/aiCostsShape";
 import type { ConsoleCosts } from "@context/convex/functions/lib/adminFns/consoleCostsShape";
@@ -138,7 +139,7 @@ beforeEach(() => {
 
 describe("AI costs page: states", () => {
   it("shows Loading until the costs action answers", () => {
-    expect(costsPageHtml(undefined, undefined)).toBe('<div class="empty">Loading…</div>');
+    expect(costsPageHtml(undefined, undefined)).toBe(waitBox());
   });
 
   it("shows one banner when the Cloudflare token is not set here", () => {
@@ -213,7 +214,7 @@ describe("AI costs page: figures", () => {
     const feat = panelOf(costsPageHtml(live(), report()), "c-feat");
     expect(feat).toContain("Tex replies");
     expect(feat).toContain("Opus · Haiku");
-    expect(feat).toContain('data-act="totex">by step ↓</button>');
+    expect(feat).toContain('data-act="totex">by step</button>');
     expect(feat).toContain("<td class=\"r\">71%</td><td class=\"r\">$120.00</td>");
     expect(feat).toContain("bge-m3");
     expect(feat).not.toContain("Transcription");
@@ -284,7 +285,7 @@ describe("AI costs page: accounts", () => {
   });
 
   it("shows the account panel as loading while the report loads", () => {
-    expect(panelOf(costsPageHtml(live(), undefined), "c-acc")).toContain('<div class="empty">Loading…</div>');
+    expect(panelOf(costsPageHtml(live(), undefined), "c-acc")).toContain(waitBox());
   });
 });
 
@@ -303,7 +304,7 @@ describe("AI costs side panel for one account", () => {
   });
 
   it("shows loading until the account answers, and a line when it is not found", () => {
-    expect(accountPropsHtml(undefined, "u1")).toContain('<div class="empty">Loading…</div>');
+    expect(accountPropsHtml(undefined, "u1")).toContain(waitBox());
     expect(accountPropsHtml(null, "u1")).toContain("Account not found");
   });
 });

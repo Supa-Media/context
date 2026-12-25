@@ -385,6 +385,10 @@ async function runScenario(env, { origin, preview }, name, log) {
 }
 
 export async function run(env = process.env, { log = console.log } = {}) {
+  // The first five minutes' own scenarios (SUPA-334), loaded here because that module imports this one's helpers.
+  const { FIRST_FIVE, runAllFirstFive, runFirstFive } = await import("./first-five-live.mjs");
+  if (env.SCENARIO === "first-five") return runAllFirstFive(env, { log });
+  if (Object.hasOwn(FIRST_FIVE, env.SCENARIO ?? "")) return runFirstFive(env, env.SCENARIO, { log });
   const target = targetFor(env);
   const names = scenariosFor(env.SCENARIO);
   if (env.SIMULATED_PHONE && names.length > 1) throw new StepError("phone: one number runs one scenario; pick a scenario.");

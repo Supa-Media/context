@@ -28,6 +28,8 @@ export interface FileLine {
 }
 
 const FILE_COLUMNS: readonly Column[] = [{ label: "File", width: 210 }, { label: "Holds" }, { label: "Rows", width: 90, align: "right" }, { label: "Last row", width: 132, align: "right" }];
+/** A note has no rows to count, so its line takes that column's room; the cell stays, and the last column still lines up. */
+const NOTE_COLUMNS = FILE_COLUMNS.map((column): Column => (column.label === "Rows" ? { ...column, width: 0 } : column));
 
 /** The files a source holds: the shared table on a pointer, the shared list row on a phone. */
 export function FileRows({ files, compact, onOpen }: { files: readonly FileLine[]; compact: boolean; onOpen: (path: string) => void }) {
@@ -49,7 +51,7 @@ export function FileRows({ files, compact, onOpen }: { files: readonly FileLine[
         <TableRow
           key={file.name}
           inset={0}
-          columns={FILE_COLUMNS}
+          columns={file.sheet ? FILE_COLUMNS : NOTE_COLUMNS}
           last={index === files.length - 1}
           label={file.name}
           {...opens(file, onOpen)}
@@ -78,9 +80,14 @@ function FileName({ file }: { file: FileLine }) {
 
 function FileHolds({ file }: { file: FileLine }) {
   const styles = useThemedStyles(makeStyles);
-  return (
-    <Text style={file.columns === undefined ? styles.kind : styles.columns} numberOfLines={1}>
-      {file.columns ?? file.kind ?? ""}
+  // A sheet's columns end in "…" at the edge; a note's line is a sentence, so in a narrow window it takes a second line.
+  return file.columns === undefined ? (
+    <Text style={styles.kind} numberOfLines={2}>
+      {file.kind ?? ""}
+    </Text>
+  ) : (
+    <Text style={styles.columns} numberOfLines={1}>
+      {file.columns}
     </Text>
   );
 }
@@ -213,10 +220,17 @@ export function CodeCommand({ text }: { text: string }) {
   return <Text style={styles.codeCommand}>{text}</Text>;
 }
 
-/** A few rows of a sheet, numbers on the right. The same small table on a phone: it shows the sheet's own columns. */
-export function MiniTable({ columns, rows }: { columns: readonly { name: string; numeric: boolean }[]; rows: readonly (readonly string[])[] }) {
+/**
+ * A few rows of a sheet, numbers on the right. The same small table on a phone: it shows the sheet's own columns.
+ * There the first column, a date, takes only its own room, so a status after a long folder is a whole word.
+ */
+export function MiniTable({ columns, rows, compact }: { columns: readonly { name: string; numeric: boolean }[]; rows: readonly (readonly string[])[]; compact: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  const drawn = columns.map(({ name, numeric }, at): Column => (numeric ? { label: name, width: 56, align: "right" } : { label: name, flex: at === 1 ? 2 : 1 }));
+  const drawn = columns.map(({ name, numeric }, at): Column => {
+    if (numeric) return { label: name, width: compact ? 48 : 56, align: "right" };
+    if (compact) return at === 0 ? { label: name, width: 52 } : { label: name, flex: 1 };
+    return { label: name, flex: at === 1 ? 2 : 1 };
+  });
   return (
     <View style={styles.mini} role="table">
       <TableHead inset={0} columns={drawn} />
@@ -231,9 +245,10 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     files: { marginBottom: 24 },
     file: { flexDirection: "row", alignItems: "center", gap: 12, maxWidth: "100%" },
-    fileName: { flexShrink: 1, fontSize: pointerType.ui, lineHeight: 21, color: colors.text },
-    columns: { fontFamily: fonts.mono, fontSize: pointerType.meta, lineHeight: 18, color: colors.muted },
-    kind: { fontSize: pointerType.ui, lineHeight: 21, color: colors.muted },
+    fileName: { flexShrink: 1, fontSize: pointerType.ui, lineHeight: 18, color: colors.text },
+    columns: { fontFamily: fonts.mono, fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
+    // Two lines, the row's padding and its hairline fit in the row's own 52.
+    kind: { fontSize: pointerType.meta, lineHeight: 17, color: colors.muted },
     props: { borderTopWidth: 1, borderTopColor: colors.line, marginBottom: 24 },
     propRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.line, minHeight: 34 },
     propKey: { width: 140, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 7, paddingHorizontal: 4 },

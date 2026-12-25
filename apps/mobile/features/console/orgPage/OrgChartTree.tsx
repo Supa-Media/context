@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
+import { SketchBox } from "../../design/components/sketch/SketchBox";
 import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useTurnedOn } from "../../design/useEased";
 import { pointerType, radii, space } from "../../design/tokens";
 import { BotAvatar, useBotIdentity } from "../faces/BotAvatar";
 import { PersonFace } from "../faces/PersonFace";
@@ -41,7 +43,7 @@ interface Ctx {
  * reports fold under a "4 reports" line; they start open (on a phone, only the top one does), and what a viewer folds is kept for them (`foldMemory.ts`).
  * Areas whose notes name no position on the chart are drawn after it, on their own.
  *
- * `onSeat` is the one hook for what pressing a position does; `selected` outlines it in Tex blue.
+ * `onSeat` is the one hook for what pressing a position does; `selected` puts the highlighter behind its name.
  */
 export function OrgChartTree({
   positions,
@@ -114,6 +116,7 @@ function Reports({ node, ctx }: { node: OrgNode; ctx: Ctx }) {
 
 function SeatBox({ node, ctx }: { node: OrgNode; ctx: Ctx }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const people = usePeopleNames();
   const [hovered, setHovered] = useState(false);
   const { position, reports } = node;
@@ -123,10 +126,16 @@ function SeatBox({ node, ctx }: { node: OrgNode; ctx: Ctx }) {
   const bot = useBotIdentity(position.kind === "human" ? null : said);
   const holder = said === null || position.kind === "human" ? said : (bot?.name ?? handleWords(said));
   const selected = ctx.selected === id;
+  const justPicked = useTurnedOn(selected);
   const folded = ctx.isFolded(id);
+  const title = (
+    <Text variant="rowTitle" style={styles.title}>
+      {positionName(position)}
+    </Text>
+  );
   const held = ctx.areas?.areas.heldBy.get(id) ?? [];
   return (
-    <View style={[styles.box, compact && styles.boxPhone, holder === null && styles.vacant, hovered && styles.boxHover, selected && styles.boxSelected]}>
+    <View style={[styles.box, holder === null && styles.vacant, hovered && styles.boxHover]}>
       <Pressable
         onPress={onSeat === undefined ? undefined : () => onSeat(position)}
         onHoverIn={() => setHovered(true)}
@@ -134,8 +143,8 @@ function SeatBox({ node, ctx }: { node: OrgNode; ctx: Ctx }) {
         disabled={onSeat === undefined}
         accessibilityRole="button"
         accessibilityLabel={`${positionName(position)}, ${holder === null ? "vacant" : `held by ${holder}`}`}
-        aria-selected={selected}
-        style={[styles.seat, compact && styles.seatPhone, roundTop(compact), held.length + reports.length === 0 && roundBottom(compact), selected && styles.seatSelected]}
+        aria-pressed={selected}
+        style={[styles.seat, compact && styles.seatPhone, roundTop, held.length + reports.length === 0 && roundBottom]}
         testID={`org-seat-${id}`}
       >
         {holder === null ? (
@@ -146,9 +155,14 @@ function SeatBox({ node, ctx }: { node: OrgNode; ctx: Ctx }) {
           <BotAvatar bot={{ name: holder, src: bot?.src ?? null }} size={FACE} />
         )}
         <View style={styles.words}>
-          <Text variant="rowTitle" style={styles.title}>
-            {positionName(position)}
-          </Text>
+          {/* The highlighter behind its name is the one thing that says a position is open. */}
+          {selected ? (
+            <SketchBox look="pick" color={colors.pickWash} seed={`org:${id}`} arrives={justPicked} style={styles.pick}>
+              {title}
+            </SketchBox>
+          ) : (
+            title
+          )}
           {holder === null ? (
             <StatusWords tone="waiting" testID={`org-seat-${id}-vacant`}>
               Vacant
@@ -167,7 +181,7 @@ function SeatBox({ node, ctx }: { node: OrgNode; ctx: Ctx }) {
           role="button"
           aria-expanded={!folded}
           accessibilityLabel={`${folded ? "Show" : "Hide"} who reports to ${positionName(position)}`}
-          style={({ hovered: over }: { hovered?: boolean; pressed: boolean }) => [styles.fold, compact && styles.foldPhone, roundBottom(compact), over && styles.foldHover]}
+          style={({ hovered: over }: { hovered?: boolean; pressed: boolean }) => [styles.fold, compact && styles.foldPhone, roundBottom, over && styles.foldHover]}
           testID={`org-fold-${id}`}
         >
           <Text variant="treeMeta" style={styles.count} numberOfLines={1}>
@@ -190,7 +204,7 @@ function Unheld({ tools, compact }: { tools: AreaTools; compact: boolean }) {
       </Text>
       <View style={compact ? styles.unheldPhone : styles.unheldRow}>
         {tools.areas.unheld.map((seat) => (
-          <View key={seat.folder} style={[styles.box, styles.vacant, compact ? styles.boxPhone : styles.unheldBox]}>
+          <View key={seat.folder} style={[styles.box, styles.vacant, compact ? null : styles.unheldBox]}>
             <SeatArea seat={seat} tools={tools} compact={compact} first last />
           </View>
         ))}
@@ -204,13 +218,11 @@ const makeStyles = (colors: Colors) =>
     trees: { width: "100%", gap: space.x8 },
     tree: { width: "100%", alignItems: "center" },
     top: { width: 240 },
-    box: { minWidth: 0, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2 },
-    boxPhone: { borderRadius: radii.tile },
-    boxHover: { borderColor: colors.lineStrong },
-    boxSelected: { borderColor: colors.accent },
-    // The position is what is selected, so only its own part is filled, never its areas.
-    seatSelected: { backgroundColor: colors.rowSelected },
-    vacant: { borderStyle: "dashed", borderColor: colors.lineStrong, backgroundColor: "transparent" },
+    box: { minWidth: 0, borderRadius: radii.popup, borderWidth: 1, borderColor: colors.lineStrong },
+    boxHover: { borderColor: colors.controlLine },
+    // Out by its own padding, so a picked title keeps its edge.
+    pick: { alignSelf: "flex-start", marginLeft: -5, paddingHorizontal: 5 },
+    vacant: { borderStyle: "dashed", borderColor: colors.lineStrong },
     seat: { flexDirection: "row", alignItems: "flex-start", gap: space.x2, padding: space.x3 },
     seatPhone: { padding: space.x4 },
     words: { flex: 1, minWidth: 0, gap: 2 },

@@ -103,7 +103,7 @@ async function open(allowed = true) {
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
   function Probe() {
     browser = useFileBrowser({ workspaceId: "w1", tier: "private", canEdit: true });
-    linked = useLinkedNote({ files: browser, from: browser.editor.path, onSearch: (words) => searched.push(words), allowed });
+    linked = useLinkedNote({ files: browser, from: browser.notFound ?? browser.editor.path, onSearch: (words) => searched.push(words), allowed });
     return null;
   }
   act(() => root.render(createElement(Probe)));
@@ -198,4 +198,54 @@ test("who can't add notes, and everyone while the flag is off, has nothing to pr
   mockFlags = [];
   await open();
   expect(linked.press).toBeUndefined();
+});
+
+/** The page an address nothing is at draws; its Create is `linked.create`. */
+const notFoundAt = async (path: string) => {
+  await open();
+  await act(async () => void browser.select(path));
+  await settle();
+  expect(browser.notFound).toBe(path);
+};
+const create = async (path: string) => {
+  act(() => linked.create?.(path, { x: 1, y: 2, width: 3, height: 4 }));
+  await settle();
+};
+
+test("Create on the Not found page opens a note with the name in another folder, and writes nothing", async () => {
+  await notFoundAt("study/qa-elsewhere.md");
+  bucket.set("far/away/Qa Elsewhere.md", "# there\n");
+  await create("study/qa-elsewhere.md");
+  expect(writes).toEqual([]);
+  expect(browser.editor.path).toBe("far/away/Qa Elsewhere.md");
+});
+
+test("Create asks which of two notes with the name, at the button, and the pick opens", async () => {
+  await notFoundAt("study/qa-twin.md");
+  bucket.set("a/Qa Twin.md", "").set("b/Qa Twin.md", "");
+  await create("study/qa-twin.md");
+  expect(writes).toEqual([]);
+  expect(linked.asked).toEqual({ name: "qa-twin", paths: ["a/Qa Twin.md", "b/Qa Twin.md"], at: { x: 1, y: 2, width: 3, height: 4 } });
+  act(() => linked.pick("b/Qa Twin.md"));
+  await settle();
+  expect(browser.editor.path).toBe("b/Qa Twin.md");
+});
+
+test("Create makes the note at the address when nobody has the name, and nothing when the check fails", async () => {
+  await notFoundAt("study/new-one.md");
+  listed = async () => { throw new Error("no"); };
+  await create("study/new-one.md");
+  expect(writes).toEqual([]);
+  expect(browser.toasts.at(-1)?.message).toMatch(/Couldn't check whether new-one already exists/);
+  listed = null;
+  await create("study/new-one.md");
+  expect(writes).toEqual([{ path: "study/new-one.md" }]);
+  expect(browser.editor.path).toBe("study/new-one.md");
+});
+
+test("a link above the top of the workspace says why, and makes nothing", async () => {
+  await open();
+  await press("../../../x");
+  expect(writes).toEqual([]);
+  expect(browser.toasts.at(-1)?.message).toMatch(/above the top of this workspace/);
 });

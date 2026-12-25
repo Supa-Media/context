@@ -86,7 +86,7 @@ describe("with a pointer", () => {
     await press("agent-mail-ask-close");
     expect(find(ASK)).toBeNull();
     expect(find("agent-mail-ask-said")!.textContent).toBe("Closed. Juniper was told why.Undo");
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
     expect(mail.threads.find((each) => each.thread === BRAM.thread)!.messages.at(-1)).toMatchObject({ kind: "close", text: "Tansy opens it" });
   });
   test("an ask says what the assistant made of it, and one that waits on somebody else says nothing of theirs", async () => {
@@ -146,12 +146,12 @@ describe("with a pointer", () => {
     await key("agent-mail-words", "Enter");
     expect(find(ASK)).toBeNull();
     expect(find("agent-mail-ask-said")!.textContent).toBe("Answering Juniper.");
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
     await act(async () => refuse());
     await settle();
     expect(find(`${ASK}-box`)!.textContent).toContain("This note is locked.");
     expect((find("agent-mail-words") as HTMLInputElement).value).toBe("Put Tansy down.");
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 3 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 3 waiting on you");
   });
   test("one refused while another box is open leaves that box, and the line says so", async () => {
     const mail = await show(true);

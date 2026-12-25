@@ -3,7 +3,8 @@
  * The counting is the control plane's (`apps/convex/__tests__/guestOwnChats.test.ts`).
  *
  * Sabotage record (temporary local edits, reverted): asking whether or not the sheet is there fails "with no
- * guest-chats.csv ..."; writing a count as answered fails "a small count is hidden here too".
+ * guest-chats.csv ..."; writing a count as answered fails "a small count is hidden here too";
+ * saying "the next run reads the rest" of a cut guest count fails "a cut guest count fails the run in its own words".
  */
 
 import assert from "node:assert/strict";
@@ -11,7 +12,7 @@ import { test } from "node:test";
 
 import { arm, dataObject, NOW, skip } from "./dataSyncWorld.mjs";
 import { createUsageExportMethods } from "../src/controlPlane/usageExport.js";
-import { guestChatRows } from "../src/data/sync/usageGuestChats.js";
+import { cutSaid, guestChatRows } from "../src/data/sync/usageGuestChats.js";
 import { DAY, EXPORT, USAGE_RULES, usageWorld } from "./dataSyncUsageWorld.mjs";
 
 const WEEKS = [
@@ -38,6 +39,16 @@ test("the run writes a row a week, settles it later, and keeps the weeks no long
   w.clock.now = NOW + DAY;
   await dataObject(w, "pAlice").instance.alarm();
   assert.deepEqual(await rows(), [["2026-11-16", "9", "5", "0"], ["2026-11-23", "6", "5", "1"]]);
+});
+
+test("a cut guest count fails the run in its own words, and only the other lists are said to be read on", { skip }, async () => {
+  const w = await usageWorld({ exported: { ...structuredClone(EXPORT), guestChats: structuredClone(WEEKS), cut: true, guestChatsCut: true, listsCut: false } });
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "failed");
+  assert.match(armed.body.last.said, /guest-chats\.csv is incomplete/);
+  assert.doesNotMatch(armed.body.last.said, /reads the rest/);
+  assert.match(cutSaid({ cut: true, guestChatsCut: true, listsCut: true }), /reads the rest\..*guest-chats\.csv is incomplete/);
+  for (const others of [{ cut: true }, { cut: true, guestChatsCut: false, listsCut: true }]) assert.doesNotMatch(cutSaid(others), /guest-chats/);
 });
 
 test("with no guest-chats.csv the count is never asked for: its off switch", { skip }, async () => {
