@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { PLANNED } from "./check-ci-path-gates.mjs";
+import { PLANNED } from "./lib/planned-workflows.mjs";
 import { KNOWN, SHARED, everythingReason } from "./ci-known-paths.mjs";
 import { plan, scopedJobs } from "./ci-job-plan.mjs";
 import { judge, parseAllow } from "./ci-required-gate.mjs";

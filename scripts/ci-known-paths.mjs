@@ -28,6 +28,7 @@ export const SHARED = [
   "scripts/ci-required-gate.mjs",
   "scripts/import-reach.mjs",
   "scripts/last-green.mjs",
+  "scripts/lib/planned-workflows.mjs",
   "scripts/lib/workflow-jobs.mjs",
   "supa.config.ts",
   "tsconfig.json",
