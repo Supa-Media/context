@@ -1,0 +1,354 @@
+/**
+ * @jest-environment jsdom
+ */
+
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { ConvexError } from "convex/values";
+import type { FileBrowser } from "../features/console/files/browser";
+import type { FileEntry, FolderListing, OpenNote } from "../features/console/files/types";
+import type { MirrorStore } from "../features/offline/mirrorStoreCore";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/** SUPA-457: a new note made with no signal whose default name is taken. Harness from `offlineFileOpsConsole.test.ts`. */
+
+let mockMirror: MirrorStore;
+jest.mock("../features/offline/mirrorStore", () => ({
+  openMirrorStore: async () => mockMirror,
+}));
+
+const actions: Record<string, (args: never) => Promise<unknown>> = {};
+const bound: Record<string, (args: never) => Promise<unknown>> = {};
+
+jest.mock("convex/react", () => {
+  const { getFunctionName } = require("convex/server") as typeof import("convex/server");
+  return {
+    useQueries: () => ({}),
+    useConvex: () => ({ query: async () => null }),
+    useAction: (ref: never) => {
+      const name = getFunctionName(ref);
+      bound[name] ??= (args: never) => actions[name]!(args);
+      return bound[name];
+    },
+    useQuery: () => undefined,
+    useMutation: () => async () => undefined,
+  };
+});
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { useFileBrowser } =
+  require("../features/console/files/useFileBrowser") as typeof import("../features/console/files/useFileBrowser");
+const { memoryMirrorStore } =
+  require("../features/offline/mirrorStoreCore") as typeof import("../features/offline/mirrorStoreCore");
+const { syncContext } =
+  require("../features/offline/mirrorSync") as typeof import("../features/offline/mirrorSync");
+const { neededEtags } =
+  require("../features/offline/mirrorHolds") as typeof import("../features/offline/mirrorHolds");
+const { openStore } =
+  require("../features/offline/store") as typeof import("../features/offline/store");
+const { currentEpoch } =
+  require("../features/offline/epoch") as typeof import("../features/offline/epoch");
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+const W = "w1";
+const PLAN = "1-projects/plan.md";
+
+function noteAt(path: string, text: string, etag: string): OpenNote {
+  return { path, text, etag, visibility: "private", inherited: "private", exception: false, readOnly: false };
+}
+
+let bucket: Map<string, OpenNote>;
+/** Every call that reached the bucket, in order, as a sentence. */
+let calls: string[];
+let browser: FileBrowser;
+let online = true;
+let version = 0;
+
+function setOnline(value: boolean): void {
+  online = value;
+  Object.defineProperty(window.navigator, "onLine", { get: () => online, configurable: true });
+  act(() => {
+    window.dispatchEvent(new Event(value ? "online" : "offline"));
+  });
+}
+
+async function settle(rounds = 30) {
+  await act(async () => {
+    for (let i = 0; i < rounds; i += 1) await Promise.resolve();
+  });
+}
+
+function entry(kind: "file" | "folder", path: string): FileEntry {
+  return {
+    kind,
+    path,
+    name: path.slice(path.lastIndexOf("/") + 1),
+    visibility: "private",
+    inherited: "private",
+    exception: false,
+    readOnly: false,
+  };
+}
+
+/** A folder's listing, derived from the bucket's keys the way the server derives it. */
+function listing(folder: string): FolderListing {
+  const prefix = folder === "" ? "" : `${folder}/`;
+  const entries = new Map<string, FileEntry>();
+  for (const path of bucket.keys()) {
+    if (!path.startsWith(prefix)) continue;
+    const rest = path.slice(prefix.length);
+    const slash = rest.indexOf("/");
+    const child = slash === -1 ? path : `${prefix}${rest.slice(0, slash)}`;
+    entries.set(child, entry(slash === -1 ? "file" : "folder", child));
+  }
+  return {
+    path: folder,
+    folderDefault: "private",
+    entries: [...entries.values()],
+    truncated: false,
+    manifestUsable: true,
+  };
+}
+
+async function syncNow() {
+  const epoch = currentEpoch();
+  await act(async () => {
+    await syncContext(
+      {
+        store: mockMirror,
+        epoch,
+        mine: () => epoch === currentEpoch(),
+        now: () => Date.now(),
+        needed: (workspaceId) => neededEtags(openStore(), workspaceId),
+        manifest: async () => ({
+          entries: [...bucket.values()].map((note) => ({
+            path: note.path,
+            etag: note.etag,
+            visibility: note.visibility,
+            inherited: note.inherited,
+            exception: false,
+            readOnly: false,
+          })),
+          cursor: null,
+          truncated: false,
+          manifestUsable: true,
+        }),
+        readNotes: async (_workspaceId, paths) =>
+          paths.map((path) => {
+            const found = bucket.get(path);
+            return found === undefined
+              ? { path, outcome: "error" as const, code: "FILE_NOT_FOUND", message: "gone" }
+              : { path, outcome: "read" as const, note: found };
+          }),
+      },
+      { workspaceId: W, tier: "private" },
+    );
+  });
+}
+
+function mount(): () => void {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
+  function Probe() {
+    browser = useFileBrowser({ workspaceId: W, tier: "private", canEdit: true });
+    return null;
+  }
+  act(() => root.render(createElement(Probe)));
+  return () => {
+    act(() => root.unmount());
+    container.remove();
+  };
+}
+
+const fn = (name: string) => `functions/files:${name}`;
+const conflict = (currentEtag?: string) =>
+  new ConvexError({ code: "CONFLICT", message: "That note changed somewhere else.", currentEtag });
+
+/** The server's check, for the three ops: the version asked about, or a conflict. */
+function checkVersion(path: string, expectedEtag: string | undefined) {
+  const current = bucket.get(path);
+  if (current === undefined) throw new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." });
+  if (expectedEtag !== undefined && expectedEtag !== current.etag) throw conflict(current.etag);
+  return current;
+}
+
+let unmount: (() => void) | null = null;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  mockMirror = memoryMirrorStore();
+  calls = [];
+  version = 0;
+  bucket = new Map([
+    [PLAN, noteAt(PLAN, "# Plan\n", "e1")],
+    ["0-inbox/old-notes.md", noteAt("0-inbox/old-notes.md", "# Old\n", "e2")],
+    ["2-areas/trips/README.md", noteAt("2-areas/trips/README.md", "# Trips\n", "e3")],
+  ]);
+  setOnline(true);
+  actions[fn("listFiles")] = async (args: never) => listing((args as unknown as { path: string }).path);
+  actions[fn("notePaths")] = async () => ({ paths: [...bucket.keys()] });
+  actions[fn("readNote")] = async (args: never) => {
+    const { path } = args as unknown as { path: string };
+    const found = bucket.get(path);
+    if (found === undefined) throw new ConvexError({ code: "FILE_NOT_FOUND", message: "gone" });
+    return found;
+  };
+  actions[fn("writeNote")] = async (args: never) => {
+    const write = args as unknown as { path: string; text: string; expectedEtag?: string };
+    calls.push(`write ${write.path} @${write.expectedEtag ?? "create"}`);
+    const current = bucket.get(write.path);
+    // The server's create: no expected version means "new, and a conflict if it is there".
+    if (write.expectedEtag !== current?.etag) throw conflict(current?.etag);
+    const etag = `v${++version}`;
+    bucket.set(write.path, noteAt(write.path, write.text, etag));
+    return { path: write.path, etag, conflictCheck: "conditional" };
+  };
+  actions[fn("moveEntry")] = async (args: never) => {
+    const move = args as unknown as { from: string; to: string; expectedEtag?: string };
+    calls.push(`move ${move.from} → ${move.to} @${move.expectedEtag ?? "unchecked"}`);
+    const inside = [...bucket.keys()].filter((path) => path.startsWith(`${move.from}/`));
+    if (inside.length > 0) {
+      // A folder: every note under it, at its version (notes-by-id: a move renames rows).
+      for (const path of inside) {
+        const note = bucket.get(path)!;
+        bucket.delete(path);
+        const to = move.to + path.slice(move.from.length);
+        bucket.set(to, { ...note, path: to });
+      }
+      return { kind: "moved", from: move.from, to: move.to, paths: inside.map((path) => move.to + path.slice(move.from.length)) };
+    }
+    const current = checkVersion(move.from, move.expectedEtag);
+    const etag = `v${++version}`;
+    bucket.delete(move.from);
+    bucket.set(move.to, noteAt(move.to, current.text, etag));
+    return { kind: "moved", from: move.from, to: move.to, paths: [move.to], etag };
+  };
+  actions[fn("trashEntry")] = async (args: never) => {
+    const trash = args as unknown as { path: string; expectedEtag?: string };
+    calls.push(`trash ${trash.path} @${trash.expectedEtag ?? "unchecked"}`);
+    const inside = [...bucket.keys()].filter((path) => path.startsWith(`${trash.path}/`));
+    for (const path of inside) bucket.delete(path);
+    if (inside.length > 0) return { kind: "moved", from: trash.path, to: `.context/trash/x/${trash.path}`, paths: [] };
+    checkVersion(trash.path, trash.expectedEtag);
+    bucket.delete(trash.path);
+    return { kind: "moved", from: trash.path, to: `.context/trash/x/${trash.path}`, paths: [] };
+  };
+  actions[fn("createDirectory")] = async (args: never) => {
+    const { path } = args as unknown as { path: string };
+    calls.push(`folder ${path}`);
+    bucket.set(`${path}/README.md`, noteAt(`${path}/README.md`, `# ${path}\n`, `v${++version}`));
+    return { kind: "folderCreated", path, readme: `${path}/README.md` };
+  };
+  actions[fn("duplicateEntry")] = async () => {
+    calls.push("duplicate");
+    return new Promise(() => {});
+  };
+  unmount = mount();
+});
+
+afterEach(() => {
+  unmount?.();
+  unmount = null;
+  setOnline(true);
+});
+
+/** Loaded online and mirrored, then the signal goes. */
+async function onTheTrain() {
+  await settle();
+  browser.toggleFolder("1-projects");
+  browser.toggleFolder("0-inbox");
+  await settle();
+  await syncNow();
+  setOnline(false);
+  await settle();
+}
+
+const names = (folder: string) => browser.listings[folder]?.entries.map((one) => one.path) ?? [];
+
+const { untitledStem } =
+  require("../features/console/files/untitled") as typeof import("../features/console/files/untitled");
+const STEM = untitledStem(new Date());
+const TAKEN = `0-inbox/${STEM}.md`;
+const NEXT = `0-inbox/${STEM}-2.md`;
+const OLD = "# Shopping\n\nold1 old2 old3\n";
+const MINE = "# Kite\n\nnew1 new2 new3\n";
+const everything = () => [...bucket.values()].map((n) => n.text).join("\n");
+
+/** list: never asked for (unlisted) / loaded before the other note was made (stale) / loaded and up to date (listed). when: signal lost before or after the press. */
+async function clash(list: "unlisted" | "stale" | "listed", when: "before" | "after") {
+  if (list !== "stale") bucket.set(TAKEN, noteAt(TAKEN, OLD, "o1"));
+  await settle();
+  if (list === "unlisted") actions[fn("listFiles")] = async (args: never) => {
+    const { path } = args as unknown as { path: string };
+    if (path === "0-inbox" && !online) return new Promise(() => {});
+    if (path === "0-inbox") throw new Error("not loaded");
+    return listing(path);
+  };
+  else { browser.toggleFolder("0-inbox"); await settle(); }
+  if (list === "stale") bucket.set(TAKEN, noteAt(TAKEN, OLD, "o1"));
+  if (when === "before") { setOnline(false); await settle(); }
+  await act(async () => { browser.createUntitled("0-inbox", "note"); });
+  await settle();
+  if (when === "after") { setOnline(false); await settle(); }
+  const opened = browser.editor.path;
+  if (opened !== null) {
+    await act(async () => { browser.setDraft(MINE); });
+    await act(async () => { browser.save(); });
+    await settle();
+  }
+  actions[fn("listFiles")] = async (args: never) => listing((args as unknown as { path: string }).path);
+  setOnline(true);
+  await settle(120);
+  return opened;
+}
+/** The page shows once the note is opened again, which this does. */
+async function toThePage() {
+  await act(async () => { browser.select(PLAN); });
+  await settle(60);
+  await act(async () => { browser.select(TAKEN); });
+  await settle(120);
+  expect(browser.editor.status).toBe("conflict");
+  expect(browser.conflict?.theirs).toBe(OLD);
+}
+const state = () => ({ path: browser.editor.path, status: browser.editor.status, calls, old: everything().includes("old1"), mine: everything().includes("new1") });
+
+/**
+ * SUPA-457. Red on main until it is fixed: a create refused offline-side never moves to the next free name, as an
+ * online one does (`UnsentCreate.retarget`).
+ */
+describe("a new untitled note made with no signal, its default name taken", () => {
+  for (const list of ["unlisted", "stale", "listed"] as const)
+    for (const when of ["before", "after"] as const)
+      test(`${list}, signal lost ${when} the press: both notes are kept and nobody is asked`, async () => {
+        await clash(list, when);
+        expect(state()).toMatchObject({ old: true, mine: true });
+        expect(browser.editor.status).not.toBe("conflict");
+        expect(bucket.get(NEXT)?.text).toBe(MINE);
+      });
+});
+
+/** What the page's buttons do today, not what they should: delete these with the fix. */
+describe("today, on the page that asks", () => {
+  for (const list of ["unlisted", "stale"] as const)
+    for (const when of ["before", "after"] as const) {
+      test(`${list}, ${when}: Keep mine leaves none of the other note's words`, async () => {
+        await clash(list, when);
+        await toThePage();
+        expect(browser.conflict?.merge).toBeNull();
+        await act(async () => { browser.resolveWith(browser.editor.draft); });
+        await settle(120);
+        expect(state()).toMatchObject({ old: false, mine: true });
+      });
+      test(`${list}, ${when}: Keep theirs leaves none of the new words`, async () => {
+        await clash(list, when);
+        await toThePage();
+        await act(async () => { browser.useTheirs(); });
+        await settle(120);
+        expect(state()).toMatchObject({ old: true, mine: false });
+        expect(JSON.stringify(window.localStorage)).not.toContain("new1");
+      });
+    }
+});
