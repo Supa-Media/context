@@ -59,6 +59,8 @@ export interface HomeOnlyArgs {
   routine?: boolean;
   /** The workspaces the text names (Tex's `worker/groupNamed.ts`): the only way an ask reads past the room's. */
   named?: string[];
+  /** Tex's `fd.groupEmailSenders` is on: an email here may be matched to its account (`textGroupAccounts.ts`). */
+  emailSenders?: boolean;
 }
 
 /** A home-only turn's answer, before the chat's style and mail are added (`functions/textGroups.ts`). */
@@ -102,7 +104,7 @@ export async function homeOnlyTurn(
   const unnamed: { phone: string; label: string }[] = [];
   const named: { userId: Id<"users">; label: string }[] = []; // each account here, by its guest label for one with no handle
   for (const phone of others) {
-    const userId = phone === args.sender ? senderUser : await linkedUser(ctx, phone);
+    const userId = phone === args.sender ? senderUser : await linkedUser(ctx, phone, args.emailSenders);
     // A number with no account at all is a guest. One with an account, by a texted link or a confirmed sign-in (a
     // guest's light account from a note link, `functions/guestPass.ts`, included), is a person here (`linkedUser`).
     if (userId === null) {

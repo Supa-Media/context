@@ -26,9 +26,12 @@ export function isEmailHandle(value: string): boolean {
  * An Apple ID email answers for the one account that has CONFIRMED it (Dev, 2026-12-25). Apple proves the sender holds
  * the address, and the account proved the same, as with a number. An address nobody or two accounts confirmed is
  * nobody's. Tex passes an email only from iMessage: an SMS can name any address as its sender.
+ *
+ * Only when the turn's request says Tex's `fd.groupEmailSenders` is on (`emailSenders`): off, an email in the chat,
+ * sender or member, is a guest's, so the setting off stops all email matching without a revert (Urkel, 2026-12-25).
  */
-export async function linkedUser(ctx: QueryCtx, phone: string): Promise<Id<"users"> | null> {
-  const email = isEmailHandle(phone);
+export async function linkedUser(ctx: QueryCtx, phone: string, emailSenders = false): Promise<Id<"users"> | null> {
+  const email = emailSenders && isEmailHandle(phone);
   if (!email && !isPhoneNumber(phone)) return null;
   const userId = email ? await accountForEmail(ctx, phone.toLowerCase()) : await accountForPhone(ctx, phone);
   if (userId === null) return null;
