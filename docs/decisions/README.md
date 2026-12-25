@@ -340,6 +340,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 
 - Comments are in the note, never beside it
 - The log is append-only
+- [A whole save keeps every comment](./comments.md#a-whole-save-keeps-every-comment) (2026-12-25)
 - Agents comment through write_note, and cannot choose their name
 - Comments are never published
 - Opening a card never moves the text
