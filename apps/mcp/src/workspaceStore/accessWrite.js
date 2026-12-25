@@ -12,7 +12,8 @@
  * plane" (`NOT_READY`, `NO_ROW`), never as a refusal:
  *
  * - `NOT_READY`: no access set held, a chunked move part way, or the set's last parity check against Convex's rules
- *   was not equal at the version held (an object whose own rendering was never shown equal never judges by it).
+ *   was not equal at the version held (an object whose own rendering was never shown equal never judges by it); or an
+ *   owner's `team` tier in the pinned workspace.
  * - `NO_ROW`: a list change at a path with no live row, or a row of the other kind. A base on a path with no row is
  *   kept here as pending access (`writePending`) until `ws.write.adopt` or a push gives the path its row.
  *
@@ -29,6 +30,7 @@ import { WriteOpRefused } from "./writeRefusal.js";
 import { handleKey } from "./handleCache.js";
 import { texFolderOf } from "./lookupMiss.js";
 import { texEditRefused, texTeamRefused } from "../../../../packages/shared/src/texFolderEdit.cjs";
+import { effectiveVisibility, PrivacyOverrides, visibilityOf } from "../privacy/engine.js";
 import { accessRowFingerprint, isAccessRowFingerprint } from "../../../../packages/shared/src/accessRowFingerprint.cjs";
 
 /** The client the chat homes are kept under (`lib/nodes/sealedChats.ts` `CHAT_HOMES_CLIENT_ID`). */
@@ -98,6 +100,30 @@ const sameList = (a, b) => {
   return a.length === b.length && b.every((grantee) => held.get(keyOf(grantee)) === grantee.role);
 };
 
+/** The built-in grants, which a tier sets or takes away; everybody else on a list is there by name. */
+export const isBuiltIn = (grantee) => grantee.kind === "members" || grantee.kind === "accounts";
+
+/**
+ * The base and list the tier `body.tier` leaves a row, as the app's own switch does (`noteVisibility.js`,
+ * `membersPosition.ts`): the built-in grants go, everybody named stays, and a note is back to inheriting only when that
+ * is its tier anyway and nobody is named on it. An editor's `team` keeps the list, since a list is the owner's.
+ */
+function tierChange(ctx, row, heldList, tier, actor) {
+  const list = tier === "team" && actor.role !== "owner" ? heldList : heldList.filter((grantee) => !isBuiltIn(grantee));
+  if (row.kind === "folder" || list.length > 0) return { base: tier, list };
+  const folders = ctx.access.render("member", undefined, ctx.now)?.folders ?? [];
+  const inherited = visibilityOf(row.path, folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })));
+  return { base: tier === inherited ? null : tier, list };
+}
+
+/** What a member reads `path` as in the access set held: its own setting, or the nearest folder's. */
+function readsAs(ctx, path) {
+  const rules = ctx.access.render("member", undefined, ctx.now);
+  const overrides = new PrivacyOverrides();
+  for (const note of rules?.notes ?? []) overrides.set(note.path, note.visibility);
+  return effectiveVisibility(path, (rules?.folders ?? []).map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides);
+}
+
 /** A grantee as the mirror and the share list take it: who it is and the role, never who wrote it. */
 export const bareGrantee = (grantee) => ({ kind: grantee.kind, id: grantee.id, role: grantee.role });
 
@@ -118,22 +144,29 @@ export function withGranters(list, heldList, actorUserId) {
 }
 
 /**
- * `ctx`: `{rows, access, now}` (`serveWrites.js`). `body`: `{path, base?, grantees?, mode?: "set" | "add",
+ * `tier` (`private` | `team`, with `base` and no list) says the base is a whole tier the person asked for
+ * (`tierChange`): the row's base and list are decided from it, and `base` stands only where there is no row yet.
+ *
+ * `ctx`: `{rows, access, now}` (`serveWrites.js`). `body`: `{path, base?, tier?, grantees?, mode?: "set" | "add",
  * expectedVersion?, expectedRow?, kind?, actor: {role, userId?, clientId?}}`.
  *
  * `expectedRow` (`accessRowFingerprint.cjs`) is the fingerprint of the row the caller read: when given, the write is
  * judged against that row alone, and `expectedVersion` is not asked. A caller that sends only `expectedVersion` is
  * judged against the whole workspace's version, as before.
+ *
+ * `saw` (`team`) is the tier the caller read the path at. It is asked whether a version came or not.
  */
 export function writeAccess(ctx, body) {
   if (!text(body.path)) throw new WriteOpRefused("an access write names its path");
   if (body.base !== undefined && !BASES.has(body.base)) throw new WriteOpRefused("a base is private, team or inherit");
+  if (body.tier !== undefined && ((body.tier !== "private" && body.tier !== "team") || body.base === undefined || body.grantees !== undefined || body.handles !== undefined)) throw new WriteOpRefused("a tier is private or team, with a base and no list");
   if (body.kind !== undefined && body.kind !== "file" && body.kind !== "folder") throw new WriteOpRefused("a row is a file or a folder");
   const mode = body.mode ?? "set";
   if (mode !== "set" && mode !== "add") throw new WriteOpRefused("an access write sets or adds");
   if (body.expectedVersion !== undefined && !Number.isFinite(body.expectedVersion)) throw new WriteOpRefused("a version is a number");
   if (body.expectedRow !== undefined && !isAccessRowFingerprint(body.expectedRow)) throw new WriteOpRefused("not a row fingerprint");
   if (body.workspaceKind !== undefined && body.workspaceKind !== "personal" && body.workspaceKind !== "shared") throw new WriteOpRefused("a workspace is personal or shared");
+  if (body.saw !== undefined && body.saw !== "team") throw new WriteOpRefused("a caller saw team, or says nothing");
   const actor = body.actor ?? {};
   if (!ACTOR_ROLES.has(actor.role)) throw new WriteOpRefused("an access write names its actor's role");
   if (actor.userId !== undefined && !text(actor.userId, 64)) throw new WriteOpRefused("not an account id");
@@ -154,18 +187,24 @@ export function writeAccess(ctx, body) {
   // narrower answer.
   if (body.workspaceKind !== "shared") {
     const texFolder = texFolderOf(ctx.rows) ?? null;
-    if (texEditRefused(body.path, texFolder, asked) || texTeamRefused(body.path, texFolder, body.base)) return refusal("FORBIDDEN");
+    if (texEditRefused(body.path, texFolder, asked) || texTeamRefused(body.path, texFolder, body.tier ?? body.base)) return refusal("FORBIDDEN");
   }
 
   // A path that differs from a live row's only by case is that row (Sayo's chat, 2026-11-16: `projects/…` for the row
   // `Projects/…` was kept as pending access, answered ok, and the note stayed private).
   const row = ctx.rows.byPath(body.path) ?? ctx.rows.byFoldedPath?.(body.path) ?? null;
+  // The caller read this path as `team`: written only while it still reads so, in the same step as the write.
+  if (body.saw === "team" && readsAs(ctx, row?.path ?? body.path) !== "team") return refusal("CONFLICT", { version: set.version });
   if (row === null) return writePending(ctx, body, set, actor, asked);
   if (body.kind !== undefined && row.kind !== body.kind) return refusal("NO_ROW");
 
   const listChanges = asked !== undefined || body.base === "inherit";
   if (actor.role === "member" || (listChanges && actor.role !== "owner")) return refusal("FORBIDDEN");
   if ((asked ?? []).some((grantee) => grantee.kind === "accounts" && (!set.accounts || grantee.role !== "view"))) return refusal("NOT_FOUND");
+
+  // An owner's `team` in the pinned workspace depends on Convex-only state (`nodesAccess.ts` `positionOf`), as in
+  // `noteVisibility.js`: the control plane's to decide.
+  if (body.tier === "team" && set.accounts === true && actor.role === "owner") return refusal("NOT_READY");
 
   const token = row.noteId ?? row.id;
   const held = set.rows.find((record) => record.token === token && record.kind === row.kind) ?? null;
@@ -176,15 +215,28 @@ export function writeAccess(ctx, body) {
   if (body.expectedRow !== undefined && body.expectedRow !== accessRowFingerprint(heldBase, heldList)) {
     return refusal("CONFLICT", { version: set.version, row: accessRowFingerprint(heldBase, heldList) });
   }
-  const nextBase = body.base === undefined ? heldBase : body.base === "inherit" ? null : body.base;
+  const tiered = body.tier === undefined ? null : tierChange(ctx, row, heldList, body.tier, actor);
+  if (tiered !== null && actor.role !== "owner" && !sameList(heldList, tiered.list)) return refusal("FORBIDDEN");
+  const nextBase = tiered !== null ? tiered.base : body.base === undefined ? heldBase : body.base === "inherit" ? null : body.base;
   let nextList;
-  if (mode === "add") nextList = checkGrantees([...heldList, ...asked]);
+  if (tiered !== null) nextList = tiered.list;
+  else if (mode === "add") nextList = checkGrantees([...heldList, ...asked]);
   else nextList = asked ?? (body.base === "inherit" ? [] : heldList);
   if (nextList.length > MAX_GRANTEES) return refusal("INVALID");
 
+  // Who this write says is on the row or off it, whoever a push left out (`pushBehind.js`): everybody where a list is
+  // given, only the built-in grants where an owner sets a whole `tier`, which keeps the people named.
+  const says = (grantee) =>
+    mode === "set" && (body.tier === undefined ? listChanges : actor.role === "owner" && (grantee.kind === "members" || grantee.kind === "accounts"));
+  ctx.access.forgetLeftOut((entry) => entry.token === token && says(entry));
+
+  // Who this object last put on the row, where the set held says otherwise: the control plane is told of them too.
+  const nextRoles = new Map(nextList.map((grantee) => [keyOf(grantee), grantee.role]));
+  const differs = [...(ctx.lastList?.(token, row.kind) ?? new Map()).values()].filter((grantee) => says(grantee) && nextRoles.get(keyOf(grantee)) !== grantee.role);
+
   // Already so. A retry of a change still on its way to the mirror (a `MIRROR_PENDING` answer, retried) waits for it
   // like the change did, so a narrowing is never reported done before Convex has it.
-  if (nextBase === heldBase && sameList(heldList, nextList)) {
+  if (nextBase === heldBase && differs.length === 0 && sameList(heldList, nextList)) {
     return { answer: { ok: true, version: set.version }, change: null, narrows: WAIT_FOR_MIRROR && ctx.mirrorPending?.() === true };
   }
 
@@ -199,9 +251,9 @@ export function writeAccess(ctx, body) {
   // What changed, as well as where it ended: the mirror applies the change onto Convex's row as Convex holds it, so a
   // list change Convex took that this object has not seen yet is kept, never overwritten by this object's older list.
   const heldRoles = new Map(heldList.map((grantee) => [keyOf(grantee), grantee.role]));
-  const nextKeys = new Set(nextList.map(keyOf));
-  const added = nextList.filter((grantee) => heldRoles.get(keyOf(grantee)) !== grantee.role);
-  const removed = heldList.filter((grantee) => !nextKeys.has(keyOf(grantee)));
+  const told = new Set(differs.map(keyOf));
+  const added = nextList.filter((grantee) => heldRoles.get(keyOf(grantee)) !== grantee.role || told.has(keyOf(grantee)));
+  const removed = [...heldList, ...differs.filter((grantee) => !heldRoles.has(keyOf(grantee)))].filter((grantee) => !nextRoles.has(keyOf(grantee)));
   const record = {
     rowId: row.id,
     baseChanged: nextBase !== heldBase,
@@ -250,12 +302,15 @@ function namedGrantees(ctx, body) {
 }
 
 /**
- * The access set the object may decide by, or null (`NOT_READY`): none held, a chunked move part way, or a rendering
- * never shown equal to the control plane's rules at the version held (unless the object minted that version itself).
+ * The access set the object may decide by, or null (`NOT_READY`): none held, a chunked move part way, a rendering never
+ * shown equal to the control plane's rules at the version held (unless the object minted that version itself), or rules
+ * held that are newer than it (a push in several calls sends its set last): a rendering from it would be refused, or
+ * would undo what they say.
  */
 export function judgingSet(ctx) {
   const set = ctx.access?.set() ?? null;
   if (set === null || set.moving > 0) return null;
+  if (set.version < (ctx.rows.rules("member")?.accessVersion ?? 0)) return null;
   const parity = ctx.access.parity();
   const shownEqual =
     ctx.access.minted() === set.version ||

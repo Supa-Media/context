@@ -33,6 +33,8 @@ export function runWriteOp(store, handler, fields, now = Date.now(), mintId = ob
         access: store.access ?? null,
         handles: store.handles ?? null,
         mirrorPending: () => store.mirror.pending(1).length > 0,
+        lastList: (token, kind) => store.mirror.lastList?.(token, kind) ?? new Map(),
+        lastPut: (kind, id) => store.mirror.lastPut?.(kind, id) === true,
         now,
         lookupLive: (path) => liveRowByPath(store.sql, path),
         mintId,
@@ -89,11 +91,28 @@ export function pathsOfChange(change) {
   return named;
 }
 
+/**
+ * The files the landed `changes` moved, made or took away, as `{kind, from?, to?}`, for the list of what changed
+ * (`treeChanges.js`): the paths alone do not say whether a file or a folder went. A save moves nothing (its row
+ * reported itself), nor does an empty folder made. `null` for a change this cannot describe.
+ */
+export function movesOfChange(changes) {
+  const moves = [];
+  for (const change of changes) {
+    const record = change?.record ?? {};
+    if (change?.op === "wrote") continue;
+    if (change?.op === "adopt" && typeof record.path === "string") moves.push({ kind: "file", to: record.path });
+    else if (change?.op === "tree" && Array.isArray(record.moves)) moves.push(...record.moves.map(({ kind, from, to }) => ({ kind, from, to })));
+    else return null;
+  }
+  return moves;
+}
+
 /** Tell the tree's watchers what a committed op changed; never the op's failure. */
 function treeChanged(store, result) {
   if (typeof store.onTreeChange !== "function") return;
   // New rules re-judge everything a socket shows (`ws.write.access`), as after a push's rules.
-  const change = result.rules === true ? { paths: null, rules: true } : { paths: [...new Set(changesOf(result).flatMap(pathsOfChange))], rules: false };
+  const change = result.rules === true ? { paths: null, rules: true } : { paths: [...new Set(changesOf(result).flatMap(pathsOfChange))], rules: false, moves: movesOfChange(changesOf(result)) };
   if (change.paths !== null && change.paths.length === 0) return;
   try {
     store.onTreeChange(change);

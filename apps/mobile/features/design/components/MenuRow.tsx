@@ -141,8 +141,8 @@ export function Row({
         One column, so a detail line stacks under its label instead of sitting
         beside it and pushing the chord and the chevron off the edge.
       */}
-      <View style={styles.labelColumn} testID={`menu-labels-${id}`}>
-        <SketchBox look={checked === true ? "pick" : null} color={colors.pickWash} seed={`menu:${label}`} style={[styles.held, checked === true && styles.picked]}>
+      <View style={[styles.labelColumn, checked === true && styles.pickedColumn]} testID={`menu-labels-${id}`}>
+        <SketchBox look={checked === true ? "pick" : null} color={colors.pickWash} seed={`menu:${label}`} style={[styles.held, checked === true && styles.pickedReach]}>
           <Text
             variant={touch ? "treeTouch" : "tree"}
             numberOfLines={1}
@@ -153,7 +153,7 @@ export function Row({
           </Text>
         </SketchBox>
         {detail === undefined ? null : (
-          <Text variant="treeMeta" numberOfLines={2} testID={`menu-detail-${id}`}>
+          <Text variant="treeMeta" numberOfLines={2} style={checked === true && styles.pickedReach} testID={`menu-detail-${id}`}>
             {detail}
           </Text>
         )}
@@ -170,7 +170,7 @@ export function Row({
       )}
       {!submenu ? null : (
         <View style={styles.chevron}>
-          <Icon name="chevronRight" size={16} />
+          <Icon name="chevronRight" size={16} color={touch ? colors.muted : undefined} />
         </View>
       )}
     </Pressable>
@@ -222,7 +222,8 @@ export function ItemRow({
   const styles = useThemedStyles(makeStyles);
   if (item.groupName === true) {
     return (
-      <View style={styles.groupName} testID={`menu-item-${item.id}`}>
+      <View style={[styles.groupName, item.leading !== undefined && styles.groupMark]} testID={`menu-item-${item.id}`}>
+        {item.leading}
         <Text variant="treeMeta" numberOfLines={1}>
           {item.label}
         </Text>
@@ -265,7 +266,12 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   labelColumn: { flexShrink: 1, gap: 2, justifyContent: "center", alignItems: "flex-start" },
   /** A long name stops at the row and ends in "…", never past the menu. */
   held: { maxWidth: "100%" },
-  picked: { paddingHorizontal: 6, marginHorizontal: -6 },
+  /**
+   * The highlighter stands 6 outside the words, and the column makes the room for it. With the reach taken out of the
+   * box itself, `held` measured it against a column 12 too narrow, and a short name was cut with the row empty beside it.
+   */
+  pickedColumn: { marginHorizontal: -6 },
+  pickedReach: { paddingHorizontal: 6 },
   pickedLabel: { color: colors.pickInk, fontWeight: "600" },
   dangerLabel: { color: colors.crit },
   /** Present but unavailable. See `MenuItem.disabled`. */
@@ -275,6 +281,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   value: { marginLeft: "auto", flexShrink: 1, maxWidth: "50%", color: colors.muted, textAlign: "right" },
   chevron: { marginLeft: "auto" },
   groupName: { height: GROUP_NAME_HEIGHT, justifyContent: "center", paddingHorizontal: PADDING_X },
+  groupMark: { flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: space.x2 },
   heading: { paddingHorizontal: PADDING_X, paddingTop: space.x2, paddingBottom: 6 },
   title: { fontFamily: fonts.reading, fontSize: pointerType.lede, lineHeight: TITLE_LINE, fontWeight: "600", color: colors.text },
   titleTouch: { fontSize: touchType.ui },

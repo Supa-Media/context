@@ -9,6 +9,8 @@ import { TimingPill as SearchTimingPill } from "../console/layout/EverywhereBar"
 import { TimingPill as TurnTimingPill } from "../tex/history/TurnTiming";
 import type { TurnTimingView } from "../tex/history/turnTiming";
 import { NewFolderForm } from "../console/files/NewFolderForm";
+import { TagsSheet } from "../console/files/TagsSheet";
+import { RoutineEditor } from "../console/files/folderPage/areas/RoutineEditor";
 import { SwipeChoice } from "../design/components/sketch/SwipeChoice";
 import { HEARD_CHOICES, HeardChipsView } from "../onboarding/steps/HeardChips";
 import { ToastHost } from "../design/components/Toast";
@@ -19,7 +21,9 @@ import { ToastHost } from "../design/components/Toast";
  * 2026). Invented values only; nothing here reads the control plane. The
  * dialogs whose fields moved are on `screen=dialogs`.
  *
- * `/e2e-fixture?screen=pills-inputs[&at=new-folder|chips|undo]`
+ * `/e2e-fixture?screen=pills-inputs[&at=new-folder|tags|routine|chips|undo]`
+ *
+ * `at=tags` is a folder's Tags dialog, `at=routine` a routine's editor.
  *
  * `at=undo` shows the Undo line (the UI/UX guide, section 3): a move with its
  * Undo, and a failure with no way back, over a page of rows.
@@ -34,6 +38,18 @@ export function PillsInputsFixture({ at }: { at?: string }) {
   const tones: PillTone[] = ["neutral", "accent", "ok", "warn", "crit"];
   const turn = (totalMs: number, slow: boolean) => ({ totalMs, slow }) as unknown as TurnTimingView;
   const search = (total: number) => ({ total, words: 120, meaning: 300, travel: 80, workspaces: [] });
+  if (at === "tags") {
+    const known = ["planning", "menus", "suppliers", "permits"].map((tag, index) => ({ tag, count: index + 1 }));
+    return <TagsSheet name="Harbor refit" initial={["planning", "menus"]} known={known} workspaceLabel="Northwind" onCancel={none} onSave={async () => null} />;
+  }
+  if (at === "routine") {
+    const draft = { name: "Pipeline check", repeats: "Weekly" as const, folder: "weekly", days: [0], times: ["9 am"], everyHours: 1, paused: false, monthDay: null };
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.ground, padding: 24, maxWidth: 420 }}>
+        <RoutineEditor area="growth" root="areas" draft={draft} path="areas/growth/weekly/a.md" onChange={async () => null} onDone={none} />
+      </View>
+    );
+  }
   if (at === "undo") {
     return (
       <View style={{ flex: 1, backgroundColor: colors.ground }} testID="pills-inputs-undo">

@@ -59,6 +59,8 @@ import { PENDING_MS, tradePendingInstall } from "../connect/shopifyInstall.js";
 
 /** How often each source runs. */
 export const SYNC_EVERY_MS = 60 * 60 * 1000;
+/** A source whose run never finished this many times in a row is passed over once, and tried again the next hour. */
+export const DEATHS_PASSED = 2;
 /** Arming a source run this recently answers its last run instead of fetching again. */
 export const RERUN_AFTER_MS = 60 * 1000;
 /** The most sources one workspace may arm, and the most right-now metrics it may keep: an hour's runs stay inside one alarm. */
@@ -509,6 +511,8 @@ export function dataSyncClass(deps = {}) {
     async status({ noteIds }) {
       if (!Array.isArray(noteIds) || noteIds.length === 0 || noteIds.length > 50 || noteIds.some((id) => typeof id !== "string" || !NOTE_ID.test(id))) return { error: "bad_call" };
       const { sources } = await this.held();
+      // A schedule lost to runs that never finished (2026-12-24) starts again when anyone looks at a source.
+      if ((await this.storage.getAlarm()) === null) await this.serially(async () => this.ensureAlarm((await this.storage.get("sources")) ?? {}));
       return {
         sources: noteIds.map((noteId) => {
           const source = sources[noteId] ?? null;
@@ -590,7 +594,7 @@ export function dataSyncClass(deps = {}) {
       const workspaceId = (await this.storage.get("workspace")) ?? null;
       if (workspaceId === null) return;
       const now = this.now();
-      const { early, todo } = await this.serially(async () => {
+      const { deaths, todo } = await this.serially(async () => {
         const hourly = (await this.storage.get("hourly")) ?? null;
         // A run-soon alarm comes before the hourly time it displaced: it runs only the sources waiting for one.
         const early = hourly !== null && now < hourly;
@@ -606,12 +610,24 @@ export function dataSyncClass(deps = {}) {
           await this.storage.delete("hourly");
         }
         await this.storage.delete("soon");
-        return { early, todo: early ? soon : Object.keys(sources) };
+        // The next run is set before this one starts: one that never finishes (out of memory) sets nothing after itself.
+        await this.storage.setAlarm(early ? hourly : now + SYNC_EVERY_MS);
+        // A source whose last run never finished goes last, so the others still run.
+        const deaths = (await this.storage.get("deaths")) ?? {};
+        const todo = early ? soon : Object.keys(sources);
+        return { deaths, todo: [...todo.filter((noteId) => !deaths[noteId]), ...todo.filter((noteId) => deaths[noteId])] };
       });
       for (const noteId of todo) {
         const source = ((await this.storage.get("sources")) ?? {})[noteId];
         if (!source || source.stopped === true) continue;
-        const { gone, ...outcome } = await this.oneRun(() => this.runOne(workspaceId, source, now));
+        // Counted before it runs and forgotten once it ends, so a run that takes the object down with it is known. After
+        // two it is passed over this time: the platform tries a lost alarm again at once, and would lose it again.
+        const passed = (deaths[noteId] ?? 0) >= DEATHS_PASSED;
+        if (passed) console.error(JSON.stringify({ event: "data_sync_run_passed_over", workspaceId, kind: kindOf(source) }));
+        else await this.storage.put("deaths", { ...deaths, [noteId]: (deaths[noteId] ?? 0) + 1 });
+        const { gone, ...outcome } = passed ? { outcome: "failed", said: "The sync stopped before it could finish; it will try again within the hour." } : await this.oneRun(() => this.runOne(workspaceId, source, now));
+        delete deaths[noteId];
+        await this.storage.put("deaths", deaths);
         await this.serially(async () => {
           const sources = (await this.storage.get("sources")) ?? {};
           const fresh = sources[noteId];

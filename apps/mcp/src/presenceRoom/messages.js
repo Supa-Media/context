@@ -5,6 +5,8 @@ import { CLOSE_REAUTHORIZE } from "./wire.js";
 export async function webSocketMessage(ws, raw) {
   const attachment = ws.deserializeAttachment();
   if (!attachment) return;
+  // A socket the room has closed can still deliver what was on its way.
+  if (ws.readyState > 1) return;
 
   const now = Date.now();
   if (now > attachment.deadline) {

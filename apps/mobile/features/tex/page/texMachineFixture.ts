@@ -61,6 +61,10 @@ function macbook(): Machine {
       { key: "me", name: "Just you", who: "me", askFirst: true, slots: 4 },
       { ...TEAM, who: ["Bo"], askFirst: true, slots: 2 },
     ],
+    when: "away",
+    bots: "mine",
+    canAway: true,
+    canBots: true,
   };
 }
 
@@ -85,6 +89,10 @@ function vm(): Machine {
     folders: ["~/work"],
     computerUse: false,
     chats: [{ key: "me", name: "Just you", who: "me", askFirst: true, slots: 2 }],
+    when: "always",
+    bots: "none",
+    canAway: true,
+    canBots: true,
   };
 }
 
@@ -191,9 +199,14 @@ const ASK: MachineAsk = {
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 /** The mock's gateway, with machines in the given scenario. */
-export function machineFixtureSource(scenario: MachineScenario = "full", options: { ask?: boolean } = {}): TexPageSource {
+export function machineFixtureSource(
+  scenario: MachineScenario = "full",
+  options: { ask?: boolean; /** A code waiting for a yes beside the scenario's machines. */ pairing?: boolean; /** Changes the scenario's own copy before anything reads it: a state a screenshot needs. */ edit?: (page: MachinesPage) => void } = {},
+): TexPageSource {
   const base = fixtureSource();
   const page = machinesFor(scenario);
+  if (options.pairing) page.pairing = { ...PAIRING, name: "build-box" };
+  options.edit?.(page);
   let asks: MachineAsk[] = options.ask ? [ASK] : [];
   const feeds = new Set<{ chat: string; onPatch: Parameters<TexPageSource["live"]>[1] }>();
   const changed = () => {
@@ -242,6 +255,13 @@ export function machineFixtureSource(scenario: MachineScenario = "full", options
           break;
         case "machine.pair": {
           const p = page.pairing;
+          // A computer listed as waiting carries its own code: its yes connects it, its no takes it off the list.
+          const waiting = page.machines.find((m) => m.state === "pending" && m.code === action.code);
+          if (waiting && (!p || p.code !== action.code)) {
+            if (action.approve) Object.assign(waiting, { state: "online", code: undefined, since: undefined, connectedAt: now });
+            else page.machines = page.machines.filter((m) => m !== waiting);
+            break;
+          }
           if (!p || p.code !== action.code) return { ok: false, error: "not_found" };
           page.pairing = null;
           if (action.approve) {

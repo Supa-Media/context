@@ -4,6 +4,7 @@
  * Durable Object (`runner.js`), which ends it.
  */
 
+import { boxOf } from "./box.js";
 import { BOT_USER, HOME, PATH, freshOptions } from "./container.js";
 import { LOGIN_FINISH_MS, LOGIN_MS, keepAliveMs, loginRefusal } from "./ledger.js";
 import { loginCodeCommand, loginFailedOf, loginMarksOf, loginStartCommand, loginTokenOf, loginUrlOf } from "./scripts.js";
@@ -13,7 +14,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function startClaudeLogin(runner) {
   await runner.storage.put("kind", "login");
-  const container = runner.ctx.container;
+  const container = boxOf(runner.ctx);
   try {
     if (container.running) await container.destroy();
     container.start(freshOptions(container, { enableInternet: true }));
@@ -41,7 +42,7 @@ export async function startClaudeLogin(runner) {
 
 export async function finishClaudeLogin(runner, { loginId, code }) {
   const login = await runner.read("login");
-  const refused = loginRefusal({ login, loginId, now: Date.now(), running: runner.ctx.container.running });
+  const refused = loginRefusal({ login, loginId, now: Date.now(), running: boxOf(runner.ctx).running });
   if (refused !== null) {
     log({ event: "login_refused", ...refused });
     await runner.endLogin(loginId);
@@ -52,9 +53,9 @@ export async function finishClaudeLogin(runner, { loginId, code }) {
   try {
     // Only what the sign-in prints after the code counts: the screen before it holds no answer.
     const before = (await runner.screen()).length;
-    const wrote = await (await runner.ctx.container.exec(loginCodeCommand(), { user: BOT_USER, env: { PATH, HOME, CODE: code }, stdout: "ignore", stderr: "ignore" })).exitCode;
+    const wrote = await (await boxOf(runner.ctx).exec(loginCodeCommand(), { user: BOT_USER, env: { PATH, HOME, CODE: code }, stdout: "ignore", stderr: "ignore" })).exitCode;
     if (wrote !== 0) {
-      log({ event: "login_code_unwritten", exit: wrote, running: runner.ctx.container.running });
+      log({ event: "login_code_unwritten", exit: wrote, running: boxOf(runner.ctx).running });
       await runner.endLogin(loginId);
       return { error: "Claude's sign-in stopped before the code arrived. Start it again." };
     }

@@ -21,7 +21,9 @@ import { connectionCount, type ClientGroup } from "./grouped";
 export function ClientGroupRow({ group }: { group: ClientGroup }) {
   const [open, setOpen] = useState(false);
   const logo = logoFor(group.name);
-  const facts = [group.hasOthers ? "another member's" : null, group.clients.length > 1 ? connectionCount(group) : null, group.detail];
+  // Said on the closed row too: a removal that is not getting through is what somebody would come back to check.
+  const failing = group.clients.some((client) => client.removal === "failing") ? "couldn't remove one yet" : null;
+  const facts = [failing, group.hasOthers ? "another member's" : null, group.clients.length > 1 ? connectionCount(group) : null, group.detail];
 
   return (
     <>

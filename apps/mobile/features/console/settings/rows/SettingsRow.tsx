@@ -10,6 +10,7 @@ import { StatusWords, type StatusTone } from "../../../design/components/StatusW
 import { Text } from "../../../design/components/Text";
 import { fonts, leading, pointerType, settingsRowType, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useTurnedOn } from "../../../design/useEased";
 import { AppLogo } from "./AppLogo";
 import type { AppLogoName } from "./appLogos";
 import { SettingsBackContext, useSettingsBack } from "../settingsBack";
@@ -46,6 +47,7 @@ export function SettingsPage({
   children,
   titleTestID,
 }: {
+  /** `null` where what holds the page already says its name: the phone shell's bar. */
   title: ReactNode;
   /** The page this one was opened from: "‹ All plugins", in the settings bar, or over the title where there is no bar. */
   back?: { to: string; label?: string; onPress: () => void; testID?: string };
@@ -57,9 +59,11 @@ export function SettingsPage({
   return (
     <View style={styles.page}>
       {back === undefined ? null : <PageBack {...back} touch={compact} />}
-      <PageTitle level={2} compact={compact} style={compact ? styles.titleTouch : undefined} testID={titleTestID}>
-        {title}
-      </PageTitle>
+      {title === null ? null : (
+        <PageTitle level={2} compact={compact} style={compact ? styles.titleTouch : undefined} testID={titleTestID}>
+          {title}
+        </PageTitle>
+      )}
       {children}
     </View>
   );
@@ -169,10 +173,11 @@ export function SettingsRow({
       {title}
     </Text>
   );
+  const justPicked = useTurnedOn(chosen);
   const words = (
     <>
       {chosen ? (
-        <SketchBox look="pick" color={colors.pickWash} seed={`row:${title}`} style={styles.pick}>
+        <SketchBox look="pick" color={colors.pickWash} seed={`row:${title}`} arrives={justPicked} style={styles.pick}>
           {name}
         </SketchBox>
       ) : (

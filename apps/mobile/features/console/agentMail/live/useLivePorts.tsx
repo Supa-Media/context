@@ -15,6 +15,7 @@ import { mailAhead } from "../../mailPage/mailAhead";
 import { askMailGatewayFor, mailNotesUrl } from "../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { visibilityTierForRole } from "../../visibility";
+import { useLiveSpeech } from "../../../voice/phone/useLiveSpeech";
 import type { Presence } from "../../presence/usePresence";
 import { consoleOrigin } from "../../files/shareOrigin";
 import { knowPeople } from "../data/names";
@@ -105,6 +106,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     api: mail.api,
     live: mail.live,
     files: mail.files,
+    speech: useLiveSpeech(),
     saved,
     outbox,
     chatWith: (id) => mail.wire.chatOf(id) ?? newChatWith(id),
@@ -115,7 +117,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     openFull: ({ path }) => onOpen(path),
     // A hook, called once by the page on every render.
     // eslint-disable-next-line react-hooks/rules-of-hooks
-    useBot: (party: MailParty | null) => useLiveBot({ party, workspaceId, me: route.me, source: folderLists, canEdit }),
+    useBot: (party: MailParty | null) => useLiveBot({ party, workspaceId, workspace: slug, me: route.me, source: folderLists, canEdit, onOpen }),
     Tex,
     tex: { working: false, waiting: approvals.items.length > 0 || approvals.texts.length > 0 },
     prompts,

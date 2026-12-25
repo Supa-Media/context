@@ -36,10 +36,14 @@ export function sheetsKept() {
   return kept.size;
 }
 
-/** The cache for one workspace's sheets: `get(path, etag)` is undefined for a miss; `set` keeps one. */
+/**
+ * The cache for one workspace's sheets: `get(path, etag)` is undefined for a miss; `set` keeps one; `has(path)` is
+ * whether any version of it is kept, so a caller with none skips asking which version is stored.
+ */
 export function sheetCacheFor(workspaceId) {
   const keyOf = (path) => `${workspaceId}\u0000${path}`;
   return {
+    has: (path) => kept.has(keyOf(path)),
     get(path, etag) {
       const key = keyOf(path);
       const entry = kept.get(key);

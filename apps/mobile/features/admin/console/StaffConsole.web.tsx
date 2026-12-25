@@ -17,8 +17,10 @@ import { api } from "@context/convex/_generated/api";
 import { AdminChrome } from "../AdminPane";
 import { StaffOnly } from "../StaffOnly.web";
 import { StaffFactorGate } from "../StaffFactorGate";
+import { useFlagOnceKnown } from "../../flags/useFlag";
 import { ensureFontsLoaded } from "../../design/fonts.web";
 import { CONSOLE_CSS } from "./consoleCss";
+import { oneWait } from "./marks";
 import { esc, fitCharts, ic, lgOpen, pickedIf, seg, shut } from "./kit";
 import { ROW, SECTIONS, hashForOldPath, windowedNow } from "./pages/registry";
 import { useNeeds } from "./pages/needs.web";
@@ -143,7 +145,7 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
   const fk = useRef<string | null>(null);
   const fkCaret = useRef<number | null>(null);
   const caret = useRef<number | null>(null);
-  const dataRef = useRef<{ p: string; d: unknown } | null>(null);
+  const dataRef = useRef<{ page: ConsolePage; d: unknown } | null>(null);
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const version = useSyncExternalStore(subscribe, getVersion, getVersion);
   // What has focus as this redraw starts, so the redrawn page puts it back (the artifact's `focusKey`,
@@ -155,7 +157,7 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
   fkCaret.current = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? caretOf(active) : null;
   // The data is kept with the page it belongs to, so a page's first draw never gets the last page's data.
   const [onData] = useState(() => (d: unknown) => {
-    dataRef.current = { p: S.p, d };
+    dataRef.current = { page: pageRef.current, d };
     if (failed.current?.p === S.p) failed.current = null;
     bump();
   });
@@ -204,19 +206,25 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
   }, []);
 
   const row = ROW[S.p] ?? ROW.home;
-  const page = row.page;
-  const data = dataRef.current?.p === S.p ? dataRef.current.d : undefined;
+  // A page being replaced (`next`) is the new one while its flag is on. Until the flag is known the new one is drawn
+  // waiting and nothing is read, so the old page is never read or seen on the way.
+  const nextOn = useFlagOnceKnown(row.next?.flag ?? "");
+  const deciding = row.next !== undefined && nextOn === undefined;
+  const page = row.next !== undefined && nextOn !== false ? row.next.page : row.page;
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const data = dataRef.current?.page === page ? dataRef.current.d : undefined;
 
   // Clicks, changes, keys and the search box, delegated as the artifact's are.
   useEffect(() => {
     const el = root.current;
     if (!el) return;
     const act = (name: string, e: HTMLElement, ev?: Event) => {
-      const pageAct = ROW[S.p]?.page.acts?.[name];
+      const pageAct = pageRef.current.acts?.[name];
       const shellAct = SHELL[name];
       if (!pageAct && !shellAct) return false;
       if (ev && (e as HTMLInputElement).type !== "checkbox") ev.preventDefault();
-      if (pageAct) void pageAct(e, dataRef.current?.p === S.p ? dataRef.current.d : undefined);
+      if (pageAct) void pageAct(e, dataRef.current?.page === pageRef.current ? dataRef.current.d : undefined);
       else shellAct(e, { root: el, needs: needsRef.current });
       return true;
     };
@@ -286,6 +294,7 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
     const el = root.current;
     if (!el) return;
     fitCharts(el);
+    oneMark(el);
     if (caret.current != null) {
       const q = el.querySelector<HTMLInputElement>("#q");
       if (q) {
@@ -350,7 +359,8 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
   }
   // The page's own heading, as on every page of the approved mock: a Libron title, its one line, and the time window
   // as plain words on the title's line.
-  const head = `<div class="phead"><h1>${esc(row.name)}</h1>${win ? wseg : ""}</div>${PAGE_LINES[S.p] ? `<p class="desc">${PAGE_LINES[S.p]}</p>` : ""}`;
+  const line = page.line ?? PAGE_LINES[S.p];
+  const head = `<div class="phead"><h1>${esc(row.name)}</h1>${win ? wseg : ""}</div>${line ? `<p class="desc">${line}</p>` : ""}`;
   const html = body != null ? head + body : null;
   const pr = S.x && page.props ? page.props(data, S.x) : null;
   const theme = store.get<Theme>("theme", "auto");
@@ -358,8 +368,8 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
 
   return (
     <div className={"app" + (S.sideOpen ? " sideopen" : "")} id="app" ref={root} data-v={version}>
-      <Guard key={"p-" + S.p + "-" + S.d} onError={onPageError}>
-        <PageData page={page} onData={onData} v={version} />
+      <Guard key={"p-" + S.p + "-" + S.d + (page === row.page ? "" : "-next")} onError={onPageError}>
+        {deciding ? null : <PageData page={page} onData={onData} v={version} />}
       </Guard>
       <Guard key={"n-" + S.d}>
         <NeedsData onNeeds={onNeeds} v={version} />
@@ -419,6 +429,9 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
   );
 }
 
+/** One # on the page, or in the side panel where that covers it. */
+const oneMark = (root: HTMLElement) => oneWait(root, phone() ? root.querySelector<HTMLElement>("#props") : null, S.p);
+
 type ShellCtx = { root: HTMLElement; needs: Need[] };
 
 /** The shell's own acts (the artifact's `A.side`, `go`, `need`, `sel`, `close`, `cancel`, `addppl`, `addcancel`, `pn`, `lg`, `win`, `theme`, `undo`). */
@@ -473,6 +486,7 @@ const SHELL: Record<string, (e: HTMLElement, c: ShellCtx) => void> = {
     e.closest(".pn")?.classList.toggle("shut");
     e.setAttribute("aria-expanded", String(!shut.has(k)));
     fitCharts(c.root);
+    oneMark(c.root);
   },
   lg(e) {
     const k = e.dataset.k!;

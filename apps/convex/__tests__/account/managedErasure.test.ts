@@ -172,6 +172,20 @@ describe("managed erasure on account deletion", () => {
     );
   });
 
+  test("what Tex kept under .context/ goes too: a helper's saved conversation is erased with the account", async () => {
+    const t = setupTest();
+    await seedAppSecret(t, MANAGED_R2_API_TOKEN_SECRET, "fake-operator-token");
+    const { owner, bucket } = await managedOwner(t, "erase-helpers", 1);
+    // Where `tex_state` puts it (`apps/mcp/test/texStatePlumbing.test.mjs` holds that it is the bucket's key).
+    const conversation = `.context/agent/helpers/${"a".repeat(64)}.json`;
+    cloudflare.buckets.get(bucket)?.add(conversation);
+
+    await asUser(t, owner).mutation(api.functions.account.deleteAccount, {});
+    await finishAll(t);
+    expect(cloudflare.calls).toContain(`DELETE /r2/buckets/${bucket}/objects/${conversation}`);
+    expect(cloudflare.buckets.has(bucket)).toBe(false);
+  });
+
   test("a provider failure keeps the job and its references, and a retry finishes it", async () => {
     const t = setupTest();
     await seedAppSecret(t, MANAGED_R2_API_TOKEN_SECRET, "fake-operator-token");

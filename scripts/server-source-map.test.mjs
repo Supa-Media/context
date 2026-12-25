@@ -123,6 +123,37 @@ for (const works of [true, false]) {
   });
 }
 
+// An `if:` of `vars.SERVER_SOURCE_MAPS != '0'` skipped the upload whenever the variable was unset, because GitHub
+// compares null equal to '0'. So the switch is read in the shell, and this runs that shell.
+test("the upload runs unless the variable is 0, so also when nobody set it", () => {
+  const workflow = read("upload-server-source-map.yml");
+  assert.ok(!/if:.*vars\./.test(workflow), "no if: on a repository variable");
+  const { text, script } = stepOf(workflow, "Is this turned on");
+  // The later steps read `steps.switch`, and the shell reads this variable: rename either and every step is skipped, or
+  // the variable no longer turns anything off, without a failed run to show it.
+  assert.match(text, /^ {8}id: switch$/m, "the later steps find this step by its id");
+  assert.match(text, /^ {10}SERVER_SOURCE_MAPS: \$\{\{ vars\.SERVER_SOURCE_MAPS \}\}$/m, "the repository variable reaches the shell");
+  const on = (value) => {
+    const output = join(mkdtempSync(join(tmpdir(), "server-map-switch-")), "output");
+    writeFileSync(output, "");
+    execFileSync("bash", ["-c", script], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...value }, stdio: "pipe" });
+    return readFileSync(output, "utf8") === "on=true\n";
+  };
+  assert.equal(on({}), true, "not set");
+  assert.equal(on({ SERVER_SOURCE_MAPS: "" }), true, "empty, as GitHub passes an unset variable");
+  assert.equal(on({ SERVER_SOURCE_MAPS: "1" }), true);
+  assert.equal(on({ SERVER_SOURCE_MAPS: "0" }), false);
+  const after = workflow.slice(workflow.indexOf("      - uses: actions/checkout"));
+  assert.equal(after.match(/^ {6}- /gm).length, after.match(/^ {8}if: steps\.switch\.outputs\.on == 'true'$/gm).length, "every later step waits for the switch");
+});
+
+// The gateway's first upload in production could not build: pnpm reads `./apps/mcp...` as that folder alone, and
+// `{apps/mcp}...` as the folder and the workspace packages it bundles. (This job has no pnpm to ask.)
+test("the upload installs the workspace packages the bundle holds", () => {
+  const { script } = stepOf(read("upload-server-source-map.yml"), "Build the bundle");
+  assert.match(script, /^pnpm install --filter "\{\$FOLDER\}\.\.\." --frozen-lockfile$/m);
+});
+
 test("the upload job holds PostHog's key and no other secret, and its failure is not the run's", () => {
   const workflow = read("upload-server-source-map.yml");
   const secrets = new Set([...workflow.matchAll(/secrets\.(\w+)/g)].map(([, name]) => name));
@@ -163,14 +194,16 @@ for (const { file, folder, bundle, name, release } of [
     const deploy = stepOf(job, `Deploy ${name}`);
     assert.ok(job.indexOf("- name: Check the uploaded source map") < job.indexOf(`- name: Deploy ${name}\n`));
     assert.match(job.split(`- name: Deploy ${name}\n`)[1].split("\n      - name: ")[0], /ERROR_SOURCE_MAP: \$\{\{ steps\.frames\.outputs\.setting \}\}/);
-    // The step's own shell, with a stub in Wrangler's place.
-    const bin = stubs({ pnpm: 'echo "$*"' });
+    // The step's own shell, with a stub in Wrangler's place, and one for the contract version, which needs the whole git
+    // history the deploy checks out and a test's clone may not have.
+    const bin = stubs({ pnpm: 'echo "$*"', node: `case "$1" in *tex-contract.mjs) echo 0.16.240;; *) exec "${process.execPath}" "$@";; esac` });
     const run = (setting) => execFileSync("bash", ["-c", deploy.script], { cwd: join(ROOT, folder), encoding: "utf8", env: {
       PATH: `${bin}:${process.env.PATH}`, GITHUB_SHA: "abc", MCP_WRANGLER_CONFIG: "wrangler.toml", POSTHOG_PROJECT_TOKEN: "phc_fake", ERROR_SOURCE_MAP: setting,
     } });
     assert.match(run(`${bundle}/fake/1-9,12-40`), new RegExp(`wrangler deploy.* --var ERROR_SOURCE_MAP:${bundle}/fake/1-9,12-40\\n`));
     const without = run("");
     assert.match(without, /wrangler deploy/);
+    if (file === "deploy-mcp.yml") assert.match(without, /--var TEX_CONTRACT_VERSION:0\.16\.240 /);
     assert.doesNotMatch(without, /ERROR_SOURCE_MAP/);
   });
 }

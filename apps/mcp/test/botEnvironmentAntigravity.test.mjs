@@ -176,9 +176,10 @@ test("bot's own Antigravity sign-in takes priority and gate rests rate-limited e
   await saveEnvironmentAntigravity(poolStore, "web", btoa("p".repeat(32)), agyResult("pool-data"), { account: "account-1" });
   const env = { CONTEXT_BOT_RUNNER: "on", PUBLIC_ORIGIN: "https://mcp.example.invalid", CONTEXT_UNIFIED_INBOX: "on", CONTEXT_UNIFIED_INBOX_WORKSPACES: "acme" };
   const GRANT = "cat_" + "a".repeat(64);
+  const ended = [];
   const controlPlane = {
     botRunGrant: async () => ({ grant: { accessToken: GRANT } }),
-    botRunEnd: async () => ({ ok: true }),
+    botRunEnd: async (_workspace, { grants }) => (ended.push(grants), { ok: true }),
   };
   const deps = {
     controlPlane,
@@ -210,11 +211,13 @@ test("bot's own Antigravity sign-in takes priority and gate rests rate-limited e
   const endRes = await serveRunnerGate(
     new Request("https://gate.local/runner/end", {
       method: "POST",
-      body: JSON.stringify({ workspaceId: "ws-1", bot: "ledger", owner: "@nora", harness: "antigravity", environmentAccount: "account-1", rateLimited: true }),
+      body: JSON.stringify({ workspaceId: "ws-1", bot: "ledger", owner: "@nora", harness: "antigravity", environmentAccount: "account-1", rateLimited: true, grants: ["f".repeat(64)] }),
     }),
     env,
     deps,
   );
   assert.deepEqual(await endRes.json(), { ok: true, rested: true });
+  // The look at the card had a grant of its own, which ends beside the run's (SUPA-367).
+  assert.deepEqual(ended, [[startJson.run.grant], ["f".repeat(64)]]);
   assert.equal(await openEnvironmentAntigravity(poolStore, "web", "gemini-3-pro", { bot: "ledger" }), null);
 });

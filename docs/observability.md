@@ -14,7 +14,8 @@ content.
 
 - PostHog web replay masks every text input, rendered text node, image,
   video, canvas, and file input, and every DOM attribute except the ones a
-  replay needs to draw the page (`replayAttributes.ts`).
+  replay needs to draw the page (`replayAttributes.ts`). Comments are dropped,
+  and a website page with its own design stops the recording for that visit.
 - Campaign tags, click ids and search words never leave as event properties.
 - Native replay is disabled. The native SDK cannot globally mask rendered text,
   so enabling it would expose context names and other private interface text.
@@ -27,6 +28,11 @@ content.
 - Sentry does not send default PII. Its final event and breadcrumb processors
   redact authorization, cookie, secret, token, note-content, OAuth-code, and AWS
   access-key shaped values.
+- A Sentry timing record is rebuilt from the few fields a timing needs
+  (`timingRecord.ts`): routes, kinds, times and ids. It follows the crash report
+  switch, like an error. An address in either is sent as its site and route.
+- An error report keeps that something was pressed, as its kind and time, and
+  no line from the browser console.
 - User correlation uses the internal Convex user id only. Email, context slug,
   note path, storage provider credentials, and note body are forbidden event
   properties.
@@ -127,9 +133,17 @@ present, each governed by a Privacy & feedback switch (above).
 | Servers | Convex exceptions through Convex's own integration; an unhandled gateway or incident-inbox error as its class name, where it was caught and our own function, line and column for each stack frame, to PostHog. | The same control-plane pipeline serves every client. |
 
 The application does not set a retention period. Sentry and PostHog retain data
-according to their project settings, which this repository cannot verify; that
-check is still open. The privacy policy names both, and replay, under
-"Diagnostics and feedback" (`apps/mobile/features/legal/content.ts`).
+according to their own settings. Read on 2026-12-24, PostHog keeps session
+recordings 30 days and events 12 months; its first cleanup is due on
+2027-04-03, so older events are still there until then. Sentry's plan could not
+be read: its [published table](https://docs.sentry.io/security-legal-pii/security/data-retention-periods/)
+keeps errors and feedback 30 days on the Developer plan and 90 on the others,
+performance timings at most 90 days in full and, on Business and Enterprise,
+13 months as a sample, and an issue's summary outlasts
+its events. The privacy policy names both, and replay, under "Diagnostics and
+feedback", and the periods under "Retention and deletion"
+(`apps/mobile/features/legal/content.ts`): change a setting and that text
+together, then run `node scripts/build-public-privacy.mjs`.
 
 The quiet incident inbox now derives its note from bounded metadata only: the
 configured project, a restricted issue id, a restricted short id, a closed

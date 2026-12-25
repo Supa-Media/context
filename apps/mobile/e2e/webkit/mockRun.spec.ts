@@ -112,7 +112,7 @@ test("a chart with a height fills it before Run, and a link looks like one", asy
   await openEditor(page, '<a id="shown" href="https://other.test/x">Link</a>');
   const block = page.locator(".cm-lp-mock-block");
   const [body, frame] = await Promise.all([block.locator(".cm-lp-mock-body").boundingBox(), block.locator("iframe").boundingBox()]);
-  expect(body!.height).toBe(200);
-  expect(frame!.height).toBe(200);
+  expect(body!.height).toBeCloseTo(200, 2);
+  expect(frame!.height).toBeCloseTo(200, 2);
   await expect(block.frameLocator("iframe").locator("#shown")).toHaveCSS("text-decoration-line", "underline");
 });

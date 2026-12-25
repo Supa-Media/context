@@ -152,3 +152,7 @@ Moved to [Bridge version 4 adds `imessage`, and it is a status object, never a q
 ### System audio had never worked once, and the comment above it is why
 
 Moved to [System audio had never worked once, and the comment above it is why](./desktop/bridge-and-audio.md#system-audio-had-never-worked-once-and-the-comment-above-it-is-why).
+
+### The Mac app draws the console in WebKit
+
+In [The Mac app draws the console in WebKit](./desktop/webkit.md#the-mac-app-draws-the-console-in-webkit).
