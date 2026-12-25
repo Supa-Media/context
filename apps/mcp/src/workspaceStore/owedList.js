@@ -26,6 +26,7 @@
 import { isWorking, obligations } from "./obligations.js";
 import { blockerOf } from "./askBlockers.js";
 import { chart as publishedChart, seatOf } from "./positionMail.js";
+import { TEX, texInboxIn } from "./texInbox.js";
 import { positionReviews, REVIEW_ID } from "./positionReviews.js";
 
 /** The object's op; gateway only (`door.js`, with the other `DECISION_OPS`). */
@@ -121,6 +122,7 @@ export function owedList(sql, { actors, sees, pathOf, now: asked, next = null })
   const now = from?.now ?? asked;
   const seats = seatsOf(sql);
   const { mine, team } = reach(seats, actors);
+  const texHas = texInboxIn(sql);
   // A row's position: the one it names, else the position its debtor is (a review owes by position id) or holds.
   const positionOf = (row) => seatOfRow(seats, row);
   const humanIds = new Set(seats.filter((seat) => seat.kind === "human" && named(seat.actor)).map((seat) => seat.actor));
@@ -143,6 +145,8 @@ export function owedList(sql, { actors, sees, pathOf, now: asked, next = null })
     if (path === null) continue;
     const seat = positionOf(row);
     const yours = actors.includes(row.owed_by) || actors.includes(row.handled_by) || (seat !== null && mine.has(seat.id));
+    // Tex has it, so it is not its person's to look at yet (`texInbox.js`).
+    if (yours && texHas && row.handled_by === TEX) continue;
     const section = yours ? "yours" : seat !== null && team.has(seat.id) ? "team" : null;
     if (section === null) continue;
     const blocker = blockerOf(row, now);

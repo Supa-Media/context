@@ -55,7 +55,27 @@ test("a bot's settings are its card's lines, for its person and for its own run"
       problems: [],
       environment: "web",
       paused: false,
+      model: "claude-sonnet-5-5",
     });
+  }
+});
+
+test("a bot thinks with the model its card names, and never a smaller one where that can't run", async () => {
+  const named = {
+    "claude-opus-5-6": "claude-opus-5-6",
+    "Claude-Haiku-5-5": "claude-haiku-5-5",
+    "claude-fable-5-2": "claude-fable-5-2",
+    // Another provider's: the Claude model of its size.
+    "gpt-6-luna": "claude-haiku-5-5",
+    "gpt-5.4": "claude-sonnet-5-5",
+    "gpt-5.5": "claude-opus-5-5",
+    "gpt-6.3-astra": "claude-opus-5-5",
+    // Nobody's model: the default every bot has.
+    "anthropic/../other": "claude-sonnet-5-5",
+  };
+  for (const [model, runs] of Object.entries(named)) {
+    const w = await world({ notes: { "bots/nora/ledger/about.md": card({ harness: "pi", model }) } });
+    assert.equal((await texBotAction(w.as(runOf("ledger")), runOf("ledger"), { op: "settings", bot: "ledger" })).structuredContent.model, runs, model);
   }
 });
 

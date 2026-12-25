@@ -261,6 +261,9 @@ html[data-typing] [data-steps-back] { opacity: 0.35; }
   padding-inline: max(0px, calc((100% - var(--lp-measure) * 1em) / 2));
 }
 .cm-lp-root .cm-line { padding: 0; }
+/* On a phone a done task is ink, as everything else drawn on a note there is. */
+@media (max-width: ${layout.narrowBreakpoint - 0.02}px) and (pointer: coarse) { .cm-lp-root.cm-lp-root { --lp-check: ${colors.text}; --lp-check-ink: ${colors.ground}; } }
+
 /*
   The phone reads the note; it does not inspect it. Same buffer, same
   decorations, larger measure and more air — see the native half's file comment

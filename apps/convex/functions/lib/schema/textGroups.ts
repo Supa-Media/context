@@ -72,6 +72,13 @@ export const textGroupTables = {
      */
     guestFolderUsers: v.optional(v.array(v.id("users"))),
     /**
+     * The same folder and accounts once `clearGuests` has cleared the fields above, kept only when it could not be told
+     * which folder is the chat's, or the folder refused: a later member list still has them to take off.
+     */
+    guestLeft: v.optional(
+      v.object({ workspaceId: v.id("workspaces"), path: v.string(), groupId: v.optional(v.id("workspaceGroups")), users: v.array(v.id("users")) }),
+    ),
+    /**
      * When Tex speaks up (Dev2, 2026-11-01, mute folded in as `off`; `docs/decisions/texting-assistant.md`).
      * Absent: never chosen, so the Worker asks before its first answer and uses `followAlong` meanwhile. `off`: nothing
      * but "Tex, start" or a level named is answered; `speaksUpBefore` is the level it replaced, put back by "Tex, start".
@@ -101,6 +108,19 @@ export const textGroupTables = {
      */
     homeWords: v.optional(v.string()),
     homeUsers: v.optional(v.array(v.id("users"))),
+    /**
+     * The newest member list the messaging app gave for the chat (`lib/chatRoster.ts`): when its read began, who is on it,
+     * who the app said went since and when, and the address a turn last found each account by. Keyed hashes
+     * (`lib/guestPhones.ts`), never a number or an email.
+     */
+    roster: v.optional(
+      v.object({
+        at: v.optional(v.number()),
+        present: v.optional(v.array(v.string())),
+        gone: v.array(v.object({ mark: v.string(), at: v.number() })),
+        seen: v.array(v.object({ userId: v.id("users"), mark: v.string() })),
+      }),
+    ),
     /**
      * The chat's iMessage name as its last message gave it (decided by the owner, 2026-11-02; `textGroupNames.ts`):
      * shown in the app as its home's name, never handed to a model, since anyone in the chat can set it. Absent for

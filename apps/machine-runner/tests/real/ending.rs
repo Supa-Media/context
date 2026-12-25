@@ -14,7 +14,7 @@ async fn the_runner_and_its_job_end_with_the_app() {
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    let mut runner = runner(&r, l.local_addr().unwrap().port())
+    let mut runner = runner_command(&r, l.local_addr().unwrap().port(), &r.root.join("work"))
         .arg("--stop-with-stdin")
         .stdin(app.stdout.take().unwrap())
         .spawn()

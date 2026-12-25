@@ -12,6 +12,8 @@ import type { ComponentType } from "react";
  */
 export type ConsolePage<D = unknown> = {
   key: string;
+  /** The line under the title, when it isn't the shell's own (`PAGE_LINES`). */
+  line?: string;
   /** The URL filters this page owns, and their defaults (the artifact's FDEF and FPAGE). */
   filters?: Record<string, string>;
   /** Whether the time window (24h/7d/30d/90d) shows; a function when only some views have one. */

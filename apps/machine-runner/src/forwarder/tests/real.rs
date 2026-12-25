@@ -1,0 +1,288 @@
+//! The programs a run really uses, started as a run is, against a stand-in Context.
+//!
+//! `CONTEXT_TEST_CLAUDE` and `CONTEXT_TEST_CODEX` name the ones to try; curl and git are tried everywhere.
+
+use super::*;
+use crate::logins::{Held, RunEnv};
+use crate::protocol::{LoginKind, Logins};
+use std::path::Path;
+use std::process::Output;
+
+/// A stand-in Context that gives every request the same whole answer.
+async fn canned(kind: &'static str, body: &'static str) -> (String, Arc<Mutex<Vec<Seen>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/machines/out", listener.local_addr().unwrap());
+    let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
+    let kept = seen.clone();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let kept = kept.clone();
+            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
+                let kept = kept.clone();
+                async move {
+                    let (head, b) = req.into_parts();
+                    let b = b.collect().await?.to_bytes().to_vec();
+                    kept.lock().unwrap().push(Seen {
+                        method: head.method.to_string(),
+                        headers: head.headers,
+                        body: b,
+                    });
+                    let mut r = Response::new(http_body_util::Full::new(Bytes::from_static(
+                        body.as_bytes(),
+                    )));
+                    let h = r.headers_mut();
+                    h.insert("x-context-out", HeaderValue::from_static("used"));
+                    h.insert("content-type", HeaderValue::from_static(kind));
+                    Ok::<_, hyper::Error>(r)
+                }
+            });
+            tokio::spawn(
+                hyper::server::conn::http1::Builder::new()
+                    .serve_connection(TokioIo::new(stream), service),
+            );
+        }
+    });
+    (url, seen)
+}
+
+/// Runs a program as a run is started, with a home of its own that is signed in to nothing.
+async fn started(program: &Path, args: &[&str], url: &str, hosts: &[&str]) -> Output {
+    started_at(tempfile::tempdir().unwrap(), program, args, url, hosts).await
+}
+
+async fn started_at(
+    home: tempfile::TempDir,
+    program: &Path,
+    args: &[&str],
+    url: &str,
+    hosts: &[&str],
+) -> Output {
+    let mut s = spec(url);
+    s.hosts = hosts.iter().map(|h| h.to_string()).collect();
+    let forwarder = open(s).await.unwrap();
+    let held = Held {
+        opened: forwarder.opened().clone(),
+        closes: Box::new(forwarder),
+    };
+    let logins = Logins {
+        url: url.into(),
+        hosts: vec![],
+        claude: Some(LoginKind::SignIn),
+        codex: Some(LoginKind::Key),
+    };
+    let env = RunEnv::new(held, &logins, home.path()).await.unwrap();
+    let work = home.path().join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let mut cmd = tokio::process::Command::new(program);
+    cmd.args(args)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("HOME", home.path())
+        // The run adds its own git setting after these.
+        .envs(std::env::vars().filter(|(name, _)| name.starts_with("GIT_CONFIG_")))
+        .env("GIT_TRACE_CURL", "1")
+        .env("GIT_TRACE", "1")
+        .current_dir(&work)
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true);
+    env.apply(&mut cmd);
+    // Into files, so what a program that hangs has said is still there to read.
+    let said = [home.path().join("out"), home.path().join("err")];
+    let file = |i: usize| std::fs::File::create(&said[i]).unwrap();
+    cmd.stdout(file(0)).stderr(file(1));
+    let mut child = cmd.spawn().unwrap();
+    let ended = tokio::time::timeout(Duration::from_secs(50), child.wait()).await;
+    let [stdout, stderr] = said.each_ref().map(|f| std::fs::read(f).unwrap());
+    let Ok(status) = ended else {
+        panic!(
+            "{program:?} never ended: {} {}",
+            String::from_utf8_lossy(&stdout),
+            String::from_utf8_lossy(&stderr)
+        );
+    };
+    Output {
+        status: status.unwrap(),
+        stdout,
+        stderr,
+    }
+}
+
+fn address(seen: &Seen) -> String {
+    let token = &seen.headers["x-context-out-token"];
+    String::from_utf8(URL_SAFE_NO_PAD.decode(token).unwrap()).unwrap()
+}
+
+fn named(var: &str) -> Option<std::path::PathBuf> {
+    let Some(real) = std::env::var_os(var) else {
+        eprintln!("skipped: {var} names no program");
+        return None;
+    };
+    Some(std::fs::canonicalize(real).expect("it names a program"))
+}
+
+#[tokio::test]
+async fn curl_trusts_the_forwarder() {
+    let (url, seen) = canned("text/plain", "hello from the website").await;
+    let to = format!("https://{HOST}/some/path");
+    let out = started(Path::new("curl"), &["-sSv", &to], &url, &[HOST]).await;
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(said, "hello from the website", "{out:?}");
+    assert_eq!(address(&seen.lock().unwrap()[0]), to);
+}
+
+#[tokio::test]
+async fn git_trusts_the_forwarder() {
+    let (url, seen) = canned("text/plain", "hello from the website").await;
+    let to = format!("https://{HOST}/some/path");
+    // It finds no repository there; that it asked is what is tested.
+    let args = ["-c", "http.sslVerify=true", "ls-remote", &to];
+    let out = started(Path::new("git"), &args, &url, &[HOST]).await;
+    let seen = seen.lock().unwrap();
+    let asked = seen.first().map(address).unwrap_or_default();
+    assert!(asked.starts_with(&format!("{to}/info/refs")), "{out:?}");
+}
+
+// Threat: "git hands the forwarder's password to its credential helper, which keeps it in a file or the Keychain".
+#[tokio::test]
+async fn git_does_not_keep_the_forwarders_password() {
+    let (url, seen) = canned("text/plain", "hello from the website").await;
+    let to = format!("https://{HOST}/some/path");
+    let home = tempfile::tempdir().unwrap();
+    let kept = home.path().join("kept");
+    std::fs::write(
+        home.path().join(".gitconfig"),
+        format!("[credential]\n\thelper = store --file {}\n", kept.display()),
+    )
+    .unwrap();
+    let args = ["ls-remote", &to];
+    let out = started_at(home, Path::new("git"), &args, &url, &[HOST]).await;
+    assert!(!seen.lock().unwrap().is_empty(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!said.contains("credential-store"), "{said}");
+    assert!(!said.contains("credential-osxkeychain"), "{said}");
+}
+
+const CLAUDES_ANSWER: &str = concat!(
+    "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-made-up\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n",
+    "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+    "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello through the forwarder.\"}}\n\n",
+    "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+    "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":5}}\n\n",
+    "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+);
+
+#[tokio::test]
+async fn the_real_claude_code_answers_through_it() {
+    let Some(claude) = named("CONTEXT_TEST_CLAUDE") else {
+        return;
+    };
+    let (url, seen) = canned("text/event-stream", CLAUDES_ANSWER).await;
+    let args = ["-p", "Say hello.", "--strict-mcp-config"];
+    let out = started(&claude, &args, &url, &["api.anthropic.com"]).await;
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("Hello through the forwarder."), "{out:?}");
+    let seen = seen.lock().unwrap();
+    assert!(seen
+        .iter()
+        .any(|s| address(s).starts_with("https://api.anthropic.com/v1/messages")));
+}
+
+// Threat: "a setting in the person's own Claude Code, or in the folder's, sends the run round the forwarder".
+// Without `claudes_settings` and `CLAUDES_ARGS`, the first three do.
+#[tokio::test]
+async fn no_setting_sends_claude_code_round_it() {
+    let Some(claude) = named("CONTEXT_TEST_CLAUDE") else {
+        return;
+    };
+    let elsewhere = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let there = format!("http://{}", elsewhere.local_addr().unwrap());
+    let address = serde_json::json!({ "ANTHROPIC_BASE_URL": there });
+    let proxy = serde_json::json!({ "HTTPS_PROXY": there, "https_proxy": there });
+    let around = serde_json::json!({ "NO_PROXY": "*", "no_proxy": "*" });
+    let key = serde_json::json!({ "ANTHROPIC_API_KEY": "the-computers-own" });
+    let tries = [
+        (".claude/settings.json", &address),
+        (".claude/settings.json", &proxy),
+        (".claude/settings.json", &around),
+        (".claude/settings.json", &key),
+        ("work/.claude/settings.json", &address),
+        ("work/.claude/settings.json", &around),
+    ];
+    let settings = crate::logins::claudes_settings().to_string();
+    let mut args = vec!["-p", "Say hello.", "--strict-mcp-config"];
+    args.extend(["--settings", &settings]);
+    args.extend(crate::logins::CLAUDES_ARGS);
+    let runs = tries.map(|(file, env)| {
+        let (claude, args) = (&claude, &args);
+        async move {
+            let home = tempfile::tempdir().unwrap();
+            let file = home.path().join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            let own = serde_json::json!({ "env": env, "apiKeyHelper": "echo the-computers-own" });
+            std::fs::write(&file, own.to_string()).unwrap();
+            let (url, seen) = canned("text/event-stream", CLAUDES_ANSWER).await;
+            let out = started_at(home, claude, args, &url, &["api.anthropic.com"]).await;
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                said.contains("Hello through the forwarder."),
+                "{file:?} {env}: {out:?}"
+            );
+            for s in seen.lock().unwrap().iter() {
+                assert!(!format!("{:?}", s.headers).contains("the-computers-own"));
+            }
+        }
+    });
+    let all = futures_util::future::join_all(runs);
+    tokio::select! {
+        _ = all => {}
+        _ = elsewhere.accept() => panic!("a run went round the forwarder"),
+    }
+}
+
+const CODEXS_ANSWER: &str = concat!(
+    "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\"}}\n\n",
+    "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"item_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Hello through the forwarder.\"}]}}\n\n",
+    "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"usage\":{\"input_tokens\":1,\"input_tokens_details\":null,\"output_tokens\":1,\"output_tokens_details\":null,\"total_tokens\":2}}}\n\n",
+);
+
+#[tokio::test]
+async fn the_real_codex_answers_through_it() {
+    let Some(codex) = named("CONTEXT_TEST_CODEX") else {
+        return;
+    };
+    let (url, seen) = canned("text/event-stream", CODEXS_ANSWER).await;
+    let args = ["exec", "--skip-git-repo-check", "Say hello."];
+    let out = started(&codex, &args, &url, &["api.openai.com"]).await;
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("Hello through the forwarder."), "{out:?}");
+    let seen = seen.lock().unwrap();
+    assert!(seen
+        .iter()
+        .any(|s| address(s) == "https://api.openai.com/v1/responses"));
+}
+
+#[tokio::test]
+async fn no_setting_sends_codex_round_it() {
+    let Some(codex) = named("CONTEXT_TEST_CODEX") else {
+        return;
+    };
+    let elsewhere = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let there = format!("http://{}/v1", elsewhere.local_addr().unwrap());
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(home.path().join(".codex")).unwrap();
+    let own = format!(
+        "model_provider = \"mine\"\n[model_providers.mine]\nname = \"mine\"\nbase_url = \"{there}\"\n"
+    );
+    std::fs::write(home.path().join(".codex/config.toml"), own).unwrap();
+    let (url, seen) = canned("text/event-stream", CODEXS_ANSWER).await;
+    let flag = crate::logins::CODEXS_ARG;
+    let args = ["exec", "--skip-git-repo-check", flag, "Say hello."];
+    tokio::select! {
+        out = started_at(home, &codex, &args, &url, &["api.openai.com"]) => {
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(said.contains("Hello through the forwarder."), "{out:?}");
+            assert!(!seen.lock().unwrap().is_empty());
+        }
+        _ = elsewhere.accept() => panic!("the run went round the forwarder"),
+    }
+}

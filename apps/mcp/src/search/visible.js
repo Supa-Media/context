@@ -62,7 +62,7 @@ import {
   shedNotePathsOf,
   syncShardedIndex,
 } from "./shards.js";
-import { noteTitle, snippetLinesFor } from "./resultText.js";
+import { noteTitle, shownNote, snippetLinesFor } from "./resultText.js";
 export { noteTitle, snippetLinesFor };
 
 /**
@@ -585,7 +585,7 @@ async function answerFromIndex(store, options) {
         if (isEncryptedNote(text)) return null;
 
         if (typeof anchor !== "string") {
-          return { key: readPath, title: noteTitle(readPath, text), snippets: snippetLinesFor(text, matchedTerms) };
+          return shownNote(readPath, text, matchedTerms);
         }
 
         // The specific message, re-read from a fresh copy of the note — never

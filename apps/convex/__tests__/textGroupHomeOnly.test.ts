@@ -353,3 +353,26 @@ describe("usage is recorded against the person who tagged Tex", () => {
     expect(usageWho({ userId: "u1" as Id<"users"> })).toMatch(/^user:/);
   });
 });
+
+describe("a vault link asked for from a chat that reads only its home", () => {
+  test("is refused for every workspace its session names, so the gateway never tells Tex to try again", async () => {
+    vi.stubEnv("APP_ORIGIN", "https://app.example.invalid");
+    const w = await world();
+    const ask = async (participants: string[]) => {
+      const answer = await turn(w.t, ADA, participants);
+      const session = await resolves(w.t, answer.accessToken as string);
+      return await Promise.all(session!.workspaces.map(async (row) => {
+        const response = await gatewayPost(w.t, "/gateway/vault/request", { accessToken: answer.accessToken, expectedWorkspaceId: row.workspaceId, kind: "add", type: "card" });
+        const { homeOnly, askerOwn } = row as { homeOnly?: true; askerOwn?: true };
+        return { never: homeOnly === true || askerOwn === true, made: ((await response.json()) as { url: string | null }).url !== null };
+      }));
+    };
+    const home = await ask([ADA, BO, GUEST, LINE]);
+    expect(home.some((row) => row.never)).toBe(true);
+    for (const row of home) if (row.never) expect(row.made).toBe(false);
+    // The same ask, from a chat that reaches a shared workspace its asker edits, does get one.
+    const band = await createWorkspace(w.t, w.bo, "band", { kind: "shared" });
+    await addMember(w.t, band, w.ada, "editor");
+    expect((await ask([ADA, BO, LINE])).some((row) => !row.never && row.made)).toBe(true);
+  });
+});

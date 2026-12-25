@@ -1,6 +1,7 @@
 //! `context-machine`: lets Tex run jobs on this computer with the person's own
 //! Claude Code and Codex, inside the folders and limits they set.
 
+mod account;
 mod awake;
 mod busy;
 mod claude;
@@ -12,11 +13,18 @@ mod drive;
 mod ending;
 mod facts;
 mod failures;
+// Called by its tests alone until `logins::source` has something to open it.
+#[cfg_attr(not(test), allow(dead_code))]
+mod forwarder;
+mod guard;
 mod hook;
 mod idle;
 mod install;
 mod join;
+mod keeper;
 mod limits;
+#[cfg_attr(not(test), allow(dead_code))]
+mod logins;
 mod machine;
 mod mailbox;
 mod mcp_proxy;
@@ -24,6 +32,7 @@ mod pair;
 mod protocol;
 mod rules;
 mod run;
+mod serve;
 mod service;
 mod sign_in;
 mod slots;
@@ -34,7 +43,8 @@ mod workdir;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
-use ending::{app_gone, exit_code, shutdown, watch_stdin, Ended};
+use ending::exit_code;
+use serve::{keep, run, RunOpts};
 use state::State;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -49,6 +59,9 @@ struct Args {
     /// The runner's own folder (default ~/.context-machine).
     #[arg(long, global = true, visible_alias = "data-dir")]
     dir: Option<PathBuf>,
+    /// The account to move into from root, before anything else (the system service's own use).
+    #[arg(long = "as", global = true, hide = true)]
+    account: Option<String>,
     #[command(subcommand)]
     command: Command,
 }
@@ -62,7 +75,28 @@ enum Command {
         /// What Tex calls this computer.
         #[arg(long)]
         name: Option<String>,
+        #[arg(long, hide = true)]
+        for_service: bool,
     },
+    /// The system service itself, as root: starts the keeper and the worker (`guard.rs`).
+    #[command(hide = true)]
+    Guard {
+        /// Whose account the runs work in.
+        #[arg(long = "for")]
+        person: String,
+    },
+    /// The part with this computer's key and connection (`keeper.rs`).
+    #[command(hide = true)]
+    Keep,
+    /// The part that starts runs, in the person's account.
+    #[command(hide = true)]
+    Work,
+    /// Give up the per-user pairing and service, once the system service has taken over.
+    #[command(hide = true)]
+    Retire,
+    /// Give this computer's grant back and delete its key.
+    #[command(hide = true)]
+    Leave,
     /// Connect and take jobs, in the foreground.
     Run {
         #[arg(long)]
@@ -157,21 +191,67 @@ enum MailAction {
 #[derive(Subcommand)]
 enum ServiceAction {
     Install {
-        /// A system unit that starts at boot with nobody logged in, for a server (Linux). Needs root to put in
-        /// place: without it, prints the one `sudo` command to run.
+        /// The system service: starts at boot, keeps this computer's key where no run can read it, and is what lets
+        /// bots run here. Pairs the computer too. Needs `sudo`.
         #[arg(long)]
         system: bool,
+        /// With --system: whose account the work runs in (default: whoever ran `sudo`).
+        #[arg(long = "for", requires = "system")]
+        person: Option<String>,
+        #[arg(long, requires = "system")]
+        endpoint: Option<String>,
+        /// With --system: what Tex calls this computer.
+        #[arg(long, requires = "system")]
+        name: Option<String>,
     },
     Uninstall {
-        /// Remove the system unit instead of the per-user service.
+        /// Remove the system service instead of the per-user service.
         #[arg(long)]
         system: bool,
     },
 }
 
-#[tokio::main]
-async fn main() {
+fn main() {
     let args = Args::parse();
+    // Before any thread, file or connection of this process's own.
+    if let Err(e) = settle_in(&args) {
+        eprintln!("context-machine: {e:#}");
+        std::process::exit(1);
+    }
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("start the runtime")
+        .block_on(run_main(args))
+}
+
+/// Leaves root when told to, and keeps the two halves of the system service closed to other programs.
+fn settle_in(args: &Args) -> Result<()> {
+    if let Some(name) = &args.account {
+        guard::leave_root(name)?;
+    }
+    match args.command {
+        Command::Keep => account::seal_process(),
+        Command::Work => {
+            std::env::set_var("PATH", guard::person_path());
+            account::seal_process();
+        }
+        // As root, no program is looked up in a folder of the person's (a Mac's `sudo` keeps their PATH).
+        Command::Guard { .. }
+        | Command::Update
+        | Command::Service {
+            action:
+                ServiceAction::Install { system: true, .. } | ServiceAction::Uninstall { system: true },
+        } if account::uid() == 0 => std::env::set_var("PATH", account::ROOT_PATH),
+        Command::Forget if account::uid() == 0 && guard::here() => {
+            std::env::set_var("PATH", account::ROOT_PATH)
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+async fn run_main(args: Args) {
     if let Err(e) = real_main(args).await {
         eprintln!("context-machine: {e:#}");
         std::process::exit(exit_code(&e));
@@ -186,12 +266,65 @@ async fn real_main(args: Args) -> Result<()> {
     {
         return mcp_proxy::run(grant_file, endpoint).await;
     }
+    // As root, and with no folder of its own.
+    if let Command::Guard { person } = &args.command {
+        return guard::guard(person).await;
+    }
+    if let Command::Service {
+        action:
+            ServiceAction::Install {
+                system: true,
+                person,
+                endpoint,
+                name,
+            },
+    } = &args.command
+    {
+        return guard::install(person.as_deref(), endpoint.as_deref(), name.as_deref()).await;
+    }
+    if let Command::Service {
+        action: ServiceAction::Uninstall { system: true },
+    } = &args.command
+    {
+        return guard::uninstall(false).await;
+    }
+    if matches!(args.command, Command::Forget) && guard::here() {
+        guard::uninstall(true).await?;
+        println!("Forgot this computer's key and grant.");
+        return Ok(());
+    }
+    // It may be root, for the system service, and needs no folder of the runner's.
+    if matches!(args.command, Command::Update) {
+        return update_now().await;
+    }
     let state = State::open(args.dir.clone())?;
     let home = rules::home_dir().context("HOME is not set")?;
     match args.command {
-        Command::Pair { endpoint, name } => {
+        Command::Pair {
+            endpoint,
+            name,
+            for_service,
+        } => {
             let endpoint = endpoint.unwrap_or_else(|| default_endpoint(&state));
-            pair::pair(&state, &endpoint, &name.unwrap_or_else(pair::default_name)).await
+            let name = name.unwrap_or_else(pair::default_name);
+            pair::pair(&state, &endpoint, &name, for_service).await
+        }
+        Command::Keep => keep(&state).await,
+        Command::Work => {
+            let opts = RunOpts {
+                keeper: Some(keeper::Pair::inherited()?),
+                ..Default::default()
+            };
+            run(state, opts).await
+        }
+        Command::Retire => guard::retire(&state, &home).await,
+        Command::Leave => {
+            let given = join::give_back(&state, &default_endpoint(&state), 3).await?;
+            state.forget()?;
+            if !given {
+                bail!("Context did not confirm that this computer's pairing ended");
+            }
+            Ok(())
         }
         Command::Run {
             endpoint,
@@ -212,8 +345,9 @@ async fn real_main(args: Args) -> Result<()> {
                 no_keep_awake,
                 stop_with_stdin,
                 name,
+                keeper: None,
             };
-            let result = run(state, &opts).await;
+            let result = run(state, opts).await;
             if let (Err(e), true) = (&result, status_json) {
                 println!(
                     "{}",
@@ -224,16 +358,12 @@ async fn real_main(args: Args) -> Result<()> {
         }
         Command::Status { json } => status_cmd::status(&state, &home, json).await,
         Command::Service {
-            action: ServiceAction::Install { system },
+            action: ServiceAction::Install { .. },
         } => {
             if state.grant(None).is_err() {
                 bail!("pair first: `context-machine pair`");
             }
             let exe = std::env::current_exe()?;
-            if system {
-                println!("{}", service::install_system(&exe, &home, &state.dir)?);
-                return Ok(());
-            }
             if service::system_installed() {
                 bail!("the system service is installed and would run a second runner: run `context-machine service uninstall --system` first");
             }
@@ -241,27 +371,9 @@ async fn real_main(args: Args) -> Result<()> {
             Ok(())
         }
         Command::Service {
-            action: ServiceAction::Uninstall { system },
+            action: ServiceAction::Uninstall { .. },
         } => {
-            if system {
-                println!("{}", service::uninstall_system()?);
-            } else {
-                println!("{}", service::uninstall(&home)?);
-            }
-            Ok(())
-        }
-        Command::Update => {
-            let exe = update::this_exe()?;
-            match update::fetch_newer(&exe).await? {
-                None => println!(
-                    "context-machine {} is the newest.",
-                    env!("CARGO_PKG_VERSION")
-                ),
-                Some(v) => {
-                    println!("Updated to {v}.");
-                    service::restart_if_running();
-                }
-            }
+            println!("{}", service::uninstall(&home)?);
             Ok(())
         }
         Command::Stop => {
@@ -271,9 +383,6 @@ async fn real_main(args: Args) -> Result<()> {
         Command::Forget => {
             if service::is_installed(&home) {
                 println!("{}", service::uninstall(&home)?);
-            }
-            if service::system_installed() {
-                println!("{}", service::uninstall_system()?);
             }
             state.forget()?;
             println!("Forgot this machine's key and grant. Remove it in Context too if it is still listed.");
@@ -335,8 +444,30 @@ async fn real_main(args: Args) -> Result<()> {
         Command::Mail {
             action: MailAction::Wait { timeout },
         } => mail_wait(&state, timeout).await,
-        Command::McpProxy { .. } => unreachable!(),
+        Command::McpProxy { .. } | Command::Guard { .. } | Command::Update => unreachable!(),
     }
+}
+
+async fn update_now() -> Result<()> {
+    let exe = if service::system_installed() {
+        if account::uid() != 0 {
+            bail!("the system service updates itself; to do it now, run this with sudo");
+        }
+        guard::places().exe
+    } else {
+        update::this_exe()?
+    };
+    match update::fetch_newer(&exe).await? {
+        None => println!(
+            "context-machine {} is the newest.",
+            env!("CARGO_PKG_VERSION")
+        ),
+        Some(v) => {
+            println!("Updated to {v}.");
+            service::restart_if_running();
+        }
+    }
+    Ok(())
 }
 
 /// Waits for this device's mail and prints it; exit 3 on a timeout. Its pid is kept so the hooks know one is waiting.
@@ -386,202 +517,6 @@ fn default_endpoint(state: &State) -> String {
         state::DEFAULT_ENDPOINT.to_string()
     } else {
         saved
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct RunOpts {
-    pub endpoint: Option<String>,
-    pub grant_file: Option<PathBuf>,
-    pub socket_url: Option<String>,
-    pub machine_id: Option<String>,
-    pub status_json: bool,
-    pub no_keep_awake: bool,
-    pub stop_with_stdin: bool,
-    pub name: Option<String>,
-}
-
-/// The socket to dial: the flag, else the one saved at pairing, else the
-/// endpoint's. Only `wss://` (or a loopback `ws://` for tests).
-fn dial_url(opts: &RunOpts, saved: &state::Machine, endpoint: &str) -> Result<String> {
-    let url = match opts
-        .socket_url
-        .clone()
-        .or_else(|| Some(saved.socket_url.clone()).filter(|u| !u.is_empty()))
-    {
-        Some(u) => u,
-        None => return conn::socket_url(endpoint),
-    };
-    let loopback = ["ws://127.0.0.1:", "ws://localhost:"]
-        .iter()
-        .any(|p| url.starts_with(p));
-    if !url.starts_with("wss://") && !loopback {
-        bail!("the socket address must be wss://");
-    }
-    Ok(url)
-}
-
-pub(crate) async fn run(state: State, opts: &RunOpts) -> Result<()> {
-    let app = opts.stop_with_stdin.then(watch_stdin);
-    let say = |line: serde_json::Value| {
-        if opts.status_json {
-            println!("{line}");
-        }
-    };
-    say(serde_json::json!({ "state": "starting" }));
-    let grant = state.grant(opts.grant_file.as_deref())?;
-    let saved = state.machine();
-    let machine_id = opts
-        .machine_id
-        .clone()
-        .unwrap_or_else(|| saved.machine_id.clone());
-    if !protocol::valid_id(&machine_id) {
-        bail!("no machine id: pair first, or pass --machine-id");
-    }
-    let endpoint = opts
-        .endpoint
-        .clone()
-        .unwrap_or_else(|| default_endpoint(&state));
-    let dial = conn::Dial {
-        socket_url: dial_url(opts, &saved, &endpoint)?,
-        grant,
-        machine_id,
-    };
-    let swept = state.sweep_secrets();
-    if swept > 0 {
-        eprintln!("removed {swept} credential file(s) left by runs that did not finish");
-    }
-    let facts = facts::gather().await;
-    let name = opts
-        .name
-        .clone()
-        .or_else(|| Some(saved.name.clone()).filter(|n| !n.is_empty()))
-        .unwrap_or_else(pair::default_name);
-    let (out_tx, out_rx) = tokio::sync::mpsc::channel(1000);
-    let exe = std::env::current_exe()?;
-    let m = machine::Machine::new(state.clone(), facts, out_tx, exe, name);
-
-    if !opts.no_keep_awake {
-        tokio::spawn(awake::keep_awake_while_plugged_in());
-    }
-    // A runner `install.sh` put in place keeps itself up to date (`update.rs`).
-    if let Ok(me) = update::this_exe() {
-        let off = std::env::var("CONTEXT_MACHINE_AUTO_UPDATE").ok();
-        if update::may_update(&me, opts.grant_file.is_some(), off.as_deref()) {
-            tokio::spawn(keep_updated(m.clone(), me));
-        }
-    }
-    // Sign-ins change: look again every ten minutes.
-    let refresh = m.clone();
-    tokio::spawn(async move {
-        loop {
-            tokio::time::sleep(Duration::from_secs(600)).await;
-            let f = facts::gather().await;
-            refresh.inner.lock().await.facts = f;
-        }
-    });
-    // Under `when: away`, say so when the owner steps away: the workspace
-    // object tries its waiting bots again when a machine reports.
-    let watch = m.clone();
-    tokio::spawn(async move {
-        let mut was_away: Option<bool> = None;
-        loop {
-            tokio::time::sleep(Duration::from_secs(60)).await;
-            let away = watch.away_standing().await.map(|s| s.away());
-            if away == Some(true) && was_away == Some(false) {
-                let status = watch.status().await;
-                let _ = watch.out.send(protocol::RunnerMsg::Status(status)).await;
-            }
-            was_away = away;
-        }
-    });
-    // One status line per change: online, offline, paused or notReady.
-    let (conn_tx, conn_rx) = tokio::sync::watch::channel("offline".to_string());
-    // Stopped before `run` returns, so a closing "failed" line is always the
-    // last one: left running, it could print one more "offline" after it.
-    let status_task = opts
-        .status_json
-        .then(|| tokio::spawn(status_lines(m.clone(), conn_rx)));
-    let on_state = move |s: &str| {
-        let _ = conn_tx.send(s.to_string());
-        eprintln!("{s}");
-    };
-    let ended: Result<()> = tokio::select! {
-        reason = conn::run_forever(m.clone(), dial, out_rx, on_state) => {
-            if reason == protocol::GoodbyeReason::Revoked {
-                // The grant is dead: delete it so nothing tries it again.
-                let _ = std::fs::remove_file(state.dir.join("grant"));
-            }
-            Err(Ended(reason).into())
-        }
-        _ = shutdown() => { eprintln!("stopping"); Ok(()) }
-        _ = app_gone(app) => Ok(()),
-    };
-    if let Some(task) = status_task {
-        task.abort();
-        let _ = task.await;
-    }
-    ended?;
-    // Running parts are killed with the process (kill_on_drop); their grant
-    // files go with the guards, and the next start sweeps any left.
-    Ok(())
-}
-
-/// Looks for a newer runner now and then; once one is in place and nothing is under way, restarts into it.
-async fn keep_updated(m: machine::Machine, exe: PathBuf) {
-    tokio::time::sleep(update::FIRST_LOOK).await;
-    loop {
-        match update::fetch_newer(&exe).await {
-            Ok(Some(v)) => {
-                eprintln!("updated to {v}; restarting once nothing is running");
-                while !m.idle().await {
-                    tokio::time::sleep(Duration::from_secs(30)).await;
-                }
-                if let Err(e) = update::restart(&exe) {
-                    eprintln!("update: {e:#}");
-                }
-            }
-            Ok(None) => {}
-            Err(e) => eprintln!("update check: {e:#}"),
-        }
-        tokio::time::sleep(update::EVERY).await;
-    }
-}
-
-async fn status_lines(m: machine::Machine, mut conn: tokio::sync::watch::Receiver<String>) {
-    let mut last = String::new();
-    loop {
-        let st = m.status().await;
-        let (slots, most, recommended) = {
-            let i = m.inner.lock().await;
-            (i.rules.limits.slots, i.slots.most, i.slots.recommended)
-        };
-        let online = conn.borrow().clone();
-        let state = match (online.as_str(), st.not_ready) {
-            ("online", Some(protocol::NotReady::Paused)) => "paused",
-            ("online", Some(_)) => "notReady",
-            (s, _) => {
-                if s == "online" {
-                    "online"
-                } else {
-                    "offline"
-                }
-            }
-        };
-        let line = serde_json::json!({
-            "state": state, "notReady": st.not_ready, "busy": st.busy, "slots": slots,
-            "recommended": recommended, "most": most, "pausedUntil": st.paused_until, "freeMemoryMb": st.free_memory_mb,
-        });
-        let key =
-            serde_json::json!([state, st.not_ready, st.busy, slots, st.paused_until]).to_string();
-        if key != last {
-            println!("{line}");
-            last = key;
-        }
-        tokio::select! {
-            _ = conn.changed() => {}
-            _ = tokio::time::sleep(Duration::from_secs(5)) => {}
-        }
     }
 }
 

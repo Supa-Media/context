@@ -35,6 +35,8 @@ pub struct CodexPlan<'a> {
     pub prompt_on_stdin: bool,
     /// The model, from the run's settings; Codex's own default when none.
     pub model: Option<&'a str>,
+    /// The run is on its environment's login (`logins.rs`), so the person's own `config.toml` is left out.
+    pub brought: bool,
 }
 
 /// Codex's complaint that the thread it was asked to resume is not on this computer. It is a plain line on stderr;
@@ -51,6 +53,9 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
         a.extend(["resume".into(), id.into()]);
     }
     a.extend(["--json".into(), "--skip-git-repo-check".into()]);
+    if p.brought {
+        a.push(crate::logins::CODEXS_ARG.into());
+    }
     if let Some(model) = p.model {
         a.extend(["--model".into(), model.into()]);
     }
@@ -307,6 +312,7 @@ mod tests {
             prompt: "fix it",
             prompt_on_stdin: false,
             model: None,
+            brought: false,
         };
         let a = args(&p);
         let joined = a.join(" ");

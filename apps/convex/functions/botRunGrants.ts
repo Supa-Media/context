@@ -16,6 +16,8 @@ const mintArgs = {
   botName: v.string(),
   token: v.object({ hashedAccessToken: v.string(), hashedRefreshToken: v.string() }),
   onTex: v.optional(v.boolean()),
+  helper: v.optional(v.boolean()),
+  long: v.optional(v.boolean()),
 };
 const minted = v.union(v.null(), v.object({ off: v.literal(true) }), v.object({ grantId: v.id("oauthGrants"), expiresAt: v.number(), workspaceId: v.id("workspaces") }));
 const endArgs = { workspaceId: v.string(), owner: v.string(), bot: v.string(), hashedAccessTokens: v.optional(v.array(v.string())) };
