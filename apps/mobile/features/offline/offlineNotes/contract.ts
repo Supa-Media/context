@@ -100,6 +100,13 @@ export interface OfflineNotes {
   keptTyping: (path: string) => Promise<KeptTyping | null>;
   /** The server just read `note` at this path: a record there of an earlier note is set aside (`collaboration/replacedNote.ts`). */
   noteAnswered: (path: string, note: { text: string; etag: string }) => Promise<void>;
+  /** The draft to put back in `note` as it opens, if it holds words found nowhere else (`oldDraft.ts`). */
+  draftFor: (path: string, note: { text: string; etag: string }) => Promise<Draft | null>;
+  /**
+   * The note's sync record moved: its older draft goes, once the record as stored on this device holds all its
+   * words. `took`: the text the note joined live sync with, when the record no longer says.
+   */
+  handOverDraft: (path: string, took?: string) => Promise<void>;
   rememberDraft: (draft: Draft) => void;
   forgetDraft: (path: string) => void;
   /**

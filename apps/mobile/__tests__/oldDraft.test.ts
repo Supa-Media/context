@@ -1,0 +1,50 @@
+import { expect, test } from "@jest/globals";
+import { draftOnOpen, handOver, recordWordsIn, withOnlyCopies, type RecordWords } from "../features/offline/oldDraft";
+
+const draft = { path: "a.md", text: "# Trip\none two three ", baseEtag: "c2.doc-1.r2", savedAt: 0 };
+const record = (text: string, more: Partial<RecordWords> = {}): RecordWords => ({ documentId: "doc-1", etag: "c2.doc-1.r3", text, unsent: true, ...more });
+
+test.each([
+  ["typed on", "# Trip\none two three four "],
+  ["cut short in a word", "# Trip\none two threefold "],
+  ["front matter put above it", "---\ncreated: 2026-12-25\n---\n# Trip\none two three "],
+  ["other spaces and line endings", "# Trip\r\none  two three"],
+])("a record holding every word clears the draft: %s", (_, text) => {
+  const cut = text.includes("threefold") ? { ...draft, text: "# Trip\none two three" } : draft;
+  expect(handOver(cut, record(text))).toBe("clear");
+});
+
+test("nothing is cleared without a record, or with one of another note", () => {
+  expect(handOver(draft, null)).toBe(draft);
+  expect(handOver(draft, record(draft.text, { documentId: "doc-2" }))).toBe(draft);
+  expect(recordWordsIn("not json")).toBeNull();
+  expect(recordWordsIn(JSON.stringify({ version: 1, documentId: "doc-1", etag: null, snapshot: "", pending: [] }))).toBeNull();
+});
+
+test("with no word on what the note joined live sync with, a missing word keeps the draft", () => {
+  expect(handOver(draft, record("# Trip\none three "))).toBe(draft);
+});
+
+test("a word missing from the record, and from what it took over, keeps the draft and what is known", () => {
+  expect(handOver(draft, record("# Trip\none two four five ", { took: "# Trip\none two " }))).toEqual({ ...draft, took: "# Trip\none two " });
+});
+
+test("a word met only by chance further on does not count as held", () => {
+  const typed = { ...draft, text: "# Trip\none two the " };
+  expect(handOver(typed, record("# Trip\none two four and the five "))).toBe(typed);
+});
+
+test("words only the draft has go in where they were typed, once", () => {
+  expect(withOnlyCopies("# Trip\none two four ", "# Trip\none two three ", ["# Trip\none two four "])).toBe("# Trip\none two three four ");
+  expect(withOnlyCopies("one two", "one two three", ["one two"])).toBe("one two three");
+});
+
+test("typed after everything was sent, on the version the record is at: the newest, and restored as before", () => {
+  const note = { text: "# Trip\none two three four ", etag: "c2.doc-1.r2" };
+  expect(draftOnOpen(draft, record(note.text, { unsent: false, etag: "c2.doc-1.r2" }), note)).toBe(draft);
+  expect(draftOnOpen(draft, record(note.text, { unsent: false }), note)).toBe("clear");
+});
+
+test("a record with words to send goes before the draft's", () => {
+  expect(draftOnOpen(draft, record("# Trip\none two four "), { text: "# Trip\n", etag: "c2.doc-1.r2" })).toBe("wait");
+});

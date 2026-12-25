@@ -91,6 +91,8 @@ export interface Draft {
   /** The etag the draft was typed against; `null` for a note being created. */
   baseEtag: string | null;
   savedAt: number;
+  /** The text the note joined live sync with, on a draft kept past that for words the sync record lacks (`oldDraft.ts`). */
+  took?: string;
 }
 
 function decode<T>(raw: string | null): Cached<T> | null {
@@ -246,6 +248,7 @@ export async function getDraft(
       text: parsed.text,
       baseEtag: parsed.baseEtag,
       savedAt: typeof parsed.savedAt === "number" ? parsed.savedAt : 0,
+      ...(typeof parsed.took === "string" ? { took: parsed.took } : {}),
     };
   } catch {
     return null;

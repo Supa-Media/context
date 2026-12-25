@@ -381,6 +381,9 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
       if (next.legacyAdopted !== undefined) {
         offlineRef.current.adoptLegacy(next.legacyAdopted);
       }
+      // The draft from before live sync goes once the record holds its words, or it comes back as "Yours" (SUPA-456).
+      const path = editorRef.current.path;
+      if (path !== null && next.status !== "storing") void offlineRef.current.handOverDraft(path, next.legacyAdopted?.text);
       dispatch({ type: "collaboration", ...next });
     },
     [],
