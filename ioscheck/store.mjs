@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 const held = new Map();
 let mode = "ok";
+let yes = false;
 const clock = () => new Date().toISOString().slice(11, 23);
 const log = (said, line = `${clock()} ${said}`) => (console.log(line), appendFileSync("/tmp/out/store.log", `${line}\n`));
 // A gap here is this process not being run at all: the machine, not the app.
@@ -20,7 +21,14 @@ createServer((ask, answer) => {
   ask.on("end", () => {
     const body = Buffer.concat(parts);
     if (ping) return answer.end("ok");
-    if (ask.url === "/asked") return log("the key heard a press"), answer.end("ok");
+    if (ask.url === "/asked") return log(`the key heard a press; the account says ${yes ? "yes" : "no"}`), answer.end(yes ? "yes" : "no");
+    if (ask.url === "/account/reset") return (yes = false), log("account reset"), answer.end("ok");
+    if (ask.url.startsWith("/account/")) {
+      const said = ask.url.slice(9);
+      // The yes arrives but its answer never does, and the no never arrives: the app is closed first.
+      if (mode === "late") return log(said === "yes" ? "the yes landed, unanswered" : "a no was lost"), void (said === "yes" && (yes = true));
+      return (yes = said === "yes"), log(`account says ${said}`), answer.end("ok");
+    }
     if (!(ask.headers["content-type"] ?? "").startsWith("application/json")) log(`#${n} all here after ${Date.now() - from} ms`);
     if (ask.url === "/mode") return (mode = body.toString()), log(`mode ${mode}`), answer.end("ok");
     if (ask.url === "/api/action") {

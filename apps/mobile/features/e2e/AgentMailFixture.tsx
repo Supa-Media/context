@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { LoadingGroup } from "../design/components/LoadingGroup";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { getFunctionName } from "convex/server";
 import { liveSpeech } from "../voice/phone/liveSpeech";
 import { MailApp } from "../console/agentMail/MailApp";
 import { densityFor } from "../app/frame";
@@ -157,8 +158,12 @@ export function FakeTex() {
 
 const styles = StyleSheet.create({ page: { flex: 1 } });
 
-/** Throwaway: the account's answer held in memory; the recording goes by the app's own sending code to a stand-in on this machine. */
+/** Throwaway: the app's own consent and sending code, its own storage, and a made-up account on this machine. */
 function standInSpeech() {
-  let yes = false;
-  return { ...liveSpeech({} as never, { url: "http://127.0.0.1:4777", token: () => "made-up" }), allowed: async () => (await fetch("http://127.0.0.1:4777/asked", { method: "POST" }).catch(() => null), yes), allow: async () => void (yes = true) };
+  const ask = (path: string) => fetch("http://127.0.0.1:4777" + path, { method: "POST" });
+  const client = {
+    query: async () => ({ account: "made-up", dictation: { allowed: (await (await ask("/asked")).text()) === "yes" } }),
+    mutation: async (name: never) => void (await ask(getFunctionName(name).endsWith(":allowTranscription") ? "/account/yes" : "/account/no")),
+  };
+  return liveSpeech(client as never, { url: "http://127.0.0.1:4777", token: () => "made-up" });
 }

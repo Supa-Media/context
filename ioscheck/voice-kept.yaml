@@ -1,0 +1,34 @@
+# Allow, Not now while the yes saves, the app closed before the no gets out: the account says yes, the phone kept the no.
+appId: lc.context.mobile
+---
+- launchApp: { stopApp: true, permissions: { microphone: allow } }
+- openLink: "context://e2e-fixture?screen=agent-mail&at=voice"
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: { id: "agent-mail-chat-.*" }, timeout: 60000 }
+- tapOn: { id: "agent-mail-chat-.*", index: 0 }
+- tapOn: { id: "agent-mail-topic-.*", index: 0 }
+- extendedWaitUntil: { visible: { id: "agent-mail-mic" }, timeout: 20000 }
+- tapOn: { id: "agent-mail-mic" }
+- extendedWaitUntil: { visible: "Use AI to type what you say\\?", timeout: 15000 }
+- runScript: { file: mode.js, env: { MODE: "late" } }
+- tapOn: { id: "transcription-consent-allow" }
+- tapOn: { id: "transcription-consent-decline" }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: "Listening.*"
+- takeScreenshot: kept-1-not-now
+- stopApp
+- runScript: { file: mode.js, env: { MODE: "ok" } }
+- launchApp: { stopApp: true, permissions: { microphone: allow } }
+- openLink: "context://e2e-fixture?screen=agent-mail&at=voice"
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: { id: "agent-mail-chat-.*" }, timeout: 60000 }
+- tapOn: { id: "agent-mail-chat-.*", index: 0 }
+- tapOn: { id: "agent-mail-topic-.*", index: 0 }
+- extendedWaitUntil: { visible: { id: "agent-mail-mic" }, timeout: 20000 }
+- tapOn: { id: "agent-mail-mic" }
+- extendedWaitUntil: { visible: "Use AI to type what you say\\?", timeout: 15000 }
+- assertNotVisible: "Listening.*"
+- takeScreenshot: kept-2-asked-again
+- tapOn: { id: "transcription-consent-allow" }
+- extendedWaitUntil: { visible: "Listening. Press again to stop.", timeout: 20000 }
+- takeScreenshot: kept-3-listening

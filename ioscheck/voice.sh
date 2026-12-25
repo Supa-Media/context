@@ -15,8 +15,9 @@ xcrun simctl install "$ID" /tmp/Context.app
 cd /tmp/out
 for i in $(seq 24); do sysctl -n vm.loadavg | awk '{exit !($2 < 5)}' && break; sleep 10; done; sysctl -n vm.loadavg
 said=0
-try() { echo "== $1 ${2:-}" >> store.log; flow "$1" 420 "${2:-}"; r=$?; [ $r = 0 ] || { said=$r; xcrun simctl io "$ID" screenshot "$1-${2:-}-stopped.png"; }; }
+try() { echo "== $1 ${2:-}" >> store.log; curl -s -X POST http://127.0.0.1:4777/account/reset; flow "$1" 420 "${2:-}"; r=$?; [ $r = 0 ] || { said=$r; xcrun simctl io "$ID" screenshot "$1-${2:-}-stopped.png"; }; }
 try voice-first
+try voice-kept
 try voice-press
 try voice-reply light
 xcrun simctl ui "$ID" appearance dark
