@@ -16,6 +16,7 @@ import { arriveAlone, leaveBehind } from "../leaving";
 import { fonts, leading, motion, pointerType as t, radii } from "../tokens";
 import { useThemedStyles, type Colors, type Shadows } from "../theme";
 import { Button, ButtonGroupContext, DialogButtonSizeContext } from "./Button";
+import { FocusReturn } from "./FocusReturn";
 import { Icon } from "./Icon";
 import { useSharedReducedMotion } from "./Reveal";
 import { Text } from "./Text";
@@ -131,6 +132,7 @@ export function Dialog({
       // this way for App Review, and every dialog now is.
       supportedOrientations={ORIENTATIONS}
     >
+      <FocusReturn />
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.avoid}>
       <Pressable
         tabIndex={-1}

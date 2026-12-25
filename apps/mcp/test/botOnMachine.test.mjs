@@ -625,7 +625,7 @@ test("in the real workspace object, a bot's run is never handed to Tex, and its 
   store.rows.pinWorkspace(WS);
   assert.equal(typeof store.botComputers.deliver, "function");
   const keys = await keyPair();
-  store.machines.add({ id: "mch_nora", name: "Studio", os: "linux", ownerId: "user_nora", publicKey: keys.publicKey });
+  store.machines.add({ id: "mch_nora", name: "Studio", os: "linux", ownerId: "user_nora", publicKey: keys.publicKey, service: true });
   store.machines.set("mch_nora", { bots: "mine" });
   // The upgrade answer carries a socket, which Node's Response refuses: the object's own answer is not what is tested.
   globalThis.Response = class extends realResponse {

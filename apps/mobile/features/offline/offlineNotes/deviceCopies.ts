@@ -1,6 +1,7 @@
 import { getNote, putNote } from "../cache";
 import { forgetMirroredNote, mirroredNote, putMirroredNotes } from "../mirror";
 import { isFolderOp } from "../outboxPaths";
+import { publishMirrorNotesChanged } from "../mirrorEvents";
 import { mirroredPathsWithin, moveMirroredBody } from "../mirrorMove";
 import { neededEtags } from "../mirrorHolds";
 import { openSavedCopies } from "../savedCopies";
@@ -86,7 +87,9 @@ export function rememberCreatedCopy(
       if (mirror === null) return;
       const needed = await neededEtags(store, workspaceId);
       if (!mine()) return;
-      await putMirroredNotes(mirror, epoch, scope, workspaceId, [note], needed, Date.now());
+      const kept = await putMirroredNotes(mirror, epoch, scope, workspaceId, [note], needed, Date.now());
+      // Home reads this copy: tell it, rather than leave the new note for the next sync to announce.
+      if (kept && mine()) publishMirrorNotesChanged(workspaceId);
     })().catch(() => {});
 }
 

@@ -15,7 +15,8 @@ import { readNoteForGateway } from "../tools/dispatch.js";
 import { listMeta } from "../vault/entries.js";
 import { environmentOf } from "./environment.js";
 import { environmentSignInFacts, environmentSignInsOn, ownSignInPresent } from "./environmentSignIns.js";
-import { dedicatedOn } from "../machines/ownComputers.js";
+import { loginsFor, readForLogins } from "./computerLogins.js";
+import { computerLoginsOn, dedicatedOn } from "../machines/ownComputers.js";
 import { environmentNeedsSecrets } from "./machineRunGate.js";
 import { cardOnOurModels, helpersBoxOn } from "./onTex.js";
 import { runnerBound } from "./runnerClient.js";
@@ -61,6 +62,18 @@ async function environmentRunner({ store, session, env, bot, card, picked, setti
 }
 
 /**
+ * What a start on a computer would ask with where logins may be used there (`machines/botHelpers.js`): the version its
+ * person approves, the environment, and which tools that environment has a login for. A place that would refuse the start
+ * then says so here, and a server with nothing signed in is offered for the tools Context adds a login for.
+ */
+async function loginsAsked(card, { store, session, env, needs, readNote, listVault }) {
+  const read = await readForLogins(card, { store, session, readNote });
+  if (read.skip) throw new Error("card unread");
+  const logins = needs ? await loginsFor(store, read.environment, env, { list: listVault }) : null;
+  return { version: read.version, environment: read.environment?.name ?? null, logins: logins !== null, loginTools: ["claude", "codex"].filter((tool) => logins?.[tool] !== undefined) };
+}
+
+/**
  * `card` is the caller's own, read now (`texBotCard`); `store` reads as the bot's person. Throws when something could not
  * be read, so a bot whose vault is briefly out of reach is asked about again and never told that it has nowhere to run.
  */
@@ -70,11 +83,13 @@ export async function botRunners({ store, session, env, bot, card }, { readNote 
   const box = await environmentRunner({ store, session, env, bot, card, picked, settings });
   const machineId = helperComputerOf(card.props);
   if (machineId === null || !flagOn(session, "bots.own-computers")) return [box];
-  const answer = await callWorkspace(env, session.workspaceId, "ws.machine.runners", { bot: { ownerId: session.actorUserId, name: bot }, machineId });
+  const needs = !picked.skip && (await environmentNeedsSecrets(store, picked.environment, { list: listVault }));
+  const asked = picked.skip || !computerLoginsOn(session) ? {} : await loginsAsked(card, { store, session, env, needs, readNote, listVault });
+  const answer = await callWorkspace(env, session.workspaceId, "ws.machine.runners", { bot: { ownerId: session.actorUserId, name: bot }, machineId, ...asked });
   if (answer?.ok !== true) throw new Error("computers unread");
   // The rules a start on a computer is held to (`machines/botHelpers.js`): no secret goes there, so a
   // bot that needs one is offered only a computer kept for its person's bots, and never a colleague's for `only_my_computers`.
-  const barred = picked.skip ? "badEnvironment" : (await environmentNeedsSecrets(store, picked.environment, { list: listVault })) ? "needsSecrets" : null;
+  const barred = picked.skip ? "badEnvironment" : needs ? "needsSecrets" : null;
   const computers = settings.onlyMyComputers ? answer.runners.filter((runner) => runner.mine) : answer.runners;
   const open = (dedicated) => barred === null || (barred === "needsSecrets" && dedicated === true && dedicatedOn(session));
   return [...computers.map(({ mine: _mine, dedicated, ...runner }) => (open(dedicated) ? runner : { ...runner, closed: barred })), box];
