@@ -193,5 +193,5 @@ test("off with THREAD_RESUME, for a run with no coordinator and for a stopped bo
   const store = storage();
   await store.put("threadFiles", { records: { stamp: "a", key: "k", parts: 1, size: 4 } });
   await bringThreads(runnerOf(() => "not json", { store }), log);
-  assert.deepEqual(log.lines, [{ event: "threads_save_failed" }, { event: "threads_bring_failed" }]);
+  assert.deepEqual(log.lines, [{ event: "threads_save_failed", why: "refused" }, { event: "threads_bring_failed" }]);
 });

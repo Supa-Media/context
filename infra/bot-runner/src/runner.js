@@ -41,7 +41,7 @@ import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
 import { aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "./warm.js";
-import { STEP_MS, within } from "./within.js";
+import { STEP_MS, within, whyFailed } from "./within.js";
 import { gaveUp, grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
@@ -232,8 +232,8 @@ export class BotRunner extends DurableObject {
     try {
       const sent = await sendSignals(this, run, { checkPulls });
       if (sent.length) log({ event: "signals", sent: sent.length, kinds: [...new Set(sent.map((item) => item.signal))] });
-    } catch {
-      log({ event: "signals_failed" });
+    } catch (error) {
+      log({ event: "signals_failed", why: whyFailed(error) });
     }
   }
 
