@@ -346,6 +346,13 @@ async function offlineMeeting(bridge: DesktopBridge): Promise<void> {
   await report("offline-ended", { started, stopped, ended });
 }
 
+/** Connected, then left alone for longer than the app takes to look at Messages by itself. */
+async function messages(bridge: DesktopBridge): Promise<void> {
+  if ((await bridge.connection.get()).state !== "connected") return approveSelf(bridge);
+  await pause(25_000);
+  await report("messages", { gateway: (await bridge.connection.get()).gateway, status: await attempt(() => bridge.imessage?.status()) });
+}
+
 const scenarios: Record<string, () => Promise<void>> = {
   async connect() {
     const { bridge, refusal } = inspectDesktopBridge(window as never);
@@ -356,6 +363,11 @@ const scenarios: Record<string, () => Promise<void>> = {
     const { bridge, refusal } = inspectDesktopBridge(window as never);
     if (bridge === null) return report("offline-ended", { refusal });
     await offlineMeeting(bridge);
+  },
+  async messages() {
+    const { bridge, refusal } = inspectDesktopBridge(window as never);
+    if (bridge === null) return report("messages", { refusal });
+    await messages(bridge);
   },
   async bridge() {
     const { bridge, refusal } = inspectDesktopBridge(window as never);

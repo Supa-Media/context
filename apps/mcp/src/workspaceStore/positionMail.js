@@ -101,8 +101,13 @@ export function owner(bots, seat) {
   const card = bots?.cardOfMail(seat.actor);
   return (card && cardOwner(card)) || null;
 }
+/**
+ * A thread begun with somebody's bot in the position is that person's: their next bot there works it, and so do they, or
+ * their Tex, once they hold it themselves. Anybody else who takes the position starts with their own threads.
+ */
 export function visible(row, seat, bots) {
-  return seat && (!row.principal || owner(bots, seat) === row.principal);
+  if (!seat || !row.principal) return Boolean(seat);
+  return (seat.kind === "human" ? (seat.handle?.toLowerCase() ?? null) : owner(bots, seat)) === row.principal;
 }
 
 // Only explicit addresses create an entry. Subsequent replies stay in that

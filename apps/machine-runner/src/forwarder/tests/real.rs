@@ -9,41 +9,57 @@ use std::path::Path;
 use std::process::Output;
 
 /// A stand-in Context that gives every request the same whole answer, until the program hands back what a tool said.
-async fn canned(kind: &'static str, body: &'static str) -> (String, Arc<Mutex<Vec<Seen>>>) {
+pub(super) async fn canned(
+    kind: &'static str,
+    body: &'static str,
+) -> (String, Arc<Mutex<Vec<Seen>>>) {
+    answering(move |seen| {
+        let body = if tool_said(seen) { CODEXS_ANSWER } else { body };
+        (kind, body.to_string())
+    })
+    .await
+}
+
+/// A stand-in Context that gives each request `answer`'s: its kind and its words.
+pub(super) async fn answering(
+    answer: impl Fn(&Seen) -> (&'static str, String) + Clone + Send + Sync + 'static,
+) -> (String, Arc<Mutex<Vec<Seen>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/machines/out", listener.local_addr().unwrap());
     let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
     let kept = seen.clone();
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
-            let kept = kept.clone();
+            let (kept, answer) = (kept.clone(), answer.clone());
             let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let kept = kept.clone();
+                let (kept, answer) = (kept.clone(), answer.clone());
                 async move {
                     let (head, b) = req.into_parts();
                     let b = b.collect().await?.to_bytes().to_vec();
-                    kept.lock().unwrap().push(Seen {
+                    let asked = Seen {
                         method: head.method.to_string(),
                         headers: head.headers,
                         body: b,
-                    });
-                    let (account, tool_said) = {
-                        let kept = kept.lock().unwrap();
-                        (chatgpts(kept.last()), tool_said(kept.last()))
                     };
-                    let (state, kind, body) = match account {
-                        Some(false) => {
-                            ("refused", "application/json", r#"{"error":"not_allowed"}"#)
+                    let json = "application/json";
+                    let (state, kind, body) = match chatgpts(&asked) {
+                        Some(false) => ("refused", json, r#"{"error":"not_allowed"}"#.into()),
+                        Some(true) => ("used", json, ACCOUNTS.into()),
+                        None => {
+                            let (kind, body) = answer(&asked);
+                            ("used", kind, body)
                         }
-                        Some(true) => ("used", "application/json", ACCOUNTS),
-                        None if tool_said => ("used", kind, CODEXS_ANSWER),
-                        None => ("used", kind, body),
                     };
-                    let mut r = Response::new(http_body_util::Full::new(Bytes::from_static(
-                        body.as_bytes(),
-                    )));
+                    kept.lock().unwrap().push(asked);
+                    let wants_a_password = body == WHO_ARE_YOU;
+                    let mut r = Response::new(http_body_util::Full::new(Bytes::from(body)));
                     if state == "refused" {
                         *r.status_mut() = hyper::StatusCode::FORBIDDEN;
+                    }
+                    if wants_a_password {
+                        *r.status_mut() = hyper::StatusCode::UNAUTHORIZED;
+                        let ask = HeaderValue::from_static("Basic realm=\"a website\"");
+                        r.headers_mut().insert("www-authenticate", ask);
                     }
                     let h = r.headers_mut();
                     h.insert("x-context-out", HeaderValue::from_static(state));
@@ -60,8 +76,11 @@ async fn canned(kind: &'static str, body: &'static str) -> (String, Arc<Mutex<Ve
     (url, seen)
 }
 
-fn tool_said(seen: Option<&Seen>) -> bool {
-    seen.is_some_and(|s| String::from_utf8_lossy(&s.body).contains("function_call_output"))
+/// The answer of a website that wants a name and a password.
+const WHO_ARE_YOU: &str = "who are you?";
+
+fn tool_said(seen: &Seen) -> bool {
+    String::from_utf8_lossy(&seen.body).contains("function_call_output")
 }
 
 /// Runs a program as a run is started, with a home of its own that is signed in to nothing.
@@ -74,8 +93,8 @@ const ACCOUNTS: &str = r#"{"accounts":[{"id":"context-adds-this","workspace_back
 
 /// What Context does with a request for ChatGPT: answers which account it is, lets a question to the model through (None,
 /// as for every other website), and refuses the rest.
-fn chatgpts(seen: Option<&Seen>) -> Option<bool> {
-    let to = address(seen?);
+fn chatgpts(seen: &Seen) -> Option<bool> {
+    let to = address(seen);
     let path = to.strip_prefix("https://chatgpt.com/backend-api/")?;
     match path {
         "wham/accounts/check" => Some(true),
@@ -103,7 +122,6 @@ async fn started_at(
     started_in(home.path(), None, program, args, url, hosts).await
 }
 
-/// `home` outlives the run, as the runner's own folder does.
 async fn started_in(
     home: &Path,
     resume: Option<&str>,
@@ -111,6 +129,19 @@ async fn started_in(
     args: &[&str],
     url: &str,
     hosts: &[&str],
+) -> Output {
+    started_with(home, resume, program, args, url, hosts, &[]).await
+}
+
+/// `home` outlives the run, as the runner's own folder does. `given` is what else the computer's environment holds.
+async fn started_with(
+    home: &Path,
+    resume: Option<&str>,
+    program: &Path,
+    args: &[&str],
+    url: &str,
+    hosts: &[&str],
+    given: &[(&str, String)],
 ) -> Output {
     let mut s = spec(url);
     s.hosts = hosts.iter().map(|h| h.to_string()).collect();
@@ -121,11 +152,11 @@ async fn started_in(
     };
     let logins = Logins {
         url: url.into(),
-        hosts: vec![],
+        hosts: hosts.iter().map(|h| h.to_string()).collect(),
         claude: Some(LoginKind::SignIn),
         codex: Some(codexs(hosts)),
     };
-    let env = RunEnv::new(held, &logins, home, &home.join("kept"), resume)
+    let env = RunEnv::new(held, &logins, home, Some(&home.join("kept")), resume)
         .await
         .unwrap();
     let work = home.join("work");
@@ -137,6 +168,7 @@ async fn started_in(
         .env("HOME", home)
         // The run adds its own git setting after these.
         .envs(std::env::vars().filter(|(name, _)| name.starts_with("GIT_CONFIG_")))
+        .envs(given.iter().map(|(name, value)| (*name, value)))
         .env("GIT_TRACE_CURL", "1")
         .env("GIT_TRACE", "1")
         .current_dir(&work)
@@ -164,7 +196,7 @@ async fn started_in(
     }
 }
 
-fn address(seen: &Seen) -> String {
+pub(super) fn address(seen: &Seen) -> String {
     let token = &seen.headers["x-context-out-token"];
     String::from_utf8(URL_SAFE_NO_PAD.decode(token).unwrap()).unwrap()
 }
@@ -219,7 +251,160 @@ async fn git_does_not_keep_the_forwarders_password() {
     assert!(!said.contains("credential-osxkeychain"), "{said}");
 }
 
-const CLAUDES_ANSWER: &str = concat!(
+// Threat: "the person's own git settings, or an address written for ssh, send a push out on their key".
+#[tokio::test]
+async fn git_reaches_github_through_the_forwarder_whatever_the_computer_says() {
+    let own = concat!(
+        "[url \"ssh://git@127.0.0.1:1/\"]\n\tinsteadOf = https://github.com/\n",
+        "[credential]\n\thelper = \"!echo password=the-computers-own; echo username=me; #\"\n",
+    );
+    let hub = "github.com";
+    for to in [
+        format!("https://{hub}/acme/app"),
+        format!("git@{hub}:acme/app"),
+        format!("ssh://git@{hub}/acme/app"),
+    ] {
+        let (url, seen) = canned("text/plain", "hello from the website").await;
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join(".gitconfig"), own).unwrap();
+        let args = ["ls-remote", &to];
+        let out = started_at(home, Path::new("git"), &args, &url, &["github.com"]).await;
+        let seen = seen.lock().unwrap();
+        let asked = seen.first().map(address).unwrap_or_default();
+        let expected = "https://github.com/acme/app/info/refs?service=git-upload-pack";
+        assert_eq!(asked, expected, "{to}: {out:?}");
+    }
+}
+
+// Threat: "an address nobody thought of, or settings given in the environment, start ssh on the person's key".
+#[cfg(unix)]
+#[tokio::test]
+async fn git_never_starts_ssh_where_the_run_brings_github() {
+    use std::os::unix::fs::PermissionsExt;
+    let hub = "github.com";
+    let https = format!("https://{hub}/acme/app");
+    let to_ssh = format!("url.ssh://git@{hub}/.insteadOf");
+    let kept = |i: usize| {
+        (
+            format!("GIT_CONFIG_KEY_{i}"),
+            format!("GIT_CONFIG_VALUE_{i}"),
+        )
+    };
+    type Given = Vec<(String, String)>;
+    let mut counted: Given = vec![("GIT_CONFIG_COUNT".into(), "9".into())];
+    for i in 0..9 {
+        counted.push((kept(i).0, to_ssh.clone()));
+        counted.push((kept(i).1, format!("https://{hub}/")));
+    }
+    let parameters = vec![(
+        "GIT_CONFIG_PARAMETERS".to_string(),
+        format!("'{to_ssh}'='https://{hub}/'"),
+    )];
+    let mut tries: Vec<(String, Given, bool)> = [
+        format!("ssh://{hub}/acme/app"),
+        format!("{hub}:acme/app"),
+        format!("ssh://git@{hub}:22/acme/app"),
+        format!("ssh://git@ssh.{hub}:443/acme/app"),
+        format!("git@ssh.{hub}:acme/app"),
+        format!("git@{}:acme/app", "GitHub.com"),
+        format!("git+ssh://git@{hub}/acme/app"),
+        format!("ssh+git://git@{hub}/acme/app"),
+        format!("org-1@{hub}:acme/app"),
+        "work:acme/app".to_string(),
+    ]
+    .into_iter()
+    .map(|to| (to, vec![], false))
+    .collect();
+    tries.push((https.clone(), counted, true));
+    tries.push((https, parameters, true));
+    for (to, more, reaches) in tries {
+        let (url, seen) = canned("text/plain", "hello from the website").await;
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join("bin");
+        let started = home.path().join("ssh-was-started");
+        std::fs::create_dir(&bin).unwrap();
+        let ssh = bin.join("ssh");
+        std::fs::write(&ssh, format!("#!/bin/sh\n: > '{}'\n", started.display())).unwrap();
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let mut given = vec![
+            ("PATH", path),
+            ("GIT_SSH", ssh.display().to_string()),
+            ("GIT_SSH_COMMAND", ssh.display().to_string()),
+        ];
+        given.extend(
+            more.iter()
+                .map(|(name, value)| (name.as_str(), value.clone())),
+        );
+        let git = Path::new("git");
+        let args = ["ls-remote", &to];
+        let run = |hosts| started_with(home.path(), None, git, &args, &url, hosts, &given);
+        // Where the run brings no GitHub, git is left as the computer has it: so the stand-in ssh is one git starts.
+        // (A count is what the runner itself was started with, not what this test gives.)
+        if !more.iter().any(|(name, _)| name == "GIT_CONFIG_COUNT") {
+            let out = run(&["api.example.org"]).await;
+            assert!(started.exists(), "{to}: {out:?}");
+            std::fs::remove_file(&started).unwrap();
+        }
+        let out = run(&["github.com"]).await;
+        assert!(!started.exists(), "{to}: {out:?}");
+        assert_eq!(!seen.lock().unwrap().is_empty(), reaches, "{to}: {out:?}");
+    }
+}
+
+// Threat: "a folder's own git settings name a password helper, which answers with the person's password".
+#[tokio::test]
+async fn git_asks_no_password_helper_where_the_run_brings_github() {
+    let home = tempfile::tempdir().unwrap();
+    let work = home.path().join("work");
+    std::fs::create_dir(&work).unwrap();
+    let git = |args: &[&str]| {
+        let mut cmd = std::process::Command::new("git");
+        assert!(cmd
+            .args(args)
+            .current_dir(&work)
+            .status()
+            .unwrap()
+            .success());
+    };
+    git(&["init", "-q"]);
+    let asked = "!echo asked > ../helper-was-asked; #";
+    git(&["config", "credential.helper", asked]);
+    let marker = home.path().join("helper-was-asked");
+    // Where the run brings no GitHub, git asks it, as the computer has it.
+    for (host, asks) in [("api.example.org", true), ("github.com", false)] {
+        let (url, seen) = canned("text/plain", WHO_ARE_YOU).await;
+        let to = format!("https://{host}/acme/app");
+        let args = ["ls-remote", &to];
+        let given = [("GIT_TERMINAL_PROMPT", "0".to_string())];
+        let program = Path::new("git");
+        let out = started_with(home.path(), None, program, &args, &url, &[host], &given).await;
+        assert!(!seen.lock().unwrap().is_empty(), "{to}: {out:?}");
+        assert_eq!(marker.exists(), asks, "{to}: {out:?}");
+        let _ = std::fs::remove_file(&marker);
+    }
+}
+
+/// `gh` checks certificates with a Mac's own list alone, so there this can't work, and the bot is told to use curl.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_real_gh_answers_through_it() {
+    let Some(gh) = named("CONTEXT_TEST_GH") else {
+        return;
+    };
+    let (url, seen) = canned("application/json", r#"{"full_name":"acme/app"}"#).await;
+    let args = ["api", "repos/acme/app", "--jq", ".full_name"];
+    let out = started(&gh, &args, &url, &["github.com", "api.github.com"]).await;
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        "acme/app",
+        "{out:?}"
+    );
+    let seen = seen.lock().unwrap();
+    assert_eq!(address(&seen[0]), "https://api.github.com/repos/acme/app");
+}
+
+pub(super) const CLAUDES_ANSWER: &str = concat!(
     "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-made-up\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n",
     "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
     "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello through the forwarder.\"}}\n\n",
@@ -296,7 +481,7 @@ async fn no_setting_sends_claude_code_round_it() {
     }
 }
 
-const CODEXS_ANSWER: &str = concat!(
+pub(super) const CODEXS_ANSWER: &str = concat!(
     "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\"}}\n\n",
     "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"item_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Hello through the forwarder.\"}]}}\n\n",
     "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"usage\":{\"input_tokens\":1,\"input_tokens_details\":null,\"output_tokens\":1,\"output_tokens_details\":null,\"total_tokens\":2}}}\n\n",
@@ -458,6 +643,7 @@ async fn the_real_codex_may_write_in_context() {
     std::fs::write(&tools, CONTEXTS_TOOLS).unwrap();
     std::fs::set_permissions(&tools, std::fs::Permissions::from_mode(0o700)).unwrap();
     let args = crate::codex::args(&crate::codex::CodexPlan {
+        boxed: false,
         workdir: &home.path().join("work"),
         resume_thread: None,
         runner_exe: &tools,

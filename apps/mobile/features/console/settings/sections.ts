@@ -104,6 +104,8 @@ export interface SettingsSectionSpec {
    * that do change.
    */
   pendingOnly?: boolean;
+  /** Absent unless this is the iPhone app, the only one alerts are sent to. */
+  iPhoneOnly?: boolean;
   /**
    * Absent unless this deployment sells something.
    *
@@ -196,6 +198,20 @@ export const SETTINGS_SECTIONS = [
       a row.
     */
     pendingOnly: true,
+  },
+  {
+    /*
+      Whether this iPhone is told of new messages. It was only a group low on Profile, and the owner looked for it here
+      and couldn't find it (Seyi, 2026-12-25: "I dont even see notification settings").
+    */
+    key: "notifications",
+    keywords: "notifications notification alerts alert push new messages mail mentions bell sound iphone phone",
+    label: "Notifications",
+    scope: "account",
+    group: "You",
+    icon: "bell",
+    personalOnly: false,
+    iPhoneOnly: true,
   },
   {
     /*
@@ -644,6 +660,8 @@ export function settingsSectionsFor(
     // answer. Same shape, different question: one asks what the product
     // offers, this asks what is true for this person right now.
     if (section.pendingOnly === true && shown[section.key] !== true) return false;
+    // And the row for what only the iPhone app has.
+    if (section.iPhoneOnly === true && shown[section.key] !== true) return false;
     // And the row about money, absent while nothing is sold.
     if (section.pricedOnly === true && shown[section.key] !== true) return false;
     // Account sections belong to the person, not to whichever context they

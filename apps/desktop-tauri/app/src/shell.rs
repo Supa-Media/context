@@ -111,8 +111,7 @@ impl Shell {
             settings,
             tokens: connection.clone(),
             machine_grant,
-            fake: shell.flags.fake,
-            preview: shell.flags.preview,
+            flags: shell.flags.clone(),
             audio_key,
             events: Arc::new(Events(shell.clone())),
         });
@@ -141,7 +140,7 @@ impl Shell {
         self.on_main(|shell| {
             if let Err(why) = window::create(shell) {
                 eprintln!("[desktop] there is no window: {why}");
-                std::process::exit(1);
+                crate::leave::now(1);
             }
             if let Some(link) = &shell.flags.link {
                 window::open_link(shell, link);
@@ -249,7 +248,7 @@ impl Shell {
 
 /// Two copies of the app with different folders never share a credential.
 pub fn keychain_account(what: &str, flags: &Flags) -> String {
-    if !flags.custom_data_dir && !flags.preview {
+    if !flags.custom_data_dir && !flags.preview() {
         return what.to_owned();
     }
     let name: String = folder_id(flags)

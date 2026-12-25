@@ -187,7 +187,13 @@ export const confirmEmailProof = action({
 
 // ── Signed in (board k3's footer) ──────────────────────────────────────────
 
-/** The devices signed in to this account: when each started, and which is this one. */
+/**
+ * The devices signed in to this account: when each started, and which is this one.
+ *
+ * This one is read by itself, never left to the page of the newest hundred:
+ * the app takes an empty list to mean its own session has ended, and goes to
+ * sign-in (`EndedSession`), so a live session must always be in it.
+ */
 export const mySessions = query({
   args: {},
   returns: v.array(
@@ -199,11 +205,13 @@ export const mySessions = query({
     const current = await liveSessionOf(ctx, userId);
     const now = Date.now();
     const labels = await deviceLabelsOf(ctx, userId);
-    const sessions = await ctx.db
+    const mine = current === null ? null : await ctx.db.get(current);
+    const newest = await ctx.db
       .query("authSessions")
       .withIndex("userId", (q) => q.eq("userId", userId))
+      .order("desc")
       .take(100);
-    return sessions
+    return [...(mine === null ? [] : [mine]), ...newest.filter((session) => session._id !== current)]
       .filter((session) => session.expirationTime > now)
       .sort((a, b) => b._creationTime - a._creationTime)
       .map((session) => {

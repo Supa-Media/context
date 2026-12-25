@@ -10,7 +10,7 @@
  * Reading a metric's sheets without `canSee` (in `areaMetrics.js` `sheetAt`) fails "a sheet this connection can't
  * read makes the value hidden". Dropping `withRoutineBrief` from `read_note` in `dispatch.js` fails "fetching a
  * routine note brings its run brief". Writing a template over a note already there fails "pulse keeps a routine
- * already there".
+ * already there". Taking the `TEX_FOLDER` line out of `areasRootFrom` fails "a Tex routine never gets a brief".
  */
 
 import assert from "node:assert/strict";
@@ -123,6 +123,26 @@ test("a routine fetched where the tree names no Areas folder still brings its br
   const out = said(await callTool("read_note", { path: "areas/finance/routines/daily/check.md" }, store, "team"));
   assert.match(out, /# Run brief/);
   assert.match(out, /The areas folder is `areas\/`; this area is `areas\/finance\/`\./);
+});
+
+test("a Tex routine never gets a brief: with no Areas folder, with the jobs unanswered, or with Tex's folder renamed", async () => {
+  const note = "---\nat: 9am\n---\nRemind me to water the plant.\n";
+  for (const [jobs, folder] of [
+    [{ served: true, jobs: { areas: null, tex: "tex" }, roots: ["tex"] }, "tex"],
+    [{ served: false }, "tex"],
+    [{ served: true, jobs: { areas: null, tex: "helper" }, roots: ["helper"] }, "helper"],
+    [{ served: true, jobs: { areas: "areas", tex: "tex" }, roots: ["areas", "tex"] }, "tex"],
+  ]) {
+    for (const path of [`${folder}/routines/daily/plant.md`, `${folder}/routines/once/plant.md`, `${folder}/groups/walkers/routines/daily/plant.md`]) {
+      const { store } = await world({ [path]: note, [`${folder}/about.md`]: "# Tex\n" });
+      const served = store.treeFacts;
+      store.treeFacts = async (request) => (request.ask === "jobs" ? jobs : served(request));
+      const read = await callTool("read_note", { path }, store, "private");
+      assert.equal(read.isError, undefined, said(read));
+      // What Tex saves back is everything below the header, so it has to be the note and nothing else.
+      assert.equal(said(read).slice(said(read).indexOf("\n\n") + 2), note, path);
+    }
+  }
 });
 
 test("the brief is worked out over the tree's listing, as orient is, not the store's own (which lists nothing)", async () => {

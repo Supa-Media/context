@@ -87,6 +87,15 @@ jest.mock("convex/react", () => {
   return { ...actual, useConvexAuth: () => mockAuthState };
 });
 
+// What the layout hands it; what it does with that is `endedSession.test.ts`'s.
+let mockRefused: boolean | null = null;
+jest.mock("../features/auth/EndedSession", () => ({
+  EndedSession: ({ refused }: { refused: boolean }) => {
+    mockRefused = refused;
+    return null;
+  },
+}));
+
 // Imported after the mocks, which is what `jest.mock`'s hoisting is for.
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { ConvexProvider } = require("convex/react") as typeof import("convex/react");
@@ -357,13 +366,18 @@ describe("the (app) gate on a cold start", () => {
 
 /**
  * A client that answers each query by name — `listMyWorkspaces`,
- * `listMyInvitations` and `getStorageBinding` each get their own reply.
+ * `listMyInvitations` and `getStorageBinding` each get their own reply. An
+ * `Error` is a refusal: thrown, as the real client does.
  */
 function routedClient(answers: Record<string, unknown>) {
   const { getFunctionName } = require("convex/server") as typeof import("convex/server");
   const client = {
     watchQuery: (query: never) => ({
-      localQueryResult: () => answers[getFunctionName(query).split(":")[1]!],
+      localQueryResult: () => {
+        const answer = answers[getFunctionName(query).split(":")[1]!];
+        if (answer instanceof Error) throw answer;
+        return answer;
+      },
       onUpdate: () => () => {},
       journal: () => undefined,
     }),
@@ -378,6 +392,29 @@ function routedClient(answers: Record<string, unknown>) {
   };
   return client as never;
 }
+
+test("a session the server says is over is looked into, and one it answers is left alone", () => {
+  mockAuthState = { isLoading: false, isAuthenticated: true };
+  mockPathname = "/console";
+  const refusal = new ConvexError({ code: "NOT_AUTHENTICATED", message: "Not authenticated" });
+  // What each of the layout's reads answers a session that has ended.
+  const ended = render(
+    routedClient({
+      listMyWorkspaces: refusal,
+      listMyInvitations: refusal,
+      myMessageReads: null,
+      myDomainWorkspaces: [],
+      mySetup: null,
+      myFlags: [],
+    }),
+  );
+  expect(ended.error).toBeNull();
+  expect(ended.html).toContain('data-testid="stack"');
+  expect(mockRefused).toBe(true);
+
+  render(signedInClient([{ workspaceId: "w1", slug: "nora", kind: "personal", role: "owner" }]));
+  expect(mockRefused).toBe(false);
+});
 
 describe("an unfinished setup, at sign-in", () => {
   const { markResumeAsked, resetResumeAsked } =

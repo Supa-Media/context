@@ -833,6 +833,17 @@ describe("the read-only form", () => {
     expect(answer).toEqual({ status: "chats", keys: [key] });
   });
 
+  test("names a chat's workspaces by id alone, and changes nothing", async () => {
+    const w = await world();
+    const before = await w.t.run(async (ctx) => await ctx.db.get(w.chatId));
+    const ask = (key: unknown, secret?: string) => post(w.t, { roster: { workspacesOf: key } }, secret);
+    expect(await ask(before!.groupKey)).toEqual({ code: 200, answer: { status: "workspaces", ids: [w.pinned] } });
+    expect(await ask("d".repeat(64))).toEqual({ code: 200, answer: { status: "workspaces", ids: [] } });
+    for (const odd of ["", "d".repeat(63), "D".repeat(64), 7, null, [before!.groupKey]]) expect((await ask(odd)).code).toBe(400);
+    expect((await ask(before!.groupKey, "wrong-secret")).code).toBe(401);
+    expect(await w.t.run(async (ctx) => await ctx.db.get(w.chatId))).toEqual(before);
+  });
+
   test("nothing kept or answered holds a number or an email", async () => {
     const w = await world();
     await list(w, [ADA, "ada@example.invalid", CY, LINE], w.t0);

@@ -13,7 +13,7 @@ use tauri::Manager;
 
 use crate::flags::{packaged, Flags, Smoke};
 use crate::shell::Shell;
-use crate::{ground, menu, tray, window};
+use crate::{ground, leave, menu, tray, window};
 
 const DEADLINE: Duration = Duration::from_secs(30);
 const NEEDED: [&str; 7] = ["undo", "cut", "copy", "paste", "selectall", "close", "quit"];
@@ -36,7 +36,7 @@ pub fn arm(flags: &Flags) {
 
 fn end(code: i32, why: &str) -> ! {
     println!("[smoke] {why}");
-    std::process::exit(code)
+    leave::now(code)
 }
 
 pub fn report(shell: &Arc<Shell>) {

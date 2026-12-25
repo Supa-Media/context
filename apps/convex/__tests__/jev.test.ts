@@ -112,9 +112,11 @@ describe("nothing reaches Jev except through lib/jev", () => {
   });
 
   test("every feature is registered with a cap and a default", () => {
-    for (const feature of Object.values(JEV_FEATURES)) {
-      expect(feature.dailyCallsPerWorkspace).toBeGreaterThan(0);
+    for (const [name, feature] of Object.entries(JEV_FEATURES)) {
       expect(typeof feature.onByDefault).toBe("boolean");
+      // A bot is held by its card's dollars, asked by the gateway. Nothing else may go without a count.
+      if (name === "botRun") expect(feature.dailyCallsPerWorkspace).toBeNull();
+      else expect(feature.dailyCallsPerWorkspace).toBeGreaterThan(0);
     }
   });
 });
