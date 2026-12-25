@@ -60,13 +60,13 @@ export function meaningTierFor(visibility) {
   return undefined;
 }
 
-async function shortHash(text) {
-  const bytes = new TextEncoder().encode(text);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest).slice(0, 20), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+
+/** The first 20 bytes: a passage's id has to fit in Vectorize's 64. */
+const pathHash = async (path) => (await sha256Hex(path)).slice(0, 40);
 
 /**
  * The key a note's passages are filed under: its note id where it has one,
@@ -89,12 +89,12 @@ export function meaningKeyOf(path, noteId) {
  * with the same hash have the same fingerprint, so one already held is not made again.
  */
 export function passageHash(text) {
-  return shortHash(`${MEANING_MODEL}\n${modelInput(text)}`);
+  return sha256Hex(`${MEANING_MODEL}\n${modelInput(text)}`);
 }
 
 /** Every id one note's passages can have, in passage order. `key` is `meaningKeyOf`'s. */
 export async function meaningIdsFor(key) {
-  const hash = await shortHash(key);
+  const hash = await pathHash(key);
   return Array.from({ length: MEANING_MAX_PASSAGES }, (_, index) => `${hash}-${index}`);
 }
 

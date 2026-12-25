@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
-import { LAYOUT, workspaceMeaning } from "../src/workspaceStore/meaningIndex.js";
+import { LAYOUT, quantized, signBits, workspaceMeaning } from "../src/workspaceStore/meaningIndex.js";
 import { MEANING_DIMENSIONS, MEANING_MODEL } from "../src/search/meaning/embed.js";
 import { meaningPassages, passageHash } from "../src/search/meaning/project.js";
 
@@ -208,7 +208,7 @@ test("the hash is of the model and the exact text sent, title included", async (
   assert.notEqual(await passageHash(one), await passageHash(two));
   assert.equal(await passageHash("a\u0000b"), await passageHash("a b"), "a control character is sent as a space");
   const { createHash } = await import("node:crypto");
-  assert.equal(await passageHash("lantern"), createHash("sha256").update(`${MEANING_MODEL}\nlantern`).digest("hex").slice(0, 40));
+  assert.equal(await passageHash("lantern"), createHash("sha256").update(`${MEANING_MODEL}\nlantern`).digest("hex"));
 });
 
 test("a new model comes with a new layout, which empties the index", () => {
@@ -229,6 +229,51 @@ test("an index from before the hash answers as it did, and is made again a note 
   assert.equal((await kept.build()).sent.length, count, "its first change sends every passage, as before");
   await kept.objects.put(KEY, `${text}\nanother last line\n`);
   assert.equal((await kept.build()).sent.length, 1, "and the next only its own");
+});
+
+// The code from before the hash, on the same tables: a changed text deletes the row's passages and adds them with none, and
+// a moved or re-tiered note has its path and tier rewritten in place.
+// Sabotage: match a passage by its place where it has no hash, and the old code's fingerprints stand for new words.
+test("new code, then the code before it, then new again: no fingerprint is ever trusted for other words", { skip }, async () => {
+  const text = long(120);
+  const kept = await fresh("plans/a.md", SHARED, text);
+  const old = {
+    async edited(path, body) {
+      await kept.objects.put(KEY, body);
+      kept.sql.exec("DELETE FROM ws_meaning_passages WHERE row_id = ?", "r1");
+      const passages = [];
+      meaningPassages(path, body).forEach((passage, chunk) => {
+        const vector = fingerprint(passage);
+        const norm = Math.sqrt(vector.reduce((sum, value) => sum + value * value, 0));
+        const { q, scale } = quantized(Float32Array.from(vector, (value) => value / norm));
+        const bits = new Uint8Array(signBits(vector).buffer);
+        kept.sql.exec("INSERT INTO ws_meaning_passages (row_id, path, chunk, tier, bits, q, scale) VALUES (?, ?, ?, ?, ?, ?, ?)", "r1", path, chunk, "team", bits, new Uint8Array(q.buffer), scale);
+        passages.push({ id: kept.query("SELECT last_insert_rowid() AS id")[0].id, chunk, bits });
+      });
+      const ids = new Uint8Array(Float64Array.from([passages.length, ...passages.flatMap(({ id, chunk }) => [id, chunk])]).buffer);
+      kept.sql.exec("UPDATE ws_meaning_held SET path = ?, etag = ?, ids = ?, bits = ? WHERE row_id = ?", path, kept.objects.head(KEY).etag, ids, Buffer.concat(passages.map(({ bits }) => bits)), "r1");
+    },
+    moved(path) {
+      kept.place(path);
+      kept.sql.exec("UPDATE ws_meaning_passages SET path = ? WHERE row_id = ?", path, "r1");
+      kept.sql.exec("UPDATE ws_meaning_held SET path = ? WHERE row_id = ?", path, "r1");
+    },
+  };
+  const count = kept.held().passages.length;
+
+  old.moved("plans/b.md");
+  kept.meaning = kept.open();
+  const edited = `${text}\none\n`;
+  await kept.objects.put(KEY, edited);
+  assert.equal((await kept.build()).sent.length, 1, "a move by the old code leaves each hash with its fingerprint");
+  assert.deepEqual(kept.held(), (await fresh("plans/b.md", SHARED, edited)).held());
+
+  const turned = text.replaceAll("lantern", "harbor");
+  await old.edited("plans/b.md", turned);
+  kept.meaning = kept.open();
+  await kept.objects.put(KEY, edited);
+  assert.equal((await kept.build()).sent.length, count, "nothing the old code wrote stands");
+  assert.deepEqual(kept.held(), (await fresh("plans/b.md", SHARED, edited)).held(), "and the text from before it is made again");
 });
 
 test("a note changed again while the model answers keeps what it had until the next build", { skip }, async () => {
