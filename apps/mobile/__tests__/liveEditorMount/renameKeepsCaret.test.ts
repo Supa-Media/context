@@ -100,7 +100,7 @@ test("a different note opens as itself when the first one's letter has not reach
 });
 
 test("the app counts a note's earlier names from a rename, and none for a note it opens", () => {
-  const note = (path: string) => ({ path, text: TEXT, etag: "1", readOnly: false, visibility: "team" as const });
+  const note = (path: string) => ({ path, text: TEXT, etag: "1", readOnly: false, visibility: "team" as const, inherited: "team" as const, exception: false });
   const opened = editorReducer(emptyEditor, { type: "opened", note: note(OLD) });
   const once = editorReducer(opened, { type: "renamed", from: OLD, to: "a.md" });
   const twice = editorReducer(once, { type: "renamed", from: "a.md", to: "b.md" });
