@@ -4,8 +4,8 @@
 
 /**
  * Highlight as a control (SUPA-341): `==words==` from the phone's bar, the
- * right-click menu and ⌘⇧H, on and off again, and none of it while the
- * `notes.editor-ux` flag is off.
+ * right-click menu and ⌘⇧H, on and off again, and none of it where the
+ * new controls are off (`noteUx.ts`).
  */
 
 import { afterEach, describe, expect, jest, test } from "@jest/globals";

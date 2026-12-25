@@ -123,7 +123,7 @@ export type Command =
   | "italic"
   | "strikethrough"
   /**
-   * ⌘⇧H, while `notes.editor-ux` is on. Safari and Chrome on a Mac use it for
+   * ⌘⇧H, in the web build only (`useNoteUx.ts`). Safari and Chrome on a Mac use it for
    * Home and Firefox for History; all three give the page the key first, and
    * the editor takes it only with the caret in a note, as it does ⌘B and ⌘I.
    * The other candidate, ⌘⌥H, is macOS's own Hide Others, which never reaches

@@ -270,19 +270,6 @@ const FLAGS = Object.freeze({
     longLived: true,
     defaultOn: true,
   },
-  "notes.editor-ux": {
-    label: "Highlight and links that make the note",
-    description: "The note editor offers Highlight on the phone's writing bar, in the right-click menu and on a shortcut (SUPA-341). Off for everyone until QA passes.",
-    added: "2026-12-24",
-    expires: "2026-12-31",
-  },
-  "notes.editor-ux-web": {
-    label: "Highlight and links that make the note, web only",
-    description: "The same controls as notes.editor-ux, on the web and in the desktop app only; the iPhone app ignores this one (SUPA-341).",
-    added: "2026-12-24",
-    expires: "2026-12-31",
-    defaultOn: true,
-  },
   "app.instant-pages": {
     label: "Instant pages",
     description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",

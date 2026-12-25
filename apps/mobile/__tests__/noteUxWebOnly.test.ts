@@ -3,9 +3,9 @@
  */
 
 /**
- * `notes.editor-ux-web` turns the note editor's new controls on in the web
- * build and nowhere else (SUPA-341, `useNoteUx.ts`): the web goes first, while
- * nobody has tried a press and a hold on a real iPhone.
+ * The web build has the note editor's new controls and the iPhone app does not
+ * (SUPA-341, `useNoteUx.ts`), whatever was saved for the two flags that used to
+ * decide it: nobody has tried a press and a hold on a real iPhone.
  *
  * The real `NoteEditor` and the real host half of the iPhone's bridge
  * (`useExtras`), with only the editor's drawing stubbed: what the web view is
@@ -60,9 +60,8 @@ import { FLAGS } from "@context/shared/src/flags.cjs";
 import { AppFrame } from "../features/app/AppFrame";
 import { NoteEditor } from "../features/console/files/NoteEditor";
 import { emptyEditor } from "../features/console/files/editor";
-import { NOTE_UX_FLAG, noteUxOn, setNoteUx } from "../features/console/files/noteUx";
+import { noteUxOn, setNoteUx } from "../features/console/files/noteUx";
 import { useLinkedNote, type LinkedNote } from "../features/console/files/useLinkedNote";
-import { NOTE_UX_WEB_FLAG } from "../features/console/files/useNoteUx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -109,34 +108,24 @@ function openNote(platform: "web" | "ios", flags: string[]) {
 const ALL_ON = { highlight: true, webView: true, links: true, create: true };
 const ALL_OFF = { highlight: false, webView: false, links: false, create: false };
 
-describe("the web-only flag", () => {
-  test("turns the new controls on in the web build", () => {
-    expect(openNote("web", [NOTE_UX_WEB_FLAG])).toEqual(ALL_ON);
+/** What a person's flags could still say, from settings saved before the two ids were deleted. */
+const SAVED: [string, string[]][] = [
+  ["none, or both set to off", []],
+  ["notes.editor-ux-web on", ["notes.editor-ux-web"]],
+  ["notes.editor-ux on", ["notes.editor-ux"]],
+  ["both on", ["notes.editor-ux", "notes.editor-ux-web"]],
+];
+
+describe.each(SAVED)("saved setting: %s", (_name, flags) => {
+  test("the web has the new controls", () => {
+    expect(openNote("web", flags)).toEqual(ALL_ON);
   });
 
-  test("leaves the iPhone app's editor and its links off", () => {
-    expect(openNote("ios", [NOTE_UX_WEB_FLAG])).toEqual(ALL_OFF);
+  test("the iPhone app's editor and its links stay off", () => {
+    expect(openNote("ios", flags)).toEqual(ALL_OFF);
   });
 });
 
-test("the first flag still turns them on in both", () => {
-  expect(openNote("web", [NOTE_UX_FLAG])).toEqual(ALL_ON);
-  unmount?.();
-  expect(openNote("ios", [NOTE_UX_FLAG])).toEqual(ALL_ON);
-});
-
-test("with neither flag they are off in both", () => {
-  expect(openNote("web", [])).toEqual(ALL_OFF);
-  unmount?.();
-  expect(openNote("ios", [])).toEqual(ALL_OFF);
-});
-
-test("with the defaults in code, the web has them and the iPhone app does not", () => {
-  const byDefault = Object.keys(FLAGS).filter((id) => FLAGS[id]?.defaultOn === true || FLAGS[id]?.staff === true);
-  expect(FLAGS[NOTE_UX_FLAG]).toBeDefined();
-  expect(byDefault).toContain(NOTE_UX_WEB_FLAG);
-  expect(byDefault).not.toContain(NOTE_UX_FLAG);
-  expect(openNote("web", byDefault)).toEqual(ALL_ON);
-  unmount?.();
-  expect(openNote("ios", byDefault)).toEqual(ALL_OFF);
+test("neither id is a flag any more", () => {
+  expect(Object.keys(FLAGS).filter((id) => id.startsWith("notes.editor-ux"))).toEqual([]);
 });
