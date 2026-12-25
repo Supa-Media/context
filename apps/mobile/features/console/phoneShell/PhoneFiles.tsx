@@ -9,7 +9,7 @@ import type { FileBrowser } from "../files/browser";
 import { useChatHomeTitles, withChatHomeTitles } from "../files/chatHomeTitles";
 import { relabelled } from "../files/linkedTitle";
 import { buildTreeRows, type TreeRow } from "../files/tree";
-import { foldersToReveal, treeSheetTap } from "../files/TreeSheet";
+import { foldersToReveal, treeRowTap } from "../files/phoneTree";
 import { SwitcherMenu } from "../SwitcherMenu";
 
 /**
@@ -50,7 +50,7 @@ export function PhoneFiles({
   const titles = useChatHomeTitles();
   const rows = useMemo(() => withChatHomeTitles(relabelled(buildTreeRows({ listings, expanded, selectedPath }), titleEdit), titles), [listings, expanded, selectedPath, titleEdit, titles]);
   const press = (row: TreeRow) => {
-    const tap = treeSheetTap(row);
+    const tap = treeRowTap(row);
     if (tap === "toggle") files.toggleFolder(row.path);
     if (tap === "open" && files.select(row.path) !== false) onOpened();
   };

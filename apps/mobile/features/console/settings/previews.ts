@@ -139,7 +139,9 @@ export function settingsPreview(
       than swept into a `default`, so a section added to the catalogue and not
       to this switch is a compile error rather than a blank row nobody
       notices. Spelling and Tex are reached from Profile's rows and by
-      search, and their panels say their own state.
+      search, and their panels say their own state. Notifications: the iPhone
+      and the gateway say whether alerts are on, and only the page itself asks
+      them.
     */
     case "workspace":
     case "activity":
@@ -149,7 +151,6 @@ export function settingsPreview(
     case "emoji":
     case "folders":
     case "meetings":
-    // The iPhone and the gateway say whether alerts are on, and only the page itself asks them.
     case "notifications":
     case "spelling":
     case "tex":

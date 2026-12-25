@@ -92,7 +92,7 @@ export interface AppFrameProps {
   lead?: ReactNode;
   /**
    * The open notes, hanging from the foot of the title bar. **Pointer layouts
-   * only** — tabs are a pointer instrument and a phone has `RecentSheet`.
+   * only** — tabs are a pointer instrument and a phone has search's recent list.
    *
    * A slot in the frame rather than a strip the editor region draws, because
    * the thing that makes a tab look like a tab is the *boundary*: the active

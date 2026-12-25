@@ -22,7 +22,7 @@ import {
 /**
  * THE TAB SLOT IS THE POINTER LAYOUT'S, AND THE FRAME SAYS SO ITSELF.
  *
- * Tabs are a pointer instrument — a phone has `RecentSheet` over `history.ts`
+ * Tabs are a pointer instrument — a phone has search's recent list
  * — and `console/_layout.tsx` has always guarded the slot with `!phone`. That
  * guard is worth keeping, because it avoids building a strip nothing will
  * draw, but it is the *caller's*, and a prop whose contract lives only in its
