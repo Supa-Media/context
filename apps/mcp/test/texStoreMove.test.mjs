@@ -11,6 +11,7 @@ import { texBucket, texStoreStub, texTimers } from "../src/texStore/wire.js";
 import { KEEP_OLD_MS, TexMoved, placeOf } from "../src/texStore/move.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { everyAlarm } from "../src/texStore/alarms.js";
+import { savepoints } from "./savepoints.mjs";
 import { durableSql } from "./texStoreFixture.mjs";
 
 const OWNER = "person:ws_mover";
@@ -89,6 +90,7 @@ async function movingWorld() {
 
 function freshStorage() {
   const storage = {
+    transactionSync: (work) => savepoints(storage.sql)(work),
     sql: durableSql(),
     alarm: undefined,
     setAlarm(at) {
