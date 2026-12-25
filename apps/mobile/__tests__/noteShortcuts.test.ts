@@ -292,9 +292,11 @@ describe("the menu's checkbox row", () => {
 
   test("leaves the title alone while they are off too, however often it is chosen", () => {
     const { view, doc } = mount("# Trip\n\nwords", 3);
-    choose(view);
-    choose(view);
-    expect(doc()).toBe("# Trip\n\nwords");
+    // After each one: here, without the title's own lock, a second would take the first off again.
+    for (const _choice of [1, 2]) {
+      choose(view);
+      expect(doc()).toBe("# Trip\n\nwords");
+    }
   });
 });
 
