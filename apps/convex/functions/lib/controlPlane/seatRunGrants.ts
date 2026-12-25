@@ -60,6 +60,8 @@ export interface SeatRunInfo {
   path: string;
   mailboxId: string;
   asks: SeatAsk[];
+  /** The seat's own person's handles (current and former), so only their line settles an ask. */
+  person?: string[];
 }
 
 /** A run's ask as the control plane keeps it: the line, and the member whose line it is (their own, or their bot's). */
@@ -141,6 +143,8 @@ export async function mintSeatRunToken(
   if ((await getMembership(ctx, run.workspaceId, run.userId)) === null) return null;
   const asks = await liveSeatAsks(ctx, run.workspaceId, run.seat.asks);
   if (asks.length === 0) return null;
+  const ownerWorkspace = await ctx.db.get(run.ownerWorkspaceId);
+  const person = ownerWorkspace === null ? [] : [ownerWorkspace.slug, ...(ownerWorkspace.formerSlugs ?? [])].map((name) => name.toLowerCase()).filter((name, i, all) => name !== "" && all.indexOf(name) === i);
   // The record that this person's Tex was woken to answer for them (Torvalds's review of #1796): who asked, on which
   // note. Names and a path, never a word of the mail.
   await recordAudit(ctx, {
@@ -163,6 +167,7 @@ export async function mintSeatRunToken(
       path: run.path,
       mailboxId: run.mailboxId,
       asks: asks.map(({ at, from, writer, attempt }) => ({ at, from, writer, ...(attempt !== undefined ? { attempt } : {}) })),
+      ...(person.length > 0 ? { person } : {}),
     },
   });
   return "linked";

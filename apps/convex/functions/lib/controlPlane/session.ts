@@ -192,6 +192,7 @@ export const resolveGrantByAccessTokenReturns = v.union(
         path: v.string(),
         mailboxId: v.string(),
         asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.optional(v.id("users")), attempt: v.optional(v.number()) })),
+        person: v.optional(v.array(v.string())),
       }),
     ),
     workspaceId: v.id("workspaces"),

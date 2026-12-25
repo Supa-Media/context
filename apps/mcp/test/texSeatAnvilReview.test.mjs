@@ -235,7 +235,7 @@ test("a plain FYI from another bot in the thread does not drop the first ask", (
   }
   // The person answering it still settles it.
   const person = mailNote([...base, { at: AT2, from: "@mira", to: "steve-jobs", text: "Approved.", re: AT }]);
-  assert.deepEqual(seatTurns(person, "2026-12-24T19:00:00.000Z", [{ at: AT, from: "steve-jobs" }]), []);
+  assert.deepEqual(seatTurns(person, "2026-12-24T19:00:00.000Z", [{ at: AT, from: "steve-jobs" }], ["mira"]), []);
 });
 
 test("two askers in one thread each get an answer, addressed to that asker", async () => {
@@ -296,4 +296,21 @@ test("only /tex/mail-run's own marked dispatch may write a seat answer; the same
   // A spread, as the route's dispatch makes it (`readsAs`), keeps the mark.
   assert.equal(seatRunRefusal({ ...routeSession }, { name: "write_note", arguments: answer }), null);
   assert.equal(seatRunRefusal(seatSession(), { name: "write_note", arguments: answer }), SEAT_RUN_REFUSAL, "the model's call");
+});
+
+// Torvalds's review of #1796 (6504655107): only the seat's own person, or the asked position, settles an ask.
+test("another member's plain note after the ask does not settle it", () => {
+  const base = [{ at: AT, from: "steve-jobs", to: "role:pos-12", text: "[topic: Post] Can you approve the post?", kind: "ask" }];
+  const note = mailNote([...base, { at: AT2, from: "@noor", to: "role:pos-12", text: "Noted, thanks.", re: AT }]);
+  const turns = seatTurns(note, "2026-12-24T19:00:00.000Z", [{ at: AT, from: "steve-jobs" }], ["mira"]);
+  assert.equal(turns.length, 1, "another member's plain note leaves the ask");
+  assert.equal(turns[0].replyTo, AT);
+});
+
+test("the asker adding a plain detail to their own ask does not settle it", () => {
+  const base = [{ at: AT, from: "@jon", to: "role:pos-12", text: "[topic: Post] Can you approve the post?", kind: "ask" }];
+  const note = mailNote([...base, { at: AT2, from: "@jon", to: "role:pos-12", text: "Also, the caption is ready.", re: AT }]);
+  const turns = seatTurns(note, "2026-12-24T19:00:00.000Z", [{ at: AT, from: "@jon" }], ["mira"]);
+  assert.equal(turns.length, 1, "the asker's own follow-up detail leaves the ask");
+  assert.equal(turns[0].replyTo, AT);
 });

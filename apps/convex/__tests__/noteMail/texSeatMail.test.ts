@@ -113,7 +113,7 @@ describe("an ask to a Tex-held executive assistant seat", () => {
     expect(session).toMatchObject({ clientId: TEXTS_CLIENT_ID, defaultWorkspaceId: team });
     expect(session?.scopes).not.toContain("context:private");
     expect(session?.workspaces).toEqual([{ workspaceId: team, slug: "supa", role: "editor", kind: "shared", grantedNames: [] }]);
-    expect(session?.seatRun).toEqual({ workspaceId: team, path: PATH, mailboxId: woke.body.mailboxId, asks: [{ at: AT, from: "steve-jobs", writer: jon }] });
+    expect(session?.seatRun).toEqual({ workspaceId: team, path: PATH, mailboxId: woke.body.mailboxId, asks: [{ at: AT, from: "steve-jobs", writer: jon }], person: ["mirako"] });
     // Reads: the team tier in the shared workspace, nothing at all in the personal one.
     expect(await readClearance(t, run!.accessToken, team)).toMatchObject({ scope: "team", names: [] });
     expect(await readClearance(t, run!.accessToken, miraWs)).toBeNull();

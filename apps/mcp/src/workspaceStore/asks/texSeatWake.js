@@ -34,11 +34,14 @@ import { isBotPair } from "../../mail/botPairs.js";
 import { isGroupNote } from "../../mail/botGroups.js";
 import { handlesKept } from "../mailRows/sameChat.js";
 import { orgChart } from "../orgChart.js";
+import { chart, deliveryOf } from "../positionMail.js";
+import { obligations } from "../obligations.js";
+import { TEX, texInboxIn } from "../texInbox.js";
 import { isConversation } from "../positionConversations.js";
 import { principalOf, texAssists } from "../principals.js";
 import { cardsIn } from "./looks.js";
 
-const { parseMail } = mail;
+const { parseMail, approvalOf } = mail;
 
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 /** Only a line from the last hour wakes. */
@@ -118,6 +121,30 @@ export function writerMember(store, from) {
   return people.find((each) => bare(each.handle) === bare(owner))?.account ?? null;
 }
 
+
+/**
+ * Whether Tex's own inbox (#1845, `texInbox.js`) takes this ask. Where it does, this seat wake must not also wake Tex,
+ * or Tex answers twice. The inbox takes an ask to a position Tex holds while `CONTEXT_TEX_INBOX` is on, unless it is an
+ * ask for approval, the person wrote it to their own Tex position, or the thread was already handed back to the person.
+ */
+function inboxTakes(store, line, owner, noteId) {
+  if (!texInboxIn(store.sql)) return false;
+  const routing = typeof store.orgRouting === "function" ? store.orgRouting() : null;
+  if (!routing) return false;
+  if (approvalOf(line.text)) return false;
+  const current = chart(store.sql);
+  const writer = writerMember(store, line.from);
+  const personWrote = typeof line.from === "string" && line.from.startsWith("@");
+  for (const id of addressed(line)) {
+    const delivery = deliveryOf(current, id, Date.now(), routing);
+    if (delivery?.handler !== TEX || delivery.owedBy !== owner) continue;
+    if (personWrote && writer === delivery.owedBy) continue;
+    if (typeof line.thread === "string" && obligations(store.sql).returned("mail", noteId, line.thread, delivery.owedBy)) continue;
+    return true;
+  }
+  return false;
+}
+
 /** The positions a line is addressed to, as ids without "role:". */
 function addressed(line) {
   const to = typeof line.to === "string" && line.to.startsWith("role:") ? [line.to.slice(5)] : [];
@@ -187,6 +214,8 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
       if (writer === null) continue;
       for (const [owner, ids] of seats) {
         if (!targets.some((id) => ids.has(id))) continue;
+        // Tex's inbox already has this ask (#1845): do not wake Tex a second time for it.
+        if (inboxTakes(store, line, owner, noteId)) continue;
         const held = byOwner.get(owner) ?? { since: lineAt, asks: [] };
         held.since = Math.min(held.since, lineAt);
         held.asks.push({ at: line.at, from: line.from, writer });

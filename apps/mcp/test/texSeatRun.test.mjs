@@ -463,7 +463,7 @@ test("an ask the person already closed or answered is not sent to the model", as
   const closed = mailNote([...base, { at: "2026-12-24T20:08:00.000Z", from: "mira", to: "steve-jobs", text: "Closing this.", kind: "close", re: AT }]);
   assert.deepEqual(seatTurns(closed, "2026-12-24T19:00:00.000Z", NAMED).map((turn) => turn.replyTo), [AT2]);
   const answered = mailNote([...base, { at: "2026-12-24T20:08:00.000Z", from: "@mira", to: "grok-bot", text: "Signed." }].map((e, i) => (i === 2 ? { ...e, re: AT2 } : e)));
-  assert.deepEqual(seatTurns(answered, "2026-12-24T19:00:00.000Z", NAMED).map((turn) => turn.replyTo), [AT]);
+  assert.deepEqual(seatTurns(answered, "2026-12-24T19:00:00.000Z", NAMED, ["mira"]).map((turn) => turn.replyTo), [AT]);
   const texAnswered = mailNote([...base, { at: "2026-12-24T20:08:00.000Z", from: "tex", to: "steve-jobs", text: withAnsweredAsks("Approved.", [{ at: AT, from: "steve-jobs" }]), kind: "ack", re: AT }]);
   assert.deepEqual(seatTurns(texAnswered, "2026-12-24T19:00:00.000Z", NAMED).map((turn) => turn.replyTo), [AT2]);
 });

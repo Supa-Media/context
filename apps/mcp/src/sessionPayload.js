@@ -66,7 +66,8 @@ function seatRunField(seatRun, { clientId, scopes, reach, setup, defaultWorkspac
   const [only] = reach;
   if (only.workspaceId !== workspaceId || only.kind !== "shared" || only.role === "owner" || only.grantedNames.length > 0) throw fail();
   if (only.homeOnly === true || only.askerOwn === true || only.people !== undefined || only.chatHome !== undefined) throw fail();
-  return { seatRun: Object.freeze({ workspaceId, path, mailboxId, asks: Object.freeze(kept) }) };
+  const person = Array.isArray(seatRun.person) ? seatRun.person.filter((name) => typeof name === "string" && name !== "" && name.length <= 64).map((name) => name.replace(/^@+/, "").toLowerCase()) : [];
+  return { seatRun: Object.freeze({ workspaceId, path, mailboxId, asks: Object.freeze(kept), ...(person.length > 0 ? { person: Object.freeze(person) } : {}) }) };
 }
 
 /** `{ helper }` from a session's helper field, `{}` when it has none; throws `fail()` on a malformed one. */

@@ -176,3 +176,29 @@ test("the switch, and the seats and writers it reads", async () => {
   assert.match(source, /this\.store\?\.texSeatWake\?\.noted\(key, change\)/);
   assert.match(source, /runIfDue\("texseatwake"/);
 });
+
+import { setTexInbox } from "../src/workspaceStore/texInbox.js";
+
+test("an ask Tex's inbox takes does not also wake the seat run, and every other ask still wakes", async () => {
+  const w = await office();
+  const inbox = { on: true };
+  setTexInbox(w.space.sql, () => inbox.on);
+  w.store.orgRouting = () => ({ hold: [] });
+  await w.send(ask(20, "steve-jobs"));
+  assert.deepEqual(await w.run(), [], "the inbox-claimed ask is skipped");
+  assert.equal(w.asked.length, 0);
+
+  inbox.on = false;
+  await w.send(ask(22, "steve-jobs"));
+  assert.deepEqual(await w.run(), ["acct-mira"], "with the inbox off, the ask wakes as before");
+  assert.equal(w.asked.length, 1);
+});
+
+test("an ask for approval is not taken by Tex's inbox, so the seat run still wakes", async () => {
+  const w = await office();
+  setTexInbox(w.space.sql, () => true);
+  w.store.orgRouting = () => ({ hold: [] });
+  await w.send(line(at(20, DAY), "steve-jobs", "role:pos-12", "[approval] Can you approve the post?", { kind: "ask" }));
+  assert.deepEqual(await w.run(), ["acct-mira"]);
+  assert.equal(w.asked.length, 1);
+});

@@ -156,7 +156,7 @@ export function answeredAsksOf(text) {
  * 4e980369). A named ask is left out only when it is settled: closed or answered by the person, or already answered by
  * Tex.
  */
-export function seatTurns(noteText, _readThrough, asks) {
+export function seatTurns(noteText, _readThrough, asks, person = null) {
   const { events } = mail.parseMail(typeof noteText === "string" ? noteText : "");
   const lines = events.filter((event) => event.kind === "mail");
   const byKey = new Map((Array.isArray(asks) ? asks : []).map((ask) => [`${ask.at}|${ask.from}`, ask]));
@@ -173,19 +173,28 @@ export function seatTurns(noteText, _readThrough, asks) {
     // An ask the person already closed or answered is not sent to the model (Torvalds's review of #1796, cde43f98).
     const thread = states.find((each) => each.id === event.thread || (typeof each.id === "string" && each.id.endsWith(`:${event.thread}`)));
     if (thread !== undefined && (thread.state === "closed" || thread.state === "answered")) return false;
-    // Settled only by the person, or by someone answering from the asked position, in its thread after it: a later line
-    // that is not silent and not itself an ask. Another bot's ask or plain FYI in the same thread settles nothing, so
-    // two askers in one thread each still get an answer (Anvil's review of #1796, 6503156460). A person signs with
-    // their `@handle`; the asked position is named `role:`.
+    // Settled only by the seat's own person, or by someone answering from the asked position, in its thread after it:
+    // a later line that is not silent and not itself an ask. Another member's plain note (`@noor`) settles nothing,
+    // and neither does the asker adding a detail to their own ask (Torvalds's review of #1796, 6504655107). Another
+    // bot's ask or plain FYI in the same thread settles nothing, so two askers in one thread each still get an answer
+    // (Anvil's review of #1796, 6503156460). A person signs with their `@handle`; the asked position is named `role:`.
     const askedPositions = [event.to, ...(Array.isArray(event.also) ? event.also : [])]
       .filter((name) => typeof name === "string" && name.startsWith("role:"))
       .map((name) => name.toLowerCase());
+    const bareName = (name) => String(name ?? "").replace(/^@+/, "").toLowerCase();
+    const personNames = new Set((Array.isArray(person) ? person : typeof person === "string" ? [person] : []).map(bareName).filter(Boolean));
+    const askerName = bareName(event.from);
     if (
       lines.some((each) => {
         if (each.thread !== event.thread || !(Date.parse(each.at) > Date.parse(event.at))) return false;
         if (SILENT_KINDS.includes(each.mailKind) || deliveredKind(each.mailKind) === "ask") return false;
         const from = String(each.from ?? "");
-        return from.startsWith("@") || askedPositions.includes(from.toLowerCase());
+        if (askedPositions.includes(from.toLowerCase())) return true;
+        if (!from.startsWith("@")) return false;
+        const who = bareName(from);
+        // The asker's own later line is a detail, never the seat person's answer.
+        if (who === askerName) return false;
+        return personNames.has(who);
       })
     )
       return false;
@@ -287,7 +296,7 @@ async function serveRun(request, store, session, env, deps) {
   const readStarted = Date.now();
   const note = await readNoteAs(dispatch, path, target.context);
   if (note === null) return json({ error: "not_readable" }, 404);
-  const allTurns = seat !== null ? seatTurns(note.note, box.readThrough, seat.asks) : [mailTurn(note.note, box.readThrough)].filter((turn) => turn !== null);
+  const allTurns = seat !== null ? seatTurns(note.note, box.readThrough, seat.asks, seat.person ?? null) : [mailTurn(note.note, box.readThrough)].filter((turn) => turn !== null);
   // A seat run answers the oldest threads first, at most MAX_SEAT_ANSWERS; the rest wait for a follow-up run.
   const turns = seat !== null ? allTurns.slice(0, MAX_SEAT_ANSWERS) : allTurns;
   const leftOver = seat !== null ? allTurns.slice(MAX_SEAT_ANSWERS) : [];
