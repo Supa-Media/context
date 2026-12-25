@@ -821,6 +821,10 @@ pub struct PairStart {
     pub public_key: String,
     pub name: String,
     pub facts: MachineFacts,
+    /// Only the system service's own pairing says it (`guard::install`). Without it Context sends this computer no bot's
+    /// run, turn or helper and no login.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

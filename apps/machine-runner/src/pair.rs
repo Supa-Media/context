@@ -68,11 +68,15 @@ pub fn approved(status: &PairStatus, endpoint: &str, name: &str) -> Result<(Mach
     ))
 }
 
-/// `service`: the system service's own pairing, which starts by itself after.
+/// `service`: the system service's own pairing, which starts by itself after. Context is told so, and keeps it.
 pub async fn pair(state: &State, endpoint: &str, name: &str, service: bool) -> Result<()> {
     let base = endpoint.trim_end_matches('/');
     if !crate::rules::endpoint_ok(base) {
         bail!("the endpoint must be https");
+    }
+    // The word says the key is out of a run's reach, which holds only for a key made in the keeper's account.
+    if service && !crate::guard::is_keepers_account()? {
+        bail!("only `service install --system` pairs this way");
     }
     let mut facts = crate::facts::gather().await;
     facts.repos = None;
@@ -86,6 +90,7 @@ pub async fn pair(state: &State, endpoint: &str, name: &str, service: bool) -> R
             public_key: state.public_key()?,
             name: name.to_string(),
             facts,
+            service: service.then_some(true),
         })
         .send()
         .await?
