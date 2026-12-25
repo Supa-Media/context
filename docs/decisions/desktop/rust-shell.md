@@ -70,3 +70,20 @@ on a difference.
 installed on some machines while this one is tested, and two processes writing
 one outbox would lose meetings. What the Electron app left is imported once.
 One copy runs per folder, and a second launch hands over its link and ends.
+
+### The app ends without the C library's exit handlers
+
+`std::process::exit` runs every exit handler while the other threads still work.
+AWS-LC, the crypto library under every request the app makes, has one that
+closes its random numbers for good. A thread that first asks for a random number
+after that locks its own state, asks for the same lock again, and the library
+aborts. On 2026-12-25 one test of 0.2.21 and one start in 80 of 0.2.23 ended
+that way, both on the Intel app under Rosetta. The race is in every build, and a
+person who hit it would have read "Context quit unexpectedly". Everything that
+has to be kept is written before that point, so nothing was lost.
+
+So the last step is `leave::now`, which is `_exit`: after `RunEvent::Exit` has
+closed the recording, saved and swapped in an update, and after Tauri's own
+cleanup. Going back to `std::process::exit`, or letting `App::run` end the
+process, brings the abort back. Held by `leave::tests::no_exit_handler_runs`, and
+for a real Quit on a Mac by `packaging/quit-mac.sh`.
