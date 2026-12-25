@@ -579,6 +579,8 @@ export function adoptCachedNotes(
       });
       if (!written) return false;
       index.entries.set(note.path, entryOf(note, copy.cachedAt));
+      // As in `putMirroredNotes`: no list has named it, so the next is read.
+      delete index.said;
       adopted = true;
     }
     return adopted;

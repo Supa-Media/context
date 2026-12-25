@@ -339,6 +339,15 @@ export async function listChanges(
   };
 }
 
+/**
+ * Whether an `unchanged` answer still speaks for what is here. A note saved while the list was on its way drops the
+ * mark the list was held against (`putMirroredNotes`), and this answer cannot say whether that note was lost.
+ */
+export async function stillStands(deps: Pick<MirrorSyncDeps, "store">, listing: ContextListing): Promise<boolean> {
+  const index = await readIndex(deps.store, listing.scope, listing.workspaceId);
+  return (listing.changes ? index?.changes : index?.said) !== undefined;
+}
+
 /** Whether this device's copy of a listed note is missing, or at another version. A version nobody gave is never current. */
 export function isStale(local: MirrorEntry | undefined, entry: ManifestEntry): boolean {
   return local === undefined || !local.body || entry.etag === undefined || (local.rawEtag ?? local.etag) !== entry.etag;

@@ -13,7 +13,7 @@ import { CONFIRMED_AGAIN_MS } from "./mirrorHeld";
 import type { MirrorStore } from "./mirrorStoreCore";
 import type { OpenNote, Visibility } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
-import { isStale, leavingOwed, listForSync, type ContextListing } from "./mirrorListing";
+import { isStale, leavingOwed, listForSync, stillStands, type ContextListing } from "./mirrorListing";
 
 export { MAX_MANIFEST_PAGES, listContext, listForSync, type ContextListing } from "./mirrorListing";
 
@@ -271,8 +271,8 @@ export async function refreshMetadata(
   target: { workspaceId: string; tier: VisibilityTier },
 ): Promise<"listed" | "failed" | "nothing"> {
   const listing = await listForSync(deps, target);
-  if (listing === null || listing === "aborted" || listing.unchanged === true) return "nothing";
-  if (listing.pagesListed === 0) return "failed";
+  if (listing === null || listing === "aborted" || (listing.unchanged && (await stillStands(deps, listing)))) return "nothing";
+  if (listing.unchanged === true || listing.pagesListed === 0) return "failed";
   // It downloads nothing, so what it names stays the next pass's to fetch.
   const committed = await commitListing(deps, await leavingOwed(deps, listing));
   if (committed !== null && deps.mine()) deps.onListed?.(listing.workspaceId);

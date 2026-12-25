@@ -10,6 +10,8 @@ Chromium both keep much of the memory that passes through.
   once an hour, when a download choice changed, when the copy is not whole, and
   when a note no list had named was saved here: if its reader then loses it, the
   list looks as it did before, and would have left the note on the device.
+  A note saved while the list was on its way counts too: "nothing changed" is then
+  not an answer, and the list is asked for again within a minute (`stillStands`).
   A list longer than a page (10,000 entries) carries no mark.
 - **A workspace with nothing to download is finished before the next one's list
   is asked for**, so all of them are never held at once.
