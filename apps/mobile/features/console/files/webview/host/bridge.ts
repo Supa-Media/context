@@ -51,6 +51,8 @@ export interface HostSink extends ExtrasSink {
   onVersionedChange?: (text: string, baseSnapshot: string) => string | null | undefined;
   onSave: () => void;
   onFocus?: (focused: boolean) => void;
+  /** The finger just put down is the note's own to drag sideways. */
+  onSideways?: () => void;
   /**
    * How tall the document laid out — see the `height` message.
    *
@@ -521,6 +523,9 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
           return;
         case "focus":
           sink.onFocus?.(message.focused);
+          return;
+        case "sideways":
+          sink.onSideways?.();
           return;
         case "height":
           /*

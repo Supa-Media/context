@@ -98,11 +98,12 @@ open, and one added there is missing.
    *Landed (2026-12-24, second PR):* the object's grant view (`ws.grants.view`, `workspaceStore/grantView.js`) takes
    the caller's blocked accounts and leaves out a row's view and edit names when every grant naming the caller on it
    was written by one of them (a grant with no writer is kept), as `blockedGrantNames` does. The control plane's
-   reader answer (`/gateway/grant-reader`) names who the caller blocked, so a reader with blocks is judged by the
+   reader answer (`grantReader.readerOf`) names who the caller blocked, so a reader with blocks is judged by the
    object instead of sent back to Convex; a held set without `granters` is not served to such a reader, and the
    gateway asks Convex as before. The gateway routes that first asked this way (`/files/granted-read`, `/files/granted-list`,
-   behind `shares.granted-in-objects`) had no caller and were removed with their flag (SUPA-369); the granted read
-   through Convex asks the object now, behind `shares.grants-from-object`. Tests:
+   behind `shares.granted-in-objects`) had no caller and were removed with their flag (SUPA-369), and then so was
+   `/gateway/grant-reader`, the Convex route they asked (SUPA-93); the granted read through Convex asks the object now,
+   behind `shares.grants-from-object`. Tests:
    `apps/mcp/test/grantView.test.mjs`, `apps/convex/__tests__/grantReader.test.ts`.
 4. **The rules do not change.** Guests never see `team`; a listed row opens only through its token; an edit grant
    adds the edit name; the reviewer account reaches nothing; a member never takes this path. Same engine, different
@@ -122,7 +123,7 @@ open, and one added there is missing.
    *Reader switch added, flag off (2026-12-24):* `shares.grants-from-object` (no `defaultOn`, no `staff`). Where it is
    on for every member of an object-home workspace (or `everyone`), `shares.readGrantedNote`, `writeGrantedNote` and
    `listGrantedFolder` take the grant from the object's `ws.grants.view` (`lib/grants/fromObject.ts` `resolveGrant`;
-   the reader's addresses, blocks and reviewer status from `grantReader.objectGrantReader`), and a listed folder's
+   the reader's addresses, blocks and reviewer status from `grantReader.readerOf`), and a listed folder's
    children from its `list` answer. `served: false` asks Convex as before; once the copy has stopped (`copyStale`) the
    object judges whatever the flag, and `served: false` refuses. An unreachable object fails the read; it never
    answers from the copy. The Shared with me list (`outsiderGrantsFor`) and the other `guestViewOf` callers are the

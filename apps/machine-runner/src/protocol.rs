@@ -31,6 +31,10 @@ pub fn pair_signing_text(pairing_id: &str) -> String {
 pub enum Tool {
     Claude,
     Codex,
+    /// Named for the engine choice both sides share; no runner starts it yet.
+    Antigravity,
+    /// Our own models, whose key goes to no computer: always refused here.
+    Pi,
 }
 
 impl Tool {
@@ -38,6 +42,8 @@ impl Tool {
         match self {
             Tool::Claude => "claude",
             Tool::Codex => "codex",
+            Tool::Antigravity => "antigravity",
+            Tool::Pi => "pi",
         }
     }
 }
@@ -97,13 +103,16 @@ impl When {
     }
 }
 
-/// What an assignment is (`Assign.kind`): a part of one of Tex's jobs, or a
-/// run of one of the workspace's bots. Absent means `job`.
+/// What an assignment is (`Assign.kind`): a part of one of Tex's jobs, a run
+/// of one of the workspace's bots, one attempt at a message of the owner's own
+/// chat, or one run of an orchestrator's helper. Absent means `job`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AssignKind {
     Job,
     Bot,
+    Turn,
+    Helper,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,6 +176,18 @@ pub struct MachineFacts {
     /// This runner takes an assignment's `kind`, so it can run a bot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bot_runs: Option<bool>,
+    /// This runner takes a `turn` (`Assign.kind`) and its `system`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_runs: Option<bool>,
+    /// This runner takes a `helper` (`Assign.kind`), its `forBot` and its `system`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub helper_runs: Option<bool>,
+    /// This runner answers a message that carries `ack` with `delivered`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_acks: Option<bool>,
+    /// This runner answers `checkRun` with `runState`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_checks: Option<bool>,
 }
 
 /// How a run's tool runs, from the gateway's production note, so it changes
@@ -290,11 +311,28 @@ pub struct Assign {
     pub computer_use: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<AssignKind>,
+    /// Only on a helper: the work is a workspace bot's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_bot: Option<bool>,
+    /// Only on a turn or a helper: the whole system prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
 }
 
 impl Assign {
+    /// A workspace bot's work, its helpers' too: everything that holds a bot's
+    /// run (`rules::check`, `confine::needed`) asks this.
     pub fn is_bot(&self) -> bool {
-        self.kind == Some(AssignKind::Bot)
+        match self.kind {
+            Some(AssignKind::Bot) => true,
+            Some(AssignKind::Helper) => self.for_bot == Some(true),
+            _ => false,
+        }
+    }
+
+    /// A run an orchestrator in the cloud drives: a turn or a helper.
+    pub fn is_node(&self) -> bool {
+        matches!(self.kind, Some(AssignKind::Turn | AssignKind::Helper))
     }
 }
 
@@ -312,6 +350,9 @@ pub struct Deliver {
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<u64>,
+    /// Answer with `delivered`, and take the id once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ack: Option<bool>,
 }
 
 /// Mail for the machine itself, not one run: a session on it joined a note's
@@ -340,6 +381,8 @@ pub struct Interrupt {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ack: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -357,6 +400,57 @@ pub enum CancelReason {
 pub struct Cancel {
     pub run_id: String,
     pub reason: CancelReason,
+}
+
+/// Asks how one run is, of the runner itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CheckRun {
+    pub run_id: String,
+    pub ask_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunPhase {
+    /// Its loop answered just now.
+    Running,
+    /// Over; its result is sent again.
+    Ended,
+    /// This runner holds no such run.
+    Unknown,
+}
+
+/// The answer to `checkRun`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RunState {
+    pub ask_id: String,
+    pub run_id: String,
+    pub state: RunPhase,
+    /// How long the tool has said nothing, while running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeliveredState {
+    /// In the tool's session, which does not say the model has read it.
+    Written,
+    /// Held until the tool's turn, or the step it interrupts, ends.
+    Queued,
+    /// The run ended first; nobody will read it.
+    Gone,
+}
+
+/// What became of a message that asked for an `ack`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Delivered {
+    pub run_id: String,
+    pub message_id: String,
+    pub state: DeliveredState,
 }
 
 /// The owner signs a coding tool in from the app: without a code, start the
@@ -499,6 +593,7 @@ pub enum ServerMsg {
     Mail(Mail),
     Interrupt(Interrupt),
     Cancel(Cancel),
+    CheckRun(CheckRun),
     SignIn(SignIn),
     Install(Install),
     Goodbye(Goodbye),
@@ -666,6 +761,8 @@ pub enum RunnerMsg {
     Status(Status),
     SignInState(SignInState),
     InstallState(InstallState),
+    Delivered(Delivered),
+    RunState(RunState),
 }
 
 // Pairing, over HTTPS.

@@ -27,6 +27,8 @@ export function useNoteRoom(options: {
   notePath: string | null;
   /** True while the open note is waiting on a conflict decision. */
   conflicted: boolean;
+  /** True while the open note is not on the server yet (`isUnsaved`), so there is no room to join. */
+  unsaved: boolean;
   /** The note as this device has it, for the one client that seeds the room. */
   textForSeed: () => string;
   /** The version `textForSeed` is, so typing can start before the first read (`offlineDraft.ts`). */
@@ -93,9 +95,17 @@ export function useNoteRoom(options: {
       at: a draft with no name yet has no path to key a room on, a locked note
       is not being read, and a conflict is a decision the person owes before
       anybody else's caret is worth drawing over it.
+
+      And a new note nobody has typed in is not on the server at all: the
+      gateway answers its room as it answers any missing note, so joining it
+      failed every time and said "Reconnecting" over an empty page for as long
+      as it stayed empty (M10, SUPA-343). The first save gives it a version,
+      and the room opens then. The path is still handed to `useCollaboration`
+      above, which has to know this note was on screen before it was shared.
     */
     enabled:
       !options.conflicted &&
+      !options.unsaved &&
       path !== null &&
       path.endsWith(".md") &&
       collaboration?.status !== "revoked" && collaboration?.status !== "unavailable",

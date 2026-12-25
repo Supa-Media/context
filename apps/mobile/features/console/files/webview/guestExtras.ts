@@ -35,6 +35,7 @@ import { listHost, type ListHostRef, type ListNote, type ListSource, type Proper
 import type { NoteLinkRef } from "../noteLinks";
 import { threadOpener } from "./openThread";
 import { PROTOCOL_VERSION, type ToGuest, type ToHost } from "./protocol";
+import { sidewaysTouch } from "./sidewaysTouch";
 
 export interface GuestExtras {
   /** Installed beside `editorStateFor`'s own. */
@@ -109,6 +110,7 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
       noteMail(),
       listHost.of(lists),
       threads.extension,
+      sidewaysTouch(() => post({ v: PROTOCOL_VERSION, type: "sideways" })),
     ],
     documentReplaced: () => {
       lists.generation = (lists.generation ?? 0) + 1;
