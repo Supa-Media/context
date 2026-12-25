@@ -314,7 +314,7 @@ export class MailStore {
       const all = deeper ? join(fresh, had.filter((each) => each.last_at !== ""), chatKey) : fresh;
       const rows = had === null || (live && !this.held) ? (live && deeper ? orderChats(all) : all) : keepOrder(had, all, chatKey);
       if (live && this.held) this.behind = true;
-      this.set({ people: this.meet(page.people) });
+      this.set({ people: this.meet(page.people), ...(view === "inbox" ? { answered: true } : {}) });
       if (page.pinned !== undefined) this.setPins(quieted(page.pinned, this.shutting));
       this.setChats(view, { rows, next: deeper ? this.state.chats[view].next : page.next, loading: false });
       this.keep();

@@ -46,7 +46,7 @@ export function PhoneShellFixture() {
   return (
     <ConvexProvider client={client}>
       <ConsoleGrantSessionContext.Provider value="made-up">
-        <PhoneShellForced.Provider value>{at === "mail" ? <InMail /> : <InNotes />}</PhoneShellForced.Provider>
+        <PhoneShellForced.Provider value>{at === "mail" || at === "nobody" || at === "nobody-member" ? <InMail at={at} /> : <InNotes />}</PhoneShellForced.Provider>
       </ConsoleGrantSessionContext.Provider>
     </ConvexProvider>
   );
@@ -101,15 +101,17 @@ function InNotes() {
   );
 }
 
-function InMail() {
+/** `nobody` is somebody new with no mail, and `nobody-member` one who may not add a bot or invite. */
+function InMail({ at }: { at: string }) {
   const data = useHarbor(null);
   const shell = usePhoneShellState({ phone: true, signedIn: true, page: "mail" });
   const [open, setOpen] = useState(true);
   const mail: MailRoute = { open, workspaceId: WORKSPACE, slug: WORKSPACE, me: "@ada", openMail: () => setOpen(true), openThread: () => {}, closeMail: () => setOpen(false), toggle: () => {} };
   const ports = useMemo(() => {
     learnFakeBots(fakeBots());
-    return fakePorts(fakeMail(), { Tex: FakeTex });
-  }, []);
+    if (at === "mail") return fakePorts(fakeMail(), { Tex: FakeTex });
+    return fakePorts(fakeMail({ threads: [], directs: [], bosses: [], peers: [], closed: [] }), { Tex: FakeTex, ...(at === "nobody" ? { addBot: () => {}, invite: () => {} } : {}) });
+  }, [at]);
   const none = () => {};
   return (
     <PhoneShell

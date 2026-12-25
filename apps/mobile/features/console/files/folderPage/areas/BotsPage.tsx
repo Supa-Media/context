@@ -183,8 +183,10 @@ export function BotsPage(props: BotsPageProps) {
     setAddPanel(true);
   };
   // Sent here from Agent Mail's "Add a bot": opened on it, and not sent on to Tex for having no bot yet.
-  const [sentToAdd] = useState(addBotAsked);
+  const [sentToAdd] = useState(() => addBotAsked(workspaceId));
   const mayAdd = addBot !== undefined;
+  // Left before it could open, it is not asked for any more.
+  useEffect(() => addBotAnswered, []);
   useEffect(() => {
     if (!sentToAdd || !mayAdd) return;
     addBotAnswered();

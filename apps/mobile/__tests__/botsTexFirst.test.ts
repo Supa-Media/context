@@ -180,11 +180,15 @@ describe("someone with only Tex", () => {
   });
 
   test("sent from Agent Mail to add a bot, the page opens on that, once, and not on Tex", async () => {
-    askToAddBot();
-    const container = await list(none);
+    askToAddBot("ws-other");
+    await list({ ...none, workspaceId: "ws-elsewhere" });
+    expect(mockOpened).toEqual(["tex"]);
+    mockOpened.length = 0;
+    askToAddBot("ws-1");
+    const container = await list({ ...none, workspaceId: "ws-1" });
     expect(mockOpened).toEqual([]);
     expect(one("bots-add", container).getAttribute("aria-current")).toBe("true");
-    expect(addBotAsked()).toBe(false);
+    expect(addBotAsked("ws-1")).toBe(false);
   });
 
   test("a list still being read sends nobody away", async () => {

@@ -359,7 +359,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const split = !stacked && width >= SPLIT_FROM && opened && place?.kind !== "chat";
 
   const { fit, edge } = useEdges(width, mode !== null);
-  const first = useFirstWays(store, state, ports, prompts.count, texHere ? () => go({ kind: "tex" }) : undefined);
+  const { first, finding: unsure } = useFirstWays(store, state, ports, prompts.count, ports.Tex === null ? undefined : texHere ? () => go({ kind: "tex" }) : shell!.openTex);
 
   // A saved nothing is not a nothing: until the count is read again there may be asks, so no 0 is said.
   const asksNow = (state.asks.counts?.you ?? 0) + prompts.count;
@@ -651,7 +651,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     (place?.kind === "tex" ? (
       texPane
     ) : place === null || (allClear && threadPane === null) ? (
-      <AllClear back={stacked ? back : null} ways={first?.screen ?? null} foot={<AskFoot acts={acts} chat={null} />}>{toClosed}</AllClear>
+      <AllClear back={stacked ? back : null} finding={unsure} ways={first?.screen ?? null} foot={<AskFoot acts={acts} chat={null} />}>{toClosed}</AllClear>
     ) : threadPane !== null && !split ? (
       threadPane
     ) : (

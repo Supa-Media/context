@@ -122,7 +122,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     ...(links === undefined ? {} : { links }),
     openFull: ({ path }) => onOpen(path),
     // A personal workspace has no bots page (`FolderPage.tsx`).
-    ...(!canEdit || here === undefined || here.kind === "personal" ? {} : { addBot: () => (askToAddBot(), onOpen(BOTS_FOLDER)) }),
+    ...(!canEdit || here === undefined || here.kind === "personal" ? {} : { addBot: () => (askToAddBot(workspaceId), onOpen(BOTS_FOLDER)) }),
     ...(here?.role !== "owner" ? {} : { invite: () => router.push(settingsHref(here.slug, "sharing") as Href) }),
     // A hook, called once by the page on every render.
     // eslint-disable-next-line react-hooks/rules-of-hooks
