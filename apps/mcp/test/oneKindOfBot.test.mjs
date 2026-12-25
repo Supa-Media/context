@@ -26,16 +26,13 @@ const card = (...lines) => noteProperties(["---", ...lines, "---", "# Worker"].j
 const read = (...lines) => engineLinesOf(card(...lines), "bot");
 
 test("the flags are on for staff only, and nobody gets one by default", () => {
-  const mine = ["bots.engine-choice", "bots.one-home", "bots.on-tex", "bots.work-list", "tex.no-group-lending"];
+  const mine = ["bots.engine-choice", "bots.one-home", "bots.on-tex", "bots.own-computers", "bots.work-list", "tex.no-group-lending"];
   // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
   for (const id of mine.filter(flags.isFlagId)) {
     assert.equal(flags.FLAGS[id].staff, true, id);
     assert.equal(flags.FLAGS[id].defaultOn, undefined, id);
     assert.equal(flags.FLAGS[id].longLived, undefined, id);
   }
-  // Off for staff too until QA passes it (Seyi, 2026-12-24).
-  const { staff, defaultOn } = flags.FLAGS["bots.own-computers"] ?? {};
-  assert.deepEqual([staff, defaultOn], [undefined, undefined]);
 });
 
 test("a card's lines choose an engine, a place and a computer", () => {

@@ -11,8 +11,10 @@ the same pull request.
 
 ## Who has it
 
-Behind `bots.own-computers`, off for everyone, staff too (Seyi, 2026-12-24: "Merge off now, QA before on"). It goes on
-for staff once QA passes the folder a colleague's bot is held in and the screens score 85 or more. Off, the rail has no Computers panel, a bot's card and Add a bot offer no
+Behind `bots.own-computers`, on for staff and nobody else. It was off for staff too until 2026-12-25, when Seyi asked
+for flags to be on by default instead of waiting on QA. A bot starts only on a runner that says it takes bots (0.3.0 or
+newer; an older one answers `runnerTooOld`), and only on a computer whose owner lets that bot in. Off, the rail has no
+Computers panel, a bot's card and Add a bot offer no
 computer, and the gateway starts no bot on one (`notOn`), so a card written by hand gets nowhere either.
 
 ## What a person sees
