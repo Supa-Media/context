@@ -1,6 +1,7 @@
 //! `run`: connected, taking jobs until told to stop. The whole runner in one process, or either half of the system
 //! service (`guard.rs`): the worker with its runs, or the keeper with the key and the connection.
 
+use crate::ending::{app_gone, watch_stdin};
 use crate::state::{self, State};
 use crate::{
     awake, conn, default_endpoint, facts, goodbye_error, guard, keeper, logins, machine, pair,
@@ -18,6 +19,7 @@ pub(crate) struct RunOpts {
     pub machine_id: Option<String>,
     pub status_json: bool,
     pub no_keep_awake: bool,
+    pub stop_with_stdin: bool,
     pub name: Option<String>,
     /// The other half of the system service, which has the key and the connection.
     pub keeper: Option<keeper::Pair>,
@@ -90,6 +92,7 @@ fn key_apart(by_keeper: bool) -> bool {
 }
 
 pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
+    let app = opts.stop_with_stdin.then(watch_stdin);
     let say = |line: serde_json::Value| {
         if opts.status_json {
             println!("{line}");
@@ -185,6 +188,7 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
             Err(goodbye_error(reason))
         }),
         _ = shutdown() => { eprintln!("stopping"); Ok(()) }
+        _ = app_gone(app) => Ok(()),
     };
     if let Some(task) = status_task {
         task.abort();
