@@ -4,6 +4,7 @@ import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { OrgPersonPanel } from "../features/console/orgPage/OrgPersonPanel";
+import { OrgSidePanelView } from "../features/console/orgPage/OrgSidePanel";
 import type { KnownHolder } from "../features/console/orgPage/orgPanelFacts";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -77,4 +78,19 @@ test("a bot's row says its state aloud, and one with no figure is still named", 
   expect(find("org-panel-bot-@quill")?.getAttribute("aria-label")).toBe("Quill, Assistant");
   press("org-panel-bot-@quill");
   expect(onPick.mock.calls).toEqual([[{ kind: "actor", id: "@quill" }]]);
+});
+
+test("a panel picked from inside another one holds the keyboard; one opened from the page leaves it be", () => {
+  const io = { data: null, card: null, error: "", busy: false, owner: false, reload: async () => {}, moveSeat: async () => {}, setPower: async () => {}, setCardFields: async () => {} };
+  const panel = (takeFocus: boolean) => {
+    host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+    act(() => root?.render(createElement(OrgSidePanelView, { selection: { kind: "actor", id: "@ada" }, snapshot: null, people: new Map(), onPick, onClose: () => {}, takeFocus, io })));
+  };
+  panel(false);
+  expect(document.activeElement).toBe(document.body);
+  act(() => root?.unmount());
+  host.remove();
+  panel(true);
+  expect(document.activeElement).toBe(find("org-side-panel"));
 });

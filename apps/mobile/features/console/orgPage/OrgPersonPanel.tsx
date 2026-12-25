@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { ListGroup, ListRow, ROW_FACE, RowFact } from "../../design/components/ListRow";
+import { GroupHeading, ListGroup, ListRow, ROW_FACE, RowFact } from "../../design/components/ListRow";
 import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { ViewSwitch } from "../../design/components/ViewSwitch";
@@ -76,8 +76,8 @@ export function OrgPersonPanel({
   if (tab === "overview") {
     const tail = (
       <>
-        <View style={styles.section}>
-          <Text variant="sectionHead">Assistant</Text>
+        <View>
+          <GroupHeading>Assistant</GroupHeading>
           {assistant === null ? (
             <Text variant="rowSub">No assistant. Their mail and asks come to them.</Text>
           ) : (
@@ -95,8 +95,8 @@ export function OrgPersonPanel({
             </ListGroup>
           )}
         </View>
-        <View style={styles.section}>
-          <Text variant="sectionHead">Waiting on others</Text>
+        <View>
+          <GroupHeading>Waiting on others</GroupHeading>
           {known.waiting === 0 ? (
             <Text variant="rowSub">Nothing open.</Text>
           ) : (

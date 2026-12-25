@@ -58,6 +58,12 @@ export function OrgViews({
   content?: ReactNode;
 }) {
   const [selected, setSelected] = useState<OfficeSelection | null>(null);
+  // Whether the open panel was picked from inside another one, which takes the keyboard with it.
+  const [fromPanel, setFromPanel] = useState(false);
+  const select = (next: OfficeSelection | null) => {
+    setFromPanel(false);
+    setSelected(next);
+  };
   const [snapshot, setSnapshot] = useState<OrgLiveSnapshot | null>(null);
   const [revision, setRevision] = useState(0);
   const kept = useRef(seatReads()).current;
@@ -72,7 +78,7 @@ export function OrgViews({
         The live office is drawn for the workspace you are signed in to.
       </Text>
     ) : (
-      <OfficePane io={io} selected={selected} onSelect={setSelected} onSnapshot={setSnapshot} />
+      <OfficePane io={io} selected={selected} onSelect={select} onSnapshot={setSnapshot} />
     );
   const panel =
     selected === null || slug === undefined || !ours ? null : (
@@ -84,7 +90,11 @@ export function OrgViews({
         people={people}
         {...(host === undefined ? {} : { host })}
         {...(onSelect === undefined ? {} : { onSelect })}
-        onPick={setSelected}
+        takeFocus={fromPanel}
+        onPick={(next) => {
+          setFromPanel(true);
+          setSelected(next);
+        }}
         kept={kept}
         fill={compact}
         onClose={() => setSelected(null)}
@@ -102,7 +112,7 @@ export function OrgViews({
       {...(host === undefined ? {} : { host })}
       {...(listings === undefined ? {} : { listings })}
       {...(onSelect === undefined ? {} : { onArea: onSelect })}
-      onSeat={(position) => setSelected({ kind: "position", id: position.id })}
+      onSeat={(position) => select({ kind: "position", id: position.id })}
       title={view === "office" ? "Office" : view === "chart" ? "Org chart" : "Organization"}
       beside={
         <ViewSwitch<string>

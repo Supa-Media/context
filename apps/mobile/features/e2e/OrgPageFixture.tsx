@@ -11,8 +11,10 @@ import type { OrgChartState } from "../console/orgPage/useOrgChart";
 import type { Position } from "../console/settings/organization/projectAuthority";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { useColors } from "../design/theme";
+import type { OfficeSelection, OrgLiveSnapshot } from "../console/office/officeModel";
 import { OfficePane } from "../console/office/OfficePane";
-import { OFFICE_FIXTURE_IO, OFFICE_NOW, OFFICE_PEOPLE, OFFICE_PLACE } from "./OfficeFixture";
+import { OFFICE_FIXTURE, OFFICE_FIXTURE_IO, OFFICE_NOW, OFFICE_PEOPLE, OFFICE_PLACE } from "./OfficeFixture";
+import { FixtureSidePanel, seatSelection } from "./SeatSettingsFixture";
 
 /**
  * `screen=org-page`: the Org chart page beside the right rail's org chart button, on a made-up company shaped like
@@ -21,7 +23,11 @@ import { OFFICE_FIXTURE_IO, OFFICE_NOW, OFFICE_PEOPLE, OFFICE_PLACE } from "./Of
  * `at=office` draws the Office view under the same head (the switch works both ways).
  * `at=no-areas` draws the chart as it is before its areas are read. The areas cover each way one is drawn: on target, off
  * it, still loading, hidden, with no readings, with no metric, with several metrics, and held by nobody.
- * Nothing here reaches a gateway.
+ *
+ * Pressing anyone in the Office view opens their side panel, as in the app (the chart view here opens none).
+ * `at=person`, `at=person-full` and `at=person-quiet` open the Office view with a person's panel already out:
+ * an ordinary one; one with an assistant in every state, a long name, a second seat, and large and overdue counts;
+ * and one with no assistant and nothing open. Nothing here reaches a gateway.
  */
 const seat = (n: number, title: string, parent: number | null, actor: string | null, kind = "bot", areas: string[] = []): Position => ({
   id: `pos-${n}`,
@@ -93,11 +99,64 @@ function stateFor(at: string | undefined): OrgChartState {
   return { kind: "ready", positions: ORG_FIXTURE, version: 4 };
 }
 
+type Seat = OrgLiveSnapshot["positions"][number];
+
+/** The account ids of the office fixture's people: the first has an assistant, the last none and nothing open. */
+const [ADA, , JO] = [...OFFICE_PEOPLE.keys()];
+
+/** `at=person-full`: the office with the first person's panel as full as it gets. */
+function fullOffice(): OrgLiveSnapshot {
+  const assistant = (n: number, handle: string, name: string, status: "online" | "offline" | "paused" | "idle" | "never"): Seat => ({
+    id: `pos-${n}`,
+    title: `Assistant ${n}`,
+    areas: [],
+    parent: "pos-1",
+    holder: { handle, kind: "bot", status, name },
+    obligations: { open: 0, working: 0, waiting: 0, overdue: 0 },
+    assists: ["pos-1"],
+  });
+  return {
+    ...OFFICE_FIXTURE,
+    positions: [
+      ...OFFICE_FIXTURE.positions.map((p) => (p.id === "pos-1" ? { ...p, obligations: { open: 128, working: 14, waiting: 114, overdue: 37 } } : p)),
+      assistant(31, "harbor-two", "Harbor", "offline"),
+      assistant(32, "scout-two", "Scout", "paused"),
+      assistant(33, "lumen-two", "Lumen", "idle"),
+      assistant(34, "echo-two", "Echo", "never"),
+      assistant(35, "planner", "Quarterly planning and board preparation assistant for the whole company", "online"),
+      {
+        id: "pos-36",
+        title: "Acting treasurer, filings and the company's relationship with its auditors",
+        areas: ["finance"],
+        parent: "pos-1",
+        holder: { handle: ADA!, kind: "human" },
+        obligations: { open: 6, working: 1, waiting: 5, overdue: 2 },
+      },
+    ],
+  };
+}
+
+/** The office `at=` reads, and whose panel it has out as the page opens. */
+function personFor(at: string | undefined): { snapshot: OrgLiveSnapshot; selected: OfficeSelection | null } {
+  if (at === "person") return { snapshot: OFFICE_FIXTURE, selected: { kind: "actor", id: ADA! } };
+  if (at === "person-full") return { snapshot: fullOffice(), selected: { kind: "actor", id: ADA! } };
+  if (at === "person-quiet") return { snapshot: OFFICE_FIXTURE, selected: { kind: "actor", id: JO! } };
+  return { snapshot: OFFICE_FIXTURE, selected: null };
+}
+
 export function OrgPageFixture({ at }: { at?: string } = {}) {
   const colors = useColors();
   const compact = densityFor(useWindowDimensions().width) === "compact";
   const [open, setOpen] = useState(true);
-  const [view, setView] = useState<"chart" | "office">(at === "office" ? "office" : "chart");
+  const [{ snapshot, selected: pressed }] = useState(() => personFor(at));
+  const [view, setView] = useState<"chart" | "office">(at === "office" || pressed !== null ? "office" : "chart");
+  const [selected, setSelected] = useState(pressed);
+  const [fromPanel, setFromPanel] = useState(false);
+  const select = (next: OfficeSelection | null) => {
+    setFromPanel(false);
+    setSelected(next);
+  };
+  const [io] = useState(() => (snapshot === OFFICE_FIXTURE ? OFFICE_FIXTURE_IO : { ...OFFICE_FIXTURE_IO, live: async () => snapshot }));
   const route: OrgRoute = {
     open,
     workspaceId: "w-fixture",
@@ -105,6 +164,23 @@ export function OrgPageFixture({ at }: { at?: string } = {}) {
     closeOrg: () => setOpen(false),
     toggle: () => setOpen((now) => !now),
   };
+  const panel =
+    open && view === "office" && selected !== null ? (
+      <FixtureSidePanel
+        key={`${selected.kind}:${selected.id}`}
+        snapshot={snapshot}
+        selection={seatSelection(selected)}
+        takeFocus={fromPanel}
+        onPick={(next) => {
+          setFromPanel(true);
+          setSelected(next);
+        }}
+        onClose={() => setSelected(null)}
+        fill={compact}
+      />
+    ) : null;
+  // On a phone the panel is the page, as in the app.
+  if (panel && compact) return <View style={[styles.frame, { backgroundColor: colors.noteSheet }]}>{panel}</View>;
   return (
     <OrgRouteProvider value={route}>
       <View style={[styles.frame, { backgroundColor: colors.noteSheet }]}>
@@ -131,10 +207,11 @@ export function OrgPageFixture({ at }: { at?: string } = {}) {
                   testID="org-view"
                 />
               }
-              {...(view === "office" ? { view: <OfficePane io={OFFICE_FIXTURE_IO} onSelect={() => {}} now={() => OFFICE_NOW} people={OFFICE_PEOPLE} place={OFFICE_PLACE} /> } : {})}
+              {...(view === "office" ? { view: <OfficePane io={io} selected={selected} onSelect={select} now={() => OFFICE_NOW} people={OFFICE_PEOPLE} place={OFFICE_PLACE} /> } : {})}
             />
           ) : null}
         </View>
+        {panel}
         {compact ? null : <AsideStrip tabs={["meetings", "tex"]} showing="meetings" recording={false} onUnfold={() => {}} />}
       </View>
     </OrgRouteProvider>

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { CloseButton } from "../../design/components/CloseButton";
 import { Text } from "../../design/components/Text";
@@ -44,6 +44,8 @@ type PanelProps = {
   onSelect?: (path: string) => void;
   /** Opens another holder's panel: an assistant pressed on a person's card. */
   onPick: (selection: OfficeSelection) => void;
+  /** Opened from inside a panel: the pressed row went with the old one, so the keyboard starts here. */
+  takeFocus?: boolean;
   fill?: boolean;
   onClose: () => void;
   onChanged?: () => void;
@@ -68,12 +70,19 @@ export function OrgSidePanelView({
   onSelect,
   onPick,
   fill = false,
+  takeFocus = false,
   onClose,
   onChanged,
   mailSeat,
   io,
 }: Omit<PanelProps, "context"> & { io: SeatSettingsIO }) {
   const styles = useThemedStyles(makeStyles);
+  const panel = useRef<View>(null);
+  // Once, as it opens: a later render must not pull the keyboard back.
+  const focusAtOpen = useRef(takeFocus);
+  useEffect(() => {
+    if (focusAtOpen.current) (panel.current as { focus?: () => void } | null)?.focus?.();
+  }, []);
   const positions = io.data?.chart.positions ?? [];
   const known = useMemo(() => knownHolder(snapshot, people, selection), [snapshot, people, selection]);
   const resolved = resolveSelection(positions, selection);
@@ -128,7 +137,7 @@ export function OrgSidePanelView({
   };
   const botPanel = kind === "bot" && host !== undefined && botFolder !== null && onSelect !== undefined;
   return (
-    <View style={fill ? styles.fill : styles.panel} testID="org-side-panel">
+    <View ref={panel} tabIndex={-1} style={[fill ? styles.fill : styles.panel, styles.noOutline]} testID="org-side-panel">
       {botPanel ? (
         <BotPanelOrgProvider
           value={{
@@ -187,6 +196,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     panel: { width: layout.asideWidth + space.x8, alignSelf: "stretch", borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line },
     fill: { flex: 1, alignSelf: "stretch" },
+    // Focused only to hold the keyboard's place; its rows and buttons draw their own rings.
+    noOutline: { outlineStyle: "none" } as never,
     head: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, padding: space.x4 },
     // A person's head scrolls with their panel, inside its padding.
     headInBody: { padding: 0 },
