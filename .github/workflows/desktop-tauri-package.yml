@@ -49,6 +49,10 @@ jobs:
       - if: runner.os == 'macOS'
         run: bash apps/desktop-tauri/packaging/check-public.sh 0.2.4
       - if: runner.os == 'Linux'
+        env:
+          # A runner's kernel refuses the sandbox WebKitGTK starts in.
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
+          APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           set -euo pipefail
           source apps/desktop-tauri/packaging/lib.sh
@@ -57,9 +61,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb "$RUNNER_TEMP/context.deb"
           [ "$(dpkg-deb -f "$RUNNER_TEMP/context.deb" Version)" = "$(newest_release)" ]
-          xvfb-run -a context-desktop --smoke --fake-signals "--user-data-dir=$RUNNER_TEMP/one"
+          xvfb-run -a context-desktop --smoke-load --fake-signals "--user-data-dir=$RUNNER_TEMP/one"
           chmod +x "$RUNNER_TEMP/context.AppImage"
-          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a "$RUNNER_TEMP/context.AppImage" --smoke --fake-signals "--user-data-dir=$RUNNER_TEMP/two"
+          xvfb-run -a "$RUNNER_TEMP/context.AppImage" --smoke-load --fake-signals "--user-data-dir=$RUNNER_TEMP/two"
 
   # Real apps on both sides: the Electron one people have, and the signed one they
   # would be given.
