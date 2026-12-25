@@ -25,7 +25,7 @@
  * - `environment-status`, `environment-login-start`, `environment-login-finish`, `environment-disconnect`: the
  *   environment's own Claude, ChatGPT and Antigravity sign-ins, which its person's bots run on when they have none of their own
  *   (SUPA-300, `environmentSignInAct.js`).
- * - `logins-status`, `logins-approve`: the person's yes to the bot's logins on their computer (`loginApproval.js`).
+ * - `logins-status`, `logins-approve`, `logins-withdraw`: the person's yes to the bot's logins on their computer (`loginApproval.js`).
  * - `move`, `work`, `work-act`: which system runs the bot, and its work list on Tex (SUPA-367, `texSide.js`).
  *
  * In a person's own personal workspace, `bot: "tex"` names their own Tex for the environment sign-in ops alone
@@ -290,7 +290,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
   if (isLoginsAsk(ask)) {
-    if (ask.op === "logins-approve" && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
+    if (ask.op !== "logins-status" && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
     return loginsAct(ask, store, session, env, card, { person, computers: (fields) => computers(env, workspaceId, fields) });
   }
   // A bot on a lent computer: its run is in its workspace object, not the runner Worker.

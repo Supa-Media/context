@@ -38,8 +38,9 @@ bots; what differs is `service install --system --server`, which root writes in 
   The price: no WebSockets, no HTTP/2, and a browser there has to be told to trust it. Context and the websites of the
   environment's logins are reached under any rule. A server refuses a run without an environment. A computer without
   boxes is sent no environment and refuses one: there the rule would only be a request.
-- **GitHub.** Where Context adds GitHub's access (computer-logins.md), a box reaches the environment's repositories and
-  no other, under any rule. Where it doesn't, naming a repository under a list lets the box reach all of `github.com`,
+- **GitHub.** Where Context adds GitHub's access (computer-logins.md), a box reads and changes the environment's
+  repositories under any rule, `none` included. With no login it can also read what anybody can on `github.com`, public
+  repositories too, and change nothing there. Where it doesn't, naming a repository under a list lets the box reach all of `github.com`,
   and only public repositories can be cloned.
 - **Only the conversation stays, for a week**, for the box that carries it on, one at a time. Everything else a run
   wrote is deleted as it ends. Work is kept where other people can see it: in Context or on a branch.
