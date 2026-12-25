@@ -35,8 +35,12 @@ impl Drop for World {
     }
 }
 
-/// `called` is who the website can prove to be.
 async fn world(called: &[&str]) -> World {
+    world_of(called, None).await
+}
+
+/// `called` is who the website can prove to be. One that is `brief` gives that answer once, then closes.
+async fn world_of(called: &[&str], brief: Option<String>) -> World {
     let made = rcgen::generate_simple_self_signed(
         called.iter().map(|c| c.to_string()).collect::<Vec<_>>(),
     )
@@ -56,7 +60,7 @@ async fn world(called: &[&str]) -> World {
     let (n, s) = (names.clone(), seen.clone());
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
-            let (tls, n, s) = (tls.clone(), n.clone(), s.clone());
+            let (tls, n, s, brief) = (tls.clone(), n.clone(), s.clone(), brief.clone());
             tokio::spawn(async move {
                 let Ok(stream) = tls.accept(stream).await else {
                     return;
@@ -74,6 +78,15 @@ async fn world(called: &[&str]) -> World {
                         Ok::<_, hyper::Error>(Response::new(Full::new(Bytes::from(line))))
                     }
                 });
+                if let Some(answer) = brief {
+                    let (mut stream, mut some) = (stream, [0; 1024]);
+                    let _ = stream.read(&mut some).await;
+                    let _ = stream.write_all(answer.as_bytes()).await;
+                    let _ = stream.flush().await;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    let _ = stream.shutdown().await;
+                    return;
+                }
                 let _ = hyper::server::conn::http1::Builder::new()
                     .serve_connection(TokioIo::new(stream), service)
                     .await;
@@ -214,4 +227,33 @@ async fn a_website_that_cant_prove_its_name_is_not_reached() {
     let (answer, _) = w.connect(HOST).await;
     assert!(answer.starts_with("HTTP/1.1 502"), "{answer}");
     assert!(w.names.lock().unwrap().is_empty());
+}
+
+// A program that thought the connection still open would send its next request to nobody.
+#[tokio::test]
+async fn a_website_that_closes_closes_the_programs_side_too() {
+    let w = world_of(
+        &[HOST],
+        Some("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".into()),
+    )
+    .await;
+    let asks = "GET / HTTP/1.1\r\nHost: registry.example\r\n\r\n";
+    // `say` fails when the connection hasn't ended in five seconds.
+    let got = w.say(HOST, asks).await.unwrap();
+    assert!(
+        got.starts_with("HTTP/1.1 200 OK") && got.ends_with("ok"),
+        "{got}"
+    );
+    assert!(!got.contains("connection: close"), "{got}");
+}
+
+// An answer whose end is the connection's own end arrives whole, however slowly it is read.
+#[tokio::test]
+async fn an_answer_that_ends_with_the_connection_arrives_whole() {
+    const LONG: usize = 3_000_000;
+    let answer = format!("HTTP/1.1 200 OK\r\n\r\n{}", "x".repeat(LONG));
+    let w = world_of(&[HOST], Some(answer)).await;
+    let asks = "GET / HTTP/1.1\r\nHost: registry.example\r\n\r\n";
+    let got = w.say(HOST, asks).await.unwrap();
+    assert_eq!(got.matches('x').count(), LONG);
 }

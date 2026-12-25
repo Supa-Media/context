@@ -34,6 +34,7 @@ bots; what differs is `service install --system --server`, which root writes in 
 - **The environment's network rule is a wall here.** `none`, a list or everything, held by the forwarder, which is the only
   way out. One address can answer for many websites, so under a rule the forwarder opens each connection and passes on
   only requests for the website it was made for (`src/forwarder/inside.rs`). It checks the website's certificate itself.
+  It reads the `Host` of a request, not other headers or bodies, which reach the allowed website as they were sent.
   The price: no WebSockets, no HTTP/2, and a browser there has to be told to trust it. Context and the websites of the
   environment's logins are reached under any rule. A server refuses a run without an environment. A computer without
   boxes is sent no environment and refuses one: there the rule would only be a request.

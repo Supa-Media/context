@@ -49,7 +49,7 @@ impl Inside {
         let Ok(Ok(program)) = tokio::time::timeout(PATIENCE, ours.accept(program)).await else {
             return;
         };
-        // Ends with this connection, whichever way that ends.
+        // Ends with the program's side, whichever way that ends.
         let mut there = JoinSet::new();
         there.spawn(going);
         let send = Arc::new(Mutex::new(send));
@@ -64,9 +64,16 @@ impl Inside {
                 Ok::<Answer, hyper::Error>(answer.map(Either::Left))
             }
         });
-        let _ = hyper::server::conn::http1::Builder::new()
-            .serve_connection(TokioIo::new(program), service)
-            .await;
+        let mut here = std::pin::pin!(hyper::server::conn::http1::Builder::new()
+            .serve_connection(TokioIo::new(program), service));
+        tokio::select! {
+            _ = here.as_mut() => return,
+            _ = there.join_next() => {}
+        }
+        // The website has closed its side. So does this one, after the answer it is in the middle of: a program that
+        // kept it open would lose its next request.
+        here.as_mut().graceful_shutdown();
+        let _ = here.await;
     }
 
     async fn website(
