@@ -82,7 +82,7 @@ nothing a restore could still want. A narrowing that answers `503 MIRROR_PENDING
   the access mirror (`objectAccessMirror.dropGrantee`, the same `removeUserGrantsIn` and audit row). Every answer but
   an `ok` that dropped some (`NOT_READY`, a refusal, none held there, an object out of reach, no client) takes them out in Convex with a watched
   write, so the row push carries it: a grant left behind would still reach someone the owner removed. An object that answers
-  `NOT_READY` queues its own drop too, and one that gave neither `ok` nor `NOT_READY` is asked again, for about a day and a half. Between the
+  `NOT_READY` queues its own drop too, and one that gave neither `ok` nor `NOT_READY` is asked again, for about a day and a half. Each try is booked with a look back at it (`lib/grants/takeGrantsOut.ts`). Between the
   removal and the drop there is one scheduled call in which the grant still stands. Elsewhere the mirror takes them
   out itself, as before. Tests: `__tests__/accessMirrorGrants.test.ts` (sabotage-checked: ignoring the home fails the
   mirror case, taking any answer as the drop fails the fallbacks).
