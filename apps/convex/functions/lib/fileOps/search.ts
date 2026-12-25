@@ -7,6 +7,7 @@
 
 import { canSee, isPlumbing } from "../privacy";
 import { type Clearance } from "../clearance";
+import { type SearchHit, shownHit } from "./searchHit";
 // The gateway's search, imported rather than ported — see `searchNotes` below.
 // `apps/mcp` targets the Workers runtime, which is Convex's runtime too, so
 // these run here unmodified over the same store `provisioning.ts` already
@@ -61,27 +62,6 @@ const CONSOLE_SEARCH_BUDGET = 300;
  * cold workspace converges in a handful of passes rather than dozens.
  */
 const INDEX_SYNC_BUDGET = 600;
-
-/** A merged hit without the mark an assistant's turn reads (`untrusted`): the console shows a person their own note. */
-const shownHit = ({ untrusted: _untrusted, ...hit }: SearchHit & { untrusted?: boolean }): SearchHit => hit;
-
-/** One console search result: a path the caller may see, and lines from it. */
-export interface SearchHit {
-  path: string;
-  title: string;
-  snippets: string[];
-  /** Found by what the note is about, not by the words typed ("Same topic, different words"). */
-  meaningOnly?: boolean;
-  /** Has some of the words typed, not all of them (the projection's relaxed any-word pass). */
-  loose?: boolean;
-  /**
-   * How close a meaning half's match is (bge-m3 cosine, 0 to 1). Only a
-   * meaning half sets it: the palette ranks those rows across workspaces by
-   * it, and hides the ones under `MEANING_EXTRA_FLOOR_WITH_WORDS` when the
-   * words found notes with every word.
-   */
-  closeness?: number;
-}
 
 export interface SearchResults {
   hits: SearchHit[];
