@@ -312,6 +312,13 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     writable: false,
     configurable: true,
   });
+  // `feature_flags`: staff read or set one of Context's flags; the control plane decides on this connection's own token.
+  Object.defineProperty(store, "featureFlags", {
+    value: (set) => controlPlane.featureFlags(session.accessToken, set),
+    enumerable: false,
+    writable: false,
+    configurable: true,
+  });
   // `notify_me`: a ping for this connection's person. The control plane
   // clears the owner of their personal workspace off this token and decides.
   Object.defineProperty(store, "requestAttention", {
