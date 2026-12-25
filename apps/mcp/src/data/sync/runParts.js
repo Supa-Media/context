@@ -12,7 +12,7 @@
  *   object as any save is, and an audit entry naming the data sync and the person it ran for.
  */
 
-import { MAX_SHEET_BYTES, MAX_SHEET_ROWS, parseCsvRecords, parseSheet } from "../../sheets/csv.js";
+import { MAX_SHEET_BYTES, MAX_SHEET_ROWS, parseSheet } from "../../sheets/csv.js";
 import { isEncryptedNote } from "../../encryption/format.js";
 import { openedFromObject } from "../../store/objectBinding.js";
 import { storeForOpenedBinding } from "../../sessionStore.js";
@@ -110,30 +110,49 @@ async function bodyText(object) {
 const PIECE = 256 * 1024;
 
 /**
+ * Where the first row to end at least `least` characters after `from` ends, `from` being a row's start. It follows the
+ * quotes once, by `parseCsvRecords`' own rules: asking that parser at every line end took 14 s for 2 MB of cells
+ * 100 lines long (Bug Basher, 2026-12-25). A quote opens a cell only while the cell is still empty.
+ */
+function rowEnd(text, from, least) {
+  let quoted = false;
+  let empty = true;
+  for (let at = from === 0 && text[0] === "\ufeff" ? 1 : from; at < text.length; at += 1) {
+    const ch = text[at];
+    if (quoted) {
+      if (ch !== '"') empty = false;
+      else if (text[at + 1] === '"') { empty = false; at += 1; } else quoted = false;
+    } else if (ch === "\n") {
+      if (at + 1 - from > least) return at + 1;
+      empty = true;
+    } else if (ch === "\r") {
+      if (text[at + 1] !== "\n") empty = true;
+    } else if (ch === '"' && empty) quoted = true;
+    else empty = ch === ",";
+  }
+  return text.length;
+}
+
+/**
  * `parseSheet`, in a fraction of the memory. The parser builds each cell a character at a time, and a cell so built
  * holds every step until something reads it whole: a sheet of 4.4 MB held 62 MB, and GitHub's three sheets ran the sync
  * object out of its 128 (2026-12-24). So the text is parsed a piece at a time and each piece's cells are read whole.
- * A piece ends at a line's end; one that ends inside a quoted cell, which the parser itself says, takes the next line
- * end too. The header is the first line with anything in it, as `parseSheet` takes it. Lines in `errors` count from
+ * A piece ends where a row does (`rowEnd`). The header is the first line with anything in it, as `parseSheet` takes it. Lines in `errors` count from
  * their own piece.
  */
 export function parseSheetInPieces(text) {
-  const endOf = (from, least) => {
-    for (let at = text.indexOf("\n", from + least); at !== -1; at = text.indexOf("\n", at + 1)) if (!parseCsvRecords(text.slice(from, at + 1)).unterminated) return at + 1;
-    return text.length;
-  };
   if (text.length <= PIECE || new TextEncoder().encode(text).byteLength > MAX_SHEET_BYTES) return parseSheet(text);
   let from = 0;
   let head;
   let sheet;
   do {
-    const to = endOf(from, 0);
+    const to = rowEnd(text, from, 0);
     head = text.slice(from, to);
     sheet = parseSheet(head);
     from = to;
   } while (sheet.columns.length === 0 && from < text.length);
   while (from < text.length) {
-    const to = endOf(from, PIECE);
+    const to = rowEnd(text, from, PIECE);
     const piece = parseSheet(head + text.slice(from, to));
     if (piece.tooLarge) return piece;
     for (const row of piece.rows) {
