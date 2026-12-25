@@ -17,7 +17,8 @@ use crate::journal::{Journal, OpenMeeting};
 use crate::notices;
 use crate::permissions::{ensure_microphone, Permissions};
 use crate::protocol::{
-    iso, now_ms, Attendee, Channel, MeetingDevice, MeetingSource, MeetingState, PROTOCOL_VERSION,
+    iso, now_ms, parse_iso, Attendee, Channel, MeetingDevice, MeetingSource, MeetingState,
+    PROTOCOL_VERSION,
 };
 use crate::spool::{AudioKey, Spool};
 use crate::transcribe::{Courier, Heard, Patience};
@@ -292,6 +293,9 @@ impl Controller {
         // The person this meeting belongs to, whoever is connected when it is sent.
         let owner = self.deps.gateway.owner();
         self.courier.open(&id, !input.queue_writes, owner.clone());
+        if let Err(error) = self.deps.queue.belongs(&id, owner.as_ref()) {
+            log::error!("meeting_owner_not_kept session={id} {error}");
+        }
         *self.live.lock().unwrap() = Some(Live {
             meeting: OpenMeeting {
                 id: id.clone(),
@@ -574,11 +578,19 @@ impl Controller {
         self.courier.waiting(session)
     }
 
-    /// Whose meeting this is: who it was recorded by, or for one this computer
-    /// holds nothing of, who is connected now.
-    pub fn owner_of(&self, session: &str) -> Option<Owner> {
+    /// Whose meeting this is, for a write to it: who it was recorded by. The
+    /// queue goes by its own answer first, if it has one.
+    ///
+    /// One neither has heard of was typed and not recorded, and begins with its
+    /// row. The page sends the row again when a meeting ends, so it only counts
+    /// for a meeting that started since owners are kept. Anything else is the
+    /// rest of an earlier one, and nobody can say whose that is.
+    pub fn owner_of(&self, session: &str, kind: WriteKind, body: &Value) -> Option<Owner> {
+        let began = || parse_iso(body["startedAt"].as_str()?);
+        let is_new = || began().is_some_and(|at| self.deps.queue.would_know(at));
+        let begins = || (kind == WriteKind::Session && is_new()).then(|| self.deps.gateway.owner());
         let known = self.courier.owner_of(session);
-        known.unwrap_or_else(|| self.deps.gateway.owner())
+        known.or_else(begins).flatten()
     }
 
     /// The page is filing a meeting in this workspace.
