@@ -3,7 +3,7 @@
 /**
  * Keep what each suite is said to depend on aligned with what it reads.
  *
- * `pnpm precheck`, the one check on a pull request, asks jest and vitest for the
+ * `pnpm check`, the one check on a pull request, asks jest and vitest for the
  * tests a change reaches only when the change falls under that suite's list in
  * .github/change-filters.yml, and some jobs of the full set scope themselves the
  * same way when run by hand. This checker prevents those lists from drifting
@@ -19,7 +19,7 @@ import { convexGatewayReads } from "./convex-gateway-reads.mjs";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const INFRA_PATHS = [".npmrc", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/**"];
 
-/** What each big suite depends on; `pnpm precheck` reads it to pick the tests a change reaches. */
+/** What each big suite depends on; `pnpm check` reads it to pick the tests a change reaches. */
 export const CHANGE_FILTERS = ".github/change-filters.yml";
 
 /** Where the editor bundle records the sources it was built from. */
@@ -229,7 +229,7 @@ export function assertBundleArtifactWatched(root = ROOT, bundle = BUNDLE) {
  * down in two places, and only one of them is enforced. This is the other one.
  *
  * A job with no `ci-scope` step watches the whole tree. fast-guards.yml has none,
- * and `pnpm precheck` runs its steps on every pull request.
+ * and `pnpm check` runs its steps on every pull request.
  */
 export function guardRoots(script, root = ROOT) {
   const source = readFileSync(join(root, script), "utf8");

@@ -1,6 +1,6 @@
 name: Fast repository guards
 
-# The one list of fast guards. `pnpm precheck` runs every `run:` step here, on a
+# The one list of fast guards. `pnpm check` runs every `run:` step here, on a
 # builder's machine and in merge-check.yml, which is the one check a pull request
 # waits for; full-checks.yml calls this file on main after merges
 # (docs/decisions/testing/ci-pipelines.md, "One check before a merge").
@@ -253,7 +253,7 @@ jobs:
           node --test scripts/precheck-tests.test.mjs
           # What stops a deploy after a merge, and what merges: a break here would only show on main, where nothing
           # would stop it.
-          node --test scripts/full-checks.test.mjs scripts/promote-production.test.mjs scripts/production-release.test.mjs scripts/auto-merge-sweep.test.mjs
+          node --test scripts/full-checks.test.mjs scripts/promote-production.test.mjs scripts/production-release.test.mjs scripts/auto-merge-sweep.test.mjs scripts/revert-red-main.test.mjs
           node --test scripts/cloudflare-retry.test.mjs
           node --test scripts/apple-alert-key.test.mjs
           node scripts/check-secrets-allowlist.mjs

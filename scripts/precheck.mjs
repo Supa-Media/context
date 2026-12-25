@@ -35,7 +35,7 @@
  * `env:` has to be set by whoever runs precheck. merge-check.yml sets them all,
  * and `--self-test` fails when one is missing there.
  *
- *   pnpm precheck
+ *   pnpm check              (`pnpm precheck` is an alias)
  *   node scripts/precheck.mjs --self-test
  */
 import { spawn } from "node:child_process";
@@ -45,7 +45,7 @@ import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertChainedBaseFetchRefused } from "./precheck-fetch.mjs";
-import { assertMergeCheckDrift } from "./precheck-merge-check.mjs";
+import { assertCheckScriptsDrift, assertMergeCheckDrift } from "./precheck-merge-check.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const GUARDS = join(ROOT, ".github/workflows/fast-guards.yml");
@@ -322,6 +322,7 @@ function selfTest() {
   assertDirectInvocation();
   assertCiDrift();
   assertMergeCheckDrift(readFileSync(MERGE_CHECK, "utf8"), readFileSync(GUARDS, "utf8"));
+  assertCheckScriptsDrift(readFileSync(join(ROOT, "package.json"), "utf8"));
   if (outputLine("guards 1/2", "::error::no") !== "::error::no\n" || outputLine("tests", "a ::error:: b") !== "[tests] a ::error:: b\n") {
     throw new Error("a workflow command lost its place at the start of the line");
   }

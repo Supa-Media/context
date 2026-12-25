@@ -351,10 +351,11 @@ statement of what is blocking, not a request for permission. Longer form:
 [repository-and-review](./docs/decisions/repository-and-review.md).
 
 **One check before a merge, every suite after it** (Dev2, 2026-12-24). A pull
-request waits only for `Merge check`, one job that runs `pnpm precheck`.
+request waits only for `Merge check`, one job that runs `pnpm check` (`pnpm precheck` is the same command, kept as an alias).
 `full-checks.yml` runs everything else on main, one run for each group of
 merges. It is sometimes red: undo the merge that broke it, since nothing
-deploys until it is green. For a risky change, run it on the branch first:
+deploys until it is green. When one merge is to blame, `revert-red-main.yml`
+opens its revert as a draft; marking it ready undoes the merge. For a risky change, run it on the branch first:
 `gh workflow run full-checks.yml --ref <branch>`
 ([one check](./docs/decisions/testing/ci-pipelines.md#one-check-before-a-merge)).
 
@@ -400,7 +401,7 @@ checked is not a guard.**
 - **Test-first.** Write the failing test, then the code. Tenant isolation,
   authorization scopes, etag conflicts, storage failures, ingestion idempotency
   and revocation all need real coverage.
-- **Before every push, run `pnpm precheck`.** It runs the fast guards
+- **Before every push, run `pnpm check`** (`pnpm precheck` still works; it is an alias). It runs the fast guards
   the app
   typecheck, and the architecture check, and runs the gateway's integration suite when the gateway changed and the
   gateway, mobile and Convex test files the change reaches (capped; a suite no change reaches is skipped). Do not push a red precheck. A follow-up's
@@ -420,7 +421,7 @@ checked is not a guard.**
      ([lanes](./docs/decisions/repository-and-review.md#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
   1. To iterate on code, open the pull request early as a draft, with auto-merge
      off, and push as often as you need: each push redeploys its preview
-     sandbox. Mark it ready only when the work is finished: `pnpm precheck`
+     sandbox. Mark it ready only when the work is finished: `pnpm check`
      passes, and the branch was rebased on main once. After that, a follow-up
      is a new pull request, not another push.
      Where approvals are needed, whoever gives the last one marks it ready

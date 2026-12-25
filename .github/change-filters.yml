@@ -1,5 +1,5 @@
 # Which files each big suite depends on: a change outside a list cannot fail that
-# suite. `pnpm precheck` (scripts/precheck-tests.mjs), and so the one check on a
+# suite. `pnpm check` (scripts/precheck-tests.mjs), and so the one check on a
 # pull request, reads this to decide whether to ask jest or vitest for the tests a
 # change reaches. scripts/check-ci-path-gates.mjs and
 # scripts/check-mobile-outside-reads.mjs fail when a list misses a file its suite

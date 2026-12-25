@@ -147,7 +147,7 @@
  *
  * ── WHERE IT RUNS ─────────────────────────────────────────────────────────
  *
- * In fast-guards.yml, whose steps `pnpm precheck` runs in the merge check, and
+ * In fast-guards.yml, whose steps `pnpm check` runs in the merge check, and
  * again in email-worker.yml on main. A pull request that broke merge-check.yml's
  * own trigger would run no merge check, and the required check would never
  * report, so it could not merge.
@@ -677,7 +677,7 @@ export function analyse(files) {
     // P — one check before a merge. A second workflow on `pull_request` is a
     // second thing to wait for, and nothing else would notice it come back.
     if (pr && !isDeploy && !ON_PULL_REQUEST.has(name)) {
-      fail("P", name, `has a \`pull_request\` trigger. A pull request runs one check, ${MERGE_CHECK_FILE}; put the suite in ${FULL_CHECKS_FILE}, or the guard in fast-guards.yml, which \`pnpm precheck\` runs.`);
+      fail("P", name, `has a \`pull_request\` trigger. A pull request runs one check, ${MERGE_CHECK_FILE}; put the suite in ${FULL_CHECKS_FILE}, or the guard in fast-guards.yml, which \`pnpm check\` runs.`);
     }
     if (name === MERGE_CHECK_FILE && /^    (?:if|needs):/m.test(text.slice(text.search(/^jobs:/m)))) {
       fail("P", name, "has a job-level `if:` or `needs:`. A job they skip reports as passed, so the one required check could pass having run nothing.");

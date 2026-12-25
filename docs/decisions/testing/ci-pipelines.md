@@ -7,7 +7,9 @@ test policy._
 
 _Asked for by Dev2, 2026-12-24: "why can't we just have 1 workflow that is the
 same as pnpm check"._ A pull request waits for one job, `Merge check`
-(`merge-check.yml`), which runs `pnpm precheck` on one machine: every fast
+(`merge-check.yml`), which runs `pnpm check` on one machine (`pnpm precheck`
+stays as an alias for the same script, `scripts/precheck.mjs`, and Tex's
+repository uses the same `pnpm check` name): every fast
 guard (leaked secrets, public values, keys near branch code), the app
 typecheck, the architecture check, the gateway's integration suite when the
 gateway or what it is built from changed (most of the privacy and tenant
@@ -37,6 +39,23 @@ before a deploy:
 
 So main is sometimes red, and the answer is to undo the merge. The red run lists
 the merges since the last green one. Nothing deploys until main is green again.
+
+**Undoing it is one press** (Seyi, 2026-12-24). `revert-red-main.yml` runs after
+every failed full run on main (`scripts/revert-red-main.mjs`). The suspects are
+the merges from the last green run up to the first red one; merges that landed on
+an already red main are not what turned it red. When there is exactly one and no
+newer full run is still going, it opens that merge's revert as a draft pull
+request from `revert-main-<sha>`, with "Reverts #N" on a line of its own. Marking
+it ready undoes the merge, through the same Merge check and auto-merge as any
+other change. With several suspects it opens nothing, and its run summary lists
+them with the command that reverts one:
+`gh workflow run revert-red-main.yml --ref main -f target=<#PR or commit>`.
+It never merges and never pushes to main, and it opens nothing when a pull request
+already came from that branch (open, closed or merged), an open one already
+reverts the same pull request, the merge is itself a revert, or the revert does
+not apply cleanly. It holds `GH_ADMIN_TOKEN`, because a pull request opened with
+`GITHUB_TOKEN` starts no checks; it runs main's copy and checks out main, so the
+token never meets branch code (`trust.mjs`).
 A change that wants the full set first can run it on its branch:
 `gh workflow run full-checks.yml --ref <branch>`.
 
@@ -63,6 +82,15 @@ What would break if "simplified":
   pass having read nothing. `precheck.mjs --self-test` fails.
 - **A secret in a suite.** The full set can be run by hand on a branch, so
   `packages/sandbox/src/trust.mjs` holds it to the rule for branch code.
+- **A revert that merges itself.** The revert is opened as a draft, so the
+  auto-merge sweep leaves it alone until a person marks it ready. A red main is
+  sometimes a flake, and only a person can tell. `revert-red-main.test.mjs`
+  fails if the draft, the single-suspect rule or the wait for a running full
+  run is dropped.
+- **A path-filtered second gate for risky areas** (storage, auth, native
+  builds). It is a second thing to wait for, and rule P refuses it. What
+  `pnpm check` holds for those areas, and what only main catches, is the list
+  above; a change there that wants more runs the full set on its branch.
 
 **Switching over**, once, by someone who can change branch protection: set the
 required checks on `main` to `Merge check` alone, merge the pull request that
@@ -378,7 +406,7 @@ not only that fetch, if `mobile-typecheck` stops running `pnpm typecheck` in
 
 _Decided 2026-11-27._ On 2026-11-26, 41 of the 60 slowest pull requests had red CI
 before their last commit, and most of those failures were in the gateway, mobile
-and Convex suites. So `pnpm precheck` also runs the test files a change reaches
+and Convex suites. So `pnpm check` (then `pnpm precheck`) also runs the test files a change reaches
 (`scripts/precheck-tests.mjs`), one suite after another beside the typecheck. The
 gateway's import graph is built once from `apps/mcp/test/unit.list`, read with the
 rules `scripts/import-reach.mjs` uses, and a test is reached when a changed file is

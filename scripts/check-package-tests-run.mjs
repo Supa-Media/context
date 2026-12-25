@@ -40,7 +40,7 @@
  *
  * ── WHY FULL-CHECKS.YML ───────────────────────────────────────────────────
  *
- * A pull request runs the tests its change reaches (`pnpm precheck`,
+ * A pull request runs the tests its change reaches (`pnpm check`,
  * merge-check.yml), and full-checks.yml runs every suite on main before a
  * deploy. A suite in a workflow that file does not call runs nowhere, so only
  * the workflows it calls count, read from its `uses:` lines.

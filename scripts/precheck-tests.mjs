@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The test files a branch's change reaches, run by `pnpm precheck`
+ * The test files a branch's change reaches, run by `pnpm check`
  * (scripts/precheck.mjs), so a red suite shows before the push and not after
  * CI has been waited on.
  *
