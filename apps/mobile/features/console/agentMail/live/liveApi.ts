@@ -84,8 +84,8 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
   };
   return {
     chats: async (view, next) => wire.chats(await read({ ask: "chats", view }, next)),
-    threads: async (chat, { closed = false, next } = {}) =>
-      newWith(chat) !== null ? { ...NOBODY, threads: [], closed_count: 0 } : wire.threads(await read({ ask: "threads", chat, ...(closed ? { closed: true } : {}) }, next)),
+    threads: async (chat, { closed = false, q, next } = {}) =>
+      newWith(chat) !== null ? { ...NOBODY, threads: [], closed_count: 0 } : wire.threads(await read({ ask: "threads", chat, ...(closed ? { closed: true } : {}), ...(q === undefined ? {} : { q }) }, next)),
     several: async (chats) => {
       try {
         return wire.several(await read({ ask: "threads", chats }, null));
