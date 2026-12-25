@@ -13,7 +13,8 @@ import { CHUNK, configureWorker, workerReturning } from "./fixtures.helpers";
  * Each applied, run, seen to fail the named case, and reverted:
  *  1. `about` not passed to `hasConsent` → "a yes to meetings doesn't let a spoken message through, or the reverse";
  *  2. `NO_MEETING_ANSWER` not hidden from the answer → "a yes to speaking alone says nothing about meetings";
- *  3. the version check left on the meetings version → "a yes to speaking alone says nothing about meetings".
+ *  3. the version check left on the meetings version → "a yes to speaking alone says nothing about meetings";
+ *  4. `withdrawnAt` cleared on a yes to speaking → "a yes to speaking doesn't turn meetings back on".
  */
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -72,6 +73,18 @@ describe("speaking a message has its own answer", () => {
     await me.mutation(consent.allowTranscription, SPEAKING);
     await me.mutation(consent.withdrawTranscription, {});
     await heard(t, userId, SPOKEN);
+    await refused(t, userId, CHUNK);
+  });
+
+  test("a yes to speaking doesn't turn meetings back on", async () => {
+    const t = setupTest();
+    configureWorker();
+    const userId = await createUser(t, "off@example.invalid");
+    const me = asUser(t, userId);
+    await me.mutation(consent.allowTranscription, MEETINGS);
+    await me.mutation(consent.withdrawTranscription, {});
+    await me.mutation(consent.allowTranscription, SPEAKING);
+    expect(await me.query(consent.myTranscriptionConsent, {})).toMatchObject({ allowed: false, dictation: { allowed: true } });
     await refused(t, userId, CHUNK);
   });
 

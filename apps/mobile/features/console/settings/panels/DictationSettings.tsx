@@ -39,6 +39,11 @@ function DictationSettingsLive() {
     stopSpeaking();
     save(withdraw({ about: "dictation" }));
   };
+  /** Not now while the yes is still being saved takes it back: the no goes after it, on the same connection. */
+  const decline = () => {
+    setAsking(false);
+    if (busy) save(withdraw({ about: "dictation" }));
+  };
   const copy = DICTATION_SETTINGS_COPY;
   return (
     <>
@@ -51,7 +56,7 @@ function DictationSettingsLive() {
       />
       {failed && !asking ? <RowProblem testID="dictation-consent-unsaved">That didn’t save, so it’s still on. Try again.</RowProblem> : null}
       {asking ? (
-        <TranscriptionConsent copy={DICTATION_CONSENT_COPY} card busy={busy} failed={failed ? CONSENT_NOT_SAVED : null} onDecline={() => setAsking(false)} onAllow={() => save(allow({ version: DICTATION_CONSENT_VERSION, about: "dictation" }))} />
+        <TranscriptionConsent copy={DICTATION_CONSENT_COPY} card busy={busy} failed={failed ? CONSENT_NOT_SAVED : null} onDecline={decline} onAllow={() => save(allow({ version: DICTATION_CONSENT_VERSION, about: "dictation" }))} />
       ) : null}
     </>
   );
