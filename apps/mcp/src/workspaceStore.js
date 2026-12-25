@@ -96,6 +96,7 @@ import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
 import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
+import { setTexInbox, tellHandedBack, texInboxOn } from "./workspaceStore/texInbox.js";
 import { obligationsDue } from "./workspaceStore/obligations.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
@@ -434,7 +435,8 @@ export class WorkspaceStore {
     store.workWake = workWakeHere(store, { env: this.env, managed: unified, cardOf: runnerCards, tell: tellBot, arm: () => this.armFor("workwake") });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
-    store.obligationsDue = obligationsDue(sql);
+    store.obligationsDue = obligationsDue(sql, { handedBack: (handed) => tellHandedBack(store, handed) });
+    setTexInbox(sql, () => texInboxOn(this.env, rows.runnerWorkspace()));
     botMail = botMailWatch(sql, {
       unified,
       // SUPA-228 Step 0: role mail to a person-held or vacant position reaches its assistant or manager.
