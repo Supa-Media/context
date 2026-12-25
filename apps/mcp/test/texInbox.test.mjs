@@ -15,7 +15,7 @@
 // 11. Any routed ask waking in `positionMail.js` (`handler === TEX` dropped), or an approval → "wakes nobody" fails.
 // 12. The `human` side dropped from `visible` in `positionMail.js` → "a bot of its person's began" fails; its handle not compared → "attack: a thread somebody else's bot began" fails.
 // 13. `awaitOpening` dropped from `positionMail.js` or called for any ask, `hasTex` made always true, the busy wait dropped, `isOpen` dropped,
-//     the switch not asked, `hasOpened` made always false, or the row kept after a wake → an "approval" case fails for each.
+//     another person's line skipped as the person's own is, or their own not skipped, the switch not asked, `hasOpened` made always false, or the row kept after a wake → an "approval" case fails for each.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -50,7 +50,8 @@ const OWN = "inbox/mail/direct/pos-4--pos-6.md";
 const TEXS = "inbox/mail/direct/pos-6--pos-9.md";
 const AREA = "areas/fair/mail/fair.md";
 const RHEAS = "inbox/mail/direct/pos-1--pos-6.md";
-const ID = Object.fromEntries([OWN, TEXS, AREA, RHEAS].map((path, n) => [path, `0199a000-0000-7000-8000-00000000000${n + 1}`]));
+const PEOPLE = "inbox/mail/direct/pos-1--pos-4.md";
+const ID = Object.fromEntries([OWN, TEXS, AREA, RHEAS, PEOPLE].map((path, n) => [path, `0199a000-0000-7000-8000-00000000000${n + 1}`]));
 const ALL = { sees: () => true, clearance: "team" };
 const ask = (minute, topic, more = {}) => line(at(minute, 21), more.from ?? "planner", more.to ?? "role:pos-9", `${topic === null ? "" : `[topic: ${topic}] `}${more.text ?? "Which one?"}`, { kind: "ask", ...more });
 
@@ -274,6 +275,16 @@ test("an approval they have not opened in an hour wakes their Tex, once, and the
   assert.deepEqual([w.woken, watch.wake()], [[ME], null], "one wake for both, and none is left to tell again");
   await w.send(TEXS, ask(20, null, { re: at(2, 21), text: "[approval] Still: buy the tent?" }));
   assert.equal(watch.wake(), ms(20, 21) + RAISE_AFTER_MS, "asked again, it waits again");
+});
+
+test("an approval another person asks for is raised like a bot's, and one they write themselves is not", async () => {
+  const w = office();
+  const watch = unopenedApprovals(w.space.sql);
+  await w.send(TEXS, ask(1, "Mine", { from: "@ada", text: "[approval] Buy the tent?" }), { person: ME });
+  assert.equal(watch.wake(), null, "their own line to their Tex's position");
+  await w.send(PEOPLE, ask(2, "Deposit", { from: "@rhea", to: "role:pos-4", text: "[approval] Pay the deposit?" }), { person: "acct-rhea" });
+  assert.equal(watch.wake(), ms(2, 21) + RAISE_AFTER_MS);
+  assert.deepEqual([watch.run(ms(2, 21) + RAISE_AFTER_MS), w.woken], [1, [ME]]);
 });
 
 test("an approval waits while Tex has mail of its own, and wakes nobody once answered, switched off, or for somebody with no Tex", async () => {

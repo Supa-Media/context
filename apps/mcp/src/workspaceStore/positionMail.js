@@ -217,7 +217,7 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
   const existing = entries.find((r) => namesOf(addressed).includes(r.position));
   if (existing && (existing.at >= at || !visible(existing, addressed, bots)))
     return null;
-  if (addressed.kind === "human" && !personLine && approvalOf(line.text)) awaitOpening(sql, { account: addressed.actor, thread: `${noteId}:${line.thread}`, at, seats: current.seats });
+  if (addressed.kind === "human" && person !== addressed.actor && approvalOf(line.text)) awaitOpening(sql, { account: addressed.actor, thread: `${noteId}:${line.thread}`, at, seats: current.seats });
   // Under the flag a person-held or vacant position is routed; a bot-held one is as before.
   const reached = orgCore && routedSeat(addressed) ? deliveryOf(current, position, now, orgCore) : null;
   // What the person writes to their own Tex's position is not an ask on themselves.
