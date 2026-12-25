@@ -63,7 +63,7 @@ test("a non-member saving an ask through texBucket.put records that account and 
 
 test("a line with no recorded saver wakes nobody", async () => {
   const w = await world();
-  const text = note([askLine("steve-jobs")]);
+  const text = note([askLine("@jon")]);
   await w.bucket.put(w.key, text);
   assert.deepEqual(w.store.texSeatWake.drain(), []);
 });
