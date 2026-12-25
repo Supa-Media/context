@@ -16,6 +16,7 @@ async-trait.workspace = true
 context-connection.workspace = true
 context-desktop-bridge.workspace = true
 context-messages.workspace = true
+context-messages-send.workspace = true
 context-messages-service.workspace = true
 context-settings.workspace = true
 dirs = "6"

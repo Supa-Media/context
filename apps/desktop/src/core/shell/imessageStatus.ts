@@ -10,6 +10,7 @@
  */
 
 import type {
+  ImessageSending,
   ImessageStatus,
   MessagesBackupDownload,
   MessagesBackupFiles,
@@ -49,6 +50,7 @@ export function imessageStatusFrom(payload: unknown): ImessageStatus {
     lastSyncedAt: time(source.lastSyncedAt),
     lastError: sentence(source.lastError),
     ...(source.backup === undefined ? {} : { backup: backupViewFrom(source.backup) }),
+    ...(source.sending === undefined ? {} : { sending: sendingFrom(source.sending) }),
     ...(source.live === undefined ? {} : { live: liveViewFrom(source.live) }),
   };
 }
@@ -127,4 +129,11 @@ export function downloadFrom(payload: unknown): MessagesBackupDownload {
     return { ok: true, conversations: count(source.conversations), transcripts: count(source.transcripts), pictures: count(source.pictures), notCopied: count(source.notCopied) };
   }
   return { ok: false, problem: typeof source.problem === "string" && DOWNLOAD_PROBLEMS.has(source.problem) ? source.problem : "unavailable" };
+}
+
+/** Whether this Mac may text, and nothing else it was handed. */
+function sendingFrom(payload: unknown): ImessageSending {
+  const source = (payload ?? {}) as { enabled?: unknown; automation?: unknown };
+  const { automation } = source;
+  return { enabled: source.enabled === true, automation: automation === "granted" || automation === "denied" ? automation : "unknown" };
 }

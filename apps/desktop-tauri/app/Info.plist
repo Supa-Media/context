@@ -22,6 +22,6 @@
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Context reads your calendar to notice when a meeting starts and to name it. Event details are used on this Mac and are never sent anywhere.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Context asks System Events for the active window's title and your browser for the current tab, and asks Calendar for nearby events — only to notice when a meeting starts and to name it. Nothing it reads this way is sent anywhere; it stays on this Mac.</string>
+	<string>Context asks System Events for the active window's title and your browser for the current tab, and asks Calendar for nearby events — only to notice when a meeting starts and to name it. Nothing it reads this way is sent anywhere; it stays on this Mac. If you turn on Send texts, it also asks Messages to send a text you said yes to.</string>
 </dict>
 </plist>

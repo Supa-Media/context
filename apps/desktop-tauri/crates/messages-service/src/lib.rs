@@ -17,13 +17,14 @@ use async_trait::async_trait;
 use context_connection::TokenSource;
 use context_desktop_bridge::services::{Answer, ImessageService};
 use context_desktop_bridge::types::{
-    FullDiskAccess, ImessageStatus, MessagesBackupDownload, MessagesBackupFilesChoice,
-    MessagesLivePhase, MessagesLiveView,
+    FullDiskAccess, ImessageSending, ImessageStatus, MessagesBackupDownload,
+    MessagesBackupFilesChoice, MessagesLivePhase, MessagesLiveView,
 };
 use context_desktop_bridge::{BridgeEvent, EventSink};
 pub use context_mac_link::Ops;
 use context_mac_link::{AskError, Grant, MacLink, Nudge, State};
 use context_messages::{machine_label, mask_account, Library, Permission, Refused, Texts};
+use context_messages_send::{Automation, MessagesSend};
 use context_settings::SettingsStore;
 use serde_json::Value;
 use tokio::runtime::Handle;
@@ -56,6 +57,37 @@ impl Reader for Library {
     }
 }
 
+/// The person's switch for texting from this Mac. Its own, apart from reading.
+#[async_trait]
+pub trait Sending: Send + Sync + 'static {
+    fn state(&self) -> ImessageSending;
+    /// What came of it is in [`Sending::state`]: macOS may say no.
+    async fn set_enabled(&self, enabled: bool) -> Result<(), &'static str>;
+}
+
+#[async_trait]
+impl<T, M> Sending for MessagesSend<T, M>
+where
+    T: context_messages_send::Texts,
+    M: context_messages_send::Messages,
+{
+    fn state(&self) -> ImessageSending {
+        let state = MessagesSend::state(self);
+        ImessageSending {
+            enabled: state.enabled,
+            automation: match state.automation {
+                Automation::Granted => FullDiskAccess::Granted,
+                Automation::Denied => FullDiskAccess::Denied,
+                Automation::Unknown => FullDiskAccess::Unknown,
+            },
+        }
+    }
+    async fn set_enabled(&self, enabled: bool) -> Result<(), &'static str> {
+        let set = MessagesSend::set_enabled(self, enabled).await;
+        set.map(drop).map_err(|refused| refused.code())
+    }
+}
+
 /// What the service is built from.
 pub struct Setup<'a> {
     pub data_dir: &'a Path,
@@ -68,6 +100,8 @@ pub struct Setup<'a> {
     /// Other things this Mac answers over the same line. The switch here is
     /// about reading, and does not cover them.
     pub ops: Ops,
+    /// Texting from this Mac, whose ops are in `ops`.
+    pub sending: Arc<dyn Sending>,
 }
 
 pub struct Messages {
@@ -82,6 +116,7 @@ struct Held {
     tokens: Arc<dyn TokenSource>,
     events: Arc<dyn EventSink>,
     reader: Arc<dyn Reader>,
+    sending: Arc<dyn Sending>,
     machine: Option<String>,
     line: Mutex<State>,
     account: Mutex<Option<String>>,
@@ -120,6 +155,7 @@ impl Messages {
             tokens: setup.tokens.clone(),
             events: setup.events,
             reader: setup.reader,
+            sending: setup.sending,
             machine: name,
             line: Mutex::new(State::Offline),
             account: Mutex::default(),
@@ -195,6 +231,7 @@ impl Held {
                 account: lock(&self.account).clone(),
                 machine: self.machine.clone(),
             }),
+            sending: Some(self.sending.state()),
             ..Default::default()
         }
     }
@@ -252,6 +289,12 @@ impl ImessageService for Messages {
             .update(|settings| settings.messages_backup = enabled);
         self.held.tell();
         kept.map_err(|_| "That choice could not be saved on this Mac.".to_owned())
+    }
+
+    async fn set_sending(&self, enabled: bool) -> Answer<()> {
+        let set = self.held.sending.set_enabled(enabled).await;
+        self.held.tell();
+        set.map_err(str::to_owned)
     }
 
     /// Nothing is copied, so there is no choice of what.

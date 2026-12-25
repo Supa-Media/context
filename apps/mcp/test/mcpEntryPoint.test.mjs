@@ -387,7 +387,7 @@ test("connectorOf maps each connector's call names to its canonical send:<action
     assert.equal(connectorOf(call), null, call);
   }
   assert.equal(connectorOf(undefined), null);
-  assert.deepEqual(Object.keys(CONNECTOR_CALLS).filter((name) => name.startsWith("send:")).sort(), ["send:api", "send:app", "send:calendar", "send:email", "send:email_draft", "send:forward_rule", "send:google_chat", "send:slack"]);
+  assert.deepEqual(Object.keys(CONNECTOR_CALLS).filter((name) => name.startsWith("send:")).sort(), ["send:api", "send:app", "send:calendar", "send:email", "send:email_draft", "send:forward_rule", "send:google_chat", "send:slack", "send:text"]);
 });
 
 test("connectorResultCause reads only isError and held: ok, held, or refused, never the text", () => {

@@ -14,6 +14,7 @@ use context_desktop_bridge::services::{
 };
 use context_desktop_bridge::EventSink;
 use context_messages::Library;
+use context_messages_send::{offer, MessagesSend, Osascript, Timing};
 use context_messages_service::{Messages, Ops, Setup};
 use context_settings::SettingsStore;
 
@@ -62,6 +63,13 @@ fn messages(plumbing: &Plumbing) -> Option<Arc<dyn ImessageService>> {
     if !cfg!(target_os = "macos") || plumbing.fake {
         return None;
     }
+    let library = Library::of_this_person()?;
+    let sending = Arc::new(MessagesSend::new(
+        &plumbing.data_dir,
+        library.clone(),
+        Osascript,
+        Timing::default(),
+    ));
     let host = gethostname::gethostname();
     let setup = Setup {
         data_dir: &plumbing.data_dir,
@@ -69,8 +77,9 @@ fn messages(plumbing: &Plumbing) -> Option<Arc<dyn ImessageService>> {
         settings: plumbing.settings.clone(),
         tokens: plumbing.tokens.clone(),
         events: plumbing.events.clone(),
-        reader: Arc::new(Library::of_this_person()?),
-        ops: Ops::new(),
+        reader: Arc::new(library),
+        ops: offer(Ops::new(), sending.clone()),
+        sending,
     };
     let on = tauri::async_runtime::handle();
     Some(Arc::new(Messages::start(setup, on.inner())))

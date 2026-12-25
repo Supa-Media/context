@@ -630,6 +630,8 @@ export function desktopBridge(ipc: PreloadIpc, speller?: PreloadSpeller): Deskto
         ask(ipc, BRIDGE_CHANNELS.imessageSetFiles, filesChoiceFrom(choice), () => undefined),
       download: (): Promise<MessagesBackupDownload> => ask(ipc, BRIDGE_CHANNELS.imessageDownload, undefined, downloadFrom),
       forget: (): Promise<void> => ask(ipc, BRIDGE_CHANNELS.imessageForget, undefined, () => undefined),
+      setSending: (enabled: boolean): Promise<void> =>
+        ask(ipc, BRIDGE_CHANNELS.imessageSetSending, { enabled: enabled === true }, () => undefined),
       onChange: (handler: (status: ImessageStatus) => void): Unsubscribe =>
         subscribe(ipc, BRIDGE_CHANNELS.imessageChange, imessageStatusFrom, handler),
     }),

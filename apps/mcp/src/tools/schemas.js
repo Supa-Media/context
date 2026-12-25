@@ -24,6 +24,7 @@ import { emailToolDefinitions } from "./schemas/email.js";
 import { textsToolDefinitions } from "./schemas/texts.js";
 import { calendarToolDefinitions } from "./schemas/calendarWrite.js";
 import { googleChatToolDefinitions } from "./schemas/googleChat.js";
+import { sendTextToolDefinitions } from "./schemas/sendText.js";
 import { forwardRuleToolDefinitions } from "./schemas/forwardRule.js";
 import { workspaceToolDefinitions } from "./schemas/workspaces.js";
 import { connectorToolDefinitions } from "./schemas/connectors.js";
@@ -59,6 +60,7 @@ export function baseToolDefinitions() {
     ...textsToolDefinitions(),
     ...calendarToolDefinitions(),
     ...googleChatToolDefinitions(),
+    ...sendTextToolDefinitions(),
     ...forwardRuleToolDefinitions(),
     ...workspaceToolDefinitions(),
     ...connectorToolDefinitions(),

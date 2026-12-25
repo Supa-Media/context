@@ -307,6 +307,15 @@ test("send google_chat is google_chat with its args as they are", () => {
   });
 });
 
+test("send text is send_text with its args as they are", () => {
+  const args = { to: "+15555550142", text: "On my way" };
+  assert.deepEqual(translated("send", { action: "text", args }), {
+    name: "send_text",
+    arguments: args,
+    v2: { tool: "send", action: "text" },
+  });
+});
+
 test("send app is app_change with its args as they are", () => {
   const args = { app: "linear", tool: "create_issue", arguments: { title: "Fix login" } };
   assert.deepEqual(translated("send", { action: "app", args }), {
@@ -453,7 +462,7 @@ test("every row of ACTIONS names a tool, and every row is covered above", () => 
     // `write.save_many` is covered through the worker in `bulkNotes.test.mjs`.
     ...["write.save", "write.save_many", "write.comment", "write.mail", "write.upload", "write.remember", "write.answer", "write.update_answer", "write.retract_answer", "write.vote", "write.save_session", "write.report_problem", "write.rows", "write.open_project"],
     ...MANAGE.map(([action]) => `manage.${action}`),
-    ...["manage.website", "manage.project_authority", "send.api", "send.email", "send.email_draft", "send.calendar", "send.forward_rule", "send.notify", "send.answer_report", "send.slack", "send.google_chat", "send.app"],
+    ...["manage.website", "manage.project_authority", "send.api", "send.email", "send.email_draft", "send.calendar", "send.forward_rule", "send.notify", "send.answer_report", "send.slack", "send.google_chat", "send.text", "send.app"],
   ]);
   assert.deepEqual(rows.filter((row) => !covered.has(row)), []);
   assert.deepEqual([...covered].filter((row) => !rows.includes(row)), []);

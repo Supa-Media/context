@@ -30,6 +30,7 @@ context-desktop-bridge = { path = "crates/bridge" }
 context-connection = { path = "crates/connection" }
 context-mac-link = { path = "crates/mac-link" }
 context-messages = { path = "crates/messages" }
+context-messages-send = { path = "crates/messages-send" }
 context-messages-service = { path = "crates/messages-service" }
 context-settings = { path = "crates/settings" }
 

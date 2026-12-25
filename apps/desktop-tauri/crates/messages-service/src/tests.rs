@@ -61,6 +61,29 @@ impl EventSink for Told {
     }
 }
 
+/// Texting, on a Mac where macOS says no the first time.
+#[derive(Default)]
+struct Texting(Mutex<ImessageSending>);
+
+#[async_trait]
+impl Sending for Texting {
+    fn state(&self) -> ImessageSending {
+        *lock(&self.0)
+    }
+    async fn set_enabled(&self, enabled: bool) -> Result<(), &'static str> {
+        let mut state = lock(&self.0);
+        if enabled && state.automation == FullDiskAccess::Unknown {
+            state.automation = FullDiskAccess::Denied;
+            return Err("needs_automation");
+        }
+        *state = ImessageSending {
+            enabled,
+            automation: FullDiskAccess::Granted,
+        };
+        Ok(())
+    }
+}
+
 struct World {
     messages: Messages,
     reader: Arc<Fake>,
@@ -89,6 +112,7 @@ fn world(permission: Permission) -> World {
             events: told.clone(),
             reader: reader.clone(),
             ops: Ops::new(),
+            sending: Arc::new(Texting::default()),
         },
         &Handle::current(),
     );
@@ -169,6 +193,23 @@ async fn the_line_decides_the_rest() {
     *lock(&world.messages.held.line) = State::Online;
     world.tokens.0.store(false, Ordering::SeqCst);
     assert_eq!(world.phase(), MessagesLivePhase::NotConnected);
+}
+
+#[tokio::test]
+async fn texting_has_its_own_switch_and_the_page_hears_what_macos_said() {
+    let world = world(Permission::Granted);
+    let sending = || world.messages.status().sending.unwrap();
+    assert!(world.messages.status().enabled && !sending().enabled);
+
+    let refused = world.messages.set_sending(true).await;
+    assert_eq!(refused, Err("needs_automation".into()));
+    assert_eq!(sending().automation, FullDiskAccess::Denied);
+    assert_eq!(lock(&world.told.0).last().unwrap().sending, Some(sending()));
+
+    world.messages.set_sending(true).await.unwrap();
+    world.messages.set_enabled(false).await.unwrap();
+    assert!(sending().enabled, "reading off leaves texting as it was");
+    assert!(world.ask().await.is_err());
 }
 
 #[tokio::test(start_paused = true)]

@@ -241,6 +241,8 @@ pub struct ImessageStatus {
     /// Sent by an app that reads Messages when asked, in place of `backup`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub live: Option<MessagesLiveView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sending: Option<ImessageSending>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -264,6 +266,14 @@ pub struct MessagesLiveView {
     /// Masked: `+1 ••• 4410`.
     pub account: Option<String>,
     pub machine: Option<String>,
+}
+
+/// Whether texts may go out from this Mac. `automation` is whether macOS lets the app control Messages.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ImessageSending {
+    pub enabled: bool,
+    pub automation: FullDiskAccess,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

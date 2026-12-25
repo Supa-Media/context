@@ -7,6 +7,7 @@ import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { fonts, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useFieldEdge } from "../../design/fieldEdge";
 import { useFieldFont } from "../../design/fieldFont";
 import { Shell } from "./DialogShell";
 import { cleanTag, tagSuggestions } from "../home/folderTags";
@@ -43,6 +44,7 @@ export function TagsSheet({
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const fieldFont = useFieldFont();
+  const { edge, marks } = useFieldEdge();
   const [tags, setTags] = useState<readonly string[]>(initial);
   const [typed, setTyped] = useState("");
   const [saving, setSaving] = useState(false);
@@ -63,7 +65,7 @@ export function TagsSheet({
 
   return (
     <Shell title={`Tag ${name}`} onClose={onCancel} sheet={sheet}>
-      <View style={styles.field}>
+      <View style={[styles.field, edge]}>
         {tags.map((tag) => (
           <Pressable
             key={tag}
@@ -79,6 +81,7 @@ export function TagsSheet({
           </Pressable>
         ))}
         <TextInput
+          {...marks}
           value={typed}
           onChangeText={setTyped}
           autoFocus
@@ -166,7 +169,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: space.x2 + 2,
       paddingVertical: space.x2 - 1,
       borderWidth: 1,
-      borderColor: colors.accent,
+      borderColor: colors.controlLine,
       borderRadius: radii.lg,
       backgroundColor: colors.well,
     },

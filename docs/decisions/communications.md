@@ -135,6 +135,11 @@ In [The Mac backs up Messages into the person's bucket, as records, never as not
 ### Messages are read on the person's Mac when asked, while it is online
 
 In [Messages are read on the person's Mac when asked, while it is online, and nothing is copied](./communications/messages-live.md) (owner, 2026-12-24).
+
+### A text goes out from their Mac, as them, on their yes to that text
+
+In [A text goes out from their Mac, as them, on their yes to that text](./communications/messages-send.md) (Dev, 2026-12-24).
+
 ### The Gmail connection: control plane, sync algorithm, and what phase 1 actually wires up
 
 Moved to [The Gmail connection: control plane, sync algorithm, and what phase 1 actually wires up](./communications/gmail-and-sync-loop.md#the-gmail-connection-control-plane-sync-algorithm-and-what-phase-1-actually-wires-up).

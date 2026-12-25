@@ -290,6 +290,7 @@ test/objectFacts.test.mjs
 test/objectForwarding.test.mjs
 test/objectManifest.test.mjs
 test/objectTree.test.mjs
+test/levelRows.test.mjs
 test/objectChildren.test.mjs
 test/objectBinding.test.mjs
 test/objectBindingSetupRead.test.mjs
@@ -795,3 +796,7 @@ test/treeChanges.test.mjs
 test/botRunnerGrants.test.mjs
 test/texBots.test.mjs
 test/texBots.workerd.test.mjs
+test/texBotDoor.test.mjs
+test/planModelDoor.test.mjs
+test/botMoveWork.test.mjs
+test/botRunOnTex.test.mjs

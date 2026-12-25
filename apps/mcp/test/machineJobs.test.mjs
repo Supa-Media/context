@@ -292,7 +292,7 @@ test("stopping a run cancels it on the machine and takes its grant back", async 
 
 test("a run grant's session is never offered, and never runs, a call that reaches outside", async () => {
   const run = session({ actorClientId: MACHINE_RUN_CLIENT_ID });
-  for (const name of ["send_email", "notify_me", "slack_api", "google_chat", "calendar_event", "app_change", "create_link", "invite_member", "vault_add_link", "vault_share_link", "vault_view_link"]) {
+  for (const name of ["send_email", "notify_me", "slack_api", "google_chat", "send_text", "calendar_event", "app_change", "create_link", "invite_member", "vault_add_link", "vault_share_link", "vault_view_link"]) {
     assert.ok(MACHINE_RUN_REFUSED_TOOLS.has(name), name);
     assert.equal(machineRunRefuses(run, name), true, name);
   }
