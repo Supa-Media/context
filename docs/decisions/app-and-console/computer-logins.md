@@ -75,6 +75,9 @@ a changed one needs approving again. Whether the App is for the workspace is ask
   Actions runs), GraphQL, which `gh` uses, and search. Its keys, hooks, people, settings, secrets and runners are refused, and
   so are GitHub's addresses that make a token. GraphQL is one address, so there only the token's own rights hold a run back.
 - A GitHub key a person saved for themselves is never used: it may reach far more than the environment's repositories.
+- A download of a private archive, a run's log or an artifact is answered with GitHub's own short-lived link. That link does
+  reach the computer, and works for whoever has it until it runs out.
+- A push may change the workflow files of those repositories, as in the cloud.
 - Not yet: Git LFS and uploading a release's files. In JavaScript alone, looking a clone through for the token took about 18 ms
   a megabyte on a developer's machine, so a clone of a gigabyte or more should be tried before it is relied on.
 
