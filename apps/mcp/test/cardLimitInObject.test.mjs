@@ -167,6 +167,7 @@ test("the bot's own run can't move, archive or replace its card, or move its fol
     ["archive_note", { path: PATH }],
     ["move_note", { source: "bots/nora/drafts/plan.md", destination: PATH }],
     ["move_folder", { source: "bots/nora/ledger", destination: "bots/nora/ledger-old" }],
+    ["move_folder", { source: "bots", destination: "crew" }],
   ];
   for (const [tool, args] of asks) {
     for (const [session, refused] of [[runOf("ledger"), true], [helperOf("ledger"), true], [sessionOf({ actorClientId: "client" }), false]]) {

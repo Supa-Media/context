@@ -28,7 +28,7 @@ export async function cardLimitRefusal(store, path, content, storedBody) {
  */
 export async function ownCardMoveRefusal(store, paths) {
   const asked = (Array.isArray(paths) ? paths : []).map((path) => (typeof path === "string" ? normalizePath(path) : null)).filter(Boolean);
-  if (asked.length === 0 || !asked.some((path) => path.includes("bots/"))) return null;
+  if (asked.length === 0) return null;
   const bots = await botsWriting(store);
   // A card's place named for the bot, with no card there now: a note moved in would be its card, with a new day.
   const place = asked.find((path) => /(^|\/)bots\/(.+\/)?([^/]+)\/about\.md$/i.test(path) && bots.includes(path.split("/").at(-2).toLowerCase()));
