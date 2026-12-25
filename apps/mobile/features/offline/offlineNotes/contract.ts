@@ -139,7 +139,7 @@ export interface OfflineNotes {
    * save produced. Not `dropQueued` — that lets a create go, and with it
    * everything waiting on the create.
    */
-  landedQueued: (path: string, etag: string) => void;
+  landedQueued: (path: string, etag: string, created: boolean) => void;
   /** Whether an action on this path (a folder, with `folder`) has to go through the queue, even online. */
   routesThroughQueue: (path: string, folder?: boolean) => boolean;
   /** Whether the queue is holding this name — see `claimedPaths`. */

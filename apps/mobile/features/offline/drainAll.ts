@@ -1,4 +1,4 @@
-import { getOutbox, putOutbox } from "./cache";
+import { getOutbox, moveNewDraft, putOutbox } from "./cache";
 import { parseKey } from "./keys";
 import { collaborationOwnedPaths } from "./collaborationOwnership";
 import type { KeyValueStore } from "./memory";
@@ -98,6 +98,8 @@ export interface DrainAllDeps {
    * warned about and chose to discard. `epoch.ts` carries the argument.
    */
   mine: () => boolean;
+  /** What is stored at a path, for a new note whose name is taken (`sync.ts`). */
+  stored?: (workspaceId: string, path: string) => Promise<{ text: string; etag: string } | null>;
   /**
    * A write this pass made landed: `text` is in the bucket at `etag`, in the
    * context the queue is filed under. For the device's copy of that note to
@@ -163,7 +165,8 @@ export async function drainOtherContexts(
     const sendOp = deps.op;
     const { outbox: next, report } = await drainOutbox(outbox, {
       write: (write) => deps.write(workspaceId, write),
-      shouldWrite: (write) => !owned.has(write.path),
+      shouldWrite: (write) => write.baseEtag === null || !owned.has(write.path),
+      ...(deps.stored === undefined ? {} : { stored: (path: string) => deps.stored!(workspaceId, path) }),
       ...(sendOp === undefined ? {} : { op: (op: PendingOp) => sendOp(workspaceId, op) }),
       onOpDone: (done) => deps.onOpDone?.(workspaceId, done),
       now: deps.now,
@@ -190,8 +193,13 @@ export async function drainOtherContexts(
       continue;
     }
 
+    for (const { from, to } of report.moved) {
+      await moveNewDraft(store, workspaceId, from, to, deps.mine).catch(() => {});
+    }
+
     for (const sent of report.sent) {
-      const entry = outbox.writes.find((write) => write.path === sent.path);
+      const from = report.moved.find((one) => one.to === sent.path)?.from ?? sent.path;
+      const entry = outbox.writes.find((write) => write.path === from);
       if (entry !== undefined) {
         deps.onSent?.(workspaceId, { path: sent.path, text: entry.text, etag: sent.etag });
       }

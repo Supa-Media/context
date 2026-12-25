@@ -393,6 +393,25 @@ fails if either person's sentence is cut.
 the screen or are typed over, on the web, with the browser copy, or with a
 device copy.
 
+## A new note whose name is taken moves on, offline as online (SUPA-457)
+
+A note made with no signal is a queued create. When another note already had
+its generated name, the create was refused and parked, and opening the app
+again could restore those words onto the other note and have live sync replace
+it, asking nobody.
+
+Words typed as a new note are never put into a stored note. `restore.ts` shows
+the stored note instead, and the drain (`sync.ts`) moves a generated name to
+the next free one, with its create, the ops queued behind it, its draft and the
+open editor. That covers notes already parked on a device. Before moving, the
+stored note is read: if it holds what this device sent, the create landed and
+its answer was lost, so no second copy is made. A name the person typed still
+asks, and nothing is written first. A restored queued edit is replaced against
+the version it was typed on, not the one just read.
+
+`offlineNewNoteNameTaken.test.ts` and `offlineNewNoteReplacedSilently.test.ts`
+fail if either note loses words.
+
 ## A closed shared note's unsent typing is sent without opening it
 
 A shared note's unsent typing (Yjs updates the bucket has not confirmed, or an

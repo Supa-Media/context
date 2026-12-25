@@ -19,7 +19,7 @@ import { useOfflineNotes } from "../../../offline/useOfflineNotes";
 import { holdAncestors, releaseAncestors } from "../../../offline/mirrorHolds";
 import { useMirrorStatus } from "../../../offline/mirrorStatus";
 import type { OpOutcome, OpSent } from "../../../offline/sync";
-import { queuedOpSender } from "../queuedWrite";
+import { queuedOpSender, storedNoteReader } from "../queuedWrite";
 import type { PendingOp } from "../../../offline/outbox";
 import { overlayKey, overlayListings } from "../../../offline/overlay";
 import type { FileBrowserOptions } from "./types";
@@ -45,6 +45,7 @@ type OfflineQueueDeps =
     | "dispatch"
     | "editor"
     | "editorRef"
+    | "setSelectedPath"
     | "openRun"
     | "overlayOnlineMoves"
   >
@@ -53,8 +54,32 @@ type OfflineQueueDeps =
 export function useOfflineQueue(deps: OfflineQueueDeps) {
   const {
     options, archiveEntry, bucketListings, collaborationPaths, createDirectory, dispatch, editor,
-    editorRef, moveEntry, openRun, overlayOnlineMoves, readNote, sendQueued, trashEntry, workspaceId,
+    editorRef, moveEntry, openRun, overlayOnlineMoves, readNote, sendQueued, setSelectedPath, trashEntry, workspaceId,
   } = deps;
+
+  /*
+    A queued new note whose name was taken has moved to the next free one. The
+    same note under a new name, exactly as an online create's `retarget`: the
+    editor holding it is relabelled, and nothing typed there is touched. An
+    editor showing the stored note at the old name (it has a version) stays.
+  */
+  const movedListeners = useRef(new Set<(from: string, to: string, open: boolean) => void>());
+  const onCreateMoved = useCallback((handler: (from: string, to: string, open: boolean) => void) => {
+    movedListeners.current.add(handler);
+    return () => {
+      movedListeners.current.delete(handler);
+    };
+  }, []);
+  const onMoved = useCallback((from: string, to: string) => {
+    const shown = editorRef.current;
+    const open = shown.path === from && !shown.etag;
+    for (const handler of [...movedListeners.current]) handler(from, to, open);
+    if (!open) return;
+    // At once: a keystroke before the next render is this note's, at its new name.
+    editorRef.current = { ...shown, path: to };
+    dispatch({ type: "renamed", from, to });
+    setSelectedPath(to);
+  }, []);
 
   /**
    * A drained write moves the open editor onto the etag the bucket now holds.
@@ -227,7 +252,10 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     [sendQueuedOp],
   );
 
+  const storedIn = useMemo(() => storedNoteReader(readNote), [readNote]);
   const offline = useOfflineNotes({
+    stored: (path) => (workspaceId === null ? Promise.reject(new Error("No context is open.")) : storedIn(workspaceId, path)),
+    onMoved,
     workspaceId,
     tier: options.tier,
     write: sendQueued,
@@ -305,7 +333,7 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
   useEffect(() => () => releaseAncestors(editorHold), [editorHold]);
 
   return {
-    onExternalWrite, onSaved, announceSaved, onOpLanded, offline, offlineRef, listings, listingsRef,
+    onExternalWrite, onSaved, announceSaved, onOpLanded, onCreateMoved, offline, offlineRef, listings, listingsRef,
     mirrorStatus,
   };
 }

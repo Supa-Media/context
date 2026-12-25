@@ -6,6 +6,7 @@ import {
   retireCopies,
   sweep,
   type Draft,
+  moveNewDraft,
 } from "./cache";
 import { openStore } from "./store";
 import { currentEpoch } from "./epoch";
@@ -122,6 +123,10 @@ export function useOfflineNotes(options: {
    * without it, ops are left in the queue untouched.
    */
   op?: (op: PendingOp) => Promise<OpOutcome>;
+  /** What is stored at a path, for a new note whose name is taken (`sync.ts`). */
+  stored?: (path: string) => Promise<{ text: string; etag: string } | null>;
+  /** A queued new note took the next free name. */
+  onMoved?: (from: string, to: string) => void;
   /** Called for each op that landed, so the editor can follow a renamed note. */
   onOpDone?: (done: OpSent) => void;
   /**
@@ -191,6 +196,24 @@ export function useOfflineNotes(options: {
   opRef.current = options.op;
   const onOpDoneRef = useRef(options.onOpDone);
   onOpDoneRef.current = options.onOpDone;
+  const storedRef = useRef(options.stored);
+  storedRef.current = options.stored;
+  const onMovedRef = useRef(options.onMoved);
+  onMovedRef.current = options.onMoved;
+
+  /** Typing kept under the old name goes with the note. */
+  const moved = useCallback(
+    (from: string, to: string) => {
+      const pending = draftPending.current;
+      if (pending !== null && pending.path === from && !pending.baseEtag) draftPending.current = { ...pending, path: to };
+      const id = workspaceId;
+      if (id !== null) {
+        void moveNewDraft(store, id, from, to, mine).catch(() => {});
+      }
+      onMovedRef.current?.(from, to);
+    },
+    [mine, store, workspaceId],
+  );
   const folderDefaultRef = useRef(options.folderDefaultFor);
   folderDefaultRef.current = options.folderDefaultFor;
 
@@ -377,12 +400,14 @@ export function useOfflineNotes(options: {
         writeRef,
         shouldWriteRef,
         opRef,
+        storedRef,
+        onMoved: moved,
         onWrittenRef,
         onOpDoneRef,
         folderDefaultRef,
         collaborationOwnedRef,
       }),
-    [commit, mine, rememberCreated, rememberOpDone, rememberSent, workspaceId],
+    [commit, mine, moved, rememberCreated, rememberOpDone, rememberSent, workspaceId],
   );
 
   /** Empty the queue whenever we believe we can reach the bucket. */
