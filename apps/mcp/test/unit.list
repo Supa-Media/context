@@ -826,6 +826,7 @@ test/botRunnerGrants.test.mjs
 test/texSeatWake.test.mjs
 test/texSeatSaverSave.test.mjs
 test/texSeatRun.test.mjs
+test/texSeatRunFollowUp.test.mjs
 test/texSeatAnvilReview.test.mjs
 test/texSeatRunObject.test.mjs
 test/texBatch.test.mjs
