@@ -78,23 +78,54 @@ function restOf(parts: string[], held: number[]): TextEdit[] {
   return edits;
 }
 
+/** Where in the text the held parts make up a new one of them ends: every second part is new. */
+function endsOf(parts: string[], held: number[]): Set<number> {
+  const ends = new Set<number>();
+  let at = 0;
+  parts.forEach((part, index) => {
+    at += held[index]!;
+    if (index % 2 === 1 && part !== "" && held[index] === part.length) ends.add(at);
+  });
+  return ends;
+}
+
 /**
  * What the answer holds that this person's words lack, as edits of `from`:
  * `sent`, or `baseline` (the version `sent` was typed on) when `sent` was
  * never put in. The server takes a text the note already holds every letter of
  * for one that landed before, so "Call" sent beside somebody's "Call Ann" is
- * answered as saved with only theirs there.
+ * answered as saved with only theirs there. `after` is where in `sent` theirs
+ * follow words of this person's.
  */
-export function answerEdits(baseline: string, sent: string, answer: Y.Text): { from: string; edits: TextEdit[] } {
+export function answerEdits(baseline: string, sent: string, answer: Y.Text): { from: string; edits: TextEdit[]; after: Set<number> } {
   const whole = pieces(answer);
   const before = heldOf(whole, baseline);
   if (before !== null) {
     // Nobody's new words are cut: a piece is what was there before, or new, and new ones are this person's or not.
-    const parts = whole.flatMap((part, index) => [part.slice(0, before[index]!), part.slice(before[index]!)]).filter((part) => part !== "");
+    const parts = whole.flatMap((part, index) => [part.slice(0, before[index]!), part.slice(before[index]!)]);
     const held = heldOf(parts, sent, true);
-    if (held !== null) return { from: sent, edits: restOf(parts, held) };
-    if (textEdits(sent, answer.toString()).every((edit) => edit.kind === "insert")) return { from: baseline, edits: restOf(whole, before) };
+    if (held !== null) return { from: sent, edits: restOf(parts, held), after: endsOf(parts, held) };
+    if (textEdits(sent, answer.toString()).every((edit) => edit.kind === "insert")) return { from: baseline, edits: restOf(whole, before), after: new Set() };
   }
   const held = heldOf(whole, sent);
-  return { from: sent, edits: held === null ? textEdits(sent, answer.toString()) : restOf(whole, held) };
+  return { from: sent, edits: held === null ? textEdits(sent, answer.toString()) : restOf(whole, held), after: new Set() };
+}
+
+/**
+ * What was typed since `from`, going on from this person's own words (`after`)
+ * where it can be read so: "Call Bob" on a line above "Call me" is as much
+ * "Bob, Call" typed inside that line, which would leave somebody else's words
+ * in the middle of it.
+ */
+export function typedEdits(from: string, now: string, after: ReadonlySet<number>): TextEdit[] {
+  const edits = textEdits(from, now);
+  const [typed] = edits;
+  if (edits.length !== 1 || typed?.kind !== "insert") return edits;
+  let { at, text } = typed;
+  while (!after.has(at)) {
+    if (at === 0 || from[at - 1] !== text[text.length - 1]) return edits;
+    text = from[at - 1] + text.slice(0, -1);
+    at -= 1;
+  }
+  return [{ kind: "insert", at, text }];
 }

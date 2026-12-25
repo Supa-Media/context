@@ -1,6 +1,6 @@
 import * as Y from "yjs";
-import { answerEdits } from "./answerEdits";
-import { applyTextDiff, applyTextEdits, textEdits, type TextEdit } from "./textEdits";
+import { answerEdits, typedEdits } from "./answerEdits";
+import { applyTextEdits, textEdits, type TextEdit } from "./textEdits";
 
 /**
  * Both edits of `from`, merged as two people's would be: what `kept` holds and
@@ -8,7 +8,7 @@ import { applyTextDiff, applyTextEdits, textEdits, type TextEdit } from "./textE
  * `typedFirst`: then `typed` goes on from the words before it, and the kept
  * ones are somebody else's, which would split them.
  */
-export function mergeTyping(from: string, kept: string | TextEdit[], typed: string, typedFirst = false): string {
+export function mergeTyping(from: string, kept: string | TextEdit[], typed: string | TextEdit[], typedFirst = false): string {
   const base = new Y.Doc();
   const mine = new Y.Doc();
   const theirs = new Y.Doc();
@@ -22,7 +22,7 @@ export function mergeTyping(from: string, kept: string | TextEdit[], typed: stri
     Y.applyUpdate(mine, start);
     Y.applyUpdate(theirs, start);
     applyTextEdits(mine.getText("note"), typeof kept === "string" ? textEdits(from, kept) : kept);
-    applyTextDiff(theirs.getText("note"), from, typed);
+    applyTextEdits(theirs.getText("note"), typeof typed === "string" ? textEdits(from, typed) : typed);
     Y.applyUpdate(mine, Y.encodeStateAsUpdate(theirs));
     return mine.getText("note").toString();
   } finally {
@@ -95,8 +95,8 @@ export class UnseenWords {
    * and `baseline` the version `sent` was typed on.
    */
   answered({ baseline, sent, answer, now, shared }: { baseline: string; sent: string; answer: string; now: string; shared: Y.Text }): string {
-    const theirs = shared.toString() === answer ? answerEdits(baseline, sent, shared) : { from: sent, edits: answer };
-    const all = mergeTyping(theirs.from, theirs.edits, now, true);
+    const theirs = shared.toString() === answer ? answerEdits(baseline, sent, shared) : { from: sent, edits: textEdits(sent, answer), after: new Set<number>() };
+    const all = mergeTyping(theirs.from, theirs.edits, typedEdits(theirs.from, now, theirs.after), true);
     if (all !== now && this.behind === null) {
       this.behind = now;
       this.lacksTheirs = true;

@@ -371,6 +371,14 @@ says "Queued". Somebody who can no longer write the note is not promised a
 sync, and nothing is sent for them. A held browser copy is still read-only and
 still dropped when access is refused.
 
+When sync comes back, a send can go out mid-sentence, and somebody else may have
+added words at the same spot. The texts alone cannot say whose are whose ("Call
+OlaCall"), so `answerEdits.ts` reads it from the shared document, which knows who
+put in each piece: what was typed since goes on from this person's own words,
+and a send the server took for one it already had is put in after all.
+`sameSpotTyping.test.ts` runs that against the server's real merge code and
+fails if either person's sentence is cut.
+
 `apps/mobile/__tests__/unsentTypingReopen.test.ts` fails if kept words leave
 the screen or are typed over, on the web, with the browser copy, or with a
 device copy.
