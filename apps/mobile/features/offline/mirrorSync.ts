@@ -5,7 +5,6 @@ import {
   readIndex,
   updateIndex,
   type IncompleteReason,
-  type MirrorEntry,
   type MirrorIndex,
 } from "./mirror";
 import { fieldsOf, pruneUnoccupiedFolders, says } from "./mirrorRows";

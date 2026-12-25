@@ -484,7 +484,10 @@ describe("with the server updated", () => {
       const app = await openApp(head(1, 1), "w1");
       const store = (await openMirrorStore())!;
       held = new Promise((resolve) => (answer = resolve));
-      if (others) (etag = "e2"), (logged = 2);
+      if (others) {
+        etag = "e2";
+        logged = 2;
+      }
       await app.hears(head(2, 2));
       const note = { path: NEW, text: "new", etag: "n1", ...SHOWN } as never;
       await putMirroredNotes(store, currentEpoch(), "team", "w1", [note], () => new Set<string>(), Date.now());

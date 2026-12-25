@@ -25,9 +25,11 @@ test("a member's change asks every open app's socket again", () => {
   const told = [];
   live.tree.notice = (change) => told.push(change);
   store.members.put("members", [{ userId: "u1", personalWorkspaceId: "p1", role: "member", groups: ["design"], at: 1 }]);
-  assert.deepEqual(told, [{ all: true }]);
-  store.members.remove("members", ["u1"], 2);
-  assert.deepEqual(told, [{ all: true }, { all: true }]);
+  assert.deepEqual(told.splice(0), [{ all: true }], "joined with a group");
+  store.members.put("members", [{ userId: "u1", personalWorkspaceId: "p1", role: "member", groups: [], at: 2 }]);
+  assert.deepEqual(told.splice(0), [{ all: true }], "left the group");
+  store.members.remove("members", ["u1"], 3);
+  assert.deepEqual(told.splice(0), [{ all: true }], "removed");
 });
 
 test("a connection taken back closes the Mac that answers on it", () => {
