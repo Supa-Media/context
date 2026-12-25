@@ -41,7 +41,7 @@ const cadenceValidator = v.object({
 });
 const sendValidator = v.union(v.literal("text"), v.literal("note"), v.literal("both"));
 const clockValidator = v.object({ hour: v.number(), minute: v.number() });
-const writerValidator = v.object({ path: v.string(), userId: v.id("users") });
+const writerValidator = v.object({ path: v.string(), userId: v.id("users"), tries: v.optional(v.number()), retryAt: v.optional(v.number()) });
 const scheduleValidator = v.object({
   path: v.string(),
   cadence: cadenceValidator,
@@ -105,7 +105,7 @@ export const homeRoutineFiles = internalQuery({
 });
 
 export const reconcileRoutines = internalAction({
-  args: { workspaceId: v.id("workspaces"), attempt: v.optional(v.number()), ask: v.optional(v.array(v.string())), last: v.optional(v.boolean()) },
+  args: { workspaceId: v.id("workspaces"), ask: v.optional(v.array(v.string())), last: v.optional(v.boolean()) },
   returns: v.array(takenValidator),
   handler: async (ctx, args): Promise<RoutineTaken[]> => await reconcileRoutinesHandler(ctx, args),
 });

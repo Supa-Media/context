@@ -195,8 +195,17 @@ describe("a home routine whose note the tree does not have yet", () => {
     await w.t.run(async (ctx) =>
       (await ctx.db.system.query("_scheduled_functions").collect())
         .filter((job) => job.state.kind === "pending" && job.name.includes("reconcileRoutines"))
-        .map((job) => job.args[0] as { attempt?: number }),
+        .map((job) => job.scheduledTime - job._creationTime),
     );
+  /** A scan with every retry asked for now due. */
+  const scanDue = async (w: World) => {
+    await w.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("routineReconciles").collect()) {
+        await ctx.db.patch(row._id, { writers: row.writers.map((writer) => (writer.retryAt === undefined ? writer : { ...writer, retryAt: 0 })) });
+      }
+    });
+    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned });
+  };
   const writersHeld = async (w: World) => await w.t.run(async (ctx) => (await ctx.db.query("routineReconciles").collect()).flatMap((row) => row.writers));
 
   test("keeps its writer, scans again, and is scheduled for them", async () => {
@@ -206,11 +215,16 @@ describe("a home routine whose note the tree does not have yet", () => {
     await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.ada, paths: [path] });
     await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned });
     expect(await rowAt(w.t, w.pinned, path)).toBeNull();
-    expect(await writersHeld(w)).toEqual([{ path, userId: w.ada }]);
-    expect((await scans(w)).map((scan) => scan.attempt)).toContain(1);
+    expect(await writersHeld(w)).toEqual([{ path, userId: w.ada, tries: 1, retryAt: expect.any(Number) }]);
+    expect((await scans(w)).some((after) => Math.abs(after - RECONCILE_RETRY_MS[0]) < 1_000)).toBe(true);
+    // A scan that comes before its retry is due uses none of them up, and asks for no more.
+    const asked = (await scans(w)).length;
+    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned });
+    expect(await writersHeld(w)).toMatchObject([{ path, tries: 1 }]);
+    expect((await scans(w)).length).toBe(asked);
 
     await noteLands(w, path, chatId);
-    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned, attempt: 1 });
+    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned });
     const row = await rowAt(w.t, w.pinned, path);
     expect(row).toMatchObject({ writerUserId: w.ada, writerSource: "signal" });
     expect(row!.lastOutcome).toBeUndefined();
@@ -222,9 +236,30 @@ describe("a home routine whose note the tree does not have yet", () => {
     const path = `${w.folder}/routines/once/${PHOTO}.md`;
     await fileChat(w);
     await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.ada, paths: [path] });
-    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned, attempt: RECONCILE_RETRY_MS.length });
+    for (let tries = 1; tries <= RECONCILE_RETRY_MS.length; tries += 1) {
+      await scanDue(w);
+      expect(await writersHeld(w)).toMatchObject([{ path, tries }]);
+    }
+    const asked = (await scans(w)).length;
+    await scanDue(w);
     expect(await writersHeld(w)).toEqual([]);
-    expect((await scans(w)).filter((scan) => scan.attempt !== undefined)).toEqual([]);
+    expect((await scans(w)).length).toBe(asked);
+  });
+
+  // Counted on the scan, a save made while an older one was on its last retry lost its writer on its first look.
+  test("one saved while another is on its last retry keeps its writer and all of its own retries", async () => {
+    const w = await world();
+    const gone = `${w.folder}/routines/once/gone.md`;
+    const path = `${w.folder}/routines/once/${PHOTO}.md`;
+    const chatId = await fileChat(w);
+    await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.ada, paths: [gone] });
+    for (let tries = 0; tries < RECONCILE_RETRY_MS.length; tries += 1) await scanDue(w);
+    await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.ada, paths: [path] });
+    await scanDue(w);
+    expect(await writersHeld(w)).toEqual([{ path, userId: w.ada, tries: 1, retryAt: expect.any(Number) }]);
+    await noteLands(w, path, chatId);
+    await scanDue(w);
+    expect(await rowAt(w.t, w.pinned, path)).toMatchObject({ writerUserId: w.ada, writerSource: "signal" });
   });
 
   test("a save that asks hears when it runs, and hears nothing taken when it isn't scheduled", async () => {
@@ -234,7 +269,7 @@ describe("a home routine whose note the tree does not have yet", () => {
     const ask = async (body: object = {}) =>
       (await (await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.ada, paths: [path], confirm: true, ...body })).json()) as unknown;
     expect(await ask()).toEqual({ ok: true, taken: [] });
-    expect(await writersHeld(w)).toEqual([{ path, userId: w.ada }]);
+    expect(await writersHeld(w)).toMatchObject([{ path, userId: w.ada, tries: 1 }]);
     await noteLands(w, path, chatId);
     expect(await ask()).toEqual({ ok: true, taken: [{ path, nextRunAt: Date.UTC(2099, 0, 5, 17, 30), timeZone: "America/New_York" }] });
     expect(await rowAt(w.t, w.pinned, path)).toMatchObject({ writerUserId: w.ada });

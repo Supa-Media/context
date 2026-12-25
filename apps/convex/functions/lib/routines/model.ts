@@ -65,7 +65,7 @@ export const RECONCILE_AFTER_SIGNAL_MS = 5_000;
 /**
  * When a scan runs again for a saved routine it could not schedule yet: a chat's home routine whose row the tree does
  * not have, one whose front matter could not be read, or a listing that failed. After the last, nothing is waiting on
- * a timer: the next save or the six-hourly sweep scans again. One save asks for at most this many extra scans.
+ * a timer: the next save or the six-hourly sweep scans again. Counted for each saved routine, so one save asks for at most this many extra scans.
  */
 export const RECONCILE_RETRY_MS = [15_000, 60_000, 5 * 60_000, 20 * 60_000] as const;
 
