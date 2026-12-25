@@ -8,7 +8,7 @@ import { TextLink } from "../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { space } from "../../design/tokens";
 import type { Machine, MachineValues } from "../../tex/page/texMachineTypes";
-import { BOTS_CHOICES, BOTS_QUESTION, PENDING_LINE, PENDING_NO, PENDING_NO_CODE, PENDING_YES, UPDATE_HOW, UPDATE_LINE, WHEN_CHOICES, WHEN_QUESTION, botsLine, pendingQuestion, whenLine } from "./computersFormat";
+import { BOTS_CHOICES, BOTS_QUESTION, NOT_FOR_BOTS_LINE, PENDING_LINE, PENDING_NO, PENDING_NO_CODE, PENDING_YES, UPDATE_HOW, UPDATE_LINE, WHEN_CHOICES, WHEN_QUESTION, botsLine, pendingQuestion, whenLine } from "./computersFormat";
 
 /**
  * What opens under a computer's row: one question, its three answers as words
@@ -123,7 +123,7 @@ export function ComputerDetail({
             })}
           </View>
           <Text variant="rowSub" testID={`computer-bots-line-${m.id}`}>
-            {m.canBots ? botsLine(m.bots) : UPDATE_LINE}
+            {m.canBots ? botsLine(m.bots) : NOT_FOR_BOTS_LINE}
           </Text>
         </View>
       ) : null}

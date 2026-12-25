@@ -29,13 +29,13 @@ const listed = (each: RunComputer) => each.state !== "pending";
 
 /**
  * Why a computer can't take this bot, or null when it can: its owner lends it to no bot, or only to their own while
- * the bot or the computer is someone else's; or its runner is too old to run one. `botMine` is whether the bot is the
+ * the bot or the computer is someone else's; or the runner's system service didn't set it up. `botMine` is whether the bot is the
  * reader's own.
  */
 export function computerRefusal(computer: RunComputer, botMine: boolean): string | null {
   if (computer.bots === "none") return "Not lent to bots";
   if (computer.bots === "mine" && !(botMine && computer.mine !== false)) return "Not lent to bots";
-  if (!computer.canBots) return "Needs an update";
+  if (!computer.canBots) return "Not set up for bots";
   return null;
 }
 
