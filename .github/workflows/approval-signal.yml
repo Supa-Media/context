@@ -1,0 +1,22 @@
+# Someone reviewed a pull request, or changed or dismissed a review. This job holds no secret and runs nothing: it only
+# has to finish, so approval-recheck.yml (main's copy, run by workflow_run) reads the approvals again. A review runs
+# the branch's own copy of a workflow, so nothing with a permission belongs here. Comments need no signal: GitHub
+# runs main's copy for those.
+
+name: Approval signal
+
+on:
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions: {}
+
+jobs:
+  signal:
+    name: Signal the approval recheck
+    # Only the two accounts in .github/approvers.json can approve, so nobody else's review wakes the recheck.
+    if: github.event.review.user.id == 368330049 || github.event.review.user.id == 40449263
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "A review changed; approval-recheck.yml reads the approvals next."

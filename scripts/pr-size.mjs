@@ -61,6 +61,10 @@ export function laneOf(items) {
   return items.length > 0 ? "M" : "S";
 }
 
+/** Who may move a change to a faster lane, with a link to their words. */
+export const LANE_MOVERS = ["Seyi", "Sayo"];
+const MOVED = new RegExp(`\\b(${LANE_MOVERS.join("|")})\\b.*https:\\/\\/\\S+`, "i");
+
 /**
  * The description's line, `{ size, movedBy }`, or null when there is none. A "Size:" line that names no lane
  * ("Size: 310 kB, was 340 kB") is about something else, so it counts as none.
@@ -71,7 +75,7 @@ export function readSize(body) {
     .map((text) => /^size:\s*(small|medium|large|[sml])\b(.*)$/i.exec(text.trim().replace(/^[-*]\s+/, "").replace(/[*`]/g, "")))
     .find(Boolean);
   if (!read) return null;
-  const moved = /\b(seyi|sayo)\b.*https:\/\/\S+/i.exec(read[2]);
+  const moved = MOVED.exec(read[2]);
   return { size: read[1][0].toUpperCase(), movedBy: moved ? moved[1] : null };
 }
 
