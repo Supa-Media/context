@@ -25,7 +25,7 @@ import { Code, CodeBlock, CodeCommand, CodeString, FileRows, MiniTable, PropsGri
 import { MAIL_SHEETS, textOf, USAGE_SHEETS, type DataSource } from "./sources";
 import type { MetricView } from "./views";
 import type { Sheet } from "./workOut";
-import { ago, columnsWords, lastRowAt, lastRowWords, monthDay, rowsWords, settingsOf, sourceStatus, type SyncState } from "./words";
+import { ago, columnsWords, lastRowAt, lastRowWords, monthDay, rowsWords, settingsOf, sourceStatus, CHECKING_SYNC, UNCHECKED_SYNC, type SyncState } from "./words";
 
 const ABOUT_LINE: Readonly<Record<string, string>> = {
   push: "Settings: the sheet's columns and who can make keys",
@@ -105,6 +105,7 @@ export function SourcePage({
   compact,
   now,
   sync,
+  settings = true,
   actions,
   keys,
   endpoint,
@@ -117,6 +118,8 @@ export function SourcePage({
   compact: boolean;
   now: number;
   sync?: SyncState;
+  /** False where its about.md cannot be read: what kind it is, and so how it syncs, is not known. */
+  settings?: boolean;
   actions: SourcePageActions;
   /** A push source's keys, drawn by the caller (they come from the control plane). */
   keys?: ReactNode;
@@ -125,10 +128,11 @@ export function SourcePage({
   onOpen: (path: string) => void;
 }) {
   const colors = useColors();
-  const status = sourceStatus(source, sheets, now, sync);
+  const status = sourceStatus(source, sheets, now, sync, settings ? "ready" : "unreadable");
   const every = textOf(source.about?.properties.every);
-  const statusText =
-    source.kind === "context"
+  const statusText = !settings
+    ? status.text
+    : source.kind === "context"
       ? "Built in · counted as you read · nothing to connect"
       : source.kind === "push"
         ? `${status.text} · send from your code`
@@ -142,7 +146,7 @@ export function SourcePage({
       name: "about.md",
       path: source.about === null ? null : source.aboutPath,
       sheet: false,
-      kind: ABOUT_LINE[source.kind] ?? "Settings for this source, shown below",
+      kind: settings ? (ABOUT_LINE[source.kind] ?? "Settings for this source, shown below") : "",
       last: source.about?.updatedAt === undefined ? "" : `Edited ${ago(source.about.updatedAt, now)}`,
     },
     ...source.datasets.map((dataset) => {
@@ -216,7 +220,7 @@ export function SourcePage({
           )}
         </>
       )}
-      {source.kind === "push" || source.kind === "context" || source.kind === "fetch" || source.kind === "usage" || source.kind === "mail" ? null : (
+      {!settings || source.kind === "push" || source.kind === "context" || source.kind === "fetch" || source.kind === "usage" || source.kind === "mail" ? null : (
         <>
           <SectionHead title="Settings" right={openAbout} compact={compact} />
           <SettingsGrid settings={settingsOf(source, sync === undefined ? undefined : urlSyncLine(status.text, sync, now).replace("Press Sync now to run it.", "An owner connects it from Connect a source."))} compact={compact} />
@@ -238,7 +242,9 @@ export function urlSyncLine(status: string, sync: SyncState | undefined, now: nu
     return [sync.said, `last synced ${ago(sync.syncedAt, now)}`, ...(sync.rows === undefined ? [] : [rowsWords(sync.rows)])].join(" · ");
   }
   if (sync?.syncedAt !== undefined) return [`Synced ${ago(sync.syncedAt, now)}`, sync.rows === undefined ? "" : rowsWords(sync.rows)].filter((part) => part !== "").join(" · ");
-  return sync?.known === true ? "Not synced yet. Press Sync now to run it." : status;
+  if (sync?.known === true) return "Not synced yet. Press Sync now to run it.";
+  // Not answered: a sheet's own last row (an app's `status`) is not when it last synced.
+  return sync === undefined ? status : sync.unchecked === true ? UNCHECKED_SYNC : CHECKING_SYNC;
 }
 
 function UrlSync({ source, status, sync, now, compact, openAbout }: { source: DataSource; status: string; sync: SyncState | undefined; now: number; compact: boolean; openAbout: ReactNode }) {

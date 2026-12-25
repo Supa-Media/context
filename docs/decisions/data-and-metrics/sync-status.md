@@ -23,9 +23,29 @@ on 2026-11-27. `apps/mcp/src/data/sync/object.js` (`syncLine`),
   write path is a conditional put of its sheets. An hourly rewrite would race
   editors and add an audit entry per source per hour.
 
+- **Nothing is claimed before it is known** (SUPA-371, 2026-12-24, after
+  `data/usage` read "Not synced yet" while it was loading). A source's page is
+  the loading mark until its `about.md` is read, which is what says what kind
+  of source it is, and "Couldn't load <name>" with Try again when it can't be.
+  A read that lands empty and incomplete, or names that `about.md` in
+  `missing`, is not an answer: it is asked twice more, then says couldn't
+  load. A whole read with none says "Its settings can't be read" and nothing
+  about a sync. A refresh that fails takes nothing off the page
+  (`sourceNotes.ts`).
+- **"Not synced yet" is the sync's own answer.** Until it comes the line is
+  "Checking the last sync". After three failed tries in a row (about 20
+  seconds when each fails at once), or 30 seconds with nothing back, it is
+  "Couldn't check the last sync" while the remaining tries go on quietly. A
+  demo, a workspace with no slug and a missing gateway address have nobody to
+  ask, so they say that at once; a self-hosted gateway without the sync
+  binding refuses every try and ends there too. The Data page's cards use the
+  same words. An app's card with dated rows still says "Last row 2h ago",
+  which is true whether or not the sync has answered.
+
 **What a simplification would cost.** Keeping only the last run hides how
 long a failing source has been failing. Writing the status into `about.md`
 puts a non-person writer into a note people edit. Dropping the header line
 leaves every agent that reads a source unable to see that it stopped, which
 is how the 2026-11-27 stop went unnoticed. Test:
-`apps/mcp/test/dataSyncStatusLine.test.mjs`.
+`apps/mcp/test/dataSyncStatusLine.test.mjs`. A "Not synced yet" drawn as the default sends people after a
+sync that is working. Test: `apps/mobile/__tests__/dataSourceLoading.test.ts`.

@@ -329,7 +329,7 @@ the metrics page (11) and a metric note (12),
   the sheet).
 - **Status lines say only what is known.** Stage B had no sync object, so a
   source other than a url one (whose line is its sync's, below) says "Last row 2h ago" from its newest dated row, or
-  "Not synced yet" / "No rows yet", never "Synced 5 min ago"; a period is
+  "No rows yet", never "Synced 5 min ago"; a period is
   "worked out as you read", not "every hour". `readings.csv` is shown when it
   exists and not yet written.
 - **Connect a source offered "Send from your code" only** (Fetch from a URL
@@ -464,7 +464,7 @@ synced sheet says it is kept up to date (08),
   (one run at a time, apart from the lock that guards what is stored), and
   the alarm re-reads the sources before keeping each result, so a connect,
   arm or disconnect that lands during a long run is never overwritten by it. A self-hosted gateway without the binding
-  answers the route 501 and its url sources say "Not synced yet".
+  answers the route 501 and its url sources say "Couldn't check the last sync".
 - **Arming is an app step by an owner or editor.** Connect a source → Fetch
   from a URL writes the source's `about.md` (`source: url`, `url:`,
   `dataset:`, and optionally `key:` and `date:`) and the dataset's empty sheet
@@ -538,7 +538,8 @@ synced sheet says it is kept up to date (08),
   unkeyed list is refused and says to add `key:`. New columns are appended.
 - **The status line is the sync's.** A url source says "Synced 5 min ago",
   the refusal in its own words, "Stopped …" or "Not synced yet", never "Last
-  row …" from a row's date; its sheet opens read-only, kept up to date by its
+  row …" from a row's date (what it says before the sync answers:
+  [sync-status](./data-and-metrics/sync-status.md)); its sheet opens read-only, kept up to date by its
   source. A source is run at most once a minute however often it is armed,
   and a workspace syncs at most 25 addresses. A url source sends nothing that
   signs in, so this stage keeps no vault key for one.

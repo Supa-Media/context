@@ -13,10 +13,10 @@
  * drawn Hidden.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseSheet } from "../../../../../mcp/src/sheets/csv.js";
 import type { FolderListSource, ListNote } from "../listBlock/model";
-import { cachedFolder, pageCacheGeneration, readFolder } from "../folderPage/pageCache";
+import { cachedFolder, pageCacheGeneration, readFolder, type FolderRead } from "../folderPage/pageCache";
 import type { Sheet } from "./workOut";
 
 export type ReadBody = NonNullable<FolderListSource["readBody"]>;
@@ -120,27 +120,70 @@ export function sheetsSettled(readBody: ReadBody | undefined, paths: Iterable<st
  * when the source says something changed.
  */
 export function useFolderReads(source: FolderListSource | undefined, folders: readonly string[]): ReadonlyMap<string, readonly ListNote[] | null> {
+  const { reads } = useFolderReadStates(source, folders);
+  return useMemo(() => new Map([...reads].map(([folder, read]) => [folder, read?.notes ?? null])), [reads]);
+}
+
+export interface FolderReadStates {
+  /** Each folder's read as `pageCache` keeps it; undefined for one with none. */
+  readonly reads: ReadonlyMap<string, FolderRead | undefined>;
+  /** How the latest try at each folder went, "failed" for one that got no answer; empty until the first try ends. */
+  readonly tried: ReadonlyMap<string, "answered" | "failed">;
+  /** Read every folder again now; resolves once that try has ended. */
+  readonly again: () => Promise<void>;
+}
+
+const NOT_TRIED: ReadonlyMap<string, "answered" | "failed"> = new Map();
+
+/** `useFolderReads`, saying also whether a folder with nothing to draw is still being read or could not be. */
+export function useFolderReadStates(source: FolderListSource | undefined, folders: readonly string[]): FolderReadStates {
   const key = folders.join("\n");
-  const [landed, setLanded] = useState(0);
+  // The latest try to end, for the folders and source it was made for: another folder's says nothing of this one.
+  const [ended, setEnded] = useState<{ key: string; source: FolderListSource; turn: number; tried: ReadonlyMap<string, "answered" | "failed"> } | null>(null);
+  const turns = useRef(0);
+  const read = useCallback(
+    async (fresh: boolean, current: () => boolean): Promise<void> => {
+      if (source === undefined || folders.length === 0) return;
+      const turn = (turns.current += 1);
+      const how = await Promise.all(
+        folders.map(async (folder) => {
+          try {
+            await readFolder(source, folder, fresh);
+            return [folder, "answered"] as const;
+          } catch {
+            return [folder, "failed"] as const;
+          }
+        }),
+      );
+      if (!current()) return;
+      // An older try that ends late brings its notes (the cache holds them), but not its outcome.
+      setEnded((held) => {
+        const newer = held !== null && held.key === key && held.source === source && held.turn > turn;
+        return { key, source, turn: newer ? held.turn : turn, tried: newer ? held.tried : new Map(how) };
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key, source],
+  );
+  const live = useRef<typeof read | null>(null);
   useEffect(() => {
     if (source === undefined || folders.length === 0) return;
-    let current = true;
-    const read = (fresh: boolean) =>
-      void Promise.all(folders.map((folder) => readFolder(source, folder, fresh).catch(() => null))).then(() => {
-        if (current) setLanded((count) => count + 1);
-      });
-    read(false);
-    const stop = source.subscribe?.(() => read(true));
+    live.current = read;
+    const current = () => live.current === read;
+    void read(false, current);
+    const stop = source.subscribe?.(() => void read(true, current));
     return () => {
-      current = false;
+      live.current = null;
       stop?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, source]);
-  return useMemo(() => {
-    const out = new Map<string, readonly ListNote[] | null>();
-    for (const folder of folders) out.set(folder, cachedFolder(source, folder)?.notes ?? null);
-    return out;
+  }, [read]);
+  const again = useCallback(() => read(true, () => live.current === read), [read]);
+  const reads = useMemo(
+    () => new Map(folders.map((folder) => [folder, cachedFolder(source, folder)])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, source, landed]);
+    [key, source, ended],
+  );
+  const tried = ended !== null && ended.key === key && ended.source === source ? ended.tried : NOT_TRIED;
+  return { reads, tried, again };
 }
