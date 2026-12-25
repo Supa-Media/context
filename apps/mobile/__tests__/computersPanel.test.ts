@@ -553,3 +553,28 @@ describe("on the Tex page's own source", () => {
     expect(codes).toEqual(["AAA-111", null, "kq74mp", null]);
   });
 });
+
+describe("in a shared workspace", () => {
+  const thisMac = { status: { enabled: false }, setEnabled: () => {} } as never;
+
+  test("the panel says whose bots its computers are for, with no way to the personal pages", async () => {
+    const { actions } = fakes([machine({ bots: "mine" })]);
+    await draw(actions, { sharedName: "Harbor Studio", onOpenSettings: undefined });
+    expect(find("computers-shared")?.textContent).toBe("These work for bots in Harbor Studio. Your own are in your personal workspace.");
+    press("computer-row-m1");
+    expect(container.textContent).not.toContain("All settings");
+    await draw(actions, {});
+    expect(find("computers-shared")).toBeNull();
+  });
+
+  test("Add names the workspace before the yes, and leaves out the Mac app, which adds to the personal one", async () => {
+    const { actions } = fakes([], { pairing: PAIRING });
+    await draw(actions, { sharedName: "Harbor Studio", thisMac });
+    press("computers-add");
+    expect(find("computers-add-mac")).toBeNull();
+    type("computers-add-code", "KQ7-4MP");
+    press("computers-add-check");
+    await flush();
+    expect(find("computers-add-where")?.textContent).toBe("It will work for bots in Harbor Studio.");
+  });
+});

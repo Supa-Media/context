@@ -19,6 +19,7 @@ import { machineFixtureSource } from "../tex/page/texMachineFixture";
  *   for "When I'm away" and "Whose bots?" (`m-old`).
  * - `long`: a computer with a very long name, online and waiting.
  * - `kept`: a server only for its owner's bots (`m-vm`), and a laptop that isn't (`m-mbp`), with the question drawn.
+ * - `shared`, `shared-empty`: a shared workspace's computers, and none yet.
  *
  * `&open=<id>` starts with that computer's row open (`m-mbp`, `m-new`,
  * `m-old`, `m-long`), and `&open=add` starts on Add.
@@ -75,6 +76,7 @@ function actionsFor(state: string | undefined): ComputersActions {
 }
 
 export function ComputersPanelBody({ state, open }: { state?: string; open?: string }) {
-  const actions = useMemo(() => actionsFor(state), [state]);
-  return <ComputersList actions={actions} onOpenSettings={() => {}} pollMs={0} offerKept={state === "kept"} {...(open === undefined ? {} : { startAt: open === "add" ? { add: true } : { open } })} />;
+  const shared = state === "shared" || state === "shared-empty";
+  const actions = useMemo(() => actionsFor(state === "shared" ? "kept" : state === "shared-empty" ? "empty" : state), [state]);
+  return <ComputersList actions={actions} {...(shared ? { sharedName: "Harbor Studio" } : { onOpenSettings: () => {} })} pollMs={0} offerKept={state === "kept" || shared} {...(open === undefined ? {} : { startAt: open === "add" ? { add: true } : { open } })} />;
 }
