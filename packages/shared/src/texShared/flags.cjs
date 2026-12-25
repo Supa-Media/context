@@ -301,7 +301,7 @@ const FLAGS = Object.freeze({
   },
   "notes.dictionary-after-note": {
     label: "Dictionary built after the note shows",
-    description: "The spelling dictionary, which holds the browser for about a tenth of a second, is built once the note is on screen. Off: it is built as soon as it arrives (SUPA-430).",
+    description: "The spelling dictionary, which holds the browser for about a tenth of a second, is built once the note is on screen, a little at a time. Off: it is built in one go as soon as it arrives (SUPA-430).",
     added: "2026-12-25",
     expires: "2027-01-01",
   },

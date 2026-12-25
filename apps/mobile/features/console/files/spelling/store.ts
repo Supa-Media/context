@@ -30,7 +30,7 @@
  */
 
 import { whenIdle } from "../../../app/whenIdle";
-import { createSpeller, type Speller } from "./engine";
+import { createSpeller, createSpellerInSteps, type Speller } from "./engine";
 
 export const SPELLING_LANGUAGES = [
   { key: "en-US", label: "English (US)" },
@@ -166,11 +166,9 @@ export function ensureDictionary(): void {
   if (snapshot.speller !== null && snapshot.language === language) return;
   let pending = spellers.get(language);
   if (pending === undefined) {
-    pending = fetchDictionary(language).then(async ({ aff, dic }) => {
-      // Building it holds the browser for about a tenth of a second, so the note that asked for it is drawn first.
-      if (afterNote) await afterDrawing();
-      return createSpeller(aff, dic);
-    });
+    // Building it in one go holds a slow phone for about 0.4 s: too long before the note is drawn, and too long after
+    // it, when somebody scrolls or taps.
+    pending = fetchDictionary(language).then(({ aff, dic }) => (afterNote ? createSpellerInSteps(aff, dic, idleMoments()) : createSpeller(aff, dic)));
     spellers.set(language, pending);
     // A failed fetch is forgotten, so the next note opened tries again.
     pending.catch(() => spellers.delete(language));
@@ -208,8 +206,9 @@ function derive(from: SpellingPrefs, speller: Speller | null, status: SpellingSt
   return { ...from, speller, status, known: new Set(from.words.map((word) => word.toLowerCase())) };
 }
 
-/** The longest a busy page puts off the dictionary. */
+/** The longest a busy page puts off starting the dictionary, and then each step of it. */
 const DICTIONARY_WAIT_MS = 2_000;
+const STEP_WAIT_MS = 100;
 
 /** `notes.dictionary-after-note`, as `useSpellingSync` hears it. */
 export const DICTIONARY_AFTER_NOTE_FLAG = "notes.dictionary-after-note";
@@ -218,9 +217,15 @@ export function buildDictionaryAfterNote(on: boolean): void {
   afterNote = on;
 }
 
-function afterDrawing(): Promise<void> {
-  if (typeof requestIdleCallback !== "function" && typeof requestAnimationFrame !== "function") return Promise.resolve();
-  return new Promise((done) => void whenIdle(done, DICTIONARY_WAIT_MS));
+/** Waits for the browser to be idle, each time it is asked. */
+function idleMoments(): () => Promise<void> {
+  let wait = DICTIONARY_WAIT_MS;
+  return () => {
+    if (typeof requestIdleCallback !== "function" && typeof requestAnimationFrame !== "function") return Promise.resolve();
+    const longest = wait;
+    wait = STEP_WAIT_MS;
+    return new Promise((done) => void whenIdle(done, longest));
+  };
 }
 
 async function defaultFetch(language: SpellingLanguage): Promise<{ aff: string; dic: string }> {
