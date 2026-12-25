@@ -11,6 +11,8 @@
 import { beforeEach, describe, expect, jest, test, afterEach } from "@jest/globals";
 import type { PageCopyStore } from "../features/offline/pageCopyStore";
 import type { FolderListSource, ListSource } from "../features/console/files/listBlock/model";
+import { cachedFolder, folderIsSaved } from "../features/console/files/folderPage/pageCache";
+import { openSavedPage } from "../features/console/files/folderPage/savedPageEntry";
 import { pageStore } from "./pageCopies/pageStore";
 
 let mockStore: PageCopyStore | null = null;
@@ -24,7 +26,6 @@ function tab() {
   let made: {
     cache: typeof import("../features/console/files/folderPage/pageCache");
     saved: typeof import("../features/console/files/folderPage/savedPage");
-    entry: typeof import("../features/console/files/folderPage/savedPageEntry");
     copies: typeof import("../features/offline/pageCopies");
     epoch: typeof import("../features/offline/epoch");
     forget: typeof import("../features/offline/forget");
@@ -37,7 +38,6 @@ function tab() {
     made = {
       cache: require("../features/console/files/folderPage/pageCache"),
       saved: require("../features/console/files/folderPage/savedPage"),
-      entry: require("../features/console/files/folderPage/savedPageEntry"),
       copies: require("../features/offline/pageCopies"),
       epoch: require("../features/offline/epoch"),
       forget: require("../features/offline/forget"),
@@ -274,9 +274,9 @@ test("the first load's way in draws the saved page, once the code that draws it 
   const at = tab();
   await openIn(at, sourceOf());
   await later(5000);
-  const again = tab();
+  // The reloaded tab is the test's own modules, not `tab()`: the drawing code is asked for later, after `isolateModules`.
   const next = sourceOf();
-  await again.entry.openSavedPage(next, FOLDER);
-  expect(again.cache.folderIsSaved(next, FOLDER)).toBe(true);
-  expect(again.cache.cachedFolder(next, FOLDER)?.notes.map((note) => note.path)).toEqual([ABOUT]);
+  await openSavedPage(next, FOLDER);
+  expect(folderIsSaved(next, FOLDER)).toBe(true);
+  expect(cachedFolder(next, FOLDER)?.notes.map((note) => note.path)).toEqual([ABOUT]);
 });
