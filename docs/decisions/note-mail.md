@@ -287,7 +287,10 @@ holding that folder, so when Muse (holding Operations) answered Grok Bot (holdin
 - **A settled thread stays settled** (SUPA-459, 2026-12-25). A bot's plain note to a named reader, replying in a thread
   already answered or closed ("Approved", "Merged", "No answer needed"), is kept in the note and nothing else: the
   thread waits on nobody, no row is owed and no bot is woken. Only an ask or an interrupt asks again; a person's line is
-  as before, and so is the first line of a second position an ask named (`also`). **Simplifying it away costs:** two
+  as before (one signed with a mail name too, `personLines.js`), and so is the first line of a second position an ask
+  named (`also`), and a line that itself names more. A note thread that closed itself after a quiet day is settled
+  too. A settled note is delivered to no session, machine or Tex, and a bot's plain note to an archived thread opens a
+  new one for everyone, so it asks nobody. **Simplifying it away costs:** two
   bots trade "noted" forever, each a run. Tested by `apps/mcp/test/settledReplies.test.mjs`.
 
 **An agent that holds no seat gets no stand-in** (Dev, 2026-11-29, reversing 2026-11-28). The 2026-11-28 design made

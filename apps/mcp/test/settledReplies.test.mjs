@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
+import { stagePersonLine } from "../src/workspaceStore/personLines.js";
 import { owedTo } from "../src/workspaceStore/mailRedeliver.js";
 
 let DatabaseSync = null;
@@ -84,6 +85,24 @@ test("the second position an ask named can still send its first answer", () => {
   assert.equal(threads.isSettledNote([...plain, second], second), true);
 });
 
+test("a plain reply naming more positions (`also`) is not for one reader, so it is not settled", () => {
+  const events = eventsOf(asked, answer, { at: at(2), from: "muse", to: "grok-bot", replyTo: at(0), text: "Both of you: merged." }).slice();
+  events[2] = { ...events[2], also: ["role:pos-2"] };
+  assert.equal(threads.isSettledNote(events, events[2]), false);
+});
+
+test("a note to everyone that closed itself is settled for a later bot note", () => {
+  const opener = { at: at(0), from: "muse", to: "everyone", text: "[topic: Launch] FYI" };
+  const day = { at: at(25 * 60), from: "grok-bot", to: "muse", replyTo: at(0), text: "Noted." };
+  const events = eventsOf(opener, day, { at: at(25 * 60 + 1), from: "muse", to: "grok-bot", replyTo: at(0), text: "Good." });
+  assert.equal(threads.isSettledNote(events, events[1]), true);
+  assert.equal(threads.isSettledNote(events, events[2]), true);
+  assert.deepEqual(threads.threadsOf(events, T0 + 26 * 3_600_000).map((thread) => thread.waitingOn), [null]);
+  // Before a quiet day it is not.
+  const soon = eventsOf(opener, { ...day, at: at(60) });
+  assert.equal(threads.isSettledNote(soon, soon[1]), false);
+});
+
 test("a bot that joins late is not handed a settled note", () => {
   const events = eventsOf(asked, answer, { at: at(2), from: "muse", to: "kite", replyTo: at(0), text: "Merged." });
   assert.deepEqual(owedTo(events, "kite"), []);
@@ -121,6 +140,11 @@ test("no owed row and no wake for a settled note; the answer itself still reache
   send({ at: at(2), from: "muse", to: "grok-bot", replyTo: at(0), text: "Merged." });
   assert.equal(told.length, 2, "a settled note wakes nobody");
   assert.equal(added.length, 2, "and leaves no row");
-  send({ at: at(3), from: "muse", to: "grok-bot", mailKind: "ask", replyTo: at(0), text: "Docs too?" });
+  // The same words from a person's own session, signed with a mail name (`personLines.js`), are delivered.
+  stagePersonLine(sql, { noteId: "n1", sender: "muse", at: at(3), account: "user-1" }, Date.parse(at(3)));
+  send({ at: at(3), from: "muse", to: "grok-bot", replyTo: at(0), text: "Wait, please revert it." });
   assert.equal(told.length, 3);
+  assert.equal(added.length, 3);
+  send({ at: at(4), from: "muse", to: "grok-bot", mailKind: "ask", replyTo: at(0), text: "Docs too?" });
+  assert.equal(told.length, 4);
 });

@@ -309,7 +309,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     const person = takePersonLine(sql, noteId, line);
     const due = answerBy(facts, line, at, person);
     // "Merged" on an answered thread: kept in the note, owed by nobody and waking nobody (SUPA-459).
-    const settled = isSettledNote(events, line, row.path);
+    // A person's line signed with a mail name is a person's all the same (`personLines.js`): delivered as ever.
+    const settled = person === null && isSettledNote(events, line, row.path);
     const recipients = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now(), path: row.path, person, due, settled });
     const writer = line.from.toLowerCase();
     // An interrupt is an ask that must be read now (`mail/kinds.js`).

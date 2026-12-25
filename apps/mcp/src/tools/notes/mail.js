@@ -20,6 +20,7 @@
 
 import { mailRowsOn } from "../../workspaceStore/mailRows/switch.js";
 import mail from "../../../../../packages/shared/src/mail.cjs";
+import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import { humanMailUrgentOn, ownerWakeSender, personSend, stageMailWake, stagePersonMail } from "./urgentMail.js";
 import { toolError, toolText } from "../results.js";
@@ -65,6 +66,7 @@ import { seatedBotVerdict } from "./mailSeatHint.js";
 import { joinedText } from "./mailJoinedText.js";
 import { conversationSides } from "../../../../../packages/shared/src/texShared/mailConversation.cjs";
 export { CHECK_DEADLINE, CHECK_RHYTHM, DEVICE_MAIL_RHYTHM, JOB_MAIL_RHYTHM } from "./mailJoinedText.js";
+const { isSettledNote } = mailThreads;
 const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, joinedNames, mailName, pairCount, parseMail } = mail;
 
 /** The longest an ask's sender may wait for its answer in one call, in seconds. */
@@ -505,6 +507,9 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       // A thread closed for a week is in the archive: a reply to it opens a new one with its subject (`mailArchived.js`).
       const moved = live && filed.unknown ? await archivedReply(store, scope, rules, overrides, line) : null;
       if (moved) filed = moved.filed;
+      // A bot's plain note on an archived thread would open a new one to its reader, which is an ask: it is kept for
+      // everyone instead (SUPA-459).
+      if (moved && !filed.replyTo && bot && mailKind === "note" && request.also === undefined && !from.startsWith("@")) to = EVERYONE;
       if (moved?.said) warnings.push(moved.said);
       if (filed.refused) await recordFiled(store, { path, from, outcome: "refused" });
       if (filed.error) return toolError(filed.error);
@@ -609,7 +614,10 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       await store.mail.texSeat(path).catch(() => null);
     }
     // An ack, a close or a new topic wakes nobody (`mail.cjs` `SILENT_KINDS`).
-    const delivered = !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
+    // A bot's settled note is delivered to nobody, so it wakes no session, machine or Tex (SUPA-459).
+    const sentEvents = (helper !== null || speakingBot !== null) && mailKind === "note" ? parseMail(next).events : [];
+    const settled = isSettledNote(sentEvents, sentEvents.find((event) => event.at === at && event.from === entry.from), path);
+    const delivered = !settled && !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
     // Who it reaches, whether each can read the note, and when each last checked in (agent mail v2 change 1).
     const told = entry.to?.startsWith("role:") || mailKind === "ack" || ownKind ? null : await readersLine({ to: entry.to, root: entry.replyTo ?? null, events, from: entry.from, readersOf: async (names) => (await store.objectMail?.readers?.(path, names)) ?? null });
     const copied = escalationCopy ? await sendEscalationCopy((next) => toolMailNote(store, scope, rules, overrides, next, session), { copy: escalationCopy, path, as: helper ? undefined : (speakingBot?.bot ?? undefined) }) : null;
