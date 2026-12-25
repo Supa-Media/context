@@ -1,5 +1,6 @@
 import { isNotePath, putMirroredNotes, readIndex, type MirrorIndex } from "./mirror";
 import { commitListing, listContext, MIRROR_BATCH, type ManifestEntry, type MirrorSyncDeps } from "./mirrorSync";
+import { isStale, leavingOwed } from "./mirrorListing";
 import type { OpenNote } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
 
@@ -49,15 +50,7 @@ export function stalePathsFor(
   const paths: string[] = [];
   for (const entry of listed.values()) {
     if (!isNotePath(entry.path) || !wanted(entry.path, folder)) continue;
-    const local = index?.entries.get(entry.path);
-    if (
-      local === undefined ||
-      !local.body ||
-      entry.etag === undefined ||
-      (local.rawEtag ?? local.etag) !== entry.etag
-    ) {
-      paths.push(entry.path);
-    }
+    if (isStale(index?.entries.get(entry.path), entry)) paths.push(entry.path);
   }
   return paths;
 }
@@ -72,7 +65,8 @@ export async function freshenFolder(
   if (listing === null || listing === "aborted" || listing.pagesListed === 0) return 0;
   const { store, epoch } = deps;
   const { workspaceId, scope, listed } = listing;
-  const committed = await commitListing(deps, listing).catch(() => null);
+  // Only this folder's notes are fetched here, so any others it names stay the next pass's.
+  const committed = await leavingOwed(deps, listing).then((owing) => commitListing(deps, owing)).catch(() => null);
   if (!deps.mine()) return 0;
   if (committed !== null) deps.onListed?.(workspaceId);
 

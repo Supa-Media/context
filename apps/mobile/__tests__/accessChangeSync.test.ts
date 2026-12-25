@@ -25,6 +25,8 @@ import type { ManifestPage } from "../features/offline/mirrorSync";
  * - `putMirroredNotes` without `listedOnly` in `mirrorSync.ts` fails "a download under way", and in
  *   `mirrorFolder.ts` "a project folder's own download";
  * - dropping `owed`, or an offline listing answering "nothing", fails "asked while offline";
+ * - `leavingOwed` returning its listing unchanged fails "saved again by the next pass" and all "an edit is not lost";
+ *   without it in `mirrorFolder.ts` "another folder's listing" fails;
  * - an overtaken listing always answering "listed" fails "a listing that a newer one overtook".
  */
 
@@ -42,7 +44,7 @@ const { FEED_PASS_FLOOR_MS, PROMPT_FLOOR_MS } = require("../features/offline/fee
 const { openMirrorStore, freshStore } = require("../features/offline/mirrorStore") as typeof import("../features/offline/mirrorStore") & { freshStore: () => void };
 const { requestMirrorFolder, requestMirrorRefresh } = require("../features/offline/mirrorEvents") as typeof import("../features/offline/mirrorEvents");
 const { useMirrorSync } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
-const { readIndex, updateIndex } = require("../features/offline/mirror") as typeof import("../features/offline/mirror");
+const { mirroredNote, readIndex, updateIndex } = require("../features/offline/mirror") as typeof import("../features/offline/mirror");
 const { refreshMetadata } = require("../features/offline/mirrorSync") as typeof import("../features/offline/mirrorSync");
 const { currentEpoch } = require("../features/offline/epoch") as typeof import("../features/offline/epoch");
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -87,7 +89,7 @@ const actions: Record<string, unknown> = {
       privacy: `p${ruled}`,
     } as ManifestPage;
   },
-  readNotes: async ({ paths }: { paths: string[] }) => (await reading, { results: paths.map((path) => ({ path, outcome: "read", note: { path, text: "hello", etag, ...SHOWN } })) }),
+  readNotes: async ({ paths }: { paths: string[] }) => (await reading, { results: paths.map((path) => ({ path, outcome: "read", note: { path, text: `text ${etag}`, etag, ...SHOWN } })) }),
 };
 
 async function settle() {
@@ -102,6 +104,8 @@ async function wait(ms: number) {
   await settle();
 }
 const saved = async () => (await (await openMirrorStore())!.readBody("team", "w1", "current", NOTE)) !== null;
+/** The text this device would show for the note, or null. */
+const savedText = async () => (await mirroredNote((await openMirrorStore())!, "team", "w1", NOTE))?.value.text ?? null;
 
 beforeEach(() => {
   readable = true;
@@ -271,6 +275,72 @@ describe("with the server updated", () => {
         await app.close();
       });
     }
+  }
+
+  // A listing downloads nothing, so what it names must still be the next pass's to fetch, though the log has moved on.
+  for (const opened of ["w1", "w2"]) {
+    const floorRunning = async () => {
+      actions.syncTreeChanges = syncTreeChanges;
+      const app = await openApp(head(1, 1), opened);
+      logged = 2;
+      etag = "e2";
+      await app.hears(head(2, 1));
+      expect(await savedText()).toBe("text e2");
+      return app;
+    };
+    const edited = () => {
+      logged += 1;
+      etag = "e3";
+    };
+
+    test(`a note lost and shared again is saved again by the next pass: open on ${opened}`, async () => {
+      const app = await floorRunning();
+      readable = false;
+      ruled = 2;
+      await app.hears(head(3, 2));
+      await wait(PROMPT_FLOOR_MS);
+      expect(await saved()).toBe(false);
+      readable = true;
+      ruled = 3;
+      await app.hears(head(4, 3));
+      await wait(FEED_PASS_FLOOR_MS);
+      expect(await savedText()).toBe("text e2");
+      await app.close();
+    });
+
+    test(`an edit is not lost to a listing for access that came first: open on ${opened}`, async () => {
+      const app = await floorRunning();
+      edited();
+      await app.hears(head(3, 1));
+      ruled = 2;
+      await app.hears(head(4, 2));
+      await wait(FEED_PASS_FLOOR_MS);
+      expect(await savedText()).toBe("text e3");
+      await app.close();
+    });
+
+    test(`an edit is not lost to the listing this person's own change asks for: open on ${opened}`, async () => {
+      const app = await floorRunning();
+      edited();
+      await app.hears(head(3, 1));
+      await act(async () => requestMirrorRefresh("w1", { own: true }));
+      await settle();
+      await wait(FEED_PASS_FLOOR_MS);
+      expect(await savedText()).toBe("text e3");
+      await app.close();
+    });
+
+    test(`an edit is not lost to another folder's listing: open on ${opened}`, async () => {
+      const app = await floorRunning();
+      edited();
+      await app.hears(head(3, 1));
+      await act(async () => requestMirrorFolder("w1", "areas/other"));
+      await settle();
+      expect(await savedText()).toBe("text e2");
+      await wait(FEED_PASS_FLOOR_MS);
+      expect(await savedText()).toBe("text e3");
+      await app.close();
+    });
   }
 
   test("a project folder's own download does not save it again either", async () => {

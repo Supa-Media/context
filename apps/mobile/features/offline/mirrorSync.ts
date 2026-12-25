@@ -12,7 +12,7 @@ import {
 import type { MirrorStore } from "./mirrorStoreCore";
 import type { OpenNote, Visibility } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
-import { listForSync, type ContextListing } from "./mirrorListing";
+import { isStale, leavingOwed, listForSync, type ContextListing } from "./mirrorListing";
 
 export { MAX_MANIFEST_PAGES, listContext, listForSync, type ContextListing } from "./mirrorListing";
 
@@ -261,7 +261,8 @@ export async function refreshMetadata(
   const listing = await listForSync(deps, target);
   if (listing === null || listing === "aborted" || listing.unchanged === true) return "nothing";
   if (listing.pagesListed === 0) return "failed";
-  const committed = await commitListing(deps, listing);
+  // It downloads nothing, so what it names stays the next pass's to fetch.
+  const committed = await commitListing(deps, await leavingOwed(deps, listing));
   if (committed !== null && deps.mine()) deps.onListed?.(listing.workspaceId);
   if (listing.incomplete === "interrupted") return "failed";
   if (committed !== null) return "listed";
@@ -336,15 +337,7 @@ async function fetchContext(
   const toFetch: string[] = [];
   for (const entry of listed.values()) {
     if (!kept(entry.path)) continue;
-    const local = before?.entries.get(entry.path);
-    if (
-      local === undefined ||
-      !local.body ||
-      entry.etag === undefined ||
-      (local.rawEtag ?? local.etag) !== entry.etag
-    ) {
-      toFetch.push(entry.path);
-    }
+    if (isStale(before?.entries.get(entry.path), entry)) toFetch.push(entry.path);
   }
 
   /* -------------------------------- 3. fetch ------------------------------ */
