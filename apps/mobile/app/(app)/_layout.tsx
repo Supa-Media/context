@@ -27,6 +27,7 @@ import { MessagesProvider } from "../../features/messages/MessagesProvider";
 import { accountAnswer, readsFrom } from "../../features/messages/rules";
 import { useMeetingsSetup, useTranscriptionClient } from "../../features/meetings/useMeetings";
 import { useTranscriptionConsentSync } from "../../features/meetings/useTranscriptionConsent";
+import { useKeptDictationNo } from "../../features/voice/dictationAnswer";
 import { useScheduledMeetingsSource } from "../../features/meetings/scheduled";
 import { useMeetingJoinPreferencesSource } from "../../features/meetings/joinPreferences";
 import { useAttemptedHref } from "../../features/auth/attemptedHref";
@@ -183,6 +184,8 @@ export default function AppLayout() {
   // And the account's yes to cloud transcription beside it: without it the
   // client above is never used (docs/decisions/meetings/transcription-consent.md).
   useTranscriptionConsentSync(authed);
+  // A no to speaking a message that never reached the account goes now.
+  useKeptDictationNo(authed);
   /*
     And the setup beside it, for the same reason and now one more.
 

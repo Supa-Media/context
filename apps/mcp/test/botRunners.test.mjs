@@ -55,7 +55,7 @@ test("a bot's environment says its tools, network, repositories, box and who pay
   const [box] = answer.structuredContent.runners;
   assert.deepEqual(box, {
     id: "environment", place: "environment", computer: null, name: "web", engines: ["claude-code"], machine: true, internet: "listed", repos: ["acme/site"],
-    pays: "environment", memoryMb: 8192, resumes: true, online: true, room: null, closed: null,
+    pays: "environment", memoryMb: 8192, resumes: true, online: true, room: null, freeMb: null, closed: null,
   });
   // What it says is what the contract reads, and nothing of the sign-in goes with it.
   assert.deepEqual(nodeRunner.runnersOf(answer.structuredContent.runners), answer.structuredContent.runners);
@@ -82,6 +82,8 @@ test("a bot's box is closed to Tex for any card but one on Tex with our own mode
   for (const lines of [{ harness: "claude-code" }, { harness: "codex", billing: "subscription" }, COMPUTER, { only_my_computers: "on" }]) assert.equal((await box(lines)).closed, "off", JSON.stringify(lines));
   // Without a grant for each run, one helper's would end another's.
   assert.equal((await box({}, ["bots.on-tex"])).closed, "off");
+  // Our cloud's box is for our own bots: anyone else's helpers run on a computer of their own.
+  assert.equal((await box({}, ON.filter((flag) => flag !== "bots.helpers-box"))).closed, "off");
   // Codex signed in beside Claude Code: named only where the card falls back to it.
   const both = async (lines) => {
     const s = await setup({ lines, environment: environmentNote(), signedIn: true });
@@ -99,7 +101,7 @@ test("a computer says what its runner reported: tools signed in, memory, room, a
   const found = byId(await s.runners());
   assert.deepEqual(found["computer:mac_a"], {
     id: "computer:mac_a", place: "computer", computer: "mac_a", name: "mac_a", engines: ["claude-code"], machine: true, internet: "full", repos: null,
-    pays: "computer", memoryMb: 32_768, resumes: true, online: true, room: 3, closed: null,
+    pays: "computer", memoryMb: 32_768, resumes: true, online: true, room: 3, freeMb: null, closed: null,
   });
   assert.deepEqual([found["computer:mac_b"].online, found["computer:mac_b"].closed], [false, null]);
   assert.deepEqual(Object.keys(found), ["computer:mac_a", "computer:mac_b", "environment"]);

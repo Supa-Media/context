@@ -24,13 +24,13 @@ const OFFERED = new Set(chatgptOperations().map(op => op.name));
 /** One fixed, advertised operation, its answer in the names this endpoint offers (`names.js`). */
 export async function chatgptCall(params, store, session) {
   const op = chatgptOperations().find(t => t.name === params?.name);
-  const answer = await runOperation(params, store, session);
-  return op ? answerInChatgptNames(op, answer, OFFERED) : answer;
+  const tools = await chatgptTools(session, store);
+  const answer = await runOperation(params, store, session, tools);
+  return op ? answerInChatgptNames(op, answer, OFFERED, new Set(tools.map(t => t.name))) : answer;
 }
 
 /** The operation itself, through the existing routing/permission/approval gates. */
-async function runOperation(params, store, session) {
-  const tools = await chatgptTools(session, store);
+async function runOperation(params, store, session, tools) {
   const tool = tools.find(t => t.name === params?.name);
   if (!tool) return toolError("Tool unavailable on this endpoint or connection. orient describes the exposed operations.");
   const args = params.arguments ?? {};
