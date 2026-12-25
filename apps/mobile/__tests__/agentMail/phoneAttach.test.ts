@@ -13,7 +13,8 @@
  *  3. the 40 MB line dropped from `takeFiles` → "a picture too big to hold is named, and the rest join";
  *  4. `attach` dropped from the new mail's box in `MailApp` → "a new mail and a reply both offer Photos and Files";
  *  5. `makeSmaller` dropped from `Upload.send` → "a big photo is made smaller, and the smaller one is sent";
- *  6. `putBack` dropped from `PictureShrinker` → "a box put away hands its picture to the next one".
+ *  6. `putBack` dropped from `PictureShrinker` → "a box put away hands its picture to the next one";
+ *  7. the one-line hold put back on the failed words, and the plain link on Try again → "words for a failed upload are read whole, over a Try again a thumb can press".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -153,6 +154,21 @@ describe("the attach key in the phone app", () => {
     await choose("Photos");
     await choose("Photos");
     expect(mockPhotos.mock.calls.map(([options]) => options.selectionLimit)).toEqual([10, 9]);
+  });
+  test("words for a failed upload are read whole, over a Try again a thumb can press", async () => {
+    const good = fakeFiles();
+    let refuse = true;
+    await openReply({ ...good, store: async (...given) => (refuse ? { ok: false, problem: "Didn’t upload. Check your connection." } : await good.store(...given)) });
+    await choose("Files");
+    const words = [...find("agent-mail-attached")!.querySelectorAll<HTMLElement>("*")].find((each) => each.children.length === 0 && each.textContent === "Didn’t upload. Check your connection.")!;
+    expect(getComputedStyle(words).whiteSpace).not.toBe("nowrap");
+    const again = find("agent-mail-attached-retry")!;
+    expect(getComputedStyle(again).minHeight).toBe("44px");
+    // Under the words, not beside them.
+    expect(again.parentElement!.contains(words)).toBe(false);
+    refuse = false;
+    await press(again);
+    expect(find("agent-mail-attached-retry")).toBeNull();
   });
   test("choosing nothing changes nothing, and a picker that fails says so", async () => {
     await openReply();

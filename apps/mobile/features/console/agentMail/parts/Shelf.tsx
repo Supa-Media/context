@@ -32,6 +32,8 @@ export function Shelf({ quotes, files, onDropQuote, onDropFile, locked }: { quot
 function FileChip({ file, onOut }: { file: Upload; onOut: (() => void) | null }) {
   const [, drawn] = useReducer((n: number) => n + 1, 0);
   useEffect(() => file.onChange(drawn), [file]);
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
   const { state } = file;
   const how = state.is === "sending" ? "Uploading" : state.is === "failed" ? state.problem : null;
   return (
@@ -43,9 +45,14 @@ function FileChip({ file, onOut }: { file: Upload; onOut: (() => void) | null })
           <Line words="Uploading" quiet />
         </View>
       ) : state.is === "failed" ? (
-        <View style={FIXED.how} role="alert">
+        <View role="alert">
           <Line words={state.problem} warn />
-          {state.problem === FILE_SAY.picture ? null : <TextLink label="Try again" onPress={file.retry} style={{ fontSize: pointerType.meta }} testID="agent-mail-attached-retry" />}
+          {state.problem === FILE_SAY.picture ? null : (
+            <View style={FIXED.how}>
+              {/* The quiet link is the one drawn in a box 44 tall; it keeps the link colour here. */}
+              <TextLink label="Try again" tone={look.compact ? "quiet" : "accent"} onPress={file.retry} style={styles.retry} testID="agent-mail-attached-retry" />
+            </View>
+          )}
         </View>
       ) : null}
     </Chip>
@@ -69,7 +76,8 @@ function Chip({ label, out, onOut, lead = null, testID, children }: { label: str
 function Line({ words, quiet = false, warn = false }: { words: string; quiet?: boolean; warn?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <Text numberOfLines={1} style={[styles.line, quiet && styles.quiet, warn && styles.warn]}>
+    // What went wrong is read whole; a name or a quote is held to one line.
+    <Text numberOfLines={warn ? undefined : 1} style={[styles.line, quiet && styles.quiet, warn && styles.warn]}>
       {words}
     </Text>
   );
@@ -91,5 +99,6 @@ const makeStyles = (colors: Colors) =>
     chip: { flexDirection: "row", alignItems: "center", gap: space.x2, maxWidth: 260, minHeight: 48, paddingLeft: space.x2, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2 },
     line: { fontSize: pointerType.ui, lineHeight: 18, color: colors.text },
     quiet: { fontSize: pointerType.meta, color: colors.muted },
-    warn: { fontSize: pointerType.meta, color: colors.warnText, flexShrink: 1 },
+    warn: { fontSize: pointerType.meta, color: colors.warnText },
+    retry: { fontSize: pointerType.meta, color: colors.noteLink },
   });
