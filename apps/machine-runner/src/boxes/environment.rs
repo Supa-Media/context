@@ -105,10 +105,12 @@ pub fn prepare(environment: &RunEnvironment) -> Option<Command> {
 mod tests {
     use super::*;
     use serde_json::json;
-    use std::os::unix::fs::PermissionsExt;
 
-    /// Runs the script on this computer, in folders of its own, with a git that knows one repository.
+    /// Runs the script on this computer, in folders of its own, with a git that knows one repository. Boxes are only on
+    /// Linux, and a Mac has no `timeout`.
+    #[cfg(target_os = "linux")]
     fn prepared(home: &Path, repos: &str, setup: &str) -> String {
+        use std::os::unix::fs::PermissionsExt;
         let bin = home.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let git = "#!/bin/sh\necho \"$*\" >> $HOME/asked\nfor to; do :; done\nmkdir -p $to; case \"$*\" in *acme/site.git*) echo hello > $to/file;; *) exit 128;; esac\n";
@@ -127,6 +129,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn repositories_come_first_then_the_setup_and_each_is_done_once() {
         let d = tempfile::tempdir().unwrap();
         let home = d.path();
@@ -143,6 +146,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn what_failed_is_said_and_leaves_nothing_half_done() {
         let d = tempfile::tempdir().unwrap();
         let said = prepared(d.path(), "acme/gone\nacme/site", "");
