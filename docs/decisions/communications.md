@@ -198,3 +198,7 @@ In [A mailbox recovers by itself unless the person has to give a permission](./c
 ### AI reads Google through its own OAuth client, and never falls back to the person's
 
 In [AI reads Google through its own OAuth client, and never falls back to the person's](./communications/google-clients.md#ai-reads-google-through-its-own-oauth-client-and-never-falls-back-to-the-persons).
+
+### A new message alerts the person's phone (2026-12-24)
+
+In [A new message alerts the person's phone](./communications/phone-alerts.md).
