@@ -56,13 +56,14 @@ differently, each on purpose:
 
 ## Settings on a machine
 
-Two fields join a machine's row in the workspace object, both settable through
+Three fields join a machine's row in the workspace object, settable through
 `/machines/app/set`:
 
 | Field | Values | Default | Meaning |
 | --- | --- | --- | --- |
 | `when` | `never`, `away`, `always` | `always` | When work the owner did not ask for themselves may start. |
 | `bots` | `none`, `mine`, `workspace` | `none` | Whose bots may run here: none, the owner's own, or any bot of this workspace. |
+| `dedicated` | on, off | off | It is [only for its owner's bots](#a-server-only-for-your-bots). |
 
 Existing machines read as `always` and `none`, so nothing changes for them until their
 owner says so.
@@ -105,8 +106,8 @@ assignment: tool, `@work` folder, brief, system prompt, a deadline, and a grant.
 - **The model is the computer's own signed-in Claude Code or Codex.** No model key is sent.
 - **No vault secret, environment secret or repository token goes to a computer**
   (non-negotiable 1: "never on a device"). A bot whose environment needs any of them is
-  refused a computer (reason `needsSecrets`) and keeps running where it ran. Lifting this
-  needs the local proxy the vault already describes, and an owner's decision.
+  refused a computer (reason `needsSecrets`) and keeps running where it ran, except on
+  [a server only for your bots](#a-server-only-for-your-bots), which is still sent none.
 - **Lending crosses people only by the owner's own choice.** `bots: workspace` is the
   computer's owner saying yes to other people's bots using their computer and their model
   sign-in, as lending to a group chat already is. Nobody else can set it: only the
@@ -119,7 +120,7 @@ What the gateway builds for it, and what it leaves out, is in
 there are narrower than this page first said, each for a reason:
 
 - **A run lasts one hour at most, not two.** The bot's run grant lives 60 minutes and nothing renews it on a
-  computer, so the deadline is the earlier of two hours and the grant's end.
+  computer, so the deadline is the earlier of two hours and the grant's end. On [a server only for your bots](#a-server-only-for-your-bots) the grant lives two hours too.
 - **`needsSecrets` covers the environment, not the bot's own sign-in.** A repository, a network secret or an
   environment sign-in refuses a computer; a model sign-in the bot saved for its cloud runs does not, because it is
   never opened for a computer run. Refusing on it would make "move this bot to my computer" fail for every bot that
@@ -173,6 +174,40 @@ Said plainly on the panel and the bot card rather than hidden:
   its own person owns);
 - no spend ledger: the model use is the computer owner's own plan;
 - one workspace per runner: a computer serves the workspace it was paired into.
+
+## A server only for your bots
+
+Seyi (as Dev2), 2026-12-25: "I was thinking we could just treat our rented server as someones own computer", and, of the
+stronger walls first asked for: "the walls made sense when the entire bot ran in a box, but now, part of a bot runs in cf
+worker, workflows, data in context, etc, its different".
+
+A person can say that a computer of theirs is only for their bots (`dedicated` on its row). Two limits lift there, and
+nowhere else:
+
+- **A bot whose environment has a repository, a network secret or a sign-in may run there.** Context still sends none of
+  them (non-negotiable 1 stands): the bot uses what the computer itself is signed in to, such as its own GitHub login. It is told its
+  repositories, and that saved secrets it may count on are not there, so it says what is missing instead of guessing.
+- **A run may last two hours, as in the cloud, not one.** Its grant lives as long, and still ends with the run. Only a
+  bot with a grant for each run gets one (`bots.grant-per-run`). A helper's grant and its time stay as they are anywhere.
+
+What holds it:
+
+- **Only that computer's own owner may say so, in the app.** No bot, no Tex action, no pairing, and nothing a runner
+  reports about itself. The workspace's owner can't either.
+- **Only for that owner's own bots, matched by user id.** `dedicated` stands only while `bots` is `mine` and no chat lets
+  anybody else in. Lending the computer turns it off, and it does not come on again by itself.
+- **It is decided for the computer that takes the run.** `admit` asks again as the run is assigned, so such a run, or its
+  longer grant, goes to no other computer: a laptop refuses it with `needsSecrets`, and a run waiting for a server that is
+  away says `offline`.
+- **Behind `bots.dedicated-computers`,** off for everyone, staff too, and nothing without `bots.own-computers`.
+
+What it costs, said plainly: the owner's own bots are not held to a folder. They run as the runner's user, so each can read
+the computer's sign-ins and the other bots' files, and one that goes wrong reaches them all. So keep nothing personal on
+such a computer, and give it a GitHub login of its own that reaches only the repositories its bots need. The environment's
+network rule and setup script are not applied there, as on any computer.
+
+Removing the owner check, or the second look in `admit`, lets a run that leans on one person's sign-ins start somewhere it
+was never allowed: `botOnDedicated.test.mjs` fails.
 
 ## A server with no screen
 

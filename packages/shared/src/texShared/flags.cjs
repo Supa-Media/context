@@ -294,6 +294,8 @@ const FLAGS = Object.freeze({
   // Off for staff too (Seyi, 2026-12-24: "Merge off now, QA before on"). `staff: true` only after QA passes the folder
   // a colleague's bot is held in, and the screens score 85 or more against the design.
   "bots.own-computers": { label: "Answer on your own computer", description: "A turn may run on a computer the same person owns, with the cloud as the backup. Off: turns stay in the cloud.", added: "2026-12-24", expires: "2026-12-31" },
+  // Off for staff too, and it needs `bots.own-computers`: Bug Basher's review and the owner's yes come before `staff: true`.
+  "bots.dedicated-computers": { label: "A server only for your bots", description: "A person can mark a computer of theirs as only for their bots. A bot that needs a repository or saved secrets may then run there on the computer's own sign-ins, for two hours at most. Off: such a bot stays in the cloud.", added: "2026-12-25", expires: "2027-01-01" },
   "bots.one-home": { label: "One home for Tex and bots", description: "Tex and the bots a person makes keep the same files in the same places. Off: each keeps today's.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "bots.on-tex": { label: "Bots on Tex's system", description: "A bot whose card says system: tex runs on Tex's graph, and the bots list and bot page show the new controls. Off: every bot stays on the bot runner, whatever its card says.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "bots.work-list": { label: "One work list", description: "A bot's threads and Tex's long jobs are one list, kept by the orchestrator. Off: today's threads and jobs.", added: "2026-12-24", expires: "2026-12-31", staff: true },

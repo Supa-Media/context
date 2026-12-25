@@ -392,6 +392,8 @@ jobs:
           set -euo pipefail
           contract="$(node ../../scripts/tex-contract.mjs --version)"
           args=(--var "TEX_CODE_VERSION:${GITHUB_SHA}" --var "TEX_CONTRACT_VERSION:${contract}")
+          taken_back="$(node ../../scripts/tex-contract.mjs --taken-back)"
+          if [ -n "$taken_back" ]; then args+=(--var "TEX_CONTRACT_TAKEN_BACK:${taken_back}"); fi
           if [ -n "${GMAIL_PUSH_TOPIC:-}" ] && [ -n "${GMAIL_PUSH_SERVICE_ACCOUNT:-}" ]; then
             args+=(--var "GMAIL_PUSH_TOPIC:${GMAIL_PUSH_TOPIC}" --var "GMAIL_PUSH_SERVICE_ACCOUNT:${GMAIL_PUSH_SERVICE_ACCOUNT}")
           else
