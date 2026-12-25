@@ -24,12 +24,12 @@ const STOPS: readonly RowState[] = ["on", "turningOff", "stillOn"];
 const WAITS: readonly RowState[] = ["checking", "turningOn", "turningOff"];
 
 /** New messages: whether this iPhone is told of them. */
-export function AlertsRow() {
+export function AlertsRow({ heading = true }: { heading?: boolean }) {
   const { state, turnOn, turnOff } = useAlertsRow(thisPhone, useAskPhones());
   const [settingsFailed, setSettingsFailed] = useState(false);
   const stops = STOPS.includes(state);
   return (
-    <SettingsGroup title="Notifications">
+    <SettingsGroup title={heading ? "Notifications" : undefined}>
       <SettingsRow
         icon="bell"
         title="New messages"

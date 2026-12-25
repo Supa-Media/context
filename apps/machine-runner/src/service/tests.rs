@@ -188,3 +188,21 @@ fn a_server_is_said_in_the_service_file() {
     assert!(!unit.contains("--server") && !plist.contains("--server"));
     assert!(!says_server(&unit) && !says_server(&plist));
 }
+
+// Whose kept conversations go when the service is removed.
+#[test]
+fn the_service_file_says_whose_account_the_runs_work_in() {
+    let exe = Path::new("/opt/context-machine/bin/context-machine");
+    for server in [true, false] {
+        for body in [
+            guard_unit(exe, "sam", server).unwrap(),
+            guard_plist(exe, "sam", server).unwrap(),
+        ] {
+            assert_eq!(says_person(&body).as_deref(), Some("sam"), "{body}");
+        }
+    }
+    let odd = "ExecStart=/opt/x guard --for ../sam";
+    for none in ["", "ExecStart=/opt/x run", odd] {
+        assert_eq!(says_person(none), None, "{none}");
+    }
+}

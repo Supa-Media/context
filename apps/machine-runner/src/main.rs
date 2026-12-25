@@ -3,6 +3,7 @@
 
 mod account;
 mod awake;
+mod boxes;
 mod busy;
 mod claude;
 mod cli;
@@ -10,6 +11,7 @@ mod codex;
 mod confine;
 mod conn;
 mod drive;
+mod ending;
 mod facts;
 mod failures;
 mod forwarder;
@@ -39,6 +41,7 @@ mod workdir;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
+use ending::{exit_code, goodbye_error};
 use serve::{keep, run, RunOpts};
 use state::State;
 use std::path::PathBuf;
@@ -91,10 +94,30 @@ enum Command {
     },
     /// The part that starts runs, in the person's account.
     #[command(hide = true)]
-    Work,
+    Work {
+        #[arg(long)]
+        server: bool,
+    },
+    /// A box's first program (`boxes/door.rs`): its way out, then the run's tool.
+    #[command(hide = true)]
+    BoxDoor {
+        #[arg(long)]
+        port: u16,
+        #[arg(long)]
+        socket: PathBuf,
+        #[arg(last = true)]
+        tool: Vec<String>,
+    },
     /// Give up the per-user pairing and service, once the system service has taken over.
     #[command(hide = true)]
     Retire,
+    /// Delete the conversations kept for bots in the person's account, once the system service is unpaired.
+    #[command(hide = true)]
+    ForgetSessions {
+        /// On a server for bots, whose boxes end first.
+        #[arg(long)]
+        server: bool,
+    },
     /// Give this computer's grant back and delete its key.
     #[command(hide = true)]
     Leave,
@@ -117,8 +140,14 @@ enum Command {
         /// Do not keep the machine awake (the Mac app does it itself).
         #[arg(long)]
         no_keep_awake: bool,
+        /// Stop when stdin closes, for an app that holds it open, so the runner never outlives the app.
+        #[arg(long)]
+        stop_with_stdin: bool,
         #[arg(long)]
         name: Option<String>,
+        /// Run everything in boxes, as a server does (`boxes.rs`).
+        #[arg(long)]
+        boxes: bool,
     },
     /// What this runner knows: pairing, tools, slots, today's use.
     Status {
@@ -201,8 +230,8 @@ enum ServiceAction {
         /// With --system: what Tex calls this computer.
         #[arg(long, requires = "system")]
         name: Option<String>,
-        /// With --system: this computer is a server for bots, not somebody's own. A run on a saved login then
-        /// reaches no private address.
+        /// With --system, on Linux: this computer is a server for its owner's bots, not somebody's own. Every run is in
+        /// a box of its own (`boxes.rs`), and reaches no private address.
         #[arg(long, requires = "system")]
         server: bool,
     },
@@ -211,45 +240,6 @@ enum ServiceAction {
         #[arg(long)]
         system: bool,
     },
-}
-
-/// The machine grant is dead: the owner disconnected this computer in Context,
-/// or the gateway no longer knows it. `run` exits with `EXIT_GRANT_REFUSED`,
-/// which is how the Mac app knows to forget its stored grant and pair again.
-#[derive(Debug)]
-pub(crate) struct GrantRefused;
-
-impl std::fmt::Display for GrantRefused {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("this machine was disconnected in Context; run `context-machine pair` to connect it again")
-    }
-}
-
-impl std::error::Error for GrantRefused {}
-
-/// `EXIT_GRANT_REFUSED` in the Mac app's `machineRunner.ts`.
-pub(crate) const EXIT_GRANT_REFUSED: i32 = 3;
-
-/// The exit code for an error: 3 for a refused grant, 1 for anything else.
-fn exit_code(e: &anyhow::Error) -> i32 {
-    if e.downcast_ref::<GrantRefused>().is_some() {
-        EXIT_GRANT_REFUSED
-    } else {
-        1
-    }
-}
-
-/// What a goodbye ends `run` with.
-fn goodbye_error(reason: protocol::GoodbyeReason) -> anyhow::Error {
-    use protocol::GoodbyeReason::*;
-    match reason {
-        Revoked => anyhow::Error::new(GrantRefused),
-        Replaced => anyhow::anyhow!("another runner connected as this machine"),
-        BadSignature => anyhow::anyhow!(
-            "the gateway did not accept this machine's key; run `context-machine pair` again"
-        ),
-        Protocol => anyhow::anyhow!("the gateway did not understand this runner; update it"),
-    }
 }
 
 fn main() {
@@ -266,14 +256,31 @@ fn main() {
         .block_on(run_main(args))
 }
 
+/// How the worker runs: on a server, with everything in boxes.
+fn worker(server: bool) -> RunOpts {
+    RunOpts {
+        boxes: server,
+        ..Default::default()
+    }
+}
+
+/// What a server's worker starts is a box, never a run beside it, so it keeps what podman needs
+/// (`account::become_account`), and so does what ends those boxes. Nothing else does.
+fn starts_only_boxes(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Work { server: true } | Command::ForgetSessions { server: true }
+    )
+}
+
 /// Leaves root when told to, and keeps the two halves of the system service closed to other programs.
 fn settle_in(args: &Args) -> Result<()> {
     if let Some(name) = &args.account {
-        guard::leave_root(name)?;
+        guard::leave_root(name, starts_only_boxes(&args.command))?;
     }
     match args.command {
         Command::Keep { .. } => account::seal_process(),
-        Command::Work => {
+        Command::Work { .. } => {
             std::env::set_var("PATH", guard::person_path());
             account::seal_process();
         }
@@ -310,6 +317,9 @@ async fn real_main(args: Args) -> Result<()> {
     // As root, and with no folder of its own.
     if let Command::Guard { person, server } = &args.command {
         return guard::guard(person, *server).await;
+    }
+    if let Command::BoxDoor { port, socket, tool } = args.command {
+        std::process::exit(boxes::door::inside(port, socket, &tool).await?);
     }
     if let Command::Service {
         action:
@@ -358,14 +368,21 @@ async fn real_main(args: Args) -> Result<()> {
             pair::pair(&state, &endpoint, &name, for_service).await
         }
         Command::Keep { server } => keep(&state, server).await,
-        Command::Work => {
+        Command::Work { server } => {
             let opts = RunOpts {
                 keeper: Some(keeper::Pair::inherited()?),
-                ..Default::default()
+                ..worker(server)
             };
             run(state, opts).await
         }
         Command::Retire => guard::retire(&state, &home).await,
+        Command::ForgetSessions { server } => {
+            if server {
+                boxes::end_all().await;
+            }
+            logins::sessions::forget(&state.dir);
+            Ok(())
+        }
         Command::Leave => {
             let given = join::give_back(&state, &default_endpoint(&state), 3).await?;
             state.forget()?;
@@ -381,7 +398,9 @@ async fn real_main(args: Args) -> Result<()> {
             machine_id,
             status_json,
             no_keep_awake,
+            stop_with_stdin,
             name,
+            boxes,
         } => {
             let opts = RunOpts {
                 endpoint,
@@ -390,7 +409,9 @@ async fn real_main(args: Args) -> Result<()> {
                 machine_id,
                 status_json,
                 no_keep_awake,
+                stop_with_stdin,
                 name,
+                boxes,
                 keeper: None,
             };
             let result = run(state, opts).await;
@@ -490,7 +511,10 @@ async fn real_main(args: Args) -> Result<()> {
         Command::Mail {
             action: MailAction::Wait { timeout },
         } => mail_wait(&state, timeout).await,
-        Command::McpProxy { .. } | Command::Guard { .. } | Command::Update => unreachable!(),
+        Command::McpProxy { .. }
+        | Command::Guard { .. }
+        | Command::BoxDoor { .. }
+        | Command::Update => unreachable!(),
     }
 }
 
@@ -570,21 +594,26 @@ fn default_endpoint(state: &State) -> String {
 mod tests {
     use super::*;
 
-    /// The Mac app clears its stored grant only on exit code 3
-    /// (`EXIT_GRANT_REFUSED` in `machineRunner.ts`). `run` used to exit 1 for
-    /// every error, so a disconnected Mac kept trying a dead grant.
+    // Threat: "a part of the service that needn't gain rights keeps the way to them".
     #[test]
-    fn a_revoked_grant_exits_3_and_nothing_else_does() {
-        use protocol::GoodbyeReason::*;
-        assert_eq!(exit_code(&goodbye_error(Revoked)), 3);
-        for reason in [Replaced, BadSignature, Protocol] {
-            assert_eq!(exit_code(&goodbye_error(reason)), 1, "{reason:?}");
+    fn only_a_servers_worker_may_still_gain_rights() {
+        let of = |words: &str| {
+            let words = format!("context-machine --as somebody {words}");
+            starts_only_boxes(&Args::try_parse_from(words.split(' ')).unwrap().command)
+        };
+        assert!(of("work --server"));
+        assert!(of("forget-sessions --server"));
+        assert!(worker(true).boxes && !worker(false).boxes);
+        for other in [
+            "work",
+            "keep",
+            "keep --server",
+            "guard --for sam --server",
+            "run --boxes",
+            "key",
+        ] {
+            assert!(!of(other), "{other}");
         }
-        assert_eq!(exit_code(&anyhow::anyhow!("pair first")), 1);
-        // Context added on the way up does not hide it.
-        let wrapped = goodbye_error(Revoked).context("run");
-        assert_eq!(exit_code(&wrapped), 3);
-        assert!(format!("{:#}", goodbye_error(Revoked)).contains("context-machine pair"));
     }
 
     #[test]

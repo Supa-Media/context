@@ -83,8 +83,8 @@ export type RunLogins = {
   hosts: string[];
   /** What Claude Code is to believe it runs on: a sign-in or an API key. Absent: neither is saved. */
   claude?: "sign-in" | "key";
-  /** The same for Codex. */
-  codex?: "key";
+  /** The same for Codex: a ChatGPT sign-in or an API key. */
+  codex?: "sign-in" | "key";
 };
 
 /** How the run's tool runs, from the gateway's production note, so it changes without a runner release. Each absent field keeps the runner's built-in value. */

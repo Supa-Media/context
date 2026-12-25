@@ -637,7 +637,7 @@ export class WorkspaceStore {
     this.store.machines = workspaceMachines(sql);
     // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
     this.machines = machineSockets(this.state, sql, this.store.machines, {
-      notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, tex: (forTex) => machineEvent(this.env, forTex) }),
+      notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex) }),
     });
     this.store.machineSockets = this.machines;
     // The person's own Mac while it is online, asked for its Messages (`workspaceStore/macSockets.js`).

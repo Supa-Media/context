@@ -342,6 +342,7 @@ export function AppFrameVisualFixture({
             files={data.files}
             contextLabel={current === null ? "Your context" : atName(current.slug)}
             activity={data.activity}
+            agents={data.agents}
             /*
               THE ACCOUNT BUTTON AT THE FOOT OF THE COLUMN, as
               `console/_layout` supplies it. The fixture's shared workspace

@@ -6,6 +6,7 @@
  */
 
 import fileKinds from "../../../../packages/shared/src/texShared/fileKinds.cjs";
+import { kindsOf } from "./gateway.mjs";
 
 const BRIDGE_VERSION = 12;
 const CAPABILITIES = ["systemAudio", "mic", "detection", "tray", "outbox", "connection"];
@@ -84,6 +85,8 @@ export function judgeBridge(body, { name }) {
     row("bridge: today's meetings are taken", reads.calendar?.ok === true, show(reads.calendar)),
     row("bridge: pause and resume with nothing recording do nothing", reads.pauseIdle?.ok === true && reads.resumeIdle?.ok === true, show([reads.pauseIdle, reads.resumeIdle])),
     row("bridge: stop with nothing recording answers zero", valueOf(reads.stopIdle)?.segments === 0, show(reads.stopIdle)),
+    // The released Electron app is older than this answer.
+    ...(name === "@context/desktop" ? [] : [row("bridge: and says no audio is waiting", valueOf(reads.stopIdle)?.audioWaiting === 0, show(reads.stopIdle))]),
   );
 
   const bad = Object.entries(body.bad ?? {});
@@ -181,6 +184,45 @@ export function judgeOffline({ online, offline, fresh, freshCode, running }) {
   ];
 }
 
+/** `early` is what the gateway had before the audio could get through, `sent` what it had in the end. */
+export function judgeOfflineMeeting({ ended, early, sent, heard }) {
+  const words = sent.indexOf("segments");
+  return [
+    row("offline meeting: it records", ended?.started?.ok === true, show(ended)),
+    row("offline meeting: stopping tells the page audio is waiting", valueOf(ended?.stopped)?.audioWaiting >= 1, show(ended?.stopped)),
+    row("offline meeting: so does ending it, and it names no note yet", valueOf(ended?.ended)?.audioWaiting >= 1 && !valueOf(ended?.ended)?.notePath, show(ended?.ended)),
+    row("offline meeting: the ending waits for the words", !early.includes("finalize"), show(early)),
+    row("offline meeting: the words arrive once it can send, and before the ending", sent.includes("transcribe") && words >= 0 && words < sent.indexOf("finalize"), show(sent)),
+    row("offline meeting: both sides of it are there", heard.join(" ") === "mic system", show(heard)),
+  ];
+}
+
+/** Which requests in macOS's privacy log were this app asking for Full Disk Access. Its lines about one request share an id. */
+export function fullDiskAsks(log, id) {
+  const requests = new Map();
+  for (const text of log.split("\n")) {
+    const request = /msgID=([\d.]+)/.exec(text)?.[1];
+    if (request !== undefined) requests.set(request, `${requests.get(request) ?? ""}\n${text}`);
+  }
+  const named = new RegExp(`(?<![\\w.])${id.replaceAll(".", "\\.")}(?![\\w.])`);
+  return [...requests.values()].filter((about) => about.includes("kTCCServiceSystemPolicyAllFiles") && named.test(about)).length;
+}
+
+/** Each row was seen to fail on a Context Preview that reads Messages (Actions run 51788814246). */
+export function judgeMessages({ stayed, body, gateway, paths, logged, asks }) {
+  const status = valueOf(body?.status);
+  const dials = paths.filter((path) => path === "/messages/mac/socket").length;
+  const extras = ["backup", "live", "sending"].filter((name) => status?.[name] !== undefined);
+  return [
+    row("Messages: the app ran as installed", stayed, "it ended by itself"),
+    row("Messages: the app connected to the stand-in gateway", body?.gateway === gateway, show(body)),
+    row("Messages: macOS's privacy log was read", logged > 0, `${logged} lines`),
+    row("Messages: status says it is off, with no backup", status?.enabled === false && extras.length === 0, show(status)),
+    row("Messages: it opens no line to the gateway for them", dials === 0, `${dials} opened`),
+    row("Messages: it never asks for Full Disk Access", asks === 0, `${asks} asked`),
+  ];
+}
+
 export function judgeUpgrade({ before, after, mark }) {
   const was = before?.outbox?.value?.pending;
   const now = after?.outbox?.value?.pending;
@@ -191,13 +233,28 @@ export function judgeUpgrade({ before, after, mark }) {
   ];
 }
 
+/** Whether a meeting is in the app's queue on disk with every write and its words, read after the app has closed. */
+function queuedWhole(files, id) {
+  let entries = [];
+  try {
+    entries = JSON.parse(files.find(({ name }) => name === "outbox.json").text).entries.filter((entry) => entry.sessionId === id);
+  } catch {
+    return false;
+  }
+  const of = (kind) => entries.filter((entry) => entry.kind === kind && entry.state !== "parked");
+  const words = of("segments")[0]?.body?.segments?.map((segment) => segment.text);
+  return entries.length === 3 && of("session").length === 1 && of("finalize").length === 1 && words?.join() === "hello";
+}
+
+/** Judges connecting to a gateway: what was asked for, what was sent, and that no meeting was lost. */
 export function judgeConnect({ connecting, connected, gateway, meetings, files }) {
   const [before, during, after] = meetings;
   const asked = gateway.authorize ?? {};
   const scope = (asked.scope ?? "").split(" ").sort().join(" ");
-  const sent = (id) =>
-    gateway.received.filter((each) => each.body.sessionId === id || each.body.id === id).map((each) => (each.path.endsWith("/sessions") ? "session" : each.path.split("/").at(-1)));
+  const sent = (id) => kindsOf(gateway, id);
   const whole = (id) => sent(id).filter((kind, index, all) => all.indexOf(kind) === index).join(" ") === "session segments finalize";
+  // Ended with nobody connected, so an app that keeps each meeting's owner has nobody to send it as: all three writes stay.
+  const kept = sent(before).length === 0 ? 3 : 0;
   const leaked = gateway.secrets.filter((secret) => connected?.seen?.includes(secret));
   const inPlain = files.filter(({ text }) => gateway.secrets.some((secret) => text.includes(secret))).map(({ name }) => name);
   return [
@@ -208,11 +265,11 @@ export function judgeConnect({ connecting, connected, gateway, meetings, files }
     row("connect: the page comes back connected", connected?.connection?.state === "connected", show(connected?.connection)),
     row("connect: the credential never reaches the page", typeof connected?.seen === "string" && leaked.length === 0, "the page can see the token"),
     row("connect: the credential is not on disk in plain text", inPlain.length === 0, inPlain.join(", ")),
-    row("meetings: the queued meeting is sent, in order", whole(before), show(sent(before))),
+    row("meetings: the queued meeting is sent, in order, or kept whole", whole(before) || (kept === 3 && connected?.outbox?.pending === 3 && queuedWhole(files, before)), show([sent(before), connected?.outbox])),
     row("meetings: every request carries this machine's grant", gateway.received.length > 0 && gateway.received.every((each) => each.authorized), show(gateway.received.map((each) => each.path))),
-    row("meetings: a hotel Wi-Fi page does not count as sent", valueOf(connected?.portal)?.queued === true && connected?.held?.pending > 0, show(connected?.portal)),
+    row("meetings: a hotel Wi-Fi page does not count as sent", valueOf(connected?.portal)?.queued === true && connected?.held?.pending > kept, show(connected?.portal)),
     // Retried a minute later, by design; what is owed at once is not losing it.
-    row("meetings: and that meeting is held or sent, never dropped", whole(during) || connected?.end?.pending === 3, show([sent(during), connected?.end])),
+    row("meetings: and that meeting is held or sent, never dropped", whole(during) || connected?.end?.pending === kept + 3, show([sent(during), connected?.end])),
     row("meetings: ending a meeting online answers with its note", fileKinds.isNotePath(valueOf(connected?.online)?.notePath ?? "") && whole(after), show(connected?.online)),
     row("meetings: nothing is given up on", connected?.end?.parked === 0, show(connected?.end)),
   ];

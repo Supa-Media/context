@@ -13,7 +13,6 @@
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { ContextMoveProgress } from "../browser";
@@ -25,6 +24,7 @@ import type { FileActionsValues } from "./useFileActions";
 import type { ListingsValues } from "./useListings";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { RunOperationValues } from "./useRunOperation";
+import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 
 type ContextMovesDeps =
   & { options: FileBrowserOptions }
@@ -92,7 +92,7 @@ export function useContextMoves(deps: ContextMovesDeps) {
    * already says they own it — a query that would be refused is a permanent
    * error state on every paint.
    */
-  const moveRows = useQuery(
+  const moveRows = useQueryWhileSignedIn(
     api.functions.contextMoves.listContextMoves,
     options.isOwner === true && workspaceId !== null ? { workspaceId } : "skip",
   );

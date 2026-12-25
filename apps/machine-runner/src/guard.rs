@@ -68,6 +68,11 @@ pub fn here() -> bool {
     service::system_installed() || places().state.exists() || places().exe.exists()
 }
 
+/// Whether this process runs in the keeper's own account.
+pub fn is_keepers_account() -> Result<bool> {
+    Ok(account::named(places().account)?.is_some_and(|a| a.uid == account::uid()))
+}
+
 fn need_root(what: &str) -> Result<()> {
     if account::uid() != 0 {
         bail!("{what} needs an administrator. Run it with sudo.");
@@ -108,10 +113,11 @@ fn as_account(exe: &Path, who: &Account, dir: Option<&Path>, args: &[&str]) -> C
 }
 
 /// `--as NAME`, before anything else this process does: root becomes that account and stays it.
-pub fn leave_root(name: &str) -> Result<()> {
+/// `boxes`: see `account::become_account`.
+pub fn leave_root(name: &str, boxes: bool) -> Result<()> {
     need_root("--as")?;
     let who = account::named(name)?.with_context(|| format!("there is no account {name}"))?;
-    account::become_account(&who)
+    account::become_account(&who, boxes)
 }
 
 /// The PATH the person's own shell has, so Claude Code, Codex and what they start are found. Run in their account.
@@ -194,7 +200,12 @@ pub async fn guard(person: &str, server: bool) -> Result<()> {
             _ = term.recv() => true,
             _ = tokio::signal::ctrl_c() => true,
         };
-        tokio::join!(stop(&mut keep), stop(&mut work));
+        let follows = if stopping { Duration::ZERO } else { FOLLOWS };
+        let unpaired = end_both(&mut keep, &mut work, follows).await;
+        // Here, whatever the worker did itself as it heard the goodbye: no run is left by now to write another.
+        if unpaired {
+            forget_sessions(&exe, &person, server).await;
+        }
         if stopping {
             return Ok(());
         }
@@ -214,6 +225,23 @@ pub async fn guard(person: &str, server: bool) -> Result<()> {
     }
 }
 
+/// How long one half may take to end by itself once the other has.
+const FOLLOWS: Duration = Duration::from_secs(3);
+
+/// Ends both halves, and returns whether either ended because Context had ended this computer's pairing. When it has, the
+/// two end within moments of each other in either order, and it may be only the second that knows why.
+async fn end_both(keep: &mut Child, work: &mut Child, follows: Duration) -> bool {
+    let _ = tokio::time::timeout(follows, async {
+        let _ = tokio::join!(keep.wait(), work.wait());
+    })
+    .await;
+    tokio::join!(stop(keep), stop(work));
+    let (keep, work) = tokio::join!(keep.wait(), work.wait());
+    [keep, work].into_iter().any(|status| {
+        status.is_ok_and(|status| status.code() == Some(crate::ending::EXIT_GRANT_REFUSED))
+    })
+}
+
 fn how(status: std::io::Result<std::process::ExitStatus>) -> String {
     status.map_or_else(|e| e.to_string(), |s| s.to_string())
 }
@@ -231,7 +259,7 @@ fn start(
         .stdin(Stdio::from(OwnedFd::from(a)))
         .spawn()
         .context("start the keeper")?;
-    let mut work = as_account(exe, person, None, &["work"]);
+    let mut work = as_account(exe, person, None, work_args(server));
     if let Some(why) = account::reaches_root(person) {
         eprintln!(
             "bots are off on this computer: {} can reach the runner's key, because {why}",
@@ -244,6 +272,15 @@ fn start(
         .spawn()
         .context("start the worker")?;
     Ok((keep, work))
+}
+
+/// What the worker is told: on a server, to run everything in a box.
+fn work_args(server: bool) -> &'static [&'static str] {
+    if server {
+        &["work", "--server"]
+    } else {
+        &["work"]
+    }
 }
 
 /// What the keeper is told: whether this computer is a server comes from root's own service file, never from the worker.
@@ -328,6 +365,9 @@ pub async fn install(
         person.name
     );
     println!("This computer's key goes in a separate system account, where no bot can read it. That is what the administrator password is for, and it is asked for only now.");
+    if server && platform == Platform::Mac {
+        bail!("only a Linux computer can be a server");
+    }
     // Installing again never turns a server back into somebody's own computer by leaving a word out.
     let server = if !server && service::system_is_server()? {
         println!("This computer stays a server, as it was set up. To change that, run `service uninstall --system` first.");
@@ -435,6 +475,25 @@ pub async fn retire(state: &State, home: &Path) -> Result<()> {
     state.forget()
 }
 
+/// On a server the boxes end first, which only the service's file or its command says.
+fn forget_args(server: bool) -> &'static [&'static str] {
+    if server {
+        &["forget-sessions", "--server"]
+    } else {
+        &["forget-sessions"]
+    }
+}
+
+/// Deletes the conversations kept for bots (`logins/sessions.rs`). They are in the person's folder, so in their account:
+/// root follows no path there.
+async fn forget_sessions(exe: &Path, person: &Account, server: bool) -> bool {
+    as_account(exe, person, None, forget_args(server))
+        .stdin(Stdio::null())
+        .status()
+        .await
+        .is_ok_and(|s| s.success())
+}
+
 /// `service uninstall --system`; with `forget`, the pairing and the program go too.
 pub async fn uninstall(forget: bool) -> Result<()> {
     if !here() {
@@ -442,12 +501,26 @@ pub async fn uninstall(forget: bool) -> Result<()> {
         return Ok(());
     }
     need_root("removing the system service")?;
+    // Read before the service's file goes. A half-done install has none.
+    let said = service::system_person();
+    let guessed = said.is_none();
+    let person = said.or_else(|| std::env::var("SUDO_USER").ok());
+    let server = service::system_is_server().unwrap_or(false);
     service::stop_system()?;
     println!("Stopped the runner and removed the system service.");
     if !forget {
         return Ok(());
     }
     let p = places();
+    let person = person.and_then(|name| account::named(&name).ok().flatten());
+    let forgotten = match person.filter(|who| who.uid != 0) {
+        Some(who) if p.exe.exists() => forget_sessions(&p.exe, &who, server).await,
+        _ => false,
+    };
+    // Whoever typed `sudo` need not be who the runs worked as (`--for`).
+    if guessed || !forgotten {
+        println!("Conversations kept for bots may be left in .context-machine, in the home folder of the account they worked in. Delete its folders codex-sessions and boxes too.");
+    }
     if let Some(keeper) = account::named(p.account)? {
         if p.state.exists() && p.exe.exists() {
             let left = as_account(&p.exe, &keeper, Some(&p.state), &["leave"])
@@ -475,10 +548,50 @@ mod tests {
         assert_eq!(pause(40), Duration::from_secs(300));
     }
 
+    // Threat: "conversations stay on a computer that was unpaired". Seen on a Mac: the worker saw the keeper's end of
+    // their pair close and ended before the keeper, with nothing to say of why.
+    #[tokio::test]
+    async fn either_half_can_say_the_pairing_is_gone_whichever_ends_first() {
+        let sh = |line: &str| {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", line]).kill_on_drop(true).spawn().unwrap()
+        };
+        let refused = format!("exit {}", crate::ending::EXIT_GRANT_REFUSED);
+        let later = format!("sleep 0.5; {refused}");
+        for (keep, work, gone) in [
+            (&*later, "exit 1", true),
+            (&*refused, "sleep 30", true),
+            ("sleep 30", &*refused, true),
+            ("exit 1", &*refused, true),
+            (&*refused, &*refused, true),
+            ("exit 1", "exit 1", false),
+        ] {
+            let (mut k, mut w) = (sh(keep), sh(work));
+            // As in `guard`: one of them has ended.
+            tokio::select! { _ = k.wait() => {} _ = w.wait() => {} }
+            let since = Instant::now();
+            assert_eq!(
+                end_both(&mut k, &mut w, FOLLOWS).await,
+                gone,
+                "{keep}, {work}"
+            );
+            assert!(since.elapsed() < Duration::from_secs(9), "{keep}, {work}");
+        }
+        // Told to stop, it waits for neither.
+        let (mut k, mut w) = (sh("exec sleep 30"), sh("exec sleep 30"));
+        let since = Instant::now();
+        assert!(!end_both(&mut k, &mut w, Duration::ZERO).await);
+        assert!(since.elapsed() < Duration::from_secs(2));
+    }
+
     #[test]
-    fn a_server_is_said_to_the_keeper() {
+    fn a_server_is_said_to_both_halves() {
+        assert_eq!(work_args(true), ["work", "--server"]);
+        assert_eq!(work_args(false), ["work"]);
         assert_eq!(keep_args(true), ["keep", "--server"]);
         assert_eq!(keep_args(false), ["keep"]);
+        assert_eq!(forget_args(true), ["forget-sessions", "--server"]);
+        assert_eq!(forget_args(false), ["forget-sessions"]);
     }
 
     #[test]

@@ -160,15 +160,26 @@ async fn pairing(socket: u16) -> (String, Arc<Mutex<Vec<String>>>) {
     tokio::spawn(async move {
         while let Ok((mut s, _)) = l.accept().await {
             let mut buf = vec![0u8; 64 * 1024];
-            let n = s.read(&mut buf).await.unwrap_or(0);
+            let mut n = s.read(&mut buf).await.unwrap_or(0);
+            // The body may come after the head.
+            while n > 0 && n < buf.len() && !buf[..n].ends_with(b"}") {
+                match tokio::time::timeout(Duration::from_millis(200), s.read(&mut buf[n..])).await
+                {
+                    Ok(Ok(more)) if more > 0 => n += more,
+                    _ => break,
+                }
+            }
             let head = String::from_utf8_lossy(&buf[..n]).into_owned();
-            let path = head.split(' ').nth(1).unwrap_or("").to_string();
+            let mut path = head.split(' ').nth(1).unwrap_or("").to_string();
             let body = match path.as_str() {
                 "/machines/pair" => json!({ "pairingId": "p_1", "code": "ABC-DEF", "approveUrl": "https://context.example/x", "expiresAt": now_ms() + 600_000, "pollMs": 1000 }),
                 "/machines/pair/poll" => json!({ "status": "approved", "machineId": MACHINE, "grant": "machine-grant-0123456789", "socketUrl": format!("ws://127.0.0.1:{socket}/machines/socket") }),
                 _ => json!({ "left": true }),
             }
             .to_string();
+            if head.contains("\"service\":true") {
+                path.push_str(" by the service");
+            }
             log.lock().unwrap().push(path);
             let _ = s
                 .write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes())
@@ -241,6 +252,12 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
             .unwrap()
             .success()
     );
+    // Its key is the person's to read, so it can't say the service made it.
+    let word = asked.lock().unwrap().clone();
+    assert_eq!(word[0], "/machines/pair");
+    let claims = as_person(&format!("pair --for-service --endpoint {gateway}"));
+    assert!(!su(claims).status().await.unwrap().success());
+    assert_eq!(asked.lock().unwrap().len(), word.len(), "nothing was sent");
     // The one command, over that pairing.
     let done = tokio::process::Command::new(bin)
         .args([
@@ -276,6 +293,8 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
         .lock()
         .unwrap()
         .contains(&"/machines/leave".to_string()));
+    let by_service = "/machines/pair by the service".to_string();
+    assert!(asked.lock().unwrap().contains(&by_service));
     assert!(!old.join("key").exists() && !old.join("grant").exists());
 
     // `accept` checks the hello's signature against the key in the keeper's folder.
@@ -411,20 +430,66 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
         assert!(sh(&format!("gpasswd -d {PERSON} docker")));
     }
 
-    // Disconnected in Context: the grant goes.
-    send(&mut ws, json!({ "type": "goodbye", "reason": "revoked" })).await;
-    for _ in 0..100 {
-        if !state.join("grant").exists() {
-            break;
+    // Disconnected in Context: the grant goes, and the conversations kept for bots in the person's account.
+    let kept = old.join("codex-sessions");
+    // A server's boxes keep theirs beside them.
+    let boxed = old.join("boxes");
+    let keeps = || {
+        let line = format!(
+            "mkdir -p {}/one {}/one/home",
+            kept.display(),
+            boxed.display()
+        );
+        assert!(sh(&format!("su {PERSON} -c '{line}'")));
+    };
+    let gone = || async {
+        for _ in 0..200 {
+            if !state.join("grant").exists() && !kept.exists() && !boxed.exists() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert!(!state.join("grant").exists());
+        panic!("the grant or the conversations are still there");
+    };
+    let grant = state.join("grant");
+    let copy = state.with_extension("grant");
+    let (there, aside) = (grant.display(), copy.display());
+    assert!(sh(&format!("cp -p {there} {aside}")));
+    keeps();
+    send(&mut ws, json!({ "type": "goodbye", "reason": "revoked" })).await;
+    gone().await;
+    // Found gone only on the way back: the worker hears no goodbye.
+    keeps();
+    assert!(sh(&format!("mv {aside} {there}")));
+    tokio::time::timeout(Duration::from_secs(60), async {
+        let (mut s, _) = l.accept().await.unwrap();
+        let _ = s.read(&mut [0u8; 8192]).await;
+        let no = b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+        s.write_all(no).await.unwrap();
+    })
+    .await
+    .expect("the keeper dials again");
+    gone().await;
+    keeps();
     if let Some(mut guard) = undo.0.take() {
         sh(&format!("kill {}", guard.id()));
         guard.wait().unwrap();
     }
-    assert!(Command::new(bin).arg("forget").status().unwrap().success());
+    // Without systemd, this tries it with no service file to say whose account it was.
+    let mut forget = Command::new(bin);
+    if !managed {
+        let _ = std::fs::remove_file("/etc/systemd/system/context-machine.service");
+        forget.env("SUDO_USER", PERSON);
+    }
+    let forgot = forget.arg("forget").output().unwrap();
+    assert!(forgot.status.success(), "{forgot:?}");
+    // An account that was only guessed is not taken as the right one.
+    let said = String::from_utf8_lossy(&forgot.stdout);
+    assert_eq!(said.contains("may be left in"), !managed, "{said}");
+    assert!(
+        !kept.exists() && !boxed.exists(),
+        "the conversations outlived the service"
+    );
     assert!(
         !state.exists() && !exe.exists(),
         "something was left behind"
