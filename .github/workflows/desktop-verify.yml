@@ -112,7 +112,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev xvfb
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev xvfb gnome-keyring pulseaudio pulseaudio-utils
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop-tauri
@@ -131,7 +131,7 @@ jobs:
           run=(node verify/src/run.mjs --app ../desktop-tauri/target/release/context-desktop --out "$RUNNER_TEMP/tauri.json")
           if [ "$RUNNER_OS" = Linux ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-            xvfb-run -a dbus-run-session "${run[@]}" --from-electron
+            bash verify/linux-desk.sh "${run[@]}" --from-electron --sound
           else
             "${run[@]}"
           fi
@@ -206,4 +206,44 @@ jobs:
         if: always()
         with:
           name: verify-signed-${{ matrix.arch }}
+          path: ${{ runner.temp }}/*.json
+
+  # The Linux app somebody installs. It is also the one a cloud machine can play
+  # sound to, so an offline meeting is recorded here.
+  signed-linux:
+    name: The released Linux app
+    if: github.event_name == 'workflow_dispatch' && inputs.signed_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --filter "@context/desktop..." --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.signed_run }}
+          github-token: ${{ github.token }}
+          name: context-rust-release-linux-x64
+          path: ${{ runner.temp }}/signed
+      - name: Install it
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb gnome-keyring pulseaudio pulseaudio-utils "$RUNNER_TEMP/signed/Context-linux-amd64.deb"
+      - name: Verify
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bash verify/linux-desk.sh node verify/src/run.mjs --app /usr/bin/context-desktop --runs 0 --sound --out "$RUNNER_TEMP/signed.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify-signed-linux
           path: ${{ runner.temp }}/*.json
