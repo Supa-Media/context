@@ -25,7 +25,7 @@
  * - `environment-status`, `environment-login-start`, `environment-login-finish`, `environment-disconnect`: the
  *   environment's own Claude, ChatGPT and Antigravity sign-ins, which its person's bots run on when they have none of their own
  *   (SUPA-300, `environmentSignInAct.js`).
- * - `logins-status`, `logins-approve`: the person's yes to the bot's logins on their computer (`loginApproval.js`).
+ * - `logins-status`, `logins-approve`, `logins-withdraw`: the person's yes to the bot's logins on their computer (`loginApproval.js`).
  * - `move`, `work`, `work-act`: which system runs the bot, and its work list on Tex (SUPA-367, `texSide.js`).
  *
  * In a person's own personal workspace, `bot: "tex"` names their own Tex for the environment sign-in ops alone
@@ -281,16 +281,18 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   // The one ownership check, for every op. A card that could not be read is neither "no such bot" nor "not yours".
   let card = await runnerCard(store, ask.bot).catch(() => undefined);
   if (card === null && ask.bot === "tex" && isEnvironmentSignInAsk(ask)) card = await personPlace(store, session).catch(() => undefined);
-  if (card === undefined) {
+  // Taking a bot's logins back needs no card: it ends only the asking person's own yes, so an unread one never keeps it.
+  if (card === undefined && ask.op !== "logins-withdraw") {
     log({ op: ask.op, workspaceId, bot: ask.bot, refused: "card_unread" });
     return refused(BUSY);
   }
+  card ??= null;
   if (card !== null && !card.mine) return refused("Only the bot's own person changes how it runs.");
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
   if (isLoginsAsk(ask)) {
-    if (ask.op === "logins-approve" && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
+    if (ask.op !== "logins-status" && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
     return loginsAct(ask, store, session, env, card, { person, computers: (fields) => computers(env, workspaceId, fields) });
   }
   // A bot on a lent computer: its run is in its workspace object, not the runner Worker.

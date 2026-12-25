@@ -79,7 +79,7 @@ test("under `none` no repository is sent, for GitHub is closed too, and the bot 
   assert.doesNotMatch(words.join("\n"), /cloned/);
 });
 
-test("where Context adds GitHub's access, repositories come under any rule and nothing else of GitHub is opened", () => {
+test("where Context adds GitHub's access, repositories come under any rule, and the bot is told the rest can only be read", () => {
   const logins = { hosts: ["github.com", "api.github.com", ...LOGINS.hosts] };
   const github = " For GitHub too, in your repositories alone.";
   const none = boxOf({ ...ENVIRONMENT, network: "none" }, logins, { github });
@@ -89,7 +89,7 @@ test("where Context adds GitHub's access, repositories come under any rule and n
   const turn = boxOf(ENVIRONMENT, logins, { github, turn: true });
   assert.equal(turn.environment.repos, undefined);
   for (const { words } of [none, list, turn]) {
-    assert.ok(words.includes(github.trim()));
+    assert.ok(words.includes(`${github.trim()} Other public repositories can only be read.`));
     assert.doesNotMatch(words.join("\n"), /no GitHub access|not in this box/);
   }
   assert.match(boxOf(ENVIRONMENT, LOGINS).words.join("\n"), /a private repository can't be cloned or changed/);

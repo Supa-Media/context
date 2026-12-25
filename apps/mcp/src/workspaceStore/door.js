@@ -21,6 +21,7 @@ import { ACCESS_OPS } from "./access.js";
 import { TEXTING_OPS } from "./personTexting.js";
 import { SHARE_INDEX_OPS } from "./shareTokens.js";
 import { MAC_OPS } from "./macSockets.js";
+import { SEARCH_SPLIT_OPS } from "./searchOutbox.js";
 import { countDoorCall, meterDoorResponse } from "../observability/callCounts.js";
 
 export const WORKSPACE_STORE_PATH = "/internal/workspace-store";
@@ -33,7 +34,8 @@ const CALL = "x-tex-call";
 // Asking the person's own Mac (`macSockets.js`) is the gateway's, behind the check on the person's own session.
 // A bot's spend (`botSpend.js`) is counted by the gateway, from the run's own grant.
 // An old share link's index (`shareIndex.js`) is written by the workspace object itself, never through the door.
-const GATEWAY_ONLY = new Set([BINDING_OPS.OPEN, BINDING_OPS.PUT, TEXTING_OPS.OPEN, SHARE_INDEX_OPS.SET, SHARE_INDEX_OPS.GET, ...Object.values(DECISION_OPS), ...Object.values(BOT_SPEND_OPS), ...Object.values(MAC_OPS)]);
+// Search split ops (`searchOutbox.js`, `searchAuthorize.js`) are gateway-only: `ws.search.read` returns raw note text without judging a reader.
+const GATEWAY_ONLY = new Set([BINDING_OPS.OPEN, BINDING_OPS.PUT, TEXTING_OPS.OPEN, SHARE_INDEX_OPS.SET, SHARE_INDEX_OPS.GET, ...Object.values(DECISION_OPS), ...Object.values(BOT_SPEND_OPS), ...Object.values(MAC_OPS), ...Object.values(SEARCH_SPLIT_OPS)]);
 
 function opOf(call) {
   try {
