@@ -85,6 +85,12 @@ day, with the box's prices and weights. A model with no list price is counted as
 - **Read before each round, written after it.** A count that can't be read runs nothing. A round whose cost can't be
   written is not handed back. The person's plan counts too, at list price; that answer streams, so a count that fails
   there is said in the log and missed.
+- **A round that was sent and says no cost is counted as an estimate** (Torvalds, 2026-12-25): its input at list price,
+  for one that timed out, failed on the way, or answered with no usage. A refusal the provider never bills (a 4xx but a
+  timeout, or overloaded) is nothing. A turn Tex ran on its own keys and reports as failed names no size, so it is counted
+  as 100,000 tokens in. Counted as nothing, a bot whose calls all fail never meets its limit. Only the bot's day is
+  estimated: its person's meter keeps what was said.
+- **The off switch for bots is `botRun`**, apart from `assistant`, which stops people's own turns. `"*"` stops both.
 - **Two limits, told apart.** `daily_cap` is the person's own allowance, which no bot's run is held to since 2026-12-25,
   and `bot_limit` the card's. Each refusal says when it
   lifts. Anything else that goes wrong carries neither, so it is never read as over the limit.

@@ -12,6 +12,9 @@
  * the same Jev gate, switches and `jevUsage` meter every other paid inference
  * feature uses (`lib/jev/`). So the kill switch for this is
  * `admin.setJevSwitch({ feature: "assistant", off: true })`, like the rest.
+ * That stops people's own turns only. Bots that run on Tex have a switch of
+ * their own, `feature: "botRun"` (`BOT_RUN_FEATURE`): to stop both, turn off
+ * both, or `"*"` for every feature.
  *
  * Only a grant for the texting client or the routine runner may start one: a
  * routine is the same assistant answering on a schedule instead of a text, and

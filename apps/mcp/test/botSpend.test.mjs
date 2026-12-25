@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { botSpendOf, botSpentHere, countBotSpend, spendMicroUsd } from "../src/botRunner/spend.js";
+import { ModelError } from "../src/models/client.js";
 import { countedBody } from "../src/http/planUsage.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { texModelAction } from "../src/tools/texModel.js";
@@ -119,6 +120,56 @@ test("a count that can't be read runs nothing, and one that can't be written han
   w.down(false);
   await model(w, { op: "meter", model: "anthropic/claude-sonnet-5-6", usage: { input: 1e6 } });
   assert.equal(w.usd(), 2);
+});
+
+test("rounds that were sent and say no cost are counted as an estimate, and reach the bot's limit", async () => {
+  const words = { ...BODY, messages: [{ role: "user", content: [{ type: "text", text: "word ".repeat(200_000) }] }] };
+  const timedOut = async () => { throw new ModelError("gateway timed out"); };
+  const failures = {
+    "a timeout": timedOut,
+    "a request lost on the way": async () => { throw new ModelError("gateway request failed"); },
+    "a server error": async () => ({ status: 500, text: "{}" }),
+    "no status": async () => ({ status: null, text: null }),
+    "a 200 too large to read": async () => ({ status: 200, text: null }),
+    "a 200 with no usage": async () => ({ status: 200, text: "{}" }),
+  };
+  for (const [kind, send] of Object.entries(failures)) {
+    const w = await spendWorld({ limit: "3" });
+    let sent = 0;
+    let last;
+    for (let at = 0; at < 20; at += 1) {
+      last = await model(w, { op: "round", body: words }, { send: async () => (sent += 1, await send()) });
+      if (last.structuredContent?.refused) break;
+    }
+    // A million characters is some 370,000 tokens in: about 75 cents a round on Sonnet.
+    assert.deepEqual([last.structuredContent?.refused, sent], ["bot_limit", 5], kind);
+    assert.equal((await model(w, { op: "start" })).structuredContent.reason, "bot_limit", kind);
+  }
+  const w = await spendWorld();
+  await model(w, { op: "round", body: BODY }, { send: timedOut });
+  assert.ok(w.usd() > 0 && w.usd() < 0.001, "a small round is a small estimate");
+});
+
+test("a refusal nobody bills counts nothing, a known cost is never an estimate, and the person's meter is told no guess", async () => {
+  const w = await spendWorld();
+  for (const status of [400, 401, 403, 404, 413, 429, 529]) await model(w, { op: "round", body: BODY }, { send: async () => ({ status, text: "{}" }) });
+  assert.equal(w.usd(), 0);
+  await model(w, { op: "round", body: BODY }, { send: async () => answer(500_000) });
+  assert.equal(w.usd(), 1);
+  const told = [];
+  const controlPlane = { startBuiltinTurn: async () => ({ allowed: true }), recordBuiltinUsage: async (_token, _workspace, usage) => (told.push(usage), true) };
+  const session = runOf("ledger");
+  await texModelAction({ purpose: "bot-run", op: "round", body: BODY }, session, { env: AI, controlPlane, store: w.storeOf(session), send: async () => { throw new ModelError("gateway timed out"); } });
+  assert.deepEqual([told.length, told[0].input, told[0].failed], [1, 0, true]);
+});
+
+test("failed turns Tex ran on its own keys and reports with no size reach the limit too", async () => {
+  const w = await spendWorld({ limit: "3" });
+  const report = () => model(w, { op: "meter", model: "anthropic/claude-sonnet-5-6", usage: null, failed: true });
+  await report();
+  assert.equal(w.usd(), 0.2);
+  for (let at = 0; at < 14; at += 1) await report();
+  assert.equal((await model(w, { op: "start" })).structuredContent.reason, "bot_limit");
 });
 
 test("a run counts on its own person's bot alone, whatever the call or the bot's name says", async () => {
