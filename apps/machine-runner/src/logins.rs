@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// Asks the process that holds the machine's key to open one run's forwarder, by the run's id alone.
 pub type Source = Arc<dyn Fn(String) -> Opening + Send + Sync>;
@@ -24,10 +24,17 @@ pub struct Held {
     pub closes: Box<dyn Send + Sync>,
 }
 
-/// None: the process that opens forwarders comes in a change of its own, reviewed first. Until then the runner never
-/// says `loginForwarder`, and refuses an assignment with logins.
+static KEEPER: OnceLock<Source> = OnceLock::new();
+
+/// Once, as the worker starts: the keeper is who opens forwarders.
+pub fn ask(keeper: Source) {
+    let _ = KEEPER.set(keeper);
+}
+
+/// None without the system service: nothing but the keeper may open a forwarder, since that takes the machine's key.
+/// Then the runner never says `loginForwarder`, and refuses an assignment with logins.
 pub fn source() -> Option<Source> {
-    None
+    KEEPER.get().cloned()
 }
 
 /// Whether this computer must not take a run because of the logins it names. Context checks who may use a login on

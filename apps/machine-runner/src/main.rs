@@ -12,8 +12,6 @@ mod conn;
 mod drive;
 mod facts;
 mod failures;
-// Called by its tests alone until `logins::source` has something to open it.
-#[cfg_attr(not(test), allow(dead_code))]
 mod forwarder;
 mod guard;
 mod hook;
@@ -22,7 +20,6 @@ mod install;
 mod join;
 mod keeper;
 mod limits;
-#[cfg_attr(not(test), allow(dead_code))]
 mod logins;
 mod machine;
 mod mailbox;
@@ -82,10 +79,16 @@ enum Command {
         /// Whose account the runs work in.
         #[arg(long = "for")]
         person: String,
+        /// This computer is a server for bots.
+        #[arg(long)]
+        server: bool,
     },
     /// The part with this computer's key and connection (`keeper.rs`).
     #[command(hide = true)]
-    Keep,
+    Keep {
+        #[arg(long)]
+        server: bool,
+    },
     /// The part that starts runs, in the person's account.
     #[command(hide = true)]
     Work,
@@ -198,6 +201,10 @@ enum ServiceAction {
         /// With --system: what Tex calls this computer.
         #[arg(long, requires = "system")]
         name: Option<String>,
+        /// With --system: this computer is a server for bots, not somebody's own. A run on a saved login then
+        /// reaches no private address.
+        #[arg(long, requires = "system")]
+        server: bool,
     },
     Uninstall {
         /// Remove the system service instead of the per-user service.
@@ -265,7 +272,7 @@ fn settle_in(args: &Args) -> Result<()> {
         guard::leave_root(name)?;
     }
     match args.command {
-        Command::Keep => account::seal_process(),
+        Command::Keep { .. } => account::seal_process(),
         Command::Work => {
             std::env::set_var("PATH", guard::person_path());
             account::seal_process();
@@ -301,8 +308,8 @@ async fn real_main(args: Args) -> Result<()> {
         return mcp_proxy::run(grant_file, endpoint).await;
     }
     // As root, and with no folder of its own.
-    if let Command::Guard { person } = &args.command {
-        return guard::guard(person).await;
+    if let Command::Guard { person, server } = &args.command {
+        return guard::guard(person, *server).await;
     }
     if let Command::Service {
         action:
@@ -311,10 +318,17 @@ async fn real_main(args: Args) -> Result<()> {
                 person,
                 endpoint,
                 name,
+                server,
             },
     } = &args.command
     {
-        return guard::install(person.as_deref(), endpoint.as_deref(), name.as_deref()).await;
+        return guard::install(
+            person.as_deref(),
+            endpoint.as_deref(),
+            name.as_deref(),
+            *server,
+        )
+        .await;
     }
     if let Command::Service {
         action: ServiceAction::Uninstall { system: true },
@@ -343,7 +357,7 @@ async fn real_main(args: Args) -> Result<()> {
             let name = name.unwrap_or_else(pair::default_name);
             pair::pair(&state, &endpoint, &name, for_service).await
         }
-        Command::Keep => keep(&state).await,
+        Command::Keep { server } => keep(&state, server).await,
         Command::Work => {
             let opts = RunOpts {
                 keeper: Some(keeper::Pair::inherited()?),

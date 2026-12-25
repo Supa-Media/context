@@ -36,9 +36,18 @@ it and checks again on every request, is a change of its own.
 What it does not do: on a personal computer a run is not in a box, so the password limits which programs can use the
 forwarder but is not a wall against the owner's other programs.
 
-**Not switched on.** `logins::source` returns nothing until the process that opens forwarders is in place, so the runner
-does not say `loginForwarder` and refuses an assignment with logins. `no_login_can_be_used_until_something_opens_forwarders`
-fails when that changes, on purpose: the reviews come first.
+## The keeper opens it
 
-Reversing any of this fails a test in `src/forwarder/tests.rs` or `src/logins/tests.rs`; each names the threat it
+Only the keeper has the machine's key (computers.md, "The computer's key is not in the person's account"), so without the
+system service the runner does not say `loginForwarder` and refuses an assignment with logins.
+
+- **The worker names a run and nothing else.** The keeper reads each assignment as it comes in on its own socket and keeps
+  what a forwarder needs (`src/keeper/runs.rs`). A run it did not see assigned with logins gets a refusal.
+- **One forwarder a run, once.** The keeper itself closes it when the result passes, when Context stops the run and at
+  the time limit, and when the worker lets go or is gone. After that the same run opens none.
+- **Whether the computer is a server is root's to say**: `service install --system --server` writes it in the service
+  file, where neither a run nor the worker can change it. Installing again without the word keeps it; only
+  `service uninstall --system` takes it away.
+
+Reversing any of this fails a test in `src/forwarder/tests.rs`, `src/logins/tests.rs` or `src/keeper/runs/tests.rs`; each names the threat it
 stands for. `src/forwarder/tests/real.rs` tries the real Claude Code, Codex, curl and git against a stand-in Context.
