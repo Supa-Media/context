@@ -13,7 +13,7 @@ import type { Pairing } from "../../tex/page/texMachineTypes";
 import type { ThisMac } from "../../tex/page/useThisMac";
 import { VaultBackRow, VaultSectionLabel } from "../vault/VaultBackRow";
 import type { ComputersActions } from "./computersActions";
-import { pairingCodeOf, pairingLine } from "./computersFormat";
+import { addWhereLine, pairingCodeOf, pairingLine } from "./computersFormat";
 
 /**
  * Add a computer, in the list's place with one row back. Two ways in:
@@ -30,11 +30,14 @@ import { pairingCodeOf, pairingLine } from "./computersFormat";
 export function ComputersAdd({
   actions,
   thisMac,
+  sharedName,
   onBack,
   onDone,
 }: {
   actions: ComputersActions;
   thisMac: ThisMac | null;
+  /** The shared workspace it is added to; absent on the person's own. */
+  sharedName?: string;
   onBack: () => void;
   /** Answered: back to the list. `added` names a computer let in, which the list words once it has read; else `line` is said. */
   onDone: (done: { added?: string; line: string }) => void;
@@ -82,6 +85,11 @@ export function ComputersAdd({
           <Text variant="rowSub" testID="computers-add-facts">
             {pairingLine(found)}
           </Text>
+          {sharedName !== undefined ? (
+            <Text variant="rowSub" testID="computers-add-where">
+              {addWhereLine(sharedName)}
+            </Text>
+          ) : null}
           <Text variant="rowSub">If you did not run the command there, decline it.</Text>
           {error !== null ? (
             <Text variant="error" testID="computers-add-error">
@@ -95,22 +103,25 @@ export function ComputersAdd({
         </View>
       ) : (
         <>
-          <View style={styles.section} testID="computers-add-mac">
-            <VaultSectionLabel>A Mac with the Context app</VaultSectionLabel>
-            {thisMac !== null ? (
-              <View style={styles.switchRow}>
-                <Text variant="rowTitle" style={styles.flex}>
-                  Let Tex use this Mac
-                </Text>
-                <Switch value={thisMac.status.enabled} onValueChange={thisMac.setEnabled} label="Let Tex use this Mac" testID="computers-add-this-mac" />
-              </View>
-            ) : null}
-            <Text variant="rowSub">
-              {thisMac !== null
-                ? "Nothing to install. It shows here at once, with no code."
-                : "Nothing to install. On that Mac, open Settings, then Tex, and turn on Let Tex use this Mac."}
-            </Text>
-          </View>
+          {/* The Mac app always adds itself to the personal workspace. */}
+          {sharedName === undefined ? (
+            <View style={styles.section} testID="computers-add-mac">
+              <VaultSectionLabel>A Mac with the Context app</VaultSectionLabel>
+              {thisMac !== null ? (
+                <View style={styles.switchRow}>
+                  <Text variant="rowTitle" style={styles.flex}>
+                    Let Tex use this Mac
+                  </Text>
+                  <Switch value={thisMac.status.enabled} onValueChange={thisMac.setEnabled} label="Let Tex use this Mac" testID="computers-add-this-mac" />
+                </View>
+              ) : null}
+              <Text variant="rowSub">
+                {thisMac !== null
+                  ? "Nothing to install. It shows here at once, with no code."
+                  : "Nothing to install. On that Mac, open Settings, then Tex, and turn on Let Tex use this Mac."}
+              </Text>
+            </View>
+          ) : null}
           <View style={styles.section} testID="computers-add-other">
             <VaultSectionLabel>A server, or any other computer</VaultSectionLabel>
             <Text variant="rowSub">Run this there. It prints a short code.</Text>

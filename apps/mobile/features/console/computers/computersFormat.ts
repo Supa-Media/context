@@ -128,3 +128,9 @@ export const sameCode = (a: string, b: string): boolean => a.toUpperCase().repla
 export function pairingLine(p: Pick<Pairing, "os" | "at">): string {
   return [p.os || null, p.at ? `asked ${at12(p.at)}` : null].filter(Boolean).join(" · ");
 }
+
+/** Under the head, in a shared workspace: a computer works only for the one it was added to, so the person's own aren't here. */
+export const sharedLine = (name: string): string => `These work for bots in ${name}. Your own are in your personal workspace.`;
+export const sharedEmptyLine = (name: string): string => `Add one so bots in ${name} can work on it. Your own are in your personal workspace.`;
+/** Before the yes, in a shared workspace. */
+export const addWhereLine = (name: string): string => `It will work for bots in ${name}.`;

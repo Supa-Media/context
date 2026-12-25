@@ -1,6 +1,6 @@
 /**
  * Computers (the right rail's side panel; the owner, 2026-12-24: "do option
- * A"): the computers of the person's own workspace, one row each with its name,
+ * A"): the computers of the open shared workspace, or else of the person's own, one row each with its name,
  * one plain sentence and its status in words. Pressing a row opens it under
  * itself with one question, "When can bots use this computer?", and for its
  * own owner one more, "Whose bots?", and with "Only mine" and the switch
@@ -35,7 +35,7 @@ import type { ThisMac } from "../../tex/page/useThisMac";
 import { ComputerDetail } from "./ComputerDetail";
 import { ComputersAdd } from "./ComputersAdd";
 import type { ComputersActions } from "./computersActions";
-import { addedLine, computerSentence, computerStatus, computersCountLine } from "./computersFormat";
+import { addedLine, computerSentence, computerStatus, computersCountLine, sharedEmptyLine, sharedLine } from "./computersFormat";
 
 /** How often the open panel reads the list again: a computer coming online shows by itself. */
 export const COMPUTERS_POLL_MS = 5_000;
@@ -46,6 +46,7 @@ export function ComputersList({
   actions,
   thisMac = null,
   offerKept = false,
+  sharedName,
   onOpenSettings,
   pollMs = COMPUTERS_POLL_MS,
   startAt,
@@ -55,6 +56,8 @@ export function ComputersList({
   thisMac?: ThisMac | null;
   /** The reader may say a computer is only for their bots. */
   offerKept?: boolean;
+  /** The shared workspace these computers work for, said on the panel; absent on the person's own. */
+  sharedName?: string;
   /** Open a computer's full page. Absent draws no "All settings". */
   onOpenSettings?: (machineId: string) => void;
   /** 0 never reads again by itself (tests). */
@@ -160,6 +163,7 @@ export function ComputersList({
       <ComputersAdd
         actions={actions}
         thisMac={thisMac}
+        {...(sharedName === undefined ? {} : { sharedName })}
         onBack={() => setAdding(false)}
         onDone={(done) => {
           setAdding(false);
@@ -185,7 +189,7 @@ export function ComputersList({
         <EmptyState
           icon="laptop"
           headline="No computers yet"
-          detail="Add one so your bots can work on it."
+          detail={sharedName === undefined ? "Add one so your bots can work on it." : sharedEmptyLine(sharedName)}
           action={{ label: "Add a computer", onPress: add, testID: "computers-add" }}
         />
       </View>
@@ -212,6 +216,11 @@ export function ComputersList({
           onPress={add}
         />
       </View>
+      {sharedName !== undefined ? (
+        <Text variant="rowSub" testID="computers-shared">
+          {sharedLine(sharedName)}
+        </Text>
+      ) : null}
       {listed.kind === "failed" ? (
         <View style={styles.failed}>
           <Text variant="error" testID="computers-failed">
