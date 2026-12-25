@@ -91,7 +91,7 @@ test("a computer switched off during a bot's run: the status says so, and the wo
   let runner = null;
   const start = () => {
     runner = spawn(BIN, ["--data-dir", join(dir, "state"), "run", "--no-keep-awake", "--socket-url", `ws://127.0.0.1:${server.address().port}/machines/socket`], {
-      env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}`, HOME: join(dir, "home"), CONTEXT_MACHINE_WORK: join(dir, "work"), NO_PROXY: "127.0.0.1", no_proxy: "127.0.0.1" },
+      env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}`, HOME: join(dir, "home"), CONTEXT_MACHINE_WORK: join(dir, "work"), CONTEXT_MACHINE_TEST_KEY_APART: "1", NO_PROXY: "127.0.0.1", no_proxy: "127.0.0.1" },
       stdio: "ignore",
     });
   };
