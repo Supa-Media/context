@@ -32,7 +32,7 @@ const PER_CALL = 1000;
 export interface TakeAwayObject {
   members: { remove(userIds: string[], at: number): Promise<unknown>; put(rows: unknown[], extra: { workspace: { slug: string; kind: string; aliases?: string[] } }): Promise<unknown> };
   invites: { remove(ids: string[], at: number): Promise<unknown> };
-  access: { connections: { revoke(grantId: string, at: number): Promise<unknown> } };
+  access: { connections: { revoke(grantId: string, at: number): Promise<unknown> }; phones: { signedOut(which: { signIn: string } | { all: true }): Promise<unknown> } };
 }
 export type OpenObject = (workspaceId: Id<"workspaces">) => TakeAwayObject | null;
 
@@ -77,10 +77,24 @@ async function applyStep(open: OpenObject, step: TakeAwayStep, at: number): Prom
     for (const ids of chunks(step.inviteIds)) if (failed(await object.invites.remove(ids, at))) throw new Error("take-away: invites refused");
     return;
   }
-  for (const grantId of step.grantIds) {
-    const answer = await object.access.connections.revoke(grantId, at);
-    if (failed(answer) || (step.mustHold === true && (answer as { revoked?: unknown }).revoked !== true)) throw new Error("take-away: revoke refused");
+  // Both halves are tried before either's failure is told: a token the object never held must not keep a phone on.
+  const problems: unknown[] = [];
+  try {
+    for (const grantId of step.grantIds) {
+      const answer = await object.access.connections.revoke(grantId, at);
+      if (failed(answer) || (step.mustHold === true && (answer as { revoked?: unknown }).revoked !== true)) throw new Error("take-away: revoke refused");
+    }
+  } catch (error) {
+    problems.push(error);
   }
+  if (step.phones !== undefined) {
+    try {
+      if (failed(await object.access.phones.signedOut(step.phones))) throw new Error("take-away: phones refused");
+    } catch (error) {
+      problems.push(error);
+    }
+  }
+  if (problems.length > 0) throw problems[0];
 }
 
 /**

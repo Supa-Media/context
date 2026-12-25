@@ -23,6 +23,10 @@ jest.mock("../features/console/aside/MeetingsTab", () => ({ MeetingsTab: functio
 jest.mock("../features/tex/chat/TexChatTab", () => ({ TexChatTab: function TexChatTab() {} }));
 jest.mock("../features/kitSheet/ComponentSheet", () => ({ ComponentSheet: function ComponentSheet() {} }));
 
+jest.mock("../features/console/emoji/AddEmojiDialog", () => ({ AddEmojiDialog: function AddEmojiDialog() {} }));
+jest.mock("../features/console/home/PhoneHome", () => ({ PhoneHome: function PhoneHome() {} }));
+jest.mock("../features/console/home/PhoneInbox", () => ({ PhoneInbox: function PhoneInbox() {} }));
+
 import * as AdminPaneEntry from "../features/admin/AdminPaneEntry";
 import * as AdminPaneModule from "../features/admin/AdminPane";
 import * as StaffConsoleModule from "../features/admin/console/StaffConsole";
@@ -51,9 +55,24 @@ import * as TexChatTabModule from "../features/tex/chat/TexChatTab";
 import * as ComponentSheetEntry from "../features/kitSheet/ComponentSheetEntry";
 import * as ComponentSheetModule from "../features/kitSheet/ComponentSheet";
 
+import * as AddEmojiDialogEntry from "../features/console/emoji/AddEmojiDialogEntry";
+import * as AddEmojiDialogModule from "../features/console/emoji/AddEmojiDialog";
+import * as HomeViewsEntry from "../features/console/home/HomeViewsEntry";
+import * as PhoneHomeModule from "../features/console/home/PhoneHome";
+import * as PhoneInboxModule from "../features/console/home/PhoneInbox";
+
 describe("code split entries with the flag off", () => {
   it("leaves the flag off by default", () => {
     expect(process.env.EXPO_PUBLIC_CODE_SPLIT).toBeUndefined();
+  });
+
+  it("hands the emoji provider the same dialog as before", () => {
+    expect(AddEmojiDialogEntry.AddEmojiDialog).toBe(AddEmojiDialogModule.AddEmojiDialog);
+  });
+
+  it("hands a visitor on a phone the same Home and Inbox as before", () => {
+    expect(HomeViewsEntry.PhoneHome).toBe(PhoneHomeModule.PhoneHome);
+    expect(HomeViewsEntry.PhoneInbox).toBe(PhoneInboxModule.PhoneInbox);
   });
 
   it("hands the admin routes the same staff console and pane as before", () => {

@@ -12,6 +12,7 @@ import { avatar, el } from "./dom";
 import { filterRows, mentionRows, refusalCopy, refusedMentions, stepActive, type MentionRow } from "./mentions";
 import type { Mentionable } from "./tex/contract";
 import { texMarkNode } from "../../../chaos/texMarkDom";
+import { isComposing } from "../../../engine/composing";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -201,7 +202,7 @@ export function sheetMentions(
   input.addEventListener(
     "keydown",
     (event) => {
-      if (event.isComposing) return;
+      if (isComposing(event)) return;
       const vertical = event.key === "ArrowDown" || event.key === "ArrowUp";
       const choosing = (event.key === "Enter" || event.key === "Tab") && mentions.active() !== null;
       if (mentions.open && vertical) {

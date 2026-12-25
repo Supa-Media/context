@@ -288,8 +288,9 @@ export const TexMcpStaging = {
 };
 
 /**
- * A message for a bot on Tex's system (`botRunner/texBots.js`, SUPA-367), for this Worker's own workspace objects alone:
- * they reach it through `ctx.exports`, so no binding names it, and a named entrypoint has no public URL.
+ * A message for a bot on Tex's system (`botRunner/texBots.js`, SUPA-367), for this deployment's workspace objects alone:
+ * through `ctx.exports` where this Worker holds them, and through their own Worker's `TEX_BOT_GATE` binding where it
+ * does not (`scripts/workspace-store-worker.mjs`). A named entrypoint has no public URL.
  */
 export const TexBotGate = {
   async fetch(request, env) {

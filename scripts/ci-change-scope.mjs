@@ -136,9 +136,12 @@ export function changedFiles(env = process.env) {
     return { files: [], backstop: "the event payload is unavailable" };
   }
   const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
-  // A new branch or a force push reports no usable `before`; that runs.
+  // A new branch or a force push reports no usable `before`; that runs. A full
+  // run on main covers every merge since the last green one, so it names that
+  // commit itself (CI_SCOPE_BASE, scripts/full-checks.mjs); set and empty, it
+  // found none, and the job runs.
   const base = pushDiff
-    ? event.before
+    ? env.CI_SCOPE_BASE ?? event.before
     : mergeGroup
       ? mergeGroupBase(event, headSha())
       : pullRequestBase(event, commitParents("HEAD"));
@@ -254,6 +257,16 @@ export function selfTest() {
   if (!push(head, undefined).backstop) throw new Error("a push without push-diff skipped the backstop");
   if (push(head, "true").backstop) throw new Error("a push with push-diff was not diffed");
   if (!push("0".repeat(40), "true").backstop) throw new Error("a push with no previous commit did not fail open");
+  // A run that covers several merges names its own base, and an empty one is no base.
+  const covering = (scopeBase) => {
+    writeFileSync(event, JSON.stringify({ before: "0".repeat(40) }));
+    return changedFiles({ GITHUB_EVENT_NAME: "push", GITHUB_EVENT_PATH: event, CI_SCOPE_PUSH_DIFF: "true", CI_SCOPE_BASE: scopeBase });
+  };
+  if (covering(head).backstop) throw new Error("a full run was not diffed against the base it named");
+  writeFileSync(event, JSON.stringify({ before: head }));
+  if (!changedFiles({ GITHUB_EVENT_NAME: "push", GITHUB_EVENT_PATH: event, CI_SCOPE_PUSH_DIFF: "true", CI_SCOPE_BASE: "" }).backstop) {
+    throw new Error("a full run with no green run before it was narrowed to its last push");
+  }
   // A merge group is diffed against its parent, and only when its head is the checkout.
   const group = { merge_group: { base_sha: "a".repeat(40), head_sha: "b".repeat(40) } };
   if (mergeGroupBase(group, "b".repeat(40)) !== "a".repeat(40)) throw new Error("a merge group was not diffed against its parent");
