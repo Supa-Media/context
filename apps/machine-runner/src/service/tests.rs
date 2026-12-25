@@ -51,60 +51,35 @@ fn systemd_unit_escapes_specifiers_and_quotes() {
     assert!(unit.contains("ExecStart=\"/x/a%%b\\\"c$$d\" run\n"));
 }
 
-const PATH: &str = "/home/sam/.local/bin:/usr/local/bin:/usr/bin:/bin";
+const EXE: &str = "/opt/context-machine/bin/context-machine";
 
 #[test]
-fn the_system_unit_runs_as_the_person_at_boot() {
-    let unit = system_unit(
-        Path::new("/home/sam/.context-machine/bin/context-machine"),
-        "sam",
-        Path::new("/home/sam/.context-machine"),
-        PATH,
-    )
-    .unwrap();
-    assert!(unit.contains("\nUser=sam\n"), "{unit}");
-    assert!(unit.contains(
-        "\nExecStart=/home/sam/.context-machine/bin/context-machine --dir /home/sam/.context-machine run\n"
-    ), "{unit}");
+fn the_system_service_starts_the_guard_at_boot() {
+    let unit = guard_unit(Path::new(EXE), "sam", false).unwrap();
     assert!(
-        unit.contains("\nEnvironment=\"PATH=/home/sam/.local/bin:/usr/local/bin:/usr/bin:/bin\"\n"),
+        unit.contains("\nExecStart=/opt/context-machine/bin/context-machine guard --for sam\n"),
         "{unit}"
     );
     assert!(unit.contains("Restart=always\nRestartSec=5\n"));
     assert!(unit.contains("WantedBy=multi-user.target"));
     assert!(!unit.contains("default.target"));
     assert!(unit.contains("After=network-online.target"));
-    assert!(unit.contains("NoNewPrivileges=true"));
-    assert_eq!(unit.matches("User=").count(), 1);
-}
-
-#[test]
-fn the_system_unit_quotes_what_it_carries() {
-    let unit = system_unit(
-        Path::new("/srv/My Apps/context-machine"),
-        "svc-bot.1",
-        Path::new("/srv/state 100%"),
-        "/opt/a\"b/bin:/opt/50%/bin",
-    )
-    .unwrap();
+    // With it, sudo answers nothing, and bots are off. The two halves set it on themselves (`become_account`).
+    assert!(!unit.contains("NoNewPrivileges"));
+    let plist = guard_plist(Path::new(EXE), "sam", false).unwrap();
+    assert!(plist.contains("<string>lc.context.machine.system</string>"));
     assert!(
-        unit.contains(
-            "ExecStart=\"/srv/My Apps/context-machine\" --dir \"/srv/state 100%%\" run\n"
-        ),
-        "{unit}"
-    );
-    assert!(
-        unit.contains("Environment=\"PATH=/opt/a\\\"b/bin:/opt/50%%/bin\"\n"),
-        "{unit}"
+        plist.contains(&format!(
+            "    <string>{EXE}</string>\n    <string>guard</string>\n    <string>--for</string>\n    <string>sam</string>\n  </array>"
+        )),
+        "{plist}"
     );
 }
 
 // Threat: "a name or a path with a line break writes its own directives
-// into a unit root installs", such as a second `User=root`.
+// into a unit root installs", such as an `ExecStartPre=` of its own.
 #[test]
-fn nothing_that_ends_a_line_gets_into_the_system_unit() {
-    let exe = Path::new("/opt/context-machine");
-    let dir = Path::new("/home/sam/.context-machine");
+fn nothing_that_ends_a_line_gets_into_the_system_service() {
     for user in [
         "sam\nUser=root",
         "sam User=root",
@@ -114,20 +89,16 @@ fn nothing_that_ends_a_line_gets_into_the_system_unit() {
         "%i",
         "sam\r",
     ] {
-        assert!(system_unit(exe, user, dir, PATH).is_err(), "{user:?}");
+        assert!(guard_unit(Path::new(EXE), user, false).is_err(), "{user:?}");
+        assert!(
+            guard_plist(Path::new(EXE), user, false).is_err(),
+            "{user:?}"
+        );
     }
-    assert!(system_unit(Path::new("/opt/x\nUser=root"), "sam", dir, PATH).is_err());
-    assert!(system_unit(Path::new("relative/context-machine"), "sam", dir, PATH).is_err());
-    assert!(system_unit(
-        exe,
-        "sam",
-        Path::new("/home/sam/x\nExecStartPre=/bin/sh"),
-        PATH
-    )
-    .is_err());
-    assert!(system_unit(exe, "sam", Path::new("state"), PATH).is_err());
-    assert!(system_unit(exe, "sam", dir, "/bin\nUser=root").is_err());
-    assert!(system_unit(exe, "sam", dir, "").is_err());
+    for exe in ["/opt/x\nExecStartPre=/bin/sh", "relative/context-machine"] {
+        assert!(guard_unit(Path::new(exe), "sam", false).is_err());
+        assert!(guard_plist(Path::new(exe), "sam", false).is_err());
+    }
 }
 
 #[test]
@@ -148,33 +119,6 @@ fn the_service_path_finds_the_tools_first_and_drops_what_it_cannot_carry() {
         path,
         "/home/sam/.nvm/versions/node/v22/bin:/usr/bin:/home/sam/.local/share/context-machine/tools/bin:/home/sam/.local/bin:/home/sam/.context-machine/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/sbin:/bin"
     );
-}
-
-#[test]
-fn someone_who_is_not_root_is_handed_the_exact_command() {
-    assert_eq!(
-        sudo_install_command(Path::new("/home/sam/.context-machine/context-machine.service")),
-        "sudo install -m 0644 -o root -g root /home/sam/.context-machine/context-machine.service /etc/systemd/system/context-machine.service && sudo systemctl daemon-reload && sudo systemctl enable --now context-machine.service"
-    );
-    // A path with a space or a quote stays one word.
-    assert!(
-        sudo_install_command(Path::new("/home/a b/it's/context-machine.service"))
-            .contains(" '/home/a b/it'\\''s/context-machine.service' /etc/systemd/system/")
-    );
-    assert_eq!(
-        sudo_uninstall_command(),
-        "sudo systemctl disable --now context-machine.service && sudo rm -f /etc/systemd/system/context-machine.service && sudo systemctl daemon-reload"
-    );
-}
-
-#[test]
-fn root_through_sudo_is_sent_back_to_run_it_as_themselves() {
-    assert_eq!(installer(1000, None), Installer::Stage);
-    assert_eq!(installer(1000, Some("sam")), Installer::Stage);
-    assert_eq!(installer(0, Some("sam")), Installer::ViaSudo);
-    assert_eq!(installer(0, None), Installer::Root);
-    assert_eq!(installer(0, Some("root")), Installer::Root);
-    assert_eq!(installer(0, Some("")), Installer::Root);
 }
 
 #[test]
@@ -221,4 +165,26 @@ fn is_installed_follows_the_unit_file() {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, "x").unwrap();
     assert!(is_installed(dir.path()));
+}
+
+// Threat: "a server's runs reach its own network": only root's service file says a computer is one.
+#[test]
+fn a_server_is_said_in_the_service_file() {
+    let exe = Path::new("/opt/context-machine/bin/context-machine");
+    let said = |server| {
+        (
+            guard_unit(exe, "sam", server).unwrap(),
+            guard_plist(exe, "sam", server).unwrap(),
+        )
+    };
+    let (unit, plist) = said(true);
+    assert!(unit.contains("guard --for sam --server\n"), "{unit}");
+    assert!(plist.contains("<string>--server</string>"), "{plist}");
+    assert!(
+        says_server(&unit) && says_server(&plist),
+        "an install over it keeps it"
+    );
+    let (unit, plist) = said(false);
+    assert!(!unit.contains("--server") && !plist.contains("--server"));
+    assert!(!says_server(&unit) && !says_server(&plist));
 }

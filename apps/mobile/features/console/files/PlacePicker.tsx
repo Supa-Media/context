@@ -1,13 +1,12 @@
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { DialogActions, useInDialog } from "../../design/components/Dialog";
 import { Icon } from "../../design/components/Icon";
+import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { fonts, radii, space, touchType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { useFieldEdge } from "../../design/fieldEdge";
-import { useFieldFont } from "../../design/fieldFont";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { openTo, pickerRows, placeName } from "./folderPickerModel";
 
 /**
@@ -53,10 +52,7 @@ export function PlacePicker({
   /** Called as a folder is opened, so its own folders can be read. */
   onOpen?: (folder: string) => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
-  const { edge, marks } = useFieldEdge();
   // In a dialog, a Cancel is the quiet half of the action row, as in every
   // other dialog and sheet, not a link above the search. A Back is a step
   // within the dialog, so it stays where it is.
@@ -86,18 +82,15 @@ export function PlacePicker({
           <Text style={styles.backLabel}>{backLabel}</Text>
         </Pressable>
       )}
-      <View style={[styles.find, edge]}>
-        <Icon name="search" size={16} />
-        <TextInput
-          {...marks}
-          value={query}
-          onChangeText={setQuery}
-          style={[styles.input, fieldFont]}
-          placeholder="Find a folder"
-          placeholderTextColor={colors.muted}
-          accessibilityLabel="Find a folder"
-        />
-      </View>
+      <TextField
+        label="Find a folder"
+        labelHidden
+        size="md"
+        leading={<Icon name="search" size={16} />}
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Find a folder"
+      />
       <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
         {rows.length === 0 ? (
           <Text variant="meta" style={styles.none}>
@@ -174,29 +167,6 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, alignSelf: "flex-start" },
     backLabel: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.noteLink },
-    find: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x2,
-      paddingHorizontal: space.x3 - 1,
-      minHeight: 44,
-      // Clear until the field has the caret, so nothing moves when it does.
-      borderWidth: 1,
-      borderColor: "transparent",
-      borderRadius: radii.lg,
-      backgroundColor: colors.well,
-    },
-    input: {
-      flex: 1,
-      fontFamily: fonts.body,
-      fontSize: touchType.ui,
-      color: colors.text,
-      paddingVertical: 10,
-      // The box round it takes the accent edge (`useFieldEdge`), not the browser's outline.
-      outlineWidth: 0,
-      // Safari draws its focus ring whatever the width; only `none` stops it.
-      outlineStyle: "none" as never,
-    },
     list: {
       maxHeight: 380,
       borderWidth: 1,

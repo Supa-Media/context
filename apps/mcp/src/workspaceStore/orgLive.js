@@ -35,6 +35,7 @@ import { HOMES } from "./api.js";
 import { OBLIGATION_LOG_OP, serveObligationLog } from "./obligationLog.js";
 import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
 import { orgChartAsWritten } from "./orgChart.js";
+import { hasTable } from "./hasTable.js";
 
 const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf, botRuntime } = presence;
 const { cardMailName } = botFolders;
@@ -58,7 +59,6 @@ const empty = () => ({ open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0, 
 const ACTIVITY_EVENTS = ["read", "answered", "closed"];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
-const hasTable = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
 /**
  * A bot Context wakes by webhook keeps no check-in cadence: it is there when mail reaches it (Dev2, 2026-12-16: Grok
  * Bot read offline an hour after its last check-in). Like a bot Context runs (`botPresence.cjs` `presenceOf`), it is

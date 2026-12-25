@@ -35,8 +35,7 @@ function sqlite() {
 }
 
 /** One workspace object's machine side and its bots' queue, with the gate's outside world faked. */
-export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, flags = ["bots.own-computers"] } = {}) {
-  const clock = { at: 1_793_770_000_000 };
+export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, flags = ["bots.own-computers"], deps = {}, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
   const now = () => clock.at;
   const sql = sqlite();
   const accepted = [];
@@ -51,8 +50,8 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
   let computers = null;
   const sockets = machineSockets(state, sql, machines, {
     now,
-    pair: () => [fakeSocket(), fakeSocket()],
-    upgraded: (client) => ({ status: 101, webSocket: client }),
+    pair,
+    upgraded,
     notify: (event) => routeMachineEvent(event, { machines, computers, tex: (forTex) => void tex.push(forTex) }),
   });
   const store = { machines, machineSockets: sockets };
@@ -60,15 +59,15 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
   const gate = {
     now,
     controlPlane: {
-      botRunGrant: async (workspaceId, { owner, bot }) => {
+      botRunGrant: async (workspaceId, { owner, bot, long }) => {
         const handle = owner.replace(/^@/, "");
         if (!users[handle]) return null;
-        calls.minted.push({ workspaceId, owner, bot });
+        calls.minted.push({ workspaceId, owner, bot, ...(long === true ? { long } : {}) });
         // As the control plane keeps them: one a run with the flag, else one a bot, whose last token is the live one.
         const accessToken = `${TOKEN}${handle}${perRun ? `.${calls.minted.length}` : ""}`;
         if (!perRun) live.clear();
         live.add(createHash("sha256").update(accessToken).digest("hex"));
-        return { grant: { accessToken, workspaceId, expiresAt: clock.at + 60 * MINUTE, userId: users[handle] } };
+        return { grant: { accessToken, workspaceId, expiresAt: clock.at + (long === true ? 120 : 60) * MINUTE, userId: users[handle] } };
       },
       botRunEnd: async (workspaceId, where) => {
         calls.ended.push({ workspaceId, ...where });
@@ -104,11 +103,12 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
   };
   computers = botComputers(sql, {
     now,
+    ...deps,
     machines,
     sockets,
     cardOf: (bot) => cards[bot] ?? null,
     workspaceId: () => WS,
-    start: (ask, place) => startComputerRun(ENV, ask, place, gate),
+    start: (ask, place, steps) => startComputerRun(ENV, ask, place, { ...gate, ...steps }),
     finish: (done) => finishComputerRun(ENV, done, gate),
     endGrant: (where) => endComputerGrant(ENV, where, gate),
     retell: (message) => void calls.retold.push(message),
@@ -130,20 +130,25 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     async settle() {
       while (pending.length > 0) await pending.shift();
     },
-    async add(id, ownerId, settings = {}) {
-      const keys = await keyPair();
-      await serveMachineCall(store, "ws.machine.add", { machine: { id, name: `${id} name`, os: "linux", ownerId, publicKey: keys.publicKey, folders: ["/srv/code"] } });
+    async add(id, ownerId, settings = {}, held = null) {
+      const keys = held ?? (await keyPair());
+      await serveMachineCall(store, "ws.machine.add", { machine: { id, name: `${id} name`, os: "linux", ownerId, publicKey: keys.publicKey, folders: ["/srv/code"], service: true } });
       machines.set(id, { bots: "mine", ...settings });
       return { id, keys };
     },
-    async connect(machine, facts = NEW) {
+    async connect(machine, facts = NEW, runs = []) {
       const response = sockets.accept({ headers: new Headers({ [MACHINE_HEADER]: JSON.stringify({ machineId: machine.id, workspaceId: WS }) }) });
       assert.equal(response.status, 101);
       const server = accepted[accepted.length - 1];
       const signature = await machine.keys.sign(protocol.helloSigningText(machine.id, server.sent[0].nonce));
-      await sockets.message(server, JSON.stringify({ type: "hello", protocol: 1, machineId: machine.id, signature, runner: "0.2.0", facts, slots: protocol.slotCounts(facts.memoryMb, facts.cores), runs: [] }));
+      await sockets.message(server, JSON.stringify({ type: "hello", protocol: 1, machineId: machine.id, signature, runner: "0.2.0", facts, slots: protocol.slotCounts(facts.memoryMb, facts.cores), runs }));
       await w.settle();
       return server;
+    },
+    /** The computer goes away: its socket is gone, and nothing says why. */
+    async away(server) {
+      server.readyState = 3;
+      await w.settle();
     },
     async frame(server, message) {
       await sockets.message(server, JSON.stringify(message));

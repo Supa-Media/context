@@ -12,6 +12,12 @@ import { createServer } from "node:http";
 
 const NOTE = "inbox/meetings/2026-12-24-verify-0000.md";
 
+/** What was sent about one meeting, in order: `session`, `transcribe`, `segments`, `finalize`. */
+export function kindsOf({ received }, id) {
+  const about = received.filter((each) => each.body.sessionId === id || each.body.id === id);
+  return about.map((each) => (each.path.endsWith("/sessions") ? "session" : each.path.split("/").at(-1)));
+}
+
 export class Gateway {
   #server;
   #parked = new Map();
@@ -19,6 +25,8 @@ export class Gateway {
   #access = `at_${randomBytes(12).toString("hex")}`;
   #console;
   portal = false;
+  /** Takes meetings and no audio, as when the network drops partway. */
+  deaf = false;
   registration = null;
   refusals = [];
   authorize = null;
@@ -95,6 +103,15 @@ export class Gateway {
     if (url.pathname === "/__portal") {
       this.portal = url.searchParams.get("on") === "true";
       return json(200, {});
+    }
+    if (url.pathname === "/__deaf") {
+      this.deaf = url.searchParams.get("on") === "true";
+      return json(200, {});
+    }
+    if (url.pathname.endsWith("/transcribe")) {
+      if (this.deaf) return request.socket.destroy();
+      this.received.push({ path: url.pathname, body: { sessionId: url.pathname.split("/").at(-2) }, authorized: request.headers.authorization === `Bearer ${this.#access}` });
+      return json(200, { segments: [{ text: "late words" }], refusedSegments: 0 });
     }
     if (url.pathname === "/token") return this.#token(new URLSearchParams(text), json);
     if (request.method === "POST" && url.pathname.includes("/meetings/")) {

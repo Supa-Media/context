@@ -336,7 +336,7 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
   /** It waits on the reader: a reply arrow says so, in place of the clock. */
   const mine = mark === "yours";
   const fresh = row.unread || unread !== null;
-  // In the phone's three tabs an unread chat is its bold name alone, as its list draws it: no box behind the row.
+  // In the phone's tabs an unread chat is its bold name alone, as its list draws it: no box behind the row.
   const shell = usePhoneShell() !== null;
   const time = now === undefined || row.last_at === "" ? "" : rowTime(row.last_at, now);
   const box = useRef<View>(null);

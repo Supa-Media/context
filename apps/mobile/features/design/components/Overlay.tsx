@@ -139,7 +139,7 @@ export function Overlay({
   page?: string;
   /**
    * How a phone draws this in place of its own bar, for a surface with a head and a way back of its own (the phone's
-   * three tabs: a round Back and a swipe). It is handed what is under the bar, already padded for the system's.
+   * tabs: a round Back and a swipe). It is handed what is under the bar, already padded for the system's.
    */
   frame?: (body: ReactNode) => ReactNode;
   onDismiss: () => void;

@@ -1,0 +1,266 @@
+/**
+ * What a bot that runs on Tex spent today, and a deleted bot forgotten by Tex (SUPA-367): the rows in the workspace's own
+ * object (`workspaceStore/botSpend.js`, `botStores.js`), the gateway's side (`botRunner/spend.js`), and the two doors that
+ * spend (`tools/texModel.js`, `http/planModelDoor.js`). The attacks: another person's bot, a call that names whose
+ * spend it is, a count that can't be read taken for nothing spent, and a deletion Tex never heard of.
+ *
+ * Sabotage (2026-12-24, each undone after): over always false; an unreadable count passed as fine; an unwritten one
+ * answered as kept; Tex's `botForget` answer not checked, or never asked; the spend ops let through the control plane's
+ * door; a negative count taken; a report's key ignored; any bot found by name alone; the plan door's check removed. Each failed a test here.
+ */
+import "./gatewayConnected.mjs";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { botSpendOf, botSpentHere, countBotSpend, spendMicroUsd } from "../src/botRunner/spend.js";
+import { countedBody } from "../src/http/planUsage.js";
+import { texObjects } from "../src/texStore/objects.js";
+import { texModelAction } from "../src/tools/texModel.js";
+import { workspaceClient } from "../src/workspaceStore/api.js";
+import { bindingRows } from "../src/workspaceStore/bindingRows.js";
+import { botSpentToday, dayEnds } from "../src/workspaceStore/botSpend.js";
+import { erasedBotStores, noteErasedBots, wipeBotStores } from "../src/workspaceStore/botStores.js";
+import { handleWorkspaceStoreDoor } from "../src/workspaceStore/door.js";
+import { workspaceFacts } from "../src/workspaceStore/facts.js";
+import { workspaceMarks } from "../src/workspaceStore/marks.js";
+import { workspaceMembers } from "../src/workspaceStore/members.js";
+import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
+import { personRows } from "../src/workspaceStore/personRows.js";
+import { workspaceRows } from "../src/workspaceStore/rows.js";
+import { texLimits } from "../src/workspaceStore/texLimits.js";
+import { sha256Hex } from "../src/controlPlane/client.js";
+import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
+import { card, logged, runOf, sessionOf, world as cardWorld, WS } from "./texBotWorld.mjs";
+import { durableSql } from "./texStoreFixture.mjs";
+
+const id = (n) => `0199a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const [LEDGER, MONEY] = [id(1), id(2)];
+const AI = { AI_GATEWAY_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", AI_GATEWAY_ID: "context-gw", AI_GATEWAY_TOKEN: `gw-token-${"a".repeat(20)}` };
+const BODY = { model: "claude-sonnet-5-6", max_tokens: 100, messages: [{ role: "user", content: [{ type: "text", text: "hello" }] }] };
+/** A round of a million tokens in on Sonnet: two dollars. */
+const answer = (tokens = 1_000_000) => ({ status: 200, text: JSON.stringify({ usage: { input_tokens: tokens, output_tokens: 0 } }) });
+
+/** Nora's workspace object, with her bot `ledger` and Kim's `money`, and a run's store reaching it. */
+async function spendWorld({ limit = "5" } = {}) {
+  const sql = durableSql();
+  const objects = texObjects(sql);
+  const cards = [
+    { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { daily_limit: limit }, id: LEDGER },
+    { path: "bots/kim/money/about.md", slug: "money", ownerFolder: "kim", props: {}, id: MONEY },
+  ];
+  const store = {
+    sql, objects, facts: workspaceFacts(sql, objects), rows: workspaceRows(sql), person: personRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql), marks: workspaceMarks(sql),
+    mirror: mirrorOutbox(sql), transact: (fn) => fn(), flushMirror: async () => ({ done: true }), mirrorSoon: async () => {}, areaRoutines: { bots: { cards: () => cards } },
+  };
+  let down = false;
+  const env = { WORKSPACE_STORE: { idFromName: (name) => ({ name, toString: () => name }), get: () => ({ fetch: async (request) => { if (down) throw new Error("object unavailable"); return await serveWorkspaceStore(store, request); } }) } };
+  const client = workspaceClient(env, WS);
+  await client.setHome("object");
+  store.rows.pinWorkspace(WS);
+  store.rows.put([{ id: "d", path: "bots", kind: "folder", at: 1 }, ...cards.map((each) => ({ id: `f-${each.id}`, path: each.path, kind: "file", at: 2, storageKey: `notes/${each.id}.md`, noteId: each.id, etag: "e" }))]);
+  store.rows.putRules({ etag: "m.1", accessVersion: 1, folders: [{ prefix: "bots", visibility: "team" }], notes: [] });
+  store.rows.markBackfilled(1);
+  const storeOf = (session, name = "@nora") => ({ actor: { workspaceId: WS, userId: session.actorUserId, name }, objectReading: { client, home: "object", scope: "team", names: [], workspaceId: WS, userId: session.actorUserId } });
+  const usd = (bot = LEDGER) => botSpentToday(sql, bot).usd;
+  return { sql, store, cards, env, client, storeOf, usd, down: (value) => { down = value; } };
+}
+/** One `tex_model` call of a bot's run, against a person's meter that always allows. */
+async function model(w, args, { session = runOf("ledger"), name, send = async () => answer() } = {}) {
+  const asked = [];
+  const controlPlane = { startBuiltinTurn: async () => (asked.push("start"), { allowed: true }), recordBuiltinUsage: async () => (asked.push("meter"), true) };
+  const result = await texModelAction({ purpose: "bot-run", ...args }, session, { env: AI, controlPlane, store: w.storeOf(session, name), send: async (body) => (asked.push("sent"), await send(body)) });
+  return { ...result, asked };
+}
+
+test("the prices and weights are the box's, and a model with no price is never free", () => {
+  assert.equal(spendMicroUsd("anthropic/claude-opus-5-6", { input: 1e6, output: 1e6 }), 24e6);
+  assert.equal(spendMicroUsd("claude-sonnet-5-6-20261201", { input: 0, cacheWrite: 1e6, cacheRead: 1e6 }), 2.7e6);
+  assert.equal(spendMicroUsd("somebody/new-model", { input: 1e6 }), 4e6);
+  assert.equal(spendMicroUsd(null, null), 0);
+});
+
+test("a day is Eastern, and ends at midnight there in summer, in winter and over a clock change", () => {
+  for (const [now, end] of [["2026-12-24T21:00:00Z", "2026-12-25T05:00:00Z"], ["2026-07-01T03:59:59Z", "2026-07-01T04:00:00Z"], ["2026-11-01T04:30:00Z", "2026-11-02T05:00:00Z"], ["2026-03-08T05:00:00Z", "2026-03-09T04:00:00Z"]]) {
+    assert.equal(new Date(dayEnds(Date.parse(now))).toISOString(), new Date(end).toISOString(), now);
+  }
+  const sql = durableSql();
+  assert.deepEqual(botSpentToday(sql, LEDGER, Date.parse("2026-12-25T04:59:00Z")), { usd: 0, day: "2026-12-24" });
+});
+
+test("each round is counted on its own bot, and the one past the card's limit is refused until midnight", async () => {
+  const w = await spendWorld({ limit: "3" });
+  assert.equal((await model(w, { op: "round", body: BODY })).isError, undefined);
+  assert.deepEqual([w.usd(), w.usd(MONEY)], [2, 0]);
+  assert.equal((await model(w, { op: "round", body: BODY })).isError, undefined, "under the limit when it was asked");
+  const over = await model(w, { op: "round", body: BODY });
+  assert.deepEqual([over.isError, over.structuredContent.refused, over.asked], [true, "bot_limit", []], "nothing sent, nothing counted on the person");
+  assert.ok(over.structuredContent.until > Date.now());
+  const start = await model(w, { op: "start" });
+  assert.deepEqual([start.structuredContent.allowed, start.structuredContent.reason, start.asked], [false, "bot_limit", []]);
+  w.cards[0].props = { daily_limit: "10" };
+  assert.equal((await model(w, { op: "start" })).structuredContent.allowed, true, "a raised limit counts at once");
+  // Yesterday's spend is not today's.
+  w.sql.exec("UPDATE ws_bot_spend SET day = '2020-01-01', micro_usd = 99000000");
+  assert.equal((await model(w, { op: "start" })).structuredContent.allowed, true);
+});
+
+test("a count that can't be read runs nothing, and one that can't be written hands nothing back", async () => {
+  const w = await spendWorld();
+  w.down(true);
+  for (const args of [{ op: "start" }, { op: "round", body: BODY }]) {
+    const lost = await model(w, args);
+    assert.deepEqual([lost.isError, lost.structuredContent, lost.asked], [true, undefined, []], args.op);
+  }
+  w.down(false);
+  const { answer: unwritten } = await logged(() => model(w, { op: "round", body: BODY }, { send: async () => (w.down(true), answer()) }));
+  assert.deepEqual([unwritten.isError, unwritten.structuredContent, unwritten.asked], [true, undefined, ["start", "sent"]]);
+  const { answer: report } = await logged(() => model(w, { op: "meter", model: "anthropic/claude-sonnet-5-6", usage: { input: 1e6 } }));
+  assert.deepEqual([report.isError, report.asked], [true, []], "a helper's report is sent again");
+  w.down(false);
+  await model(w, { op: "meter", model: "anthropic/claude-sonnet-5-6", usage: { input: 1e6 } });
+  assert.equal(w.usd(), 2);
+});
+
+test("a run counts on its own person's bot alone, whatever the call or the bot's name says", async () => {
+  const w = await spendWorld();
+  await model(w, { op: "round", body: BODY, bot: "money", workspaceId: "ws_other" });
+  assert.deepEqual([w.usd(), w.usd(MONEY)], [2, 0]);
+  // Nora's run signed as Kim's bot is nobody's, so nothing runs.
+  const other = await model(w, { op: "round", body: BODY }, { session: runOf("money") });
+  assert.deepEqual([other.isError, other.asked, w.usd(MONEY)], [true, [], 0]);
+  await assert.rejects(botSpendOf(w.storeOf(sessionOf()), sessionOf()).add("claude-opus-5-6", { input: 1 }), /no count here/);
+  const bad = await w.client.botSpend.add({ scope: "team", groups: [], audience: "member", bot: "ledger", handles: ["@nora"], microUsd: -5 });
+  assert.equal(bad.served, false, "a count never goes down");
+});
+
+test("what a helper spent in the bot's box joins the same count, each report once", async () => {
+  const w = await spendWorld({ limit: "5" });
+  await model(w, { op: "round", body: BODY });
+  const report = { owner: "nora", bot: "ledger", usd: 2.5, key: "run-1:h-1" };
+  assert.deepEqual(await countBotSpend(w.env, WS, report), { usd: 4.5 });
+  // A lost answer is asked again, also once the day it was first counted in is over.
+  assert.deepEqual(await countBotSpend(w.env, WS, report), { usd: 4.5 });
+  w.sql.exec("UPDATE ws_bot_spend SET day = '2020-01-01'");
+  assert.deepEqual(await countBotSpend(w.env, WS, report), { usd: 0 });
+  w.sql.exec("DELETE FROM ws_bot_spend");
+  await countBotSpend(w.env, WS, { ...report, usd: 5, key: "run-1:h-2" });
+  assert.equal((await botSpentHere(w.env, WS, { owner: "@nora", bot: "ledger" })).over, true);
+  assert.equal((await model(w, { op: "start" })).structuredContent.reason, "bot_limit");
+  // The same key on another bot is another report; somebody else's bot, a bad key and no money are none.
+  await countBotSpend(w.env, WS, { ...report, owner: "kim", bot: "money" });
+  assert.equal(w.usd(MONEY), 2.5);
+  for (const bad of [{ owner: "kim" }, { owner: "" }, { key: "" }, { key: "a b" }, { usd: -1 }, { usd: Number.NaN }]) await assert.rejects(countBotSpend(w.env, WS, { ...report, ...bad }), JSON.stringify(bad));
+  w.down(true);
+  await assert.rejects(botSpentHere(w.env, WS, report));
+});
+
+test("a workspace that keeps its own members still counts a helper's box, and shows a bot's chats to nobody unnamed", async () => {
+  // Production, 2026-12-25: every helper's box was refused ("workspace busy"), because the count named no member.
+  const w = await spendWorld({ limit: "5" });
+  w.store.members.setHome("object");
+  const report = { owner: "nora", bot: "ledger", usd: 5, key: "run-1:h-1" };
+  assert.deepEqual([(await botSpentHere(w.env, WS, report)).usd, (await botSpentHere(w.env, WS, report)).over], [0, false]);
+  assert.deepEqual(await countBotSpend(w.env, WS, report), { usd: 5 });
+  assert.equal((await botSpentHere(w.env, WS, report)).over, true);
+  // Still only that person's own bot.
+  await assert.rejects(countBotSpend(w.env, WS, { ...report, owner: "kim" }), /not counted/);
+  // The mark opens nothing else, and a call without it still has to name a member.
+  const reader = { scope: "private", groups: [], audience: "member", bot: "ledger", handles: ["@nora"] };
+  assert.equal((await w.client.botStores.open({ ...reader, own: true })).served, false);
+  assert.equal((await w.client.botStores.list({ ...reader, own: true })).served, false);
+  assert.equal((await w.client.botSpend.check(reader)).served, false);
+});
+
+test("a renamed bot keeps its count", async () => {
+  const w = await spendWorld();
+  await model(w, { op: "round", body: BODY });
+  w.cards[0].slug = "books";
+  await model(w, { op: "round", body: BODY }, { session: runOf("books") });
+  assert.equal(w.usd(), 4);
+});
+
+test("a streamed answer passes on unchanged and is counted once, whole or left early", async () => {
+  const events = [
+    `event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { model: "claude-opus-5-6", usage: { input_tokens: 10, cache_read_input_tokens: 100, output_tokens: 1 } } })}\n\n`,
+    `event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", delta: { text: 'é says "usage"' } })}\n\n`,
+    `event: message_delta\ndata: ${JSON.stringify({ type: "message_delta", usage: { output_tokens: 42 } })}\n\n`,
+  ].join("");
+  const bytes = new TextEncoder().encode(events);
+  const inSmallParts = () => new ReadableStream({ start(c) { for (let at = 0; at < bytes.length; at += 7) c.enqueue(bytes.slice(at, at + 7)); c.close(); } });
+  const told = [];
+  const done = async (...said) => told.push(said);
+  assert.equal(await new Response(countedBody(inSmallParts(), done)).text(), events);
+  assert.deepEqual(told.splice(0), [["claude-opus-5-6", { input: 10, output: 42, cacheRead: 100, cacheWrite: 0 }]]);
+  const reader = countedBody(new ReadableStream({ start(c) { c.enqueue(bytes.slice(0, events.indexOf("event: content"))); } }), done).getReader();
+  await reader.read();
+  await reader.cancel();
+  assert.deepEqual(told.splice(0), [["claude-opus-5-6", { input: 10, output: 1, cacheRead: 100, cacheWrite: 0 }]]);
+  const whole = JSON.stringify({ model: "claude-opus-5-6", usage: { input_tokens: 3, output_tokens: 4 } });
+  await new Response(countedBody(new Response(whole).body, done)).text();
+  assert.deepEqual(told, [["claude-opus-5-6", { input: 3, output: 4, cacheRead: 0, cacheWrite: 0 }]]);
+});
+
+test("a bot deleted for good is forgotten by Tex, asked again until Tex says so, and a live one never is", async () => {
+  const w = await spendWorld();
+  await model(w, { op: "round", body: BODY });
+  const told = [];
+  let answers = async () => { throw new Error("not up"); };
+  const env = { TEXTING: { botForget: async (body) => (told.push(body), await answers()) }, BOT_STORE: { idFromName: (name) => ({ name }), get: () => ({ fetch: async () => Response.json({ ok: true }) }) } };
+  const erased = erasedBotStores(w.sql, env, w.store.rows);
+  await erased.run();
+  assert.deepEqual(told, [], "nothing was deleted");
+  noteErasedBots(w.sql, [{ noteId: LEDGER }], Date.now());
+  w.store.rows.remove([`f-${LEDGER}`], Date.now());
+  for (const failing of [answers, async () => null, async () => ({ ok: false })]) {
+    answers = failing;
+    await erased.run();
+    assert.ok(erased.wake() !== null, "still owed");
+  }
+  assert.equal(w.usd(), 2);
+  answers = async () => ({ ok: true });
+  await erased.run();
+  assert.deepEqual([told.length, told.at(-1)], [4, { workspaceId: WS, botId: LEDGER }], "a bot that never kept a chat is known by its spend");
+  assert.deepEqual([erased.wake(), w.usd()], [null, 0]);
+});
+
+test("a workspace's deletion reaches Tex for each of its bots, and fails while one can't be told", async () => {
+  const w = await spendWorld();
+  await model(w, { op: "start" });
+  const told = [];
+  let up = false;
+  const bots = { idFromName: (name) => ({ name }), get: () => ({ fetch: async () => Response.json({ ok: true }) }) };
+  const env = { BOT_STORE: bots, TEXTING: { botForget: async (body) => { told.push(body); if (!up) throw new Error("not up"); return { ok: true }; } } };
+  assert.equal(await wipeBotStores(w.sql, env, WS), 1);
+  up = true;
+  assert.equal(await wipeBotStores(w.sql, env, WS), 0);
+  assert.deepEqual(told, Array(2).fill({ workspaceId: WS, botId: LEDGER }));
+  await model(w, { op: "start" });
+  assert.equal(await wipeBotStores(w.sql, { BOT_STORE: bots }, WS), 0, "a deployment with no Tex");
+});
+
+test("the control plane's door can't count or read a bot's spend", async () => {
+  const w = await spendWorld();
+  const through = async (op) => {
+    const request = new Request("https://gateway.test/internal/workspace-store", { method: "POST", headers: { authorization: "Bearer s", "x-workspace-ticket": "t", "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify({ home: "object" }) });
+    return (await handleWorkspaceStoreDoor(request, { ...w.env, GATEWAY_SECRET: "s" }, { controlPlane: { openTexStoreTicket: async () => ({ workspaceId: WS, owners: [] }) } })).status;
+  };
+  assert.equal(await through("ws.home"), 200, "the same call, for an op the control plane may ask");
+  for (const op of ["ws.botspend.add", "ws.botspend.check"]) assert.equal(await through(op), 403, op);
+});
+
+test("during a turn, a raise counts for the bot, and a person's urgent run past the limit goes on alone", async () => {
+  const w = await spendWorld({ limit: "3" });
+  Object.assign(w.cards[0].props, { system: "tex", harness: "pi" });
+  Object.assign(w.store.areaRoutines.bots, { cardOfMail: (mail) => w.cards.find((each) => each.slug === mail) ?? null });
+  const limits = texLimits(w.store);
+  const as = (accessToken) => ({ session: Object.assign(runOf("ledger"), { accessToken }) });
+  const round = async (token) => (await model(w, { op: "round", body: BODY }, as(token))).asked.includes("sent");
+  for (const sent of [true, true, false]) assert.equal(await round("cat_one"), sent);
+  const urgent = await sha256Hex("cat_urgent");
+  assert.equal(limits.check({ bot: "ledger", run: urgent, human: true }).over, false);
+  assert.equal(await round("cat_urgent"), true);
+  assert.equal(await round("cat_one"), false, "ATTACK: another run of the same bot");
+  assert.deepEqual(limits.raise({ bot: "ledger", usd: 5 }), { ok: true, raisedUsd: 5 });
+  assert.equal(await round("cat_one"), true);
+  assert.equal(await round("cat_one"), false, "the raised limit is met too");
+});

@@ -43,6 +43,10 @@ import {
 } from "../features/offline/cache";
 import { isOwnTyping, keyFor, parseKey } from "../features/offline/keys";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
+import { currentEpoch } from "../features/offline/epoch";
+import { NOTHING_NEEDED, mirroredListing, mirroredNote, putMirroredNotes } from "../features/offline/mirror";
+import { kvMirrorStore } from "../features/offline/mirrorStoreCore";
+import { tierChipLabel, visibilityTierForRole } from "../features/console/visibility";
 import type { OpenNote } from "../features/console/files/types";
 
 const WS = "ws_one";
@@ -81,9 +85,29 @@ describe("what is written down, and what is not", () => {
     expect(await recallContexts(store, { now: 2_000 })).toEqual([full]);
   });
 
-  test("an owner of a shared workspace is remembered at team: a co-owner can be stepped down", async () => {
-    await rememberContexts(store, [row({ kind: "shared", role: "owner" })], 1_000);
-    expect((await recallContexts(store, { now: 2_000 }))[0]?.role).toBe("editor");
+  /**
+   * The mirror files an owner's copies at `private`. Remembered as anything
+   * less, an offline start looks at `team` and draws an empty workspace over
+   * thousands of notes that are still on the device (a shared workspace's
+   * owner saw exactly that, 2026-12-24).
+   */
+  test.each(["shared", "personal"])("the owner of a %s workspace starts offline with their notes", async (kind) => {
+    const mirror = kvMirrorStore(memoryStore(), "indexeddb");
+    const mine = { ...note("plans/a.md"), visibility: "private", inherited: "private", exception: false, readOnly: false } as OpenNote;
+    await putMirroredNotes(mirror, currentEpoch(), "private", WS, [mine], NOTHING_NEEDED, 1_000);
+    await rememberContexts(store, [row({ kind, role: "owner" })], 1_000);
+
+    const role = (await recallContexts(store, { now: 2_000 }))[0]?.role;
+    const tier = visibilityTierForRole(role);
+    if (tier === "unknown") throw new Error("no role was remembered");
+    expect(tierChipLabel(role)).toBeNull();
+    expect((await mirroredListing(mirror, tier, WS, ""))?.value.entries.map((entry) => entry.path)).toEqual(["plans"]);
+    expect((await mirroredNote(mirror, tier, WS, "plans/a.md"))?.value.text).toBe("body");
+  });
+
+  test("somebody who is not an owner is still remembered at team", async () => {
+    await rememberContexts(store, [row({ kind: "shared", role: "editor" })], 1_000);
+    expect(visibilityTierForRole((await recallContexts(store, { now: 2_000 }))[0]?.role)).toBe("team");
   });
 
   /**

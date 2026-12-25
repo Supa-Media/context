@@ -22,6 +22,8 @@
  *     caller puts in it, reads as another kind's;
  *   - a stand-in makes ids by name only. By id text (`idFromString`) or with no name (`newUniqueId`) the runtime
  *     leaves `state.id.name` undefined and the object could not tell its kind, so neither is offered: both throw;
+ *   - a kind's own class is told its own name, with no kind in front (`ownState`), so one that checks a caller by its name
+ *     (a bot's store, a person's Tex) does here what it does in production;
  *   - one name is its kind on its own (`WHOLE_NAMES`): the credit rest's one object, which Tex's Worker reaches by the
  *     name it always used, with no stand-in there. It holds no separator, so no other kind can be asked for it;
  *   - the runtime also leaves it undefined past 1,024 bytes, so a longer name is refused where it is made;
@@ -165,6 +167,28 @@ export function objectsEnv(env, bindings) {
 }
 
 /**
+ * `state` as the kind's own class would have been handed it: `id.name` is the object's own name, with no kind in front.
+ * A class may ask its name whether a caller is really its own (`botStore.js`, `workspaceStore/texHost.js`), and with the
+ * kind left on it refused everyone. Everything else is the runtime's own, called on the real state, which refuses any other.
+ */
+export function ownState(state, name) {
+  const real = state.id;
+  if (real.name === name) return state;
+  const id = { name, toString: () => real.toString(), equals: (other) => other === id || real.equals(other) };
+  const bound = new Map();
+  return new Proxy(state, {
+    get(target, key) {
+      if (key === "id") return id;
+      const value = Reflect.get(target, key, target);
+      if (typeof value !== "function") return value;
+      if (!bound.has(key)) bound.set(key, value.bind(target));
+      return bound.get(key);
+    },
+    set: (target, key, value) => Reflect.set(target, key, value, target),
+  });
+}
+
+/**
  * The one class. `classes` is `{ Kind: Class }`, each class as it would have been exported on its own; `adapt` is
  * what the entry lays over the env every object runs on (`objectsEnv`, and the pool adapter on a pooled preview).
  * Every kind is reached by `fetch`, its own alarm and its own hibernating sockets; a kind with any other public
@@ -183,7 +207,7 @@ export function previewObjectsClass(classes, adapt = (env) => objectsEnv(env)) {
       this.state = state;
       const parsed = parseSharedName(state?.id?.name);
       const Class = parsed === null ? undefined : kinds.get(parsed.kind);
-      this[INNER] = Class === undefined ? null : new Class(state, adapt(env));
+      this[INNER] = Class === undefined ? null : new Class(ownState(state, parsed.name), adapt(env));
     }
 
     /** The kind's own object, or null where the name carries none: for tests. */

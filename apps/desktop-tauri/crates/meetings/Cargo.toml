@@ -1,0 +1,47 @@
+[package]
+name = "context-meetings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Meeting recording for the Context desktop app: detection, microphone and system audio, transcription and recovery"
+
+[dependencies]
+async-trait.workspace = true
+aws-lc-rs = "1"
+base64.workspace = true
+context-connection.workspace = true
+context-desktop-bridge.workspace = true
+context-settings.workspace = true
+getrandom = "0.4"
+log = "0.4"
+reqwest.workspace = true
+rtrb = "0.4"
+serde.workspace = true
+serde_json.workspace = true
+time = { version = "0.3", features = ["formatting", "parsing"] }
+tokio.workspace = true
+url.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "AVCaptureDevice", "AVMediaFormat"] }
+objc2-core-audio = "0.3"
+objc2-core-audio-types = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-media = "0.3"
+objc2-foundation = "0.3"
+objc2-screen-capture-kit = "0.3"
+dispatch2 = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+wasapi = "0.28"
+
+[dev-dependencies]
+tempfile = "3"

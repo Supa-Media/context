@@ -37,6 +37,11 @@ person.
 - **Who a message is for is decided once, right before it is sent** (`phoneAlertWatch.js`): ten seconds after it lands,
   against the members, rules and read marks of that moment. There is no earlier answer to go stale. Where the object
   can't decide, nobody is told. Comments alert only for a mention, or an answer in a thread the person wrote in.
+- **Mail their Tex is working alerts them only once it is theirs** (2026-12-25). With Tex's own inbox on
+  ([tex-as-assistant](../identity-and-access/tex-as-assistant.md)), an ask to a position Tex holds alerts nobody while Tex
+  has it. An approval alerts at once; any other when Tex passes it on or leaves it two hours. No line lands then, so the
+  hand-over queues its own alert, with its own time: by the ask's, it would be too old to send. With the inbox off,
+  nothing changes.
 - **An alert carries a name, a fixed line and a random id** (`phoneSend.js`). Expo and Apple pass it on, so it never holds
   a message's words, a note's path or a workspace's name. A tap asks the gateway where the id goes
   (`POST /files/phones`), and the workspace's object judges the reader again. Another person's alert, a closed note and a
@@ -60,5 +65,5 @@ person.
 Production deploys Convex before the gateway, so for some minutes a sign-out asks the object for a call it does not know.
 Its tokens end at once all the same; forgetting the phone is tried again until the new gateway is out.
 
-`apps/mcp/test/phoneAlerts.test.mjs`, `phonesRoute.test.mjs`, `apps/convex/__tests__/consoleSignOut.test.ts` and, for the
+`apps/mcp/test/phoneAlerts.test.mjs`, `phoneAlertsTexInbox.test.mjs`, `phonesRoute.test.mjs`, `apps/convex/__tests__/consoleSignOut.test.ts` and, for the
 phone, `apps/mobile/__tests__/phoneAlerts.test.ts`, `thisPhone.test.ts`, `alertsRow.test.ts` and `alertTaps.test.ts` hold it.

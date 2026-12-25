@@ -81,7 +81,7 @@ test("mail text never reaches the pending row or the frame; only the item's kind
   const kept = JSON.stringify(w.sql.exec("SELECT * FROM ws_bot_computer").toArray());
   assert.equal(kept.includes(MAIL_TEXT), false);
   assert.equal(kept.includes("payroll"), false, "not even its topic");
-  assert.deepEqual(Object.keys(w.row()).sort(), ["again", "bot", "due_at", "first_at", "grant_hash", "hold", "items", "kind", "last_at", "machine", "note", "owner", "owner_id", "reason", "reason_at", "run", "state", "state_at", "tries", "try_at", "urgent"]);
+  assert.deepEqual(Object.keys(w.row()).sort(), ["again", "bot", "cut", "due_at", "first_at", "grant_hash", "hold", "items", "kind", "last_at", "machine", "note", "owner", "owner_id", "reason", "reason_at", "run", "state", "state_at", "tries", "try_at", "urgent"]);
   assert.equal(w.row().kind, "ask");
   assert.equal(w.row().note, "bots/nora/ledger/mail/nora.md");
   // An ask waits for its batch; once that is over, the computer that connects takes it.
@@ -222,6 +222,16 @@ test("a card whose owner is not the person the control plane knows starts nothin
   assert.equal(w2.assigns(server2).length, 0);
   assert.equal(w2.row().reason, "notTheirBot");
   assert.equal(w2.calls.ended.length, 1);
+  // The same refusal with a card its runs can't read, because it is private, says that instead.
+  for (const [cardPrivate, reason] of [[true, "cardPrivate"], [false, "notTheirBot"]]) {
+    const w3 = world({ deps: { cardPrivate: (card) => card.path === "bots/nora/ledger/about.md" && cardPrivate } });
+    w3.gate.findCard = async () => null;
+    const server3 = await w3.connect(await w3.add("mch_nora", "user_nora"));
+    await w3.deliver();
+    assert.equal(w3.assigns(server3).length, 0);
+    assert.equal(w3.row().reason, reason);
+    assert.equal(w3.calls.ended.length, 1);
+  }
 });
 
 test("with no computer online the item waits, mints nothing, and is assigned when one connects", async () => {
@@ -405,10 +415,10 @@ test("with one grant a bot, the computer run's end leaves a live cloud run's gra
 });
 
 test("with the feature off for its person, a card that names a computer starts nothing and keeps no grant", async () => {
-  // What a staff person holds with nothing set in the console: this feature is off for them too until QA passes it.
-  const staff = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.staff === true || flag.defaultOn === true).map(([id]) => id);
-  assert.ok(staff.includes("bots.grant-per-run"));
-  for (const flags of [[], staff]) await startsNothing(world({ flags }));
+  // What a person who isn't staff holds with nothing set in the console: this feature is on for staff alone.
+  const anyone = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.defaultOn === true).map(([id]) => id);
+  assert.ok(anyone.includes("bots.grant-per-run"));
+  for (const flags of [[], anyone]) await startsNothing(world({ flags }));
 });
 
 async function startsNothing(w) {
@@ -522,6 +532,24 @@ async function appStore(cardText) {
   return store;
 }
 
+test("an idle bot's status names the computer its card chose, and has no name for any or for one that is gone", async () => {
+  const chosen = async (computer) => {
+    const w = world({ cards: { ledger: { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, computer } } } });
+    await w.add("mch_nora", "user_nora");
+    const ask = async (owner) => (await w.computers.serve({ action: "status", bot: "ledger", owner })).json();
+    // Only for the bot's own person: anybody else is told nothing of it.
+    assert.deepEqual(await ask("@mallory"), { ok: false, code: "unknown_bot" });
+    const answer = await ask("@nora");
+    assert.equal(answer.status.state, "idle");
+    return answer.chosen;
+  };
+  assert.deepEqual(await chosen("mch_nora"), { id: "mch_nora", name: "mch_nora name" });
+  assert.deepEqual(await chosen("any"), { id: "any", name: null });
+  assert.deepEqual(await chosen("mch_gone"), { id: "mch_gone", name: null });
+  // A line that can't be read chose nothing.
+  assert.equal(await chosen("../mch"), null);
+});
+
 test("the app's status, wake and stop for a computer bot come from its workspace object", async () => {
   const { w, server } = await running();
   const store = await appStore('---\nholder: Ledger\nkind: agent\nbelongs_to: "@nora"\nmail_name: ledger\nruns_on: computer\nharness: claude-code\n---\n');
@@ -539,6 +567,7 @@ test("the app's status, wake and stop for a computer bot come from its workspace
   assert.deepEqual(body.computer, { id: "mch_nora", name: "mch_nora name" });
   assert.equal(body.waiting, null);
   assert.equal(body.place.wants, "any");
+  assert.deepEqual(body.chosen, { id: "any", name: null });
   assert.equal(body.current.runsOn, "computer");
   assert.deepEqual(asked[0], { workspaceId: WS, action: "status", bot: "ledger", owner: "@nora" });
   // The owner's wake from the app is one more urgent item, never a second run beside the first.
@@ -596,7 +625,7 @@ test("in the real workspace object, a bot's run is never handed to Tex, and its 
   store.rows.pinWorkspace(WS);
   assert.equal(typeof store.botComputers.deliver, "function");
   const keys = await keyPair();
-  store.machines.add({ id: "mch_nora", name: "Studio", os: "linux", ownerId: "user_nora", publicKey: keys.publicKey });
+  store.machines.add({ id: "mch_nora", name: "Studio", os: "linux", ownerId: "user_nora", publicKey: keys.publicKey, service: true });
   store.machines.set("mch_nora", { bots: "mine" });
   // The upgrade answer carries a socket, which Node's Response refuses: the object's own answer is not what is tested.
   globalThis.Response = class extends realResponse {

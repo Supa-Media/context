@@ -25,9 +25,13 @@ describe("the boxed one-line fields", () => {
   test.each([
     "admin/FeatureKit.tsx",
     "admin/FeatureGroups.tsx",
+    "console/agentMail/parts/FindList.tsx",
     "console/agentMail/parts/GroupDetails.tsx",
     "console/agentMail/parts/NewGroup.tsx",
+    "console/agentMail/parts/PickPeople.tsx",
+    "console/files/PlacePicker.tsx",
     "console/files/folderPage/areas/PanelMail.tsx",
+    "console/files/folderPage/areas/RoutineEditor.tsx",
     "console/files/folderPage/tasks/QuickAddParts.tsx",
     "console/files/sheet/MultiSelectSheet.tsx",
     "console/panes/browsePane/RedoSummary.tsx",
@@ -37,9 +41,15 @@ describe("the boxed one-line fields", () => {
     expect(source(file)).not.toMatch(/<TextInput\b(?!>)/);
   });
 
-  test("the phone field's country search is the kit's; only the number beside its country is its own", () => {
-    expect(source("auth/PhoneNumberField.tsx").match(/<TextInput\b(?!>)/g)).toHaveLength(1);
-    expect(source("auth/PhoneNumberField.tsx")).toMatch(/<TextField\b/);
+  test.each([
+    "auth/PhoneNumberField.tsx",
+    "console/files/TagsSheet.tsx",
+    "console/files/shareDialog/RecipientPicker.tsx",
+    "console/files/shareDialog/ShortLinkRow.tsx",
+    "console/mailPage/MailPage.tsx",
+  ])("%s, with something to press or read beside the words, is a FieldBox", (file) => {
+    expect(source(file)).toMatch(/<FieldBox\b/);
+    expect(source(file)).not.toMatch(/<TextInput\b(?!>)/);
   });
 });
 

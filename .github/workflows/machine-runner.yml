@@ -52,8 +52,9 @@ jobs:
 
       # Somebody else's bot, held to its folder, against the real Claude Code and each system's own sandbox
       # (tests/real/confined.rs). The version is pinned: it is what the test proves, and no model is called.
-      - name: Install Claude Code
-        run: npm install --prefix "$RUNNER_TEMP/claude" --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+      # Both are also tried through the login forwarder (src/forwarder/tests/real.rs), against a stand-in Context.
+      - name: Install Claude Code and Codex
+        run: npm install --prefix "$RUNNER_TEMP/claude" --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
 
       - name: Install the Linux sandbox
         if: runner.os == 'Linux'
@@ -73,13 +74,25 @@ jobs:
           sed -n "/^### On Ubuntu/,/^##/{/^    /s/^    //p}" README.md | bash -eux
 
       - name: Test
-        run: CONTEXT_TEST_CLAUDE="$RUNNER_TEMP/claude/node_modules/.bin/claude" cargo test
+        env:
+          CONTEXT_TEST_CLAUDE: ${{ runner.temp }}/claude/node_modules/.bin/claude
+          CONTEXT_TEST_CODEX: ${{ runner.temp }}/claude/node_modules/.bin/codex
+        run: cargo test
+
+      # The system service with two real accounts, installed the way a person installs it (tests/real/system.rs).
+      - name: A bot can't reach the computer's key
+        # GitHub's Linux machine leaves /opt open to every account, which the install refuses.
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo chmod go-w /opt; fi
+          cargo test --bins --config 'target."cfg(unix)".runner="sudo -E env CONTEXT_TEST_ROOT=1"' as_root_
+          cargo test --test e2e --config 'target."cfg(unix)".runner="sudo -E env CONTEXT_TEST_SYSTEM=1"' system -- --nocapture
 
   # The real runner binary against the gateway's real machine routes, pair_device tool, mail delivery and workspace
   # object sockets: a Claude Code cloud VM pairing as a mail-only device and the session seeing its mail
-  # (apps/mcp/test/e2e/vmDeviceMail.e2e.mjs). It fails, rather than skips, when the binary is not built.
+  # (apps/mcp/test/e2e/vmDeviceMail.e2e.mjs), and a bot's run whose computer is switched off half way
+  # (apps/mcp/test/e2e/botRunLost.e2e.mjs). They fail, rather than skip, when the binary is not built.
   e2e:
-    name: End to end (a VM as a mail-only device)
+    name: End to end (a VM as a mail-only device, and a bot whose computer goes away)
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
@@ -110,4 +123,4 @@ jobs:
         working-directory: apps/mcp
         env:
           CI: "true"
-        run: node --test test/e2e/vmDeviceMail.e2e.mjs
+        run: node --test test/e2e/vmDeviceMail.e2e.mjs test/e2e/botRunLost.e2e.mjs

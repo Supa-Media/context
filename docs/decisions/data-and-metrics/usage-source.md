@@ -75,7 +75,9 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
 - **Staff are marked, not dropped** (Sayo through Billy, 2026-12-08, SUPA-188: Active humans counted our own team
   and test accounts). The export names every staff, test and synthetic account in `staffPeople`
   (`apps/convex/functions/lib/staffAccounts.ts`): a verified `ADMIN_EMAILS` address (Tex's developers are among
-  them), a fictional 555-01XX sign-in or texting number, or the staging sign-up check's `signup<letters>` handle. The
+  them), a fictional 555-01XX sign-in or texting number, or the staging sign-up check's `signup<letters>` handle. Since
+  2026-12-24 (SUPA-364) also a staff address plus a "+tag", a listed reviewer or test address, and an account staff
+  archived ([test-users](../app-and-console/test-users.md)), so past counts drop a little. The
   run sets `staff` to 1 on every `activity.csv` row of theirs, older rows included, and 0 on the rest, every run, so
   Active humans keeps counting everyone and Active humans (non-staff) reads `active = 1 and staff = 0`. Test users
   are still dropped as above; the mark covers who is left.

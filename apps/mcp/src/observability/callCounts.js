@@ -41,6 +41,7 @@ const ROUTES = [
   ["/internal/", "internal"],
   ["/machines/socket", "machines/socket"],
   ["/machines/", "machines"],
+  ["/messages/mac/socket", "messages/mac/socket"],
   ["/mcp", "mcp"],
   ["/collaboration", "collaboration"],
   ["/presence/tree", "presence/tree"],

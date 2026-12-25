@@ -115,6 +115,12 @@ function passes(meta, onlyIf) {
 }
 
 /**
+ * `texObjects`'s `together` over a Durable Object's `storage`: a savepoint, so a save whose second chunk fails leaves the
+ * note it had, inside another transaction or alone. An error a request catches rolls nothing back by itself.
+ */
+export const allOrNone = (storage) => (work) => storage.transactionSync(work);
+
+/**
  * The objects over one Durable Object's `sql`.
  *
  * @param {{exec: (query: string, ...binds: unknown[]) => {toArray(): object[]}}} sql
@@ -127,8 +133,9 @@ function passes(meta, onlyIf) {
  *   object counts its notes created and edited with it, `observability/callCounts.js`), with the etag and the bytes
  *   that landed, in the same synchronous step as the write, so what a listener writes commits with the note. It never
  *   stops a write. `onDelete` is told of every key a `delete` removed, the same way.
+ *   `together` runs one save's row changes so that all of them land or none does (`allOrNone`).
  */
-export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEFAULT_TABLES, onPut = null, onDelete = null } = {}) {
+export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEFAULT_TABLES, onPut = null, onDelete = null, together = (work) => work() } = {}) {
   if (!TABLE.test(tables?.objects ?? "") || !TABLE.test(tables?.chunks ?? "") || tables.objects === tables.chunks) throw new TypeError("not a pair of table names");
   for (const statement of schemaFor(tables)) sql.exec(statement);
   const O = tables.objects;
@@ -157,22 +164,27 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     sql.exec(`DELETE FROM ${O} WHERE key = ?`, key);
   }
 
-  /** `bytes` at `key` under `etag`, after `onlyIf` has passed. `existing` is the row that was there, or null. */
-  function writeBody(key, bytes, etag, options, existing) {
-    const contentType = options.httpMetadata?.contentType ?? null;
-    const custom = options.customMetadata && Object.keys(options.customMetadata).length > 0 ? JSON.stringify(options.customMetadata) : null;
+  /**
+   * `bytes` and their row at `key`, over whatever was there: the row is updated where it stands, a chunk is written
+   * only where its bytes differ, and the chunks a shorter body no longer has are deleted. Deleting both rows and adding
+   * them again wrote 7 rows a save (SUPA-399). The row always takes its new time, which a note's version is read from
+   * (`workspaceStore/actorLinks.js` `TEXT_VERSION`).
+   */
+  function store(key, bytes, { etag, uploaded, contentType, custom }) {
     // An empty body keeps no chunk: SQLite stores an empty blob as NULL.
     const count = Math.ceil(bytes.byteLength / CHUNK_BYTES);
-    // One Durable Object runs one request's synchronous code at a time, so
-    // the check above and these writes cannot interleave with another put.
-    guard();
-    remove(key);
     for (let n = 0; n < count; n += 1) {
-      sql.exec(`INSERT INTO ${C} (key, n, data) VALUES (?, ?, ?)`, key, n, bytes.subarray(n * CHUNK_BYTES, (n + 1) * CHUNK_BYTES));
+      sql.exec(
+        `INSERT INTO ${C} (key, n, data) VALUES (?, ?, ?) ON CONFLICT(key, n) DO UPDATE SET data = excluded.data WHERE data IS NOT excluded.data`,
+        key,
+        n,
+        bytes.subarray(n * CHUNK_BYTES, (n + 1) * CHUNK_BYTES),
+      );
     }
-    const uploaded = now();
+    sql.exec(`DELETE FROM ${C} WHERE key = ? AND n >= ?`, key, count);
     sql.exec(
-      `INSERT INTO ${O} (key, etag, size, uploaded, content_type, custom, chunks) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO ${O} (key, etag, size, uploaded, content_type, custom, chunks) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET etag = excluded.etag, size = excluded.size, uploaded = excluded.uploaded, content_type = excluded.content_type, custom = excluded.custom, chunks = excluded.chunks`,
       key,
       etag,
       bytes.byteLength,
@@ -181,6 +193,17 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
       custom,
       count,
     );
+  }
+
+  /** `bytes` at `key` under `etag`, after `onlyIf` has passed. `existing` is the row that was there, or null. */
+  function writeBody(key, bytes, etag, options, existing) {
+    const contentType = options.httpMetadata?.contentType ?? null;
+    const custom = options.customMetadata && Object.keys(options.customMetadata).length > 0 ? JSON.stringify(options.customMetadata) : null;
+    // One Durable Object runs one request's synchronous code at a time, so
+    // the check above and these writes cannot interleave with another put.
+    guard();
+    const uploaded = now();
+    together(() => store(key, bytes, { etag, uploaded, contentType, custom }));
     if (typeof onPut === "function") {
       try {
         onPut(key, { created: existing === null, changed: existing === null || existing.etag !== etag, etag, bytes });
@@ -335,23 +358,9 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
       const bytes = bytesOf(value);
       if (bytes.byteLength !== Number(meta.size) || (await etagOf(bytes)) !== meta.etag) throw new TexObjectRefused("a copied object whose bytes are not its etag's");
       guard();
-      const count = Math.ceil(bytes.byteLength / CHUNK_BYTES);
-      remove(key);
-      for (let n = 0; n < count; n += 1) {
-        sql.exec(`INSERT INTO ${C} (key, n, data) VALUES (?, ?, ?)`, key, n, bytes.subarray(n * CHUNK_BYTES, (n + 1) * CHUNK_BYTES));
-      }
       const contentType = meta.httpMetadata?.contentType ?? null;
       const custom = meta.customMetadata && Object.keys(meta.customMetadata).length > 0 ? JSON.stringify(meta.customMetadata) : null;
-      sql.exec(
-        `INSERT INTO ${O} (key, etag, size, uploaded, content_type, custom, chunks) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        key,
-        meta.etag,
-        bytes.byteLength,
-        Number(meta.uploaded),
-        contentType,
-        custom,
-        count,
-      );
+      together(() => store(key, bytes, { etag: meta.etag, uploaded: Number(meta.uploaded), contentType, custom }));
     },
   };
 }
