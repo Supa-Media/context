@@ -122,6 +122,7 @@ function Console(): ReactNode {
 const settle = () => act(async () => { for (let n = 0; n < 20; n += 1) await Promise.resolve(); });
 
 beforeEach(async () => {
+  pages = 0;
   files = new Map([[FIRST, "words"], [`${FOLDER}/Other.md`, "other"]]);
   mockScreens = [screenAt("/console/nora/projects")];
   mockActions["functions/files:listFiles"] = async (args: never) => {
@@ -140,8 +141,8 @@ beforeEach(async () => {
     return { path, text, etag: `etag:${path}`, ...access };
   };
   mockActions["functions/files:writeNote"] = async (args: never) => {
-    const { path, text, expectedEtag } = args as { path: string; text: string; expectedEtag: string | null };
-    if (expectedEtag === null && files.has(path)) {
+    const { path, text, expectedEtag } = args as { path: string; text: string; expectedEtag?: string };
+    if (expectedEtag === undefined && files.has(path)) {
       const { ConvexError } = require("convex/values") as typeof import("convex/values");
       throw new ConvexError({ code: "CONFLICT", message: "There is already something at that path." });
     }
