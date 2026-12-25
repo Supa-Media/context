@@ -15,7 +15,9 @@ typecheck, the architecture check, the gateway's integration suite when the
 gateway or what it is built from changed (most of the privacy and tenant
 isolation tests, about ten seconds), the Convex deploy typecheck when a change
 touches the convex list in `.github/change-filters.yml`, and the gateway,
-mobile and Convex tests the change reaches, up to precheck's caps. It is the only name branch protection
+mobile and Convex tests the change reaches, up to precheck's caps. It also refuses new slow
+patterns and new code at launch (`scripts/check-app-speed.mjs`,
+[instant screens](../../design/instant-screens.md)). It is the only name branch protection
 requires.
 
 A change to the title, the description or a label starts a new Merge check and
@@ -77,7 +79,9 @@ A change that wants the full set first can run it on its branch:
 browser or Worker suite on main did not stop a deploy. Now any red suite does.
 
 **What runs on main and does not hold a deploy.** The session hook's tests
-(`cli.yml`) and the web app's first-load budget (`web-budget.yml`) still run in
+(`cli.yml`), the web app's first-load budget (`web-budget.yml`) and the app speed
+check (`ci.yml`, "The app has not grown slower"; `pnpm check` still refuses it on a
+pull request) still run in
 full on main, and so do the machine runner's Mac tests, but a red one does not
 fail the full run: the session hook is published on its own, the budget measures
 a size that is not what ships, and the machine runner is released on its own.

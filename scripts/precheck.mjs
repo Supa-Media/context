@@ -4,7 +4,7 @@
  * merge-check.yml runs this command and nothing else is required to merge
  * (docs/decisions/testing/ci-pipelines.md). Fast repository guards, the app typecheck, the
  * architecture check — the three that turned into fix loops after the push
- * (the typecheck and architecture, and two guards) — and the gateway,
+ * (the typecheck and architecture, and two guards) — the app speed check, and the gateway,
  * mobile and Convex test files the branch's change reaches
  * (scripts/precheck-tests.mjs), so a red suite shows before the push too.
  *
@@ -78,6 +78,9 @@ export function testsWait(total = totalmem(), limit = process.constrainedMemory?
 export function architectureCommand(baseRef) {
   return `pnpm exec supa-architecture-check --base ${baseRef}`;
 }
+
+/** Slow patterns and the code loaded at launch (docs/design/instant-screens.md). It parses source, so it needs the install. */
+export const SPEED = "node --test --test-reporter=dot scripts/check-app-speed.test.mjs && node scripts/check-app-speed.mjs";
 
 /** YAML `|` strips the block's common indent; a heredoc terminator has to land in column 0. */
 function dedent(lines) {
@@ -676,14 +679,15 @@ if (process.argv.includes("--self-test")) {
   // It starts beside the others, and its suites run one after another inside it.
   const typed = runShell("typecheck", TYPECHECK, { ...env, NODE_OPTIONS: TYPECHECK_HEAP }).then(stamp("app typecheck"));
   if (testsWait()) console.log("precheck: this machine is short on memory, so the tests start after the typecheck.");
-  const [guards, typecheck, convex, architecture, tests] = await Promise.all([
+  const [guards, typecheck, convex, architecture, speed, tests] = await Promise.all([
     runGuards(env).then(stamp("fast guards")),
     typed,
     typed.then(() => runShell("convex", "node scripts/precheck-convex.mjs", env)).then(stamp("Convex typecheck")),
     runShell("architecture", architectureCommand(ref), env).then(stamp("architecture check")),
+    runShell("speed", SPEED, env).then(stamp("app speed check")),
     (testsWait() ? typed : Promise.resolve()).then(() => runShell("tests", "node scripts/precheck-tests.mjs", env)).then(stamp("reached tests")),
   ]);
-  const groups = [guards, typecheck, convex, architecture, tests];
+  const groups = [guards, typecheck, convex, architecture, speed, tests];
   for (const group of groups) {
     console.log(`precheck: ${group.name} ${group.code === 0 ? "passed" : "failed"} in ${(group.ms / 1000).toFixed(1)}s`);
   }

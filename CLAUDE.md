@@ -398,6 +398,9 @@ checked is not a guard.**
   the section for what you touch; build only from its components and tokens,
   and name the sections you followed in the pull request (`UI guide:`). A
   missing component is a finding for the UI owner, never a one-off.
+- **Screens feel instant.** Before adding a read, a save or a page, follow
+  [`docs/design/instant-screens.md`](./docs/design/instant-screens.md): draw what is held, act on the press, ask once.
+  `pnpm check` refuses new slow patterns and new code at launch (`scripts/check-app-speed.mjs`); raising a limit is an edit a reviewer sees.
 - **Test-first.** Write the failing test, then the code. Tenant isolation,
   authorization scopes, etag conflicts, storage failures, ingestion idempotency
   and revocation all need real coverage.

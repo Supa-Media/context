@@ -40,13 +40,15 @@ export const ALLOWED_SKIPS = [
  * run either.
  *  - cli.yml (the session hook) tests a package published on its own, and
  *    web-budget.yml measures a size; neither tests what a deploy ships.
+ *  - ci.yml's app-speed counts slow patterns and the code loaded at launch: a
+ *    slow loop is worth fixing, not worth stopping every deploy for.
  *  - The machine runner's Mac tests: the runner is released on its own, and
  *    release-machine-runner.yml runs them on a Mac before it publishes. Its Linux
  *    tests and its end-to-end run still hold the deploy.
  * Only a failure or a timeout is let through. A job of theirs that was cancelled,
  * or skipped, still fails the verdict.
  */
-export const DOES_NOT_HOLD = [/^cli \/ /, /^web-budget \/ /, /^machine-runner \/ Test \(macos-latest\)$/];
+export const DOES_NOT_HOLD = [/^cli \/ /, /^web-budget \/ /, /^ci \/ The app has not grown slower$/, /^machine-runner \/ Test \(macos-latest\)$/];
 
 /** The suites whose every job is in DOES_NOT_HOLD. */
 export const RUNS_WITHOUT_HOLDING = new Set(["cli", "web-budget"]);

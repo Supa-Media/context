@@ -482,6 +482,30 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm typecheck
 
+  # Slow patterns and the code loaded at launch, the check `pnpm check` runs before a merge
+  # (docs/design/instant-screens.md). Here too, since two merges that each fit can be over together.
+  # Its own job, so a red one says so on main and does not hold a deploy (scripts/full-checks.mjs, DOES_NOT_HOLD).
+  app-speed:
+    name: The app has not grown slower
+    continue-on-error: true
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Look for slow patterns and new code at launch
+        run: node --test scripts/check-app-speed.test.mjs && node scripts/check-app-speed.mjs
+
   # The Convex deploy's own `tsc` reads gateway JSDoc through fileOps.ts; the package
   # `tsc` does not, so a stranded `@param` block once passed PR CI and broke staging.
   convex-deploy-typecheck:

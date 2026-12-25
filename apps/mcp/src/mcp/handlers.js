@@ -101,7 +101,7 @@ export async function handleMcp(request, store, session) {
   // still in `LEGACY_PROTOCOLS` and did define it.
   if (Array.isArray(body)) {
     const results = [];
-    for (const msg of body) {
+    for (const msg of body) { // speed: in order, a later call may read what an earlier one wrote
       const r = await handleRpc(msg, store, session);
       if (r) results.push(r);
     }

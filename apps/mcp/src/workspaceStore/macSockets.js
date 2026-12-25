@@ -252,7 +252,7 @@ export function macSockets(state, sql, deps = {}) {
       const able = macs.filter(({ facts }) => facts.ops.includes(op));
       if (able.length === 0) return no("not_supported");
       const wait = Math.min(MAX_ASK_MS, Math.max(1, Number(timeoutMs) || DEFAULT_ASK_MS));
-      for (const { ws, facts } of able) {
+      for (const { ws, facts } of able) { // speed: in order, the next Mac is asked only when this one is asleep
         const here = await exchange(ws, facts, id, "knock", { type: "knock", id }, KNOCK_MS);
         if (!here.ok) {
           // Asleep, or gone without closing. Nothing was asked of it, so the person's other Mac may be.

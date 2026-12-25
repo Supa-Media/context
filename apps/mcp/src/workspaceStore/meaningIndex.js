@@ -511,7 +511,7 @@ export function workspaceMeaning(sql, { rows, objects, embed, together = (work) 
       // What each passage is made from, worked out before anything is written: a passage already held for the same words
       // stands, and only the others go to the model. No other call changes these rows' passages while this one waits
       // (`running`), and `keep` looks again.
-      for (const entry of round) {
+      for (const entry of round) { // speed: hashing in memory, nothing here leaves the object
         entry.hashes = await Promise.all(entry.texts.map(passageHash));
         entry.stands = matched(entry.rowId, entry.hashes).map((passage) => passage !== null);
         entry.fresh = entry.texts.filter((_, chunk) => !entry.stands[chunk]);
