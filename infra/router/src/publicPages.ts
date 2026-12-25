@@ -310,7 +310,9 @@ export function renderMcpPageHtml(): string {
 }
 
 /** Below 880 wide, a link's tap area is at least 44px (UI guide, section 5). */
-const GUIDE_CSS = "@media (max-width:879px){nav a{display:inline-block}nav a,main a{padding:12px 0}}\n";
+const GUIDE_CSS =
+  "@media (max-width:879px){nav{display:flex;flex-wrap:wrap;column-gap:20px;font-size:0}" +
+  "nav a{display:flex;align-items:center;min-height:44px;font-size:16px}main a{display:inline-block;padding:9px 0}main li > a:only-child{display:block}}\n";
 
 export const GUIDES_TITLE = "Context guides: one set of notes for you, your team and your AI";
 export const GUIDES_DESCRIPTION =
@@ -318,17 +320,10 @@ export const GUIDES_DESCRIPTION =
 
 const GUIDES_URL = `${ORIGIN}${GUIDES_PATH}`;
 
-/** The list at `/guides`: every search guide with its own description, then the setup pages. */
+/** The list at `/guides`: the question each search guide answers, and nothing else. */
 export const GUIDES_MARKDOWN = `# Context guides
 
-${GUIDE_PAGES.map((guide) => `## [${guide.title}](${ORIGIN}${guide.path})\n\n${guide.description}`).join("\n\n")}
-
-## Set up Context
-
-- [Set up Context in Claude](${ORIGIN}/claude)
-- [Set up Context in Grok Bot](${ORIGIN}/agents)
-- [Connect to Context over MCP](${ORIGIN}${MCP_PAGE_PATH})
-- [Shared AI memory](${ORIGIN}${SHARED_MEMORY_PATH})
+${GUIDE_PAGES.map((guide) => `- [${guide.title}](${ORIGIN}${guide.path})`).join("\n")}
 `;
 
 /** `/guides`: an indexable list of the guides. */
