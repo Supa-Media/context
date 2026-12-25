@@ -46,7 +46,7 @@ export function PhoneTex({ tex, open, name, talk }: { tex: Omit<ComponentProps<t
           placeholder="Ask Tex anything"
           empty={
             <View style={styles.empty} testID="phone-tex-hello">
-              <Icon name="sparkle" size={30} />
+              <Icon name="sparkle" size={24} />
               <Text style={styles.hello} accessibilityRole="header">
                 {hello === "" ? "How can I help?" : `How can I help, ${hello}?`}
               </Text>

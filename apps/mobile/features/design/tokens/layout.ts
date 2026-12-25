@@ -460,6 +460,8 @@ export const layout = {
   phoneTabKeyHeight: 52,
   /** The words under a tab's drawing, and in the count on it. */
   phoneTabWord: 11,
+  /** The box that asks Tex, on its tab: round at one line, and the same corners as it grows. */
+  phoneAskBox: 52,
   /** The band the phone shell's top keys sit in on every screen: a 44 key with 6 above and below, as the frame's own bar has it. */
   phoneTopBar: 56,
   /** The name over one of the phone shell's lists (the guide: page titles are 34 on touch). */

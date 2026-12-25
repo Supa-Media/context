@@ -4,7 +4,7 @@ import { Icon, type IconName } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { TouchSlop } from "../../design/components/TouchSlop";
 import { useFieldFont } from "../../design/fieldFont";
-import { fonts, pointerType, radii, space, texChatType } from "../../design/tokens";
+import { fonts, layout, pointerType, radii, space, texChatType } from "../../design/tokens";
 import { useColors, useScheme, useThemedStyles, type Colors } from "../../design/theme";
 import { useHoverTitle } from "../../design/useHoverTitle";
 import { MAX_ATTACHMENTS, MAX_FILE_BYTES, MAX_TEXT } from "./appChatGateway";
@@ -497,7 +497,7 @@ const makeStyles = (colors: Colors) =>
     },
     /** On a phone's page: a round box on the page's own paper, one hairline, and nothing under it. */
     composerPage: { paddingTop: 6, paddingHorizontal: space.x4, paddingBottom: 0 },
-    boxPage: { alignItems: "flex-end", gap: 0, minHeight: 52, paddingTop: 3, paddingBottom: 3, paddingLeft: 3, paddingRight: 3, borderColor: colors.lineStrong, borderRadius: 26, backgroundColor: colors.surface },
+    boxPage: { alignItems: "flex-end", gap: 0, minHeight: layout.phoneAskBox, paddingTop: 3, paddingBottom: 3, paddingLeft: 3, paddingRight: 3, borderColor: colors.lineStrong, borderRadius: layout.phoneAskBox / 2, backgroundColor: colors.surface },
     boxPageBare: { paddingLeft: space.x4 },
     keyPage: { width: 40, height: 44 },
     inputPage: { alignSelf: "center", fontFamily: fonts.body },

@@ -33,7 +33,7 @@ export function SelectActionsBar({ bar, glass = false }: { bar: SelectBar; glass
     },
   ];
   return (
-    <View style={[styles.bar, glass && styles.barGlass]} role="toolbar" aria-label={`Actions for ${bar.count} selected`} testID="select-actions">
+    <View style={[styles.bar, glass ? styles.barGlass : styles.barPaper]} role="toolbar" aria-label={`Actions for ${bar.count} selected`} testID="select-actions">
       {glass ? <Glass radius={layout.phoneTabBar / 2} deep shadow={shadows.glassBar} /> : null}
       {keys.map((key) => {
         const off = none || key.run === undefined;
@@ -62,13 +62,9 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
     bar: {
       flexDirection: "row",
       alignItems: "center",
-      height: layout.bottomBarHeight,
-      marginHorizontal: space.x1,
-      borderRadius: radii.sheet,
-      backgroundColor: colors.cardSurface,
-      boxShadow: shadows.floating,
     },
-    barGlass: { height: layout.phoneTabBar, marginHorizontal: 0, paddingHorizontal: space.x2, borderRadius: radii.pill, backgroundColor: "transparent", boxShadow: "none" },
+    barPaper: { height: layout.bottomBarHeight, marginHorizontal: space.x1, borderRadius: radii.sheet, backgroundColor: colors.cardSurface, boxShadow: shadows.floating },
+    barGlass: { height: layout.phoneTabBar, paddingHorizontal: space.x2 },
     key: {
       flex: 1,
       alignSelf: "stretch",
