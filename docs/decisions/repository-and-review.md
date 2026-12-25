@@ -411,6 +411,12 @@ it lapses), or when anyone switched auto-merge off on it before. That last
 event is how a person says "not yet", and the workflow never overrides it.
 Removing the hold label turns auto-merge on.
 
+**When a hold must be certain, turn the pull request back into a draft as well;
+a label alone isn't enough** (Steve Jobs, 2026-12-25, SUPA-412). For a few
+seconds after a label is added, a `Merge check` that already passed still counts,
+until GitHub starts the new one, so the pull request could merge. GitHub never
+merges a draft.
+
 Auto-merge that is on but never fires is merged by the same sweep (Bug
 Basher, 2026-12-06, after context#306 and tex#517 sat clean and green with
 auto-merge on, and re-enabling it answered 422 "clean status"). A pull

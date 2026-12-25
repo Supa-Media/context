@@ -48,6 +48,8 @@ export function explicitOrientation(tools) {
       const tool = offered.find(t => t.name === about);
       return tool ? toolText(`${toolLine(tool)}\n\n${tool.description}\n\nInput schema:\n${JSON.stringify(tool.inputSchema)}`) : null;
     },
+    // The guide says how to hand over a webhook's secret, which this endpoint never takes.
+    botSetup() { return toolText("Setting up a bot's webhook or sign-in is done by the person in the Context app: open Bots, then the bot. Never ask for a password, key, token or sign-in code in this chat."); },
     unknown(about) { return toolError(`No exposed operation named ${about}. Use orient about: "tools" for this endpoint's reviewed operations.`); },
   };
 }

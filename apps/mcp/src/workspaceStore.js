@@ -51,7 +51,7 @@ import { workspaceSearch } from "./workspaceStore/searchIndex.js";
 import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
 import { bindingEmbedder } from "./search/meaning/embed.js";
 import { personRows } from "./workspaceStore/personRows.js";
-import { tokenIndexClient } from "./workspaceStore/tokenIndex.js";
+import { isTokenIndexCall, tokenIndexClient } from "./workspaceStore/tokenIndex.js";
 import { phoneAlertWatch } from "./workspaceStore/phoneAlertWatch.js";
 import { phoneIndexClient } from "./workspaceStore/phoneIndex.js";
 import { phoneAlertsOn, phoneSender } from "./workspaceStore/phoneSend.js";
@@ -176,10 +176,15 @@ export class WorkspaceStore {
     return this.texSide;
   }
 
+  /** This object's SQL, its rows counted for `costed`. */
+  sql() {
+    this.meter ??= meteredSql(this.state.storage.sql);
+    return this.meter.sql;
+  }
+
   ready() {
     if (this.store !== null) return this.store;
-    this.meter = meteredSql(this.state.storage.sql);
-    const sql = this.meter.sql;
+    const sql = this.sql();
     // Each note saved here counted as created or edited, by its id (`observability/callCounts.js`), for tex.lc/admin.
     // And a new line in an area's mail, for the bot that holds the area (`workspaceStore/botMail.js`).
     let botMail = null;
@@ -682,6 +687,9 @@ export class WorkspaceStore {
       if (answer.ok && TEX_SAVES.has(call?.op)) this.store?.grepBuild?.saved(call.op === "wipe" ? null : [call.keys ?? call.key].flat().map((key) => `tex ${key}`));
       return answer;
     }
+    // An old refresh token's index object holds two rows and is never a workspace, so none of a workspace's tables are
+    // made for it: they were about 255 rows written for each new token (SUPA-399).
+    if (isTokenIndexCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
     const store = this.ready();
     // A computer bot's status, stop and wake, for the app's route (`botRunner/machineRun.js` `serve`).
     if (opOf(request) === BOT_COMPUTER_OP) {

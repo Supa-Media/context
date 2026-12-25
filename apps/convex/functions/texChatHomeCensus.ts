@@ -9,7 +9,9 @@
  * a key: it is run from the `Tex chat homes census` workflow, whose log is
  * public. `match` picks one chat by the first characters of the hash its
  * memory note is named by (`chat-<12 hex>.md`), so the run can say how that
- * one chat stands without naming it.
+ * one chat stands without naming it. `keys` is not for that workflow: it adds
+ * the keys of the chats that name somebody or keep a number,
+ * for the texting Worker's own door (`gatewayRoutes/agentTextGroupRoster.ts`).
  */
 
 import { v } from "convex/values";
@@ -17,6 +19,7 @@ import { internalQuery, type QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { chatHomeOf, chatHomePath } from "./lib/textGroupHome";
+import { chatPeopleOf } from "./lib/textGroupGuestSync";
 import { liveNodeAt } from "./lib/nodes/paths";
 import { grantedNamesFor } from "./lib/grantedNames";
 import { listFolderFromNodes } from "./lib/nodes/listing";
@@ -81,11 +84,16 @@ async function payer(ctx: QueryCtx, chat: Doc<"textGroups">) {
 }
 
 export const census = internalQuery({
-  args: { match: v.optional(v.string()), recent: v.optional(v.number()) },
-  handler: async (ctx, { match, recent }) => {
+  args: { match: v.optional(v.string()), recent: v.optional(v.number()), keys: v.optional(v.literal(true)) },
+  handler: async (ctx, { match, recent, keys }) => {
     const pin = await pinnedContextWorkspace(ctx);
     const pinned = pin?._id ?? null;
     const chats = await ctx.db.query("textGroups").collect();
+    const held: string[] = [];
+    for (const chat of keys === true ? chats : []) {
+      const numbers = await ctx.db.query("chatGuestPhones").withIndex("by_chat", (q) => q.eq("chatId", chat._id)).first();
+      if ((chat.homeUsers ?? []).length > 0 || numbers !== null || (await chatPeopleOf(ctx, chat)).length > 0) held.push(chat.groupKey);
+    }
     const counts: Record<string, number> = {};
     const now = Date.now();
     let matched: Record<string, unknown>[] = [];
@@ -123,6 +131,7 @@ export const census = internalQuery({
       chats: chats.length,
       homes: counts,
       owners: pinned === null ? [] : await ownersSee(ctx, pinned, chats),
+      ...(keys === true ? { keys: held } : {}),
       ...(wanted !== null ? { matched } : {}),
       ...(latest.length > 0 ? { recent: recentRows } : {}),
     };

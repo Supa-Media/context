@@ -118,6 +118,19 @@ test("a computer that can take no helper says so: switched off, too old, or barr
   assert.equal(byId(await secret.runners())["computer:mac_a"].closed, "needsSecrets");
 });
 
+test("a bot that needs secrets is offered only a computer kept for its person's bots, and never hears which that is", async () => {
+  const kept = { patch: { bots: "mine", dedicated: true } };
+  const flags = [...ON, "bots.dedicated-computers"];
+  const s = await setup({ lines: COMPUTER, environment: environmentNote(), computers: { mac_a: {}, srv: kept } });
+  const closed = async (on) => Object.fromEntries((await s.runners(runOf("ledger", { flags: on }))).filter(({ place }) => place === "computer").map((runner) => [runner.computer, runner.closed]));
+  assert.deepEqual(await closed(flags), { mac_a: "needsSecrets", srv: null });
+  assert.deepEqual(await closed(ON), { mac_a: "needsSecrets", srv: "needsSecrets" });
+  for (const runner of await s.runners(runOf("ledger", { flags }))) assert.ok(!("dedicated" in runner) && !("mine" in runner));
+  // An environment that is gone or broken closes it as it closes every other.
+  const gone = await setup({ lines: { ...COMPUTER, environment: "web" }, computers: { srv: kept } });
+  assert.equal(byId(await gone.runners(runOf("ledger", { flags })))["computer:srv"].closed, "badEnvironment");
+});
+
 test("a computer nobody lent to the bot is not there, and a colleague's only when the card names it", async () => {
   const computers = { mine: {}, unlent: { patch: { bots: "none" } }, kims: { ownerId: KIM, patch: { bots: "workspace" } }, kims_own: { ownerId: KIM, patch: { bots: "mine" } } };
   const ids = async (lines) => (await (await setup({ lines: { ...COMPUTER, ...lines }, computers })).runners()).map(({ id }) => id);

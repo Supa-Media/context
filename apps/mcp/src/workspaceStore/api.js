@@ -94,7 +94,7 @@ export function workspaceStub(env, workspaceId) {
  * - `userId` (optional on every read): who is reading, judged by the object's own members where it decides access
  * - `rows.lookup({paths, scope, groups, audience, withBody?, workspaceKind?})`, `rows.resolve({noteIds, ...})` → `{rows: [{found, path, noteId, key, etag, kind, collaborates, body?}], accessVersion}`;
  *   `withBody` on a one-path lookup carries the found note's Markdown as `body: {meta, text}` (`lookupBody.js`);
- *   `withSheets` adds each found row's `stored: {etag, size}`, and `body` where it is small
+ *   `withSheets` adds each found row's `size`
  * - `read({ids, scope, groups, audience})` → `{notes: Array<{id, found: true, path, etag, contentType, text}|{id, found: false}>, accessVersion}`
  * - `visible({ids, scope, groups})` → booleans, the same check (for the parity checker)
  * - `rows.manifest({folder, cursor, scope, groups, audience})` → `{served: true, entries: [{path, etag, size, updatedAt, noteId}], cursor}`
@@ -179,7 +179,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       put: async (rows) => await ask("ws.rows.put", { rows }),
       remove: async (ids, at) => await ask("ws.rows.remove", { ids, at }),
       get: async (ids) => await ask("ws.rows.get", { ids }),
-      lookup: async ({ paths, scope, groups = [], audience = "member", userId = null, chatNames = null, withBody = false, withSheets = false, workspaceKind = null, chatHome = null, setupRead = false }) => await ask("ws.rows.lookup", { paths, scope, groups, audience, ...(setupRead === true ? { setupRead: true } : {}), ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}), ...(withBody === true ? { withBody: true } : {}), ...(withSheets === true ? { withSheets: true } : {}), ...(workspaceKind === "personal" || workspaceKind === "shared" ? { workspaceKind } : {}), ...(chatHome && typeof chatHome === "object" ? { chatHome: { folder: chatHome.folder, chat: chatHome.chat } } : {}) }),
+      lookup: async ({ paths, scope, groups = [], audience = "member", userId = null, chatNames = null, withBody = false, withSheets = false, metrics = false, workspaceKind = null, chatHome = null, setupRead = false }) => await ask("ws.rows.lookup", { paths, scope, groups, audience, ...(setupRead === true ? { setupRead: true } : {}), ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}), ...(withBody === true ? { withBody: true } : {}), ...(withSheets === true ? { withSheets: true } : {}), ...(metrics === true ? { metrics: true } : {}), ...(workspaceKind === "personal" || workspaceKind === "shared" ? { workspaceKind } : {}), ...(chatHome && typeof chatHome === "object" ? { chatHome: { folder: chatHome.folder, chat: chatHome.chat } } : {}) }),
       resolve: async ({ noteIds, scope, groups = [], audience = "member", userId = null, chatNames = null }) => await ask("ws.rows.resolve", { noteIds, scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       list: async ({ after = null, limit = 1000 } = {}) => await ask("ws.rows.list", { after, limit }),
       listing: async (/** @type {{path: string, scope: string, groups?: string[], audience?: string}} */ options) =>

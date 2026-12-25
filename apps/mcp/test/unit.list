@@ -7,6 +7,7 @@ test/agentMakeLogin.test.mjs
 test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
 test/payOwnTurn.test.mjs
+test/answerOnce.test.mjs
 test/askAnswerBy.test.mjs
 test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
@@ -148,6 +149,7 @@ test/pinnedTeamWords.test.mjs
 test/privacy/readsAsGuest.test.mjs
 test/privacy/sealedChats.test.mjs
 test/chatHome.test.mjs
+test/heldFiles.test.mjs
 test/homeOnlyChat.test.mjs
 test/chatMemoryRecord.test.mjs
 test/readFile.test.mjs
@@ -810,12 +812,15 @@ test/texBots.test.mjs
 test/texBots.workerd.test.mjs
 test/savesInPlace.test.mjs
 test/savesTogether.workerd.test.mjs
+test/tokenStoreSmall.workerd.test.mjs
 test/texBotDoor.test.mjs
 test/nodeRunner.test.mjs
 test/botRunners.test.mjs
+test/botOnDedicated.test.mjs
 test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
+test/hasTable.test.mjs
 test/texBotBox.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs

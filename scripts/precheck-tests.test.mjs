@@ -20,6 +20,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
 import { CONVEX_STRUCTURE_TESTS, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, reachesGatewaySuite, selectGateway } from "./precheck-tests.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -307,4 +308,21 @@ test("the real gateway suite is there, and what it is built from reaches it", ()
     assert.deepEqual(reachesGatewaySuite(REPO, [file]), [file]);
   }
   assert.deepEqual(reachesGatewaySuite(REPO, ["docs/x.md", "apps/mobile/App.tsx"]), []);
+});
+
+test("a change to Convex code, its tests or what it imports runs the Convex typecheck, and nothing else does", () => {
+  for (const file of ["apps/convex/__tests__/botRunGrants.test.ts", "apps/convex/functions/files.ts", "packages/shared/src/index.ts", "pnpm-lock.yaml"]) {
+    assert.equal(needsConvexTypecheck(REPO, [file]), true, file);
+  }
+  assert.equal(needsConvexTypecheck(REPO, ["docs/x.md", "apps/mobile/App.tsx"]), false);
+});
+
+test("pnpm check runs the Convex typecheck main runs, from main's saved result", () => {
+  const read = (file) => readFileSync(join(REPO, file), "utf8");
+  const ci = read(".github/workflows/ci.yml");
+  const mergeCheck = read(".github/workflows/merge-check.yml");
+  assert.ok(ci.includes(`run: pnpm ${CONVEX_TYPECHECK.join(" ")}\n`), "ci.yml runs another command");
+  assert.match(read("scripts/precheck.mjs"), /runShell\("convex", "node scripts\/precheck-convex\.mjs", env\)/);
+  const key = /key: (convex-typecheck-.*)/.exec(ci)?.[1];
+  assert.ok(key && mergeCheck.includes(`key: ${key}`), "merge-check.yml restores another key than ci.yml saves");
 });

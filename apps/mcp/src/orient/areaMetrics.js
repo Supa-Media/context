@@ -74,9 +74,8 @@ async function textOf(object) {
  * A sheet's rows as this connection reads them, or null (missing and unseen alike). `cache` (`data/sheetCache.js`)
  * keeps a parsed sheet by its stored etag; it is asked only after this connection's own `canSee` passed, never instead.
  * One made for a single ask (`live/metricsRoute.js`) also answers `held`, a sheet that ask has already read, and
- * `once`, which hands two metrics that want a sheet at the same time one read of it. `versionOf`, where it has one,
- * says the stored version its one lookup already named, so no sheet is asked for it again. For such an ask a read that
- * failed is thrown, never null: null is drawn as hidden, which would say the reader may not see it.
+ * `once`, which hands two metrics that want a sheet at the same time one read of it. For such an ask a read that failed
+ * is thrown, never null: null is drawn as hidden, which would say the reader may not see it.
  */
 async function sheetAt(store, scope, rules, overrides, path, groups, cache, columns) {
   if (!canSee(path, scope, rules, overrides, groups)) return null;
@@ -97,13 +96,10 @@ async function sheetAt(store, scope, rules, overrides, path, groups, cache, colu
 
 /** A sheet from `cache` while its stored etag stands, else read and kept there. */
 async function readThrough(store, path, cache, columns) {
-  let etag = cache.versionOf?.(path) ?? null;
-  if (etag === null) {
-    // With no version kept there is nothing the stored etag could match, so it isn't asked for.
-    const looked = typeof store.head === "function" && cache.has?.(path) !== false;
-    const head = looked ? await store.head(path).catch(() => null) : null;
-    etag = typeof head?.etag === "string" && head.etag !== "" ? head.etag : null;
-  }
+  // With no version kept there is nothing the stored etag could match, so it isn't asked for.
+  const looked = typeof store.head === "function" && cache.has?.(path) !== false;
+  const head = looked ? await store.head(path).catch(() => null) : null;
+  const etag = typeof head?.etag === "string" && head.etag !== "" ? head.etag : null;
   const kept = etag === null ? undefined : cache.get(path, etag);
   if (kept !== undefined) return kept;
   const object = await getWithLegacyFallback(store, path);

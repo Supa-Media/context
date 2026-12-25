@@ -20,9 +20,9 @@ import { linkedActors, prepareActorLinks, TEXT_VERSION } from "./actorLinks.js";
 import { workspaceFacts } from "./facts.js";
 import { once } from "./readOnce.js";
 import { IS_ABOUT } from "./rows.js";
+import { hasTable } from "./hasTable.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
-const hasTable = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
 const POSITIONS_ROOT = "organization/positions/";
 /** Paths one facts ask names (`facts.js` `PROPS_ASK_PATHS`). */
 const ASK_PATHS = 1_000;

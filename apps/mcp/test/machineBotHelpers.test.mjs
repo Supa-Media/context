@@ -263,6 +263,42 @@ test("the card is read as the start is asked for: off Tex, off computers, paused
   }
 });
 
+test("a bot that needs secrets starts a helper only on a computer kept for its person's bots", async () => {
+  const web = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/environments/web.md": "---\nnetwork: none\nrepos: [acme/app]\n---\n" };
+  const flags = [...ON, "bots.dedicated-computers"];
+  const start = async (options, body = {}, on = flags) => {
+    forgetPlaces();
+    const s = await setup({ notes: web, ...options });
+    return { s, said: await s.ask("assign", s.helper(body), bot("ledger", { flags: on })) };
+  };
+  const kept = { mac: { bots: "mine", dedicated: true } };
+  for (const machineId of ["mac_nora", "any"]) {
+    const { s, said } = await start(kept, { machineId });
+    assert.equal(said.ok, true, JSON.stringify(said));
+    // Its half hour and its own hour's grant are what a helper has anywhere.
+    assert.equal(said.deadline, s.w.clock.at + 30 * 60_000);
+    assert.equal(s.calls.some(([, , body]) => body.long), false);
+    for (const [options, on] of [[{}, flags], [kept, ON]]) {
+      const refused = await start(options, { machineId }, on);
+      assert.deepEqual(refused.said, { ok: false, code: "needsSecrets" });
+      assert.deepEqual([refused.s.sent(), refused.s.calls], [[], []]);
+    }
+  }
+  // Somebody else's is not there, kept or not.
+  const kims = await start({ kim: { bots: "mine", dedicated: true } }, { machineId: "mac_kim" });
+  assert.deepEqual(kims.said, { ok: false, code: "unknown_machine" });
+  // Turned off as the helper starts: nothing is sent, and its grant is ended.
+  forgetPlaces();
+  const s = await setup({ notes: web, ...kept });
+  const mint = s.controlPlane.botRunGrant;
+  s.controlPlane.botRunGrant = async function (...args) {
+    s.w.machines.set("mac_nora", { dedicated: false });
+    return await mint.apply(this, args);
+  };
+  assert.deepEqual(await s.ask("assign", s.helper(), bot("ledger", { flags })), { ok: false, code: "needsSecrets" });
+  assert.deepEqual([s.sent(), s.live.size], [[], 0]);
+});
+
 test("only a helper, and nothing in the body says whose", async () => {
   const s = await setup();
   for (const body of [s.helper({ kind: "turn", turnId: "t", attempt: 1 }), s.helper({ kind: "job", folder: "/srv/code" }), s.helper({ kind: undefined }), s.helper({ kind: "bot" }), s.helper({ bot: { ownerId: KIM, name: "money" } })]) assert.equal((await s.ask("assign", body)).error, "invalid_request");

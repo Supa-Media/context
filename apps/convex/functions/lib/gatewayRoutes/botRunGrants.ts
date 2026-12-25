@@ -55,6 +55,7 @@ export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<str
     botName,
     ...(body.onTex === true ? { onTex: true } : {}),
     ...(body.helper === true ? { helper: true } : {}),
+    ...(body.long === true ? { long: true } : {}),
     token: {
       hashedAccessToken: await hashToken(accessToken),
       hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
