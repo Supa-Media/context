@@ -188,7 +188,7 @@ export function Status({
   const save = data.visitor === undefined && aboutNote ? saveChip({ editor: data.files.editor, now: Date.now(), trashed: data.files.trashed != null }) : null;
   const withSave = save === null ? segments : [save, ...segments];
   const withMirror = withMirrorSegment(withSave, data.files.sync, Date.now()).map((segment) =>
-    onOpenSync !== undefined && (segment.id === "queue" || segment.id === "connection")
+    onOpenSync !== undefined && (segment.id === "queue" || segment.id === "older" || segment.id === "connection")
       ? { ...segment, onPress: onOpenSync }
       : segment,
   );

@@ -29,6 +29,7 @@ import type { ConflictCheck } from "./types";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { stripComments } from "@context/shared/src/comments.cjs";
 import { connectionLine, queueLine, type SyncFacts } from "../../offline/copy";
+import { olderCount, olderDetail } from "./olderEdits/words";
 
 /**
  * What the save claim is made from.
@@ -97,6 +98,7 @@ export interface StatusSegment {
   id:
     | "connection"
     | "queue"
+    | "older"
     | "words"
     | "save"
     | "index"
@@ -470,6 +472,8 @@ export function syncSegments(sync: SyncFacts): StatusSegment[] {
   if (queue !== null) {
     segments.push({ id: "queue", text: queue.text, tone: queue.tone, detail: queue.detail });
   }
+  const older = sync.older ?? 0;
+  if (older > 0) segments.push({ id: "older", text: olderCount(older), tone: "warn", detail: olderDetail(older) });
   return segments;
 }
 
@@ -530,12 +534,15 @@ export function compactSync(
 
   const connection = segments.find((segment) => segment.id === "connection");
   const queue = segments.find((segment) => segment.id === "queue");
+  const older = segments.find((segment) => segment.id === "older");
   const unsent =
     sync === undefined ? 0 : sync.counts.pending + sync.counts.conflicted + sync.counts.rejected;
 
   const parts: string[] = [];
   if (connection !== undefined) {
     parts.push(unsent > 0 ? `${connection.text} · ${group(unsent)}` : connection.text);
+  } else if (older !== undefined && queue?.tone !== "crit") {
+    parts.push(older.text);
   } else if (queue !== undefined) {
     parts.push(queue.text);
   }
@@ -558,7 +565,7 @@ export function compactSync(
 
 /** One block of the phone's sync sheet. */
 export interface SyncSheetSection {
-  id: "connection" | "stuck" | "waiting" | "note" | "mirror";
+  id: "connection" | "stuck" | "waiting" | "older" | "note" | "mirror";
   text: string;
   /** `quiet` only for `mirror` — a whole mirror is a fact, never a warning. */
   tone: "quiet" | "warn" | "crit";
@@ -619,6 +626,10 @@ export function syncSheetSections(
         detail: waiting.detail,
         paths: pending.queued,
       });
+    }
+    const older = sync.older ?? 0;
+    if (older > 0) {
+      sections.push({ id: "older", tone: "warn", text: olderCount(older), detail: olderDetail(older), paths: [] });
     }
   }
   const note = loudSave(save);

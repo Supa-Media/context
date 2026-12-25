@@ -25,6 +25,7 @@
 
 import type { FolderJobsAnswer } from "../folderJobsView";
 import type { Clipboard } from "../clipboard";
+import type { OlderEditsView } from "../olderEdits/useOlderEditsState";
 import type { EditorState } from "../editor";
 import type {
   FormOutcome,
@@ -396,6 +397,8 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * is: the demo console has no queue.
    */
   answerOp?: (id: string, answer: "override" | "retry" | "discard") => void;
+  /** File waiting edits by account. */
+  olderEdits?: OlderEditsView;
 
   /** The last thing that went wrong, or a confirmation of what just happened. */
   notice: string | null;
