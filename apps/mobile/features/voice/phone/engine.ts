@@ -19,10 +19,12 @@ export interface PhoneEngine extends DictationEngine {
 
 export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"], tell: (now: PhoneNow | null, notice?: PhoneNotice) => void = () => {}): PhoneEngine {
   /** The press being heard. A callback from any other one is dropped, which is what makes Discard deaf. */
-  let press: { handlers: DictationHandlers; ready: Promise<boolean>; ending: boolean; timer?: ReturnType<typeof setTimeout> } | null = null;
+  let press: { handlers: DictationHandlers; ready: Promise<boolean>; ending: boolean; gone: AbortController; timer?: ReturnType<typeof setTimeout> } | null = null;
 
   const over = (mine: NonNullable<typeof press>, notice?: PhoneNotice) => {
     clearTimeout(mine.timer);
+    // Given up on or put away: a recording still waiting to be sent must not go later.
+    mine.gone.abort();
     if (press !== mine) return;
     press = null;
     tell(null, notice);
@@ -43,7 +45,7 @@ export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"
       mine.timer = setTimeout(() => fail(mine, "unreachable"), TYPING_MS);
       try {
         const spoken = await recorder.finish();
-        const words = press === mine && spoken !== null ? await toText(spoken) : "";
+        const words = press === mine && spoken !== null ? await toText(spoken, mine.gone.signal) : "";
         if (press !== mine) return;
         over(mine, words === "" ? "unheard" : atLimit ? "limit" : undefined);
         if (words !== "") mine.handlers.final(words);
@@ -60,7 +62,7 @@ export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"
     available: true,
     unavailable: "",
     open(handlers) {
-      const mine: NonNullable<typeof press> = { handlers, ending: false, ready: Promise.resolve(false) };
+      const mine: NonNullable<typeof press> = { handlers, ending: false, gone: new AbortController(), ready: Promise.resolve(false) };
       press = mine;
       tell("opening");
       mine.ready = recorder

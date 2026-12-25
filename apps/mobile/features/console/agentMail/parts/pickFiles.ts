@@ -4,6 +4,7 @@
  * in every build (`native-deps.json` `core`), and are loaded when somebody attaches, not when mail opens.
  */
 
+import type { UIImagePickerPreferredAssetRepresentationMode } from "expo-image-picker";
 import { PICK_TYPES, type OnPhone, type Picked } from "../data/attachments";
 
 export const CAN_PICK = true;
@@ -17,8 +18,10 @@ export const PICK_FROM: readonly { id: PickSource; label: string }[] = [
 /** iOS shows nothing over a menu that is still closing, and never says so: the picker waits for it to be gone. */
 export const MENU_GONE_MS = 500;
 
-/** Photos come as JPEG at this quality, whatever the camera kept, so most go as they are. */
+/** Photos come as JPEG at this quality, so most go as they are. */
 const QUALITY = 0.7;
+/** An iPhone keeps HEIC, which no browser draws, and hands that over unless asked for this. */
+const AS_JPEG = "compatible" as UIImagePickerPreferredAssetRepresentationMode.Compatible;
 
 /** The system's pickers. Replaced by tests, which can't load a module late. */
 export const PICKERS = {
@@ -28,7 +31,7 @@ export const PICKERS = {
 
 async function photos(room: number): Promise<OnPhone[]> {
   const choose = await PICKERS.photos();
-  const result = await choose({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: room, orderedSelection: true, quality: QUALITY });
+  const result = await choose({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: room, orderedSelection: true, quality: QUALITY, preferredAssetRepresentationMode: AS_JPEG });
   if (result.canceled) return [];
   return result.assets.map((asset) => ({ uri: asset.uri, name: asset.fileName ?? "", type: asset.mimeType ?? "image/jpeg", size: asset.fileSize ?? 0 }));
 }

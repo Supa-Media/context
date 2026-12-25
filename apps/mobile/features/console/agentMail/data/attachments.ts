@@ -26,8 +26,8 @@ export const onPhone = (held: Held): held is OnPhone => "uri" in held;
 
 /** Where files are kept, or absent where this page can keep none. */
 export interface FilesPort {
-  /** Stores one file's bytes, sent as `type`. */
-  store: (file: Held, type: string) => Promise<Stored>;
+  /** Stores one file's bytes, sent as `type`. `gone` says it was removed: in the phone app it then stops, or never starts. */
+  store: (file: Held, type: string, gone?: AbortSignal) => Promise<Stored>;
   /** One file's bytes, through the note that names it; null when it did not open. */
   read: (note: string, leaf: string) => Promise<Blob | null>;
 }
@@ -76,6 +76,7 @@ export class Upload {
   /** Settles when the upload does, either way. */
   settled: Promise<void>;
   private readonly ears = new Set<() => void>();
+  private readonly gone = new AbortController();
 
   constructor(
     readonly file: Held,
@@ -96,6 +97,7 @@ export class Upload {
   };
   /** It was taken out of the draft, or its message went. */
   release = () => {
+    this.gone.abort();
     if (this.preview !== null && !onPhone(this.file)) revokeUrl(this.preview);
   };
   private put(state: Upload["state"]) {
@@ -107,9 +109,10 @@ export class Upload {
     // A size of 0 is one the phone's picker did not know.
     const asItIs = !this.picture || (file.size > 0 && file.size <= SEND_AS_IS && PICTURES.includes(file.type));
     const body = asItIs ? file : await (onPhone(file) ? makeSmaller(file) : shrinkPicture(file));
+    if (this.gone.signal.aborted) return;
     if (body === null) return this.put({ is: "failed", problem: FILE_SAY.picture });
     const type = this.picture ? body.type : kindOfFileName(this.name)!.type;
-    const stored = await this.port.store(body, type).catch((): Stored => ({ ok: false, problem: FILE_SAY.failed }));
+    const stored = await this.port.store(body, type, this.gone.signal).catch((): Stored => ({ ok: false, problem: FILE_SAY.failed }));
     if (!stored.ok) return this.put({ is: "failed", problem: stored.problem });
     keepHere(stored.leaf, body);
     this.put({ is: "stored", leaf: stored.leaf });
