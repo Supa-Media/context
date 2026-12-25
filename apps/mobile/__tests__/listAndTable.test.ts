@@ -56,6 +56,15 @@ describe("ListRow", () => {
     expect(byId(box, "b")!.getAttribute("role")).toBeNull();
     expect(box.querySelector('[role="heading"]')!.textContent).toBe("Today");
   });
+
+  /** The group cuts at its rows' edges, so a ring drawn past them showed only its foot (2026-12). */
+  test("the keyboard's ring is drawn inside the row, where its group does not cut it", () => {
+    const box = mount(createElement(ListGroup, { children: createElement(ListRow, { title: "Tide tables", onPress: () => {}, testID: "a" }) }));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+    act(() => byId(box, "a")!.focus());
+    const ring = [...byId(box, "a")!.children].map((node) => getComputedStyle(node)).find((style) => style.position === "absolute" && style.borderTopWidth === "2px")!;
+    for (const side of ["top", "right", "bottom", "left"] as const) expect(Number.parseFloat(ring[side])).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe("Table", () => {
