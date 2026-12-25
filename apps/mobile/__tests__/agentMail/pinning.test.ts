@@ -91,9 +91,24 @@ const parts = () => /^(?:Pinned(.*?))?((?:Your people|Others).*)$/.exec(words())
 const pinned = () => parts()[0];
 const rest = () => parts()[1];
 
+test("Tex and Needs you keep their names in the middle when picked, with the bold name's room always kept", async () => {
+  await show(2);
+  for (const id of ["agent-mail-tex", "agent-mail-asks"]) {
+    const room = () => find(id)!.querySelector<HTMLElement>('[aria-hidden="true"][dir]')!;
+    expect(getComputedStyle(room()).fontWeight).toBe("600");
+    await act(async () => find(id)!.click());
+    await settle();
+    // The picked name's box is the only other thing beside its room.
+    expect(getComputedStyle(room().previousElementSibling!).alignSelf).toBe("center");
+    expect(getComputedStyle(room()).fontWeight).toBe("600");
+  }
+});
+
 test("a pinned chat is a row under Pinned, named and counted, and never listed twice", async () => {
   await show(2);
-  expect(find("agent-mail-tex")!.parentElement!.textContent).toBe("Tex3Needs you");
+  const tiles = find("agent-mail-tex")!.parentElement!.cloneNode(true) as HTMLElement;
+  tiles.querySelectorAll('[aria-hidden="true"]').forEach((each) => each.remove());
+  expect(tiles.textContent).toBe("Tex3Needs you");
   expect(find(`agent-mail-chat-${[ME, "marlow", "quill"].join("--")}`)!.getAttribute("aria-label")).toBe("Regatta week. 3 unread. Pinned");
   expect(find(row("marlow"))!.getAttribute("aria-label")).toBe("Marlow. Shipwright lead. Pinned");
   expect(pinned()).toMatch(/^Regatta week.*Marlow/);
