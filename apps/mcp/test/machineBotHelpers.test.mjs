@@ -7,6 +7,7 @@
  * Every value is synthetic.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { beforeEach, test } from "node:test";
 
 import { forgetPlaces } from "../src/botRunner/texBotCard.js";
@@ -570,7 +571,7 @@ for (const kind of ["helper", "turn"]) test(`a ${kind} has its own run's logins,
   const notes = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/environments/web.md": "---\nnetwork: none\nrepos: [acme/app]\n---\n" };
   const flags = [...TURNS, "bots.dedicated-computers", "bots.computer-logins"];
   const saved = (createdBy, host) => ({ meta: { createdBy, runnerNetwork: { environment: "web", host, header: "Authorization", scheme: "Bearer" } } });
-  const s = await setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true } });
+  const s = await setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true, memoryMb: 65_536 } });
   s.deps.listVault = async () => [saved(NORA, "api.example.org"), saved(KIM, "api.kims.example")];
   const start = (body = {}, on = flags) => s.ask("assign", kind === "turn" ? turnOf(body) : s.helper(body), bot("ledger", { flags: on }));
   // Nobody approved the bot yet, or somebody changed it since.
@@ -588,7 +589,15 @@ for (const kind of ["helper", "turn"]) test(`a ${kind} has its own run's logins,
   assert.equal(said.ok, true, JSON.stringify(said));
   assert.deepEqual(s.sent().at(-1).logins, { url: `${ORIGIN}/machines/out`, hosts: ["api.example.org"] });
   const { logins } = s.w.machines.run(said.runId);
-  assert.deepEqual([logins.grantHash, logins.ownerId, logins.bot, logins.environment], [said.grant, NORA, "ledger", "web"]);
+  assert.deepEqual([logins.grantHash, logins.ownerId, logins.bot, logins.environment, logins.repos], [said.grant, NORA, "ledger", "web", ["acme/app"]]);
+  // Where the bots' GitHub App is for this workspace, the tool is told what it reaches and what to commit as.
+  Object.assign(s.env, { BOT_GITHUB_APP_ID: "1", BOT_GITHUB_INSTALLATION_ID: "2", BOT_GITHUB_APP_KEY: "a made up PRIVATE KEY", BOT_GITHUB_APP_SLUG: "context-bots", BOT_GITHUB_BOT_USER_ID: "42", BOT_GITHUB_WORKSPACES: createHash("sha256").update(WS).digest("hex") });
+  const again = kind === "turn" ? { turnId: "bot_fedcba9876543210" } : { jobId: "thread_gh" };
+  const next = await start({ machineId: "any", ...again });
+  assert.equal(next.ok, true, JSON.stringify(next));
+  const frame = s.sent().at(-1);
+  assert.deepEqual(frame.logins.hosts, ["github.com", "api.github.com", "api.example.org"]);
+  assert.match(kind === "turn" ? frame.system : frame.brief, /For GitHub too, in your repositories alone: .* Commit as .*<42\+context-bots\[bot\]@users\.noreply\.github\.com>\. Your repositories: acme\/app\./);
 });
 
 /** Two bots of Nora's on her kept computer: ledger, whose environment has a saved login, and scout, whose has none. */
