@@ -66,23 +66,11 @@ function appOrigin(env, origin) {
   return (configured ?? origin).replace(/\/+$/, "");
 }
 
-/**
- * How a pairing was made, kept with it until it is claimed. The control plane holds a pairing's facts as text, so the
- * word travels there under a name no runner's own facts may have (`MachineFacts` refuses it).
- */
-const BY_SERVICE = "pairedByService";
-const pairingFacts = ({ facts, service }) => (service === true ? { ...facts, [BY_SERVICE]: true } : facts);
-function pairedAs(held) {
-  const { [BY_SERVICE]: service, ...facts } = held ?? {};
-  return { facts: held ? facts : null, ...(service === true ? { service: true } : {}) };
-}
-
 /** Adds a just-claimed machine to its workspace object; true when the object took it. */
 async function addToObject(env, claimed, started) {
   const stub = workspaceStub(env, claimed.workspaceId);
   if (stub === null) return false;
   const machine = { id: claimed.machineId, ownerId: claimed.ownerId, publicKey: started.publicKey, name: claimed.name ?? started.name, os: started.os ?? started.facts?.os, facts: started.facts ?? null };
-  if (started.service === true) machine.service = true;
   // A device a session paired through its own Context connection takes mail and never jobs, and leaves by a time (`pair_device`).
   if (claimed.mailOnly === true) Object.assign(machine, { mailOnly: true, ...(Number.isSafeInteger(claimed.expiresAt) ? { expiresAt: claimed.expiresAt } : {}) });
   const response = await callTexStore(stub, "ws.machine.add", {}, new TextEncoder().encode(JSON.stringify({ workspaceId: claimed.workspaceId, machine })));
@@ -96,7 +84,7 @@ async function pairStart(request, env, deps, origin) {
   const controlPlane = deps.controlPlane ?? createControlPlane(env);
   for (let tries = 0; tries < 3; tries += 1) {
     const code = (deps.mintCode ?? mintPairingCode)();
-    const started = await controlPlane.texMachinePairStart({ code, publicKey: fields.publicKey, name: fields.name, os: fields.facts.os, facts: pairingFacts(fields) });
+    const started = await controlPlane.texMachinePairStart({ code, publicKey: fields.publicKey, name: fields.name, os: fields.facts.os, facts: fields.facts });
     if (started.taken) continue;
     if (started.refused) return json({ error: "refused" }, started.refused === 429 ? 429 : 400);
     const answer = { pairingId: started.pairingId, code, approveUrl: `${appOrigin(env, origin)}/tex?view=machines&code=${encodeURIComponent(code)}`, expiresAt: started.expiresAt, pollMs: POLL_MS };
@@ -121,7 +109,7 @@ async function pairPoll(request, env, deps, origin) {
   const grant = (deps.mintGrant ?? mintMachineGrant)();
   const claimed = await controlPlane.texMachinePairClaim(fields.pairingId, grant);
   if (claimed.refused) return json({ status: "expired" });
-  if (!(await addToObject(env, claimed, { publicKey: read.publicKey, name: read.name, os: read.os, ...pairedAs(read.facts) }).catch(() => false))) {
+  if (!(await addToObject(env, claimed, { publicKey: read.publicKey, name: read.name, os: read.os, facts: read.facts }).catch(() => false))) {
     // The object never took it: the grant is taken back, and the runner pairs again.
     await controlPlane.texMachineRevoke(claimed.machineId, claimed.ownerId).catch(() => null);
     return json({ error: "try_again" }, 503);
@@ -162,7 +150,7 @@ async function register(request, env, deps, origin) {
   const grant = (deps.mintGrant ?? mintMachineGrant)();
   const registered = await controlPlane.texMachineRegister({ userId: session.actorUserId, workspaceId: session.workspaceId, grant, publicKey: fields.publicKey, name: fields.name, os: fields.facts.os });
   if (registered.refused) return json({ error: "refused" }, registered.refused === 403 ? 403 : 400);
-  if (!(await addToObject(env, registered, { publicKey: fields.publicKey, name: fields.name, facts: fields.facts }).catch(() => false))) {
+  if (!(await addToObject(env, registered, fields).catch(() => false))) {
     await controlPlane.texMachineRevoke(registered.machineId, registered.ownerId).catch(() => null);
     return json({ error: "try_again" }, 503);
   }

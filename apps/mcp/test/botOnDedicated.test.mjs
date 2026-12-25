@@ -101,7 +101,7 @@ test("it never lands on a computer that is not kept for its bots, named or any",
 });
 
 test("a kept computer is its own owner's by user id, and nobody else's", () => {
-  const row = { ownerId: "user_nora", bots: "mine", dedicated: true, service: true };
+  const row = { ownerId: "user_nora", bots: "mine", dedicated: true };
   assert.equal(dedicatedTo(row, "user_nora"), true);
   for (const [machine, who] of [[row, "user_ade"], [{ ...row, bots: "workspace" }, "user_nora"], [{ ...row, dedicated: "true" }, "user_nora"], [null, "user_nora"], [{ ...row, ownerId: undefined }, "user_nora"]]) assert.equal(dedicatedTo(machine, who), false);
 });

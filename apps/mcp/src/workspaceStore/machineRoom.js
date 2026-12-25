@@ -19,23 +19,10 @@ const TURN_EVERY_MB = 16 * GB;
 const MOST_TURNS = 8;
 
 /**
- * Whether the runner there was paired by its own system service. Written once, as it is paired, and never by a
- * hello or a setting. Bots, turns, helpers and logins go nowhere else.
- */
-export const pairedByService = (machine) => machine?.service === true;
-
-/**
  * Whether a computer is only for `ownerId`'s own bots: its owner said so, it is that same person's, and it is lent to
- * nobody. Read from this row alone, never from what a runner says of itself later.
+ * nobody. Read from this row alone, never from what a runner says of itself.
  */
-export const dedicatedTo = (machine, ownerId) => pairedByService(machine) && machine.dedicated === true && machine.bots === "mine" && machine.ownerId === ownerId;
-
-/**
- * What a computer's row says of being kept. `kept` only while it is lent to nobody else: lending it to a chat or to every
- * bot turns it off, and it stays off. `loginEnvironment` is the one environment whose bots run there, from its first
- * login run (`machines.js` `start`); it goes with the mark, and is never a setting.
- */
-export const keptOf = ({ loginEnvironment }, kept) => (kept ? { dedicated: true, ...(typeof loginEnvironment === "string" ? { loginEnvironment } : {}) } : {});
+export const dedicatedTo = (machine, ownerId) => machine?.dedicated === true && machine.bots === "mine" && machine.ownerId === ownerId;
 
 /** Whether room there is counted by memory: only for its owner's bots, and its memory is known. */
 export const countedByMemory = (machine) => dedicatedTo(machine, machine?.ownerId) && Number.isSafeInteger(machine.facts?.memoryMb) && machine.facts.memoryMb > 0;

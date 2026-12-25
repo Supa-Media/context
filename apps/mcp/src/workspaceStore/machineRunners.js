@@ -41,7 +41,7 @@ function runnerFor(machines, machine, bot, online, { loginTools, ...asked }) {
   if (HIDDEN.has(held?.code)) return null;
   // Asked as if it were connected: an offline computer that is also switched off is not worth waiting for.
   const reached = online ? held : machines.admit(machine.id, ask, true);
-  const closed = reached !== null && !ELSEWHERE.has(reached.code) ? reached.code : takesNode(machine, "helper") ? null : "runnerTooOld";
+  const closed = reached !== null && !ELSEWHERE.has(reached.code) ? reached.code : takesNode(machine.facts, "helper") ? null : "runnerTooOld";
   const live = machines.liveRuns(machine.id);
   const kept = !own && machine.limits.keepOneForOwner ? 1 : 0;
   return {

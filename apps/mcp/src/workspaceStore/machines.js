@@ -46,7 +46,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { loginApprovals, LOGIN_VERSION } from "./loginRuns.js";
-import { dedicatedTo, fitsMemory, heldByMemoryAlone, keptOf, pairedByService } from "./machineRoom.js";
+import { dedicatedTo, fitsMemory, heldByMemoryAlone } from "./machineRoom.js";
 
 export { dedicatedTo };
 
@@ -299,8 +299,6 @@ function machineOf(raw, previous = null) {
   const slots = pick("slotCounts", null);
   // Mail-only is the pairing's, fixed at add: a device a session paired through its Context connection (`pair_device`).
   const mailOnly = base.mailOnly === true || (previous === null && given.mailOnly === true);
-  // Fixed at add too: only a runner's system service says it (`machineRoom.js` `pairedByService`).
-  const service = base.service === true || (previous === null && given.service === true);
   const tools = mailOnly ? [] : (pick("tools", ["claude", "codex"]) ?? []).filter((tool) => TOOLS.has(tool));
   const chats = {};
   for (const [key, rule] of Object.entries(pick("chats", {}) ?? {}).slice(0, 50)) if (ID.test(key)) chats[key] = chatRuleOf(rule);
@@ -327,7 +325,10 @@ function machineOf(raw, previous = null) {
     // The owner's alone, from the app's settings; a pairing never brings them (`add` drops them).
     when: whenOf(pick("when", "always")),
     bots: botsOf(pick("bots", "none")),
-    ...keptOf(base, service && pick("dedicated", false) === true && botsOf(pick("bots", "none")) === "mine" && !lentToChat(chats)),
+    // Only while it is lent to nobody else: lending it to a chat or to every bot turns this off, and it stays off.
+    ...(pick("dedicated", false) === true && botsOf(pick("bots", "none")) === "mine" && !lentToChat(chats) ? { dedicated: true } : {}),
+    // The one environment whose bots run there, from its first login run (`start`); gone with the mark. Never a setting.
+    ...(typeof base.loginEnvironment === "string" && pick("dedicated", false) === true && botsOf(pick("bots", "none")) === "mine" && !lentToChat(chats) ? { loginEnvironment: base.loginEnvironment } : {}),
     // Never from the app's settings: only `raise` below sets it, for one day.
     raise: raiseOf(base.raise ?? null),
     // Never from the app's settings either: only `signIn` below sets it.
@@ -335,7 +336,6 @@ function machineOf(raw, previous = null) {
     install: installOf(base.install ?? null),
     // Never from the app's settings or a pairing: only `noted` below sets it.
     ...(noteOf(base.note) ? { note: noteOf(base.note) } : {}),
-    ...(service ? { service: true } : {}),
     ...(mailOnly ? { mailOnly: true } : {}),
     // When a mail-only device leaves on its own, whatever else happens; fixed at add.
     ...(mailOnly && Number.isSafeInteger(base.expiresAt ?? given.expiresAt) ? { expiresAt: base.expiresAt ?? given.expiresAt } : {}),
@@ -427,8 +427,8 @@ export function workspaceMachines(sql, deps = {}) {
       }
       if (patch?.dedicated !== undefined && typeof patch.dedicated !== "boolean") throw new MachineRefused("bad_setting", "dedicated");
       const next = machineOf(patch, machine);
-      // Refused, never quietly dropped: it is lent to somebody, and that ends first, or its service never paired it.
-      if (patch?.dedicated === true && next.dedicated !== true) throw new MachineRefused(pairedByService(machine) ? "lent" : "runnerTooOld", "dedicated");
+      // Refused, never quietly dropped: it is lent to somebody, and that ends first.
+      if (patch?.dedicated === true && next.dedicated !== true) throw new MachineRefused("lent", "dedicated");
       // Nobody else's work joins a run that may use its owner's logins, and none that is already there sees one start:
       // lending waits for what runs here, whether or not the mark was taken off first.
       const live = liveRuns(id);
@@ -564,7 +564,7 @@ export function workspaceMachines(sql, deps = {}) {
       if (machine.when === "away" && (isBot || !own) && machine.facts?.whenRule !== true) return { code: "off" };
       if (!isBot && !own && rule.askFirst && !rule.always.includes(ask.askerId) && ask.approved !== true) return { code: "ask_first" };
       if (!online) return { code: "offline" };
-      if (isBot && (!pairedByService(machine) || machine.facts?.botRuns !== true || (ask.logins === true && machine.facts?.loginForwarder !== true))) return { code: "runnerTooOld" };
+      if (isBot && (machine.facts?.botRuns !== true || (ask.logins === true && machine.facts?.loginForwarder !== true))) return { code: "runnerTooOld" };
       if (machine.status && machine.status.ready === false) return { code: "not_ready" };
       if (machine.pausedUntil !== null && machine.pausedUntil > now()) return { code: "plan_limit", until: machine.pausedUntil };
       if (!machine.tools.includes(ask.tool)) return { code: "tool" };
