@@ -45,3 +45,27 @@ export const MACHINE_RUN_REFUSAL =
 export function machineRunRefuses(session, name) {
   return session?.actorClientId === MACHINE_RUN_CLIENT_ID && MACHINE_RUN_REFUSED_TOOLS.has(name);
 }
+
+/** What `manage area` does that starts a bot's routine or sends its mail to an address outside. */
+const HELD_AREA_FIELDS = ["run_routine", "webhook", "test_webhook"];
+
+export const MACHINE_RUN_HELD =
+  "Not done: a job running on your computer can't start an area routine, publish, or let more people see something. Mail Tex on your job's note what should be done, and why, and keep working: Tex asks the person and their answer comes back to you.";
+
+/**
+ * True when a machine run's call would start an area routine, set or test a bot's webhook, or let more people see
+ * something (`privacy/widening.js`), with the sharing judge on or off. No words settle it: a run holds only what its
+ * brief says, so its `person_said` can't be the person's yes. Let through, as decided for them: an ordinary write into
+ * another workspace (`elsewhereOnly`) and a request with a saved key (`savedKey`), which the judge still reads.
+ *
+ * @param {object} session the connection's own session, never the routed one
+ * @param {string} name the canonical tool name
+ * @param {object} args its arguments, `context` already stripped
+ * @param {() => Promise<object|null>} widening what the call widens, worked out only for a machine run
+ */
+export async function machineRunHolds(session, name, args, widening) {
+  if (session?.actorClientId !== MACHINE_RUN_CLIENT_ID) return false;
+  if (name === "set_area" && HELD_AREA_FIELDS.some((field) => args?.[field] !== undefined)) return true;
+  const widens = await widening();
+  return widens !== null && widens.elsewhereOnly !== true && widens.savedKey !== true;
+}
