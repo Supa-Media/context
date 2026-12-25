@@ -47,6 +47,8 @@ simply the person's: every bot stood twice in their Mail, once for each position
 - **Tex is told when one arrives** (`wakeTexInbox`, over the binding to its Worker), by the person's account id and nothing
   of the ask, which it reads from their list as them. A lost call costs time only: their next check-in finds the ask, or the
   two hours pass. Tex answers from a check-in, whose client `mail.js` signs `tex`; any other name would not settle the ask.
+- **A read of a note's mail says who can open the note**, under its path, as a read of its text does (`mailRead.js`). Tex
+  answers a colleague only from what the whole workspace can read, and takes a read that does not say so as private.
 - **What stays as it was.** Asks from before the switch, comments that ask the position, and what the person writes there
   themselves.
 - **`CONTEXT_TEX_INBOX`**, "on" or a list of workspaces, off in production until Tex's own half is on: alone, it would only
