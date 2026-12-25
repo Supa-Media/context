@@ -9,6 +9,9 @@
  * 3. The alarm set only at the end of `alarm()`: "a run that takes the object down" fails.
  * 4. No `deaths` kept: "a run that takes the object down" fails.
  * 5. No `ensureAlarm` in `status`: "a lost schedule starts again" fails.
+ * 6. `parseSheetInPieces` taking the first line as the header though it is blank: "a large sheet that starts with a
+ *    blank line keeps every row" fails (12,000 rows became the one just fetched, 2026-12-25).
+ * 7. `readSheet` passing on text that parses to no columns: "text with no header is never written over" fails.
  */
 
 import { test } from "node:test";
@@ -18,7 +21,7 @@ import { RUNS_KEPT, thinRuns } from "../src/data/connect/github.js";
 import { parseSheetInPieces } from "../src/data/sync/runParts.js";
 import { DEATHS_PASSED, SYNC_EVERY_MS } from "../src/data/sync/object.js";
 import { parseSheet, serializeSheet } from "../src/sheets/csv.js";
-import { skip, NOW, world, send, status, dataObject } from "./dataSyncWorld.mjs";
+import { skip, NOW, world, send, status, dataObject, arm, sheetOf } from "./dataSyncWorld.mjs";
 
 test("a sheet parsed in pieces is the same sheet, wherever its quotes and line ends fall", () => {
   const cells = ["plain", "", "a,b", 'say "hi"', "two\nlines", "\n\n\n", '"', "é😀", " spaced "];
@@ -37,6 +40,39 @@ test("a sheet parsed in pieces is the same sheet, wherever its quotes and line e
   assert.equal(parseSheetInPieces(wide).errors.some((error) => error.lossy), parseSheet(wide).errors.some((error) => error.lossy));
   assert.equal(parseSheetInPieces(`id\n${"x\n".repeat(200_000)}`).tooLarge, true);
   assert.equal(parseSheetInPieces("").rows.length, 0);
+});
+
+test("a large sheet that starts with a blank line keeps every row through a sync", { skip }, async () => {
+  const w = await world();
+  const { alice } = w;
+  const key = `files/${alice.ids.sheet}.csv`;
+  assert.equal((await arm(w, alice)).status, 200);
+  const fetched = parseSheet(await sheetOf(alice));
+  assert.ok(fetched.rows.length > 0, "the source has rows of its own");
+  const old = Array.from({ length: 12_000 }, (_, n) => Object.fromEntries(fetched.columns.map((column, at) => [column.name, at === 0 ? `old-${n}` : (fetched.rows[0][column.name] || "x").padEnd(column.type === "text" ? 30 : 0, "x")])));
+  const text = serializeSheet({ columns: fetched.columns, rows: old });
+  assert.ok(text.length > 256 * 1024, "more than one piece");
+  for (const start of ["\n", "\r\n", "\n\n", "\ufeff\n", '""\n']) {
+    // Compared as text: a failed deepEqual of 12,000 rows takes minutes and gigabytes to print.
+    assert.ok(JSON.stringify(parseSheetInPieces(start + text).rows) === JSON.stringify(parseSheet(start + text).rows), JSON.stringify(start));
+    await alice.bucket.put(key, start + text);
+    await dataObject(w, alice.pwid).instance.alarm();
+    const after = parseSheet(await sheetOf(alice));
+    assert.equal(after.rows.length, old.length + fetched.rows.length, JSON.stringify(start));
+    assert.equal(after.rows.filter((row) => row[fetched.columns[0].name].startsWith("old-")).length, old.length);
+  }
+});
+
+test("text with no header is never written over", { skip }, async () => {
+  const w = await world();
+  const { alice } = w;
+  assert.equal((await arm(w, alice)).status, 200);
+  await alice.bucket.put(`files/${alice.ids.sheet}.csv`, '""\n""\n');
+  await dataObject(w, alice.pwid).instance.alarm();
+  assert.equal(await sheetOf(alice), '""\n""\n');
+  const [source] = Object.values(dataObject(w, alice.pwid).storage.map.get("sources"));
+  assert.equal(source.last.outcome, "failed");
+  assert.match(source.last.said, /Nothing was written: .*no header/);
 });
 
 test("a full sheet of runs keeps every deploy and every quiet workflow, and the busiest give up their oldest", () => {
