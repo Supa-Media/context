@@ -1,5 +1,6 @@
 //! One queued write, spelled the way the Electron app spells it on disk.
 
+use context_connection::Owner;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -62,6 +63,10 @@ pub struct Entry {
     #[serde(default)]
     pub context: Value,
     pub body: Map<String, Value>,
+    /// Whose meeting it is. It goes out on that person's connection and no other. `None` was written before this was
+    /// kept, or damaged: nobody can say, so it waits here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<Owner>,
     #[serde(default)]
     pub queued_at: i64,
     #[serde(default)]
@@ -91,6 +96,10 @@ pub struct Entry {
 }
 
 impl Entry {
+    pub(crate) fn belongs_to(&self, who: &Owner) -> bool {
+        self.owner.as_ref().is_some_and(|owner| owner.is(who))
+    }
+
     pub fn id_of(session_id: &str, kind: Kind) -> String {
         format!("{session_id}:{}", kind.name())
     }
@@ -101,11 +110,10 @@ impl Entry {
             return Some(entry);
         }
         let mut content = value.as_object()?.clone();
-        content.retain(|key, _| {
-            matches!(
-                key.as_str(),
-                "id" | "sessionId" | "kind" | "context" | "body"
-            )
+        content.retain(|key, value| match key.as_str() {
+            "id" | "sessionId" | "kind" | "context" | "body" => true,
+            "owner" => Owner::deserialize(&*value).is_ok(),
+            _ => false,
         });
         Self::deserialize(Value::Object(content)).ok()
     }

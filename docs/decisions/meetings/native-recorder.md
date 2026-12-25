@@ -88,6 +88,11 @@ yet is kept on the device*). `src/spool.rs` keeps the files and
   meeting and when it asks for the note. Above zero it leaves the note to the
   recorder and does not call the meeting empty.
 
+- Each meeting keeps its owner, set when it begins, and its audio is sent on that
+  person's connection like the rest of it
+  ([meeting-outbox](../desktop/meeting-outbox.md), *Each meeting keeps its
+  owner*). Test: `tests/owner.rs`.
+
 The files are sealed with AES-256-GCM, each bound to its meeting and its place in
 it, under a key in the system's keychain. The phone does not seal its own. A
 computer's disk is easier to read from another program or a backup. With no

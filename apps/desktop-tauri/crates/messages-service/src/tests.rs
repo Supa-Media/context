@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use context_connection::{Credential, Owner};
 use serde_json::json;
 
 use super::*;
@@ -46,6 +47,12 @@ impl TokenSource for Tokens {
     }
     async fn token(&self) -> Option<String> {
         Some("made-up".into())
+    }
+    async fn credential(&self) -> Option<Credential> {
+        None
+    }
+    fn owner(&self) -> Option<Owner> {
+        None
     }
     async fn refused(&self, _token: &str) {}
 }

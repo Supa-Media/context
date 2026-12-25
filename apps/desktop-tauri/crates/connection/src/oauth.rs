@@ -163,6 +163,7 @@ impl Connector {
             access_token: None,
             expires_at: 0,
             scope: String::new(),
+            account: None,
         };
         let form = [
             ("grant_type", "authorization_code"),
@@ -323,6 +324,10 @@ impl Connector {
         record.expires_at = now_ms() + (lifetime - REFRESH_SKEW_SECONDS).max(0) * 1000;
         if let Some(scope) = body["scope"].as_str().filter(|s| !s.is_empty()) {
             record.scope = scope.to_owned();
+        }
+        // A gateway that does not say leaves what an earlier answer said.
+        if let Some(account) = body["account"].as_str().filter(|a| !a.is_empty()) {
+            record.account = Some(account.to_owned());
         }
         Ok(())
     }

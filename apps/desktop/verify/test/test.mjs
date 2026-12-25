@@ -144,6 +144,23 @@ const connected = () => ({
     end: { pending: 3, parked: 0 },
   },
 });
+/** An app that has nobody to send the first meeting as. */
+const keeping = () => {
+  const run = connected();
+  run.gateway.received = sentWhole("mtg_c");
+  const bodies = { session: {}, segments: { segments: [{ text: "hello" }] }, finalize: {} };
+  run.queue = { version: 1, entries: Object.entries(bodies).map(([kind, body]) => ({ sessionId: "mtg_a", kind, body, state: "pending" })) };
+  run.files.push({ name: "outbox.json", get text() { return JSON.stringify(run.queue); } });
+  Object.assign(run.connected, { outbox: { pending: 3 }, held: { pending: 6 }, end: { pending: 6, parked: 0 } });
+  return run;
+};
+sabotage("a kept meeting lost", keeping, judge.judgeConnect, (c) => (c.connected.outbox.pending = 0), "or kept whole");
+sabotage("a kept meeting sent in part", keeping, judge.judgeConnect, (c) => c.gateway.received.unshift(sentWhole("mtg_a")[0]), "or kept whole");
+sabotage("a kept meeting gone from the disk", keeping, judge.judgeConnect, (c) => c.queue.entries.pop(), "or kept whole");
+sabotage("a kept meeting without its words", keeping, judge.judgeConnect, (c) => (c.queue.entries[1].body.segments = []), "or kept whole");
+sabotage("a kept meeting given up on", keeping, judge.judgeConnect, (c) => (c.queue.entries[2].state = "parked"), "or kept whole");
+sabotage("a kept meeting sent on the new connection and still in the queue", keeping, judge.judgeConnect, (c) => c.gateway.received.unshift(...sentWhole("mtg_a").slice(0, 2)), "or kept whole");
+sabotage("a hotel page believed beside a kept meeting", keeping, judge.judgeConnect, (c) => (c.connected.held.pending = 3), "hotel Wi-Fi");
 sabotage("a token in the page", connected, judge.judgeConnect, (c) => (c.connected.seen = '{"t":"at_secret"}'), "never reaches the page");
 sabotage("a token in a log file", connected, judge.judgeConnect, (c) => c.files.push({ name: "app.log", text: "Bearer at_secret" }), "plain text");
 sabotage("asking to read", connected, judge.judgeConnect, (c) => (c.gateway.authorize.scope += " context:read"), "never to read");

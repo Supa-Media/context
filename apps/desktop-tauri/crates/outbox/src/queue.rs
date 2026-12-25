@@ -2,7 +2,9 @@
 
 use crate::entry::{retryable, Entry, Kind, Outcome, Parked, State};
 use crate::segments;
+use context_connection::Owner;
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 
 pub const FINALIZE_TIMEOUT_MS: i64 = 10 * 60 * 1000;
 const MAX_BACKOFF_MS: i64 = 60_000;
@@ -82,8 +84,13 @@ impl Queue {
         kind: Kind,
         mut body: Map<String, Value>,
         context: Option<&str>,
+        owner: Option<&Owner>,
         now: i64,
     ) -> usize {
+        // A meeting has one owner. What is waiting already says who, or that nobody knows, and whoever is connected
+        // when more is written does not change that.
+        let known = self.of(session_id).next().map(|e| e.owner.clone());
+        let owner = known.unwrap_or_else(|| owner.cloned());
         let mut foreign = 0;
         if kind == Kind::Segments {
             foreign = segments::keep_own(session_id, &mut body);
@@ -102,6 +109,7 @@ impl Queue {
                 kind,
                 context,
                 body,
+                owner,
                 queued_at: now,
                 updated_at: now,
                 attempts: 0,
@@ -143,8 +151,9 @@ impl Queue {
         foreign
     }
 
-    /// What to send next. Only the first entry of a meeting may go, and one that cannot holds up its own meeting only.
-    pub fn next(&self, now: i64) -> Option<&Entry> {
+    /// What to send next on this person's connection. Only the first entry of a meeting may go, and one that cannot holds
+    /// up its own meeting only.
+    pub fn next(&self, who: &Owner, now: i64) -> Option<&Entry> {
         let is_head = |e: &Entry| self.of(&e.session_id).all(|other| other.kind >= e.kind);
         // A time further off than any wait is a clock that has since been put right.
         let due = |e: &Entry| {
@@ -152,8 +161,26 @@ impl Queue {
         };
         self.entries
             .iter()
-            .filter(|e| e.state == State::Pending && due(e) && is_head(e))
+            .filter(|e| e.state == State::Pending && e.belongs_to(who) && due(e) && is_head(e))
             .min_by_key(|e| (e.kind.waits_for_others(), e.queued_at, &e.id))
+    }
+
+    /// How many meetings wait for somebody other than this person.
+    pub(crate) fn held_from(&self, who: &Owner) -> usize {
+        let held = self.entries.iter().filter(|e| !e.belongs_to(who));
+        held.map(|e| &e.session_id).collect::<HashSet<_>>().len()
+    }
+
+    /// Writes down the account of this connection's meetings, for when the same person is back on another one.
+    pub(crate) fn learn(&mut self, who: &Owner) -> bool {
+        let mut learned = false;
+        for entry in &mut self.entries {
+            if let Some(owner) = entry.owner.as_ref().and_then(|owner| owner.learned(who)) {
+                entry.owner = Some(owner);
+                learned = true;
+            }
+        }
+        learned
     }
 
     /// Records the answer to `sent`, which is the entry as it was when it went out. If it was written to since, what is
@@ -195,16 +222,18 @@ impl Queue {
         }
     }
 
-    pub(crate) fn needs_recovery(&self, now: i64) -> bool {
-        self.entries.iter().any(|e| stale(e, now).is_some())
+    pub(crate) fn needs_recovery(&self, who: &Owner, now: i64) -> bool {
+        let mut own = self.entries.iter().filter(|e| e.belongs_to(who));
+        own.any(|e| stale(e, now).is_some())
     }
 
     /// A finalize the gateway keeps refusing gets one more try, and then the meeting is marked failed so a person can
     /// press Retry, instead of reading "Finalizing" for ever.
-    pub fn recover_stale_finalize(&mut self, now: i64) {
+    pub fn recover_stale_finalize(&mut self, who: &Owner, now: i64) {
         let due: Vec<_> = self
             .entries
             .iter()
+            .filter(|e| e.belongs_to(who))
             .filter_map(|e| Some((e.id.clone(), stale(e, now)?)))
             .collect();
         for (id, action) in due {
@@ -238,7 +267,8 @@ impl Queue {
                         }],
                     });
                     let Value::Object(body) = body else { continue };
-                    self.write(&session_id, Kind::Session, body, None, now);
+                    let owner = finalize.owner.as_ref();
+                    self.write(&session_id, Kind::Session, body, None, owner, now);
                     let failed = Entry::id_of(&session_id, Kind::Session);
                     if let Some(entry) = self.entry(&failed) {
                         entry.context = finalize.context;
@@ -269,6 +299,10 @@ impl Queue {
         for mut entry in other.entries {
             self.revision += 1;
             let revision = self.revision;
+            let known = self.of(&entry.session_id).next();
+            if let Some(owner) = known.map(|e| e.owner.clone()) {
+                entry.owner = owner;
+            }
             let Some(ours) = self.entry(&entry.id) else {
                 entry.revision = revision;
                 self.entries.push(entry);
