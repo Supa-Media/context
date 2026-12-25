@@ -149,6 +149,7 @@ test/pinnedTeamWords.test.mjs
 test/privacy/readsAsGuest.test.mjs
 test/privacy/sealedChats.test.mjs
 test/chatHome.test.mjs
+test/heldFiles.test.mjs
 test/homeOnlyChat.test.mjs
 test/chatMemoryRecord.test.mjs
 test/readFile.test.mjs
