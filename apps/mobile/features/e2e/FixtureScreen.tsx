@@ -47,6 +47,7 @@ import { PaletteResultsFixture } from "./PaletteResultsFixture";
 import { MeetingCardFixture } from "./MeetingCardFixture";
 import { MeetingJoinFixture } from "./MeetingJoinFixture";
 import { TranscriptionConsentFixture } from "./TranscriptionConsentFixture";
+import { TrashFixture } from "./TrashFixture";
 import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
@@ -251,6 +252,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // A sheet with its column menu, filters and choice cells. See its own header.
   if (first(params.screen) === "sheet") return <SheetFixture />;
   // The shared Banner and its callers. See its own header.
+  if (first(params.screen) === "trash") return <TrashFixture />;
   if (first(params.screen) === "banner") return <BannerFixture />;
   if (first(params.screen) === "transcription-consent") return <TranscriptionConsentFixture view={first(params.at)} />;
   if (first(params.screen) === "meeting-card") return <MeetingCardFixture warn={first(params.warn)} at={first(params.at)} />;
