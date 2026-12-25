@@ -12,7 +12,7 @@
 
 import { splitNote, splitForEditing } from "../frontmatter";
 import { mergeTyping, movedPlace } from "../../collaboration/unseenWords";
-import { hasEveryWord, keepBoth, textEdits } from "../../collaboration/textEdits";
+import { keepBoth, textEdits } from "../../collaboration/textEdits";
 
 /** Whether `text` is `incoming`, or its body: a phone's editor is given a note without its front matter. */
 const isTextOf = (text: string, incoming: string): boolean =>
@@ -49,9 +49,6 @@ export function withLateWords(given: {
   if (since === shown) return null;
   // With no common text known, one that nothing was typed on since the app drew it gives way, as it always has.
   if (since === null && shown === own[0]) return null;
-  // Its own words can come back from a room joined before: only added to, and all there already, they are not put in twice.
-  if (since !== null && !isTextOf(since, incoming) && hasEveryWord(shown, incoming) &&
-    textEdits(since, shown).every((edit) => edit.kind === "insert")) return null;
   if (since === null) {
     const { text, gained } = mergeTyping(shown, keepBoth(shown, incoming), shown, true);
     return { text, place: (at) => movedPlace(at, gained) };
@@ -63,7 +60,7 @@ export function withLateWords(given: {
   /*
     The arriving text has moved on from the last one both sides had, so it may already hold some of what was typed
     since: a room this page filled, then changed by somebody else. The part of each typed insert it holds, as a whole
-    line, counts as agreed, so it is not put in again (Bug Basher's review of context#2059); the rest is merged.
+    line, counts as agreed, so it is not put in again. A word counts as there only where it was typed: one that only shows up later in somebody else's new words is still put in (Bug Basher's and Torvalds's reviews of context#2059); the rest is merged.
   */
   const base = heldSince(since, shown, incoming);
   if (base === shown) return null;

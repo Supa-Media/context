@@ -47,3 +47,9 @@ test("a line typed here that the room doesn't have is put in once, beside somebo
   const after = bind("alpha gamma\n\n", "alpha beta\n\nmy sentence here", "alpha beta\n\n");
   expect(after.room).toBe("alpha gamma\n\nmy sentence here");
 });
+
+test("a word typed here that only shows up in somebody else's new line is still put in (Torvalds's review)", () => {
+  const after = bind("# Trip\none two\nbread and butter", "# Trip\none two and", "# Trip\none two");
+  expect(after.room).toBe("# Trip\none two and\nbread and butter");
+  expect(after.screen).toBe(after.room);
+});

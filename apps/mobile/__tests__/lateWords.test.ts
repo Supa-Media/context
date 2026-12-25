@@ -31,6 +31,10 @@ describe("the text that arrives, with the words typed since", () => {
   test("its own words coming back from a room are not put in twice", () => {
     expect(late(`${BASE} three`, `# Trip\ntheirs\nold line\none two three`, [`${BASE} three`], BASE)).toBe(`# Trip\ntheirs\nold line\none two three`);
   });
+  test("typed words that somebody else's new words happen to contain are kept", () => {
+    expect(late("# Trip\ncall Sam", "# Trip\ncall mom, then ask Sam", ["# Trip\n"], "# Trip\n")).toMatch(/call Sam[\s\S]*call mom, then ask Sam|call mom, then ask Sam[\s\S]*call Sam/);
+    expect(late(`${BASE} and`, `${BASE}\nbread and butter`, [BASE], BASE)).toBe(`${BASE} and\nbread and butter`);
+  });
   test("a phone's body gets them under the front matter that arrives", () => {
     const front = "---\ncreated: 2026-12-25\n---\n\n";
     expect(late(`${BASE} three`, front + BASE, [BASE])).toBe(`${front}${BASE} three`);
