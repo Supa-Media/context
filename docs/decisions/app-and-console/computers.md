@@ -208,7 +208,8 @@ nowhere else:
 
 What holds it:
 
-- **Only that computer's own owner may say so, in the app.** No bot, no Tex action, no pairing, and nothing a runner
+- **Only that computer's own owner may say so, in the app** (the Computers panel, "Kept just for bots?", asked once
+  "Whose bots?" is "Only mine"). No bot, no Tex action, no pairing, and nothing a runner
   reports about itself. The workspace's owner can't either.
 - **Only for that owner's own bots, matched by user id.** `dedicated` stands only while `bots` is `mine` and no chat lets
   anybody else in. Lending the computer turns it off, and it does not come on again by itself.

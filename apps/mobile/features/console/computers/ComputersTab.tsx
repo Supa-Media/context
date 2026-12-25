@@ -10,8 +10,10 @@ import { gatewaySource } from "../../tex/page/texPageSource";
 import { withGatewayMachines } from "../../tex/page/texMachineSource";
 import { placeHref } from "../../tex/page/texPlace";
 import { useThisMac } from "../../tex/page/useThisMac";
+import { useFlagWhereConnected } from "../../flags/useFlag";
 import { ComputersList } from "./ComputersList";
 import { computersActionsOf } from "./computersActions";
+import { DEDICATED_COMPUTERS_FLAG } from "./ownComputersFlag";
 
 /** The person's own personal workspace, whose computers the panel lists: its id, its handle and the gateway. */
 export interface ComputersTarget {
@@ -43,6 +45,7 @@ export function ComputersTab({ workspaceId, handle, endpoint, open }: ComputersT
   // The code the person typed on Add, handed to the source, which looks it up once.
   const pairingCode = useRef<string | null>(null);
   const thisMac = useThisMac();
+  const offerKept = useFlagWhereConnected(DEDICATED_COMPUTERS_FLAG);
 
   const actions = useMemo(() => {
     const token = async (refresh: boolean | { rejected: string }) => (await minting.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
@@ -72,6 +75,7 @@ export function ComputersTab({ workspaceId, handle, endpoint, open }: ComputersT
         key={workspaceId}
         actions={actions}
         thisMac={thisMac}
+        offerKept={offerKept}
         onOpenSettings={(machine) => open(placeHref(handle, { chat: "me", view: "machine", machine }, []))}
       />
     </ScrollView>
