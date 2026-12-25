@@ -49,15 +49,17 @@ jobs:
           cursor=""
           people=0
           queued=0
+          facts=0
           for page in $(seq 1 500); do
             args=$(jq -cn --argjson dry "$DRY_RUN" '{dryRun: $dry}')
             if [ -n "$cursor" ]; then args=$(echo "$args" | jq -c --arg cursor "$cursor" '. + {cursor: $cursor}'); fi
             answer=$(npx convex run functions/accessReachResend:resend "$args" 2>/dev/null)
             people=$((people + $(echo "$answer" | jq -r '.people')))
             queued=$((queued + $(echo "$answer" | jq -r '.queued')))
+            facts=$((facts + $(echo "$answer" | jq -r '.facts')))
             if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then break; fi
             cursor=$(echo "$answer" | jq -r '.cursor')
           done
-          echo "dry_run=$DRY_RUN people=$people queued=$queued"
+          echo "dry_run=$DRY_RUN people=$people queued=$queued facts=$facts"
           echo "### Access reach resend" >> "$GITHUB_STEP_SUMMARY"
-          echo "dry_run=$DRY_RUN people=$people queued=$queued" >> "$GITHUB_STEP_SUMMARY"
+          echo "dry_run=$DRY_RUN people=$people queued=$queued facts=$facts" >> "$GITHUB_STEP_SUMMARY"

@@ -51,6 +51,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
 - [A question about one level reads one level](./storage-and-credentials/one-level-listings.md) (2026-12-24)
+- [The file list is kept in the object's memory](./storage-and-credentials/file-list-in-memory.md) (2026-12-24)
 - [An open app is sent the files that changed, not the whole list](./storage-and-credentials/tree-changes.md) (2026-12-24)
 - [A busy workspace object says busy; nothing about a note falls back to Convex](./storage-and-credentials/no-convex-for-notes.md) (2026-11-06)
 - [A workspace object's background jobs run from one list of due times](./storage-and-credentials/one-alarm-scheduler.md) (2026-12-16)
@@ -339,6 +340,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 
 - Comments are in the note, never beside it
 - The log is append-only
+- [A whole save keeps every comment](./comments.md#a-whole-save-keeps-every-comment) (2026-12-25)
 - Agents comment through write_note, and cannot choose their name
 - Comments are never published
 - Opening a card never moves the text
@@ -461,6 +463,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Finished projects stay on the List; only the oldest past 30 are archived](./app-and-console/projects-list.md#finished-projects-stay-on-the-list-only-the-oldest-past-30-are-archived-seyi-2026-12-09) (2026-12-09)
 - [Every check-in lists the bot's unfinished projects](./app-and-console/bot-presence.md#every-check-in-lists-the-bots-unfinished-projects-seyi-2026-12-09) (2026-12-09)
 - [A bot can run on Cloudflare, and its keys are opened only for one run](./app-and-console/bot-runner.md) (2026-12-11)
+- [One file reaches a bot's box, so it can run on another host](./app-and-console/bot-box-hosts.md) (2026-12-25)
 - [A person first, and short runs](./app-and-console/bot-runner.md#a-person-first-and-short-runs-supa-309-seyi-2026-12-23) (2026-12-23)
 - [Bots share their environment's model sign-ins](./app-and-console/bot-runner.md#bots-share-their-environments-model-sign-ins-supa-300-2026-12-23) (2026-12-23)
 - [A run whose sign-in could not be renewed tries again soon](./app-and-console/bot-sign-in-retry.md) (2026-12-24)
@@ -475,6 +478,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The runner signals a bot's coordinator](./app-and-console/coordinator-signals.md) (2026-12-23)
 - [Light helpers and heavy slots](./app-and-console/bot-runner.md#light-helpers-and-heavy-slots-supa-317-seyi-2026-12-23) (2026-12-23)
 - [A bot run on a lent computer](./app-and-console/computer-runs.md) (2026-12-24)
+- [A run uses a login its computer never holds](./app-and-console/login-forwarder.md) (2026-12-25)
 - [A chat turn or a helper on a person's own computer](./app-and-console/node-runs.md) (2026-12-24)
 - [Runners say what they can do, and threads go where they fit](./app-and-console/runners.md) (2026-12-24)
 - [Computers people lend, and when bots may use them](./app-and-console/computers.md) (2026-12-24)
@@ -751,6 +755,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A mailbox recovers by itself unless the person has to give a permission (owner, 2026-10-20)
 - Mail, calendar, chat, contacts and iMessage are read from their source, not copied into notes (owner, 2026-10-21)
 - The Mac backs up Messages into the person's bucket, as records, never as notes (owner, 2026-10-26)
+- Messages are read on the person's Mac when asked, while it is online, and nothing is copied (owner, 2026-12-24)
 - AI reads Google through its own OAuth client, and never falls back to the person's (2026-10-28)
 
 ## [The desktop shell](./desktop.md)
@@ -892,6 +897,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Auto-merge turns itself on when a pull request is ready
 - The last approval marks it ready
 - Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
+- Stack pull requests that build on each other
 
 ## [Routines](./routines.md)
 

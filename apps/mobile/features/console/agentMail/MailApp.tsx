@@ -11,7 +11,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Linking, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Text } from "../../design/components/Text";
-import { KeyboardRoomMade, useKeyboardRoom } from "../../design/keyboardRoom";
+import { useKeyboardRoom } from "../../design/keyboardRoom";
 import { space } from "../../design/tokens";
 import { useThemedStyles } from "../../design/theme";
 import type { GroupChange, AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
@@ -21,7 +21,6 @@ import { useClosedAsks } from "./data/closed";
 import { useClosedShown } from "./data/closedShown";
 import { askOpen, showingOf, type AskedPage, type OpenThread, type Place } from "./data/address";
 import { boxName, changedGroup, GROUP_LEAST, groupKey, nameProblem, newGroupName, newGroupOf, NO_GROUP, type NewGroup as Making } from "./data/groups";
-import { NoteLinksContext } from "./data/noteLinks";
 import { foundHeld } from "./data/foundHeld";
 import { waitingId } from "./data/outgoing";
 import type { Prompt } from "./data/prompts";
@@ -43,10 +42,10 @@ import { fitColumns, useColumns, type Column } from "./parts/columns";
 import { ClosedBar, ClosedFoot, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
 import { ChatHead } from "./parts/ChatHead";
 import { AsksBar, ChatBar } from "./parts/MiddleBar";
-import { FilesContext } from "./parts/filesPort";
 import { FilePane } from "./parts/FilePane";
 import { AllClear, Finding } from "./parts/Finding";
 import { FindList } from "./parts/FindList";
+import { Handed } from "./parts/Handed";
 import { useMailLook } from "./parts/look";
 import { MailList, nearEnd } from "./parts/MailList";
 import { PhoneMailList } from "./parts/PhoneMailList";
@@ -78,13 +77,9 @@ const HOUR_MS = 60 * MINUTE_MS;
 
 export function MailApp(props: { ports: MailPorts; onBack: () => void }) {
   return (
-    <FilesContext.Provider value={props.ports.files ?? null}>
-      <KeyboardRoomMade.Provider value>
-        <NoteLinksContext.Provider value={props.ports.links ?? null}>
-          <Mail {...props} />
-        </NoteLinksContext.Provider>
-      </KeyboardRoomMade.Provider>
-    </FilesContext.Provider>
+    <Handed ports={props.ports}>
+      <Mail {...props} />
+    </Handed>
   );
 }
 

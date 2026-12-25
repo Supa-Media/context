@@ -90,6 +90,8 @@ jobs:
           node scripts/pr-description.mjs --self-test
           node scripts/merge-group.mjs --self-test
           node scripts/check-hold-label.mjs --self-test
+          # An old run that finishes after an edit or a new label can't let a merge through.
+          node scripts/check-pr-unchanged.mjs --self-test
           node scripts/check-workflow-interpolation.mjs --self-test
           node scripts/tex-preview-ref.mjs --self-test
           node scripts/check-workflow-interpolation.mjs
@@ -238,6 +240,8 @@ jobs:
           node --test scripts/staging-about-you-live.test.mjs
           node --test scripts/first-five-live.test.mjs
           node --test scripts/day-two-live.test.mjs
+          # Deletes made-up people on one preview: who it refuses, that it only reads Cloudflare, that its log is counts.
+          node --test scripts/preview-people-cleanup.test.mjs
           # What a manual job prints into its own public log is the same rule:
           # the image probe repeats a provider's prose, and prose quotes ids.
           node --test scripts/image-model-probe.test.mjs

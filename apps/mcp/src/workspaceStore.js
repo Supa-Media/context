@@ -33,15 +33,17 @@ import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
+import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
 import { workspaceOpens } from "./workspaceStore/opens.js";
 import { workspaceHandles } from "./workspaceStore/handleCache.js";
 import { workspaceAccess } from "./workspaceStore/accessRows.js";
-import { texObjects } from "./texStore/objects.js";
+import { allOrNone, texObjects } from "./texStore/objects.js";
 import { TexObjectRefused } from "./texStore/objects.js";
 import { callTexStore } from "./texStore/wire.js";
 import { workspaceStub } from "./workspaceStore/api.js";
 import { workspaceMembers } from "./workspaceStore/members.js";
+import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
@@ -51,7 +53,7 @@ import { workspaceSearch } from "./workspaceStore/searchIndex.js";
 import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
 import { bindingEmbedder } from "./search/meaning/embed.js";
 import { personRows } from "./workspaceStore/personRows.js";
-import { tokenIndexClient } from "./workspaceStore/tokenIndex.js";
+import { isTokenIndexCall, tokenIndexClient } from "./workspaceStore/tokenIndex.js";
 import { phoneAlertWatch } from "./workspaceStore/phoneAlertWatch.js";
 import { phoneIndexClient } from "./workspaceStore/phoneIndex.js";
 import { phoneAlertsOn, phoneSender } from "./workspaceStore/phoneSend.js";
@@ -83,7 +85,7 @@ import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { workWakeHere } from "./workspaceStore/workWake.js";
 import { MIN_GAP_MS as PERSON_WAKE_GAP_MS, personAskWakeHere } from "./workspaceStore/asks/personWake.js";
-import { askLine, botReads, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
+import { askLine, botReads, cardIsPrivate, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
 import { personUrgency } from "./workspaceStore/mailUrgency.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
@@ -100,6 +102,7 @@ import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
 import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
+import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceStore/texInbox.js";
 import { obligationsDue } from "./workspaceStore/obligations.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
@@ -175,10 +178,15 @@ export class WorkspaceStore {
     return this.texSide;
   }
 
+  /** This object's SQL, its rows counted for `costed`. */
+  sql() {
+    this.meter ??= meteredSql(this.state.storage.sql);
+    return this.meter.sql;
+  }
+
   ready() {
     if (this.store !== null) return this.store;
-    this.meter = meteredSql(this.state.storage.sql);
-    const sql = this.meter.sql;
+    const sql = this.sql();
     // Each note saved here counted as created or edited, by its id (`observability/callCounts.js`), for tex.lc/admin.
     // And a new line in an area's mail, for the bot that holds the area (`workspaceStore/botMail.js`).
     let botMail = null;
@@ -198,6 +206,7 @@ export class WorkspaceStore {
     // And Agent Mail's rows, written from the note as it lands (`workspaceStore/mailRows/`, SUPA-292); null while off.
     let mailRows = null;
     const objects = texObjects(sql, {
+      together: allOrNone(this.state.storage),
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
       onDelete: (key) => (mailRows?.removed(key), this.store?.facts?.projectIndexNoted?.(key), this.store?.grepBuild?.saved([key])),
       onPut: (key, change) => {
@@ -225,6 +234,7 @@ export class WorkspaceStore {
     // What changed in the tree since an open app last asked, in memory only (`workspaceStore/treeChanges.js`).
     rows.treeLog = treeChanges(rows);
     const access = workspaceAccess(sql);
+    const facts = grantFacts(sql);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
     const store = {
@@ -239,9 +249,9 @@ export class WorkspaceStore {
       // The control plane's tree listing, kept until anything here changes (`workspaceStore/treeFilesCache.js`).
       treeFiles: treeFilesCache({ env: this.env }),
       // A word index over that text, so a search is one call here (`workspaceStore/searchIndex.js`).
-      search: workspaceSearch(sql, { rows, objects }),
+      search: workspaceSearch(sql, { rows, objects, together: allOrNone(this.state.storage) }),
       // Its own meaning index (`workspaceStore/meaningIndex.js`), built with the model this Worker is bound to.
-      meaning: workspaceMeaning(sql, { rows, objects, embed: bindingEmbedder(this.env?.AI) }),
+      meaning: workspaceMeaning(sql, { rows, objects, embed: bindingEmbedder(this.env?.AI), together: allOrNone(this.state.storage) }),
       // How often each note is opened, by people and by AI clients, for search to rank by (`workspaceStore/opens.js`).
       opens: workspaceOpens(sql),
       // "A change is coming" (`workspaceStore/marks.js`): left by a writer before it changes the tree in Convex.
@@ -264,7 +274,8 @@ export class WorkspaceStore {
       orgHold: () => orgRouting(this.env, rows.runnerWorkspace())?.hold ?? [],
       // Every connection it keeps is findable from an old refresh token (`workspaceStore/tokenIndex.js`).
       indexRefresh: async (hash, personalWorkspaceId) => await tokenIndexClient(this.env, hash)?.set(personalWorkspaceId),
-      members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows) }),
+      members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows, facts) }),
+      grantFacts: facts,
       // A person's own object (`workspace:<personalWorkspaceId>`), told of a member change (`serveMembers.js`).
       reach: (personalWorkspaceId) => {
         const stub = workspaceStub(this.env, personalWorkspaceId);
@@ -451,7 +462,8 @@ export class WorkspaceStore {
     store.workWake = workWakeHere(store, { env: this.env, managed: unified, cardOf: runnerCards, tell: tellBot, arm: () => this.armFor("workwake") });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
-    store.obligationsDue = obligationsDue(sql);
+    store.obligationsDue = obligationsDue(sql, { handedBack: (handed) => tellHandedBack(store, handed) });
+    setTexInbox(sql, () => texInboxOn(this.env, rows.runnerWorkspace()), texWake(this.env, (work) => this.state.waitUntil?.(work)));
     botMail = botMailWatch(sql, {
       unified,
       // SUPA-228 Step 0: role mail to a person-held or vacant position reaches its assistant or manager.
@@ -623,6 +635,8 @@ export class WorkspaceStore {
       notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, tex: (forTex) => machineEvent(this.env, forTex) }),
     });
     this.store.machineSockets = this.machines;
+    // The person's own Mac while it is online, asked for its Messages (`workspaceStore/macSockets.js`).
+    this.store.macSockets = this.macs = macSockets(this.state, sql);
     // Bots whose cards say `runs_on: computer`: one pending row each, run on a lent computer (`botRunner/machineRun.js`).
     // The gate's half is loaded when a run first starts: it reads the card as the bot's person, through this object's own calls.
     const computerGate = () => import("./botRunner/machineRunGate.js");
@@ -630,6 +644,7 @@ export class WorkspaceStore {
       machines: this.store.machines,
       sockets: this.machines,
       cardOf: runnerCards,
+      cardPrivate: (card) => cardIsPrivate(this.store, card?.path),
       workspaceId: () => rows.workspaceId(),
       start: async (ask, place, steps) => (await computerGate()).startComputerRun(this.env, ask, place, steps),
       finish: async (done) => (await computerGate()).finishComputerRun(this.env, done),
@@ -641,7 +656,7 @@ export class WorkspaceStore {
     // Convex written behind each take-away access write, before the object reports it done (`controlPlane/accessMirror.js`).
     const mirror = async (workspaceId, change) => await createControlPlane(this.env).accessMirror(workspaceId, change);
     watchMembers(this.store, this.access, this.env, { mirror, judgedAgain: () => tree.notice({ all: true }) });
-    watchPerson(this.store, this.access, { mirror });
+    watchPerson(this.store, this.access, { mirror, macs: this.macs });
     keepBotLogins(this.store, { later: (work) => this.state.waitUntil?.(work) });
     return this.store;
   }
@@ -679,6 +694,9 @@ export class WorkspaceStore {
       if (answer.ok && TEX_SAVES.has(call?.op)) this.store?.grepBuild?.saved(call.op === "wipe" ? null : [call.keys ?? call.key].flat().map((key) => `tex ${key}`));
       return answer;
     }
+    // An old refresh token's index object holds two rows and is never a workspace, so none of a workspace's tables are
+    // made for it: they were about 255 rows written for each new token (SUPA-399).
+    if (isTokenIndexCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
     const store = this.ready();
     // A computer bot's status, stop and wake, for the app's route (`botRunner/machineRun.js` `serve`).
     if (opOf(request) === BOT_COMPUTER_OP) {
@@ -689,6 +707,7 @@ export class WorkspaceStore {
     if ((request.headers.get("Upgrade") || "").toLowerCase() === "websocket") {
       const path = new URL(request.url).pathname;
       if (path === "/machine") return this.machines.accept(request);
+      if (path === MAC_OBJECT_PATH) return this.macs.accept(request);
       if (path === MAIL_SOCKET_PATH) return this.mailLive.accept(request);
       return path === "/access" ? this.access.accept(request) : this.tree.accept(request);
     }
@@ -818,6 +837,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return (countObjectCall(this.env, id, "frame.tex", "socket"), this.tex().message(ws, raw));
     if (this.access.owns(ws)) return (countObjectCall(this.env, id, "frame.access", "socket"), await this.access.message(ws, raw));
     if (this.machines.owns(ws)) return (countObjectCall(this.env, id, "frame.machine", "socket"), await this.machines.message(ws, raw));
+    if (this.macs.owns(ws)) return (countObjectCall(this.env, id, "frame.mac", "socket"), this.macs.message(ws, raw));
     if (this.mailLive.owns(ws)) return (countObjectCall(this.env, id, "frame.mail", "socket"), await this.mailLive.message(ws, raw));
     countObjectCall(this.env, id, "frame.tree", "socket");
     await this.tree.message(ws, raw);
@@ -828,6 +848,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return closeQuietly(ws);
     if (this.access.owns(ws)) return this.access.closed(ws);
     if (this.machines.owns(ws)) return await this.machines.closed(ws);
+    if (this.macs.owns(ws)) return this.macs.closed(ws);
     if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }
@@ -837,6 +858,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return closeQuietly(ws);
     if (this.access.owns(ws)) return this.access.closed(ws);
     if (this.machines.owns(ws)) return await this.machines.closed(ws);
+    if (this.macs.owns(ws)) return this.macs.closed(ws);
     if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }

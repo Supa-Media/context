@@ -63,6 +63,3 @@ export function useTakesFiles(box: RefObject<View | null>, take: ((files: File[]
   }, [box, on]);
   return over;
 }
-
-/** Whether this surface can pick a file. */
-export const CAN_PICK = typeof document !== "undefined";

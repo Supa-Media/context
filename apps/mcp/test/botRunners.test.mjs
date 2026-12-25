@@ -55,7 +55,7 @@ test("a bot's environment says its tools, network, repositories, box and who pay
   const [box] = answer.structuredContent.runners;
   assert.deepEqual(box, {
     id: "environment", place: "environment", computer: null, name: "web", engines: ["claude-code"], machine: true, internet: "listed", repos: ["acme/site"],
-    pays: "environment", memoryMb: 8192, resumes: true, online: true, room: null, closed: null,
+    pays: "environment", memoryMb: 8192, resumes: true, online: true, room: null, freeMb: null, closed: null,
   });
   // What it says is what the contract reads, and nothing of the sign-in goes with it.
   assert.deepEqual(nodeRunner.runnersOf(answer.structuredContent.runners), answer.structuredContent.runners);
@@ -82,6 +82,8 @@ test("a bot's box is closed to Tex for any card but one on Tex with our own mode
   for (const lines of [{ harness: "claude-code" }, { harness: "codex", billing: "subscription" }, COMPUTER, { only_my_computers: "on" }]) assert.equal((await box(lines)).closed, "off", JSON.stringify(lines));
   // Without a grant for each run, one helper's would end another's.
   assert.equal((await box({}, ["bots.on-tex"])).closed, "off");
+  // Our cloud's box is for our own bots: anyone else's helpers run on a computer of their own.
+  assert.equal((await box({}, ON.filter((flag) => flag !== "bots.helpers-box"))).closed, "off");
   // Codex signed in beside Claude Code: named only where the card falls back to it.
   const both = async (lines) => {
     const s = await setup({ lines, environment: environmentNote(), signedIn: true });
@@ -99,7 +101,7 @@ test("a computer says what its runner reported: tools signed in, memory, room, a
   const found = byId(await s.runners());
   assert.deepEqual(found["computer:mac_a"], {
     id: "computer:mac_a", place: "computer", computer: "mac_a", name: "mac_a", engines: ["claude-code"], machine: true, internet: "full", repos: null,
-    pays: "computer", memoryMb: 32_768, resumes: true, online: true, room: 3, closed: null,
+    pays: "computer", memoryMb: 32_768, resumes: true, online: true, room: 3, freeMb: null, closed: null,
   });
   assert.deepEqual([found["computer:mac_b"].online, found["computer:mac_b"].closed], [false, null]);
   assert.deepEqual(Object.keys(found), ["computer:mac_a", "computer:mac_b", "environment"]);
@@ -118,6 +120,19 @@ test("a computer that can take no helper says so: switched off, too old, or barr
   assert.equal(byId(await secret.runners())["computer:mac_a"].closed, "needsSecrets");
 });
 
+test("a bot that needs secrets is offered only a computer kept for its person's bots, and never hears which that is", async () => {
+  const kept = { patch: { bots: "mine", dedicated: true } };
+  const flags = [...ON, "bots.dedicated-computers"];
+  const s = await setup({ lines: COMPUTER, environment: environmentNote(), computers: { mac_a: {}, srv: kept } });
+  const closed = async (on) => Object.fromEntries((await s.runners(runOf("ledger", { flags: on }))).filter(({ place }) => place === "computer").map((runner) => [runner.computer, runner.closed]));
+  assert.deepEqual(await closed(flags), { mac_a: "needsSecrets", srv: null });
+  assert.deepEqual(await closed(ON), { mac_a: "needsSecrets", srv: "needsSecrets" });
+  for (const runner of await s.runners(runOf("ledger", { flags }))) assert.ok(!("dedicated" in runner) && !("mine" in runner));
+  // An environment that is gone or broken closes it as it closes every other.
+  const gone = await setup({ lines: { ...COMPUTER, environment: "web" }, computers: { srv: kept } });
+  assert.equal(byId(await gone.runners(runOf("ledger", { flags })))["computer:srv"].closed, "badEnvironment");
+});
+
 test("a computer nobody lent to the bot is not there, and a colleague's only when the card names it", async () => {
   const computers = { mine: {}, unlent: { patch: { bots: "none" } }, kims: { ownerId: KIM, patch: { bots: "workspace" } }, kims_own: { ownerId: KIM, patch: { bots: "mine" } } };
   const ids = async (lines) => (await (await setup({ lines: { ...COMPUTER, ...lines }, computers })).runners()).map(({ id }) => id);
@@ -125,6 +140,11 @@ test("a computer nobody lent to the bot is not there, and a colleague's only whe
   assert.deepEqual(await ids({ computer: "kims" }), ["computer:kims", "environment"]);
   for (const computer of ["unlent", "kims_own", "nobody"]) assert.deepEqual(await ids({ computer }), ["environment"], computer);
   assert.deepEqual(await ids({ computer: "kims", only_my_computers: "on" }), ["environment"]);
+  // A bot on Tex with our own models is offered the computers its card names for helpers, held to the same rules.
+  const tex = { runs_on: null, harness: "pi" };
+  assert.deepEqual(await ids(tex), ["environment"]);
+  assert.deepEqual(await ids({ ...tex, computer: "any" }), ["computer:mine", "environment"]);
+  for (const computer of ["unlent", "kims_own", "nobody"]) assert.deepEqual(await ids({ ...tex, computer }), ["environment"], computer);
   // A stranger's computer runs their bots on Claude Code alone.
   const kims = await setup({ lines: { ...COMPUTER, computer: "kims" }, computers: { kims: { ownerId: KIM, patch: { bots: "workspace" }, facts: { ...NODE_FACTS, tools: ["claude", "codex"].map((name) => ({ name, installed: true, signedIn: true })) } } } });
   const [theirs] = await kims.runners();

@@ -72,6 +72,43 @@ A removal can lose a reply typed into the same thread at the same moment by
 someone else, which an insertion never could. That is accepted: deletes are
 rare and deliberate, and the alternative keeps the words.
 
+## A whole save keeps every comment
+
+SUPA-420, 2026-12-25, approved by two engineering reviewers. An AI client that
+replaced a note's text and left out its comments used to delete them, anyone's,
+and was told only that the note was written. Now the save puts back what it
+left out or changed, as it does for mail, and its answer says how many threads
+were kept. It is one step in the save every client shares
+(`apps/mcp/src/tools/notes/writeComments.js`; the text rules are
+`apps/mcp/src/notes/keepComments.js`), so `write_note`, ChatGPT's
+`update_note` and `save_notes`, and an emptied note all have it.
+
+- **What was stored wins.** A missing or changed thread, reply, resolved mark,
+  pin or suggested edit goes back exactly as stored, and the changed copy goes.
+  A new line typed into the block by hand stays, as before. A save that carries
+  the comments unchanged stores the text it sent.
+- **Only from the current version.** Comments come from the version the save is
+  checked against, so one deleted or redacted since the client read the note is
+  never brought back: that save is a conflict.
+- **Never guessed.** A thread goes back on its words only if they appear once
+  in the stored text and once in the new one, read from the marked text and not
+  from the thread's header, which is cut at 200 characters. Otherwise it stays
+  without a place, and the answer counts it. A thread that had no place gets
+  none. The note page on a computer shows only threads that have a place; the
+  phone's list shows them all.
+- **Encrypted notes too**, though the mail step skips them.
+- **Deleting stays its own action.** `comment: { action: "delete" }` and an
+  owner's `redact` pass `commentsOwn`, an option inside the gateway that no tool
+  call can set. It is not mail's `mailOwn`, which every mail send passes.
+- **Not covered:** a sheet's cell comments, the app's own saves (another route),
+  and restoring an older version, which keeps today's comments.
+
+`CONTEXT_KEEP_COMMENTS = "off"` turns it off; anything else, unset included, is
+on. Putting comments back only when the client asks would lose them again, since
+the client that drops them does not know it did. Reversing this fails
+`apps/mcp/test/wholeSaveComments.test.mjs` and
+`apps/mcp/test/keepComments.test.mjs`.
+
 ## Agents comment through write_note, and cannot choose their name
 
 Dev2 asked for no new tool (2026-09-27), so agents use the tools they already

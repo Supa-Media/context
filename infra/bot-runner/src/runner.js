@@ -28,6 +28,7 @@ import {
 import { agyAction } from "./agy-box.js";
 import { finishClaudeLogin, startClaudeLogin } from "./claudeLogin.js";
 import { startDeviceLogin, checkDeviceLogin } from "./codexLogin.js";
+import { boxOf } from "./box.js";
 import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
   BOT_USER, CLONE_SECONDS, SETUP_SECONDS, HOME, gitEnvOf, PATH, RUN_SECRETS, orchestrationEnv, inboxCommand,
@@ -70,8 +71,8 @@ export class BotRunner extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     // A restarted object starts with no inactivity timeout, so a running container would stop as soon as it went idle.
-    const container = ctx.container;
-    if (container?.running) {
+    const container = boxOf(ctx);
+    if (container.running) {
       void ctx.blockConcurrencyWhile(async () => container.setInactivityTimeout(aliveMsOf(await ctx.storage.get("warm"), keepAliveMs(await ctx.storage.get("kind")))));
     }
   }
@@ -128,7 +129,7 @@ export class BotRunner extends DurableObject {
       if (next !== null && next !== current) await this.storage.setAlarm(next);
       await this.heal();
       this.ctx.waitUntil(this.checkHealth().catch(() => null));
-      if (deliveryRoute({ state, containerRunning: this.ctx.container.running }) === "inbox") {
+      if (deliveryRoute({ state, containerRunning: boxOf(this.ctx).running }) === "inbox") {
         const run = await this.read("run");
         if (run && await this.#forward(run, queue)) return { ok: true, live: true };
       }
@@ -191,7 +192,7 @@ export class BotRunner extends DurableObject {
       }
       if (useHumanSlot && fromPerson(item)) {
         try {
-          const slot = await this.ctx.container.exec(humanInboxCommand(), { user: BOT_USER, env: { PATH, HOME, ITEM: JSON.stringify(item) }, stdout: "ignore", stderr: "ignore" });
+          const slot = await boxOf(this.ctx).exec(humanInboxCommand(), { user: BOT_USER, env: { PATH, HOME, ITEM: JSON.stringify(item) }, stdout: "ignore", stderr: "ignore" });
           if ((await slot.exitCode) === 0) {
             asks = enqueue(asks, item);
             slotted.push(item);
@@ -204,7 +205,7 @@ export class BotRunner extends DurableObject {
         log({ event: "human_reply_slot", routed: "inbox_fallback" });
       }
       try {
-        const process = await this.ctx.container.exec(inboxCommand(), { user: BOT_USER, env: { PATH, HOME, ITEM: JSON.stringify(item) }, stdout: "ignore", stderr: "ignore" });
+        const process = await boxOf(this.ctx).exec(inboxCommand(), { user: BOT_USER, env: { PATH, HOME, ITEM: JSON.stringify(item) }, stdout: "ignore", stderr: "ignore" });
         if ((await process.exitCode) === 0) {
           asks = enqueue(asks, item);
           continue;
@@ -335,9 +336,9 @@ export class BotRunner extends DurableObject {
       log({ event: "run_stop", stopped: false, state });
       return { ok: true, stopped: false, state };
     }
-    const running = this.ctx.container.running;
+    const running = boxOf(this.ctx).running;
     await this.storage.put("stoppedRun", (await this.read("run"))?.startedAt ?? null);
-    if (running) await within(this.ctx.container.destroy(), STEP_MS, "destroy").catch(() => null);
+    if (running) await within(boxOf(this.ctx).destroy(), STEP_MS, "destroy").catch(() => null);
     await this.storage.setAlarm(Date.now());
     log({ event: "run_stop", stopped: true, state, containerRunning: running });
     return { ok: true, stopped: true, state };
@@ -466,10 +467,10 @@ export class BotRunner extends DurableObject {
       validateLaunch(adapter, { run, unified, env, secrets, log });
       stage = "openWorkspace";
       report(stage, "started", "opening");
-      const container = this.ctx.container;
+      const container = boxOf(this.ctx);
       // A parked box takes the run when it may (`warm.js`); otherwise a leftover box goes first, as intercepts are
       // registered before a start.
-      opened = await openBox(container, this.storage, this.ctx.exports, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES));
+      opened = await openBox(container, this.storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES));
       adapter.onContainer?.(log, true);
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
@@ -503,7 +504,7 @@ export class BotRunner extends DurableObject {
       if (stage === "openWorkspace" && !opened) adapter.onContainer?.(log, false);
       if (stage === "eligibility") report("authenticate", "failed", "denied");
       else report(stage, "failed", stage === "openWorkspace" ? "open_failed" : stage === "authenticate" ? "auth_failed" : "launch_failed");
-      if (adapter.authenticate && this.ctx.container.running) await this.ctx.container.destroy().catch(() => null);
+      if (adapter.authenticate && boxOf(this.ctx).running) await boxOf(this.ctx).destroy().catch(() => null);
       await this.endRun(who, quotaUnavailable && run.environmentAccount ? { run, result: { limited: true } } : null, run);
       if (stage !== "openWorkspace" && !(quotaUnavailable && !stepIn(run) && run.environmentHealthyPeers === true)) await rest(this.storage, run);
       return this.failedStart("The run's container couldn't start. It will try again shortly.");
@@ -530,7 +531,7 @@ export class BotRunner extends DurableObject {
 
   async poll() {
     let run = await this.read("run", { startedAt: 0, model: "" });
-    const container = this.ctx.container;
+    const container = boxOf(this.ctx);
     const report = lifecycle(log, run.harness);
     let exit = null;
     if (container.running) {
@@ -718,8 +719,8 @@ export class BotRunner extends DurableObject {
     let events = [];
     let bytes = 0;
     try {
-      if (this.ctx.container.running) {
-        const stdout = decode((await within(this.ctx.container.exec(transcriptCommand(), { user: BOT_USER, env: { PATH, HOME, READER: reader }, stderr: "ignore" }).then((p) => p.output()), STEP_MS, "transcript")).stdout);
+      if (boxOf(this.ctx).running) {
+        const stdout = decode((await within(boxOf(this.ctx).exec(transcriptCommand(), { user: BOT_USER, env: { PATH, HOME, READER: reader }, stderr: "ignore" }).then((p) => p.output()), STEP_MS, "transcript")).stdout);
         const failed = readerErrorOf(stdout);
         // The reader's own error name and message only: never the stream, never transcript text.
         if (failed) log({ event: "transcript_reader_failed", name: failed.name, message: failed.message });
@@ -765,7 +766,7 @@ export class BotRunner extends DurableObject {
       ...(run.urgentExtra === true ? { urgentHuman: true, urgentExtra: Math.max(0, ledger.urgentExtra - 1) } : {}) });
     // Kept before the swap, used or not: the run's end names it, so it never outlives the run.
     if (typeof answer?.run?.grant === "string") await mark({ grants: grantsOf(run, answer) });
-    const swap = swapInjects(this.ctx.container, this.ctx.exports, refreshedInjects(run, answer));
+    const swap = swapInjects(boxOf(this.ctx), refreshedInjects(run, answer));
     const failed = refreshFailed(answer, swap);
     log({ event: "credentials_refresh", ...swap, skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null, ...(failed ? { tries } : {}) });
     if (!failed) await mark({ refreshTries: 0 });
@@ -790,10 +791,10 @@ export class BotRunner extends DurableObject {
     const rateLimited = Boolean(ended?.run?.environmentAccount && hitLimit(ended?.result));
     if (who) await this.gateway("/runner/end", { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner, ...(grants.length > 0 ? { grants } : {}), ...(rateLimited ? { environmentAccount: ended.run.environmentAccount, harness: ended.run.harness, rateLimited: true } : {}) }).catch(() => null);
     // A card with warm_minutes keeps its swept box running for the next run (`warm.js`); anything else destroys it.
-    const warm = ended ? await park(this.ctx.container, this.storage, this.ctx.exports, ended.run, ended.kept) : null;
+    const warm = ended ? await park(boxOf(this.ctx), this.storage, ended.run, ended.kept) : null;
     if (warm?.parked) return log({ event: "warm_parked", minutes: ended.run.warmMinutes });
     if (warm && warm.why !== "off") log({ event: "warm_skipped", why: warm.why });
-    if (this.ctx.container.running) await within(this.ctx.container.destroy(), STEP_MS, "destroy").catch(() => null);
+    if (boxOf(this.ctx).running) await within(boxOf(this.ctx).destroy(), STEP_MS, "destroy").catch(() => null);
   }
 
   async gateway(path, body) {
@@ -828,11 +829,11 @@ export class BotRunner extends DurableObject {
   async probe({ secret, env, model, harness }) {
     const command = harnessOf(harness)?.probe;
     if (!command) return { ok: false };
-    const box = this.ctx.container;
+    const box = boxOf(this.ctx);
     const plan = egressPlan({ environment: { network: "none" }, secrets: [secret] });
     if (plan.intercepts.length !== 1) return { ok: false };
     try {
-      registerEgress(box, this.ctx.exports, plan);
+      registerEgress(box, plan);
       box.start(freshOptions(box, { enableInternet: false }));
       await box.setInactivityTimeout(90000);
       await (await box.exec(trustCommand(), {user:ROOT, stdout:"ignore",stderr:"ignore"})).exitCode;
@@ -846,7 +847,7 @@ export class BotRunner extends DurableObject {
   // ── Claude sign-in ──
 
   async screen() {
-    const out = await (await this.ctx.container.exec(loginScreenCommand(), { user: BOT_USER, stderr: "ignore" })).output();
+    const out = await (await boxOf(this.ctx).exec(loginScreenCommand(), { user: BOT_USER, stderr: "ignore" })).output();
     return decode(out.stdout);
   }
 
@@ -858,7 +859,7 @@ export class BotRunner extends DurableObject {
   async endLogin(loginId) {
     if (loginId !== undefined && (await this.read("login"))?.loginId !== loginId) return;
     await this.storage.delete("login");
-    if (this.ctx.container.running) await this.ctx.container.destroy().catch(() => null);
+    if (boxOf(this.ctx).running) await boxOf(this.ctx).destroy().catch(() => null);
   }
 }
 

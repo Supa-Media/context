@@ -222,6 +222,16 @@ test("a card whose owner is not the person the control plane knows starts nothin
   assert.equal(w2.assigns(server2).length, 0);
   assert.equal(w2.row().reason, "notTheirBot");
   assert.equal(w2.calls.ended.length, 1);
+  // The same refusal with a card its runs can't read, because it is private, says that instead.
+  for (const [cardPrivate, reason] of [[true, "cardPrivate"], [false, "notTheirBot"]]) {
+    const w3 = world({ deps: { cardPrivate: (card) => card.path === "bots/nora/ledger/about.md" && cardPrivate } });
+    w3.gate.findCard = async () => null;
+    const server3 = await w3.connect(await w3.add("mch_nora", "user_nora"));
+    await w3.deliver();
+    assert.equal(w3.assigns(server3).length, 0);
+    assert.equal(w3.row().reason, reason);
+    assert.equal(w3.calls.ended.length, 1);
+  }
 });
 
 test("with no computer online the item waits, mints nothing, and is assigned when one connects", async () => {
@@ -405,10 +415,10 @@ test("with one grant a bot, the computer run's end leaves a live cloud run's gra
 });
 
 test("with the feature off for its person, a card that names a computer starts nothing and keeps no grant", async () => {
-  // What a staff person holds with nothing set in the console: this feature is off for them too until QA passes it.
-  const staff = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.staff === true || flag.defaultOn === true).map(([id]) => id);
-  assert.ok(staff.includes("bots.grant-per-run"));
-  for (const flags of [[], staff]) await startsNothing(world({ flags }));
+  // What a person who isn't staff holds with nothing set in the console: this feature is on for staff alone.
+  const anyone = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.defaultOn === true).map(([id]) => id);
+  assert.ok(anyone.includes("bots.grant-per-run"));
+  for (const flags of [[], anyone]) await startsNothing(world({ flags }));
 });
 
 async function startsNothing(w) {

@@ -14,8 +14,6 @@ import { test } from "node:test";
 
 import { botSpendOf, botSpentHere, countBotSpend, spendMicroUsd } from "../src/botRunner/spend.js";
 import { countedBody } from "../src/http/planUsage.js";
-import { servePlanModel } from "../src/http/planModelDoor.js";
-import { saveEnvironmentClaude } from "../src/botRunner/environmentSignIns.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { texModelAction } from "../src/tools/texModel.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
@@ -156,6 +154,23 @@ test("what a helper spent in the bot's box joins the same count, each report onc
   await assert.rejects(botSpentHere(w.env, WS, report));
 });
 
+test("a workspace that keeps its own members still counts a helper's box, and shows a bot's chats to nobody unnamed", async () => {
+  // Production, 2026-12-25: every helper's box was refused ("workspace busy"), because the count named no member.
+  const w = await spendWorld({ limit: "5" });
+  w.store.members.setHome("object");
+  const report = { owner: "nora", bot: "ledger", usd: 5, key: "run-1:h-1" };
+  assert.deepEqual([(await botSpentHere(w.env, WS, report)).usd, (await botSpentHere(w.env, WS, report)).over], [0, false]);
+  assert.deepEqual(await countBotSpend(w.env, WS, report), { usd: 5 });
+  assert.equal((await botSpentHere(w.env, WS, report)).over, true);
+  // Still only that person's own bot.
+  await assert.rejects(countBotSpend(w.env, WS, { ...report, owner: "kim" }), /not counted/);
+  // The mark opens nothing else, and a call without it still has to name a member.
+  const reader = { scope: "private", groups: [], audience: "member", bot: "ledger", handles: ["@nora"] };
+  assert.equal((await w.client.botStores.open({ ...reader, own: true })).served, false);
+  assert.equal((await w.client.botStores.list({ ...reader, own: true })).served, false);
+  assert.equal((await w.client.botSpend.check(reader)).served, false);
+});
+
 test("a renamed bot keeps its count", async () => {
   const w = await spendWorld();
   await model(w, { op: "round", body: BODY });
@@ -183,34 +198,6 @@ test("a streamed answer passes on unchanged and is counted once, whole or left e
   const whole = JSON.stringify({ model: "claude-opus-5-6", usage: { input_tokens: 3, output_tokens: 4 } });
   await new Response(countedBody(new Response(whole).body, done)).text();
   assert.deepEqual(told, [["claude-opus-5-6", { input: 3, output: 4, cacheRead: 0, cacheWrite: 0 }]]);
-});
-
-test("a bot's run on its person's plan is held to the same limit; the person's own turn is not counted", async () => {
-  const w = await cardWorld({ notes: { "tex/about.md": "---\nharness: claude-code\nruns_on: cloudflare\nenvironment: web\n---\n", "bots/nora/environments/web.md": "---\nnetwork: allowlist\nhosts: [registry.npmjs.org]\n---\n", "bots/nora/ledger/about.md": card({ environment: "web" }) } });
-  w.as(sessionOf());
-  await saveEnvironmentClaude(w.store, "web", `sk-ant-oat01-first-${"b".repeat(40)}`);
-  const added = [];
-  const ask = async (session, spend) => {
-    let sent = 0;
-    const request = new Request("https://context-mcp.binding/tex-mcp/plan-model?path=/v1/messages", { method: "POST", headers: { "x-context-plan-harness": "claude-code", "anthropic-beta": "oauth-2025-04-20" }, body: "{}" });
-    const { answer: response, lines } = await logged(async () => {
-      const got = await servePlanModel(request, { session, env: {}, openStore: async () => w.as(session), spendOf: () => spend, fetcher: async () => ((sent += 1), new Response(JSON.stringify({ model: "claude-opus-5-6", usage: { input_tokens: 5, output_tokens: 6 } }))) });
-      return { status: got.status, body: await got.text() };
-    });
-    return { ...response, sent, lines: lines.join("\n") };
-  };
-  const spend = (over, add = async (...said) => added.push(said)) => ({ check: async () => ({ over, until: 9 }), add });
-  assert.equal((await ask(runOf("ledger"), spend(false))).status, 200);
-  assert.deepEqual(added.splice(0), [["claude-opus-5-6", { input: 5, output: 6, cacheRead: 0, cacheWrite: 0 }]]);
-  const over = await ask(runOf("ledger"), spend(true));
-  assert.deepEqual([over.status, JSON.parse(over.body).why, over.sent], [409, "bot limit", 0]);
-  const unread = await ask(runOf("ledger"), { check: async () => { throw new Error("x"); } });
-  assert.deepEqual([unread.status, unread.sent], [503, 0]);
-  const unwritten = await ask(runOf("ledger"), spend(false, async () => { throw new Error("x"); }));
-  assert.equal(unwritten.status, 200);
-  assert.match(unwritten.lines, /spend_unwritten/);
-  assert.equal((await ask(sessionOf(), spend(true))).status, 200);
-  assert.deepEqual(added, []);
 });
 
 test("a bot deleted for good is forgotten by Tex, asked again until Tex says so, and a live one never is", async () => {

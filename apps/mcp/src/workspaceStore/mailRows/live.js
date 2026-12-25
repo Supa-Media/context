@@ -164,7 +164,7 @@ export function mailSockets(state, sql, store, deps = {}) {
       const notes = store.mailRows.visible(socket.judge);
       const own = (socket.reader.handles ?? []).map((handle) => ({ handle, account: socket.reader.userId }));
       // Named as this reader's own reads name it, or the page would not know the chat it has open.
-      const chats = sameChats(store, { people: [...handlesKept(sql), ...own] });
+      const chats = sameChats(store, { person: socket.reader.userId ?? null, people: [...handlesKept(sql), ...own] });
       for (const change of changes) {
         if (change.person !== null && change.person !== socket.reader.userId) continue;
         if (notes.sees(change.noteId)) send(ws, mailChangeFrame({ ...change.said, chat: chats.of(change.noteId, change.said.chat) }));
