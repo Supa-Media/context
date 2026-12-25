@@ -87,14 +87,15 @@ function killGroup(pid) {
 
 /**
  * Start a Mac app the way Finder does. macOS holds an app started by a script to
- * the script's permissions, so one that is to record has to be opened.
+ * the script's permissions, so one that is to record has to be opened. With no
+ * profile and no page it is the app exactly as installed.
  */
-export function openApp(shell, { profile, url }) {
-  const running = launch({ command: "open", args: ["-W", "-n", "--env", `CONTEXT_DESKTOP_UI_URL=${url}`, shell.bundle, "--args", ...shell.args] }, { profile, installed: true });
+export function openApp(shell, { profile, url } = {}) {
+  const running = launch({ command: "open", args: ["-W", "-n", ...(url ? ["--env", `CONTEXT_DESKTOP_UI_URL=${url}`] : []), shell.bundle, "--args", ...shell.args] }, { profile, installed: true });
   const stopOpen = running.stop;
   running.stop = async (signal) => {
     try {
-      execFileSync("pkill", ["-f", `Contents/MacOS/.*--user-data-dir=${profile}`]);
+      execFileSync("pkill", ["-f", profile ? `Contents/MacOS/.*--user-data-dir=${profile}` : `${shell.bundle}/Contents/MacOS/`]);
       await within(running.ended, 5_000);
     } catch {
       // It has already ended.

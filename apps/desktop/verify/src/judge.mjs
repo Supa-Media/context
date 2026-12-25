@@ -208,19 +208,18 @@ export function fullDiskAsks(log, id) {
   return [...requests.values()].filter((about) => about.includes("kTCCServiceSystemPolicyAllFiles") && named.test(about)).length;
 }
 
-/** `on` is whether this build is meant to read Messages. The released app is not, and Context Preview shows that each row can fail. */
-export function judgeMessages({ on, body, gateway, paths, logged, asks }) {
+/** Each row was seen to fail on a Context Preview that reads Messages (Actions run 51788814246). */
+export function judgeMessages({ stayed, body, gateway, paths, logged, asks }) {
   const status = valueOf(body?.status);
   const dials = paths.filter((path) => path === "/messages/mac/socket").length;
   const extras = ["backup", "live", "sending"].filter((name) => status?.[name] !== undefined);
   return [
+    row("Messages: the app ran as installed", stayed, "it ended by itself"),
     row("Messages: the app connected to the stand-in gateway", body?.gateway === gateway, show(body)),
     row("Messages: macOS's privacy log was read", logged > 0, `${logged} lines`),
-    on
-      ? row("Messages: status says it reads them", status?.live !== undefined, show(status))
-      : row("Messages: status says it is off, with no backup", status?.enabled === false && extras.length === 0, show(status)),
-    row(`Messages: ${on ? "it opens" : "it opens no"} line to the gateway for them`, dials > 0 === on, `${dials} opened`),
-    row(`Messages: ${on ? "it asks" : "it never asks"} for Full Disk Access`, asks > 0 === on, `${asks} asked`),
+    row("Messages: status says it is off, with no backup", status?.enabled === false && extras.length === 0, show(status)),
+    row("Messages: it opens no line to the gateway for them", dials === 0, `${dials} opened`),
+    row("Messages: it never asks for Full Disk Access", asks === 0, `${asks} asked`),
   ];
 }
 

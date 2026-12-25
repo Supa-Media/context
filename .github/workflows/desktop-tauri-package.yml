@@ -204,19 +204,6 @@ jobs:
         run: bash apps/desktop-tauri/packaging/package-mac.sh "$ARCH" preview
       - name: Start it
         run: bash apps/desktop-tauri/packaging/smoke-mac.sh apps/desktop-tauri/packaging/out/*.dmg
-      # The released app must leave Messages alone (desktop-verify.yml). This app
-      # does not, so here the same check shows that it would notice.
-      - uses: pnpm/action-setup@v4
-        if: matrix.arch == 'arm64'
-      - name: The Messages check sees an app that reads them
-        if: matrix.arch == 'arm64'
-        run: |
-          pnpm install --filter "@context/desktop..." --frozen-lockfile
-          mount="$(mktemp -d)"
-          hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount" apps/desktop-tauri/packaging/out/*.dmg
-          ditto "$mount/Context Preview.app" "/Applications/Context Preview.app"
-          cd apps/desktop
-          node verify/src/run.mjs --app "/Applications/Context Preview.app" --runs 0 --only messages --messages on
 
   # Built on the oldest Ubuntu with this web view, so that it runs on newer ones.
   linux:
