@@ -7,6 +7,7 @@ test/agentMakeLogin.test.mjs
 test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
 test/payOwnTurn.test.mjs
+test/payOnePayment.test.mjs
 test/groupPayAsker.test.mjs
 test/answerOnce.test.mjs
 test/askAnswerBy.test.mjs
@@ -699,6 +700,7 @@ test/grepIndex.test.mjs
 test/grepIndexAccess.test.mjs
 test/grepIndexBuild.test.mjs
 test/grepInObject.test.mjs
+test/grepMemory.test.mjs
 test/grepObjectFallback.test.mjs
 test/grepWaitAccess.test.mjs
 test/groupRuleARoom.test.mjs
