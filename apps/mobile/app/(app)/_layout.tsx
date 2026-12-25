@@ -33,6 +33,7 @@ import { useAttemptedHref } from "../../features/auth/attemptedHref";
 import { useRememberedContexts } from "../../features/offline/useRememberedContexts";
 import { useCardKey } from "../../features/cards/useCardKey";
 import { usePrefetchWorkspaceViews } from "../../features/console/files/prefetchWorkspaceViews";
+import { BusyPart, STARTING } from "../../features/observability/timing/busy";
 import { resolveProtectedRoute } from "../../features/auth/redirect";
 import { EMPTY_QUERY_SPEC } from "../../features/console/querySpec";
 import {
@@ -267,7 +268,7 @@ export default function AppLayout() {
   }, [askBinding, ownId]);
   const bindingResults = useQueries(bindingSpec);
 
-  if (decision.action === "wait") return null;
+  if (decision.action === "wait") return <BusyPart id={STARTING} />;
   if (decision.action === "redirect") return <Redirect href={decision.href} />;
 
   /*
@@ -316,7 +317,7 @@ export default function AppLayout() {
     pathname,
     setupPending: results.mySetup === undefined,
   });
-  if (onboarding.action === "wait") return null;
+  if (onboarding.action === "wait") return <BusyPart id={STARTING} />;
   if (onboarding.action === "redirect") return <Redirect href={onboarding.href} />;
 
   const resume = resumeAtLogin({

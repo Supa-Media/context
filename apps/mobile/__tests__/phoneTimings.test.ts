@@ -7,10 +7,21 @@ import { createRoot } from "react-dom/client";
  * Pages, loading states and sent messages timed in the iPhone and Android apps, where there is no page to read
  * (`features/observability/timing/`, docs/decisions/observability/app-timings.md).
  *
- * Sabotage: drop `changed()` from `useBusyPart`'s cleanup, call `pressed()` for every touch, or drop the `online`
+ * Sabotage: draw the first page at once (`starting()` always false), drop `changed()` from `useBusyPart`'s cleanup, call `pressed()` for every touch, or drop the `online`
  * check in `sendClock` → a test here fails.
  */
-jest.mock("react-native", () => ({ Platform: { OS: "ios" }, AppState: { currentState: "active", addEventListener: () => {} } }));
+const mockApp = { currentState: "active", heard: (_: string): void => {} };
+jest.mock("react-native", () => ({
+  Platform: { OS: "ios" },
+  AppState: {
+    get currentState() {
+      return mockApp.currentState;
+    },
+    addEventListener: (_: string, listener: (state: string) => void) => {
+      mockApp.heard = listener;
+    },
+  },
+}));
 jest.mock("../features/offline/store", () => {
   const { memoryStore } = jest.requireActual<typeof import("../features/offline/memory")>("../features/offline/memory");
   const store = memoryStore();
@@ -68,6 +79,55 @@ describe("pages and loading states", () => {
     expect(timing).toMatchObject({ kind: "open", name: "/note/:context/:value", end: "ok" });
     expect(timing!.ms).toBe(1200);
     expect(timing!.gap).toBe(1000);
+  });
+
+  test("a slow sign-in is part of the first load, through the redirect to the first real page (Forge, Dec 25, 2026)", () => {
+    const signingIn = loading("app-starting");
+    screens.pageOpened("/");
+    pass(3500);
+    signingIn();
+    screens.pageOpened("/console");
+    const inbox = loading("phone-inbox-loading");
+    pass(700);
+    inbox();
+    pass(2000);
+    const [timing, ...rest] = queue.takeTimings(10);
+    expect(rest).toEqual([]);
+    expect(timing).toMatchObject({ kind: "launch", name: "/console", end: "ok", gap: 700 });
+    expect(timing!.ms).toBeGreaterThanOrEqual(4200);
+    expect(timing!.ms).toBeLessThan(4300);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test("a launch straight onto a page waits for its gate too, and a tap meanwhile doesn't end it", () => {
+    const signingIn = loading("app-starting");
+    screens.pageOpened("/note/@nora/a");
+    pass(1000);
+    touch(0, 0);
+    pass(1000);
+    signingIn();
+    pass(2000);
+    const [timing, ...rest] = queue.takeTimings(10);
+    expect(rest).toEqual([]);
+    expect(timing).toMatchObject({ kind: "launch", name: "/note/:context/:value" });
+    expect(timing!.ms).toBeGreaterThanOrEqual(2000);
+    expect(timing!.ms).toBeLessThan(2100);
+  });
+
+  test("iOS calling the app active as it starts isn't time away; leaving and coming back is", () => {
+    mockApp.currentState = "inactive";
+    queue.watchHidden();
+    const at = queue.now();
+    pass(50);
+    mockApp.currentState = "active";
+    mockApp.heard("active");
+    queue.noteTiming({ kind: "wait", name: "more", end: "ok" }, at);
+    expect(queue.takeTimings(10)).toHaveLength(1);
+    mockApp.heard("background");
+    pass(50);
+    mockApp.heard("active");
+    queue.noteTiming({ kind: "wait", name: "more", end: "ok" }, at);
+    expect(queue.takeTimings(10)).toEqual([]);
   });
 
   test("a page with no loading state is timed to its first drawing", () => {

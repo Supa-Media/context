@@ -14,6 +14,9 @@ export interface BusyPart {
   said: string | null;
 }
 
+/** What the app's gates say while they wait for sign-in to be restored and draw nothing. */
+export const STARTING = "app-starting";
+
 const parts = new Set<BusyPart>();
 let changed: () => void = () => {};
 

@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { telemetryRoute } from "../privacy";
 import { launchMs } from "../vitals";
-import { busyParts, onBusyChange } from "./busy";
+import { busyParts, onBusyChange, STARTING } from "./busy";
 import { noteTiming, now, type TimingEnd } from "./queue";
 
 /**
@@ -17,6 +17,9 @@ import { noteTiming, now, type TimingEnd } from "./queue";
  *
  * It looks every `LOOK_MS`, and only while something is loading or just after a press, so a page at rest costs
  * nothing.
+ *
+ * A phone's first page draws nothing until sign-in is back: `/` only sends people on, and the gates say they are
+ * waiting (`STARTING`). Until then the launch goes on, through the redirect, to the first page that draws.
  *
  * In the phone apps a page's last part is the last loading state going, or its first drawing where it has none. A
  * screen that waits without one of the shared loading states reads there as drawn at once.
@@ -34,7 +37,7 @@ const BUSY = '[aria-busy="true"],[role="progressbar"],[aria-label="Loading"],[da
 /** The loading states told apart. Any other is `other`, because a test id can hold a value. */
 const WAITS = new Set([
   "admin-loading", "agent-mail-composer", "agent-mail-finding", "agent-mail-more", "areas-waiting", "folder-waiting",
-  "note-didnt-open-trying", "note-loading", "org-loading", "phone-inbox-loading", "phone-notes-loading", "projects-waiting", "tex-job-loading", "whats-new-loading",
+  "app-starting", "note-didnt-open-trying", "note-loading", "org-loading", "phone-inbox-loading", "phone-notes-loading", "projects-waiting", "tex-job-loading", "whats-new-loading",
 ]);
 /** And by what they say, for those with no id of their own. */
 const SAID: Readonly<Record<string, string>> = {
@@ -103,8 +106,13 @@ function changed(records: readonly MutationRecord[]): void {
   if (arrived(records)) partChanged();
 }
 
+/** Whether a phone has started but not yet drawn a page. */
+function starting(): boolean {
+  return native() && open !== null && open.kind === "launch" && open.first === null && (open.name === "/" || busyParts().some(({ id }) => id === STARTING));
+}
+
 function partChanged(): void {
-  if (open === null) return;
+  if (open === null || starting()) return;
   const at = now();
   open.first ??= at;
   open.last = at;
@@ -125,7 +133,7 @@ function look(): void {
   const busy = busyNow();
   if (open !== null) {
     open.busy = busy.size > 0;
-    if (open.busy) {
+    if (open.busy && !starting()) {
       open.first ??= at;
       open.last = open.lastBusy = at;
     }
@@ -156,17 +164,24 @@ function keepLooking(): void {
 export function pageOpened(pathname: string): void {
   if (!native() && !hasPage()) return;
   const at = now();
+  if (open !== null && starting()) {
+    open.name = pageName(pathname);
+    partChanged();
+    return;
+  }
   const launch = !launched;
   launched = true;
   finish(open?.busy ? "left" : "ok");
   for (const [name, since] of waits) noteTiming({ kind: "wait", name, end: "left" }, since, at);
   waits = new Map();
-  // A page opened from another has just drawn its frame; the first page in a browser has drawn nothing yet.
-  const drawn = launch && !native() ? null : at;
+  // A page opened from another has just drawn its frame; the first page has drawn nothing yet.
+  const drawn = launch ? null : at;
   const began = native() ? Math.max(0, at - launchMs()) : 0;
   open = { kind: launch ? "launch" : "open", name: pageName(pathname), at: launch ? began : at - pressedAt <= PAGE_PRESS_MS ? pressedAt : at, first: drawn, last: drawn, lastBusy: null, busy: false };
-  if (native()) onBusyChange(partChanged);
-  else {
+  if (native()) {
+    onBusyChange(partChanged);
+    if (launch) partChanged();
+  } else {
     changes ??= new MutationObserver(changed);
     changes.observe(document.body, { childList: true, subtree: true });
   }
@@ -175,7 +190,7 @@ export function pageOpened(pathname: string): void {
 
 /** Somebody is using the page: what it adds from here on is their doing, so a page that is not busy has loaded. */
 function used(): void {
-  if (open !== null && !open.busy) finish("ok");
+  if (open !== null && !open.busy && !starting()) finish("ok");
 }
 
 function pressed(): void {

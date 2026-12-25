@@ -25,6 +25,8 @@ test("a phone and a computer are told apart, and a place not on the list is neve
   const out = report({ hours: 1, waited: [{ ...row, platform: "web" }, { ...row, platform: "web-phone" }, { ...row, platform: "nora's" }], served: [] });
   assert.match(out, /\| computer browser \| stopped[\s\S]*\| phone browser \| stopped[\s\S]*\| other \| stopped/);
   assert.doesNotMatch(out, /nora/);
+  assert.doesNotMatch(out, /drawn at once/);
+  assert.match(report({ hours: 1, waited: [{ ...row, kind: "open", platform: "ios" }], served: [] }), /shared loading states reads as drawn at once/);
 });
 
 test("a name that is not plain is never printed", () => {
