@@ -110,6 +110,36 @@ jobs:
             -p context-update --test mac --locked -- --nocapture the_signed_app_takes_the_last_electron_release
           /Applications/Context.app/Contents/MacOS/Context --smoke
 
+  # Somebody already on the Rust app, whose own updater has never met a newer one.
+  signed-rust:
+    name: A Rust release updates to the signed one (${{ matrix.os }})
+    if: ${{ inputs.signed_run }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: context-rust-release-*
+          merge-multiple: true
+          run-id: ${{ inputs.signed_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - run: bash apps/desktop-tauri/packaging/update-from-rust.sh 0.2.20 "$RUNNER_TEMP/signed"
+
   # A real Electron, the one the shipped app carries, writes a profile; the
   # import reads it back, keychain and all. The updater checks and swaps really
   # signed apps.
@@ -159,10 +189,11 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          package-manager-cache: false
+          cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -174,6 +205,15 @@ jobs:
         run: bash apps/desktop-tauri/packaging/package-mac.sh "$ARCH" preview
       - name: Start it
         run: bash apps/desktop-tauri/packaging/smoke-mac.sh apps/desktop-tauri/packaging/out/*.dmg
+      # The same look finds nothing in the released app (desktop-verify.yml). Here
+      # it has to find something, or finding nothing there would mean nothing.
+      # The app is not kept: nobody is given one from a run.
+      - name: See it look at Messages
+        if: matrix.arch == 'arm64'
+        run: |
+          set -euo pipefail
+          pnpm install --filter "@context/desktop..." --frozen-lockfile --ignore-scripts
+          bash apps/desktop-tauri/packaging/see-preview-read.sh apps/desktop-tauri/packaging/out/*-mac.zip
 
   # Built on the oldest Ubuntu with this web view, so that it runs on newer ones.
   linux:

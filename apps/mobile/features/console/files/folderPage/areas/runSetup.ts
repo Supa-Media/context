@@ -124,7 +124,7 @@ export function runEdit(run: RunSettings, patch: Partial<RunSettings>): { change
   if (next.harness === "antigravity" && (next.billing !== "subscription" || next.model !== run.model || run.harness !== next.harness)) return {error:"Test a Google model in Harness."};
   if (next.harness !== "antigravity" && next.harness !== "codex" && modelOf(next.model)?.provider !== providerOf(next.billing)) next.model = DEFAULT_MODEL[providerOf(next.billing)];
   if (next.billing !== "subscription") next.plan = null;
-  if (!Number.isFinite(next.dailyLimit) || dollars(next.dailyLimit) === null) return { error: "A daily limit is dollars, more than $0 and up to $1000." };
+  if (!Number.isFinite(next.dailyLimit) || dollars(next.dailyLimit) === null) return { error: "A daily limit is dollars, more than $0 and up to $5000." };
   if (batchMinutesOf(next.batchMinutes) === null) return { error: BATCH_RANGE_WORDS };
   const lines: [keyof RunSettings, string][] = [
     ["runsOn", "runs_on"],
@@ -224,7 +224,7 @@ export function fixDraft(d: AddDraft): AddDraft {
 /** Why a step can't go on yet, or null. */
 export function stepProblem(step: AddStep, d: AddDraft): string | null {
   if (step === "name" && d.name.trim() === "") return "Give it a name.";
-  if (step === "limit" && dollars(d.limit) === null) return "A daily limit is dollars, more than $0 and up to $1000.";
+  if (step === "limit" && dollars(d.limit) === null) return "A daily limit is dollars, more than $0 and up to $5000.";
   if (step === "host" && d.runsOn === "cloudflare" && !cloudAllowed(d.harness)) return `${CLOUD_ONLY_WORDS}.`;
   return null;
 }

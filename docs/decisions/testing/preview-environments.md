@@ -310,9 +310,13 @@ revoked a token). `deletePreview` deletes, in order, the Workers (their Durable
 Object namespaces and secrets go with them), the Workflows, the Convex preview
 deployment (found by its `pr<N>` name with the preview deploy key, so its data,
 env vars and stored storage token go too, instead of waiting for Convex's 5 to
-14 day expiry), the `pr<N>-` buckets after emptying them through the R2 REST
-API, the search databases and indexes, and the bucket-scoped R2 tokens named
-exactly `Context — pr<N>-ctx-<id>`, the shared `pr<N>-ctx-shared` among them. `verifyGone`
+14 day expiry), the bucket-scoped R2 tokens named exactly
+`Context — pr<N>-ctx-<id>`, the shared `pr<N>-ctx-shared` among them, the
+`pr<N>-` buckets after emptying them through the R2 REST API, and the search
+databases and indexes. Tokens go before storage, and the sweep empties one
+preview's buckets for 5 minutes at most (2026-12-25: one large preview took
+runs past their 30 minutes, so later closed previews kept their keys). A bucket
+not emptied in time is a warning, and the next sweep carries on. `verifyGone`
 (`packages/sandbox/src/teardown.mjs`) then lists every one of those kinds and fails
 the run on anything left. A preview deploy that finishes after its pull request
 closed deletes the preview again at its last step, so a sweep that ran mid

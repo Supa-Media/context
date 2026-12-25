@@ -204,6 +204,7 @@ async fn pair_by_session(state: &State, endpoint: &str, name: &str) -> Result<()
             public_key: state.public_key()?,
             name: name.to_string(),
             facts,
+            service: None,
         })
         .send()
         .await?

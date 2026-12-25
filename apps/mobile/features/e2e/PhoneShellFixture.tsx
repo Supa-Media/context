@@ -4,6 +4,7 @@ import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { MailApp } from "../console/agentMail/MailApp";
 import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
+import { FILED, peopleMail } from "../console/agentMail/fake/pinned";
 import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
 import { fakePorts } from "../console/agentMail/fake/ports";
 import { ConsoleGrantSessionContext } from "../agent/useConsoleGrant";
@@ -52,7 +53,7 @@ export function PhoneShellFixture() {
   return (
     <ConvexProvider client={client}>
       <ConsoleGrantSessionContext.Provider value="made-up">
-        <PhoneShellForced.Provider value>{at === "mail" ? <InMail /> : <InNotes />}</PhoneShellForced.Provider>
+        <PhoneShellForced.Provider value>{at === "mail" || at === "sections" || at === "nobody" || at === "nobody-member" ? <InMail at={at} /> : <InNotes />}</PhoneShellForced.Provider>
       </ConsoleGrantSessionContext.Provider>
     </ConvexProvider>
   );
@@ -125,7 +126,8 @@ function mailIn(state: string | undefined): FakeMail {
   return chats === null ? mail : { ...mail, api: { ...mail.api, chats } };
 }
 
-function InMail() {
+/** `sections` has a chat pinned and two sections, `nobody` is somebody new with no mail, and `nobody-member` one who may not add a bot or invite. */
+function InMail({ at }: { at: string }) {
   const data = useHarbor(null);
   const shell = usePhoneShellState({ phone: true, signedIn: true, page: "mail" });
   const [open, setOpen] = useState(true);
@@ -133,8 +135,10 @@ function InMail() {
   const { mail: state } = useLocalSearchParams<{ mail?: string }>();
   const ports = useMemo(() => {
     learnFakeBots(fakeBots());
-    return fakePorts(mailIn(state), { Tex: FakeTex });
-  }, [state]);
+    if (at === "sections") return fakePorts(peopleMail(1, FILED), { Tex: FakeTex });
+    if (at === "mail") return fakePorts(mailIn(state), { Tex: FakeTex });
+    return fakePorts(fakeMail({ threads: [], directs: [], bosses: [], peers: [], closed: [] }), { Tex: FakeTex, ...(at === "nobody" ? { addBot: () => {}, invite: () => {} } : {}) });
+  }, [at, state]);
   const none = () => {};
   return (
     <PhoneShell

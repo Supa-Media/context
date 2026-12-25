@@ -196,8 +196,8 @@ export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}
           held.answered(card, true);
           return held.opened(card, message) ? TAKEN : NOT_TAKEN;
         }
-        // Over the day's limit: it waits with the others for the day to end, or for a raise.
-        if (reply?.answer === "held" && batch()?.heldUntil(card, [...(ended === true ? [] : [message]), ...(message.others ?? []).map((each) => ({ ...each, bot: message.bot }))], taking, reply.until)) return TAKEN;
+        // Over the day's limit, or its computer is away: it waits with the others for the day to end, a raise or the computer.
+        if (reply?.answer === "held" && batch()?.heldUntil(card, [...(ended === true ? [] : [message]), ...(message.others ?? []).map((each) => ({ ...each, bot: message.bot }))], taking, reply.until, reply.computerFor)) return TAKEN;
         const taken = reply?.answer === "taken";
         if (taken) held.answered(card, true);
         held.settled(taking, taken);

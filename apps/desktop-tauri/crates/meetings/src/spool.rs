@@ -433,4 +433,22 @@ mod tests {
             .is_err());
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
     }
+
+    #[test]
+    fn a_keychain_that_opens_later_is_asked_again_and_then_left_alone() {
+        let folder = tempfile::tempdir().unwrap();
+        let asked = Arc::new(Mutex::new(0));
+        let count = asked.clone();
+        let ask = move || {
+            let mut asked = count.lock().unwrap();
+            *asked += 1;
+            (*asked > 1).then_some([7; 32])
+        };
+        let kept = Spool::new(folder.path(), true, Arc::new(ask));
+        let keep = |index| kept.keep(&piece(Channel::Mic, index), b"x", &About::default());
+        assert!(keep(0).is_err());
+        assert!(keep(1).is_ok());
+        assert!(keep(2).is_ok());
+        assert_eq!(*asked.lock().unwrap(), 2);
+    }
 }

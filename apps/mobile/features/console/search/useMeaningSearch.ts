@@ -1,7 +1,8 @@
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { MeaningSearchStatus } from "./meaningSearch";
+import { useQueryWhileSignedIn } from "../useQueryWhileSignedIn";
 
 /**
  * Search by meaning's status and the owner's switch, for the Settings card.
@@ -14,7 +15,7 @@ export interface MeaningSearchView {
 }
 
 export function useMeaningSearch(options: { workspaceId: Id<"workspaces"> | null }): MeaningSearchView {
-  const status = useQuery(
+  const status = useQueryWhileSignedIn(
     api.functions.meaningSearch.status,
     options.workspaceId === null ? "skip" : { workspaceId: options.workspaceId },
   ) as MeaningSearchStatus | undefined;

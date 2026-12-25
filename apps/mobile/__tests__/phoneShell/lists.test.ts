@@ -58,8 +58,12 @@ describe("the phone's Mail list", () => {
     expect(drawn.filter((line) => line.startsWith("ask:"))).toHaveLength(4);
     expect(drawn).toContain("all");
   });
-  test("pinned chats keep their order, ahead of the rest", () => {
-    expect(draws(phoneMailLines({ asks: [], waiting: 0, tex: false, pins: [rows[0]!], rows }))).toEqual(["Chats", "chat:old", "chat:new"]);
+  test("pinned chats and the reader's sections come before the rest, each under its name", () => {
+    const pins = [rows[0]!, { ...chat("b", "2026-12-23T10:00:00Z"), filed: "Boats" }, { ...chat("a", ""), filed: "Ads" }];
+    expect(draws(phoneMailLines({ asks: [], waiting: 0, tex: false, pins, rows }))).toEqual(["Pinned", "chat:old", "Ads", "chat:a", "Boats", "chat:b", "Chats", "chat:new"]);
+  });
+  test("a section whose only chat an ask names has no heading over nothing", () => {
+    expect(draws(phoneMailLines({ asks: [ask("a", "b")], waiting: 1, tex: false, pins: [{ ...chat("b", "2026-12-23T10:00:00Z"), filed: "Boats" }], rows: [] }))).toEqual(["Waiting on you", "ask:a", "Chats"]);
   });
 
   test("with nothing in it, read to the end, it says so in place of Chats", () => {
@@ -75,6 +79,8 @@ describe("the phone's Mail list", () => {
     expect(draws(phoneMailLines({ ...nothing, tex: true, read: true }))).toEqual(["Chats", "tex"]);
     expect(draws(phoneMailLines({ ...nothing, asks: [ask("a", null)], waiting: 1, read: true }))).toEqual(["Waiting on you", "ask:a", "Chats"]);
     expect(draws(phoneMailLines({ ...nothing, waiting: 2, read: true }))).toEqual(["Waiting on you", "all", "Chats"]);
+    // A pinned chat with no mail yet is drawn, so the list is not empty.
+    expect(draws(phoneMailLines({ ...nothing, pins: [chat("never", "")], read: true }))).toEqual(["Pinned", "chat:never", "Chats"]);
   });
 });
 

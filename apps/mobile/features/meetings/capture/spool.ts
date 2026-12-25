@@ -1,3 +1,4 @@
+import { currentAccount, homeOf } from "../../offline/account";
 import { deviceSpool } from "./spoolDevice";
 import {
   byMeetingThenIndex,
@@ -137,6 +138,7 @@ export function memorySpool(
       const key = `${placement.meetingId}/${placement.index}`;
       const chunk: SpooledChunk = {
         ...placement,
+        account: homeOf(placement.account === undefined ? currentAccount() : placement.account),
         chunkId: `${placement.meetingId}-${placement.index}`,
         mimeType: source.mimeType,
         key,
@@ -169,9 +171,16 @@ export function memorySpool(
       }
       spoolChanged();
     },
-    forgetAll(): { left: number } {
-      held.clear();
-      bodies.clear();
+    moveAccount(from: string, into: string): void {
+      for (const [key, chunk] of held) if (chunk.account === from) held.set(key, { ...chunk, account: into });
+      spoolChanged();
+    },
+    forgetAll(account: string | null): { left: number } {
+      for (const [key, chunk] of held) {
+        if (account === null || chunk.account !== account) continue;
+        held.delete(key);
+        bodies.delete(key);
+      }
       spoolChanged();
       return { left: 0 };
     },

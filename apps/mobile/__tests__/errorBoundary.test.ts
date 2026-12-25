@@ -182,7 +182,7 @@ describe("the root error boundary", () => {
     // `Slot` needs a router). Reading it is the honest check.
     const layout = readFileSync(join(__dirname, "../app/_layout.tsx"), "utf8");
     const boundary = layout.indexOf("<ErrorBoundary>");
-    const provider = layout.indexOf("<SupaConvexProvider");
+    const provider = layout.indexOf("<AccountConnection");
     const slot = layout.indexOf("<Slot />");
 
     expect(provider).toBeGreaterThan(-1);

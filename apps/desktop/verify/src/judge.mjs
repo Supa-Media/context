@@ -197,6 +197,48 @@ export function judgeOfflineMeeting({ ended, early, sent, heard }) {
   ];
 }
 
+/**
+ * How many files this app opened after `from` and before `to`, and how many of
+ * them were a person's Messages, out of `eslogger open`: a line of JSON for each
+ * file any program on the Mac opened. macOS's own privacy log would not do. A
+ * cloud Mac has System Integrity Protection off, and there it lets every app read
+ * Messages without a request to log.
+ */
+export function filesOpened(lines, bundle, from = 0, to = Infinity) {
+  const opened = lines.flatMap((line) => {
+    try {
+      const { time, process, event } = JSON.parse(line);
+      const at = Date.parse(time);
+      return at >= from && at < to && process.executable.path.startsWith(`${bundle}/Contents/`) ? [event.open.file.path] : [];
+    } catch {
+      return [];
+    }
+  });
+  return { all: opened.length, messages: opened.filter((path) => /\/Library\/Messages(\/|$)/.test(path)).length };
+}
+
+/**
+ * `installed` and `connected` are what each start opened. `reads` is for Context
+ * Preview, which reads Messages only as installed: the same look at it has to
+ * notice, and with a folder of its own it is as quiet as the release.
+ */
+export function judgeMessages({ stayed, body, gateway, paths, installed, connected, reads = false }) {
+  const status = valueOf(body?.status);
+  const dials = paths.filter((path) => path === "/messages/mac/socket").length;
+  const extras = ["backup", "live", "sending"].filter((name) => status?.[name] !== undefined);
+  return [
+    row("Messages: the app ran as installed", stayed, "it ended by itself"),
+    row("Messages: the app connected to the stand-in gateway", body?.gateway === gateway, show(body)),
+    row("Messages: the files each start opened were seen", installed.all > 0 && connected.all > 0, `${installed.all} and ${connected.all}`),
+    row("Messages: status says it is off, with no backup", status?.enabled === false && extras.length === 0, show(status)),
+    row("Messages: it opens no line to the gateway for them", dials === 0, `${dials} opened`),
+    reads
+      ? row("Messages: as installed it looks at them", installed.messages > 0, "never looked")
+      : row("Messages: as installed it never opens them", installed.messages === 0, `${installed.messages} opened`),
+    row("Messages: with a folder of its own it never opens them", connected.messages === 0, `${connected.messages} opened`),
+  ];
+}
+
 export function judgeUpgrade({ before, after, mark }) {
   const was = before?.outbox?.value?.pending;
   const now = after?.outbox?.value?.pending;

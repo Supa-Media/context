@@ -37,7 +37,12 @@ pub struct CodexPlan<'a> {
     pub model: Option<&'a str>,
     /// The run is on its environment's login (`logins.rs`), so the person's own `config.toml` is left out.
     pub brought: bool,
+    /// The run is in a box (`boxes.rs`), which is the wall. Codex's own needs rights no box is given.
+    pub boxed: bool,
 }
+
+/// The names, never the values, of what a box's own way out is told by (`logins.rs`).
+const WAY_OUT: &[&str] = &["HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE"];
 
 /// Codex's complaint that the thread it was asked to resume is not on this computer. It is a plain line on stderr;
 /// every line that carries somebody's words is JSON.
@@ -65,7 +70,9 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
     }
     // Codex's own sandbox always: read-only for a read run, else the run's
     // folder, with the network only when the run may use it.
-    let sandbox = if p.read_only {
+    let sandbox = if p.boxed {
+        "danger-full-access"
+    } else if p.read_only {
         "read-only"
     } else {
         "workspace-write"
@@ -93,6 +100,16 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
         "-c".into(),
         "mcp_servers.context.default_tools_approval_mode=\"approve\"".into(),
     ]);
+    if p.boxed {
+        // Codex starts such a server with a few settings of its own choosing. In a box the way out is one it must be told.
+        a.extend([
+            "-c".into(),
+            format!(
+                "mcp_servers.context.env_vars={}",
+                serde_json::json!(WAY_OUT)
+            ),
+        ]);
+    }
     a.push(if p.prompt_on_stdin {
         "-".into()
     } else {
@@ -318,6 +335,7 @@ mod tests {
             prompt_on_stdin: false,
             model: None,
             brought: false,
+            boxed: false,
         };
         let a = args(&p);
         let joined = a.join(" ");

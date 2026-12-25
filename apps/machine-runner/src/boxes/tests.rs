@@ -1,0 +1,206 @@
+//! What a box is started with and what is left of it. `forwarder/tests/boxes.rs` tries the walls in real ones.
+
+use super::*;
+use serde_json::json;
+
+pub(crate) fn assign(more: serde_json::Value) -> Assign {
+    let mut a = json!({
+        "runId": "run_1", "jobId": "turn_a", "part": 1, "tool": "claude", "folder": "@work", "permission": "full",
+        "brief": "b", "doneWhen": "", "grant": { "token": "t", "expiresAt": 1, "mcpUrl": "https://x/mcp" },
+        "deadline": 60_000, "fromOwner": true, "network": true, "helpers": false, "computerUse": false, "kind": "bot",
+        "logins": { "url": "https://x/machines/out", "hosts": ["api.anthropic.com"], "claude": "sign-in" }
+    });
+    for (name, value) in more.as_object().unwrap() {
+        a[name] = value.clone();
+    }
+    serde_json::from_value(a).unwrap()
+}
+
+fn state() -> (tempfile::TempDir, State) {
+    let d = tempfile::tempdir().unwrap();
+    let s = State::open(Some(d.path().join("state"))).unwrap();
+    (d, s)
+}
+
+fn opened(state: &State, more: serde_json::Value) -> Boxed {
+    let exe = std::env::current_exe().unwrap();
+    let a = assign(more);
+    // A dropped box keeps its folder until podman has ended it, a moment later.
+    for _ in 0..200 {
+        if let Some(open) = Boxed::open(state, &a, &exe, 0).unwrap() {
+            return open;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("its folder is still in use");
+}
+
+#[test]
+fn a_box_takes_only_its_owners_run_with_its_environments_login() {
+    assert!(!refused(&assign(json!({}))));
+    assert!(!refused(&assign(json!({ "permission": "read" }))));
+    let codex = json!({ "tool": "codex", "logins": { "url": "https://x/machines/out", "hosts": ["api.openai.com"], "codex": "key" } });
+    assert!(!refused(&assign(codex)));
+    for no in [
+        json!({ "fromOwner": false }),
+        json!({ "network": false }),
+        json!({ "computerUse": true }),
+        json!({ "logins": null }),
+        json!({ "tool": "codex", "permission": "read", "logins": { "url": "https://x/machines/out", "hosts": ["api.openai.com"], "codex": "key" } }),
+        // A login for Claude is no login for Codex.
+        json!({ "tool": "codex" }),
+    ] {
+        assert!(refused(&assign(no.clone())), "{no}");
+    }
+}
+
+#[test]
+fn every_wall_is_in_what_podman_is_told() {
+    let (_d, state) = state();
+    let long = opened(&state, json!({}));
+    let args = long.args(true, &["HTTPS_PROXY"]);
+    for wall in [
+        "--network=none",
+        "--cap-drop=all",
+        "--security-opt=no-new-privileges",
+        "--user=1000:1000",
+        "--read-only",
+        "--security-opt=seccomp=",
+        "--pull=never",
+        "--http-proxy=false",
+        "--pid=private",
+        "--ipc=private",
+        "--memory=6144m",
+        "--memory-swap=6144m",
+        "--pids-limit=4096",
+        // Its deadline and a minute.
+        "--timeout=120",
+    ] {
+        assert!(
+            args.iter()
+                .any(|a| a == wall || wall.ends_with("seccomp=") && a.starts_with(wall)),
+            "{wall}"
+        );
+    }
+    // Nothing here turns one off again, and no value of the run's is an argument.
+    for never in [
+        "privileged",
+        "unconfined",
+        "cap-add",
+        "--device",
+        "=host",
+        "HTTPS_PROXY=",
+    ] {
+        assert!(!args.iter().any(|a| a.contains(never)), "{never}");
+    }
+    let mounts: Vec<&String> = args.iter().filter(|a| a.starts_with("--mount")).collect();
+    assert_eq!(mounts.len(), 4, "{mounts:?}");
+    let quick = opened(&state, json!({ "runId": "run_2", "memoryMb": 2048 }));
+    let args = quick.args(false, &[]);
+    assert!(args.contains(&"--memory=2048m".to_string()));
+    assert!(!args.contains(&"--interactive".to_string()));
+}
+
+#[test]
+fn a_computer_that_can_not_keep_the_walls_is_unfit() {
+    assert_eq!(unfit("true v2 true [cpu memory pids]"), None);
+    for no in [
+        "false v2 true [cpu memory pids]",
+        "true v1 true []",
+        "true v2 false [cpu memory pids]",
+        "true v2 true [cpu pids]",
+        "true v2 true [memory]",
+        "",
+    ] {
+        assert!(unfit(no).is_some(), "{no}");
+    }
+}
+
+#[test]
+fn only_the_conversation_is_left_and_only_its_next_box_finds_it() {
+    let (_d, state) = state();
+    let first = opened(&state, json!({}));
+    let home = first.folder.join("home");
+    std::fs::create_dir_all(home.join(".claude/projects")).unwrap();
+    std::fs::write(home.join(".claude/projects/words"), "said").unwrap();
+    std::fs::write(home.join("work/secret"), "x").unwrap();
+    // Left as some tools leave them, and a link to where a run has no business.
+    let shut = home.join("work/shut");
+    std::fs::create_dir(&shut).unwrap();
+    std::fs::write(shut.join("f"), "x").unwrap();
+    let mode = |p: &Path, m: u32| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    };
+    mode(&shut, 0o500);
+    let outside = state.dir.join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(outside.join("kept"), "x").unwrap();
+    mode(&outside, 0o711);
+    std::os::unix::fs::symlink(&outside, home.join(".codex")).unwrap();
+    std::os::unix::fs::symlink(&outside, home.join("work/link")).unwrap();
+    first.keep("session-1");
+    let folder = first.folder.clone();
+    only_the_conversation(&folder);
+    let left = |dir: &Path| -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(left(&folder), ["home"]);
+    assert_eq!(left(&folder.join("home")), [".claude"]);
+    assert_eq!(left(&outside), ["kept"]);
+    use std::os::unix::fs::PermissionsExt;
+    let after = std::fs::metadata(&outside).unwrap().permissions().mode();
+    assert_eq!(after & 0o777, 0o711);
+
+    // Not while the first box still has it.
+    let again = json!({ "runId": "run_2", "resumeSession": "session-1" });
+    let exe = std::env::current_exe().unwrap();
+    assert!(Boxed::open(&state, &assign(again), &exe, 0)
+        .unwrap()
+        .is_none());
+    drop(first);
+    let next = opened(
+        &state,
+        json!({ "runId": "run_2", "resumeSession": "session-1" }),
+    );
+    assert_eq!(next.folder, folder);
+    assert!(next.folder.join("home/.claude/projects/words").exists());
+    // Another run gets a folder of its own, and a conversation that is not here is said to be gone.
+    assert_ne!(opened(&state, json!({ "runId": "run_3" })).folder, folder);
+    for gone in ["session-2", "../sessions/session-1", ""] {
+        let a = assign(json!({ "runId": "run_4", "resumeSession": gone }));
+        assert!(
+            Boxed::open(&state, &a, &exe, 0).unwrap().is_none(),
+            "{gone}"
+        );
+    }
+}
+
+#[test]
+fn a_conversation_is_forgotten_a_week_after_its_last_box() {
+    let (_d, state) = state();
+    for (run, session) in [("run_1", "s-1"), ("run_2", "s-2")] {
+        opened(&state, json!({ "runId": run })).keep(session);
+    }
+    opened(&state, json!({ "runId": "run_3" }));
+    let homes = homes(&state);
+    let long_ago = SystemTime::now() - Duration::from_secs(60 * 60);
+    let age = |path: PathBuf| {
+        let f = std::fs::File::open(path).unwrap();
+        f.set_modified(long_ago).unwrap();
+    };
+    age(homes.join("sessions/s-1"));
+    // The second one's folder is as old, and its conversation went on since.
+    for run in ["run_1", "run_2", "run_3"] {
+        age(homes.join(run));
+    }
+    forget_before(&homes, SystemTime::now() - Duration::from_secs(60));
+    assert!(home_of(&state, "s-1").is_none() && !homes.join("run_1").exists());
+    assert!(home_of(&state, "s-2").is_some());
+    assert!(!homes.join("run_3").exists());
+}

@@ -1,8 +1,9 @@
 /**
  * The apex's public, indexable pages that are not the app: `/sitemap.xml`,
  * the `/shared-ai-memory` page, the `/mcp` page (and `/mcp.md`, the same
- * words as markdown), and the 404 a crawler gets for an address that is
- * neither a page nor an app screen.
+ * words as markdown), the guides under `/guides/` (words in `guides.ts`), and
+ * the 404 a crawler gets for an address that is neither a page nor an app
+ * screen.
  *
  * Served the same to a person and a crawler, from constants, with no
  * upstream.
@@ -16,12 +17,13 @@
 
 import { CLAUDE_CODE_ADD, MCP_ENDPOINT } from "./agentFront";
 import { markdownToHtml } from "./agentDocs";
+import { GUIDE_PATHS, guideFor, type GuidePage } from "./guides";
 import { escapeHtml } from "./preview/meta";
 import { faqJsonLd, FREE_ACCOUNT_SENTENCE, type FaqEntry } from "./faq";
 
 export const ORIGIN = "https://context.lc";
 
-export type PublicPageName = "sitemap" | "shared-ai-memory" | "mcp" | "mcp-md";
+export type PublicPageName = "sitemap" | "shared-ai-memory" | "mcp" | "mcp-md" | { guide: GuidePage; markdown: boolean };
 
 export const SITEMAP_PATH = "/sitemap.xml";
 export const SHARED_MEMORY_PATH = "/shared-ai-memory";
@@ -47,12 +49,15 @@ export const SITEMAP_PATHS: readonly string[] = [
   SHARED_MEMORY_PATH,
   MCP_PAGE_PATH,
   MCP_MARKDOWN_PATH,
+  ...GUIDE_PATHS,
 ];
 
 /** The page a path asks for, or null. Trailing slash folds; query is ignored. */
 export function publicPageFor(pathname: string): PublicPageName | null {
   if (pathname === SITEMAP_PATH) return "sitemap";
   if (pathname === MCP_MARKDOWN_PATH) return "mcp-md";
+  const guide = guideFor(pathname);
+  if (guide !== null) return guide;
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   return path === SHARED_MEMORY_PATH ? "shared-ai-memory" : path === MCP_PAGE_PATH ? "mcp" : null;
 }
@@ -181,7 +186,7 @@ export const MCP_PAGE_MARKDOWN = `# ${MCP_PAGE_TITLE}
 - Transport: Streamable HTTP
 - Auth: OAuth (no API key)
 
-Guides: [Set up Context in Claude](${ORIGIN}/claude), [Set up Context in Grok Bot](${ORIGIN}/agents), and [Shared AI memory](${ORIGIN}${SHARED_MEMORY_PATH}).
+Guides: [Set up Context in Claude](${ORIGIN}/claude), [Set up Context in Grok Bot](${ORIGIN}/agents), [Shared AI memory](${ORIGIN}${SHARED_MEMORY_PATH}), [Connect every AI tool you use](${ORIGIN}/guides/mcp-configuration), and [Stop re-explaining your project](${ORIGIN}/guides/zero-curation).
 
 ## What this is
 
@@ -232,6 +237,8 @@ interface PublicHtmlPage {
   url: string;
   markdown: string;
   jsonLd: unknown;
+  /** Styles only this page needs. */
+  css?: string;
 }
 
 /** One public page: its markdown in a head of its own, with its structured data beside it. */
@@ -264,7 +271,7 @@ a{color:#2A45CF}
 code,pre{font-family:ui-monospace,monospace;font-size:.9em}
 pre{padding:12px 14px;background:#F4F0EA;overflow:auto}
 p,li{margin:.4em 0}
-</style>
+${page.css ?? ""}</style>
 </head>
 <body>
 <nav><a href="/">Context.LC</a> · <a href="${MCP_PAGE_PATH}">Connect over MCP</a> · <a href="/claude">Claude guide</a> · <a href="/agents">Grok Bot guide</a> · <a href="${SHARED_MEMORY_PATH}">Shared AI memory</a> · <a href="/llms.txt">llms.txt</a></nav>
@@ -298,6 +305,32 @@ export function renderMcpPageHtml(): string {
   });
 }
 
+/** Below 880 wide, a link's tap area is at least 44px (UI guide, section 5). */
+const GUIDE_CSS = "@media (max-width:879px){nav a{display:inline-block}nav a,main a{padding:12px 0}}\n";
+
+/** `/guides/<slug>`: the guide's markdown, as an article. */
+export function renderGuidePageHtml(guide: GuidePage): string {
+  const url = `${ORIGIN}${guide.path}`;
+  return renderPublicHtml({
+    title: guide.title,
+    description: guide.description,
+    url,
+    markdown: guide.markdown,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "@id": `${url}#article`,
+      url,
+      mainEntityOfPage: url,
+      headline: guide.title,
+      description: guide.description,
+      publisher: { "@type": "Organization", name: "Context.LC", url: ORIGIN },
+      isPartOf: { "@id": `${ORIGIN}/#website` },
+    },
+    css: GUIDE_CSS,
+  });
+}
+
 function cached(body: string | null, type: string, headers: HeadersInit = {}): Response {
   return new Response(body, {
     status: 200,
@@ -316,11 +349,15 @@ export function publicPageResponse(page: PublicPageName, method: string): Respon
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
   }
   const [body, type] =
-    page === "sitemap"
-      ? [SITEMAP_XML, "application/xml; charset=utf-8"]
-      : page === "mcp-md"
-        ? [MCP_PAGE_MARKDOWN, "text/markdown; charset=utf-8"]
-        : [page === "mcp" ? renderMcpPageHtml() : renderSharedMemoryHtml(), "text/html; charset=utf-8"];
+    typeof page === "object"
+      ? page.markdown
+        ? [page.guide.markdown, "text/markdown; charset=utf-8"]
+        : [renderGuidePageHtml(page.guide), "text/html; charset=utf-8"]
+      : page === "sitemap"
+        ? [SITEMAP_XML, "application/xml; charset=utf-8"]
+        : page === "mcp-md"
+          ? [MCP_PAGE_MARKDOWN, "text/markdown; charset=utf-8"]
+          : [page === "mcp" ? renderMcpPageHtml() : renderSharedMemoryHtml(), "text/html; charset=utf-8"];
   return cached(method === "HEAD" ? null : body, type);
 }
 

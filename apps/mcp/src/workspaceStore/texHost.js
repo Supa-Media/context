@@ -66,11 +66,12 @@ export function texArrived(sql) {
 /**
  * @param {object} state the workspace object's state
  * @param {object} env the Worker's bindings
- * @param {{otherWake?: () => (number|null), dispatch?: Function, now?: () => number, pageDeps?: object}} [options]
+ * @param {{otherWake?: () => (number|null), dispatch?: Function, now?: () => number, pageDeps?: object, sql?: {exec: Function}}} [options]
+ *   `sql` is the workspace object's counted handle: Tex's reads are in its `cost` points like any other
+ *   (2026-12-25: they were not, and a page reading tens of thousands of rows a call was counted as reading none).
  */
-export function texHost(state, env, { otherWake = () => null, dispatch = routineDispatchFor(env), now = Date.now, pageDeps = {} } = {}) {
-  const sql = state.storage.sql;
-  const engine = new TexEngine(state, env, { dispatch, now, pageDeps, tables: TEX_TABLES, otherWake });
+export function texHost(state, env, { otherWake = () => null, dispatch = routineDispatchFor(env), now = Date.now, pageDeps = {}, sql = state.storage.sql } = {}) {
+  const engine = new TexEngine(state, env, { dispatch, now, pageDeps, tables: TEX_TABLES, otherWake, sql });
   const refuse = (error, status = 400) => Response.json({ error }, { status });
 
   /** The object's own workspace, when the runtime names it (`workspace:<id>`); null when it does not. */
