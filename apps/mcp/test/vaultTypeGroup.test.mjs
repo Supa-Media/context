@@ -111,7 +111,7 @@ test("a card is filled only in a turn somebody in the chat started, a yes alread
   for (const turn of ["job", "job_report", "routine"]) {
     const refused = await pay({ turn });
     assert.equal(refused.isError, true, turn);
-    assert.match(refused.content[0].text, /The card wasn't filled this time.*Ask me in the chat when you're ready to pay/, turn);
+    assert.match(refused.content[0].text, /This call filled nothing.*Ask me in the chat when you're ready to pay/, turn);
     assert.deepEqual(await waitingIn(raw), [], `${turn} raises no question`);
   }
 

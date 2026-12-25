@@ -26,7 +26,7 @@ import { recordChange } from "../activity/record.js";
 import { actorMayUse, belongsTo } from "./access.js";
 import { cardLabel } from "./card.js";
 import { changeMeta, readMeta } from "./entries.js";
-import { PAY_TRACE_MS, REFUSED_YES, askedInChat, countAnswer, isGroupTurn, namedOwn, needsFlag, payFlagOn, sameAsk } from "./groupPay.js";
+import { CHECK_SHOP, PAY_TRACE_MS, REFUSED_YES, askedInChat, countAnswer, isGroupTurn, namedOwn, needsFlag, payFlagOn, sameAsk } from "./groupPay.js";
 
 import { VAULT_PAY } from "../../../../packages/shared/src/texContract/asks.cjs";
 
@@ -39,9 +39,9 @@ export const PAY_TTL_MS = 30 * 60 * 1000;
 export const FILLS_PER_YES = 3;
 
 /** A refused fill. An earlier fill on the same yes may have paid already, so no line here says that nothing was paid. */
-const SAY = "The card wasn't filled this time and nobody was asked. Tell them, in these words: ";
-const CHECK_FIRST = "I can't use a card for this right now. If a payment was already under way, check whether it went through first.";
-const UNNAMED = `${SAY}"${CHECK_FIRST} Then, if you have a Context account, ask me again here. If not, someone here who has one can ask me."`;
+const SAY = "This call filled nothing and nobody was asked. Tell them, in these words: ";
+const NOT_NOW = `I can't use a card for this right now. ${CHECK_SHOP}`;
+const UNNAMED = `${SAY}"${NOT_NOW} Otherwise, ask me again here if you have a Context account, or someone here who has one can ask me."`;
 
 /**
  * What a group chat's turn is told when it isn't its account's own (`taggerId`), or null when it may go on. Both
@@ -52,7 +52,7 @@ function notOwnTurn(actor) {
   if (!isGroupTurn(actor)) return null;
   if (namedOwn(actor)) return null;
   const named = typeof actor.taggerId === "string" && actor.taggerId !== "";
-  if (named) return `${SAY}"${CHECK_FIRST} Then ask me again here and I'll pick it up."`;
+  if (named) return `${SAY}"${NOT_NOW} Otherwise, ask me again here and I'll pick it up."`;
   return UNNAMED;
 }
 
@@ -107,7 +107,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
   const chat = askedIn?.chat ?? null;
   const texted = Array.isArray(asks?.asked);
   if (askedIn !== null && needsFlag(meta, actor, texted) && !payFlagOn(actor)) {
-    return { allowed: false, message: `${SAY}"I can't use that card in a group chat yet."` };
+    return { allowed: false, message: `${SAY}"I can't use that card in a group chat yet. ${CHECK_SHOP}"` };
   }
   if (typeof total !== "string" || payTotal(total) !== total) return { allowed: false, message: "Pass total: the checkout's total as the page shows it, like $131.50." };
   if (yesFor(meta, { clientId, userId, host, total, chat, now })) {

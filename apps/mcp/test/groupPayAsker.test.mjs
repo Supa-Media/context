@@ -33,7 +33,7 @@ const CHAT_B = "d".repeat(64);
 const FLAG = "tex.group-chat-cards";
 const GUEST_CHAT = ["@#reads-as-chat", "@family"];
 const SHOWN = "Pay $12.00 with your Visa on shop.example?";
-const CLOSED = "That payment question has closed, so nothing was paid. Ask me again when you're ready to pay.";
+const CLOSED = "That payment question has closed. If a payment had already started, check with the shop before paying again. Otherwise, ask me again when you're ready to pay.";
 
 const turn = (userId, { chat = CHAT, tagger = userId, flags = [FLAG], groups = [], ...extra } = {}) => ({
   workspaceId: "ws_1",
@@ -170,7 +170,7 @@ for (const path of ["text", "app"]) {
         return;
       }
       assert.equal(askId, null, "nobody is asked");
-      assert.ok((await w.fill(off)).said.endsWith(`Tell them, in these words: "I can't use that card in a group chat yet."`));
+      assert.ok((await w.fill(off)).said.endsWith(`Tell them, in these words: "I can't use that card in a group chat yet. If a payment had already started, check with the shop before paying again."`));
       assert.equal(await w.open(), 0);
       const late = await w.ask(as(ANN));
       assert.equal((await w.answer(off, late)).text, CLOSED, "turned off before the yes");
@@ -183,8 +183,8 @@ for (const path of ["text", "app"]) {
 
   test(`a card taken back before the yes is refused, and says so (${path})`, async () => {
     for (const [meta, back, line] of [
-      [CARDS["shared with the chat"].meta, { shares: [] }, "That card isn't shared with this chat any more, so nothing was paid."],
-      [CARDS["shared with the workspace"].meta, { shares: [] }, "That card is gone or no longer yours to use, so nothing was paid."],
+      [CARDS["shared with the chat"].meta, { shares: [] }, "That card isn't shared with this chat any more. If a payment had already started, check with the shop before paying again."],
+      [CARDS["shared with the workspace"].meta, { shares: [] }, "That card is gone or no longer yours to use. If a payment had already started, check with the shop before paying again."],
     ]) {
       const w = await world(path, meta);
       const askId = await w.ask(ANN);
@@ -284,6 +284,24 @@ test("a refill refused after a fill never says nothing was paid", async () => {
     const refill = await w.fill(as);
     assert.equal(refill.paid, false, why);
     assert.doesNotMatch(refill.said, /nothing was (?:paid|filled)/i, why);
+  }
+});
+
+// A second question on the same purchase (a new total) can be refused after a fill that paid.
+test("a yes refused after a fill never says nothing was paid", async () => {
+  for (const [why, spoil, as] of [
+    ["the card taken back", (w) => changeMeta(w.vault, KEYS, "ws_1", w.id, (meta) => ({ ...meta, shares: [] })), ANN],
+    ["the flag turned off", async () => {}, turn("user_ann", { flags: [] })],
+  ]) {
+    const w = await world("text", CARDS["shared with the chat"].meta);
+    assert.equal((await w.answer(ANN, await w.ask(ANN))).ok, true);
+    assert.equal((await w.fill(ANN)).paid, true);
+    const second = await w.ask(ANN, { total: "$15.00" });
+    await spoil(w);
+    const said = await w.answer(as, second);
+    assert.equal(said.ok, false, why);
+    assert.match(said.text, /check with the shop before paying again/, why);
+    assert.doesNotMatch(said.text, /nothing was paid/i, why);
   }
 });
 

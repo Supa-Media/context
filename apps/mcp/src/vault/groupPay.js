@@ -26,11 +26,14 @@ import { readMeta } from "./entries.js";
 /** How long after it was asked a payment question is still told apart from none: as long as its yes would last. */
 export const PAY_TRACE_MS = 30 * 60 * 1000;
 
-/** What the asker reads when their yes is refused (texts approved by Design, 2026-12-24). */
+/** Said with every refusal: an earlier fill of the same purchase may have paid, so none says that nothing was paid. */
+export const CHECK_SHOP = "If a payment had already started, check with the shop before paying again.";
+
+/** What the asker reads when their yes is refused (texts approved by Design, 2026-12-25). */
 export const REFUSED_YES = {
-  chatCard: "That card isn't shared with this chat any more, so nothing was paid.",
-  card: "That card is gone or no longer yours to use, so nothing was paid.",
-  closed: "That payment question has closed, so nothing was paid. Ask me again when you're ready to pay.",
+  chatCard: `That card isn't shared with this chat any more. ${CHECK_SHOP}`,
+  card: `That card is gone or no longer yours to use. ${CHECK_SHOP}`,
+  closed: `That payment question has closed. ${CHECK_SHOP} Otherwise, ask me again when you're ready to pay.`,
 };
 
 const filled = (value) => typeof value === "string" && value !== "";
@@ -125,7 +128,7 @@ async function changeTrace(store, record, change) {
 /** A yes is being taken. Written first, so a yes cut short is never later said to have paid nothing. */
 export const noteAnswering = (store, record) => changeTrace(store, record, { answering: true });
 
-/** That yes was refused, so nothing was paid. */
+/** That yes was refused, so it paid nothing. */
 export const noteRefused = (store, record) => changeTrace(store, record, { answering: false }).catch(() => {});
 
 /** Tex asked this chat something else: a bare yes said there now answers that. */
