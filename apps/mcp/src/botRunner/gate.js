@@ -50,6 +50,7 @@ import { callToolForSession } from "../tools/session.js";
 import { alertShaped, sendAlert } from "./alert.js";
 import { keepState, MAX_STATE_BODY_BYTES, RUNNER_STATE_PATH } from "./state.js";
 import { runnerCard } from "./cards.js";
+import { mayHaveReadOwnFolder, ownFolderOfRun } from "./ownFolder.js";
 import { noticeToManager, noticeToPerson } from "./notices.js";
 import { unifiedInbox } from "./unified.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
@@ -343,10 +344,10 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
 
   let session;
   let store;
-  try {
-    session = await resolve(grant.accessToken, null, controlPlane, null, { ownFolder: true });
-    if (session.workspaceId !== (typeof grant.workspaceId === "string" ? grant.workspaceId : body.workspaceId)) return { skipped: end("wrong workspace") };
-    if (where.helper === true && helperOfClient(session.actorClientId) !== body.bot) return { skipped: end("not marked") };
+  const open = async (ownFolder) => {
+    session = await resolve(grant.accessToken, null, controlPlane, null, { ownFolder });
+    if (session.workspaceId !== (typeof grant.workspaceId === "string" ? grant.workspaceId : body.workspaceId)) return "wrong workspace";
+    if (where.helper === true && helperOfClient(session.actorClientId) !== body.bot) return "not marked";
     store = await openStore(session, env, controlPlane);
     // The tree's facts and listing, as a tool call's store has them (`http/requestStore.js`): without them no card's
     // front matter can be read, and every bot reads as no one's.
@@ -355,6 +356,11 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
     // The control plane minted this grant for `owner` and no one else, so that handle is the session's person. A session
     // the person object resolves carries no personal workspace to read the name from, and without it no card is theirs.
     if (store.actor.name === null) store.actor.name = `@${owner}`;
+    return null;
+  };
+  try {
+    const wrong = await open(true);
+    if (wrong !== null) return { skipped: end(wrong) };
   } catch {
     return { skipped: end("no session") };
   }
@@ -373,18 +379,25 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
     // A card that could not be read (a busy workspace object) is not another person's: the run waits and tries again.
     return { skipped: end(threw ? "workspace busy" : "not their bot") };
   }
-  // This run reads the private notes in its bot's own folder (`session.js` `ownFolderNames`), so the card that sets its
-  // work must be the one in that folder: one an editor wrote elsewhere under the same mail name never starts it.
-  for (const folder of ownFoldersOf(session.grantedGroups)) {
-    const own = `${folder}/about.md`;
-    if (card.path === own) continue;
-    const there = await Promise.resolve().then(() => store.head(own)).then((found) => found !== null && found !== undefined, () => null);
-    if (there === false) continue;
-    log({ event: "not_their_bot", workspaceId: body.workspaceId, bot: body.bot, why: there === null ? "own_unread" : "other_card" });
-    return { skipped: end(there === null ? "workspace busy" : "not their bot") };
+  // Whether it reads what is private in its bot's own folder (`ownFolder.js`): decided here, by the card that starts it.
+  const own = await ownFolderOfRun({ store, session, card, until: grant.expiresAt });
+  if (own.refused) {
+    log({ event: "not_their_bot", workspaceId: body.workspaceId, bot: body.bot, why: own.refused });
+    return { skipped: end(own.refused === "own_unread" ? "workspace busy" : "not their bot") };
+  }
+  if (!own.holds && ownFoldersOf(session.grantedGroups).length > 0) {
+    try {
+      const wrong = await open(false);
+      if (wrong !== null) return { skipped: end(wrong) };
+    } catch {
+      return { skipped: end("no session") };
+    }
   }
   return { grant, mine, store, session, card, end };
 }
+
+/** A run's events with what each tool answered left out: which tools it used, and which failed, stay. */
+const withoutResults = (events) => (Array.isArray(events) ? events.map((event) => (event?.who === "tool" ? { ...event, result: "" } : event)) : []);
 
 /**
  * The run's transcript, scrubbed (again) and written as the bot beside its card. The path comes from the card, never
@@ -395,6 +408,9 @@ export async function saveTranscript(body, { store, session, card }, { controlPl
   const startedAt = Number.isFinite(body.startedAt) ? body.startedAt : Date.now();
   const path = sessionPathOf(card.path, startedAt);
   if (path === null) return end("no folder");
+  // The transcript is read by everyone the card's folder is shared with, and what a tool answered, its errors in the
+  // diagnostics included, may quote a private note.
+  const quiet = await mayHaveReadOwnFolder({ store, session, card });
   const content = transcriptMarkdown({
     botName: card.name,
     harness: typeof body.harness === "string" ? body.harness : "claude-code",
@@ -403,9 +419,9 @@ export async function saveTranscript(body, { store, session, card }, { controlPl
     endedAt: Number.isFinite(body.endedAt) ? body.endedAt : Date.now(),
     exit: Number.isInteger(body.exit) ? body.exit : null,
     diagnostics: body.diagnostics,
-    sessionDiagnostics: flagOn(session, "runner.session-diagnostics"),
+    sessionDiagnostics: !quiet && flagOn(session, "runner.session-diagnostics"),
     asks: Array.isArray(body.asks) ? body.asks.slice(0, 100) : [],
-    events: Array.isArray(body.events) ? body.events : [],
+    events: quiet ? withoutResults(body.events) : Array.isArray(body.events) ? body.events : [],
   });
   let saved = false;
   try {

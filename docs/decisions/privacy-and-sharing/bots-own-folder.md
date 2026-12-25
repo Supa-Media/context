@@ -26,14 +26,28 @@ its colon is refused in every granted name.
 store itself (`store/privacyAuthority.js` `viewOnly`), so no tool can miss it. A move or an archive is judged without
 the name (`rulesForMoves`, `withoutOwnFolder`) and says "not found" as before: landing in a team folder would publish
 the note. So such a bot can't yet answer a mail kept in its private folder or save its memory there.
+Its editing history is refused the same way, at the engine's own
+entries (`packages/collaboration/src/index.js` `writingEntry`) as well as in the tool that redacts, and a run can't join
+the mail of a note it can't change.
 
-**The name is held at the agents' door alone** (`/mcp`, Tex's) and at the start of a run (`session.js`
-`sessionFromPayload`, `ownFolder`). The app's routes and sockets take any grant, a run's included, so a session there
-never holds it, and the workspace object judges a trash, a restore or a move without it whoever asks.
+**The card that starts the run decides, once.** A grant names its bot by mail name alone, and an editor in the person's
+workspace could write a second card under that name. So `openForBot` asks `botRunner/ownFolder.js` as the run starts:
 
-**The card must be the one in the folder.** An editor in the person's workspace could write a second card under the
-same mail name and have the bot read its private folder on their instructions. `openForBot` starts no run from a card
-elsewhere while the folder has one of its own.
+- the card is the folder's own `about.md` (compared without case, as every rule is) and is private: the run holds the
+  folder, and the workspace's object records that by the run's grant until the grant ends
+  (`workspaceStore/runFolders.js`). Where that can't be recorded, the run waits;
+- the folder has a private card and the run was started from another: it doesn't start;
+- anything else, a card shared with the workspace included: the run reads as any other does. Other people can write what
+  that card tells it to do.
+
+**The name is held at the agents' door alone** (`/mcp`, Tex's), and there only for the folder recorded for that grant
+(`http/agentSession.js`); no row, or one that can't be read, is no folder. The app's routes and sockets take any grant, a
+run's included, so a session there never holds it, and the workspace object judges a trash, a restore or a move without
+it whoever asks.
+
+**Its transcript leaves out what its tools answered.** A transcript is read by everyone its folder is shared with. For a
+bot whose runs held the folder within the last day it keeps the bot's own words and which tools ran or failed, and no
+result or diagnostics (`mayHaveReadOwnFolder`).
 
 **What this does not stop.** Anyone who may write to the bot can ask it what it knows, and it can now know what is in
 its own private folder. That is the bot's judgement, as it is for everything else it reads. Keep what the bot must not

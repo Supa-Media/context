@@ -209,6 +209,12 @@ export function workspaceClient(env, workspaceId, slug = null) {
       open: async ({ bot, handles, ...reader }) => await ask("ws.botstore.open", { bot, handles, ...reader }),
       list: async ({ handles, ...reader }) => await ask("ws.botstore.list", { handles, ...reader }),
     },
+    // The private folder one bot run may read, recorded as it starts (`runFolders.js`).
+    runFolder: {
+      keep: async ({ grantId, folder, until }) => await ask("ws.runfolder.keep", { grantId, folder, until }),
+      of: async ({ grantId }) => await ask("ws.runfolder.of", { grantId }),
+      recent: async ({ folder }) => await ask("ws.runfolder.recent", { folder }),
+    },
     // What a bot that runs on Tex spent today, against its card's limit (`botSpend.js`).
     botSpend: {
       check: async ({ bot, handles, ...reader }) => await ask("ws.botspend.check", { bot, handles, ...reader }),

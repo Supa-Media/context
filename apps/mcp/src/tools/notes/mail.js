@@ -22,7 +22,7 @@ import { mailRowsOn } from "../../workspaceStore/mailRows/switch.js";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import { humanMailUrgentOn, ownerWakeSender, personSend, stageMailWake, stagePersonMail } from "./urgentMail.js";
-import { toolError, toolText } from "../results.js";
+import { toolError, toolText, writePermissionError } from "../results.js";
 import { activityHintOf, withActivityHint } from "../../live/activityHint.js";
 import { parseRead } from "./comment.js";
 import { toolReadNote } from "./read.js";
@@ -370,6 +370,8 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         return toolError(`refused: "${name}" is a bot's name here, and this connection isn't bound as that bot. If you are that bot, run manage area { bind_bot: "<your name>" } from your main chat, then try again; otherwise pick your own name`);
       }
       if (typeof store.mail?.join !== "function") return toolError("mail needs a Context account; this deployment has none, so leave mail out and write to the note instead");
+      // Joining writes a line in the note, so a note this connection only reads is refused before a mailbox is made.
+      if (store.readOnlyAt?.(path) === true) return writePermissionError("write destination");
       // From a background job's turn the mailbox is the job's, so mail reaches it the moment it is sent (`mail/deliver.js`).
       const answer = await store.mail.join(path, name, store.mailTurn?.job ?? undefined, device).catch(() => null);
       if (device !== undefined && answer?.error === "refused") {

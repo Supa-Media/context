@@ -7,12 +7,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as Y from "yjs";
 
+import { eraseDocument, noteVersions, purgeHistory, tombstoneDocument } from "@context/collaboration";
 import { ownFolderName } from "../src/privacy/engine.js";
 import { handleFileOp } from "../src/live/fileOpsRoute.js";
 import { handleCollaboration } from "../src/live/collaborationRoute.js";
 import { resolvePresentedSession } from "../src/http/presentedToken.js";
+import { resolveAgentSession } from "../src/http/agentSession.js";
 import { createControlPlane } from "../src/controlPlane/index.js";
 import { storeForSession } from "../src/session.js";
+import { callTool } from "../src/tools/dispatch.js";
 import { frontDoorWorld, liveAt, post, skip, SLUG } from "./frontDoorWorld.mjs";
 
 const OWN = `bots/${SLUG}/ledger`;
@@ -25,6 +28,9 @@ const BODIES = [["notes/0199a000-0000-7000-8000-000000000001.md", "secret words\
 
 const world = (clientId = "context_bot_runner_ledger") => frontDoorWorld({ rules: RULES, rows: ROWS, bodies: BODIES, clientId, flags: ["bots.own-folder"] });
 const at = (path, w) => resolvePresentedSession(new Request(`https://gateway.test${path}`, { headers: { authorization: `Bearer ${w.token}` } }), { pathToken: null, path, slug: null, controlPlane: createControlPlane(w.env) });
+/** The session at the agents' door, and the row a run's start leaves for it. */
+const agent = (w) => resolveAgentSession(new Request("https://gateway.test/mcp", { headers: { authorization: `Bearer ${w.token}` } }), { slug: null, controlPlane: createControlPlane(w.env), env: w.env });
+const started = (w, until = Date.now() + 60_000) => w.client.runFolder.keep({ grantId: "gAlice", folder: OWN, until });
 
 const ASKS = [
   ["/files/trash", { path: NOTE }],
@@ -58,8 +64,14 @@ async function unchanged(w) {
 
 test("a run holds its own folder at the agents' door and at no route of the app's", { skip }, async () => {
   const w = await world();
-  assert.deepEqual([...(await at("/mcp", w)).grantedGroups], [ownFolderName(OWN)]);
-  for (const path of ["/files/trash", "/collaboration", "/notes/read", "/presence", "/agent-activity"]) assert.deepEqual([...(await at(path, w)).grantedGroups], [], path);
+  assert.deepEqual([...(await agent(w)).grantedGroups], [], "a run nothing recorded, such as one started from another card");
+  await started(w);
+  assert.deepEqual([...(await agent(w)).grantedGroups], [ownFolderName(OWN)]);
+  await w.client.runFolder.keep({ grantId: "gAlice", folder: `bots/${SLUG}/other`, until: Date.now() + 60_000 });
+  assert.deepEqual([...(await agent(w)).grantedGroups], [], "another folder's row");
+  await started(w, Date.now() - 1);
+  assert.deepEqual([...(await agent(w)).grantedGroups], [], "a row past its time");
+  for (const path of ["/files/trash", "/collaboration", "/notes/read", "/presence", "/agent-activity", "/mcp"]) assert.deepEqual([...(await at(path, w)).grantedGroups], [], path);
 });
 
 test("the app's routes answer a run as if its private note weren't there", { skip }, async () => {
@@ -80,7 +92,8 @@ test("and even a session that holds the folder changes nothing through them", { 
   // The bucket's backup copies: taken, and nothing is there to read.
   t.mock.method(globalThis, "fetch", async (input, init) => ((init?.method ?? input?.method) === "PUT" ? new Response(null, { status: 200, headers: { etag: '"b1"' } }) : new Response(null, { status: 404 })));
   const w = await world();
-  const session = await at("/mcp", w);
+  await started(w);
+  const session = await agent(w);
   const store = await storeForSession(session, w.env, createControlPlane(w.env));
   const request = (path, body) => new Request(`https://gateway.test${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   for (const [path, body] of ASKS) assert.equal((await handleFileOp(request(path, body), path, store, session)).status, 404, `${path} ${JSON.stringify(body)}`);
@@ -96,6 +109,31 @@ test("and even a session that holds the folder changes nothing through them", { 
   await assert.rejects(() => store.replaceInObject(NOTE, { expectedEtag: held.etag, text: "changed\n" }), { code: "READ_ONLY_ROW" });
   await assert.rejects(() => store.commitInObject(NOTE, { documentId: held.documentId, update: typed(held) }), { code: "READ_ONLY_ROW" });
   await assert.rejects(() => store.put(`${OWN}/new.md`, "x\n", { onlyIf: { absent: true }, tier: "private" }), { code: "READ_ONLY_ROW" });
+  // Nor is its editing history purged or erased, by the engine's own entries.
+  const versions = await noteVersions(store, NOTE);
+  assert.ok(versions.versions.length > 0);
+  for (const entry of [purgeHistory, eraseDocument, tombstoneDocument]) await assert.rejects(() => entry(store, NOTE, {}), { code: "READ_ONLY_ROW" });
+  assert.deepEqual(await noteVersions(store, NOTE), versions);
+  await unchanged(w);
+});
+
+test("a run purges no history, takes no phrase out and joins no mail in the folder it reads", { skip }, async (t) => {
+  t.mock.method(globalThis, "fetch", async (input, init) => ((init?.method ?? input?.method) === "PUT" ? new Response(null, { status: 200, headers: { etag: '"b1"' } }) : new Response(null, { status: 404 })));
+  const w = await world();
+  await started(w);
+  const session = await agent(w);
+  const store = await storeForSession(session, w.env, createControlPlane(w.env));
+  store.actor = { workspaceId: "pAlice", workspaceKind: "personal", role: "owner", userId: "uAlice", clientId: session.actorClientId, grantId: "gAlice", name: `@${SLUG}` };
+  const joined = [];
+  store.mail = { join: async (...args) => (joined.push(args), { ok: true, mailbox: "mb_1" }) };
+  const call = async (name, args) => await callTool(name, args, store, session.scope, {});
+  assert.match((await call("read_note", { path: NOTE })).content[0].text, /secret words/);
+  for (const ask of [{ redact: { purge: true } }, { redact: { phrase: "secret" } }, { mail: { join: "ledger" } }]) {
+    const said = await call("write_note", { path: NOTE, ...ask });
+    assert.equal(said.isError, true, JSON.stringify(ask));
+    assert.match(said.content[0].text, /permission denied/, JSON.stringify(ask));
+  }
+  assert.deepEqual(joined, []);
   await unchanged(w);
 });
 

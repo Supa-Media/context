@@ -56,7 +56,7 @@
 import { hasScope, SCOPE_READ, SessionRefusal } from "../session.js";
 import { armDoorMailChecker } from "../tools/doorMailChecker.js";
 import { createControlPlane } from "../controlPlane.js";
-import { resolvePresentedSession } from "./presentedToken.js";
+import { resolveAgentSession } from "./agentSession.js";
 import { armSharingJudge, equip, openOtherContext, storeOrRefusal } from "./mcpRoute.js";
 import { namedContextsIn, onceEach, prefetchNamedContexts } from "./contextOpener.js";
 import { publicOrigin } from "../oauth/discovery.js";
@@ -131,9 +131,9 @@ async function readCall(request, path) {
 }
 
 /** The session the request's own bearer token resolves to, or the refusal. Never a token in the URL. */
-async function sessionOrRefusal(request, controlPlane) {
+async function sessionOrRefusal(request, controlPlane, env) {
   try {
-    return await resolvePresentedSession(request, { pathToken: null, path: "/mcp", slug: null, controlPlane });
+    return await resolveAgentSession(request, { slug: null, controlPlane, env });
   } catch (error) {
     if (!(error instanceof SessionRefusal)) throw error;
     return refusal(error.status === 403 ? 403 : 401, error.status === 403 ? "forbidden" : "unauthorized");
@@ -159,7 +159,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   // A Tex client's session, kept a minute per token for the door's next call; its binding opened per request as
   // before (`texDoorSessions.js`).
   const controlPlane = doorControlPlane(createControlPlane(env, { fetchImpl: mcp.fetchFor("cp") }), env, sessions);
-  const session = await mcp.step("session", () => sessionOrRefusal(request, controlPlane));
+  const session = await mcp.step("session", () => sessionOrRefusal(request, controlPlane, env));
   if (session instanceof Response) return mcp.done(session);
   // Staging's door answers its one persona alone (`stagingPersona.js`), before anything is opened for the call.
   // Or a named developer, off until an admin names one (`stagingDevelopers.js`): marked, so their writes are narrowed.

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { canSee, inOwnFolder, ownFolderName, PrivacyOverrides, rulesForMoves, withoutOwnFolder } from "../src/privacy/engine.js";
-import { openForBot } from "../src/botRunner/gate.js";
+import { openForBot, saveTranscript } from "../src/botRunner/gate.js";
 import { sessionForContext, sessionFromPayload } from "../src/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { callTool } from "../src/tools/dispatch.js";
@@ -199,21 +199,72 @@ test("a sender is told a private card stops a bot only where it does", async () 
   assert.match(await line(true, { ownFolder: undefined }), /its card is private/);
 });
 
-test("a run starts only from the card in the folder it reads, never one written elsewhere under its mail name", async () => {
-  const ended = [];
-  const controlPlane = { botRunGrant: async () => ({ grant: { accessToken: "cat_fake", workspaceId: "ws_nora" } }), botRunEnd: async (...args) => void ended.push(args) };
-  const start = (path, head) =>
-    openForBot({ workspaceId: "ws_nora", bot: "ledger" }, "nora", { owner: "@nora", bot: "ledger" }, {}, {
-      controlPlane,
-      resolve: async () => session(),
-      openStore: async () => ({ head }),
-      attach: () => {},
-      findCard: async () => ({ path, mine: true, owner: "@nora", name: "Ledger", props: {} }),
-    });
-  const there = async (key) => (key === `${OWN}/about.md` ? { etag: "1" } : null);
-  assert.equal((await start(`${OWN}/about.md`, there)).card.path, `${OWN}/about.md`);
-  assert.equal((await (await start("bots/nora/look-alike/about.md", there)).skipped.json()).skip, "not their bot");
-  assert.equal((await (await start("bots/nora/look-alike/about.md", async () => { throw new Error("busy"); })).skipped.json()).skip, "workspace busy", "unread is never read as absent");
-  assert.equal((await start("bots/ledger/about.md", async () => null)).card.path, "bots/ledger/about.md", "a bot kept elsewhere runs as before");
-  assert.equal(ended.length, 2, "each refused run's grant is ended");
+/**
+ * Starts a run of `ledger` from the card at `path`, over a store of its own: `cards` are the notes there, `vis` the
+ * tier of the bot's own folder, `kept` what the workspace object answers when the folder is recorded.
+ */
+async function startOf(path, { cards = [path], vis = "private", kept = { ok: true }, busy = false } = {}) {
+  const base = createMemoryStore();
+  for (const card of cards) await base.put(card, "---\nholder: Ledger\n---\n\nKeeps the books.\n");
+  const seen = { ended: 0, rows: [], opened: [] };
+  const rules = { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "", visibility: "private" }, { prefix: OWN, visibility: vis }], notes: [] };
+  const store = withPrivacyAuthority(withServedTree(base), { rules, async setAccess() { return { ok: false }; } }, { names: HELD });
+  store.head = async (key) => (cards.includes(key) ? { etag: "1" } : null);
+  if (busy) store.head = async () => { throw new Error("busy"); };
+  store.objectReading = { client: { runFolder: { keep: async (row) => (seen.rows.push(row), kept) } } };
+  const run = await openForBot({ workspaceId: "ws_nora", bot: "ledger" }, "nora", { owner: "@nora", bot: "ledger" }, {}, {
+    controlPlane: { botRunGrant: async () => ({ grant: { accessToken: "cat_fake", workspaceId: "ws_nora", expiresAt: 99 } }), botRunEnd: async () => void seen.ended++ },
+    resolve: async (_token, _slug, _cp, _transport, { ownFolder }) => (seen.opened.push(ownFolder), sessionFromPayload(payload(), null, "cat_fake", { ownFolder })),
+    openStore: async () => store,
+    attach: () => {},
+    findCard: async () => ({ path, mine: true, owner: "@nora", name: "Ledger", props: {} }),
+  });
+  return { ...seen, card: run.card?.path, names: [...(run.session?.grantedGroups ?? [])], skip: run.skipped ? (await run.skipped.json()).skip : null };
+}
+
+test("a run started from the private card in its own folder holds it, recorded by its grant until that ends", async () => {
+  for (const path of [`${OWN}/about.md`, `${OWN}/About.md`, "bots/Nora/Ledger/about.md"]) {
+    const run = await startOf(path);
+    assert.deepEqual([run.card, run.names, run.rows], [path, [NAME], [{ grantId: "grant_1", folder: OWN, until: 99 }]], path);
+  }
+  assert.equal((await startOf(`${OWN}/about.md`, { kept: { ok: false } })).skip, "workspace busy", "unrecorded, it waits");
+});
+
+test("a run started from any other card reads no private folder, and none starts beside the private card", async () => {
+  const elsewhere = "bots/nora/look-alike/about.md";
+  const beside = await startOf(elsewhere, { cards: [elsewhere, `${OWN}/about.md`] });
+  assert.deepEqual([beside.skip, beside.ended], ["not their bot", 1]);
+  assert.equal((await startOf(elsewhere, { busy: true })).skip, "workspace busy", "unread is never read as absent");
+  // The folder has no card of its own, or one whose name is spelled another way: the run is one like any other.
+  for (const cards of [[elsewhere], [elsewhere, `${OWN}/About.md`]]) {
+    const run = await startOf(elsewhere, { cards });
+    assert.deepEqual([run.card, run.names, run.rows], [elsewhere, [], []], cards.join());
+    assert.deepEqual(run.opened, [true, false], "opened again without the name");
+  }
+});
+
+test("a card the workspace shares opens nothing private: others can write what the run is told", async () => {
+  const run = await startOf(`${OWN}/about.md`, { vis: "team" });
+  assert.deepEqual([run.card, run.names, run.rows], [`${OWN}/about.md`, [], []]);
+});
+
+test("a run that read its private folder leaves what its tools answered out of its transcript", async () => {
+  const card = { path: `${OWN}/about.md`, name: "Ledger" };
+  const events = [{ who: "bot", text: "I looked it up." }, { who: "tool", name: "read_note", input: "MEMORY.md", result: "secret words" }];
+  const write = async (held, recent) => {
+    const saved = [];
+    const holder = sessionFromPayload(payload(), null, "cat_fake", { ownFolder: held });
+    const store = { objectReading: { client: { runFolder: { recent } } } };
+    const call = async (...args) => (saved.push(JSON.stringify(args.filter((arg) => arg !== store && arg !== holder))), { content: [] });
+    await saveTranscript({ bot: "ledger", workspaceId: "ws_nora", startedAt: 1, events }, { store, session: holder, card }, { controlPlane: { botRunEnd: async () => {} }, end: (word) => word, bind: async () => ({ ok: true }), mine: {}, callTool: call });
+    return saved.join("\n");
+  };
+  const never = async () => ({ recent: false });
+  assert.match(await write(false, never), /secret words/, "a bot that holds none is written as before");
+  for (const [held, recent] of [[true, never], [false, async () => ({ recent: true })], [false, async () => { throw new Error("busy"); }]]) {
+    const text = await write(held, recent);
+    assert.doesNotMatch(text, /secret words/);
+    assert.match(text, /read_note/);
+    assert.match(text, /I looked it up/);
+  }
 });
