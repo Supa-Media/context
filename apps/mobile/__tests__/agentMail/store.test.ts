@@ -4,15 +4,16 @@
  * Sabotage, each confirmed to fail a case here:
  *  - use `fresh` in place of `keepOrder` in `readChats` and "the saved copy" fails;
  *  - drop the turn check and "an older answer landing late" fails;
- *  - read at once for each frame in `joined` and "many messages at once" fails, and with no second read it fails too;
- *  - drop the rest in `joined` and "a busy workspace" fails; let `now` wait for it and "the thread on screen" fails;
+ *  - read at once for each frame in `PacedReads` and "many messages at once" fails, and with no second read it fails too;
+ *  - drop the rest in `PacedReads` and "a busy workspace" fails; let `now` wait for it and "the thread on screen" fails;
  *  - drop the `closes` checks and "a page closed while a list rests" fails;
  *  - drop `pollInstead` from `not_served` and "not served" fails.
  */
 
 import { MAY_HAVE_SENT } from "../../features/console/agentMail/data/words";
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
-import { LIVE_REST_MS, MailStore, POLL_MS } from "../../features/console/agentMail/data/store";
+import { LIVE_REST_MS } from "../../features/console/agentMail/data/pacedReads";
+import { MailStore, POLL_MS } from "../../features/console/agentMail/data/store";
 import type { ChatsPage } from "../../features/console/agentMail/data/types";
 import { fakeMail } from "../../features/console/agentMail/fake/api";
 import { FAKE_THREADS, manyThreads } from "../../features/console/agentMail/fake/mail";

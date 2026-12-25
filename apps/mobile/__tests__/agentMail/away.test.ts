@@ -10,13 +10,14 @@
  *  - drop the one in `refresh` and "a poll" fails;
  *  - drop the refresh in `away` and "read once" fails;
  *  - drop `missedAway` and "nothing arrived" fails;
- *  - drop the `isAway` check in `joined` and "a list resting" fails.
+ *  - drop the `isAway` check in `PacedReads` and "a list resting" fails.
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { LIVE_REST_MS, POLL_MS, type MailStore } from "../../features/console/agentMail/data/store";
+import { LIVE_REST_MS } from "../../features/console/agentMail/data/pacedReads";
+import { POLL_MS, type MailStore } from "../../features/console/agentMail/data/store";
 import { useMailStore } from "../../features/console/agentMail/data/useMailStore";
 import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
 import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
