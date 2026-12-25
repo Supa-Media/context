@@ -20,7 +20,7 @@ import { computerLoginsOn } from "../machines/ownComputers.js";
 import { actorFor } from "../context/identity.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { allowedAddress, CLAUDE_HOST, OPENAI_HOST } from "../botRunner/computerLogins.js";
-import { environmentSignInFacts } from "../botRunner/environmentSignIns.js";
+import { environmentSignInFacts, environmentSignInsOn } from "../botRunner/environmentSignIns.js";
 import { openNetworkSecrets } from "../botRunner/networkSecrets.js";
 import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
 import { botSpentHere, countBotSpend, spendMicroUsd } from "../botRunner/spend.js";
@@ -114,7 +114,7 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
     return await fetcher(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body, ...(body instanceof ReadableStream ? { duplex: "half" } : {}) }) });
   };
   if (url.hostname === CLAUDE_HOST) {
-    const signIns = (await environmentSignInFacts(store, environment, { now: now() })).find((each) => each.harness === "claude-code");
+    const signIns = environmentSignInsOn(env) ? (await environmentSignInFacts(store, environment, { now: now() })).find((each) => each.harness === "claude-code") : null;
     // Someone signed in with a plan is never moved to a key that costs money because the plan rests.
     if (signIns?.connected) {
       const answer = await withClaudeSignIn(store, environment, { bot: run.bot, now, send: send(claudeHeaders(headers, { signIn: true })) });
@@ -122,6 +122,7 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
     }
   }
   if (url.hostname === CHATGPT_HOST) {
+    if (!environmentSignInsOn(env)) return null;
     const known = accountsAnswer(url);
     if (known !== null) return { response: known, secrets: [], kind: "codex" };
     if (out === null) return null;

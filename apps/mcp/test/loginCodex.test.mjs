@@ -170,3 +170,25 @@ test("a bot at its limit, a request too long and a way out that is down send not
   const unknown = await started({ runner: async () => Promise.reject(new Error("away")) });
   assert.equal((await unknown.w.out(unknown.assign, ask)).code, "busy");
 });
+
+const OFF = { CONTEXT_BOT_ENVIRONMENT_SIGN_INS: "off" };
+
+test("with environment sign-ins off, no new run is offered one, and a saved key still is", async () => {
+  const c = chatgpt();
+  const { assign } = await started(c, { signIn: true, more: OFF });
+  assert.deepEqual([assign.logins.claude, assign.logins.codex, assign.logins.hosts], [undefined, undefined, ["api.example.org"]]);
+});
+
+test("with environment sign-ins turned off while a run goes, its next request gets none", async () => {
+  const c = chatgpt();
+  const { w, assign } = await started(c, { signIn: true });
+  const claude = {};
+  for (const each of [ask, claude]) assert.equal((await w.out(assign, each)).state, "used");
+  const before = c.seen.length;
+  Object.assign(w.env, OFF);
+  for (const each of [ask, claude]) {
+    const out = await w.out(assign, each);
+    assert.deepEqual([out.code, out.tries.length], ["no_login", 0]);
+  }
+  assert.equal(c.seen.length, before);
+});

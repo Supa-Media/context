@@ -59,6 +59,9 @@ model; Context answers that itself, with a made-up name, so the real account's n
 sign-in until OpenAI says its plan is used up, because a conversation holds parts only its own account can read. The rest of the
 account (its conversations, settings, apps and plugins) is refused.
 
+**Turning sign-ins off reaches computers too.** With `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off`, no new run is offered an
+environment's Claude or ChatGPT sign-in and a run already going gets none for its next request. Saved keys go on working.
+
 **Nothing that passes is kept.** No address, header, body or answer is written or logged: only ids, which kind of login, how it
 ended and the website's status. The gateway's own request logging is off (`invocation_logs = false`), and the address travels in
 a header with "token" in its name, which Cloudflare leaves out of its logs.

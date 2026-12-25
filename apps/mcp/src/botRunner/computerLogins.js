@@ -16,6 +16,7 @@ import { noteProperties } from "../lists/properties.js";
 import { listMeta } from "../vault/entries.js";
 import { CHATGPT_HOST, codexAddress, codexWayOut } from "../http/codexSignIn.js";
 import { contextHostOf } from "./environment.js";
+import { environmentSignInsOn } from "./environmentSignIns.js";
 import { readNoteText } from "./texBotCard.js";
 
 const { cardEnvironment, environmentPathOf, hostOf, parseEnvironment } = botEnvironment;
@@ -61,7 +62,7 @@ export async function loginsFor(store, environment, env, { list = listMeta } = {
   if (environment === null || typeof user !== "string" || user === "") return null;
   const mine = (await list(store, store.encryptionKey, store.actor.workspaceId)).map(({ meta }) => meta).filter((meta) => meta?.createdBy === user);
   const saved = mine.flatMap(({ runnerNetwork: each }) => (each?.environment === environment.name && hostAllowed(each.host, env) ? [each] : []));
-  const signedIn = (harness) => mine.some(({ madeBy, runnerEnvironment: each }) => madeBy === "bot-runner" && each?.environment === environment.name && each.harness === harness && each.off !== true);
+  const signedIn = (harness) => environmentSignInsOn(env) && mine.some(({ madeBy, runnerEnvironment: each }) => madeBy === "bot-runner" && each?.environment === environment.name && each.harness === harness && each.off !== true);
   const keyFor = (host, header) => saved.some((each) => each.host === host && each.header.toLowerCase() === header);
   const claude = signedIn("claude-code") ? "sign-in" : keyFor(CLAUDE_HOST, "x-api-key") ? "key" : null;
   const key = keyFor(OPENAI_HOST, "authorization");
