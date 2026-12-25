@@ -8,6 +8,7 @@
 import { BOT_HOOK_PATH, handleBotHookUpload } from "./botHookUpload.js";
 import { BOT_HELPER_PATH, handleBotHelperClaim } from "./botHelperClaim.js";
 import { MACHINE_PATHS, handleMachines } from "../machines/routes.js";
+import { handleLoginOut, LOGIN_OUT_PATH } from "./loginOut.js";
 import { MAC_SOCKET_PATH, handleMacSocket } from "../communications/macLink.js";
 import { MACHINE_JOB_PATHS, handleMachineJob } from "../machines/jobRoutes.js";
 import { MACHINE_APP_PATHS, handleMachineApp } from "../machines/appRoutes.js";
@@ -191,10 +192,14 @@ export async function route(request, env, ctx) {
     // `isTransportPath`'s reasoning about `/inbox` — and the list itself lives
     // in `origin.js`, so this asks the question here rather than editing
     // another module's idea of what speaks the MCP transport.
-    if (isTransportPath(path) || isMeetingPath(path) || path === MEETING_SUMMARY_PATH || isMessagesBackupPath(path) || path === MAC_SOCKET_PATH || MACHINE_PATHS.has(path)) {
+    if (isTransportPath(path) || isMeetingPath(path) || path === MEETING_SUMMARY_PATH || isMessagesBackupPath(path) || path === MAC_SOCKET_PATH || MACHINE_PATHS.has(path) || path === LOGIN_OUT_PATH) {
       const refusal = enforceOrigin(request, env);
       if (refusal) return refusal;
     }
+
+    // A run's request on its way out of its person's computer, whatever its method (`loginOut.js`): signed by that
+    // computer, and never a browser's, so an OPTIONS here is the run's own and not a preflight.
+    if (path === LOGIN_OUT_PATH && !slug) return await handleLoginOut(request, env);
 
     if (request.method === "OPTIONS") return corsResponse();
 
