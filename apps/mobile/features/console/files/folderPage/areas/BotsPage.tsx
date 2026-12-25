@@ -38,7 +38,7 @@ import { newBotMailName } from "@context/shared/src/botFolders.cjs";
 import { agentName } from "../agents";
 import { botCardsIn } from "./seat";
 import { AddBotPanel, type AddBotPanelProps } from "./AddBotPanel";
-import { addMemoryOf, rememberAdd } from "./addBotMemory";
+import { addMemoryOf, rememberAdd, addBotAnswered, addBotAsked } from "./addBotMemory";
 import { botSetupPrompt } from "./PanelBotFields";
 import { appForHarness, draftChanges, harnessWords } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
@@ -177,6 +177,20 @@ export function BotsPage(props: BotsPageProps) {
     rememberAdd(root, open ? { open } : { open: false, draft: null, done: null });
     setAddPanelState(open);
   };
+  const startAdding = () => {
+    if (run === undefined || me === undefined) return setAdding(true);
+    setSelected(null);
+    setAddPanel(true);
+  };
+  // Sent here from Agent Mail's "Add a bot": opened on it, and not sent on to Tex for having no bot yet.
+  const [sentToAdd] = useState(addBotAsked);
+  const mayAdd = addBot !== undefined;
+  useEffect(() => {
+    if (!sentToAdd || !mayAdd) return;
+    addBotAnswered();
+    startAdding();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as soon as the reader may
+  }, [sentToAdd, mayAdd]);
   const known = usePeopleList(people, adding);
   const whoseChoices = me === undefined ? known : [me, ...known.filter((each) => each.toLowerCase() !== me.toLowerCase())];
   // `only` is a bot's own folder (`bots/shyoh/muse`), or an owner's (`bots/shyoh`), whose bots are listed (bots grouped
@@ -195,7 +209,7 @@ export function BotsPage(props: BotsPageProps) {
   const threadPaths = useMemo(() => threadPathsFor(bot, conversations), [bot, conversations]);
   const threads = useThreads(threadPaths, read);
   const texFirst = onTex?.tex === true && only === undefined;
-  useStraightToTex(`${workspaceId ?? ""}:${root}`, !texFirst || !complete ? null : bots.length === 0);
+  useStraightToTex(`${workspaceId ?? ""}:${root}`, !texFirst || !complete || sentToAdd ? null : bots.length === 0);
   // The reader's newest line with each bot, for the chat list: only their own notes that exist, read once per list.
   const lasts = useChatLasts(chatOn ? bots : [], me, notes, read);
 
@@ -386,11 +400,7 @@ export function BotsPage(props: BotsPageProps) {
         icon="plus"
         title="Add a bot"
         picked={addPanel}
-        onPress={() => {
-          if (run === undefined || me === undefined) return setAdding(true);
-          setSelected(null);
-          setAddPanel(true);
-        }}
+        onPress={startAdding}
         testID="bots-add"
       />
     );

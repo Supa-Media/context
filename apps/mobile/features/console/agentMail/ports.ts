@@ -98,6 +98,10 @@ export interface MailPorts {
   links?: NoteLinks;
   /** Opens a page in the note's place, leaving mail. */
   openFull: (page: { path: string; href?: string }) => void;
+  /** Where a bot is added, or absent where the reader may not. */
+  addBot?: () => void;
+  /** Where people are invited, or absent where the reader may not. */
+  invite?: () => void;
   /** A hook: one bot's settings. Undefined while they are read, null where there are none to show. */
   useBot: (party: MailParty | null) => BotView | null | undefined;
   /** Tex's chat, or null where this workspace has none. */

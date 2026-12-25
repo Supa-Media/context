@@ -54,6 +54,7 @@ export function PhoneMailList({
   waiting,
   tex,
   status,
+  ways,
   onAsk,
   onAsks,
   onTex,
@@ -74,6 +75,8 @@ export function PhoneMailList({
   tex: TexTile | null;
   /** "Updating" or "Offline". */
   status: ReactNode;
+  /** With nobody here yet, who to talk to in place of the list. */
+  ways: ReactNode;
   onAsk: (ask: AskRow) => void;
   /** Everything that waits, as its own list. */
   onAsks: () => void;
@@ -120,7 +123,7 @@ export function PhoneMailList({
   return (
     <View style={styles.root} testID="agent-mail-list">
       <FlatList
-        data={lines}
+        data={ways === null ? lines : []}
         keyExtractor={(line) => line.key}
         renderItem={({ item }) => draw(item)}
         initialNumToRender={14}
@@ -130,7 +133,7 @@ export function PhoneMailList({
           <PhoneTitle>Mail</PhoneTitle>
         }
         ListFooterComponent={
-          list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} place="line" /> : list.loading && list.rows === null ? <Loading words="Loading your mail" place="pane" /> : null
+          ways !== null ? <View style={styles.ways}>{ways}</View> : list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} place="line" /> : list.loading && list.rows === null ? <Loading words="Loading your mail" place="pane" /> : null
         }
         testID="agent-mail-rows"
       />
@@ -147,6 +150,7 @@ export function PhoneMailList({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     root: { flex: 1, minHeight: 0, backgroundColor: colors.ground },
+    ways: { paddingTop: space.x4 },
     mark: { width: FACE, alignItems: "center" },
     // The right end where the search key over Notes is.
     top: { position: "absolute", top: 0, left: 0, right: 0, height: layout.phoneTopBar, flexDirection: "row", alignItems: "center", paddingLeft: space.x3, paddingRight: space.x4 },

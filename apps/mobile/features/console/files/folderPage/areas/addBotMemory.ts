@@ -22,3 +22,12 @@ export function rememberAdd(root: string, change: Partial<AddMemory>): void {
   if (!next.open) memory.delete(root);
   else memory.set(root, next);
 }
+
+let asked = false;
+
+/** Another page sends the reader to add a bot: the bots page opens on it, once. */
+export function askToAddBot(): void {
+  asked = true;
+}
+export const addBotAsked = (): boolean => asked;
+export const addBotAnswered = (): void => void (asked = false);

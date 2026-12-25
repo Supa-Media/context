@@ -38,8 +38,9 @@ import { AskFoot, NotDone } from "./parts/AskFoot";
 import { BackKey, Waiting } from "./parts/Bits";
 import type { OpenFile } from "./parts/BotDetails";
 import { Details } from "./parts/Details";
-import { ColumnEdge } from "./parts/ColumnEdge";
-import { ACROSS_FROM, fitColumns, SPLIT_FROM, useColumns, type Column } from "./parts/columns";
+import { ACROSS_FROM, SPLIT_FROM } from "./parts/columns";
+import { useEdges } from "./parts/useEdges";
+import { useFirstWays } from "./parts/FirstTime";
 import { ClosedBar, ClosedFoot, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
 import { ChatHead } from "./parts/ChatHead";
 import { AsksBar, ChatBar } from "./parts/MiddleBar";
@@ -98,17 +99,17 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const edges = { paddingTop: compact ? (system?.top ?? 0) : 0, paddingBottom: Math.max(compact ? (system?.bottom ?? 0) : 0, keyboard) };
   const measure = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 
-  const [first] = useState(() => showingOf(ports.address?.current ?? MAIL_HOME, compact));
-  const [view, setView] = useState<MailView>(first.view);
+  const [arrived] = useState(() => showingOf(ports.address?.current ?? MAIL_HOME, compact));
+  const [view, setView] = useState<MailView>(arrived.view);
   useEffect(() => store.show(view), [store, view]);
-  const [place, setPlace] = useState<Place>(first.place);
-  const [mode, setMode] = useState<"find" | "new" | "group" | null>(first.find === null ? null : "find");
-  const [words, setWords] = useState(first.find ?? "");
+  const [place, setPlace] = useState<Place>(arrived.place);
+  const [mode, setMode] = useState<"find" | "new" | "group" | null>(arrived.find === null ? null : "find");
+  const [words, setWords] = useState(arrived.find ?? "");
   /** Who is picked for a new group, kept while New message is open. */
   const [making, setMaking] = useState<Making>(NO_GROUP);
   const [page, setPage] = useState<PageLink | null>(null);
   /** The ask made on a page that is open, with its page, where a thread would be. */
-  const [asked, setAsked] = useState<AskedPage | null>(first.asked);
+  const [asked, setAsked] = useState<AskedPage | null>(arrived.asked);
   const prompts = usePromptAsks(ports.prompts, now);
   const closePrompt = prompts.close;
   const [info, setInfo] = useState(false);
@@ -357,11 +358,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   // A chat's topic has the middle to itself, as an email does once it is opened; a list of asks keeps its thread beside it.
   const split = !stacked && width >= SPLIT_FROM && opened && place?.kind !== "chat";
 
-  const { columns, drag, step, keep } = useColumns();
-  const fit = fitColumns(columns, width, width >= SPLIT_FROM, mode !== null);
-  const edge = (column: Column, label: string, from: "left" | "right" = "left") => (
-    <ColumnEdge label={label} width={fit[column]} from={from} onResize={(to) => drag(column, to)} onStep={(way) => step(column, fit[column], way)} onDone={keep} testID={`agent-mail-edge-${column}`} />
-  );
+  const { fit, edge } = useEdges(width, mode !== null);
+  const first = useFirstWays(store, state, ports, prompts.count, texHere ? () => go({ kind: "tex" }) : undefined);
 
   // A saved nothing is not a nothing: until the count is read again there may be asks, so no 0 is said.
   const asksNow = (state.asks.counts?.you ?? 0) + prompts.count;
@@ -394,6 +392,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         waiting={asksNow}
         tex={texHere ? ports.tex : null}
         status={status}
+        ways={first?.screen ?? null}
         onAsk={(ask) => {
           // Back returns to this list, wherever the thread is kept; one asked on a page returns to the asks.
           if (ask.thread !== null && ask.chat !== null) {
@@ -434,6 +433,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onChat={(row) => openChat(row.chat, row.with)}
         onExpect={(row) => store.expect({ chat: row.chat })}
         onPin={(row, on, section) => store.pin(row, on, section)}
+        ways={first === null || stacked ? first : { ...first, screen: null }}
         quiet={quietActs(ports.api, store, { thread: open?.thread ?? null, leave: hide })}
         onMore={() => void store.moreChats(view)}
         onRetry={() => void store.readChats(view)}
@@ -651,7 +651,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     (place?.kind === "tex" ? (
       texPane
     ) : place === null || (allClear && threadPane === null) ? (
-      <AllClear back={stacked ? back : null} foot={<AskFoot acts={acts} chat={null} />}>{toClosed}</AllClear>
+      <AllClear back={stacked ? back : null} ways={first?.screen ?? null} foot={<AskFoot acts={acts} chat={null} />}>{toClosed}</AllClear>
     ) : threadPane !== null && !split ? (
       threadPane
     ) : (
