@@ -300,6 +300,14 @@ describe("on a desktop", () => {
       expect(document.activeElement).toBe(next === null ? find("agent-mail-topics-tab-open") : topic(next));
     }
   });
+  test("the last thing on Needs you marked done still says so, over All caught up", async () => {
+    await show(1400, {}, fakeMail({ threads: FAKE_THREADS.filter((each) => each.topic.startsWith("Which timber")), closed: [] }));
+    await press("agent-mail-asks");
+    await press(topic("Which timber"));
+    await press("agent-mail-close");
+    expect(find("agent-mail-clear")).not.toBeNull();
+    expect(find("agent-mail-ask-said")!.textContent).toContain("Done.");
+  });
   test("from Needs you, Mark done returns to what is left there", async () => {
     await show(1400);
     await press("agent-mail-asks");

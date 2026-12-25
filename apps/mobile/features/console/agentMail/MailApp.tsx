@@ -649,10 +649,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     (place?.kind === "tex" ? (
       texPane
     ) : place === null || (allClear && threadPane === null) ? (
-      <>
-        <AllClear back={stacked ? back : null}>{toClosed}</AllClear>
-        <AskFoot acts={acts} chat={null} />
-      </>
+      <AllClear back={stacked ? back : null} foot={<AskFoot acts={acts} chat={null} />}>{toClosed}</AllClear>
     ) : threadPane !== null && !split ? (
       threadPane
     ) : (
