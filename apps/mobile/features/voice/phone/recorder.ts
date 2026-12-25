@@ -21,6 +21,17 @@ const MIME = "audio/mp4";
 
 const meetingOn = () => meetings.getSnapshot().live !== null;
 
+/** One verb at a time: a press on the heels of a Discard waits for the microphone to be given back. */
+function inTurn(verbs: PhoneRecorder): PhoneRecorder {
+  let last: Promise<unknown> = Promise.resolve();
+  const next = <T,>(run: () => Promise<T>): Promise<T> => {
+    const mine = last.then(run, run);
+    last = mine.catch(() => {});
+    return mine;
+  };
+  return { start: (onLost) => next(() => verbs.start(onLost)), finish: () => next(verbs.finish), drop: () => next(verbs.drop) };
+}
+
 export function phoneRecorder(): PhoneRecorder {
   let open: { device: AudioRecorder; heard: { remove(): void }; from: number } | null = null;
 
@@ -45,7 +56,7 @@ export function phoneRecorder(): PhoneRecorder {
     }
   };
 
-  return {
+  return inTurn({
     async start(onLost) {
       // One microphone: a meeting that is recording keeps it.
       if (meetingOn()) return "no-microphone";
@@ -81,5 +92,5 @@ export function phoneRecorder(): PhoneRecorder {
       const left = await end();
       if (left?.uri != null) remove(left.uri);
     },
-  };
+  });
 }

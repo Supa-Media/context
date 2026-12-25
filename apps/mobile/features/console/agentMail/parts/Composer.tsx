@@ -25,7 +25,8 @@ import { composed, NO_DRAFT, tooLong, topicOf, type Draft } from "../data/compos
 import { missing } from "../data/words";
 import { FilesContext } from "./filesPort";
 import { useMailLook } from "./look";
-import { heardLine, MicKey } from "./MicKey";
+import { usePhoneSpeech } from "../../../voice/phone/usePhoneSpeech";
+import { heardLine, MicKey, phoneLine } from "./MicKey";
 import { Shelf } from "./Shelf";
 import { PictureShrinker } from "./PictureShrinker";
 import { CAN_PICK, PICK_FROM, pickFiles, type PickSource } from "./pickFiles";
@@ -95,8 +96,9 @@ export function Composer({
     latest.current = { ...latest.current, ...next };
     onDraft(latest.current);
   };
-  const dictation = useComposerDictation({ getText: () => latest.current.words, setText: (update) => change({ words: update(latest.current.words) }) });
-  const heard = heardLine(dictation);
+  const phone = usePhoneSpeech();
+  const dictation = useComposerDictation({ getText: () => latest.current.words, setText: (update) => change({ words: update(latest.current.words) }), engine: phone?.engine });
+  const heard = phone === null ? heardLine(dictation) : phoneLine(dictation, phone.unread);
   const add = (picked: Picked[]) => {
     if (port === null) return;
     const had = latest.current.files ?? [];
@@ -121,6 +123,8 @@ export function Composer({
   };
   const send = async () => {
     if (sending) return;
+    // In the phone app nothing said is on the page yet: it is typed first, to be read before it goes.
+    if (phone !== null && dictation.live) return dictation.settling ? undefined : dictation.toggle();
     const lacks = missing({ subject: subject ? draft.subject : null, words: carries ? "carried" : draft.words });
     if (lacks !== null) {
       setSay(lacks.say === "" ? null : lacks.say);
@@ -206,7 +210,7 @@ export function Composer({
             {...marks}
             testID="agent-mail-words"
           />
-          <MicKey dictation={dictation} side={least} onPress={dictation.toggle} testID="agent-mail-mic" />
+          <MicKey dictation={dictation} side={least} onPress={() => (phone === null || dictation.live ? dictation.toggle() : phone.ask(dictation.toggle))} testID="agent-mail-mic" />
           <Pressable
             onPress={() => void send()}
             disabled={empty || sending}
@@ -223,6 +227,7 @@ export function Composer({
         </View>
       </View>
       <PictureShrinker />
+      {phone?.sheet}
       {asking === null ? null : <Menu<PickSource> items={[...PICK_FROM]} anchor={asking.anchor} onSelect={pick} onDismiss={() => setAsking(null)} />}
       {heard === null ? null : (
         <Text role="status" numberOfLines={2} style={styles.note} testID="agent-mail-heard">

@@ -8,6 +8,7 @@ import type { BotRunRowsProps } from "../files/folderPage/areas/BotRunRows";
 import type { Helper } from "../files/folderPage/areas/botHelpers";
 import type { RunNow } from "../files/folderPage/areas/runSetup";
 import type { StatusTone } from "../../design/components/StatusWords";
+import type { SpeechPort } from "../../voice/phone/speech";
 import type { FilesPort } from "./data/attachments";
 import type { MailApi, MailLive, MailParty, OutboxPort, PeopleMap, SavedPort } from "./data/types";
 import type { AddressPort } from "./data/useMailAddress";
@@ -84,6 +85,8 @@ export interface MailPorts {
   outbox: OutboxPort | null;
   /** Where the files a message carries are kept, or absent where this page can keep none. */
   files?: FilesPort | null;
+  /** How the phone app turns speech into words, or absent where it can't, or a browser does its own. */
+  speech?: SpeechPort | null;
   /** The key of the chat between the reader and someone. */
   chatWith: (id: string) => string;
   /** Who a chat is with: everyone in it but the reader. */

@@ -43,6 +43,7 @@ import { fitColumns, useColumns, type Column } from "./parts/columns";
 import { ClosedBar, ClosedFoot, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
 import { ChatHead } from "./parts/ChatHead";
 import { AsksBar, ChatBar } from "./parts/MiddleBar";
+import { SpeechContext } from "../../voice/phone/speechPort";
 import { FilesContext } from "./parts/filesPort";
 import { FilePane } from "./parts/FilePane";
 import { AllClear, Finding } from "./parts/Finding";
@@ -79,11 +80,13 @@ const HOUR_MS = 60 * MINUTE_MS;
 export function MailApp(props: { ports: MailPorts; onBack: () => void }) {
   return (
     <FilesContext.Provider value={props.ports.files ?? null}>
-      <KeyboardRoomMade.Provider value>
-        <NoteLinksContext.Provider value={props.ports.links ?? null}>
-          <Mail {...props} />
-        </NoteLinksContext.Provider>
-      </KeyboardRoomMade.Provider>
+      <SpeechContext.Provider value={props.ports.speech ?? null}>
+        <KeyboardRoomMade.Provider value>
+          <NoteLinksContext.Provider value={props.ports.links ?? null}>
+            <Mail {...props} />
+          </NoteLinksContext.Provider>
+        </KeyboardRoomMade.Provider>
+      </SpeechContext.Provider>
     </FilesContext.Provider>
   );
 }
