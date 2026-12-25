@@ -75,7 +75,8 @@ const ENDS_TRIED = 200;
 /**
  * `since` with the start of each insert typed into `shown` that `incoming` already has. It counts as had where it was
  * typed: from the start of its line, over as many lines as it runs, to the rest of its last line, it is `incoming`'s
- * text from the start of a line that follows the same line as here, or is at the same line number. A match anywhere
+ * text from the start of a line a few lines under the same line as here, or at the same line number, and its line may
+ * go on past the last of it. A match anywhere
  * else in the note doesn't count, nor a single character.
  */
 function heldSince(since: string, shown: string, incoming: string): string {
@@ -98,14 +99,18 @@ function heldSince(since: string, shown: string, incoming: string): string {
     const typed = head + edit.text;
     let held = 0;
     starts.forEach((from, j) => {
-      if ((j === 0 ? null : lineAt(j - 1)) !== above && j !== lineNo) return;
+      // The line above may have had a few lines put under it since.
+      const near = above === null ? j === 0 : [1, 2, 3].some((back) => j - back >= 0 && lineAt(j - back) === above);
+      if (!near && j !== lineNo) return;
       let same = 0;
       while (same < typed.length && from + same < incoming.length && typed[same] === incoming[from + same]) same += 1;
       let tries = 0;
       for (let k = same - head.length; k > held && tries < ENDS_TRIED; k -= 1, tries += 1) {
         const after = from + head.length + k;
         const rest = incoming.slice(after, after + tail.length + 1);
-        if (rest !== tail && rest !== `${tail}\n`) continue;
+        // All of it, with the line going on past it: somebody added to the end of it.
+        const addedTo = k === edit.text.length && tail === "" && /^[^\p{L}\p{N}\n]/u.test(incoming.slice(after, after + 1));
+        if (rest !== tail && rest !== `${tail}\n` && !addedTo) continue;
         const part = edit.text.slice(0, k);
         if ((k > 1 || k === edit.text.length) && part.trim() !== "") held = k;
         break;

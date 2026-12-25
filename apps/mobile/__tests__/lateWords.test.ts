@@ -134,3 +134,13 @@ describe("the app's text", () => {
     m.unmount();
   });
 });
+
+describe("your own words already in what arrives, after somebody else's change (Torvalds's review of 8e97585b)", () => {
+  const late = (shown: string, incoming: string) => withLateWords({ shown, incoming, own: ["# Trip\n"], agreed: "# Trip\n" })?.text ?? incoming;
+  test("somebody added to the end of the line they are on", () => {
+    expect(late("# Trip\ncall Sam", "# Trip\ncall Sam tomorrow")).toBe("# Trip\ncall Sam tomorrow");
+  });
+  test("somebody added a line just above them", () => {
+    expect(late("# Trip\ncall Sam", "# Trip\nhi\ncall Sam")).toBe("# Trip\nhi\ncall Sam");
+  });
+});
