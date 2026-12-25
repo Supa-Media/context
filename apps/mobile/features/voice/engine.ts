@@ -25,6 +25,10 @@ import type { DictationFailure } from "./dictation";
  * seconds of latency. Pointing dictation at it would produce a caret that
  * catches up with the speaker half a minute later.
  *
+ * One box has a recorder on a phone anyway: Agent Mail's, by the owner's ask
+ * (`phone/engine.ts`, SUPA-388). It hands its own engine to `useDictation`, and
+ * types when the person stops; notes and every other box still get this one.
+ *
  * Metro resolves `engine.web.ts` ahead of this file in a browser bundle, so
  * this is what the phone gets and that file is what the console gets.
  */

@@ -415,9 +415,9 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
   };
 
   /**
-   * One changed row, as far as it goes without the model: a row with no passages to keep is forgotten, and one whose
-   * text is the same is moved or re-tiered in place, never embedded again; both are off the log. A row whose text
-   * changed is left on it and answered with what it should be indexed as, for the model.
+   * One changed row, as far as it goes without the model: a row with no passages to keep is forgotten, and one moved or
+   * re-tiered has its passages' path and tier changed in place. Both are off the log, unless the row's text changed too:
+   * then it is left on it and answered with what it should be indexed as, for the model.
    */
   const settleRow = (rowId, parsed, overrides) => {
     const want = wantFor(rowId, parsed, overrides);
@@ -427,20 +427,19 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
       log.done(rowId);
       return null;
     }
-    if (was !== null && was.etag === want.etag) {
-      // The same text: moved or re-tiered, never embedded again.
-      if (was.path !== want.path || was.tier !== want.tier) {
-        sql.exec("UPDATE ws_meaning_passages SET path = ?, tier = ? WHERE row_id = ?", want.path, want.tier, rowId);
-        sql.exec("UPDATE ws_meaning_held SET path = ?, tier = ? WHERE row_id = ?", want.path, want.tier, rowId);
-        if (held !== null) {
-          for (const row of all(sql.exec("SELECT id FROM ws_meaning_passages WHERE row_id = ?", rowId))) Object.assign(held.get(Number(row.id)) ?? {}, { path: want.path, tier: want.tier, archived: isArchived(want.path) });
-        }
-        packed = null;
+    // Moved or re-tiered, never embedded again. Its text may have changed too: until the build has the new one, a query
+    // answers with the passages held, and a note just made private must not stay in the team tier till then.
+    if (was !== null && (was.path !== want.path || was.tier !== want.tier)) {
+      sql.exec("UPDATE ws_meaning_passages SET path = ?, tier = ? WHERE row_id = ?", want.path, want.tier, rowId);
+      sql.exec("UPDATE ws_meaning_held SET path = ?, tier = ? WHERE row_id = ?", want.path, want.tier, rowId);
+      if (held !== null) {
+        for (const row of all(sql.exec("SELECT id FROM ws_meaning_passages WHERE row_id = ?", rowId))) Object.assign(held.get(Number(row.id)) ?? {}, { path: want.path, tier: want.tier, archived: isArchived(want.path) });
       }
-      log.done(rowId);
-      return null;
+      packed = null;
     }
-    return want;
+    if (was === null || was.etag !== want.etag) return want;
+    log.done(rowId);
+    return null;
   };
 
   /**

@@ -65,7 +65,7 @@ const FLAGS = Object.freeze({
   "mcp.tree-changes": { label: "App asks only for changed files", description: "An open app asks the workspace for the files that changed since it last asked, instead of the whole file list. Off: whole lists, for apps already holding a marker too.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
   "mcp.orient-parallel-binding": { label: "Parallel orient binding", description: "Read the caller's own bot card alongside its binding during check-in. On for everyone; set its console row to off to read them one after the other.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "mobile.message-alerts": { label: "Phone alerts for new messages", description: "A new message to a person shows on their iPhone, with who wrote it and never what it says. Off by default; the gateway also needs CONTEXT_PHONE_ALERTS on.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
-  "bots.grant-per-run": { label: "A sign-in for each bot run", description: "Each run of a cloud bot gets its own short sign-in to Context, and ending a run ends only its own. Judged for the bot's owner. Off: a bot has one, which its next run replaces and any run's end ends.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  "bots.grant-per-run": { label: "A sign-in for each bot run", description: "Each run of a cloud bot gets its own short sign-in to Context, and ending a run ends only its own. Judged for the bot's owner. Off: a bot has one, which its next run replaces and any run's end ends.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
   "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", longLived: true, defaultOn: true },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
@@ -315,16 +315,20 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
-  // One kind of bot (SUPA-367): off for everyone, on for staff. docs/decisions/app-and-console/one-kind-of-bot.md
+  // One kind of bot (SUPA-367; Seyi, 2026-12-25): what only bots see is on for everyone; what a person texting Tex could
+  // notice is on for staff until it has worked for real once. docs/decisions/app-and-console/one-kind-of-bot.md
   "bots.engine-choice": { label: "Choose what answers", description: "A person or a bot picks the engine that answers (Claude Code, Codex, Antigravity or our models), on their own plan. Off: today's engine.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "bots.own-computers": { label: "Answer on your own computer", description: "A turn may run on a computer the same person owns, with the cloud as the backup. Off: turns stay in the cloud.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   // Off for staff too, and it needs `bots.own-computers`: Bug Basher's review and the owner's yes come before `staff: true`.
   "bots.dedicated-computers": { label: "A server only for your bots", description: "A person can mark a computer of theirs as only for their bots. A bot that needs a repository or saved secrets may then run there on the computer's own sign-ins, for two hours at most. Off: such a bot stays in the cloud.", added: "2026-12-25", expires: "2027-01-01" },
-  "bots.one-home": { label: "One home for Tex and bots", description: "Tex and the bots a person makes keep the same files in the same places. Off: each keeps today's.", added: "2026-12-24", expires: "2026-12-31", staff: true },
-  "bots.on-tex": { label: "Bots on Tex's system", description: "A bot whose card says system: tex runs on Tex's graph, and the bots list and bot page show the new controls. Off: every bot stays on the bot runner, whatever its card says.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  "bots.one-home": { label: "One home for Tex and bots", description: "Tex and the bots a person makes keep the same files in the same places. Off: each keeps today's.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
+  "bots.on-tex": { label: "Bots on Tex's system", description: "A bot whose card says system: tex runs on Tex's graph, and the bots list and bot page show the new controls. Off: every bot stays on the bot runner, whatever its card says.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "bots.turns-on-computers": { label: "A bot's own turns on a computer", description: "A bot on Tex whose card says runs_on: computer thinks there. Off: the bot runner starts it there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
+  "bots.helpers-box": { label: "Our cloud's box for bots on Tex", description: "A bot on Tex's system may run its coding helpers in our cloud. For our own bots only, and going away: everyone else's helpers run on a computer of their own. Off: Tex starts none there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
   "bots.work-list": { label: "One work list", description: "A bot's threads and Tex's long jobs are one list, kept by the orchestrator. Off: today's threads and jobs.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "tex.no-group-lending": { label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
+  "tex.group-chat-cards": { label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },
   "tex.group-roster": { label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
 });
 

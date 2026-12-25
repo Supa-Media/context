@@ -2,7 +2,8 @@
 
 [One kind of bot](./one-kind-of-bot.md) puts Tex's graph in charge of every bot. Tex runs in its own Worker and holds no
 card, no list of grants and no sign-in, so what it needs of a bot it asks Context for. This note is the rules of that
-door. Every part is behind a flag that is on for staff alone, and with the flags off each path answers as it did before.
+door. Every part is behind a flag
+([who has each](./one-kind-of-bot.md#flags)), and with the flags off each path answers as it did before.
 
 ## One read of the card, checked every time
 
@@ -100,7 +101,7 @@ to stop as them: its grants have ended, so it can write nothing to Context, and 
 
 ## Known limits
 
-Both were weighed in review and accepted for the staff stage.
+Both were weighed in review and accepted. The second needs `bots.engine-choice`, which is on for staff alone.
 
 - **A run can get another grant for the same bot before its own ends,** as the runner's can today.
 - **Only a refusal is scrubbed of the sign-in.** A successful answer is streamed as it arrives, so nothing reads it first.
