@@ -50,6 +50,8 @@ enum Is {
     Assigned {
         logins: Logins,
         token: String,
+        /// The environment's network rule (`RunEnvironment::only`).
+        only: Option<Vec<String>>,
     },
     Open(#[allow(dead_code)] Forwarder),
     Over,
@@ -129,13 +131,19 @@ impl Runs {
             is: Is::Assigned {
                 logins: logins.clone(),
                 token: a.grant.token.clone(),
+                only: a.environment.as_ref().and_then(|e| e.only()),
             },
             ends_at_ms: a.deadline,
         };
         self.runs.insert(a.run_id.clone(), run);
     }
 
-    fn spec(&self, run_id: &str, logins: Logins, token: String, ends_at_ms: u64) -> Spec {
+    fn spec(
+        &self,
+        run_id: &str,
+        (logins, token, only): (Logins, String, Option<Vec<String>>),
+        ends_at_ms: u64,
+    ) -> Spec {
         Spec {
             machine_id: self.machine_id.clone(),
             machine_grant: self.grant.clone(),
@@ -144,6 +152,7 @@ impl Runs {
             run_token: token,
             url: logins.url,
             hosts: logins.hosts,
+            only,
             ends_at_ms,
             server: self.server,
             sign: self.sign.clone(),
@@ -156,11 +165,16 @@ impl Runs {
         if !matches!(run.is, Is::Assigned { .. }) {
             return None;
         }
-        let Is::Assigned { logins, token } = std::mem::replace(&mut run.is, Is::Over) else {
+        let Is::Assigned {
+            logins,
+            token,
+            only,
+        } = std::mem::replace(&mut run.is, Is::Over)
+        else {
             return None;
         };
         let ends_at_ms = run.ends_at_ms;
-        let spec = self.spec(run_id, logins, token, ends_at_ms);
+        let spec = self.spec(run_id, (logins, token, only), ends_at_ms);
         let run = self.runs.get_mut(run_id)?;
         match forwarder::open(spec).await {
             Ok(open) => {

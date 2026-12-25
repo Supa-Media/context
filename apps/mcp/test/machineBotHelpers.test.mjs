@@ -567,10 +567,10 @@ test("a helper lasts two hours only on a computer kept for its person's bots, it
 });
 
 for (const kind of ["helper", "turn"]) test(`a ${kind} has its own run's logins, by the bot's approved version and its own grant`, async () => {
-  const notes = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/environments/web.md": "---\nnetwork: none\nrepos: [acme/app]\n---\n" };
+  const notes = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/environments/web.md": "---\nnetwork: full\nrepos: [acme/app]\n---\n" };
   const flags = [...TURNS, "bots.dedicated-computers", "bots.computer-logins"];
   const saved = (createdBy, host) => ({ meta: { createdBy, runnerNetwork: { environment: "web", host, header: "Authorization", scheme: "Bearer" } } });
-  const s = await setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true } });
+  const s = await setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true, environments: true } });
   s.deps.listVault = async () => [saved(NORA, "api.example.org"), saved(KIM, "api.kims.example")];
   const start = (body = {}, on = flags) => s.ask("assign", kind === "turn" ? turnOf(body) : s.helper(body), bot("ledger", { flags: on }));
   // Nobody approved the bot yet, or somebody changed it since.
@@ -587,8 +587,16 @@ for (const kind of ["helper", "turn"]) test(`a ${kind} has its own run's logins,
   const said = await start({ machineId: "any" });
   assert.equal(said.ok, true, JSON.stringify(said));
   assert.deepEqual(s.sent().at(-1).logins, { url: `${ORIGIN}/machines/out`, hosts: ["api.example.org"] });
+  // In a box, its environment too, as approved; a quick turn is over before a repository would be there.
+  assert.deepEqual(s.sent().at(-1).environment, { network: "full", ...(kind === "turn" ? {} : { repos: ["acme/app"] }) });
+  assert.match(s.sent().at(-1).system, kind === "turn" ? /not in this box: acme\/app/ : /cloned into ~\/work \(acme\/app\)/);
   const { logins } = s.w.machines.run(said.runId);
   assert.deepEqual([logins.grantHash, logins.ownerId, logins.bot, logins.environment], [said.grant, NORA, "ledger", "web"]);
+  // A brief as long as one may be is sent whole: what the box adds is in the system prompt.
+  s.w.machines.end(said.runId, { outcome: "finished" });
+  const long = "x".repeat(32_000);
+  assert.equal((await start({ machineId: "any", ...(kind === "turn" ? { turnId: "bot_long" } : { jobId: "job_long" }), brief: long })).ok, true);
+  assert.equal(s.sent().at(-1).brief, long);
 });
 
 /** Two bots of Nora's on her kept computer: ledger, whose environment has a saved login, and scout, whose has none. */

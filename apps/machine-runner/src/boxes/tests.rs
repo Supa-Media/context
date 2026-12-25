@@ -35,6 +35,17 @@ fn opened(state: &State, more: serde_json::Value) -> Boxed {
     panic!("its folder is still in use");
 }
 
+// Threat: "a script from Context runs on somebody's own computer".
+#[test]
+fn an_environment_is_only_taken_in_a_box() {
+    let with = assign(json!({ "environment": { "network": "full", "setup": "echo hi" } }));
+    assert!(!turned_away(&with, true));
+    assert!(turned_away(&with, false));
+    let nearly_none = assign(json!({ "environment": { "network": "full" } }));
+    assert!(turned_away(&nearly_none, false));
+    assert!(!turned_away(&assign(json!({})), false));
+}
+
 #[test]
 fn a_box_takes_only_its_owners_run_with_its_environments_login() {
     assert!(!refused(&assign(json!({}))));
@@ -203,4 +214,10 @@ fn a_conversation_is_forgotten_a_week_after_its_last_box() {
     assert!(home_of(&state, "s-1").is_none() && !homes.join("run_1").exists());
     assert!(home_of(&state, "s-2").is_some());
     assert!(!homes.join("run_3").exists());
+}
+
+#[test]
+fn a_build_that_keeps_failing_is_tried_less_and_less_often() {
+    let minutes = [0, 1, 2, 3, 4, 5, 6, 7, 99].map(|failed| until_next_try(failed).as_secs() / 60);
+    assert_eq!(minutes, [1, 1, 2, 4, 8, 16, 32, 60, 60]);
 }

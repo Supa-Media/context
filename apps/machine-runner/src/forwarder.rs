@@ -44,6 +44,9 @@ pub struct Spec {
     pub run_token: String,
     pub url: String,
     pub hosts: Vec<String>,
+    /// The other websites the run may reach, each a name or `*.` and a name: its environment's network rule. None is all
+    /// of them. Context, which the run always needs, is let through either way.
+    pub only: Option<Vec<String>>,
     /// Milliseconds since 1970.
     pub ends_at_ms: u64,
     /// Whether this computer is a server that runs its work in boxes: then no private address is reached through it.
@@ -287,6 +290,9 @@ async fn connection(mut stream: TcpStream, shared: Arc<Shared>) {
             .await;
         return;
     }
+    if !let_through(&host, port, &shared.spec) {
+        return say(&mut stream, "403 Forbidden").await;
+    }
     match reach(&host, port, shared.spec.server).await {
         Some(website) if !came_back(&website) => through(stream, website).await,
         _ => say(&mut stream, "502 Bad Gateway").await,
@@ -360,6 +366,22 @@ fn asked(head: &str, password: &str) -> Result<(String, u16), &'static str> {
 /// Compared whole, so the time it takes says nothing about how much was right.
 fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0, |d, (x, y)| d | (x ^ y)) == 0
+}
+
+/// Whether the environment's network rule lets the run reach this website, by the name it asked for.
+fn let_through(host: &str, port: u16, spec: &Spec) -> bool {
+    let Some(only) = &spec.only else { return true };
+    let home = reqwest::Url::parse(&spec.endpoint).ok();
+    if home.is_some_and(|h| h.host_str() == Some(host) && h.port_or_known_default() == Some(port)) {
+        return true;
+    }
+    port == 443
+        && only.iter().any(|name| match name.strip_prefix("*.") {
+            Some(under) => host
+                .strip_suffix(under)
+                .is_some_and(|sub| sub.len() > 1 && sub.ends_with('.')),
+            None => name == host,
+        })
 }
 
 /// A website that is not one of the run's. Never this computer itself: this process may run as another account, and

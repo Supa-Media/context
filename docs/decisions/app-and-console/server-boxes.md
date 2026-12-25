@@ -27,6 +27,13 @@ bots; what differs is `service install --system --server`, which root writes in 
   With its environment's logins it could still change something elsewhere, so the server refuses it.
 - **Only what its owner's environment can log in runs here.** A run without that tool's login, a run for somebody else,
   and one that wants the screen are refused.
+- **The bot's environment is put in the box, each time** (`boxes/environment.rs`): its variables, its repositories in
+  `~/work`, then its setup script, from the words its owner approved and Context sent. All of it happens inside the box,
+  never on the server. The tool starts at once and the rest goes on beside it, so an answer never waits for a setup
+  script: `/tmp/prepared` says how it went once it is over. A variable never replaces one the run already has.
+- **The environment's network rule is a wall here.** `none`, a list or everything, held by the forwarder, which is the only
+  way out. Context and the websites of the environment's logins are reached under any rule. A computer without boxes is
+  sent no environment and refuses one: there the rule would only be a request.
 - **Only the conversation stays, for a week**, for the box that carries it on, one at a time. Everything else a run
   wrote is deleted as it ends. Work is kept where other people can see it: in Context or on a branch.
   When the server leaves Context, every box is ended and then every conversation deleted, in the bots' account
