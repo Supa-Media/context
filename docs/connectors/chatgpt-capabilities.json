@@ -119,7 +119,6 @@
     "rsvp_calendar_event",
     "list_google_chat_spaces",
     "send_google_chat_message",
-    "send_text_message",
     "start_mail_forwarding",
     "stop_mail_forwarding",
     "list_slack_users",
@@ -516,12 +515,6 @@
       "tools": [
         "list_google_chat_spaces",
         "send_google_chat_message"
-      ]
-    },
-    {
-      "capability": "send.text",
-      "tools": [
-        "send_text_message"
       ]
     },
     {

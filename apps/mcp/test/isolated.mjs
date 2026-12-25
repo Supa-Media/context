@@ -81,7 +81,6 @@ import { runEmailDraftChecks } from "./emailDraft.test.mjs";
 import { runEmailReadChecks } from "./emailRead.test.mjs";
 import { runCalendarGateChecks } from "./calendarGate.test.mjs";
 import { runGoogleChatGateChecks } from "./googleChatGate.test.mjs";
-import { runSendTextGateChecks } from "./sendTextGate.test.mjs";
 import { runForwardRuleChecks } from "./forwardRule.test.mjs";
 import { runReportGateChecks } from "./reportGate.test.mjs";
 import { runEncryptionChecks } from "./encryption.test.mjs";
@@ -127,7 +126,6 @@ const SUITES = [
   ["runCalendarGateChecks", () => runCalendarGateChecks(check)],
   // A Google Chat message waits for the person's one yes or 👍 to it.
   ["runGoogleChatGateChecks", () => runGoogleChatGateChecks(check)],
-  ["runSendTextGateChecks", () => runSendTextGateChecks(check)],
   ["runForwardRuleChecks", () => runForwardRuleChecks(check)],
   // The bug-report gate: a report filed by text waits for the person's YES, and only then carries their texts.
   ["runReportGateChecks", () => runReportGateChecks(check)],

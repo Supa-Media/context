@@ -24,7 +24,6 @@ import { toolReadEmail, toolSearchEmail } from "./emailRead.js";
 import { toolListTexts, toolReadTexts, toolSearchTexts } from "./texts.js";
 import { toolCalendarEvent } from "./calendarWrite.js";
 import { toolGoogleChat } from "./googleChat.js";
-import { toolSendText } from "./sendText.js";
 import { toolReadGoogleChat } from "./googleChatRead.js";
 import { toolForwardRule } from "./forwardRule.js";
 import { toolApplyLayout, toolConnectGoogle, toolCreateWorkspace, toolInviteMember, toolJoinWorkspace } from "./workspaces.js";
@@ -455,8 +454,6 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolCalendarEvent(store, args);
     case "read_google_chat":
       return toolReadGoogleChat(store, args);
-    case "send_text":
-      return toolSendText();
     case "google_chat":
       return toolGoogleChat(store, args);
     case "forward_rule":

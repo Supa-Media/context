@@ -48,13 +48,6 @@ export const TOOL_NEWS = Object.freeze([
     date: "2026-12-24",
     newTool: true,
     text:
-      "send action text (send_text { to, text }) sends one iMessage or SMS as the person, from Messages on their own Mac, while that Mac is online. " +
-      "They are asked for a yes to the exact text and number each time; nothing waits for a Mac that is offline.",
-  },
-  {
-    date: "2026-12-24",
-    newTool: true,
-    text:
       'manage action mail_pins keeps the chats a person pinned to the top of Agent Mail: args { op: "list" }, or { op: "pin", chat } and { op: "unpin", chat }, where chat is a position ("pos-4"), a person\'s @handle, a bot\'s mail name or a mail note\'s path. Pins are theirs alone.',
   },
   {
@@ -805,7 +798,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "e377e6b7";
+export const TOOL_SHAPE = "eb7aaa48";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

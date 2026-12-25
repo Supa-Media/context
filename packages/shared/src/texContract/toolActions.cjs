@@ -303,13 +303,6 @@ const ACTIONS = {
         "Use this, never the browser, for Google Chat; if it says to reconnect, give them the link from manage connect_google (kind gmail).",
       take: plain,
     },
-    text: {
-      tool: "send_text",
-      summary:
-        "Text someone as the person, from their own Mac's Messages: to (one number with its country code, or an iMessage email), text. " +
-        "They are asked for a yes to the exact text, so just call it. Works only while their Mac is online; say so when it isn't.",
-      take: plain,
-    },
     calendar: {
       tool: "calendar_event",
       summary:

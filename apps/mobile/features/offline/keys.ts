@@ -126,20 +126,21 @@ export type UnscopedKind =
    * somebody's typing, which is the distinction `isOwnTyping` below exists to
    * make: it is disposable, it is swept by age, and a purge may take it.
    *
-   * **A remembered role is the role as it was at the last load.** `private` is
+   * **Remembering a role cannot widen a clearance, and that is a fact about
+   * the control plane rather than a hope about this file.** `private` is
    * `role === "owner"` and nothing else (`visibilityTierForRole`, mirroring
-   * `scopeForRole`). The owner role of a personal workspace cannot be taken
-   * away: `setMemberRole` refuses with `CANNOT_CHANGE_OWNER_ROLE`,
-   * `removeMember` with `CANNOT_REMOVE_OWNER`, `leaveWorkspace` with
-   * `OWNER_CANNOT_LEAVE`. A co-owner of a shared workspace can be stepped down,
-   * and until their device reconnects an offline start still opens the private
-   * notes it already holds. The owner accepted that on 2026-12-24
-   * (`docs/decisions/identity-and-access/co-owners.md`), because remembering
-   * them at `team` left every shared workspace's owner with an empty workspace
-   * offline: their copies are filed at `private`.
+   * `scopeForRole`), and an owner of a shared workspace (who may be a co-owner,
+   * and can be stepped down) is remembered at `team` (`rememberedAs` in
+   * `cache.ts`); the owner role of a personal workspace cannot be taken away: `setMemberRole`
+   * refuses with `CANNOT_CHANGE_OWNER_ROLE`, `removeMember` with
+   * `CANNOT_REMOVE_OWNER`, `leaveWorkspace` with `OWNER_CANNOT_LEAVE`, and
+   * ownership transfer is not built. So a remembered `owner` was true when it
+   * was written and is still true now, and every other role remembers `team`,
+   * which is the narrow one this file already serves to anybody.
    *
-   * `__tests__/ownerRoleIsPermanent.test.ts` in `apps/convex` pins which owner
-   * roles can narrow.
+   * `__tests__/ownerRoleIsPermanent.test.ts` pins that premise where it lives —
+   * in `apps/convex` — so building ownership transfer fails this rule's test
+   * rather than quietly widening a cache key.
    */
   | "context"
   /**

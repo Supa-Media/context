@@ -9,58 +9,33 @@
  * `docs/decisions/communications/messages-backup.md` carries the argument.
  */
 
-import type { ImessageStatus, MessagesBackupDownload, MessagesBackupFiles, MessagesBackupView, MessagesLiveView } from "@context/desktop-bridge";
-
-const FULL_DISK_ACCESS = "Open System Settings › Privacy & Security › Full Disk Access and turn on Context.";
+import type { ImessageStatus, MessagesBackupDownload, MessagesBackupFiles, MessagesBackupView } from "@context/desktop-bridge";
 
 /** The backup on this Mac, or why there is nothing to say about it. */
 export type BackupOnThisMac =
   /** A Mac app from before the backup: it reports the retired import, not this. */
   | { kind: "outdated" }
-  | { kind: "here"; enabled: boolean; view: MessagesBackupView }
-  /** A Mac app that copies nothing and reads Messages when asked. */
-  | { kind: "live"; enabled: boolean; view: MessagesLiveView };
+  | { kind: "here"; enabled: boolean; view: MessagesBackupView };
 
 export function backupOnThisMac(status: ImessageStatus): BackupOnThisMac {
-  if (status.live !== undefined) return { kind: "live", enabled: status.enabled, view: status.live };
   if (status.backup === undefined) return { kind: "outdated" };
   return { kind: "here", enabled: status.enabled, view: status.backup };
 }
 
 /**
- * Whether the first-run card is up: the backup, or reading live, is on (it is by default) and
+ * Whether the first-run card is up: the backup is on (it is by default) and
  * macOS has not been given Full Disk Access, which no app can ask for.
  * Granting it or turning the backup off answers the card for good.
  */
 export function waitingForFullDiskAccess(status: ImessageStatus | null): boolean {
-  return status !== null && status.enabled && (status.live ?? status.backup)?.phase === "needs_permission";
+  if (status === null || status.backup === undefined) return false;
+  return status.enabled && status.backup.phase === "needs_permission";
 }
 
 /** "+1 ••• 4410 · Sams MacBook Pro", or as much of it as is known. */
-export function whoseTexts(view: Pick<MessagesBackupView, "account" | "machine">): string {
+export function whoseTexts(view: MessagesBackupView): string {
   const parts = [view.account, view.machine].filter((part): part is string => part !== null);
   return parts.length === 0 ? "Texts on this Mac" : `Texts for ${parts.join(" · ")}`;
-}
-
-/** Under the switch of a Mac app that reads Messages when asked: a title, and the detail under it. */
-export function liveLines(enabled: boolean, view: MessagesLiveView): { title: string; detail: string } {
-  if (!enabled) return { title: "Off", detail: "Your AIs can't read the texts on this Mac." };
-  switch (view.phase) {
-    case "off":
-      return { title: "Off", detail: "Your AIs can't read the texts on this Mac." };
-    case "needs_permission":
-      return { title: "Waiting for Full Disk Access", detail: FULL_DISK_ACCESS };
-    case "no_messages":
-      return { title: "No Messages on this Mac", detail: "Sign in to Messages here first." };
-    case "not_connected":
-      return { title: "This Mac isn't connected", detail: "Your AIs can't read its texts until it is." };
-    case "not_allowed":
-      return { title: "This Mac can't share its texts", detail: "Open your own workspace. In Settings › Meetings, disconnect this Mac, then connect it again with private notes included." };
-    case "offline":
-      return { title: "Not connected right now", detail: "It connects again by itself when this Mac is online." };
-    case "online":
-      return { title: "Ready", detail: "Your AIs read them here when you ask, while this Mac is awake. Nothing is copied." };
-  }
 }
 
 const MONTH = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -105,7 +80,7 @@ export function progressLines(
     case "needs_permission":
       return {
         title: "Waiting for Full Disk Access",
-        detail: FULL_DISK_ACCESS,
+        detail: "Open System Settings › Privacy & Security › Full Disk Access and turn on Context.",
       };
     case "no_messages":
       return { title: "No Messages on this Mac", detail: "Nothing is copied until Messages is signed in here." };

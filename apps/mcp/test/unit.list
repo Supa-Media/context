@@ -39,6 +39,7 @@ test/inboxFolders.test.mjs
 test/gatewaySourceGuards.test.mjs
 test/globalOrientNote.test.mjs
 test/historyRoute.test.mjs
+test/historyMirrorWrites.test.mjs
 test/historyTable.test.mjs
 test/idCopyPage.test.mjs
 test/noteIdResolve.test.mjs
@@ -202,12 +203,10 @@ test/sitePublishElsewhere.test.mjs
 test/collaborationByNoteId.test.mjs
 test/keyedCollabRename.test.mjs
 test/relatedNotes.test.mjs
-test/macLink.test.mjs
 test/messagesBackup.test.mjs
 test/messagesBackupFiles.test.mjs
 test/messagesBackupRead.test.mjs
 test/texts.test.mjs
-test/textsLive.test.mjs
 test/pages.test.mjs
 test/pagesFormat.test.mjs
 test/pagesToNote.test.mjs
@@ -800,3 +799,4 @@ test/texBotDoor.test.mjs
 test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
+test/texBotBox.test.mjs

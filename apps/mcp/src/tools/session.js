@@ -80,7 +80,6 @@ import { EMAIL_TOOL } from "../../../../packages/shared/src/texContract/toolCont
 import { CALENDAR_TOOL } from "./calendarWrite.js";
 import { FORWARD_RULE_TOOL } from "./forwardRuleGate.js";
 import { GOOGLE_CHAT_TOOL } from "./googleChatGate.js";
-import { SEND_TEXT_TOOL } from "./sendText.js";
 import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
 import { viewOnlyRefusal, withAskerCanOpen } from "./roomRefusal.js";
 
@@ -98,7 +97,7 @@ const heavyReads = inFlightGate(HEAVY_READS_IN_FLIGHT, HEAVY_READS_WAIT_MS);
 export const heavyReadsInFlight = () => heavyReads.counts();
 
 /** The tools that only ever act as the connection's own account, through its own grant (`ownAccountTarget.js`). */
-const OWN_ACCOUNT_TOOLS = new Set([EMAIL_TOOL, CALENDAR_TOOL, GOOGLE_CHAT_TOOL, FORWARD_RULE_TOOL, SEND_TEXT_TOOL]);
+const OWN_ACCOUNT_TOOLS = new Set([EMAIL_TOOL, CALENDAR_TOOL, GOOGLE_CHAT_TOOL, FORWARD_RULE_TOOL]);
 
 /**
  * Tools that rearrange notes inside one context. A move adds nothing, so on a
@@ -344,6 +343,7 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_session") return (await import("./texSession.js")).texSessionAction(store, session, params.arguments, door);
   if (params?.name === "tex_bot_helper") return (await import("../botRunner/texBots.js")).helperAction(params.arguments, session, door);
   if (params?.name === "tex_bot") return (await import("./texBot.js")).texBotAction(store, session, params.arguments, door);
+  if (params?.name === "tex_bot_box") return (await import("./texBotBox.js")).texBotBoxAction(store, session, params.arguments, door);
   if (params?.name === "tex_web") return (await import("./texWeb.js")).texWebAction(params.arguments, session, door);
   if (params?.name === "tex_control") return (await import("./texControl.js")).texControlAction(store, session, params.arguments, door);
   // Put back what Tex's staging Worker wrote here since a time, as this session, every write gate met (`texStagingUndo.js`).

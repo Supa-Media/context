@@ -59,19 +59,13 @@ export function listingJobs(folder: string, listing: JobListing): Map<string, Ro
   return jobs;
 }
 
-/** Asked for on every drawing of the sidebar, about thousands of folders. A changed listing is a new map. */
-const jobsOfListings = new WeakMap<JobListings, ReadonlyMap<string, RowRole>>();
-
 /**
  * The job of every loaded folder that has one: from its parent's listing, or
  * from its own when the parent has not listed (a Website moved into Areas and
  * followed there by its page, with Areas closed).
  */
-export function loadedJobs(listings: JobListings): ReadonlyMap<string, RowRole> {
-  const known = jobsOfListings.get(listings);
-  if (known !== undefined) return known;
+export function loadedJobs(listings: JobListings): Map<string, RowRole> {
   const jobs = new Map<string, RowRole>();
-  jobsOfListings.set(listings, jobs);
   for (const [folder, listing] of Object.entries(listings)) {
     if (listing === undefined) continue;
     for (const [path, job] of listingJobs(folder, listing)) if (!jobs.has(path)) jobs.set(path, job);

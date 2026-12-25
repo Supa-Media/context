@@ -40,15 +40,16 @@
  *
  * **Since 2026-11-25 a shared workspace has co-owners, and a co-owner can be
  * stepped down** (`lib/workspaces/coOwners.ts`). So the premise now holds only
- * for a personal workspace's owner and for a shared workspace's one owner. The
- * app remembers a co-owner as an owner all the same: the owner accepted on
- * 2026-12-24 that one stepped down while their device was offline can read the
- * private notes already on it until it reconnects
- * (`docs/decisions/identity-and-access/co-owners.md`). The last test below
- * pins that the role really can narrow.
+ * for a personal workspace's owner and for a shared workspace's owner, and the
+ * app remembers every owner of a shared workspace at `team`
+ * (`rememberedAs`, `apps/mobile/features/offline/cache.ts`). The last test
+ * below pins why.
  *
- * If another test here goes red, one more owner role can now be taken away:
- * decide whether an offline start may still trust it before changing the test.
+ * This is that test. If it goes red because ownership can now be transferred,
+ * the fix is not here: `useRememberedContexts` has to stop remembering a role
+ * that can narrow, by remembering the clearance as `team` for any context
+ * whose ownership is transferable, and this file's header has to stop claiming
+ * what is no longer true.
  *
  * ## What it does NOT claim
  *
@@ -160,7 +161,7 @@ describe("the owner role is permanent, which is what makes a remembered role saf
   });
 });
 
-describe("a co-owner's role can narrow, which an offline start does not see until it reconnects", () => {
+describe("a co-owner's role can narrow, which is why a shared owner is remembered at team", () => {
   test("the owner steps a co-owner down to member", async () => {
     const { t, owner, other, workspaceId } = await sharedContext();
     await asUser(t, owner).mutation(api.functions.workspaces.setMemberRole, { workspaceId, userId: other, role: "owner" });

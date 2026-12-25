@@ -63,15 +63,6 @@ type Listings = Readonly<Record<string, FolderListing | undefined>>;
  * "how much of this context have I got".
  */
 export function loadedCounts(listings: Listings): string {
-  let words = countsOfListings.get(listings);
-  if (words === undefined) countsOfListings.set(listings, (words = countWords(listings)));
-  return words;
-}
-
-/** The sidebar asks at every drawing. A changed listing is a new map. */
-const countsOfListings = new WeakMap<Listings, string>();
-
-function countWords(listings: Listings): string {
   let notes = 0;
   let folders = 0;
   for (const listing of Object.values(listings)) {

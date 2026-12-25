@@ -98,11 +98,10 @@ export function useOfflineUpkeep({
       ...(url === null
         ? {}
         : {
-            gatewayTree: ({ workspaceId, cursor, known }: { workspaceId: string; cursor?: string; known?: string }) =>
+            gatewayTree: ({ workspaceId, cursor }: { workspaceId: string; cursor?: string }) =>
               treeThroughGateway({
                 url,
                 cursor,
-                known,
                 token: async (refresh) => (await mintGrant({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken,
               }),
           }),

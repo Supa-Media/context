@@ -18,9 +18,7 @@ export function DeleteBackup(props: { workspaceId: string; backup: ReturnType<ty
 }
 
 /** The second ask's words: where the backup goes on, said before it is too late. */
-export function deleteSecondLine(onThisMac: boolean, live = false): string {
-  // This Mac copies nothing, and a Mac with the older app still may.
-  if (live) return "This deletes every text and picture an earlier Mac app copied, for good. If another Mac still backs up, turn it off there first.";
+export function deleteSecondLine(onThisMac: boolean): string {
   return onThisMac
     ? "This deletes every text and picture copied, for good, and this Mac stops backing up."
     : "This deletes every text and picture copied, for good. A Mac still backing up goes on copying new texts: turn it off there first.";
@@ -59,7 +57,7 @@ function DeleteBackupRow({ workspaceId, backup }: { workspaceId: string; backup:
       />
       {armed ? (
         <RowDetail>
-          <RowNote testID="messages-delete-warning">{deleteSecondLine(forget !== null, backup.status?.live !== undefined)}</RowNote>
+          <RowNote testID="messages-delete-warning">{deleteSecondLine(forget !== null)}</RowNote>
           <RowButtons>
             <RowButton
               confirm

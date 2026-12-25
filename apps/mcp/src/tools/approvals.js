@@ -148,7 +148,7 @@ export async function findPending(store, { name, args, userId, now = Date.now() 
  */
 export async function createPending(
   store,
-  { name, args, actor, tier, scopes, widening, detail, workspaceId, texting, armed = texting, kind, entryId, facts, ttlMs, now = Date.now() },
+  { name, args, actor, tier, scopes, widening, detail, workspaceId, texting, armed = texting, kind, entryId, ttlMs, now = Date.now() },
 ) {
   const all = await readAll(store, PENDING_PREFIX);
   if (all.filter(({ record }) => !expired(record, now)).length >= PENDING_CAP) return null;
@@ -180,8 +180,6 @@ export async function createPending(
     // grant, never replayed.
     ...(typeof kind === "string" ? { kind } : {}),
     ...(typeof entryId === "string" ? { entry_id: entryId } : {}),
-    // What the gate learned when it asked and must still be true when the yes comes (`sendTextGate.js`).
-    ...(facts && typeof facts === "object" ? { facts } : {}),
     created_at: now,
     expires_at: now + (Number.isFinite(ttlMs) ? ttlMs : texting === true ? TEXTING_TTL_MS : PENDING_TTL_MS),
   };
@@ -406,7 +404,7 @@ export async function pendingById(store, id, { userId, now = Date.now() }) {
  */
 export async function replayAsAsked(store, session, record, work) {
   const approver = Object.create(session, { accessToken: { value: session.accessToken } });
-  approver.egress = { approved: true, record };
+  approver.egress = { approved: true };
   const asked = store.actor;
   if (asked && record.actor?.clientId) {
     store.actor = { ...asked, clientId: record.actor.clientId, client: record.actor.client ?? asked.client };

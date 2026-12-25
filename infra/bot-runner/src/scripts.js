@@ -171,7 +171,7 @@ export function leftoverCommand() {
  * run's last error, and that file's existence tells the bot preparation is done (`PREPARE_WAIT` in `prompts.js`). GitHub's own sign-in, where there is one, is added by an intercept, so
  * no token is in a URL.
  */
-const PREPARE = [
+export const PREPARE = [
   "prepared=ok",
   `export GIT_TERMINAL_PROMPT=0`,
   'while IFS= read -r repo; do',

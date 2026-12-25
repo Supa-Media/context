@@ -14,7 +14,6 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { botOf, MachineRefused, machinesForBot, WORK_FOLDER } from "./machines.js";
-import { serveMacCall } from "./macSockets.js";
 import { heldRun, runVersion } from "./runWait.js";
 
 const { invalid } = protocol;
@@ -217,9 +216,9 @@ function install(store, fields) {
   return Response.json({ ok: true, machine: shown(store, machines.install(machine.id, { id: frame.installId, tool: frame.tool, state: "starting" })) });
 }
 
-/** A `ws.machine.*` call, or one for the person's own Mac (`ws.mac.*`, `macSockets.js`), or null when `op` is neither. */
+/** A `ws.machine.*` call, or null when `op` is not one. */
 export async function serveMachineCall(store, op, fields) {
-  if (!OPS.has(op)) return await serveMacCall(store, op, fields);
+  if (!OPS.has(op)) return null;
   if (!store.machines || !store.machineSockets) return refused("not_served");
   try {
     switch (op) {
