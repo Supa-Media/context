@@ -4,6 +4,7 @@ import { densityFor } from "../app/frame";
 import { AsideStrip } from "../console/aside/AsideStrip";
 import { OrgPage } from "../console/orgPage/OrgPage";
 import { OrgRouteProvider, type OrgRoute } from "../console/orgPage/OrgRouteContext";
+import { usePanelOpener } from "../console/orgPage/usePanelOpener";
 import { headlineOf } from "../console/files/folderPage/areas/headline";
 import { areasByPosition } from "../console/orgPage/orgAreas";
 import type { OrgAreas } from "../console/orgPage/useOrgAreas";
@@ -152,7 +153,9 @@ export function OrgPageFixture({ at }: { at?: string } = {}) {
   const [view, setView] = useState<"chart" | "office">(at === "office" || pressed !== null ? "office" : "chart");
   const [selected, setSelected] = useState(pressed);
   const [fromPanel, setFromPanel] = useState(false);
+  const remember = usePanelOpener(selected !== null);
   const select = (next: OfficeSelection | null) => {
+    if (next !== null) remember();
     setFromPanel(false);
     setSelected(next);
   };
@@ -170,7 +173,7 @@ export function OrgPageFixture({ at }: { at?: string } = {}) {
         key={`${selected.kind}:${selected.id}`}
         snapshot={snapshot}
         selection={seatSelection(selected)}
-        takeFocus={fromPanel}
+        takeFocus={fromPanel || compact}
         onPick={(next) => {
           setFromPanel(true);
           setSelected(next);
@@ -179,12 +182,11 @@ export function OrgPageFixture({ at }: { at?: string } = {}) {
         fill={compact}
       />
     ) : null;
-  // On a phone the panel is the page, as in the app.
-  if (panel && compact) return <View style={[styles.frame, { backgroundColor: colors.noteSheet }]}>{panel}</View>;
   return (
     <OrgRouteProvider value={route}>
       <View style={[styles.frame, { backgroundColor: colors.noteSheet }]}>
-        <View style={styles.page}>
+        {/* On a phone the panel is the page, as in the app. */}
+        <View style={[styles.page, panel !== null && compact && styles.under]}>
           {open ? (
             <OrgPage
               workspaceId="w-fixture"
@@ -221,4 +223,5 @@ export function OrgPageFixture({ at }: { at?: string } = {}) {
 const styles = StyleSheet.create({
   frame: { flex: 1, flexDirection: "row", minHeight: "100%" },
   page: { flex: 1, minWidth: 0 },
+  under: { display: "none" },
 });

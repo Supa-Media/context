@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { GroupHeading, ListGroup, ListRow, ROW_FACE, RowFact } from "../../design/components/ListRow";
@@ -39,6 +39,12 @@ export function OrgPersonPanel({
 }) {
   const styles = useThemedStyles(makeStyles);
   const [tab, setTab] = useState<PersonTab>("overview");
+  // Overview draws the switch inside the seats editor and the other tabs don't, so switching redraws it: the
+  // keyboard goes back to the tab just picked (web; a phone app's focus is the system's).
+  const switched = useRef(false);
+  useEffect(() => {
+    if (switched.current && typeof document !== "undefined") document.querySelector<HTMLElement>(`[data-testid="org-person-tab-${tab}"]`)?.focus();
+  }, [tab]);
   const mail = useMailRoute();
   const assistant = known.assistants[0] ?? null;
   const owing = known.seats.filter((s) => s.obligations.open > 0);
@@ -66,7 +72,10 @@ export function OrgPersonPanel({
             { value: "bots", label: `Bots · ${known.assistants.length}` },
           ]}
           value={tab}
-          onChange={setTab}
+          onChange={(next) => {
+            switched.current = true;
+            setTab(next);
+          }}
           label="Show"
           optionTestID={(value) => `org-person-tab-${value}`}
         />

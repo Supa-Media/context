@@ -44,7 +44,7 @@ type PanelProps = {
   onSelect?: (path: string) => void;
   /** Opens another holder's panel: an assistant pressed on a person's card. */
   onPick: (selection: OfficeSelection) => void;
-  /** Opened from inside a panel: the pressed row went with the old one, so the keyboard starts here. */
+  /** What opened the panel is gone or hidden (a row in the last panel, the page on a phone): the keyboard starts here. */
   takeFocus?: boolean;
   fill?: boolean;
   onClose: () => void;
@@ -82,6 +82,21 @@ export function OrgSidePanelView({
   const focusAtOpen = useRef(takeFocus);
   useEffect(() => {
     if (focusAtOpen.current) (panel.current as { focus?: () => void } | null)?.focus?.();
+  }, []);
+  // Escape closes the panel (UI guide section 11), after anything nearer has had the key: a menu, a filled field.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      const field = event.target as { tagName?: string; value?: string } | null;
+      if ((field?.tagName === "INPUT" || field?.tagName === "TEXTAREA") && field.value) return;
+      event.preventDefault();
+      close.current();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
   const positions = io.data?.chart.positions ?? [];
   const known = useMemo(() => knownHolder(snapshot, people, selection), [snapshot, people, selection]);

@@ -14,6 +14,7 @@ import { OrgPage } from "./OrgPage";
 import { seatReads } from "../settings/organization/useSeatSettings";
 import { OrgSidePanel } from "./OrgSidePanel";
 import { usePeopleNames } from "./peopleNames";
+import { usePanelOpener } from "./usePanelOpener";
 
 export type OrgView = "office" | "chart";
 
@@ -60,7 +61,9 @@ export function OrgViews({
   const [selected, setSelected] = useState<OfficeSelection | null>(null);
   // Whether the open panel was picked from inside another one, which takes the keyboard with it.
   const [fromPanel, setFromPanel] = useState(false);
+  const remember = usePanelOpener(selected !== null);
   const select = (next: OfficeSelection | null) => {
+    if (next !== null) remember();
     setFromPanel(false);
     setSelected(next);
   };
@@ -90,7 +93,7 @@ export function OrgViews({
         people={people}
         {...(host === undefined ? {} : { host })}
         {...(onSelect === undefined ? {} : { onSelect })}
-        takeFocus={fromPanel}
+        takeFocus={fromPanel || compact}
         onPick={(next) => {
           setFromPanel(true);
           setSelected(next);
@@ -101,7 +104,6 @@ export function OrgViews({
         onChanged={() => setRevision((n) => n + 1)}
       />
     );
-  if (panel && compact) return panel;
   const page = (
     <OrgPage
       key={`${workspaceId}:${revision}`}
@@ -131,7 +133,8 @@ export function OrgViews({
   // reloads on every press (Dev2, Dec 16).
   return (
     <View style={{ flex: 1, flexDirection: "row" }} testID={panel ? "org-with-seat-settings" : "org-slot"}>
-      <View style={{ flex: 1, minWidth: 0 }}>{page}</View>
+      {/* On a phone the panel is the page. The page stays under it, so closing finds what opened it. */}
+      <View style={{ flex: 1, minWidth: 0, display: panel && compact ? "none" : "flex" }}>{page}</View>
       {panel}
     </View>
   );

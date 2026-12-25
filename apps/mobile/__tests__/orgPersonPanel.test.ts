@@ -5,6 +5,7 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { OrgPersonPanel } from "../features/console/orgPage/OrgPersonPanel";
 import { OrgSidePanelView } from "../features/console/orgPage/OrgSidePanel";
+import { usePanelOpener } from "../features/console/orgPage/usePanelOpener";
 import type { KnownHolder } from "../features/console/orgPage/orgPanelFacts";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -93,4 +94,59 @@ test("a panel picked from inside another one holds the keyboard; one opened from
   host.remove();
   panel(true);
   expect(document.activeElement).toBe(find("org-side-panel"));
+});
+
+test("Escape closes the panel, and leaves a key something nearer has answered", () => {
+  const io = { data: null, card: null, error: "", busy: false, owner: false, reload: async () => {}, moveSeat: async () => {}, setPower: async () => {}, setCardFields: async () => {} };
+  const onClose = jest.fn();
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  act(() => root?.render(createElement(OrgSidePanelView, { selection: { kind: "actor", id: "@ada" }, snapshot: null, people: new Map(), onPick, onClose, io })));
+  const escape = () => new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  const answered = escape();
+  answered.preventDefault();
+  act(() => void document.body.dispatchEvent(answered));
+  expect(onClose).not.toHaveBeenCalled();
+  act(() => void document.body.dispatchEvent(escape()));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("closing gives the keyboard back to what opened the panel", () => {
+  (globalThis as { CSS?: unknown }).CSS ??= { escape: (value: string) => value };
+  let remember = () => {};
+  function Page({ open }: { open: boolean }) {
+    remember = usePanelOpener(open);
+    return createElement("button", { "data-testid": "opener" }, "Ada");
+  }
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  const draw = (open: boolean) => act(() => root?.render(createElement(Page, { open })));
+  draw(false);
+  find("opener")?.focus();
+  remember();
+  draw(true);
+  (document.activeElement as HTMLElement).blur();
+  draw(false);
+  expect(document.activeElement).toBe(find("opener"));
+});
+
+test("with nothing to go back to, closing leaves the keyboard on the office floor, not lost", () => {
+  function Page({ open }: { open: boolean }) {
+    usePanelOpener(open);
+    return createElement("div", { "data-testid": "office-floor" });
+  }
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  act(() => root?.render(createElement(Page, { open: true })));
+  act(() => root?.render(createElement(Page, { open: false })));
+  expect(document.activeElement).toBe(find("office-floor"));
+});
+
+test("switching tabs keeps the keyboard on the picked tab", () => {
+  draw();
+  for (const tab of ["owes", "bots", "overview"]) {
+    find(`org-person-tab-${tab}`)?.focus();
+    press(`org-person-tab-${tab}`);
+    expect(document.activeElement).toBe(find(`org-person-tab-${tab}`));
+  }
 });
