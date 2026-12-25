@@ -34,7 +34,7 @@ import { useMailStore } from "./data/useMailStore";
 import { useOutgoing } from "./data/useOutgoing";
 import { isYours, namesOf, reachWords, shownName, shownSides, useBotCards } from "./data/names";
 import { makeStyles } from "./parts/appStyles";
-import { AskFoot } from "./parts/AskFoot";
+import { AskFoot, NotDone } from "./parts/AskFoot";
 import { BackKey, Waiting } from "./parts/Bits";
 import type { OpenFile } from "./parts/BotDetails";
 import { Details } from "./parts/Details";
@@ -464,6 +464,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         narrow={stacked}
         picks={topicPicks}
         {...topicActs(store, acts, topicPicks, place.chat, turns)}
+        wanted={acts.next?.ask ?? null}
+        onArrived={acts.arrived}
         turns={turns}
         clock={ports.now ?? Date.now}
         onThread={(row) => pressThread({ thread: row.thread, chat: place.chat, parties: place.parties })}
@@ -584,10 +586,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onRetry={() => store.retryThread(open.thread)}
         onPage={(next) => (next === null ? setPage(null) : openPage(setPage)(next))}
         onFull={(each) => ports.openFull(each)}
-        onClose={() => {
-          acts.closing(state.mail[open.thread]?.thread?.topic ?? "", store.close(open.thread, open.chat), chat);
-          hide();
-        }}
+        onClose={() => (acts.markDone([open.thread], open.chat, chat), hide())}
         offline={ports.offline}
         onUnsent={(id, what) => (what === "group" ? toggleInfo() : onUnsent(id, what))}
         onSend={waitingId(open.thread) !== null ? null : async (draft) => {
@@ -648,7 +647,10 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     (place?.kind === "tex" ? (
       texPane
     ) : place === null || (allClear && threadPane === null) ? (
-      <AllClear back={stacked ? back : null}>{toClosed}</AllClear>
+      <>
+        <AllClear back={stacked ? back : null}>{toClosed}</AllClear>
+        <AskFoot acts={acts} chat={null} />
+      </>
     ) : threadPane !== null && !split ? (
       threadPane
     ) : (
@@ -664,8 +666,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     const over = mode !== null || (place === null && follow.finding === null) ? null : filePane ?? details ?? middle;
     return (
       <View ref={root} onLayout={measure} style={[styles.page, styles.shellPage]} testID="agent-mail">
-        <PushedPage over={over === null ? null : <View style={[styles.page, styles.shellPage, edges]}>{over}</View>} onBack={stepBack}>
-          <View style={[styles.page, styles.shellPage, edges]}>{listColumn}</View>
+        <PushedPage over={over === null ? null : <View style={[styles.page, styles.shellPage, edges]}>{over}<NotDone acts={acts} /></View>} onBack={stepBack}>
+          <View style={[styles.page, styles.shellPage, edges]}>{listColumn}<NotDone acts={acts} /></View>
         </PushedPage>
       </View>
     );
@@ -674,6 +676,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     return (
       <View ref={root} onLayout={measure} style={[styles.page, edges, (place === null && follow.finding === null) || mode !== null ? null : styles.sheet]} testID="agent-mail">
         {mode !== null || (place === null && follow.finding === null) ? listColumn : filePane ?? details ?? middle}
+        <NotDone acts={acts} />
       </View>
     );
   }
@@ -683,7 +686,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         <View style={styles.grow}>{listColumn}</View>
         {state.updating && !ports.offline && !fit.faces ? <Text style={[styles.muted, styles.foot, { fontSize: look.sub }]} testID="agent-mail-foot">Saved copy, updating</Text> : null}
       </View>
-      <View style={[styles.grow, styles.sheet]}>{width < SPLIT_FROM ? (filePane ?? details ?? middle) : middle}</View>
+      <View style={[styles.grow, styles.sheet]}>{width < SPLIT_FROM ? (filePane ?? details ?? middle) : middle}<NotDone acts={acts} /></View>
       {details === null || width < SPLIT_FROM ? null : <View style={[styles.side, { width: fit.side }]}>{details}</View>}
       {edge("list", "Resize the chat list")}
       {details === null || width < SPLIT_FROM ? null : edge("side", "Resize the details", "right")}

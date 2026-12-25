@@ -266,9 +266,39 @@ describe("on a desktop", () => {
     await press("agent-mail-asks");
     await act(async () => answer("Someone is writing in it."));
     await settle();
-    expect(find("agent-mail-ask-said")!.textContent).toMatch(/“Winch parts.*” isn’t marked done: Someone is writing in it\./);
+    expect(find("agent-mail-not-done")!.textContent).toMatch(/“Winch parts.*” isn’t marked done: Someone is writing in it\./);
+    // It stays wherever the reader goes, until they put it away.
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Juniper")));
+    await press(starting("agent-mail-topic-")[0]);
+    expect(find("agent-mail-not-done")).not.toBeNull();
+    await press("agent-mail-not-done-ok");
+    expect(find("agent-mail-not-done")).toBeNull();
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
     expect(topic("Winch parts")).toBeDefined();
+  });
+  test("Undo after Mark done opens the topic again as it was; one with no ask in it offers none", async () => {
+    await show(1400);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    await press(topic("Which timber"));
+    await press("agent-mail-close");
+    expect(topic("Which timber")).toBeUndefined();
+    await press("agent-mail-ask-undo");
+    await settle();
+    expect(topic("Which timber")).toBeDefined();
+    expect(find("agent-mail-ask-said")!.textContent).toContain("Open again.");
+    await press(topic("Winch parts"));
+    await press("agent-mail-close");
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Done.");
+  });
+  test("done from the keyboard, the next topic has it, then the tabs once none is left", async () => {
+    await show(1400);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    for (const [name, next] of [["Which timber", "Winch parts"], ["Winch parts", "Paint for"], ["Paint for", null]] as const) {
+      await press(topic(name));
+      await key(document, "Enter");
+      await press("agent-mail-close");
+      expect(document.activeElement).toBe(next === null ? find("agent-mail-topics-tab-open") : topic(next));
+    }
   });
   test("from Needs you, Mark done returns to what is left there", async () => {
     await show(1400);

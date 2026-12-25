@@ -20,13 +20,11 @@ export function useTurns(store: MailStore, asks: HeldAsks, clock: () => number =
   return useMemo(() => turnsOf(asks), [asks]);
 }
 
-/** Each answers why some of them were not, in words, or null; Later says so at the page's foot instead. */
+/** Done and Later say at the page's foot what came of them; Mark as unread answers why some were not, or null. */
 export const topicActs = (store: MailStore, acts: AskActs, picks: { clear(): void }, chat: string, turns: Turns) => ({
-  onDone: async (which: readonly string[]) => {
-    const closing = which.map((thread) => store.close(thread, chat));
+  onDone: (which: readonly string[]) => {
     picks.clear();
-    const problems = (await Promise.all(closing)).filter((each) => each !== null);
-    return problems.length === 0 ? null : which.length === 1 ? problems[0]! : `${problems.length} of ${which.length} were not marked done: ${problems[0]}`;
+    acts.markDone(which, chat, chat);
   },
   onUnread: async (which: readonly string[]) => {
     picks.clear();

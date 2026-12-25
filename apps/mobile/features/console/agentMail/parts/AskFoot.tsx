@@ -16,7 +16,7 @@ export function AskFoot({ acts, chat }: { acts: AskActs; chat: string | null }) 
   const count = acts.picked.size;
   // Nothing left picked puts the box away, so the next pick starts at the bar.
   if (count === 0 && closing) setClosing(false);
-  if (count === 0 || chat !== null) return acts.said === null || (acts.saidIn !== undefined && acts.saidIn !== chat) ? null : <UndoLine message={acts.said} touch={compact} onUndo={acts.undo ?? undefined} style={styles.said} testID="agent-mail-ask-said" undoTestID="agent-mail-ask-undo" />;
+  if (count === 0 || chat !== null) return acts.said === null || acts.saidIn !== chat ? null : <UndoLine message={acts.said} touch={compact} onUndo={acts.undo ?? undefined} style={styles.said} testID="agent-mail-ask-said" undoTestID="agent-mail-ask-undo" />;
   return (
     <Picking count={count} acts={[{ label: "Mark done", onPress: () => setClosing(true), testID: "agent-mail-picking-close" }]} problem={acts.failed} onClear={acts.clear}>
       {!closing ? undefined : (
@@ -37,6 +37,14 @@ export function AskFoot({ acts, chat }: { acts: AskActs; chat: string | null }) 
       )}
     </Picking>
   );
+}
+
+/** Under whatever is on screen: topics that were not marked done, and why, until the reader puts it away. */
+export function NotDone({ acts }: { acts: AskActs }) {
+  const { compact } = useMailLook();
+  return acts.notDone.map((words, at) => (
+    <UndoLine key={at} message={words} tone="warn" touch={compact} onUndo={at === acts.notDone.length - 1 ? acts.heard : undefined} undoLabel="OK" style={styles.said} testID="agent-mail-not-done" undoTestID="agent-mail-not-done-ok" />
+  ));
 }
 
 const styles = StyleSheet.create({

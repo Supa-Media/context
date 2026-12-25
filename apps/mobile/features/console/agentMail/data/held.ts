@@ -60,3 +60,9 @@ export function startOf(kept: SavedMail | null): MailState {
     updating: kept !== null,
   };
 }
+
+export const chatKey = (row: ChatRow) => row.chat;
+export const threadKey = (row: ThreadRow) => row.thread;
+export const messageKey = (row: MessageRow) => row.message;
+export const askKey = (row: AskRow) => row.ask;
+export const byTime = (rows: readonly MessageRow[]) => [...rows].sort((a, b) => a.at.localeCompare(b.at));
