@@ -37,6 +37,16 @@ export const keptForAll = (machine) => boxesRuns(machine) && machine.dedicated =
  */
 export const dedicatedTo = (machine, ownerId) => keptForAll(machine) || (pairedByService(machine) && machine.dedicated === true && machine.bots === "mine" && machine.ownerId === ownerId);
 
+/**
+ * Whether these settings may be kept for bots: its owner's own, or every bot here on a server that gives each run a box.
+ * The second is said for the whole workspace, never carried over from a yes that was for the owner's own.
+ */
+export const mayKeep = (given, base) => {
+  const bots = given.bots ?? base.bots;
+  if (bots !== "workspace") return bots === "mine";
+  return boxesRuns(base) && (given.dedicated === true || base.bots === "workspace");
+};
+
 /** Whether a bot of `ownerId`'s works there as the owner's own do: theirs, or any on a server kept for all of them. */
 export const worksAsOwn = (machine, ownerId) => machine?.ownerId === ownerId || keptForAll(machine);
 
