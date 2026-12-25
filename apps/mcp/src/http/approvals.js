@@ -31,8 +31,9 @@
 
 import { actorFor, contextsFor } from "../context/identity.js";
 import { callToolForSession } from "../tools/session.js";
-import { askedByText, listPending, pendingById, replayAsAsked, settlePending } from "../tools/approvals.js";
+import { askedByText, isGroupPayAsk, listPending, pendingById, replayAsAsked, settlePending } from "../tools/approvals.js";
 import { VAULT_USE, grantUse } from "../vault/asks.js";
+import { answersInApp, countAnswer } from "../vault/groupPay.js";
 import { VAULT_PAY, grantPay } from "../vault/pay.js";
 import { noteRefusal } from "../vault/usage.js";
 import { toolError, toolText } from "../tools/results.js";
@@ -164,7 +165,10 @@ export async function handleApprovals(request, store, session) {
   if (!id || action === null) {
     return json({ error: "invalid_request", error_description: "Pass id and action: approve or deny." }, 400);
   }
-  const asked = await pendingById(store, id, { userId: session.actorUserId });
+  const asked = await pendingById(store, id, {
+    userId: session.actorUserId,
+    onExpired: (record) => void (record.id === id && isGroupPayAsk(record) && !askedByText(record) && countAnswer(false, "too_late")),
+  });
   if (asked !== null && askedByText(asked)) return json({ error: "not_found" }, 404);
   const vaultUse = asked?.kind === VAULT_USE;
   // "From now on" is a vault ask's answer only: a held call runs once.
@@ -175,6 +179,8 @@ export async function handleApprovals(request, store, session) {
     userId: session.actorUserId,
     action: action === "deny" ? "deny" : "approve",
     actorScope: session.scope,
+    // A group chat's payment question counts only from the account that asked it.
+    check: (record) => (isGroupPayAsk(record) && !answersInApp(record, session.actorUserId) ? { status: "not_found" } : null),
     run: async (record) => {
       if (record.kind === VAULT_PAY) {
         const granted = await grantPay(store, record, { userId: session.actorUserId });

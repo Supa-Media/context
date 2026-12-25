@@ -26,6 +26,7 @@ import { recordChange } from "../activity/record.js";
 import { actorMayUse, belongsTo } from "./access.js";
 import { cardLabel } from "./card.js";
 import { changeMeta, readMeta } from "./entries.js";
+import { PAY_TRACE_MS, REFUSED_YES, askedInChat, countAnswer, isGroupTurn, namedOwn, needsFlag, payFlagOn, sameAsk } from "./groupPay.js";
 
 import { VAULT_PAY } from "../../../../packages/shared/src/texContract/asks.cjs";
 
@@ -46,9 +47,9 @@ const SAY = "Nothing was filled and nobody was asked. Tell them, in these words:
  * ids are the server's session's (`texContract/identity.cjs` `actorFor`), never the call's.
  */
 function notOwnTurn(actor) {
-  if (actor.groupChat !== true) return null;
+  if (!isGroupTurn(actor)) return null;
+  if (namedOwn(actor)) return null;
   const named = typeof actor.taggerId === "string" && actor.taggerId !== "";
-  if (named && actor.taggerId === actor.userId) return null;
   if (actor.clientId === MACHINE_RUN_CLIENT_ID) return `${SAY}"I can't pay from a background job. Ask me in the chat when you're ready to pay."`;
   if (named) return `${SAY}"Nothing was paid. Ask me again here and I'll pick it up."`;
   return `${SAY}"Nothing was paid. If you have a Context account, ask me again here. If not, someone here who has one can ask me."`;
@@ -70,12 +71,13 @@ function askArgs(entryId, clientId, host, total) {
   return { vault_pay: { entry: entryId, client: clientId, host, total } };
 }
 
-function yesFor(meta, { clientId, userId, host, total, now }) {
+/** The yes this turn may spend: this person's, for this AI, site and total, and given in this chat (null outside a group). */
+function yesFor(meta, { clientId, userId, host, total, chat, now }) {
   const pay = Array.isArray(meta?.pay) ? meta.pay : [];
   return (
     pay.find(
       (grant) =>
-        grant?.id === clientId && grant?.host === host && grant?.total === total && Number(grant?.left) > 0 && belongsTo(grant, userId, meta) && Number(grant?.until) > now,
+        grant?.id === clientId && grant?.host === host && grant?.total === total && (grant?.chat ?? null) === chat && Number(grant?.left) > 0 && belongsTo(grant, userId, meta) && Number(grant?.until) > now,
     ) ?? null
   );
 }
@@ -97,13 +99,19 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
   const notOwn = notOwnTurn(actor);
   if (notOwn !== null) return { allowed: false, message: notOwn };
   const userId = actor.userId;
+  const askedIn = askedInChat(meta, actor);
+  const chat = askedIn?.chat ?? null;
+  const texted = Array.isArray(asks?.asked);
+  if (askedIn !== null && needsFlag(meta, actor, texted) && !payFlagOn(actor)) {
+    return { allowed: false, message: "Nothing was filled and nobody was asked: paying in a group chat with this card isn't available yet. Tell them that. A card shared with the whole workspace can be used here." };
+  }
   if (typeof total !== "string" || payTotal(total) !== total) return { allowed: false, message: "Pass total: the checkout's total as the page shows it, like $131.50." };
-  if (yesFor(meta, { clientId, userId, host, total, now })) {
+  if (yesFor(meta, { clientId, userId, host, total, chat, now })) {
     // One fill spent before the card is typed, on condition nobody spent it
     // first: of two fills racing on a yes's last fill, only the one whose write lands goes.
     let left = 0;
     const spent = await changeMeta(store, store.encryptionKey, actor.workspaceId, entryId, (fresh) => {
-      const mine = yesFor(fresh, { clientId, userId, host, total, now });
+      const mine = yesFor(fresh, { clientId, userId, host, total, chat, now });
       if (!mine) return null;
       left = Number(mine.left) - 1;
       const rest = fresh.pay.filter((grant) => grant !== mine && Number(grant?.until) > now);
@@ -112,8 +120,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
     if (spent.meta != null) return { allowed: true, left };
   }
   const args = askArgs(entryId, clientId, host, total);
-  const texted = Array.isArray(asks?.asked);
-  let waiting = (await findPending(store, { name: "vault_list", args, userId, now }))?.record ?? null;
+  let waiting = (await findPending(store, { name: "vault_list", args, userId, match: (record) => sameAsk(record, askedIn), now }))?.record ?? null;
   if (!waiting) {
     const client = texted ? "Tex" : typeof actor.client === "string" && actor.client ? actor.client.slice(0, 80) : "An AI";
     const raised = await createPending(store, {
@@ -129,6 +136,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
       kind: VAULT_PAY,
       entryId,
       ttlMs: PAY_ASK_TTL_MS,
+      askedIn,
       now,
     });
     if (raised === null) return { allowed: false, message: "The person has too many things waiting for their OK. Ask them to clear some first." };
@@ -157,7 +165,8 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
  * AI that asked, on the site it asked about, for the total it named, within
  * thirty minutes (`FILLS_PER_YES` fills). Run by `/approvals`
  * once it took the ask off the queue for this person. Refuses when the AI's
- * own grant could no longer use the card.
+ * own grant could no longer use the card. A group chat's question carries who
+ * asked and where (`groupPay.js`), and so does its yes.
  */
 export async function grantPay(store, record, { userId, now = Date.now() }) {
   const keys = store?.encryptionKey;
@@ -170,9 +179,16 @@ export async function grantPay(store, record, { userId, now = Date.now() }) {
     return { ok: false, text: "That card could not be opened." };
   }
   const meta = await readMeta(store, keys, workspaceId, entryId);
-  // The AI's own reach, as it asked: a group chat's yes stays the workspace's card (`access.js`).
-  const asker = { ...record.actor, userId, workspaceId, groups: store.actor?.userId === userId ? store.actor?.groups : [] };
-  if (meta === null || meta.type !== "card" || !actorMayUse(meta, asker)) return { ok: false, text: "That card is gone, or no longer yours to use." };
+  // The AI's own reach, as it asked: a group chat's yes reaches what the chat may use, for the person who asked (`access.js`).
+  const group = isGroupTurn(record.actor);
+  const chat = group ? record.actor.chat : null;
+  const here = store.actor?.userId === userId && (!group || store.actor?.chat === chat);
+  const asker = { ...record.actor, ...(group ? { groupChat: true } : {}), userId, workspaceId, groups: here ? store.actor?.groups : (record.actor.groups ?? []) };
+  const texted = record.asked_by_text === true;
+  const refuse = (reason, text) => (group ? (countAnswer(texted, reason), { ok: false, plain: true, text }) : { ok: false, text: "That card is gone, or no longer yours to use." });
+  if (group && !namedOwn(asker)) return refuse("wrong_person", REFUSED_YES.closed);
+  if (meta === null || meta.type !== "card" || !actorMayUse(meta, asker)) return refuse("card_taken_back", record.actor.chatCard === true ? REFUSED_YES.chatCard : REFUSED_YES.card);
+  if (group && needsFlag(meta, asker, texted) && !payFlagOn(store.actor)) return refuse("off", REFUSED_YES.closed);
   // One question gives one yes: its id is kept beside the yes, spent or not, until the question itself would have expired.
   const askId = typeof record.id === "string" ? record.id : null;
   let repeated = false;
@@ -181,10 +197,11 @@ export async function grantPay(store, record, { userId, now = Date.now() }) {
     repeated = askId !== null && answered.some((ask) => ask.id === askId);
     if (repeated) return null;
     const rest = (Array.isArray(fresh.pay) ? fresh.pay : []).filter((grant) => Number(grant?.until) > now);
-    return { ...fresh, pay: [...rest, { id: clientId, host, total, left: FILLS_PER_YES, until: now + PAY_TTL_MS, by: userId }].slice(-20), payAsks: askId === null ? answered : [...answered, { id: askId, until: Number(record.expires_at) || now + PAY_ASK_TTL_MS }], updatedAt: now };
+    return { ...fresh, pay: [...rest, { id: clientId, host, total, left: FILLS_PER_YES, until: now + PAY_TTL_MS, by: userId, ...(group ? { chat } : {}) }].slice(-20), payAsks: askId === null ? answered : [...answered, { id: askId, until: Math.max(Number(record.expires_at) || now + PAY_ASK_TTL_MS, group ? now + PAY_TRACE_MS : 0) }], updatedAt: now };
   });
   if (repeated) return { ok: false, text: "That one was already answered." };
   if (changed.meta == null) return { ok: false, text: "That card changed just now. Try again." };
   await recordChange(store, "vault_pay_allowed", "private", [], { entry_id: entryId, client_id: clientId, host, total, team_visible: false }).catch(() => {});
+  if (group) countAnswer(texted);
   return { ok: true, text: `Allowed for this purchase, ${total} on ${host}.` };
 }
