@@ -844,6 +844,7 @@ test/texBotBox.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
+test/botRunOrder.test.mjs
 test/loginRuns.test.mjs
 test/loginOut.test.mjs
 test/keepComments.test.mjs
