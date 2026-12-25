@@ -7,9 +7,8 @@
 import type { FolderListSource, ListNote } from "../listBlock/model";
 import { isServerRefusal } from "../browser/errors";
 import { forgetFolderCopies, forgetPageCopies } from "../../../offline/pageCopies";
-import { forgetIndexedSource } from "./projects/indexedLifecycles";
 import { forgetTabKey } from "./pageCacheTab";
-import { ancestorsOf, cacheOf, changed, keepForTab, savedMark } from "./pageCacheStore";
+import { ancestorsOf, cacheOf, changed, forgetBeside, keepForTab, savedMark } from "./pageCacheStore";
 
 /** The workspace in a source's `tabKey` (`<clearance>:<workspaceId>`); null where it keeps nothing. */
 function workspaceOf(source: FolderListSource): string | null {
@@ -31,7 +30,7 @@ export function forgetSourcePages(source: FolderListSource): void {
   cache.rows.clear();
   cache.unread.clear();
   delete cache.outside;
-  forgetIndexedSource(source);
+  forgetBeside(source);
   if (source.tabKey !== undefined) forgetTabKey(source.tabKey);
   changed();
 }

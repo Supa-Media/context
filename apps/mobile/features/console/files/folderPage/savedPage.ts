@@ -9,18 +9,15 @@
  */
 
 import { useEffect, useState } from "react";
-import { getPageCopy, pageCopySession, putPageCopy, type PageCopyKey } from "../../../offline/pageCopies";
+import type { PageCopyKey } from "../../../offline/pageCopies";
+import { getPageCopy, putPageCopy } from "../../../offline/pageCopiesKept";
 import type { FolderListSource } from "../listBlock/model";
 import { projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import type { BotsNotes } from "./areas/useBotsFolder";
-import {
-  cachedFolder,
-  pageCacheGeneration,
-  pageParts,
-  restoreParts,
-  type PageParts,
-} from "./pageCache";
-import { baseOf, readOnlySource } from "./sourceBase";
+import { cachedFolder, pageCacheGeneration } from "./pageCache";
+import { pageParts, restoreParts, type PageParts } from "./pageParts";
+import { sessionOf } from "./savedPageEntry";
+import { readOnlySource } from "./sourceBase";
 import type { FolderNotes, FolderPageHost } from "./useFolderPage";
 
 /** How long after a page's last part lands it is kept, so its words and sheets are in the copy too. */
@@ -33,22 +30,6 @@ function keyOf(source: FolderListSource, folder: string): PageCopyKey | null {
   const at = source.tabKey?.indexOf(":") ?? -1;
   if (source.tabKey === undefined || at < 1 || folder === "") return null;
   return { scope: source.tabKey.slice(0, at), workspaceId: source.tabKey.slice(at + 1), folder };
-}
-
-const sessions = new WeakMap<FolderListSource, ReturnType<typeof pageCopySession>>();
-
-/**
- * The browser session `source` reads in, noted the first time a page of it is opened rather than when one is saved: a
- * tab that has not heard of a sign-out in another would otherwise save under the session after it.
- */
-function sessionOf(source: FolderListSource): ReturnType<typeof pageCopySession> {
-  const base = baseOf(source);
-  let session = sessions.get(base);
-  if (session === undefined) {
-    session = pageCopySession();
-    sessions.set(base, session);
-  }
-  return session;
 }
 
 /** Draw `folder` from its saved copy, unless something newer is already here. */

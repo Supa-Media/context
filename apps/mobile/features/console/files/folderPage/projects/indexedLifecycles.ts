@@ -20,6 +20,7 @@ import type { FolderListSource, IndexedLifecycle, ListNote } from "../../listBlo
 import { baseName, parentPath } from "../../paths";
 import { FRONT_NOTES } from "../../../../../../mcp/src/lists/grammar.js";
 import type { PanelBody } from "../panel/usePanelBody";
+import { keepBeside } from "../pageCacheStore";
 import { baseOf } from "../sourceBase";
 import { lifecyclePathOf } from "./lifecycle";
 
@@ -124,3 +125,5 @@ export function forgetAllIndexed(): void {
   saved = new WeakMap();
   reading = new WeakMap();
 }
+
+keepBeside({ forgetAll: forgetAllIndexed, forgetSource: forgetIndexedSource });

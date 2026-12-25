@@ -2,7 +2,8 @@
  * The browser's copy of the project, bot and folder pages a person opened (`app.browser-copy`, SUPA-272 option C).
  *
  * One record per opened page, holding what the page was drawn from. A copy is only ever shown read-only until the
- * current page arrives (`folderPage/pageCache.ts`, `useFolderPage.ts`); this file only keeps, finds and forgets them.
+ * current page arrives (`folderPage/pageCache.ts`, `useFolderPage.ts`); this file forgets them, and
+ * `pageCopiesKept.ts` keeps and finds them. Forgetting is in the first load, so no sign-out or refusal waits for a chunk.
  *
  * Filed by workspace **and clearance**, as every other copy is, so a page read as an owner is never drawn for a
  * session that reads as a member. Bounded by age, count and size. Every operation runs in one queue, and a write
@@ -13,17 +14,11 @@
  * under, checked in the write's own transaction. So no tab saves a page of a session any tab has ended.
  */
 
-import { currentEpoch } from "./epoch";
-import { MAX_AGE_MS } from "./cache";
-import { openPageCopyStore, type PageCopyStore } from "./pageCopyStore";
+import { openPageCopyStore } from "./pageCopyStore";
 
-const PREFIX = "page.v1:";
+export const PREFIX = "page.v1:";
 /** The browser session's mark: a random word, replaced by every sign-out, and nothing about whose session it was. */
-const SESSION = "session.v1";
-/** Pages kept in one browser, at most; the ones opened longest ago go first. */
-export const MAX_PAGES = 40;
-/** A page bigger than this is not kept. */
-export const MAX_PAGE_BYTES = 1_500_000;
+export const SESSION = "session.v1";
 
 export interface PageCopyKey {
   readonly workspaceId: string;
@@ -33,16 +28,16 @@ export interface PageCopyKey {
 
 let queue: Promise<unknown> = Promise.resolve();
 /** Every forget asked for, in order: a read or a save asked for before one that covers its page is dropped. */
-const forgets: ((workspaceId: string, folder: string) => boolean)[] = [];
-const forgotSince = (asked: number, key: PageCopyKey) => forgets.slice(asked).some((leaves) => leaves(key.workspaceId, key.folder));
+export const forgets: ((workspaceId: string, folder: string) => boolean)[] = [];
+export const forgotSince = (asked: number, key: PageCopyKey) => forgets.slice(asked).some((leaves) => leaves(key.workspaceId, key.folder));
 
-function inTurn<T>(run: () => Promise<T>): Promise<T> {
+export function inTurn<T>(run: () => Promise<T>): Promise<T> {
   const next = queue.then(run, run);
   queue = next.catch(() => {});
   return next;
 }
 
-const nameOf = (key: PageCopyKey) => `${PREFIX}${JSON.stringify([key.workspaceId, key.scope, key.folder])}`;
+export const nameOf = (key: PageCopyKey) => `${PREFIX}${JSON.stringify([key.workspaceId, key.scope, key.folder])}`;
 
 /** The workspace and folder in a page's name: null for anything else kept here, both empty where it can't be read. */
 function pageOf(name: string): { workspace: string; folder: string } | null {
@@ -56,33 +51,6 @@ function pageOf(name: string): { workspace: string; folder: string } | null {
   return { workspace: "", folder: "" };
 }
 
-interface Kept {
-  readonly at: number;
-  readonly page: unknown;
-}
-
-function parse(raw: string | null): Kept | null {
-  if (raw === null) return null;
-  try {
-    const kept = JSON.parse(raw) as Partial<Kept> | null;
-    return typeof kept?.at === "number" && kept.page !== undefined ? (kept as Kept) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The page last kept under `key`, or null: never kept, too old, unreadable, or no store here. */
-export async function getPageCopy<T>(key: PageCopyKey, now = Date.now(), open = openPageCopyStore): Promise<T | null> {
-  const asked = forgets.length;
-  return inTurn(async () => {
-    const store = await open();
-    if (store === null) return null;
-    const kept = parse(await store.get(nameOf(key)));
-    if (forgotSince(asked, key) || kept === null || now - kept.at > MAX_AGE_MS) return null;
-    return kept.page as T;
-  }).catch(() => null);
-}
-
 /** The browser session now, for `putPageCopy`: `mark` null where nobody has signed out here, all of it null with no store. */
 export async function pageCopySession(open = openPageCopyStore): Promise<{ readonly mark: string | null } | null> {
   try {
@@ -93,39 +61,7 @@ export async function pageCopySession(open = openPageCopyStore): Promise<{ reado
   }
 }
 
-/**
- * Keep one opened page, read in `session` (`pageCopySession`, taken when the page was opened). Best effort: a browser
- * that refuses draws from the server, as before.
- */
-export async function putPageCopy(
-  key: PageCopyKey,
-  page: unknown,
-  session: ReturnType<typeof pageCopySession>,
-  now = Date.now(),
-  open = openPageCopyStore,
-): Promise<void> {
-  const epoch = currentEpoch();
-  const asked = forgets.length;
-  await inTurn(async () => {
-    const [store, under] = await Promise.all([open(), session]);
-    if (store === null || under === null || epoch !== currentEpoch() || forgotSince(asked, key)) return;
-    const text = JSON.stringify({ at: now, page });
-    if (text.length > MAX_PAGE_BYTES) return store.remove(nameOf(key));
-    if (await store.setWhile(nameOf(key), text, SESSION, under.mark)) await bound(store, now);
-  }).catch(() => {});
-}
-
 const newMark = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-
-async function bound(store: PageCopyStore, now: number): Promise<void> {
-  const names = (await store.keys()).filter((name) => name.startsWith(PREFIX));
-  if (names.length <= MAX_PAGES) return;
-  const aged = await Promise.all(names.map(async (name) => ({ name, at: parse(await store.get(name))?.at ?? 0 })));
-  aged.sort((a, b) => b.at - a.at);
-  for (const [index, each] of aged.entries()) {
-    if (index >= MAX_PAGES || now - each.at > MAX_AGE_MS) await store.remove(each.name);
-  }
-}
 
 /**
  * Forget the pages of every workspace `leaves` names (all of them by default), at every clearance, and say how many

@@ -6,7 +6,6 @@
 import type { FolderListSource, ListNote } from "../listBlock/model";
 import type { FileEntry } from "../types";
 import type { PanelBody } from "./panel/usePanelBody";
-import { forgetAllIndexed } from "./projects/indexedLifecycles";
 import { forgetTabPages, keepSection, keptSection } from "./pageCacheTab";
 import { baseOf } from "./sourceBase";
 
@@ -43,6 +42,25 @@ let caches = new WeakMap<FolderListSource, SourceCache>();
 let generation = 0;
 const listeners = new Set<() => void>();
 let version = 0;
+
+/**
+ * What later code keeps beside this cache (`projects/indexedLifecycles.ts`). It says so when it loads, rather than being
+ * imported here, so a first load carries none of it. Before it loads it holds nothing to forget.
+ */
+export interface KeptBeside {
+  readonly forgetAll: () => void;
+  readonly forgetSource: (source: FolderListSource) => void;
+}
+const beside = new Set<KeptBeside>();
+
+export function keepBeside(kept: KeptBeside): void {
+  beside.add(kept);
+}
+
+/** The server refused this reader: what is kept beside the cache for `source` goes too. */
+export function forgetBeside(source: FolderListSource): void {
+  for (const kept of beside) kept.forgetSource(source);
+}
 
 /** Folders and front notes kept for the tab across a reload (`pageCacheTab.ts`): a few pages, not every one. */
 const TAB_FOLDERS = 12;
@@ -121,7 +139,7 @@ export function keep<V>(map: Map<string, V>, key: string, value: V): void {
  */
 export function forgetPageCache(): void {
   caches = new WeakMap();
-  forgetAllIndexed();
+  for (const kept of beside) kept.forgetAll();
   forgetTabPages();
   generation += 1;
   changed();

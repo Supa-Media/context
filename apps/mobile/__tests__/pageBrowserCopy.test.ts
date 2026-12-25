@@ -28,12 +28,14 @@ import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { FolderView } from "../features/console/files/FolderView";
 import type { FolderPageHost } from "../features/console/files/folderPage/FolderPage";
-import { cachedBody, cachedFolder, folderIsSaved, forgetPageCache, pageParts, readFolder } from "../features/console/files/folderPage/pageCache";
+import { cachedBody, cachedFolder, folderIsSaved, forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
+import { pageParts } from "../features/console/files/folderPage/pageParts";
 import { drawSavedPage, KEEP_AFTER_MS, readOnlyHost } from "../features/console/files/folderPage/savedPage";
 import type { FolderListSource, ListNote, ListSource } from "../features/console/files/listBlock/model";
 import type { FolderListing } from "../features/console/files/types";
 import { endSession } from "../features/offline/epoch";
-import { forgetPageCopies, getPageCopy, MAX_PAGE_BYTES, MAX_PAGES, pageCopySession, putPageCopy as put } from "../features/offline/pageCopies";
+import { forgetPageCopies, pageCopySession } from "../features/offline/pageCopies";
+import { getPageCopy, MAX_PAGE_BYTES, MAX_PAGES, putPageCopy as put } from "../features/offline/pageCopiesKept";
 import { BODIES, CAFE, entry, host, LISTING, NOTES, unmountAll, windowOf, type Write } from "./projectPage/fixtures";
 
 const KEY = { workspaceId: "ws_test", scope: "private", folder: CAFE };

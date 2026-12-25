@@ -45,7 +45,7 @@ import {
   preloadFronts,
   subscribePageCache,
 } from "../files/folderPage/pageCache";
-import { drawSavedPage } from "../files/folderPage/savedPage";
+import { openSavedPage } from "../files/folderPage/savedPageEntry";
 import { useBrowserCopy } from "../../offline/browserCopy";
 import { preloadAreas } from "../files/folderPage/areas/preloadAreas";
 import { preloadProjects } from "../files/folderPage/preloadProjects";
@@ -256,7 +256,7 @@ export function BrowsePane({
   useEffect(() => {
     if (pendingFolder === null) return;
     // The page this browser saved is drawn first, where there is one, and the current one read behind it.
-    if (browserCopy && folderLists !== undefined) void drawSavedPage(folderLists, pendingFolder);
+    if (browserCopy && folderLists !== undefined) void openSavedPage(folderLists, pendingFolder);
     preloadFolderPage(folderLists, pendingFolder);
   }, [pendingFolder, folderLists, browserCopy]);
   // A note takes the region at once; a folder page waits until it is ready to

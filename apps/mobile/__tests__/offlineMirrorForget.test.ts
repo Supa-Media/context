@@ -72,14 +72,15 @@ afterEach(() => warn.mockRestore());
 describe("the pages a browser opened go with every ending", () => {
   const key = (workspaceId: string) => ({ workspaceId, scope: "private", folder: "projects/a" });
   const kept = async () => {
-    const { getPageCopy } = require("../features/offline/pageCopies") as typeof import("../features/offline/pageCopies");
+    const { getPageCopy } = require("../features/offline/pageCopiesKept") as typeof import("../features/offline/pageCopiesKept");
     const held = await Promise.all(["w1", "w2"].map(async (id) => ((await getPageCopy(key(id))) === null ? null : id)));
     return held.filter((id) => id !== null);
   };
 
   beforeEach(async () => {
     mockPages = pageStore();
-    const { pageCopySession, putPageCopy } = require("../features/offline/pageCopies") as typeof import("../features/offline/pageCopies");
+    const { pageCopySession } = require("../features/offline/pageCopies") as typeof import("../features/offline/pageCopies");
+    const { putPageCopy } = require("../features/offline/pageCopiesKept") as typeof import("../features/offline/pageCopiesKept");
     for (const id of ["w1", "w2"]) await putPageCopy(key(id), { read: { notes: [], complete: true }, bodies: [] }, pageCopySession());
   });
 

@@ -24,6 +24,7 @@ function tab() {
   let made: {
     cache: typeof import("../features/console/files/folderPage/pageCache");
     saved: typeof import("../features/console/files/folderPage/savedPage");
+    entry: typeof import("../features/console/files/folderPage/savedPageEntry");
     copies: typeof import("../features/offline/pageCopies");
     epoch: typeof import("../features/offline/epoch");
     forget: typeof import("../features/offline/forget");
@@ -36,6 +37,7 @@ function tab() {
     made = {
       cache: require("../features/console/files/folderPage/pageCache"),
       saved: require("../features/console/files/folderPage/savedPage"),
+      entry: require("../features/console/files/folderPage/savedPageEntry"),
       copies: require("../features/offline/pageCopies"),
       epoch: require("../features/offline/epoch"),
       forget: require("../features/offline/forget"),
@@ -266,4 +268,15 @@ describe("signing out with a second tab open", () => {
     await later(5000);
     expect(await pages()).toEqual([]);
   });
+});
+
+test("the first load's way in draws the saved page, once the code that draws it is here", async () => {
+  const at = tab();
+  await openIn(at, sourceOf());
+  await later(5000);
+  const again = tab();
+  const next = sourceOf();
+  await again.entry.openSavedPage(next, FOLDER);
+  expect(again.cache.folderIsSaved(next, FOLDER)).toBe(true);
+  expect(again.cache.cachedFolder(next, FOLDER)?.notes.map((note) => note.path)).toEqual([ABOUT]);
 });

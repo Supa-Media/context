@@ -15,7 +15,8 @@ jest.mock("../features/offline/browserCopy", () => ({ useBrowserCopy: () => true
 import { act, createElement, Fragment, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import type { FolderItem } from "../features/console/files/folderPage/model";
-import { forgetPageCache, forgetSourcePages, restoreParts } from "../features/console/files/folderPage/pageCache";
+import { forgetPageCache, forgetSourcePages } from "../features/console/files/folderPage/pageCache";
+import { restoreParts } from "../features/console/files/folderPage/pageParts";
 import { useCardLifecycle } from "../features/console/files/folderPage/projects/CardSteps";
 import { indexedAt, lastIndexedAt, rememberIndexed, savedIndexedAt } from "../features/console/files/folderPage/projects/indexedLifecycles";
 import { projectListItems } from "../features/console/files/folderPage/projects/projectIds";

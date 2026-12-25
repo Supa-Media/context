@@ -5,7 +5,7 @@
 The owner's yes of 2026-12-22 covered pages as well as notes; on 2026-12-23 the owner asked for it to go to everyone
 with no staff-only step. `app.browser-copy` is now on by default for notes and pages, and is the off switch for both.
 
-- **What is kept** (`offline/pageCopies.ts`): one record per page somebody *opened*, never one read ahead: its notes'
+- **What is kept** (`offline/pageCopiesKept.ts`): one record per page somebody *opened*, never one read ahead: its notes'
   front matter, its about note's words, its lifecycle sheets and its rows. Filed by workspace and clearance, at most 40
   pages, 1.5 MB each, 30 days. In an IndexedDB database of its own, because `localStorage` is what the queue of unsent
   edits depends on. The apps keep a mirror and none of these.
@@ -29,4 +29,8 @@ with no staff-only step. `app.browser-copy` is now on by default for notes and p
   sign-out replaces before it removes anything, and a save is written only while the mark is the one its page was
   opened under, checked in the write's own transaction. A tab that finds itself signed out drops what it holds and
   clears again (`useForgetPagesSignedOut.ts`), for pages read while the sign-out was still on its way to the server.
+- **Forgetting is in the first load; keeping and drawing are not.** `pageCopies.ts` and `pageCacheForget.ts` load at once, so
+  a sign-out or a refusal never waits for a download. What keeps, finds and draws a copy (`pageCopiesKept.ts`,
+  `pageParts.ts`, `savedPage.ts`) and the project index (`indexedLifecycles.ts`) come with the folder page
+  (`workspaceViews.ts`). Imported from the page cache, they put the first load over its budget (2026-12-24).
 - Reversing it: `pageBrowserCopy.test.ts`, `pageCopiesLeftBehind.test.ts` and `offlineMirrorForget.test.ts` fail.
