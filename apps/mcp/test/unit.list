@@ -830,3 +830,5 @@ test/texBotBox.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
+test/keepComments.test.mjs
+test/wholeSaveComments.test.mjs
