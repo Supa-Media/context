@@ -357,6 +357,7 @@ test("three asks of 40 metrics at once share one limit: the third waits, and all
   let asks = 0;
   let given = 0;
   let givenAtFirstRelease = null;
+  let getsAtFirstRelease = null;
   const take = isolateSheetRoom.take;
   t.mock.method(isolateSheetRoom, "take", async (bytes) => {
     const taking = take(bytes);
@@ -364,7 +365,8 @@ test("three asks of 40 metrics at once share one limit: the third waits, and all
     const lease = await taking;
     given += 1;
     await asked;
-    return { ...lease, release: () => { givenAtFirstRelease ??= given; lease.release(); } };
+    await soon(50);
+    return { ...lease, release: () => { givenAtFirstRelease ??= given; getsAtFirstRelease ??= gets; lease.release(); } };
   });
   const answers = await Promise.all([1, 2, 3].map(() => ask(w, w.alice.token, metrics(...names))));
   assert.ok(answers.every(({ status, body }) => status === 200 && body.complete && body.readings.length === 40));
@@ -372,6 +374,7 @@ test("three asks of 40 metrics at once share one limit: the third waits, and all
   assert.ok(3 * 5 * each > SHEET_ROOM_BYTES, "the three don't fit together");
   assert.ok(held > 5 * each && held <= SHEET_ROOM_BYTES, `two at once, within the limit: ${held}`);
   assert.equal(givenAtFirstRelease, 2, "the third had no room, so read no sheet, until one gave its own back");
+  assert.ok(getsAtFirstRelease <= 10, `nor before it had room: ${getsAtFirstRelease}`);
   assert.equal(gets, 15, "and then read its own");
   assert.equal(isolateSheetRoom.taken(), 0);
 });
