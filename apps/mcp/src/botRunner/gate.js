@@ -432,7 +432,7 @@ export function cardsWithoutLimit(cards) {
  * day; best effort. One failed notice never stops the other, and each is logged with the mail step's own reason.
  * Answers whether the person's own was written: the runner tries again when it was not.
  */
-async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
+export async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
   await bind(store, { bot, name: card.name }).catch(() => null);
   const to = { store, session, callTool };
   const topic = "Paused at my daily limit";

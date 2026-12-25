@@ -61,7 +61,7 @@ test("any answer but a plain yes to both ends that one grant, by its hash", asyn
     [async () => ({ taken: false, keeps: true }), "not_taken"],
     [async () => ({ taken: "yes", keeps: "yes" }), "not_taken"],
     [async () => ({ taken: false, keeps: false, why: "paused" }), "not_taken"],
-    [async () => ({ taken: false, keeps: false, why: "daily_limit", until: 5000 }), "not_taken"],
+    [async () => ({ taken: false, keeps: false, why: "daily_limit", until: 5000 }), "held"],
     [async () => ({ taken: false, keeps: false, why: "off" }), "today"],
     [async () => ({ taken: false, keeps: false, why: "runner" }), "today"],
     [async () => null, "not_taken"],
@@ -450,7 +450,7 @@ test("a woken bot's lost turn wakes it once more", async (t) => {
 test("a hand-over that can't be written down is not made, so none is lost without a trace", async (t) => {
   quiet(t);
   const w = gateway();
-  w.deps.openWorkspace = () => ({ texGiven: async () => { throw new Error("busy"); } });
+  w.deps.openWorkspace = () => ({ texLimit: async () => ({ ok: true, over: false }), texGiven: async () => { throw new Error("busy"); } });
   assert.equal((await w.message()).answer, "not_taken");
   assert.equal(w.seen.told.length + w.live.size, 0);
 });

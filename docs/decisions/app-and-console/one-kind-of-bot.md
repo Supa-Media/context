@@ -175,10 +175,18 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
   answered while it waited starts nothing. The flag is judged before anything waits, so with it off nothing does.
 - **An idle bot on Tex with open work is woken**, by the same rules as one in the box (`workspaceStore/workWake.js`). Only
   who says it is free differs: Tex, for a bot whose last message Tex took. No answer counts as busy.
+- **A bot on Tex keeps its card's `daily_limit`, by the box's rules** (`workspaceStore/texLimits.js`). The gateway checks
+  the day's spend before anything is handed over; spend it can't read starts nothing. At the limit the messages wait for
+  midnight Eastern, or for Raise for today. A person's own urgent line still starts up to 30 runs a day past it, each let
+  by its grant's hash, so no other run is.
+- **Context alone tells the person a limit was met**, once a day for a bot's own limit and once a day for the person's own
+  cap, which Tex meets and reports by name (`daily_cap`). The mark is the workspace's, so a person with bots in two
+  workspaces can hear of their cap in each. A turn a limit stopped before it acted waits for the day; one that acted is
+  never repeated.
 
 **What replacing it costs.** Handing Tex a lasting token for its bots would mean one leak acts as every bot. Falling back
 to the box on a lost answer would have two systems answer one message. `apps/mcp/test/texBots.test.mjs` holds the
-attacks and that rule.
+attacks and that rule, and `texLimits.test.mjs` the limit's.
 
 ## Lending a computer to a group chat ends
 

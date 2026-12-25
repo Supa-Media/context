@@ -9,6 +9,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import botRun from "../../../packages/shared/src/texContract/botRun.cjs";
 import { messageOf, waitOf } from "../src/botRunner/deliver.js";
 import { serveTexBotMessage } from "../src/botRunner/texBots.js";
+import { addSpend } from "../src/workspaceStore/botSpend.js";
 import { MAX_RETRY_MS, MAX_WAITING, texBatch, texBatchHere } from "../src/workspaceStore/texBatch.js";
 import { LOOK_MS } from "../src/workspaceStore/workWake.js";
 import { PATH, WS, cardText, gateway, objectOf, quiet } from "./texBotsWorld.mjs";
@@ -284,7 +285,7 @@ test("Tex's word on a turn going is read strictly", () => {
 });
 
 test("an idle bot on Tex with open work is woken; one with a turn going, paused, or that can't say is left alone", async (t) => {
-  const look = async ({ paused = false, ...options } = {}) => {
+  const look = async ({ paused = false, spent = 0, ...options } = {}) => {
     const boxed = [];
     const o = await office(t, { ...options, env: { BOT_RUNNER: { fetch: async (url) => (boxed.push(String(url)), Response.json({ state: "idle", health: { ok: true } })) } } });
     own(o.space);
@@ -292,6 +293,7 @@ test("an idle bot on Tex with open work is woken; one with a turn going, paused,
     await o.space.settle();
     await ask(o.space);
     if (paused) await o.space.put(1, PATH, cardText({ paused: "true" }), 3);
+    if (spent > 0) addSpend(o.space.store.sql, o.space.botId, spent * 1e6, Date.now());
     o.told.length = 0;
     const seen = await o.space.store.workWake.run(Date.now() + LOOK_MS + MIN);
     return { ...seen, told: o.told, boxed };
@@ -303,6 +305,7 @@ test("an idle bot on Tex with open work is woken; one with a turn going, paused,
   assert.deepEqual(idle.boxed.filter((url) => url.endsWith("/deliver")), [], "nothing goes to the box");
   for (const [options, why] of [
     [{ status: async () => ({ state: "running" }) }, "running"],
+    [{ lines: { daily_limit: '"$5"' }, spent: 5 }, "limit"],
     [{ status: async () => { throw new Error("lost"); } }, "no_answer"],
     [{ status: undefined }, "no_answer"],
     [{ paused: true }, "paused"],
