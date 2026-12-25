@@ -8,6 +8,7 @@
  * Sabotage record (temporary local edits, reverted) is in the pull request.
  */
 
+import { KeyObject } from "node:crypto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -36,7 +37,7 @@ const good = await pair();
 const other = await pair();
 const keys = async () => [{ ...(await crypto.subtle.exportKey("jwk", good.publicKey)), kid: "k1" }];
 const b64 = (value) => Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64url");
-const pem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey("pkcs8", good.privateKey)).toString("base64")}\n-----END PRIVATE KEY-----`;
+const pem = KeyObject.from(good.privateKey).export({ type: "pkcs8", format: "pem" });
 
 const card = (name, bot) => `---\nholder: ${name}\nkind: agent\nbot: ${bot}\nbelongs_to: "@nora"\nreach: webhook\n---\n\n# ${name}\n`;
 const seat = (pos, kind, actor) => `---\nkind: ${kind}\npos: ${pos}\n${actor ? `actor: ${actor}\n` : ""}title: Seat ${pos}\n---\n\n# Seat ${pos}\n`;

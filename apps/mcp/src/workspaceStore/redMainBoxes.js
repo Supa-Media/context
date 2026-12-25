@@ -5,6 +5,7 @@
  * mail goes to bots only.
  */
 
+import { HOMES } from "./api.js";
 import { chart } from "./positionMail.js";
 
 export const RED_MAIN_SENDER = "red-main";
@@ -22,4 +23,10 @@ export function redMainBoxes(sql, bots, positions) {
     boxes[id] = card ? { path: `${card.folder}/mail/${RED_MAIN_SENDER}.md`, to: seat.actor } : null;
   }
   return boxes;
+}
+
+/** `ws.redmain.boxes`: not served by an object that isn't its workspace's home yet. */
+export function serveRedMainBoxes(store, positions) {
+  if (store.areaRoutines?.bots === undefined || store.rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+  return Response.json({ served: true, boxes: redMainBoxes(store.sql, store.areaRoutines.bots, positions) });
 }
