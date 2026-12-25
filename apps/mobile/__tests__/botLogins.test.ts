@@ -216,7 +216,7 @@ test("the words for what it waits for, and for what it may use", () => {
   expect(loginsWords({ status: undefined, problem: null })).toBeNull();
   expect(loginsLets("Ledger", "prod")).toBe("Lets Ledger run on your computer with its card and the Prod environment as they are now, setup script included.");
   expect(loginsLets("Ledger", null)).toBe("Lets Ledger run on your computer with its card as it is now.");
-  expect(loginsLets("Ledger", null, true)).toBe("Lets Ledger run on the server its card names with its card as it is now. That server is somebody else's. Whoever runs it can read what Ledger writes there.");
+  expect(loginsLets("Ledger", null, true)).toBe("Lets Ledger run on the server its card names with its card as it is now. That server is somebody else's. Whoever runs it could read what Ledger writes there, and use its logins while it works.");
   expect(loginsGiven({ hosts: [], environment: null })).toBe("No logins are saved for it yet.");
   expect(loginsGiven({ hosts: [], environment: "prod" })).toBe("No logins are saved for this environment yet. It can use any you save later, without asking you again.");
   // Every website is named, that one saved later counts too, and that a run may do there whatever the login allows.

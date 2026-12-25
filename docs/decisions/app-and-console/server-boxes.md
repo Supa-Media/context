@@ -67,11 +67,16 @@ the owner's own do: its own environment, its own logins, no share of the owner's
 - **Each person's logins stay theirs.** A run gets only the logins of its own bot's person, from the card and environment that
   person approved in the app. The server's owner can't approve for them.
 - **A bot comes there by name.** "Any" still means its person's own computers, so its card names the server. Naming it changes
-  the card, so its person approves it for that server, and is told that whoever runs it can read what the bot writes there.
+  the card, so its person approves it for that server, and is told what whoever runs it could do.
 - **Several environments at once,** because no two runs share a box. A computer without boxes still keeps to one.
 
-What it costs: whoever runs the server can read what every bot there writes while it runs, and its conversation for the
-week it is kept. A bot that broke out of its box would reach the other people's. A login itself never reaches the server.
+What it costs: whoever runs the server controls it. They could read what every bot there writes while it runs, and its
+conversation for the week it is kept, and use a run's logins, through Context, until that run ends. So could a bot that broke
+out of its box. A login itself never reaches the server, so none outlives its run there.
+
+What a runner says of its boxes is its own word: a server's owner could change their runner to say it. That gives them no
+more than running the server does. It takes their own yes, the bot's person naming that server and approving it, and a
+live run there, each checked by Context.
 
 To its runner such a run is the owner's own (`fromOwner`), because the owner said so in the app. Reversing any of this fails
 `apps/mcp/test/serverForAll.test.mjs`.

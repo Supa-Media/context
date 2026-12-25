@@ -37,7 +37,7 @@ function changedOf(given, now) {
   return card && !environment ? "card" : environment && !card ? "environment" : "both";
 }
 
-/** Whether the card names a server somebody else keeps for every bot here: its owner can read what a run writes there. */
+/** Whether the card names a server somebody else keeps for every bot here: its owner could read what a run writes there, and use its logins until it ends. */
 async function onTheirServer(props, owner, { env, workspaceId, callWorkspace }) {
   const { computer } = botRunner.runSettings(props);
   if (computer === null || computer === botRunner.ANY_COMPUTER) return false;
