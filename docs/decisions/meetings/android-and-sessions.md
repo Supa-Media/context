@@ -253,3 +253,19 @@ the same `end` the claim folds, puts the meeting's own `endedAt` back, and the
 receipt says `complete`. The check is `a client that gave up mid-finalize does
 not leave the note it raced orphaned`, and its two neighbours pin the note and
 the end time.
+
+## When a meeting ended, and how long it ran, are the device's to say (2026-12-24)
+
+The app hands the gateway a meeting, not its event log, and its finalize carried
+only a folder. The gateway then stamped its own clock, so a meeting ended
+offline read as ending when the connection came back, and with no recording
+span to close every such note said "0s", online too. A test on a real Mac found
+both.
+
+The finalize now carries the `end` event and `recordedMs`. The gateway reads
+`recordedMs` only when the log recorded no span, and never lets it exceed the
+meeting's own length. The page does not send `endedAt`: a desktop shell up to
+0.2.14 takes a queued finalize with that field for its own meeting and gives up
+on it after a few minutes. Dropping either half fails
+`apps/mcp/test/meetings/lateFinalize.test.mjs` or
+`apps/mobile/__tests__/meetingsDesktop/systemAudioAndWriter.test.ts`.

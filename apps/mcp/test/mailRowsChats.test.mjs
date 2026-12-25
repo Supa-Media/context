@@ -223,6 +223,18 @@ test("a chat is unread for a new line in either place, and read once both are", 
   assert.deepEqual([moved.unread, moved.unread_count], [false, 0], "attack: an archive copy the reader may not see");
 });
 
+test("a thread the reader marked unread is unread in its chat, whoever wrote last and however long ago it was read", async () => {
+  const w = await office(twoPlaces());
+  const put = (thread) => w.space.sql.exec("INSERT INTO ws_mail_seen (who, thread, seen_at) VALUES (?, ?, ?)", ME, thread, Date.parse(at(50)));
+  put("");
+  assert.deepEqual([w.list("inbox")[0].unread, w.list("inbox")[0].unread_count], [false, 0]);
+  const { id } = w.space.threads(idOf(1))[0];
+  put(`unread:${id}`);
+  assert.deepEqual([w.list("inbox")[0].unread, w.list("inbox")[0].unread_count], [true, 1]);
+  const listed = w.ask({ ask: "threads", chat: "pos-1--pos-2" }).threads;
+  assert.deepEqual(listed.filter((each) => each.unread).map((each) => each.thread), [id]);
+});
+
 test("more threads than are counted stop at a hundred", async () => {
   const lines = Array.from({ length: 130 }, (_, n) => line(at(n % 60), "planner", "role:pos-1", `[topic: Round ${n}] Hello ${n}.`));
   const w = await office({ [PAIR_NOTE]: note(lines) });

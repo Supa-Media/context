@@ -153,6 +153,7 @@ export {
   CLOCK_SKEW_TOLERANCE_MS,
   createBucketScopedToken,
   createR2Bucket,
+  createScopedToken,
   emptyAndDeleteR2Bucket,
   getR2Bucket,
   resolvePermissionGroupId,

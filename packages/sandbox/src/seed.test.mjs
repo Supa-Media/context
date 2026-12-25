@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { getFunctionName } from "convex/server";
 
-import { cliFailureReason, hasSetup, isSetupPath, issuePersonaCode, parseSetupFile, probeCloudflare, runConvexSeed, seedPlan, setSetupFolders, storeStorageToken, writeFixtureNote, writeSetupNotes } from "./seed.mjs";
+import { cliFailureReason, hasSetup, isSetupPath, issuePersonaCode, parseSetupFile, probeCloudflare, runConvexSeed, seedPlan, setSetupFolders, sharedKeyAnswer, storeStorageToken, writeFixtureNote, writeSetupNotes } from "./seed.mjs";
 
 test("a failed CLI run names its cause from stderr", () => {
   const reason = cliFailureReason(
@@ -122,6 +122,21 @@ test("a failed storage token store names the exit status, never stderr or the to
       return true;
     },
   );
+});
+
+test("a refused shared key fails the seed naming the call, and keeps every other word of the answer back", () => {
+  const run = () => ({
+    status: 0,
+    stdout: JSON.stringify({ outcome: "refused", stage: "mint-token", errorCode: "PROVISION_FAILED", status: 400, codes: [1234], detail: "account text" }),
+  });
+  assert.throws(
+    () => storeStorageToken({ deployment: "example-preview-123", deployKey: "preview:team|key456", token: "cf-token-fixture", run }),
+    { message: "Cloudflare refused the preview's shared storage key at mint-token (PROVISION_FAILED, HTTP 400, codes 1234)." },
+  );
+  assert.equal(sharedKeyAnswer(JSON.stringify({ outcome: "made" })).outcome, "made");
+  // A branch cut before the shared key: the function answers null.
+  assert.equal(sharedKeyAnswer("null\n").outcome, "one per workspace");
+  assert.equal(sharedKeyAnswer(JSON.stringify({ outcome: "cf-token secret 123" })).outcome, "unknown");
 });
 
 test("the Cloudflare probe asks the five paths with the bearer token and returns status and codes only", async () => {

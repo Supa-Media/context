@@ -9,6 +9,7 @@ import { useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Text, TextField, space, useThemedStyles, type Colors } from "../design";
+import { FieldButton } from "../design/components/FieldButton";
 import { ChipLine, LinkButton, Row, Section, useAct } from "./FeatureKit";
 
 type Group = { groupId: string; name: string; people: { userId: string; name: string }[] };
@@ -51,8 +52,8 @@ export function TesterGroupsPanel({ groups }: { groups: Group[] }) {
               containerStyle={styles.field}
               testID="admin-group-create-field"
             />
-            <LinkButton label="Make group" disabled={busy || name.trim() === ""} style={{ alignSelf: "center" }} onPress={() => void submit()} testID="admin-group-create-button" />
-            <LinkButton label="Cancel" style={{ alignSelf: "center" }} onPress={close} testID="admin-group-create-cancel" />
+            <FieldButton label="Make group" kind="quiet" size="sm" disabled={busy || name.trim() === ""} onPress={() => void submit()} testID="admin-group-create-button" />
+            <FieldButton label="Cancel" kind="quiet" size="sm" onPress={close} testID="admin-group-create-cancel" />
           </View>
           {problem === null ? null : <Text variant="meta" style={styles.problem}>{problem}</Text>}
         </Row>

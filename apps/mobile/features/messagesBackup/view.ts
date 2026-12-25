@@ -15,7 +15,7 @@ const FULL_DISK_ACCESS = "Open System Settings › Privacy & Security › Full D
 
 /** The backup on this Mac, or why there is nothing to say about it. */
 export type BackupOnThisMac =
-  /** A Mac app from before the backup: it reports the retired import, not this. */
+  /** A Mac app with no backup in it: a release without Messages, or one from before the backup. */
   | { kind: "outdated" }
   | { kind: "here"; enabled: boolean; view: MessagesBackupView }
   /** A Mac app that copies nothing and reads Messages when asked. */
