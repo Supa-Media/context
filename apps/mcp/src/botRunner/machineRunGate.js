@@ -247,7 +247,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   let picked = null;
   let version;
   if (approving) {
-    const read = await readForLogins(card, { store, session, readNote: d.readNote }).catch(() => ({ skip: "unread" }));
+    const read = await readForLogins(card, { store, session, env, readNote: d.readNote }).catch(() => ({ skip: "unread" }));
     if (read.skip) return refuse("environment");
     ({ version } = read);
     picked = { environment: read.environment };

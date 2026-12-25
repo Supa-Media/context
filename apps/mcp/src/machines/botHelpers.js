@@ -116,7 +116,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
   let picked = null;
   let version;
   if (approving) {
-    const read = await readForLogins(card, { store: as, session, readNote }).catch(() => ({ skip: "unread" }));
+    const read = await readForLogins(card, { store: as, session, env, readNote }).catch(() => ({ skip: "unread" }));
     if (read.skip) return refused("environment");
     ({ version } = read);
     picked = { environment: read.environment };

@@ -112,6 +112,20 @@ test("the workspace taken off the App's list is refused at once, token kept or n
   assert.deepEqual([out.code, out.tries.length], ["no_login", 0]);
 });
 
+test("a yes given while GitHub wasn't offered there doesn't cover it once it is", async () => {
+  const { w } = await started({ more: { ...more, BOT_GITHUB_WORKSPACES: "" }, site: true });
+  const first = w.assigns(w.server).at(-1);
+  assert.deepEqual(first.logins.hosts, ["api.example.org"]);
+  await w.frame(w.server, { type: "result", runId: first.runId, outcome: "finished", answer: "Done.", wallMs: 5 });
+  w.env.BOT_GITHUB_WORKSPACES = more.BOT_GITHUB_WORKSPACES;
+  await w.start();
+  assert.equal(w.assigns(w.server).length, 1);
+  const [now] = await w.app({ op: "logins-status" });
+  assert.equal(now.approved, false);
+  await w.approve();
+  assert.deepEqual((await w.start()).logins.hosts, ["github.com", "api.github.com", "api.example.org"]);
+});
+
 test("a repository added to the note while it runs is not reached, and the next run waits for its person's yes", async () => {
   const { w, assign } = await started();
   w.notes[PROD] = w.notes[PROD].replace("acme/app", "acme/app, acme/secret");
@@ -130,10 +144,10 @@ test("what of GitHub gets the token, what goes with none, and what is not sent",
       assert.equal(what(method, address.startsWith("/") ? `${API}${address}` : `https://github.com/${address}`), expected, line);
     }
   };
-  all("token", ["GET acme/app/info/refs?service=git-upload-pack", "POST acme/app/git-upload-pack", "POST Acme/App.git/git-receive-pack", "POST acme/site.js.git/git-receive-pack", "POST /graphql", "GET /", "GET /rate_limit", "GET /search/code?q=x", "GET /repos/acme/app", "GET /repos/acme/app/contents/src/auth/token.js?ref=x", "GET /repos/acme/app/git/ref/heads%2Fa%2Fb", "DELETE /repos/acme/app/git/refs/heads/done", "PUT /repos/acme/app/pulls/5/merge", "POST /repos/acme/app/issues/5/comments", "POST /repos/acme/app/actions/workflows/ci.yml/dispatches", "GET /repos/acme/app/actions/jobs/1/logs", "GET /repositories/5/pulls?page=2"]);
+  all("token", ["GET acme/app/info/refs?service=git-upload-pack", "POST acme/app/git-upload-pack", "POST Acme/App.git/git-receive-pack", "POST acme/site.js.git/git-receive-pack", "POST /graphql", "GET /", "GET /rate_limit", "GET /search/code?q=x", "GET /repos/acme/app", "GET /repos/acme/app/contents/src/auth/token.js?ref=x", "GET /repos/acme/app/git/ref/heads%2Fa%2Fb", "GET /repos/acme/app/contents/100%25.txt", "GET /repos/acme/app/contents/caf%C3%A9.md", "GET /repos/acme/app/branches/feature/x", "GET /repos/acme/app/contents/branches/a/protection", "DELETE /repos/acme/app/git/refs/heads/done", "PUT /repos/acme/app/pulls/5/merge", "POST /repos/acme/app/issues/5/comments", "POST /repos/acme/app/actions/workflows/ci.yml/dispatches", "GET /repos/acme/app/actions/jobs/1/logs", "GET /repositories/5/pulls?page=2"]);
   all("stranger", ["GET other/tool/releases/download/v1/tool.tar.gz", "GET other/lib/info/refs?service=git-upload-pack", "POST other/lib.git/git-upload-pack", "GET acme/app/settings/secrets", "GET login/oauth/authorize", "GET acme/app/info/refs"]);
   all(null, ["POST other/lib/git-receive-pack", "POST acme/app/settings/keys", "POST login/oauth/access_token", "POST acme/app/info/refs?service=git-receive-pack", "POST acme/app/git-receive-pack?x=1", "POST acme/app.git/info/lfs/objects/batch", "POST acme/app/../../other/lib%2Fgit-receive-pack", "POST acme/app/%2e%2e%2flib/git-receive-pack",
-    "GET /repos/acme/secret", "GET /repos/acme/secret/contents/a", "PATCH /repos/acme/app", "DELETE /repos/acme/app", "POST /repos/acme/app/transfer", "POST /repos/acme/app/keys", "POST /repos/acme/app/hooks", "PUT /repos/acme/app/collaborators/evil", "GET /repos/acme/app/actions/secrets", "POST /repos/acme/app/actions/runners/registration-token", "PUT /repos/acme/app/actions/permissions", "PUT /repos/acme/app/branches/main/protection", "GET /repos/acme/app/environments", "POST /repos/acme/app/rulesets", "GET /repos/acme/app/contents/%2e%2e%2f%2e%2e%2f%2e%2e%2fsecret", "GET /repos/acme/app/contents/%252e%252e%252fsecret", "GET /repos/acme%2Fapp", "GET /repos/acme/app%2f..%2fsecret/contents/a",
+    "GET /repos/acme/secret", "GET /repos/acme/secret/contents/a", "PATCH /repos/acme/app", "DELETE /repos/acme/app", "POST /repos/acme/app/transfer", "POST /repos/acme/app/keys", "POST /repos/acme/app/hooks", "PUT /repos/acme/app/collaborators/evil", "GET /repos/acme/app/actions/secrets", "POST /repos/acme/app/actions/runners/registration-token", "PUT /repos/acme/app/actions/permissions", "PUT /repos/acme/app/branches/main/protection", "GET /repos/acme/app/branches/main/protection/required_status_checks", "DELETE /repos/acme/app/branches/feature/x/protection", "DELETE /repos/acme/app/branches/feature%2Fx/protection", "DELETE /repos/acme/app/branches/feature%2Fx%2Fprotection", "DELETE /repos/acme/app/branches/main/%70rotection", "DELETE /repos/acme/app/branches/main/%2570rotection", "GET /repositories/5/branches/feature/x/protection", "GET /repos/acme/app/contents/%25/%252e%252e/%252e%252e/x", "GET /repos/acme/app/contents/%c0%ae%c0%ae/x", "GET /repos/acme/app/environments", "POST /repos/acme/app/rulesets", "GET /repos/acme/app/contents/%2e%2e%2f%2e%2e%2f%2e%2e%2fsecret", "GET /repos/acme/app/contents/%252e%252e%252fsecret", "GET /repos/acme%2Fapp", "GET /repos/acme/app%2f..%2fsecret/contents/a",
     "POST /rate_limit", "POST /search/code", "POST /repositories/5/pulls", "GET /repositories/5", "GET /repositories/5/keys", "POST /app/installations/2/access_tokens", "GET /installation/repositories", "DELETE /installation/token", "GET /user", "POST /user/repos", "GET /orgs/acme", "GET /graphql", "POST /graphql?x=1"]);
   // The dots a URL already resolves are resolved before anything is asked.
   assert.equal(allowedAddress(`${API}/repos/acme/app/../secret/contents/a`, "GET", ["api.github.com"], REPOS), null);

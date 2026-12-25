@@ -578,7 +578,8 @@ for (const kind of ["helper", "turn"]) test(`a ${kind} has its own run's logins,
   for (const machineId of ["mac_nora", "any"]) assert.equal((await start({ machineId })).ok, false);
   assert.deepEqual([s.sent(), s.live.size], [[], 0]);
   const { readForLogins } = await import("../src/botRunner/computerLogins.js");
-  const read = await readForLogins({ path: "bots/nora/ledger/about.md" }, { store: s.notesWorld.as(bot("ledger")), session: bot("ledger"), readNote: s.deps.readNote ?? (await import("../src/tools/dispatch.js")).readNoteForGateway });
+  const readNow = async () => await readForLogins({ path: "bots/nora/ledger/about.md" }, { store: s.notesWorld.as(bot("ledger")), session: bot("ledger"), env: s.env, readNote: s.deps.readNote ?? (await import("../src/tools/dispatch.js")).readNoteForGateway });
+  const read = await readNow();
   // With logins off, the same card is refused for what it needs, on a computer that isn't kept for its bots.
   assert.equal((await start({}, [...TURNS])).code, "needsSecrets");
   s.w.machines.logins.approve(NORA, "ledger", "a".repeat(64));
@@ -593,6 +594,9 @@ for (const kind of ["helper", "turn"]) test(`a ${kind} has its own run's logins,
   // Where the bots' GitHub App is for this workspace, the tool is told what it reaches and what to commit as.
   Object.assign(s.env, { BOT_GITHUB_APP_ID: "1", BOT_GITHUB_INSTALLATION_ID: "2", BOT_GITHUB_APP_KEY: "a made up PRIVATE KEY", BOT_GITHUB_APP_SLUG: "context-bots", BOT_GITHUB_BOT_USER_ID: "42", BOT_GITHUB_WORKSPACES: createHash("sha256").update(WS).digest("hex") });
   const again = kind === "turn" ? { turnId: "bot_fedcba9876543210" } : { jobId: "thread_gh" };
+  // The yes from before doesn't cover GitHub.
+  assert.equal((await start({ machineId: "any", ...again })).ok, false);
+  s.w.machines.logins.approve(NORA, "ledger", (await readNow()).version);
   const next = await start({ machineId: "any", ...again });
   assert.equal(next.ok, true, JSON.stringify(next));
   const frame = s.sent().at(-1);
@@ -610,7 +614,7 @@ async function keptForTwo() {
   const { readNoteForGateway } = await import("../src/tools/dispatch.js");
   const as = (name) => bot(name, { flags: [...ON, "bots.dedicated-computers", "bots.computer-logins"] });
   for (const name of ["ledger", "scout"]) {
-    const read = await readForLogins({ path: `bots/nora/${name}/about.md` }, { store: s.notesWorld.as(as(name)), session: as(name), readNote: readNoteForGateway });
+    const read = await readForLogins({ path: `bots/nora/${name}/about.md` }, { store: s.notesWorld.as(as(name)), session: as(name), env: s.env, readNote: readNoteForGateway });
     s.w.machines.logins.approve(NORA, name, read.version);
   }
   return { ...s, readNoteForGateway, start: (name, body = {}) => s.ask("assign", s.helper({ jobId: `thread_${name}`, weight: "light", ...body }), as(name)) };

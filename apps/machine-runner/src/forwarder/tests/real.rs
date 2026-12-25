@@ -103,7 +103,6 @@ async fn started_at(
     started_in(home.path(), None, program, args, url, hosts).await
 }
 
-/// `home` outlives the run, as the runner's own folder does.
 async fn started_in(
     home: &Path,
     resume: Option<&str>,
@@ -111,6 +110,19 @@ async fn started_in(
     args: &[&str],
     url: &str,
     hosts: &[&str],
+) -> Output {
+    started_with(home, resume, program, args, url, hosts, &[]).await
+}
+
+/// `home` outlives the run, as the runner's own folder does. `given` is what else the computer's environment holds.
+async fn started_with(
+    home: &Path,
+    resume: Option<&str>,
+    program: &Path,
+    args: &[&str],
+    url: &str,
+    hosts: &[&str],
+    given: &[(&str, String)],
 ) -> Output {
     let mut s = spec(url);
     s.hosts = hosts.iter().map(|h| h.to_string()).collect();
@@ -137,6 +149,7 @@ async fn started_in(
         .env("HOME", home)
         // The run adds its own git setting after these.
         .envs(std::env::vars().filter(|(name, _)| name.starts_with("GIT_CONFIG_")))
+        .envs(given.iter().map(|(name, value)| (*name, value)))
         .env("GIT_TRACE_CURL", "1")
         .env("GIT_TRACE", "1")
         .current_dir(&work)
@@ -241,6 +254,81 @@ async fn git_reaches_github_through_the_forwarder_whatever_the_computer_says() {
         let asked = seen.first().map(address).unwrap_or_default();
         let expected = "https://github.com/acme/app/info/refs?service=git-upload-pack";
         assert_eq!(asked, expected, "{to}: {out:?}");
+    }
+}
+
+// Threat: "an address nobody thought of, or settings given in the environment, start ssh on the person's key".
+#[cfg(unix)]
+#[tokio::test]
+async fn git_never_starts_ssh_where_the_run_brings_github() {
+    use std::os::unix::fs::PermissionsExt;
+    let hub = "github.com";
+    let https = format!("https://{hub}/acme/app");
+    let to_ssh = format!("url.ssh://git@{hub}/.insteadOf");
+    let kept = |i: usize| {
+        (
+            format!("GIT_CONFIG_KEY_{i}"),
+            format!("GIT_CONFIG_VALUE_{i}"),
+        )
+    };
+    let mut counted: Vec<(String, String)> = vec![("GIT_CONFIG_COUNT".into(), "9".into())];
+    for i in 0..9 {
+        counted.push((kept(i).0, to_ssh.clone()));
+        counted.push((kept(i).1, format!("https://{hub}/")));
+    }
+    let parameters = vec![(
+        "GIT_CONFIG_PARAMETERS".to_string(),
+        format!("'{to_ssh}'='https://{hub}/'"),
+    )];
+    let mut tries: Vec<(String, Vec<(String, String)>, bool)> = [
+        format!("ssh://{hub}/acme/app"),
+        format!("{hub}:acme/app"),
+        format!("ssh://git@{hub}:22/acme/app"),
+        format!("ssh://git@ssh.{hub}:443/acme/app"),
+        format!("git@ssh.{hub}:acme/app"),
+        "git@GitHub.com:acme/app".to_string(),
+        format!("git+ssh://git@{hub}/acme/app"),
+        format!("ssh+git://git@{hub}/acme/app"),
+        format!("org-1@{hub}:acme/app"),
+        "work:acme/app".to_string(),
+    ]
+    .into_iter()
+    .map(|to| (to, vec![], false))
+    .collect();
+    tries.push((https.clone(), counted, true));
+    tries.push((https, parameters, true));
+    for (to, more, reaches) in tries {
+        let (url, seen) = canned("text/plain", "hello from the website").await;
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join("bin");
+        let started = home.path().join("ssh-was-started");
+        std::fs::create_dir(&bin).unwrap();
+        let ssh = bin.join("ssh");
+        std::fs::write(&ssh, format!("#!/bin/sh\n: > '{}'\n", started.display())).unwrap();
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let mut given = vec![
+            ("PATH", path),
+            ("GIT_SSH", ssh.display().to_string()),
+            ("GIT_SSH_COMMAND", ssh.display().to_string()),
+        ];
+        given.extend(
+            more.iter()
+                .map(|(name, value)| (name.as_str(), value.clone())),
+        );
+        let git = Path::new("git");
+        let args = ["ls-remote", &to];
+        let run = |hosts| started_with(home.path(), None, git, &args, &url, hosts, &given);
+        // Where the run brings no GitHub, git is left as the computer has it: so the stand-in ssh is one git starts.
+        // (A count is what the runner itself was started with, not what this test gives.)
+        if !more.iter().any(|(name, _)| name == "GIT_CONFIG_COUNT") {
+            let out = run(&["api.example.org"]).await;
+            assert!(started.exists(), "{to}: {out:?}");
+            std::fs::remove_file(&started).unwrap();
+        }
+        let out = run(&["github.com"]).await;
+        assert!(!started.exists(), "{to}: {out:?}");
+        assert_eq!(!seen.lock().unwrap().is_empty(), reaches, "{to}: {out:?}");
     }
 }
 

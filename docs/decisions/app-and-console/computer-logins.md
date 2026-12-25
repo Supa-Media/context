@@ -67,7 +67,9 @@ environment's Claude or ChatGPT sign-in and a run already going gets none for it
 **GitHub** (`apps/mcp/src/http/githubOut.js`). A run gets it when its environment lists repositories and the bots' GitHub App is
 for its workspace. Context makes the App's token for exactly those repositories, so GitHub itself refuses any other, keeps it in
 memory for ten minutes and never sends it to the computer. The list is the one its person approved: it is kept with the run, and
-a changed one needs approving again. Whether the App is for the workspace is asked on every request, before a kept token is used.
+a changed one needs approving again. Whether GitHub is offered at all is part of what they approve (the hash is `v2` since), so a
+yes from before a workspace had it doesn't cover it. Whether the App is for the workspace is also asked on every request, before a
+kept token is used.
 
 - github.com: git's own three addresses of those repositories get the token. Any other page may be read as a stranger reads it,
   with no login, so a public repository can still be cloned and a release downloaded.

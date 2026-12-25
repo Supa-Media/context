@@ -2,7 +2,8 @@
  * What a bot's run on its person's kept computer may have logins for (docs/decisions/app-and-console/computer-logins.md).
  *
  * - `readForLogins` reads the card and its environment once and answers from those very words: the settings, the
- *   environment, and `version`, the hash the person approves. An edit between two reads can't slip past the approval.
+ *   environment, and `version`, the hash the person approves. An edit between two reads can't slip past the approval, and
+ *   a yes given before GitHub was offered there doesn't cover it.
  * - `loginsFor` names the websites whose login this person saved for the environment, from the vault's own list. One a
  *   colleague saved is never named, so nothing of theirs can be spent.
  *
@@ -30,7 +31,7 @@ const GITHUBS = ["github.com", "githubusercontent.com"];
 const under = (host, parent) => host === parent || host.endsWith(`.${parent}`);
 
 /** `{version, props, environment}` from one read of each note, or `{skip}` when either isn't there or can't be read. */
-export async function readForLogins(card, { store, session, readNote }) {
+export async function readForLogins(card, { store, session, env, readNote }) {
   const note = await readNoteText(store, session, card.path, readNote).catch(() => null);
   if (note === null) return { skip: "no card" };
   const props = { ...noteProperties(note.text) };
@@ -47,7 +48,8 @@ export async function readForLogins(card, { store, session, readNote }) {
     if (parsed.error) return { skip: "bad environment" };
     ({ environment } = parsed);
   }
-  return { version: await sha256Hex(JSON.stringify(["context-logins:v1", card.path, name, note.text, words])), props, environment };
+  const github = await githubFor(env, store.actor?.workspaceId, environment?.repos);
+  return { version: await sha256Hex(JSON.stringify(["context-logins:v2", card.path, name, note.text, words, github])), props, environment };
 }
 
 /** Whether a saved login for `host` may leave through a computer at all: one exact public name, never Context's own. */

@@ -110,6 +110,8 @@ const GITHUBS: &[&str] = &[
     "GITHUB_ENTERPRISE_TOKEN",
     "GITHUB_TOKEN",
     "GIT_ASKPASS",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_SSH",
     "SSH_ASKPASS",
 ];
 /// Proxy settings that would send the tool round the forwarder.
@@ -229,7 +231,7 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
     ];
     let file = certificates.display().to_string();
     set.extend(CERTIFICATES.iter().map(|name| (*name, file.clone())));
-    let already = std::env::var("GIT_CONFIG_COUNT").ok();
+    let mut already = std::env::var("GIT_CONFIG_COUNT").ok();
     let mut keys = vec![(
         format!("credential.http://127.0.0.1:{}.helper", opened.port),
         String::new(),
@@ -239,10 +241,17 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
         // `gh` won't start without one.
         set.push(("GH_TOKEN", MADE_UP.into()));
         // The person's own git settings can send GitHub's addresses over ssh, on their key, or answer with their
-        // password. An address written for ssh goes the forwarder's way too.
+        // password. So none are read, given in a file or in the environment.
+        already = None;
         set.push(("GIT_CONFIG_GLOBAL", NOWHERE.into()));
         set.push(("GIT_CONFIG_NOSYSTEM", "1".into()));
         set.push(("GIT_TERMINAL_PROMPT", "0".into()));
+        // The two usual ways to write an address for ssh go the forwarder's way. Every other is refused: there are more
+        // than can be listed, the names in the person's own `~/.ssh/config` among them.
+        set.push(("GIT_ALLOW_PROTOCOL", "https:file".into()));
+        set.push(("GIT_SSH_COMMAND", "false".into()));
+        // A folder's own git settings are still read. This clears the password helpers they name.
+        keys.push(("credential.helper".into(), String::new()));
         let hub = "github.com";
         for ssh in [format!("git@{hub}:"), format!("ssh://git@{hub}/")] {
             keys.push((format!("url.https://{hub}/.insteadOf"), ssh));
@@ -280,7 +289,7 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
 
 /// Tells git to keep the forwarder's password from its credential helpers. After a proxy takes a password, git hands it
 /// to them to store: in a file, or on a Mac in the Keychain, which can also stop to ask. An empty helper clears the
-/// list, for the forwarder's address alone. `keys` go after whatever settings the computer already gives git this way.
+/// list, for the forwarder's address alone. `keys` go after the `already` many settings the computer gives git this way.
 fn gits(keys: Vec<(String, String)>, already: Option<&str>) -> Vec<(String, String)> {
     let n: usize = already.and_then(|n| n.parse().ok()).unwrap_or(0);
     let mut set = vec![("GIT_CONFIG_COUNT".into(), (n + keys.len()).to_string())];

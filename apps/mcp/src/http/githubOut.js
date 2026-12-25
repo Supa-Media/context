@@ -29,36 +29,44 @@ const ACTIONS = new Set(["artifacts", "jobs", "runs", "workflows"]);
 const READS = new Set(["GET", "HEAD"]);
 const ANYWHERE = /^\/(rate_limit|meta|search\/(code|commits|issues|repositories))?$/;
 
-/** Whether any spelling of a path steps out of where it seems to be. */
-function strays(path) {
+/** A path in every spelling a server might read it in, or null when one steps out of where it seems to be. */
+function spellings(path) {
+  try {
+    decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+  const all = [];
   let text = path;
   for (let pass = 0; pass < 4; pass += 1) {
-    if (/[\\\u0000-\u001f]/.test(text) || text.split("/").some((part) => part === "." || part === "..")) return true;
-    let next;
-    try {
-      next = decodeURIComponent(text);
-    } catch {
-      return true;
-    }
-    if (next === text) return false;
+    if (/[\\\u0000-\u001f]/.test(text) || text.split("/").some((part) => part === "." || part === "..")) return null;
+    all.push(text);
+    // One escape at a time, so a name with a percent sign of its own (`100%25.txt`) is only that.
+    const next = text.replace(/%([0-7][0-9a-f])/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
+    if (next === text) return all;
     text = next;
   }
-  return true;
+  return null;
 }
 
-const working = ([area, more, deeper], method) => (area === undefined ? READS.has(method) : area === "actions" ? ACTIONS.has(more) : AREAS.has(area) && !(area === "branches" && deeper === "protection"));
+/** A branch's protection, whose branch may have slashes in its name: refused here, though the token has no right to it. */
+const PROTECTION = /^\/(repos\/[^/]+\/[^/]+|repositories\/\d+)\/branches\/.+\/protection(\/|$)/i;
+
+const working = ([area, more], method) => (area === undefined ? READS.has(method) : area === "actions" ? ACTIONS.has(more) : AREAS.has(area));
 
 /** What a request to GitHub is: "token", "stranger" (sent with no login), or null when it isn't sent. */
 export function githubRequest(url, method, repos) {
   const listed = (owner, name) => repos.some((repo) => repo.toLowerCase() === `${owner}/${name}`.toLowerCase());
   const { pathname: path, search } = url;
-  if (strays(path)) return null;
+  const read = spellings(path);
+  if (read === null) return null;
   if (url.hostname === "github.com") {
     const [, owner, name, what] = GIT.exec(path) ?? [];
     const git = what !== undefined && (what === "info/refs" ? method === "GET" && SERVICE.test(search) : method === "POST" && search === "");
     if (git && listed(owner, name)) return "token";
     return READS.has(method) || (git && what === "git-upload-pack") ? "stranger" : null;
   }
+  if (read.some((each) => PROTECTION.test(each))) return null;
   if (path === "/graphql") return method === "POST" && search === "" ? "token" : null;
   if (ANYWHERE.test(path)) return READS.has(method) ? "token" : null;
   const [, top, ...rest] = path.split("/");

@@ -84,7 +84,7 @@ async fn the_computers_own_github_is_left_out_where_the_environment_brings_one()
     let mut l = logins(None, None);
     let before: Vec<(&str, &str)> = GITHUBS
         .iter()
-        .chain(&["GH_TOKEN", "GIT_CONFIG_GLOBAL"])
+        .chain(&["GH_TOKEN", "GIT_CONFIG_GLOBAL", "GIT_SSH_COMMAND"])
         .map(|k| (*k, "the-computers-own"))
         .collect();
     let got = sees(&run_env(held(), &l, PathBuf::new()), &before).await;
