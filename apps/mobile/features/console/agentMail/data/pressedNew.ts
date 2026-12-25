@@ -3,6 +3,8 @@
  * when it arrives, so the key is never a press that does nothing.
  */
 
+import { useEffect } from "react";
+
 export type NewKind = "message" | "group";
 
 let pressed: NewKind | null = null;
@@ -16,4 +18,13 @@ export function takeNewPress(): NewKind | null {
   const kind = pressed;
   pressed = null;
   return kind;
+}
+
+/** Opens the page on the press it was waited for with, once, as it arrives. */
+export function useKeptNewPress(open: (kind: NewKind) => void): void {
+  useEffect(() => {
+    const kind = takeNewPress();
+    if (kind !== null) open(kind);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only as the page arrives.
+  }, []);
 }

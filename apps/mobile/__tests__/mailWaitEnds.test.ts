@@ -37,8 +37,8 @@ import { PhoneShell } from "../features/console/phoneShell/PhoneShell";
 const push = jest.fn();
 const router = { push, replace: jest.fn(), setParams: jest.fn() } as unknown as ConsoleRouter;
 let mail: MailRoute;
-function Console({ params = {}, phone = false }: { params?: Parameters<typeof openBeside>[0]; phone?: boolean }) {
-  mail = useConsoleMailRoute(router, null, { available: true, workspaceId: "w1", selectedPath: "plan.md", slug: "supa" }, openBeside(params))!;
+function Console({ params = {}, phone = false, note = "plan.md" }: { params?: Parameters<typeof openBeside>[0]; phone?: boolean; note?: string | null }) {
+  mail = useConsoleMailRoute(router, null, { available: true, workspaceId: "w1", selectedPath: note, slug: "supa" }, openBeside(params))!;
   if (!phone) return null;
   const nothing = () => {};
   const shell = { on: true, side: "page", over: null, pane: "tex", selecting: false, mailNew: null, setSide: nothing, setPane: nothing, setOver: nothing, setSelecting: nothing, openFiles: nothing, openTools: nothing, setMailList: nothing };
@@ -72,6 +72,18 @@ test("Mail alone opens after the wait", () => {
   expect(push).not.toHaveBeenCalled();
   waitItOut();
   expect(push).toHaveBeenCalledWith("/mail/supa");
+});
+
+test("the console settling on its workspace as it starts takes no press back, and another note does", () => {
+  draw({ note: null });
+  mail.toggle();
+  draw({ note: "" });
+  waitItOut();
+  expect(push).toHaveBeenCalledTimes(1);
+  mail.toggle();
+  draw({ note: "other.md" });
+  waitItOut();
+  expect(push).toHaveBeenCalledTimes(1);
 });
 
 const BESIDE = ["mapOpen", "trashOpen", "orgOpen", "vaultOpen", "meetingsOpen", "texOpen", "openSettingsSection", "openSettingsHome"] as const;

@@ -21,7 +21,7 @@ import { useClosedAsks } from "./data/closed";
 import { useClosedShown } from "./data/closedShown";
 import { askOpen, showingOf, type AskedPage, type OpenThread, type Place } from "./data/address";
 import { boxName, changedGroup, GROUP_LEAST, groupKey, nameProblem, newGroupName, newGroupOf, NO_GROUP, type NewGroup as Making } from "./data/groups";
-import { takeNewPress } from "./data/pressedNew";
+import { useKeptNewPress, type NewKind } from "./data/pressedNew";
 import { foundHeld } from "./data/foundHeld";
 import { waitingId } from "./data/outgoing";
 import type { Prompt } from "./data/prompts";
@@ -284,7 +284,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   }, [teamRows === null]);
 
   const openMode = (next: "find" | "new") => (setWords(""), setMaking(NO_GROUP), setMode(next));
-  const openNew = (kind: "message" | "group") => {
+  const openNew = (kind: NewKind) => {
     openMode("new");
     if (kind === "group") setMode("group");
   };
@@ -294,15 +294,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const inShell = shell !== null && stacked;
   // Tex has a tab of its own there, so Mail is mail alone.
   const texHere = ports.Tex !== null && !(inShell && shell.texTab);
-  usePhoneMailList(inShell && place === null && mode === null && follow.finding === null, (kind) => {
-    openNew(kind);
-  });
-  // New pressed while the page's code was on its way (`MailFrame.tsx`).
-  useEffect(() => {
-    const kind = takeNewPress();
-    if (kind !== null) openNew(kind);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page arrives.
-  }, []);
+  usePhoneMailList(inShell && place === null && mode === null && follow.finding === null, openNew);
+  useKeptNewPress(openNew);
   const viewOf = (key: string) => (state.chats.inbox.rows?.some((each) => each.chat === key) ? "inbox" : state.chats.team.rows?.some((each) => each.chat === key) ? "team" : view);
   const titleOf = (key: string): string | null => chatRow(key)?.title ?? newGroupName(key) ?? Object.values(state.mail).find((each) => each.thread?.chat === key)?.thread?.title ?? null;
   const toHit = (hit: SearchHit, with_: MailParty[]) => {
