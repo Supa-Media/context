@@ -30,14 +30,16 @@ import { bindBot } from "../mail/boundBot.js";
 import { SCOPE_WRITE, hasScope, resolveSession, storeForSession } from "../session.js";
 import { toolError, toolText } from "../tools/results.js";
 import { workspaceClient } from "../workspaceStore/api.js";
+import { callToolForSession } from "../tools/session.js";
 import { runnerCard } from "./cards.js";
-import { bindRetried, openForBot } from "./gate.js";
+import { bindRetried, mailPause, openForBot, pauseManager } from "./gate.js";
+import { noticeToPerson } from "./notices.js";
 import { cardOnTex, flagOnTex, texRunsBots } from "./onTex.js";
+import { botOfClient } from "./runClient.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
-const { TODAYS_PATH, readBotRunAnswer, readHelperCall, readLostCall, readWakeCall } = botRun;
+const { TODAYS_PATH, readBotRunAnswer, readBotStatus, readHelperCall, readLostCall, readWakeCall } = botRun;
 
-const BOT_CLIENT = /^context_bot_runner_([a-z0-9][a-z0-9-]{0,39})$/;
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HANDLE = /^@?[a-z0-9][a-z0-9-]{0,39}$/i;
 const WORKSPACE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -67,6 +69,7 @@ function dependencies(env, deps) {
     findCard: deps.findCard ?? runnerCard,
     attach: deps.attach ?? attachLinkCalls,
     bind: deps.bind ?? bindBot,
+    callTool: deps.callTool ?? callToolForSession,
     wait: deps.wait,
     openWorkspace: deps.openWorkspace ?? workspaceClient,
   };
@@ -122,6 +125,7 @@ function messageCall(body) {
   if (typeof body?.workspaceId !== "string" || !WORKSPACE.test(body.workspaceId) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
   if (typeof body.owner !== "string" || !HANDLE.test(body.owner) || typeof body.message?.type !== "string") return null;
   if (body.again !== undefined && (typeof body.again !== "string" || !RUN.test(body.again))) return null;
+  if ([body.wait, body.human].some((each) => each !== undefined && each !== true)) return null;
   return body;
 }
 
@@ -136,13 +140,16 @@ function inTime(asked, ms) {
 
 /**
  * One message for one bot → `"taken"`, `"not_taken"` (told again later) or `"today"` (the way it went before). A paused
- * bot's message is taken and waits in its queue, as the runner leaves it.
+ * bot's message is taken and waits in its queue, as the runner leaves it. With `wait`, `"wait"` for a bot Tex would run
+ * now and has no turn going for: nothing was handed over, and the object keeps the message for the ones that follow.
+ * `"held"` for one past its day's limit, with `until`: the object keeps the message till then, and its person was told.
+ * `human` marks a person's urgent line, which may start a run past the limit. Answers `{answer, until?}`.
  */
 export async function giveToTex(call, env, deps = {}) {
   const { workspaceId, bot, message } = call;
-  const say = (answer, why = null) => {
+  const say = (answer, why = null, until = undefined) => {
     log({ op: "message", workspaceId, bot, type: String(message.type).slice(0, 20), answer, ...(why === null ? {} : { why }) });
-    return answer;
+    return { answer, ...(until === undefined ? {} : { until }) };
   };
   // Before anything is minted, and before the person is known: whether Tex runs a bot for anyone at all.
   try {
@@ -156,9 +163,25 @@ export async function giveToTex(call, env, deps = {}) {
   const asked = await openTexBot(env, call, tools);
   if (asked.why !== undefined) return say(TODAYS_PATH.includes(asked.why) ? "today" : asked.why === "paused" ? "taken" : "not_taken", asked.why);
   const { opened, end } = asked;
+  if (call.wait === true && (await nothingGoing(env, workspaceId, bot, deps.timeoutMs ?? TEX_TIMEOUT_MS))) {
+    await end();
+    return say("wait");
+  }
+  const limits = limitsOf(tools, env, workspaceId, bot, opened);
+  const day = await limits.check(call.human === true);
+  if (day?.ok !== true) {
+    await end();
+    return say("not_taken", "spend_unread");
+  }
+  if (day.over) {
+    await limits.tell("bot_limit", day);
+    await end();
+    return say("held", "bot_limit", day.until);
+  }
   // Written down before Tex has it: a turn Tex loses is found again by this grant's hash, and only by it.
   const given = await keepGiven(tools, env, call, opened, call.again);
   if (given === null) {
+    await limits.unused();
     await end();
     return say("not_taken", "not_kept");
   }
@@ -179,12 +202,24 @@ export async function giveToTex(call, env, deps = {}) {
         deps.timeoutMs ?? TEX_TIMEOUT_MS,
       ),
     );
+    // Tex's own check met a limit first. Told on this grant, before it ends.
+    if (answer.why === "daily_limit" && !answer.taken) await limits.tell(answer.limit, day);
   } finally {
     if (!answer.keeps) await end();
-    if (!answer.taken) await given.dropped();
+    if (!answer.taken) await Promise.all([given.dropped(), limits.unused()]);
   }
   if (answer.taken) return say("taken");
+  if (answer.why === "daily_limit") return say("held", answer.limit ?? "daily_limit", answer.until ?? day.until);
   return say(TODAYS_PATH.includes(answer.why) ? "today" : "not_taken", answer.why ?? "no_answer");
+}
+
+/**
+ * Whether a message may wait for others: Tex says no turn of this bot is going, or can't say, so nothing is started on
+ * a guess. A Tex that can't be asked this at all takes each message as it comes.
+ */
+async function nothingGoing(env, workspaceId, bot, ms) {
+  if (typeof env.TEXTING?.botStatus !== "function") return false;
+  return readBotStatus(await inTime(Promise.resolve().then(() => env.TEXTING.botStatus({ workspaceId, bot })), ms)) !== "running";
 }
 
 /** Whether the box has a run of this bot going, or can't say. Nothing new starts there for it (`onTex.js` `heldForTex`). */
@@ -193,6 +228,39 @@ async function boxAtWork(env, workspaceId, bot) {
   const status = await callRunner(env, "/status", { workspaceId, bot });
   return typeof status?.state !== "string" || BOX_AT_WORK.has(status?.state);
 }
+
+/**
+ * The day's limit for one opened run (`workspaceStore/texLimits.js`): `check` before it starts, `unused` for a run let
+ * past the limit that never started, and `tell`, the one place that says a limit was met. Tex tells nobody. Its person
+ * hears of the bot's own limit once a day for each bot, and of their own cap once a day in this workspace.
+ */
+function limitsOf(tools, env, workspaceId, bot, opened) {
+  const workspace = tools.openWorkspace(env, workspaceId);
+  const ask = async (fields) => await Promise.resolve(workspace?.texLimit({ bot, ...fields })).catch(() => null);
+  const { store, session, card, mine } = opened;
+  const run = mine.grants[0];
+  return {
+    check: (human) => ask({ act: "check", run, human }),
+    unused: () => ask({ act: "unused", run }),
+    async tell(limit, day) {
+      const said = await ask({ act: "tell", limit, userId: session.actorUserId });
+      if (said?.first !== true) return;
+      const owner = mine.owner.replace(/^@/, "");
+      const mailed = await (limit === "bot_limit"
+        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner, env) }, tools)
+        : noticeToPerson({ store, session, callTool: tools.callTool }, card, owner, CAP_NOTICE).then((refused) => refused === null)
+      ).catch(() => false);
+      if (!mailed) await ask({ act: "untold", who: said.who });
+      log({ op: "limit", workspaceId, bot, limit, mailed });
+    },
+  };
+}
+
+/** What a bot tells its person when the person's own daily use, and not the bot's limit, is what stopped it. */
+const CAP_NOTICE = {
+  topic: "Paused: today's use is used up",
+  text: "I've paused, because your model use for today is used up. Your other bots that use it wait too. You don't need to do anything if my work can wait: I start again when a new day starts.",
+};
 
 /** This hand-over in the workspace's own object, without the message's words, or null when it could not be kept. */
 async function keepGiven(tools, env, { workspaceId, bot, message }, opened, again = null) {
@@ -204,11 +272,11 @@ async function keepGiven(tools, env, { workspaceId, bot, message }, opened, agai
   return { dropped: () => workspace.texGiven({ act: "dropped", run }).catch(() => null) };
 }
 
-/** `TexBotGate`: a message the workspace object heard of (`deliver.js` `texFirst`) → `{answer}`. */
+/** `TexBotGate`: a message the workspace object heard of (`deliver.js` `texFirst`) → `{answer, until?}`. */
 export async function serveTexBotMessage(request, env, deps = {}) {
   const call = messageCall(await bodyOf(request, MAX_MESSAGE_BYTES * 2));
   if (call === null) return Response.json({ error: "invalid_request" }, { status: 400 });
-  return Response.json({ answer: await giveToTex(call, env, deps) });
+  return Response.json(await giveToTex(call, env, deps));
 }
 
 /**
@@ -218,7 +286,7 @@ export async function serveTexBotMessage(request, env, deps = {}) {
 export async function helperAction(args, session, door = {}, { openWorkspace = workspaceClient } = {}) {
   const call = readHelperCall(args);
   if (call === null) return toolError("tex_bot_helper takes op (started or settled) and helper.");
-  const bot = BOT_CLIENT.exec(session?.actorClientId ?? "")?.[1] ?? null;
+  const bot = botOfClient(session?.actorClientId);
   const token = typeof door.token === "string" ? door.token : "";
   if (bot === null || token === "" || typeof session.actorUserId !== "string" || !hasScope(session, SCOPE_WRITE) || !flagOnTex(session)) {
     return toolError("Only a bot's own run on Tex's system can say this.");
@@ -258,6 +326,20 @@ export async function serveBotWake(request, env, deps = {}) {
   return Response.json({ grant: { accessToken: grant.accessToken, expiresAt: grant.expiresAt ?? null, grant: mine.grants[0], workspaceId, bot: kept.bot, session: sessionFacts(session) } });
 }
 
+/** A limit met in the middle of a turn, whose own grant is over: its person is told on a fresh one, ended at once. */
+async function tellStopped(env, who, limit, tools) {
+  const asked = await openTexBot(env, { ...who, botName: who.bot }, tools).catch(() => ({ why: "threw" }));
+  if (asked.why !== undefined) return log({ op: "limit", workspaceId: who.workspaceId, bot: who.bot, limit, mailed: false, why: asked.why });
+  try {
+    const limits = limitsOf(tools, env, who.workspaceId, who.bot, asked.opened);
+    const workspace = tools.openWorkspace(env, who.workspaceId);
+    const day = await Promise.resolve(workspace?.texLimit({ act: "today", bot: who.bot })).catch(() => null);
+    if (day?.ok === true) await limits.tell(limit, day);
+  } finally {
+    await asked.end();
+  }
+}
+
 /**
  * `POST /tex-mcp/bot-lost`: turns a restart of Tex's object ended. The object that wrote each hand-over down decides, by
  * the run's hash and the bot's id; one it never wrote is answered like the rest, and nothing is done. A 503 is sent again.
@@ -266,10 +348,12 @@ export async function serveBotLost(request, env, deps = {}) {
   const call = readLostCall(await bodyOf(request, MAX_LOST_BYTES));
   if (call === null) return Response.json({ error: "invalid_request" }, { status: 400 });
   const { workspaceId, botId } = call;
-  const { controlPlane, openWorkspace } = dependencies(env, deps);
-  const workspace = openWorkspace(env, workspaceId);
+  const tools = dependencies(env, deps);
+  const { controlPlane } = tools;
+  const workspace = tools.openWorkspace(env, workspaceId);
   let received = true;
-  for (const { run, acted } of call.lost) {
+  const limited = new Map();
+  for (const { run, acted, limit, until } of call.lost) {
     const held = await workspace?.texGiven({ act: "whose", botId, run }).catch(() => null);
     if (held?.ok !== true) {
       if (held?.known !== false) received = false;
@@ -278,9 +362,11 @@ export async function serveBotLost(request, env, deps = {}) {
     }
     // Nothing goes on with the old grant once its message is somebody else's to answer.
     await controlPlane.botRunEnd(workspaceId, { owner: held.owner, bot: held.bot, grants: [run] }).catch(() => null);
-    const done = await workspace.texGiven({ act: "lost", botId, run, acted }).catch(() => null);
+    const done = await workspace.texGiven({ act: "lost", botId, run, acted, ...(limit === undefined ? {} : { limit, until }) }).catch(() => null);
     if (done?.ok !== true) received = false;
+    if (limit !== undefined && done?.ok === true && done.did !== "before") limited.set(limit, held);
     log({ op: "lost", workspaceId, bot: held.bot, acted, answer: done?.ok === true ? done.did : "not_yet" });
   }
+  for (const [limit, held] of limited) await tellStopped(env, { workspaceId, bot: held.bot, owner: held.owner }, limit, tools);
   return received ? Response.json({ ok: true }) : Response.json({ error: "not_yet" }, { status: 503 });
 }
