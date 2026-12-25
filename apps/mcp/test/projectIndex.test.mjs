@@ -17,6 +17,8 @@
 //   APPLY_BUDGET notes' text".
 // - In the one statement for the list (2026-12-25), each of these failed "read together": no lookup by note id, no newest
 //   row at a path, `gone` rows let in. Asking per project again or looking for the sheets, failed "the projects alone".
+// - For the projects alone (`sheets: false`): returning every project whoever asks failed both "for a limited reader"
+//   cases; listing a project whose stored note is gone failed "whose stored note is gone".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -393,4 +395,64 @@ test("the projects alone are the same projects, with no sheet looked for, in no 
     return statements;
   };
   assert.equal(asked(200), asked(20));
+});
+
+/** The projects alone, as a bot's check-in asks for them (`asks/finishedWork.js`). */
+const ALONE = { label: "SUPA", index: "serve", sheets: false };
+
+test("the projects alone, for a limited reader under the workspace's own rules, are the ones the old way gives", { skip }, async () => {
+  const { ws } = await seeded();
+  await same(ws);
+  const ids = {};
+  for (const [name, reader] of Object.entries({ owner, team })) {
+    const alone = await ws.facts({ ask: "projectList", ...ALONE, ...reader });
+    assert.deepEqual(alone.index, { answered: "index" }, "answered by the index, with no sheets");
+    assert.deepEqual(alone.projects, (await list(ws, "off", reader)).projects);
+    ids[name] = alone.projects.map(({ id }) => id);
+  }
+  // The private folder's project and the one in an area no rule opens are the owner's alone.
+  assert.deepEqual(ids, { owner: ["SUPA-9", "SUPA-7", "SUPA-8", "SUPA-3", "SUPA-12"], team: ["SUPA-7", "SUPA-8", "SUPA-3"] });
+});
+
+test("the projects alone, for a limited reader, whatever state their rows are in", { skip }, () => {
+  let shown = 0;
+  let hidden = 0;
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const { sql, facts, kept } = world();
+    scattered(sql, facts, kept, 40, seed);
+    const every = oneAtATime(sql);
+    // Every third folder is one this reader may not see.
+    const sees = (path) => Number(/^projects\/p(\d+)\//.exec(path)[1]) % 3 !== 0;
+    const alone = facts.projectList(ALONE, sees);
+    assert.equal(alone.index.answered, "index");
+    assert.deepEqual(alone.projects, every.filter(({ path }) => sees(path)), `seed ${seed}`);
+    assert.deepEqual(facts.projectList(ALONE, () => false).projects, []);
+    shown += alone.projects.length;
+    hidden += every.length - alone.projects.length;
+  }
+  assert.ok(shown > 50 && hidden > 50, `some are shown and some are not: ${shown}, ${hidden}`);
+});
+
+test("a project whose stored note is gone is not listed, whether or not the index was told", { skip }, async () => {
+  for (const wired of [true, false]) {
+    const { sql, ws } = await seeded({ wired });
+    const alone = async (reader) => await ws.facts({ ask: "projectList", ...ALONE, ...reader });
+    const before = (await alone(owner)).projects;
+    assert.ok(before.some(({ id }) => id === "SUPA-7") && before.some(({ id }) => id === "SUPA-12"));
+    // Their rows stay: only the text is gone.
+    for (const n of [1, 5]) await ws.bodies.delete(`notes/${ID(n)}.md`);
+    // Not told, and with the sweep past these keys, only the row's own check can catch it.
+    if (!wired) sql.exec("UPDATE ws_project_index_state SET v = 'notes/~' WHERE k = 'sweep'");
+    const left = before.filter(({ id }) => id !== "SUPA-7" && id !== "SUPA-12");
+    const first = await alone(owner);
+    assert.equal(first.index.answered, wired ? "index" : "fallback");
+    assert.deepEqual(first.projects, left);
+    assert.deepEqual(first.projects, (await list(ws, "off")).projects);
+    // The next read is the index's own, and it still leaves them out, for a limited reader too.
+    for (const reader of [owner, team]) {
+      const next = await alone(reader);
+      assert.equal(next.index.answered, "index");
+      assert.deepEqual(next.projects, (await list(ws, "off", reader)).projects);
+    }
+  }
 });
