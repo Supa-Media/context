@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fullRun, onBotMachine } from "./bot-machine.mjs";
-import { BOT_CAPS, CAPS, CONVEX_STRUCTURE_TESTS, capsFor, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, selectGateway } from "./precheck-tests.mjs";
+import { BOT_CAPS, CAPS, CONVEX_STRUCTURE_READS, CONVEX_STRUCTURE_TESTS, capsFor, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, selectGateway } from "./precheck-tests.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO, "scripts/precheck-tests.mjs");
@@ -280,9 +280,16 @@ test("mobileTestArgs: a test beside apps/mobile keeps its whole path from there"
   assert.deepEqual(mobileTestArgs(["apps/mobile/__tests__/a.test.ts", "packages/shared/__tests__/b.test.ts"]), ["__tests__/a.test.ts", "../../packages/shared/__tests__/b.test.ts"]);
 });
 
-test("convexStructureTests: a change to a Convex function module runs the credential reachability guard", () => {
-  assert.deepEqual(convexStructureTests(["apps/convex/functions/stagingStorage.ts"]), CONVEX_STRUCTURE_TESTS);
-  assert.deepEqual(convexStructureTests(["apps/convex/__tests__/stagingStorage.test.ts", "docs/staging.md"]), []);
+test("convexStructureTests: a change to any Convex file the credential reachability guard reads runs it", () => {
+  for (const file of ["functions/stagingStorage.ts", "functions/lib/storage/credentialOpening.ts", "http.ts", "auth.ts", "crons.ts", "schema.ts"]) {
+    assert.deepEqual(convexStructureTests([`apps/convex/${file}`]), CONVEX_STRUCTURE_TESTS, file);
+  }
+  for (const file of ["apps/convex/__tests__/stagingStorage.test.ts", "apps/convex/vitest.config.ts", "apps/convex/auth.config.ts", "apps/convex/test.setup.ts", "apps/mcp/src/http.ts", "docs/staging.md"]) {
+    assert.deepEqual(convexStructureTests([file]), [], file);
+  }
+  const helpers = readFileSync(join(REPO, "apps/convex/__tests__/structure/fixtures.helpers.ts"), "utf8");
+  const globbed = helpers.match(/RAW_SOURCES = import\.meta\.glob\(\s*\[([^\]]*)\]/)[1].match(/"[^"]+"/g).map((glob) => glob.slice(1, -1).replace("../../", ""));
+  assert.deepEqual(globbed, CONVEX_STRUCTURE_READS, "the guard reads another list now: change convexStructureTests with it");
   for (const file of CONVEX_STRUCTURE_TESTS) assert.ok(existsSync(join(dirname(fileURLToPath(import.meta.url)), "..", file)), `${file} exists`);
 });
 
@@ -355,9 +362,11 @@ test("the gateway runner refuses a whole suite on a bot's machine only, and neve
     assert.equal(run(["unit"], machine(root, false)).status, 0);
   }));
 
-test("rankAndCap: a function change always runs the credential reachability guard, past any cap", () => {
+test("rankAndCap: a Convex source change always runs the credential reachability guard, past any cap", () => {
   const reached = [...Array.from({ length: 12 }, (_, i) => `apps/convex/__tests__/files/files${i}.test.ts`), ...CONVEX_STRUCTURE_TESTS];
-  const picked = rankAndCap(reached, ["apps/convex/functions/files.ts"], BOT_CAPS.convex);
-  assert.ok(picked.run.includes(CONVEX_STRUCTURE_TESTS[0]));
-  assert.deepEqual([picked.run.length, picked.left], [11, 2]);
+  for (const file of ["apps/convex/functions/files.ts", "apps/convex/http.ts"]) {
+    const picked = rankAndCap(reached, [file], BOT_CAPS.convex);
+    assert.ok(picked.run.includes(CONVEX_STRUCTURE_TESTS[0]), file);
+    assert.deepEqual([picked.run.length, picked.left], [11, 2], file);
+  }
 });

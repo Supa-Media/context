@@ -235,19 +235,29 @@ export function mobileTestArgs(files) {
 }
 
 /**
- * The Convex structure tests that read every function module by path, not by
+ * The Convex structure tests that read every Convex source file by path, not by
  * import, so `vitest list --changed` never links them to a change. The
  * credential reachability guard is one: context#43 added a function that
  * opens a decrypted binding, precheck passed, and main went red until #45
- * listed it in `DECRYPT_CAPABLE_FUNCTIONS`. Any change to a Convex function
- * module now runs it here.
+ * listed it in `DECRYPT_CAPABLE_FUNCTIONS`. Any change to a file it reads now
+ * runs it here.
  */
 export const CONVEX_STRUCTURE_TESTS = [`${CONVEX}/__tests__/structure/reachability.test.ts`];
 
-/** The structure tests a change to a Convex function module reaches. */
+/**
+ * What those tests read, from `apps/convex`: the list `RAW_SOURCES` globs in `__tests__/structure/fixtures.helpers.ts`,
+ * `http.ts`, `auth.ts`, `crons.ts` and `schema.ts` included. `precheck-tests.test.mjs` fails when the two differ.
+ */
+export const CONVEX_STRUCTURE_READS = ["**/*.ts", "!__tests__/**", "!node_modules/**", "!*.config.ts", "!*.setup.ts"];
+
+/** The structure tests a change to a Convex source file reaches. */
 export function convexStructureTests(changed) {
-  const touchesFunctions = changed.some((file) => file.startsWith(`${CONVEX}/functions/`) && SOURCE.test(file));
-  return touchesFunctions ? CONVEX_STRUCTURE_TESTS : [];
+  const globbed = (file, glob) => {
+    const source = glob.replace(/\./g, "\\.").replace(/\*\*\/|\*\*|\*/g, (star) => ({ "**/": "(?:.*/)?", "**": ".*" })[star] ?? "[^/]*");
+    return new RegExp(`^${CONVEX}/${source}$`).test(file);
+  };
+  const reads = (file) => CONVEX_STRUCTURE_READS.every((glob) => (glob.startsWith("!") ? !globbed(file, glob.slice(1)) : globbed(file, glob)));
+  return changed.some(reads) ? CONVEX_STRUCTURE_TESTS : [];
 }
 
 /**

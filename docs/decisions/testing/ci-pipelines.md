@@ -338,7 +338,8 @@ On a bot's machine, and nowhere else (`scripts/bot-machine.mjs`: the runner's
 
 - `pnpm precheck` runs the branch's own changed tests and the ten nearest reached
   ones per suite (`BOT_CAPS`), not 100, 150 and 60. The Convex credential
-  reachability guard is outside every cap, on a person's computer too. It skips the app typecheck
+  reachability guard is outside every cap for a change to any file it reads, on a
+  person's computer too. It skips the app typecheck
   only when CI's `mobile-typecheck` would, read from that job's own path list. The
   fast guards and the architecture check run whole.
 - The build lock refuses a whole gateway, Convex or mobile suite, `pnpm test` at
