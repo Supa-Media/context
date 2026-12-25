@@ -21,6 +21,7 @@ import {
   type SelectionRange,
 } from "@codemirror/state";
 import { GFM, parser as markdownParser } from "@lezer/markdown";
+import { highlightGrammar } from "./livePreview/highlightGrammar";
 import { isRunMarker, planTagToggle } from "./tagToggle";
 
 /**
@@ -37,6 +38,7 @@ export const MARKERS = {
   italic: { before: "*", after: "*" },
   strikethrough: { before: "~~", after: "~~" },
   code: { before: "`", after: "`" },
+  highlight: { before: "==", after: "==" },
 } as const;
 
 export type MarkerName = keyof typeof MARKERS;
@@ -158,10 +160,11 @@ const NODE_FOR: Readonly<Record<string, string>> = {
   _: "Emphasis",
   "~~": "Strikethrough",
   "`": "InlineCode",
+  "==": "Highlight",
 };
 
-/** GFM, because `~~` is GFM and because it is what `markdownLanguage` parses notes with. */
-const inlineParser = markdownParser.configure(GFM);
+/** GFM, because `~~` is GFM and because it is what `markdownLanguage` parses notes with; `==` is the editor's own addition to it. */
+const inlineParser = markdownParser.configure([GFM, highlightGrammar]);
 
 /**
  * How far either way `blockAround` will walk looking for a paragraph's edge.

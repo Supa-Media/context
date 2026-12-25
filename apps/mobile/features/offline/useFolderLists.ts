@@ -3,7 +3,7 @@ import { useAction, useConvex } from "convex/react";
 import { useWriteNote } from "../console/files/useWriteNote";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../console/placeholderData";
-import { folderPageThroughGateway, folderNotesUrl, frontNotesThroughGateway, peekNoteThroughGateway, projectNotesThroughGateway } from "./gatewayFolderNotes";
+import { aboutNotesThroughGateway, folderPageThroughGateway, folderNotesUrl, frontNotesThroughGateway, peekNoteThroughGateway, projectNotesThroughGateway } from "./gatewayFolderNotes";
 import { noteReadUrl } from "../console/files/gatewayNoteRead";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -94,6 +94,10 @@ export function useFolderLists(
         frontNotes: async (folders) => {
           const url = folderNotesUrl(MCP_ENDPOINT);
           return url === null ? null : await frontNotesThroughGateway({ url, token: gatewayToken, folders });
+        },
+        aboutNotes: async (folder) => {
+          const url = folderNotesUrl(MCP_ENDPOINT);
+          return url === null ? null : await aboutNotesThroughGateway({ url, token: gatewayToken, folder });
         },
         // The gateway, read in the workspace's object (`gatewayFolderNotes.ts`). The control plane only for what the
         // gateway hands back, a workspace whose notes are not in its object yet, or where there is no grant to ask the

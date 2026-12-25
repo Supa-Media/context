@@ -1,4 +1,5 @@
 import { Pressable, View } from "react-native";
+import { Icon } from "../../../design/components/Icon";
 import { Button } from "../../../design/components/Button";
 import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
@@ -49,6 +50,7 @@ export function GroupMaker({
     <View style={styles.maker} testID="share-group-maker">
       <View style={styles.makerRow}>
         <TextField
+          size="md"
           label="Group name"
           labelHidden
           containerStyle={makerField}
@@ -103,8 +105,9 @@ export function GroupMaker({
                 })
               }
             >
+              {on ? <Icon name="check" size={16} /> : null}
               <Text variant="meta" style={on ? { color: colors.text } : styles.meta}>
-                {`${on ? "✓ " : ""}${memberLabel(member)}`}
+                {memberLabel(member)}
               </Text>
             </Pressable>
           );

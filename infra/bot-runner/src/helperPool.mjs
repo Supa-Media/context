@@ -12,8 +12,10 @@ import { messageEnv } from "./helperMessages.mjs";
 import { heaviestOf, killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit } from "./threads.mjs";
 import { readSteps, stepsFolder, stepsPrompt } from "./threadSteps.mjs";
 import { messagesPrompt } from "./threadMessages.mjs";
+import { peoplePrompt } from "./peopleNote.mjs";
 import { STDERR_TAIL, stderrTail } from "./scrub.mjs";
 import { threadRecords } from "./threadRecords.mjs";
+import { noteVictims, oomWatch } from "./oomVictims.mjs";
 export { STDERR_TAIL, stderrTail };
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -288,7 +290,11 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     said.steps = said.steps.map((step) => ({ ...step, text: stderrTail(step.text, 80) })).filter((step) => step.text);
     reports.get(group)?.(said);
   };
+  const oom = oomWatch();
+  const nameKills = () => { try { if (noteVictims(stats, oom, children)) save(); } catch { /* the note still counts the kill */ } };
   const sampler = setInterval(() => {
+    // First, while a helper the kernel ended a moment ago is the only thing that changed.
+    nameKills();
     try { sampleHelpers(stats, children, limitMiB); } catch { /* the next reading tries again */ }
     for (const group of reports.keys()) report(group);
     board.flush();
@@ -354,7 +360,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         let shown = null;
         reports.set(group, (said) => { thread.report(said); shown?.update(said); });
         const noted = Promise.resolve(notes?.start({ group, model, tasks })).catch(() => null);
-        const job = noted.then((note) => { shown = note; return execute(command, input + stepsPrompt(group) + messagesPrompt(group) + (note?.path
+        const job = noted.then((note) => { shown = note; return execute(command, input + stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
           ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
           : ""), children, usage, stats, save, model, detail, thread, { ...messageEnv(dir, note, group), ...record.env }, idleMs); })
           .catch(() => ({ status: "failed", reason: "supervisor" }))
@@ -399,6 +405,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     }
   } finally {
     clearInterval(sampler);
+    nameKills();
     stopAll(children, "shutdown");
     await Promise.allSettled(active.values());
     save();

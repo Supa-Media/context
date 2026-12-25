@@ -5,6 +5,7 @@ import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { useReducedMotion } from "../design/useReducedMotion";
 import { radii } from "../design/tokens";
+import { motion } from "../design/tokens/motion";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { HANDED_BACK_LINE, HANDED_BACK_TITLE } from "./texComputer";
 
@@ -41,7 +42,7 @@ export function DoneButton({ state, onPress }: { state: HandBack; onPress: () =>
   );
 }
 
-/** Over the screen once Tex has it: a ring that sweeps in round the picture, and a toast that drops in. */
+/** Over the screen once Tex has it: a ring round the picture, and a line saying so that settles in with it. */
 export function TexTakesOver() {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -54,10 +55,9 @@ export function TexTakesOver() {
       toast.setValue(1);
       return;
     }
-    const run = Animated.parallel([
-      Animated.timing(ring, { toValue: 1, duration: 1400, easing: Easing.out(Easing.cubic), useNativeDriver: useNative }),
-      Animated.sequence([Animated.delay(350), Animated.timing(toast, { toValue: 1, duration: 320, easing: Easing.out(Easing.back(1.4)), useNativeDriver: useNative })]),
-    ]);
+    const arrive = (value: Animated.Value) =>
+      Animated.timing(value, { toValue: 1, duration: motion.layoutMs, easing: Easing.bezier(...motion.easeBezier), useNativeDriver: useNative });
+    const run = Animated.parallel([arrive(ring), arrive(toast)]);
     run.start();
     return () => run.stop();
   }, [reduced, ring, toast]);
@@ -66,13 +66,12 @@ export function TexTakesOver() {
       <Animated.View
         style={[
           styles.ring,
-          { borderColor: colors.accent, opacity: ring.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 0.55] }) },
-          { transform: [{ scale: ring.interpolate({ inputRange: [0, 0.4, 1], outputRange: [1.04, 1, 1] }) }] },
+          { borderColor: colors.accent, opacity: ring.interpolate({ inputRange: [0, 1], outputRange: [0, 0.55] }) },
         ]}
       />
       <Animated.View
         role="status"
-        style={[styles.toast, { opacity: toast, transform: [{ translateY: toast.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }] }]}
+        style={[styles.toast, { opacity: toast, transform: [{ translateY: toast.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }] }]}
         testID="tex-handed-back"
       >
         <View style={[styles.mark, { backgroundColor: colors.accent }]}>

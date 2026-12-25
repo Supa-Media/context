@@ -41,6 +41,7 @@ import {
   markdownLanguage,
 } from "./livePreview";
 import { MARKERS, toggleWrap, type MarkerName } from "./markdownFormat";
+import { noteUxOn } from "./noteUx";
 import { editorCompletion } from "./linkComplete";
 import { formHost, type FormHostRef } from "./formBlock";
 import { diagramHost, type DiagramHost } from "./livePreview/diagram";
@@ -51,6 +52,7 @@ import { noteLinks, type NoteLinkRef } from "./noteLinks";
 import { titleLock } from "./titleLock";
 import { emojiHost, type EmojiHostRef } from "./emoji/host";
 import { emojiInline } from "./emoji/emojiInline";
+import { editorName } from "./editorName";
 import { emojiTyping } from "./emoji/emojiComplete";
 import { wrapOnType } from "./wrapOnType";
 import { dictationExtension, insertDictated } from "./dictate";
@@ -593,6 +595,23 @@ const markerKeymap = (
 }));
 
 /**
+ * ⌘⇧H, Highlight, while its flag is on (`noteUx.ts`).
+ *
+ * Off, it answers `false`, so the key does what it did before. On, it answers
+ * `true` even in a read-only note, for `markerKeymap`'s reason: the browser's
+ * own action behind this chord leaves the page (Home in Safari and Chrome on a
+ * Mac, History in Firefox).
+ */
+const highlightKeymap = {
+  key: "Mod-Shift-h",
+  run: (view: EditorView): boolean => {
+    if (!noteUxOn()) return false;
+    if (!view.state.readOnly) toggleWrap(view, MARKERS.highlight.before, MARKERS.highlight.after);
+    return true;
+  },
+};
+
+/**
  * Everything the editor is, minus where it is drawn.
  *
  * `editableCompartment` is passed in rather than made here because the host
@@ -754,6 +773,8 @@ export function editorExtensions(options: {
     // A web starter note's empty item, with its hint drawn in (SUPA-205). See `starterItemHint.ts`.
     starterItemHint(),
     lineStateReporter(options.handlers),
+    // The text box says which note it holds (`editorName.ts`).
+    editorName(),
     /*
       P1 in the sweep. CodeMirror's own default is `spellcheck="false"` on the
       content DOM — right for a code editor and wrong here: this note was
@@ -814,6 +835,7 @@ export function editorExtensions(options: {
         caret is in a note. See that file's scope-precedence rule.
       */
       ...markerKeymap,
+      highlightKeymap,
       /*
         K1 in the sweep: with no indent/outdent binding at all, nesting a list
         meant typing spaces by hand — CM6 deliberately keeps `indentWithTab`

@@ -18,7 +18,7 @@
 
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@context/convex/_generated/api";
-import type { DotTone } from "../design";
+import type { StatusTone } from "../design/components/StatusWords";
 import { meaningFailureLine, meaningStatePill, type MeaningIndexRow } from "./meaningIndexes";
 
 export type MigrationRow = FunctionReturnType<typeof api.functions.nodesMigration.report>["rows"][number];
@@ -71,9 +71,9 @@ export type WorkspaceIndexes = {
   unreadable: Unreadable | null;
 };
 
-/** The dot colour for a health. */
-export function healthTone(health: IndexHealth): DotTone {
-  return health === "ok" ? "ok" : health === "working" ? "warn" : health === "stuck" ? "crit" : "neutral";
+/** How a health is drawn: its status icon. */
+export function healthTone(health: IndexHealth): StatusTone {
+  return health === "ok" ? "ok" : health === "working" ? "track" : health === "stuck" ? "blocked" : "quiet";
 }
 
 const NONE: IndexCell = { health: "none", label: "—", figure: null, progress: null, problem: null, tiers: null };

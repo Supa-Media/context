@@ -1,7 +1,6 @@
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { useConsoleNav } from "../../ConsoleNavContext";
-import { contextFootLine, footNeedsSaying } from "../../files/contextFoot";
-import { atName } from "../../format";
+import { contextFootLine } from "../../files/contextFoot";
 import type { FileBrowser } from "../../files/browser";
 import { ConflictResolver } from "../../files/ConflictResolverEntry";
 import { OrganizationBrowserPage } from "../../files/OrganizationBrowserPage";
@@ -13,7 +12,7 @@ import { texChatTarget } from "../../layout/slots";
 import { trashedViewOf } from "../../files/noteEditor/trashed";
 import { RoutineProvider } from "../../routines/RoutineHost";
 import { commenterFor } from "../../files/comments/model";
-import { entryAt, findEntry } from "../../files/tree";
+import { entryAt } from "../../files/tree";
 import { canEditActivity, capabilitiesForRole } from "../../capabilities";
 import type { ConsoleData, selectedContext } from "../../types";
 import { ChannelDayView } from "../../communications/ChannelDayView";
@@ -24,12 +23,15 @@ import { UnreadableNote } from "./UnreadableNote";
 import { DidntOpenNote, didntOpenOnScreen } from "./DidntOpenNote";
 import { NotFoundPage } from "./NotFoundPage";
 import { notFoundOnScreen } from "../../files/notFound";
+import { followOrMake, useLinkedNote } from "../../files/useLinkedNote";
+import { WhichNoteMenu } from "../../files/WhichNoteMenu";
+import { searchHref } from "../../nav";
 import { DocumentPage } from "./DocumentPage";
+import { PhoneTopPage } from "./PhoneTopPage";
 import { NoteLoading } from "./NoteLoading";
-import { preloadFronts } from "../../files/folderPage/pageCache";
 import { useProjectCommentsHost, useProjectLifecycleHost } from "../../files/folderPage/projects/useProjectCommentsHost";
 import { noteNameEdit } from "./nameEdit";
-import { opensAsDocument, parentPath } from "../../files/paths";
+import { isMarkdown, opensAsDocument } from "../../files/paths";
 import type { BrowsePaneProps } from "./props";
 import type { BrowseEncryption } from "./useBrowseEncryption";
 import type { BrowseNoticeState } from "./useBrowseNotices";
@@ -38,7 +40,6 @@ import { useTaskHost } from "./useTaskHost";
 import { folderCounts } from "../../home/folderHead";
 import { phoneRows } from "../../home/folderRows";
 import { PhoneFolderButtons, PhoneFolderHead } from "../../home/PhoneFolderHead";
-import { PhoneHome } from "../../home/PhoneHome";
 import { folderTagTarget } from "../../home/folderTags";
 import { showTagOnHome } from "../../home/homeTag";
 import type { HomeSource } from "../../home/useHomeSource";
@@ -52,22 +53,15 @@ import { useTrashRoute } from "../../trash/TrashRouteContext";
 import { useMailSlot } from "../../mailPage/MailSlot";
 import { useOrgSlot } from "../../orgPage/OrgSlot";
 import { useVaultPage } from "../../vault/VaultPage";
-import { PhoneInbox } from "../../home/PhoneInbox";
-import { useDownloadRows, useSteadyDownloadRow } from "../../files/Downloads";
-import { requestSyncSheet } from "../../files/syncSheetRequest";
-import { downloadedLine } from "../../../offline/downloadSummary";
-import type { HoldPoint } from "../../home/homeRows";
-import type { InboxActivity } from "../../home/inboxModel";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 
 import { useHomeView } from "../../home/homeView";
 import { ownPersonalContext } from "../../identity";
 import { isHistoryView } from "../../files/ledgerDownload";
 import { HistoryFileView } from "../../../tex/history/HistoryFileView";
 import { useSeatIO } from "../../files/folderPage/areas/useSeatIO";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { useBotRunIO } from "../../files/folderPage/areas/useBotRunIO";
-
-/** Filed today before `activity.md` has answered: nothing, one array so Inbox does not redraw. */
-const NO_ENTRIES: readonly InboxActivity[] = [];
 
 /**
  * Whatever is in front of somebody: the empty state or the phone's landing
@@ -170,6 +164,9 @@ export function BrowseDocument({
   const seat = useSeatIO(data.visitor !== undefined ? undefined : current?.id);
   // The bot runner on the bots page (SUPA-208), on for everyone (Dev, 2026-12-11): the gateway's answer says whether it runs here.
   const botRun = useBotRunIO(data.visitor !== undefined ? undefined : current?.id);
+  // One kind of bot on the bots page (SUPA-367): Tex first, for a reader with a Tex of their own.
+  const onTexFlag = useFlagWhereConnected("bots.on-tex"), hasTex = texChatTarget(data) !== null;
+  const botsOnTex = useMemo(() => (onTexFlag && data.visitor === undefined ? { tex: hasTex } : undefined), [onTexFlag, hasTex, data.visitor]);
   const folderPage = useMemo(
     () =>
       folderLists === undefined || current?.id == null
@@ -186,9 +183,10 @@ export function BrowseDocument({
             ...(tasks === undefined ? {} : { tasks }),
             ...(seat === undefined ? {} : { seat }),
             ...(botRun === undefined ? {} : { botRun }),
+            ...(botsOnTex === undefined ? {} : { botsOnTex }),
             ...(editing === undefined ? {} : { editing }), personal: current.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }),
           },
-    [folderLists, current?.id, current?.kind, people, memberNames, tasks, seat, botRun, editing, commentsHost, lifecycleHost],
+    [folderLists, current?.id, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost],
   );
   /**
    * Where a phone starts, when nothing has been opened yet.
@@ -259,85 +257,33 @@ export function BrowseDocument({
       })
     : undefined;
 
-  /*
-    The phone's Home (2026-09-30, Apple Notes style): the workspace's own page
-    at compact, in place of the root folder listing it used to be. Pinned, You
-    open most, Recent and All folders — see `home/PhoneHome.tsx`. A pointer
-    layout keeps the listing: its tree is on the screen beside it.
-  */
   const mapRoute = useMapRoute();
   const trashRoute = useTrashRoute();
   const mailSlot = useMailSlot(compact, files.select, { presence, folderLists }); // The Mail page, in this slot
-  const orgSlot = useOrgSlot(compact); // `?org=1`: the Org chart page, in this slot
+  const orgSlot = useOrgSlot(compact, { ...(folderPage === undefined ? {} : { host: folderPage }), listings: folderNesting, onSelect: files.select }); // `?org=1`: the Org chart page, in this slot
   const vaultPage = useVaultPage();
   // The phone's first page is Inbox, and All opens Folders (`home/homeView.ts`).
   const homeView = useHomeView();
-  const ownSlug = ownPersonalContext(data.contexts)?.slug ?? null;
-  const isMe = useCallback((by: string) => ownSlug !== null && by === `@${ownSlug}`, [ownSlug]);
-  const rowHold =
-    data.visitor === undefined
-      ? (path: string, at: HoldPoint) => {
-          // The row's own menu, as a hold on a folder page's row opens it. A row whose
-          // folder this device has not listed yet has no entry to build one from.
-          const entry = findEntry(files.listings, path);
-          if (entry != null) folderMenuFor(parentPath(path)).onRow(entry, at);
-        }
-      : undefined;
-  // How much of this workspace is on the device, under the Notes title (2026-10-18).
-  const downloadRows = useDownloadRows(data.contexts);
-  const downloadRow = useSteadyDownloadRow(downloadRows.find((row) => row.workspaceId === data.selectedContextId));
-  const phoneInbox = (
-    <PhoneInbox
-      downloaded={downloadedLine(downloadRow)}
-      downloading={downloadRow?.state === "downloading"}
-      ledeSource={folderLists}
-      onDownloads={requestSyncSheet}
-      source={homeSource}
-      pins={places.pins}
-      recents={places.recents}
-      opened={places.opened}
-      entries={data.activity?.entries ?? NO_ENTRIES}
-      isMe={isMe}
-      onOpen={files.select}
-      // Drawn at once on opening, from the phone's copy; grey rows until the edits are known.
-      ready={(data.activity?.loaded ?? true) && (homeSource.notes.length > 0 || landing !== null)}
-      onActions={(at) => void openFolderActions("", at)}
-      onHold={rowHold}
-      iconOf={files.iconOf}
-      opening={holding ? files.selectedPath : null}
-      onPreload={(folders) => preloadFronts(folderLists, folders)}
-      onShownNotes={files.prefetchShown}
+  // Notes draws before its folder has answered, and the workspace's own page does not.
+  const inShell = usePhoneShell() !== null;
+  const onNotes = data.visitor === undefined && (inShell || homeView === "inbox");
+  const phoneHome = (
+    <PhoneTopPage
+      data={data}
+      files={files}
+      current={current}
+      contextLabel={contextLabel}
+      places={places}
+      homeSource={homeSource}
+      folderLists={folderLists}
+      openFolderActions={openFolderActions}
+      folderMenuFor={folderMenuFor}
+      setFolderDialog={setFolderDialog}
+      holding={holding}
+      view={homeView}
+      foot={contextFoot}
     />
   );
-  // Every note and folder in this workspace, for Home and a folder page's counts: a phone only.
-  const phoneFolders = (
-    <PhoneHome
-      title={current?.displayName ?? contextLabel}
-      source={homeSource}
-      pins={places.pins}
-      opened={places.opened}
-      recents={data.visitor === undefined ? places.recents : null}
-      onShown={places.refresh}
-      onOpen={files.select}
-      onNewFolder={files.canEdit ? () => setFolderDialog({ kind: "newFolder", folder: "" }) : undefined}
-      onHold={rowHold}
-      iconOf={files.iconOf}
-      onAddFolder={files.canEdit ? () => setFolderDialog({ kind: "addFolder" }) : undefined}
-      handle={current?.slug == null ? undefined : atName(current.slug)}
-      foot={
-        contextFoot !== undefined &&
-        footNeedsSaying({ storage: data.storage, fastSearch: data.fastSearch.status, noteLimit: data.noteLimit })
-          ? contextFoot
-          : undefined
-      }
-      opening={holding ? files.selectedPath : null}
-      onPreload={(folders) => preloadFronts(folderLists, folders)}
-      onShownNotes={files.prefetchShown}
-    />
-  );
-  // A visitor on the homepage has no Inbox: their page is the workspace's own.
-  const onNotes = data.visitor === undefined && homeView === "inbox";
-  const phoneHome = onNotes ? phoneInbox : phoneFolders;
   // What a phone's folder rows say beside their names: counts, dates, first lines, pins.
   const phoneRowsFor = useMemo(
     () =>
@@ -385,6 +331,15 @@ export function BrowseDocument({
   const didntOpen = didntOpenOnScreen(files);
   // Asked for and not there (or not shared): drawn as one page, never a notice over a skeleton.
   const notFound = notFoundOnScreen(files.notFound, files.selectedPath, pendingNote) ? (files.notFound ?? null) : null;
+  // Pressing a link to a note that isn't there makes it, for who may add notes (`useLinkedNote.ts`).
+  const linked = useLinkedNote({
+    files,
+    from: notFound ?? files.editor.path,
+    follow: nav?.follow,
+    onSearch: onNavigate === undefined ? undefined : (words) => onNavigate(searchHref(words, current?.slug == null ? [] : [current.slug])),
+    allowed: files.canEdit && data.visitor === undefined && (notFound !== null || !files.editor.readOnly),
+  });
+  const whichNote = linked.asked === null ? null : <WhichNoteMenu name={linked.asked.name} paths={linked.asked.paths} anchor={linked.asked.at} onPick={linked.pick} onDismiss={linked.dismiss} />;
   // Tell the people and tools on the map which note this person has open.
   useAnnounceOpenNote(
     current?.id,
@@ -440,6 +395,7 @@ export function BrowseDocument({
     ) : notFound !== null ? (
       // With no entry for it, the surface draws the band and path itself (`DocumentSurface`); passing them too doubled them.
       <NotFoundPage path={notFound} files={files} slug={current?.slug} contextLabel={contextLabel} compact={compact} nav={nav}
+        onCreate={linked.create !== undefined && isMarkdown(notFound) ? (at) => linked.create?.(notFound, at) : undefined}
         onNavigate={onNavigate} notices={compact && selected !== null ? notices : null} />
     ) : selected === null ? (
       /*
@@ -509,7 +465,7 @@ export function BrowseDocument({
     ) : selected.kind === "folder" && atContextRoot ? (
       phoneHome
     ) : selected.kind === "folder" ? (
-      <OrganizationBrowserPage context={organizationFolderContext(data, selected)} compact={compact} {...(folderPage === undefined ? {} : { host: folderPage })} onSelect={files.select}>
+      <OrganizationBrowserPage context={organizationFolderContext(data, selected)} compact={compact} {...(folderPage === undefined ? {} : { host: folderPage })} listings={folderNesting} onSelect={files.select}>
         <FolderView
           entry={selected}
           listing={files.listings[selected.path]}
@@ -672,7 +628,8 @@ export function BrowseDocument({
           landing page's demo — and the editor then draws links as plain text
           rather than as a control that does nothing.
         */
-        onOpenLink={nav?.follow}
+        onOpenLink={followOrMake(nav?.follow, linked.press, files)}
+        onMissingNote={linked.press === undefined ? undefined : (target, at) => linked.press?.(target, undefined, at)}
         // A drawn `#tag` shows the notes carrying it; see `ConsoleNav.openTag`.
         onOpenTag={nav?.openTag}
         // The file tree's own listings, unioned with the search index's
@@ -682,6 +639,7 @@ export function BrowseDocument({
         // to every note in a folder nobody had expanded — which on a phone,
         // where no file tree is drawn at all, was close to every note.
         notePaths={files.linkPaths}
+        notePathsWhole={files.notePathsIndexed === true}
         /*
           Absent wherever there is no context to run the passphrase machinery
           against — `noteEncryption` refuses cleanly with no workspace, but a
@@ -702,7 +660,8 @@ export function BrowseDocument({
       )
     ));
 
-  return openDocument;
+  // Always the one wrapper: a picker that added it would mount the editor again and lose the caret.
+  return <>{openDocument}{whichNote}</>;
 
   /*
     A routine note's run bar and recent runs ask the control plane through this

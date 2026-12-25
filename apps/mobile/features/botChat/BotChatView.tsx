@@ -3,7 +3,9 @@
  * parts, so the two chats look and behave alike: `TexChatRow` for bubbles, `TexChatComposer` for the box, the Tex
  * day labels, group times and 48 px stick-to-foot. What differs is said here:
  *
- * - The header names the bot, with one status line, and opens its panel (Activity, Mail, Setup) when pressed.
+ * - The header names the bot, with one status line (the same word the list and its panel use), and opens its panel
+ *   (Activity, Mail, Setup) when pressed. In the side panel its Back goes to that panel too, and it draws no ground of
+ *   its own, as the Tex chat there.
  * - Incoming bubbles carry the bot's avatar on the first of a group; anyone else in the note is a centred line.
  * - The hover bar has Reply and Copy only: mail is append-only, so no edit or unsend, and no tapbacks.
  * - No urgent toggle: the gateway makes every person's line urgent (brief rule 2).
@@ -17,8 +19,9 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { BackButton } from "../design/components/BackButton";
 import { Button } from "../design/components/Button";
-import { Icon } from "../design/components/Icon";
+import { StatusWords, type StatusTone } from "../design/components/StatusWords";
 import { Text } from "../design/components/Text";
 import { motion, radii, space, texChatType } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
@@ -88,14 +91,20 @@ export function BotChatView({
   onOpenPanel,
   onOpenThread,
   onSetUp,
+  status: botStatus = null,
+  inPanel = false,
   now: nowProp,
 }: {
   view: BotChatViewModel;
   /** The bot's avatar, drawn at the size asked. */
   face: (size: number) => ReactNode;
-  /** A phone's back chevron to the chat list; absent on web, where the chat is in the side panel. */
+  /** The back chevron: to the chat list on a phone, to the bot's profile in the side panel. */
   onBack?: () => void;
-  /** Opens the bot's panel (Activity, Mail, Setup) from its name. */
+  /** How the bot is doing, in the list's own word (`botStatusNow`); null while unknown, when the header says what `reach` does. */
+  status?: { readonly word: string; readonly tone: StatusTone; /** A message has to wait, so an empty chat promises none right away. */ readonly waits?: boolean } | null;
+  /** In the console's side panel. */
+  inPanel?: boolean;
+  /** Opens the bot's panel from its name. */
   onOpenPanel: () => void;
   /** Opens the note in Agent Mail, from a centred line. */
   onOpenThread?: () => void;
@@ -157,15 +166,14 @@ export function BotChatView({
   const disabled = reach === "unreachable";
   const helper = view.helper;
   const title = helper?.title ?? name;
-  const status = helper?.status ?? headerWords(reach, name);
+  const shown = helper === undefined ? botStatus : null;
+  const status = helper?.status ?? shown?.word ?? headerWords(reach, name);
 
   return (
-    <View style={styles.root} testID="bot-chat">
-      <View style={styles.header}>
+    <View style={[styles.root, inPanel ? null : styles.ground]} testID="bot-chat">
+      <View style={[styles.header, inPanel ? styles.headerInPanel : styles.ground]}>
         {onBack === undefined ? null : (
-          <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to chats" style={styles.back} testID="bot-chat-back">
-            <Icon name="chevronLeft" size={20} />
-          </Pressable>
+          <BackButton to={inPanel ? `${name}'s profile` : "chats"} onPress={onBack} bare touch={!inPanel} testID="bot-chat-back" />
         )}
         <Pressable
           onPress={onOpenPanel}
@@ -179,9 +187,17 @@ export function BotChatView({
             <Text variant="tree" numberOfLines={1} style={styles.name}>
               {title}
             </Text>
-            <Text variant="meta" numberOfLines={1} style={styles.muted} aria-live="polite" testID="bot-chat-status">
-              {status}
-            </Text>
+            <View aria-live="polite" testID="bot-chat-status">
+              {shown === null ? (
+                <Text variant="meta" numberOfLines={1} style={styles.muted}>
+                  {status}
+                </Text>
+              ) : (
+                <StatusWords tone={shown.tone} variant="meta" numberOfLines={1}>
+                  {shown.word}
+                </StatusWords>
+              )}
+            </View>
           </View>
         </Pressable>
       </View>
@@ -204,7 +220,7 @@ export function BotChatView({
         {entries.length === 0 || disabled ? (
           <View style={styles.empty}>
             <Text variant="foot" style={styles.muted} testID="bot-chat-empty">
-              {view.phase === "idle" && !disabled ? "" : helper !== undefined ? `Message ${name}'s helper. It reads your message at its next check.` : emptyWords(reach, name)}
+              {view.phase === "idle" && !disabled ? "" : helper !== undefined ? `Message ${name}'s helper. It reads your message at its next check.` : emptyWords(reach, name, shown?.tone === "blocked" || shown?.waits === true)}
             </Text>
             {disabled && onSetUp !== undefined ? <Button kind="quiet" label="Set it up" onPress={onSetUp} testID="bot-chat-setup" /> : null}
           </View>
@@ -361,8 +377,8 @@ function Working({ name, styles, colors }: { name: string; styles: Styles; color
       Animated.loop(
         Animated.sequence([
           Animated.delay(index * 150),
-          Animated.timing(value, { toValue: 1, duration: motion.layoutMs, useNativeDriver: false }),
-          Animated.timing(value, { toValue: 0.3, duration: motion.layoutMs, useNativeDriver: false }),
+          Animated.timing(value, { toValue: 1, duration: motion.liveMs, useNativeDriver: false }),
+          Animated.timing(value, { toValue: 0.3, duration: motion.liveMs, useNativeDriver: false }),
         ]),
       ),
     );
@@ -390,7 +406,8 @@ type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    root: { flex: 1, minHeight: 0, position: "relative", backgroundColor: colors.noteSheet },
+    root: { flex: 1, minHeight: 0, position: "relative" },
+    ground: { backgroundColor: colors.noteSheet },
     header: {
       flexDirection: "row",
       alignItems: "center",
@@ -399,9 +416,8 @@ const makeStyles = (colors: Colors) =>
       paddingVertical: space.x2,
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
-      backgroundColor: colors.noteSheet,
     },
-    back: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginLeft: -space.x2 },
+    headerInPanel: { paddingLeft: space.x1 },
     who: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 1, minHeight: 44 },
     whoText: { flexShrink: 1, minWidth: 0 },
     name: { fontWeight: "600" },
@@ -421,6 +437,7 @@ const makeStyles = (colors: Colors) =>
     working: { alignSelf: "flex-start", gap: space.x1, paddingLeft: 24 + space.x2 },
     dots: {
       flexDirection: "row",
+      alignSelf: "flex-start",
       alignItems: "center",
       gap: 4,
       paddingHorizontal: space.x3,

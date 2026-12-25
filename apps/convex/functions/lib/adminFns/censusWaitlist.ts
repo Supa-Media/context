@@ -23,6 +23,7 @@ import { v } from "convex/values";
 import type { Doc } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { CENSUS_CEILING, funnelOf, pageOf, totalOf, type AccountFacts, type CountedTotal } from "../census";
+import { growthRowValidator } from "./censusGrowth";
 import { countedTotalValidator } from "./usage";
 
 /** How many let-in-but-not-signed-up people the console names. */
@@ -36,7 +37,7 @@ export const censusWaitlistValidator = v.object({
   /** The account funnel over waitlist accounts only, `let-in` first. */
   funnel: v.array(v.object({ step: v.string(), count: v.number() })),
   /** The growth funnel over waitlist accounts: `let-in`, then the four account steps. */
-  growthFunnel: v.array(v.object({ step: v.string(), count: v.number() })),
+  growthFunnel: v.array(growthRowValidator),
   /** Newest let in first, at most `NOT_SIGNED_UP_LIMIT`. */
   notSignedUp: v.array(v.object({ email: v.string(), letInAt: v.number() })),
   notSignedUpTotal: v.number(),
@@ -55,6 +56,29 @@ export async function admittedWaitlist(ctx: QueryCtx) {
   // A row joined with a phone has no address to match an account by.
   for (const row of page.rows) if (row.email !== undefined) byEmail.set(normalizeEmail(row.email), row);
   return { page, byEmail };
+}
+
+/**
+ * The admitted rows less those of `accounts` (staff, when the Growth page leaves them out), by address or phone. Kept,
+ * they would read as people let in who never signed up.
+ */
+export function withoutAccounts(
+  admitted: Awaited<ReturnType<typeof admittedWaitlist>>,
+  accounts: readonly Pick<Doc<"users">, "email" | "phone">[],
+): Awaited<ReturnType<typeof admittedWaitlist>> {
+  const emails = new Set(accounts.flatMap((a) => (a.email === undefined ? [] : [normalizeEmail(a.email)])));
+  const phones = new Set(accounts.flatMap((a) => (a.phone === undefined ? [] : [a.phone])));
+  return {
+    page: {
+      rows: admitted.page.rows.filter(
+        (row) =>
+          !(row.email !== undefined && emails.has(normalizeEmail(row.email))) &&
+          !(row.phone !== undefined && phones.has(row.phone)),
+      ),
+      isFloor: admitted.page.isFloor,
+    },
+    byEmail: new Map([...admitted.byEmail].filter(([email]) => !emails.has(email))),
+  };
 }
 
 /** When this account's address was let in, or `null` when it never was. */

@@ -53,7 +53,7 @@ export function TimingPill({
   );
 }
 
-/** "All workspaces" and one chip per workspace, scrolling sideways when there are many. */
+/** "All workspaces" and one chip per workspace, scrolling sideways when there are many. A phone's are in its one row of filters (`SearchLookIn.tsx`). */
 export function WorkspaceChips({
   contexts,
   narrowed,
@@ -210,7 +210,9 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: space.x2,
-      paddingHorizontal: layout.readingMargin,
+      // The first choice's words start where the rows' do: these, the scroll's 4 and the choice's own 6.
+      paddingLeft: 6,
+      paddingRight: space.x4,
       // Clear of the field's rule above, as below (Dev2, 2026-10-14: "too close").
       paddingTop: space.x3,
       paddingBottom: space.x2,

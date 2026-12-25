@@ -1,19 +1,19 @@
 /** A group chat's panel: its name, who is in it, and, for whoever is in it, changing either. */
 
 import { useState } from "react";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
+import { TextField } from "../../../design/components/Input";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
-import { useFieldFont } from "../../../design/fieldFont";
-import { areasType, pointerType, radii, space } from "../../../design/tokens";
+import { pointerType, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { GROUP_MOST, GROUP_NAME_MOST, TEAM_READS } from "../data/groups";
 import { shownName } from "../data/names";
 import type { GroupChange, MailApi, MailParty } from "../data/types";
-import { Bar, Key } from "./Bits";
+import { BackKey, Bar, CloseKey } from "./Bits";
 import { ChatFace } from "./Faces";
 import { useMailLook } from "./look";
 import { PartyWords } from "./PartyRow";
@@ -63,9 +63,9 @@ export function GroupDetails(props: Props) {
   return (
     <View style={styles.panel} role="complementary" accessibilityLabel="Who is in it" testID="agent-mail-group">
       <Bar>
-        {look.compact ? <Key icon="chevronLeft" label="Back to the chat" onPress={onClose} testID="agent-mail-details-close" /> : null}
+        {look.compact ? <BackKey to="the chat" onPress={onClose} testID="agent-mail-details-close" /> : null}
         <View style={styles.grow} />
-        {look.compact ? null : <Key icon="close" label="Close details" onPress={onClose} testID="agent-mail-details-close" />}
+        {look.compact ? null : <CloseKey label="Close details" onPress={onClose} testID="agent-mail-details-close" />}
       </Bar>
       <ScrollView style={styles.grow} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.who}>
@@ -102,14 +102,16 @@ export function GroupDetails(props: Props) {
 function Rename({ title, busy, onRename, onCancel }: { title: string; busy: boolean; onRename: (name: string) => void; onCancel: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
-  const fieldFont = useFieldFont(areasType.value);
   const [name, setName] = useState(title);
   const ready = name.trim() !== "" && !busy;
   const save = () => (name.trim() === title ? onCancel() : ready ? onRename(name.trim()) : undefined);
   const size = look.compact ? "lg" : "md";
   return (
     <View style={styles.rename}>
-      <TextInput
+      <TextField
+        label="Name"
+        labelHidden
+        size="md"
         value={name}
         onChangeText={setName}
         onSubmitEditing={save}
@@ -117,8 +119,6 @@ function Rename({ title, busy, onRename, onCancel }: { title: string; busy: bool
         autoFocus
         selectTextOnFocus
         maxLength={GROUP_NAME_MOST}
-        accessibilityLabel="Name"
-        style={[styles.field, look.compact && styles.fieldTouch, fieldFont]}
         testID="agent-mail-group-name"
       />
       <View style={styles.keys}>
@@ -136,7 +136,7 @@ function AddSomeone({ parties, self, api, yours, busy, said, onAdd, onBack }: Pr
   return (
     <View style={styles.panel} role="complementary" accessibilityLabel="Add someone" testID="agent-mail-add-someone">
       <Bar>
-        <Key icon="chevronLeft" label="Back to who is in it" onPress={onBack} testID="agent-mail-add-back" />
+        <BackKey to="who is in it" onPress={onBack} testID="agent-mail-add-back" />
         <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.row }]}>Add someone</Text>
       </Bar>
       <PickPeople api={api} me={self.name} yours={yours} inIt={parties} picked={picked} onPicked={setPicked} most={GROUP_MOST - parties.length - 1} onEscape={onBack} focus />
@@ -163,8 +163,6 @@ const makeStyles = (colors: Colors) =>
     plus: { alignItems: "center" },
     add: { color: colors.accentText },
     rename: { alignSelf: "stretch", gap: space.x3, marginTop: space.x3 },
-    field: { height: 36, paddingHorizontal: space.x3, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.card, backgroundColor: colors.surface, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
-    fieldTouch: { height: 44 },
     keys: { flexDirection: "row", justifyContent: "center", gap: space.x2 },
     muted: { color: colors.muted, textAlign: "center" },
     wide: { alignSelf: "stretch" },

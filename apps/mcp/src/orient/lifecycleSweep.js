@@ -9,6 +9,7 @@
  */
 
 import { isEncryptedNote } from "../encryption.js";
+import { phase } from "../mcp/phase.js";
 
 /** How long one sweep may take before the check-in goes on without the rest. */
 export const SWEEP_BUDGET_MS = 3000;
@@ -27,7 +28,8 @@ export const CHECK_SWEEP_BEHIND_FLAG = "mcp.check-sweep-behind";
  * `workspaceStore/projectSheets.js`), or `null` where it cannot be read now (it is left for the next sweep).
  */
 async function sheetText(store, path) {
-  const found = await store.get(path).catch(() => null);
+  // Timed as `phase:sweep_sheet_read`, so a trace names this read apart from the other `ws.collab.read` callers (SUPA-322).
+  const found = await phase(store, "sweep_sheet_read", () => store.get(path)).catch(() => null);
   if (found === null || typeof found?.text !== "function") return null;
   const text = await found.text().catch(() => null);
   return typeof text === "string" ? { text, etag: typeof found.etag === "string" ? found.etag : null } : null;
@@ -73,15 +75,17 @@ async function sweepTogether(store, bots, paths, budgetMs, behind = null) {
 
 /**
  * @param {any} store the session's store, with `objectBots` (`store/objectBots.js`)
+ * @param {{now?: () => number, budgetMs?: number, holdMs?: number, stale?: string[]|null}} [options] `stale`: the sheets,
+ *   where the object has just named them (`workspaceStore/serveBotCheckIn.js`)
  * @returns {Promise<number>} sheets handed over
  */
-export async function sweepLifecycles(store, { now = Date.now, budgetMs = SWEEP_BUDGET_MS, holdMs = SWEEP_HOLD_MS } = {}) {
+export async function sweepLifecycles(store, { now = Date.now, budgetMs = SWEEP_BUDGET_MS, holdMs = SWEEP_HOLD_MS, stale = null } = {}) {
   const bots = store?.objectBots;
   if (typeof bots?.lifecycleStale !== "function" || typeof bots.lifecycleSaved !== "function" || typeof store.get !== "function") return 0;
   const started = now();
   let handed = 0;
   try {
-    const paths = await bots.lifecycleStale();
+    const paths = stale ?? await bots.lifecycleStale();
     if (paths.length === 0) return 0;
     if (store.orientBatchedReads === true && typeof store.oneRead === "function") {
       // Only where the rest can go on behind the response: without `defer`, a shorter hold would only drop more of it.

@@ -25,11 +25,12 @@ const rails = { ...crane, thread: "t_rails" };
 const run = (over = {}) => ({ startedAt: NOW - 60_000, unified: true, asks: [crane], ...over });
 
 /** The box's own files, read by the line the poll runs. */
-function box(t, { jobs = {}, threads = [], active = [], waiting = [] }) {
+function box(t, { jobs = {}, threads = [], active = [], waiting = [], turn = null }) {
   const dir = mkdtempSync(join(tmpdir(), "work-signal-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "tasks.json"), JSON.stringify({ jobs }));
   writeFileSync(join(dir, "threads.json"), JSON.stringify({ threads }));
+  if (turn !== null) writeFileSync(join(dir, "coordinator-now.json"), JSON.stringify(turn));
   for (const [name, items] of [["human-active", active], ["human-inbox", waiting]]) {
     mkdirSync(join(dir, name));
     items.forEach((item, n) => writeFileSync(join(dir, name, `${n}.json`), JSON.stringify(item)));
@@ -53,6 +54,35 @@ test("a coordinator is on a person's message it has, claimed or not, and on a bo
   assert.deepEqual(workOf({ run: run({ coordinator: true }), box: { claims, quick: [] }, now: NOW }).map(({ how, step }) => [how, step]), [["main", "Checking the crane bookings"]]);
 });
 
+const HAIKU = "claude-haiku-5-5";
+const doing = (t, tool, threads = []) => workOf({ run: run({ coordinator: true }), box: boxWork(box(t, { turn: { model: HAIKU, doing: tool }, threads })), now: NOW })[0].step;
+
+test("a coordinator says what it is doing by the tool its turn last called", (t) => {
+  assert.equal(doing(t, "mcp__context__fetch"), "Reading notes");
+  assert.equal(doing(t, "mcp__context__write"), "Saving a note", "\"Writing\" is an answer on its way");
+  assert.equal(doing(t, null), undefined, "a turn that has called nothing yet");
+  assert.equal(doing(t, "waiting", [{ id: "t-1", endedAt: null }]), "Waiting on its helpers");
+  assert.equal(doing(t, "waiting", [{ id: "t-1", endedAt: 5 }]), undefined, "between turns with nobody at work");
+  assert.equal(boxWork(box(t, {})).doing, undefined);
+});
+
+test("the model a coordinator's turns run on is read from its box, and only one we list", (t) => {
+  assert.equal(boxWork(box(t, { turn: { model: HAIKU, doing: null } })).model, HAIKU);
+  for (const model of ["Fired tomorrow", "constructor", 5, null]) assert.equal(boxWork(box(t, { turn: { model, doing: null } })).model, undefined);
+});
+
+test("the time never goes back: every report of a slot, and the work after it, gives one start", () => {
+  const quick = [{ note: NOTE, thread: "t_crane" }];
+  const starts = [0, 30_000, 60_000].map((later) => workOf({ run: run(), box: { claims: [], quick }, now: NOW + later })[0].since);
+  assert.deepEqual([...starts, workOf({ run: run(), box: { claims: quick, quick: [] }, now: NOW + 90_000 })[0].since], Array(4).fill(NOW - 60_000));
+});
+
+test("attack: a tool nobody listed, or words the box made up, are never shown", (t) => {
+  for (const name of ["Salaries for March", "constructor", "__proto__", "mcp__other__tool"]) assert.equal(doing(t, name), undefined);
+  assert.equal(boxWork('work {"doing":{"a":1}}').doing, undefined);
+  assert.equal(workOf({ run: run({ scope: { people: [], threads: [] } }), box: { claims: [], quick: [], doing: "Reading notes" }, now: NOW })[0].step, undefined, "only a coordinator's session is the one that answers");
+});
+
 test("the box's claims, steps and quick replies are what the run is on", (t) => {
   const output = box(t, {
     jobs: { a: claimed(NOTE, "t_crane", 1), b: { ...claimed(NOTE, "t_done", 2), status: "verified" } },
@@ -61,7 +91,7 @@ test("the box's claims, steps and quick replies are what the run is on", (t) => 
   });
   assert.doesNotMatch(output, /secret|words/, "only where an item is leaves the box");
   assert.deepEqual(workOf({ run: run(), box: boxWork(output), now: NOW }), [
-    { note: NOTE, thread: "t_rails", how: "quick", since: NOW, until: NOW + QUICK_KEPT_MS },
+    { note: NOTE, thread: "t_rails", how: "quick", since: NOW - 60_000, until: NOW + QUICK_KEPT_MS },
     { note: NOTE, thread: "t_crane", how: "main", since: NOW - 60_000, until: NOW + WORK_KEPT_MS, step: "Checking the crane bookings" },
   ]);
 });

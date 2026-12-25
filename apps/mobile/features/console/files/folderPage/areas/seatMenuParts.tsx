@@ -163,6 +163,7 @@ export function SeatMenuHead({ model, onCopy, touch }: { model: SeatMenuModel; o
             <Pressable
               key={`${line.icon}-${line.text}`}
               onPress={line.copy === undefined ? undefined : () => onCopy(line.copy as string)}
+              role={line.copy === undefined ? undefined : "button"}
               disabled={line.copy === undefined}
               accessibilityLabel={line.copy === undefined ? line.text : `Copy ${line.text}`}
               style={(state) => [styles.line, (state as { hovered?: boolean }).hovered === true && line.copy !== undefined && styles.lineHover]}

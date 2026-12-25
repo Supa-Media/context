@@ -48,7 +48,8 @@ export function testChatTurn(meta, session = null) {
  * name and the words its sharing judge reads (`tex_turn` `open`, kept by Context for the turn alone), a web search
  * (`tex_web`), whether the team sees a path, the tree's jobs and the tree itself, which a check-in run in a test chat
  * tells what changed from (`tex_notes`), the desk read (`tex_desk` `read`), and one note of Tex's setup (`tex_setup`
- * `read`), which every real turn reads: refused, a test turn ran on the built-in words with none of Tex's skills.
+ * `read`), which every real turn reads: refused, a test turn ran on the built-in words with none of Tex's skills. A bot's engine lines are read
+ * (`tex_bot` `settings`), and no run is ever signed in or ended.
  * The op is read from the field each action names it by.
  */
 const TEST_CHAT_ACTIONS = Object.freeze(
@@ -59,6 +60,7 @@ const TEST_CHAT_ACTIONS = Object.freeze(
     ["tex_notes", { field: "do", ops: new Set(["team_can_see", "tree_changed", "tree_entries", "tree_jobs"]) }],
     ["tex_desk", { field: "op", ops: new Set(["read"]) }],
     ["tex_setup", { field: "op", ops: new Set(["read"]) }],
+    ["tex_bot", { field: "op", ops: new Set(["settings"]) }],
   ]),
 );
 

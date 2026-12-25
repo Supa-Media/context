@@ -14,7 +14,7 @@
  * writes the same audit event, activity line and search retier that the Convex action wrote, after the row change.
  */
 
-import { judgingSet, touchesChatHomes, writeAccess } from "./accessWrite.js";
+import { isBuiltIn, judgingSet, touchesChatHomes, writeAccess } from "./accessWrite.js";
 import { WriteOpRefused } from "./writeRefusal.js";
 import { visibilityOf } from "../privacy/engine.js";
 
@@ -43,8 +43,6 @@ function parse(body) {
   if (actor.userId !== undefined && typeof actor.userId !== "string") throw new WriteOpRefused("not an account id");
   return { path: body.path, visibility: body.visibility, members, accounts, actor };
 }
-
-const isBuiltIn = (grantee) => grantee.kind === "members" || grantee.kind === "accounts";
 
 /**
  * The grantee list a tier leaves the note (Convex's `listForTier`, `membersPosition.ts`): `undefined` keeps the list as

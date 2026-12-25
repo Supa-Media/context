@@ -47,9 +47,18 @@ test('build-web.yml exports maps unless switched off, uploads before the artifac
   const run = (script, flag) => execFileSync('bash', ['-c', script], { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, POSTHOG_WEB_SOURCEMAPS: flag } });
   assert.match(run(shell('Export web bundle'), ''), /expo export --platform web --dump-sourcemap/);
   assert.doesNotMatch(run(shell('Export web bundle'), '0'), /--dump-sourcemap/);
-  assert.match(run(shell('Upload private PostHog source maps'), '1'), /scripts\/posthog-web-sourcemaps\.mjs/);
+  // Unset reaches the shell as an empty string, and must upload like any value but 0.
+  for (const flag of ['', '1']) {
+    assert.match(run(shell('Upload private PostHog source maps'), flag), /scripts\/posthog-web-sourcemaps\.mjs/);
+  }
+  const off = run(shell('Upload private PostHog source maps'), '0');
+  assert.match(off, /upload is off/);
+  assert.doesNotMatch(off, /npm|posthog-web-sourcemaps/);
   assert.ok(workflow.indexOf('Upload private PostHog source maps') < workflow.indexOf('Keep the exact export'));
-  assert.match(workflow, /if: \$\{\{ vars\.POSTHOG_WEB_SOURCEMAPS != '0' \}\}/);
+  // GitHub counts an unset variable as equal to '0', so an `if:` on this switch skips the step when it is unset.
+  const upload = workflow.split('      - name: Upload private PostHog source maps\n')[1].split('\n      - name: ')[0];
+  assert.doesNotMatch(upload, /^ +if:/m);
+  assert.match(upload, /^ +POSTHOG_WEB_SOURCEMAPS: \$\{\{ vars\.POSTHOG_WEB_SOURCEMAPS \}\}$/m);
   // A failed upload never holds the release, and never leaves a map in it.
   const removal = workflow.split('      - name: Remove source maps from the export\n')[1]?.split('\n      - name: ')[0] ?? '';
   assert.doesNotMatch(removal, /\bif:/);

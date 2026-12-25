@@ -47,6 +47,8 @@ export { Button, PressRow, WindowDots } from "./components/Button";
 export type { ButtonVariant, ButtonKind, ButtonSize } from "./components/Button";
 export { Dialog, DialogActions, type DialogAnchor } from "./components/Dialog";
 export { Card, Row, Grow } from "./components/Card";
+export { TableHead, TableRow } from "./components/Table";
+export type { Column, SortDirection } from "./components/Table";
 export { Pill } from "./components/Pill";
 export type { PillTone } from "./components/Pill";
 export { Dot } from "./components/Dot";
@@ -65,7 +67,6 @@ export { FocusRing } from "./components/FocusRing";
 export { Reveal } from "./components/Reveal";
 export { SideScroll, sideScrollFade, sideScrollEdges, SIDE_SCROLL_FADE, SIDE_SCROLL_ROOM } from "./components/SideScroll";
 export type { SideScrollProps, SideScrollEdges } from "./components/SideScroll";
-export { StageBackdrop, ConsoleHalo } from "./components/StageBackdrop";
 
 export { useCopy } from "./useCopy";
 export { createCopyController, COPY_RESET_MS } from "./copyController";

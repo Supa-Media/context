@@ -65,6 +65,7 @@ export function PanelProjects({ area, tools, onProblem }: { area: string; tools:
         return (
           <Pressable
             key={project.folder}
+            role="link"
             onPress={() => tools.open(project.folder)}
             accessibilityLabel={`Open ${project.name}`}
             style={({ hovered }: HoverState) => [styles.row, hovered && styles.hover]}
@@ -84,6 +85,7 @@ export function PanelProjects({ area, tools, onProblem }: { area: string; tools:
                 {project.owner === null ? null : <OwnerFace face={tools.faceOf(project.owner)} size={16} />}
                 {attach === undefined ? null : (
                   <Pressable
+                    role="button"
                     onPress={() => void write(project, null)}
                     accessibilityLabel={`Detach ${project.name} from this area`}
                     hitSlop={6}
@@ -101,7 +103,7 @@ export function PanelProjects({ area, tools, onProblem }: { area: string; tools:
       {rest === "" ? null : (
         <Pressable onPress={() => setRestOpen((open) => !open)} role="button" aria-expanded={restOpen} style={styles.rest} testID="area-panel-projects-rest">
           <Text variant="treeMeta" style={styles.muted}>
-            {restOpen ? "Show only in progress" : `${rest} ›`}
+            {restOpen ? "Show only in progress" : rest}
           </Text>
         </Pressable>
       )}
@@ -128,6 +130,7 @@ export function PanelProjects({ area, tools, onProblem }: { area: string; tools:
           {choices.slice(0, SHOWN).map((project) => (
             <Pressable
               key={project.folder}
+              role="button"
               onPress={() => {
                 setPicking(false);
                 setFilter("");
@@ -145,7 +148,7 @@ export function PanelProjects({ area, tools, onProblem }: { area: string; tools:
               </Text>
             </Pressable>
           ))}
-          <Pressable onPress={() => setPicking(false)} style={styles.choice} accessibilityLabel="Cancel">
+          <Pressable role="button" onPress={() => setPicking(false)} style={styles.choice} accessibilityLabel="Cancel">
             <Text variant="treeMeta" style={styles.muted}>Cancel</Text>
           </Pressable>
         </View>

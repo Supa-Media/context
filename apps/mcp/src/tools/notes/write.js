@@ -12,6 +12,7 @@ import { byteSize, frontMatterBlock, frontmatterVisibility, normalizeVisibility,
 import { clearExactVisibilityIfAbsent } from "../../moves/objects.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
 import { conflictRefusal, replaceNoteText } from "./replaceInObject.js";
+import { savedMailLines } from "./mailJoinedText.js";
 import { isSheetPath, parseSheet } from "../../sheets/csv.js";
 import { isNotePath, isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { inlineMockRefusal, recordMockMaker } from "./mockMaker.js";
@@ -26,7 +27,7 @@ import { isPersonalCommunicationsPath, normalizePath } from "../../notes/paths.j
 import { parseFormBlocks } from "../../forms.js";
 import { websiteSaveLine } from "./websiteSaveLine.js";
 import { isPagePath, pageProblems, pageSkillMissing, repairPage, repairedLine } from "../../pages.js";
-import { persistExactVisibility, UNWRITABLE_PATH_REFUSAL, writesOneRule } from "../../privacy/state.js";
+import { persistExactVisibility, PRIVACY_CONCURRENT_ERROR, UNWRITABLE_PATH_REFUSAL, writesOneRule } from "../../privacy/state.js";
 import { HOME_PRIVATE_REFUSAL, inChatHome } from "../../notes/chatHomeSeal.js";
 import { projectWrittenNoteAfterResponse } from "../../search/writeProjection.js";
 import { recordChange } from "../../activity/record.js";
@@ -34,7 +35,8 @@ import { shareWrittenNote } from "../links.js";
 import { nameTwinRefusal } from "../../tree/twins.js";
 import { alreadyThereRefusal } from "./alreadyThere.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
-import { prepareNoteImages, storeNoteImages } from "../../notes/uploadedImages.js";
+import { storeNoteImages } from "../../notes/uploadedImages.js";
+import { prepareAttachedImages } from "./attachedImages.js";
 import { botPictureClash } from "../../notes/botPictureClash.js";
 import { seatChangeRefusal } from "./personSeat.js";
 import { botsRootRefusal } from "./botsRoot.js";
@@ -594,14 +596,22 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
         : "conflict: note was created while this write was in progress; re-read and try again",
     );
   }
+  // Whether the tier asked for was refused after the text was stored: the save is recorded all the same, as private.
+  let tierRefused = false;
   if (desiredVisibility === "team" && !sealedHome && !tierKept && !inherited("team")) {
-    await phase(store, "write_tier", () => persistExactVisibility(store, path, "team", rules));
+    try {
+      await phase(store, "write_tier", () => persistExactVisibility(store, path, "team", rules));
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== PRIVACY_CONCURRENT_ERROR) throw error;
+      tierRefused = true;
+    }
   }
+  const savedVisibility = tierRefused ? "private" : desiredVisibility;
   await phase(store, "write_record", () =>
     recordChange(store, action, scope, [path], {
       etag: put.etag,
-      visibility: desiredVisibility,
-      team_visible: desiredVisibility === "team",
+      visibility: savedVisibility,
+      team_visible: savedVisibility === "team",
       /*
         What the activity file needs to tell an edit from a keystroke, measured
         on the bytes that were STORED rather than on the text that was sent: for
@@ -623,7 +633,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     path,
     content: body,
     version: put.etag,
-    visibility: desiredVisibility,
+    visibility: savedVisibility,
   });
   // A Tex sign-up's untouched starter notes take the person's own facts from their about note (SUPA-205).
   if (fillsStarters(path)) await phase(store, "write_starters", () => fillTexStarters(store, body).catch(() => []));
@@ -636,6 +646,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     await announceCommittedToPresence(store, path, collaborationResult, byConsole ? null : caretActor);
   } else {
     await announceWriteToPresence(store, { path, content: body, etag: put.etag, actor: caretActor });
+  }
+  if (tierRefused) {
+    return toolError(`saved: ${path} (etag ${put.etag}), but its visibility was not changed: who can see it was changed while this save was in progress. Read it again before asking for team.`);
   }
   // After the note is safely stored, never before: a response file for a note
   // whose own write then failed is a file referring to a form that does not
@@ -663,8 +676,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (restoredOpening
         ? "\nfront matter: the opening --- line was missing, so it was put back; the properties above it would otherwise have been lost"
         : "") +
-      (keptMail ? "\nmail: this save left out the note's mail, so it was kept at the end; mail is sent with write action mail, never rewritten" : "") +
-      (mailPutBack ? "\nmail: this save carried the note's mail changed, so the note's own mail was put back; mail is sent with write action mail, never rewritten" : "") +
+      savedMailLines(keptMail, mailPutBack, store.explicitToolContract?.next) +
       (publishedForLink
         ? " (published to this workspace so the link can open it; the answers note keeps its own visibility)"
         : "") +
@@ -684,17 +696,4 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (siteLine === null ? "" : `\n${siteLine}`) +
       repairedLine(repaired.fixed)
   ), { created: !existing });
-}
-
-async function prepareAttachedImages(store, path, content, images, storedBody) {
-  if (images === undefined) return { content, images: [] };
-  if (isDrawingPath(path)) return { error: "images cannot be attached to a drawing: attach the image to a note instead, and embed the drawing there." };
-  if (storedBody !== null && isEncryptedNote(storedBody)) {
-    return {
-      error:
-        "this note is encrypted, and an attached image would be stored in the clear beside it. " +
-        "Nothing was written; attach the image to a note that is not encrypted.",
-    };
-  }
-  return prepareNoteImages(content, images, store);
 }

@@ -29,7 +29,7 @@ export type SignInView = "request" | "verify" | "password" | "waitlist" | "wrong
 
 export const WRONG_EMAIL = "This invite is for a different email. Use the one it went to.";
 export const JOIN_HELPER = "Use the email the invite went to. You'll get a sign-in code here.";
-export const EXPIRED_TITLE = "This invite no longer works";
+export const EXPIRED_TITLE = "This invitation has expired";
 export const EXPIRED_BODY = "Ask whoever invited you for a new one, or sign in below.";
 
 /**

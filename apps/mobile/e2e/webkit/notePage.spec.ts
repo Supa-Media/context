@@ -59,6 +59,27 @@ test("a note with no heading keeps its details line, under its name", async ({ p
   expect(words.y - (details.y + details.height)).toBeGreaterThan(details.y - (name.y + name.height));
 });
 
+test("a note with no heading has its name in the column from the first frame it is drawn", async ({ page }) => {
+  // Every frame's answer, kept from before the page has drawn anything: the
+  // name used to be placed by a width measured after the first paint, so it
+  // was drawn once at the far left and moved into the column a frame later.
+  await page.addInitScript(() => {
+    const seen: number[] = [];
+    (window as unknown as { nameLefts: number[] }).nameLefts = seen;
+    const look = () => {
+      const name = document.querySelector('[data-testid="note-inline-title"]');
+      if (name !== null) seen.push(Math.round(name.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(name).paddingLeft)));
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await open(page, "untitled", DESKTOP);
+  const words = Math.round((await box(page, '.cm-line:has-text("Small teams")')).x);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { nameLefts: number[] }).nameLefts.length)).toBeGreaterThan(5);
+  const lefts = await page.evaluate(() => [...new Set((window as unknown as { nameLefts: number[] }).nameLefts)]);
+  expect(lefts).toEqual([words]);
+});
+
 test("typing fades the window and moving the pointer brings it back", async ({ page }) => {
   await open(page, "note", DESKTOP);
   const bar = page.getByTestId("note-bar");

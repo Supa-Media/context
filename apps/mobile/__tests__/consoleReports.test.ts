@@ -1,3 +1,4 @@
+import { waitBox } from "../features/admin/console/marks";
 import { beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
 /**
  * The Reports page (`features/admin/console/pages/Reports.web.tsx`): the artifact's `P.reports` and
@@ -146,7 +147,7 @@ describe("filters and counts", () => {
   it("counts open and all in the State control, whatever the source filter", () => {
     const reports = merged();
     const tools = renderTools(reports, { src: "tex", st: "open" });
-    expect(tools).toContain('Open <span class="n">3</span>');
+    expect(tools).toMatch(/<span class="w">Open<\/span><\/span> ?<span class="n">3<\/span>/);
     expect(tools).toContain('All <span class="n">5</span>');
     expect(tools).toContain('aria-label="State"');
   });
@@ -164,7 +165,7 @@ describe("filters and counts", () => {
     expect(html).toContain('<button class="card" data-act="sel" data-id="c1" aria-selected="true">');
     expect(html).toContain('<span class="stw team"><span class="w">Tex</span></span>');
     expect(html).toContain('<span class="stw"><span class="w">App</span></span>');
-    expect(html).toMatch(/<span class="stw warn"><svg class="mk mk-underline"[\s\S]*?<\/svg><span class="w">open<\/span><\/span>/);
+    expect(html).toMatch(/<span class="stw warn"><svg class="i si"[\s\S]*?<\/svg><span class="w">open<\/span><\/span>/);
     expect(html).toContain('<div class="sub">A note shared with them · @amara · 3h ago</div>');
   });
 
@@ -175,7 +176,7 @@ describe("filters and counts", () => {
   it("shows the Loading state with the tools row while the reports load", () => {
     const html = renderReports({ reports: undefined, f: { src: "all", st: "open" }, x: null, banner: null });
     expect(html).toContain('<div class="tools">');
-    expect(html).toContain('<div class="empty">Loading</div>');
+    expect(html).toContain(waitBox());
   });
 
   it("shows the desk banner when Tex reports are not open to this person", () => {

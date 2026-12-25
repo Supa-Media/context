@@ -27,12 +27,11 @@
  */
 
 import { MailCounts, useBotMail } from "./botHealth";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Path, Svg } from "react-native-svg";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
-import { SideScroll } from "../../../../design/components/SideScroll";
 import { Text } from "../../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { areasType, pointerType } from "../../../../design/tokens";
@@ -40,10 +39,10 @@ import { OwnerFace, type Face } from "../Glyphs";
 import { useRightClick } from "../../rightClick";
 import { pressPoint } from "./pressPoint";
 import type { Reading } from "./readings";
-import { headlineOf, periodBeside, type Headline } from "./headline";
+import { headlineOf } from "./headline";
+import { ChartColumn, ChartRow, ChartSub } from "./ChartLines";
+import { ChartMetric } from "./ChartMetric";
 import { ObjectiveBar } from "./ObjectiveBar";
-import { metricTip } from "./AreaMetricCell";
-import { useHoverTitle } from "../../../../design/useHoverTitle";
 import { areaTitle, type AreaNode, type Seat } from "./seat";
 import type { AreaProjects } from "./areaProjects";
 import { useFolds, type FoldHome } from "./foldMemory";
@@ -97,15 +96,6 @@ function hoverTitle(text: string): { readonly title?: string } {
 }
 
 const LINE = 1;
-/** The stem under the top box, and each column's drop from the bus. */
-const DROP = 24;
-const COLUMN = 232;
-const COLUMN_GAP = 20;
-/** A sub-area's box sits this far in from its area's, its spine 8 left of it, under the area's face. */
-const SUB_INSET = 28;
-const SUB_GAP = 8;
-/** Where a compact box's elbow meets it: the middle of its name line. */
-const SUB_ELBOW = 17;
 
 export function AreasChart(props: AreasChartProps) {
   const { tree, rootTitle, compact } = props;
@@ -141,31 +131,26 @@ function OrgChart({ tree, rootTitle, ctx }: { tree: AreaNode; rootTitle: string;
           {ctx.onAdd === null ? null : <AddLine label="Add a sub-area" onPress={() => ctx.onAdd?.(root)} />}
         </View>
       ) : (
-        <>
-          <View style={styles.stem} testID="area-line" />
-          <SideScroll style={styles.orgScroll} contentContainerStyle={styles.orgScrollInner}>
-            <View style={styles.orgRow}>
-              {tree.areas.map((child, at) => (
-                <Column key={child.seat.folder} at={at} of={columns}>
-                  <AreaBox node={child} level={1} ctx={ctx} fold={child.areas.length > 0 ? { open: ctx.isOpen(child.seat.folder), toggle: () => ctx.toggle(child.seat.folder) } : undefined} />
-                  <SubBranches node={child} ctx={ctx} />
-                </Column>
-              ))}
-              {ctx.onAdd === null ? null : (
-                <Column at={columns - 1} of={columns}>
-                  <Pressable onPress={() => ctx.onAdd?.(root)} role="button" accessibilityLabel="Add area" style={styles.ghost} testID="area-add">
-                    <Svg width={12} height={12} viewBox="0 0 12 12" aria-hidden>
-                      <Path d="M6 1.5v9M1.5 6h9" stroke={colors.muted} strokeWidth={1.5} strokeLinecap="round" />
-                    </Svg>
-                    <Text variant="tree" style={styles.ghostText}>
-                      Add area
-                    </Text>
-                  </Pressable>
-                </Column>
-              )}
-            </View>
-          </SideScroll>
-        </>
+        <ChartRow>
+          {tree.areas.map((child, at) => (
+            <ChartColumn key={child.seat.folder} at={at} of={columns}>
+              <AreaBox node={child} level={1} ctx={ctx} fold={child.areas.length > 0 ? { open: ctx.isOpen(child.seat.folder), toggle: () => ctx.toggle(child.seat.folder) } : undefined} />
+              <SubBranches node={child} ctx={ctx} />
+            </ChartColumn>
+          ))}
+          {ctx.onAdd === null ? null : (
+            <ChartColumn at={columns - 1} of={columns}>
+              <Pressable onPress={() => ctx.onAdd?.(root)} role="button" accessibilityLabel="Add area" style={styles.ghost} testID="area-add">
+                <Svg width={12} height={12} viewBox="0 0 12 12" aria-hidden>
+                  <Path d="M6 1.5v9M1.5 6h9" stroke={colors.muted} strokeWidth={1.5} strokeLinecap="round" />
+                </Svg>
+                <Text variant="tree" style={styles.ghostText}>
+                  Add area
+                </Text>
+              </Pressable>
+            </ChartColumn>
+          )}
+        </ChartRow>
       )}
     </View>
   );
@@ -173,33 +158,16 @@ function OrgChart({ tree, rootTitle, ctx }: { tree: AreaNode; rootTitle: string;
 
 /** A box's sub-areas while it is unfolded, each on the spine under it, and theirs under them in turn. */
 function SubBranches({ node, ctx }: { node: AreaNode; ctx: Ctx }) {
-  const styles = useThemedStyles(makeStyles);
   if (!ctx.isOpen(node.seat.folder)) return null;
   return (
     <>
       {node.areas.map((sub, index) => (
-        <View key={sub.seat.folder} style={styles.sub}>
-          <View style={[styles.subSpine, index === node.areas.length - 1 ? styles.subSpineLast : styles.subSpineOn]} testID="area-line" />
-          <View style={styles.subElbow} />
+        <ChartSub key={sub.seat.folder} last={index === node.areas.length - 1}>
           <SubBox node={sub} ctx={ctx} fold={sub.areas.length > 0 ? { open: ctx.isOpen(sub.seat.folder), toggle: () => ctx.toggle(sub.seat.folder) } : undefined} />
           <SubBranches node={sub} ctx={ctx} />
-        </View>
+        </ChartSub>
       ))}
     </>
-  );
-}
-
-/** One column under the bus: its stretch of the bus and its drop to the box. */
-function Column({ at, of, children }: { at: number; of: number; children: React.ReactNode }) {
-  const styles = useThemedStyles(makeStyles);
-  const first = at === 0;
-  const last = at === of - 1;
-  return (
-    <View style={styles.column}>
-      {of > 1 ? <View style={[styles.bus, first && styles.busFirst, last && styles.busLast]} testID="area-line" /> : null}
-      <View style={styles.drop} />
-      {children}
-    </View>
   );
 }
 
@@ -259,6 +227,7 @@ function PhoneTree({ tree, rootTitle, ctx }: { tree: AreaNode; rootTitle: string
 function More({ seat, ctx, shown, onHover, style }: { seat: Seat; ctx: Ctx; shown: boolean; onHover: () => void; style: object }) {
   return (
     <Pressable
+      role="button"
       onPress={(event: GestureResponderEvent) => ctx.onMenu(seat, pointOf(event))}
       onHoverIn={onHover}
       accessibilityLabel={`Options for ${seat.name}`}
@@ -306,7 +275,7 @@ function RootBox({ node, title, ctx }: { node: AreaNode; title: string; ctx: Ctx
             {ownerLine(seat, ctx)}
           </Text>
         </View>
-        {headline === null || headline.value === null ? null : <BoxMetric headline={headline} />}
+        {headline === null || headline.value === null ? null : <ChartMetric headline={headline} />}
         {headline === null ? null : <ObjectiveBar headline={headline} target={seat.metrics[0]?.target ?? null} />}
         {node.areas.length === 0 ? null : (
           <Text variant="treeMeta" style={styles.small}>
@@ -316,11 +285,6 @@ function RootBox({ node, title, ctx }: { node: AreaNode; title: string; ctx: Ctx
       </Pressable>
     </View>
   );
-}
-
-function valueInk(colors: Colors, headline: Headline): string {
-  if (headline.status === "hidden" || headline.status === "loading" || headline.proposed) return colors.muted;
-  return headline.state === "met" ? colors.okText : headline.state === "missed" ? colors.warnText : colors.text;
 }
 
 /** "6 sub-areas": how many areas are folded under a box. The count of those that need a look left with the owner's word (2026-11-26). */
@@ -375,7 +339,7 @@ function AreaBox({ node, level, ctx, fold }: { node: AreaNode; level: number; ct
             No metric yet
           </Text>
         ) : (
-          <BoxMetric headline={headline} />
+          <ChartMetric headline={headline} />
         )}
       </Pressable>
       {fold === undefined ? null : (
@@ -389,6 +353,7 @@ function AreaBox({ node, level, ctx, fold }: { node: AreaNode; level: number; ct
       <More seat={seat} ctx={ctx} shown={hovered} onHover={() => setHovered(true)} style={styles.more} />
       {ctx.onAdd === null || ctx.compact ? null : (
         <Pressable
+          role="button"
           onPress={() => ctx.onAdd?.(seat)}
           onHoverIn={() => setHovered(true)}
           accessibilityLabel={`Add a sub-area under ${title}`}
@@ -403,76 +368,13 @@ function AreaBox({ node, level, ctx, fold }: { node: AreaNode; level: number; ct
   );
 }
 
-/** A metric's name, with the time it covers unless the name says it: "New actives · this week". */
-function MetricName({ headline, style }: { headline: Headline; style: object }) {
-  const styles = useThemedStyles(makeStyles);
-  const period = periodBeside(headline);
-  return (
-    <Text variant="treeMeta" style={[styles.small, style]} numberOfLines={1} testID="area-metric-name">
-      {headline.label}
-      {period === "" ? null : <Text variant="treeMeta" style={styles.small} testID="area-metric-period">{` · ${period}`}</Text>}
-    </Text>
-  );
-}
-
-/** What a screen reader says of a box's metric: the verdict in words, which the box shows only in colour (its hover tip is `metricTip`). */
-function metricWords(headline: Headline): string {
-  const value = headline.value === null ? "No readings yet" : `${headline.value} ${headline.goal}`.trim();
-  return `${headline.label}: ${value}${headline.verdict === null ? "" : `, ${headline.verdict.words}`}${headline.date === "" ? "" : `, ${headline.date}`}`;
-}
-
-/** No readings yet, in the value's place, then the goal. */
-function NoReadings({ headline, big }: { headline: Headline; big: boolean }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={[styles.valueLine, styles.wraps]}>
-      <Text variant="tree" style={[styles.noReadings, big ? styles.noReadingsBig : null]} numberOfLines={1} testID="area-metric-value">
-        No readings yet
-      </Text>
-      {headline.goal === "" ? null : (
-        <Text variant="treeMeta" style={[styles.target, styles.keep]} numberOfLines={1}>
-          {headline.goal}
-        </Text>
-      )}
-    </View>
-  );
-}
-
-/** An area box's metric: its name, then the value with the goal in words, coloured by the verdict. */
-function BoxMetric({ headline }: { headline: Headline }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const ref = useRef<View>(null);
-  useHoverTitle(ref, metricTip(headline));
-  return (
-    <View ref={ref} style={styles.boxMetric} testID="area-metric" accessibilityLabel={metricWords(headline)}>
-      <MetricName headline={headline} style={styles.metricName} />
-      {headline.value === null ? (
-        <NoReadings headline={headline} big />
-      ) : (
-        <View style={styles.valueLine}>
-          <Text variant="tree" style={[styles.bigValue, { color: valueInk(colors, headline) }]} numberOfLines={1} testID="area-metric-value">
-            {headline.value}
-          </Text>
-          <Text variant="treeMeta" style={styles.target} numberOfLines={1} testID="area-metric-target">
-            {headline.goal}
-          </Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
 /** A sub-area's compact box: face and name, its metric's name, then its value; and the fold of its own sub-areas when it has some. */
 function SubBox({ node, ctx, fold }: { node: AreaNode; ctx: Ctx; fold?: { open: boolean; toggle: () => void } }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [hovered, setHovered] = useState(false);
   const { seat } = node;
   const title = areaTitle(seat.name);
   const headline = headlineOf(seat, ctx.readingOf(seat));
-  const metricRef = useRef<View>(null);
-  useHoverTitle(metricRef, headline === null ? null : metricTip(headline));
   const reachText = seat.owner === null ? "" : `${ctx.label(seat.owner)}${ctx.reach(seat.owner) === "" ? "" : ` · ${ctx.reach(seat.owner)}`}`;
   const menuClick = useRightClick((at) => {
     ctx.onMenu(seat, at);
@@ -501,21 +403,7 @@ function SubBox({ node, ctx, fold }: { node: AreaNode; ctx: Ctx; fold?: { open: 
             No metric yet
           </Text>
         ) : (
-          <View ref={metricRef} style={[styles.subMetric, styles.subLine]} testID="area-metric" accessibilityLabel={metricWords(headline)}>
-            <MetricName headline={headline} style={styles.metricName} />
-            {headline.value === null ? (
-              <NoReadings headline={headline} big={false} />
-            ) : (
-              <View style={styles.subValueLine}>
-                <Text variant="tree" style={[styles.value, { color: valueInk(colors, headline) }]} numberOfLines={1} testID="area-metric-value">
-                  {headline.value}
-                </Text>
-                <Text variant="treeMeta" style={styles.target} numberOfLines={1}>
-                  {headline.goal}
-                </Text>
-              </View>
-            )}
-          </View>
+          <ChartMetric headline={headline} small style={styles.subLine} />
         )}
       </Pressable>
       {fold === undefined ? null : (
@@ -575,20 +463,6 @@ const makeStyles = (colors: Colors) =>
     org: { alignItems: "center", width: "100%" },
     orgRoot: { width: 240 },
     orgEmpty: { alignItems: "center", gap: 8, paddingTop: 16 },
-    stem: { width: LINE, height: DROP, backgroundColor: colors.lineStrong },
-    orgScroll: { width: "100%" },
-    orgScrollInner: { flexGrow: 1, justifyContent: "center" },
-    orgRow: { flexDirection: "row", alignItems: "flex-start", gap: COLUMN_GAP },
-    column: { width: COLUMN, flexShrink: 0, paddingTop: DROP, position: "relative" },
-    bus: { position: "absolute", top: 0, left: -COLUMN_GAP / 2, right: -COLUMN_GAP / 2, height: LINE, backgroundColor: colors.lineStrong },
-    busFirst: { left: "50%" },
-    busLast: { right: "50%" },
-    drop: { position: "absolute", top: 0, left: "50%", width: LINE, height: DROP, backgroundColor: colors.lineStrong },
-    sub: { position: "relative", marginTop: SUB_GAP, marginLeft: SUB_INSET },
-    subSpine: { position: "absolute", left: -8, top: -SUB_GAP - 1, width: LINE, backgroundColor: colors.lineStrong },
-    subSpineOn: { bottom: 0 },
-    subSpineLast: { height: SUB_GAP + 1 + SUB_ELBOW + 1 },
-    subElbow: { position: "absolute", left: -8, top: SUB_ELBOW, width: 8, height: LINE, backgroundColor: colors.lineStrong },
 
     kids: { position: "relative", paddingLeft: 20, marginTop: 16, gap: 8 },
     kidsDeep: { marginTop: 8 },
@@ -612,16 +486,6 @@ const makeStyles = (colors: Colors) =>
     nameRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
     name: { flexShrink: 1, minWidth: 0, fontSize: pointerType.ui, lineHeight: 18, color: colors.text },
     ownerText: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, paddingLeft: 24 },
-    boxMetric: { gap: 3, minWidth: 0 },
-    valueLine: { flexDirection: "row", alignItems: "baseline", gap: 6, minWidth: 0 },
-    value: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", flexShrink: 0 },
-    bigValue: { fontSize: areasType.value + 4, lineHeight: areasType.value + 10, fontWeight: "700", flexShrink: 0 },
-    target: { fontSize: pointerType.meta, lineHeight: 18, color: colors.muted, flexShrink: 1, minWidth: 0 },
-    noReadings: { fontSize: pointerType.ui, lineHeight: 18, color: colors.muted, flexShrink: 0 },
-    noReadingsBig: { lineHeight: areasType.value + 10 },
-    metricName: { minWidth: 0 },
-    wraps: { flexWrap: "wrap" },
-    keep: { flexShrink: 0 },
     fold: {
       flexDirection: "row",
       alignItems: "center",
@@ -640,8 +504,6 @@ const makeStyles = (colors: Colors) =>
     subNameRow: { paddingRight: 18 },
     subName: { flexShrink: 1, minWidth: 0, fontSize: pointerType.ui, lineHeight: 18, color: colors.text },
     subLine: { paddingLeft: 24 },
-    subValueLine: { flexDirection: "row", alignItems: "baseline", gap: 6, minWidth: 0 },
-    subMetric: { gap: 1, minWidth: 0 },
     subFold: { paddingVertical: 7, paddingLeft: 34, paddingRight: 12 },
     subMore: { position: "absolute", top: 7, right: 8 },
 

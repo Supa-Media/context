@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "../../../design/components/Icon";
 import { View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
@@ -157,11 +158,12 @@ function AddMainFoldersNotice({
       </Text>
       <View>
         {lines.map((line) => (
-          <Text key={line.role} variant="meta" testID={`main-folder-line-${line.role}`}>
-            {line.found === null
-              ? `+ Add ${line.label}`
-              : `✓ ${line.label} (${line.found})`}
-          </Text>
+          <View key={line.role} style={styles.noticeLine}>
+            <Icon name={line.found === null ? "plus" : "check"} size={16} />
+            <Text variant="meta" testID={`main-folder-line-${line.role}`}>
+              {line.found === null ? `Add ${line.label}` : `${line.label} (${line.found})`}
+            </Text>
+          </View>
         ))}
       </View>
       <View style={styles.noticeActions}>

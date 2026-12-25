@@ -72,7 +72,7 @@ export function cardProps(text: string): Record<string, string> {
 /**
  * The last chart and card the panels on one page read: pressing the next person or bot draws their panel at once from
  * what is already in hand, then the fresh read replaces it (Dev2, Dec 16: "it loads and looks less crazy"). The page
- * owns it (`orgPage/OrgSlot.tsx`), so it lives as long as the page and is never shared between readers.
+ * owns it (`orgPage/OrgViews.tsx`), so it lives as long as the page and is never shared between readers.
  */
 export type SeatReads = { data: Map<string, SeatData>; cards: Map<string, BotCardState | null> };
 export function seatReads(): SeatReads {

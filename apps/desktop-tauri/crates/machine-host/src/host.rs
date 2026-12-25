@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 /// The runner's exit codes that mean something here (`Ended` in `apps/machine-runner/src/main.rs`).
-const GRANT_REFUSED: i32 = 3;
-const DISCONNECTED: i32 = 4;
+const DISCONNECTED: i32 = 3;
+const WRONG_KEY: i32 = 4;
 const REPLACED: i32 = 5;
 
 const LONGEST_WAIT: Duration = Duration::from_secs(5 * 60);
@@ -441,7 +441,7 @@ impl Host {
                 self.restart_at = Some(Instant::now() + LONGEST_WAIT);
             }
             code => {
-                if code == Some(GRANT_REFUSED) {
+                if code == Some(WRONG_KEY) {
                     self.forget_grant();
                 }
                 self.retry("Tex's runner stopped. It starts again on its own.");

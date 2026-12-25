@@ -19,19 +19,16 @@
 
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Dot, Pill, Text, leading, useThemedStyles, type Colors } from "../design";
+import { Pill, Text, leading, useThemedStyles, type Colors } from "../design";
+import { StatusIcon } from "../design/components/StatusWords";
 import { pointerType } from "../design/tokens";
 import {
   EmptyNote,
   Panel,
   useCompact,
 } from "./AdminKit";
-import {
-  ListRow,
-  TableHead,
-  TableRow,
-  type Column,
-} from "./AdminTable";
+import { ListRow } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import {
   AI_SPEND_HINT,
   aiSpendLabel,
@@ -159,6 +156,7 @@ function RosterTable({
             columns={columns}
             sorted={sort}
             onSort={(key) => setSort((current) => nextRosterSort(current, key as RosterSortKey))}
+            sortTestID="admin-sort"
           />
           {entries.map((entry, index) => {
             const last = index === entries.length - 1;
@@ -291,7 +289,7 @@ function Count({ value }: { value: number }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.cell}>
-      {value === 0 ? <Dot tone="warn" /> : null}
+      {value === 0 ? <StatusIcon tone="waiting" /> : null}
       <Text style={[styles.num, value === 0 && styles.warn]}>{formatCount(value)}</Text>
     </View>
   );

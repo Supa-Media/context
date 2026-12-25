@@ -2,9 +2,6 @@ import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { AsidePanel } from "../aside/AsidePanel";
 import { ownPersonalContext } from "../identity";
 import { ConsoleBottomBar } from "../ConsoleBottomBar";
-import { isPagePath } from "@context/shared/src/pages/index.cjs";
-import { PAGE_VIEW_AVAILABLE } from "../files/pageView/PageView";
-import { pageAsText } from "../files/pageView/pageText";
 import { Explorer, type Dialog } from "../files/Explorer";
 import type { TreePick } from "../files/selection";
 import { saveChip } from "../files/status";
@@ -84,10 +81,10 @@ export function consoleAccountSlot({
   map,
   view = "inbox",
   previous = null,
-  onNote = false,
+  overCover = false,
 }: {
-  /** Over a note: ‹ and where it goes, plain on the note's paper. */
-  onNote?: boolean;
+  /** The bar lies over a page's cover or the map, not on paper: ‹ is a round key there. */
+  overCover?: boolean;
   phone: boolean;
   browsing: boolean;
   data: ConsoleData;
@@ -114,10 +111,28 @@ export function consoleAccountSlot({
         goToLevel(target, data.files);
       }}
       after={switcherProps.onSignIn !== undefined ? account : undefined}
-      plain={onNote}
-      bare={isPagePath(data.files.selectedPath ?? "") && PAGE_VIEW_AVAILABLE && !pageAsText(data.files.selectedPath ?? "")}
+      over={overCover}
     />
   );
+}
+
+/** The phone's bars as they are on Home, for the Home under a page being swiped away (`AppFrame`'s `homeBar`). */
+export function homeBars({
+  switcherProps,
+  setSyncOpen,
+  ...bottom
+}: Omit<Parameters<typeof consoleBottomBar>[0], "browsing" | "noteOpen" | "mapOpen"> & {
+  switcherProps: ComponentProps<typeof SwitcherMenu>;
+  setSyncOpen: Dispatch<SetStateAction<boolean>>;
+}) {
+  const { data } = bottom;
+  // On Home the search is of everything, whatever folder the page over it is.
+  const onHome = { ...data, files: { ...data.files, selectedPath: null } };
+  return {
+    accountSlot: <SwitcherMenu {...switcherProps} trigger="phone" phoneNamed={data.visitor === undefined} />,
+    syncSlot: consoleSyncSlot({ phone: true, browsing: true, data, setSyncOpen }),
+    bottomBar: consoleBottomBar({ ...bottom, data: onHome, browsing: true, noteOpen: false }),
+  };
 }
 
 export function consoleAsidePanel({
@@ -197,6 +212,7 @@ export function consoleAsidePanel({
         warmTex={warmTex}
         vault={vaultIn === null || data.demo ? null : { workspaceId: vaultIn }}
         vaultAt={vaultAt}
+        computers={computersTarget(data, (href) => router.push(href))}
         texAt={texAt}
         /*
           The homepage's visitor and the demo get the Meetings tab alone:
@@ -356,6 +372,35 @@ export function consoleBottomBar({
       />
     ) : undefined
   );
+}
+
+/** What the phone shell's drawer beside a note needs to hold that chat; `null` where there is none. */
+export function texBeside({
+  data,
+  approvals,
+  router,
+  texSeen,
+}: {
+  data: ConsoleData;
+  approvals: ConsoleAside["approvals"];
+  router: ConsoleRouter;
+  texSeen: () => SeenBody | null;
+}) {
+  const target = texChatTarget(data);
+  return target === null ? null : { ...target, approvals, seen: texSeen, onOpenNote: (href: string) => router.push(href) };
+}
+
+/**
+ * The person's own personal workspace, for the rail's Computers panel: offered exactly where their Tex chat is
+ * (`texChatTarget`), with the handle its computers' full pages are addressed by.
+ */
+export function computersTarget(
+  data: Pick<ConsoleData, "demo" | "contexts" | "endpoint">,
+  open: (href: string) => void,
+): { workspaceId: string; handle: string; endpoint: string; open: (href: string) => void } | null {
+  const tex = texChatTarget(data);
+  const own = ownPersonalContext(data.contexts);
+  return tex !== null && own !== null ? { ...tex, handle: own.slug, open } : null;
 }
 
 /** The person's own Tex chat, whichever workspace is open; null on the demo or with no personal workspace. */

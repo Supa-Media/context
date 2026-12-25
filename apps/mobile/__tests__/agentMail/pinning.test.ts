@@ -3,13 +3,13 @@
  */
 
 /**
- * Pinning a chat where it is listed (approved mock, 2026-12-24): the pinned chats beside Tex and Asks, four across, and
- * the three ways to pin one, over the made-up mail of the mock itself (`fake/pinned.ts`).
+ * Pinning a chat where it is listed (approved mock, 2026-12-24): the pinned chats as rows under Pinned, first in
+ * the list (the owner, Dec 24), and the three ways to pin one, over the made-up mail of the mock itself (`fake/pinned.ts`).
  *
  * Sabotage, each confirmed to fail a case here:
  *  1. `unpinned` not applied in `MailList` → "listed twice";
- *  2. `MorePins` drawn above the list and not in it → "first line stays";
- *  3. `room` counted as four → "first line stays";
+ *  2. the pins drawn after "Your people" → "first in the list";
+ *  3. the Pinned heading drawn with no pins → "first in the list";
  *  4. the key test in `ChatActs` dropped → "P";
  *  5. `focusChat` dropped → "P" loses the keyboard;
  *  6. `setSaid` dropped → "says so";
@@ -30,13 +30,14 @@ jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () =>
 
 import { MailApp } from "../../features/console/agentMail/MailApp";
 import { learnBot } from "../../features/console/agentMail/data/botState";
+import { rowSays } from "../../features/console/agentMail/data/rowSays";
+import type { ChatRow } from "../../features/console/agentMail/data/types";
 import { NOT_PINNED } from "../../features/console/agentMail/data/pins";
 import { fakeBots, learnFakeBots } from "../../features/console/agentMail/fake/bots";
 import type { FakeMail } from "../../features/console/agentMail/fake/api";
 import { chatOf, ME } from "../../features/console/agentMail/fake/people";
 import { peopleMail } from "../../features/console/agentMail/fake/pinned";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
-import { pinLines } from "../../features/console/agentMail/parts/Pins";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;
@@ -77,32 +78,39 @@ afterEach(() => {
 
 test("your people are bosses, peers, then directs, each with a position, and other chats have none", async () => {
   await show(0);
-  const [, yours, others] = /Your people(.*)Other chats(.*)/.exec(words())!;
+  const [, yours, others] = /Your people(.*)Others(.*)/.exec(words())!;
   expect(yours).toMatch(/^@rowanHarbor director.*Ferry lead.*Dock lead/);
   expect(yours!.indexOf("Fairground lead")).toBeLessThan(yours!.indexOf("Shipwright lead"));
-  expect(others).toContain("Regatta week3");
+  // A row no longer ends in its unread number (the owner chose bold on a lighter ground, Dec 24): it ends in its time.
+  expect(others).toMatch(/Regatta week\d/);
   expect(others).not.toContain("Rigging");
 });
 
-test("a pinned chat is beside Tex and Asks, named and counted, and never listed twice", async () => {
+/** The rows under Pinned, and the rows after them. */
+const parts = () => /^(?:Pinned(.*?))?((?:Your people|Others).*)$/.exec(words())!.slice(1).map((each) => each ?? "") as [string, string];
+const pinned = () => parts()[0];
+const rest = () => parts()[1];
+
+test("a pinned chat is a row under Pinned, named and counted, and never listed twice", async () => {
   await show(2);
-  expect(find("agent-mail-tex")!.parentElement!.textContent).toBe("Tex3AsksRegatta week3Marlow");
+  expect(find("agent-mail-tex")!.parentElement!.textContent).toBe("Tex3Needs you");
   expect(find(`agent-mail-chat-${[ME, "marlow", "quill"].join("--")}`)!.getAttribute("aria-label")).toBe("Regatta week. 3 unread. Pinned");
   expect(find(row("marlow"))!.getAttribute("aria-label")).toBe("Marlow. Shipwright lead. Pinned");
-  expect(words()).not.toMatch(/Regatta week|Marlow/);
+  expect(pinned()).toMatch(/^Regatta week.*Marlow/);
+  expect(rest()).not.toMatch(/Regatta week|Marlow/);
   expect(all(row("marlow"))).toHaveLength(1);
   await press("agent-mail-view-team");
   expect(find(row("marlow"))).not.toBeNull();
 });
 
-test("the first line stays, and the lines after it are in the list, four across", async () => {
-  expect(pinLines([1, 2, 3, 4, 5, 6, 7], true)).toEqual({ first: [1, 2], more: [[3, 4, 5, 6], [7]] });
-  expect(pinLines([1, 2, 3, 4], false)).toEqual({ first: [1, 2, 3], more: [[4]] });
+test("the pins are first in the list, in the order they were pinned, and with none there is no heading", async () => {
   await show(12);
-  const rows = find("agent-mail-rows")!;
-  expect(rows.contains(find(row("marlow")))).toBe(false);
-  expect(rows.contains(find(row("quill")))).toBe(true);
-  expect(words()).toMatch(/^Quill@rowanTansyIsla1Juniper2/);
+  expect(find("agent-mail-rows")!.contains(find(row("marlow")))).toBe(true);
+  expect(pinned()).toMatch(/^Regatta week.*Marlow.*Quill.*@rowan.*Tansy.*Isla.*Juniper/);
+  act(() => root.unmount());
+  root = createRoot(host);
+  await show(0);
+  expect(words()).not.toContain("Pinned");
 });
 
 test("a pinned bot with a problem has its dot, and says the reason, in the row and in the list alike", async () => {
@@ -121,13 +129,14 @@ test("P pins the chat the keyboard is on and goes with it, and P again puts it b
   const mail = await show(1);
   act(() => find(row("odette"))!.focus());
   await key(find(row("odette"))!, "p", { metaKey: true });
-  expect(words()).toContain("Odette");
+  expect(rest()).toContain("Odette");
   await key(find(row("odette"))!, "p");
   expect(mail.asked).toContain(`pin:${chatOf("odette", ME)}`);
-  expect(words()).not.toContain("Odette");
+  expect(pinned()).toContain("Odette");
+  expect(rest()).not.toContain("Odette");
   expect(document.activeElement).toBe(find(row("odette")));
   await key(find(row("odette"))!, "p");
-  expect(words()).toContain("Odette");
+  expect(rest()).toContain("Odette");
   expect(document.activeElement).toBe(find(row("odette")));
 });
 
@@ -138,7 +147,8 @@ test("the three dots open Pin to top, and Unpin on one pinned", async () => {
   await press(`agent-mail-more-${chatOf("quill", ME)}`);
   expect(find("agent-mail-pin")!.textContent).toContain("Pin to top");
   await press("agent-mail-pin");
-  expect(words()).not.toContain("Quill");
+  expect(pinned()).toContain("Quill");
+  expect(rest()).not.toContain("Quill");
   // Opened with the keyboard (a click that counts no presses), so the keyboard is on the chat where it went.
   expect(document.activeElement).toBe(find(row("quill")));
   await press(`agent-mail-more-${chatOf("quill", ME)}`);
@@ -184,7 +194,8 @@ test("on a phone there are no dots, and holding a chat opens the same menu witho
   expect(lift.defaultPrevented).toBe(true);
   expect(find("agent-mail-pin")!.textContent).toBe("Pin to top");
   await press("agent-mail-pin");
-  expect(words()).not.toContain("Quill");
+  expect(pinned()).toContain("Quill");
+  expect(rest()).not.toContain("Quill");
 });
 
 test("a column of faces alone keeps the pins first", async () => {
@@ -193,4 +204,12 @@ test("a column of faces alone keeps the pins first", async () => {
   const faces = [...find("agent-mail-rows")!.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-chat-"]')].filter((each) => !/-(face|waits)$/.test(each.dataset.testid!));
   expect(faces.slice(0, 4).map((each) => each.getAttribute("aria-label")!.split(".")[0])).toEqual(["Regatta week", "Marlow", "Quill", "@rowan"]);
   expect(faces[0]!.getAttribute("aria-label")).toMatch(/3 unread\. Pinned$/);
+});
+
+test("a face is marked for the reader's turn, or for a wait that ran late or mail that did not go, never one as the other", () => {
+  const says = (more: Partial<ChatRow>) => rowSays({ chat: "bram", with: [], section: "others", last_at: "", waiting_on_you: false, unread: false, ...more }, {}, false).mark;
+  expect(says({})).toBeNull();
+  expect(says({ waiting_on_you: true })).toBe("yours");
+  expect(says({ overdue: true, waiting_on: "bram" })).toBe("late");
+  expect(says({ waiting_on_you: true, refused: true })).toBe("late");
 });

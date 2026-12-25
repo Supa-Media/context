@@ -20,6 +20,7 @@ import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { makeSigningKey } from "@context/shared/src/botHooks.cjs";
 import { writeClipboard } from "../../../../design/clipboard";
 import { Button } from "../../../../design/components/Button";
+import { SolidButton } from "../../../../design/components/SolidButton";
 import { TextField } from "../../../../design/components/Input";
 import { TextLink } from "../../../../design/components/TextLink";
 import { Text } from "../../../../design/components/Text";
@@ -197,7 +198,7 @@ export function BotHookView({
             testID="area-panel-hook-header"
           />
           <Text variant="treeMeta" style={styles.muted}>Saved sealed. Nobody can read it back, you included.</Text>
-          <Button label={row === null ? "Save webhook" : "Replace webhook"} kind="primary" size="sm" onPress={() => void onSave()} disabled={busy || address.trim() === ""} testID="area-panel-hook-save" />
+          <SolidButton label={row === null ? "Save webhook" : "Replace webhook"} size="sm" onPress={() => void onSave()} disabled={busy || address.trim() === ""} testID="area-panel-hook-save" />
         </View>
       ) : null}
       {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text>}

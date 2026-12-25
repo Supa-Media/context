@@ -18,8 +18,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { RowExtrasProvider, rowExtras } from "../features/console/files/folderPage/rowExtras";
 import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
 import { DROP_FINISHED_NOTE, DROP_HEADER_NOTE, planGroupDrop } from "../features/console/files/folderPage/projects/dropPlans";
-import { RankedList, densityOf, healthWordsOf } from "../features/console/files/folderPage/projects/RankedList";
-import { MID_HEALTH_MAX, MID_NAME_MIN } from "../features/console/files/folderPage/projects/RankedTrail";
+import { RankedList, STATUS_MAX, densityOf, healthWordsOf } from "../features/console/files/folderPage/projects/RankedList";
+import { COLUMNS, MID_HEALTH_MAX, MID_NAME_MIN } from "../features/console/files/folderPage/projects/RankedTrail";
 import { parseLifecycle } from "../features/console/files/folderPage/projects/lifecycle";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
 import type { FolderListSource, ListNote } from "../features/console/files/listBlock/model";
@@ -266,8 +266,8 @@ describe("the list by priority", () => {
     );
     expect(testIds(container, "folder-row")).toHaveLength(1);
     expect(testIds(container, "projects-group-head").map((head) => head.textContent)).toContain("P3 · 1");
-    // The priority cell keeps its place, empty.
-    expect(testIds(container, "projects-priority").map((node) => node.textContent)).toEqual([""]);
+    // And no empty cell in front of the name: it starts at the table's edge (Dev, 2026-12-24).
+    expect(testIds(container, "projects-priority")).toHaveLength(0);
     const rowText = testIds(container, "folder-row")
       .map((row) => row.textContent ?? "")
       .join(" ");
@@ -456,10 +456,40 @@ describe("the list by priority", () => {
     const words = testIds(container, "projects-health");
     expect(words.length).toBeGreaterThan(0);
     for (const each of words) expect(getComputedStyle(each).maxWidth).toBe(`${MID_HEALTH_MAX}px`);
+    // No wider than the table's own column: at 320 a long blocker squeezed the name beside a panel (A-H28).
+    expect(MID_HEALTH_MAX).toBe(COLUMNS.health);
     // The trail gives way before the name does: it shrinks, and the name keeps MID_NAME_MIN.
     for (const trail of testIds(container, "projects-trail")) expect(getComputedStyle(trail).flexShrink).toBe("1");
     const names = [...container.querySelectorAll<HTMLElement>('[data-testid="projects-row"] *')].filter((el) => getComputedStyle(el).minWidth === `${MID_NAME_MIN}px`);
     expect(names.length).toBeGreaterThan(0);
+    // It asks for no more than that, so a long name does not shrink the trail and cut "Not started" (A-H28).
+    // Sabotage: drop `rowNameYields` and the basis is auto again.
+    for (const name of names) expect(getComputedStyle(name).flexBasis).toBe("0px");
+  });
+
+  // A-P40: a sentence written as a status took the whole cell and the name was 0 wide. Sabotage: drop the cap.
+  test("a row's status word never shrinks, and has a widest", async () => {
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 1280,
+      }),
+    );
+    const words = testIds(container, "projects-status");
+    expect(words.length).toBeGreaterThan(0);
+    for (const each of words) {
+      expect(getComputedStyle(each).flexShrink).toBe("0");
+      expect(getComputedStyle(each).maxWidth).toBe(`${STATUS_MAX}px`);
+    }
   });
 
   test("wide, the owner is drawn and the percent is not", async () => {

@@ -152,6 +152,8 @@ describe("spend, in dollars only", () => {
     const run = runSettings({ ...CARD, runs_on: "self-hosted" });
     expect(runEdit(run, { harness: "hermes", runsOn: "cloudflare" })).toHaveProperty("error");
     expect(runEdit(run, { runsOn: "cloudflare" })).toEqual({ changes: [["runs_on", "cloudflare"]] });
+    // A lent computer is the third place: the card then says which, "any" until one is named (botRunsOnComputer.test.ts).
+    expect(runEdit(run, { runsOn: "computer" })).toEqual({ changes: [["runs_on", "computer"], ["computer", "any"]] });
     // A key billing drops the plan and moves to a model it pays for.
     expect(runEdit(run, { billing: "deepseek-key" })).toEqual({ changes: [["model", "deepseek-flash"], ["billing", "deepseek-key"], ["plan", null]] });
   });
@@ -165,7 +167,7 @@ describe("the panel", () => {
     const { container } = await panel({ run: io });
     await press(one("bot-panel-wake", container));
     expect(io.calls).toContainEqual(["wake", "steve-jobs"]);
-    expect(one("bot-panel-wake", container).textContent).toContain("Wake requested");
+    expect(one("bot-panel-wake", container).textContent).toContain("Waking up");
     const other = await panel({ run: io, me: "@jo" });
     expect(all("bot-panel-wake", other.container)).toHaveLength(0);
     const legacy = await panel({ run: fakeIO(live) });
@@ -215,56 +217,49 @@ describe("the panel", () => {
     expect(theirs.container.querySelectorAll('[data-testid="bot-run-rows"] [role="button"]')).toHaveLength(0);
   });
 
-  test("its owner can pause it from the head, which writes the card's paused; Mail opens its mail", async () => {
+  test("its owner can pause it from the head, which writes the card's paused", async () => {
     // Sabotage: write paused anywhere but the bot's own card, or drop the button, and this fails.
     const { container, writes } = await panel({ run: fakeIO(status("idle", 1)) });
     expect(one("bot-panel-pause", container).textContent).toContain("Pause");
     await press(one("bot-panel-pause", container));
     expect(writes).toEqual([["bots/steve-jobs/about.md", [["paused", "true"]]]]);
-    await press(one("bot-panel-mail", container));
-    expect(one("bot-panel-tab-mail", container).getAttribute("aria-selected")).toBe("true");
     const other = await panel({ run: fakeIO(status("idle", 1)), me: "@jo" });
     expect(all("bot-panel-pause", other.container)).toHaveLength(0);
   });
 
-  test("in the office, Mail goes to its seat first and the bot second (Dev2, 2026-12-16: \"position first\")", async () => {
-    // Sabotage: put the bot first, or send to the bot's id instead of the seat's, and this fails.
+  test("in the office its seat is mailed from the panel, and its seats and powers open in place (Dev2, 2026-12-16: \"position first\")", async () => {
+    // Sabotage: send to the bot's id instead of the seat's, and this fails.
     const sent: Array<[string, string]> = [];
     const opened: string[] = [];
     const org = {
-      seats: null,
+      seats: "The seats editor",
       mailSeats: [{ id: "pos-4", title: "DevOps lead" }],
       mailSeat: async (to: string, text: string) => (sent.push([to, text]), { path: "inbox/mail/direct/pos-1--pos-4.md" }),
     };
     const { container } = await panel({ org, run: fakeIO(status("idle", 1)), open: (path) => opened.push(path) });
-    await press(one("bot-panel-tab-mail", container));
-    const options = [...container.querySelectorAll('[data-testid^="bot-panel-mail-to-"]')];
-    // An option's test id can appear more than once inside the switch; their order is what counts.
-    expect([...new Set(options.map((o) => o.textContent))]).toEqual(["DevOps lead", expect.stringContaining("directly")]);
-    expect(one("bot-panel-mail-to-pos-4", container).getAttribute("aria-selected")).toBe("true");
     await type(one("bot-panel-seat-input", container), "Check the deploy");
     await press(one("bot-panel-seat-send", container));
     expect(sent).toEqual([["pos-4", "Check the deploy"]]);
     await press(one("bot-panel-seat-open", container));
     expect(opened).toEqual(["inbox/mail/direct/pos-1--pos-4.md"]);
-    await press(one("bot-panel-mail-to-bot", container));
-    expect(all("bot-panel-seat-input", container)).toHaveLength(0);
-    // The Bots page hands no org: no seat to pick, and mail goes to the bot.
+    expect(container.textContent).not.toContain("The seats editor");
+    await press(one("bot-panel-seats", container));
+    expect(container.textContent).toContain("The seats editor");
+    // The Bots page hands no org: no seat to mail, and no seats to change.
     const plain = await panel({ run: fakeIO(status("idle", 1)) });
-    await press(one("bot-panel-tab-mail", plain.container));
-    expect(all("bot-panel-mail-to-bot", plain.container)).toHaveLength(0);
+    expect(all("bot-panel-seat-input", plain.container)).toHaveLength(0);
+    expect(all("bot-panel-seats", plain.container)).toHaveLength(0);
   });
 
   test("a seat mail the gateway refuses says why, in words", async () => {
     const org = { seats: null, mailSeats: [{ id: "pos-4", title: "DevOps lead" }], mailSeat: async () => ({ error: "You hold no seat in the published chart, so you can't write as one. Mail the bot directly." }) };
     const { container } = await panel({ org, run: fakeIO(status("idle", 1)) });
-    await press(one("bot-panel-tab-mail", container));
     await type(one("bot-panel-seat-input", container), "Hello");
     await press(one("bot-panel-seat-send", container));
     expect(one("bot-panel-seat-problem", container).textContent).toContain("Mail the bot directly");
   });
 
-  test("on a phone every run row (Harness to Keys, and Daily limit among them) is 44px tall for touch, like the Setup rows above it; desktop keeps 32px (A-B4 follow-up)", async () => {
+  test("on a phone every run row (Harness to Keys, and Daily limit among them) is 44px tall for touch, like the Setup rows above it; desktop keeps 36px (A-B4 follow-up)", async () => {
     // Urkel scored #780 at 92 but found Harness through Keys still 32 at 390 while Webhook and Works in were 44, so
     // the Setup tab was spaced unevenly on a phone (t_ifcl, 02:51Z Dec 14).
     const heights = async (width: number, me?: string) => {
@@ -281,7 +276,32 @@ describe("the panel", () => {
     try {
       expect(await heights(390)).toEqual(new Set(["44px"]));
       expect(await heights(390, "@tess")).toEqual(new Set(["44px"]));
-      expect(await heights(1440)).toEqual(new Set(["32px"]));
+      expect(await heights(1440)).toEqual(new Set(["36px"]));
+    } finally {
+      delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
+      act(() => void window.dispatchEvent(new Event("resize")));
+    }
+  });
+
+  test("on a phone every row's words are the phone's size, on a computer the tree's, so the panel is never in two sizes", async () => {
+    // Settings, Limits and More stayed at 13 under 16 above them once the phone's rows went back to 16 (#1599's review).
+    // A trouble line in place of the status stayed at 13 too.
+    const trouble = "It can't run: it has no model sign-in for its billing, so connect one under Billing in its panel.";
+    const sizes = async (width: number, health?: { ok: false; why: "no sign-in"; words: string }) => {
+      Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
+      act(() => void window.dispatchEvent(new Event("resize")));
+      const { container } = await panel({ run: fakeIO(status("idle", 1, health)) });
+      if (health !== undefined) expect(all("bot-run-health-reason", container)).toHaveLength(1);
+      if (all("bot-panel-card", container).length === 0) await press(one("bot-panel-more", container));
+      const rows = ["bot-run-row-", "bot-spend-limit", "bot-spend", "bot-panel-card", "bot-panel-tab-", "agent-mail-bot-status", "bot-panel-health"].map((id) => `[data-testid^="${id}"]`).join(", ");
+      const words = Array.from(container.querySelectorAll<HTMLElement>(rows)).flatMap((row) => Array.from(row.querySelectorAll<HTMLElement>("*"))).filter((each) => each.children.length === 0 && strip(each.textContent) !== "");
+      expect(words.length).toBeGreaterThan(25);
+      return new Set(words.map((each) => getComputedStyle(each).fontSize));
+    };
+    try {
+      expect(await sizes(390)).toEqual(new Set(["16px"]));
+      expect(await sizes(390, { ok: false, why: "no sign-in", words: trouble })).toEqual(new Set(["16px"]));
+      expect(await sizes(1440)).toEqual(new Set(["13px"]));
     } finally {
       delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
       act(() => void window.dispatchEvent(new Event("resize")));
@@ -390,8 +410,8 @@ describe("the panel", () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0, { ok: false, why: "no sign-in", words })) });
     // Inside the health block, as one line: the red swipe's words, the reason, the fix.
     expect(one("bot-panel-health", container).contains(one("bot-run-health", container))).toBe(true);
-    expect(strip(one("bot-run-health-word", container).textContent)).toBe("Needs you");
-    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you no model sign-in Reconnect");
+    expect(strip(one("bot-run-health-reason", container).textContent)).toBe("Needs you: No model sign-in");
+    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you: No model sign-inReconnect");
     const fine = await panel({ run: fakeIO(status("idle", 0)) });
     expect(all("bot-run-health", fine.container)).toHaveLength(0);
   });
@@ -438,7 +458,7 @@ describe("the panel", () => {
 describe("the Bots page list", () => {
   test("its own Cloudflare bot that needs it says Needs you and why under its name", async () => {
     const container = await page(fakeIO(status("idle", 0, { ok: false, why: "stuck", words: "Its mail has waited 40 minutes and no run has started." })));
-    expect(strip(one("areas-bot-needs-Steve Jobs", container).textContent)).toBe("Needs you · Mail waiting 40 min");
+    expect(strip(one("areas-bot-needs-Steve Jobs", container).textContent)).toBe("Needs you: Mail waiting 40 min");
     expect(one("areas-bot-Steve Jobs", container).getAttribute("aria-label")).toContain("Needs you, Mail waiting 40 min");
   });
 

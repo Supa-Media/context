@@ -32,7 +32,7 @@ describe("observability privacy boundary", () => {
     expect(JSON.stringify(clean)).not.toContain("Fictional private note title");
     expect(JSON.stringify(clean)).not.toContain("private");
     expect(clean.$exception_list).toEqual([{ type: "TypeError", value: "[redacted]", stacktrace: {
-      type: "raw", frames: [{ platform: "web:javascript", filename: "https://context.lc/_expo/static/js/web/entry-abcdef0123456789.js", lineno: 12, colno: 34 }],
+      type: "raw", frames: [{ platform: "web:javascript", filename: "https://context.lc/_expo/static/js/web/entry-abcdef0123456789.js", function: "?", lineno: 12, colno: 34 }],
     } }]);
     expect(clean.token).toBe("public-project-key");
     expect(clean.distinct_id).toBe("018bcfe5-6800-7000-8000-000000000000");

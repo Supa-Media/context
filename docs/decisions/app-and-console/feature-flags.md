@@ -96,7 +96,9 @@ step of one is `staff: true` on the flag in `flags.cjs`: the flag is on for
 staff (the verified `ADMIN_EMAILS` addresses, `userIsStaff`) when it has no
 row or its row is in `people` mode. The console's row still wins: `people`
 and `everyone` widen it as before, and a row set to `off` turns it off for
-staff too, the rollback short of a revert. The second step, after staff has
+staff too, the rollback short of a revert. Staff are on no list, so a mode
+change on such a flag is pushed to everyone, at once
+(`apps/convex/__tests__/flagObjects.test.ts`). The second step, after staff has
 run clean, is the pull request that launches it for everyone. Only
 `flagsFor` and `flagOnFor` add staff; `peopleWithFlag` does not, and serves
 `mail.in-notes`, which has no staff default. The first two flags launched
@@ -108,7 +110,7 @@ launched to everyone and was deleted on 2026-12-02
 (`shares.shared-with-me-in-objects`) followed for staff on 2026-12-06, the off-Convex
 launch dates Steve Jobs agreed (staff first, then everyone); the trash list
 launched to everyone and was deleted on 2026-12-09. Share cards
-(`files.share-cards-in-objects`), granted notes (`shares.granted-in-objects`)
+(`files.share-cards-in-objects`), granted notes (`shares.granted-in-objects`, removed unused in SUPA-369)
 and visibility (`notes.app-visibility-in-objects`) went on for staff the same
 day: the staff step that has to come before Convex's tree copy stops.
 

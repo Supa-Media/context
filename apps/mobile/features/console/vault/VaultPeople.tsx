@@ -9,6 +9,7 @@
  * own AIs in the panel's "AIs that can use it" list.
  */
 
+import { Icon } from "../../design/components/Icon";
 import { useState } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 
@@ -281,7 +282,8 @@ function LevelMenu({ row, busy, onChange }: { row: VaultShareRow; busy: boolean;
         style={styles.level}
         testID={`vault-level-${row.to}`}
       >
-        <Text variant="mini">{levelLabel(row.level)} ▾</Text>
+        <Text variant="mini">{levelLabel(row.level)}</Text>
+        <Icon name="chevronDown" size={12} />
       </Pressable>
       {at === null ? null : (
         <Menu
@@ -331,6 +333,9 @@ const makeStyles = (colors: Colors) =>
     oneWay: { color: colors.critText, fontWeight: "700" },
     levels: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
     level: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
       paddingVertical: 6,
       paddingHorizontal: 10,
       borderRadius: radii.md,

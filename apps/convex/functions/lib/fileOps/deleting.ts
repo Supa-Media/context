@@ -19,6 +19,7 @@ import { assertWritablePath } from "./writing";
 import { type MoveResult } from "./moving";
 import { KEYED_REFUSAL } from "../noteIds/keyedStore";
 import type { FileStore } from "./store";
+import { rulesAsTrashed, stampFolderOf } from "../trash/bin";
 
 /**
  * A permanent delete in a keyed workspace. It would retire the note's row and
@@ -108,8 +109,11 @@ export async function restoreTrashedPath(
   if (match === null || match[1] !== to) {
     throw new FileOpError("PATH_INVALID", "That trash entry does not match this restore path.");
   }
-  const state = await loadPrivacyState(store);
-  if (!canSee(to, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
+  // Judged by the setting it took to the trash, as the Trash page and its text are (`rulesAsTrashed`).
+  const folder = stampFolderOf(from);
+  if (folder === null) throw notFound();
+  const { rules, overrides } = rulesAsTrashed(await loadPrivacyState(store), folder);
+  if (!canSee(to, options.clearance.scope, rules, overrides, options.clearance.names)) throw notFound();
   const restore = (store as { restoreKeyedTrash?: RestoreKeyedTrash }).restoreKeyedTrash;
   if (typeof restore !== "function") throw new FileOpError("KEYED_WORKSPACE", KEYED_REFUSAL);
   await restore({ trash: from, path: to });

@@ -297,6 +297,41 @@ check("only POST reaches the webhook",
 check("no other path is the webhook",
   (await worker.fetch(new Request("https://worker.example.test/", { method: "POST", body: "{}" }), env)).status === 404);
 
+// PostHog's alerts, by the same rules: signed, one fixed note, nothing the vendor wrote.
+const posthogEnv = { ...env, POSTHOG_WEBHOOK_SECRET: "test-posthog-signing-secret-000", POSTHOG_PROJECT_ID: "12345" };
+const ISSUE = "0189abcd-0123-4567-89ab-0123456789ab";
+const alert = { event: "$error_tracking_issue_created", issue_id: ISSUE, environment: "production", severity: "error" };
+async function posthogRequest(body, { secret = posthogEnv.POSTHOG_WEBHOOK_SECRET, headers } = {}) {
+  const raw = typeof body === "string" ? body : JSON.stringify(body);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw)));
+  const signature = `sha256=${[...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+  return new Request("https://worker.example.test/posthog", { method: "POST", headers: headers ?? { "X-Hub-Signature-256": signature }, body: raw });
+}
+const send = async (body, options) => worker.fetch(await posthogRequest(body, options), posthogEnv);
+const beforePostHog = writes.length;
+check("a signed PostHog alert is accepted", (await send(alert)).status === 202 && writes.length === beforePostHog + 1);
+check("the PostHog note is named by its issue id, in the fixed folder", lastWrite().path === `${PREFIX}posthog-${ISSUE}.md`);
+check("the PostHog note links the issue's own page", lastWrite().content.includes(`PostHog: <https://us.posthog.com/project/12345/error_tracking/${ISSUE}>`));
+check("the PostHog note keeps the bounded environment and severity", lastWrite().content.includes('environment: "production"') && lastWrite().content.includes('severity: "error"'));
+await send({ ...alert, event: "$error_tracking_issue_reopened" });
+check("a reopened issue rewrites its own note", lastWrite().path === `${PREFIX}posthog-${ISSUE}.md` && lastWrite().content.includes("had been resolved"));
+await send({ ...alert, severity: "PRIVATE_NOTE_BODY_SENTINEL", name: "PRIVATE_NOTE_BODY_SENTINEL", description: "1-projects/private-plan.md", path: "../../credentials", project: "PRIVATE_NOTE_BODY_SENTINEL" });
+check("nothing PostHog was told about the error is copied", !JSON.stringify(lastWrite()).includes("PRIVATE_NOTE_BODY_SENTINEL") && !JSON.stringify(lastWrite()).includes("private-plan") && !lastWrite().path.includes("credentials"));
+await send({ ...alert, environment: null, severity: null });
+check("an alert with no environment still files", lastWrite().content.includes('severity: "error"') && !lastWrite().content.includes("environment:"));
+const settled = writes.length;
+check("a forged PostHog signature is refused", (await send(alert, { secret: "attacker-secret-000000000000" })).status === 401);
+check("Sentry's secret does not open the PostHog door", (await send(alert, { secret: env.SENTRY_WEBHOOK_CLIENT_SECRET })).status === 401);
+check("an unsigned PostHog alert is refused", (await send(alert, { headers: {} })).status === 401);
+check("a bare digest without its scheme is refused", (await send(alert, { headers: { "X-Hub-Signature-256": "a".repeat(64) } })).status === 401);
+check("an issue id that is not one is ignored", (await send({ ...alert, issue_id: "../../credentials" })).status === 202);
+check("CI's made-up errors file nothing", (await send({ ...alert, environment: "ci-check" })).status === 202);
+check("another PostHog event files nothing", (await send({ ...alert, event: "$error_tracking_issue_spiking" })).status === 202);
+check("none of those wrote", writes.length === settled);
+check("PostHog alerts are off until their secret is set", (await worker.fetch(await posthogRequest(alert), env)).status === 404);
+check("PostHog alerts need no Sentry settings",
+  (await worker.fetch(await posthogRequest(alert), { ...posthogEnv, SENTRY_WEBHOOK_CLIENT_SECRET: "", SENTRY_PROJECT_SLUG: "" })).status === 202);
 
 const unconfigured = await worker.fetch(await signedRequest(payload), { ...env, CONTEXT_MCP_REFRESH_TOKEN: "" });
 check("an unconfigured deployment is inert", unconfigured.status === 404);
@@ -308,6 +343,67 @@ check("an MCP tool refusal tells Sentry to retry", rpcFailure.status === 503);
 globalThis.fetch = async () => new Response("down", { status: 503 });
 const retry = await worker.fetch(await signedRequest(payload), env);
 check("a failed Context write tells Sentry to retry", retry.status === 503);
+
+// Every delivery says how it ended, and a refusal by Context is reported, in fixed words only.
+const lines = [];
+const reported = [];
+const real = { log: console.log, error: console.error };
+async function outcomeOf(request, contextAnswer) {
+  lines.length = 0;
+  reported.length = 0;
+  const waiting = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).startsWith("https://us.i.posthog.com/")) { reported.push(JSON.parse(init.body)); return new Response("ok"); }
+    return contextAnswer();
+  };
+  console.log = (...parts) => lines.push(parts.join(" "));
+  console.error = (...parts) => lines.push(parts.join(" "));
+  try {
+    const response = await worker.fetch(request, { ...posthogEnv, POSTHOG_PROJECT_TOKEN: "phc_fixture" }, { waitUntil: (promise) => waiting.push(promise) });
+    await Promise.all(waiting);
+    return response.status;
+  } finally {
+    Object.assign(console, real);
+  }
+}
+const SECRET_TEXT = "Fictional private note title";
+const written = () => Response.json({ result: { content: [{ type: "text", text: SECRET_TEXT }] } });
+const logged = (door, status, outcome) => lines.length === 1 && lines[0] === JSON.stringify({ event: "incident_inbox", door, status, outcome });
+await outcomeOf(await posthogRequest({ ...alert, name: SECRET_TEXT }), written);
+check("a filed alert logs one line without its words", logged("posthog", 202, "filed") && reported.length === 0);
+await outcomeOf(await posthogRequest({ ...alert, environment: "ci-check", name: SECRET_TEXT }), written);
+check("an ignored alert logs that it was ignored", logged("posthog", 202, "ignored"));
+await outcomeOf(await signedRequest(payload, { secret: "attacker-secret" }), written);
+check("a forged delivery logs that it was refused", logged("sentry", 401, "refused"));
+const refusedAs = (text) => Response.json({ result: { isError: true, content: [{ type: "text", text }, { type: "text", text: '\noutcome: {"applied":false,"error":"CONFLICT"}' }] } });
+for (const [label, answer, word] of [
+  ["a tool refusal", () => Response.json({ result: { isError: true, content: [{ type: "text", text: SECRET_TEXT }] } }), "context_write_refused_UNKNOWN"],
+  ["a refusal with a reason", () => Response.json({ result: { isError: true, content: [{ type: "text", text: SECRET_TEXT }, { type: "text", text: '\noutcome: {"applied":false,"error":"FORBIDDEN"}' }] } }), "context_write_refused_FORBIDDEN"],
+  ["a conflict that names no version", () => refusedAs(`conflict: ${SECRET_TEXT}`), "context_write_refused_CONFLICT"],
+  ["a refusal quoting a conflict", () => Response.json({ result: { isError: true, content: [{ type: "text", text: `${SECRET_TEXT}\nconflict: x (current etag e1)\noutcome: {"error":"CONFLICT"}` }] } }), "context_write_refused_UNKNOWN"],
+  ["a protocol error", () => Response.json({ error: { code: -32602, message: SECRET_TEXT } }), "context_rpc_error"],
+  ["a refused token", () => new Response(SECRET_TEXT, { status: 401 }), "context_http_401"],
+  ["an unreadable answer", () => new Response(SECRET_TEXT), "context_answer_unreadable"],
+]) {
+  const status = await outcomeOf(await posthogRequest(alert), answer);
+  check(`${label} asks for a retry, is logged by name and is reported`, status === 503 && lines.length === 1 && lines[0] === `sentry_inbox_failed ${word}` && reported.length === 1);
+  check(`${label} never passes on what Context said`, !JSON.stringify([lines, reported]).includes(SECRET_TEXT));
+}
+
+// The same alert delivered again: its note is there, so the sender is told so and nothing is reported or rewritten.
+const there = () => refusedAs(`conflict: a collaboratively edited note already exists at x.md (current etag v7). Merge your change.\n\n${SECRET_TEXT}`);
+let calls = 0;
+const again = await outcomeOf(await posthogRequest(alert), () => { calls += 1; return there(); });
+check("a second delivery of an alert already filed is accepted, and saves nothing", again === 202 && calls === 1);
+check("it is logged as already filed and not reported", logged("posthog", 202, "already_filed") && reported.length === 0);
+// One that came back rewrites its note, over the version Context named; a second refusal is still a failure.
+const reopenedAlert = { ...alert, event: "$error_tracking_issue_reopened" };
+calls = 0;
+const reopened = await outcomeOf(await posthogRequest(reopenedAlert), () => (calls++ === 0 ? there() : written()));
+check("a reopened issue rewrites the note that is there", reopened === 202 && calls === 2 && logged("posthog", 202, "filed"));
+const lost = await outcomeOf(await posthogRequest(reopenedAlert), there);
+check("a reopened issue that still can't be saved asks for a retry and is reported", lost === 503 && reported.length === 1 && lines[0] === "sentry_inbox_failed context_write_refused_CONFLICT");
+check("neither passes on what the note says", !JSON.stringify([lines, reported]).includes(SECRET_TEXT));
 
 const tokenState = new Map();
 const broker = new ContextTokenBroker({ storage: {
@@ -360,6 +456,35 @@ const disabledBroker = new ContextTokenBroker({
 await disabledBroker.fetch(new Request("https://internal/token"));
 await Promise.all(disabled);
 check("broker telemetry stops when switched off", captured.length === 2);
+
+// Where a failure was thrown, once the deploy has said which lines are ours: never its message, even one that spans
+// lines and imitates a frame.
+const MAP_ID = "01234567-89ab-cdef-0123-456789abcdef";
+const LURE = "Fictional private note title\n    at secretNoteTitle (worker.js:7:7)\nFictional private note title";
+const mapped = { ...posthogEnv, POSTHOG_PROJECT_TOKEN: "phc_fixture", ERROR_SOURCE_MAP: `worker.js/${MAP_ID}/1-9999` };
+const located = [];
+const framesAfter = async (run) => {
+  const waits = [];
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith("https://us.i.posthog.com/")) throw new Error(LURE);
+    located.push(JSON.parse(init.body));
+    return new Response("ok");
+  };
+  await run((promise) => waits.push(promise));
+  await Promise.all(waits);
+  return located.at(-1).properties.$exception_list[0].stacktrace?.frames;
+};
+const refusing = { ...mapped, CONTEXT_TOKEN_BROKER: { idFromName: () => "id", get: () => ({ fetch: async () => new Response("no", { status: 503 }) }) } };
+const inboxFrames = await framesAfter(async (waitUntil) => worker.fetch(await posthogRequest(alert), refusing, { waitUntil }));
+check("an inbox failure names our function and line", inboxFrames?.at(-1).function === "contextAccessToken" && inboxFrames.at(-1).lineno > 0);
+check("a frame holds only our file, function, line, column and the map's id", inboxFrames.every((frame) =>
+  Object.keys(frame).sort().join() === "chunk_id,colno,filename,function,in_app,lineno,platform" && frame.filename === "worker.js" && frame.chunk_id === MAP_ID));
+const broken = (settings) => new ContextTokenBroker({ storage: { get: async () => undefined }, waitUntil: settings.waitUntil }, { ...mapped, ...settings.env });
+const brokerFrames = await framesAfter((waitUntil) => broken({ waitUntil, env: { CONTEXT_MCP_ENDPOINT: LURE } }).fetch(new Request("https://internal/token")));
+check("a broker failure names our function and line", brokerFrames?.at(-1).function === "refresh");
+check("no message or imitated frame leaves", !/Fictional|secretNoteTitle/.test(JSON.stringify(located)) && !JSON.stringify(located).includes(process.cwd()));
+check("without the deploy's line list there are no frames",
+  (await framesAfter((waitUntil) => broken({ waitUntil, env: { CONTEXT_MCP_ENDPOINT: LURE, ERROR_SOURCE_MAP: "" } }).fetch(new Request("https://internal/token")))) === undefined);
 
 if (failures) {
   console.error(`\n${failures} FAILURES`);

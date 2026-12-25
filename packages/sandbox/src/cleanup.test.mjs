@@ -180,7 +180,8 @@ test("a Workflow left behind after its Worker is gone is swept, and the shared W
 test("workflow names match only the exact preview pattern", () => {
   assert.equal(workflowPullRequest("group-turn-pr7"), "7");
   assert.equal(workflowPullRequest("job-run-pr1234567"), "1234567");
-  for (const name of ["group-turn", "group-turn-staging", "job-run", "job-run-staging", "group-turn-pr0", "group-turn-pr12345678", "group-turn-pr07", "x-group-turn-pr7"]) {
+  assert.equal(workflowPullRequest("tex-helper-run-pr12"), "12");
+  for (const name of ["group-turn", "group-turn-staging", "job-run", "job-run-staging", "tex-helper-run", "tex-helper-run-staging", "group-turn-pr0", "group-turn-pr12345678", "group-turn-pr07", "x-group-turn-pr7"]) {
     assert.equal(workflowPullRequest(name), null, name);
   }
 });

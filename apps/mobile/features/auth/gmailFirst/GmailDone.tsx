@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Linking, View } from "react-native";
+import { Linking, View } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../../design/components/Button";
-import { CenteredScroll } from "../../design/components/CenteredScroll";
 import { Icon } from "../../design/components/Icon";
 import { FormError } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { useColors, useThemedStyles } from "../../design/theme";
+import { useColors } from "../../design/theme";
+import { RowNote } from "../../console/settings/rows/SettingsRow";
+import { FlowButton, FlowLead, FlowNote, FlowPage } from "../../flow/Flow";
+import { FlowWait } from "../../flow/FlowEnd";
 import { CONSOLE_ROUTE } from "../redirect";
 import { useGoogleStart } from "../../console/google/useGoogleStart";
 import { currentTextTexDevice } from "../../onboarding/TextTexHandoff";
@@ -16,7 +18,6 @@ import { textBackHref } from "../../texts/textsLink";
 import { GmailAddedList } from "./GmailAddedList";
 import { GMAIL_SERVICES, newGmail, readGmailFirstBefore, rememberGmailFirst, type GmailFirstMode } from "./gmailFirst";
 import { cameFromTex, forgetFromTex, messagesHref, rememberFromTex } from "./fromTex";
-import { makeGmailStyles } from "./gmailStyles";
 import { openMessages } from "./openMessages";
 
 /** How long to wait for the binding before saying "Connected" without the address. */
@@ -147,8 +148,7 @@ export function GmailDoneView({
   onAddAnother: () => void;
 }) {
   const colors = useColors();
-  const styles = useThemedStyles(makeGmailStyles);
-  const strong = (text: string) => <Text style={styles.strong}>{text}</Text>;
+  const strong = (text: string) => <Text style={{ fontWeight: "600", color: colors.text }}>{text}</Text>;
 
   // Somebody Tex set up by text hears from Tex once they're done (`gmailWatch.ts`); anybody else starts the thread.
   const addOthers = "Add any other Gmail you use, like one for work or a side project.";
@@ -165,78 +165,43 @@ export function GmailDoneView({
   else if (main === address) body = <>{strong(address)} is your main email. {next}</>;
   else body = <>Tex can read {strong(address)} now. Another Context account already has this address, so it can't be your main email here. {next}</>;
 
+  if (!settled) return <FlowWait words="Finishing up with Google…" testID="gmail-done" />;
   return (
-    <View style={styles.ground}>
-      <CenteredScroll testID="gmail-done">
-        <View style={styles.form}>
-          <Text variant="mark" style={styles.mark}>
-            Context
-            <Text variant="mark" style={styles.markSuffix}>
-              .lc
-            </Text>
-          </Text>
-          {settled ? (
-            <>
-              {stillLanding ? null : (
-                <View style={styles.tick}>
-                  <Icon name="check" size={20} color={colors.ok} />
-                </View>
-              )}
-              <Text role="heading" aria-level={1} style={styles.pitch}>
-                {stillLanding ? "Almost done." : mode === "primary" ? "Connected." : "Added."}
-              </Text>
-              <Text style={styles.body} role="status">
-                {body}
-              </Text>
-              <GmailAddedList gmails={gmails} mainEmail={main} />
-              {phoneOnly ? (
-                <Text style={styles.body}>Go back to your texts with Tex on your phone.</Text>
-              ) : null}
-              <View style={styles.primaryRow}>
-                {phoneOnly ? null : (
-                  <Button
-                    label={fromTex && hasMessages ? "I'm done, back to Messages" : !fromTex && knowsLine ? "I'm done, back to Tex" : "I'm done"}
-                    variant="accent"
-                    leading={(fromTex ? hasMessages : knowsLine) ? <Icon name="chat" size={18} color={colors.ink} /> : undefined}
-                    onPress={onDone}
-                    testID="gmail-done-finished"
-                  />
-                )}
-                <Button
-                  label="Add another Gmail"
-                  variant="decision"
-                  disabled={adding || !canAdd}
-                  leading={adding ? <ActivityIndicator color={colors.text} size="small" /> : <Icon name="plus" size={16} />}
-                  onPress={onAddAnother}
-                  testID="gmail-done-another"
-                />
-              </View>
-              {failed !== null ? (
-                <View style={styles.error}>
-                  <FormError headline={failed.headline} next={failed.message} />
-                </View>
-              ) : null}
-              {(fromTex ? !finished : knowsLine) && startedByText ? (
-                <Text variant="foot" style={styles.foot}>
-                  Tex waits until you're done before he texts you.
-                </Text>
-              ) : null}
-              {!fromTex && mode === "primary" && address !== null && main === address ? (
-                <Text variant="foot" style={styles.foot}>
-                  You can change your main email in Settings › Account.
-                </Text>
-              ) : null}
-            </>
-          ) : (
-            <View style={styles.waiting}>
-              <ActivityIndicator color={colors.text2} size="small" />
-              <Text variant="rowSub" role="status">
-                Finishing up with Google…
-              </Text>
-            </View>
+    <FlowPage
+      title={stillLanding ? "Almost done" : mode === "primary" ? "Connected" : "Added"}
+      testID="gmail-done"
+      foot={
+        <>
+          <FlowButton
+            label="Add another Gmail"
+            disabled={adding || !canAdd}
+            leading={adding ? <Busy /> : <Icon name="plus" size={16} />}
+            onPress={onAddAnother}
+            testID="gmail-done-another"
+          />
+          {phoneOnly ? null : (
+            <FlowButton
+              kind="primary"
+              label={fromTex && hasMessages ? "Back to Messages" : !fromTex && knowsLine ? "Back to Tex" : "I'm done"}
+              accessibilityLabel={fromTex && hasMessages ? "I'm done, back to Messages" : !fromTex && knowsLine ? "I'm done, back to Tex" : "I'm done"}
+              leading={(fromTex ? hasMessages : knowsLine) ? <Icon name="chat" size={18} color={colors.ink} /> : undefined}
+              onPress={onDone}
+              testID="gmail-done-finished"
+            />
           )}
+        </>
+      }
+    >
+      <FlowLead>
+        <View role="status">
+          <RowNote>{body}</RowNote>
+          {phoneOnly ? <RowNote>Go back to your texts with Tex on your phone.</RowNote> : null}
         </View>
-      </CenteredScroll>
-    </View>
+      </FlowLead>
+      <GmailAddedList gmails={gmails} mainEmail={main} />
+      {failed !== null ? <FormError headline={failed.headline} next={failed.message} /> : null}
+      {(fromTex ? !finished : knowsLine) && startedByText ? <FlowNote>Tex waits until you're done before he texts you.</FlowNote> : null}
+      {!fromTex && mode === "primary" && address !== null && main === address ? <FlowNote>You can change your main email in Settings › Account.</FlowNote> : null}
+    </FlowPage>
   );
 }

@@ -7,12 +7,19 @@
  * (No backticks in the CSS comments: this is a template literal.)
  */
 
+import type { Colors } from "../../../design/theme";
 import type { CommentPalette } from "./styles";
 import { MARGIN_CARD_PX as CARD, MARGIN_PX as MARGIN } from "./model";
 import { radii } from "../../../design/tokens/radii";
+import { motion } from "../../../design/tokens/motion";
+import { darkShadows, lightShadows } from "../../../design/tokens/shadows";
+import { themeOfGround } from "../mockFrame/host";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
-export function popoverStyles(colors: CommentPalette, font: string | undefined): string {
+/** What the wide pane adds to the marks' palette: the menus' paper, for the selection bar. */
+export type PopoverPalette = CommentPalette & Pick<Colors, "menuSurface">;
+
+export function popoverStyles(colors: PopoverPalette, font: string | undefined): string {
   return `
 .cm-cw, .cm-seltool { font-family: ${font}; text-align: left; }
 .cm-cw {
@@ -20,25 +27,27 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
   width: min(420px, calc(100% - 8px));
   display: flex; flex-direction: column;
   font-size: ${typeScale.ui}px; line-height: 1.4; color: ${colors.text};
-  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.tile}px;
+  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.popup}px;
   box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
-  animation: cm-pop 160ms ease-out;
+  animation: cm-pop ${motion.layoutMs}ms ${motion.ease};
 }
 .cm-cw [hidden] { display: none !important; }
 :where(.cm-cw) button { font: inherit; cursor: pointer; border: 0; background: transparent; color: inherit; }
 .cm-cw button:focus-visible, .cm-seltool button:focus-visible { outline: 2px solid ${colors.accent}; outline-offset: 1px; }
 .cm-cwh { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 10px; border-bottom: 1px solid ${colors.line}; }
-.cm-cti { width: 22px; height: 22px; display: grid; place-items: center; color: ${colors.muted}; flex-shrink: 0; }
-.cm-cti svg { width: 14px; height: 14px; }
+.cm-cti { width: 22px; height: 22px; display: grid; place-items: center; color: ${colors.accent}; flex-shrink: 0; }
+.cm-cti svg { width: 16px; height: 16px; }
 .cm-cwt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
 .cm-cwt b { font-size: ${typeScale.ui}px; }
 .cm-ctsub { font-size: ${typeScale.label}px; color: ${colors.muted}; }
 .cm-ctsub:empty { display: none; }
-.cm-cwx { width: 26px; height: 26px; border-radius: 50%; color: ${colors.muted}; font-size: ${typeScale.ui}px; }
+.cm-cwx { width: 28px; height: 28px; padding: 0; border-radius: ${radii.sm}px; display: grid; place-items: center; color: ${colors.accent}; }
+.cm-cwx svg { width: 16px; height: 16px; }
 .cm-cwx:hover { background: ${colors.chipFill}; }
 .cm-btn { padding: 4px 10px; border-radius: ${radii.sm}px; font-weight: 600; font-size: ${typeScale.meta}px; }
 .cm-btn-pri { background: ${colors.primaryFill}; color: ${colors.primaryLabel}; }
-.cm-btn-sec { background: ${colors.chipFill}; color: ${colors.text}; }
+.cm-cw .cm-btn-sec { padding: 3px 9px; border: 1px solid ${colors.lineStrong}; color: ${colors.text}; }
+.cm-btn-sec:hover { background: ${colors.chipFill}; }
 .cm-btn-danger { background: ${colors.critText}; color: ${colors.surface}; }
 .cm-cwlog { max-height: 200px; overflow: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 .cm-cwlog:empty { display: none; }
@@ -64,11 +73,11 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 .cm-cwresolved { font-size: ${typeScale.meta}px; color: ${colors.okText}; }
 .cm-cwerr { color: ${colors.critText}; }
 .cm-cwstep { display: flex; align-items: center; gap: 6px; font-size: ${typeScale.meta}px; }
-.cm-spin { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 2px solid ${colors.line}; border-top-color: ${colors.accent}; animation: cm-spin 0.7s linear infinite; }
+.cm-spin { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 2px solid ${colors.line}; border-top-color: ${colors.accent}; animation: cm-spin ${motion.breathMs}ms linear infinite; }
 .cm-shimmer {
   background: linear-gradient(90deg, ${colors.muted} 0%, ${colors.text} 40%, ${colors.muted} 80%);
   background-size: 200% 100%; -webkit-background-clip: text; background-clip: text;
-  color: transparent; animation: cm-sh 1.6s linear infinite;
+  color: transparent; animation: cm-sh ${motion.breathMs * 2}ms linear infinite;
 }
 .cm-cw .cm-cmt-problem { padding: 0 10px 6px; }
 .cm-mention {
@@ -108,7 +117,7 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 .cm-cwbox {
   display: flex; align-items: center; gap: 6px; box-sizing: border-box;
   margin: 8px; padding: 4px 4px 4px 10px;
-  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.card}px;
+  border: 1px solid ${colors.lineStrong}; border-radius: ${radii.control}px;
 }
 .cm-cwbox:focus-within { border-color: ${colors.accent}; }
 .cm-cwin {
@@ -121,7 +130,7 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
   width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
   display: grid; place-items: center;
   background: ${colors.primaryFill}; color: ${colors.primaryLabel};
-  transition: transform 100ms ease;
+  transition: transform ${motion.quickMs}ms ${motion.ease};
 }
 .cm-send svg { width: 16px; height: 16px; }
 .cm-send:disabled { background: ${colors.primaryDisabledFill}; color: ${colors.primaryDisabledLabel}; cursor: default; }
@@ -149,7 +158,7 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
   position: absolute; width: ${CARD}px; box-sizing: border-box; text-align: left; cursor: pointer;
   font: inherit; font-size: ${typeScale.meta}px; line-height: 1.35; color: ${colors.text2};
   background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.card}px; padding: 8px 10px;
-  transition: top 200ms ease;
+  transition: top ${motion.layoutMs}ms ${motion.ease};
 }
 .cm-cmini:hover { border-color: ${colors.lineStrong}; }
 .cm-cmini:focus-visible { outline: 2px solid ${colors.accent}; outline-offset: 1px; }
@@ -163,29 +172,32 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 .cm-cmini-body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .cm-mic {
   width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
-  color: ${colors.muted};
+  color: ${colors.accent};
 }
-.cm-mic svg { width: 17px; height: 17px; }
+.cm-mic svg { width: 16px; height: 16px; }
 .cm-mic:hover { background: ${colors.chipFill}; }
 .cm-mic[aria-pressed="true"] { background: ${colors.critText}; color: ${colors.surface}; }
 .cm-cwin.cm-cwin-live { color: ${colors.text2}; }
 .cm-cmt-point { color: ${colors.accent}; cursor: pointer; user-select: none; }
 .cm-seltool {
   position: absolute; z-index: 20; box-sizing: border-box;
-  display: flex; gap: 2px; padding: 3px;
-  background: ${colors.text}; color: ${colors.surface};
-  border-radius: ${radii.card}px; box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
-  font-size: ${typeScale.meta}px; animation: cm-pop 140ms ease-out;
+  display: flex; align-items: center; padding: 4px; white-space: nowrap;
+  background: ${colors.menuSurface}; color: ${colors.text};
+  border-radius: ${radii.control}px; box-shadow: ${(themeOfGround(colors.menuSurface) === "dark" ? darkShadows : lightShadows).bubble};
+  font-size: ${typeScale.ui}px; line-height: 20px; animation: cm-pop ${motion.layoutMs}ms ${motion.ease};
 }
+/* Over a cell: about one row tall, so it covers one row and not two. */
+.cm-seltool-cell { padding: 2px; }
 .cm-seltool[hidden] { display: none; }
 .cm-seltool-btn {
-  height: 30px; padding: 0 8px; border: 0; border-radius: ${radii.sm}px; cursor: pointer;
-  display: flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 10px; border: 0; border-radius: ${radii.sm}px; cursor: pointer;
+  display: flex; align-items: center; gap: 8px;
   background: transparent; color: inherit; font: inherit;
 }
-.cm-seltool-btn:hover { background: ${colors.muted}; }
-.cm-seltool-btn svg { width: 16px; height: 16px; }
-.cm-seltool kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: ${typeScale.label}px; opacity: 0.6; }
+.cm-seltool-btn:hover { background: ${colors.chipFill}; }
+.cm-seltool-icon { width: 16px; height: 16px; flex: none; color: ${colors.accent}; }
+.cm-seltool-line { width: 1px; height: 16px; margin: 0 2px; background: ${colors.line}; }
+.cm-seltool kbd { font: inherit; font-size: ${typeScale.meta}px; color: ${colors.muted}; }
 .cm-texbtn { display: inline-flex; }
 @keyframes cm-spin { to { transform: rotate(360deg); } }
 @keyframes cm-sh { to { background-position: -200% 0; } }
