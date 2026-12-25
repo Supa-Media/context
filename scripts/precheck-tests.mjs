@@ -301,7 +301,8 @@ function similarity(file, changed) {
 
 /**
  * Which tests run under a cap. A test the branch itself changed or added always
- * runs and is not counted against the cap. The rest are ordered nearest first:
+ * runs and is not counted against the cap, and so does a structure test its
+ * change reaches: nothing links one to a change, so it would rank last. The rest are ordered nearest first:
  * import distance where known (unknown ranks last), then the most shared name
  * words with a changed file, then the most shared leading folders, then path.
  * `tests` are repository paths or `{ file, distance }`; `left` counts the
@@ -314,10 +315,10 @@ export function rankAndCap(tests, changed, cap) {
     const known = distance ?? Infinity;
     if (!best.has(file) || known < best.get(file)) best.set(file, known);
   }
-  const changedSet = new Set(changed);
-  const own = [...best.keys()].filter((file) => changedSet.has(file));
+  const always = new Set([...changed, ...convexStructureTests(changed)]);
+  const own = [...best.keys()].filter((file) => always.has(file));
   const rest = [...best.keys()]
-    .filter((file) => !changedSet.has(file))
+    .filter((file) => !always.has(file))
     .map((file) => ({ file, distance: best.get(file), ...similarity(file, changed) }))
     .sort(
       (a, b) =>

@@ -71,7 +71,8 @@ if (onlyFiles) {
 }
 // A bot's machine is billed by the processor second and GitHub runs these for a pull request (SUPA-403). The rule is
 // scripts/bot-machine.mjs; it is repeated here because this file also runs copied into a fixture without that one.
-if (!onlyFiles && process.env.INBOX_BOT && !process.env.CI && !process.env.BOT_FULL_RUN?.trim() && existsSync("/tmp/botrun")) {
+const { INBOX_BOT, CI, HEAVY_LOCK, BOT_FULL_RUN, BOT_RUN_DIR } = process.env;
+if (!onlyFiles && INBOX_BOT && !CI && HEAVY_LOCK !== "0" && !BOT_FULL_RUN?.trim() && existsSync(BOT_RUN_DIR || "/tmp/botrun")) {
   console.error("Not started: this would run a whole gateway suite on a bot's machine, and GitHub runs it for a pull request.\n" +
     'Name files with `node test/run.mjs unit --only <file...>`, or put BOT_FULL_RUN="<why>" in front.');
   process.exit(3);

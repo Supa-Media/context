@@ -337,13 +337,17 @@ On a bot's machine, and nowhere else (`scripts/bot-machine.mjs`: the runner's
 `INBOX_BOT` and `/tmp/botrun`, never in CI):
 
 - `pnpm precheck` runs the branch's own changed tests and the ten nearest reached
-  ones per suite (`BOT_CAPS`), not 100, 150 and 60. It skips the app typecheck
+  ones per suite (`BOT_CAPS`), not 100, 150 and 60. The Convex credential
+  reachability guard is outside every cap, on a person's computer too. It skips the app typecheck
   only when CI's `mobile-typecheck` would, read from that job's own path list. The
   fast guards and the architecture check run whole.
 - The build lock refuses a whole gateway, Convex or mobile suite, `pnpm test` at
   the root, and `expo export`; `apps/mcp/test/run.mjs` refuses the first when it is
   started directly. Named files, installs, typechecks and small packages' tests run.
-- `BOT_FULL_RUN="<why>"` in front runs any of them in full.
+- `BOT_FULL_RUN="<why>"` in front runs any of them in full and prints the reason.
+  `build:e2e-web`, a whole export, is allowed: screenshots need it.
+- `HEAVY_LOCK=0` on the runner turns all of it off. A revert reaches only branches
+  that take main afterwards, so that switch is the fast way back.
 
 No check left GitHub. A red test past the ten now shows on the draft pull request
 instead of before the push. Removing the limits brings the bill back; the tests
