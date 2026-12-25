@@ -38,6 +38,8 @@ export const MAX_PEOPLE = 10;
 export const ROW_LIMIT = 5000;
 const ERASE_POLLS = 30;
 const POLL_MS = 10_000;
+/** How often a list that shifts while it is read is read again before it counts. */
+const LOOKS = 3;
 
 /** Workflows that text or sign up made-up people on a preview. GitHub doesn't say which preview a run is on, so any counts. */
 export const TEST_WORKFLOWS = [
@@ -49,6 +51,8 @@ export const TEST_WORKFLOWS = [
 ];
 /** Building and deploying #1570 itself: found by its branch, in the run's own field or its title (`run-name`). */
 const DEPLOY_WORKFLOWS = ["preview-build.yml", "deploy-preview.yml"];
+/** Every way a run can be unfinished. Asked for by status, since a re-run of an old run keeps its old place in the list. */
+export const UNFINISHED = ["queued", "in_progress", "waiting", "pending", "requested"];
 
 export const TABLES = [
   "users",
@@ -108,7 +112,7 @@ export function parseTable(text, table, limit = ROW_LIMIT) {
 }
 
 /** Stops unless #1570 is open on the exact commit, with no build of it and no preview test waiting or running. */
-export async function checkGitHub(env, fetchImpl = fetch) {
+export async function checkGitHub(env, { fetchImpl = fetch, wait = pause } = {}) {
   const get = async (path) => {
     let body = null;
     try {
@@ -124,11 +128,21 @@ export async function checkGitHub(env, fetchImpl = fetch) {
   const pull = await get(`pulls/${PR}`);
   if (pull.state !== "open") stop(`#${PR} is not open.`);
   if (pull.head?.sha !== HEAD) stop(`#${PR} is not on the commit this was written for.`);
-  for (const file of [...TEST_WORKFLOWS, ...DEPLOY_WORKFLOWS]) {
-    const ours = (run) => TEST_WORKFLOWS.includes(file) || run?.head_branch === BRANCH || String(run?.display_title).includes(` ${BRANCH} `);
-    const { workflow_runs: runs } = await get(`actions/workflows/${file}/runs?per_page=100`);
-    if (!Array.isArray(runs)) stop("GitHub: could not check the pull request and the running tests.");
-    if (runs.some((run) => run?.status !== "completed" && ours(run))) stop(`${file} is waiting or running; try again when it is done.`);
+  for (const status of UNFINISHED) {
+    let runs = null;
+    // The list and its total disagree for a moment while runs start and end, and past one page they always do.
+    for (let look = 1; runs === null; look += 1) {
+      const answer = await get(`actions/runs?status=${status}&per_page=100`);
+      if (Array.isArray(answer.workflow_runs) && answer.total_count === answer.workflow_runs.length) runs = answer.workflow_runs;
+      else if (look >= LOOKS) stop("GitHub: could not check the pull request and the running tests.");
+      else await wait(POLL_MS);
+    }
+    for (const run of runs) {
+      const uses = (file) => String(run?.path).split("@")[0] === `.github/workflows/${file}`;
+      const ours = run?.head_branch === BRANCH || String(run?.display_title).includes(` ${BRANCH} `);
+      const file = TEST_WORKFLOWS.find(uses) ?? (ours ? DEPLOY_WORKFLOWS.find(uses) : undefined);
+      if (file) stop(`${file} is waiting or running; try again when it is done.`);
+    }
   }
 }
 
@@ -154,6 +168,8 @@ export function keyReader(env, { fetchImpl = fetch, wait = pause } = {}) {
     } catch {
       // Refused below, without the message: it can hold the account's id.
     }
+    // A key made or revoked elsewhere while the pages are read can move one onto two pages.
+    keys = [...new Map(keys.map((key) => [key?.id, key])).values()];
     return keys.length > 0 ? keys : stop("Cloudflare: could not read the list of keys.");
   };
 }
@@ -169,7 +185,7 @@ function reasonToKeep(user, t, keys) {
   const links = t.phoneLinks.filter((row) => row.phone === user.phone || row.userId === user._id);
   if (links.length !== 1 || links[0].phone !== user.phone || links[0].userId !== user._id) return "number and account don't match one to one";
   const waits = t.waitlist.filter((row) => row.phone === user.phone);
-  if (waits.length === 0 || waits.some((row) => row.status !== "admitted" || row.source !== "staff")) return "not let in by a check";
+  if (waits.length === 0 || waits.some((row) => row.status !== "admitted" || row.source !== "staff" || row.admittedBy !== undefined)) return "not let in by a check";
   if (!waits.every((row) => before(row.joinedAt) && before(row._creationTime)) || !before(links[0].linkedAt)) return "number was used again too recently";
   const mine = t.workspaceMembers.filter((row) => row.userId === user._id);
   if (mine.length !== 1 || mine[0].role !== "owner") return "not the owner of exactly one workspace";
@@ -201,7 +217,8 @@ export function pick(t, keys) {
     const { workspaceId } = t.workspaceMembers.find((row) => row.userId === user._id);
     ready.push({ userId: user._id, workspaceId, keyId: keys.find((key) => key.name === keyNameOf(workspaceId)).id });
   }
-  return { made: made.length, ready, kept };
+  const bound = new Set(t.storageBindings.filter((row) => t.workspaceMembers.some((m) => m.workspaceId === row.workspaceId && made.some((user) => user._id === m.userId))).map((row) => row.accessKeyId));
+  return { made: made.length, ready, kept, holding: previewKeys(keys).filter((key) => bound.has(key.id)).length };
 }
 
 /** The deployment commands this makes, each on #1570's preview only. The Cloudflare and GitHub keys never reach them. */
@@ -265,26 +282,33 @@ async function deleteOne(person, { preview, listKeys, github, wait, now }) {
     if (poll >= ERASE_POLLS) stop("The storage deletion did not finish in time.");
     await wait(POLL_MS);
   }
-  const keysAfter = new Set((await listKeys()).map((key) => key.id));
-  if (keysAfter.has(person.keyId)) stop("The key is still on Cloudflare's list.");
-  if (previewKeys(keysBefore).some((key) => key.id !== person.keyId && !keysAfter.has(key.id))) stop("Another of this preview's keys went missing during this deletion.");
+  // A key can also slip between two pages, so one that looks missing is looked for again before it counts as missing.
+  const seen = new Set();
+  const missing = () => previewKeys(keysBefore).some((key) => key.id !== person.keyId && !seen.has(key.id));
+  for (let look = 1; look === 1 || (missing() && look <= LOOKS); look += 1) {
+    if (look > 1) await wait(POLL_MS);
+    for (const key of await listKeys()) seen.add(key.id);
+    if (seen.has(person.keyId)) stop("The key is still on Cloudflare's list.");
+  }
+  if (missing()) stop("Another of this preview's keys went missing during this deletion.");
 }
 
 export async function main(env, { run = convex, fetchImpl = fetch, wait = pause, now = Date.now, log = console.log } = {}) {
   const { real, people } = settings(env);
-  const github = () => checkGitHub(env, fetchImpl);
+  const github = () => checkGitHub(env, { fetchImpl, wait });
   const listKeys = keyReader(env, { fetchImpl, wait });
   const preview = previewOf(env, run);
 
   await github();
   const keys = await listKeys();
   const t = preview.readAll();
-  const { made, ready, kept } = pick(t, keys);
+  const { made, ready, kept, holding } = pick(t, keys);
   log(real ? "Real run." : "Dry run: nothing is changed.");
   log(`made-up accounts on the preview: ${made}`);
   log(`can be deleted, each freeing one key: ${ready.length}`);
   for (const [reason, count] of Object.entries(kept).sort()) log(`kept, ${reason}: ${count}`);
   log(`keys held by this preview: ${previewKeys(keys).length}`);
+  log(`of those, held by made-up accounts: ${holding}`);
   log(`keys in the whole Cloudflare account: ${keys.length}`);
   log(`deletions queued: ${t.accessTakeAways.length}`);
   log(`storage deletions not finished: ${t.managedErasures.filter((row) => row.status !== "done").length}`);

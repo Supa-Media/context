@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { cloudflareApi } from "../packages/sandbox/src/cleanup.mjs";
-import { BRANCH, CUTOFF, HEAD, KEPT_NUMBERS, ROW_LIMIT, TABLES, TEST_WORKFLOWS, failureLine, keyListFetch, keyReader, main, parseTable, pick, settings } from "./preview-people-cleanup.mjs";
+import { BRANCH, CUTOFF, HEAD, KEPT_NUMBERS, ROW_LIMIT, TABLES, TEST_WORKFLOWS, UNFINISHED, failureLine, keyListFetch, keyReader, main, parseTable, pick, settings } from "./preview-people-cleanup.mjs";
 
 const OLD = CUTOFF - 60 * 60 * 1000;
 const ACCOUNT = "acct0secret";
@@ -85,7 +85,11 @@ async function play(w, env = ENV) {
       return json({ success: true, result: w.keys.slice((page - 1) * 50, page * 50) });
     }
     if (pathname.endsWith("/pulls/1570")) return json(w.pull);
-    return json({ workflow_runs: w.runs[/workflows\/([^/]+)\/runs/.exec(pathname)[1]] ?? [{ status: "completed" }] });
+    assert.ok(pathname.endsWith("/actions/runs"));
+    if (w.hooks.runs) return json(w.hooks.runs);
+    const runs = Object.entries(w.runs).flatMap(([file, list]) => list.map((run) => ({ path: `.github/workflows/${file}`, ...run })));
+    const unfinished = runs.filter((run) => run.status === searchParams.get("status"));
+    return json({ total_count: unfinished.length, workflow_runs: unfinished });
   };
   let error = null;
   await main(env, { run, fetchImpl, wait: async () => w.hooks.wait?.(w), now: () => 1, log: (line) => lines.push(line) }).catch((e) => (error = e));
@@ -111,7 +115,7 @@ test("a dry run is the default: counts only, and nothing is written or started",
   assert.match(log, /Dry run/);
   assert.match(log, /can be deleted, each freeing one key: 2\n/);
   assert.match(log, /has no storage, so no key to free: 1\n/);
-  assert.match(log, /keys held by this preview: 3\n/);
+  assert.match(log, /keys held by this preview: 3\nof those, held by made-up accounts: 2\n/);
   assert.match(log, /keys in the whole Cloudflare account: 4\n/);
   assert.equal(sent(w, "import") + sent(w, "run"), 0);
   onlyCounts(log);
@@ -193,6 +197,7 @@ test("keeps someone in every other shape of those refusals", () => {
   const cases = [
     ["has an email", (w) => w.t.signInEmails.push({ _id: id("mail", 1), userId: id("user", 1), email: "a@example.com" })],
     ["not let in by a check", (w) => (w.t.waitlist[0].status = "waiting")],
+    ["not let in by a check", (w) => (w.t.waitlist[0].admittedBy = id("user", 2))],
     ["not let in by a check", (w) => w.t.waitlist.shift()],
     ["number was used again too recently", (w) => (w.t.waitlist[0]._creationTime = CUTOFF)],
     ["number was used again too recently", (w) => delete w.t.waitlist[0].joinedAt],
@@ -219,7 +224,7 @@ test("a real-looking number, or no number, is never even considered", () => {
   const w = world(1);
   for (const phone of ["+12125551234", "+442071838750", undefined]) {
     w.t.users[0].phone = phone;
-    assert.deepEqual(pick(w.t, w.keys), { made: 0, ready: [], kept: {} });
+    assert.deepEqual(pick(w.t, w.keys), { made: 0, ready: [], kept: {}, holding: 0 });
   }
 });
 
@@ -266,16 +271,23 @@ test("stops when #1570 is closed, on another commit, or GitHub can't say, dry ru
 
 test("stops while any preview test is waiting or running, dry run included", async () => {
   for (const file of TEST_WORKFLOWS) {
-    for (const status of ["in_progress", "queued", "waiting", "pending"]) {
+    for (const status of UNFINISHED) {
       const w = world(1);
       w.runs[file] = [{ status: "completed" }, { status }];
       await stopsFirst(w, /waiting or running/, ENV);
     }
   }
+  // No list, no total, or more than one page: it can't rule a test out.
+  for (const answer of [{}, { workflow_runs: [] }, { total_count: 101, workflow_runs: [{ path: "x" }] }]) {
+    const w = world(1);
+    w.hooks.runs = answer;
+    await stopsFirst(w, /could not check/);
+  }
+  // A count that is briefly off is asked for again.
   const w = world(1);
-  w.runs[TEST_WORKFLOWS[0]] = null;
-  w.runs["day-two-preview.yml"] = {};
-  await stopsFirst(w, /could not check/);
+  w.hooks.runs = { total_count: 1, workflow_runs: [] };
+  w.hooks.wait = () => delete w.hooks.runs;
+  assert.equal((await play(w)).error, null);
 });
 
 test("stops while #1570 itself is being built or deployed; another branch's build doesn't matter", async () => {
@@ -367,6 +379,20 @@ for (const [message, hook] of AFTER) {
     onlyCounts(log);
   });
 }
+
+test("a key that slips between two pages is looked for again, and one on two pages counts once", async () => {
+  const w = world(3);
+  let slipped = null;
+  w.hooks.takeAway = (_, row) => {
+    takeAway(w, row);
+    slipped = w.keys.pop();
+  };
+  w.hooks.wait = () => slipped && w.keys.push(slipped);
+  assert.equal((await play(w, REAL)).error, null);
+  const twice = world(1);
+  twice.keys.push(twice.keys[1]);
+  assert.match((await play(twice)).log, /can be deleted, each freeing one key: 1\n[\s\S]*whole Cloudflare account: 2\n/);
+});
 
 test("waits for the storage deletion, then checks the key", async () => {
   const w = world(2);
