@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
-import { correctiveHint, settleComment, wokenFor, wokenIds } from "./workHints.mjs";
+import { correctiveHint, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
 import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
 import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
@@ -23,8 +23,6 @@ export const SIZES = Object.freeze(["small", "medium", "large"]);
  * group started later rarely finishes, so the stop cut it off and the run ended as a timeout (exit 124).
  */
 export const LAST_DISPATCH_MS = 100 * 60_000;
-/** A large task started later than this is mostly cut off at the 2-hour stop, so it waits for the next run. Urgent work doesn't. */
-export const LAST_LARGE_DISPATCH_MS = 75 * 60_000;
 /**
  * How long `work helpers` holds its answer while every group is still running. Orchestrators polled it about 15 times
  * in 3 minutes, decided the 2-hour limit was near, and exited, which stopped every helper (Workhorse, Dec 17, 2026:
@@ -545,8 +543,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     // Validate the entire wave under the work lock before publishing any group.
     const byKey = new Map(pending.map(t => [key(t), t]));
     const groups = [[]];
-    // A dispatch may name each group's model class first (`work dispatch large K1 K2 + small K3`): the helper starts on
-    // that class's model (`modelClasses.cjs`). A group with none is medium.
+    // Each group may name its model class first (`dispatch large K1 K2 + small K3`, `modelClasses.cjs`); none is medium.
     const sizes = [null];
     for (const claim of [id, ...words]) {
       if (action === "dispatch" && claim === "+") {

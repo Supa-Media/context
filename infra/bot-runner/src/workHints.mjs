@@ -19,6 +19,9 @@ const threadHints = new Map([
 ]);
 const coordinatorHint = (message) => threadHints.get(message) ?? "Context didn't answer. Try once more, or leave it for your next wake.";
 
+/** A large task started later than this is mostly cut off at the 2-hour stop, so it waits for the next run. Urgent work doesn't. */
+export const LAST_LARGE_DISPATCH_MS = 75 * 60_000;
+
 /** The rows a timed wake named (`wakePrompt.js`), by task id, from RUN_WOKEN; none in any other run. */
 export const wokenIds = (value = process.env.RUN_WOKEN) => String(value ?? "").split(",").filter((id) => /^[0-9a-f]{1,24}$/.test(id));
 
