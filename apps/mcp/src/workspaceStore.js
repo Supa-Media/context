@@ -40,6 +40,7 @@ import { TexObjectRefused } from "./texStore/objects.js";
 import { callTexStore } from "./texStore/wire.js";
 import { workspaceStub } from "./workspaceStore/api.js";
 import { workspaceMembers } from "./workspaceStore/members.js";
+import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
@@ -216,6 +217,7 @@ export class WorkspaceStore {
     });
     const rows = workspaceRows(sql);
     const access = workspaceAccess(sql);
+    const facts = grantFacts(sql);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
     const store = {
@@ -253,7 +255,8 @@ export class WorkspaceStore {
       orgHold: () => orgRouting(this.env, rows.runnerWorkspace())?.hold ?? [],
       // Every connection it keeps is findable from an old refresh token (`workspaceStore/tokenIndex.js`).
       indexRefresh: async (hash, personalWorkspaceId) => await tokenIndexClient(this.env, hash)?.set(personalWorkspaceId),
-      members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows) }),
+      members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows, facts) }),
+      grantFacts: facts,
       // A person's own object (`workspace:<personalWorkspaceId>`), told of a member change (`serveMembers.js`).
       reach: (personalWorkspaceId) => {
         const stub = workspaceStub(this.env, personalWorkspaceId);

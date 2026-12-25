@@ -107,6 +107,9 @@ async function openBinding(session, env, controlPlane, later = () => {}) {
     if (rulesHeld === null) throw new StorageUnavailable("object rules not held");
     opened = { ...opened, privacy: rulesHeld };
     delete opened.privacyFrom;
+  } else if (opened && typeof opened === "object" && opened.privacy && rulesHeld !== null) {
+    // Rendered by both: the object's, as when the binding is kept there, since they are read for this reader.
+    opened = { ...opened, privacy: rulesHeld };
   }
   // The answer is kept in the object for the next request beside this one, not before it (a seal and a
   // `ws.binding.put` that queues behind this request's own calls to the same object: production, 2026-11-24, a median
