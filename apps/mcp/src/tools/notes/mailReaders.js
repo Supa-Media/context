@@ -119,10 +119,18 @@ function readerWords(reader, now) {
 }
 
 /**
+ * What a line to `tex` that started no Tex run says. A person's own Tex is started only by that person's account or bots,
+ * and only on a note it has mailed itself (`mail/deliver.js` `wakeTex`); "told: tex" read as if it had been (three asks
+ * for one review, Dec 24 and 25, 2026). Never why: every refusal is answered alike.
+ */
+export const TEX_NOT_STARTED = "told: nobody. NOTHING STARTED TEX, so it may never read this line. To ask Tex for a position it holds, send to role:<pos-N>";
+
+/**
  * The line a send ends with: who it reaches. `to` is the named reader or everyone; `root` the thread it answers (null
  * for a new line). `readersOf(names)` answers the workspace object's `ws.mail.readers`, or null where it can't say.
  */
-export async function readersLine({ to, root, events, from, readersOf, personal = false, now = Date.now() }) {
+export async function readersLine({ to, root, events, from, readersOf, texStarted = true, personal = false, now = Date.now() }) {
+  if (to === "tex" && !texStarted) return TEX_NOT_STARTED;
   const names = to !== EVERYONE ? [to] : root !== null && root !== undefined ? threadPeople(events, root, from) : [];
   if (names.length === 0) {
     return root !== null && root !== undefined
