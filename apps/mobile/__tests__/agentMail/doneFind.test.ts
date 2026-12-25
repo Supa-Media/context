@@ -114,9 +114,14 @@ test("a search that didn't answer says so, and goes again", async () => {
   await type("rope");
   expect(drawn()).toEqual([]);
   expect(document.body.textContent).toContain("That search didn’t load.");
-  mail.api.threads = threads;
+  let land = () => {};
+  mail.api.threads = async (...args) => (await new Promise<void>((done) => (land = done)), threads(...args));
   await act(async () => void [...document.querySelectorAll<HTMLElement>("*")].reverse().find((each) => each.textContent === "Try again")!.click());
   await settle(200);
+  // Not the whole of Done while it is asked again, and not "Nothing holds" either.
+  expect([drawn(), find("agent-mail-done-status")!.textContent]).toEqual([[], ""]);
+  await act(async () => land());
+  await settle();
   expect(drawn()).toEqual(["Rope order"]);
 });
 
@@ -174,7 +179,7 @@ test("what it finds comes a page at a time", async () => {
   expect(calls).toHaveLength(2);
   expect([calls[1]!.q, calls[1]!.next]).toEqual(["rope", "c1"]);
   await act(async () => calls[1]!.land(page(["2", "3"])));
-  expect(said(now.find)).toEqual(["1", "2", "3"]);
+  expect([said(now.find), now.find.whole]).toEqual([["1", "2", "3"], true]);
   await act(async () => now.find.more());
   expect(calls).toHaveLength(2);
 });

@@ -9,7 +9,8 @@ const WAIT_MS = 150;
 const LEAST = 2;
 
 interface Found {
-  q: string;
+  /** The words these are for: "" before any, and null once a search has failed, which holds nothing until the next answer. */
+  q: string | null;
   rows: ThreadRow[];
   next: string | null;
   people: PeopleMap;
@@ -21,6 +22,8 @@ export interface DoneFind {
   q: string;
   /** What matched, newest first, or null while there is nothing to show for it: the whole list stays. */
   rows: readonly ThreadRow[] | null;
+  /** Those are all that match. */
+  whole: boolean;
   /** The names in those rows. */
   people: PeopleMap;
   failed: boolean;
@@ -76,7 +79,7 @@ export function useDoneFind(api: Pick<MailApi, "threads">, chat: string | null):
         void api.threads(chat!, { closed: true, q: words }).then(
           (page) => turn === asked.current && setFound({ q: words, rows: page.threads, next: page.next, people: page.people ?? {} }),
           // What the last words found is not what these would have.
-          () => turn === asked.current && (setFound(NONE), setFailed(true)),
+          () => turn === asked.current && (setFound({ ...NONE, q: null }), setFailed(true)),
         ),
       WAIT_MS,
     );
@@ -101,7 +104,8 @@ export function useDoneFind(api: Pick<MailApi, "threads">, chat: string | null):
     on,
     q: on ? q : "",
     // The last answer stays while the next is asked, so the list doesn't blink between letters.
-    rows: !asks ? null : failed ? NONE.rows : found.q === "" ? null : found.rows,
+    rows: !asks || found.q === "" ? null : found.rows,
+    whole: found.next === null,
     people: found.people,
     failed,
     stuck,

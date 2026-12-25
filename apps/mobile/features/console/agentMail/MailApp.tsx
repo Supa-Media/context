@@ -461,7 +461,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         closedShown={doneOn}
         narrow={stacked}
         picks={topicPicks}
-        find={doneFind}
+        find={{ ...doneFind, toggle: () => (setClosedShown({ ...closedShown, [place.chat]: true }), doneFind.toggle()) }}
         {...topicActs(store, acts, topicPicks, place.chat, turns)}
         wanted={acts.next?.ask ?? null}
         onArrived={acts.arrived}
