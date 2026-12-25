@@ -1,32 +1,109 @@
 /**
  * @jest-environment jsdom
  */
-/** A note named while somebody types keeps the caret, though the app's copy of the text is a letter behind the editor. */
+/**
+ * A note named while somebody types keeps their letters and the caret, though the app's copy is a letter behind the
+ * editor (SUPA-442). The app says it is a rename: the texts can't, so a different note opens fresh however alike.
+ */
 import { expect, test } from "@jest/globals";
+import type { EditorView } from "@codemirror/view";
+import { editorReducer, emptyEditor } from "../../features/console/files/editor";
 import { editorEngaged } from "../../features/console/files/livePreview/engagement";
 import { mount, viewIn } from "./fixtures";
 
 const TEXT = "# Title\nw000 w001 w002";
+const OLD = "inbox/untitled.md";
+/** What the app sends down when the note at `OLD` gets its name. */
+const NAMED = { notePath: "inbox/Title.md", earlierPaths: [OLD] };
 
-test("the caret stays at the end of the sentence when the name changes a letter later", () => {
-  const m = mount({ value: TEXT, editable: true, notePath: "inbox/untitled.md" });
+const start = (value = TEXT) => {
+  const m = mount({ value, editable: true, notePath: OLD });
   const view = viewIn(m.container);
-  view.dispatch({ selection: { anchor: TEXT.length }, userEvent: "select.pointer" });
-  // One letter the app has not drawn back yet, then the new name with the older text, then the letter.
-  view.dispatch({ changes: { from: TEXT.length, insert: "x" }, selection: { anchor: TEXT.length + 1 }, userEvent: "input.type" });
-  m.update({ value: TEXT, notePath: "inbox/Title.md" });
-  m.update({ value: `${TEXT}x`, notePath: "inbox/Title.md" });
-  expect(view.state.doc.toString()).toBe(`${TEXT}x`);
-  expect(view.state.selection.main.head).toBe(TEXT.length + 1);
+  view.dispatch({ selection: { anchor: value.length }, userEvent: "select.pointer" });
+  return { m, view };
+};
+const type = (view: EditorView, s: string) => {
+  const at = view.state.selection.main.head;
+  view.dispatch({ changes: { from: at, insert: s }, selection: { anchor: at + s.length }, userEvent: "input.type" });
+};
+const seen = (view: EditorView) => ({ text: view.state.doc.toString(), caret: view.state.selection.main.head });
+const atEnd = (text: string) => ({ text, caret: text.length });
+
+test("the letter the app has not drawn stays, and the caret after it", () => {
+  const { m, view } = start();
+  type(view, "x");
+  m.update(NAMED);
+  expect(seen(view)).toEqual(atEnd(`${TEXT}x`));
+  m.update({ value: `${TEXT}x` });
+  expect(seen(view)).toEqual(atEnd(`${TEXT}x`));
   m.unmount();
 });
 
-test("another note still opens at its own beginning", () => {
-  const m = mount({ value: TEXT, editable: true, notePath: "a.md" });
-  const view = viewIn(m.container);
-  view.dispatch({ selection: { anchor: TEXT.length }, userEvent: "select.pointer" });
-  m.update({ value: "# Other\nwords of its own", notePath: "b.md" });
-  expect(view.state.selection.main.head).toBe(0);
+test("the next letter goes after it, and both are reported", () => {
+  const { m, view } = start();
+  type(view, "x");
+  m.update(NAMED);
+  type(view, "y");
+  m.update({ value: m.changes[m.changes.length - 1] });
+  expect(seen(view)).toEqual(atEnd(`${TEXT}xy`));
+  expect(m.changes).toEqual([`${TEXT}x`, `${TEXT}xy`]);
+  m.unmount();
+});
+
+test("a name that comes with an older copy takes no letter out", () => {
+  const { m, view } = start();
+  type(view, "x");
+  type(view, "y");
+  m.update({ value: `${TEXT}x`, ...NAMED });
+  expect(seen(view)).toEqual(atEnd(`${TEXT}xy`));
+  type(view, "z");
+  m.update({ value: `${TEXT}xyz` });
+  expect(seen(view)).toEqual(atEnd(`${TEXT}xyz`));
+  m.unmount();
+});
+
+test("letters typed in two places keep the caret", () => {
+  const { m, view } = start();
+  type(view, "x");
+  view.dispatch({ changes: { from: 2, insert: "Q" }, userEvent: "input.type" });
+  const before = seen(view);
+  m.update(NAMED);
+  expect(seen(view)).toEqual(before);
+  m.unmount();
+});
+
+test("words from somewhere else that come with the name are still put in", () => {
+  const { m, view } = start();
+  m.update({ value: `${TEXT} theirs`, ...NAMED });
+  expect(view.state.doc.toString()).toBe(`${TEXT} theirs`);
+  m.unmount();
+});
+
+test.each([
+  ["a stretch longer", `${TEXT} and more`],
+  ["a stretch shorter", TEXT.slice(0, -5)],
+  ["nothing like it", "Something else entirely"],
+])("a different note, %s, opens at its beginning", (_, value) => {
+  const { m, view } = start();
+  m.update({ value, notePath: "inbox/copy.md" });
+  expect(seen(view)).toEqual({ text: value, caret: 0 });
   expect(view.state.field(editorEngaged)).toBe(false);
   m.unmount();
+});
+
+test("a different note opens as itself when the first one's letter has not reached the app", () => {
+  const { m, view } = start("");
+  type(view, "x");
+  m.update({ value: "", notePath: "inbox/untitled-2.md" });
+  expect(seen(view)).toEqual({ text: "", caret: 0 });
+  m.unmount();
+});
+
+test("the app counts a note's earlier names from a rename, and none for a note it opens", () => {
+  const note = (path: string) => ({ path, text: TEXT, etag: "1", readOnly: false, visibility: "team" as const });
+  const opened = editorReducer(emptyEditor, { type: "opened", note: note(OLD) });
+  const once = editorReducer(opened, { type: "renamed", from: OLD, to: "a.md" });
+  const twice = editorReducer(once, { type: "renamed", from: "a.md", to: "b.md" });
+  expect(twice.earlierPaths).toEqual([OLD, "a.md"]);
+  expect(editorReducer(twice, { type: "opened", note: note("c.md") }).earlierPaths).toBeUndefined();
 });

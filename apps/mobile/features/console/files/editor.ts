@@ -54,6 +54,8 @@ export type EditorStatus =
 export interface EditorState {
   status: EditorStatus;
   path: string | null;
+  /** The names this note has had since it was opened here, oldest first: what tells a rename from another note. */
+  earlierPaths?: readonly string[];
   /** The text as last known on the server. What "unchanged" compares against. */
   baseline: string;
   /** What is in the textarea. */
@@ -378,7 +380,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, checking: undefined };
 
     case "renamed":
-      return state.path === action.from ? { ...state, path: action.to } : state;
+      return state.path === action.from ? { ...state, path: action.to, earlierPaths: [...(state.earlierPaths ?? []), action.from] } : state;
 
     case "closed":
       return emptyEditor;

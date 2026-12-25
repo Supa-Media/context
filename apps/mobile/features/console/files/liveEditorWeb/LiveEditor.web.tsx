@@ -104,6 +104,7 @@ export function LiveEditor({
   onMissingNote,
   onLinkHold,
   notePath,
+  earlierPaths,
   notePaths,
   notePathsWhole,
   onSubmitForm,
@@ -343,6 +344,8 @@ export function LiveEditor({
   // decide whether a write is a genuine external change or the echo of our own
   // last keystroke. See the module comment.
   const latestValue = useRef(value);
+  // The last few texts handed to `onChange` — see `followNote`.
+  const reported = useRef<string[]>([]);
 
   useEffect(() => {
     return mountEditor({
@@ -352,6 +355,7 @@ export function LiveEditor({
       editable, typingSoon,
       editableCompartment,
       latestValue,
+      reported,
       bound,
       presenceRef,
       handlers,
@@ -432,7 +436,7 @@ export function LiveEditor({
 
   const shownPath = useRef(notePath ?? null);
   useEffect(() => {
-    followNote({ view, shownPath, collab, bound, latestValue, notePath, value, shared: presence?.shared ?? null });
+    followNote({ view, shownPath, collab, bound, latestValue, reported, notePath, earlierPaths, value, shared: presence?.shared ?? null });
     // `value` is read, not depended on: a keystroke changes it under the same
     // path and is the effect below's business, not this one's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
