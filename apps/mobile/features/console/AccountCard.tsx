@@ -32,6 +32,8 @@ export interface AccountCardRow {
   accessibilityLabel?: string;
   /** Quiet text after the label: "yours" on your own workspace. */
   detail?: string;
+  /** Quiet words on a line of their own under the label, for what must never be cut: your role in a workspace. */
+  line?: string;
   /** A workspace's mark, or an icon. */
   leading?: ReactNode;
   /**
@@ -165,6 +167,14 @@ export function AccountCard({
                       {row.label}
                     </Text>
                   );
+                  const named =
+                    row.checked === true ? (
+                      <HereMark seed={row.label} group="account" style={[styles.current, row.line === undefined ? null : styles.currentOver]}>
+                        {words}
+                      </HereMark>
+                    ) : (
+                      words
+                    );
                   return (
                     <PressRow
                       key={row.id}
@@ -179,12 +189,13 @@ export function AccountCard({
                       {row.leading === undefined ? null : (
                         <View style={styles.leading}>{row.leading}</View>
                       )}
-                      {row.checked === true ? (
-                        <HereMark seed={row.label} group="account" style={styles.current}>
-                          {words}
-                        </HereMark>
+                      {row.line === undefined ? (
+                        named
                       ) : (
-                        words
+                        <View style={styles.lines}>
+                          {named}
+                          <Text variant="alsoLine">{row.line}</Text>
+                        </View>
                       )}
                       {row.detail === undefined ? null : (
                         <Text variant="treeMeta" numberOfLines={1} style={styles.detail}>
@@ -240,6 +251,9 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
     bold: { fontWeight: "600" },
     /** The swipe is a touch wider than the word, so it reads as marked; the word stays in line with the others. */
     current: { flexShrink: 1, paddingHorizontal: space.x1, marginHorizontal: -space.x1, alignSelf: "center" },
+    /** Over a second line the swipe starts where that line does, and ends with the name. */
+    currentOver: { alignSelf: "flex-start", maxWidth: "100%" },
+    lines: { flex: 1, minWidth: 0 },
     danger: { color: colors.critText },
     /** "yours", "3 left": at the row's far edge, as the mock has it. */
     detail: { marginLeft: "auto", paddingLeft: space.x2 },

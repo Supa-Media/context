@@ -138,8 +138,8 @@ function Section({
   );
 }
 
-/** As wide as the longest "Someone else's · Can edit" beside a name. */
-const SWITCH_WIDTH = 340;
+/** Room for a 24-letter name on one line. */
+const SWITCH_WIDTH = 300;
 
 /** "Shared · Owner": what kind of workspace, and what this person can do in it. */
 export function workspaceCaption(context: ConsoleContext): string {
@@ -208,7 +208,7 @@ function WorkspacePicker({
                 id: context.slug,
                 label: atName(context.slug),
                 accessibilityLabel: `${atName(context.slug)}, ${workspaceCaption(context)}`,
-                detail: workspaceCaption(context),
+                line: workspaceCaption(context),
                 leading: <WorkspaceMark label={atName(context.slug)} tone={context.status} icon={iconFor(context)} />,
                 checked: context.id === current.id,
                 testID: `settings-context-${context.slug}`,

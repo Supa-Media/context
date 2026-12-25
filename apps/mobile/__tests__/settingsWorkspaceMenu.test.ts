@@ -19,12 +19,16 @@ import { useDemoConsoleData } from "../features/console/useDemoConsoleData";
 let undo = () => {};
 afterEach(() => undo());
 
+const LONG = "harbor-refit-volunteers";
 function Home() {
-  return createElement(SettingsHome, { data: useDemoConsoleData(), sections: SETTINGS_SECTIONS, onSelect: () => {} });
+  const demo = useDemoConsoleData();
+  const guest = (id: string, role: "editor" | "member") => ({ id, slug: id, displayName: id, role, kind: "personal" as const, status: "ok" as const });
+  const data = { ...demo, contexts: [...demo.contexts, guest(LONG, "editor"), guest(`${LONG}-2`, "member")] };
+  return createElement(SettingsHome, { data, sections: SETTINGS_SECTIONS, onSelect: () => {} });
 }
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-test("Switch opens a named menu outside the page's own rows, and a press outside closes it", () => {
+function openHome() {
   const page = document.body.appendChild(document.createElement("div"));
   const root = createRoot(page);
   act(() => root.render(createElement(Home)));
@@ -32,6 +36,11 @@ test("Switch opens a named menu outside the page's own rows, and a press outside
     act(() => root.unmount());
     page.remove();
   };
+  return page;
+}
+
+test("Switch opens a named menu outside the page's own rows, and a press outside closes it", () => {
+  const page = openHome();
   expect(byId("settings-workspace-menu")).toBeNull();
   act(() => byId("settings-workspace-switcher")!.click());
   const menu = byId("settings-workspace-menu")!;
@@ -39,4 +48,20 @@ test("Switch opens a named menu outside the page's own rows, and a press outside
   expect(page.contains(menu)).toBe(false);
   act(() => byId("settings-workspace-menu-scrim")!.click());
   expect(byId("settings-workspace-menu")).toBeNull();
+});
+
+test.each([
+  [LONG, "Someone else's · Can edit"],
+  [`${LONG}-2`, "Someone else's · Can view"],
+])("a long name, %s, never takes room from the role under it", (slug, role) => {
+  openHome();
+  act(() => byId("settings-workspace-switcher")!.click());
+  const row = byId(`settings-context-${slug}`)!;
+  const words = (text: string) => Array.from(row.querySelectorAll<HTMLElement>("*")).find((node) => node.children.length === 0 && node.textContent === text)!;
+  const line = words(role);
+  // On a line of its own under the name, and free to wrap: only the name may end in "…".
+  expect(getComputedStyle(line.parentElement!).flexDirection).toBe("column");
+  expect(line.parentElement!.contains(words(`@${slug}`))).toBe(true);
+  expect(getComputedStyle(line).whiteSpace).not.toBe("nowrap");
+  expect(getComputedStyle(line).textOverflow).not.toBe("ellipsis");
 });
