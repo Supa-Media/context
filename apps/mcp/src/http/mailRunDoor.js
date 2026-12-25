@@ -35,7 +35,7 @@ import { readNoteAs, targetOf } from "../../../../packages/shared/src/texContrac
 import { readsAs, runWired, sessionFacts, texWorker } from "./noteRunDoor.js";
 import { deliveredKind } from "../mail/kinds.js";
 import { hasScope } from "../session.js";
-import { seatRunOf } from "../tools/seatRun.js";
+import { SEAT_ROUTE_WRITE, seatRunOf } from "../tools/seatRun.js";
 import { createControlPlane } from "../controlPlane/index.js";
 import { ownerName, texStoreStub, texTimers } from "../texStore/wire.js";
 
@@ -61,6 +61,14 @@ const MAX_SEAT_ANSWERS = 5;
 const SEAT_FOLLOW_UP_MS = 130_000;
 /** Follow-up runs one seat ask gets at most (`seatRunGrants.ts` `MAX_SEAT_RETRIES`). */
 const MAX_SEAT_RETRIES = 2;
+// Tex's Worker ends the whole `/tex/mail-run` request at 120 seconds and does not retry a failed run, and a follow-up is
+// kept only by code that still runs. So no answer is started unless its bound and the headroom fit before the limit,
+// and each answer is bounded, so a run that stops part way still keeps the follow-up for every unanswered ask
+// (Anvil's review of #1796, 6503156460).
+const SEAT_REQUEST_LIMIT_MS = 120_000;
+const SEAT_ANSWER_LIMIT_MS = 65_000;
+const SEAT_HEADROOM_MS = 10_000;
+const SEAT_MIN_ANSWER_MS = 5_000;
 
 const json = (body, status = 200) => Response.json(body, { status });
 const text = (value, max, min = 1) => typeof value === "string" && value.length >= min && value.length <= max;
@@ -165,15 +173,20 @@ export function seatTurns(noteText, _readThrough, asks) {
     // An ask the person already closed or answered is not sent to the model (Torvalds's review of #1796, cde43f98).
     const thread = states.find((each) => each.id === event.thread || (typeof each.id === "string" && each.id.endsWith(`:${event.thread}`)));
     if (thread !== undefined && (thread.state === "closed" || thread.state === "answered")) return false;
-    // A later line in its thread by someone other than its asker, not an ack, is the person (or their seat) answering it.
+    // Settled only by the person, or by someone answering from the asked position, in its thread after it: a later line
+    // that is not silent and not itself an ask. Another bot's ask or plain FYI in the same thread settles nothing, so
+    // two askers in one thread each still get an answer (Anvil's review of #1796, 6503156460). A person signs with
+    // their `@handle`; the asked position is named `role:`.
+    const askedPositions = [event.to, ...(Array.isArray(event.also) ? event.also : [])]
+      .filter((name) => typeof name === "string" && name.startsWith("role:"))
+      .map((name) => name.toLowerCase());
     if (
-      lines.some(
-        (each) =>
-          each.thread === event.thread &&
-          Date.parse(each.at) > Date.parse(event.at) &&
-          String(each.from).toLowerCase() !== String(event.from).toLowerCase() &&
-          !SILENT_KINDS.includes(each.mailKind),
-      )
+      lines.some((each) => {
+        if (each.thread !== event.thread || !(Date.parse(each.at) > Date.parse(event.at))) return false;
+        if (SILENT_KINDS.includes(each.mailKind) || deliveredKind(each.mailKind) === "ask") return false;
+        const from = String(each.from ?? "");
+        return from.startsWith("@") || askedPositions.includes(from.toLowerCase());
+      })
     )
       return false;
     // An ask Tex already answered (its ack reply in its thread, to its asker) is never answered again.
@@ -181,7 +194,8 @@ export function seatTurns(noteText, _readThrough, asks) {
     // which is not the ask's own time when the ask is a reply in an existing thread (Torvalds's review of #1796, 886f353f).
     // Only for the asks that answer's run had read: an answer that records them counts for those asks alone, so a later
     // ask from the same bot that arrived while the run worked is still answered (Torvalds's review of #1796, f6dba025).
-    // An answer from before the record keeps the thread match.
+    // An answer with no record answers nothing: only `/tex/mail-run` writes seat answers, and it always records them
+    // (Torvalds's follow-up 2 and Anvil's review of #1796, 6503156460).
     const root = typeof event.replyTo === "string" && event.replyTo !== "" ? event.replyTo : event.at;
     const answeredByTex = lines.some((each) => {
       if (
@@ -193,7 +207,7 @@ export function seatTurns(noteText, _readThrough, asks) {
       )
         return false;
       const recorded = answeredAsksOf(each.text);
-      return recorded === null || recorded.has(event.at + "|" + String(event.from).toLowerCase());
+      return recorded !== null && recorded.has(event.at + "|" + String(event.from).toLowerCase());
     });
     if (answeredByTex) return false;
     return true;
@@ -202,7 +216,9 @@ export function seatTurns(noteText, _readThrough, asks) {
   // Every named ask, not only the newest lines: the token names at most MAX_SEAT_ASKS.
   for (const event of fresh) {
     const root = typeof event.replyTo === "string" && event.replyTo !== "" ? event.replyTo : event.at;
-    groups.set(root, [...(groups.get(root) ?? []), event]);
+    // One turn per asker in a thread, so each asker is answered in its own thread and none is folded into another's.
+    const key = root + "|" + String(event.from).toLowerCase();
+    groups.set(key, [...(groups.get(key) ?? []), event]);
   }
   // Oldest thread first, so a seat run's read mark moves forward one answered thread at a time.
   return [...groups.values()].sort((a, b) => Date.parse(a[a.length - 1].at) - Date.parse(b[b.length - 1].at)).map((group) => {
@@ -265,6 +281,8 @@ async function serveRun(request, store, session, env, deps) {
   // `person_said` (`apps/mcp/src/tools/session.js` `judgedGate`). Tex's Worker marks each of its calls the same way.
   const run = { ...session, egress: { ...(session.egress ?? {}), complete: true, ledger: newLedger(), texting: false, ownRun: true } };
   Object.defineProperty(run, "accessToken", { value: session.accessToken, enumerable: false });
+  // Only this route's own dispatch may write a seat answer; the model's calls on Tex's door never carry the mark.
+  if (seat !== null) run[SEAT_ROUTE_WRITE] = true;
   const dispatch = (deps.dispatchFor ?? readsAs)(store, run);
   const readStarted = Date.now();
   const note = await readNoteAs(dispatch, path, target.context);
@@ -289,10 +307,27 @@ async function serveRun(request, store, session, env, deps) {
   let outcome = "failed";
   let sent = false;
   let answered = 0;
+  const clock = deps.now ?? Date.now;
+  const requestLimit = deps.seatRequestLimitMs ?? SEAT_REQUEST_LIMIT_MS;
+  const answerLimit = deps.seatAnswerLimitMs ?? SEAT_ANSWER_LIMIT_MS;
+  const minAnswer = deps.seatMinAnswerMs ?? SEAT_MIN_ANSWER_MS;
+  const tried = new Set();
   for (const turn of turns) {
+    let bound = answerLimit;
+    if (seat !== null) {
+      const left = requestLimit - (clock() - started) - SEAT_HEADROOM_MS;
+      bound = Math.min(answerLimit, left);
+      if (bound < minAnswer) {
+        // Not enough time left for another answer and the follow-up: leave this and every later ask for the follow-up.
+        seatMarkStuck = true;
+        break;
+      }
+      tried.add(turn);
+    }
     let result;
+    let timedOut = false;
     try {
-      result = await tex.mailRun({
+      const call = tex.mailRun({
         grantToken: session.accessToken,
         session: sessionFacts(session),
         // A seat run reaches no texts: its token opens nothing of the person's own (`tools/seatRun.js`).
@@ -305,8 +340,16 @@ async function serveRun(request, store, session, env, deps) {
         audience: note.audience,
         noteReadMs: Date.now() - readStarted,
       });
+      result = seat !== null ? await boundedAnswer(call, bound) : await call;
+      if (result?.outcome === "seat_timeout") timedOut = true;
     } catch (error) {
       result = { outcome: "failed", error: String(error?.name ?? "Error") };
+    }
+    if (timedOut) {
+      // The answer never came back in time: this ask and every later one wait for the follow-up.
+      seatMarkStuck = true;
+      if (outcome !== "answered") outcome = "failed";
+      break;
     }
     const each = typeof result?.outcome === "string" ? result.outcome : "failed";
     // The day's seat runs are used up: no answer will come today, so nothing is followed up (Torvalds's review, cde43f98).
@@ -341,10 +384,11 @@ async function serveRun(request, store, session, env, deps) {
     // waiting for their first turn are never starved by retries they did not use (Torvalds's review of #1796, 4e980369).
     const again = [
       ...turns
-        .filter((turn) => !seatDone.has(turn))
+        .filter((turn) => !seatDone.has(turn) && tried.has(turn))
         .flatMap((turn) => turn.asks)
         .filter((ask) => ask.attempt < MAX_SEAT_RETRIES)
         .map((ask) => ({ ...ask, attempt: ask.attempt + 1 })),
+      ...turns.filter((turn) => !seatDone.has(turn) && !tried.has(turn)).flatMap((turn) => turn.asks).map((ask) => ({ ...ask, attempt: ask.attempt })),
       ...leftOver.flatMap((turn) => turn.asks).map((ask) => ({ ...ask, attempt: ask.attempt })),
     ];
     if (again.length > 0 && (leftOver.length > 0 || turns.some((turn) => !seatDone.has(turn)))) {
@@ -353,6 +397,15 @@ async function serveRun(request, store, session, env, deps) {
   }
   console.log(JSON.stringify({ event: "mail_run", outcome, sent, answered, seat: seat !== null, ms: (deps.now ?? Date.now)() - started }));
   return json({ outcome, sent, ...(seat !== null ? { answered } : {}) });
+}
+
+/** A seat answer, or `{ outcome: "seat_timeout" }` when it has not come back within `ms`. */
+function boundedAnswer(promise, ms) {
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ outcome: "seat_timeout" }), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 /**

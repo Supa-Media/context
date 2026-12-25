@@ -190,10 +190,11 @@ test("a seat run is refused email, calendar, contacts, Slack, texts and the vaul
   }
 });
 
-test("a seat run is refused every other write: another note, mail to another thread, a share link, a job; its answer runs", () => {
+test("a seat run is refused every other write: another note, mail to another thread, a share link, a job; and its own answer", () => {
   const session = seatSession();
   const answer = { path: PATH, mail: { text: "Approved.", to: "steve-jobs", reply_to: AT, used: 0 } };
-  assert.equal(seatRunRefusal(session, { name: "write_note", arguments: answer }), null, "its answer in the asking thread");
+  // The model writes no mail itself during a seat run (Anvil's review of #1796, 6503156460): even its own answer is refused.
+  assert.equal(seatRunRefusal(session, { name: "write_note", arguments: answer }), SEAT_RUN_REFUSAL, "the model's own answer is refused");
   for (const [why, name, args] of [
     ["a save of the asking note", "write_note", { path: PATH, content: "# x" }],
     ["a write to another note", "write_note", { path: "shared/zq-team.md", content: "# x" }],
@@ -273,7 +274,7 @@ test("lines from a non-member, an ownerless bot, a former member, plain notes, a
 });
 
 /** The door's session, store and dispatch for one run, as `texMail.test.mjs` drives it. */
-function doorWorld({ session = seatSession(), box = {}, note = noteWith(NOISY), noteNow = undefined, duringRun = undefined, answers = ["Yes, approved.", "Yes, signed."], controlPlane = undefined, byAsk = undefined, onWrite = undefined, outcome = undefined } = {}) {
+function doorWorld({ session = seatSession(), box = {}, note = noteWith(NOISY), noteNow = undefined, duringRun = undefined, answers = ["Yes, approved.", "Yes, signed."], controlPlane = undefined, byAsk = undefined, onWrite = undefined, outcome = undefined, mailRun = undefined, extraDeps = {} } = {}) {
   const calls = [];
   const runs = [];
   const read = [];
@@ -285,7 +286,7 @@ function doorWorld({ session = seatSession(), box = {}, note = noteWith(NOISY), 
     texts: {},
   };
   let n = 0;
-  const texting = texWorkerFor({ node: { id: "mailRun", on: true }, runNoteRun: async (input) => (runs.push(input), duringRun?.(), outcome !== undefined ? { outcome } : { outcome: "answered", answer: byAsk !== undefined ? byAsk(input.ask) : answers[n++ % answers.length] }) });
+  const texting = texWorkerFor({ node: { id: "mailRun", on: true }, runNoteRun: async (input) => (runs.push(input), duringRun?.(), mailRun !== undefined ? mailRun(input, runs.length) : outcome !== undefined ? { outcome } : { outcome: "answered", answer: byAsk !== undefined ? byAsk(input.ask) : answers[n++ % answers.length] }) });
   const deps = {
     dispatchFor: () => async (name, args) => {
       calls.push([name, args]);
@@ -295,6 +296,7 @@ function doorWorld({ session = seatSession(), box = {}, note = noteWith(NOISY), 
     },
     texting,
     ...(controlPlane === undefined ? {} : { controlPlane }),
+    ...extraDeps,
   };
   const request = (body = { workspaceId: "ws_supa", path: PATH, mailboxId: BOX }) => new Request("https://gateway/tex/mail-run", { method: "POST", body: JSON.stringify(body) });
   return { run: (body) => handleMailRun(request(body), store, session, "/tex/mail-run", {}, null, deps), calls, runs, read, texting, session };
@@ -313,7 +315,8 @@ test("two asks from two bots get two answers, each a reply in its own thread, an
     ["write_note", { path: PATH, mail: { text: withAnsweredAsks("Yes, signed.", [{ at: AT2, from: "grok-bot" }]), to: "grok-bot", used: 0, kind: "ack", reply_to: AT2 } }],
   ]);
   // Each is the one write the seat gate lets through, and the run reaches no texts of the person's.
-  for (const [name, args] of writes) assert.equal(seatRunRefusal(world.session, { name, arguments: args }), null);
+  // Written by `/tex/mail-run` itself; the same write made by the model with the seat token is refused.
+  for (const [name, args] of writes) assert.equal(seatRunRefusal(world.session, { name, arguments: args }), SEAT_RUN_REFUSAL);
   for (const call of world.texting.calls.filter((entry) => entry.method === "mailRun")) {
     assert.equal(call.call.texts, false);
     assert.equal(call.call.grantToken, TOKEN);
@@ -352,9 +355,9 @@ test("a seat run's answer is an ack, so the ask stays waiting on the person's se
   const writes = world.calls.filter(([name]) => name === "write_note");
   assert.ok(writes.length > 0);
   for (const [, args] of writes) assert.equal(args.mail.kind, "ack");
-  // The model's own write of its answer is turned into an ack too.
+  // The model's own write of its answer is refused: only `/tex/mail-run` writes it (Anvil's review of #1796, 6503156460).
   const modelWrite = { name: "write_note", arguments: { path: PATH, mail: { text: "Yes, approved.", to: "steve-jobs", used: 0, reply_to: AT } } };
-  assert.equal(seatRunRefusal(seatSession(), modelWrite), null);
+  assert.equal(seatRunRefusal(seatSession(), modelWrite), SEAT_RUN_REFUSAL);
   const note = noteWith([
     say(AT, "steve-jobs", "role:pos-12", "Please approve the post"),
     say("2026-12-24T20:08:00.000Z", "tex", "steve-jobs", "Yes, approved.", "ack", { replyTo: AT }),
@@ -459,9 +462,9 @@ test("an ask the person already closed or answered is not sent to the model", as
   const base = [{ at: AT, from: "steve-jobs", to: "role:pos-12", text: "[topic: Post] Can you approve the post?", kind: "ask" }, { at: AT2, from: "grok-bot", to: "role:pos-12", text: "[topic: Budget] Is the budget signed off?", kind: "ask" }];
   const closed = mailNote([...base, { at: "2026-12-24T20:08:00.000Z", from: "mira", to: "steve-jobs", text: "Closing this.", kind: "close", re: AT }]);
   assert.deepEqual(seatTurns(closed, "2026-12-24T19:00:00.000Z", NAMED).map((turn) => turn.replyTo), [AT2]);
-  const answered = mailNote([...base, { at: "2026-12-24T20:08:00.000Z", from: "mira", to: "grok-bot", text: "Signed." }].map((e, i) => (i === 2 ? { ...e, re: AT2 } : e)));
+  const answered = mailNote([...base, { at: "2026-12-24T20:08:00.000Z", from: "@mira", to: "grok-bot", text: "Signed." }].map((e, i) => (i === 2 ? { ...e, re: AT2 } : e)));
   assert.deepEqual(seatTurns(answered, "2026-12-24T19:00:00.000Z", NAMED).map((turn) => turn.replyTo), [AT]);
-  const texAnswered = mailNote([...base, { at: "2026-12-24T20:08:00.000Z", from: "tex", to: "steve-jobs", text: "Approved.", kind: "ack", re: AT }]);
+  const texAnswered = mailNote([...base, { at: "2026-12-24T20:08:00.000Z", from: "tex", to: "steve-jobs", text: withAnsweredAsks("Approved.", [{ at: AT, from: "steve-jobs" }]), kind: "ack", re: AT }]);
   assert.deepEqual(seatTurns(texAnswered, "2026-12-24T19:00:00.000Z", NAMED).map((turn) => turn.replyTo), [AT2]);
 });
 

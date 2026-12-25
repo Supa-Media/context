@@ -10,8 +10,11 @@
  *  - **Bounded or refused.** A `seatRun` payload that reaches more than its one shared workspace, reads it as an owner,
  *    carries granted names or `context:private`, or comes from any client but the texting one is an auth failure
  *    (`sessionPayload.js` `seatRunField`).
- *  - **Tools.** Only note reads (`SEAT_RUN_READS`) and one write: mail on the asking note, a plain note-kind line that
- *    replies (`reply_to`) to one of the asks its token names, with nothing else beside it; a reply to any other line on the note is mail to another thread and is refused. Every other write, send, share, link, job, vault,
+ *  - **Tools.** Only note reads (`SEAT_RUN_READS`). The model writes no mail itself during a seat run: every
+ *    `write_note`, and so every mail write, made with a seat token is refused (Anvil's review of #1796, 6503156460).
+ *    Only `/tex/mail-run` writes the answer, to the turn's own asker, through its own dispatch marked
+ *    `SEAT_ROUTE_WRITE` (`http/mailRunDoor.js`); that one write is mail on the asking note, an ack reply (`reply_to`)
+ *    to one of the asks its token names, with nothing else beside it. Every other write, send, share, link, job, vault,
  *    email, calendar, contacts, Slack or texts call is refused by name, so a tool added later is refused too.
  *  - **Tex's actions.** Only `tex_model` (a model call that reads nothing of the person's); the 1:1 ledger, Tex's
  *    state and notes, the vault, connectors and every other action are refused.
@@ -42,6 +45,12 @@ export function seatRunOf(session) {
 
 const plainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
+/**
+ * Marks the dispatch `/tex/mail-run` writes a seat answer through. It lives only on that in-process session object, so
+ * no call arriving on Tex's door with a seat token can carry it.
+ */
+export const SEAT_ROUTE_WRITE = Symbol("seatRouteWrite");
+
 /** Whether `args` is the run's one write: a note-kind reply into a thread on its own note, and nothing more. */
 export function isSeatAnswer(seat, args) {
   if (!plainObject(args) || !plainObject(args.mail)) return false;
@@ -69,7 +78,7 @@ export function seatRunRefusal(session, call) {
   const args = plainObject(call?.arguments) ? call.arguments : {};
   if (args.context !== undefined && args.context !== null) return SEAT_RUN_REFUSAL;
   if (SEAT_RUN_READS.has(name)) return null;
-  if (name === "write_note" && isSeatAnswer(seat, args)) return null;
+  if (name === "write_note" && session?.[SEAT_ROUTE_WRITE] === true && isSeatAnswer(seat, args)) return null;
   return SEAT_RUN_REFUSAL;
 }
 

@@ -795,6 +795,7 @@ test/treeChanges.test.mjs
 test/botRunnerGrants.test.mjs
 test/texSeatWake.test.mjs
 test/texSeatRun.test.mjs
+test/texSeatAnvilReview.test.mjs
 test/texSeatRunObject.test.mjs
 test/texBots.test.mjs
 test/texBots.workerd.test.mjs
