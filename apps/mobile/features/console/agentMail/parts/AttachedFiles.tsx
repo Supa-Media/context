@@ -56,7 +56,7 @@ function Picture({ file, alone }: { file: AttachedFile; alone: boolean }) {
       {read === null ? null : alone ? (
         // Its edge is its own, and it fills it: a wide one takes less than the height kept for it, and no box is drawn round the rest.
         <View style={[styles.picture, FIXED.itself, { aspectRatio: ratio }]}>
-          <Image source={{ uri: read.url }} accessibilityIgnoresInvertColors resizeMode={ratio < ALONE.least / ALONE.height ? "contain" : "cover"} style={FIXED.fill} />
+          <Image source={{ uri: read.url }} accessibilityIgnoresInvertColors resizeMode={read.size === null || ratio < ALONE.least / ALONE.height ? "contain" : "cover"} style={FIXED.fill} />
         </View>
       ) : (
         <Image source={{ uri: read.url }} accessibilityIgnoresInvertColors resizeMode="contain" style={FIXED.fill} />

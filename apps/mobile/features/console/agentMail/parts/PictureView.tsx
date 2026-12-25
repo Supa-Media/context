@@ -24,6 +24,7 @@ import { readPicture, usePicture, type Kept, type Shown } from "./usePicture";
 
 const SAID_MS = 2000;
 const STEP = 1.5;
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 export function PictureView({ pictures, kept, at, onAt, onClose }: { pictures: readonly Shown[]; kept: Kept; /** Which one shows. */ at: number; onAt: (at: number) => void; onClose: () => void }) {
   const styles = useThemedStyles(makeStyles);
@@ -35,8 +36,8 @@ export function PictureView({ pictures, kept, at, onAt, onClose }: { pictures: r
   const [said, setSaid] = useState<{ key: string; words: string } | null>(null);
   const keys = useRef<StageKeys>(null);
   const [larger, setLarger] = useState(false);
-  const step = (by: -1 | 1) => {
-    if (pictures[at + by] === undefined) return false;
+  const step = (by: number) => {
+    if (by === 0 || pictures[at + by] === undefined) return false;
     onAt(at + by);
     return true;
   };
@@ -53,7 +54,9 @@ export function PictureView({ pictures, kept, at, onAt, onClose }: { pictures: r
   }, [said]);
   const press = useRef<(key: string) => boolean>(() => false);
   press.current = (key) => {
-    if (key === "ArrowRight" || key === "ArrowLeft") return step(key === "ArrowRight" ? 1 : -1), true;
+    // Fitted, the side arrows go through the pictures; on a larger one all four move about it.
+    const way = ARROWS[key];
+    if (way !== undefined) return keys.current?.move(...way) || step(way[0]), true;
     if (key === "+" || key === "=" || key === "-") return keys.current?.by(key === "-" ? 1 / STEP : STEP), true;
     if (key === "0") return keys.current?.fit(), true;
     // The page under it closes its thread on Escape; here it goes to the picture, which closes as the key comes up.

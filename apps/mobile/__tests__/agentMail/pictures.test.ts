@@ -217,6 +217,10 @@ test("the keys make it larger, smaller and fit it", async () => {
   await key("+");
   await new Promise((done) => setTimeout(done, 250));
   expect(drawn().scale).toBe(1.5);
+  // Larger, an arrow moves about it, up to its edge.
+  await key("ArrowRight");
+  await new Promise((done) => setTimeout(done, 250));
+  expect(drawn()).toEqual({ x: -250, y: 0, scale: 1.5 });
   await key("0");
   await new Promise((done) => setTimeout(done, 250));
   expect(drawn().scale).toBe(1);
@@ -270,8 +274,10 @@ test("one that did not load can be asked for again", async () => {
   expect(page.reads).toHaveLength(2);
 });
 
-test("one whose size can't be read still opens, in the whole room", async () => {
+test("one whose size can't be read is drawn whole, and still opens, in the whole room", async () => {
   await show([["Ramp.png"]], null);
+  const ink = [...find("agent-mail-picture")!.querySelectorAll<HTMLElement>("div")].find((each) => each.style.backgroundImage !== "")!;
+  expect(getComputedStyle(ink).backgroundSize).toBe("contain");
   await open();
   expect(find("agent-mail-picture-full")!.style.width).toBe("1000px");
 });

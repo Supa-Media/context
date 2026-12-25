@@ -23,6 +23,8 @@ const AWAY_PX = 90;
 export interface StageKeys {
   by: (factor: number) => void;
   fit: () => void;
+  /** Moves a larger one along by half the room; answers whether it was larger. */
+  move: (x: number, y: number) => boolean;
   /** To its own size, or back to fitted. */
   press: () => void;
 }
@@ -57,6 +59,12 @@ export function PictureStage({ read, name, onStep, onAway, onLarger, keys }: { r
       }
     };
     const to = (scale: number, point: Point, gently = false) => put(zoomed(now.current.at, Math.max(1, Math.min(mostScale(own()), scale)), point), gently);
+    const move = (x: number, y: number) => {
+      const { at, room: of } = now.current;
+      if (at.scale <= 1 || of === null) return false;
+      put({ ...at, x: at.x - (x * of.width) / 2, y: at.y - (y * of.height) / 2 }, true);
+      return true;
+    };
     const press = (point: Point) => (now.current.at.scale > 1 ? put(FITTED, true) : to(pressScale(own()), point, true));
     const points = (event: GestureResponderEvent): Point[] => {
       const { touches, pageX, pageY } = event.nativeEvent;
@@ -126,6 +134,7 @@ export function PictureStage({ read, name, onStep, onAway, onLarger, keys }: { r
       put,
       to,
       press,
+      move,
       handlers: responder.panHandlers,
       place,
       by: (type: string) => void (mouse = type === "mouse"),
@@ -139,7 +148,7 @@ export function PictureStage({ read, name, onStep, onAway, onLarger, keys }: { r
   const [width, height] = [fit?.width, fit?.height];
   useEffect(() => hand.put(FITTED), [hand, width, height]);
   useEffect(() => {
-    keys.current = { by: (factor) => hand.to(now.current.at.scale * factor, { x: 0, y: 0 }, true), fit: () => hand.put(FITTED, true), press: () => hand.press({ x: 0, y: 0 }) };
+    keys.current = { by: (factor) => hand.to(now.current.at.scale * factor, { x: 0, y: 0 }, true), fit: () => hand.put(FITTED, true), move: hand.move, press: () => hand.press({ x: 0, y: 0 }) };
     return () => {
       keys.current = null;
     };
@@ -175,8 +184,9 @@ export function PictureStage({ read, name, onStep, onAway, onLarger, keys }: { r
       testID="agent-mail-picture-room"
     >
       {fit === null ? null : (
-        <Animated.View style={[styles.picture, fit, CURSOR[larger ? "larger" : "fitted"], { transform: [{ translateX: moved.x }, { translateY: moved.y }, { scale: moved.scale }] }]} testID="agent-mail-picture-full">
+        <Animated.View style={[fit, CURSOR[larger ? "larger" : "fitted"], { transform: [{ translateX: moved.x }, { translateY: moved.y }, { scale: moved.scale }] }]} testID="agent-mail-picture-full">
           <Image source={{ uri: read.url }} accessibilityLabel={name} accessibilityIgnoresInvertColors resizeMode="contain" style={styles.fill} />
+          <View style={styles.edge} />
         </Animated.View>
       )}
     </View>
@@ -189,6 +199,6 @@ const makeStyles = (colors: Colors) =>
     // The browser leaves every touch here to the picture.
     room: { flex: 1, minHeight: 0, alignItems: "center", justifyContent: "center", overflow: "hidden", touchAction: "none", userSelect: "none" } as never,
     // A pale picture on paper still shows where it ends.
-    picture: { boxShadow: `0 0 0 1px ${colors.line}` },
+    edge: { position: "absolute", inset: 0, borderWidth: 1, borderColor: colors.line },
     fill: { width: "100%", height: "100%" },
   });
