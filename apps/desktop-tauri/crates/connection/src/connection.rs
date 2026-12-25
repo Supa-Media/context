@@ -4,8 +4,19 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 
 use crate::oauth::Connector;
+use crate::owner::Owner;
 use crate::record::ConnectionRecord;
 use crate::store::SecretStore;
+
+/// A token with where it goes and whose it is, all read at one moment. Asked for
+/// one by one, somebody else could connect in between.
+#[derive(Clone)]
+pub struct Credential {
+    pub base_url: String,
+    pub token: String,
+    pub scope: String,
+    pub owner: Owner,
+}
 
 /// What a crate that calls the gateway needs, and all of it.
 #[async_trait]
@@ -21,6 +32,11 @@ pub trait TokenSource: Send + Sync + 'static {
     /// machine is then not connected, or was revoked. With an address, the
     /// renewal could not get through, so ask again later.
     async fn token(&self) -> Option<String>;
+    /// [`TokenSource::token`] and whose it is. For anything that was saved
+    /// before it is sent, because the person may have changed since.
+    async fn credential(&self) -> Option<Credential>;
+    /// Whose this machine's connection is, without asking anybody.
+    fn owner(&self) -> Option<Owner>;
     /// The gateway answered 401 to this token: do not hand it out again.
     async fn refused(&self, token: &str);
 }
@@ -123,10 +139,7 @@ impl GatewayConnection {
 
     fn good_token(&self) -> Option<String> {
         let held = self.held.read().unwrap();
-        let record = held.record.as_ref()?;
-        (record.expires_at > now_ms())
-            .then(|| record.access_token.clone())
-            .flatten()
+        held.record.as_ref()?.good_token().map(str::to_owned)
     }
 
     /// The keychain can wait on a dialog, so it never runs on an async thread.
@@ -177,6 +190,22 @@ impl TokenSource for GatewayConnection {
             }
             Err(_) => None,
         }
+    }
+
+    async fn credential(&self) -> Option<Credential> {
+        self.token().await?;
+        let held = self.held.read().unwrap();
+        let record = held.record.as_ref()?;
+        Some(Credential {
+            base_url: record.gateway_base_url.clone(),
+            token: record.good_token()?.to_owned(),
+            scope: record.scope.clone(),
+            owner: record.into(),
+        })
+    }
+
+    fn owner(&self) -> Option<Owner> {
+        self.held.read().unwrap().record.as_ref().map(Owner::from)
     }
 
     async fn refused(&self, token: &str) {

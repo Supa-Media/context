@@ -755,6 +755,7 @@ dependencies = [
  "block2",
  "context-connection",
  "context-desktop-bridge",
+ "context-outbox",
  "context-settings",
  "dispatch2",
  "getrandom 0.4.4",
@@ -826,6 +827,8 @@ version = "0.0.0"
 dependencies = [
  "aes 0.9.4",
  "cbc 0.2.1",
+ "context-connection",
+ "context-outbox",
  "libc",
  "pbkdf2",
  "rusty-leveldb",
@@ -865,6 +868,7 @@ dependencies = [
 name = "context-outbox"
 version = "0.1.0"
 dependencies = [
+ "context-connection",
  "reqwest",
  "serde",
  "serde_json",
