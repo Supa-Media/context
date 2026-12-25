@@ -311,6 +311,7 @@ const FLAGS = Object.freeze({
   "bots.on-tex": { label: "Bots on Tex's system", description: "A bot whose card says system: tex runs on Tex's graph, and the bots list and bot page show the new controls. Off: every bot stays on the bot runner, whatever its card says.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "bots.work-list": { label: "One work list", description: "A bot's threads and Tex's long jobs are one list, kept by the orchestrator. Off: today's threads and jobs.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "tex.no-group-lending": { label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  "tex.group-roster": { label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
