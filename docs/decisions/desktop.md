@@ -185,3 +185,7 @@ See [The runner stays its own program](./desktop/machine-host.md).
 
 Two runs by hand: one signs, one publishes those same files. See
 [Releasing the Rust app](./desktop/release.md).
+
+### The Mac app draws the console in WebKit
+
+In [The Mac app draws the console in WebKit](./desktop/webkit.md#the-mac-app-draws-the-console-in-webkit).

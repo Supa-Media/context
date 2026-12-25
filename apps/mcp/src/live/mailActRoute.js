@@ -8,8 +8,12 @@
  *   { close: thread }                       a thread closed by its id
  *   { rename: { thread, topic } }           a thread renamed by its id
  *   { seen: thread | "all" | "closed", at }            read up to `at`, in milliseconds, on every device of the person's
+ *   { seen: thread, unread: true }           marked unread again, until they read it
  *     → { ok: true, thread, chat, at }  or  { problem } in words the page shows, with a 4xx or 503
- *   { pin: { chat, on } }                  a chat pinned for this person, or unpinned (`mailRows/pins.js`) → { ok: true }
+ *   { pin: { chat, on, section? } }        a chat pinned for this person, or put in a section of theirs, or taken out of
+ *     either (`mailRows/pins.js`) → { ok: true }
+ *   { later: { asks, until } }             asks of theirs put off until then, in milliseconds, or brought back with null
+ *     (`mailRows/later.js`) → { ok: true }
  *   { closeAsks: { asks, reason } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
  *   { answerAsk: { ask, text } }            one ask answered where it sits
  *   { reopen: asks, reason? }               closed asks opened again (`asks/reopenAsks.js`)
@@ -55,7 +59,7 @@ const { MAX_TOPIC, mailName, parseMail } = mail;
 export { sayRefusal };
 
 
-export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "pin", "closeAsks", "answerAsk", "reopen"]);
+export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "pin", "later", "closeAsks", "answerAsk", "reopen"]);
 /** A message of `MAX_TEXT` characters, each up to six bytes as JSON may escape it, and the short fields beside it. */
 const MAX_BODY_BYTES = MAX_TEXT * 6 + 4096;
 
@@ -84,7 +88,7 @@ async function actOf(request) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
   const act = MAIL_ACTS.find((name) => Object.hasOwn(body, name));
   if (act === undefined) return null;
-  const allowed = act === "seen" ? ["seen", "at"] : act === "reopen" ? ["reopen", "reason"] : [act];
+  const allowed = act === "seen" ? ["seen", "at", "unread"] : act === "reopen" ? ["reopen", "reason"] : [act];
   return Object.keys(body).every((key) => allowed.includes(key)) ? { act, body } : { act: null };
 }
 
@@ -246,26 +250,39 @@ async function rename(open, value) {
 }
 
 /** Read marks go to the object, which takes whose they are from the judged reader (`workspaceStore/mailRows/seen.js`). */
-async function seen(store, { seen: thread, at }) {
-  if (typeof thread !== "string" || !Number.isSafeInteger(at) || at <= 0) return stop(SAY.unreadable);
+async function seen(store, { seen: thread, at, unread }) {
+  const mark = unread === true && at === undefined ? { unread } : { at };
+  if (typeof thread !== "string" || (mark.unread !== true && (unread !== undefined || !Number.isSafeInteger(at) || at <= 0))) return stop(SAY.unreadable);
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client?.mailRows?.seen !== "function") return stop(SAY.busy, 503);
-  const answer = await reader.client.mailRows.seen({ thread, at, ...reader.judged }).catch(() => null);
+  const answer = await reader.client.mailRows.seen({ thread, ...mark, ...reader.judged }).catch(() => null);
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
   return answer.ok === true ? { ok: true, thread, chat: answer.chat, at: answer.at } : stop(SAY.missing, 404);
 }
 
 /** A pin is the person's own, as a read mark is, so whoever may read mail may keep one. */
 async function pinChat(store, value) {
-  const { chat, on } = fieldsOf(value, ["chat", "on"]);
-  if (typeof chat !== "string" || typeof on !== "boolean") return stop(SAY.unreadable);
+  const { chat, on, section } = fieldsOf(value, ["chat", "on", "section"]);
+  if (typeof chat !== "string" || typeof on !== "boolean" || (section !== undefined && (!on || typeof section !== "string"))) return stop(SAY.unreadable);
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client?.mailRows?.pin !== "function") return stop(SAY.busy, 503);
   const { handles } = readerOf(store.actor, reader.workspaceId);
-  const answer = await reader.client.mailRows.pin({ op: on ? "pin" : "unpin", chat, handles, ...reader.judged }).catch(() => null);
+  const answer = await reader.client.mailRows.pin({ op: on ? "pin" : "unpin", chat, ...(section === undefined ? {} : { section }), handles, ...reader.judged }).catch(() => null);
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
   if (answer.ok === true) return { ok: true };
-  return answer.error === "full" ? stop(SAY.pinsFull, 409) : stop(SAY.missing, 404);
+  return answer.error === "full" ? stop(SAY.pinsFull, 409) : answer.error === "invalid" ? stop(SAY.section) : stop(SAY.missing, 404);
+}
+
+/** Putting an ask off is the person's own, as a pin is, and tells nobody. */
+async function putOff(store, value) {
+  const { asks, until } = fieldsOf(value, ["asks", "until"]);
+  const reader = objectReader(store?.objectReading ?? {});
+  if (reader === null || typeof reader.client?.mailRows?.later !== "function") return stop(SAY.busy, 503);
+  const { handles } = readerOf(store.actor, reader.workspaceId);
+  const answer = await reader.client.mailRows.later({ asks, until, handles, ...reader.judged }).catch(() => null);
+  if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
+  if (answer.ok === true) return { ok: true };
+  return answer.error === "not_found" ? stop(SAY.askGone, 404) : stop(SAY.unreadable);
 }
 
 /** Several asks closed with one reason, or one answered, from the Asks list (`asks/closeAsks.js`). */
@@ -292,9 +309,9 @@ async function perform(store, session, act, body) {
   if (act === null) return stop(SAY.unreadable);
   if (session?.actorClientId !== CONSOLE_CLIENT_ID || typeof session.actorUserId !== "string" || session.actorUserId === "") return stop(SAY.readOnly, 403);
   if (act === "seen") return await seen(store, body);
-  if (act === "pin") {
+  if (act === "pin" || act === "later") {
     store.actor = actorFor(session);
-    return await pinChat(store, body.pin);
+    return act === "pin" ? await pinChat(store, body.pin) : await putOff(store, body.later);
   }
   if (!hasScope(session, SCOPE_WRITE)) return stop(SAY.readOnly, 403);
   if (act === "closeAsks" || act === "answerAsk" || act === "reopen") {

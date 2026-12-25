@@ -60,6 +60,7 @@ jobs:
             apps/mobile/features/console/presence/**
             apps/mobile/features/chaos/figureGeometry.ts
             apps/mobile/features/chaos/texMarkDom.ts
+            apps/mobile/features/engine/composing.ts
             apps/mobile/features/console/settings/rows/settingsDrawings.ts
             apps/mobile/features/design/components/icons/**
             apps/mobile/features/design/components/quietIcons.ts

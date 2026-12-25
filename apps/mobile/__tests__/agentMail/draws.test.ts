@@ -40,7 +40,7 @@ let host: HTMLElement;
 let mail: FakeMail;
 const waiting = (on: boolean) => ((globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = on);
 const ids = (start: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid^="${start}"]`)].map((each) => each.dataset.testid!);
-const asks = () => ids("agent-mail-ask-").filter((each) => !/-(answer|close|more|pick|box)$/.test(each));
+const asks = () => ids("agent-mail-ask-").filter((each) => !/-(answer|close|when|more|pick|box)$/.test(each));
 const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
 const click = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
 async function press(id: string) {

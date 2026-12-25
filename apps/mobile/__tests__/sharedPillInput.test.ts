@@ -115,13 +115,15 @@ describe("TextField", () => {
     expect(css(field).borderTopLeftRadius).toBe(px(radius));
   });
 
-  test("on a phone md is drawn as the 48 form field", () => {
+  test("on a phone sm and md are drawn as the 48 form field", () => {
     widthIs(390);
     mount(createElement(TextField, { label: "Passphrase", size: "md", testID: "md" }));
     mount(createElement(TextField, { label: "Filter", size: "sm", testID: "sm" }));
     expect(css(byTestId("md")).height).toBe(px(48));
     expect(css(byTestId("md")).borderTopLeftRadius).toBe(px(radii.control));
-    expect(css(byTestId("sm")).height).toBe(px(28));
+    expect(css(byTestId("sm")).height).toBe(px(48));
+    // Boxes for a time or a percent are 48 to 72 wide: their words keep the small inset.
+    expect(css(byTestId("sm")).paddingLeft).toBe(px(8));
   });
 
   test("a field with no size is the 48 box every form uses, with no fill", () => {

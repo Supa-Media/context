@@ -26,7 +26,7 @@ export interface HeldThread extends Listed<MessageRow> {
   /** What was written offline, where the thread has not been read (`outgoing.ts`). */
   unsent?: MessageRow[];
 }
-export type HeldAsks = Listed<AskRow> & { sections: Pick<AsksPage, "you" | "directs" | "team"> | null; counts: AsksPage["counts"] | null };
+export type HeldAsks = Listed<AskRow> & { sections: Pick<AsksPage, "you" | "directs" | "team" | "later"> | null; counts: AsksPage["counts"] | null };
 
 export interface MailState {
   people: PeopleMap;

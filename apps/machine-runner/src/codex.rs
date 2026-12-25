@@ -31,12 +31,20 @@ pub struct CodexPlan<'a> {
     pub network: bool,
     pub read_only: bool,
     pub prompt: &'a str,
+    /// The prompt is written to stdin instead: a chat's words are private and can be longer than an argument may be.
+    pub prompt_on_stdin: bool,
     /// The model, from the run's settings; Codex's own default when none.
     pub model: Option<&'a str>,
 }
 
-/// The argv after `codex`. The prompt is the last argument: Codex has no other
-/// way in, and a brief is words, not a credential.
+/// Codex's complaint that the thread it was asked to resume is not on this computer. It is a plain line on stderr;
+/// every line that carries somebody's words is JSON.
+pub fn thread_gone(line: &str) -> bool {
+    !line.starts_with('{') && line.contains("no rollout found for thread id")
+}
+
+/// The argv after `codex`. The prompt is the last argument, or `-` when it is
+/// written to stdin.
 pub fn args(p: &CodexPlan) -> Vec<String> {
     let mut a: Vec<String> = vec!["exec".into()];
     if let Some(id) = p.resume_thread {
@@ -56,7 +64,12 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
     } else {
         "workspace-write"
     };
-    a.extend(["--sandbox".into(), sandbox.into()]);
+    // `exec resume` has no `--sandbox` flag (codex-cli 0.180 refuses it), so a resumed turn names it as a setting.
+    if p.resume_thread.is_some() {
+        a.extend(["-c".into(), format!("sandbox_mode=\"{sandbox}\"")]);
+    } else {
+        a.extend(["--sandbox".into(), sandbox.into()]);
+    }
     a.extend([
         "-c".into(),
         format!("sandbox_workspace_write.network_access={}", p.network),
@@ -70,7 +83,11 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
         "-c".into(),
         format!("mcp_servers.context.args=[\"mcp-proxy\", \"--grant-file\", {grant}, \"--endpoint\", {endpoint}]"),
     ]);
-    a.push(p.prompt.into());
+    a.push(if p.prompt_on_stdin {
+        "-".into()
+    } else {
+        p.prompt.into()
+    });
     a
 }
 
@@ -280,6 +297,7 @@ mod tests {
             network: false,
             read_only: false,
             prompt: "fix it",
+            prompt_on_stdin: false,
             model: None,
         };
         let a = args(&p);
@@ -295,6 +313,26 @@ mod tests {
         });
         assert_eq!(&r[..3], &["exec", "resume", "t1"]);
         assert!(!r.join(" ").contains("--cd"));
+        // `codex exec resume` refuses `--sandbox`, and without the setting it would take the person's own default.
+        assert!(!r.join(" ").contains("--sandbox"));
+        assert!(r.contains(&"sandbox_mode=\"workspace-write\"".to_string()));
+        let words = args(&CodexPlan {
+            prompt_on_stdin: true,
+            ..p
+        });
+        assert_eq!(words.last().unwrap(), "-");
+        assert!(!words.iter().any(|w| w.contains("fix it")));
+    }
+
+    #[test]
+    fn a_thread_that_is_gone_is_told_from_words_about_one() {
+        // What codex-cli 0.180 printed, for a thread that was never there.
+        assert!(thread_gone(
+            "Error: thread/resume: thread/resume failed: no rollout found for thread id t1 (code -32600)"
+        ));
+        assert!(!thread_gone(
+            r#"{"type":"item.completed","item":{"text":"no rollout found for thread id t1"}}"#
+        ));
     }
 
     #[test]

@@ -39,8 +39,8 @@ export interface ImessageStatus {
    * The Messages backup (`docs/decisions/communications/messages-backup.md`),
    * which is what this member reports since the import into notes was retired
    * (owner, 2026-10-21). A payload field rather than a version: a shell that
-   * predates the backup sends none, and the console reads its absence as "this
-   * Mac app needs an update" rather than as a backup that is off.
+   * has no backup in it sends none, and the console reads its absence as "not
+   * in this version of the Mac app" rather than as a backup that is off.
    */
   backup?: MessagesBackupView;
   /**
