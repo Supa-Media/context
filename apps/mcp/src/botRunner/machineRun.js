@@ -68,7 +68,7 @@ const HARD_MAX_MS = 30 * MINUTE;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Refusals no machine event can lift: the card, its environment or its person must change first. */
-const HARD = new Set(["needsSecrets", "paused", "onTex", "harness", "notTheirBot", "noGrant", "noSession", "environment", "vaultUnread", "notBound", "noCard"]);
+const HARD = new Set(["needsSecrets", "paused", "onTex", "harness", "notTheirBot", "cardPrivate", "noGrant", "noSession", "environment", "vaultUnread", "notBound", "noCard"]);
 /** Why no machine took it, the most hopeful first: one that is only busy says more than one that is not lent. */
 const WHY_ORDER = ["busy", "limit_day", "limit_week", "limit_others", "plan_limit", "not_ready", "tool", "runnerTooOld", "offline", "off", "needsSecrets", "botsNotAllowed"];
 
@@ -247,7 +247,9 @@ export function botComputers(sql, deps) {
       return;
     }
     // Items that came while the start was out are the same waiting row again.
-    held(after, typeof answer?.reason === "string" ? answer.reason : "noComputer", { ownerId: answer?.ownerId });
+    // A run can't read a private card, so the gate finds no bot of its person's: said as what puts it right.
+    const reason = answer?.reason === "notTheirBot" && deps.cardPrivate?.(card) === true ? "cardPrivate" : answer?.reason;
+    held(after, typeof reason === "string" ? reason : "noComputer", { ownerId: answer?.ownerId });
   }
 
   /** How a row's run ended. One nothing says the end of is lost: its computer went away with it. */
