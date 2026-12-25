@@ -17,7 +17,7 @@
 
 import { runnerCard } from "../botRunner/cards.js";
 import { environmentOf } from "../botRunner/environment.js";
-import { cardOnTex } from "../botRunner/onTex.js";
+import { cardOnOurModels } from "../botRunner/onTex.js";
 import { pullState } from "../botRunner/pullState.js";
 import { callRunner, runnerBound } from "../botRunner/runnerClient.js";
 import { botOfRun, ownBotCard, texBotCard } from "../botRunner/texBotCard.js";
@@ -60,9 +60,9 @@ export async function texBotBoxAction(store, session, args, { env = null } = {},
   let card = null;
   if (op === "assign" || op === "deliver") {
     // Without a grant for each run, the box's own would end the one this call came with.
-    // A card on Tex with an engine of its own has its box to itself, so Tex starts nothing in it (`cardOnTex`).
+    // A card on Tex with an engine of its own has its box to itself, so Tex starts nothing in it (`cardOnOurModels`).
     const found = await texBotCard(store, session, bot, { readNote, findCard, on: flagOn(session, "bots.on-tex") && flagOn(session, "bots.grant-per-run") });
-    if (found.card === undefined || !cardOnTex(found.card)) {
+    if (found.card === undefined || !cardOnOurModels(found.card)) {
       const why = found.why ?? "not on tex";
       log({ op, ...who, refused: why });
       // A card that couldn't be read is asked for again; anything else is an answer.

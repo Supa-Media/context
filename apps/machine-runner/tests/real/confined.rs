@@ -429,3 +429,6 @@ async fn an_offline_run_is_never_left_without_its_sandbox() {
 
 #[path = "nodes.rs"]
 mod nodes;
+
+#[path = "escape.rs"]
+mod escape;

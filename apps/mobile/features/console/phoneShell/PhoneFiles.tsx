@@ -80,6 +80,7 @@ export function PhoneFiles({
 
 function FileRow({ row, onPress }: { row: TreeRow; onPress: (row: TreeRow) => void }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const indent = { paddingLeft: space.x4 + row.depth * space.x4 };
   if (row.kind === "loading" || row.kind === "empty") return <Text style={[styles.quiet, indent]}>{row.label}</Text>;
   const folder = row.kind === "folder";
@@ -93,7 +94,7 @@ function FileRow({ row, onPress }: { row: TreeRow; onPress: (row: TreeRow) => vo
       style={({ pressed }) => [styles.row, indent, (row.selected || pressed) && styles.pressed]}
       testID={`phone-file-${row.path}`}
     >
-      <View style={styles.chevron}>{folder ? <Icon name={row.expanded ? "chevronDown" : "chevronRight"} size={16} /> : null}</View>
+      <View style={styles.chevron}>{folder ? <Icon name={row.expanded ? "chevronDown" : "chevronRight"} size={16} color={colors.muted} /> : null}</View>
       <Text numberOfLines={1} style={[styles.name, row.selected && styles.here]}>
         {row.label}
       </Text>

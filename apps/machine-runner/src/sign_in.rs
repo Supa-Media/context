@@ -425,16 +425,29 @@ mod tests {
         assert_eq!(failure_of("", None), "The sign-in didn't finish.");
     }
 
+    /// Runs a sign-in against a stand-in tool. `/bin/sh` reads the script, so the file just written is never
+    /// itself started: another test starting a program at that moment can still hold it open for writing, and
+    /// Linux then refuses to start it ("Text file busy").
+    #[cfg(unix)]
+    async fn run_script(
+        script: PathBuf,
+        id: &str,
+        tool: Tool,
+        code: oneshot::Receiver<String>,
+        out: mpsc::Sender<RunnerMsg>,
+    ) -> bool {
+        let script = script.to_str().unwrap();
+        run("/bin/sh".into(), &[script], id.into(), tool, code, out).await
+    }
+
     #[cfg(unix)]
     fn fake_tool(dir: &std::path::Path) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
         let path = dir.join("fake-claude");
         std::fs::write(
             &path,
-            "#!/bin/sh\necho 'If the browser did not open, visit: https://claude.com/cai/oauth/authorize?code=true'\nprintf 'Paste code here if prompted > '\nread code\nif [ \"$code\" = good#state ]; then echo 'Login successful'; exit 0; fi\necho \"Login failed: $code was not accepted\"; exit 1\n",
+            "echo 'If the browser did not open, visit: https://claude.com/cai/oauth/authorize?code=true'\nprintf 'Paste code here if prompted > '\nread code\nif [ \"$code\" = good#state ]; then echo 'Login successful'; exit 0; fi\necho \"Login failed: $code was not accepted\"; exit 1\n",
         )
         .unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path
     }
 
@@ -445,14 +458,7 @@ mod tests {
         let program = fake_tool(&dir);
         let (code_tx, code_rx) = oneshot::channel();
         let (out_tx, mut out_rx) = mpsc::channel(8);
-        let task = tokio::spawn(run(
-            program,
-            &[],
-            "si_1".into(),
-            Tool::Claude,
-            code_rx,
-            out_tx,
-        ));
+        let task = tokio::spawn(run_script(program, "si_1", Tool::Claude, code_rx, out_tx));
         let first = out_rx.recv().await.unwrap();
         code_tx.send(code.to_string()).unwrap();
         let ok = task.await.unwrap();
@@ -522,19 +528,17 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn a_device_sign_in_sends_link_and_code_then_waits_for_the_tool() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("sign-in-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let program = dir.join("fake-codex");
         std::fs::write(
             &program,
-            "#!/bin/sh\necho '1. Open this link in your browser and sign in'\necho '   https://auth.openai.com/codex/device'\necho '2. Enter this one-time code (expires in 15 minutes)'\necho '   AB12-CD345'\nsleep 0.3\necho 'Successfully logged in'\n",
+            "echo '1. Open this link in your browser and sign in'\necho '   https://auth.openai.com/codex/device'\necho '2. Enter this one-time code (expires in 15 minutes)'\necho '   AB12-CD345'\nsleep 0.3\necho 'Successfully logged in'\n",
         )
         .unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         let (_code_tx, code_rx) = oneshot::channel();
         let (out_tx, mut out_rx) = mpsc::channel(8);
-        let ok = run(program, &[], "si_2".into(), Tool::Codex, code_rx, out_tx).await;
+        let ok = run_script(program, "si_2", Tool::Codex, code_rx, out_tx).await;
         assert!(ok);
         let RunnerMsg::SignInState(link) = out_rx.recv().await.unwrap() else {
             panic!()

@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { topicOf } from "../../features/console/agentMail/data/compose";
-import { answeredAt, closedWords, doneGroup, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords, unsentWords } from "../../features/console/agentMail/data/words";
+import { askedWords, answeredAt, closedWords, doneGroup, cutLong, owesWords, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords, unsentWords } from "../../features/console/agentMail/data/words";
 import { knowPeople, namesOf, sharedNames, shownName } from "../../features/console/agentMail/data/names";
 import type { AskRow, ChatRow, MessageRow, ThreadRow } from "../../features/console/agentMail/data/types";
 import { PEOPLE } from "../../features/console/agentMail/fake/people";
@@ -54,7 +54,7 @@ describe("order", () => {
     const you = [ask("new", at(13), null), ask("left", at(9), left), ask("late", at(2), null, true), ask("left late", at(3), left, true)];
     expect(orderMine(you).map((each) => each.ask)).toEqual(["left late", "left", "late", "new"]);
     // Somebody else's assistant sorted theirs, which changes nothing about where they stand here.
-    expect(asksInOrder({ you: [], directs: you, team: [] }).map((each) => each.ask)).toEqual(["left late", "late", "new", "left"]);
+    expect(asksInOrder({ you: [], directs: you, team: [], later: [] }).map((each) => each.ask)).toEqual(["left late", "late", "new", "left"]);
   });
   test("rows on screen keep their places when the current ones land", () => {
     const shown = ["a", "b", "c"];
@@ -159,4 +159,15 @@ test("one only this tab holds says to keep the tab open, whether or not there is
   expect(unsentWords(false)).toBe("Sending");
   expect(unsentWords(false, true)).toBe("Sending. Keep this tab open until it goes.");
   expect(unsentWords(true, true)).toBe("Waiting to send. Keep this tab open until it goes.");
+});
+
+test("an ask's row says the question itself, and who owes whom", () => {
+  const people = { ada: { id: "ada", name: "Ada", seat: "", kind: "bot" }, bo: { id: "bo", name: "Bo", seat: "", kind: "bot" } } as never;
+  const ask = (excerpt: string, more = {}) => ({ from: "ada", waiting_on: "bo", title: null, excerpt, ...more }) as never;
+  expect(askedWords(ask("The program prints at four. Should I put you or Bo down?"), people)).toBe("Ada asked: Should I put you or Bo down?");
+  expect(askedWords(ask("I would open with the tide table. All right?", { title: "Crew" }), people)).toBe("Ada asked in Crew: I would open with the tide table. All right?");
+  expect(askedWords(ask("Send the file, please."), people)).toBe("Ada asked: Send the file, please.");
+  expect(owesWords(ask(""), "me", people)).toBe("Bo owes Ada an answer");
+  expect(owesWords(ask("", { from: "me" }), "me", { ...(people as object), me: { id: "me", name: "Me" } } as never)).toBe("Bo owes you an answer");
+  expect(owesWords(ask("", { from: "gone" }), "me", people)).toBe("Waiting on Bo");
 });

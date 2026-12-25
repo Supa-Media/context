@@ -1,13 +1,12 @@
 /** Picking people and bots into a group: a search, and everyone it finds as a box to tick. */
 
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 import { Icon } from "../../../design/components/Icon";
+import { TextField } from "../../../design/components/Input";
 import { Loading } from "../../../design/components/Loading";
 import { Text } from "../../../design/components/Text";
-import { useFieldEdge } from "../../../design/fieldEdge";
-import { useFieldFont } from "../../../design/fieldFont";
-import { areasType, radii, space } from "../../../design/tokens";
+import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { everyone } from "../data/ahead";
 import { GROUP_MOST, pickable } from "../data/groups";
@@ -34,8 +33,6 @@ export function PickPeople({ api, me, yours, inIt, picked, onPicked, most, onEsc
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
-  const fieldFont = useFieldFont(areasType.value);
-  const { edge, marks } = useFieldEdge();
   const [q, setQ] = useState("");
   const [found, setFound] = useState<{ q: string; found: readonly MailParty[] } | null>(() => {
     const held = everyone.held(api);
@@ -82,22 +79,20 @@ export function PickPeople({ api, me, yours, inIt, picked, onPicked, most, onEsc
     ));
   return (
     <>
-      <View style={[styles.field, look.compact && styles.fieldTouch, edge]}>
-        <Icon name="search" size={16} color={colors.muted} />
-        <TextInput
-          {...marks}
-          value={q}
-          onChangeText={setQ}
-          onKeyPress={(event) => event.nativeEvent.key === "Escape" && (q === "" ? onEscape() : setQ(""))}
-          autoFocus={focus}
-          autoCorrect={false}
-          accessibilityLabel="Who is in it"
-          placeholder="People and bots"
-          placeholderTextColor={colors.muted}
-          style={[styles.input, fieldFont]}
-          testID="agent-mail-pick-q"
-        />
-      </View>
+      <TextField
+        label="Who is in it"
+        labelHidden
+        size="md"
+        leading={<Icon name="search" size={16} color={colors.muted} />}
+        value={q}
+        onChangeText={setQ}
+        onKeyPress={(event) => event.nativeEvent.key === "Escape" && (q === "" ? onEscape() : setQ(""))}
+        autoFocus={focus}
+        autoCorrect={false}
+        placeholder="People and bots"
+        containerStyle={styles.field}
+        testID="agent-mail-pick-q"
+      />
       {full ? <Text role="status" style={[styles.full, { fontSize: look.meta }]} testID="agent-mail-group-full">{`That’s ${GROUP_MOST}, the most a group holds.`}</Text> : null}
       <ScrollView style={styles.grow} contentContainerStyle={styles.rows} keyboardShouldPersistTaps="handled">
         {failed ? (
@@ -122,9 +117,7 @@ export function PickPeople({ api, me, yours, inIt, picked, onPicked, most, onEsc
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     grow: { flex: 1 },
-    field: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 36, flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x3, paddingLeft: space.x3, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.card, backgroundColor: colors.surface },
-    fieldTouch: { height: 44 },
-    input: { flex: 1, height: "100%", minWidth: 0, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
+    field: { flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x3 },
     rows: { paddingHorizontal: space.x2, paddingBottom: space.x4 },
     full: { color: colors.muted, marginHorizontal: space.x4, marginBottom: space.x2 },
     none: { color: colors.muted, paddingHorizontal: space.x2 },

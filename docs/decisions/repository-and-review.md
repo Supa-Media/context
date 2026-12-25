@@ -266,6 +266,11 @@ commit whose CI succeeded. `Deploy to Production` no longer requires a
 staging run, on the automatic path or the manual press. `Deploy Staging`
 keeps running on its own. A red CI run still does not deploy.
 
+**Amended 2026-12-24 (Dev2): "CI" above is now the full set.** `Promote to
+Production` and `Deploy to Production` read `full-checks.yml`, which runs every
+suite on main, where they used to read `ci.yml` alone. A pull request waits for
+one check ([one check](./testing/ci-pipelines.md#one-check-before-a-merge)).
+
 A queued deploy of an older commit is cancelled when a newer one is green.
 `concurrency: deploy-production` already drops a pending run, and
 `promote-production.mjs` cancels one too, so the replacement does not depend
@@ -406,6 +411,12 @@ it lapses), or when anyone switched auto-merge off on it before. That last
 event is how a person says "not yet", and the workflow never overrides it.
 Removing the hold label turns auto-merge on.
 
+**When a hold must be certain, turn the pull request back into a draft as well;
+a label alone isn't enough** (Steve Jobs, 2026-12-25, SUPA-412). For a few
+seconds after a label is added, a `Merge check` that already passed still counts,
+until GitHub starts the new one, so the pull request could merge. GitHub never
+merges a draft.
+
 Auto-merge that is on but never fires is merged by the same sweep (Bug
 Basher, 2026-12-06, after context#306 and tex#517 sat clean and green with
 auto-merge on, and re-enabling it answered 422 "clean status"). A pull
@@ -463,6 +474,10 @@ This adds no approval: which changes need one is decided elsewhere
 ([lanes](#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
 
 ## Required checks fail closed on a skip
+
+_Superseded 2026-12-24 for all but `browser.yml`: one job is required, `Merge
+check`, which cannot skip, and the full set's last job does the gates' work on
+main ([one check](./testing/ci-pipelines.md#one-check-before-a-merge))._
 
 Patrick, 2026-11-30. GitHub counts a skipped required check as passing, and
 neither branch protection nor a ruleset can change that. So each workflow that

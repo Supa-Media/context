@@ -174,10 +174,9 @@ pub fn parse(line: &str) -> Vec<CliEvent> {
                 match block.get("type").and_then(|t| t.as_str()) {
                     Some("tool_use") => {
                         let name = s(block, "name").unwrap_or_default();
-                        out.push(CliEvent::Step(step_for(
-                            &name,
-                            block.get("input").unwrap_or(&Value::Null),
-                        )));
+                        let input = block.get("input").unwrap_or(&Value::Null);
+                        let id = s(block, "id").unwrap_or_default();
+                        out.push(CliEvent::Step(step_for(&name, input).called(&id)));
                     }
                     Some("text") => {
                         if let Some(t) = s(block, "text") {
@@ -194,6 +193,16 @@ pub fn parse(line: &str) -> Vec<CliEvent> {
             }
             out
         }
+        // What the tools answered. A refusal, a time-out and a lost connection are all marked alike.
+        Some("user") => v
+            .pointer("/message/content")
+            .and_then(|c| c.as_array())
+            .into_iter()
+            .flatten()
+            .filter(|b| b["type"] == "tool_result" && b["is_error"] == true)
+            .filter_map(|b| s(b, "tool_use_id"))
+            .map(CliEvent::CallFailed)
+            .collect(),
         Some("rate_limit_event") => {
             let info = v.get("rate_limit_info").cloned().unwrap_or(Value::Null);
             let status = match info.get("status").and_then(|x| x.as_str()) {

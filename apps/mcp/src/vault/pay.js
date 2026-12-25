@@ -37,6 +37,23 @@ export const PAY_TTL_MS = 30 * 60 * 1000;
 /** The fills one yes covers: a box refused and filled again, a page reset and filled again. */
 export const FILLS_PER_YES = 3;
 
+/** A run on a computer (`machines/jobRoutes.js`). */
+const MACHINE_RUN_CLIENT_ID = "context_tex_machine_run";
+const SAY = "Nothing was filled and nobody was asked. Tell them, in these words: ";
+
+/**
+ * What a group chat's turn is told when it isn't its account's own (`taggerId`), or null when it may go on. Both
+ * ids are the server's session's (`texContract/identity.cjs` `actorFor`), never the call's.
+ */
+function notOwnTurn(actor) {
+  if (actor.groupChat !== true) return null;
+  const named = typeof actor.taggerId === "string" && actor.taggerId !== "";
+  if (named && actor.taggerId === actor.userId) return null;
+  if (actor.clientId === MACHINE_RUN_CLIENT_ID) return `${SAY}"I can't pay from a background job. Ask me in the chat when you're ready to pay."`;
+  if (named) return `${SAY}"Nothing was paid. Ask me again here and I'll pick it up."`;
+  return `${SAY}"Nothing was paid. If you have a Context account, ask me again here. If not, someone here who has one can ask me."`;
+}
+
 /**
  * The checkout's total as the page shows it, in one spelling: "$131.50",
  * "131.50 USD", "£ 1,204". Null for anything that isn't a single amount.
@@ -77,6 +94,8 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
   if (store?.capabilities?.conditionalWrite === false) {
     return { allowed: false, message: "This workspace's storage can't make sure a yes is used only once, so a card can't be filled from it." };
   }
+  const notOwn = notOwnTurn(actor);
+  if (notOwn !== null) return { allowed: false, message: notOwn };
   const userId = actor.userId;
   if (typeof total !== "string" || payTotal(total) !== total) return { allowed: false, message: "Pass total: the checkout's total as the page shows it, like $131.50." };
   if (yesFor(meta, { clientId, userId, host, total, now })) {
@@ -154,10 +173,17 @@ export async function grantPay(store, record, { userId, now = Date.now() }) {
   // The AI's own reach, as it asked: a group chat's yes stays the workspace's card (`access.js`).
   const asker = { ...record.actor, userId, workspaceId, groups: store.actor?.userId === userId ? store.actor?.groups : [] };
   if (meta === null || meta.type !== "card" || !actorMayUse(meta, asker)) return { ok: false, text: "That card is gone, or no longer yours to use." };
+  // One question gives one yes: its id is kept beside the yes, spent or not, until the question itself would have expired.
+  const askId = typeof record.id === "string" ? record.id : null;
+  let repeated = false;
   const changed = await changeMeta(store, keys, workspaceId, entryId, (fresh) => {
+    const answered = (Array.isArray(fresh.payAsks) ? fresh.payAsks : []).filter((ask) => Number(ask?.until) > now);
+    repeated = askId !== null && answered.some((ask) => ask.id === askId);
+    if (repeated) return null;
     const rest = (Array.isArray(fresh.pay) ? fresh.pay : []).filter((grant) => Number(grant?.until) > now);
-    return { ...fresh, pay: [...rest, { id: clientId, host, total, left: FILLS_PER_YES, until: now + PAY_TTL_MS, by: userId }].slice(-20), updatedAt: now };
+    return { ...fresh, pay: [...rest, { id: clientId, host, total, left: FILLS_PER_YES, until: now + PAY_TTL_MS, by: userId }].slice(-20), payAsks: askId === null ? answered : [...answered, { id: askId, until: Number(record.expires_at) || now + PAY_ASK_TTL_MS }], updatedAt: now };
   });
+  if (repeated) return { ok: false, text: "That one was already answered." };
   if (changed.meta == null) return { ok: false, text: "That card changed just now. Try again." };
   await recordChange(store, "vault_pay_allowed", "private", [], { entry_id: entryId, client_id: clientId, host, total, team_visible: false }).catch(() => {});
   return { ok: true, text: `Allowed for this purchase, ${total} on ${host}.` };
