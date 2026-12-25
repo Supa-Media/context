@@ -20,6 +20,8 @@ export interface ComputersTarget {
   workspaceId: string;
   handle: string;
   endpoint: string;
+  /** The shared workspace these computers work for; absent on the person's own personal one. */
+  sharedName?: string;
   /** Go to an address in the app: a computer's full page, behind "All settings". */
   open: (href: string) => void;
 }
@@ -31,7 +33,7 @@ export interface ComputersTarget {
  * asked for, never the whole Tex page. The panel is unmounted while another
  * tab shows or the rail is folded, so its gentle re-read stops with it.
  */
-export function ComputersTab({ workspaceId, handle, endpoint, open }: ComputersTarget) {
+export function ComputersTab({ workspaceId, handle, endpoint, sharedName, open }: ComputersTarget) {
   const styles = useThemedStyles(makeStyles);
   // Through a ref: the minter changes identity when the sign-in token is refreshed, and the source should not.
   const mint = useConsoleGrant();
@@ -74,9 +76,10 @@ export function ComputersTab({ workspaceId, handle, endpoint, open }: ComputersT
       <ComputersList
         key={workspaceId}
         actions={actions}
-        thisMac={thisMac}
+        // The Mac app's switch and a computer's full page are both the personal workspace's.
+        thisMac={sharedName === undefined ? thisMac : null}
         offerKept={offerKept}
-        onOpenSettings={(machine) => open(placeHref(handle, { chat: "me", view: "machine", machine }, []))}
+        {...(sharedName === undefined ? { onOpenSettings: (machine: string) => open(placeHref(handle, { chat: "me", view: "machine", machine }, [])) } : { sharedName })}
       />
     </ScrollView>
   );
