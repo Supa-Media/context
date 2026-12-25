@@ -50,6 +50,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS ws_machine_runs_live ON ws_machine_runs (machine, state)`,
   // A turn's or a helper's runs, found by its job (`nodeRuns.js`).
   `CREATE INDEX IF NOT EXISTS ws_machine_runs_job ON ws_machine_runs (job)`,
+  // Whose grant a caller holds is asked on every call a bot makes to the machine routes (`grantGiven`).
+  `CREATE INDEX IF NOT EXISTS ws_machine_runs_grant ON ws_machine_runs (json_extract(row, '$.grantHash'))`,
   // "Ask me first": one ask per job, chat and asker on a machine, waiting for its owner's answer.
   `CREATE TABLE IF NOT EXISTS ws_machine_asks (id TEXT PRIMARY KEY, machine TEXT NOT NULL, chat TEXT NOT NULL, asker TEXT NOT NULL, job TEXT NOT NULL, state TEXT NOT NULL, row TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_machine_asks_for ON ws_machine_asks (machine, chat, asker, job)`,
