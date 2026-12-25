@@ -191,6 +191,9 @@ pub struct MachineFacts {
     /// This runner takes an assignment's `logins`: it has a forwarder that never holds one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login_forwarder: Option<bool>,
+    /// This runner keeps each run to its `memory_mb` and works out its own room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sized_runs: Option<bool>,
 }
 
 /// How a run's tool runs, from the gateway's production note, so it changes
@@ -317,6 +320,9 @@ pub struct Assign {
     /// Only on a helper: the work is a workspace bot's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub for_bot: Option<bool>,
+    /// The most memory the run may use. Without it, it is run as heavy work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_mb: Option<u64>,
     /// Only on a turn or a helper: the whole system prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<String>,

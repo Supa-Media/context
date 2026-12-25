@@ -44,6 +44,9 @@
  */
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
+import { dedicatedTo, fitsMemory, heldByMemoryAlone } from "./machineRoom.js";
+
+export { dedicatedTo };
 
 const { DEFAULT_LIMITS, MAX_LONGEST_RUN_MS, MAX_SLOTS } = protocol;
 
@@ -173,11 +176,6 @@ export const WHEN = Object.freeze(["never", "away", "always"]);
 export const BOTS = Object.freeze(["none", "mine", "workspace"]);
 const whenOf = (value) => (WHEN.includes(value) ? value : "always");
 const botsOf = (value) => (BOTS.includes(value) ? value : "none");
-/**
- * Whether a computer is only for `ownerId`'s own bots: its owner said so, it is that same person's, and it is lent to
- * nobody. Read from this row alone, never from what a runner says of itself.
- */
-export const dedicatedTo = (machine, ownerId) => machine?.dedicated === true && machine.bots === "mine" && machine.ownerId === ownerId;
 /** Whether anybody but its owner may send a computer work from a chat. */
 const lentToChat = (chats) => Object.values(chats).some((rule) => rule.who !== "owner");
 /** A stored row as read: one saved before `when` and `bots` existed reads as always and none. */
@@ -213,7 +211,7 @@ export function machinesForBot(machines, online, rawBot, want = {}) {
     if (named !== null && machine.id !== named) continue;
     if ((named === null || want.onlyOwn === true) && machine.ownerId !== bot.ownerId) continue;
     const tools = want.tool === undefined || want.tool === null ? machine.tools : [want.tool];
-    const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER, dedicated: want.dedicated === true }, online(machine.id) === true) === null);
+    const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER, dedicated: want.dedicated === true, kind: want.kind, weight: want.weight }, online(machine.id) === true) === null);
     if (tool !== undefined) picked.push({ id: machine.id, name: machine.name, ownerId: machine.ownerId, tool });
   }
   return picked;
@@ -384,6 +382,12 @@ export function workspaceMachines(sql, deps = {}) {
     /** Every run kept for a job, whoever asked for it and on whichever computer. */
     /** Whether a run here, live or ended, was handed the grant with this hash: written before the runner is sent it. */
     grantGiven: (hash) => all(sql.exec("SELECT 1 AS yes FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? LIMIT 1", hash)).length > 0,
+    /** The bot's own turn the run holding this grant is, `{bot, id, tools}`; null for any other run, and once it has ended. */
+    turnGiven(hash) {
+      const [held] = all(sql.exec("SELECT row FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? AND state != 'ended' LIMIT 1", hash));
+      const { bot, turn } = held === undefined ? {} : JSON.parse(held.row);
+      return turn === undefined ? null : { bot, id: turn.id, tools: turn.tools };
+    },
     runsOfJob: (jobId) => (typeof jobId === "string" && ID.test(jobId) ? all(sql.exec("SELECT row, state FROM ws_machine_runs WHERE job = ?", jobId)).map(runOf) : []),
     list: () => all(sql.exec("SELECT row FROM ws_machines WHERE gone = 0 ORDER BY id")).map((row) => rowOf(JSON.parse(row.row))),
 
@@ -545,15 +549,19 @@ export function workspaceMachines(sql, deps = {}) {
       if (ask.folder !== WORK_FOLDER && !machine.folders.includes(ask.folder)) return { code: "folder" };
       const live = liveRuns(id);
       const { limits } = machine;
-      if (live.length >= limits.slots) return { code: "busy" };
+      const byMemory = heldByMemoryAlone(machine);
+      if (!byMemory && live.length >= limits.slots) return { code: "busy" };
+      if (!fitsMemory(machine, live, ask)) return { code: "busy" };
       if (!own) {
         if (limits.keepOneForOwner && live.length >= limits.slots - 1) return { code: "busy" };
         if (!isBot && live.filter((held) => held.chat === ask.chat && !held.fromOwner).length >= rule.slots) return { code: "busy" };
       }
+      // Run time adds up over every run at once, so 25 of them would use the usual day in ten minutes. A limit its owner set holds.
+      const unlimited = (key) => byMemory && limits[key] === DEFAULT_LIMITS[key];
       const today = usage(id, [dayOf(now(), limits.timeZone)]);
-      if (today.ownerMs + today.othersMs >= dayLimitOf(machine, now())) return { code: "limit_day" };
+      if (!unlimited("dayMs") && today.ownerMs + today.othersMs >= dayLimitOf(machine, now())) return { code: "limit_day" };
       const week = usage(id, weekOf(now(), limits.timeZone));
-      if (week.ownerMs + week.othersMs >= limits.weekMs) return { code: "limit_week" };
+      if (!unlimited("weekMs") && week.ownerMs + week.othersMs >= limits.weekMs) return { code: "limit_week" };
       if (!own && (today.othersMs >= limits.othersDayMs || today.othersRuns >= limits.othersRunsPerDay)) return { code: "limit_others" };
       return null;
     },

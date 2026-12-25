@@ -154,6 +154,23 @@ test("what a helper spent in the bot's box joins the same count, each report onc
   await assert.rejects(botSpentHere(w.env, WS, report));
 });
 
+test("a workspace that keeps its own members still counts a helper's box, and shows a bot's chats to nobody unnamed", async () => {
+  // Production, 2026-12-25: every helper's box was refused ("workspace busy"), because the count named no member.
+  const w = await spendWorld({ limit: "5" });
+  w.store.members.setHome("object");
+  const report = { owner: "nora", bot: "ledger", usd: 5, key: "run-1:h-1" };
+  assert.deepEqual([(await botSpentHere(w.env, WS, report)).usd, (await botSpentHere(w.env, WS, report)).over], [0, false]);
+  assert.deepEqual(await countBotSpend(w.env, WS, report), { usd: 5 });
+  assert.equal((await botSpentHere(w.env, WS, report)).over, true);
+  // Still only that person's own bot.
+  await assert.rejects(countBotSpend(w.env, WS, { ...report, owner: "kim" }), /not counted/);
+  // The mark opens nothing else, and a call without it still has to name a member.
+  const reader = { scope: "private", groups: [], audience: "member", bot: "ledger", handles: ["@nora"] };
+  assert.equal((await w.client.botStores.open({ ...reader, own: true })).served, false);
+  assert.equal((await w.client.botStores.list({ ...reader, own: true })).served, false);
+  assert.equal((await w.client.botSpend.check(reader)).served, false);
+});
+
 test("a renamed bot keeps its count", async () => {
   const w = await spendWorld();
   await model(w, { op: "round", body: BODY });

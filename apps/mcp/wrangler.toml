@@ -63,6 +63,9 @@ CONTEXT_MAIL_TIDY = "on"
 CONTEXT_BOT_RUNNER = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
 CONTEXT_UNIFIED_INBOX = "on"
+# The workspaces the bots' GitHub App is for (docs/bot-github-app.md): the SHA-256 of each one's id, split on commas.
+# A self-hosted install with an App of its own puts its own here. Clear for none.
+BOT_GITHUB_WORKSPACES = "ea9996826991c83760a038e5e74280c6f200b48e379cdcf5c000c3a539f60b96"
 
 # Gmail push (src/gmailPush/): Gmail's change notices reach POST /google/push/gmail through a Cloud Pub/Sub push
 # subscription, which signs each delivery as GMAIL_PUSH_SERVICE_ACCOUNT with audience PUBLIC_ORIGIN + the path.
@@ -611,6 +614,8 @@ CONTEXT_MAIL_TIDY = "on"
 CONTEXT_BOT_RUNNER = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
 CONTEXT_UNIFIED_INBOX = "on"
+# The workspaces the bots' GitHub App is for, as in production.
+BOT_GITHUB_WORKSPACES = "ea9996826991c83760a038e5e74280c6f200b48e379cdcf5c000c3a539f60b96"
 # Date keys on every note (src/notes/addedDates.js): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
 # The texts simulator's chats, once their chat object runs here (`src/texChat.js`); as the texting Worker's staging

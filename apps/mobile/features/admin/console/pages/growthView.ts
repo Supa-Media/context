@@ -88,11 +88,12 @@ function tiles(read: Read<GrowthTotals> | undefined): string {
   const beforeBack = week.cameBackBefore === null ? "" : ` · ${num(week.cameBackBefore.count)} the week before`;
   return (
     kpi(labels[0], num(week.people), `${week.people === 0 ? none : `signed up ${rangeWords(week.from, week.to)} ·`} ${num(week.before)} the week before`) +
-    (week.people === 0
-      ? kpi(labels[1], "—", none)
-      : first === null
-        ? kpi(labels[1], "—", unread)
-        : kpi(labels[1], percent(first), `${num(first.count)} of the ${people(first.of)}${beforeFirst}`)) +
+    // Its own 7 days, one behind the other two, so it always says which.
+    (first === null
+      ? kpi(labels[1], "—", unread)
+      : first.of === 0
+        ? kpi(labels[1], "—", `No sign-ups ${rangeWords(first.from, first.to)}.`)
+        : kpi(labels[1], percent(first), `${num(first.count)} of the ${people(first.of)} from ${rangeWords(first.from, first.to)}${beforeFirst}`)) +
     (back === null ? kpi(labels[2], "—", unread) : kpi(labels[2], num(back.count), `of the ${num(back.of)} ${back.of === 1 ? "person" : "people"} active ${rangeWords(week.from, week.to)}${beforeBack}`))
   );
 }

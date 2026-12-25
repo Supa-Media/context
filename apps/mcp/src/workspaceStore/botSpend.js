@@ -22,6 +22,11 @@ const { spendDay } = botRunner;
 
 export const BOT_SPEND_OPS = Object.freeze({ CHECK: "ws.botspend.check", ADD: "ws.botspend.add" });
 export const isBotSpendOp = (op) => op === BOT_SPEND_OPS.CHECK || op === BOT_SPEND_OPS.ADD;
+/**
+ * The gateway's own count, for a helper's box: no person is asking, so there is no member to judge it by, and the
+ * workspace's rules alone decide. Only the spend: opening or listing a bot's chats always names who asks.
+ */
+export const isOwnSpend = (op, fields) => isBotSpendOp(op) && fields.own === true;
 
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_bot_spend (bot TEXT NOT NULL, day TEXT NOT NULL, micro_usd INTEGER NOT NULL, PRIMARY KEY (bot, day)) WITHOUT ROWID";
 const KEYS_SCHEMA = "CREATE TABLE IF NOT EXISTS ws_bot_spend_keys (bot TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (bot, key)) WITHOUT ROWID";

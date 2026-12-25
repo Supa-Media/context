@@ -895,6 +895,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Auto-merge turns itself on when a pull request is ready
 - The last approval marks it ready
 - Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
+- Stack pull requests that build on each other
 
 ## [Routines](./routines.md)
 

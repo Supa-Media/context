@@ -10,23 +10,24 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Busy } from "../../../design/components/Busy";
-import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { useFieldFont } from "../../../design/fieldFont";
 import { layout, pointerType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { useComposerDictation } from "../../../tex/chat/useComposerDictation";
-import { PICK, takeFiles } from "../data/attachments";
+import { FILE_SAY, MOST_FILES, takeFiles, type Picked } from "../data/attachments";
 import { composed, NO_DRAFT, tooLong, topicOf, type Draft } from "../data/compose";
 import { missing } from "../data/words";
 import { FilesContext } from "./filesPort";
 import { useMailLook } from "./look";
 import { heardLine, MicKey } from "./MicKey";
 import { Shelf } from "./Shelf";
-import { CAN_PICK, useTakesFiles } from "./useTakesFiles";
+import { PictureShrinker } from "./PictureShrinker";
+import { AttachKey } from "./AttachKey";
+import { CAN_PICK, pickFiles, type PickSource } from "./pickFiles";
+import { useTakesFiles } from "./useTakesFiles";
 import { isComposing } from "../../../engine/composing";
-import { chooseFiles } from "../../../engine/chooseFiles";
 
 export { NO_DRAFT, type Draft };
 
@@ -94,13 +95,14 @@ export function Composer({
   };
   const dictation = useComposerDictation({ getText: () => latest.current.words, setText: (update) => change({ words: update(latest.current.words) }) });
   const heard = heardLine(dictation);
-  const add = (picked: File[]) => {
+  const add = (picked: Picked[]) => {
     if (port === null) return;
     const had = latest.current.files ?? [];
     const taken = takeFiles(picked, had.length, port);
     if (taken.files.length > 0) change({ files: [...had, ...taken.files] });
     setSay(taken.say);
   };
+  const pick = (from: PickSource) => pickFiles(from, MOST_FILES - (latest.current.files ?? []).length, add, () => setSay(FILE_SAY.open));
   const takes = attach && port !== null && CAN_PICK && !sending;
   const box = useRef<View>(null);
   const over = useTakesFiles(box, takes ? add : null);
@@ -169,7 +171,7 @@ export function Composer({
         ) : null}
         <View style={[styles.line, look.compact && styles.lineTouch, takes && styles.lineKeyed]}>
           {attach && port !== null && CAN_PICK ? (
-            <Button kind="icon" size={look.compact ? "lg" : "sm"} label="Attach pictures or files" disabled={sending} onPress={() => chooseFiles({ accept: PICK, multiple: true }, add)} style={{ width: least, height: least, flexShrink: 0, alignSelf: "flex-end" }} icon={({ color }) => <Icon name="attach" size={look.icon} color={color} />} testID="agent-mail-attach" />
+            <AttachKey side={least} disabled={sending} onPick={pick} />
           ) : null}
           <TextInput
             ref={wordsField}
@@ -216,6 +218,7 @@ export function Composer({
           </Pressable>
         </View>
       </View>
+      <PictureShrinker />
       {heard === null ? null : (
         <Text role="status" numberOfLines={2} style={styles.note} testID="agent-mail-heard">
           {heard}

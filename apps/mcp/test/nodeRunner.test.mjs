@@ -142,7 +142,7 @@ test("missing names only what no allowed runner has", () => {
 test("a runner that can't be read says nothing it might not have", () => {
   for (const bad of [null, "x", [], {}, { place: "laptop" }, { place: "computer" }, { place: "computer", computer: "../x" }]) assert.equal(runnerOf(bad), null);
   assert.deepEqual(runnerOf({ place: "environment", engines: ["pi", "bash", 3], machine: "yes", internet: "some", repos: ["acme/site", "../x", 4], pays: "them", memoryMb: -1, room: "2", online: 1, closed: {} }), {
-    id: "environment", place: "environment", computer: null, name: "", engines: ["pi"], machine: false, internet: null, repos: ["acme/site"], pays: null, memoryMb: null, resumes: false, online: false, room: null, closed: "closed",
+    id: "environment", place: "environment", computer: null, name: "", engines: ["pi"], machine: false, internet: null, repos: ["acme/site"], pays: null, memoryMb: null, resumes: false, online: false, room: null, freeMb: null, closed: "closed",
   });
   // The id is made from the place, never taken from the answer, and one runner is listed once.
   assert.deepEqual(runnersOf([{ place: "computer", computer: "a", id: "worker" }, { place: "computer", computer: "a", online: true }, null]).map(({ id, online }) => [id, online]), [["computer:a", false]]);
