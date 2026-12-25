@@ -155,6 +155,7 @@ describe("draining the queue", () => {
         conflictCheck: "conditional",
         sentUpdatedAt: 1_000,
         sentBaseEtag: "e1",
+        text: "text",
       },
     ]);
     expect(outbox.writes).toEqual([]);
