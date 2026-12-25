@@ -341,7 +341,7 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_setup") return (await import("./texSetup.js")).texSetup(params.arguments, store, session);
   if (params?.name === "tex_desk") return (await import("./texDesk.js")).texDesk(params.arguments, store, session);
   if (params?.name === "tex_notes") return (await import("./texNotes.js")).texNotes(params.arguments, store, session);
-  if (params?.name === "tex_model") return (await import("./texModel.js")).texModelAction(params.arguments, session, door);
+  if (params?.name === "tex_model") return (await import("./texModel.js")).texModelAction(params.arguments, session, { ...door, store });
   if (params?.name === "tex_review") return (await import("./texReview.js")).texReviewAction(params.arguments, store, session, door);
   if (params?.name === "tex_forward_tools") return (await import("./forwardRule.js")).forwardToolsAction(store, session, params.arguments);
   if (params?.name === "tex_session") return (await import("./texSession.js")).texSessionAction(store, session, params.arguments, door);

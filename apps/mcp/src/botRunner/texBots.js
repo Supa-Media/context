@@ -36,7 +36,7 @@ import { cardOnTex, flagOnTex, texRunsBots } from "./onTex.js";
 import { botOfClient } from "./runClient.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
-const { TODAYS_PATH, readBotRunAnswer, readHelperCall, readLostCall, readWakeCall } = botRun;
+const { TODAYS_PATH, readBotRunAnswer, readBotStatus, readHelperCall, readLostCall, readWakeCall } = botRun;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HANDLE = /^@?[a-z0-9][a-z0-9-]{0,39}$/i;
@@ -122,6 +122,7 @@ function messageCall(body) {
   if (typeof body?.workspaceId !== "string" || !WORKSPACE.test(body.workspaceId) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
   if (typeof body.owner !== "string" || !HANDLE.test(body.owner) || typeof body.message?.type !== "string") return null;
   if (body.again !== undefined && (typeof body.again !== "string" || !RUN.test(body.again))) return null;
+  if (body.wait !== undefined && body.wait !== true) return null;
   return body;
 }
 
@@ -136,7 +137,8 @@ function inTime(asked, ms) {
 
 /**
  * One message for one bot → `"taken"`, `"not_taken"` (told again later) or `"today"` (the way it went before). A paused
- * bot's message is taken and waits in its queue, as the runner leaves it.
+ * bot's message is taken and waits in its queue, as the runner leaves it. With `wait`, `"wait"` for a bot Tex would run
+ * now and has no turn going for: nothing was handed over, and the object keeps the message for the ones that follow.
  */
 export async function giveToTex(call, env, deps = {}) {
   const { workspaceId, bot, message } = call;
@@ -156,6 +158,10 @@ export async function giveToTex(call, env, deps = {}) {
   const asked = await openTexBot(env, call, tools);
   if (asked.why !== undefined) return say(TODAYS_PATH.includes(asked.why) ? "today" : asked.why === "paused" ? "taken" : "not_taken", asked.why);
   const { opened, end } = asked;
+  if (call.wait === true && (await nothingGoing(env, workspaceId, bot, deps.timeoutMs ?? TEX_TIMEOUT_MS))) {
+    await end();
+    return say("wait");
+  }
   // Written down before Tex has it: a turn Tex loses is found again by this grant's hash, and only by it.
   const given = await keepGiven(tools, env, call, opened, call.again);
   if (given === null) {
@@ -185,6 +191,15 @@ export async function giveToTex(call, env, deps = {}) {
   }
   if (answer.taken) return say("taken");
   return say(TODAYS_PATH.includes(answer.why) ? "today" : "not_taken", answer.why ?? "no_answer");
+}
+
+/**
+ * Whether a message may wait for others: Tex says no turn of this bot is going, or can't say, so nothing is started on
+ * a guess. A Tex that can't be asked this at all takes each message as it comes.
+ */
+async function nothingGoing(env, workspaceId, bot, ms) {
+  if (typeof env.TEXTING?.botStatus !== "function") return false;
+  return readBotStatus(await inTime(Promise.resolve().then(() => env.TEXTING.botStatus({ workspaceId, bot })), ms)) !== "running";
 }
 
 /** Whether the box has a run of this bot going, or can't say. Nothing new starts there for it (`onTex.js` `heldForTex`). */
