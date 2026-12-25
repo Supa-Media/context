@@ -182,12 +182,27 @@ pub struct MachineFacts {
     /// This runner takes a `helper` (`Assign.kind`), its `forBot` and its `system`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub helper_runs: Option<bool>,
+    /// This runner takes an assignment's `logins`. Not said until it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_forwarder: Option<bool>,
     /// This runner answers a message that carries `ack` with `delivered`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message_acks: Option<bool>,
     /// This runner answers `checkRun` with `runState`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_checks: Option<bool>,
+}
+
+/// The websites whose login Context adds to this run's requests. No login is here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RunLogins {
+    pub url: String,
+    pub hosts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex: Option<String>,
 }
 
 /// How a run's tool runs, from the gateway's production note, so it changes
@@ -306,6 +321,8 @@ pub struct Assign {
     pub chat: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<RunSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logins: Option<RunLogins>,
     pub network: bool,
     pub helpers: bool,
     pub computer_use: bool,

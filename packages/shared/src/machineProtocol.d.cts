@@ -14,4 +14,5 @@ export declare function parseRunnerFrame(text: unknown): { ok: true; message: Ru
 export declare function parseServerFrame(text: unknown): { ok: true; message: ServerMessage } | { ok: false; error: string };
 export declare function helloSigningText(machineId: string, nonce: string): string;
 export declare function pairSigningText(pairingId: string): string;
+export declare function machineOutSigningText(request: { machineId: string; runId: string; method: string; address: string; at: number; nonce: string; grantHash: string }): string;
 export declare function slotCounts(memoryMb: number, cores: number): SlotCounts;

@@ -203,6 +203,9 @@ What holds it:
   away says `offline`.
 - **Behind `bots.dedicated-computers`,** off for everyone, staff too, and nothing without `bots.own-computers`.
 
+With `bots.computer-logins` on, Context adds the environment's logins to such a run's requests itself, and the bot no longer leans
+on the computer's own: [computer-logins](./computer-logins.md).
+
 What it costs, said plainly: the owner's own bots are not held to a folder. They run as the runner's user, so each can read
 the computer's sign-ins and the other bots' files, and one that goes wrong reaches them all. So keep nothing personal on
 such a computer, and give it a GitHub login of its own that reaches only the repositories its bots need. The environment's

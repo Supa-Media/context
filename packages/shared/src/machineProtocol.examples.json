@@ -79,6 +79,7 @@
                 "grant": {"token": "run-grant-0000000000000001", "expiresAt": 1793772000000, "mcpUrl": "https://mcp.example.test/mcp"},
                 "deadline": 1793772000000,
                 "fromOwner": true,
+                "logins": {"url": "https://mcp.example.test/machines/out", "hosts": ["api.anthropic.com", "registry.example.test"], "claude": "sign-in"},
                 "network": true,
                 "helpers": false,
                 "computerUse": false
@@ -175,6 +176,7 @@
                           "whenRule": true,
                           "botRuns": true,
                           "turnRuns": true,
+                          "loginForwarder": true,
                           "helperRuns": true,
                           "messageAcks": true,
                           "runChecks": true

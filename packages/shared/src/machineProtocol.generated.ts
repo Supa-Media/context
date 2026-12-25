@@ -66,10 +66,23 @@ export type MachineFacts = {
   turnRuns?: boolean;
   /** This runner takes an assignment whose `kind` is `helper`, its `forBot` and its `system`. The gateway refuses a helper for a runner without it. */
   helperRuns?: boolean;
+  /** This runner takes an assignment's `logins`: it sends the run's requests for those websites to Context, signed with this computer's key, and Context adds the login. The gateway sends `logins` to no runner without it. */
+  loginForwarder?: boolean;
   /** This runner answers a message or an interrupt that carries `ack` with `delivered`. An older runner refuses a field it does not know, so the gateway sends `ack` only when this is true. */
   messageAcks?: boolean;
   /** This runner answers `checkRun` with `runState`. An older runner closes the connection on a message it does not know, so the gateway sends it only when this is true. */
   runChecks?: boolean;
+};
+
+/** Only on a bot's work, on a computer its owner keeps for their own bots: the websites whose login Context adds. The runner sends the run's requests for them to `url` (`machineOutSigningText`) and nothing else there. No login is here, and none reaches the computer. */
+export type RunLogins = {
+  url: string;
+  /** Exact names. */
+  hosts: string[];
+  /** What Claude Code is to believe it runs on: a sign-in or an API key. Absent: neither is saved. */
+  claude?: "sign-in" | "key";
+  /** The same for Codex. */
+  codex?: "key";
 };
 
 /** How the run's tool runs, from the gateway's production note, so it changes without a runner release. Each absent field keeps the runner's built-in value. */
@@ -160,6 +173,7 @@ export type Assign = {
   /** The chat the job belongs to, as shown to the owner. */
   chat?: string;
   settings?: RunSettings;
+  logins?: RunLogins;
   /** What this assignment is. job, or absent: a part of a job somebody asked Tex for. bot: a run of a workspace's bot, governed by the rules' `when` whoever owns the bot, never by a chat's rule. turn: one attempt (`part`) at answering one message of the machine owner's own chat; refused unless `fromOwner`. helper: one run (`part`) of a piece of work an orchestrator started, the owner's own or, with `forBot`, a bot's. For a turn and a helper, a newer part of the same `jobId` replaces an older one still running. */
   kind?: "job" | "bot" | "turn" | "helper";
   /** Only on a helper: the work is a workspace bot's, so the run is held to every rule a `bot` run is. A helper without it is the machine owner's own work, and refused unless `fromOwner`. */

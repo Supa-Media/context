@@ -323,6 +323,28 @@ test("a bot that needs secrets starts a helper only on a computer kept for its p
   assert.deepEqual([s.sent(), s.live.size], [[], 0]);
 });
 
+test("a helper has its own run's logins, by the bot's approved version and its own grant", async () => {
+  const notes = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/environments/web.md": "---\nnetwork: none\nrepos: [acme/app]\n---\n" };
+  const flags = [...ON, "bots.dedicated-computers", "bots.computer-logins"];
+  const saved = (createdBy, host) => ({ meta: { createdBy, runnerNetwork: { environment: "web", host, header: "Authorization", scheme: "Bearer" } } });
+  const s = await setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true } });
+  s.deps.listVault = async () => [saved(NORA, "api.example.org"), saved(KIM, "api.kims.example")];
+  const start = (body = {}) => s.ask("assign", s.helper(body), bot("ledger", { flags }));
+  // Nobody approved the bot yet, or somebody changed it since.
+  for (const machineId of ["mac_nora", "any"]) assert.equal((await start({ machineId })).ok, false);
+  assert.deepEqual([s.sent(), s.live.size], [[], 0]);
+  const { readForLogins } = await import("../src/botRunner/computerLogins.js");
+  const read = await readForLogins({ path: "bots/nora/ledger/about.md" }, { store: s.notesWorld.as(bot("ledger")), session: bot("ledger"), readNote: s.deps.readNote ?? (await import("../src/tools/dispatch.js")).readNoteForGateway });
+  s.w.machines.logins.approve(NORA, "ledger", "a".repeat(64));
+  assert.equal((await start({ machineId: "mac_nora" })).code, "loginApproval");
+  s.w.machines.logins.approve(NORA, "ledger", read.version);
+  const said = await start({ machineId: "any" });
+  assert.equal(said.ok, true, JSON.stringify(said));
+  assert.deepEqual(s.sent().at(-1).logins, { url: `${ORIGIN}/machines/out`, hosts: ["api.example.org"] });
+  const { logins } = s.w.machines.run(said.runId);
+  assert.deepEqual([logins.grantHash, logins.ownerId, logins.bot, logins.environment], [said.grant, NORA, "ledger", "web"]);
+});
+
 test("only a helper, and nothing in the body says whose", async () => {
   const s = await setup();
   // A turn has a switch of its own, off here (below).
