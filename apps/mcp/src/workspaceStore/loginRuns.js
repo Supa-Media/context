@@ -64,12 +64,15 @@ export function loginApprovals(sql, now) {
   };
 }
 
-/** The run `runId`'s logins, when it may use them on `machineId` at this moment; null otherwise. */
+/**
+ * The run `runId`'s logins, when it may use them on `machineId` at this moment; null otherwise. A run told to stop has
+ * none from then on, though its row stays live until its computer says it is over: a computer may never say so.
+ */
 function standing(machines, { machineId, runId }) {
   const machine = machines.get(machineId);
   const run = machines.run(runId);
   const logins = run?.logins;
-  if (!machine || !logins || run.machineId !== machine.id || run.state === "ended") return null;
+  if (!machine || !logins || run.machineId !== machine.id || run.state === "ended" || run.stoppedAt !== undefined) return null;
   if (!Number.isSafeInteger(run.deadline) || run.deadline <= machines.now()) return null;
   if (!dedicatedTo(machine, logins.ownerId) || machine.loginEnvironment !== logins.environment) return null;
   if (machines.logins.approved(logins.ownerId, logins.bot) !== logins.version) return null;

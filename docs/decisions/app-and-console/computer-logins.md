@@ -37,13 +37,16 @@ works once, and one run can't speak for another. The run must be live on that co
 resolves the run's grant itself, and it must be that person's and that bot's.
 
 **Access ends with the run.** While an answer streams, the object is asked again every 15 seconds, and the answer is cut once
-the run is over, the mark is gone or the approval was taken back. At the run's deadline it is cut at once.
+the run is over, the mark is gone or the approval was taken back. At the run's deadline it is cut at once. **Stop ends the
+logins itself:** from that moment the run gets no login, whether or not its computer ever answers that it stopped.
 
 ## Where a login may go, and what comes back
 
 - The exact website it was saved for, over https, and nowhere a redirect points: redirects are handed back.
 - For Claude and OpenAI, only the paths the coding tools need to ask a model. For any other website, no path that makes, shows
-  or changes logins (`allowedAddress`).
+  or changes logins (`allowedAddress`). Each part of a path is read word by word, so `/keys/1` and `/createToken` are both
+  refused. That also refuses a few harmless addresses with "key", "token" or "secret" as a word: better than a run that
+  makes itself a login that outlives it. Headers that make a website act on another address or method are left out.
 - An answer that repeats the login is refused, or cut if it is already streaming (`http/loginScan.js`). Only an ending that
   could be the start of a login waits for the next piece, so a stream is not held up. A website that wanted to give a login
   away could still disguise it; it is one the person saved the login for, and it has it already.

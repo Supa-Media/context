@@ -3,7 +3,7 @@
  * header, a page, an error or part-way through a stream, must not hand it to the computer.
  *
  * It looks for the login as it is and as answers commonly write one: with its scheme, inside Basic's base64, escaped for
- * a URL or for JSON, in base64 or in hex. A website set on giving a login away could still spell it another way: it has
+ * a URL or for JSON, in base64 wherever it starts, or in hex. A website set on giving a login away could still spell it another way: it has
  * the login already, and is one the person saved it for.
  */
 
@@ -11,6 +11,17 @@ const MIN = 8;
 const hex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 /** One byte to one character both ways of the plain ASCII a login is, whatever else the answer holds. */
 const LATIN = "latin1";
+
+/**
+ * `bytes` in base64 as they show inside a longer text, where 0, 1 or 2 bytes before them share their first character. The
+ * characters at either end that say something of what is beside them are left out.
+ */
+function base64Inside(bytes) {
+  return [0, 1, 2].map((before) => {
+    const all = btoa(String.fromCharCode(...new Uint8Array(before), ...bytes));
+    return all.slice(Math.ceil((before * 4) / 3), Math.floor(((before + bytes.length) * 4) / 3));
+  });
+}
 
 /** Every spelling of `secrets` to look for, longest first. */
 export function spellingsOf(secrets) {
@@ -34,11 +45,9 @@ export function spellingsOf(secrets) {
   for (const text of plain) {
     if (text.length < MIN) continue;
     const bytes = new TextEncoder().encode(text);
-    const base64 = btoa(String.fromCharCode(...bytes.subarray(0, 16_384))).replace(/=+$/, "");
-    // Its last character says something of what follows it, so it is left out.
-    const inside = base64.slice(0, -1);
+    const base64 = base64Inside(bytes.subarray(0, 16_384)).flatMap((each) => [each, encodeURIComponent(each), each.replaceAll("/", "\\/"), each.replaceAll("+", "-").replaceAll("/", "_")]);
     const json = JSON.stringify(text).slice(1, -1);
-    for (const each of [text, encodeURIComponent(text), encodeURIComponent(text).toLowerCase(), json, json.replaceAll("/", "\\/"), inside, inside.replaceAll("+", "-").replaceAll("/", "_"), hex(bytes), hex(bytes).toUpperCase()]) all.add(each);
+    for (const each of [text, encodeURIComponent(text), encodeURIComponent(text).toLowerCase(), json, json.replaceAll("/", "\\/"), ...base64, hex(bytes), hex(bytes).toUpperCase()]) all.add(each);
   }
   return [...all].sort((a, b) => b.length - a.length);
 }

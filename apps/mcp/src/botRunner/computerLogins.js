@@ -69,8 +69,11 @@ export async function loginsFor(store, environment, env, { list = listMeta } = {
 }
 
 const OPENAI = new Map([["/v1/responses", "POST"], ["/v1/responses/compact", "POST"], ["/v1/models", "GET"]]);
-/** Where websites hand out or change logins. A run may use one, never make itself another. */
-const MAKES_LOGINS = /^(o?auth2?|tokens?|access[-_]?tokens?|refresh[-_]?tokens?|api[-_]?keys?|keys?|credentials?|secrets?|login|authorize|service[-_]?accounts?)$/i;
+/**
+ * Words of a path where websites hand out or change logins. A run may use one, never make itself another. A word that only
+ * ends in one counts too (`createtoken`); of those that end in "key" only the ones that open something, so not "monkeys".
+ */
+const MAKES_LOGINS = /^(o?auth2?|keys?|creds?|log-?in|sign-?in|authorize|service-?accounts?)$|(tokens?|secrets?|passwords?|passwd|credentials?|(api|access|admin|auth|client|deploy|ephemeral|private|secret|security|service|signing|ssh|user)-?keys?)$/;
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 
 /** A path's parts in every spelling a server might read them in, or null when it is escaped past telling. */
@@ -91,6 +94,14 @@ function partsOf(path) {
   return null;
 }
 
+/** Whether one part of a path names a login, in any of the ways names are joined: `api_tokens`, `x:createToken`, `tokens.json`. */
+function makesLogins(part) {
+  const pieces = part.split(/[^A-Za-z0-9]+/);
+  const words = pieces.flatMap((piece) => piece.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/));
+  // The pieces as well as their words: a website that ignores capitals reads `toKens` as `tokens`.
+  return [...pieces, ...words, ...pieces.slice(1).map((piece, at) => `${pieces[at]}-${piece}`), ...words.slice(1).map((word, at) => `${words[at]}-${word}`)].some((word) => MAKES_LOGINS.test(word.toLowerCase()));
+}
+
 /** The address as it is sent on, when a login for `hosts` may be sent to it with `method`; null otherwise. */
 export function allowedAddress(address, method, hosts) {
   let url;
@@ -106,5 +117,5 @@ export function allowedAddress(address, method, hosts) {
   if (url.hostname === CLAUDE_HOST) return method === "POST" && PLAN_MODEL_API_PATHS.includes(url.pathname) && ["", "?beta=true"].includes(url.search) ? url : null;
   if (url.hostname === OPENAI_HOST) return OPENAI.get(url.pathname) === method && /^(\?client_version=[0-9A-Za-z.-]{1,40})?$/.test(url.search) ? url : null;
   const parts = partsOf(url.pathname);
-  return parts === null || parts.some((part) => MAKES_LOGINS.test(part) || /[\u0000-\u001f]/.test(part)) ? null : url;
+  return parts === null || parts.some((part) => makesLogins(part) || /[\u0000-\u001f]/.test(part)) ? null : url;
 }

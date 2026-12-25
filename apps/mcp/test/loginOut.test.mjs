@@ -10,8 +10,8 @@ import { test } from "node:test";
 
 import { holds, spellingsOf, withoutLogins } from "../src/http/loginScan.js";
 import { route } from "../src/http/route.js";
-import { ADES, b64url, CARD, CLAUDE, FLAGS, logged, loginWorld, PRIVATE, removeNetworkSecret, SITE } from "./loginOutWorld.mjs";
-import { ENV, MINUTE, TOKEN } from "./botOnMachineWorld.mjs";
+import { ADES, b64url, CARD, CLAUDE, FLAGS, KEPT, logged, loginWorld, PRIVATE, removeNetworkSecret, SITE } from "./loginOutWorld.mjs";
+import { ENV, MINUTE, NEW, TOKEN } from "./botOnMachineWorld.mjs";
 import { keyPair } from "./machineWorld.mjs";
 
 const SITE_URL = "https://api.example.org/v2/items";
@@ -24,7 +24,7 @@ const bytes = (text) => new TextEncoder().encode(text);
 
 test("a Claude request goes on with the person's sign-in, and the answer comes back", async () => {
   const { w, assign } = await started();
-  const out = await w.out(assign, { headers: { "anthropic-beta": "claude-code-20250219", "user-agent": "claude-cli/2.1", authorization: "Bearer mine", "x-api-key": "mine", cookie: "mine", "x-odd": "mine", "x-forwarded-for": "10.0.0.1" } }, { site: () => new Response(`data: ${JSON.stringify({ message: { model: "claude-test", usage: { input_tokens: 5, output_tokens: 2 } } })}\n\n`, { headers: { "content-type": "text/event-stream", "set-cookie": "a=b", "x-context-out": "forged", "request-id": "r1" } }) });
+  const out = await w.out(assign, { headers: { "anthropic-beta": "claude-code-20250219", "user-agent": "claude-cli/2.1", authorization: "Bearer mine", "x-api-key": "mine", cookie: "mine", "x-odd": "mine", "x-forwarded-for": "10.0.0.1", "x-original-url": "/tokens", "x-original-uri": "/tokens", "x-rewrite-url": "/tokens", "x-http-method-override": "PUT", "x-method-override": "PUT", "x-http-method": "PUT" } }, { site: () => new Response(`data: ${JSON.stringify({ message: { model: "claude-test", usage: { input_tokens: 5, output_tokens: 2 } } })}\n\n`, { headers: { "content-type": "text/event-stream", "set-cookie": "a=b", "x-context-out": "forged", "request-id": "r1" } }) });
   assert.deepEqual([out.status, out.state], [200, "used"]);
   const [sent] = out.tries;
   assert.equal(sent.url, "https://api.anthropic.com/v1/messages?beta=true");
@@ -39,7 +39,7 @@ test("a Claude request goes on with the person's sign-in, and the answer comes b
 
 test("another website gets its own login in its own header, any method, and its redirect is handed back", async () => {
   const { w, assign } = await started();
-  const out = await w.out(assign, { address: SITE_URL, method: "PATCH", body: "x", headers: { "x-site-key": "mine", authorization: "Bearer mine", "x-api-key": "mine", accept: "a/b", range: "bytes=0-4" } }, { site: () => new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } }) });
+  const out = await w.out(assign, { address: SITE_URL, method: "PATCH", body: "x", headers: { "x-site-key": "mine", authorization: "Bearer mine", "x-api-key": "mine", accept: "a/b", range: "bytes=0-4", "x-original-url": "/tokens", "x-original-uri": "/tokens", "x-rewrite-url": "/tokens", "x-envoy-original-path": "/tokens", "x-http-method-override": "PUT", "X-HTTP-Method": "PUT", "x-method-override": "PUT" } }, { site: () => new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } }) });
   assert.deepEqual([out.status, out.state, out.response.headers.get("location")], [302, "used", "https://elsewhere.example/"]);
   assert.equal(out.tries.length, 1);
   assert.deepEqual([out.tries[0].method, out.tries[0].body], ["PATCH", "x"]);
@@ -71,6 +71,20 @@ test("a pairing copied without its key, and a request changed after it was signe
   assert.equal((await w.out(assign)).state, "used", "and the right one still works");
 });
 
+test("a run is one computer's: the same person's other kept computer can't speak for it", async () => {
+  const { w, assign } = await started();
+  const other = await w.add("mch_other", "user_nora", KEPT);
+  await w.connect(other, { ...NEW, loginForwarder: true });
+  // It has a run of the same environment of its own, so nothing but the run being elsewhere is wrong.
+  w.machines.start({ runId: "run_other", machineId: "mch_other", jobId: "j", chat: "bot", fromOwner: true, askerId: "user_nora", part: 1, tool: "claude", deadline: w.clock.at + MINUTE, environment: "prod", logins: { ...w.machines.run(assign.runId).logins } });
+  assert.equal((await w.callWorkspace(null, "", "ws.machine.logins", { act: "live", machineId: "mch_other", runId: "run_other" })).ok, true);
+  const as = { machineId: "mch_other", keys: other.keys, over: { Authorization: `Bearer cmg_${"2".repeat(64)}` } };
+  const out = await w.out(assign, as);
+  assert.deepEqual([out.code, out.status, out.tries.length], ["unknown_run", 403, 0]);
+  assert.equal((await w.callWorkspace(null, "", "ws.machine.logins", { act: "live", machineId: "mch_other", runId: assign.runId })).ok, false);
+  assert.equal((await w.out(assign)).state, "used");
+});
+
 test("a request is answered once", async () => {
   const { w, assign } = await started();
   const same = { nonce: b64url(Buffer.alloc(16, 7)) };
@@ -88,6 +102,8 @@ test("a run that is over, its computer unmarked, or its approval gone uses no lo
     finished: (w, assign) => w.frame(w.server, { type: "result", runId: assign.runId, outcome: "finished", answer: "Done.", wallMs: 5 }),
     failed: (w, assign) => w.frame(w.server, { type: "result", runId: assign.runId, outcome: "failed", error: "x", wallMs: 5 }),
     "past its time": (w, assign) => void (w.clock.at = assign.deadline),
+    "told to stop, and its computer says nothing": (w, assign) => w.callWorkspace(null, "", "ws.machine.cancel", { runId: assign.runId }),
+    "stopped in the app": (w) => w.computers.stop("ledger"),
     unmarked: (w) => void w.machines.set("mch_nora", { dedicated: false }),
     "unmarked and marked again": (w) => (w.machines.set("mch_nora", { dedicated: false }), void w.machines.set("mch_nora", { dedicated: true })),
     disconnected: (w) => void w.machines.remove("mch_nora"),
@@ -200,6 +216,20 @@ test("a login split over any two pieces of a stream is caught, and none of it is
   assert.ok(holds("x hunter2hunter2 y", spellingsOf([`Basic ${btoa("me:hunter2hunter2")}`])));
 });
 
+test("a login in base64 is caught wherever it starts in what was packed, in both alphabets", () => {
+  const secret = `s?>~${"k".repeat(9)}/+${SITE}`;
+  const spellings = spellingsOf([secret]);
+  for (let before = 0; before < 7; before += 1) {
+    for (let after = 0; after < 4; after += 1) {
+      const packed = Buffer.from(`${"é{:\"a~?".slice(0, before)}${secret}${"\"}x~".slice(0, after)}`);
+      for (const text of [packed.toString("base64"), packed.toString("base64url"), JSON.stringify(packed.toString("base64")).replaceAll("/", "\\/"), encodeURIComponent(packed.toString("base64"))]) assert.ok(holds(text, spellings), `${before} before, ${after} after: ${text}`);
+    }
+  }
+  // Short ones, whose ends are most of them, and nothing that isn't there.
+  for (const size of [8, 9, 10, 11]) for (const before of [0, 1, 2]) assert.ok(holds(btoa(`${"z".repeat(before)}${SITE.slice(0, size)}zz`), spellingsOf([SITE.slice(0, size)])));
+  assert.equal(holds(btoa(`x${"q".repeat(80)}`), spellings), false);
+});
+
 test("a long answer arrives piece by piece, exactly as it was sent, and is watched all the way", async () => {
   const { w, assign } = await started();
   const events = 4000;
@@ -240,7 +270,8 @@ test("a long answer arrives piece by piece, exactly as it was sent, and is watch
 
 test("an answer still streaming is cut when its run ends, its computer is unmarked or its time is up, and so is a wait for one", async () => {
   const ends = {
-    "the run is stopped": (w, assign) => void w.machines.end(assign.runId, { outcome: "cancelled" }),
+    "the run is told to stop": (w, assign) => void w.callWorkspace(null, "", "ws.machine.cancel", { runId: assign.runId }),
+    "the run ends": (w, assign) => void w.machines.end(assign.runId, { outcome: "cancelled" }),
     "the computer is unmarked": (w) => void w.machines.set("mch_nora", { dedicated: false }),
     "nobody can say any more": (w) => void (w.gone = true),
   };

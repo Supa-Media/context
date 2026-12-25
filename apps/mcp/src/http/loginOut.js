@@ -45,9 +45,9 @@ const refused = (error) => Response.json({ error }, { status: STATUS[error], hea
 
 /**
  * A connection's own, the login's, or a proxy's: never sent on, whatever the runner passed. Nor a range: a login a website
- * repeats is only seen whole.
+ * repeats is only seen whole. Nor one that some websites take for another address or method than the one that was checked.
  */
-const NOT_SENT = /^(authorization|x-api-key|cookie2?|host|content-length|connection|keep-alive|te|trailer|transfer-encoding|upgrade|expect|accept-encoding|range|if-range|forwarded|via|proxy-.*|cf-.*|x-forwarded-.*|x-real-ip|x-context-.*|x-out-.*)$/;
+const NOT_SENT = /^(authorization|x-api-key|cookie2?|host|content-length|connection|keep-alive|te|trailer|transfer-encoding|upgrade|expect|accept-encoding|range|if-range|forwarded|via|proxy-.*|cf-.*|x-forwarded-.*|x-real-ip|x-original-.*|x-rewrite-.*|x-envoy-.*|x-(http-)?method(-override)?|x-context-.*|x-out-.*)$/;
 const NOT_RETURNED = /^(set-cookie2?|connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade|content-length|content-encoding|alt-svc|x-context-.*)$/;
 
 function log(fields) {

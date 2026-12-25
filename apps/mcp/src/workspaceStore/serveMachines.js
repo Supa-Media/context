@@ -303,6 +303,8 @@ export async function serveMachineCall(store, op, fields) {
         // Only Tex or the person may interrupt; the caller checked who, and this frame carries no authority of its own.
         return await toRun(store, fields.runId, { type: "interrupt", messageId: fields.messageId, from: fields.from, text: fields.text, ...(fields.path ? { path: fields.path } : {}) });
       case MACHINE_OPS.CANCEL: {
+        // Its logins end here, whatever the computer does with the word it is sent (`loginRuns.js`).
+        store.machines.update(fields.runId, { stoppedAt: store.machines.now() });
         const answer = toRun(store, fields.runId, { type: "cancel", reason: fields.reason ?? "stopped" });
         const sent = (await answer.clone().json()).ok === true;
         // An offline machine's run ends here; an online one ends with the runner's result.
