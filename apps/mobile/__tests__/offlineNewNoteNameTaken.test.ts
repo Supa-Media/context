@@ -57,6 +57,8 @@ const { restoreFor } =
   require("../features/offline/restore") as typeof import("../features/offline/restore");
 const { enqueue, emptyOutbox } =
   require("../features/offline/outbox") as typeof import("../features/offline/outbox");
+const { drainOutbox } =
+  require("../features/offline/sync") as typeof import("../features/offline/sync");
 const { editorReducer, emptyEditor } =
   require("../features/console/files/editor") as typeof import("../features/console/files/editor");
 const { legacyDraftFor } =
@@ -384,10 +386,45 @@ describe("a save whose answer was lost", () => {
   ] as const)
     test(`${name}: no second copy`, async () => {
       bucket.set(TAKEN, noteAt(TAKEN, stored, "o1"));
-      await startWith(TAKEN, [{ text: waiting, tried: stored }]);
+      await startWith(TAKEN, [{ text: waiting, tried: [stored] }]);
       expect(bucket.get(TAKEN)?.text).toBe(waiting);
       expect(bucket.has(NEXT)).toBe(false);
     });
+
+  // The server adds the date properties a few seconds after a save lands.
+  const dated = (text: string) => `---\ncreated: 2026-12-25\nmodified: 2026-12-25\n---\n${text}`;
+  for (const [name, waiting] of [
+    ["nothing typed since", MINE],
+    ["more typed since", `${MINE}more\n`],
+  ] as const)
+    test(`the stored copy has been given dates, ${name}: no second copy`, async () => {
+      bucket.set(TAKEN, noteAt(TAKEN, dated(MINE), "o1"));
+      await startWith(TAKEN, [{ text: waiting, tried: [MINE] }]);
+      expect(bucket.has(NEXT)).toBe(false);
+      expect(bucket.get(TAKEN)?.text).toBe(waiting === MINE ? dated(MINE) : waiting);
+    });
+
+  test("the send that landed is not forgotten when later tries fail with more typed", async () => {
+    const first = enqueue(emptyOutbox(W), { path: TAKEN, text: MINE, baseEtag: null, now: 1 });
+    const offline = async () => ({ kind: "failed" as const, message: "no connection" });
+    let queued = (await drainOutbox(first, { write: offline, now: () => 2 })).outbox;
+    queued = enqueue(queued, { path: TAKEN, text: `${MINE}more\n`, baseEtag: null, now: 3 });
+    queued = (await drainOutbox(queued, { write: offline, now: () => 4 })).outbox;
+
+    const sent: string[] = [];
+    const { report } = await drainOutbox(queued, {
+      write: async (write) => {
+        sent.push(`${write.path} ${write.baseEtag}`);
+        return write.baseEtag === "o1"
+          ? { kind: "written" as const, etag: "o2", conflictCheck: "read-compare" as const }
+          : { kind: "conflict" as const, message: "taken" };
+      },
+      stored: async () => ({ text: dated(MINE), etag: "o1" }),
+      now: () => 5,
+    });
+    expect(report.moved).toEqual([]);
+    expect(sent).toEqual([`${TAKEN} null`, `${TAKEN} o1`]);
+  });
 
   test("the lost send is remembered", async () => {
     const write = actions[fn("writeNote")]!;

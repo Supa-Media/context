@@ -404,7 +404,8 @@ Words typed as a new note are never put into a stored note. `restore.ts` shows
 the stored note instead, and the drain (`sync.ts`) moves a generated name to
 the next free one, with its create, the ops queued behind it, its draft and the
 open editor. That covers notes already parked on a device. Before moving, the
-stored note is read: if it holds what this device sent, the create landed and
+stored note is read: if it holds what this device sent (in any unanswered try,
+the date properties the server adds aside), the create landed and
 its answer was lost, so no second copy is made. A name the person typed still
 asks, and nothing is written first. A restored queued edit is replaced against
 the version it was typed on, not the one just read.

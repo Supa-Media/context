@@ -72,10 +72,11 @@ export interface PendingWrite {
   /** The last transient failure, for the person who asks why it is still here. */
   lastError?: string;
   /**
-   * A new note's text as last sent with no answer heard. If its name then turns
-   * out taken by exactly this, the create landed and this is that note.
+   * A new note's texts as sent with no answer heard (`lostSend.ts`). If its
+   * name then turns out taken by one of them, that create landed and this is
+   * that note.
    */
-  tried?: string;
+  tried?: string[];
 }
 
 /**

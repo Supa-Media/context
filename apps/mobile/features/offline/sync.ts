@@ -1,3 +1,4 @@
+import { rememberTried, sameNote } from "./lostSend";
 import { folderOpWaits, isFolderOp } from "./outboxPaths";
 import {
   drainUnits,
@@ -256,12 +257,13 @@ async function sendWrite(
     } catch {
       return { outbox: current, write, outcome: { kind: "failed", message: outcome.message } };
     }
-    if (found !== null && found.text === write.text) {
+    if (found !== null && sameNote(found.text, write.text)) {
       return { outbox: current, write, outcome: { kind: "written", etag: found.etag, conflictCheck: "read-compare" } };
     }
-    if (found !== null && found.text === write.tried) {
+    const stored = found;
+    if (stored !== null && write.tried?.some((text) => sameNote(stored.text, text))) {
       // Our own earlier words, with more typed since: an ordinary edit of it.
-      write = { ...write, baseEtag: found.etag, state: "pending", tried: undefined };
+      write = { ...write, baseEtag: stored.etag, state: "pending", tried: undefined };
       current = { ...current, writes: current.writes.map((one) => (one.path === write.path ? write : one)) };
       continue;
     }
@@ -375,7 +377,7 @@ export async function drainOutbox(
             if (write.baseEtag === null) {
               current = {
                 ...current,
-                writes: current.writes.map((one) => (one.path === write!.path ? { ...one, tried: write!.text } : one)),
+                writes: current.writes.map((one) => (one.path === write!.path ? { ...one, tried: rememberTried(one.tried, write!.text) } : one)),
               };
             }
           }
