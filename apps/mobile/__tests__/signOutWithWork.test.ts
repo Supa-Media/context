@@ -28,10 +28,12 @@ const watched = new Map<Element, () => void>();
 const mockSteps: string[] = [];
 const mockSent: string[] = [];
 let mockStore: KeyValueStore;
+/** What signing out waits for: nothing, unless a test holds it open. */
+let mockSignOutWaits: Promise<void> = Promise.resolve();
 
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ replace: (href: string) => void mockSteps.push(`go ${href}`) }) }));
-jest.mock("@convex-dev/auth/react", () => ({ useAuthActions: () => ({ signOut: async () => void mockSteps.push("signed out") }) }));
+jest.mock("@convex-dev/auth/react", () => ({ useAuthActions: () => ({ signOut: () => mockSignOutWaits.then(() => void mockSteps.push("signed out")) }) }));
 jest.mock("convex/react", () => ({ useQuery: () => false, useMutation: () => async () => {} }));
 jest.mock("@context/convex/_generated/api", () => {
   const any: unknown = new Proxy({}, { get: (_t, key) => (typeof key === "string" ? any : undefined) });
@@ -101,6 +103,7 @@ beforeEach(() => {
   document.body.innerHTML = "";
   mockSteps.length = 0;
   mockSent.length = 0;
+  mockSignOutWaits = Promise.resolve();
   setCurrentAccount("account1");
   mockStore = filedStore(memoryStore());
 });
@@ -180,6 +183,53 @@ test("deleting the account deletes the waiting reports with it", async () => {
   await actions.deleteAccount();
   expect(mockSteps).toEqual(["deleted", "signed out"]);
   expect(await queue.queuedCount()).toBe(0);
+});
+
+describe("a report kept while signing out is still under way", () => {
+  /** Holds signing out open, as it is offline, until the answer is called. */
+  function holdSignOut(): () => void {
+    let finish!: () => void;
+    mockSignOutWaits = new Promise((resolve) => (finish = resolve));
+    return finish;
+  }
+
+  async function keepOneThenFinish(finish: () => void, stepsBefore: string[]) {
+    expect(mockSteps).toEqual(stepsBefore);
+    expect(await queue.submit(REPORT, { online: false })).toEqual({ kind: "offline" });
+    expect(await queue.queuedCount()).toBe(1);
+    finish();
+    await settle();
+  }
+
+  async function expectNoneWaitingOrSent() {
+    expect(await queue.queuedCount()).toBe(0);
+    setCurrentAccount("account2");
+    await queue.drainQueue();
+    expect(mockSent).toEqual([]);
+  }
+
+  test("goes when Sign out ends", async () => {
+    const finish = holdSignOut();
+    await askToSignOut();
+    await keepOneThenFinish(finish, []);
+    expect(mockSteps).toEqual(["signed out", "go /"]);
+    await expectNoneWaitingOrSent();
+  });
+
+  test("goes when deleting the account ends", async () => {
+    const finish = holdSignOut();
+    const actions = accountActionsFor({
+      leaveWorkspace: (async () => ({ left: false })) as never,
+      deleteAccountMutation: (async () => void mockSteps.push("deleted")) as never,
+      authActions: { signOut: () => mockSignOutWaits.then(() => void mockSteps.push("signed out")) } as never,
+    });
+    const deleted = actions.deleteAccount();
+    await settle();
+    await keepOneThenFinish(finish, ["deleted"]);
+    await deleted;
+    expect(mockSteps).toEqual(["deleted", "signed out"]);
+    await expectNoneWaitingOrSent();
+  });
 });
 
 describe("the answers on a phone", () => {
