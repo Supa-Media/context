@@ -144,8 +144,8 @@ CONTEXT_POSITION_NUMBERS = "on"
 # names, under CONTEXT_ORG_CORE. @supa first, as the pilot; "off" rolls it back.
 CONTEXT_COMMENT_ROLES = "@supa"
 # Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`): "on" or a list of workspace
-# names, under CONTEXT_ORG_CORE. Off until Tex's own switch is on: before that, its mail would only wait two hours.
-CONTEXT_TEX_INBOX = "off"
+# names, under CONTEXT_ORG_CORE. The scratch workspace tex-do-check only, to try it with the real Tex; "off" rolls it back.
+CONTEXT_TEX_INBOX = "tex-do-check"
 # Project index (SUPA-310, src/workspaceStore/projectIndex.js): the Projects List's rollback switch, read on every
 # request. "shadow" answers the old way, builds the index and logs any difference (event project_index_parity);
 # "serve" answers from the index, the old way whenever it cannot answer for certain; "off" reads every note row as
@@ -655,7 +655,7 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. As in production.
 CONTEXT_COMMENT_ROLES = "off"
-# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`), as in production.
+# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`). Off here while production tries it.
 CONTEXT_TEX_INBOX = "off"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
