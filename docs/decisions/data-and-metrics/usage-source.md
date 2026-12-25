@@ -12,7 +12,7 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `apps/mcp/wrangler.toml`; unset means none). Arming it (Sync now on its
   page) is refused in any other workspace, and by anyone but an owner there.
   It is a source folder like any other (`data/usage/`, `source: usage`).
-- **Owners only, checked every run.** Every sheet it writes (thirteen now) must
+- **Owners only, checked every run.** Every sheet it writes (fourteen now) must
   be `private`, by both the member and the guest rendering, and under no
   sealed folder. A sheet or folder loosened later stops the source before
   anything is read, so a wider setting never publishes a row.
@@ -142,11 +142,11 @@ correction, counted twice. Adding a total row, or a percentage beside `<5`, name
 chat brings people to Tex.*
 
 - **One row per week, in `guest-chats.csv`**: `week` (its Monday, UTC), `guests` (different guests whose texts made Tex
-  start working in a group that week), `own_chat` (of them, who texted Tex 1:1 from the first day that happened that
-  week to 7 days after it) and `final` (1 once every guest has had those days in full).
+  start working in a group that week) and `final` (1 once the 7 days after that week are over). It also wrote
+  `own_chat` until the total below replaced it.
 - **`guests` is not "guests who tagged Tex"** (corrected 2026-12-24; what is counted did not change). In a group Tex is
   set up in, nearly every text starts a turn, tagged or not, and a turn that says nothing is still recorded. So
-  `guests` is the most who could have asked Tex something, and `own_chat` divided by it is not a conversion rate.
+  `guests` is the most who could have asked Tex something, and nothing divided by it is a conversion rate.
 - **Counted in the control plane, where the numbers stay** (`apps/convex/functions/lib/guestOwnChats.ts`). A guest is
   known only by the phone number in `textGroupUsage`; the count joins it to the account that number is linked to and
   that account's 1:1 turn marks. The answer is a week and two counts: no number, hash, account id, chat or name, not even
@@ -164,6 +164,26 @@ chat brings people to Tex.*
   not say the next run reads the rest: each run starts again from the newest chats.
 - **Owners only and optional.** The run asks for the count only while the sheet is there, so removing
   `guest-chats.csv` turns it off on both sides.
+
+**How many start their own chat is one total over three weeks** (approved by the CTO and Tex Worker, with a privacy
+review before building, 2026-12-24). A week's number read `<5` every time, so it said nothing.
+
+- **One row per three weeks, in `guest-chats-3-weeks.csv`**: `start` (a Monday, UTC) and `own_chat` (different guests
+  who texted Tex 1:1 from their first day in the three weeks to 7 days after it, or `<5`). No `guests` column.
+- **Three weeks, not four**: a 1:1 turn's mark is deleted after 30 days. Three weeks and 7 days end on day 28; four
+  would end on day 35, with the first days' marks gone and nothing to say so.
+- **Written once, on day 28 or 29, on dates fixed in the code** (`FIRST_STRETCH`, then every 21 days). One missed or
+  held back is never made up. The dates are never worked out from the sheet, since the app makes a missing sheet again,
+  empty, and totals that share a day could be subtracted.
+- **The weekly sheet no longer writes `own_chat`**, because weeks shown beside a total give away the hidden ones. The
+  column is out of the source's list, not sent empty: the merge would write the blanks over the old values, which stay.
+- **No total beside a week that can't be checked or shows its own number**: none is written if `guest-chats.csv` is
+  missing or lacks one of the three weeks, if a week shows an `own_chat` of 5 or more, or if a week up to
+  `LAST_WEEKLY_OWN_CHAT` has none.
+- **Cut by a limit, no total is answered.** It runs after the weekly count, on the calls and rows that one left.
+- **What stays possible, and was accepted while the sheet is owners only:** a very high total can show that a week
+  reading `<5` was not zero, or was 4. Never who. If more people can open the sheet, or a total is shown to anyone but
+  owners, it goes back for a privacy review. So does any change to what is read.
 
 **What a simplification would cost.** Exporting the guests for the gateway to count sends phone numbers, or ids that
 stand for them, out of the control plane. Hiding small counts only in the gateway sends them out first. Tests:
