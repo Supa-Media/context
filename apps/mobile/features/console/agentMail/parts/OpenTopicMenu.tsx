@@ -32,9 +32,10 @@ export function OpenTopicMenu({ ports, store, acts, turns, open, yours, onGone }
       yours={yours}
       later={ask === null ? null : { back: ask.back_at ?? null, now: acts.now, onPut: (until) => acts.later([ask], until, chat) }}
       onHand={ports.offline || waitingId(thread) !== null ? null : async (to) => {
-        const said = await store.hand(thread, ports.chatWith(to.id), shownName(to));
+        const said = await store.hand(thread, ports.chatWith(to.id), shownName(to).slice(0, 80));
         return !said.ok ? { problem: said.problem } : said.open === true ? { kept: STILL_OPEN(shownName(to)) } : null;
       }}
+      onLate={(words) => acts.tell(`“${state.mail[thread]?.thread?.topic ?? "This topic"}”: ${words}`)}
       onUnread={!row ? null : () => (void store.unread(chat, thread), onGone())}
     />
   );

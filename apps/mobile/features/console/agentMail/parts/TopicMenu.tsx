@@ -16,7 +16,7 @@ import { laterItems, untilOf, WhenBox, type LaterItem } from "./LaterMenu";
 
 type Item = "hand" | "later" | "unread" | LaterItem;
 
-export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onUnread }: {
+export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, onUnread }: {
   topic: string;
   api: MailApi;
   me: string;
@@ -26,6 +26,7 @@ export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onUnread
   later: { /** When it is back, for one put off already. */ back: string | null; now: () => number; onPut: (until: number | null) => void } | null;
   /** Null where nothing can be sent now. */
   onHand: ((to: MailParty) => Promise<HandedOver>) | null;
+  onLate: (words: string) => void;
   /** Null where its row is not held to mark. */
   onUnread: (() => void) | null;
 }) {
@@ -57,7 +58,7 @@ export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onUnread
           onDismiss={() => setMenu(null)}
         />
       )}
-      {hand === null || onHand === null ? null : <HandOver api={api} me={me} inIt={inIt} yours={yours} anchor={hand} onHand={onHand} onDismiss={() => setHand(null)} />}
+      {hand === null || onHand === null ? null : <HandOver api={api} me={me} inIt={inIt} yours={yours} anchor={hand} onHand={onHand} onLate={onLate} onDismiss={() => setHand(null)} />}
       {when === null || later === null ? null : (
         <Popover name="Remind me later" anchor={{ x: when.x, y: when.y, bottom: when.y + (when.height ?? 0), button: { x: when.x, y: when.y, width: when.width ?? 0, height: when.height ?? 0 } }} width={300} maxHeight={320} onDismiss={() => setWhen(null)} testID="agent-mail-topic-when">
           <View style={{ padding: space.x3, gap: space.x2 }}>

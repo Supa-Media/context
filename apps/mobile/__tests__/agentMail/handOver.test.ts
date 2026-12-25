@@ -127,6 +127,22 @@ test("one that went but is still open here says so, and can't be handed over twi
   expect(find("agent-mail-hand")).toBeNull();
 });
 
+test("closed before the answer, it still says what came of it", async () => {
+  await openTopic();
+  await openPicker();
+  let answer: (said: { ok: false; problem: string }) => void = () => {};
+  mail.api.hand = () => new Promise((done) => void (answer = done));
+  await press(options()[0]!.dataset.testid!);
+  await press("agent-mail-hand-do");
+  await act(async () => void find("agent-mail-hand-q")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  await settle();
+  expect(find("agent-mail-hand")).toBeNull();
+  answer({ ok: false, problem: "It may have been handed over." });
+  await settle();
+  await press("agent-mail-to-topics");
+  expect(find("agent-mail-not-done")!.textContent).toContain("It may have been handed over.");
+});
+
 test("the arrows move the choice from the search", async () => {
   await openTopic();
   await openPicker();

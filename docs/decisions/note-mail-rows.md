@@ -170,7 +170,8 @@ session and never from the body.
   takes it gets a topic of the same name with a link to the whole of the old one, and the old one closes saying who has
   it and where, so whoever asked there is told. Mail between two sides stays between two sides, and no line moves from
   one note to another. The new topic goes first, so a refusal changes nothing. A topic the team can't read is not handed
-  over, since a link opens nothing. An assistant does the same with `write action mail`: a new topic, then a close with
+  over, since a link opens nothing, and a new one in a private bot's mail is handed over but never named in the old
+  topic, which the team reads. An assistant does the same with `write action mail`: a new topic, then a close with
   `reason` and `where`. Reversing it fails `apps/mcp/test/mailHand.test.mjs`.
 - **A new thread needs a subject and a message, from people and bots alike.** This replaces the older rule that named a
   thread after its first words. A reply needs no subject, and Tex's own chat is exempt.

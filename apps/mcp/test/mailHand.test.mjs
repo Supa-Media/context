@@ -8,6 +8,8 @@
  *  1. the visibility check dropped → "a private topic is not handed over";
  *  2. the close sent before the new topic → "a refused hand-over changes nothing";
  *  3. a failed close thrown → "a topic that would not close is still handed over, and says so".
+ *  4. the new topic's own visibility not asked → "the old topic never names a private one";
+ *  5. a landing nobody knows called a failure → "one that landed nobody knows where still closes the old one".
  */
 
 import assert from "node:assert/strict";
@@ -40,7 +42,7 @@ test("whoever takes it gets the subject and a link to all of it, and the old top
   const [line] = w.lines(TAKEN);
   assert.deepEqual([line.from, line.to, line.topic], ["@nora", "role:pos-3", "Slipway plan"]);
   assert.match(line.text, new RegExp(`\\(https://app\\.example/mail/team/${PAIR}\\?thread=${own}\\)`));
-  assert.ok(line.text.includes(`\`${PAIR}\`, thread ${own}`));
+  assert.doesNotMatch(line.text, /`|, thread /);
   assert.deepEqual([sent.thread, sent.chat, sent.open], [`${w.idAt(TAKEN)}:${line.thread}`, "pos-1--pos-3", undefined]);
   const [old] = standing(w, PAIR);
   assert.deepEqual([old.state, old.closedBy], ["closed", "@nora"]);
@@ -106,16 +108,44 @@ test("one with no subject goes by its first words", async () => {
   assert.equal(w.lines("bots/nora/birch/mail/nora.md")[0].topic, "See the plan first");
 });
 
-test("a topic that would not close is still handed over, and says so", async () => {
+test("a second one under the same subject is refused in words that fit, and the old topic stays open", async () => {
+  const w = await actWorld();
+  const { thread } = await asked(w);
+  await w.act("nora", { start: { to: "pos-3", topic: "Slipway plan", text: "Look?" } });
+  const refused = await w.act("nora", { hand: { thread, to: "pos-3", name: "Birch" } });
+  assert.equal(refused.status, 409);
+  assert.match(refused.problem, /already have an open topic with this subject/);
+  assert.equal(standing(w, PAIR)[0].state, "waiting");
+});
+
+/** `handOver` alone, over a topic whose note is the team's. */
+async function alone({ taken, send = async () => {} }) {
   const event = { kind: "mail", at: ago(5), from: "atlas", to: "everyone", text: "[topic: Plan] Go?", thread: "t_aaaa", replyTo: null, topic: "Plan" };
+  const sent = [];
   const open = {
     store: { env: {} },
     session: { scope: "private", scopes: ["context:write"], workspaceSlug: "team" },
-    privacy: { rules: [{ prefix: "inbox", visibility: "team" }], overrides: new Map() },
+    privacy: { rules: [{ prefix: "inbox", vis: "team" }], overrides: new Map() },
     note: async () => ({ events: [event] }),
-    send: async () => { throw new Error("away"); },
+    send: async (path, line) => (sent.push(line), await send()),
   };
-  const taken = { path: TAKEN, at: ago(0), thread: "t_bbbb" };
   const steps = { threadAt: async () => ({ path: PAIR, id: "t_aaaa" }), start: async () => taken, stop: (words) => { throw new Error(words); } };
-  assert.deepEqual(await handOver(open, { thread: "x", to: "pos-3", name: "Birch" }, steps), { taken, closed: false });
+  return { came: await handOver(open, { thread: "x", to: "pos-3", name: "Birch" }, steps), sent };
+}
+
+test("the old topic never names a private one", async () => {
+  const landed = (path) => ({ path, at: ago(0), thread: "t_bbbb" });
+  assert.equal("where" in (await alone({ taken: landed("bots/nora/birch/mail/nora.md") })).sent[0], false);
+  assert.match((await alone({ taken: landed(TAKEN) })).sent[0].where, /pos-1--pos-3\.md\?thread=t_bbbb$/);
+});
+
+test("one that landed nobody knows where still closes the old one", async () => {
+  const { came, sent } = await alone({ taken: null });
+  assert.deepEqual([came, sent], [{ taken: null, closed: true }, [{ close: "t_aaaa", reason: "Handed to Birch" }]]);
+});
+
+test("a topic that would not close is still handed over, and says so", async () => {
+  const taken = { path: TAKEN, at: ago(0), thread: "t_bbbb" };
+  const { came } = await alone({ taken, send: async () => { throw new Error("away"); } });
+  assert.deepEqual(came, { taken, closed: false });
 });

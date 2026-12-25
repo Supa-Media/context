@@ -30,15 +30,17 @@ export const topicLink = (origin, slug, path, thread) => `${origin}/mail/${encod
 
 const SAID = {
   closed: "This topic is done. Reply to open it again, then hand it over.",
+  // It goes under its own subject, so there is no other one to pick.
+  twice: "They already have an open topic with this subject, so it wasn't handed over. Look in their chat first.",
   hidden: "This topic is private, so nobody else could open it.",
 };
 
 /** Its subject, or its first words where it has none, as a subject may be written: one line with no brackets. */
 const subjectOf = ({ topic, excerpt }) => (topic ?? excerpt).replace(/[[\]\s]+/g, " ").trim().slice(0, MAX_TOPIC) || "A topic";
 
-/** What whoever takes it is asked. `path` and the id are for a bot, which reads a note and not an address. */
-const asked = (link, path, id) =>
-  `I'm handing you this topic. Please read all of it first, then take it from here and answer whoever is waiting.\n\n[Open the topic](${link}) (\`${path}\`, thread ${id})`;
+/** What whoever takes it is asked. A bot finds the note and the thread in the address. */
+const asked = (link) =>
+  `I'm handing you this topic. Please read all of it first, then take it from here and answer whoever is waiting.\n\n[Open the topic](${link})`;
 
 /**
  * @param {object} open the act's own context (`mailActRoute.js` `openAct`)
@@ -59,9 +61,11 @@ export async function handOver(open, { thread, chat, to, name }, { threadAt, sta
   const origin = appOriginOf(open.store.env) ?? "";
   const slug = open.session.workspaceSlug;
   const link = (path, id) => topicLink(origin, slug, path, id);
-  const taken = await start(open, { ...(chat === undefined ? {} : { chat }), ...(to === undefined ? {} : { to }), topic: subjectOf(topic), text: asked(link(at.path, at.id), at.path, at.id) });
-  if (taken === null) return stop(SAY.busy, 503);
-  const where = taken.thread === null ? null : link(taken.path, taken.thread);
+  const taken = await start(open, { ...(chat === undefined ? {} : { chat }), ...(to === undefined ? {} : { to }), topic: subjectOf(topic), text: asked(link(at.path, at.id)) }).catch((error) => (error.message === SAY.sameSubject ? stop(SAID.twice, 409) : Promise.reject(error)));
+  // Null once it is saved and only where is unknown. Everyone in the old topic reads its last line, so that names the
+  // new one only where the team may open it: a private bot's mail would show its address.
+  const shown = taken !== null && taken.thread !== null && effectiveVisibility(taken.path, open.privacy.rules, open.privacy.overrides) === "team";
+  const where = shown ? link(taken.path, taken.thread) : null;
   const closed = await open.send(at.path, { close: at.id, reason: `Handed to ${name.trim()}`, ...(where === null || where.length > MAX_WHERE ? {} : { where }) }).then(
     () => true,
     () => false,

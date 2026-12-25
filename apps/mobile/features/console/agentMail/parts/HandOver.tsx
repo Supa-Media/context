@@ -35,7 +35,7 @@ export function takers(found: readonly MailParty[], { me, inIt, yours }: { me: s
 /** What handing over came to. `kept`: they have it, and this one is still open, in words. */
 export type HandedOver = { problem: string } | { kept: string } | null;
 
-export function HandOver({ api, me, inIt, yours, anchor, onHand, onDismiss }: {
+export function HandOver({ api, me, inIt, yours, anchor, onHand, onLate, onDismiss }: {
   api: MailApi;
   me: string;
   /** Who the topic is with already. */
@@ -44,6 +44,8 @@ export function HandOver({ api, me, inIt, yours, anchor, onHand, onDismiss }: {
   yours: ReadonlySet<string>;
   anchor: Anchor;
   onHand: (to: MailParty) => Promise<HandedOver>;
+  /** Says what came of it where this was closed before the answer. */
+  onLate: (words: string) => void;
   onDismiss: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -93,13 +95,18 @@ export function HandOver({ api, me, inIt, yours, anchor, onHand, onDismiss }: {
     setGoing(true);
     setProblem(null);
     const came = await onHand(picked);
-    if (!live.current) return;
+    if (!live.current) return void (came !== null && onLate("kept" in came ? came.kept : came.problem));
     setGoing(false);
     if (came === null) onDismiss();
     else if ("kept" in came) setKept(came.kept);
     else setProblem(came.problem);
   };
-  /** The arrows move the choice from the search field, and Return makes the first one. */
+  const list = useRef<View>(null);
+  useEffect(() => {
+    // The arrows can choose one below the fold.
+    (list.current as unknown as Partial<HTMLElement> | null)?.querySelector?.('[aria-checked="true"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [picked?.id]);
+  /** The arrows move the choice from the search field. Return makes the first one, then hands it over. */
   const step = (by: number) => {
     if (rows.length === 0 || going) return;
     const at = rows.findIndex((each) => each.id === picked?.id);
@@ -129,7 +136,7 @@ export function HandOver({ api, me, inIt, yours, anchor, onHand, onDismiss }: {
             (event as unknown as { preventDefault?: () => void }).preventDefault?.();
             step(key === "ArrowDown" ? 1 : -1);
           }}
-          onSubmitEditing={() => picked === null && step(1)}
+          onSubmitEditing={() => (picked === null ? step(1) : void hand())}
           autoFocus
           autoCorrect={false}
           placeholder="Search people and bots"
@@ -153,7 +160,7 @@ export function HandOver({ api, me, inIt, yours, anchor, onHand, onDismiss }: {
         </View>
       }
     >
-      {kept !== null ? null : <View role="radiogroup" aria-label="People and bots" style={styles.rows}>
+      {kept !== null ? null : <View ref={list} role="radiogroup" aria-label="People and bots" style={styles.rows}>
         {failed ? (
           <DidNotLoad what="That list" retry={() => setAgain((n) => n + 1)} />
         ) : answer === null ? (
