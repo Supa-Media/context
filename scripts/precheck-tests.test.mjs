@@ -138,8 +138,8 @@ test("a docs-only change skips every suite and runs nothing", () =>
   }));
 
 /**
- * A repository with the mobile and Convex suites present: their directories and the change-filters
- * in ci.yml, which the suites read. Their own test runners are stood in for by a fake `pnpm` (see below).
+ * A repository with the mobile and Convex suites present: their directories and
+ * .github/change-filters.yml, which the suites read. Their own test runners are stood in for by a fake `pnpm` (see below).
  */
 function suitesFixture() {
   const made = fixture();
@@ -148,19 +148,8 @@ function suitesFixture() {
   write(root, "apps/convex/functions/existing.ts", "export const existing = 1;\n");
   write(
     root,
-    ".github/workflows/ci.yml",
-    [
-      "jobs:",
-      "  changes:",
-      "    steps:",
-      "      - with:",
-      "      change-filters: |",
-      "        mobile:",
-      "          - 'apps/mobile/**'",
-      "        convex:",
-      "          - 'apps/convex/**'",
-      "",
-    ].join("\n"),
+    ".github/change-filters.yml",
+    "mobile:\n  - 'apps/mobile/**'\nconvex:\n  - 'apps/convex/**'\n",
   );
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", "suites base");

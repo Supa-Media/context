@@ -3,7 +3,7 @@
  * A pull request description edit used to re-run Fast repository guards,
  * because it listened for `edited`. That cancelled an in-progress run. The
  * guards no longer listen for `edited`. `.github/workflows/pr-description.yml`
- * does, and re-runs them only when the "Follows:", "Missed case tested:" or "Project:" line changed. (Tex's replay
+ * does, and re-runs the merge check, which runs them, only when the "Follows:", "Missed case tested:" or "Project:" line changed. (Tex's replay
  * gate and its owner's skip line moved to Supa-Media/tex with the Tex split.)
  *
  * A re-run happens only while HEAD_SHA is still the pull request's live head
@@ -24,10 +24,10 @@ import { CASE_LINE, LINE as FOLLOWS_LINE, NOT_LINE, PART_LINE, RAN_LINE } from "
 import { PROJECT_LINE } from "./pr-project.mjs";
 import { SIZE_LINE } from "./pr-size.mjs";
 import { MOCK_LINE, UI_GUIDE_LINE, VERIFIER_LINE } from "./pr-ui-guide.mjs";
-export const WORKFLOWS = ["fast-guards.yml"];
+export const WORKFLOWS = ["merge-check.yml"];
 const RUNNING = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 
-/** The "Follows:" line, trimmed, or "" (`scripts/pr-follows.mjs`): only Fast repository guards reads it. */
+/** The "Follows:" line, trimmed, or "" (`scripts/pr-follows.mjs`). */
 export function followsLine(body, start = FOLLOWS_LINE) {
   return (
     String(body ?? "")
@@ -72,17 +72,17 @@ function selfTest() {
     ["prose edited around no Follows line re-runs nothing", workflowsToRerun("Hello", "Hello world").length === 0],
     ["an empty body re-runs nothing", workflowsToRerun("", "").length === 0],
     ["whitespace around the same Follows line re-runs nothing", workflowsToRerun("  Follows: none  ", "Follows: none").length === 0],
-    ["a Follows line added re-runs only the guards", workflowsToRerun("Intro", "Intro\nFollows: none").join() === "fast-guards.yml"],
-    ["a Follows line changed re-runs only the guards", workflowsToRerun("Follows: none", "Follows: #3 (other)").join() === "fast-guards.yml"],
+    ["a Follows line added re-runs only the merge check", workflowsToRerun("Intro", "Intro\nFollows: none").join() === "merge-check.yml"],
+    ["a Follows line changed re-runs only the merge check", workflowsToRerun("Follows: none", "Follows: #3 (other)").join() === "merge-check.yml"],
     ["prose around the same Follows line re-runs nothing", workflowsToRerun("Follows: none", "More\nFollows: none").length === 0],
-    ["a removed Follows line re-runs the guards", workflowsToRerun("Follows: none", "Intro").join() === "fast-guards.yml"],
-    ["a Missed case tested line added re-runs the guards", workflowsToRerun("Follows: #3 (incomplete)", "Follows: #3 (incomplete)\nMissed case tested: run 5 on the branch").join() === "fast-guards.yml"],
-    ["a Not a follow-up line added re-runs the guards", workflowsToRerun("Follows: none", "Follows: none\nNot a follow-up because: a new decision, not a miss").join() === "fast-guards.yml"],
-    ["a Project line changed re-runs the guards", workflowsToRerun("Follows: none\nProject: none", "Follows: none\nProject: SUPA-12").join() === "fast-guards.yml"],
-    ["a Size line changed re-runs the guards", workflowsToRerun("Size: S", "Size: L").join() === "fast-guards.yml"],
-    ["a UI guide line added re-runs the guards", workflowsToRerun("Follows: none", "Follows: none\nUI guide: 3-components").join() === "fast-guards.yml"],
-    ["a Verifier score changed re-runs the guards", workflowsToRerun("Verifier: 80", "Verifier: 91").join() === "fast-guards.yml"],
-    ["a Ran for real line added re-runs the guards", workflowsToRerun("Follows: #3 (incomplete)", "Follows: #3 (incomplete)\nRan for real: https://github.com/o/r/actions/runs/5").join() === "fast-guards.yml"],
+    ["a removed Follows line re-runs the guards", workflowsToRerun("Follows: none", "Intro").join() === "merge-check.yml"],
+    ["a Missed case tested line added re-runs the guards", workflowsToRerun("Follows: #3 (incomplete)", "Follows: #3 (incomplete)\nMissed case tested: run 5 on the branch").join() === "merge-check.yml"],
+    ["a Not a follow-up line added re-runs the guards", workflowsToRerun("Follows: none", "Follows: none\nNot a follow-up because: a new decision, not a miss").join() === "merge-check.yml"],
+    ["a Project line changed re-runs the guards", workflowsToRerun("Follows: none\nProject: none", "Follows: none\nProject: SUPA-12").join() === "merge-check.yml"],
+    ["a Size line changed re-runs the guards", workflowsToRerun("Size: S", "Size: L").join() === "merge-check.yml"],
+    ["a UI guide line added re-runs the guards", workflowsToRerun("Follows: none", "Follows: none\nUI guide: 3-components").join() === "merge-check.yml"],
+    ["a Verifier score changed re-runs the guards", workflowsToRerun("Verifier: 80", "Verifier: 91").join() === "merge-check.yml"],
+    ["a Ran for real line added re-runs the guards", workflowsToRerun("Follows: #3 (incomplete)", "Follows: #3 (incomplete)\nRan for real: https://github.com/o/r/actions/runs/5").join() === "merge-check.yml"],
     ["no pull request uses the event body", liveBody({ pr: "", eventBody: "event", run: () => "live" }) === "event"],
     ["a live read wins", liveBody({ pr: "1", eventBody: "event", run: () => "live\n" }) === "live"],
     ["a failed live read keeps the event body", liveBody({ pr: "1", eventBody: "event", run: () => { throw new Error("no"); } }) === "event"],
@@ -188,7 +188,7 @@ export function liveHead(repo, pr, { ghRun = gh } = {}) {
  * re-run, since the wait can outlast a push). An unreadable head re-runs
  * nothing: the next push runs the guards on the live description anyway.
  */
-export function rerun(repo, sha, { ghRun = gh, sleepFor = sleep, waitMs = 12 * 60 * 1000, workflows = WORKFLOWS, headNow = () => sha } = {}) {
+export function rerun(repo, sha, { ghRun = gh, sleepFor = sleep, waitMs = 20 * 60 * 1000, workflows = WORKFLOWS, headNow = () => sha } = {}) {
   for (const workflow of workflows) {
     const head = headNow();
     if (head !== sha) {

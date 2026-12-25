@@ -13,17 +13,17 @@
  *    when a changed file is in its import closure; the distance is the number
  *    of import hops, and the nearest tests run first.
  *  - mobile (apps/mobile): the change must touch a path in the mobile change
- *    filter in .github/workflows/ci.yml (the list that decides whether CI runs
- *    the mobile job at all); then jest asks which tests relate to the changed
+ *    list in .github/change-filters.yml; then jest asks which tests relate to the changed
  *    source files.
- *  - convex (apps/convex): the same filter for the convex job, then
+ *  - convex (apps/convex): the same for the convex list, then
  *    `vitest list --changed` for the tests that import a changed module,
  *    plus the structure tests that read function modules by path
  *    (`CONVEX_STRUCTURE_TESTS`) whenever a function module changed.
  *
  * Caps: a change that reaches more tests than a suite's cap runs the nearest
- * ones here and leaves the rest to CI. The caps keep the local time bounded:
- * CI runs every test selected here, and it is the place that proves the rest.
+ * ones here and leaves the rest to the full checks. The caps keep the time
+ * bounded: this is also the one check a pull request waits for (merge-check.yml),
+ * and full-checks.yml runs every suite whole on main before a deploy.
  *
  * Changed files are the working tree against the merge-base (which includes
  * uncommitted edits) plus untracked files, so a test is selected before its
@@ -40,14 +40,13 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { changeFilter, matches, workspacePaths } from "./check-ci-path-gates.mjs";
+import { CHANGE_FILTERS, changeFilter, matches, workspacePaths } from "./check-ci-path-gates.mjs";
 import { appPackages, importsOf } from "./import-reach.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GATEWAY = "apps/mcp";
 const MOBILE = "apps/mobile";
 const CONVEX = "apps/convex";
-const CI_WORKFLOW = ".github/workflows/ci.yml";
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 
 /**
@@ -154,10 +153,10 @@ export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
   return { tests, total: graph.tests.length };
 }
 
-/** Does any changed file fall under this suite's path list in ci.yml's change-filters? */
+/** Does any changed file fall under this suite's list in .github/change-filters.yml? */
 function reachesSuite(root, suite, changed) {
-  const yamlPath = join(root, CI_WORKFLOW);
-  if (!existsSync(yamlPath)) throw new Error(`${CI_WORKFLOW} is missing, so the ${suite} change filter cannot be read`);
+  const yamlPath = join(root, CHANGE_FILTERS);
+  if (!existsSync(yamlPath)) throw new Error(`${CHANGE_FILTERS} is missing, so the ${suite} change filter cannot be read`);
   const filter = changeFilter(readFileSync(yamlPath, "utf8"), suite);
   return changed.filter((file) => [...filter].some((pattern) => matches(file, pattern)));
 }

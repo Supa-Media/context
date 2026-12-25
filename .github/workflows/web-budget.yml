@@ -10,20 +10,14 @@
 # or dialled, and it is never what ships (`build-web.yml` is).
 name: Web first-load budget
 
+# Part of the full set of checks: full-checks.yml calls this on main after merges
+# (and by hand on a branch). A pull request runs only merge-check.yml
+# (docs/decisions/testing/ci-pipelines.md, "One check before a merge").
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-  merge_group:
-    types: [checks_requested]
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   budget:
@@ -33,13 +27,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The job always runs and always reports; an unrelated change skips every
-      # step after this one (see browser.yml and scripts/check-workflow-triggers.mjs).
+      # On main this always says yes: the full set is not narrowed.
       - name: Does this touch the app or what it bundles?
         uses: ./.github/actions/ci-scope
         id: scope
         with:
-          push-diff: "true"
           packages: |
             @context/mobile
           paths: |

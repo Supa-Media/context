@@ -3,6 +3,76 @@
 _Decided 2026-09-28. See [testing and guards](../testing.md) for the broader
 test policy._
 
+## One check before a merge
+
+_Asked for by Dev2, 2026-12-24: "why can't we just have 1 workflow that is the
+same as pnpm check"._ A pull request waits for one job, `Merge check`
+(`merge-check.yml`), which runs `pnpm precheck` on one machine: every fast
+guard (leaked secrets, public values, keys near branch code), the app
+typecheck, the architecture check, and the gateway, mobile and Convex tests the
+change reaches, up to precheck's caps. It is the only name branch protection
+requires.
+
+Everything else runs on main, in `full-checks.yml`. One run goes at a time, and
+merges that land meanwhile wait as one group and are tested once, on the
+newest. Production deploys only a commit that run passed on.
+
+**Why.** Before this a pull request ran 45 to 62 jobs, 23 to 53 minutes of
+machine time, and took about 50 minutes from push to merge, most of it waiting
+for a machine (four merged pull requests, 2026-12-24). Every merge then ran
+about 30 more.
+
+**What a merge no longer proves.** These are found on main, after the merge and
+before a deploy:
+
+- the gateway's large suite (`test/test.mjs`), where most of the privacy and
+  tenant isolation tests are;
+- tests past precheck's caps (100 gateway, 150 mobile, 60 Convex files), and
+  tests that depend on a file by a computed path;
+- the Convex deploy typecheck, lint, and the size of the web app's first load;
+- the iPhone and Android bundles, the Mac app starting, the Messages extension,
+  and the editor and plugin sandbox in Safari's engine;
+- the edge and email Workers, the desktop app, the CLI, the machine runner and
+  the smaller packages.
+
+So main is sometimes red, and the answer is to undo the merge. The red run lists
+the merges since the last green one. Nothing deploys until main is green again.
+A change that wants the full set first can run it on its branch:
+`gh workflow run full-checks.yml --ref <branch>`.
+
+**What got stricter.** Production used to read `ci.yml` alone, so a red gateway,
+browser or Worker suite on main did not stop a deploy. Now any red suite does.
+
+What would break if "simplified":
+
+- **A second workflow on `pull_request`** is a second thing to wait for.
+  `check-workflow-triggers.mjs` rule P refuses it, and refuses an `if:` or
+  `needs:` on the merge check's job, since GitHub counts a skipped required
+  check as passed.
+- **A suite not called by `full-checks.yml`** runs nowhere (rule F, and
+  `check-package-tests-run.mjs`), and one its last job does not wait for could
+  fail unseen (rule F).
+- **A skipped suite** leaves a run green. The last job of the full set
+  (`scripts/full-checks.mjs verdict`) reads every job of the run and fails on a
+  skip it does not name.
+- **Narrowing a suite on main by the push's own diff** misses the merges that
+  waited: GitHub compares with the push before, which may never have been
+  tested. The lists in `ci.yml` are `**`, and the browser job compares with the
+  last green run's commit (`CI_SCOPE_BASE`).
+- **A name a guard reads that `merge-check.yml` does not set** makes the guard
+  pass having read nothing. `precheck.mjs --self-test` fails.
+- **A secret in a suite.** The full set can be run by hand on a branch, so
+  `packages/sandbox/src/trust.mjs` holds it to the rule for branch code.
+
+**Switching over**, once, by someone who can change branch protection: set the
+required checks on `main` to `Merge check` alone, merge the pull request that
+adds it, then update each open ready pull request from main so it gets the new
+check. In between, a pull request with no `Merge check` waits; none merges
+unchecked.
+
+Sections below that say what runs "on a pull request" describe the jobs as they
+were before this; the jobs are the same and run in the full set.
+
 ## Pull-request checks report broadly and work narrowly
 
 Every pull-request workflow still starts on every base branch. Package jobs use
@@ -256,6 +326,9 @@ free public use are in GitHub's
 
 ## Mac jobs are decided on Linux
 
+_Superseded 2026-12-24: no pull request asks for a Mac any more, and each full
+run on main uses both ([one check](#one-check-before-a-merge))._
+
 The org has five macOS runners. The desktop launch smoke test and the Messages
 extension compile used to run their path filter on a Mac, so every pull
 request asked for two Macs to decide to skip; on 2026-11-17 both sat 19 to 22
@@ -311,15 +384,14 @@ gateway's import graph is built once from `apps/mcp/test/unit.list`, read with t
 rules `scripts/import-reach.mjs` uses, and a test is reached when a changed file is
 in its import closure; the nearest tests run first. Mobile asks jest
 (`--findRelatedTests`) and Convex asks vitest (`list --changed`), but only when a
-changed file matches that suite's path list in `ci.yml`'s `change-filters`, and a
+changed file matches that suite's list in `.github/change-filters.yml`, and a
 suite whose app is absent from the checkout is skipped. The caps are 100 gateway,
 150 mobile and 60 Convex files, after the branch's own changed tests, which always
 run. The gateway cap comes from a measurement: 200 gateway unit files took 121 s on
 four cores, too long to run before every push. A change that reaches more than a cap
 usually touches a widely shared module, so the nearest tests run here and the rest are
-left to CI. CI still makes its own selection on the pull request and runs every suite
-whole on main; precheck never replaces it. The selection does not see a fixture read by computed path, which
-CI still catches.
+left to the full checks on main, which run every suite whole. Since 2026-12-24 precheck is also the one check
+before a merge. The selection does not see a fixture read by computed path, which the full checks catch.
 
 ## The mobile suite runs in six shards
 
@@ -343,14 +415,14 @@ builds a trial commit for each queued pull request (a merge group: main, the
 pull requests ahead of it, then this one), asks for the required checks on it
 (`merge_group`, `checks_requested`) and merges only what passed there.
 
-Every workflow that grades a pull request therefore also listens for
-`merge_group`. A required check whose workflow does not listen never reports,
+Every workflow that grades a pull request (since 2026-12-24, `merge-check.yml`
+alone) therefore also listens for `merge_group`. A required check whose workflow does not listen never reports,
 and the queue waits on it until it times out with nothing red to read.
 `check-workflow-triggers.mjs` rule M fails a workflow that has
 `pull_request` and not `merge_group`, or that filters it; rule B fails a
 deploy workflow that has it.
 
-What each check does there:
+What each check did there before the one check (now only the last applies):
 
 - **Jobs scoped by `ci-scope`** diff the merge group against the commit it was
   built on (`merge_group.base_sha`), which is this pull request alone on the

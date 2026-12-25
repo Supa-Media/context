@@ -857,6 +857,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The socket is proven by hand, and CI does not cover it
 - One thing an agent writes to a canvas still reaches one screen
 - [Bench worlds: Tex's replay on a deployed gateway (2026-11-29)](./testing/bench-worlds.md)
+- [One check before a merge](./testing/ci-pipelines.md)
 - [Pull-request checks report broadly and work narrowly](./testing/ci-pipelines.md)
 - [The Convex suite watches the gateway files Convex reaches](./testing/ci-pipelines.md)
 - [The gateway suite runs as two jobs, and its slow file in shards](./testing/ci-pipelines.md)

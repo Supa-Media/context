@@ -1,12 +1,12 @@
 # A description edit used to re-run Fast repository guards (it listened for
 # `edited`), which cancelled an in-progress run. The guards no longer listen
-# for `edited`. This workflow does, and re-runs them only when the "Follows:"
-# line changed (scripts/pr-follows.mjs). The re-run reads the live
+# for `edited`. This workflow does, and re-runs the merge check, which runs
+# them, only when the "Follows:" line changed (scripts/pr-follows.mjs). The re-run reads the live
 # description, so the new line is what the guard sees.
 #
 # An edited title or body is public at once, so the public-values job checks
 # the pull request's words again (scripts/check-public-values.mjs --pr, the
-# same check Fast repository guards runs on open and push). That job has its
+# same check the merge check runs on open and push). That job has its
 # own read-only permissions (contents and pull-requests read, no actions
 # write) and uses no secret, so it runs the same on a fork's pull request,
 # which gets a read-only token and no secrets. A finding names only the rule
@@ -32,7 +32,7 @@ jobs:
   rerun:
     name: Re-run the guards when the Follows line changed
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     if: github.event.changes.body != null && github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - uses: actions/checkout@v5

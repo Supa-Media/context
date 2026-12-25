@@ -350,13 +350,20 @@ change that would break a non-negotiable, or work framed as a spike — each a
 statement of what is blocking, not a request for permission. Longer form:
 [repository-and-review](./docs/decisions/repository-and-review.md).
 
-**Merging skips staging, and production follows a green main CI.** `Deploy
+**One check before a merge, every suite after it** (Dev2, 2026-12-24). A pull
+request waits only for `Merge check`, one job that runs `pnpm precheck`.
+`full-checks.yml` runs everything else on main, one run for each group of
+merges. It is sometimes red: undo the merge that broke it, since nothing
+deploys until it is green. For a risky change, run it on the branch first:
+`gh workflow run full-checks.yml --ref <branch>`
+([one check](./docs/decisions/testing/ci-pipelines.md#one-check-before-a-merge)).
+
+**Merging skips staging, and production follows the full checks.** `Deploy
 Staging` is kept but manual-only (`workflow_dispatch`); merges to `main` do
 not run it (Seyi, Dec 17 2026). `Promote to Production`
-(`promote-production.yml`) starts `Deploy to Production` when that CI run
-succeeds, for the newest commit on main whose CI succeeded, and not before
-(decided by the owner, 2026-11-17). Staging does not gate it. A red main CI
-does not deploy.
+(`promote-production.yml`) starts `Deploy to Production` when that run
+succeeds, for the newest commit on main it succeeded on, and not before
+(decided by the owner, 2026-11-17). Staging does not gate it.
 Check that production finished; do not dispatch it a second time. Set
 `AUTO_DEPLOY_PRODUCTION` to `off` to leave production to the manual press.
 Desktop releases, native builds, store submissions and secret rotation remain

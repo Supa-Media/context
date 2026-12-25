@@ -9,18 +9,18 @@
 export const cases = [
   [
     "a test workflow filtered to one base branch",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["A mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["A merge-check.yml"],
   ],
   [
     "a base filter written as a list item rather than a flow sequence",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    branches:\n      - main\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["A mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    branches:\n      - main\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["A merge-check.yml"],
   ],
   [
     "the `*` that does not match a slashed branch name",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    branches: ['*']\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["A mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    branches: ['*']\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["A merge-check.yml"],
   ],
   [
     "a deploy workflow given a pull_request trigger",
@@ -29,18 +29,18 @@ export const cases = [
   ],
   [
     "pull_request_target anywhere",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n  pull_request_target:\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["B mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n  pull_request_target:\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["B merge-check.yml"],
   ],
   [
     "a push filter that is not main",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n  push:\n    branches: [main, release]\njobs: {}\n" }],
-    ["C mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n  push:\n    branches: [main, release]\njobs: {}\n" }],
+    ["C merge-check.yml"],
   ],
   [
     "a push trigger with no branch filter at all",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n  push:\n    paths:\n      - \"apps/mcp/**\"\njobs: {}\n" }],
-    ["C mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n  push:\n    paths:\n      - \"apps/mcp/**\"\njobs: {}\n" }],
+    ["C merge-check.yml"],
   ],
   [
     "a CI workflow whose pull_request trigger was deleted instead of widened",
@@ -114,7 +114,7 @@ export const cases = [
   ],
   [
     "prose about deploying is not a deploy",
-    [{ name: "mcp.yml", text: "# Never on pull_request: a wrangler deploy from a fork would be a breach.\non:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n  push:\n    branches: [main]\njobs: {}\n" }],
+    [{ name: "merge-check.yml", text: "# Never on pull_request: a wrangler deploy from a fork would be a breach.\non:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n  push:\n    branches: [main]\njobs: {}\n" }],
     [],
   ],
   [
@@ -142,40 +142,40 @@ export const cases = [
     // effectively as `branches:` does, and each passed silently while the
     // header claimed a shape it did not understand was a failure.
     "a base filter inverted into branches-ignore",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    branches-ignore: ['**']\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["A mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    branches-ignore: ['**']\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["A merge-check.yml"],
   ],
   [
     "the path filter every workflow header spends a paragraph forbidding",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    paths:\n      - \"apps/mcp/**\"\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["A mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    paths:\n      - \"apps/mcp/**\"\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["A merge-check.yml"],
   ],
   [
     "that filter inverted",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    paths-ignore: ['docs/**']\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["A mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    paths-ignore: ['docs/**']\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["A merge-check.yml"],
   ],
   [
     "an activity filter that never fires while a pull request is open",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    types: [closed]\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["A mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    types: [closed]\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["A merge-check.yml"],
   ],
   [
     "an activity filter that stops re-checking a pull request as it evolves",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    types: [opened, reopened]\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["A mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    types: [opened, reopened]\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["A merge-check.yml"],
   ],
   [
     // The two forms rule A must keep accepting. Without these the fix above
     // could be "restrict nothing is the only pass", which would fail the
     // repository's own six CI workflows the moment one spelled its default out.
     "the explicit every-branch filter, which is the documented allowance",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    branches: ['**']\n  push:\n    branches: [main]\njobs: {}\n" }],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    branches: ['**']\n  push:\n    branches: [main]\njobs: {}\n" }],
     [],
   ],
   [
     "the default activity set, written out",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    types: [opened, synchronize, reopened]\n  push:\n    branches: [main]\njobs: {}\n" }],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    types: [opened, synchronize, reopened]\n  push:\n    branches: [main]\njobs: {}\n" }],
     [],
   ],
   [
@@ -189,8 +189,8 @@ export const cases = [
   ],
   [
     "another workflow cannot listen only for edits",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    types: [edited]\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["A mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    types: [edited]\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["A merge-check.yml"],
   ],
   [
     "the description workflow still cannot take a path filter",
@@ -201,18 +201,18 @@ export const cases = [
     // Rule M. Without the trigger a required check never reports on the
     // merge queue's trial commit, and the queue waits on it.
     "a workflow that grades pull requests and not merge groups",
-    [{ name: "mcp.yml", text: "on:\n  pull_request:\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["M mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  pull_request:\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["M merge-check.yml"],
   ],
   [
     "a merge group trigger that does not name its one activity",
-    [{ name: "mcp.yml", text: "on:\n  pull_request:\n  merge_group:\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["M mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  pull_request:\n  merge_group:\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["M merge-check.yml"],
   ],
   [
     "a merge group trigger filtered to one base branch",
-    [{ name: "mcp.yml", text: "on:\n  pull_request:\n  merge_group:\n    types: [checks_requested]\n    branches: [main]\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["M mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  pull_request:\n  merge_group:\n    types: [checks_requested]\n    branches: [main]\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["M merge-check.yml"],
   ],
   [
     // The queue's trial commit is not main, and a deploy from it ships code
@@ -261,8 +261,8 @@ export const cases = [
     // depth-3 `branches` overwrote the depth-2 one and rule A passed a
     // workflow filtered to `main`.
     "a filter hidden from rule A by one level of nesting",
-    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    branches: [main]\n    extra:\n      branches: ['**']\n  push:\n    branches: [main]\njobs: {}\n" }],
-    ["PARSE mcp.yml"],
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    branches: [main]\n    extra:\n      branches: ['**']\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["PARSE merge-check.yml"],
   ],
   [
     // …and the depth-3 shape this repository legitimately uses, which must
@@ -309,9 +309,9 @@ export const cases = [
     ["C deploy-mcp.yml"],
   ],
   [
-    "the preview build given a pull_request trigger fails M",
+    "the preview build given a pull_request trigger fails M and P",
     [{ name: "preview-build.yml", text: "on:\n  push:\n    branches-ignore: [main]\n  pull_request:\njobs:\n  b:\n    steps:\n      - run: pnpm exec wrangler deploy --dry-run\n" }],
-    ["M preview-build.yml"],
+    ["M preview-build.yml", "P preview-build.yml"],
   ],
   [
     "the preview build with a second ignored branch fails C",
@@ -342,5 +342,39 @@ export const cases = [
     "pull_request_target under the old auto-merge check's name still fails B2",
     [{ name: "auto-merge-check.yml", text: "on:\n  pull_request_target:\n    types: [opened]\njobs: {}\n" }],
     ["B auto-merge-check.yml"],
+  ],
+  // ── One check before a merge (2026-12-24) ──
+  [
+    "a second workflow on pull_request is a second check to wait for",
+    [{ name: "mcp.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n  push:\n    branches: [main]\njobs: {}\n" }],
+    ["P mcp.yml"],
+  ],
+  [
+    "a merge check whose job can be skipped passes having run nothing",
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\njobs:\n  merge-check:\n    if: github.actor != 'x'\n    steps:\n      - run: pnpm precheck\n" }],
+    ["P merge-check.yml"],
+  ],
+  [
+    "a step's own if is not the job's",
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\njobs:\n  merge-check:\n    steps:\n      - run: pnpm precheck\n        if: always()\n" }],
+    [],
+  ],
+  [
+    "a suite the full checks do not call runs nowhere",
+    [
+      { name: "full-checks.yml", text: "on:\n  push:\n    branches: [main]\njobs:\n  ci:\n    uses: ./.github/workflows/ci.yml\n  verdict:\n    needs: [ci]\n" },
+      { name: "ci.yml", text: "on:\n  workflow_call:\njobs: {}\n" },
+      { name: "mcp.yml", text: "on:\n  workflow_call:\njobs: {}\n" },
+    ],
+    ["F mcp.yml"],
+  ],
+  [
+    "a suite the last job does not wait for could fail and main still read green",
+    [
+      { name: "full-checks.yml", text: "on:\n  push:\n    branches: [main]\njobs:\n  ci:\n    uses: ./.github/workflows/ci.yml\n  mcp:\n    needs: since\n    uses: ./.github/workflows/mcp.yml\n  verdict:\n    name: Every suite\n    needs: [ci]\n" },
+      { name: "ci.yml", text: "on:\n  workflow_call:\njobs: {}\n" },
+      { name: "mcp.yml", text: "on:\n  workflow_call:\njobs: {}\n" },
+    ],
+    ["F full-checks.yml"],
   ],
 ];
