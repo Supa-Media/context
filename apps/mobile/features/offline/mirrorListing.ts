@@ -15,7 +15,7 @@
  */
 
 import type { CacheScope } from "./keys";
-import type { ChangeCursor, IncompleteReason } from "./mirror";
+import type { ChangeCursor, IncompleteReason, MirrorEntry } from "./mirror";
 import type { Visibility } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
 import { readIndex } from "./mirror";
@@ -312,4 +312,9 @@ export async function listChanges(
       ? { unchanged: true }
       : {}),
   };
+}
+
+/** Whether this device's copy of a listed note is missing, or at another version. A version nobody gave is never current. */
+export function isStale(local: MirrorEntry | undefined, entry: ManifestEntry): boolean {
+  return local === undefined || !local.body || entry.etag === undefined || (local.rawEtag ?? local.etag) !== entry.etag;
 }

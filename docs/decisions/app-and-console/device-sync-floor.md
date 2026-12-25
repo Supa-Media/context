@@ -61,6 +61,10 @@ digest would let them test a guess at one.
   (`putMirroredNotes` `listedOnly`), whether it is a pass's or an open project
   folder's. One that had read a lost note just before would otherwise put it
   back, and a catch-up from the change log would never name it again.
+- **A listing that downloads nothing leaves the text it names owed**
+  (`leavingOwed`). It does not take its place in the change log while a note it
+  names is missing or old on the device. Otherwise the next pass would start
+  after the change, hear of nothing, and leave the old text there for hours.
 - **Leaving a group** now reaches the open socket (`accessWatch.js`
   `judgedAgain`) where the object decides members. Before, only the reconnect
   every five minutes showed it. Where the control plane still decides, the

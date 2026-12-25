@@ -11,7 +11,7 @@ import {
 import type { BatchRead, ManifestEntry, MirrorRun, MirrorSyncDeps } from "./mirrorSyncTypes";
 import type { OpenNote } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
-import { isObjectMarker, listForSync, type ContextListing } from "./mirrorListing";
+import { isObjectMarker, isStale, listForSync, type ContextListing } from "./mirrorListing";
 
 export type { ManifestEntry, ManifestFolder, ManifestPage, ChangesPage, BatchRead, MirrorProgress, MirrorSyncDeps, MirrorRun } from "./mirrorSyncTypes";
 export { MAX_MANIFEST_PAGES, listContext, listForSync, type ContextListing } from "./mirrorListing";
@@ -146,7 +146,7 @@ export async function commitListing(
     index.listedAt = listing.listedAt;
     index.manifestUsable = listing.manifestUsable;
     const waiting =
-      [...listed.values()].some((entry) => kept(entry.path) && bodyBehind(index.entries.get(entry.path), entry)) ||
+      [...listed.values()].some((entry) => kept(entry.path) && isStale(index.entries.get(entry.path), entry)) ||
       [...index.entries.values()].some((entry) => entry.body && isNotePath(entry.path) && !kept(entry.path));
     if (listing.changes && !waiting) takeChanges(index, listing);
     else if (listing.changes === null || !delta) delete index.changes;
@@ -167,6 +167,7 @@ export async function refreshMetadata(
   const listing = await listForSync(deps, target);
   if (listing === null || listing === "aborted" || listing.unchanged === true) return "nothing";
   if (listing.pagesListed === 0) return "failed";
+  // It downloads nothing, so what it names stays the next pass's to fetch (`commitListing`).
   const committed = await commitListing(deps, listing);
   if (committed !== null && deps.mine()) deps.onListed?.(listing.workspaceId);
   if (listing.incomplete === "interrupted") return "failed";
@@ -242,7 +243,7 @@ async function fetchContext(
   const toFetch: string[] = [];
   for (const entry of listed.values()) {
     if (!kept(entry.path)) continue;
-    if (bodyBehind(before?.entries.get(entry.path), entry)) toFetch.push(entry.path);
+    if (isStale(before?.entries.get(entry.path), entry)) toFetch.push(entry.path);
   }
 
   /* -------------------------------- 3. fetch ------------------------------ */
@@ -562,11 +563,6 @@ function takeChanges(index: MirrorIndex, listing: ContextListing): void {
   if (listing.delta === undefined) return;
   for (const folder of listing.delta.goneFolders) index.folders.delete(folder);
   for (const [folder, visibility] of listing.folders ?? []) index.folders.set(folder, visibility);
-}
-
-/** Whether the device lacks the body of a listed note at the listed version. */
-function bodyBehind(local: MirrorEntry | undefined, entry: ManifestEntry): boolean {
-  return local === undefined || !local.body || entry.etag === undefined || (local.rawEtag ?? local.etag) !== entry.etag;
 }
 
 function fieldsOf(
