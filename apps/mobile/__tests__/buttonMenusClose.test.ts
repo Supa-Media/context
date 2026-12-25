@@ -61,12 +61,12 @@ const io: SeatIO = {
 const sheet = () => createElement(SheetView, { path: "subs.csv", text: "name,amount:usd\nNetflix,15\n", readOnly: false, onChangeText: () => {} });
 
 describe("a second press on the button closes its menu", () => {
-  test.each([
+  test.each<[string, () => ReactElement, () => Element | null]>([
     ["the executive assistant", () => createElement(DelegateBar, { io, faceOf: () => ({ kind: "bot", name: "Ada bot" }) as never }), () => byId("delegate-bar-seat")],
     ["missed asks", () => createElement(DelegateBar, { io, faceOf: () => ({ kind: "bot", name: "Ada bot" }) as never }), () => byId("delegate-bar-dead_letter")],
     ["a sheet's row number", sheet, () => document.querySelector('[aria-label="Row 1 menu"]')],
     ["a column's total", sheet, () => byId("sheet-calc")],
-  ] as const)("%s", async (_name, draw, button) => {
+  ])("%s", async (_name, draw, button) => {
     await mount(draw());
     await press(button()!);
     expect(byId("menu-root")).not.toBeNull();
