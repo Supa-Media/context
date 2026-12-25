@@ -39,12 +39,37 @@ export const TITLE_PLACEHOLDER = "Title";
 /** The line under a new note's title, or `null` for none. */
 export const setTitleHint = StateEffect.define<string | null>();
 
+/**
+ * A tap on the drawn "Title" puts the caret in the empty title (SUPA-444).
+ *
+ * CodeMirror places a mouse's caret itself, and leaves the caret where the
+ * browser put it for about two seconds after a touch. For a tap on this word
+ * that was inside the word, where nothing can be typed: every letter was lost.
+ * So a tap is placed here, as CodeMirror would place a click. A mouse is left
+ * to CodeMirror, which can also drag a selection from here.
+ */
+function placeCaretOnTap(word: HTMLElement, view: EditorView): void {
+  let touched = false;
+  word.addEventListener("touchend", () => {
+    touched = true;
+  });
+  word.addEventListener("mousedown", (event) => {
+    if (!touched) return;
+    touched = false;
+    const title = emptyTitle(view.state);
+    if (title === null || !view.state.facet(EditorView.editable)) return;
+    event.preventDefault();
+    view.dispatch({ selection: { anchor: title.to }, userEvent: "select.pointer" });
+    view.focus();
+  });
+}
+
 class PlaceholderTitle extends WidgetType {
   eq(): boolean {
     return true;
   }
 
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const word = document.createElement("span");
     // `cm-lp-h1` is what the heading's own mark drew before this replaced it:
     // the same size and weight as the title it stands for, only greyed.
@@ -53,14 +78,13 @@ class PlaceholderTitle extends WidgetType {
     // the second text colour there), so it cannot say "placeholder" by itself.
     // Board 3's grey is the ink at about 40%, in either theme.
     word.style.opacity = "0.4";
-    // Keeps the browser's caret out of this word. CodeMirror leaves the caret
-    // where a tap put it for about two seconds, and a tap on "Title" put it
-    // inside the word, where nothing can be typed: every letter was lost
-    // (SUPA-444). `pointer-events: none` does not stop that in Chromium, and
-    // the two together put the caret at the start of the note.
+    // The browser may not put its own caret in the word either. Alone this is
+    // not enough: WebKit then has no caret for a moment after the tap, and the
+    // first letter was lost. `pointer-events: none` does not work in Chromium.
     word.style.setProperty("-webkit-user-select", "none");
     word.style.userSelect = "none";
     word.textContent = TITLE_PLACEHOLDER;
+    placeCaretOnTap(word, view);
     return word;
   }
 
