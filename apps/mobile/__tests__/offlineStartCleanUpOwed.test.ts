@@ -33,6 +33,7 @@ const until = async (met: () => boolean) => {
 
 const WS = "wShared";
 const PATH = "projects/plan.md";
+const PICTURE = "paste-0123456789abcdef.png";
 let root: Root | null = null;
 let disk: KeyValueStore;
 /** Whether the device refuses to delete: what it keeps beside `localStorage`, and in it. */
@@ -57,6 +58,7 @@ function start() {
   mockMirror = kvMirrorStore(disk, "indexeddb");
   const mirror = require("../features/offline/mirror") as typeof import("../features/offline/mirror");
   const cache = require("../features/offline/cache") as typeof import("../features/offline/cache");
+  const pictures = require("../features/offline/devicePictures") as typeof import("../features/offline/devicePictures");
   const place = require("../features/console/lastPlace") as typeof import("../features/console/lastPlace");
   const outbox = require("../features/offline/outbox") as typeof import("../features/offline/outbox");
   const { openStore } = require("../features/offline/store") as typeof import("../features/offline/store");
@@ -93,7 +95,9 @@ function start() {
       await cache.putNote(store, "private", WS, note, Date.now());
       await place.rememberPlace(store, { slug: "shared", note: PATH });
       await mirror.putMirroredNotes(mockMirror, currentEpoch(), "private", WS, [note], mirror.NOTHING_NEEDED, Date.now());
+      await pictures.keepPicture(mockMirror, currentEpoch(), "private", WS, { leaf: PICTURE, src: "data:image/png;base64,AAAA" }, Date.now());
     },
+    deviceFirst: () => notes!.deviceFirst,
     /** Everything this start lists or opens, as the app's own screens ask for it. */
     shows: async () => {
       await wait(400);
@@ -104,7 +108,9 @@ function start() {
         (await notes!.ancestorFor(PATH, "v1"))?.text,
         (await cache.getNote(openStore(), "private", WS, PATH))?.value.text,
         ...Object.keys((await notes!.cachedTree(WS))?.value ?? {}),
+        ...(await openStore().keys()).filter((key) => key.includes(PATH)),
         (await place.recallPlace(openStore()))?.note,
+        (await notes!.devicePicture(PICTURE)) === null ? null : PICTURE,
         ...((await search!("words"))?.hits ?? []).map((hit) => hit.path),
       ];
       return found.filter((one) => one !== undefined && one !== null);
@@ -141,7 +147,7 @@ for (const [name, desktop, online] of [["offline", false, false], ["desktop, onl
     await first.keep("first words");
     await first.type(PATH, "first typing");
     // It is all there to be shown.
-    expect(await first.shows()).toEqual(expect.arrayContaining(["first words", PATH]));
+    expect(await first.shows()).toEqual(expect.arrayContaining(["first words", PATH, PICTURE]));
 
     refuses = true;
     localStorage.setItem(KEY, jwt("bo"));
@@ -150,6 +156,7 @@ for (const [name, desktop, online] of [["offline", false, false], ["desktop, onl
       const owed = start();
       await owed.openedFor("bo");
       expect(await onDevice("first words")).toBe(true);
+      expect(owed.deviceFirst()).toBe(false); // The server answers first, as for a device with no copies.
       expect(await owed.shows()).toEqual([]);
       expect(await owed.typed()).not.toContain("first typing");
       // The app works: typing is kept. No saved copy is added.
@@ -171,7 +178,8 @@ for (const [name, desktop, online] of [["offline", false, false], ["desktop, onl
     await cleared.keep("fourth words");
     const normal = start();
     await normal.openedFor("bo");
-    expect(await normal.shows()).toEqual(expect.arrayContaining(["fourth words", PATH]));
+    expect(await normal.shows()).toEqual(expect.arrayContaining(["fourth words", PATH, PICTURE]));
+    expect(normal.deviceFirst()).toBe(true);
 
     localStorage.setItem(KEY, jwt("ana"));
     const back = start();
