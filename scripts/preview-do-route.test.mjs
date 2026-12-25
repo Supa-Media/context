@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -215,4 +215,49 @@ test("every step after the plan skips once the pull request closed, except the c
     "Delete the preview if its pull request closed while it deployed",
     "Write the preview report",
   ]);
+});
+
+/** Runs the deploy's own cleanup step with a `gh` that answers `state` and a `node` that only records its arguments. */
+function runDeleteStep(state, closedFlag) {
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  const step = workflow.split("      - name: Delete the preview if its pull request closed while it deployed\n")[1].split(/\n {6}(?:- |#)/)[0];
+  const script = step.split("        run: |\n")[1].replace(/^ {10}/gm, "");
+  const dir = mkdtempSync(join(tmpdir(), "preview-delete-step-"));
+  try {
+    const calls = join(dir, "calls");
+    writeFileSync(calls, "");
+    writeFileSync(join(dir, "gh"), state === null ? "#!/bin/sh\nexit 1\n" : `#!/bin/sh\necho ${state}\n`);
+    writeFileSync(join(dir, "node"), `#!/bin/sh\necho "$@" >> "${calls}"\n`);
+    for (const name of ["gh", "node"]) chmodSync(join(dir, name), 0o755);
+    const run = spawnSync("bash", ["-c", script], {
+      encoding: "utf8",
+      env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: repository, PR: "801", ...(closedFlag ? { PREVIEW_PR_CLOSED: "true" } : {}) },
+    });
+    return { status: run.status, output: run.stdout + run.stderr, calls: readFileSync(calls, "utf8") };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a pull request reopened after its deploy stopped ends red, so the next plan does not count it as deployed", () => {
+  const reopened = runDeleteStep("open", true);
+  assert.equal(reopened.status, 1, reopened.output);
+  assert.match(reopened.output, /reopened/);
+  assert.match(reopened.output, /push/i);
+  assert.equal(reopened.calls, "");
+});
+
+test("the cleanup step keeps an open pull request's preview and deletes a closed one's", () => {
+  const open = runDeleteStep("open", false);
+  assert.equal(open.status, 0, open.output);
+  assert.equal(open.calls, "");
+  for (const flag of [true, false]) {
+    const closed = runDeleteStep("closed", flag);
+    assert.equal(closed.status, 0, closed.output);
+    assert.equal(closed.calls, "packages/sandbox/src/cleanup.mjs delete 801\n");
+  }
+  // GitHub not answering deletes nothing and stays red.
+  const unknown = runDeleteStep(null, true);
+  assert.notEqual(unknown.status, 0);
+  assert.equal(unknown.calls, "");
 });
