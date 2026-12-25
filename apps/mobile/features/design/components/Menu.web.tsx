@@ -20,9 +20,9 @@ import {
   fixedAt,
   scrollDismisses,
 } from "./menuGeometry";
-import { useThemedStyles, type Colors, type Shadows } from "../theme";
+import { useColors, useThemedStyles, type Colors, type Shadows } from "../theme";
 import { ItemRow, MenuHeading, Row, Separator } from "./MenuRow";
-import { focusedControl, giveFocusBack, isOnAnchor, mayTake, takePress } from "./menuPress";
+import { focusedControl, giveFocusBack, isOnAnchor, mayTake, tabWithin, takePress } from "./menuPress";
 import { Icon } from "./Icon";
 import { useSharedReducedMotion } from "./Reveal";
 import { arriveAlone, leaveBehind } from "../leaving";
@@ -311,7 +311,7 @@ function Popover<Id extends string = MenuActionId>({
    * The menu owns the keyboard while it is open.
    *
    * `keymap.ts` says an overlay does, and says so for a reason worth repeating
-   * here: ⌘N while this is open must not create a note behind it. These five
+   * here: ⌘N while this is open must not create a note behind it. These
    * keys are handled locally rather than through `resolve` because two of them
    * — ← and → — are bound to the *tree's* collapse and expand, and inside this
    * overlay they mean "leave this submenu" and "enter it". Every one of them is
@@ -319,6 +319,8 @@ function Popover<Id extends string = MenuActionId>({
    */
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // A chord with Tab in it is the browser's or the system's.
+      if (event.key === "Tab" && (event.ctrlKey || event.altKey || event.metaKey)) return;
       const list = inSub ? children : items;
       const at = inSub ? subFocus : focus;
       const move = (next: number) => {
@@ -332,6 +334,12 @@ function Popover<Id extends string = MenuActionId>({
         case "Escape":
           event.preventDefault();
           onDismiss();
+          return;
+        // Tab walks this menu's rows as the arrows do. Left to the browser it walks the page behind.
+        case "Tab":
+          event.preventDefault();
+          if (event.shiftKey) move(at === -1 ? list.length - 1 : at - 1);
+          else move(at + 1);
           return;
         case "ArrowDown":
           event.preventDefault();
@@ -506,6 +514,7 @@ function Compact<Id extends string = MenuActionId>({
 }: MenuProps<Id>) {
   const view = useWindowDimensions();
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const reduced = useSharedReducedMotion();
   const rootNode = useRef<HTMLElement | null>(null);
   const fadeNode = useRef<HTMLElement | null>(null);
@@ -542,6 +551,10 @@ function Compact<Id extends string = MenuActionId>({
       if (scrollDismisses(event.target, [rootNode.current])) onDismiss();
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        event.preventDefault();
+        return tabWithin(rootNode.current, event.shiftKey);
+      }
       if (event.key !== "Escape") return;
       event.preventDefault();
       onDismiss();
@@ -592,7 +605,7 @@ function Compact<Id extends string = MenuActionId>({
             testID="menu-back"
             label={parent.label}
             accessibilityLabel={`Back to ${parent.label}`}
-            leading={<Icon name="chevronLeft" size={20} />}
+            leading={<Icon name="chevronLeft" size={20} color={colors.muted} />}
             touch
             onActivate={() => setOpenId(null)}
           />

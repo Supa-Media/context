@@ -9,7 +9,7 @@ import type { FileBrowser } from "../files/browser";
 import { useChatHomeTitles, withChatHomeTitles } from "../files/chatHomeTitles";
 import { relabelled } from "../files/linkedTitle";
 import { buildTreeRows, type TreeRow } from "../files/tree";
-import { foldersToReveal, treeSheetTap } from "../files/TreeSheet";
+import { foldersToReveal, treeRowTap } from "../files/phoneTree";
 import { SwitcherMenu } from "../SwitcherMenu";
 
 /**
@@ -50,7 +50,7 @@ export function PhoneFiles({
   const titles = useChatHomeTitles();
   const rows = useMemo(() => withChatHomeTitles(relabelled(buildTreeRows({ listings, expanded, selectedPath }), titleEdit), titles), [listings, expanded, selectedPath, titleEdit, titles]);
   const press = (row: TreeRow) => {
-    const tap = treeSheetTap(row);
+    const tap = treeRowTap(row);
     if (tap === "toggle") files.toggleFolder(row.path);
     if (tap === "open" && files.select(row.path) !== false) onOpened();
   };
@@ -80,6 +80,7 @@ export function PhoneFiles({
 
 function FileRow({ row, onPress }: { row: TreeRow; onPress: (row: TreeRow) => void }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const indent = { paddingLeft: space.x4 + row.depth * space.x4 };
   if (row.kind === "loading" || row.kind === "empty") return <Text style={[styles.quiet, indent]}>{row.label}</Text>;
   const folder = row.kind === "folder";
@@ -93,7 +94,7 @@ function FileRow({ row, onPress }: { row: TreeRow; onPress: (row: TreeRow) => vo
       style={({ pressed }) => [styles.row, indent, (row.selected || pressed) && styles.pressed]}
       testID={`phone-file-${row.path}`}
     >
-      <View style={styles.chevron}>{folder ? <Icon name={row.expanded ? "chevronDown" : "chevronRight"} size={16} /> : null}</View>
+      <View style={styles.chevron}>{folder ? <Icon name={row.expanded ? "chevronDown" : "chevronRight"} size={16} color={colors.muted} /> : null}</View>
       <Text numberOfLines={1} style={[styles.name, row.selected && styles.here]}>
         {row.label}
       </Text>

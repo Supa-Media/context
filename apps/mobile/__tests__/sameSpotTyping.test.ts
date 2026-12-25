@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- the stand-in server and requests are loose on purpose */
 /**
  * Two people add words at the same spot of a note while sync is refused for
  * one of them (QA, SUPA-368). Each one's words must come back whole. The

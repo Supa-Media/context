@@ -1,4 +1,5 @@
 import * as mirrorStore from "./mirrorStore";
+import { cleanUpOwed } from "./savedCopies";
 
 /**
  * Whether this runtime's own copy answers first.
@@ -12,11 +13,12 @@ import * as mirrorStore from "./mirrorStore";
  *
  * Read through the module rather than a named import so that a runtime (or a
  * test double) that cannot say whether it keeps a copy is server-first, the
- * old behaviour, rather than broken.
+ * old behaviour, rather than broken. A device that owes a clean-up shows no
+ * copies (`savedCopies.ts`), so it is server-first until that is done.
  */
 export function deviceFirst(): boolean {
   try {
-    return typeof mirrorStore.mirrorSupported === "function" && mirrorStore.mirrorSupported();
+    return typeof mirrorStore.mirrorSupported === "function" && mirrorStore.mirrorSupported() && !cleanUpOwed();
   } catch {
     return false;
   }

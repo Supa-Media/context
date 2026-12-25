@@ -177,7 +177,8 @@ export const previewSeedActor = internalQuery({
  * so a preview's managed buckets are created in its own Workers account (`packages/sandbox/src/seed.mjs` runs this with
  * the token from the workflow). Then makes the one key those buckets share (`previewSharedKey.ts`), before anything
  * provisions them. Preview only. Neither the token nor the key is logged or returned: the answer says what happened to
- * the shared key, and for a refusal which call Cloudflare refused and its numbers, which the deploy log shows.
+ * the shared key, and for a refusal which call Cloudflare refused, its numbers and what it
+ * said, which the deploy log shows once `publicRefusal` has taken names, ids and values out.
  */
 export const previewStorageToken = internalAction({
   args: { token: v.string() },
@@ -187,6 +188,7 @@ export const previewStorageToken = internalAction({
     errorCode: v.optional(v.string()),
     status: v.optional(v.number()),
     codes: v.optional(v.array(v.number())),
+    said: v.optional(v.string()),
   }),
   handler: async (ctx, args): Promise<SharedKeyOutcome> => {
     if (!isIsolatedPreview()) throw new Error("seed:previewStorageToken runs only on a preview deployment.");

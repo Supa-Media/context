@@ -43,8 +43,10 @@ const OPEN = ["t.state = 'waiting' AND (t.closes_at IS NULL OR t.closes_at > ?)"
 /** Whether a thread still open in one of these notes waits on the reader, or has a line sent to them by name. */
 function callsReader(ctx, notes) {
   const { sql, now, reader } = ctx;
-  const forms = list(reader.forms);
+  // A line to a position Tex works for them calls Tex, until the thread is theirs (`texMail.js`).
+  const forms = list(reader.ownForms);
   for (const { note_id: noteId } of notes) {
+    if (ctx.passedTo(noteId).some((each) => each.waits)) return true;
     const day = now - AUTO_CLOSE_MS;
     // Most notes have no thread open, and one lookup says so.
     const states = all(sql.exec(OPEN.map((open, index) => `SELECT ${index} AS state WHERE EXISTS (SELECT 1 FROM ${T.threads} t WHERE t.note_id = ? AND ${open})`).join(" UNION ALL "), noteId, now, noteId, day, noteId, day));
@@ -61,7 +63,7 @@ function callsReader(ctx, notes) {
       if (named.length > 0) return true;
       // A line owed by several positions names the rest of them in its words.
       const also = all(sql.exec(`SELECT m.text, m.recipient FROM ${T.threads} t CROSS JOIN ${T.messages} m ON m.thread = t.id WHERE t.note_id = ? AND ${open} AND m.text LIKE '%[also: %'`, noteId, since));
-      if (also.some((line) => alsoOf(line.text, line.recipient).some((side) => reader.isMe(side)))) return true;
+      if (also.some((line) => alsoOf(line.text, line.recipient).some((side) => reader.isMe(side) && !reader.texForms.includes(side)))) return true;
     }
   }
   return false;
@@ -82,18 +84,22 @@ function chatOf(ctx, chat, notes, { parties }) {
   const { sql, now, reader } = ctx;
   const ids = list(notes.map((note) => note.note_id));
   // What the reader put off is not their turn until it is back, and nobody else's either.
-  const off = list((ctx.offThreads ??= ctx.page === true ? offThreads(sql, reader.person, now) : []));
+  const offNow = (ctx.offThreads ??= ctx.page === true ? offThreads(sql, reader.person, now) : []);
+  const off = list(offNow);
+  // Of what went to a position Tex holds, only what was passed on waits on them.
+  const passed = notes.flatMap((note) => ctx.passedTo(note.note_id)).filter((each) => each.waits && !offNow.includes(each.id)).length;
   const mine = all(
     sql.exec(
       `SELECT COUNT(*) AS n, MIN(waiting_on) AS who FROM ${T.threads} WHERE state = 'waiting' AND waiting_on IN (SELECT value FROM json_each(?)) AND note_id IN (SELECT value FROM json_each(?)) AND (closes_at IS NULL OR closes_at > ?) AND id NOT IN (SELECT value FROM json_each(?))`,
-      list(reader.forms), ids, now, off,
+      list(reader.ownForms), ids, now, off,
     ),
   )[0];
+  if (passed > 0) Object.assign(mine, { n: mine.n + passed, who: mine.who ?? reader.texForms[0] });
   // Whom it waits on when it isn't the reader: the newest waiting thread's.
   let other = null;
   if (mine.n === 0) {
     for (const note of notes) {
-      other = all(sql.exec(`SELECT waiting_on FROM ${T.threads} WHERE note_id = ? AND state = 'waiting' AND (closes_at IS NULL OR closes_at > ?) AND id NOT IN (SELECT value FROM json_each(?)) ORDER BY last_at DESC, id DESC LIMIT 1`, note.note_id, now, off))[0]?.waiting_on ?? null;
+      other = all(sql.exec(`SELECT waiting_on FROM ${T.threads} WHERE note_id = ? AND state = 'waiting' AND (closes_at IS NULL OR closes_at > ?) AND id NOT IN (SELECT value FROM json_each(?)) ${note.only === undefined ? "" : "AND id IN (SELECT value FROM json_each(?)) "}ORDER BY last_at DESC, id DESC LIMIT 1`, note.note_id, now, off, ...(note.only === undefined ? [] : [list(note.only)])))[0]?.waiting_on ?? null;
       if (other !== null) break;
     }
   }
@@ -102,10 +108,10 @@ function chatOf(ctx, chat, notes, { parties }) {
   if (reader.person !== null) {
     const since = ctx.seen.everything ?? 0;
     const kept = list([...ctx.seen.kept]);
-    for (const { note_id: noteId } of notes) {
+    for (const { note_id: noteId, only } of notes) {
       for (const [state, open] of OPEN.entries()) {
-        const later = all(sql.exec(`SELECT t.id, t.note_id, t.archived, t.last_at, t.last_from FROM ${T.threads} t WHERE t.note_id = ? AND ${open} AND (t.last_at > ? OR t.id IN (SELECT value FROM json_each(?))) ORDER BY t.last_at DESC, t.id DESC LIMIT ?`, noteId, state === 0 ? now : now - AUTO_CLOSE_MS, since, kept, UNREAD_MOST));
-        unread += later.filter((row) => ctx.sees(row) && ctx.unread(row)).length;
+        const later = all(sql.exec(`SELECT t.id, t.note_id, t.chat, t.archived, t.last_at, t.last_from FROM ${T.threads} t WHERE t.note_id = ? AND ${open} AND (t.last_at > ? OR t.id IN (SELECT value FROM json_each(?))) ORDER BY t.last_at DESC, t.id DESC LIMIT ?`, noteId, state === 0 ? now : now - AUTO_CLOSE_MS, since, kept, UNREAD_MOST));
+        unread += later.filter((row) => only?.has(row.id) !== false && ctx.sees(row) && ctx.unread(row)).length;
       }
     }
   }
@@ -121,11 +127,12 @@ function chatOf(ctx, chat, notes, { parties }) {
     overdue: overdueIn(sql, ids, now, off),
     unread: unread > 0,
     unread_count: Math.min(unread, UNREAD_MOST),
+    ...(ctx.muted().chats.has(chat) ? { muted: true } : {}),
   };
 }
 
 /** The row of a chat with no mail in it yet. */
-const quietRow = (ctx, chat, section) => ({ chat, ...headOf(ctx, chat, []), section, note: null, last_at: null, waiting_on_you: 0, waiting: null, waiting_on: null, overdue: false, unread: false, unread_count: 0 });
+const quietRow = (ctx, chat, section) => ({ chat, ...headOf(ctx, chat, []), section, note: null, last_at: null, waiting_on_you: 0, waiting: null, waiting_on: null, overdue: false, unread: false, unread_count: 0, ...(ctx.muted().chats.has(chat) ? { muted: true } : {}) });
 
 /** Whether a position is held and the reader can open it: one they can't is not said. */
 const isShown = (ctx, seat) => typeof seat.actor === "string" && seat.actor !== "" && ctx.judge.sees({ path: seat.path });
@@ -145,9 +152,12 @@ function personRow(ctx, seat) {
     const chat = reader.chats.of(row.note_id, row.chat);
     if (!known.has(chat)) known.set(chat, chatNotes(ctx, chat));
   }
+  // They may have signed a line in the reader's chat with someone else: that one is not theirs.
+  const isWith = (id) => id === seat.actor || reader.seatFor(id)?.id === seat.id;
   for (const [chat, notes] of known) {
     if (notes.length === 0) continue;
     const sides = withOf(ctx, chat, notes);
+    if (!sides.parties.every(isWith)) continue;
     if (groupIn(notes) === null && sides.parties.length === 1 && isInbox(ctx, chat, notes, sides)) return chatOf(ctx, chat, notes, sides);
   }
   return pair === null ? null : quietRow(ctx, pair, section);
@@ -174,14 +184,19 @@ export function pinnedRows(ctx, rows = []) {
   });
 }
 
-/** The reader's people none of these rows is with, each as a row of its own. */
+/** The reader's people none of these rows is with, each as a row of its own: one for whoever holds several of the positions, the one with the newest mail. */
 function otherPeople(ctx, rows) {
   const { reader } = ctx;
   if (reader.person === null) return [];
-  const there = new Set(rows.filter((row) => row.section !== "others").map((row) => reader.seatFor(row.with[0]?.id)?.id));
-  return reader.seats
-    .filter((seat) => reader.yours.has(seat.id) && !there.has(seat.id) && isShown(ctx, seat))
-    .flatMap((seat) => personRow(ctx, seat) ?? []);
+  const there = new Set(rows.filter((row) => row.section !== "others").map((row) => reader.seatFor(row.with[0]?.id)?.actor));
+  const found = new Map();
+  for (const seat of reader.seats) {
+    if (!reader.yours.has(seat.id) || there.has(seat.actor) || !isShown(ctx, seat)) continue;
+    const row = personRow(ctx, seat);
+    const had = found.get(seat.actor);
+    if (row !== null && (had === undefined || (row.last_at ?? 0) > (had.last_at ?? 0))) found.set(seat.actor, row);
+  }
+  return [...found.values()];
 }
 
 /**
@@ -216,6 +231,8 @@ export function readChats(ctx, { view, next }) {
     return isInbox(ctx, chat, notes, sides) === (view === "inbox") ? { chat, notes, sides } : null;
   });
   const chats = items.map(({ chat, notes, sides }) => chatOf(ctx, chat, notes, sides));
+  // A note Tex works is newer than what is shown of it, so its row is put back in its place.
+  if (reader.texSeats.size > 0) chats.sort((a, b) => b.last_at - a.last_at);
   const opening = view === "inbox" && next == null;
   const listed = opening ? [...chats, ...otherPeople(ctx, chats)] : chats;
   return {

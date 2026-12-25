@@ -308,6 +308,7 @@ export const HANDLED = [
   BRIDGE_CHANNELS.imessageSetFiles,
   BRIDGE_CHANNELS.imessageDownload,
   BRIDGE_CHANNELS.imessageForget,
+  BRIDGE_CHANNELS.imessageSetSending,
   BRIDGE_CHANNELS.agentStatus,
   BRIDGE_CHANNELS.agentAsk,
   BRIDGE_CHANNELS.calendarSetUpcoming,

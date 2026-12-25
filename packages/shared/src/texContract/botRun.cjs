@@ -6,13 +6,17 @@
  *
  *        { grantToken, grants: [sha256 of grantToken], expiresAt, bot,
  *          session: { workspaceId, actorUserId, actorClientId, grantId, scopes, who },
- *          message: { type, urgent, note?, area?, from?, thread?, topic?, form?, text?, plan? } }
+ *          message: { type, urgent, note?, area?, from?, thread?, topic?, form?, text?, plan?, others? } }
  *
  *    Tex queues the turn and answers in seconds `{ taken, keeps, why? }`. `keeps: true` hands Tex the grant: the turn
  *    runs on it, the bot answers with its own mail tools, and Tex ends it by its hash. Any other answer, or none, and
  *    Context ends it at once. `taken` without `keeps`: a turn already running reads the message. The token is never stored.
  *    At a day's limit: `{ taken: false, keeps: false, why: "daily_limit", limit: "daily_cap" | "bot_limit", until? }`,
  *    the person's own cap or the bot's. Context alone tells the person; Tex tells nobody.
+ *    `others` names the messages that waited with this one, each `{ type, note?, area?, from?, thread?, topic?, form? }`
+ *    with no words: the same turn answers them all, and any past the twentieth is in the bot's own mail.
+ *    `TexRoutines.botStatus({ workspaceId, bot })` → `{ state: "idle" | "running" }`: whether a turn of this bot is
+ *    going, queued, or lost and not yet reported. A message waits for others, and a timed wake starts one, only when idle.
  *
  * 2. `tex_bot_helper` on the door, called on the run's own live grant: `{ op: "started" | "settled", helper }` →
  *    `{ ok }`. Context keeps which run started which helper, by the hash of the grant the call came on.
@@ -28,6 +32,12 @@
  *    are there only when a limit stopped the turn. `acted: false`: Context delivers the message again on a fresh grant,
  *    once. `acted: true`: a tool that can change something was asked, so nothing is repeated and a person sees it.
  *    Any 2xx is received; anything else may be sent again.
+ *
+ * 5. `TexRoutines.botTurnWork({ workspaceId, bot, turnId, name, args })`, Context to Tex over the `TEXTING` binding →
+ *    `{ ok, text }`: a thread tool asked for by the bot's own turn on its owner's computer. Tex started that turn on
+ *    `/agent/machine/assign` with `kind: "turn"`, `turnId` and `workTools: [{ name, description, inputSchema }]`, and
+ *    Context shows those tools to that run's grant alone. Tex takes a call only for the turn it is running now. No
+ *    answer means it may have been done.
  *
  * Pure, with no imports. It holds no wording and no secret.
  */
@@ -67,6 +77,11 @@ function readBotRunAnswer(value) {
   return { ...answer, ...(BOT_LIMITS.includes(value.limit) ? { limit: value.limit } : {}), ...(isTime(value.until) ? { until: value.until } : {}) };
 }
 
+/** Tex's answer to `botStatus`: `"idle"`, `"running"`, or null for anything else. */
+function readBotStatus(value) {
+  return isObject(value) && ["idle", "running"].includes(value.state) ? value.state : null;
+}
+
 /** `tex_bot_helper`'s arguments, or null. */
 function readHelperCall(value) {
   if (!only(value, ["op", "helper"]) || !["started", "settled"].includes(value.op) || !matches(value.helper, HELPER_ID)) return null;
@@ -98,4 +113,4 @@ function readLostCall(value) {
   return lost.includes(null) ? null : { workspaceId: value.workspaceId, botId: value.botId, lost };
 }
 
-module.exports = { BOT_WAKE_PATH, BOT_LOST_PATH, MAX_LOST, BOT_HELPER_ACTION, BOT_HELPER_TTL_MS, BOT_LIMITS, TODAYS_PATH, readBotRunAnswer, readHelperCall, readWakeCall, readLostCall };
+module.exports = { BOT_WAKE_PATH, BOT_LOST_PATH, MAX_LOST, BOT_HELPER_ACTION, BOT_HELPER_TTL_MS, BOT_LIMITS, TODAYS_PATH, readBotRunAnswer, readBotStatus, readHelperCall, readWakeCall, readLostCall };

@@ -52,7 +52,7 @@ import { densityFor } from "../../app/frame";
  *
  * `Modal` rather than an absolutely-positioned view, because it is the one
  * overlay primitive already proven on all three platforms here — `Palette`,
- * `Menu`, `Dialogs` and `RecentSheet` all use it — and because it traps focus
+ * `Menu`, `Dialogs` and `SyncSheet` all use it — and because it traps focus
  * on iOS and Android for free.
  *
  * The scrim literal matches those four rather than `colors.scrim`, which no
@@ -139,7 +139,7 @@ export function Overlay({
   page?: string;
   /**
    * How a phone draws this in place of its own bar, for a surface with a head and a way back of its own (the phone's
-   * three tabs: a round Back and a swipe). It is handed what is under the bar, already padded for the system's.
+   * tabs: a round Back and a swipe). It is handed what is under the bar, already padded for the system's.
    */
   frame?: (body: ReactNode) => ReactNode;
   onDismiss: () => void;

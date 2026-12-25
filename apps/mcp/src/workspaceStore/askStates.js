@@ -30,6 +30,7 @@ import { askDueAt } from "./askDue.js";
 import { threadPlace } from "./askThread.js";
 import { TO_GROUP } from "./botInbox.js";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
+import { hasTable } from "./hasTable.js";
 
 const { mailJoinName } = areaBots;
 
@@ -61,7 +62,6 @@ const OVERDUE_OPEN =
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const keyOf = (noteId, note) => (typeof noteId === "string" && noteId !== "" ? noteId : `path:${note}`);
 const threadKeyOf = (thread) => (typeof thread === "string" ? thread : "");
-const tableExists = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
 
 /** An ask's state word, from its times. */
 export function stateOf(row) {
@@ -106,10 +106,10 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
   }
 
   /** The queue's row for this ask (`botInbox.js`), or undefined when it left the queue. */
-  const queued = (bot, noteKey, threadKey) => (tableExists(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", bot, noteKey, threadKey))[0] : undefined);
+  const queued = (bot, noteKey, threadKey) => (hasTable(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", bot, noteKey, threadKey))[0] : undefined);
 
   /** Whether the bot answered or closed something in this note since `at` (the queue's log, `botEvents.js`). */
-  const answeredSince = (bot, noteKey, at) => tableExists(sql, "ws_bot_events") && all(sql.exec("SELECT 1 AS hit FROM ws_bot_events WHERE bot = ? AND note_key = ? AND event IN ('answered', 'closed') AND at >= ? LIMIT 1", bot, noteKey, at)).length > 0;
+  const answeredSince = (bot, noteKey, at) => hasTable(sql, "ws_bot_events") && all(sql.exec("SELECT 1 AS hit FROM ws_bot_events WHERE bot = ? AND note_key = ? AND event IN ('answered', 'closed') AND at >= ? LIMIT 1", bot, noteKey, at)).length > 0;
 
   /**
    * Whether the ask's thread ended and left its note with nothing owed (`askThread.js`), archived as a rule. A thread
@@ -295,7 +295,7 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
         }
         if (queued(row.bot, row.note_key, row.thread_key) !== undefined) continue;
         // Handed to another bot (`botHandover.js`): its state follows, the new holder's clock starting now.
-        const moved = tableExists(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE note_key = ? AND thread_key = ? AND bot != ?", row.note_key, row.thread_key, row.bot)).find((each) => each.handed_from === row.bot) : undefined;
+        const moved = hasTable(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE note_key = ? AND thread_key = ? AND bot != ?", row.note_key, row.thread_key, row.bot)).find((each) => each.handed_from === row.bot) : undefined;
         if (moved !== undefined) {
           const taken = all(sql.exec("SELECT 1 AS hit FROM ws_ask_states WHERE bot = ? AND note_key = ? AND thread_key = ?", moved.bot, row.note_key, row.thread_key)).length > 0;
           if (taken) sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'handover' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
@@ -554,7 +554,8 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
         states.seen(bot, where, { thread, at, by: "check" });
         const state = states.statesOf(bot, where).find((each) => (each.thread ?? "") === thread);
         // A blocker its bot recorded holds until it lapses (`askBlockers.js`): the ask's own state would read as ready.
-        return state === undefined ? item : { ...item, state: item.state === "blocked" ? item.state : state.state, ...(state.dueAt !== null && item.due == null ? { dueAt: state.dueAt } : {}) };
+        // That state goes beside it, for the version the ask keeps (`orient/workList.js` `unblockedMail`).
+        return state === undefined ? item : { ...item, ...(item.state === "blocked" ? { askState: state.state } : { state: state.state }), ...(state.dueAt !== null && item.due == null ? { dueAt: state.dueAt } : {}) };
       });
     },
     /** The ask states, for the alarm, the check-in's held lists and the webhook's answers. */

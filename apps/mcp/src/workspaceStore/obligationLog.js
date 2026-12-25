@@ -171,24 +171,36 @@ export function obligationLog(sql, { now = Date.now } = {}) {
      * `open_backlog`, `oldest_open_ms`, `median_ms` and `p95_ms` (time to fulfill), the `positions` it was owed under,
      * and `flags`. Only obligations whose note `sees` lets this reader open are counted; `pathOf(noteId)` gives a
      * note's path now (falling back to the path kept), and `holderOf(position)` the bot holding a position a review
-     * named.
+     * named. Without `holderOf` a row is only ever its own `bot`'s, so one bot's summary reads that bot's rows alone: a
+     * check-in asks for it every time (`serveBotCheck.js`, SUPA-322).
      */
-    summary({ window = "24h", bot = null, position = null, at = now(), sees = () => true, pathOf = () => null, holderOf = () => null } = {}) {
+    summary({ window = "24h", bot = null, position = null, at = now(), sees = () => true, pathOf = () => null, holderOf = null } = {}) {
       const span = LOG_WINDOWS[window];
       if (span === undefined) return { served: false, reason: "window" };
       prepare();
       const since = at - span;
+      // Many rows are of one note: where it is now is looked up once.
+      const paths = new Map();
+      const pathNow = (noteId) => {
+        if (!paths.has(noteId)) paths.set(noteId, pathOf(noteId));
+        return paths.get(noteId);
+      };
       const visible = (row) => {
-        const path = (row.note_id ? pathOf(row.note_id) : null) ?? row.source_path ?? null;
+        const path = (row.note_id ? pathNow(row.note_id) : null) ?? row.source_path ?? null;
         return typeof path === "string" && path !== "" && sees(path) === true;
       };
       const who = (row) => {
         const name = row.bot;
-        if (["review", "comment"].includes(row.obligation_kind) && row.position && name === row.position) return holderOf(row.position) ?? name;
+        if (["review", "comment"].includes(row.obligation_kind) && row.position && name === row.position) return holderOf?.(row.position) ?? name;
         return name;
       };
-      const events = all(sql.exec("SELECT * FROM ws_obligation_events WHERE at >= ? AND at <= ? ORDER BY at DESC LIMIT ?", since, at, MAX_SUMMARY_ROWS));
-      const open = all(sql.exec("SELECT * FROM ws_obligation_open ORDER BY opened_at LIMIT ?", MAX_SUMMARY_ROWS));
+      const own = bot !== null && holderOf === null;
+      const events = own
+        ? all(sql.exec("SELECT * FROM ws_obligation_events WHERE bot = ? AND at >= ? AND at <= ? ORDER BY at DESC LIMIT ?", bot, since, at, MAX_SUMMARY_ROWS))
+        : all(sql.exec("SELECT * FROM ws_obligation_events WHERE at >= ? AND at <= ? ORDER BY at DESC LIMIT ?", since, at, MAX_SUMMARY_ROWS));
+      const open = own
+        ? all(sql.exec("SELECT * FROM ws_obligation_open WHERE bot = ? ORDER BY opened_at LIMIT ?", bot, MAX_SUMMARY_ROWS))
+        : all(sql.exec("SELECT * FROM ws_obligation_open ORDER BY opened_at LIMIT ?", MAX_SUMMARY_ROWS));
       const per = new Map();
       const of = (name) => {
         if (!per.has(name)) per.set(name, { bot: name, positions: new Set(), opened: 0, fulfilled: 0, cleared: 0, reassigned: 0, stale: 0, open_backlog: 0, oldest_open_ms: null, durations: [], kinds: {} });

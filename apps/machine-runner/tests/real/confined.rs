@@ -197,6 +197,7 @@ fn start(r: &Rig, port: u16, home: &Path, work: &Path, path: &str) -> tokio::pro
         .env("PATH", path)
         .env("HOME", home)
         .env("CONTEXT_MACHINE_WORK", work)
+        .env("CONTEXT_MACHINE_TEST_KEY_APART", "1")
         .env("OWNERS_KEY", SENTINEL)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::inherit())
@@ -429,3 +430,6 @@ async fn an_offline_run_is_never_left_without_its_sandbox() {
 
 #[path = "nodes.rs"]
 mod nodes;
+
+#[path = "escape.rs"]
+mod escape;

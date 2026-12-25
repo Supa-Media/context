@@ -20,13 +20,13 @@
 
 import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
-import { internal } from "../_generated/api";
 import { internalMutationMirrored } from "./lib/rowWatch/mutations";
 import { notesInObject } from "./lib/nodes/notesHome";
 import { recordAudit } from "./lib/audit";
 import { getMembership } from "./lib/workspaceAuth";
 import { deleteMemberPlaces } from "./lib/places";
 import { removeUserGrantsIn } from "./lib/grants/removeUserGrants";
+import { bookDrop } from "./lib/grants/takeGrantsOut";
 import { personalWorkspaceOf } from "./lib/faces/people";
 import { isPending } from "./lib/invitations/forCaller";
 import { invalidateInvitationSignInCode } from "./invitationEmail";
@@ -85,8 +85,10 @@ export const apply = internalMutationMirrored({
         // Where the notes live in the object, its grant rows are the record: the object drops them, and its change
         // comes back through the access mirror (`accessMirrorGrants.ts`). Elsewhere Convex is the record.
         if (await notesInObject(ctx.db, workspaceId)) {
-          const actorRole = (await getMembership(ctx, workspaceId, actor))?.role ?? "member";
-          await ctx.scheduler.runAfter(0, internal.functions.accessMirrorGrants.drop, { workspaceId, userId, actorUserId: actor, actorRole });
+          // Whoever took somebody else off was an owner or an editor when the object let them, whatever they are by now.
+          const role = (await getMembership(ctx, workspaceId, actor))?.role ?? "member";
+          const actorRole = role === "member" && actor !== userId ? "editor" : role;
+          await bookDrop(ctx, { workspaceId, userId, actorUserId: actor, actorRole });
         } else {
           await removeUserGrantsIn(ctx, { workspaceId, userId, actorUserId: actor });
         }

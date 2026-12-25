@@ -8,18 +8,19 @@
  */
 
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { engineLinesOf } from "../../../../packages/shared/src/texContract/engineChoice.cjs";
 import { noteProperties } from "../lists/properties.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { areasRootOf, botCards, isBotProps, speakerOf, speakersOf } from "../tools/notes/botCards.js";
 import { listingStore, runnerCard } from "./cards.js";
+import { botOfClient } from "./runClient.js";
 
 const { botsHome } = areaRoutines;
 const { botCardsOf, cardMailName, cardName, cardOwner } = botFolders;
 
 export const BOT_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const RUN_CLIENT = /^context_bot_runner_([a-z0-9][a-z0-9-]{0,39})$/;
 
 /**
  * The bot whose own run `session` is (`apps/convex/functions/lib/botRunGrants.ts`), or null: any other client, a helper
@@ -27,7 +28,7 @@ const RUN_CLIENT = /^context_bot_runner_([a-z0-9][a-z0-9-]{0,39})$/;
  */
 export function botOfRun(session) {
   if (session === null || typeof session !== "object" || session.helper || session.texChatId) return null;
-  return RUN_CLIENT.exec(session.actorClientId ?? "")?.[1] ?? null;
+  return botOfClient(session.actorClientId);
 }
 
 const HELD_MS = 10 * 60_000;
@@ -125,6 +126,12 @@ export async function texBotCard(store, session, bot, { on, ...options }) {
   if (engineLinesOf(found.card.props, "bot").system !== "tex") return { why: "not on tex" };
   return found.card.props.paused === "true" ? { why: "paused" } : found;
 }
+
+/**
+ * The computer a card lets its bot's helpers run on: `any`, one computer's id, or null. A bot that itself runs on a
+ * computer has its helpers there too. One on Tex with our own models has them where its card's `computer:` line says.
+ */
+export const helperComputerOf = (props) => (botRunner.runsOnComputer(props) ? botRunner.runSettings(props).computer : engineLinesOf(props, "bot").helperComputer);
 
 /**
  * The card's lines as its box reads them (`gate.js`, for a helper): `harness: pi` names no tool a box runs, so the box

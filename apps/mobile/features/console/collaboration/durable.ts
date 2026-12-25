@@ -5,9 +5,11 @@ import { createSharedDoc, fromBase64, toBase64, type SharedDoc } from "../presen
 import { applyTextDiff } from "./textEdits";
 import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, keptOver, type Recovery } from "./offlineDraft";
 import { closeNote, endLive, openNote, setLive } from "./noteLease";
-import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow, type Persisted } from "./record";
+import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow } from "./record";
 import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
 import { UnseenWords } from "./unseenWords";
+import { authorized } from "./mintFor";
+import { maySend } from "../../offline/filed";
 
 export { textEdits } from "./textEdits";
 export { keepsEveryWord } from "./offlineDraft";
@@ -932,9 +934,13 @@ export class DurableCollaborationController {
     this.options.onRestart?.();
   }
 
-  /** The app read the note while sync could not (`replacedNote.ts`): another note at this path is taken up at once. */
+  /**
+   * The app read the note while sync could not (`replacedNote.ts`): another note at this path is taken up at once.
+   * Not on a read made as another account: the lease is kept by path, and this record is not that account's.
+   */
   private readonly answered = async (note: NoteNow): Promise<void> => {
     await this.whenLoaded;
+    if (!maySend(this.store)) return;
     // Synced, it hears of another note itself, and a read out since before then may be the older of the two.
     if (!this.stopped && this.statusState !== "saved" && isOfAnother(this.record, note.documentId)) await this.adoptGeneration(note, true);
   };
@@ -952,34 +958,15 @@ export class DurableCollaborationController {
     }
   }
 
-  /**
-   * One authorized request, with at most one credential refresh.
-   *
-   * The console's grant is shared by the editor, presence and the agent, and
-   * minting for this instance revokes the token minted before it. So a 401 is
-   * usually a token another consumer rotated — or one that expired on the
-   * server first — not a revocation. Treating it as terminal is what stranded
-   * a note on "access revoked" when presence refreshed its credential. A 401
-   * with the replacement, or a 403, is the gateway's real answer.
-   */
+  /** One request to the note, noting whether sync itself was refused. */
   private async send(body: Parameters<CollaborationTransport["request"]>[1]): Promise<CollaborationResponse> {
     try {
-      const response = await this.authorized(body);
+      const response = await authorized(this.store, this.options.transport, body, () => this.stopped);
       this.refused = false;
       return response;
     } catch (error) {
       this.refused = isSyncRefused(error);
       throw error;
-    }
-  }
-
-  private async authorized(body: Parameters<CollaborationTransport["request"]>[1]): Promise<CollaborationResponse> {
-    const token = await this.options.transport.mint();
-    try {
-      return await this.options.transport.request(token, body);
-    } catch (error) {
-      if (!(error instanceof Error && error.message === "401") || this.stopped) throw error;
-      return await this.options.transport.request(await this.options.transport.mint(token), body);
     }
   }
 

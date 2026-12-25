@@ -45,10 +45,12 @@ import { Text } from "./Text";
  * the two are only valid together — a `menuitemradio` with no state and a
  * `menuitem` with one are each invalid ARIA.
  */
-function roleFor(checked: boolean | undefined): {
+function roleFor(checked: boolean | undefined, option: boolean): {
   role: Role;
   "aria-checked"?: boolean;
+  "aria-selected"?: boolean;
 } {
+  if (option) return { role: "option", "aria-selected": checked === true };
   if (checked === undefined) return { role: "menuitem" };
   return { role: "menuitemradio" as Role, "aria-checked": checked };
 }
@@ -70,6 +72,7 @@ export function Row({
   checked,
   disabled = false,
   focused = false,
+  option = false,
   onActivate,
   onHover,
   testID,
@@ -107,6 +110,8 @@ export function Row({
    */
   disabled?: boolean;
   focused?: boolean;
+  /** One of the results under a search field, not an act of a menu. */
+  option?: boolean;
   onActivate: () => void;
   onHover?: () => void;
   /** `MenuItem.testID`, or the `menu-item-<id>` default. */
@@ -122,7 +127,7 @@ export function Row({
 
   return (
     <Pressable
-      {...roleFor(checked)}
+      {...roleFor(checked, option)}
       accessibilityLabel={accessibilityLabel ?? label}
       testID={testID ?? `menu-item-${id}`}
       aria-disabled={disabled || undefined}
@@ -170,7 +175,7 @@ export function Row({
       )}
       {!submenu ? null : (
         <View style={styles.chevron}>
-          <Icon name="chevronRight" size={16} />
+          <Icon name="chevronRight" size={16} color={touch ? colors.muted : undefined} />
         </View>
       )}
     </Pressable>
@@ -222,7 +227,8 @@ export function ItemRow({
   const styles = useThemedStyles(makeStyles);
   if (item.groupName === true) {
     return (
-      <View style={styles.groupName} testID={`menu-item-${item.id}`}>
+      <View style={[styles.groupName, item.leading !== undefined && styles.groupMark]} testID={`menu-item-${item.id}`}>
+        {item.leading}
         <Text variant="treeMeta" numberOfLines={1}>
           {item.label}
         </Text>
@@ -280,6 +286,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   value: { marginLeft: "auto", flexShrink: 1, maxWidth: "50%", color: colors.muted, textAlign: "right" },
   chevron: { marginLeft: "auto" },
   groupName: { height: GROUP_NAME_HEIGHT, justifyContent: "center", paddingHorizontal: PADDING_X },
+  groupMark: { flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: space.x2 },
   heading: { paddingHorizontal: PADDING_X, paddingTop: space.x2, paddingBottom: 6 },
   title: { fontFamily: fonts.reading, fontSize: pointerType.lede, lineHeight: TITLE_LINE, fontWeight: "600", color: colors.text },
   titleTouch: { fontSize: touchType.ui },
