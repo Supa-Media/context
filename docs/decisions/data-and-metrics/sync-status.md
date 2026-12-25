@@ -23,6 +23,14 @@ on 2026-11-27. `apps/mcp/src/data/sync/object.js` (`syncLine`),
   write path is a conditional put of its sheets. An hourly rewrite would race
   editors and add an audit entry per source per hour.
 
+- **A run that dies stops nothing else** (2026-12-24: GitHub's three sheets ran
+  @supa's sync object out of memory, the platform gave up on the alarm, and no
+  source there synced again). The next hour is set before a run starts. A source
+  whose run never ended goes last, and after two such runs is passed over once,
+  saying so. Reading any source's status sets a lost alarm again. Sheets are
+  parsed a piece at a time (`parseSheetInPieces`): the shared parser's cells held
+  about 15 times their text. Test: `apps/mcp/test/dataSyncMemory.test.mjs`.
+
 **What a simplification would cost.** Keeping only the last run hides how
 long a failing source has been failing. Writing the status into `about.md`
 puts a non-person writer into a note people edit. Dropping the header line

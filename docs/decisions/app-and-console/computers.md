@@ -153,7 +153,9 @@ does not get the reach the owner's own runs have. The runner starts Claude Code 
   in only that way can't run one.
 
 The owner's own bots are not confined: they run as the owner's jobs do. `tests/real/confined.rs` proves both against
-the real Claude Code, with a scripted hostile model.
+the real Claude Code, with a scripted hostile model. `tests/real/escape.rs` tries the ways out it does not: an address
+outside the computer and the sandbox's own proxies, other programs' sockets, environment and keychain, a sandbox of
+the bot's own, a program that outlives the run. CI runs both on Linux and on a Mac.
 
 ### When no computer can take it
 

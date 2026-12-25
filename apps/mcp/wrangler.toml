@@ -143,6 +143,9 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. @supa first, as the pilot; "off" rolls it back.
 CONTEXT_COMMENT_ROLES = "@supa"
+# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`): "on" or a list of workspace
+# names, under CONTEXT_ORG_CORE. Off until Tex's own switch is on: before that, its mail would only wait two hours.
+CONTEXT_TEX_INBOX = "off"
 # Project index (SUPA-310, src/workspaceStore/projectIndex.js): the Projects List's rollback switch, read on every
 # request. "shadow" answers the old way, builds the index and logs any difference (event project_index_parity);
 # "serve" answers from the index, the old way whenever it cannot answer for certain; "off" reads every note row as
@@ -652,6 +655,8 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. As in production.
 CONTEXT_COMMENT_ROLES = "off"
+# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`), as in production.
+CONTEXT_TEX_INBOX = "off"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
 # whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).
@@ -840,6 +845,8 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. On in previews so it can be tried.
 CONTEXT_COMMENT_ROLES = "on"
+# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`). On in previews so it can be tried.
+CONTEXT_TEX_INBOX = "on"
 # Project index (SUPA-310, `src/workspaceStore/projectIndex.js`): served, as production does, so a preview shows the
 # Projects List people get. Unset it was shadow here. Remove with production's by 2026-12-30.
 CONTEXT_PROJECT_INDEX = "serve"

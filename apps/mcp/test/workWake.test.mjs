@@ -307,7 +307,7 @@ test("the runner is handed an unhurried item with the plan and nothing else", as
 
 test("the object wires it: each bot the runner is handed something for is looked at, and the alarm runs it", () => {
   const source = readFileSync(new URL("../src/workspaceStore.js", import.meta.url), "utf8");
-  assert.equal(source.match(/store\.workWake\??\.noted\(message\.bot\)/g)?.length, 2);
+  assert.equal(source.match(/store\.workWake\??\.noted\(message\.bot\)/g)?.length, 3); // the runner's two, and one Tex took a message for
   assert.match(source, /workwake: \{ wake: \(\) => store\.workWake\?\.wake\(\) \?\? null \}/);
   assert.match(source, /runIfDue\("workwake", "work_wake_failed", \(\) => store\.workWake\.run\(\)\)/);
 });

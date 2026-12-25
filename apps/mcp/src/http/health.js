@@ -1,7 +1,7 @@
 /**
  * `GET /health`: the gateway's answer to the deploy order's waits (docs/deploy-order.md, scripts/wait-health.mjs).
  * It names the commit this version was deployed from (`TEX_CODE_VERSION`, set by every deploy) and the tex-contract
- * version that commit serves (`TEX_CONTRACT_VERSION`, read from scripts/tex-contract/package.json at deploy), so
+ * version that commit serves (`TEX_CONTRACT_VERSION`, counted by scripts/tex-contract.mjs at deploy), so
  * Supa-Media/tex can refuse to deploy a Tex that needs doors this gateway does not have yet. Public and unauthenticated:
  * a commit and a version are already public in this repository, and nothing about a workspace, setting or secret is
  * read. A gateway whose control plane is not configured answers 503 before this route (`index.js`), so a 200 here

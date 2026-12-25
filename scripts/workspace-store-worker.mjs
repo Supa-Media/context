@@ -48,6 +48,11 @@ export const GENERATED = "wrangler.generated.json";
 const BEFORE_GATEWAY = "wrangler.before-gateway.json";
 export const CLASS_NAME = "WorkspaceStore";
 export const BINDING = "WORKSPACE_STORE";
+/**
+ * How the objects reach the gateway's `TexBotGate` (apps/mcp/src/index.js, SUPA-367). Inside the gateway they find it on
+ * `ctx.exports`; here nothing exports it, and without this binding no message to a bot on Tex's system reaches Tex.
+ */
+export const GATE_BINDING = "TEX_BOT_GATE";
 /** The first and only migration of this Worker: taking the class, with its data, from the gateway. */
 export const TRANSFER_TAG = "v1-workspace-store-transfer";
 
@@ -87,7 +92,7 @@ export function storeConfig(gateway) {
     migrations: [
       { tag: TRANSFER_TAG, transferred_classes: [{ from: CLASS_NAME, from_script: gateway.name, to: CLASS_NAME }] },
     ],
-    services: gateway.services ?? [],
+    services: [...(gateway.services ?? []), { binding: GATE_BINDING, service: gateway.name, entrypoint: "TexBotGate" }],
     analytics_engine_datasets: gateway.analytics_engine_datasets ?? [],
   };
   for (const key of ["ai", "images", "version_metadata", "browser"]) if (gateway[key]) config[key] = gateway[key];

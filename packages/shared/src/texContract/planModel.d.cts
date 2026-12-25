@@ -1,7 +1,7 @@
 /** Types for `planModel.cjs`; see that file. */
 
 export type PlanState = "used" | "none" | "refused";
-export type PlanWhy = "off" | "no environment" | "bad environment" | "no sign-in" | "resting" | "not a sign-in request";
+export type PlanWhy = "off" | "no environment" | "bad environment" | "no sign-in" | "resting" | "not a sign-in request" | "bot limit";
 
 export declare const PLAN_MODEL_PATH: string;
 export declare const PLAN_MODEL_API_PATHS: readonly string[];

@@ -55,6 +55,8 @@ async function send(w, session, { answers = [() => new Response("event: message_
         tries.push({ url, headers: init.headers, body: new TextDecoder().decode(init.body), redirect: init.redirect, token: init.headers.Authorization.slice("Bearer ".length) });
         return answers[Math.min(tries.length, answers.length) - 1]();
       },
+      // What the bot spent is `botSpend.test.mjs`'s: here every bot is under its limit.
+      spendOf: () => ({ check: async () => ({ over: false, until: null }), add: async () => {} }),
       ...options,
     }),
   );
@@ -270,6 +272,6 @@ test("the door asks for a grant first, and every why is in the contract", async 
   const bare = await serveTexMcp(new Request(`https://context-mcp.binding${PLAN_MODEL_PATH}?path=/v1/messages`, { method: "POST", body: BODY }), {}, null);
   assert.equal(bare.status, 401);
   assert.equal((await serveTexMcp(new Request(`https://context-mcp.binding${PLAN_MODEL_PATH}`), {}, null)).status, 405);
-  assert.deepEqual([...PLAN_WHYS].sort(), ["bad environment", "no environment", "no sign-in", "not a sign-in request", "off", "resting"]);
+  assert.deepEqual([...PLAN_WHYS].sort(), ["bad environment", "bot limit", "no environment", "no sign-in", "not a sign-in request", "off", "resting"]);
   assert.equal(sessionOf().actorUserId, NORA);
 });

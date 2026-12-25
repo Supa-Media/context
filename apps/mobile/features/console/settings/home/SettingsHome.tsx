@@ -252,7 +252,7 @@ function HomeRowView({
           {...base}
           onPress={open}
           control={
-            // In the phone's three tabs the row is the key, with the mark every row that opens a page has.
+            // In the phone's tabs the row is the key, with the mark every row that opens a page has.
             inShell ? <Icon name="chevronRight" size={16} /> : <RowButton label={action.label} accessibilityLabel={`${action.label} ${row.title}`} onPress={open} testID={`settings-action-${row.id}`} />
           }
           testID={`settings-section-${row.id}`}

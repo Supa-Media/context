@@ -13,6 +13,7 @@ import { after, before, test } from "node:test";
 import { serveTexMcp } from "../src/http/texMcpDoor.js";
 import { texModelAction } from "../src/tools/texModel.js";
 import { texSessionAction } from "../src/tools/texSession.js";
+import { BOT_OVER_LIMIT } from "../../../packages/shared/src/texContract/botDoor.cjs";
 import { PLAN_MODEL_PATH } from "../../../packages/shared/src/texContract/planModel.cjs";
 import { CONTROL_PLANE_ORIGIN, createControlPlaneStub, createS3Backend, GATEWAY_SECRET } from "./controlPlaneStub.mjs";
 import { doorCall, DoorError } from "./recordedDoor.mjs";
@@ -36,10 +37,12 @@ function meter({ start = { allowed: true, remaining: 5 }, recorded = true } = {}
     },
   };
 }
+/** What the bot spent is `botSpend.test.mjs`'s: here every bot is under its limit. */
+const UNDER = { check: async () => ({ over: false, until: null }), add: async () => {} };
 const served = { status: 200, text: JSON.stringify({ usage: { input_tokens: 5, output_tokens: 2 } }) };
 async function model(session, args, m = meter()) {
   const sent = [];
-  const result = await texModelAction({ purpose: "bot-run", ...args }, session, { env: AI, controlPlane: m.controlPlane, send: async (body) => (sent.push(body), served) });
+  const result = await texModelAction({ purpose: "bot-run", ...args }, session, { env: AI, controlPlane: m.controlPlane, spend: UNDER, send: async (body) => (sent.push(body), served) });
   return { result, sent, calls: m.calls };
 }
 
@@ -64,6 +67,31 @@ test("a round is not run past the cap, for a dead grant or with no meter, and an
   }
   const lost = await model(session, { op: "round", body: BODY }, meter({ recorded: false }));
   assert.deepEqual([lost.result.isError, lost.result.structuredContent], [true, undefined]);
+});
+
+test("over the day's allowance, a bot's start and round say so in one shape, and nothing else reads as it", async () => {
+  const session = runOf("ledger");
+  const now = () => Date.UTC(2026, 11, 24, 23, 59, 59, 999);
+  const until = Date.UTC(2026, 11, 25);
+  const ask = async (start, args, as = session) => {
+    const m = meter({ start });
+    if (start === "unreachable") m.controlPlane.startBuiltinTurn = async () => { throw new Error("gone"); };
+    return await texModelAction({ purpose: "bot-run", ...args }, as, { env: AI, controlPlane: m.controlPlane, spend: UNDER, send: async () => served, now });
+  };
+  const capped = { allowed: false, reason: "daily_cap" };
+  assert.deepEqual((await ask(capped, { op: "start" })).structuredContent, { allowed: false, reason: BOT_OVER_LIMIT, until });
+  const round = await ask(capped, { op: "round", body: BODY });
+  assert.deepEqual([round.isError, round.structuredContent], [true, { refused: BOT_OVER_LIMIT, until }]);
+  for (const start of [{ allowed: false, reason: "not_texts" }, { allowed: false, reason: "switched_off" }, null]) {
+    assert.deepEqual((await ask(start, { op: "start" })).structuredContent, { allowed: false, reason: null });
+    assert.equal((await ask(start, { op: "round", body: BODY })).structuredContent, undefined);
+  }
+  for (const args of [{ op: "start" }, { op: "round", body: BODY }]) {
+    const lost = await ask("unreachable", args);
+    assert.deepEqual([lost.isError, lost.structuredContent], [true, undefined]);
+  }
+  const texted = await ask(capped, { op: "start", purpose: "self-review" }, sessionOf());
+  assert.deepEqual(texted.structuredContent, { allowed: false, reason: "daily_cap" }, "every other purpose answers as before");
 });
 
 test("nobody but a bot's own run, with both flags on, uses the purpose; and a bot's run uses no other", async () => {
