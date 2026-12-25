@@ -28,9 +28,9 @@ jest.mock("react-native-safe-area-context", () => ({
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
-let lastProps: { value: string; editable: boolean; typingSoon?: boolean } | null = null;
+let lastProps: { value: string; editable: boolean; typingSoon?: boolean; earlierPaths?: readonly string[] } | null = null;
 jest.mock("../features/console/files/LiveEditor", () => ({
-  LiveEditor: (props: { value: string; editable: boolean; typingSoon?: boolean }) => {
+  LiveEditor: (props: { value: string; editable: boolean; typingSoon?: boolean; earlierPaths?: readonly string[] }) => {
     lastProps = props;
     return null;
   },
@@ -114,6 +114,11 @@ describe("R2 — a read-only note is read by the same renderer everywhere", () =
     mount(1280, true);
     expect(lastProps).not.toBeNull();
     expect(lastProps!.editable).toBe(true);
+  });
+
+  test("a renamed note tells the editor the names it had, so it is not taken for another one (SUPA-442)", () => {
+    mount(390, true, { ...stateFor(), earlierPaths: ["inbox/untitled.md"] });
+    expect(lastProps!.earlierPaths).toEqual(["inbox/untitled.md"]);
   });
 
   test("a note waiting for its shared document says typing is coming, only to somebody who may type", () => {
