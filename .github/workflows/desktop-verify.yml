@@ -5,17 +5,20 @@
 # comparison and not an opinion. docs/decisions/desktop.md owns the app;
 # apps/desktop/verify/README.md says what this can and cannot prove.
 #
-# No `paths:` or `branches:` filter on the trigger, for the reason mcp.yml
-# gives. A Linux job decides which jobs have work, because the org has only a
-# handful of macOS runners. No secret is read by any job here.
+# It runs on main after a merge that touches the desktop app, and by hand. It is a
+# comparison to read, not part of the full set (full-checks.yml): a red run here
+# does not stop a deploy. No secret is read by any job here.
 
 name: Desktop verify
 
 on:
-  pull_request:
-  # Unfiltered for the same reason: every job reports on the queue's trial commit.
-  merge_group:
-    types: [checks_requested]
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop/verify/**"
+      - "apps/desktop-tauri/**"
+      - "packages/desktop-bridge/**"
+      - ".github/workflows/desktop-verify.yml"
   workflow_dispatch:
     inputs:
       signed_run:
@@ -29,41 +32,25 @@ permissions:
 concurrency:
   # A check of one signed build does not stop the check of another.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.signed_run }}
-  cancel-in-progress: true
+  # A newer merge replaces a waiting run, never a running one.
+  cancel-in-progress: false
 
 jobs:
-  changes:
-    name: Detect desktop shell changes
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+  here:
+    name: Is the Tauri app in this tree?
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      harness: ${{ steps.filter.outputs.harness == 'true' || github.event_name == 'workflow_dispatch' }}
-      tauri: ${{ steps.here.outputs.tauri == 'true' && (steps.filter.outputs.tauri == 'true' || steps.filter.outputs.harness == 'true' || github.event_name == 'workflow_dispatch') }}
+      tauri: ${{ steps.here.outputs.tauri }}
     steps:
       - uses: actions/checkout@v5
-
-      - uses: dorny/paths-filter@v3
-        if: github.event_name != 'workflow_dispatch'
-        id: filter
-        with:
-          base: ${{ github.event.merge_group.base_sha }}
-          filters: |
-            harness:
-              - "apps/desktop/verify/**"
-              - ".github/workflows/desktop-verify.yml"
-            tauri:
-              - "apps/desktop-tauri/**"
-              - "packages/desktop-bridge/**"
-
-      - name: Is the Tauri app in this tree?
-        id: here
+      - id: here
         run: |
           if [ -f apps/desktop-tauri/Cargo.toml ]; then echo "tauri=true" >> "$GITHUB_OUTPUT"; fi
 
   electron:
     name: The released Electron app
-    needs: changes
-    if: needs.changes.outputs.harness == 'true' && !inputs.signed_run
+    if: ${{ !inputs.signed_run }}
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -92,8 +79,8 @@ jobs:
 
   tauri:
     name: The Tauri app (${{ matrix.os }})
-    needs: changes
-    if: needs.changes.outputs.tauri == 'true' && !inputs.signed_run
+    needs: here
+    if: ${{ needs.here.outputs.tauri == 'true' && !inputs.signed_run }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
