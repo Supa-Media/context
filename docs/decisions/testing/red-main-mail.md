@@ -12,7 +12,9 @@ green again. On 2026-12-24 main was red for 38 minutes, and only somebody happen
 3. Its `mail-if-still-red` job waits until 30 minutes after the run failed and reads main again. If main is still red,
    the gateway asks the DevOps lead to act, with the red run, the last green run and the suspects.
 
-A second red run on an already red main names the first one, so it sends nothing new.
+A second red run on an already red main names the first one, so it sends nothing new. The script reads back to the last
+green run to find that first one, as far as GitHub lists runs (1,000). The reminder keeps the run it started with and
+asks only whether a full run has passed since, so later red, cancelled or timed-out runs don't stop it.
 
 ## The rules, and what holds each
 

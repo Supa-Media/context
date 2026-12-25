@@ -11,7 +11,8 @@
  * words and picks who gets them (`apps/mcp/src/redMain/`).
  *
  * The notice always names the run that first turned main red, whichever failed run started this, so a second red run
- * on an already red main repeats a notice the gateway has sent, and nobody is written to twice.
+ * on an already red main repeats a notice the gateway has sent, and nobody is written to twice. The reminder asks
+ * whether a full run has passed since that one, and nothing else, so later red, cancelled or timed-out runs can't stop it.
  *
  * DRILL=<run id>, only by hand, sends the same two mails about a failed full run on a branch, marked as a test, so the
  * whole path can be tried without breaking main:
@@ -30,22 +31,43 @@ export const AUDIENCE = "context-red-main";
 export const WAIT_MS = 30 * 60_000;
 /** The gateway takes at most this many suspects; past it the merges can't be narrowed, so none are named. */
 export const MAX_SUSPECTS = 20;
+/** GitHub lists at most this many hundred runs. */
+const PAGES = 10;
 const TRIES = 5;
 const ID = /^[1-9]\d{0,19}$/;
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Main's full runs, newest first, back to the last page with a green one: without it, the first red run is unknown. */
+async function fullRuns(get) {
+  const runs = [];
+  for (let page = 1; page <= PAGES; page += 1) {
+    const { workflow_runs: more = [] } = await get(`/actions/workflows/${FULL_CHECKS}/runs?branch=main&event=push&per_page=100&page=${page}`);
+    runs.push(...more);
+    if (more.length < 100 || more.some(passed)) break;
+  }
+  return runs;
+}
+
+const passed = (run) => run.status === "completed" && run.conclusion === "success";
+
+/** Whether main is still red since run `id` failed: no newer full run passed, nor that one when it was run again. */
+export const stillRed = (runs, id) => !runs.some((run) => passed(run) && Number(run.id) >= Number(id));
+
 /**
- * Main's red spell as its finished runs tell it: `{ run, green, suspects, failedAt }`, or null when main isn't red. A
- * run still going says nothing yet, so it neither ends a red spell nor hides one.
+ * Main's red spell as its runs tell it: `{ run, green, suspects, failedAt }`, or null when main isn't red. Only a pass
+ * or a failure counts: a run still going, cancelled or timed out neither ends a red spell nor hides one.
  */
 export async function redSpell(runs, history) {
-  const finished = runs.filter((run) => run.status === "completed");
-  const plan = await analyse(finished, history);
+  const told = runs.filter((run) => run.status === "completed" && ["success", "failure"].includes(run.conclusion));
+  const plan = await analyse(told, history);
   if (plan.action !== "open" && plan.action !== "report") return null;
-  const byCommit = runsByCommit(finished);
-  // `analyse` lists suspects up to the first red run's commit; with no green run in reach, the first red one is unknown.
+  const byCommit = runsByCommit(told);
+  // `analyse` lists suspects up to the first red run's commit. With no green commit in reach, it is the oldest failure
+  // since the last pass, or of all that GitHub lists.
   const first = plan.green ? byCommit.get(plan.suspects.at(-1)?.sha) : undefined;
-  const red = first ?? finished.find((run) => byCommit.get(run.head_sha) === run);
+  const ours = [...byCommit.values()];
+  const pass = ours.findIndex(passed);
+  const red = first ?? ours.slice(0, pass === -1 ? undefined : pass).at(-1);
   const suspects = plan.green && plan.suspects.length <= MAX_SUSPECTS ? plan.suspects.map((commit) => commit.sha) : [];
   return { run: String(red.id), green: plan.green ? String(byCommit.get(plan.green).id) : null, suspects, failedAt: Date.parse(red.updated_at) };
 }
@@ -99,18 +121,13 @@ export async function main(env, { request = fetch, sleep = pause, now = Date.now
   if (!late && env.NOTICE !== "red") throw new Error("NOTICE is red or still-red");
   const drill = String(env.DRILL ?? "").trim();
   const get = api(env, request, { now, sleep, log });
-  const read = async () => {
-    if (drill) return drillSpell(get, drill);
-    const { workflow_runs: runs = [] } = await get(`/actions/workflows/${FULL_CHECKS}/runs?branch=main&event=push&per_page=100`);
-    return redSpell(runs, async (sha) => get(`/commits?sha=${sha}&per_page=100`));
-  };
-  let spell = await read();
+  let spell = drill ? await drillSpell(get, drill) : await redSpell(await fullRuns(get), async (sha) => get(`/commits?sha=${sha}&per_page=100`));
   if (spell && late) {
     const left = Math.min(WAIT_MS, spell.failedAt + WAIT_MS - now());
     if (left > 0) await sleep(left);
-    const then = await read();
     // Green in between, even if red again since: that is a new red run, with 30 minutes and a job of its own.
-    spell = then?.run === spell.run ? then : null;
+    const red = drill ? await drillSpell(get, drill) : stillRed(await fullRuns(get), spell.run);
+    if (!red) spell = null;
   }
   if (!spell) {
     log(drill ? "That run is not failed, so there is nothing to test with." : "Main is not red now. No mail.");

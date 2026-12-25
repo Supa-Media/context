@@ -15,7 +15,7 @@ const RED = run(2, sha("c"), "failure");
 
 /** GitHub and the gateway, faked. `runs` is read afresh on every call, so a test can turn main green while it waits. */
 function world({ runs = [RED, GREEN], answers = [{ status: 200, body: { sent: 1 } }], env = {} } = {}) {
-  const w = { runs, now: START + 60_000, slept: [], sent: [], tokens: [], logs: [] };
+  const w = { runs, now: START + 60_000, slept: [], sent: [], tokens: [], logs: [], pages: [] };
   w.env = { GITHUB_REPOSITORY: "o/r", GH_TOKEN: "t", NOTICE: "red", ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.test/?v=1", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "bearer", ...env };
   const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
   w.request = async (url, init = {}) => {
@@ -29,7 +29,11 @@ function world({ runs = [RED, GREEN], answers = [{ status: 200, body: { sent: 1 
       return reply(body, status);
     }
     const path = new URL(url).pathname.replace("/repos/o/r", "");
-    if (path.startsWith("/actions/workflows/full-checks.yml/runs")) return reply({ workflow_runs: w.runs });
+    if (path.startsWith("/actions/workflows/full-checks.yml/runs")) {
+      const page = Number(new URL(url).searchParams.get("page") ?? 1);
+      w.pages.push(page);
+      return reply({ workflow_runs: w.runs.slice((page - 1) * 100, page * 100) });
+    }
     if (path.startsWith("/actions/runs/")) return reply(w.runs.find((each) => String(each.id) === path.split("/")[3]) ?? {}, w.runs.some((each) => String(each.id) === path.split("/")[3]) ? 200 : 404);
     if (path === "/commits") return reply(await history(new URL(url).searchParams.get("sha")));
     return reply({}, 404);
@@ -87,6 +91,46 @@ test("no reminder when main went green in the 30 minutes, even if another merge 
     assert.deepEqual(await w.go(), { sent: 0 });
     assert.equal(w.sent.length, 0);
   }
+});
+
+test("no green run in reach: a later red run keeps the first one's name, and the reminder still goes", async () => {
+  const later = [run(4, sha("e"), "failure"), run(3, sha("d"), "failure"), RED];
+  assert.equal((await redSpell(later, history)).run, "2");
+  const w = world({ runs: [RED], env: { NOTICE: "still-red" } });
+  w.whileAsleep = () => (w.runs = later);
+  assert.deepEqual(await w.go(), { sent: 1 });
+  assert.deepEqual(w.sent[0].body, { kind: "still-red", run: "2", green: null, suspects: [] });
+});
+
+test("the reminder keeps its run when that one has left the list, and stops for a green run all the same", async () => {
+  for (const [last, sent] of [["failure", 1], ["success", 0]]) {
+    const w = world({ runs: [RED], env: { NOTICE: "still-red" } });
+    w.whileAsleep = () => (w.runs = [run(4, sha("e"), "failure"), run(3, sha("d"), last)]);
+    assert.deepEqual(await w.go(), { sent });
+    assert.deepEqual(w.sent.map((each) => each.body.run), sent ? ["2"] : []);
+  }
+});
+
+test("a run that timed out or was cancelled since does not make a red main green; a re-run that passed does", async () => {
+  for (const [first, sent] of [[run(3, sha("d"), "timed_out"), 1], [run(3, sha("d"), "cancelled"), 1], [run(3, sha("d"), null, { status: "in_progress" }), 1]]) {
+    const w = world({ env: { NOTICE: "still-red" } });
+    w.whileAsleep = () => (w.runs = [first, RED, GREEN]);
+    assert.deepEqual(await w.go(), { sent }, first.conclusion);
+  }
+  const again = world({ env: { NOTICE: "still-red" } });
+  again.whileAsleep = () => (again.runs = [{ ...RED, conclusion: "success" }, GREEN]);
+  assert.deepEqual(await again.go(), { sent: 0 });
+});
+
+test("older runs are read until a green one, so the first red run is found past the first hundred", async () => {
+  const cancelled = Array.from({ length: 150 }, (_, i) => run(300 - i, sha("d"), "cancelled"));
+  const w = world({ runs: [run(301, sha("e"), "failure"), ...cancelled, RED, GREEN] });
+  assert.deepEqual(await w.go(), { sent: 1 });
+  assert.deepEqual(w.sent[0].body, { kind: "red", run: "2", green: "1", suspects: [sha("b"), sha("c")] });
+  assert.deepEqual(w.pages, [1, 2]);
+  const near = world();
+  await near.go();
+  assert.deepEqual(near.pages, [1]);
 });
 
 test("a busy gateway is tried again, each time with a new run token; a refusal is not", async () => {
