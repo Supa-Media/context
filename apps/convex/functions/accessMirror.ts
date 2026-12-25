@@ -85,7 +85,9 @@ export const apply = internalMutationMirrored({
         // Where the notes live in the object, its grant rows are the record: the object drops them, and its change
         // comes back through the access mirror (`accessMirrorGrants.ts`). Elsewhere Convex is the record.
         if (await notesInObject(ctx.db, workspaceId)) {
-          const actorRole = (await getMembership(ctx, workspaceId, actor))?.role ?? "member";
+          // Whoever took somebody else off was an owner or an editor when the object let them, whatever they are by now.
+          const role = (await getMembership(ctx, workspaceId, actor))?.role ?? "member";
+          const actorRole = role === "member" && actor !== userId ? "editor" : role;
           await ctx.scheduler.runAfter(0, internal.functions.accessMirrorGrants.drop, { workspaceId, userId, actorUserId: actor, actorRole });
         } else {
           await removeUserGrantsIn(ctx, { workspaceId, userId, actorUserId: actor });

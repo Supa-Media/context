@@ -347,8 +347,9 @@ export function workspaceAccess(sql) {
       }
       setMeta("access:set", JSON.stringify({ ...JSON.parse(header), version }));
       setMeta("access:minted", String(version));
-      // Whoever the record names is on the row again; the rest stay as they were (`accessWrite.js` says who it takes off).
-      this.forgetLeftOut((entry) => entry.token === record.token && record.grantees.some((grantee) => grantee.kind === entry.kind && grantee.id === entry.id));
+      // Whoever the record names, with no less than they were given, is on the row again; the rest stay as they were
+      // (`accessWrite.js` says who it takes off or gives another role).
+      this.forgetLeftOut((entry) => entry.token === record.token && record.grantees.some((grantee) => grantee.kind === entry.kind && grantee.id === entry.id && (grantee.role === entry.role || grantee.role === "edit")));
       return version;
     },
     /** A version the object minted for a change that leaves every record held as it is. Inside the caller's transaction. */
