@@ -113,7 +113,7 @@ test("only our own review on the newest commit counts, because anybody can revie
   assert.throws(check(review(LATER, { commit_id: "b".repeat(40) })), /older commit/);
 });
 
-test("a later review of ours that isn't an approval stops it, until a new approval follows", () => {
+test("a later review that isn't an approval stops it, whoever wrote it, until a new approval follows", () => {
   const objection = (more) => review("2026-12-25T12:30:00Z", { id: 8, body: "Two check-ins failed. Please keep it off.", ...more });
   assert.throws(check(review(LATER), objection()), /later review may object/);
   assert.throws(check(objection({ submitted_at: LATER }), review(LATER)), /later review may object/, "the same second");
@@ -121,9 +121,26 @@ test("a later review of ours that isn't an approval stops it, until a new approv
   assert.throws(check(review(LATER), objection({ commit_id: "b".repeat(40) })), /later review may object/, "whichever commit it is on");
   assert.throws(check(review(LATER), objection({ user: { login: "a-member" }, author_association: "MEMBER" })), /later review may object/);
   assert.doesNotThrow(check(review(LATER), objection({ state: "DISMISSED" })));
-  assert.doesNotThrow(check(review(LATER), objection({ user: { login: "a-stranger" }, author_association: "NONE" })), "a stranger can't hold it");
+  for (const author_association of ["CONTRIBUTOR", "NONE", undefined]) {
+    const theirs = objection({ user: { login: "a-person" }, author_association });
+    assert.throws(check(review(LATER), theirs), /later review may object/, `GitHub can list an admin as ${author_association}`);
+    assert.throws(check(review(LATER), { ...theirs, state: "CHANGES_REQUESTED" }), /later review may object/);
+    const again = review("2026-12-25T13:00:00Z", { id: 9 });
+    assert.doesNotThrow(() => checkReview("9", trial(review(LATER), theirs, again), SINCE, ONCE), "a new approval after it clears");
+    assert.throws(() => checkReview("7", trial(review(LATER), theirs, again), SINCE, ONCE), /later review may object/, "the old approval still doesn't");
+  }
   assert.doesNotThrow(check(review(LATER), objection({ body: approvalText(TRIP) })), "the other flag's approval is no objection");
   assert.doesNotThrow(check(objection({ submitted_at: "2026-12-25T12:00:00.500Z" }), review(LATER)), "a new approval after it");
+});
+
+test("a contributor's objection after a bot's approval leaves the flag off, and a new approval clears it", async () => {
+  const objection = review("2026-12-25T12:30:00Z", { id: 8, state: "CHANGES_REQUESTED", body: "Please keep it off.", user: { login: "a-person" }, author_association: "CONTRIBUTOR" });
+  const world = deployment({ settings: { [SETTING]: SINCE }, reviewed: [review(LATER), objection] });
+  await assert.rejects(switchFlag(clear, world.deps), /later review may object/);
+  assert.deepEqual(world.held, { [SETTING]: SINCE });
+  const after = deployment({ settings: { [SETTING]: SINCE }, reviewed: [review(LATER), objection, review("2026-12-25T13:00:00Z", { id: 9 })] });
+  await switchFlag({ ...clear, approval: LINK.replace(/7$/, "9") }, after.deps);
+  assert.deepEqual(after.held, {});
 });
 
 test("every page of reviews is read, so an objection on the last one is seen", async () => {

@@ -61,28 +61,33 @@ export function offSince(listed, setting) {
 /** The whole text of a review that approves restarting one flag. Nothing beside it, so nothing can say otherwise. */
 export const approvalText = (flag) => `Approved to clear ${flag}`;
 
-/** Our bots' login, or somebody with a place in the repository. It is public, so anybody at all can post a review. */
+/**
+ * Whose approval counts: our bots' login, or somebody GitHub lists as owner, member or collaborator. Anybody at all can
+ * review a public repository. GitHub can list an admin as CONTRIBUTOR, so an admin's own approval may not count, which
+ * only leaves the flag off. That is why this never decides whose objection counts.
+ */
 const ours = (review) => review?.user?.login === "context-bots[bot]" || ["OWNER", "MEMBER", "COLLABORATOR"].includes(review?.author_association);
 const says = (review) => String(review?.body ?? "").trim();
 
 /**
  * Refuses the linked review unless it is ours, says only that it approves this flag, is on the trial's newest commit,
- * was made after the off, and nothing of ours but another approval has followed it. `trial` is the pull request's
- * newest commit and all its reviews.
+ * was made after the off, and nothing but another approval has followed it, whoever wrote it. `trial` is the pull
+ * request's newest commit and all its reviews.
  */
 export function checkReview(id, trial, since, flag) {
   const review = trial?.reviews?.find((each) => String(each?.id) === id);
   const [made, off] = [Date.parse(review?.submitted_at ?? ""), Date.parse(since)];
   if (!trial?.head || Number.isNaN(made)) throw new Error("that approval could not be read");
-  if (!ours(review)) throw new Error("that review isn't from our bots or somebody with a place in the repository");
+  if (!ours(review)) throw new Error("that review isn't from our bots or somebody GitHub lists as owner, member or collaborator");
   if (Number.isNaN(off) || made <= off) throw new Error("that approval is older than the off it would clear; it needs a new one");
   // Bots' reviews all arrive as COMMENTED, so the words decide; one that asks for changes or was dismissed never counts.
   if (review.state !== "COMMENTED" && review.state !== "APPROVED") throw new Error("that review asks for changes or was dismissed");
   if (says(review) !== approvalText(flag)) throw new Error(`that review doesn't approve it; its whole text must be "${approvalText(flag)}"`);
   if (review.commit_id !== trial.head) throw new Error(`that approval is on an older commit of pull request ${TRIAL_PR}; it needs a new one`);
-  // Every bot posts from one login, so who objected can't be told: anything later that isn't an approval stops it.
+  // Who objected can't be told: bots share one login, and GitHub can list an admin as a stranger. So anything later that
+  // isn't an approval stops it, whoever wrote it.
   const approvals = Object.keys(SETTINGS).map(approvalText);
-  const later = trial.reviews.filter((each) => each !== review && ours(each) && each.state !== "DISMISSED" && !(Date.parse(each.submitted_at ?? "") < made));
+  const later = trial.reviews.filter((each) => each !== review && each.state !== "DISMISSED" && !(Date.parse(each.submitted_at ?? "") < made));
   if (later.some((each) => each.state === "CHANGES_REQUESTED" || !approvals.includes(says(each)))) {
     throw new Error("a later review may object to it; once that is settled, it needs a new approval");
   }
