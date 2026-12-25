@@ -15,6 +15,7 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { cardOnTex } from "../botRunner/onTex.js";
 import { HOMES } from "./api.js";
 import { TEX_HELPER_OP, serveTexHelper } from "./texHelpers.js";
+import { TEX_LIMIT_OP, serveTexLimit } from "./texLimits.js";
 
 const { cardMailName } = botFolders;
 
@@ -71,8 +72,8 @@ export function texGiven(store, { now = Date.now } = {}) {
       return row === null ? { ok: false, known: false } : { ok: true, owner: row.owner, bot: row.bot };
     },
 
-    /** `{ok: true, did: "again" | "marked" | "before"}`, or `{ok: false}` for a report to be sent again. */
-    async lost({ botId, run, acted }) {
+    /** `{ok: true, did: "again" | "held" | "marked" | "before"}`, or `{ok: false}` for a report to be sent again. */
+    async lost({ botId, run, acted, limit, until }) {
       const row = rowOf(botId, run);
       if (row === null || row.state !== "given") return { ok: true, did: "before" };
       if (acted !== false || row.again !== null) {
@@ -85,12 +86,20 @@ export function texGiven(store, { now = Date.now } = {}) {
       if (all(sql.exec("SELECT run FROM ws_tex_given WHERE again = ? LIMIT 1", run)).length > 0) return { ok: true, did: "before" };
       if (underway.has(run)) return { ok: false };
       const card = cardAt(botId);
-      const { type, ...message } = JSON.parse(row.message);
+      const { type, others = [], ...message } = JSON.parse(row.message);
       // Nobody is left to deliver it to.
       if (card === null) return { ok: true, did: "before" };
+      // Stopped by a day's limit: a fresh grant would meet it too, so its messages wait for the day to end.
+      if (word(limit) !== null && store.texBatch) {
+        const bot = cardMailName(card);
+        const waiting = [{ ...message, type, bot }, ...others.map((each) => ({ ...each, bot }))];
+        if (!store.texBatch.heldUntil(card, waiting, null, until)) return { ok: false };
+        settle(run, "again");
+        return { ok: true, did: "held" };
+      }
       underway.add(run);
       try {
-        const told = await store.tellTexAgain?.({ ...message, ...(type === "mail" ? {} : { type }), bot: cardMailName(card), again: run });
+        const told = await store.tellTexAgain?.({ ...message, ...(others.length > 0 ? { others } : {}), ...(type === "mail" ? {} : { type }), bot: cardMailName(card), again: run });
         if (told?.ok !== true) return { ok: false };
         settle(run, "again");
         return { ok: true, did: "again" };
@@ -112,12 +121,13 @@ const of = (store) => (store.texGiven ??= texGiven(store));
 const ACTS = new Set(["given", "dropped", "whose", "lost"]);
 
 /**
- * `ws.bots.texgiven` and `ws.bots.texhelper` (`texHelpers.js`), asked by the gateway alone (`botRunner/texBots.js`) and
- * no reader's call. Only a workspace whose home is its object keeps either.
+ * `ws.bots.texgiven`, `ws.bots.texhelper` (`texHelpers.js`) and `ws.bots.texlimit` (`texLimits.js`), asked by the
+ * gateway alone (`botRunner/texBots.js`) and no reader's call. Only a workspace whose home is its object keeps any.
  */
 export async function serveTexBots(store, op, fields) {
   if (!store.sql || store.rows.home() !== HOMES.OBJECT) return { ok: false, found: false };
   if (op === TEX_HELPER_OP) return serveTexHelper(store, fields);
+  if (op === TEX_LIMIT_OP) return serveTexLimit(store, fields);
   return op === TEX_GIVEN_OP && ACTS.has(fields.act) ? await of(store)[fields.act](fields) : { ok: false };
 }
 

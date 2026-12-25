@@ -5,7 +5,7 @@
  *    `{ grant: { accessToken, grantId, expiresAt, workspaceId } | null }`. `workspaceId` in the body may be the workspace's slug, resolved here (SUPA-266). `owner` is the bot's person as a handle (`@seyi` or
  *    `seyi`), `bot` its mail name, `botName` its display name (at most 64 characters). Null for every reason the
  *    person may not be acted for there. With `onTex: true` (a bot on Tex's system, SUPA-367), `{ grant: null, off: true }`
- *    and nothing minted while that is off for the person.
+ *    and nothing minted while that is off for the person. `helper: true` mints one for a helper of the bot's, marked as such.
  *  - `POST /gateway/bots/run-end` `{ workspaceId, owner, bot, hashedAccessTokens? }` →
  *    `{ status: "ended" | "none" | "unknown" }`. `hashedAccessTokens` (1 to 8) names the run that ended by its tokens'
  *    hashes, so only that run's grants end; without it, every live one of the bot's.
@@ -54,6 +54,8 @@ export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<str
     ...run,
     botName,
     ...(body.onTex === true ? { onTex: true } : {}),
+    ...(body.helper === true ? { helper: true } : {}),
+    ...(body.long === true ? { long: true } : {}),
     token: {
       hashedAccessToken: await hashToken(accessToken),
       hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),

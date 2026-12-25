@@ -43,6 +43,7 @@ import { personAccessClient } from "./personClient.js";
 import { restartSafeStub } from "./restartRetry.js";
 import { TEX_GIVEN_OP } from "./texGiven.js";
 import { TEX_HELPER_OP } from "./texHelpers.js";
+import { TEX_LIMIT_OP } from "./texLimits.js";
 
 /** Where a workspace's note bodies are read from. */
 export const HOMES = Object.freeze({ BUCKET: "bucket", DUAL: "dual", OBJECT: "object" });
@@ -161,6 +162,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     texHelper: fields => ask(TEX_HELPER_OP, fields),
     // What was handed to Tex on which run's grant, and what became of a run Tex lost (`texGiven.js`).
     texGiven: fields => ask(TEX_GIVEN_OP, fields),
+    // A Tex bot's day against its card's limit: asked, raised, and told once (`texLimits.js`).
+    texLimit: fields => ask(TEX_LIMIT_OP, fields),
     owed: fields => ask(DECISION_OPS.OWED, fields),
     // Position reviews (SUPA-236, `positionReviews.js`): `{call, actors, ...}`, the actors the gateway resolved.
     positionReview: fields => ask(DECISION_OPS.REVIEW, fields),
@@ -205,6 +208,11 @@ export function workspaceClient(env, workspaceId, slug = null) {
     botStores: {
       open: async ({ bot, handles, ...reader }) => await ask("ws.botstore.open", { bot, handles, ...reader }),
       list: async ({ handles, ...reader }) => await ask("ws.botstore.list", { handles, ...reader }),
+    },
+    // What a bot that runs on Tex spent today, against its card's limit (`botSpend.js`).
+    botSpend: {
+      check: async ({ bot, handles, ...reader }) => await ask("ws.botspend.check", { bot, handles, ...reader }),
+      add: async ({ bot, handles, microUsd, key, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...reader }),
     },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
     bugs: {

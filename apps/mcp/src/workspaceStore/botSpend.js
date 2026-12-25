@@ -1,0 +1,97 @@
+/**
+ * What each bot that runs on Tex spent today (SUPA-367), in the workspace's own object beside the bots' other rows: one
+ * row a bot a day, by the note id of its card, so a rename keeps the count, and by the Eastern day a card's
+ * `daily_limit` counts in (`botRunner.cjs` `spendDay`). Whole millionths of a dollar, at list price.
+ *
+ * - `ws.botspend.check {bot, handles, run?, ...reader}` → `{served, bot, usd, limitUsd, until, over}`
+ * - `ws.botspend.add {bot, handles, microUsd, key?, ...reader}` → `{served, bot, usd}`: the same `key` counts once
+ *
+ * `bot` is the mail name of the bot whose run is asking, read from its grant by the gateway, and answered as its id, or
+ * null when it is not that person's bot (`botStores.js` `openStore`). Asking also writes the bot down as one that has run
+ * here, so its card's deletion reaches Tex even when it never kept a chat. Both are the gateway's alone (`door.js`).
+ *
+ * What can't be read throws, so it is never read as nothing spent.
+ */
+
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { HOMES } from "./api.js";
+import { isBotStoreOp, openStore, serveBotStores } from "./botStores.js";
+import { botDayLimit } from "./texLimits.js";
+
+const { spendDay } = botRunner;
+
+export const BOT_SPEND_OPS = Object.freeze({ CHECK: "ws.botspend.check", ADD: "ws.botspend.add" });
+export const isBotSpendOp = (op) => op === BOT_SPEND_OPS.CHECK || op === BOT_SPEND_OPS.ADD;
+
+const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_bot_spend (bot TEXT NOT NULL, day TEXT NOT NULL, micro_usd INTEGER NOT NULL, PRIMARY KEY (bot, day)) WITHOUT ROWID";
+const KEYS_SCHEMA = "CREATE TABLE IF NOT EXISTS ws_bot_spend_keys (bot TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (bot, key)) WITHOUT ROWID";
+const KEY = /^[\w.:-]{1,128}$/;
+/** A report is sent again within minutes; its key is kept past the midnight in between. */
+const KEY_KEPT_MS = 48 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+/** No one call costs this much; a bigger number is a mistake, not a spend. */
+const MAX_MICRO_USD = 1_000_000_000;
+
+/** When the Eastern day `now` is in ends: midnight there always falls on a whole hour UTC. */
+export function dayEnds(now) {
+  const today = spendDay(now);
+  let at = (Math.floor(now / HOUR_MS) + 1) * HOUR_MS;
+  while (spendDay(at) === today) at += HOUR_MS;
+  return at;
+}
+
+/** `{usd, day}` for the bot with card id `bot`; 0 when it spent nothing, and a throw when it can't be read. */
+export function botSpentToday(sql, bot, now = Date.now()) {
+  sql.exec(SCHEMA);
+  const day = spendDay(now);
+  const [row] = sql.exec("SELECT micro_usd FROM ws_bot_spend WHERE bot = ? AND day = ?", bot, day).toArray();
+  return { usd: (row?.micro_usd ?? 0) / 1e6, day };
+}
+
+/** Whether `key` is new for this bot, and kept from now on. */
+function firstTime(sql, bot, key, now) {
+  sql.exec(KEYS_SCHEMA);
+  sql.exec("DELETE FROM ws_bot_spend_keys WHERE bot = ? AND at < ?", bot, now - KEY_KEPT_MS);
+  if (sql.exec("SELECT key FROM ws_bot_spend_keys WHERE bot = ? AND key = ?", bot, key).toArray().length > 0) return false;
+  sql.exec("INSERT INTO ws_bot_spend_keys (bot, key, at) VALUES (?, ?, ?)", bot, key, now);
+  return true;
+}
+
+export function addSpend(sql, bot, microUsd, now) {
+  sql.exec(SCHEMA);
+  const day = spendDay(now);
+  // Only today is ever asked for, so the days before go as the next one starts.
+  sql.exec("DELETE FROM ws_bot_spend WHERE bot = ? AND day <> ?", bot, day);
+  sql.exec("INSERT INTO ws_bot_spend (bot, day, micro_usd) VALUES (?, ?, ?) ON CONFLICT (bot, day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd", bot, day, microUsd);
+}
+
+/** A bot deleted for good keeps no count. */
+export function dropBotSpend(sql, bot) {
+  sql.exec(SCHEMA);
+  sql.exec("DELETE FROM ws_bot_spend WHERE bot = ?", bot);
+  sql.exec(KEYS_SCHEMA);
+  sql.exec("DELETE FROM ws_bot_spend_keys WHERE bot = ?", bot);
+}
+
+/** One of the two ops, only for a member's call and only where the notes live in this object. */
+export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
+  if (store.rows.home() !== HOMES.OBJECT || fields.audience !== "member" || judge.clearance === null) return { served: false };
+  if (op === BOT_SPEND_OPS.ADD && !(Number.isSafeInteger(fields.microUsd) && fields.microUsd >= 0 && fields.microUsd <= MAX_MICRO_USD)) return { served: false };
+  if (fields.key !== undefined && !(typeof fields.key === "string" && KEY.test(fields.key))) return { served: false };
+  const held = openStore(store, fields, judge);
+  if (held === null) return { served: true, bot: null };
+  if (op === BOT_SPEND_OPS.ADD) {
+    store.transact(() => {
+      if (fields.key === undefined || firstTime(store.sql, held.bot, fields.key, now)) addSpend(store.sql, held.bot, fields.microUsd, now);
+    });
+    return { served: true, bot: held.bot, usd: botSpentToday(store.sql, held.bot, now).usd };
+  }
+  const { usd } = botSpentToday(store.sql, held.bot, now);
+  // Today's raise counts, and so does the one run a person's urgent line started past the limit.
+  const { usd: limitUsd, until, exempt } = botDayLimit(store.sql, held.bot, held.props, now, fields.run ?? null);
+  return { served: true, bot: held.bot, usd, limitUsd, until, over: usd >= limitUsd && !exempt };
+}
+
+/** The calls about a bot's own rows, its store (`botStores.js`) and its spend, as `serve.js` hands them on. */
+export const isBotRowsOp = (op) => isBotStoreOp(op) || isBotSpendOp(op);
+export const serveBotRows = async (store, op, fields, judge) => await (isBotSpendOp(op) ? serveBotSpend : serveBotStores)(store, op, fields, judge);
