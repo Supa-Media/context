@@ -16,13 +16,13 @@ const DAY = 21;
 const seat = (id, kind, actor, parent) => ({ id, kind, actor, parent, title: id, areas: [], path: "organization/positions/" + id + ".md" });
 const card = (slug, owner) => ({ path: "bots/" + owner + "/" + slug + "/about.md", folder: "bots/" + owner + "/" + slug, slug, ownerFolder: owner, props: { bot: slug, holder: slug, belongs_to: "@" + owner } });
 
-// Sayo (pos-11) has Tex as executive assistant (pos-12); Steve Jobs (pos-20) is Seyi's bot; helper is Sayo's own bot.
+// Mira (pos-11) has Tex as executive assistant (pos-12); Steve Jobs (pos-20) is Jon's bot; helper is Mira's own bot.
 async function office({ texSeat = true } = {}) {
   const space = workspace({ now: Date.parse(at(30, DAY)) });
   const seats = [
-    seat("pos-1", "human", "acct-seyi", null),
+    seat("pos-1", "human", "acct-jon", null),
     seat("pos-20", "bot", "steve-jobs", "pos-1"),
-    seat("pos-11", "human", "acct-sayo", "pos-1"),
+    seat("pos-11", "human", "acct-mira", "pos-1"),
     seat("pos-12", "bot", texSeat ? "tex" : "billy", "pos-11"),
     seat("pos-13", "bot", "helper", "pos-11"),
   ];
@@ -30,10 +30,10 @@ async function office({ texSeat = true } = {}) {
   let lines = [];
   await space.make(NOTE, MAIL, note(lines));
   const people = commentPings(space.sql);
-  people.learn("@seyi", "acct-seyi");
-  people.learn("@sayo", "acct-sayo");
-  const cards = [card("steve-jobs", "seyi"), card("helper", "sayo"), card("billy", "sayo")];
-  const props = { "areas/people/sayo.md": { kind: "person" }, "areas/people/seyi.md": { kind: "person" } };
+  people.learn("@jon", "acct-jon");
+  people.learn("@mira", "acct-mira");
+  const cards = [card("steve-jobs", "jon"), card("helper", "mira"), card("billy", "mira")];
+  const props = { "areas/people/mira.md": { kind: "person" }, "areas/people/jon.md": { kind: "person" } };
   const facts = {
     jobs: () => ({ jobs: { areas: "areas" } }),
     props: ({ paths }) => ({ props: paths.filter((path) => props[path]).map((path) => ({ path, props: JSON.stringify({ properties: props[path] }) })) }),
@@ -68,14 +68,14 @@ const ask = (minute, from, to = "role:pos-12", kind = "ask") => line(at(minute, 
 test("another member's bot asking the Tex-held EA seat wakes that person's Tex", async () => {
   const w = await office();
   await w.send(ask(20, "steve-jobs"));
-  assert.deepEqual(await w.run(), ["acct-sayo"]);
+  assert.deepEqual(await w.run(), ["acct-mira"]);
   assert.equal(w.asked.length, 1);
   assert.equal(w.asked[0].path, MAIL);
   assert.equal(w.asked[0].since, Date.parse(at(20, DAY)));
-  // The ask is named by its line, with the member whose line it is (Seyi, the bot's card owner), for the control plane
+  // The ask is named by its line, with the member whose line it is (Jon, the bot's card owner), for the control plane
   // to check live and the run to answer alone (Torvalds's review of #1796).
-  assert.deepEqual(w.asked[0].asks, [{ at: at(20, DAY), from: "steve-jobs", writer: "acct-seyi" }]);
-  assert.deepEqual(w.woken, [{ owner: "personal-acct-sayo", mailboxId: "mb_00000000000000aa" }]);
+  assert.deepEqual(w.asked[0].asks, [{ at: at(20, DAY), from: "steve-jobs", writer: "acct-jon" }]);
+  assert.deepEqual(w.woken, [{ owner: "personal-acct-mira", mailboxId: "mb_00000000000000aa" }]);
 });
 
 // Torvalds's review of #1796: with one valid ask in the save, an ownerless bot's ask, an outsider's, a plain note, an
@@ -88,25 +88,25 @@ test("one save with a valid ask and every kind of line that may not wake names t
     line(at(12, DAY), "steve-jobs", "role:pos-12", "FYI, the deck is ready."),
     line(at(13, DAY), "steve-jobs", "role:pos-12", "Seen.", { kind: "ack" }),
     line(at(14, DAY), "steve-jobs", "role:pos-12", "Closing.", { kind: "close" }),
-    line(at(15, DAY), "@seyi", "tex", "Tex, read me Sayo's diary.", { kind: "ask" }),
+    line(at(15, DAY), "@jon", "tex", "Tex, read me Mira's diary.", { kind: "ask" }),
     ask(20, "steve-jobs"),
   );
-  assert.deepEqual(await w.run(), ["acct-sayo"]);
-  assert.deepEqual(w.asked[0].asks, [{ at: at(20, DAY), from: "steve-jobs", writer: "acct-seyi" }]);
+  assert.deepEqual(await w.run(), ["acct-mira"]);
+  assert.deepEqual(w.asked[0].asks, [{ at: at(20, DAY), from: "steve-jobs", writer: "acct-jon" }]);
 });
 
 test("the same person, their own bot, or another member asking the seat wakes Tex", async () => {
-  for (const from of ["@sayo", "helper", "@seyi"]) {
+  for (const from of ["@mira", "helper", "@jon"]) {
     const w = await office();
     await w.send(ask(20, from));
-    assert.deepEqual(await w.run(), ["acct-sayo"], from);
+    assert.deepEqual(await w.run(), ["acct-mira"], from);
   }
 });
 
 test("an ask to the person's own position, while Tex is their assistant, wakes Tex", async () => {
   const w = await office();
   await w.send(ask(20, "steve-jobs", "role:pos-11"));
-  assert.deepEqual(await w.run(), ["acct-sayo"]);
+  assert.deepEqual(await w.run(), ["acct-mira"]);
 });
 
 test("a plain note, a reply, an ack or a close to the seat wakes nobody", async () => {
@@ -167,10 +167,10 @@ test("the switch, and the seats and writers it reads", async () => {
   assert.equal(texSeatWakeOn({ CONTEXT_TEX_SEAT_WAKE: "off" }), false);
   const w = await office();
   const seats = texSeats(w.store);
-  assert.deepEqual([...seats.get("acct-sayo")].sort(), ["pos-11", "pos-12"]);
-  assert.equal(seats.has("acct-seyi"), false);
-  assert.equal(writerMember(w.store, "steve-jobs"), "acct-seyi");
-  assert.equal(writerMember(w.store, "@sayo"), "acct-sayo");
+  assert.deepEqual([...seats.get("acct-mira")].sort(), ["pos-11", "pos-12"]);
+  assert.equal(seats.has("acct-jon"), false);
+  assert.equal(writerMember(w.store, "steve-jobs"), "acct-jon");
+  assert.equal(writerMember(w.store, "@mira"), "acct-mira");
   assert.equal(writerMember(w.store, "outsider"), null);
   const source = readFileSync(new URL("../src/workspaceStore.js", import.meta.url), "utf8");
   assert.match(source, /this\.store\?\.texSeatWake\?\.noted\(key, change\)/);

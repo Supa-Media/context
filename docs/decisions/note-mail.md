@@ -226,7 +226,7 @@ The rule:
   member there (never owner, so never the `private` tier), with no granted names and never `context:private`. The
   gateway refuses that token on every route but Tex's door and `/tex/mail-run` (`session.js` `sessionFromPayload`),
   refuses it as no session when it arrives any wider (`sessionPayload.js` `seatRunField`), and refuses every tool but
-  note reads and the answer, a note-kind reply (`reply_to`) on the asking note, with nothing beside it
+  note reads and the answer, an ack reply (`kind: "ack"`, `reply_to`) on the asking note, with nothing beside it
   (`tools/seatRun.js`): no personal workspace, no 1:1 ledger or other Tex action but a model call, no email,
   calendar, contacts, Slack, texts or vault, no other write, send, share link, job, dream or helper. A notice to its own
   person goes through Tex's own texting, not through this token.
@@ -236,7 +236,16 @@ The rule:
 - **Only the asks it was woken for, each answered in its own thread.** The run reads only the lines its token names,
   each still an ask or interrupt to a position and not Tex's own (`mailRunDoor.js` `seatTurns`), so an ownerless bot's
   ask, a plain note, an ack, a close or another member's line to `tex` in the same note never enters it. Each asker's
-  thread gets its own answer, a reply in that thread, at most five a run.
+  thread gets its own answer, a reply in that thread, at most five a run, oldest first. The read mark moves after each
+  answer, never before, so asks left when the request's 120 seconds run out stay unread; asks past the five, and asks a
+  run did not answer, get another seat run, woken 130 seconds later. The answer is an ack, so the ask stays open on the
+  person's list until they answer or close it, but it is delivered to the bot that asked and wakes it
+  (`workspaceStore/botMail.js` `noticeLine`).
+- **Record and cost.** Claiming a seat run writes one audit row, `tex.seat_run.claimed`, naming who asked, the note and
+  the number of asks, never a word of the mail. The run's model calls are charged to the person's personal workspace,
+  where their texting grant lives, and recorded there; they count on a separate limit of 50 seat runs per person per
+  UTC day (`lib/jev/meter.ts` `SEAT_RUNS_PER_DAY`), checked before the model call, never on the person's own 500 a day,
+  so asks to the seat cannot use up the person's own Tex.
 
 On by default; `CONTEXT_TEX_SEAT_WAKE=off` (or `0`, `false`, `no`) is the switch.
 
@@ -245,7 +254,8 @@ instructions for a run that can read the person's private notes, their personal 
 and answer where that member reads; a prompt sentence does not stop that, the token does. Sharing one mailbox with a
 line by name lets a seat ask ride a full run, or a by-name line ride a seat run. Tested by
 `apps/convex/__tests__/noteMail/texSeatMail.test.ts`, `apps/mcp/test/texSeatRun.test.mjs`,
-`apps/mcp/test/texSeatWake.test.mjs`.
+`apps/mcp/test/texSeatWake.test.mjs`, `apps/mcp/test/texSeatAnswerDelivery.test.mjs`,
+`apps/convex/__tests__/noteMail/texSeatCap.test.ts`.
 
 ## A reply to a group chat's Tex goes through its check-in (2026-11-29)
 

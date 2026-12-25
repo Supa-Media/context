@@ -276,7 +276,7 @@ test("while Tex in mail is off, nothing is read, marked or run", async () => {
 // to a Tex-held seat is a seat run's alone, on its own mailbox and bounded token (`texSeatRun.test.mjs`).
 test("a run on the person's own token never takes an ask to a position as its ask", () => {
   const note = noteWith([
-    { kind: "mail", from: "steve-jobs", app: "Claude · @seyi", to: "role:pos-12", text: "Can you approve the post?", mailKind: "ask", at: "2026-12-24T20:06:00.000Z", used: 0 },
+    { kind: "mail", from: "steve-jobs", app: "Claude · @jon", to: "role:pos-12", text: "Can you approve the post?", mailKind: "ask", at: "2026-12-24T20:06:00.000Z", used: 0 },
   ]);
   assert.equal(mailTurn(note, "2026-12-24T20:05:59.999Z"), null);
   assert.equal(mailTurn(note, "2026-12-24T20:05:59.999Z", ["pos-12"]), null, "no second argument widens it");

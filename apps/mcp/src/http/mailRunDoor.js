@@ -34,6 +34,8 @@ import { readsAs, runWired, sessionFacts, texWorker } from "./noteRunDoor.js";
 import { deliveredKind } from "../mail/kinds.js";
 import { hasScope } from "../session.js";
 import { seatRunOf } from "../tools/seatRun.js";
+import { createControlPlane } from "../controlPlane/index.js";
+import { ownerName, texStoreStub, texTimers } from "../texStore/wire.js";
 
 export const MAIL_RUN_PATH = "/tex/mail-run";
 /** The texting client (`apps/convex/functions/textLinks.ts` `TEXTS_CLIENT_ID`). */
@@ -50,9 +52,11 @@ const MAX_LINE = 4_000;
 const MAX_ASK = 4_000;
 const MAILBOX = /^mb_[a-z0-9]{8,32}$/;
 /** The most asks one seat run answers, each in its own thread. */
-// As many threads as the token can name asks (`seatRunGrants.ts` `MAX_SEAT_ASKS`): a smaller cap answered the newest
-// threads and marked every ask read, so older asks never got an answer (Torvalds's review of #1796).
-const MAX_SEAT_ANSWERS = 20;
+// Threads one seat run answers, oldest first: answers run one after another, and Tex's Worker gives the whole request
+// 120 seconds (`AGENT_TIMEOUT_MS`), so a bigger batch could run out of time (Torvalds's review of #1796, 25d5a567).
+const MAX_SEAT_ANSWERS = 5;
+/** When a follow-up run for the asks left over is due: after this request's 120 seconds are over. */
+const SEAT_FOLLOW_UP_MS = 130_000;
 
 const json = (body, status = 200) => Response.json(body, { status });
 const text = (value, max, min = 1) => typeof value === "string" && value.length >= min && value.length <= max;
@@ -130,7 +134,8 @@ export function seatTurns(noteText, readThrough, asks) {
     const root = typeof event.replyTo === "string" && event.replyTo !== "" ? event.replyTo : event.at;
     threads.set(root, [...(threads.get(root) ?? []), event]);
   }
-  return [...threads.values()].slice(-MAX_SEAT_ANSWERS).map((group) => {
+  // Oldest thread first, so a seat run's read mark moves forward one answered thread at a time.
+  return [...threads.values()].sort((a, b) => Date.parse(a[a.length - 1].at) - Date.parse(b[b.length - 1].at)).map((group) => {
     const first = lines.indexOf(group[0]);
     const history = lines
       .slice(0, first)
@@ -189,15 +194,23 @@ async function serveRun(request, store, session, env, deps) {
   const readStarted = Date.now();
   const note = await readNoteAs(dispatch, path, target.context);
   if (note === null) return json({ error: "not_readable" }, 404);
-  const turns = seat !== null ? seatTurns(note.note, box.readThrough, seat.asks) : [mailTurn(note.note, box.readThrough)].filter((turn) => turn !== null);
+  const allTurns = seat !== null ? seatTurns(note.note, box.readThrough, seat.asks) : [mailTurn(note.note, box.readThrough)].filter((turn) => turn !== null);
+  // A seat run answers the oldest threads first, at most MAX_SEAT_ANSWERS; the rest wait for a follow-up run.
+  const turns = seat !== null ? allTurns.slice(0, MAX_SEAT_ANSWERS) : allTurns;
+  const leftOver = seat !== null ? allTurns.slice(MAX_SEAT_ANSWERS) : [];
   const started = (deps.now ?? Date.now)();
   if (turns.length === 0) {
     console.log(JSON.stringify({ event: "mail_run", outcome: "nothing" }));
     return json({ outcome: "nothing", sent: false });
   }
   // Read through the newest line this run answers, so the next line, and only it, wakes the next run.
+  // A seat run moves its read mark after each answer instead, so asks left when time runs out are not marked read.
   const newest = turns.map((turn) => turn.newest).reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
-  await store.mail.read(mailboxId, newest).catch(() => {});
+  if (seat === null) await store.mail.read(mailboxId, newest).catch(() => {});
+  // Scheduled before the first answer, so a request cut off at its time limit still leaves a run for what stays unread.
+  if (leftOver.length > 0) await followUpSeatRun(env, session, seat, allTurns, deps).catch(() => {});
+  let seatMarkStuck = false;
+  let seatMarked = 0;
 
   let outcome = "failed";
   let sent = false;
@@ -224,7 +237,10 @@ async function serveRun(request, store, session, env, deps) {
     const each = typeof result?.outcome === "string" ? result.outcome : "failed";
     if (outcome !== "answered") outcome = each;
     const answer = each === "answered" && typeof result.answer === "string" ? result.answer.trim() : "";
-    if (answer === "") continue;
+    if (answer === "") {
+      if (seat !== null) seatMarkStuck = true;
+      continue;
+    }
     // From the mailbox's own grant, unjoined, so the line is signed "tex"; `used` is what a line in a mail folder must say.
     // A seat run's answer is a reply in its asker's own thread (`reply_to`), the one write its token may make.
     // A seat run's answer is an ack, so the ask stays waiting on the person until they have seen it (`tools/seatRun.js` `asSeatAck`).
@@ -233,8 +249,38 @@ async function serveRun(request, store, session, env, deps) {
     if (written !== null && written?.isError !== true) {
       sent = true;
       answered += 1;
+      if (seat !== null && !seatMarkStuck) {
+        await store.mail.read(mailboxId, turn.newest).catch(() => {});
+        seatMarked = turns.indexOf(turn) + 1;
+      }
+    } else if (seat !== null) {
+      // Not answered: leave this ask and every later one unread, for the follow-up run.
+      seatMarkStuck = true;
     }
+  }
+  // An ask this run did not answer stays unread: another run takes it once this request's time is over.
+  // Asks past the batch, and asks this run did not answer, get another run. If time ran out, the run scheduled before
+  // the first answer (below) still brings them back.
+  if (seat !== null && seatMarkStuck && leftOver.length === 0) {
+    const again = turns.slice(seatMarked);
+    if (again.length > 0) await followUpSeatRun(env, session, seat, again, deps).catch(() => {});
   }
   console.log(JSON.stringify({ event: "mail_run", outcome, sent, answered, seat: seat !== null, ms: (deps.now ?? Date.now)() - started }));
   return json({ outcome, sent, ...(seat !== null ? { answered } : {}) });
+}
+
+/**
+ * Asks a seat run did not take this time get another run (Torvalds's review of #1796, 25d5a567): a new seat run is kept
+ * for them, and the person's Tex store is woken for after this request's time limit, so it reads what is still unread.
+ */
+async function followUpSeatRun(env, session, seat, leftOver, deps) {
+  const owner = session.actorUserId;
+  if (typeof owner !== "string" || owner === "") return;
+  const asks = leftOver.map((turn) => ({ at: turn.replyTo, from: turn.to, writer: owner }));
+  const since = Math.min(...asks.map((ask) => Date.parse(ask.at)));
+  const kept = await (deps.controlPlane ?? createControlPlane(env)).askTexSeatMail(seat.workspaceId, seat.path, owner, since, asks);
+  if (kept === null) return;
+  const stub = texStoreStub(env, { person: kept.owner });
+  if (stub === null) return;
+  await texTimers(stub).schedule({ id: `mail:${kept.mailboxId}`, at: Date.now() + SEAT_FOLLOW_UP_MS, payload: { owner: ownerName({ person: kept.owner }), mail: kept.mailboxId } });
 }

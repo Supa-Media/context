@@ -321,7 +321,10 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     if (line.mailKind === "close") routines?.inbox?.closeThread?.({ noteId, note: row.path }, line.thread, at);
     if (line.mailKind === "close") closeUrgency(sql, row.path, line.thread);
     // An ack, a close or a new topic wakes nobody and is nobody's to answer (draft 3 §1): it only cleared the writer's.
-    if (SILENT_KINDS.includes(line.mailKind)) return;
+    // A seat run's answer is an ack, so the ask stays waiting on the person (SUPA-254). It is still Tex's answer to the
+    // bot that asked, so it reaches that bot and wakes it, as a plain reply would (Torvalds's review of #1796, 25d5a567).
+    const seatAnswer = line.mailKind === "ack" && writer === "tex" && typeof line.replyTo === "string" && line.replyTo !== "";
+    if (SILENT_KINDS.includes(line.mailKind) && !seatAnswer) return;
     // The seat this line was written from, kept so a reply later reaches whoever holds it then (`mailRoute.js`). A
     // bot's own folder is mail to that bot, not a seat: only its correspondents' seats are kept there.
     // Mail between two bots is the bots' own, never a seat's: it reaches the bot it names, whoever holds what.
