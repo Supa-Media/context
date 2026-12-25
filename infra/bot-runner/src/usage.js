@@ -6,15 +6,19 @@
  * Token counts, model ids and a sign-in's slot and label. Never a token, an email or a provider's account id.
  */
 
+import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { runCost } from "./ledger.js";
 
+const { modelOf } = botRunner;
+
+/** How long a read for these counts may take before the run goes on without it. */
+export const USAGE_READ_MS = 2_000;
 /** Days kept, two weeks to compare, and the rows (a sign-in and a model) kept for one day. */
 export const KEPT_DAYS = 14;
 const MAX_ROWS = 24;
 
 const FIELDS = { fresh: "input_tokens", cacheWrite: "cache_creation_input_tokens", cacheRead: "cache_read_input_tokens", output: "output_tokens" };
 const LABEL = /^[a-z0-9][a-z0-9-]{0,23}$/;
-const MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._/@-]{0,79}$/;
 
 const whole = (value) => Math.max(0, Math.round(Number(value) || 0));
 const round = (value) => Math.round(value * 10000) / 10000;
@@ -29,6 +33,15 @@ export function hitRate({ fresh, cacheWrite, cacheRead }) {
 
 /** The label its environment's note gives the sign-in, as the gateway sent it, or null. */
 export const labelIn = (run) => (typeof run?.accountLabel === "string" && LABEL.test(run.accountLabel) ? run.accountLabel : null);
+
+/**
+ * The name a model is kept under. The box writes the names it reports and its bot can write anything there, an email or a
+ * token included, so only a model on our list (a dated id counts as it) or the run's own is kept; the rest is `other`.
+ */
+function modelName(name, run) {
+  if (name === "" || name === run.model) return run.model;
+  return modelOf(String(name).replace(/-\d{8}$/, ""))?.id ?? "other";
+}
 
 /** `{account, slot}`: the label, or the slot where it has none, and the step's own name (`claude-code/account-2`). */
 export function accountOf(run) {
@@ -46,24 +59,31 @@ export function runUsage(run, { usage, usageByModel } = {}) {
   for (const [name, each] of named.length > 0 ? named : [["", usage]]) {
     const split = splitOf(each);
     if (!used(split)) continue;
-    const model = MODEL.test(name) ? name : run.model;
+    const model = modelName(name, run);
     const row = byModel.get(model) ?? { ...splitOf(null), usd: 0 };
     for (const field of Object.keys(FIELDS)) row[field] += split[field];
     // Priced as a coordinator's run is: a model with no known price is never free.
-    row.usd = round(row.usd + runCost({ ...run, coordinator: true }, { usageByModel: { [model]: each } }).costUsd);
+    row.usd = round(row.usd + runCost({ ...run, coordinator: true }, { usageByModel: { [name]: each } }).costUsd);
     byModel.set(model, row);
   }
-  const models = [...byModel].slice(0, MAX_ROWS).map(([model, row]) => ({ model, ...row, hitRate: hitRate(row) }));
   const total = splitOf(null);
-  for (const row of models) for (const field of Object.keys(FIELDS)) total[field] += row[field];
+  for (const row of byModel.values()) for (const field of Object.keys(FIELDS)) total[field] += row[field];
+  const models = [...byModel].slice(0, MAX_ROWS).map(([model, row]) => ({ model, ...row, hitRate: hitRate(row) }));
   return { ...total, hitRate: hitRate(total), models };
 }
 
-/** The kept days with a finished run added to `day`: newest `KEPT_DAYS`, one row for each sign-in and model. */
+/** The days no older than `KEPT_DAYS` counting `day` itself: a bot that ran rarely doesn't keep last month. */
+export function recentDays(days, day) {
+  if (days === null || typeof days !== "object") return {};
+  const first = new Date(Date.parse(`${day}T00:00:00Z`) - (KEPT_DAYS - 1) * 86_400_000).toISOString().slice(0, 10);
+  return Object.fromEntries(Object.entries(days).filter(([name]) => name >= first).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+/** The recent days with a finished run added to `day`, one row for each sign-in and model. */
 export function keepUsage(days, day, run, usage) {
   const kept = days !== null && typeof days === "object" ? days : {};
   const { account, slot } = accountOf(run);
-  const rows = (kept[day] ?? []).map((row) => ({ ...row }));
+  const rows = (Array.isArray(kept[day]) ? kept[day] : []).map((row) => ({ ...row }));
   for (const { model, hitRate: _rate, ...split } of usage.models) {
     const row = rows.find((each) => each.account === account && each.slot === slot && each.model === model);
     if (row === undefined) {
@@ -74,8 +94,7 @@ export function keepUsage(days, day, run, usage) {
     for (const field of Object.keys(FIELDS)) row[field] += split[field];
     row.usd = round(row.usd + split.usd);
   }
-  const newest = Object.keys({ ...kept, [day]: rows }).sort().slice(-KEPT_DAYS);
-  return Object.fromEntries(newest.map((name) => [name, name === day ? rows : kept[name]]));
+  return recentDays({ ...kept, [day]: rows }, day);
 }
 
 /** What started a run: its items' kinds, counted (`{mail: 2, work: 1}`). `work` is the timed look at an idle bot. */

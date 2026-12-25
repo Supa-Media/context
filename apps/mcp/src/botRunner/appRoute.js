@@ -139,7 +139,7 @@ function workspaceOf(value) {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const USAGE_WORD = /^[a-zA-Z0-9][a-zA-Z0-9._/@-]{0,81}$/;
+const USAGE_WORD = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,81}$/;
 
 /** The runner's kept days (`infra/bot-runner/src/usage.js`): counts, model ids and a sign-in's label and slot only. */
 function usageDaysOf(value) {

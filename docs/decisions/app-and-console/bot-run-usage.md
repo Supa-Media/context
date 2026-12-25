@@ -8,6 +8,11 @@ cache-read and output tokens, with the share of input read from cache, in total 
 (`infra/bot-runner/src/usage.js`). The bot's object keeps the same numbers added up by day, sign-in and model for 14
 days, one row written with the ledger's own at the end of a run, and `bot_run` `status` answers them as `usageDays`.
 Days are ET days, as the daily limit's are.
+A day more than 14 days old is dropped, and a read of the kept days that fails or hangs is skipped: the run ends and
+the kept days are left as they were.
+
+- **A model name is not trusted.** The box writes it and the bot can write there, so only a model on our list, or the
+  run's own, is kept by name; anything else is counted as `other`.
 
 - **The label is a person's word, in the environment's note.** `accounts: [claude-code/account-1=team]` names a slot; a
   slot with none is logged by its name. It is a short word, so an email doesn't fit, and a wrong line is left out: a

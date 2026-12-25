@@ -47,7 +47,7 @@ import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, hitLimit, movesOn, refreshAsk, rest, restAfterRun, stepIn } from "./fallback.js";
 import { planIn } from "./wakePrompt.js";
-import { accountOf, keepUsage, labelIn, runUsage, wokenBy } from "./usage.js";
+import { accountOf, keepUsage, labelIn, recentDays, runUsage, USAGE_READ_MS, wokenBy } from "./usage.js";
 import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
 import { FOLLOW_UP, fastPath, missedRun, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
@@ -84,6 +84,11 @@ export class BotRunner extends DurableObject {
 
   async read(key, fallback = null) {
     return (await this.storage.get(key)) ?? fallback;
+  }
+
+  /** A read only the usage counts want: bounded, and `undefined` when it fails, so it never holds a run open. */
+  async counted(key) {
+    return within(this.read(key), USAGE_READ_MS, key).catch(() => undefined);
   }
 
   // ── Runs ──
@@ -261,8 +266,8 @@ export class BotRunner extends DurableObject {
     });
     const helpers = await sampleFor(this.storage, summary.lastRunAt);
     if (helpers) summary.helpers = helpers;
-    const usageDays = await this.read("usageDays");
-    if (usageDays) summary.usageDays = usageDays;
+    const usageDays = recentDays(await this.counted("usageDays"), botRunner.spendDay(Date.now()));
+    if (Object.keys(usageDays).length > 0) summary.usageDays = usageDays;
     return summary.state === "running" && live ? { ...summary, active: { harness: live.harness, model: live.model } } : summary;
   }
 
@@ -641,7 +646,9 @@ export class BotRunner extends DurableObject {
     const spend = runCost(run, result);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
     const used = runUsage(run, result);
-    const usageDays = keepUsage(await this.read("usageDays"), ledger.day, run, used);
+    // Unread days are left as they are, not written over.
+    const days = await this.counted("usageDays");
+    const usageDays = days === undefined ? null : keepUsage(days, ledger.day, run, used);
     // Someone stopped it (`bot_run stop`): not a crash, so its health, its backup and its retries stay as they were.
     const stopped = exit === null && (await this.read("stoppedRun")) === run.startedAt;
     // A coordinator that never reached its tools: the way it ran is at fault, not its model, so the next run is an ordinary one.
@@ -693,7 +700,7 @@ export class BotRunner extends DurableObject {
       // A fast run's follow-up takes the background and bot work it left out; owed asks run even on a parked inbox.
       const waiting = [...owed.items, ...(parked ? [] : [...[...queue, ...pending].map((item) => (reliableAsksOn(this.env) ? missedRun(item) : item)), ...signals, ...(owed.followUp ? [FOLLOW_UP] : [])])].reduce(enqueue, []);
       const queuedAt = waiting.length ? ((await this.read("queuedAt")) ?? now) : null;
-      await this.storage.put({ ledger, usageDays, queue: waiting, queuedAt, freedAt: now, lastError: error, failStreak, handedOff, retrying: true, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
+      await this.storage.put({ ledger, ...(usageDays ? { usageDays } : {}), queue: waiting, queuedAt, freedAt: now, lastError: error, failStreak, handedOff, retrying: true, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
       await this.storage.delete("run");
       let next = null;
       if (waiting.length) {
@@ -710,7 +717,7 @@ export class BotRunner extends DurableObject {
       await this.storage.put("stoppedWork", stoppedWork({ run, box: this.#box ?? undefined, failed, stopped: before, now }));
       this.#box = null;
     });
-    log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure, bot: (await this.read("who"))?.bot ?? null,
+    log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure, bot: (await this.counted("who"))?.bot ?? null,
       harness: run.harness ?? null, model: run.model, ...accountOf(run), seconds: run.startedAt > 0 ? Math.round((Date.now() - run.startedAt) / 1000) : null,
       wokenBy: wokenBy(run.asks), ...used });
     await this.checkHealth().catch(() => null);
