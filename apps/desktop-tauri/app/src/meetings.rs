@@ -216,8 +216,8 @@ mod tests {
         fn encrypted(&self) -> bool {
             true
         }
-        fn read(&self) -> Option<String> {
-            self.0.read()
+        fn load(&self) -> Result<Option<String>, String> {
+            self.0.load()
         }
         fn write(&self, value: &str) -> Result<(), String> {
             self.0.write(value)
