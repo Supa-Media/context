@@ -19,6 +19,12 @@ large workspace, one synced GitHub sheet alone 2.3 MB.
 - Read from the workspace's object and buckets, never the control plane: a
   workspace not in its object answers 409 `not_object` and the app works the
   metric out itself.
+- **Busy is not "not here", and unread is not hidden** (2026-12-24). An object
+  too busy to answer is 503 `workspace_busy`: the app waits 1.5 seconds and asks
+  once more before it reads the sheets itself. It used to be 409, so the app read
+  every sheet at the busiest moment. A sheet whose read failed makes its metric
+  an `error` that says its data couldn't be read just now; `hidden` is kept for a
+  sheet the reader may not see.
 - Parsed sheets are kept in the isolate by workspace, path and stored etag
   (`data/sheetCache.js`), with no time limit, and asked only after the reader's
   own `canSee` passed. Logs carry counts and timing only.
