@@ -306,6 +306,36 @@ describe("a grant asked for a run on Tex's system (bots.on-tex)", () => {
   });
 });
 
+describe("a longer grant, for a computer kept for the person's bots", () => {
+  const NEEDED = ["bots.grant-per-run", "bots.own-computers", "bots.dedicated-computers"];
+  const run = (supa: Id<"workspaces">, extra: Record<string, unknown> = {}) => ({ workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance", long: true, ...extra });
+  const hours = async (t: TestConvex, body: Record<string, unknown>) => {
+    const before = Date.now();
+    return Math.round(((await json(await mint(t, body))).grant.expiresAt - before) / HOUR);
+  };
+
+  test("lasts two hours with every switch on, ends by its own token, and only the word true asks for one", async () => {
+    const { t, nora, supa } = await world();
+    for (const flag of NEEDED) await grantPerRun(t, nora, "everyone", flag);
+    expect(await hours(t, run(supa))).toBe(2);
+    for (const long of ["true", 1, false]) expect(await hours(t, run(supa, { long }))).toBe(1);
+    const { accessToken } = (await json(await mint(t, run(supa)))).grant;
+    await gatewayPost(t, "/gateway/bots/run-end", { workspaceId: supa, owner: "@nora", bot: "finance", hashedAccessTokens: [await hashToken(accessToken)] });
+    expect(await sessionFor(t, accessToken)).toBeNull();
+  });
+
+  test("is an hour with any switch off, and for a helper", async () => {
+    for (const off of NEEDED) {
+      const { t, nora, supa } = await world();
+      for (const flag of NEEDED) await grantPerRun(t, nora, flag === off ? "off" : "everyone", flag);
+      expect(await hours(t, run(supa)), off).toBe(1);
+    }
+    const { t, nora, supa } = await world();
+    for (const flag of NEEDED) await grantPerRun(t, nora, "everyone", flag);
+    expect(await hours(t, run(supa, { helper: true }))).toBe(1);
+  });
+});
+
 describe("a grant for a bot's helper", () => {
   const run = (supa: Id<"workspaces">, extra: Record<string, unknown> = {}) => ({ workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance", ...extra });
 
