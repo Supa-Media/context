@@ -152,3 +152,52 @@ see comments or mail.
 
 **What replacing it costs.** Without it a fault in the check-in can stop the bots that would undo it. The checks:
 `scripts/check-in-flags-off.test.mjs` and `apps/convex/__tests__/flagObjects.test.ts` ("the check-in off switch").
+
+## An AI connection staff allowed can set a flag (2026-12-25)
+
+Dev2, 2026-12-25, on learning that a default in code takes a merge and a deploy: *"why isnt this a live switch as
+well?"*, then *"ok, build that, get it done please"*. Flags were live, but only as buttons in the staff console, which
+an agent cannot press. `manage { action: "flags" }` (`apps/mcp/src/tools/featureFlags.js`, `POST /gateway/flags`) lists
+them and sets one, through the same code as the console's buttons (`lib/featureFlagModes.ts`), so it reaches people in
+seconds. This changes the 2026-11-29 rule that a flag moves only by pull request; a flag's default is still code.
+
+A connected AI also reads mail and web pages, and what it reads can tell it to change a flag. So
+(`apps/convex/functions/lib/flagConnections.ts`):
+
+- **The person allows the connection first**, once, with Allow on the console's Flags page, behind its second factor.
+  No tool can do it. The yes is a field on that connection's own grant (`maySetFlags`): it covers no other connection,
+  ends when that one is disconnected, and is asked for again if the app reconnects as a new one. Only the connection's
+  own person allows it; any staff member can stop it.
+- **The control plane decides on every call**, from the token alone: the person is staff now, the token is the
+  connection's own, and the client is an outside AI app. A helper's pass, a computer run's, a bot's run, Tex and the app
+  are refused, whatever mark they carry.
+- **One flag in the code's list, and only its mode.** Tester lists and groups stay in the console.
+- **Never a `guarded` flag**, in either direction: one that changes who can reach something, where access rules are
+  read, what money pays, or something setting it back does not undo (`files.tree-copy-stopped` skips changes nothing
+  replays). A person sets those with the console's buttons, which are as live. A new flag is marked `guarded: true`, or
+  added to the test's list of flags somebody looked at; the test fails until it is one or the other (Bug Basher's
+  review, 2026-12-25).
+- **Tex's flag path** ([live flags](https://github.com/Supa-Media/tex/blob/main/docs/decisions/texting-assistant/live-flags.md)):
+  more people getting a flag needs `read`, a note in @supa or an Actions run; everyone also needs a staff member to
+  have had it two hours, so a list with nobody on staff never counts; `override: "<who>: <why>"` skips both and is kept.
+  Fewer people needs nothing. Back to a default that is wider needs the `read` and no hours, since somebody turned it
+  down. The console's own buttons keep no such path, as before.
+- **Every change is in the staff trail** with the person, the connection's name and grant, what it was, and why. The
+  Flags page shows the newest 20 and undoes a flag's last change while the flag still reads it. The mutation asks that
+  again, by the change's id, so a page that is behind can't overwrite somebody else's newer change.
+- **The page lists every connection that may set flags**, read by the yes itself (`by_may_set_flags`), whoever's it is
+  and however many old connections there are, so there is always a Stop. A yes ends when its person leaves staff.
+
+A bot that works through a person's own connection (`bind_bot`) is that connection: allowing it lets the bot set flags
+too. Only a bot's run on its own pass is refused as a bot.
+
+What it does not stop: an allowed connection fooled by something it read can still turn a flag off, or name an
+override. That is why allowing is per connection, the change is recorded, and Undo and Stop are on one page. An app
+names itself, so the page also says when each connection was made and last used.
+
+It added one route and two functions to Convex, where the flags already are, and no table: Dev2 chose "Yes, add it" on
+2026-12-25 ([convex-auth-only](../storage-and-credentials/convex-auth-only.md)). They leave with the flags.
+
+**What replacing it costs.** One yes for the whole account would let every connected app, and any page one of them
+reads, change the product for everyone. The checks: `apps/convex/__tests__/flagConnections.test.ts` and
+`apps/mcp/test/featureFlagsTool.test.mjs`.

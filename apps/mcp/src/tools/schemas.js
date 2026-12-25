@@ -18,6 +18,7 @@ import { saveAndLinkToolDefinitions } from "./schemas/links.js";
 import { formToolDefinitions } from "./schemas/forms.js";
 import { activityToolDefinitions } from "./schemas/activity.js";
 import { routingToolDefinitions } from "./schemas/routing.js";
+import { featureFlagsToolDefinitions } from "./schemas/featureFlags.js";
 import { feedbackToolDefinitions } from "./schemas/feedback.js";
 import { vaultToolDefinitions } from "./schemas/vault.js";
 import { emailToolDefinitions } from "./schemas/email.js";
@@ -54,6 +55,7 @@ export function baseToolDefinitions() {
     ...activityToolDefinitions(),
     ...routingToolDefinitions(),
     ...feedbackToolDefinitions(),
+    ...featureFlagsToolDefinitions(),
     ...vaultToolDefinitions(),
     ...emailToolDefinitions(),
     ...textsToolDefinitions(),

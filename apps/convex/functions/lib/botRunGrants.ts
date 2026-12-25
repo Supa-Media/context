@@ -137,7 +137,7 @@ async function ensureRunnerClient(ctx: MutationCtx, clientId: string, clientName
  *
  * `helper` mints for a helper of the bot's, under a client of its own, so the mark is the grant's and no call can drop it.
  *
- * `long` asks for two hours. Given only to a run of the bot's own, with a grant of its own and `bots.dedicated-computers`
+ * `long` asks for two hours, for a run or a helper. Given only with a grant for each run and `bots.dedicated-computers`
  * on for the person; any other ask gets the hour.
  */
 export async function mintBotRunGrantHandler(
@@ -154,7 +154,7 @@ export async function mintBotRunGrantHandler(
   const clientId = botRunnerClientId(args.bot, helper);
   const scopes = clampScopes(RUN_SCOPES, seat.role);
   const now = Date.now();
-  let long = args.long === true && !helper && perRun;
+  let long = args.long === true && perRun;
   for (const flag of DEDICATED_FLAGS) long = long && (await flagOnFor(ctx, seat.userId, flag));
   const expiresAt = now + (long ? LONG_BOT_RUN_GRANT_TTL_MS : BOT_RUN_GRANT_TTL_MS);
   await ensureRunnerClient(ctx, clientId, helper ? `${args.botName}'s helper` : `${args.botName} on Cloudflare`);

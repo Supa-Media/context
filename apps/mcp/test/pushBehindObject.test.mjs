@@ -603,3 +603,36 @@ test("a change that takes somebody off names them, whatever the push held says o
     assert.equal(o.store.mirror.unseen(0).length, sent);
   }
 });
+
+test("a person given edit here keeps it through a change that says nothing of them", async () => {
+  const person = (id, role = "view") => ({ kind: "user", id, role });
+  const note = (...grantees) => ({ ...HELD, grantees });
+  const setup = async (listed) => {
+    const o = await object(note(...listed));
+    const { sql, access, rows } = o.store;
+    const members = workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows) });
+    members.put("members", [{ userId: "ada", personalWorkspaceId: "p_ada", role: "member", groups: [], at: 1 }]);
+    const edits = () => members.rowGrants.names(members.member("ada"), new Set([`@#${NOTE}!edit`])).size === 1;
+    await o.write("ws.write.access", { path: HELD.path, grantees: [person("ada", "edit")], actor: NORA }, 200);
+    // A push read before the write: it has ada as they were.
+    await o.push(300, { rows: [OPEN, note(...listed)] });
+    assert.equal(edits(), true);
+    return { ...o, edits };
+  };
+  const change = (o, fields) => o.write("ws.write.access", { path: HELD.path, actor: NORA, ...fields }, 500);
+  for (const [label, fields, listed, edits] of [
+    ["somebody added", { grantees: [person("cy")], mode: "add" }, [person("ada")], true],
+    ["a setting alone", { base: "team" }, [person("ada")], true],
+    ["edit given again", { grantees: [person("ada", "edit")], mode: "add" }, [person("ada")], true],
+    ["view given beside the rest, seen with view", { grantees: [person("ada")], mode: "add" }, [person("ada")], false],
+    ["a list with view", { grantees: [person("ada")] }, [person("ada")], false],
+    ["view given beside the rest", { grantees: [person("ada")], mode: "add" }, [], false],
+  ]) {
+    const o = await setup(listed);
+    await change(o, fields);
+    assert.equal(o.edits(), edits, label);
+    const { record } = o.store.mirror.unseen(0).at(-1);
+    if (!edits) assert.deepEqual(record.added, [person("ada")], `${label}: told of the role`);
+    assert.deepEqual(o.store.access.leftOut().map((entry) => entry.id), edits && label !== "edit given again" ? ["ada"] : [], label);
+  }
+});

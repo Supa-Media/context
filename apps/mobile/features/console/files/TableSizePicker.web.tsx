@@ -34,7 +34,7 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { place } from "../../design/components/popoverPlacement";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors, type Shadows } from "../../design/theme";
 
 /**
  * The biggest table this offers, which is not the biggest table markdown has.
@@ -216,14 +216,12 @@ function fixedAt(box: { left: number; top: number }) {
   } as unknown as Record<string, unknown>;
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
+const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
   panel: {
     padding: PADDING,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    borderRadius: radii.xl,
-    backgroundColor: colors.surface3,
-    boxShadow: "0 24px 60px -18px rgba(0,0,0,.9)",
+    borderRadius: radii.popup,
+    backgroundColor: colors.menuSurface,
+    boxShadow: shadows.popup,
     zIndex: 1000,
   },
   grid: { gap: GAP },

@@ -3,8 +3,7 @@
  * object out of memory; the platform gave up on the alarm, and nothing there synced again, mail included).
  *
  * SABOTAGE (each run once, each fails here):
- * 1. `parseSheetInPieces` cutting at a line's end without asking the parser whether a quote is open:
- *    "a sheet parsed in pieces is the same sheet" fails.
+ * 1. `rowEnd` cutting at a line's end though a quote is open: "a sheet parsed in pieces is the same sheet" fails.
  * 2. `thinRuns` cutting the oldest rows whatever their workflow: "a full sheet of runs" fails.
  * 3. The alarm set only at the end of `alarm()`: "a run that takes the object down" fails.
  * 4. No `deaths` kept: "a run that takes the object down" fails.
@@ -12,6 +11,10 @@
  * 6. `parseSheetInPieces` taking the first line as the header though it is blank: "a large sheet that starts with a
  *    blank line keeps every row" fails (12,000 rows became the one just fetched, 2026-12-25).
  * 7. `readSheet` passing on text that parses to no columns: "text with no header is never written over" fails.
+ * 8. `rowEnd` parsing again at every line end to ask whether a quote is open: "long quoted cells" fails.
+ * 9. `rowEnd` passing over a line that ends in `\r` alone, or `head` without its `"\n"`: "a header with an odd line
+ *    end" fails (rows beside the header were read again with every piece, Bug Basher and Workhorse, 2026-12-25).
+ * 10. `rowEnd` opening a quote in the middle of a cell, or not again after `""`: "any quotes at all" fails.
  */
 
 import { test } from "node:test";
@@ -40,6 +43,51 @@ test("a sheet parsed in pieces is the same sheet, wherever its quotes and line e
   assert.equal(parseSheetInPieces(wide).errors.some((error) => error.lossy), parseSheet(wide).errors.some((error) => error.lossy));
   assert.equal(parseSheetInPieces(`id\n${"x\n".repeat(200_000)}`).tooLarge, true);
   assert.equal(parseSheetInPieces("").rows.length, 0);
+});
+
+test("any quotes at all, closed or not, parse in pieces as they do whole", () => {
+  let seed = 7;
+  const next = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  const bits = ["words ".repeat(12), '"', '""', '"a\nb"', ",", "\n", "\r\n", "\r", "a", "é😀", " ", '","', 'x"y'];
+  for (let round = 0; round < 8; round += 1) {
+    // Now and then the quotes are left as they fall; otherwise each line's are closed, so pieces end all through it.
+    const line = () => { const made = Array.from({ length: 1 + next(8) }, () => bits[next(bits.length)]).join(""); return parseSheet(`a\n${made}`).errors.some(({ message }) => /never closed/.test(message)) ? `${made}"` : made; };
+    const loose = round % 3 === 0;
+    const some = Array.from({ length: 900 }, () => (loose ? bits[next(bits.length)] : `${line()}\n`)).join("");
+    const text = `${["", "\n", "\ufeff", '"a\nb",'][round % 4]}one,two,three\n${some.repeat(Math.ceil((600 * 1024) / some.length))}`;
+    const whole = parseSheet(text);
+    assert.ok(!whole.tooLarge && (loose || whole.rows.length > 2_000), `round ${round} is read, in many rows`);
+    const pieced = parseSheetInPieces(text);
+    assert.ok(JSON.stringify([pieced.columns, pieced.rows, pieced.tooLarge]) === JSON.stringify([whole.columns, whole.rows, whole.tooLarge]), `round ${round}`);
+    assert.equal(pieced.errors.some((error) => error.lossy), whole.errors.some((error) => error.lossy), `round ${round}`);
+  }
+});
+
+test("a header with an odd line end or start is read once, and a file of blank lines quickly", () => {
+  const rows = (eol) => Array.from({ length: 12_000 }, (_, n) => `${n},${"words ".repeat(8)}${eol}`).join("");
+  for (const start of ["id,words\r", "\r\rid,words\r", '\n\ufeff"id",words\n', "\ufeff\nid,words\r\n", '\ufeff""\r\n""\nid,words\r', '"id\r",words\r'])
+    for (const eol of ["\n", "\r\n", "\r"]) {
+      const text = `${start}first,row\n${rows(eol)}`;
+      const whole = parseSheet(text);
+      const pieced = parseSheetInPieces(text);
+      assert.equal(pieced.rows.length, 12_001, JSON.stringify(start + eol));
+      assert.ok(JSON.stringify([pieced.columns, pieced.rows]) === JSON.stringify([whole.columns, whole.rows]), JSON.stringify(start + eol));
+    }
+  const from = process.cpuUsage().user;
+  assert.deepEqual(parseSheetInPieces("\n".repeat(2_000_000)).columns, []);
+  assert.ok((process.cpuUsage().user - from) / 1000 < 3_000, "2 MB of blank lines");
+});
+
+test("long quoted cells, or a quote never closed, take no longer to read in pieces", () => {
+  const long = `"${"a line of words\n".repeat(100)}"`;
+  const cells = `id,words\n${Array.from({ length: 1_200 }, (_, n) => `${n},${long}\n`).join("")}`;
+  const open = `id,words\n1,"${"a line of words\n".repeat(60_000)}`;
+  for (const text of [cells, open]) {
+    const took = (parse) => { const from = process.cpuUsage(); parse(text); const { user, system } = process.cpuUsage(from); return (user + system) / 1000; };
+    const whole = took(parseSheet);
+    const pieced = took(parseSheetInPieces);
+    assert.ok(pieced < whole * 10 + 500, `${pieced} ms in pieces, ${whole} ms whole`);
+  }
 });
 
 test("a large sheet that starts with a blank line keeps every row through a sync", { skip }, async () => {

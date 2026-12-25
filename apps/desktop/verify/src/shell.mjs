@@ -25,6 +25,10 @@ export function shellFrom({ app, electron, args = [] }) {
   return { name: basename(path), command: executableOf(path), args, bundle: path };
 }
 
+export function identifierOf(bundle) {
+  return execFileSync("plutil", ["-extract", "CFBundleIdentifier", "raw", join(bundle, "Contents/Info.plist")], { encoding: "utf8" }).trim();
+}
+
 /** The bundle's own executable, asked of the bundle and not guessed from its name. */
 export function executableOf(bundle) {
   const plist = readFileSync(join(bundle, "Contents/Info.plist"), "utf8");
@@ -79,6 +83,26 @@ function killGroup(pid) {
   } catch {
     // Already gone.
   }
+}
+
+/**
+ * Start a Mac app the way Finder does. macOS holds an app started by a script to
+ * the script's permissions, so one that is to record has to be opened. With no
+ * profile and no page it is the app exactly as installed.
+ */
+export function openApp(shell, { profile, url } = {}) {
+  const running = launch({ command: "open", args: ["-W", "-n", ...(url ? ["--env", `CONTEXT_DESKTOP_UI_URL=${url}`] : []), shell.bundle, "--args", ...shell.args] }, { profile, installed: true });
+  const stopOpen = running.stop;
+  running.stop = async (signal) => {
+    try {
+      execFileSync("pkill", ["-f", profile ? `Contents/MacOS/.*--user-data-dir=${profile}` : `${shell.bundle}/Contents/MacOS/`]);
+      await within(running.ended, 5_000);
+    } catch {
+      // It has already ended.
+    }
+    return stopOpen(signal);
+  };
+  return running;
 }
 
 export async function within(promise, limitMs) {

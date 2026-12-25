@@ -1,0 +1,23 @@
+{
+  "bundle": {
+    "active": true,
+    "category": "Productivity",
+    "copyright": "AGPL-3.0, see LICENSE",
+    "publisher": "Context",
+    "homepage": "https://context.lc",
+    "shortDescription": "Your notes, for you and every AI you use",
+    "externalBin": ["../packaging/out/context-machine"],
+    "macOS": {
+      "minimumSystemVersion": "13.0",
+      "hardenedRuntime": true,
+      "entitlements": "../packaging/entitlements.plist"
+    },
+    "linux": {
+      "deb": {
+        "section": "utils",
+        "depends": ["pulseaudio-utils"],
+        "compression": { "type": "xz", "level": 9 }
+      }
+    }
+  }
+}

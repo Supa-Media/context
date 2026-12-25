@@ -7,6 +7,9 @@
  * `test/chatgptParity.test.mjs` fails on any that is left. Other clients' text is untouched.
  */
 
+const READ_WHOLE = "Read the whole note, change it there, and save all of it.";
+const KEEP_MOST = "Save the whole note with your change in it, keeping the rest. A save here cannot take out more than half of a note: the person does that in the Context app.";
+
 /** Whole sentences first: where the tool is not offered at all, the words around its name have to change too. */
 const PHRASES = [
   ["To attach a file from a website (an invoice PDF), download it with the browse download step and pass its download: id in attach. ", ""],
@@ -45,7 +48,34 @@ const PHRASES = [
   ['with fetch <note> { mail: "<t_ id>" }', 'with read_note, its path and mail: "<t_ id>"'],
   ["with an email search (search with args { email: true })", "with search_email"],
   // `send_note_mail` takes no reply_to and no group.
-  ['"ack", with reply_to, for', '"ack" for'],
+  // An "ack" answers a thread, and a thread cannot be named without reply_to.
+  ['; "ack", with reply_to, for "noted", "thanks" or a status ping: it wakes nobody and changes no thread; an ack in an ask you owe (or by its r_ reference) marks you working on it for two hours, without answering it.', "."],
+  [', path left out: the project\'s own mail.md', ', with the same id as path (e.g. "SUPA-12"): the project\'s own mail.md'],
+  ["leave path out, or pass that one", "pass that path"],
+  [" leave: the one name to leave as.", ""],
+  // Nor do `create_note` and `update_note` save part of a note: no section, comment, edits, insert or replace.
+  ["save that part back with write_note's section or edits, never as the whole note", "it is no good for saving, so read the whole note before you change it"],
+  ["The whole note, or with section the section's new text. Required unless comment or edits is passed instead.", "The whole note."],
+  ["Save that part with section (the heading you read) or edits ([{ old, new }]), or read the whole note (without outline, section or lines) and save from that.", READ_WHOLE],
+  ['To add to the note, pass insert: "append" (or "prepend"), with section to add under one heading. To change part of it, save that part with section (the heading you read) or edits ([{ old, new }]). If you really mean to replace the whole note, call it again with replace: "whole".', KEEP_MOST],
+  ["pass the matching visibility argument", "change that line to match, or leave it out"],
+  ["write again without expected_etag to recreate it", "make it again with create_note"],
+  ["Etag from read_note; omit only when creating a new note.", "The etag read_note gave."],
+  ["Change a sheet's rows instead of rewriting it; pass this without content, with path a .csv.", "The rows to change, with path a .csv."],
+  ["Pass with the note's path and no content, then write the note", "Pass with the note's path, then save the note"],
+  // Each comment tool does one thing, and none mutes a thread or places a comment on a cell.
+  ["reply, resolve, reopen, delete, mute, unmute (and optionally read): the thread id", "The thread's id"],
+  ["a sheet's comment names its cell: pass row and column", "a sheet's comment names its cell, which this connection cannot do: the person adds it in the Context app"],
+  ["fetch the sheet with args { comments: true }, which", "read the sheet with read_sheet and comments: true, which"],
+  ['Add topic: "<what this is about>", or answer a thread with reply_to: "<thread id>", then send again', "This connection cannot give one: the person writes this in Agent Mail in the Context app"],
+  [' line answers a thread: pass reply_to: "<thread id>", then send again', ' line answers a thread, which this connection cannot name: send it as a "note" instead'],
+  // `fetch` has no date, so `calendar:` alone is refused.
+  [" (fetch calendar: names each)", ""],
+  ["(fetch calendar:)", "(read_calendar)"],
+  [" Leave it out to see the connected one.", ""],
+  ['Check with site: { action: "history" } before', "Check with read_website_history before"],
+  ['Check with manage { action: "website", args: { action: "history" } } before', "Check with read_website_history before"],
+  ["Check it again with site status before", "Check it again with check_website before"],
   [" Three or more bots: a group (see group).", ""],
   ["with an upload link (see upload)", "with an upload link (see prepare_image_upload)"],
   ["(write action rows, update { match: { id }, set: { state, link, by, at } })", "(change_sheet_rows with rows: { update: { match: { id }, set: { state, link, by, at } } })"],
@@ -147,15 +177,45 @@ export const REFUSAL_WORDS = [
   "Change who holds it in the chart (manage project_authority), or pass seat: null",
   "pass owner, delegate, modes, approvals, metric, bot, webhook, test_webhook, bind_bot",
   "invalid: name the bot (webhook.bot, or bot.name)",
+  // Saving part of a note, and what `update_note` cannot do.
+  "Save that part with section (the heading you read) or edits ([{ old, new }]), or read the whole note (without outline, section or lines) and save from that.",
+  'To add to the note, pass insert: "append" (or "prepend"), with section to add under one heading. To change part of it, save that part with section (the heading you read) or edits ([{ old, new }]). If you really mean to replace the whole note, call it again with replace: "whole".',
+  "Frontmatter is not access control; pass the matching visibility argument.",
+  "write again without expected_etag to recreate it",
+  // Mail, a sheet's comments, the calendar and the website.
+  "leave path out, or pass that one",
+  'Add topic: "<what this is about>", or answer a thread with reply_to: "<thread id>", then send again',
+  ' line answers a thread: pass reply_to: "<thread id>", then send again',
+  "a sheet's comment names its cell: pass row and column",
+  "fetch the sheet with args { comments: true }, which lists each thread's id",
+  "read their calendar for that day first (fetch calendar:)",
+  'Check with site: { action: "history" } before publishing again.',
+  'Check with manage { action: "website", args: { action: "history" } } before publishing again.',
+  "Check it again with site status before publishing",
   "then save the row (write action rows, update { match: { id }, set: { state, link, by, at } })",
 ];
 
+/** The next call an answer that worked gives, in the sentence Context wrote it in. */
+export const ANSWER_WORDS = [
+  ['manage { action: "website", args: { action: "publish" } }', "check_website, then publish_website with the draft it gives"],
+  ['manage { action: "website", args: { action: "history", revision: N } }', "read_website_history { revision: N }"],
+  ['manage { action: "website", args: { action: "screenshot", page: "/" } }', 'screenshot_website { page: "/" }'],
+  ['with site: { action: "domain", hostname }', "with connect_website_domain"],
+  ['manage { action: "layout", args: { template: "business" }, context:', 'apply_layout { template: "business", context:'],
+  ['manage { action: "invite", args: { people: [{ who, role }] }, context:', "invite_member { people: [{ who, role }], context:"],
+  ['manage { action: "join", args: { workspace, answer: "join" }, person_said: their words }', 'join_workspace { workspace, answer: "join", person_said: their words }'],
+];
+/** Only on Context's own lines: a page read back with `inspect`, or a workspace's name, is a person's. */
+const nextCalls = (text) => text.replace(/^(?:to publish: |to see |no domain is connected|website: |storage: |To ask people in, |Offer each: ).*$/gm, (line) => swapPhrases(line, ANSWER_WORDS));
+
 /** A refusal with those words in this endpoint's names; the tool it says to call again is the operation called. */
 function refusalInChatgptNames(text, op, offered) {
+  // "mail.used is required": the nested call's own field, which here is the operation's.
+  const own = op.nested && op.fields ? text.replace(new RegExp(`^${op.nested}\\.(?=(?:${op.fields.join("|")}) )`), "") : text;
   return REFUSAL_WORDS.reduce((out, words) => out.replaceAll(words, () => {
     const named = inChatgptNames(words);
     return op.target && !offered.has(op.target) ? swapName(named, op.target, op.name) : named;
-  }), text);
+  }), own);
 }
 
 /** Answers that are not refusals but are wholly Context's words, by the operation that gives them. */
@@ -167,6 +227,15 @@ const FIXED_ANSWERS = {
       .replace(/ \(its own API: send [\w-]+, or [\w-]+_api\)/g, "")
       .replace(/^A connected app: fetch apps:<app>[\s\S]*$/m, "An app listed here but not connected: send them the link from connect_app, never its sign-in page in a browser.")
       .replaceAll("manage connect", "connect_app"),
+  ...Object.fromEntries(["create_note", "update_note", "create_workspace", "join_workspace", "get_website_status", "check_website", "publish_website", "screenshot_website", "read_website_history", "get_website_domain", "connect_website_domain"].map((name) => [name, nextCalls])),
+  // Each note's own refusal, cut to one line of JSON (`v2/saveMany.js`).
+  save_notes: (text) =>
+    text
+      .replace(/(?<="message":"refused: (?:[^"\\]|\\.)*)Save that part with section(?:[^"\\]|\\.)*/g, READ_WHOLE)
+      .replace(/(?<="message":"refused: (?:[^"\\]|\\.)*)To add to the note, pass insert(?:[^"\\]|\\.)*/g, KEEP_MOST)
+      .replaceAll("pass the matching visibility argument", "change that line to match, or leave it out"),
+  // A note's versions, and only that answer: a note's own text may say the same words.
+  read_note: (text) => (/^path: .*\nversions: \d+, newest first\n/.test(text) ? text.replace(/; put one back with write_note \{ path, restore: "<etag>" \}\./, "; put one back by saving its text with update_note.") : text),
   orient: (text) => text.replace("`manage` action `folder_job` with `job` and `path`", "`set_folder_job` with `job` and `path`"),
 };
 
@@ -178,6 +247,7 @@ const FIXED_ANSWERS = {
 export function answerInChatgptNames(op, result, offered, names = offered) {
   const reword = result?.isError === true
     ? (text) => {
+        if (op.name === "save_notes") return FIXED_ANSWERS.save_notes(text);
         const [own, ...rest] = text.split("\n\n");
         return [refusalInChatgptNames(own, op, offered), ...rest].join("\n\n");
       }

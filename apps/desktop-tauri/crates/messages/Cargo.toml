@@ -1,0 +1,26 @@
+[package]
+name = "context-messages"
+description = "Reads this Mac's Messages in place, when its person or their assistant asks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+unicode-normalization = "0.1"
+
+# macOS ships SQLite; linking Apple's copy keeps the app small and reads
+# `chat.db` with the library that wrote it. Elsewhere (the tests on Linux) the
+# source is compiled in.
+[target.'cfg(target_os = "macos")'.dependencies]
+rusqlite = { version = "0.37", features = ["hooks"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+rusqlite = { version = "0.37", features = ["hooks", "bundled"] }
+
+[dev-dependencies]
+tempfile = "3"

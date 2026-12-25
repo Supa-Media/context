@@ -181,8 +181,17 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
   by its grant's hash, so no other run is.
 - **Context alone tells the person a limit was met**, once a day for a bot's own limit and once a day for the person's own
   cap, which Tex meets and reports by name (`daily_cap`). The mark is the workspace's, so a person with bots in two
-  workspaces can hear of their cap in each. A turn a limit stopped before it acted waits for the day; one that acted is
+  workspaces can hear of their cap in each. Since 2026-12-25 no count of turns is a limit on a bot
+  ([bot-door](./bot-door.md)), so only the first is met. A turn a limit stopped before it acted waits for the day; one that acted is
   never repeated.
+- **A bot held to its person's computers waits for one** (`only_my_computers: on`; Dev2, 2026-12-25: "The caps we have now
+  are based on using sub pricing, keep the cap makes sure the bots use sub pricing", read as: such a bot never answers on
+  our credit instead). The gateway asks whether a computer the card allows would take a turn before Tex is handed
+  anything. With none, the messages and wakes stay in the workspace's object and go as one turn when a computer that would
+  take it connects, is ready or has room, and are offered every 15 minutes besides. What it replaced: Tex tried, the turn
+  was reported lost, tried once more, and then shown as stopped. A turn whose computer goes away in the middle is still
+  never repeated, as nobody can say what it did; mail it left open wakes the bot again as any open work does.
+  `apps/mcp/test/texAwayComputer.test.mjs` holds this.
 
 **What replacing it costs.** Handing Tex a lasting token for its bots would mean one leak acts as every bot. Falling back
 to the box on a lost answer would have two systems answer one message. `apps/mcp/test/texBots.test.mjs` holds the
@@ -216,6 +225,8 @@ Seyi, 2026-12-25: what only a workspace's bots see is on for everyone, because n
 yet. What a person texting Tex could notice is on for staff, and goes on for everyone once it has worked for real once.
 
 - **On for everyone:** `bots.on-tex`, `bots.grant-per-run` and `bots.one-home`.
+- **On for staff and staying so:** `bots.helpers-box`, our cloud's box for a bot's coding helpers. It was only ever for our
+  own bots and is going away (Seyi, 2026-12-25), so everyone else's helpers run on a computer of their own.
 - **On for staff:** `bots.engine-choice`, `bots.own-computers` ([what it opens](./computers.md#who-has-it)),
   `bots.turns-on-computers`, `bots.work-list` and `tex.no-group-lending`.
 
