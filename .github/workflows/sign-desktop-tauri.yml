@@ -1,0 +1,146 @@
+name: Sign the Rust Mac app
+
+# A signed, notarized dmg of the Rust desktop app (`apps/desktop-tauri`), kept as
+# a build artifact. Called only by `deploy-desktop.yml`, run by hand. **Nothing
+# here can publish**: the token is read-only and there is no release step, so
+# whatever this builds reaches only somebody who downloads the artifact. A
+# release is made afterwards, from these very files (`publish-desktop-tauri.yml`).
+#
+# Two jobs, so that the one that compiles (hundreds of crates, each able to run
+# code while it builds) never holds Apple's certificate. The one that does runs
+# no compiler: it signs the finished app, has Apple notarize it, and starts it.
+
+on:
+  workflow_call:
+    inputs:
+      kind:
+        description: "preview (Context Preview, beside the installed app) or release (Context itself)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        arch: [arm64, x64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      KIND: ${{ inputs.kind }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        env:
+          RELEASE_RUN: ${{ github.run_number }}
+        run: bash apps/desktop-tauri/packaging/build-mac.sh "$ARCH" "$KIND"
+      - name: Pack it for the next job
+        working-directory: apps/desktop-tauri/packaging/out
+        # A tar, because an artifact loses which files may be run.
+        run: tar -cf "$RUNNER_TEMP/app.tar" ./*.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-${{ inputs.kind }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/app.tar
+          retention-days: 1
+
+  # The same version, for the same release. Nothing on Linux is signed.
+  linux:
+    name: Linux (${{ matrix.arch }})
+    if: inputs.kind == 'release'
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - name: Install the system webview
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xdg-utils xvfb
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build them
+        env:
+          RELEASE_RUN: ${{ github.run_number }}
+        run: bash apps/desktop-tauri/packaging/package-linux.sh
+      - name: Install and start them
+        run: bash apps/desktop-tauri/packaging/smoke-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: context-rust-release-linux-${{ matrix.arch }}
+          path: |
+            apps/desktop-tauri/packaging/out/*.deb
+            apps/desktop-tauri/packaging/out/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+
+  sign:
+    name: Sign and notarize (${{ matrix.arch }})
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 45
+    environment: production
+    strategy:
+      matrix:
+        arch: [arm64, x64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      KIND: ${{ inputs.kind }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - name: Install the notary client
+        run: pnpm install --filter "@context/desktop" --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-${{ inputs.kind }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/unsigned
+      - name: Unpack the app
+        run: |
+          mkdir -p apps/desktop-tauri/packaging/out
+          tar -xf "$RUNNER_TEMP/unsigned/app.tar" -C apps/desktop-tauri/packaging/out
+      - name: Make the keychain to sign from
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: bash apps/desktop-tauri/packaging/signing-keychain.sh
+      - name: Sign and notarize
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: bash apps/desktop-tauri/packaging/sign-mac.sh "$ARCH" "$KIND"
+      - name: Make the dmg and the zip
+        run: bash apps/desktop-tauri/packaging/wrap-mac.sh "$ARCH" "$KIND"
+      - name: Delete the signing keychain
+        if: always()
+        run: bash apps/desktop-tauri/packaging/signing-keychain.sh --delete
+      - name: Start it
+        run: bash apps/desktop-tauri/packaging/smoke-mac.sh apps/desktop-tauri/packaging/out/*.dmg
+      # Not for a preview, which leaves the installed app alone.
+      - name: Replace the last Electron release with it
+        if: inputs.kind == 'release' && matrix.arch == 'arm64'
+        run: bash apps/desktop-tauri/packaging/move-from-old.sh 0.2.4 apps/desktop-tauri/packaging/out/Context.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: context-rust-${{ inputs.kind }}-${{ matrix.arch }}
+          path: |
+            apps/desktop-tauri/packaging/out/*.dmg
+            apps/desktop-tauri/packaging/out/*.zip
+          if-no-files-found: error
+          retention-days: 14
