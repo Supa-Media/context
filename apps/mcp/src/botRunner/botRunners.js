@@ -19,9 +19,9 @@ import { dedicatedOn } from "../machines/ownComputers.js";
 import { environmentNeedsSecrets } from "./machineRunGate.js";
 import { cardOnTex } from "./onTex.js";
 import { runnerBound } from "./runnerClient.js";
-import { boxPropsOf } from "./texBotCard.js";
+import { boxPropsOf, helperComputerOf } from "./texBotCard.js";
 
-const { boxFor, fallbacksOf, runSettings, runsOnComputer } = botRunner;
+const { boxFor, fallbacksOf, runSettings } = botRunner;
 /** The tools a helper can be started with in a bot's box; Antigravity can't be messaged or stopped there. */
 const BOX_ENGINES = ["claude-code", "codex"];
 const INTERNET = { full: "full", allowlist: "listed", none: "none" };
@@ -67,8 +67,9 @@ export async function botRunners({ store, session, env, bot, card }, { readNote 
   const settings = runSettings(card.props);
   const picked = await environmentOf(card, { store, session, readNote });
   const box = await environmentRunner({ store, session, env, bot, card, picked, settings });
-  if (!runsOnComputer(card.props) || settings.computer === null || !flagOn(session, "bots.own-computers")) return [box];
-  const answer = await callWorkspace(env, session.workspaceId, "ws.machine.runners", { bot: { ownerId: session.actorUserId, name: bot }, machineId: settings.computer });
+  const machineId = helperComputerOf(card.props);
+  if (machineId === null || !flagOn(session, "bots.own-computers")) return [box];
+  const answer = await callWorkspace(env, session.workspaceId, "ws.machine.runners", { bot: { ownerId: session.actorUserId, name: bot }, machineId });
   if (answer?.ok !== true) throw new Error("computers unread");
   // The rules a start on a computer is held to (`machines/botHelpers.js`): no secret goes there, so a
   // bot that needs one is offered only a computer kept for its person's bots, and never a colleague's for `only_my_computers`.

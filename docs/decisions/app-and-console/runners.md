@@ -28,7 +28,8 @@ The rules, each with a test in `apps/mcp/test/nodeRunner.test.mjs`:
 - **Every runner passed over says why,** so the bot and its page can too.
 
 A bot whose card picks our own models (`harness: pi`) has its coding done by Claude Code in its environment, because those
-models run no commands.
+models run no commands. When its card also has a `computer:` line (`any`, or one computer), that work goes to the computer
+first and to the environment when the computer can't take it. No line means no computer, never "any" (2026-12-25).
 
 ## Who says what
 
