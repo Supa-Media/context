@@ -97,7 +97,8 @@ export function collaborationErrorResponse(error) {
   }
   // A memo the editor's person may not post in, refused by the workspace object (`workspaceStore/memoCheck.js`).
   // Or another person's delegate seat (`workspaceStore/seatCheck.js`, SUPA-194).
-  if (code === "MAIL_READ_ONLY" || code === "SEAT_READ_ONLY") {
+  // Or a bot's own daily limit (`workspaceStore/cardLimitCheck.js`).
+  if (code === "MAIL_READ_ONLY" || code === "SEAT_READ_ONLY" || code === "BOT_LIMIT_READ_ONLY") {
     return json({ error: "forbidden", code, message: String(error.message) }, 403);
   }
   let message = "";

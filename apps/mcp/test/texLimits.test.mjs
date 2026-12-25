@@ -255,8 +255,8 @@ test("the panel's status and Raise for today use this count with the flag on, an
     const boxed = [];
     const env = { CONTEXT_BOT_RUNNER: "on", BOT_RUNNER: { fetch: async (url) => (boxed.push(new URL(url).pathname), Response.json({ state: "idle", spentUsd: 0, raisedUsd: 0 })) } };
     const openWorkspace = (_env, id) => ({ texLimit: async (fields) => (asked.push({ id, ...fields }), fields.act === "raise" ? { ok: true, raisedUsd: 5 } : { ok: true, spentUsd: 5, limitUsd: 5, raisedUsd: 0, over: true }) });
-    const session = { workspaceId: WS, workspaceSlug: "crew", scopes: ["context:read", "context:write"], flags };
-    const act = async (op) => await runAct({ op, bot: "ledger" }, store, session, env, { openWorkspace });
+    const session = { workspaceId: WS, workspaceSlug: "crew", scopes: ["context:read", "context:write"], flags, actorClientId: "context_console" };
+    const act = async (op) => await runAct({ op, bot: "ledger" }, store, session, env, { openWorkspace, consoleDoor: true });
     return { act, asked, boxed };
   };
   const on = await world(["bots.on-tex"]);

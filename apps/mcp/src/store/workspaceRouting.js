@@ -36,6 +36,7 @@
 import { r2Shaped } from "../texStore/wire.js";
 import { lastWriteEach } from "../workspaceStore/lastWrite.js";
 import { MailReadOnly } from "../workspaceStore/memoCheck.js";
+import { botOfRunClient } from "../workspaceStore/cardLimitCheck.js";
 import { HOMES, REVISIONS, documentStateId, isHome, isRevisionKey, isWorkspaceObjectKey } from "../workspaceStore/api.js";
 import { sweepOneDocument } from "./revisionSweep.js";
 
@@ -213,11 +214,12 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
    */
   let actor = store.actor ?? null;
   Object.defineProperty(wrapped, "actor", { get: () => actor, set: (value) => { actor = value ?? null; }, enumerable: false, configurable: true });
-  /** `{userId, grantId, handle, helper?}` from the authenticated actor, never from the request body; null for none. */
+  /** `{userId, grantId, handle, helper?, run?}` (`run`: the bot whose run or helper this is) from the authenticated actor, never from the request body; null for none. */
   const writer = () => {
     if (actor === null || typeof actor !== "object") return null;
     const text = (value) => (typeof value === "string" && value !== "" ? value : null);
-    return { userId: text(actor.userId), grantId: text(actor.grantId), handle: text(actor.name), ...(actor.helper ? { helper: true } : {}) };
+    const run = botOfRunClient(actor.clientId);
+    return { userId: text(actor.userId), grantId: text(actor.grantId), handle: text(actor.name), ...(actor.helper ? { helper: true } : {}), ...(run === null ? {} : { run }) };
   };
   const withWriter = () => {
     const who = writer();
