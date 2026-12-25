@@ -230,6 +230,9 @@ export interface ChatAt {
 /** What a send answers: the thread it landed in, or why it did not go. */
 export type Sent = { ok: true; thread: string; chat: string; at: string; people?: PeopleMap } | { ok: false; problem: string; /** No answer came, so it may have gone. */ lost?: true };
 
+/** What handing a thread over answers: where it is now. `open`: the old one would not close. */
+export type Handed = Sent & { open?: true };
+
 /** What one ask came to. */
 export interface AskResult {
   ask: string;
@@ -269,6 +272,8 @@ export interface MailApi {
   /** Rename a group, or change who is in it; answers the problem in words, or null when it is done. */
   group(chat: string, change: GroupChange): Promise<string | null>;
   close(thread: string): Promise<string | null>;
+  /** Hand a thread to whoever `chat` is with: a new thread there that links to this one, which then closes. */
+  hand(to: { thread: string; chat: string; name: string }): Promise<Handed>;
   /** What others closed for the reader. */
   closed(next?: string | null): Promise<ClosedPage>;
   /** Opens these again, at most 50, each answered for itself. */

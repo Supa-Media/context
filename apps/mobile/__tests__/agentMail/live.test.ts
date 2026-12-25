@@ -209,6 +209,9 @@ describe("asking the gateway", () => {
     await mail.start({ chat: newChatWith("pos-3"), topic: "Oars", text: "Two?" });
     await mail.reply({ thread: "n1:t_1", text: "Yes" });
     expect(await mail.close("n1:t_1")).toBeNull();
+    expect(await mail.hand({ thread: "n1:t_1", chat: newChatWith("pos-3"), name: "Marlow" })).not.toHaveProperty("open");
+    answer = { ...answer, body: { ...(answer.body as object), open: true } };
+    expect(await mail.hand({ thread: "n1:t_1", chat: "c", name: "Marlow" })).toMatchObject({ ok: true, open: true });
     expect(sent).toEqual([
       { ask: "chats", view: "team", next: "n2" },
       { ask: "threads", chat: "c", closed: true },
@@ -219,6 +222,8 @@ describe("asking the gateway", () => {
       { start: { to: "pos-3", topic: "Oars", text: "Two?" } },
       { reply: { thread: "n1:t_1", text: "Yes" } },
       { close: "n1:t_1" },
+      { hand: { thread: "n1:t_1", to: "pos-3", name: "Marlow" } },
+      { hand: { thread: "n1:t_1", chat: "c", name: "Marlow" } },
     ]);
   });
 

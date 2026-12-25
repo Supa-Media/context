@@ -5,11 +5,11 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
-import { leave, NOT_CLOSED, NOT_REOPENED, quieted, without, type Leaving } from "./closing";
+import { leave, MAY_HAVE_HANDED, NOT_CLOSED, NOT_REOPENED, quieted, without, type Leaving } from "./closing";
 import { moveLater, turnIn, NOT_BACK, NOT_LATER } from "./later";
 import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section, type Taken } from "./askList";
 import { inTurn, notTheirs, refusedOf } from "./inTurn";
-import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage, GroupChange } from "./types";
+import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, Handed, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage, GroupChange } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { askKey, byTime, chatKey, messageKey, nothing, startOf, threadKey, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { learnBot } from "./botState";
@@ -583,6 +583,16 @@ export class MailStore {
     else this.shut.set(thread, { ...left, chat });
     this.moved(thread, chat);
     return problem;
+  }
+  /** Handed to whoever `to` is a chat with. Nothing moves until it is answered: the page shows what the server says of it. */
+  async hand(thread: string, to: string, name: string): Promise<Handed> {
+    const from = this.state.mail[thread]?.thread?.chat;
+    const said = await this.api.hand({ thread, chat: to, name }).catch((): Handed => ({ ok: false, problem: MAY_HAVE_HANDED }));
+    if (!said.ok) return said;
+    this.set({ people: this.meet(said.people) });
+    this.moved(thread, from);
+    if (this.state.threads[said.chat] !== undefined) void this.readThreads(said.chat);
+    return said;
   }
   private readonly moved = (thread: string, chat: string | undefined) =>
     void Promise.all([...(chat === undefined ? [] : [this.readThreads(chat)]), this.readChats("inbox", { live: true }), this.readAsks(), this.readThread(thread, this.watching === thread)]);

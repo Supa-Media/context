@@ -2,6 +2,7 @@
 
 import type { MailApi } from "../data/types";
 import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED } from "../data/pins";
+import { MAY_HAVE_HANDED, NOT_HANDED } from "../data/closing";
 import { NOT_CHANGED, NOT_CLOSED, NOT_REOPENED, NOT_SENT } from "../data/store";
 import { NOT_BACK, NOT_LATER } from "../data/later";
 import { NOT_UNREAD } from "../data/unread";
@@ -64,8 +65,9 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     return answer.body;
   };
   /** An action's answer. Only a 200 says it happened; a refusal says why where it can. */
-  const act = async (body: Record<string, unknown>, otherwise: string, unheard: string | null = null) => {
+  const act = async (body: Record<string, unknown>, otherwise: string, unheard: string | null = null, heard: (body: unknown) => void = () => {}) => {
     const answer = await ask(body);
+    heard(answer?.body);
     const said = wire.sent(answer?.body ?? null, otherwise);
     if (answer?.status === 200 && said.ok) return said;
     const problem = unheard !== null && unknown(answer) ? unheard : said.ok ? otherwise : said.problem;
@@ -133,6 +135,11 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     close: async (thread) => {
       const said = await act({ close: thread }, NOT_CLOSED);
       return said.ok ? null : said.problem;
+    },
+    hand: async ({ thread, chat, name }) => {
+      let open = false;
+      const said = await act({ hand: { thread, ...startOf(chat), name } }, NOT_HANDED, MAY_HAVE_HANDED, (body) => void (open = (body as { open?: unknown } | null)?.open === true));
+      return said.ok && open ? { ...said, open: true } : said;
     },
     closed: async (next) => wire.closed(await read({ ask: "closed" }, next)),
     reopenAsks: (asks) => settle({ reopen: asks }, NOT_REOPENED),

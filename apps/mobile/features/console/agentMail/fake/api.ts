@@ -1,6 +1,6 @@
 /** The five reads and the actions over the made-up mail, 50 at a time as the real ones are. */
 
-import type { AskResult, AskRow, AsksDone, AsksPage, ChatRow, ChatSection, ChatsPage, ClosedRow, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedMail, Sent } from "../data/types";
+import type { AskResult, AskRow, AsksDone, AsksPage, ChatRow, ChatSection, ChatsPage, ClosedRow, Handed, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedMail, Sent } from "../data/types";
 import { orderChats } from "../data/words";
 import { newChatWith, newWith } from "../live/wire";
 import { at, FAKE_NOW, FAKE_THREADS, type FakeThread } from "./mail";
@@ -281,6 +281,20 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         held.closed_by = ME;
         held.waiting_on = null;
         return null;
+      }),
+    hand: ({ thread, chat: asked, name }) =>
+      answer("hand", (): Handed => {
+        const held = threads.find((each) => each.thread === thread);
+        if (held === undefined) return { ok: false, problem: "That conversation isn't here any more, or you can't open it." };
+        const chat = chatOf(ME, newWith(asked) ?? asked.split("--").find((id) => id !== ME)!);
+        const at = sentAt();
+        const to = sidesOf(chat).find((id) => id !== ME)!;
+        const made: FakeThread = { thread: `doc-new${threads.length}:t_new${threads.length}`, chat, topic: held.topic, waiting_on: to, messages: [] };
+        put(made, { at, from: ME, to, kind: "ask", text: "I'm handing you this topic. Please read all of it first, then take it from here and answer whoever is waiting.", reply_to: null });
+        threads.push(made);
+        put(held, { at, from: ME, to: sidesOf(held.chat).find((id) => id !== ME)!, kind: "close", text: `Handed to ${name} (answer: https://app.example/mail/harbor/${noteOf(made)}?thread=${made.thread.split(":")[1]})`, reply_to: null });
+        Object.assign(held, { closed: true, closed_by: ME, waiting_on: null });
+        return { ok: true, thread: made.thread, chat, at };
       }),
     closed: (next) =>
       answer(`closed${next ? `:${next}` : ""}`, () => {
