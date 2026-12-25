@@ -19,7 +19,7 @@ jest.mock("@convex-dev/auth/react", () => {
   const actions = { signOut: () => mockSignOut() };
   return { useAuthActions: () => actions, useAuthToken: () => "this-device" };
 });
-jest.mock("convex/react", () => ({ useConvex: () => ({ url: "https://example.convex.cloud" }) }));
+jest.mock("convex/react", () => ({ useConvex: () => ({ url: "https://example-deployment.convex.cloud" }) }));
 jest.mock("convex/browser", () => ({
   ConvexHttpClient: function (url: string, options: { auth: string }) {
     return { query: () => mockAsk(url, options.auth) };
@@ -50,7 +50,7 @@ describe("a refused session", () => {
   test("that the server says is over is signed out, asked about with this device's own token", async () => {
     draw(true);
     await pass(ASK_AFTER_MS);
-    expect(mockAsk).toHaveBeenCalledWith("https://example.convex.cloud", "this-device");
+    expect(mockAsk).toHaveBeenCalledWith("https://example-deployment.convex.cloud", "this-device");
     expect(mockSignOut).toHaveBeenCalledTimes(1);
   });
 
