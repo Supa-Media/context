@@ -62,6 +62,9 @@ const CONSOLE_SEARCH_BUDGET = 300;
  */
 const INDEX_SYNC_BUDGET = 600;
 
+/** A merged hit without the mark an assistant's turn reads (`untrusted`): the console shows a person their own note. */
+const shownHit = ({ untrusted: _untrusted, ...hit }: SearchHit & { untrusted?: boolean }): SearchHit => hit;
+
 /** One console search result: a path the caller may see, and lines from it. */
 export interface SearchHit {
   path: string;
@@ -362,7 +365,7 @@ export async function searchNotes(
     // puts it back on, since its rows count the words a loose hit has
     // ("Has 2 of 3 words", board B1 of the leadership weekly, 2026-10-17).
     const looseAt = (evidence ?? {}) as Record<string, { loose?: boolean } | undefined>;
-    const hits = (results as SearchResults).hits.map((hit) => (looseAt[hit.path]?.loose === true ? { ...hit, loose: true } : hit));
+    const hits = (results as SearchResults).hits.map(shownHit).map((hit) => (looseAt[hit.path]?.loose === true ? { ...hit, loose: true } : hit));
     return { ...(results as SearchResults), hits, timing: timed(wordsMs) };
   };
 
@@ -495,7 +498,7 @@ async function meaningHalf(
     ...(projection !== null ? { projection: { client: () => projection, filling: projection.filling === true } } : {}),
   });
   const evidence = (merged.evidence ?? {}) as Record<string, { meaningScore?: number | null } | undefined>;
-  const hits = (merged.hits as SearchHit[]).map((hit) => {
+  const hits = (merged.hits as SearchHit[]).map(shownHit).map((hit) => {
     const score = evidence[hit.path]?.meaningScore;
     return typeof score === "number" ? { ...hit, closeness: score } : hit;
   });
