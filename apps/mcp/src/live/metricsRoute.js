@@ -18,7 +18,8 @@
  * carries no value, no period, no newest row and no note: nothing that says the sheet exists or what is in it.
  *
  * Read from the workspace's object and its buckets, never the control plane: a workspace whose notes are not in its
- * object answers 409 `not_object`, and the app works the metric out as before. Parsed sheets are kept between requests
+ * object answers 409 `not_object`, and the app works the metric out as before. One whose object is too busy to answer is
+ * 503 `workspace_busy`, which the app asks again once, and a sheet that could not be read is an `error`, never `hidden`. Parsed sheets are kept between requests
  * by their etags (`data/sheetCache.js`), with no time limit; the logs carry counts and timing only.
  *
  * Most of an ask is waiting on the workspace's object, 0.5 to 5 seconds a call when it is busy (production, 2026-12-24:
@@ -35,7 +36,7 @@ import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { normalizePath } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
-import { objectReader } from "../store/objectLookup.js";
+import { objectReader, WorkspaceBusy } from "../store/objectLookup.js";
 import { factProps } from "../tree/facts.js";
 import { keptSheetOf, metricInputs, workMetric } from "../orient/areaMetrics.js";
 import { MAX_SHEET_BYTES } from "../sheets/csv.js";
@@ -58,6 +59,10 @@ const NOTE_CHARS = 160;
 const METRIC_NOTE = /^(.+)\/metrics\/[^/]+\.md$/;
 
 const notServed = () => json({ error: "not_object" }, 409);
+/** The object could not answer now. Never `notServed`: the app then reads every sheet itself, which adds to the load. */
+const busy = () => json({ error: "workspace_busy" }, 503);
+/** Said of a metric whose sheet could not be read this time; never `hidden`, which says the reader may not see it. */
+const UNREAD = "its data couldn't be read just now";
 
 /** The paths asked, or null for an ask this route does not take. */
 async function askOf(request) {
@@ -208,6 +213,10 @@ async function answerMetrics(request, store, session) {
   try {
     outcome = await serveMetrics(request, store, session, step);
   } catch (error) {
+    if (error instanceof WorkspaceBusy) {
+      console.log(JSON.stringify({ event: "metric_readings", status: 503, reason: error.reason, ms: Date.now() - started }));
+      return busy();
+    }
     console.log(JSON.stringify({ event: "metric_readings", status: 500, ms: Date.now() - started }));
     throw error;
   }
@@ -228,7 +237,7 @@ async function serveMetrics(request, store, session, step) {
   step("session");
   const { rules, overrides } = privacy;
   const seen = paths.filter((path) => METRIC_NOTE.test(path) && canSee(path, session.scope, rules, overrides, session.grantedGroups));
-  const props = seen.length === 0 ? new Map() : await factProps(store, seen);
+  const props = seen.length === 0 ? new Map() : await factProps(store, seen, { throws: true });
   if (props === null) return done(notServed());
   step("props", { n: props.size });
 
@@ -254,7 +263,7 @@ async function serveMetrics(request, store, session, step) {
   const worked = new Map();
   const work = async ({ note, dataFolder }) => {
     const each = await workMetric(view, session.scope, rules, overrides, note, dataFolder, { at, periods: METRIC_PERIODS, groups, cache, links, columns, dates }).catch(() => null);
-    worked.set(note.path, each === null ? { path: note.path, found: true, latest: { value: null, status: "error" }, now: false, periods: [], newest: null } : readingOf(note.path, each));
+    worked.set(note.path, each === null ? { path: note.path, found: true, latest: { value: null, status: "error", note: UNREAD }, now: false, periods: [], newest: null } : readingOf(note.path, each));
     cache.done(note.path);
   };
   const workGroup = async (group) => {

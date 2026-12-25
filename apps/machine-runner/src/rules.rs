@@ -9,7 +9,7 @@
 
 use crate::idle::{self, Presence};
 use crate::limits::Ledger;
-use crate::protocol::{Assign, RefusalCode, Rules, Tool, When};
+use crate::protocol::{Assign, AssignKind, RefusalCode, Rules, Tool, When};
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
 
@@ -173,8 +173,15 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
         || a.grant.token.is_empty()
         || !endpoint_ok(&a.grant.mcp_url)
         || s.running_runs.iter().any(|r| r == &a.run_id)
+        || (!a.is_node() && a.system.is_some())
+        || (a.for_bot.is_some() && a.kind != Some(AssignKind::Helper))
     {
         return Err(no(BadMessage));
+    }
+    // A turn answers its person's own chat with their private notes in reach, and a helper with no bot behind it is their
+    // own work: neither ever runs on a computer somebody else owns, whatever the gateway sent.
+    if a.is_node() && !a.is_bot() && !a.from_owner {
+        return Err(no(Rule));
     }
     // `when` (docs/decisions/app-and-console/computers.md). `never` stops
     // everything. `away` holds back what the owner did not ask for themselves,
@@ -188,7 +195,11 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
         }
         _ => {}
     }
-    if !rules.tools.contains(&a.tool) {
+    if !matches!(
+        a.tool,
+        crate::protocol::Tool::Claude | crate::protocol::Tool::Codex
+    ) || !rules.tools.contains(&a.tool)
+    {
         return Err(no(Tool));
     }
     // Somebody else's bot is held to a folder of its own (`confine.rs`), which only Claude Code can be.
@@ -198,13 +209,15 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
     let ready = match a.tool {
         crate::protocol::Tool::Claude => s.claude_ready,
         crate::protocol::Tool::Codex => s.codex_ready,
+        crate::protocol::Tool::Antigravity | crate::protocol::Tool::Pi => false,
     };
     if !ready {
         return Err(no(NotReady));
     }
     // A bot runs in the runner's own work folder and nowhere else: lending a
     // computer to a bot never lends the owner's own folders with it.
-    if a.is_bot() && a.folder != WORK_FOLDER {
+    // A turn is a chat, not work in a checkout, so it stays there too.
+    if (a.is_bot() || a.kind == Some(AssignKind::Turn)) && a.folder != WORK_FOLDER {
         return Err(no(Folder));
     }
     let root = if a.folder == WORK_FOLDER {
@@ -217,7 +230,9 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
         allowed_root(&folders, Path::new(&a.folder)).ok_or(no(Folder))?
     };
     // Computer use is the owner's own ask only, and never a bot's run.
-    if a.computer_use && (a.is_bot() || !a.from_owner || !rules.computer_use) {
+    if a.computer_use
+        && (a.is_bot() || a.kind == Some(AssignKind::Turn) || !a.from_owner || !rules.computer_use)
+    {
         return Err(no(Rule));
     }
     let l = &rules.limits;
