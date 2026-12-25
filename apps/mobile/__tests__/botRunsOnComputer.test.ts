@@ -130,7 +130,8 @@ describe("the status the gateway gives", () => {
     expect(placeStatus(undefined, true)).toBeNull();
     expect(waitingReason("botsNotAllowed")).toBe("That computer isn't lent to bots");
     expect(waitingReason("offline")).toBe("That computer is offline");
-    expect(waitingReason("off")).toBe("That computer is in use");
+    expect(waitingReason("off")).toBe("That computer is set not to take work right now");
+    expect(placeStatus({ computer: { id: "m", name: "Studio Mac" }, waiting: { since: 1, reason: "wentAway" } }, true)).toEqual({ tone: "waiting", words: "Waiting for Studio Mac", short: "Waiting", more: "That computer went offline while the bot was working. If its work was lost, the bot starts it again" });
     expect(waitingReason("inUse")).toBe("That computer is in use");
     expect(waitingReason("cloudRun")).toBe("Its last run in Context's cloud is still finishing");
     expect(waitingReason("notOn")).toBe("Bots on computers aren't switched on for you yet");

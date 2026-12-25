@@ -121,7 +121,9 @@ export function waitingReason(reason: string | undefined): string {
   if (reason === "needsSecrets") return "It needs secrets, which stay in Context's cloud";
   if (reason === "botsNotAllowed") return "That computer isn't lent to bots";
   if (reason === "offline") return "That computer is offline";
-  if (reason === "off" || reason === "inUse") return "That computer is in use";
+  if (reason === "wentAway") return "That computer went offline while the bot was working";
+  if (reason === "off") return "That computer is set not to take work right now";
+  if (reason === "inUse") return "That computer is in use";
   if (reason === "notOn") return "Bots on computers aren't switched on for you yet";
   if (reason === "cloudRun") return "Its last run in Context's cloud is still finishing";
   if (reason === "tool") return "That computer can't run its coding tool for it";
@@ -134,6 +136,8 @@ export function waitingReason(reason: string | undefined): string {
  */
 export function placeStatus(place: RunPlace | null | undefined, running: boolean): { tone: StatusTone; words: string; /** One short line for a phone's list row, where the sentence wrapped; the bot's panel keeps `words`. */ short?: string; more?: string } | null {
   if (place === null || place === undefined) return null;
+  // Its computer went away during a run: which one, because bringing it back is what puts this right.
+  if (place.waiting?.reason === "wentAway" && place.computer !== null) return { tone: "waiting", words: `Waiting for ${place.computer.name}`, short: "Waiting", more: `${waitingReason("wentAway")}. If its work was lost, the bot starts it again` };
   if (place.waiting !== null) return { tone: "waiting", words: "Waiting for a computer", short: "Waiting", more: waitingReason(place.waiting.reason) };
   if (place.computer !== null && running) return { tone: "ok", words: `Running on ${place.computer.name}`, short: `On ${place.computer.name}` };
   return null;

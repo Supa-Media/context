@@ -37,6 +37,16 @@ at `bots/<owner>/<bot>/sessions/<timestamp>.md`, and the grant ends with the run
   (`cloudUnread`). With the flag off this also protects the grant: a bot then has one, which a mint would replace and
   a refused start would end, and a computer run that ends beside a live cloud run ends nothing and loses its
   transcript (`botOnMachine.test.mjs`, `botOnMachineStart.test.mjs`).
+- **A run whose computer goes away is done again** (Closer's QA of context#1766, 2026-12-24). While the computer is
+  not connected, or has not reported for three minutes, `status` keeps `computer` and adds `waiting: {since, reason:
+  "wentAway"}`: nobody knows whether the run goes on, so the app says "Waiting for <computer>", never "Running on". If
+  the computer comes back with the run, it carries on. If it comes back without it, or its deadline passes, the run is
+  `lost`: its transcript is written, its grant ends, and the work starts again at once wherever the card allows.
+  Nothing else would wake the bot for the mail it was reading. The next run's brief says the last one was cut off and
+  to check what is already done before it sends or changes anything; a lost run's grant is ended first, so the two
+  never act at once. It is done again at most twice in a row (`REDO_MAX`), because a run may be what takes its computer
+  down, and never after its person pressed Stop. `botOnMachineLost.test.mjs` holds each of these, and
+  `test/e2e/botRunLost.e2e.mjs` kills the real runner half way.
 - **A run lasts the grant's hour at most.** The deadline is the earlier of two hours and the grant's end; today the
   control plane's grant lives 60 minutes and is not renewed on a computer. Anything unfinished is the next run's.
 - **No spend ledger, daily limit, helper pool, kept workspace or health check.** `raise` and `reset` are refused for a
