@@ -69,8 +69,11 @@ import { botSpendOf } from "../botRunner/spend.js";
 import { botOfRun } from "../botRunner/texBotCard.js";
 import { flagOn } from "../flags.js";
 import { toolError } from "./results.js";
+import promptBudget from "../../../../packages/shared/src/models/promptBudget.cjs";
 import { editsPinnedContext } from "../context/identity.js";
 import { ROUTINES_CLIENT_ID } from "./texTurn.js";
+
+const { estimateBodyTokens } = promptBudget;
 
 export const TEX_MODEL_TOOL = "tex_model";
 /** The console's client (`CONSOLE_CLIENT_ID` in `apps/convex/functions/agentGrant.ts`). */
@@ -245,11 +248,25 @@ async function ownLimit(spend) {
   }
 }
 
-/** A bot's round, counted on the bot's own day before its person's meter: a count that could not be written is a round not metered. */
+/**
+ * What a bot's report with no token count is counted as: about one full round in. Tex's Worker says so little when a
+ * turn it ran on its own keys failed (`op: "meter"`, `usage: null`).
+ */
+const UNSIZED_INPUT = 100_000;
+const noTokens = (usage) => Object.values(usageOf(usage)).every((tokens) => tokens === 0);
+
+/** Statuses whose request the provider turned away unread, and never bills: every 4xx but a timeout, and overloaded. */
+const neverBilled = (status) => status === 529 || (Number.isInteger(status) && status >= 400 && status < 500 && status !== 408);
+
+/**
+ * A bot's round, counted on the bot's own day before its person's meter: a count that could not be written is a round
+ * not metered. `estimate` is what the round is counted as where it was sent and its cost isn't known, so failing rounds
+ * reach the bot's limit too. The person's meter keeps what was said, with nothing guessed.
+ */
 function countedOnBot(meterAs, session, spend) {
-  return (model) => async (usage, failed, ms) => {
+  return (model) => async (usage, failed, ms, estimate = null) => {
     try {
-      await spend.add(model, usage);
+      await spend.add(model, estimate ?? usage);
     } catch {
       console.log(JSON.stringify({ event: "bot_spend_unwritten", workspace: String(session.workspaceId), grant: session.grantId ?? null }));
       return false;
@@ -315,7 +332,7 @@ async function modelOp(a, session, { env, purpose, meterAs, gate, ask, send, now
   if (!metered) return toolError("Pass a model this deployment runs.");
   const meter = meterAs(a.model);
   if (a.op === "meter") {
-    const kept = await meter(usageOf(a.usage), a.failed === true, Number.isFinite(a.ms) ? Math.min(Math.max(0, Math.round(a.ms)), MAX_MS) : 0);
+    const kept = await meter(usageOf(a.usage), a.failed === true, Number.isFinite(a.ms) ? Math.min(Math.max(0, Math.round(a.ms)), MAX_MS) : 0, noTokens(a.usage) ? { input: UNSIZED_INPUT } : null);
     // A bot's own spend holds its limit, so a report of it that was not kept is said, to be sent again.
     if (!kept && purpose === BOT_RUN_PURPOSE) return toolError("That spend couldn't be counted. Send it again in a minute.");
     return ok({});
@@ -410,17 +427,22 @@ async function roundAction(body, session, { env, purpose, meterAs, gate, send, n
   if (closed !== null) return closed;
   const meter = meterAs(`anthropic/${body.model}`);
   const started = now();
+  // Its input at list price: what a round is counted as when it was sent and nothing says what it cost.
+  const estimate = () => ({ input: estimateBodyTokens(body) });
   let answer;
   try {
     answer = await send(body, config, { metadata: { feature: "assistant", workspace: String(session.workspaceId), client: purpose } });
   } catch (error) {
-    await meter(null, true, now() - started);
+    // No answer came back: it may still have run, and been billed.
+    await meter(null, true, now() - started, estimate());
     // Which way it failed, never what it said (`ModelError` is a phrase).
     return toolError(`The model round failed (${typeof error?.reason === "string" ? error.reason : "error"}). Try again.`);
   }
   const served = answer.status === 200 && typeof answer.text === "string";
   // Metering fails closed: a round whose spend could not be recorded is not handed back.
-  if (!(await meter(served ? roundUsage(answer.text) : null, !served, now() - started))) {
+  const usage = served ? roundUsage(answer.text) : null;
+  const unknown = served ? noTokens(usage) : !neverBilled(answer.status);
+  if (!(await meter(usage, !served, now() - started, unknown ? estimate() : null))) {
     return toolError("The model meter could not be reached, so this round's answer was not kept. Try again in a minute.");
   }
   const refusal = answer.refusal === "thinking" || answer.refusal === "context_management" ? answer.refusal : null;

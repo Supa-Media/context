@@ -6,7 +6,8 @@ import { BOT_RUN_GRANT_TTL_MS } from "../functions/lib/botRunGrants";
 import { hashToken } from "../functions/lib/crypto";
 import { JEV_FEATURES } from "../functions/lib/jev/features";
 import { utcDay } from "../functions/lib/jev/meter";
-import { createUser, createWorkspace, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
+import { api } from "../_generated/api";
+import { asUser, createUser, createWorkspace, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
 
 /**
  * A bot's run on Tex spends the built-in model on its own person (SUPA-367): their personal workspace's meter,
@@ -40,6 +41,17 @@ async function runOf(t: TestConvex, workspaceId: string, owner = "@nora", extra:
 async function start(t: TestConvex, accessToken: string, expectedWorkspaceId: string | null, extra: Record<string, unknown> = {}) {
   const response = await gatewayPost(t, "/gateway/builtin-model", { accessToken, expectedWorkspaceId, ...extra });
   return (JSON.parse(await response.text()) as { verdict: unknown }).verdict;
+}
+/** The token of the person's own texting grant, made as linking a phone and texting make it. */
+async function textingToken(t: TestConvex, userId: Id<"users">) {
+  const post = async (path: string, body: unknown) => {
+    const response = await t.fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer test-agent-worker-secret-not-a-real-one" }, body: JSON.stringify(body) });
+    return JSON.parse(await response.text()) as Record<string, unknown>;
+  };
+  const phone = "+15555550142";
+  const { code } = await asUser(t, userId).action(api.functions.textLinks.startPhoneLink, { phone });
+  await post("/agent-texts/link", { phone, code });
+  return (await post("/agent-texts/session", { phone })).accessToken as string;
 }
 async function calls(t: TestConvex, workspaceId: Id<"workspaces">, feature: typeof BUILTIN_FEATURE | typeof BOT_RUN_FEATURE = BOT_RUN_FEATURE) {
   const row = await t.run((ctx) =>
@@ -100,6 +112,28 @@ describe("a bot's run on Tex", () => {
       expect(await start(t, helper, supa, extra)).toEqual({ allowed: false, reason: "not_texts" });
     }
     expect([await calls(t, noraHome), await calls(t, supa)]).toEqual([0, 0]);
+  });
+
+  test("the switch `botRun` stops her bots and leaves her own texts, `assistant` the other way round, and `*` stops both", async () => {
+    const { t, nora, noraHome, supa } = await world();
+    const text = await textingToken(t, nora);
+    const run = await runOf(t, supa);
+    const flip = (feature: string, off: boolean) => asUser(t, nora).mutation(api.functions.admin.setJevSwitch, { feature, off });
+    const allowed = async () => {
+      const [bot, going, person] = [await start(t, await runOf(t, supa), supa), await start(t, run, supa, { round: true }), await start(t, text, noraHome)];
+      return [bot, going, person].map((verdict) => (verdict as { allowed: boolean }).allowed);
+    };
+    expect(await allowed()).toEqual([true, true, true]);
+    await flip(BOT_RUN_FEATURE, true);
+    expect(await start(t, await runOf(t, supa), supa)).toEqual({ allowed: false, reason: "switched_off" });
+    expect((await allowed())[2], "her own texts go on").toBe(true);
+    await flip(BOT_RUN_FEATURE, false);
+    await flip(BUILTIN_FEATURE, true);
+    expect(await allowed()).toEqual([true, true, false]);
+    await flip(BUILTIN_FEATURE, false);
+    await flip("*", true);
+    expect(await start(t, await runOf(t, supa), supa)).toMatchObject({ allowed: false });
+    expect(await start(t, text, noraHome)).toMatchObject({ allowed: false });
   });
 
   test("off, a bot's run is refused as it was before", async () => {
