@@ -12,7 +12,7 @@ import { CONFIRMED_AGAIN_MS } from "./mirrorHeld";
 import type { BatchRead, MirrorRun, MirrorSyncDeps } from "./mirrorSyncTypes";
 import type { OpenNote } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
-import { isObjectMarker, isStale, listForSync, stillStands, type ContextListing } from "./mirrorListing";
+import { isObjectMarker, isStale, listForSync, overtaken, stillStands, type ContextListing } from "./mirrorListing";
 
 export type { ManifestEntry, ManifestFolder, ManifestPage, ChangesPage, BatchRead, MirrorProgress, MirrorSyncDeps, MirrorRun } from "./mirrorSyncTypes";
 export { MAX_MANIFEST_PAGES, listContext, listForSync, type ContextListing } from "./mirrorListing";
@@ -156,7 +156,9 @@ export async function commitListing(
     const waiting =
       downloads ||
       [...index.entries.values()].some((entry) => entry.body && isNotePath(entry.path) && !kept(entry.path));
-    if (listing.changes && !waiting) takeChanges(index, listing);
+    // Even while its notes are still to come: a refresh reads none, and the other answer's place would stay.
+    if (overtaken(index, listing)) delete index.changes;
+    else if (listing.changes && !waiting) takeChanges(index, listing);
     else if (listing.changes === null || !delta) delete index.changes;
     settle(index);
     return true;
@@ -522,7 +524,9 @@ async function fetchContext(
     if (run.incomplete === undefined) delete index.incomplete;
     else index.incomplete = run.incomplete;
     // Every body asked for was answered: the next catch-up starts after them (`commitListing`).
-    if (listing.changes && !stopped && !superseded) takeChanges(index, listing);
+    // Not over a note saved here since this whole list, and not in it: it may be one this person has lost, so the next list is whole too.
+    const unnamed = listing.delta === undefined && [...index.entries.keys()].some((path) => !listed.has(path));
+    if (listing.changes && !stopped && !superseded && !unnamed) takeChanges(index, listing);
     if (run.complete && !superseded && listing.delta === undefined && listing.mark !== undefined) {
       index.said = { mark: listing.mark, at: listing.listedAt };
     }

@@ -50,6 +50,8 @@ export interface ContextListing {
    * are exactly what left. Nothing is pruned by absence.
    */
   delta?: { gone: Set<string>; goneFolders: Set<string> };
+  /** The place a catch-up was asked from. */
+  askedFrom?: ChangeCursor;
   /** Where the next catch-up resumes; `null` when it cannot, and the next run walks. */
   changes?: ChangeCursor | null;
   /** The mark of a list that came whole in one page (`ManifestPage`). */
@@ -349,6 +351,7 @@ export async function listChanges(
     listedAt,
     pagesListed,
     delta: { gone, goneFolders },
+    askedFrom: cursor,
     changes: { ...at, walkedAt: cursor.walkedAt, ...(cursor.onlineOnly === true ? { onlineOnly: true } : {}) },
     ...(listed.size === 0 &&
     gone.size === 0 &&
@@ -369,6 +372,21 @@ export async function listChanges(
 export async function stillStands(deps: Pick<MirrorSyncDeps, "store">, listing: ContextListing): Promise<boolean> {
   const index = await readIndex(deps.store, listing.scope, listing.workspaceId);
   return (listing.changes ? index?.changes : index?.said) !== undefined;
+}
+
+/**
+ * Whether another answer moved the copy's place while this catch-up was on its way. The two may have been answered in
+ * the other order, so this one can put back a note that left before the place the copy is now at, which nothing after it
+ * would name again. Not when both came to the same place: they say the same.
+ */
+export function overtaken(index: MirrorIndex, listing: ContextListing): boolean {
+  const at = index.changes;
+  if (listing.askedFrom === undefined || at === undefined) return false;
+  return !samePlace(at, listing.askedFrom) && !samePlace(at, listing.changes);
+}
+
+function samePlace(a: ChangeCursor, b: ChangeCursor | null | undefined): boolean {
+  return b != null && a.since === b.since && a.after === b.after && a.privacy === b.privacy;
 }
 
 /** Whether this device's copy of a listed note is missing, or at another version. A version nobody gave is never current. */
