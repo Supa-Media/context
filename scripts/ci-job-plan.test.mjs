@@ -11,6 +11,7 @@ import { PLANNED } from "./check-ci-path-gates.mjs";
 import { KNOWN, SHARED, everythingReason } from "./ci-known-paths.mjs";
 import { plan, scopedJobs } from "./ci-job-plan.mjs";
 import { judge, parseAllow } from "./ci-required-gate.mjs";
+import { lastGreen } from "./last-green.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FILES = ["browser", "ci", "cli", "editor-bundle", "email-worker", "gateway-contracts", "mcp", "web-budget", "workers"];
@@ -203,6 +204,44 @@ test("a shared or unknown path still runs the machine runner's Mac tests on main
   assert.equal(shared(["docs/a.md"]), false);
   assert.equal(shared(["pnpm-lock.yaml"]), true);
   assert.equal(shared(["tools/x.mjs"]), true);
+});
+
+test("on main the browser run looks at everything since it was last green, so a red commit is not hidden", () => {
+  const repo = repository();
+  try {
+    const editor = join(repo.dir, "apps/mobile/e2e/webkit");
+    mkdirSync(editor, { recursive: true });
+    writeFileSync(join(editor, "pluginSandbox.spec.ts"), "x");
+    const red = repo.commit();
+    mkdirSync(join(repo.dir, "docs"));
+    writeFileSync(join(repo.dir, "docs/a.md"), "x");
+    repo.commit();
+    const scope = (base) => spawnSync(process.execPath, ["scripts/ci-change-scope.mjs"], {
+      cwd: repo.dir,
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, GITHUB_EVENT_NAME: "push", GITHUB_EVENT_PATH: `${repo.dir}.json`, CI_SCOPE_PUSH_DIFF: "true", CI_SCOPE_PATHS: "apps/mobile/e2e/webkit/pluginSandbox.spec.ts", ...(base === undefined ? {} : { CI_SCOPE_PUSH_BASE: base }) },
+    }).stdout;
+    writeFileSync(`${repo.dir}.json`, JSON.stringify({ before: red }));
+    assert.match(scope(undefined), /affected=false/, "since the last push, the red commit is out of sight");
+    assert.match(scope(repo.base), /affected=true/, "since the last green run, it is not");
+    assert.match(scope(red), /affected=false/, "a green run proves it");
+    assert.match(scope(""), /affected=true/, "no green run is known");
+  } finally {
+    repo.done();
+  }
+});
+
+test("the last green run is read from GitHub, and no answer is empty", async () => {
+  const env = { GITHUB_REPOSITORY: "example/app", GH_TOKEN: "fake" };
+  const answer = (runs) => async (url) => {
+    assert.equal(url.searchParams.get("branch"), "main");
+    assert.equal(url.searchParams.get("event"), "push");
+    return { ok: true, json: async () => ({ workflow_runs: runs }) };
+  };
+  const green = { head_sha: "a".repeat(40), head_branch: "main", event: "push", conclusion: "success" };
+  assert.equal(await lastGreen(env, "browser.yml", answer([{ ...green, head_sha: "b".repeat(40), conclusion: "failure" }, green])), green.head_sha);
+  assert.equal(await lastGreen(env, "browser.yml", answer([])), "");
+  await assert.rejects(lastGreen(env, "browser.yml", async () => ({ ok: false, status: 403 })), /403/);
 });
 
 test("every required check is a job's own name, so a skipped one still reports", () => {

@@ -3,8 +3,9 @@
  *
  * A pull request runs only the checks for the folders it touches, so main is
  * where a commit is proven whole: after every merge each workflow here runs
- * every job, with no path filter. The exceptions are in
- * docs/decisions/testing/ci-pipelines.md. A commit may be deployed only when
+ * every job, with no path filter; only the editor's browser tests and the
+ * machine runner's Mac tests are narrowed there
+ * (docs/decisions/testing/ci-pipelines.md). A commit may be deployed only when
  * the newest push run of every one of them succeeded on that exact commit. A
  * run that failed, was cancelled, was skipped, is still going or never started
  * holds that commit back. Nothing else is stopped: a later merge that is green
@@ -18,16 +19,21 @@
 export const MAIN_CHECKS = {
   "browser.yml": "Browser CI",
   "ci.yml": "CI",
-  "cli.yml": "Session hook",
   "editor-bundle.yml": "Editor bundle",
   "email-worker.yml": "Email Worker",
   "fast-guards.yml": "Fast repository guards",
   "gateway-contracts.yml": "Gateway Contracts",
   "machine-runner.yml": "Machine runner",
   "mcp.yml": "MCP Gateway",
-  "web-budget.yml": "Web first-load budget",
   "workers.yml": "Workers",
 };
+
+/**
+ * These run in full on every merge too, and a red one is somebody's to fix, but
+ * neither tests what a deploy ships: cli.yml tests a package published on its
+ * own, and web-budget.yml measures a size (Bug Basher, 2026-12-24).
+ */
+export const RUNS_WITHOUT_HOLDING = ["cli.yml", "web-budget.yml"];
 
 /** The one request that lists every push run of a commit on main. */
 export function mainRunsQuery(sha) {

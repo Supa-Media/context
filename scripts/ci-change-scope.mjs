@@ -131,7 +131,9 @@ export function changedFiles(env = process.env) {
   }
   // A new branch or a force push reports no usable `before`; that runs.
   const base = pushDiff
-    ? event.before
+    ? // The browser run on main names the commit it was last green on
+      // (scripts/last-green.mjs). Named and empty means there is none: run.
+      (env.CI_SCOPE_PUSH_BASE ?? event.before)
     : mergeGroup
       ? mergeGroupBase(event, headSha())
       : pullRequestBase(event, commitParents("HEAD"));

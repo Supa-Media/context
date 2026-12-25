@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { assertUnitSlices, jobBlock, stepBlocks } from "./lib/workflow-jobs.mjs";
 import { convexGatewayReads } from "./convex-gateway-reads.mjs";
-import { MAIN_CHECKS } from "./main-checks.mjs";
+import { MAIN_CHECKS, RUNS_WITHOUT_HOLDING } from "./main-checks.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const INFRA_PATHS = [".npmrc", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/**"];
@@ -466,7 +466,7 @@ export function check(root = ROOT) {
   for (const [workflow, rule] of Object.entries(PLANNED)) {
     assertPlanned(readFileSync(join(root, ".github/workflows", workflow), "utf8"), workflow, rule);
   }
-  for (const workflow of Object.keys(MAIN_CHECKS)) {
+  for (const workflow of [...Object.keys(MAIN_CHECKS), ...RUNS_WITHOUT_HOLDING]) {
     assertFullOnMain(readFileSync(join(root, ".github/workflows", workflow), "utf8"), workflow);
   }
   // Every suite list opens with the line that runs it when the change is not narrowed.
@@ -479,6 +479,13 @@ export function check(root = ROOT) {
   if (!/\n  ci:\n    needs: macos-scope\n(?:    #.*\n)*    if: \$\{\{ !cancelled\(\) \}\}\n/.test(ci)) {
     throw new Error("ci.yml:ci may be skipped, and `ci / Test Summary` would then never report");
   }
+  // It tests the deploy scripts and the guards' own code, so every change starts it, one under scripts/** above all.
+  if (jobIf(jobBlock(ci, "desktop-bridge")) || jobBlock(ci, "desktop-bridge").includes("\n    needs:")) throw new Error("Test Desktop Bridge must start on every change");
+  if (!jobBlock(browser, "plugin_sandbox_scope").includes("node scripts/last-green.mjs browser.yml") || !jobBlock(browser, "webkit_build").includes("CI_SCOPE_PUSH_BASE: ")) {
+    throw new Error("the browser run on main is no longer diffed against the commit it was last green on");
+  }
+  const release = readFileSync(join(root, ".github/workflows/release-machine-runner.yml"), "utf8");
+  if (!/\n    needs: \[[^\]]*\btest-macos\b/.test(jobBlock(release, "release"))) throw new Error("the machine runner is released without its Mac tests");
   for (const platform of ["ios", "android"]) {
     if (!jobBlock(ci, `native-${platform}`).includes(`\n    name: The native bundle still builds (${platform})\n`)) {
       throw new Error(`The native bundle still builds (${platform}) is a required check and must be a job's own name`);

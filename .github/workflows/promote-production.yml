@@ -16,7 +16,7 @@ name: Promote to Production
 # credentials does. AUTO_DEPLOY_PRODUCTION=off leaves the manual press.
 on:
   workflow_run:
-    workflows: ["Browser CI", "CI", "Session hook", "Editor bundle", "Email Worker", "Fast repository guards", "Gateway Contracts", "Machine runner", "MCP Gateway", "Web first-load budget", "Workers"]
+    workflows: ["Browser CI", "CI", "Editor bundle", "Email Worker", "Fast repository guards", "Gateway Contracts", "Machine runner", "MCP Gateway", "Workers"]
     types: [completed]
 
 # One starter runs, and a newer wake-up replaces one that has not started.

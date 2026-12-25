@@ -56,17 +56,30 @@ name and counts it as passing, so every required name still reports.
 
 **Main runs everything, and production waits for it.** After each merge every
 workflow in `scripts/main-checks.mjs` runs with no path filter, each on its own
-commit: a newer merge does not cancel an older run. A commit is deployed only
+commit: a newer merge does not cancel an older run. Skipping there what has not
+changed since it last passed was proposed and refused (Linus, 2026-12-24): a
+wrong path list would then skip the check on the pull request and on main alike,
+and nothing would be left to notice. A commit is deployed only
 when the newest push run of every one of them succeeded on that commit.
 `promote-production.mjs` checks before it starts a deploy and
 `production-release.mjs` again as the deploy's first step. A run that failed, was
 cancelled, is still going or never started holds that commit back; re-run the
 failed job, or merge a fix, and the newest commit that is green throughout ships.
 
-Two things run on main only when the merge touched them, a shared path or an
-unknown one: the editor's browser tests (Dev2, 2026-10-07, below) and the
-machine runner's Mac tests, because the org has five Macs. When they run, their
-failure holds the deploy like any other.
+The CLI's suite and the web first-load budget run there too and hold nothing:
+neither tests what a deploy ships.
+
+Two things run on main only when something they watch changed, or a shared or
+unknown path did:
+
+- **The editor's browser tests** (Dev2, 2026-10-07, below). They are diffed
+  against the commit this workflow was last green on (`scripts/last-green.mjs`),
+  not the last push, so a merge that touches nothing cannot turn a red commit
+  green. Their failure holds the deploy.
+- **The machine runner's Mac tests**, because the org has five Macs. Their
+  failure on main is shown and holds nothing, since the runner is released on its
+  own; `release-machine-runner.yml` runs them again before it publishes. The
+  Linux end-to-end test covers the gateway and does hold the deploy.
 
 Reversing the first half puts about a third of the runners back on every pull
 request. Dropping the second half lets a wrong path list reach production, which
@@ -222,7 +235,7 @@ The editor job is scoped by file. Its scope step's `entries` are the web
 editor, the native one in its WebView and that WebView's entry, followed
 through imports by `scripts/import-reach.mjs`. The specs, their harness and the
 fixture route are named in `paths`. A push to main is diffed against the
-commit it replaced (`push-diff`), so a merge that does not touch the editor
+commit this workflow was last green on (`push-diff`), so a merge that does not touch the editor
 runs no browser at all either (Dev2: "there should be NO browser test when we
 aren't touching the editor"). Replayed over the 111 merges before 2026-10-07,
 22 ran it, most of them real editor changes; the rest were a dependency bump

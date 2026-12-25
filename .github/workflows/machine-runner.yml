@@ -80,6 +80,9 @@ jobs:
     name: Test (${{ matrix.os }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # On main a Mac failure is shown and does not hold the app and gateway deploy (scripts/main-checks.mjs): the runner is
+    # released on its own, and release-machine-runner.yml runs these tests again before it publishes.
+    continue-on-error: ${{ github.event_name == 'push' && matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:

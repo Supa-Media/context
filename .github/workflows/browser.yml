@@ -64,6 +64,8 @@ jobs:
     outputs:
       affected: ${{ steps.scope.outputs.affected }}
       daily: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    env:
+      CI_SCOPE_PUSH_BASE: ${{ needs.plugin_sandbox_scope.outputs.push_base }}
     steps:
       - uses: actions/checkout@v5
 
@@ -665,8 +667,23 @@ jobs:
     outputs:
       affected: ${{ steps.scope.outputs.affected }}
       webkit_build: ${{ steps.plan.outputs.webkit_build }}
+      push_base: ${{ steps.last-green.outputs.sha }}
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v5
+      # On main, what changed since this workflow was last green, not since the last push: a red run must not be
+      # hidden by the next merge. An empty answer runs everything.
+      - name: The commit this was last green on
+        id: last-green
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(node scripts/last-green.mjs browser.yml)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "CI_SCOPE_PUSH_BASE=$sha" >> "$GITHUB_ENV"
       # Decides whether the browser jobs run too (scripts/ci-job-plan.mjs).
       - name: Which jobs this change needs
         id: plan
