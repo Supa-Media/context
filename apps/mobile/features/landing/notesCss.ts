@@ -98,7 +98,7 @@ export const NOTES_CSS = `
 .np-connect{flex-basis:100%;margin:0;font-size:13px;line-height:1.4;color:var(--ink3)}
 .np-connect a{color:var(--blue);text-decoration:none}
 .np-connect a:hover,.np-connect a:focus-visible{text-decoration:underline;text-underline-offset:.12em}
-.np-guides a{margin-left:12px}
+.np-guides a{margin-left:12px;white-space:nowrap}
 .np-foot .np-tex{margin-left:auto}
 .np-foot .np-tex a{color:var(--blue)}
 /*
