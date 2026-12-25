@@ -183,6 +183,24 @@ test("an object runs its name's kind, on an env laid over, and no other", async 
   assert.deepEqual(ws.got, ["error", "WorkspaceStore", "boom"]);
 });
 
+test("a kind's own class sees the name its caller asked for, and the runtime's state otherwise", () => {
+  const { made, classes: kinds } = classes();
+  const Objects = previewObjectsClass(kinds);
+  class Native {
+    #held = "kept";
+    id = { name: "TexStore\u001fworkspace:w1", toString: () => "id", equals: (other) => other.toString() === "id" };
+    get storage() { return this.#held; }
+    held() { return this.#held; }
+  }
+  new Objects(new Native(), marked());
+  const seen = made[0].state;
+  assert.equal(seen.id.name, "workspace:w1");
+  assert.equal(String(seen.id), "id");
+  assert.ok(seen.id.equals(seen.id));
+  assert.equal(seen.storage, "kept", "a getter runs on the runtime's own state");
+  assert.equal(seen.held(), "kept", "so does a method");
+});
+
 test("an object with no kind in its name runs nothing and is dropped", async () => {
   const { made, classes: kinds } = classes();
   const Objects = previewObjectsClass(kinds);

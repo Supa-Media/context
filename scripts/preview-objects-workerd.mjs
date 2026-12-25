@@ -24,6 +24,7 @@ import { BotStore } from "./apps/mcp/src/botStore.js";
 import { BenchStore } from "./apps/mcp/src/searchBench/store.js";
 import { dataSyncClass, dataSyncStub, callDataSync } from "./apps/mcp/src/data/sync/object.js";
 import { workspaceClient, workspaceStub } from "./apps/mcp/src/workspaceStore/api.js";
+import { texStoreStub } from "./apps/mcp/src/texStore/wire.js";
 import { objectByName, objectIdOf, roomByName } from "./apps/mcp/src/objectPlace.js";
 import { PresenceRoom } from "./apps/mcp/src/presenceRoom.js";
 import { LiveTicketObject, spendNonce } from "./apps/mcp/src/live/ticket.js";
@@ -77,6 +78,11 @@ export default {
       if (url.pathname === "/data") return Response.json(await callDataSync(dataSyncStub(env, w), "status", { workspaceId: w }).catch((error) => ({ threw: String(error?.message ?? error) })));
       if (url.pathname === "/bench") return new Response(await (await objectByName(env.SEARCH_BENCH, "workspace:" + w).fetch("https://bench.internal/bench/status")).text());
       if (url.pathname === "/tex") return new Response(await (await objectByName(env.TEX_STORE, "workspace:" + w).fetch("https://tex-store.internal/get", { method: "POST" })).text());
+      // Tex's own calls, naming the owner whose store it is: each object checks that owner against its own name.
+      if (url.pathname === "/owned") {
+        const response = await texStoreStub(env, JSON.parse(url.searchParams.get("owner"))).fetch(new Request("https://tex-store.internal/list", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "list", options: {} })) } }));
+        return Response.json({ status: response.status, body: response.ok ? null : await response.text() });
+      }
       if (url.pathname === "/ticket") return Response.json({ first: await spendNonce(env, w, Date.now() + 60_000) });
       if (url.pathname === "/root") return Response.json({ root: await fetchSearchQualityRoot(env) });
       if (url.pathname === "/mailbox") {
@@ -174,6 +180,10 @@ try {
   assert.equal((await get("pr11", "/ws/state")).home, "dual");
   assert.equal((await get("pr11", "/ws/state?w=w2")).home, "bucket", "another workspace is another object");
 
+  // A person's Tex and a bot's own store answer the owner they are named for.
+  assert.deepEqual(await get("pr11", '/owned?owner={"person":"w3"}'), { status: 200, body: null });
+  assert.deepEqual(await get("pr11", '/owned?owner={"bot":"w3:b1"}'), { status: 200, body: null });
+
   // The other six kinds, each through the gateway's own caller for it.
   assert.deepEqual([await get("pr11", "/ticket"), await get("pr11", "/ticket")], [{ first: true }, { first: false }], "a ticket is spent once");
   const { root: rootKey } = await get("pr11", "/root");
@@ -233,7 +243,7 @@ try {
     await sleep(100);
     alarmed = (await get("pr11", "/probe/read?name=alarmed")).alarm;
   }
-  assert.equal(alarmed?.name, sharedName("Probe", "alarmed"));
+  assert.equal(alarmed?.name, "alarmed", "the kind sees its own name, not the shared one");
   assert.ok(alarmed.n > armed.n, "the alarm ran in an instance made after the drop");
 
   // 7. A hibernated socket wakes the object with its name: the kind's own handler answers.
@@ -248,12 +258,12 @@ try {
   let answer = next();
   socket.send("one");
   const first = await answer;
-  assert.equal(first.name, sharedName("Probe", "socket"));
+  assert.equal(first.name, "socket");
   await sleep(12_000);
   answer = next();
   socket.send("two");
   const second = await answer;
-  assert.equal(second.name, sharedName("Probe", "socket"));
+  assert.equal(second.name, "socket");
   assert.equal(second.raw, "two");
   assert.ok(second.n > first.n, "the object hibernated and was made again for the message");
   socket.close(1000, "done");

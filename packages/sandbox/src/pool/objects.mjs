@@ -25,6 +25,8 @@
  *   - one name is its kind on its own (`WHOLE_NAMES`): the credit rest's one object, which Tex's Worker reaches by the
  *     name it always used, with no stand-in there. It holds no separator, so no other kind can be asked for it;
  *   - the runtime also leaves it undefined past 1,024 bytes, so a longer name is refused where it is made;
+ *   - the kind's own class sees the name its caller asked for in `state.id.name`, never the kind before it, because
+ *     some of them check it;
  *   - an object reached past the stand-ins with no kind in its name runs nothing, writes nothing, and is dropped
  *     from memory at once, so it cannot go on refusing a caller that does name it.
  *
@@ -183,7 +185,7 @@ export function previewObjectsClass(classes, adapt = (env) => objectsEnv(env)) {
       this.state = state;
       const parsed = parseSharedName(state?.id?.name);
       const Class = parsed === null ? undefined : kinds.get(parsed.kind);
-      this[INNER] = Class === undefined ? null : new Class(state, adapt(env));
+      this[INNER] = Class === undefined ? null : new Class(ownState(state, parsed.name), adapt(env));
     }
 
     /** The kind's own object, or null where the name carries none: for tests. */
@@ -243,6 +245,24 @@ export function previewObjectsClass(classes, adapt = (env) => objectsEnv(env)) {
       if (typeof inner[handler] === "function") return inner[handler](ws, ...rest);
     }
   };
+}
+
+/**
+ * `state` as the kind's own class would have been handed it in a namespace of its own: `state.id.name` is the name its
+ * caller asked for, without the kind. WorkspaceStore and BotStore check that name against the owner a call names and
+ * refuse any other, so with the kind left in it every call to a person's Tex on a preview was refused. Everything else
+ * is the runtime's own object, its methods called on itself: a native method refuses any other `this`.
+ */
+function ownState(state, name) {
+  const real = state.id;
+  const id = { name, toString: () => real.toString(), equals: (other) => real.equals(other === id ? real : other) };
+  return new Proxy(state, {
+    get(target, prop) {
+      if (prop === "id") return id;
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
 }
 
 /** The names a built Worker bundle exports (esbuild's closing `export { a, b as c };`), read as text only. */

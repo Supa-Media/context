@@ -368,6 +368,9 @@ the namespace.
   deploy reads off the gateway (Supa-Media/tex, `scripts/preview-credit-class.mjs`).
 - A stand-in over each binding gives ids by name only and prefixes its own kind, so a caller cannot name another
   kind's object. An object woken with no kind in its name runs nothing and is dropped from memory.
+- The kind's own class sees the name its caller asked for in `state.id.name`, without the kind. A person's Tex and a
+  bot's store check that name against the owner a call names; with the kind left in it, Tex could reach nobody's
+  chat or notes on a new preview (found on #1894's preview, 2026-12-25).
 - Production and staging never load the preview entry, and their bindings in the same file are not touched.
 
 **What it does not do.** A preview without Tex makes two namespaces: the gateway's and its emulators'. The emulators
