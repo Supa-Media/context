@@ -128,6 +128,7 @@ jobs:
           # `node scripts/check-mobile-outside-reads.mjs --filter` prints what
           # is missing; Fast repository guards fails until it is here.
           - '.github/workflows/**'
+          - 'packages/collaboration/src/**'
           - '.github/workflows/deploy-mobile-native.yml'
           - 'apps/convex/functions/agentGrant.ts'
           - 'apps/convex/functions/files.ts'
