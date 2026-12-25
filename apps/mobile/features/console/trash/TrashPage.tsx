@@ -13,6 +13,7 @@ import { space } from "../../design/tokens";
 import { toFileError } from "../files/browser";
 import { useObjectMoves } from "../files/useObjectMoves";
 import { relativeTime } from "../format";
+import type { TrashListing } from "./gatewayTrashList";
 import { useTrashListing } from "./useTrashListing";
 import {
   byLine,
@@ -52,7 +53,6 @@ export function TrashPage({
   onOpen: (path: string) => void;
   onClose: () => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const { listing, refused } = useTrashListing(workspaceId);
   const restoreAction = useAction(api.functions.files.restoreTrashEntry);
   const objectMoves = useObjectMoves();
@@ -77,6 +77,39 @@ export function TrashPage({
       .finally(() => setRestoring(null));
   };
 
+  return (
+    <TrashView compact={compact} listing={listing} refused={refused} failure={failure} restored={restored} restoring={restoring} now={now} onRestore={restore} onOpen={onOpen} onClose={onClose} />
+  );
+}
+
+/** What the page draws, given its list: apart from the reads, so the test page can show it (`?screen=trash`). */
+export function TrashView({
+  compact,
+  listing,
+  refused = false,
+  failure = null,
+  restored,
+  restoring,
+  now,
+  onRestore,
+  onOpen,
+  onClose,
+}: {
+  compact: boolean;
+  /** Undefined while it is being read. */
+  listing: TrashListing | undefined;
+  refused?: boolean;
+  failure?: string | null;
+  /** Put back while the page was open. */
+  restored: readonly TrashItem[];
+  /** The `trash` path being put back now. */
+  restoring: string | null;
+  now: number;
+  onRestore: (item: TrashItem) => void;
+  onOpen: (path: string) => void;
+  onClose: () => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
   const back = new Set(restored.map((item) => item.trash));
   const items = (listing?.items ?? []).filter((item) => !back.has(item.trash));
   const { soon, later } = groupTrash(items, now);
@@ -89,7 +122,7 @@ export function TrashPage({
       compact={compact}
       busy={restoring === item.trash}
       disabled={restoring !== null}
-      onRestore={() => restore(item)}
+      onRestore={() => onRestore(item)}
       onOpen={item.kind === "file" ? () => onOpen(item.path) : undefined}
     />
   );
