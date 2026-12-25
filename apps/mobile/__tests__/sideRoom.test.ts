@@ -8,10 +8,13 @@
  *  3. A width being dragged does not ease, and one open as the page loads is simply there.
  *  4. Under reduced motion it is at once.
  *  5. The tabs over the page go with its edge, and turned round on the way they carry on from where they were seen.
- *  6. A main button shows its press as the finger lands, and Copy draws a tick only once it has copied.
+ *  6. A page drawn without the panel takes it away and brings it back at once, whatever was moving, and a panel its page
+ *     folds as it opens is never seen; the keyboard goes on to the page (SUPA-430).
+ *  7. A main button shows its press as the finger lands, and Copy draws a tick only once it has copied.
  *
  * SABOTAGE: drop `moving` from the null return and 2 fails; put MOVING on always and 3 fails; drop `reduced` and 4
- * fails; measure in `CardTop` without cancelling and 5 fails; take `delayPressIn` off the button and 6 fails.
+ * fails; measure in `CardTop` without cancelling and 5 fails; ignore `inPage` and 6 fails;
+ * take `delayPressIn` off the button and 7 fails.
  */
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
@@ -93,6 +96,58 @@ describe("a side panel", () => {
     draw(true);
     draw(false);
     expect(room()).toBeNull();
+  });
+});
+
+describe("a page drawn without the panel", () => {
+  const left = jest.fn();
+  const page = (open: boolean, inPage: boolean) =>
+    act(() => root.render(createElement(SideRoom, { open, inPage, width: 300, closed: null, edge: "left", testID: "room", onLeftFocused: left, children: createElement("button", { id: "row" }, "row") })));
+  const drawn = () => settle();
+  beforeEach(() => left.mockClear());
+
+  test("takes it away and brings it back at once", () => {
+    page(true, true);
+    drawn();
+    page(false, false);
+    expect(room()).toBeNull();
+    page(true, true);
+    expect(room()!.style.width).toBe("300px");
+    expect(room()!.style.transition).toBe("");
+  });
+
+  test("ends a slide started by hand", () => {
+    page(true, true);
+    drawn();
+    page(false, true);
+    expect(room()!.style.transition).not.toBe("");
+    page(false, false);
+    expect(room()).toBeNull();
+    page(false, true);
+    expect(room()).toBeNull();
+  });
+
+  test("a panel the page folds as it opens goes with no slide; one hidden by hand after that slides", () => {
+    page(false, false);
+    drawn();
+    page(true, true);
+    page(false, true);
+    expect(room()).toBeNull();
+    drawn();
+    page(true, true);
+    expect(room()!.style.transition).not.toBe("");
+  });
+
+  test("hands on the keyboard only when it was in the panel", () => {
+    page(true, true);
+    drawn();
+    page(false, false);
+    expect(left).not.toHaveBeenCalled();
+    page(true, true);
+    drawn();
+    host.querySelector<HTMLElement>("#row")!.focus();
+    page(false, false);
+    expect(left).toHaveBeenCalledTimes(1);
   });
 });
 

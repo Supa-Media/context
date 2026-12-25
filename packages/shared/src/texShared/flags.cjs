@@ -301,7 +301,7 @@ const FLAGS = Object.freeze({
   },
   "app.no-empty-frame": {
     label: "Pages open with no empty frame",
-    description: "Agent Mail, a note or a folder page whose code is already downloaded is drawn in the frame it opens in. Off: an empty page shows for a moment first (SUPA-430).",
+    description: "Agent Mail, a note or a folder page whose code is already downloaded is drawn in the frame it opens in, and the file list goes and comes back at once with Agent Mail. Off: an empty page shows for a moment first, and the list slides (SUPA-430).",
     added: "2026-12-25",
     expires: "2027-01-01",
   },
