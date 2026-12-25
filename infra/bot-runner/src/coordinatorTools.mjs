@@ -13,7 +13,7 @@ import { closedFor, currentOf, findRecords, readRecords, recordsOn } from "./thr
 
 const text = (description) => ({ type: "string", description });
 const THREAD = text("The thread's id, such as t-3.");
-const SIZE = { type: "string", enum: ["small", "medium", "large"], description: "small, medium or large: how capable a model the work needs." };
+const SIZE = { type: "string", enum: ["small", "medium", "large", "lite", "heavy"], description: "lite (small), medium or heavy (large): how capable a model the work needs." };
 const tool = (name, description, properties, required) => ({ name, description, inputSchema: { type: "object", properties, required, additionalProperties: false } });
 
 export const TOOLS = [

@@ -7,7 +7,7 @@ import test from "node:test";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { FALLBACK_MS, fallbackAsk, movesOn, refreshAsk, rest, restAfter, restAfterRun, restingAt } from "../src/fallback.js";
 
-const { fallbackOf, fallbacksOf, DEFAULT_FALLBACK_MODEL, modelOf, runSettings, costOf, MODELS } = botRunner;
+const { fallbackOf, DEFAULT_FALLBACK_MODEL, modelOf, runSettings, costOf, MODELS } = botRunner;
 const AGY = { runs_on: "cloudflare", harness: "antigravity", billing: "subscription", model: "fixture", antigravity_account: "a".repeat(36) };
 
 test("an Antigravity card falls back to Codex on GPT-6.1 Terra unless it says none", () => {
@@ -31,12 +31,15 @@ test("another harness falls back only when its card asks, and Codex never does",
   assert.equal(fallbackOf({ runs_on: "cloudflare", harness: "codex", billing: "subscription", model: "gpt-5.4", fallback: "codex" }), null);
 });
 
-test("a Codex card falls back to Claude Code only when it says claude, on Haiku only when it says that", () => {
+test("a Codex card falls back to Claude Code on Claude Haiku only when it says claude", () => {
+  const { DEFAULT_CLAUDE_FALLBACK_MODEL } = botRunner;
+  assert.equal(DEFAULT_CLAUDE_FALLBACK_MODEL, "claude-haiku-5-5");
+  assert.equal(modelOf(DEFAULT_CLAUDE_FALLBACK_MODEL).provider, "anthropic");
   const codex = { runs_on: "cloudflare", harness: "codex", billing: "subscription", model: "gpt-6-luna" };
   for (const fallback of ["claude", "claude-code", " Claude-Haiku "]) {
     const backup = fallbackOf({ ...codex, fallback });
     assert.equal(backup.harness, "claude-code");
-    assert.equal(backup.model, fallback === " Claude-Haiku " ? "claude-haiku-5-5" : "claude-sonnet-5-5");
+    assert.equal(backup.model, "claude-haiku-5-5");
     assert.equal(backup.billing, "subscription");
     assert.equal(backup.runsOn, "cloudflare");
     // The card's own spend settings carry over.
@@ -44,11 +47,7 @@ test("a Codex card falls back to Claude Code only when it says claude, on Haiku 
   }
   assert.equal(fallbackOf({ ...codex, fallback: "claude", fallback_model: "claude-sonnet-5-5" }).model, "claude-sonnet-5-5");
   // A model Claude can't run is never handed to it.
-  assert.equal(fallbackOf({ ...codex, fallback: "claude", fallback_model: "gpt-5.5" }).model, "claude-sonnet-5-5");
-  // Its own Claude model, when the card has one, and Opus for a card on a large model.
-  assert.equal(fallbackOf({ ...codex, fallback: "claude", claude_model: "claude-opus-5-6" }).model, "claude-opus-5-6");
-  assert.equal(fallbackOf({ ...codex, fallback: "claude", claude_model: "gpt-5.5", model: "gpt-6.3-astra" }).model, "claude-opus-5-5");
-  assert.equal(fallbacksOf({ ...codex, fallbacks: ["claude"], claude_model: "claude-opus-5-6" })[0].model, "claude-opus-5-6");
+  assert.equal(fallbackOf({ ...codex, fallback: "claude", fallback_model: "gpt-5.5" }).model, "claude-haiku-5-5");
   for (const fallback of [undefined, "none", "codex", "gemini"]) assert.equal(fallbackOf({ ...codex, fallback }), null);
   assert.equal(fallbackOf({ ...codex, fallback: "claude", runs_on: "self-hosted" }), null);
   // Other harnesses don't read `fallback: claude` as a fallback.

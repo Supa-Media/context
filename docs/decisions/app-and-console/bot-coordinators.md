@@ -12,16 +12,14 @@ person wrote while a bot's helpers were still working, but its main session had 
 - **A turn does no task work, and cannot.** It gets Context and nine thread tools (`coordinatorTools.mjs`): start,
   nudge, stop, finish and restart a thread, settle a row, read the work, a report or a pull request. No shell and no
   file tools are offered, and anything else is denied by the command line, not by the prompt. Each turn is stopped at
-  3 minutes (90 seconds while it ran on the small model) and the next one is told. If a person was still waiting (a slow
-  provider can use up a turn before a reply is sent), the next turn only answers them and has 4 minutes; the rest of the
-  work is in the turn after.
-- **It runs on the card's own model** (`model`), on every turn. Until 2026-12-24 it ran on the small one, and Seyi, whose
-  CTO bot is set to Opus, got its answers from Haiku: "why does the orchestrator always respond in Haiku, it is the most
-  infuriating thing ever". It also decides who does what, so every turn has the model, not only the ones that answer a
-  person. A session started on another model is not gone on with. When a sign-in hits its limit the run ends and the
-  next one starts on the next sign-in, on the same model. Each thread's model follows the size the coordinator gives it,
-  and a size the card names no model for is never smaller than the card's own (`modelClasses.cjs`). The reply slot of
-  every other bot answers on the card's model too. `CARD_MODEL_REPLIES=0` on the runner Worker goes back for both.
+  90 seconds and the next one is told. If a person was still waiting (a slow provider can use up a turn before a reply
+  is sent), the next turn only answers them and has 4 minutes; the rest of the work is in the turn after.
+- **It runs on the card's small model** (`model_small`, or `model_lite`). Each thread's model follows the size the
+  coordinator gives it, after the card's `helper_models:` line. From 2026-12-24 until 2026-12-25 those turns, the reply
+  slot, and unnamed helper sizes ran on the card's own model (context#1557). Seyi, 2026-12-25: helpers and routine turns
+  may use a smaller model than the orchestrator again, and a card may pin helpers to lite, medium or heavy, or to a
+  ceiling or floor. A session started on another model is not gone on with. When a sign-in hits its limit the run ends
+  and the next one starts on the next sign-in, on the same model.
 - **It knows how its people want to be written to.** It starts without reading its long notes, so "Eastern time only" was
   in Context and in none of its replies. One short note beside a person's bots, `people.md` in the folder that holds
   them, is read as a run starts and given to every turn and every thread (`peopleNote.mjs`). It decides wording only and

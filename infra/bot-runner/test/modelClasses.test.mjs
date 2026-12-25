@@ -15,7 +15,7 @@ import { promptOf } from "../src/prompts.js";
 process.env.BOX_MEMORY_MIB ??= "12288";
 
 const { modelOf, MODELS } = botRunner;
-const { modelClassesOf, parseModelClasses, tierOf } = classes;
+const { modelClassesOf, parseModelClasses, tierOf, modelClassOf } = classes;
 const of = (props, harness = "claude-code", model = "claude-opus-5-5", provider = "anthropic") => modelClassesOf(props, { harness, model, provider, modelOf });
 
 test("every listed model has a class by its price, and Fable and Astra are ultra", () => {
@@ -31,25 +31,50 @@ test("every listed model has a class by its price, and Fable and Astra are ultra
 });
 
 test("each harness gets its own small, medium and large, and no class is ever ultra", () => {
-  assert.deepEqual(of({}, "claude-code", "claude-haiku-5-5"), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual(of({}), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
   // Codex on a ChatGPT sign-in lists Luna, Terra and Astra, not the API's models: helpers run Luna unless the card names one.
   assert.deepEqual(of({}, "codex", "gpt-6.3-astra", "openai"), { small: "gpt-6-luna", medium: "gpt-6-luna", large: "gpt-6-luna" });
   assert.equal(of({ model_small: "gpt-5.4-mini" }, "codex", "gpt-6.1-terra", "openai").small, "gpt-5.4-mini");
   // Antigravity's models come from the person's account: the card names them, else the run's own model.
   assert.deepEqual(of({ model_small: "gemini-hydrogen" }, "antigravity", "gemini-neon", "anthropic"), { small: "gemini-hydrogen", medium: "gemini-neon", large: "gemini-neon" });
   // A card can't route a helper to an ultra model, to another provider's model, or to a shell string.
-  assert.deepEqual(of({ model_large: "claude-fable-5-2", model_medium: "gpt-5.4", model_small: "x; rm -rf /" }, "claude-code", "claude-haiku-5-5"), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual(of({ model_large: "claude-fable-5-2", model_medium: "gpt-5.4", model_small: "x; rm -rf /" }), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
   assert.equal(of({ model_large: "gemini-ultra-1" }, "antigravity", "gemini-neon").large, "gemini-neon");
   // An ultra orchestrator with nothing else known never hands its own model to a helper.
   assert.deepEqual(of({ model_small: "gemini-hydrogen" }, "antigravity", "gemini-fable-9"), { small: "gemini-hydrogen", medium: "gemini-hydrogen", large: "gemini-hydrogen" });
   for (const value of Object.values(of({}, "claude-code", "claude-fable-5-2"))) assert.notEqual(tierOf(value, modelOf), "ultra");
 });
 
-test("a card that names no smaller model gets none: its own model runs instead (Seyi, 2026-12-24)", () => {
-  assert.deepEqual(of({}, "claude-code", "claude-opus-5-6"), { small: "claude-opus-5-6", medium: "claude-opus-5-6", large: "claude-opus-5-6" });
-  assert.deepEqual(of({}, "claude-code", "claude-sonnet-5-6"), { small: "claude-sonnet-5-6", medium: "claude-sonnet-5-6", large: "claude-opus-5-5" });
-  assert.deepEqual(of({ model_small: "claude-haiku-5-5" }, "claude-code", "claude-opus-5-6"), { small: "claude-haiku-5-5", medium: "claude-opus-5-6", large: "claude-opus-5-6" });
-  assert.deepEqual(of({}, "codex", "gpt-6.1-terra", "openai"), { small: "gpt-6.1-terra", medium: "gpt-6.1-terra", large: "gpt-6.1-terra" });
+test("a card on a larger model still starts unnamed helper sizes on the class defaults, capped at its own tier", () => {
+  assert.deepEqual(of({}, "claude-code", "claude-opus-5-6"), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual(of({}, "claude-code", "claude-sonnet-5-6"), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-sonnet-5-5" });
+  assert.deepEqual(of({}, "claude-code", "claude-haiku-5-5"), { small: "claude-haiku-5-5", medium: "claude-haiku-5-5", large: "claude-haiku-5-5" });
+  assert.deepEqual(of({ model_small: "claude-haiku-5-5" }, "claude-code", "claude-opus-5-6"), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual(of({}, "codex", "gpt-6.1-terra", "openai"), { small: "gpt-6-luna", medium: "gpt-6-luna", large: "gpt-6-luna" });
+});
+
+test("lite, medium and heavy name the same classes as small, medium and large", () => {
+  assert.deepEqual([modelClassOf("lite"), modelClassOf("small"), modelClassOf("heavy"), modelClassOf("large")], ["small", "small", "large", "large"]);
+  assert.deepEqual(of({ model_lite: "claude-haiku-5-5", model_heavy: "claude-opus-5-5" }), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.equal(helperModel("lite", JSON.stringify({ small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" }), "run"), "claude-haiku-5-5");
+  assert.equal(helperModel("heavy", JSON.stringify({ small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" }), "run"), "claude-opus-5-5");
+});
+
+test("helper_models fixes, caps or raises every helper class", () => {
+  const opus = "claude-opus-5-6";
+  assert.deepEqual(of({ helper_models: "lite" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-haiku-5-5", large: "claude-haiku-5-5" });
+  assert.deepEqual(of({ helper_models: "heavy" }, "claude-code", opus), { small: "claude-opus-5-5", medium: "claude-opus-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual(of({ helper_models: "medium or less" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-sonnet-5-5" });
+  assert.deepEqual(of({ helper_models: "heavy or less" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual(of({ helper_models: "sonnet or less" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-sonnet-5-5" });
+  assert.deepEqual(of({ helper_models: "opus or less" }, "claude-code", "claude-sonnet-5-5"), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual(of({ helper_models: "<= medium" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-sonnet-5-5" });
+  assert.deepEqual(of({ helper_models: "up to medium" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-sonnet-5-5" });
+  assert.deepEqual(of({ helper_models: "medium or more" }, "claude-code", opus), { small: "claude-sonnet-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual(of({ helper_models: ">= medium" }, "claude-code", opus), { small: "claude-sonnet-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual(of({ helper_models: "haiku or less" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-haiku-5-5", large: "claude-haiku-5-5" });
+  // A card that names a class still has that name clamped by the policy.
+  assert.equal(of({ helper_models: "lite", model_large: "claude-opus-5-5" }, "claude-code", opus).large, "claude-haiku-5-5");
 });
 
 test("the container takes only well-formed classes", () => {
@@ -84,6 +109,20 @@ test("dispatch takes a class per group, defaults to medium, and the pool sees it
   await invoke("dispatch", "large", a, "+", "small", b, "+", c);
   const sizes = [...dispatchedGroups(dir).values()].map(([task]) => task.size);
   assert.deepEqual(sizes, ["large", "small", "medium"]);
+});
+
+test("dispatch accepts lite and heavy as small and large", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "runner-classes-alias-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
+  const items = ["a", "b"].map((thread, at) => ({ kind: "mail", note: "m.md", thread, at }));
+  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) =>
+    Response.json({ result: await workList("worker", { items, cursor: 1 }, JSON.parse(init.body).params.arguments) }));
+  const invoke = (...args) => work(dir, call, args);
+  await invoke("start");
+  const [a, b] = (await invoke("list")).map((row) => row.claim);
+  await invoke("dispatch", "heavy", a, "+", "lite", b);
+  assert.deepEqual([...dispatchedGroups(dir).values()].map(([task]) => task.size), ["large", "small"]);
 });
 
 test("a retried row carries the orchestrator's words to its next helper, and only that row", async (t) => {

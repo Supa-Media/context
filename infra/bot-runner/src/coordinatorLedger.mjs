@@ -18,7 +18,8 @@ export const MAX_NAME = 80;
 export const MAX_ABOUT = 200;
 export const MAX_BRIEF = 4000;
 export const MAX_NUDGE = 2000;
-const SIZES = ["small", "medium", "large"];
+const SIZES = ["small", "medium", "large", "lite", "heavy"];
+const canonicalSize = (size) => (size === "lite" ? "small" : size === "heavy" ? "large" : size);
 
 /** Whether this box runs a coordinator: only the runner sets COORDINATOR, and only to "1" (`scripts.js`). */
 export const coordinating = (value = process.env.COORDINATOR) => value === "1";
@@ -34,7 +35,8 @@ export function groupOf(id) {
  * the sentence it is found by later, `resume` the old thread whose conversation it goes on in (`threadRecords.mjs`). With no key the coordinator made
  * the task itself; it is put on the ledger here, so a full box keeps it as waiting work instead of losing it.
  */
-export function threadAsk(state, [size, name, brief, ...rest]) {
+export function threadAsk(state, [rawSize, name, brief, ...rest]) {
+  let size = rawSize;
   const option = (word) => rest.find((each) => each.startsWith(word + "="))?.slice(word.length + 1);
   const description = words(option("about"), MAX_ABOUT), resume = option("resume");
   if (resume !== undefined && groupOf(resume) === null) throw Error("No thread");
@@ -43,6 +45,7 @@ export function threadAsk(state, [size, name, brief, ...rest]) {
   const own = keys.length === 1 ? known.get(keys[0]) : undefined;
   const ask = { name: words(name, MAX_NAME) || own?.name || "", brief: String(brief ?? "").trim().slice(0, MAX_BRIEF) || own?.brief || "" };
   if (!SIZES.includes(size) || !ask.name || !ask.brief) throw Error("Thread name");
+  size = canonicalSize(size);
   if (!keys.length) {
     const task = { id: "task-" + randomUUID().slice(0, 8), version: "1", kind: "task", disposition: "actionable", note: ask.name, name: ask.name, brief: ask.brief, at: Date.now() };
     state.forms[task.id] = task;
