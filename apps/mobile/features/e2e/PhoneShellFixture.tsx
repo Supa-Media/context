@@ -6,6 +6,7 @@ import { MailApp } from "../console/agentMail/MailApp";
 import { fakeMail } from "../console/agentMail/fake/api";
 import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
 import { fakePorts } from "../console/agentMail/fake/ports";
+import { ConsoleGrantSessionContext } from "../agent/useConsoleGrant";
 import { ConsoleFrame } from "../console/ConsoleFrame";
 import { useE2EFixtureConsoleData } from "../console/e2eFixtureData";
 import { editorReducer } from "../console/files/editor";
@@ -19,11 +20,12 @@ import { PhoneShellForced, usePhoneShellState } from "../console/phoneShell/useP
 import type { ConsoleData } from "../console/types";
 import { harborPlaces, harborTree } from "./phoneShellNotes";
 import { FakeTex } from "./AgentMailFixture";
+import { NO_GATEWAY, standInForTex } from "./phoneShellTex";
 
 /**
- * The phone shell with made-up notes and mail (`?screen=phone-shell`), for comparing with the mock approved on
- * 2026-12-24 and for `e2e/webkit/phoneShell.spec.ts`. `at=mail` is its Mail tab over the made-up mail; anything else
- * is the real `ConsoleFrame` on Notes, or on the note `note` names.
+ * The phone shell with made-up notes, mail and Tex (`?screen=phone-shell`), for comparing with the two mocks approved on
+ * 2026-12-24. `at=mail` is its Mail tab over the made-up mail; anything else is the real `ConsoleFrame` on Notes, or on
+ * the note `note` names. `talk=now` has a talk with Tex going on.
  */
 const WORKSPACE = "harbor-crew";
 
@@ -32,16 +34,20 @@ const client = {
     onUpdate: () => () => {},
     localQueryResult: () => harborPlaces()[getFunctionName(query).split(":").at(-1)!],
   }),
-  action: async () => ({ results: [], sources: [] }),
+  action: async (action: FunctionReference<"action">) =>
+    getFunctionName(action).endsWith(":mintConsoleGrant") ? { accessToken: "made-up", expiresAt: Date.now() + 3_600_000, scopes: [] } : { results: [], sources: [] },
   query: async () => null,
   mutation: async () => null,
 } as unknown as ConvexReactClient;
 
 export function PhoneShellFixture() {
-  const { at } = useLocalSearchParams<{ at?: string }>();
+  const { at, talk } = useLocalSearchParams<{ at?: string; talk?: string }>();
+  useState(() => standInForTex(talk === "now"));
   return (
     <ConvexProvider client={client}>
-      <PhoneShellForced.Provider value>{at === "mail" ? <InMail /> : <InNotes />}</PhoneShellForced.Provider>
+      <ConsoleGrantSessionContext.Provider value="made-up">
+        <PhoneShellForced.Provider value>{at === "mail" || at === "nobody" || at === "nobody-member" ? <InMail at={at} /> : <InNotes />}</PhoneShellForced.Provider>
+      </ConsoleGrantSessionContext.Provider>
     </ConvexProvider>
   );
 }
@@ -54,6 +60,7 @@ function useHarbor(note: string | null): ConsoleData {
   return {
     ...demo,
     demo: false,
+    endpoint: NO_GATEWAY,
     referrals: undefined,
     sharedInbox: undefined,
     activity: undefined,
@@ -94,15 +101,17 @@ function InNotes() {
   );
 }
 
-function InMail() {
+/** `nobody` is somebody new with no mail, and `nobody-member` one who may not add a bot or invite. */
+function InMail({ at }: { at: string }) {
   const data = useHarbor(null);
   const shell = usePhoneShellState({ phone: true, signedIn: true, page: "mail" });
   const [open, setOpen] = useState(true);
   const mail: MailRoute = { open, workspaceId: WORKSPACE, slug: WORKSPACE, me: "@ada", openMail: () => setOpen(true), openThread: () => {}, closeMail: () => setOpen(false), toggle: () => {} };
   const ports = useMemo(() => {
     learnFakeBots(fakeBots());
-    return fakePorts(fakeMail(), { Tex: FakeTex });
-  }, []);
+    if (at === "mail") return fakePorts(fakeMail(), { Tex: FakeTex });
+    return fakePorts(fakeMail({ threads: [], directs: [], bosses: [], peers: [], closed: [] }), { Tex: FakeTex, ...(at === "nobody" ? { addBot: () => {}, invite: () => {} } : {}) });
+  }, [at]);
   const none = () => {};
   return (
     <PhoneShell
@@ -111,10 +120,9 @@ function InMail() {
       page="other"
       mail={mail}
       files={{ onSearch: none, switcherProps: { data, label: "Harbor crew", onOpenContext: none } }}
-      tools={{ tex: null, author: "@ada" }}
+      tools={{ tex: { workspaceId: "ada", endpoint: data.endpoint }, author: "@ada" }}
       you={{ onWorkspace: none, onSettings: none }}
-      newNote={{ onPress: none }}
-      onRecord={none}
+      makes={{ note: { onPress: none } }}
     >
       <MailApp ports={ports} onBack={none} />
     </PhoneShell>

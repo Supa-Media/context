@@ -67,6 +67,13 @@
 
 let epoch = 0;
 
+/** File waiting edits by account. */
+let typingEpoch = 0;
+
+export function currentTypingEpoch(): number {
+  return typingEpoch;
+}
+
 /** The session writes made from now on belong to. */
 export function currentEpoch(): number {
   return epoch;
@@ -78,7 +85,8 @@ export function currentEpoch(): number {
  * Called by `forgetLocalCopies` before it removes anything. Returns the new
  * epoch so a caller can assert on it rather than on a private counter.
  */
-export function endSession(): number {
+export function endSession(options: { keepTyping?: boolean } = {}): number {
   epoch += 1;
+  if (options.keepTyping !== true) typingEpoch += 1;
   return epoch;
 }

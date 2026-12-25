@@ -40,7 +40,15 @@ export interface SectionActs {
   onNew: (byKey: boolean) => void;
 }
 
-type Item = "pin" | "section" | "section-new" | "section-none" | `in:${string}`;
+/** Mute, and marking the whole chat unread. */
+export interface ChatQuiet {
+  muted: boolean;
+  onMute: (byKey: boolean) => void;
+  /** Null where it is unread already. */
+  onUnread: (() => void) | null;
+}
+
+type Item = "pin" | "unread" | "mute" | "section" | "section-new" | "section-none" | `in:${string}`;
 
 /** Move to section: each of theirs, a new one, and out of the one it is in. */
 const sectionItem = ({ names, mine }: SectionActs, color: string): MenuItem<Item> => ({
@@ -55,7 +63,12 @@ const sectionItem = ({ names, mine }: SectionActs, color: string): MenuItem<Item
   ],
 });
 
-export function ChatActs({ chat, name, pinned, onPin, sections, dots, children }: {
+const quietItems = ({ muted, onUnread }: ChatQuiet, color: string): MenuItem<Item>[] => [
+  ...(onUnread === null ? [] : [{ id: "unread" as const, label: "Mark as unread", leading: <Icon name="mail" size={16} color={color} />, testID: "agent-mail-chat-unread" }]),
+  { id: "mute", label: muted ? "Unmute" : "Mute", leading: <Icon name={muted ? "bell" : "bellOff"} size={16} color={color} />, testID: "agent-mail-chat-mute" },
+];
+
+export function ChatActs({ chat, name, pinned, onPin, sections, quiet, dots, children }: {
   chat: string;
   name: string;
   pinned: boolean;
@@ -63,6 +76,8 @@ export function ChatActs({ chat, name, pinned, onPin, sections, dots, children }
   onPin: (byKey: boolean) => void;
   /** Absent where a chat is only a face: P pins it there. */
   sections?: SectionActs;
+  /** Absent where it has no mail to be quiet about. */
+  quiet?: ChatQuiet;
   /** How far from the end the three dots sit, on the row's middle, and how big they are; null where there is no room for them. */
   dots: { right: number; size: number } | null;
   children: (holds: Holds) => ReactNode;
@@ -115,13 +130,15 @@ export function ChatActs({ chat, name, pinned, onPin, sections, dots, children }
       )}
       {menu === null ? null : (
         <Menu<Item>
-          items={[{ id: "pin", label: pinned ? "Unpin" : "Pin to top", ...(pointer ? { shortcut: "P" } : {}), leading: <Icon name="pin" size={16} color={colors.accent} />, testID: "agent-mail-pin" }, ...(sections === undefined ? [] : [sectionItem(sections, colors.accent)])]}
+          items={[{ id: "pin", label: pinned ? "Unpin" : "Pin to top", ...(pointer ? { shortcut: "P" } : {}), leading: <Icon name="pin" size={16} color={colors.accent} />, testID: "agent-mail-pin" }, ...(sections === undefined ? [] : [sectionItem(sections, colors.accent)]), ...(quiet === undefined ? [] : quietItems(quiet, colors.accent))]}
           anchor={menu.anchor}
           onSelect={(id) => {
             if (id === "pin") return act(menu.byKey);
             setMenu(null);
             setOver(false);
-            if (id === "section-new") sections?.onNew(menu.byKey);
+            if (id === "mute") quiet?.onMute(menu.byKey);
+            else if (id === "unread") quiet?.onUnread?.();
+            else if (id === "section-new") sections?.onNew(menu.byKey);
             else if (id === "section-none") sections?.onMove(null, menu.byKey);
             else if (id.startsWith("in:") && id.slice(3) !== sections?.mine) sections?.onMove(id.slice(3), menu.byKey);
           }}

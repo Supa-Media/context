@@ -10,8 +10,10 @@
  * dropping the repository check, the read-only permissions or the workspace from the kept key fails its own test.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { before, beforeEach, test } from "node:test";
 
+import featureFlags from "../../../packages/shared/src/texShared/flags.cjs";
 import { serveRunnerGate } from "../src/botRunner/gate.js";
 import { forgetPulls, pullState } from "../src/botRunner/pullState.js";
 import { forgetPlaces } from "../src/botRunner/texBotCard.js";
@@ -24,6 +26,7 @@ const RUN = `bx_${"a".repeat(32)}`;
 const ASSIGN = { op: "assign", jobId: "job1", part: 1, brief: "Fix the page.", title: "Fix" };
 const CARD = "bots/nora/ledger/about.md";
 const onTex = (lines = {}) => ({ notes: { [CARD]: card({ harness: "pi", ...lines }) } });
+const ANYONE = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.defaultOn === true).map(([id]) => id);
 beforeEach(() => (forgetPlaces(), forgetPulls()));
 
 /** The runner, answering `answer` and keeping what it was sent. */
@@ -89,6 +92,8 @@ test("another bot's or workspace's grant reaches only its own box, whatever the 
 test("a flag off, a bot not on Tex, one with its own engine and a paused one start nothing; what runs can still be stopped", async () => {
   for (const [lines, flags, error] of [
     [{}, FLAGS.filter((each) => each !== "bots.on-tex"), "off"], [{}, FLAGS.filter((each) => each !== "bots.grant-per-run"), "off"],
+    // What a person who isn't staff holds with nothing set in the console: our cloud's box is not theirs.
+    [{}, ANYONE, "off"], [{}, FLAGS.filter((each) => each !== "bots.helpers-box"), "off"],
     [{ system: null }, FLAGS, "not_on_tex"], [{ harness: "claude-code" }, FLAGS, "not_on_tex"], [{ paused: "true" }, FLAGS, "paused"],
   ]) {
     forgetPlaces();
@@ -134,7 +139,7 @@ before(async () => {
 const HEAD = "d".repeat(40);
 const TOKEN = `ghs_${"T".repeat(36)}`;
 /** GitHub, with one open pull request whose checks are `runs`, and what it was asked. */
-function github({ pull = { state: "open", merged: false, head: { sha: HEAD } }, runs = [], status = { total_count: 0, state: "pending" }, code = 200 } = {}) {
+function github({ pull = { state: "open", merged: false, head: { sha: HEAD } }, runs = [], status = { total_count: 0, state: "pending" }, code = 200, named = [WS, "ws_kim"].map((id) => createHash("sha256").update(id).digest("hex")).join(",") } = {}) {
   const calls = [];
   const fetcher = async (url, init) => {
     const path = new URL(url).pathname;
@@ -143,7 +148,7 @@ function github({ pull = { state: "open", merged: false, head: { sha: HEAD } }, 
     if (code !== 200) return Response.json({}, { status: code });
     return Response.json(path.endsWith("/check-runs") ? { check_runs: runs } : path.endsWith("/status") ? status : pull);
   };
-  return { calls, read: (over = {}) => pullState({ BOT_GITHUB_APP_ID: "1", BOT_GITHUB_INSTALLATION_ID: "2", BOT_GITHUB_APP_KEY: pem }, { workspaceId: WS, pull: "acme/app#12", repos: ["acme/app"], fetcher, ...over }) };
+  return { calls, read: (over = {}) => pullState({ BOT_GITHUB_APP_ID: "1", BOT_GITHUB_INSTALLATION_ID: "2", BOT_GITHUB_APP_KEY: pem, BOT_GITHUB_WORKSPACES: named }, { workspaceId: WS, pull: "acme/app#12", repos: ["acme/app"], fetcher, ...over }) };
 }
 const did = (conclusion) => ({ status: "completed", conclusion });
 
@@ -189,6 +194,16 @@ test("a repository the environment does not list, or a name that is no pull requ
   }
 });
 
+test("a pull request is read for the workspaces the App is set up for", async () => {
+  for (const workspaceId of ["ws_other", "", undefined]) {
+    const hub = github();
+    assert.deepEqual([await hub.read({ workspaceId }), hub.calls], [null, []], String(workspaceId));
+  }
+  // One already read is not answered from what was kept once its workspace is off the list.
+  assert.notEqual(await github().read(), null);
+  assert.equal(await github({ named: "" }).read(), null);
+});
+
 test("status carries it, from the repositories of the bot's own environment, paused or not", async () => {
   const w = await world({ notes: { [CARD]: card({ harness: "pi", environment: "web", paused: "true" }), "bots/nora/environments/web.md": "---\nkind: environment\nrepos: [acme/app]\n---\n" } });
   const session = runOf("ledger", { flags: [] });
@@ -203,12 +218,13 @@ test("status carries it, from the repositories of the bot's own environment, pau
 
 // ── The box itself, as the runner asks the gate for one ──
 
-async function gate(lines, { helper = true, env = {}, flags = ["bots.runner", ...FLAGS] } = {}) {
+async function gate(lines, { helper = true, marked = helper, env = {}, flags = ["bots.runner", ...FLAGS], onTex = 0, limitOnTex = 10, spentUsd = 0, raisedUsd = 0 } = {}) {
   const ends = [];
   const tried = [];
+  const asked = [];
   const deps = {
-    controlPlane: { botRunGrant: async () => ({ grant: { accessToken: `cat_${"1".repeat(64)}`, grantId: "g1", expiresAt: 1 } }), botRunEnd: async (_workspace, { grants }) => (ends.push(grants), { status: "ended" }) },
-    resolve: async () => ({ workspaceId: WS, flags }),
+    controlPlane: { botRunGrant: async (_workspace, ask) => (asked.push(ask.helper), { grant: { accessToken: `cat_${"1".repeat(64)}`, grantId: "g1", expiresAt: 1 } }), botRunEnd: async (_workspace, { grants }) => (ends.push(grants), { status: "ended" }) },
+    resolve: async () => ({ workspaceId: WS, flags, actorClientId: `context_bot_runner_ledger${marked ? ".helper" : ""}` }),
     openStore: async () => ({}),
     attach: (store) => { store.treeFacts = async () => ({ served: true, props: [] }); },
     findCard: async () => ({ path: CARD, props: { runs_on: "cloudflare", billing: "subscription", daily_limit: "10", ...lines }, name: "Ledger", owner: "@nora", mine: true }),
@@ -217,10 +233,15 @@ async function gate(lines, { helper = true, env = {}, flags = ["bots.runner", ..
     callTool: async () => ({ content: [] }),
     extraSecrets: async () => [],
     wait: async () => undefined,
+    botSpent: async (_env, workspaceId, who) => {
+      assert.deepEqual([workspaceId, who], [WS, { owner: "@nora", bot: "ledger" }]);
+      if (onTex === null) throw new Error("not counted");
+      return { usd: onTex, limitUsd: limitOnTex, over: onTex >= limitOnTex, until: 1 };
+    },
   };
-  const body = { workspaceId: WS, bot: "ledger", owner: "@nora", botName: "Ledger", spentUsd: 0, raisedUsd: 0, inject: true, ...(helper ? { helper: true } : {}) };
+  const body = { workspaceId: WS, bot: "ledger", owner: "@nora", botName: "Ledger", spentUsd, raisedUsd, pausedMailed: true, inject: true, ...(helper ? { helper: true } : {}) };
   const response = await serveRunnerGate(new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify(body) }), { CONTEXT_BOT_RUNNER: "on", PUBLIC_ORIGIN: "https://mcp.example.invalid", ...env }, deps);
-  return { ...(await response.json()), ends, tried: tried.length };
+  return { ...(await response.json()), ends, asked, tried: tried.length };
 }
 
 test("a box for helpers opens on Claude Code for a bot on Tex, and for no other bot", async () => {
@@ -230,11 +251,20 @@ test("a box for helpers opens on Claude Code for a bot on Tex, and for no other 
   for (const [lines, options] of [
     [{ harness: "claude-code" }], [{ harness: "pi" }], [{ system: "tex", harness: "claude-code" }],
     [{ system: "tex", harness: "pi" }, { flags: only("bots.on-tex") }], [{ system: "tex", harness: "pi" }, { flags: only("bots.grant-per-run") }],
+    [{ system: "tex", harness: "pi" }, { flags: only("bots.helpers-box") }], [{ system: "tex", harness: "pi" }, { flags: ANYONE }],
   ]) {
     const said = await gate(lines, options);
     assert.deepEqual([said.skip, said.run, said.tried, said.ends.length, said.ends[0]?.length], ["not on tex", undefined, 0, 1, 1], JSON.stringify(lines));
   }
   assert.equal((await gate({ system: "tex", harness: "pi", paused: "true" })).skip, "paused");
+});
+
+test("the box holds a grant marked a helper's, and one that comes back unmarked is ended, never handed over", async () => {
+  const opened = await gate({ system: "tex", harness: "pi" });
+  assert.deepEqual([opened.asked, typeof opened.run.grant], [[true], "string"]);
+  const unmarked = await gate({ system: "tex", harness: "pi" }, { marked: false });
+  assert.deepEqual([unmarked.skip, unmarked.run, unmarked.ends.length, unmarked.ends[0].length], ["not marked", undefined, 1, 1]);
+  assert.deepEqual((await gate({ harness: "claude-code" }, { helper: false })).asked, [undefined], "a bot's own run is not marked");
 });
 
 test("where Tex answers the bot, its helpers' box still opens and any other start of the box is held", async () => {
@@ -248,4 +278,26 @@ test("a start that doesn't ask for helpers is what it was, flags on or off", asy
     assert.equal((await gate({ harness: "claude-code" }, { helper: false, flags })).run.harness, "claude-code");
     assert.equal((await gate({ system: "tex", harness: "pi" }, { helper: false, flags })).skip, "self-hosted");
   }
+});
+
+test("a helper's box counts what the bot spent on Tex against the same daily limit, and Raise lifts it", async () => {
+  const card = { system: "tex", harness: "pi" };
+  for (const [counts, open] of [
+    [{ onTex: 9.99 }, true], [{ onTex: 10 }, false], [{ spentUsd: 10 }, false], [{ onTex: 10, raisedUsd: 5 }, true], [{ onTex: 12, limitOnTex: 15 }, true], [{ spentUsd: 12, limitOnTex: 15 }, true], [{ onTex: 15, limitOnTex: 15 }, false], [{ onTex: 6, spentUsd: 6 }, true],
+  ]) {
+    const said = await gate(card, counts);
+    assert.deepEqual([said.run !== undefined, said.paused === true, said.tried], [open, !open, open ? 1 : 0], JSON.stringify(counts));
+  }
+  const unread = await gate(card, { onTex: null });
+  assert.deepEqual([unread.skip, unread.tried, unread.ends.length], ["workspace busy", 0, 1], "never read as nothing spent");
+  assert.equal((await gate({ harness: "claude-code" }, { helper: false, onTex: null })).run.harness, "claude-code");
+});
+
+test("what a box spent is counted on the bot it names and its person, and one not counted says so", async () => {
+  const told = [];
+  const ask = async (fields, countSpend) => (await serveRunnerGate(new Request("https://gate/runner/spend", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "Nora", usd: 0.5, key: "b1:1", ...fields }) }), {}, { controlPlane: {}, countSpend })).json();
+  assert.deepEqual(await ask({}, async (_env, ...rest) => { told.push(rest); return { usd: 0.5 }; }), { ok: true });
+  assert.deepEqual(told, [[WS, { owner: "@nora", bot: "ledger", usd: 0.5, key: "b1:1" }]]);
+  assert.deepEqual(await ask({}, async () => { throw new Error("not counted"); }), { ok: false });
+  for (const bad of [{ usd: -1 }, { usd: "5" }, { key: "" }, { key: undefined }]) assert.deepEqual(await ask(bad), { ok: false }, JSON.stringify(bad));
 });

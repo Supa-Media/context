@@ -310,3 +310,15 @@ test('a machine-runner release never becomes the release the Mac app updates fro
   assert.ok(steps.length > 0, 'the release step is found');
   for (const step of steps) assert.match(step, /\n\s*make_latest:\s*false\s*\n/);
 });
+
+// A published runner can't be taken back: every runner that updates itself has it. So a run that only tries the build
+// and the signing publishes nothing, and nothing but the job the tick guards may write to the repository.
+test('a machine-runner run publishes only when it is told to', () => {
+  const text = readFileSync(new URL('../.github/workflows/release-machine-runner.yml', import.meta.url), 'utf8');
+  assert.match(text, /\n      publish:\n(?:        .*\n)*?        default: false\n        type: boolean\n/);
+  const jobs = text.slice(text.indexOf('\njobs:\n')).split(/\n(?=  [a-z][\w-]*:\n)/).slice(1);
+  const publishing = jobs.filter((job) => /action-gh-release|contents: write|gh release/.test(job));
+  assert.equal(publishing.length, 1, 'one job publishes');
+  assert.match(publishing[0], /\n    if: inputs\.publish\n/);
+  assert.match(publishing[0], /\n    needs: \[version, checksums\]\n/);
+});

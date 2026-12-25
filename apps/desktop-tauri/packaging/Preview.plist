@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Laid over `app/Info.plist` in a preview. `context://` links belong to the app
+  the person uses, so a preview does not offer to open them.
+-->
+<plist version="1.0">
+  <dict>
+    <key>CFBundleURLTypes</key>
+    <array/>
+  </dict>
+</plist>

@@ -16,6 +16,7 @@ import { computersReader } from "./botComputersIO";
 import { OWN_COMPUTERS_FLAG } from "../../../computers/ownComputersFlag";
 import { useFlagWhereConnected } from "../../../../flags/useFlag";
 import { workItemsOf, type WorkAct, type WorkItem } from "./botWork";
+import { runOrderOf, type ProviderId, type RunOrder } from "./runOrder";
 import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup";
 
 export type Refused = { readonly error: string };
@@ -84,6 +85,10 @@ export interface BotRunIO {
   /** Seals a network secret for one host of the environment (`header` Authorization and `scheme` Bearer when left out). */
   saveSecret(bot: string, secret: NewNetworkSecret): Promise<{ host: string } | Refused>;
   removeSecret(bot: string, environment: string, host: string): Promise<{ removed: boolean } | Refused>;
+  /** The model providers its runs try, in the gateway's order; on `environment` (null for none) instead of its card's when given. */
+  order?(bot: string, environment?: string | null): Promise<RunOrder | Refused>;
+  /** Saves its backups in order; `stale` when the card changed since `revision`. */
+  saveOrder?(bot: string, backups: readonly ProviderId[], revision: string): Promise<{ order: RunOrder | null } | (Refused & { stale?: boolean })>;
 }
 
 /** A network secret as the gateway lists it: Cloudflare adds `header` to the bot's requests to `host`. */
@@ -258,6 +263,16 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const answer = await call({ op: "secret-remove", bot, environment, host });
       const body = ok(answer);
       return body?.ok === true ? { removed: body.removed === true } : refusalOf(answer, "That secret wasn't removed. Try again.");
+    },
+    order: async (bot, environment) => {
+      const answer = await call({ op: "order", bot, ...(environment === undefined ? {} : { environment }) });
+      return runOrderOf(ok(answer)) ?? refusalOf(answer, "Couldn’t load logins. Try again.");
+    },
+    saveOrder: async (bot, backups, revision) => {
+      const answer = await call({ op: "order-save", bot, backups, revision });
+      const body = ok(answer);
+      if (body?.ok === true) return { order: runOrderOf(record(body.order)) };
+      return { ...refusalOf(answer, "Couldn’t save."), ...(record(answer?.body)?.stale === true ? { stale: true } : {}) };
     },
   };
 }

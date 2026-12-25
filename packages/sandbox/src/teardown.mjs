@@ -41,8 +41,11 @@ export function previewTokenOf(name) {
  * Empty one bucket through the R2 REST API, a page at a time, always from the
  * start (the listing changes as objects go), then delete it. The same calls as
  * account erasure (apps/convex/functions/lib/cloudflare/erase.ts).
+ *
+ * Past `deadline` no further objects are deleted: the bucket is left, with
+ * `gone: false`, for a later run to carry on. An empty bucket is still deleted.
  */
-export async function emptyAndDeleteBucket(api, account, bucket, { log = console.log } = {}) {
+export async function emptyAndDeleteBucket(api, account, bucket, { log = console.log, deadline = Infinity, now = Date.now } = {}) {
   const path = `/accounts/${account}/r2/buckets/${encodeURIComponent(bucket)}`;
   let deleted = 0;
   for (let round = 0; round < MAX_EMPTY_ROUNDS; round += 1) {
@@ -55,10 +58,15 @@ export async function emptyAndDeleteBucket(api, account, bucket, { log = console
       return { deleted, gone: true };
     }
     for (let start = 0; start < keys.length; start += DELETE_CONCURRENCY) {
-      await Promise.all(keys.slice(start, start + DELETE_CONCURRENCY).map((key) =>
+      if (now() >= deadline) {
+        log(`out of time emptying R2 bucket ${bucket} (${deleted} object(s) removed)`);
+        return { deleted, gone: false };
+      }
+      const batch = keys.slice(start, start + DELETE_CONCURRENCY);
+      await Promise.all(batch.map((key) =>
         api.request("DELETE", `${path}/objects/${key.split("/").map(encodeURIComponent).join("/")}`)));
+      deleted += batch.length;
     }
-    deleted += keys.length;
   }
   throw new Error(`R2 bucket ${bucket} still holds objects after ${MAX_EMPTY_ROUNDS} pages`);
 }
@@ -75,11 +83,18 @@ export async function listAccountTokens(api, account) {
   throw new Error(`account tokens have more than ${MAX_TOKEN_PAGES} pages; none were revoked.`);
 }
 
-/** Revoke every scoped token minted for one of pull request `n`'s buckets (exact name only). */
+/** How many keys one account holds: the number alone, never a name, an id or which account. */
+export function keyCountLine(count, at, accounts, when) {
+  return `Cloudflare account keys: ${count} in total ${when}${accounts > 1 ? ` (storage account ${at + 1} of ${accounts})` : ""}.`;
+}
+
+/** Revoke every scoped token minted for one of pull request `n`'s buckets (exact name only), and log each account's total. */
 export async function revokePreviewTokens(api, accounts, n, { log = console.log } = {}) {
   let revoked = 0;
-  for (const account of accounts) {
-    for (const token of await listAccountTokens(api, account)) {
+  for (const [at, account] of accounts.entries()) {
+    const tokens = await listAccountTokens(api, account);
+    log(keyCountLine(tokens.length, at, accounts.length, `before pull request #${n}'s are revoked`));
+    for (const token of tokens) {
       if (previewTokenOf(token?.name)?.pr !== String(n)) continue;
       await api.request("DELETE", `/accounts/${account}/tokens/${encodeURIComponent(token.id)}`);
       log(`revoked R2 token "${token.name}"`);

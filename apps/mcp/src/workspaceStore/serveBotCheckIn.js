@@ -5,15 +5,16 @@
  * first. All of it is in this object, so one call answers it.
  *
  * It only ever says yes. The binding is read from its row on every call, never kept, and the bot is judged by the
- * gateway's own rule (`orient/boundAs.js`) over the cards this reader may see. An unbound connection, a stale name, a
- * mailbox its managed runner holds, a name only a listing of the tree settles, or facts this object cannot answer are
+ * gateway's own rule (`orient/judgeBotCard.js`) over the cards here. An unbound connection, a stale name, a mailbox
+ * its managed runner holds, a card that does not settle it, or facts this object cannot answer are
  * all `{served: true}` with no bot: nothing is recorded, and the gateway judges it as it did before.
  *
  * Unread lifecycle sheets must be handed over before the queue is read, and their bytes may be outside this object, so
  * where there are any it answers their paths and records nothing; the gateway hands them over and then checks in.
  */
 
-import { boundAs } from "../orient/boundAs.js";
+import { boundByReadCard } from "../orient/boundAs.js";
+import { speakersOf } from "../tools/notes/botCards.js";
 import { mailBots } from "./mailBots.js";
 import { waitForMarks } from "./marks.js";
 import { serveBotCheck, withArrival } from "./serveBotCheck.js";
@@ -37,7 +38,12 @@ async function botOf(store, fields, factsOf) {
     },
   };
   const bots = (store.mailBots ??= mailBots(store.sql)).of(fields.grantId);
-  const bot = await boundAs(reader, fields.asked, async () => bots, {
+  if (fields.cardAnswerOff !== true) {
+    // Judged over every card here, as the gateway's own ask is (`botCardFacts.js`).
+    const answer = bots.length === 0 ? null : await factsOf({ ask: "botCard", asked: fields.asked, bound: bots, owners: speakersOf(reader), clientId: fields.clientId });
+    return answer?.served === true && typeof answer.verdict?.bot === "string" ? answer.verdict.bot : null;
+  }
+  const bot = await boundByReadCard(reader, fields.asked, async () => bots, {
     cardOf: async () => {
       throw new Error("only the gateway lists the tree");
     },

@@ -7,17 +7,15 @@
 
 import { errorWords } from "../../browser/errorWords";
 import { useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { TextLink } from "../../../../design/components/TextLink";
 import { Switch } from "../../../../design/components/Switch";
 import { Text } from "../../../../design/components/Text";
-import { useFieldEdge } from "../../../../design/fieldEdge";
-import { useFieldFont } from "../../../../design/fieldFont";
-import { fonts, pointerType, radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { pointerType, space } from "../../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { MAX_ROUTINE_TIMES } from "@context/shared/src/areaRoutines.cjs";
 import { draftWords, readTime, REPEATS, ROUTINE_ZONE_WORDS, withRepeats, type Draft, type Repeats } from "./areaRoutines";
 import { Field } from "./panelFields";
@@ -50,9 +48,6 @@ export function RoutineEditor({
   onDone: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont(pointerType.ui);
-  const { edge, marks } = useFieldEdge();
   const adding = onCreate !== undefined;
   const [draft, setDraft] = useState(initial);
   const [name, setName] = useState(initial.name);
@@ -131,20 +126,16 @@ export function RoutineEditor({
   return (
     <View style={styles.box} testID={adding ? "area-panel-routine-new" : `area-panel-routine-edit-${path ?? ""}`}>
       <Field label="Name">
-        <TextInput
+        <TextField
+          label="Routine name"
+          labelHidden
+          size="md"
           value={name}
           onChangeText={setName}
-          onFocus={marks.onFocus}
-          onBlur={() => {
-            marks.onBlur();
-            commitName();
-          }}
+          onBlur={commitName}
           onSubmitEditing={commitName}
           autoFocus={adding}
-          accessibilityLabel="Routine name"
           placeholder="e.g. Pipeline check"
-          placeholderTextColor={colors.muted}
-          style={[styles.input, fieldFont, !adding && styles.inputQuiet, edge]}
           testID="area-panel-routine-name"
         />
       </Field>
@@ -331,18 +322,6 @@ const makeStyles = (colors: Colors) =>
     // Flat: the editor sits under its row with a hairline, no box and no fill.
     box: { paddingVertical: space.x2, gap: space.x3, borderBottomWidth: 1, borderBottomColor: colors.line },
     inline: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    input: {
-      fontFamily: fonts.body,
-      color: colors.text,
-      height: 32,
-      paddingHorizontal: 8,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.control,
-      backgroundColor: colors.surface,
-      ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {}),
-    },
-    inputQuiet: { borderColor: "transparent", backgroundColor: "transparent", paddingHorizontal: 6, marginLeft: -6 },
     // The choices are plain words, the chosen one in text colour at 600: no pill, no box, no fill.
     chips: { flexDirection: "row", flexWrap: "wrap", gap: space.x3, marginBottom: 2 },
     chip: { paddingVertical: 2 },

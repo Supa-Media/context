@@ -1,8 +1,6 @@
 //! Install the runner as a background service: per user by default (launchd or
-//! systemd --user, starts at login), or with `--system` as a systemd system
-//! unit that starts at boot with nobody logged in, for a server with no screen.
-//! The system unit still runs the runner as the person who installed it
-//! (`User=`), never as root on their behalf.
+//! systemd --user, starts at login), or the system service (`guard.rs`), which
+//! starts at boot and keeps the machine's key in an account of its own.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -31,20 +29,30 @@ const UNIT: &str = "context-machine.service";
 const LOG_FILE: &str = "runner.log";
 
 pub fn launchd_plist(exe: &Path, log_dir: &Path) -> String {
-    let exe = xml_escape(&exe.to_string_lossy());
-    let log = xml_escape(&log_dir.join(LOG_FILE).to_string_lossy());
+    plist(
+        LABEL,
+        &[&exe.to_string_lossy(), "run"],
+        &log_dir.join(LOG_FILE).to_string_lossy(),
+    )
+}
+
+fn plist(label: &str, command: &[&str], log: &str) -> String {
+    let args: Vec<String> = command
+        .iter()
+        .map(|a| format!("    <string>{}</string>\n", xml_escape(a)))
+        .collect();
+    let args = args.concat();
+    let log = xml_escape(log);
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>{LABEL}</string>
+  <string>{label}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>{exe}</string>
-    <string>run</string>
-  </array>
+{args}  </array>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
@@ -97,10 +105,15 @@ fn systemd_arg(s: &str) -> String {
     format!("\"{escaped}\"")
 }
 
-pub const SYSTEM_UNIT_DIR: &str = "/etc/systemd/system";
+/// The system service's name on a Mac. Not `LABEL`: the per-user one may still be loaded beside it.
+const SYSTEM_LABEL: &str = "lc.context.machine.system";
 
 pub fn system_unit_path() -> PathBuf {
-    Path::new(SYSTEM_UNIT_DIR).join(UNIT)
+    if cfg!(target_os = "macos") {
+        Path::new("/Library/LaunchDaemons").join(format!("{SYSTEM_LABEL}.plist"))
+    } else {
+        Path::new("/etc/systemd/system").join(UNIT)
+    }
 }
 
 /// A login name as it may appear after `User=`: nothing that could end the
@@ -113,11 +126,7 @@ pub fn is_user_name(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
 }
 
-fn has_control(s: &str) -> bool {
-    s.chars().any(char::is_control)
-}
-
-/// The PATH a system unit carries, so `claude`, `codex` and what they start
+/// The PATH the system service's worker has, so `claude`, `codex` and what they start
 /// (node, git) are found with no login shell: where the coding tools are now
 /// (`found`), the runner's own tools folder, the person's `~/.local/bin`, the
 /// runner's folder, then the system's. Only absolute folders with no `:` or
@@ -147,25 +156,10 @@ pub fn service_path(home: &Path, exe: &Path, tools: Option<&Path>, found: &[Path
     out.join(":")
 }
 
-/// The system unit for a server with no screen: starts at boot, as `user`,
-/// with the runner's own folder named and a PATH that finds the coding tools.
-/// Every value is refused if it could end its line: a path or a name with a
-/// line break in it would otherwise write directives of its own (`User=root`).
-pub fn system_unit(exe: &Path, user: &str, state_dir: &Path, path: &str) -> Result<String> {
-    let exe_text = exe.to_string_lossy();
-    let dir_text = state_dir.to_string_lossy();
-    if !is_user_name(user) {
-        bail!("not a login name a unit can carry: {user:?}");
-    }
-    if !exe.is_absolute() || has_control(&exe_text) {
-        bail!("the runner path must be absolute and have no control characters");
-    }
-    if !state_dir.is_absolute() || has_control(&dir_text) {
-        bail!("the runner's folder must be an absolute path with no control characters");
-    }
-    if path.is_empty() || has_control(path) {
-        bail!("the PATH for the service must have no control characters");
-    }
+/// The unit of the system service (`guard.rs`). root starts it; it runs nothing of its own as root.
+pub fn guard_unit(exe: &Path, person: &str, server: bool) -> Result<String> {
+    check_guard(exe, person)?;
+    let flag = if server { " --server" } else { "" };
     Ok(format!(
         r#"[Unit]
 Description=Context machine runner
@@ -173,167 +167,121 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-User={user}
-WorkingDirectory=~
-Environment={path_env}
-ExecStart={exe} --dir {dir} run
+ExecStart={exe} guard --for {person}{flag}
 Restart=always
 RestartSec=5
-NoNewPrivileges=true
 
 [Install]
 WantedBy=multi-user.target
 "#,
-        path_env = systemd_env("PATH", path),
-        exe = systemd_arg(&exe_text),
-        dir = systemd_arg(&dir_text),
+        exe = systemd_arg(&exe.to_string_lossy()),
     ))
 }
 
-/// `Environment="KEY=value"`: quoted, with `%` doubled (a specifier there).
-fn systemd_env(key: &str, value: &str) -> String {
-    let escaped = value
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('%', "%%");
-    format!("\"{key}={escaped}\"")
+/// The same on a Mac: a LaunchDaemon.
+pub fn guard_plist(exe: &Path, person: &str, server: bool) -> Result<String> {
+    check_guard(exe, person)?;
+    let exe = exe.to_string_lossy();
+    let mut command = vec![&*exe, "guard", "--for", person];
+    if server {
+        command.push("--server");
+    }
+    Ok(plist(
+        SYSTEM_LABEL,
+        &command,
+        "/var/log/context-machine.log",
+    ))
 }
 
-/// One word for a POSIX shell, for the command a person is asked to paste.
-fn sh_quote(s: &str) -> String {
-    let plain = !s.is_empty()
-        && s.chars().all(|c| {
-            c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | '+' | ':' | '@')
-        });
-    if plain {
-        s.to_string()
+/// Refuses anything that could end its line: a name with a line break in it would write directives of its own.
+fn check_guard(exe: &Path, person: &str) -> Result<()> {
+    if !is_user_name(person) {
+        bail!("not a login name a service can carry: {person:?}");
+    }
+    if !exe.is_absolute() || has_control(&exe.to_string_lossy()) {
+        bail!("the runner path must be absolute and have no control characters");
+    }
+    Ok(())
+}
+
+fn has_control(s: &str) -> bool {
+    s.chars().any(char::is_control)
+}
+
+/// Writes the system service and starts it, or starts it again.
+pub fn start_system(body: &str) -> Result<()> {
+    let path = system_unit_path();
+    write_file(&path, body)?;
+    let at = path.to_string_lossy();
+    if platform() == Some(Platform::Mac) {
+        // Not loaded the first time.
+        let _ = run("/bin/launchctl", &["bootout", &system_target()]);
+        return run("/bin/launchctl", &["bootstrap", "system", &at]);
+    }
+    run("systemctl", &["daemon-reload"])?;
+    run("systemctl", &["enable", UNIT])?;
+    run("systemctl", &["restart", UNIT])
+}
+
+/// Stops the system service and removes it.
+pub fn stop_system() -> Result<()> {
+    let path = system_unit_path();
+    if platform() == Some(Platform::Mac) {
+        let _ = run("/bin/launchctl", &["bootout", &system_target()]);
     } else {
-        format!("'{}'", s.replace('\'', "'\\''"))
+        let _ = run("systemctl", &["disable", "--now", UNIT]);
     }
-}
-
-/// What a person who is not root pastes to put the staged unit in place.
-pub fn sudo_install_command(staged: &Path) -> String {
-    format!(
-        "sudo install -m 0644 -o root -g root {} {} && sudo systemctl daemon-reload && sudo systemctl enable --now {UNIT}",
-        sh_quote(&staged.to_string_lossy()),
-        system_unit_path().display()
-    )
-}
-
-pub fn sudo_uninstall_command() -> String {
-    format!(
-        "sudo systemctl disable --now {UNIT} && sudo rm -f {} && sudo systemctl daemon-reload",
-        system_unit_path().display()
-    )
-}
-
-/// Who a root shell is acting for, and what to do about it.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Installer {
-    /// Not root: stage the unit and print the one command that needs root.
-    Stage,
-    /// Root in its own right: write the unit, running as root.
-    Root,
-    /// Root through sudo: the runner's folder would be root's, not theirs.
-    ViaSudo,
-}
-
-pub fn installer(uid: u32, sudo_user: Option<&str>) -> Installer {
-    match (uid, sudo_user) {
-        (0, Some(u)) if !u.is_empty() && u != "root" => Installer::ViaSudo,
-        (0, _) => Installer::Root,
-        _ => Installer::Stage,
+    if path.exists() {
+        fs::remove_file(&path).with_context(|| format!("remove {}", path.display()))?;
     }
-}
-
-const MAC_SYSTEM: &str = "A system-wide service (a LaunchDaemon) is not supported on a Mac yet. \
-`context-machine service install` without --system installs the per-user agent, which starts when you log in; \
-for a Mac nobody sits at, turn on automatic login for that user.";
-
-/// `service install --system`: a systemd system unit on Linux.
-pub fn install_system(exe: &Path, home: &Path, state_dir: &Path) -> Result<String> {
-    match platform() {
-        Some(Platform::Linux) => {}
-        Some(Platform::Mac) => bail!(MAC_SYSTEM),
-        None => bail!("the background service is not supported on this platform"),
+    if platform() == Some(Platform::Linux) {
+        let _ = run("systemctl", &["daemon-reload"]);
     }
-    if unit_path(Platform::Linux, home).exists() {
-        bail!("the per-user service is installed and would run a second runner: run `context-machine service uninstall` first");
-    }
-    let sudo_user = std::env::var("SUDO_USER").ok();
-    let who = installer(uid(), sudo_user.as_deref());
-    if who == Installer::ViaSudo {
-        bail!("run this without sudo, as the user the runner should run as: it prints the one command that needs root");
-    }
-    let user = user_name().context("could not tell which user this is")?;
-    let mut found: Vec<PathBuf> = vec![];
-    for tool in ["claude", "codex"] {
-        if let Some(dir) = crate::facts::which(tool).and_then(|p| p.parent().map(Path::to_path_buf))
-        {
-            found.push(dir);
-        }
-    }
-    let tools = crate::install::tools_dir();
-    let path = service_path(home, exe, tools.as_deref(), &found);
-    let body = system_unit(exe, &user, state_dir, &path)?;
-    let target = system_unit_path();
-    if who == Installer::Root {
-        write_file(&target, &body)?;
-        run("systemctl", &["daemon-reload"])?;
-        run("systemctl", &["enable", "--now", UNIT])?;
-        return Ok(format!(
-            "Installed {} and started the runner. It starts at boot, as root: some coding tools refuse full permission as root, so a user of its own is better.",
-            target.display()
-        ));
-    }
-    let staged = state_dir.join(UNIT);
-    write_file(&staged, &body)?;
-    Ok(format!(
-        "Wrote the unit to {}. It runs the runner as {user} at boot, with nobody logged in.\nPutting it in place needs root. Run:\n\n  {}\n",
-        staged.display(),
-        sudo_install_command(&staged)
-    ))
-}
-
-/// `service uninstall --system`.
-pub fn uninstall_system() -> Result<String> {
-    if platform() != Some(Platform::Linux) {
-        bail!(MAC_SYSTEM);
-    }
-    let target = system_unit_path();
-    if !target.exists() {
-        return Ok("No system service was installed.".to_string());
-    }
-    if uid() != 0 {
-        return Ok(format!(
-            "Removing the system service needs root. Run:\n\n  {}\n",
-            sudo_uninstall_command()
-        ));
-    }
-    let _ = run("systemctl", &["disable", "--now", UNIT]);
-    fs::remove_file(&target).with_context(|| format!("remove {}", target.display()))?;
-    let _ = run("systemctl", &["daemon-reload"]);
-    Ok(format!(
-        "Stopped the runner and removed {}.",
-        target.display()
-    ))
+    Ok(())
 }
 
 pub fn system_installed() -> bool {
-    platform() == Some(Platform::Linux) && system_unit_path().exists()
+    platform().is_some() && system_unit_path().exists()
 }
 
-/// This user's login name, from `id -un`, else the environment.
-fn user_name() -> Option<String> {
-    Command::new("id")
-        .arg("-un")
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .filter(|n| !n.is_empty())
-        .or_else(|| std::env::var("USER").ok().filter(|n| !n.is_empty()))
+/// Whether the service on this computer now says it is a server for bots. An error when its file can't be read.
+pub fn system_is_server() -> Result<bool> {
+    match std::fs::read_to_string(system_unit_path()) {
+        Ok(body) => Ok(says_server(&body)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e).with_context(|| format!("read {}", system_unit_path().display())),
+    }
+}
+
+/// Whose account the runs work in, by the service on this computer now.
+pub fn system_person() -> Option<String> {
+    says_person(&std::fs::read_to_string(system_unit_path()).ok()?)
+}
+
+fn says_person(body: &str) -> Option<String> {
+    let mut lines = body.lines().map(str::trim);
+    let name = match lines.clone().find(|l| l.starts_with("ExecStart=")) {
+        Some(command) => command.split_once(" guard --for ")?.1.split(' ').next()?,
+        None => {
+            lines.find(|l| *l == "<string>--for</string>")?;
+            lines
+                .next()?
+                .strip_prefix("<string>")?
+                .strip_suffix("</string>")?
+        }
+    };
+    is_user_name(name).then(|| name.to_string())
+}
+
+fn says_server(body: &str) -> bool {
+    body.lines().map(str::trim).any(|l| {
+        l == "<string>--server</string>"
+            || (l.starts_with("ExecStart=") && l.ends_with(" --server"))
+    })
+}
+
+fn system_target() -> String {
+    format!("system/{SYSTEM_LABEL}")
 }
 
 fn xml_escape(s: &str) -> String {
@@ -437,9 +385,12 @@ pub fn stop() -> Result<String> {
     let p = platform().context("the background service is not supported on this platform")?;
     if system_installed() {
         if uid() != 0 {
-            bail!("the system service needs root to stop: sudo systemctl stop {UNIT}");
+            bail!("stopping the system service needs an administrator. Run it with sudo.");
         }
-        run("systemctl", &["stop", UNIT])?;
+        match p {
+            Platform::Mac => run("/bin/launchctl", &["bootout", &system_target()])?,
+            Platform::Linux => run("systemctl", &["stop", UNIT])?,
+        }
         return Ok("Stopped the runner.".to_string());
     }
     match p {
@@ -452,10 +403,13 @@ pub fn stop() -> Result<String> {
 /// After `context-machine update`: the background service, if it is running, moves onto the new binary.
 pub fn restart_if_running() {
     if system_installed() {
-        if uid() != 0 || run("systemctl", &["try-restart", UNIT]).is_err() {
-            println!(
-                "The system service moves onto it when it restarts: sudo systemctl restart {UNIT}"
-            );
+        let target = system_target();
+        let done = match platform() {
+            Some(Platform::Mac) => run("/bin/launchctl", &["kickstart", "-k", &target]),
+            _ => run("systemctl", &["try-restart", UNIT]),
+        };
+        if let Err(e) = done {
+            println!("The service moves onto it when it next starts ({e:#}).");
         }
         return;
     }

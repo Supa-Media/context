@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   cachedNoteCopies,
   getOutbox,
+  putDraft,
   putOutbox,
   retireCopies,
   sweep,
@@ -9,10 +10,11 @@ import {
 } from "./cache";
 import { moveNewDraft } from "./newNoteDraft";
 import { openStore } from "./store";
-import { currentEpoch } from "./epoch";
+import { currentEpoch, currentTypingEpoch } from "./epoch";
+import { maySend, unfiledCounts } from "./filed";
 import { adoptCachedNotes } from "./mirror";
 import { holdAncestors, releaseAncestors } from "./mirrorHolds";
-import { openMirrorStore } from "./mirrorStore";
+import { openSavedCopies } from "./savedCopies";
 import type { KeyValueStore } from "./memory";
 import { emptyOutbox, opsOf, type Outbox, type PendingOp, type PendingWrite } from "./outbox";
 import type { DrainReport, OpOutcome, OpSent, WriteOutcome } from "./sync";
@@ -166,10 +168,17 @@ export function useOfflineNotes(options: {
   /** Whether this mount's session is still the one the device belongs to. */
   const mine = useCallback(() => epochRef.current === currentEpoch(), []);
 
+  /** File waiting edits by account. */
+  const typingRef = useRef(currentTypingEpoch());
+  const typing = useCallback(() => typingRef.current === currentTypingEpoch(), []);
+
   const [outbox, setOutbox] = useState<Outbox>(() => emptyOutbox(workspaceId ?? ""));
   const [ready, setReady] = useState(false);
   const [lastDrain, setLastDrain] = useState<DrainReport | null>(null);
 
+  const workspaceRef = useRef(workspaceId);
+  workspaceRef.current = workspaceId;
+  const [unfiled, setUnfiled] = useState(0);
   const outboxRef = useRef(outbox);
   outboxRef.current = outbox;
 
@@ -229,7 +238,7 @@ export function useOfflineNotes(options: {
         person was warned about and pressed "discard" on, onto the machine the
         next person signs in on.
       */
-      if (!mine()) return;
+      if (!typing()) return;
       void putOutbox(store, next).catch(() => {
         /*
           The store refused — a full `localStorage`, most likely. The queue is
@@ -241,7 +250,7 @@ export function useOfflineNotes(options: {
         */
       });
     },
-    [mine, store],
+    [store, typing],
   );
 
   /** Update both copies. `immediate` for anything that removes work. */
@@ -258,11 +267,11 @@ export function useOfflineNotes(options: {
         persistTimer.current = null;
         // Checked when the timer fires, not when it is armed: the second in
         // between is the ordinary case — type, press sign out.
-        if (!mine()) return;
+        if (!typing()) return;
         void putOutbox(store, outboxRef.current).catch(() => {});
       }, PERSIST_DEBOUNCE_MS);
     },
-    [flush, mine, store],
+    [flush, store, typing],
   );
 
   /** Read the queue for this context back off the store. */
@@ -303,7 +312,7 @@ export function useOfflineNotes(options: {
         session that ended part-way (the adoption refused by the barrier)
         leaves the copies for `forgetLocalCopies`, which is already taking them.
       */
-      const mirror = await openMirrorStore();
+      const mirror = await openSavedCopies();
       if (mirror !== null && mine()) {
         let handedOver = true;
         for (const group of await cachedNoteCopies(store)) {
@@ -340,11 +349,35 @@ export function useOfflineNotes(options: {
 
   useEffect(
     () => () => {
-      if (persistTimer.current !== null) clearTimeout(persistTimer.current);
-      if (draftTimer.current !== null) clearTimeout(draftTimer.current);
+      if (persistTimer.current !== null) {
+        clearTimeout(persistTimer.current);
+        persistTimer.current = null;
+        if (typing()) void putOutbox(store, outboxRef.current).catch(() => {});
+      }
+      if (draftTimer.current !== null) {
+        clearTimeout(draftTimer.current);
+        draftTimer.current = null;
+        const latest = draftPending.current;
+        draftPending.current = null;
+        const at = workspaceRef.current;
+        if (latest !== null && at !== null && typing()) void putDraft(store, at, latest).catch(() => {});
+      }
     },
-    [],
+    [store, typing],
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    setUnfiled(0);
+    if (workspaceId === null) return;
+    void unfiledCounts(store, workspaceId).then(
+      (some) => void (!cancelled && setUnfiled(some.pending)),
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [store, workspaceId]);
 
   /** See `rememberSentCopy`. */
   const rememberSent = useCallback(
@@ -389,6 +422,7 @@ export function useOfflineNotes(options: {
     () =>
       drainLiveQueue({
         workspaceId,
+        maySend: () => maySend(store),
         mine,
         commit,
         rememberCreated,
@@ -407,7 +441,7 @@ export function useOfflineNotes(options: {
         folderDefaultRef,
         collaborationOwnedRef,
       }),
-    [commit, mine, moved, rememberCreated, rememberOpDone, rememberSent, workspaceId],
+    [commit, mine, moved, rememberCreated, rememberOpDone, rememberSent, store, workspaceId],
   );
 
   /** Empty the queue whenever we believe we can reach the bucket. */
@@ -425,9 +459,11 @@ export function useOfflineNotes(options: {
         ready,
         reachability,
         outbox,
+        unfiled,
         lastDrain,
         browserCopy,
         mine,
+        typing,
         commit,
         drain,
         rememberSent,
@@ -450,7 +486,9 @@ export function useOfflineNotes(options: {
       rememberSent,
       scope,
       store,
+      typing,
       undoTo,
+      unfiled,
       workspaceId,
     ],
   );

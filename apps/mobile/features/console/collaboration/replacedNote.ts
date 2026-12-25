@@ -1,3 +1,4 @@
+import { maySend } from "../../offline/filed";
 import type { KeyValueStore } from "../../offline/memory";
 import { closeNote, liveNote, openNote, sendInBackground } from "./noteLease";
 import { documentIdOf } from "./offlineDraft";
@@ -16,10 +17,13 @@ import { isOfAnother, keptTypingIn, recordAfter, supersededKey, validRecord } fr
  *
  * Only for an answer from the server. A copy on the device can be older than
  * the record, and would set aside words that are of the note.
+ *
+ * Only for the account the store is filed under, too: a read made as one
+ * account never moves the words another one has waiting (SUPA-419).
  */
 export async function noteAnswered(store: KeyValueStore, key: string, note: { text: string; etag: string }): Promise<void> {
   const documentId = documentIdOf(note.etag);
-  if (documentId === null) return;
+  if (documentId === null || !maySend(store)) return;
   const now = { documentId, text: note.text, etag: note.etag };
   // One writer at a time: a background send of these words stands down first,
   // and a controller opening the note meanwhile waits for this to be written.
@@ -36,7 +40,8 @@ export async function noteAnswered(store: KeyValueStore, key: string, note: { te
   if (release === null) return;
   try {
     const record: unknown = JSON.parse((await store.get(key)) ?? "null");
-    if (!validRecord(record) || !isOfAnother(record, documentId)) return;
+    // Asked again: somebody else may have signed in while it was read.
+    if (!maySend(store) || !validRecord(record) || !isOfAnother(record, documentId)) return;
     await store.set(supersededKey(key, record), JSON.stringify(record));
     await store.set(key, JSON.stringify(recordAfter(record, keptTypingIn(JSON.stringify(record))?.text ?? "", now, true)));
   } catch {

@@ -95,6 +95,7 @@ const TRANSIENT_CODES: ReadonlySet<string> = new Set([
   "STORAGE_FAILED",
   // `toFileError`'s fallback. A dropped socket unwraps to this.
   "UNKNOWN",
+  "NOT_AUTHENTICATED",
   // Somebody else is mid-CAS on privacy.md. Genuinely a "try again".
   "PRIVACY_MANIFEST_BUSY",
 ]);
@@ -152,6 +153,12 @@ export interface DrainDeps {
   stored?: (path: string) => Promise<{ text: string; etag: string } | null>;
   /** Leave writes owned by another persistence protocol queued. */
   shouldWrite?: (write: PendingWrite) => boolean;
+  /**
+   * Asked before every request: is the account this queue is filed under still
+   * the one signed in? `false` stops the pass with everything left as it was,
+   * and no attempt counted against anything.
+   */
+  maySend?: () => boolean;
   /**
    * Sends one op. Optional so a caller that has only edits to send — a test of
    * the edit half — need not invent one; without it ops are left exactly as
@@ -243,11 +250,13 @@ async function sendWrite(
   outbox: Outbox,
   first: PendingWrite,
   deps: DrainDeps,
-): Promise<{ outbox: Outbox; write: PendingWrite; outcome: WriteOutcome }> {
+): Promise<{ outbox: Outbox; write: PendingWrite; outcome: WriteOutcome | null }> {
   let current = outbox;
   let write = first;
   for (let tries = 0; ; tries += 1) {
     const outcome = await deps.write(write);
+    // The account changed mid-request: stop, with nothing counted and nothing more asked.
+    if (outcome.kind !== "written" && deps.maySend?.() === false) return { outbox: current, write, outcome: null };
     if (outcome.kind !== "conflict" || !isUntitledCreate(write) || deps.stored === undefined) {
       return { outbox: current, write, outcome };
     }
@@ -257,6 +266,7 @@ async function sendWrite(
     } catch {
       return { outbox: current, write, outcome: { kind: "failed", message: outcome.message } };
     }
+    if (deps.maySend?.() === false) return { outbox: current, write, outcome: null };
     if (found !== null && sameNote(found.text, write.text)) {
       return { outbox: current, write, outcome: { kind: "written", etag: found.etag, conflictCheck: "read-compare" } };
     }
@@ -299,6 +309,10 @@ export async function drainOutbox(
     Held back is not charged: nothing reached the bucket.
   */
   units: for (const unit of drainUnits(outbox)) {
+    if (deps.maySend?.() === false) {
+      stoppedEarly = true;
+      break;
+    }
     let held = false;
     let write = unit.write;
     if (write !== undefined) {
@@ -316,6 +330,10 @@ export async function drainOutbox(
         write = step.write;
         const outcome = step.outcome;
         if (write.path !== asked) moved.push({ from: asked, to: write.path });
+        if (outcome === null) {
+          stoppedEarly = true;
+          break;
+        }
 
         if (outcome.kind === "written") {
           current = settle(current, write.path);
@@ -414,7 +432,15 @@ export async function drainOutbox(
       continue;
     }
 
+    if (deps.maySend?.() === false) {
+      stoppedEarly = true;
+      break;
+    }
     const outcome = await deps.op(op);
+    if (outcome.kind !== "done" && deps.maySend?.() === false) {
+      stoppedEarly = true;
+      break;
+    }
     if (outcome.kind === "done") {
       current = settleOp(current, op.id);
       const done: OpSent = {

@@ -319,6 +319,24 @@ describe("after the code", () => {
     expect(sessions.map((s) => s.current)).toEqual([true]);
   });
 
+  // The app takes an empty list to mean its session has ended and goes to
+  // sign-in, so other sessions must never push this one out of it. Sabotage:
+  // leaving this session to the page of a hundred, oldest or newest first,
+  // fails one of these two.
+  test.each(["older", "newer"])("a live device is always in its own list, past a hundred %s expired ones", async (age) => {
+    const t = setupTest();
+    const ada = await createUser(t, "ada@home.example");
+    const expired = () =>
+      t.run(async (ctx) => {
+        for (let i = 0; i < 101; i++) await ctx.db.insert("authSessions", { userId: ada, expirationTime: Date.now() - 1 });
+      });
+    if (age === "older") await expired();
+    const mine = await asPhoneOnly(t, ada);
+    if (age === "newer") await expired();
+    const sessions = await mine.view.query(api.functions.emailProof.mySessions, {});
+    expect(sessions.map((s) => [s.id, s.current])).toEqual([[mine.sessionId, true]]);
+  });
+
   // CASA 2.2.2 asks for the option to end other sessions after a credential
   // change. A factor change already needs this session's emailed code, so the
   // same proof signs the others out with no second code, and the

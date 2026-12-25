@@ -1,7 +1,7 @@
 /** The rows the middle column holds: a chat's threads, and Asks. */
 
-import { Fragment, useDeferredValue, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Fragment, useDeferredValue, useEffect, useState, type ReactNode } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
@@ -24,7 +24,7 @@ import { MailRow } from "./MailRow";
 import { TopicHead } from "./TopicHead";
 import { TopicRow } from "./TopicRow";
 import type { TopicPicks } from "./useTopicPicks";
-import type { AskActs } from "./useAskActs";
+import { TABS, type AskActs } from "./useAskActs";
 
 /** Beside an open thread the rows are drawn tighter. */
 interface Shape {
@@ -46,6 +46,8 @@ export function TopicRows({
   onExpect,
   onClosed,
   onDone,
+  wanted,
+  onArrived,
   onUnread,
   turns,
   clock,
@@ -67,9 +69,12 @@ export function TopicRows({
   /** A pointer rests on this thread, or a finger is on it. */
   onExpect?: (thread: string) => void;
   onClosed: () => void;
-  /** Marks these done; answers why some were not, or null. */
-  onDone: (threads: readonly string[]) => Promise<string | null>;
-  /** Marks these unread; answers the same way. */
+  /** Marks these done. */
+  onDone: (threads: readonly string[]) => void;
+  /** The topic the keyboard goes to, or `TABS`; null when it goes nowhere. */
+  wanted: string | null;
+  onArrived: () => void;
+  /** Marks these unread; answers why some were not, or null. */
   onUnread: (threads: readonly string[]) => Promise<string | null>;
   /** What the reader has to answer here, by thread: `back_at` says when one put off is back. */
   turns: ReadonlyMap<string, AskRow>;
@@ -80,17 +85,23 @@ export function TopicRows({
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const threads = chat?.open.rows ?? null;
   const two = shownSides(parties).length > 1;
   // One line a row needs a pointer's width; a phone, or a list beside a thread, keeps the two-line row.
   const lines = !look.compact && !narrow;
-  const done = async (which: readonly string[]) => {
-    setBusy(true);
-    setProblem(await onDone(which));
-    setBusy(false);
+  const done = (which: readonly string[]) => {
+    setProblem(null);
+    onDone(which);
   };
+  useEffect(() => {
+    if (wanted === null) return;
+    onArrived();
+    if (Platform.OS !== "web") return;
+    const at = (name: string) => [...document.querySelectorAll<HTMLElement>("[data-testid]")].find((each) => each.dataset.testid === name);
+    at(wanted === TABS ? "agent-mail-topics-tab-open" : `agent-mail-topic-${wanted}`)?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time the keyboard is sent here.
+  }, [wanted]);
   /** The topics a time is being picked for, and whether they are the picked ones. */
   const [when, setWhen] = useState<{ threads: readonly string[]; bar: boolean } | null>(null);
   const put = (which: readonly string[], until: number | null) => {
@@ -117,7 +128,7 @@ export function TopicRows({
     const time = rowTime(row.last_at, now);
     // A closed one needs nothing from the reader, so it is never drawn as new.
     const fresh = row.unread && row.state !== "closed";
-    const label = [row.topic, words, time, fresh ? "New mail" : null].filter(Boolean).join(". ");
+    const label = [row.topic, words, time, fresh ? "New mail" : null, row.muted === true ? "Muted" : null].filter(Boolean).join(". ");
     if (!lines) return <MailRow key={row.thread} title={row.topic} line={words} waiting={waiting} time={time} on={open === row.thread} quiet={row.state === "closed"} read={!fresh} narrow={narrow} label={label} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
     const mine = back === null && row.waiting_on === me && row.state !== "closed" && row.refused !== true;
     const drawn = (
@@ -131,6 +142,7 @@ export function TopicRows({
         on={open === row.thread}
         fresh={fresh}
         mine={mine}
+        muted={row.muted === true}
         done={row.state === "closed" || waitingId(row.thread) !== null}
         picked={picks.picked.has(row.thread)}
         picking={picks.picked.size > 0}
@@ -138,7 +150,7 @@ export function TopicRows({
         onPress={() => (picks.picked.size > 0 && row.state !== "closed" ? picks.pick(row.thread) : onThread(row))}
         onIntent={() => onExpect?.(row.thread)}
         onPick={() => picks.pick(row.thread)}
-        onDone={() => void done([row.thread])}
+        onDone={() => done([row.thread])}
         onUnread={() => void unread([row.thread])}
         later={turn === undefined ? null : laterOf([row.thread], false)}
       />
@@ -169,10 +181,9 @@ export function TopicRows({
         room={lines}
         onAll={() => picks.all(pickable)}
         onClear={picks.clear}
-        onDone={() => void done([...picks.picked])}
+        onDone={() => done([...picks.picked])}
         onUnread={threads.some((each) => picks.picked.has(each.thread) && !each.unread) ? () => void unread([...picks.picked]) : undefined}
         later={picks.picked.size > 0 && [...picks.picked].every((each) => turns.has(each)) ? laterOf([...picks.picked], true) : undefined}
-        busy={busy}
         problem={problem}
       />
       {when?.bar === true && when.threads.some((each) => picks.picked.has(each)) ? whenBox([...picks.picked]) : null}

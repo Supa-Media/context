@@ -121,6 +121,28 @@ describe("the web build opens a menu from its button, at every width", () => {
     ]);
   });
 
+  /** A narrow window can have a keyboard too: Tab goes round the menu's own rows, not the page behind. */
+  test("Tab goes round the rows of the compact popover, both ways", () => {
+    const menu = mountWeb(PHONE, "touch");
+    const tab = (shiftKey = false) => {
+      const event = new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+      act(() => {
+        document.body.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(true);
+    };
+    const rows = [...menu.find("menu-root")!.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+    tab();
+    expect(document.activeElement).toBe(rows[0]);
+    tab();
+    expect(document.activeElement).toBe(rows[1]);
+    tab(true);
+    tab(true);
+    expect(document.activeElement).toBe(rows[rows.length - 1]);
+    tab();
+    expect(document.activeElement).toBe(rows[0]);
+  });
+
   /** The same danger promise the native menu makes, from the web bundle. */
   test("a destructive row on the compact popover keeps the critical colour", () => {
     const menu = mountWeb(PHONE, "touch");

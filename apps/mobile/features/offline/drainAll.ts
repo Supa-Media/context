@@ -2,6 +2,7 @@ import { getOutbox, putOutbox } from "./cache";
 import { moveNewDraft } from "./newNoteDraft";
 import { parseKey } from "./keys";
 import { collaborationOwnedPaths } from "./collaborationOwnership";
+import { maySend } from "./filed";
 import type { KeyValueStore } from "./memory";
 import { counts, isEmpty, type Outbox, type PendingOp, type PendingWrite } from "./outbox";
 import { drainOutbox, type OpOutcome, type OpSent, type WriteOutcome } from "./sync";
@@ -152,7 +153,7 @@ export async function drainOtherContexts(
 
   for (const workspaceId of await workspacesWithQueues(store)) {
     if (workspaceId === exceptWorkspaceId) continue;
-    if (!deps.mine()) break;
+    if (!deps.mine() || !maySend(store)) break;
 
     let outbox: Outbox;
     try {
@@ -171,6 +172,7 @@ export async function drainOtherContexts(
       ...(sendOp === undefined ? {} : { op: (op: PendingOp) => sendOp(workspaceId, op) }),
       onOpDone: (done) => deps.onOpDone?.(workspaceId, done),
       now: deps.now,
+      maySend: () => maySend(store),
       /*
         No `onWritten`. Its job is to move the **open** editor onto the etag the
         bucket now holds, and by construction none of these queues belongs to

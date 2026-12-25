@@ -25,6 +25,7 @@ import {
   joinPath,
 } from "../paths";
 import { applyNoteCreate, undoNoteCreate } from "../optimistic";
+import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { announceDid } from "../../map/live/announce";
 import { isUntitled, untitledName, type UntitledKind } from "../untitled";
 import type { OpenNote } from "../types";
@@ -324,7 +325,10 @@ export function useNoteCreate(deps: NoteCreateDeps) {
             awaitingTitle.current.delete(path);
             takeBack();
           },
-          landed: () => announceDid(workspaceId ?? null, { kind: "create", path }),
+          landed: () => {
+            announceDid(workspaceId ?? null, { kind: "create", path });
+            requestMirrorRefresh(workspaceId, { own: true });
+          },
           retarget: () => {
             if (workspaceGenerationRef.current.epoch !== epoch || refused.length >= UNTITLED_RETRIES) return null;
             refused.push(current);

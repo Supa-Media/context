@@ -16,11 +16,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONVEX_STRUCTURE_TESTS, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, reachesGatewaySuite, selectGateway } from "./precheck-tests.mjs";
+import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
+import { BUNDLE_TESTS, CONVEX_STRUCTURE_TESTS, bundleSources, bundleTests, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, reachesGatewaySuite, selectGateway } from "./precheck-tests.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO, "scripts/precheck-tests.mjs");
@@ -123,6 +124,50 @@ test("a compatible change to a reached source passes, and runs one gateway file"
     assert.match(output, /precheck tests: mobile — skipped/);
     assert.match(output, /precheck tests: convex — skipped/);
   }));
+
+const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
+
+/** The fixture with the real source guards, listed, and the real gateway source they scan. */
+const withGuard = (body) =>
+  withFixture((root) => {
+    cpSync(join(REPO, "apps/mcp/src"), join(root, "apps/mcp/src"), { recursive: true });
+    copyFileSync(join(REPO, GATEWAY_GUARD), join(root, GATEWAY_GUARD));
+    write(root, "apps/mcp/test/unit.list", "test/reached.test.mjs\ntest/other.test.mjs\ntest/gatewaySourceGuards.test.mjs\n");
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "guard");
+    return body(root, git(root, "rev-parse", "HEAD"));
+  });
+
+test("a new gateway test left off unit.list fails and is named, and passes once it is listed", () =>
+  withGuard((root, base) => {
+    write(root, "apps/mcp/test/fresh.test.mjs", REACHED_TEST);
+    const unlisted = precheck(root, base);
+    const output = unlisted.stdout + unlisted.stderr;
+    assert.notEqual(unlisted.status, 0, output);
+    assert.match(output, /every node:test file is listed in test\/unit\.list/);
+    assert.match(output, /test\/fresh\.test\.mjs/);
+    assert.match(output, /# fail 1\b/);
+
+    write(root, "apps/mcp/test/unit.list", `${readFileSync(join(root, "apps/mcp/test/unit.list"), "utf8")}test/fresh.test.mjs\n`);
+    const listed = precheck(root, base);
+    assert.equal(listed.status, 0, listed.stdout + listed.stderr);
+    assert.match(listed.stdout, /precheck tests: gateway — 2 of 4 test files reached, running 2/);
+  }));
+
+test("a change under apps/mcp/test runs the source guards whatever the cap, and a change to gateway source alone does not", () => {
+  const graph = gatewayGraph(REPO);
+  const pick = (changed) => selectGateway({ root: REPO, changed, graph }).tests;
+  // A deleted or unlisted test file, and the list itself: none is a test the graph knows.
+  for (const file of ["apps/mcp/test/notThere.test.mjs", "apps/mcp/test/unit.list"]) {
+    assert.deepEqual(pick([file]), [{ file: GATEWAY_GUARD, distance: 0 }]);
+  }
+  // Beside a source change that reaches many tests, it is the one a cap of 1 keeps.
+  const changed = ["apps/mcp/src/index.js", "apps/mcp/test/notThere.test.mjs"];
+  const reached = pick(changed);
+  assert.ok(reached.length > 1, "the source change reaches other tests");
+  assert.deepEqual(rankAndCap(reached, changed, 1).run, [GATEWAY_GUARD]);
+  assert.ok(!pick(["apps/mcp/src/tools/notes/setArea.js"]).some(({ file }) => file === GATEWAY_GUARD));
+});
 
 test("a docs-only change skips every suite and runs nothing", () =>
   withFixture((root, base) => {
@@ -274,6 +319,25 @@ test("convexStructureTests: a change to a Convex function module runs the creden
   for (const file of CONVEX_STRUCTURE_TESTS) assert.ok(existsSync(join(dirname(fileURLToPath(import.meta.url)), "..", file)), `${file} exists`);
 });
 
+test("bundleTests: a change to a bundle's source alone runs that bundle's test, and an unrelated change runs neither", () => {
+  const [editor, map] = BUNDLE_TESTS.map(({ test }) => test);
+  assert.deepEqual(bundleTests(REPO, ["apps/mobile/features/console/files/paths.ts"]), [editor]);
+  assert.deepEqual(bundleTests(REPO, ["apps/mobile/features/console/map/live/agentKind.ts"]), [map]);
+  assert.deepEqual(bundleTests(REPO, ["apps/mobile/features/console/trash/TrashPage.tsx", "docs/staging.md"]), []);
+  // Every source counts, those outside apps/mobile too.
+  for (const { bundle, test: own } of BUNDLE_TESTS) {
+    const sources = bundleSources(readFileSync(join(REPO, bundle), "utf8"));
+    assert.ok(sources.length >= 6, `${bundle} lists its sources`);
+    for (const file of sources) assert.ok(bundleTests(REPO, [file]).includes(own), `${file} runs ${own}`);
+  }
+  assert.throws(() => bundleSources("export const BUNDLE_SOURCES = {};"), /no readable BUNDLE_SOURCES/);
+});
+
+test("rankAndCap: a test that must run is kept past the cap", () => {
+  const tests = ["t/a.test.mjs", "t/b.test.mjs", "t/must.test.mjs"];
+  assert.deepEqual(rankAndCap(tests, ["src/a.js"], 1, ["t/must.test.mjs"]), { run: ["t/a.test.mjs", "t/must.test.mjs"], left: 1 });
+});
+
 /** The fixture with an integration file, and the package manifest its watched paths come from. */
 const withIntegration = (body) =>
   withFixture((root) => {
@@ -307,4 +371,21 @@ test("the real gateway suite is there, and what it is built from reaches it", ()
     assert.deepEqual(reachesGatewaySuite(REPO, [file]), [file]);
   }
   assert.deepEqual(reachesGatewaySuite(REPO, ["docs/x.md", "apps/mobile/App.tsx"]), []);
+});
+
+test("a change to Convex code, its tests or what it imports runs the Convex typecheck, and nothing else does", () => {
+  for (const file of ["apps/convex/__tests__/botRunGrants.test.ts", "apps/convex/functions/files.ts", "packages/shared/src/index.ts", "pnpm-lock.yaml"]) {
+    assert.equal(needsConvexTypecheck(REPO, [file]), true, file);
+  }
+  assert.equal(needsConvexTypecheck(REPO, ["docs/x.md", "apps/mobile/App.tsx"]), false);
+});
+
+test("pnpm check runs the Convex typecheck main runs, from main's saved result", () => {
+  const read = (file) => readFileSync(join(REPO, file), "utf8");
+  const ci = read(".github/workflows/ci.yml");
+  const mergeCheck = read(".github/workflows/merge-check.yml");
+  assert.ok(ci.includes(`run: pnpm ${CONVEX_TYPECHECK.join(" ")}\n`), "ci.yml runs another command");
+  assert.match(read("scripts/precheck.mjs"), /runShell\("convex", "node scripts\/precheck-convex\.mjs", env\)/);
+  const key = /key: (convex-typecheck-.*)/.exec(ci)?.[1];
+  assert.ok(key && mergeCheck.includes(`key: ${key}`), "merge-check.yml restores another key than ci.yml saves");
 });

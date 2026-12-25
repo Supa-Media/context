@@ -1,0 +1,137 @@
+# Checks for the meeting recorder of the Tauri desktop app
+# (apps/desktop-tauri/crates/meetings).
+#
+# Most of its tests use pretend devices and run anywhere. `mac` is the one place
+# a real Mac plays a sound and the recorder has to hear it, both through the
+# process tap (macOS 14.2 and later) and through ScreenCaptureKit (macOS 13).
+# `windows` does the same on a real Windows.
+#
+# It runs on main after a merge that touches what it tests, and by hand on a branch:
+# `gh workflow run desktop-meetings.yml --ref <branch>`. A pull request waits only for
+# merge-check.yml, and a red run here does not stop a production deploy, because
+# a deploy ships none of this. The desktop app is released by hand.
+name: Desktop meetings
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop-tauri/crates/meetings/**"
+      - "apps/desktop-tauri/Cargo.toml"
+      - "apps/desktop-tauri/Cargo.lock"
+      - "apps/desktop-tauri/crates/bridge/**"
+      - "packages/meetings/src/detect.js"
+      - ".github/workflows/desktop-meetings.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer merge replaces a waiting run, never a running one.
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: apps/desktop-tauri/crates/meetings
+
+jobs:
+  test:
+    name: Meeting recorder tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      # The detector is compared with the JavaScript it was ported from.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri
+
+      - name: Check formatting
+        run: cargo fmt -p context-meetings --check
+
+      - name: Clippy
+        run: cargo clippy --locked -p context-meetings --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked -p context-meetings
+
+  mac:
+    name: A real Mac hears both sides
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri
+
+      - name: Build the test app
+        run: mac/build-test-app.sh "$RUNNER_TEMP/app"
+
+      # Before the devices are tried, so a failure there still leaves something
+      # to try on a Mac with a person at it.
+      - name: Pack the test app
+        run: ditto -c -k --keepParent "$RUNNER_TEMP/app/Context recording test.app" "$RUNNER_TEMP/context-recording-test.zip"
+
+      - name: Keep the test app
+        uses: actions/upload-artifact@v4
+        with:
+          name: context-recording-test
+          path: ${{ runner.temp }}/context-recording-test.zip
+          retention-days: 14
+
+      - name: Record from real devices
+        run: mac/check-devices.sh "$RUNNER_TEMP/app/Context recording test.app"
+
+  windows:
+    name: A real Windows hears both sides
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri
+
+      - name: Clippy
+        run: cargo clippy --locked -p context-meetings --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked -p context-meetings
+
+      - name: Build the recording test
+        run: cargo build --locked -p context-meetings --example recording_test
+
+      # These machines have no sound card. This adds a cable that carries what
+      # is played to a microphone.
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+
+      - name: Record from real devices
+        run: windows/check-devices.ps1 ../../target/debug/examples/recording_test.exe

@@ -19,6 +19,9 @@ import type { ManifestPage } from "../features/offline/mirrorSync";
  *
  * Sabotage: dropping the `feedKey` effect fails "a head that moves is a pass";
  * passing every context to the feed's pass fails "only the context that moved";
+ * dropping the foreground `sync()` fails "coming back to the app"; dropping the
+ * `background` branch fails "the tree signal waits"; treating `own` as
+ * background fails "a person's own change";
  * dropping the `fedRef` check in `tick` fails "no timed pass while fed".
  */
 
@@ -34,8 +37,13 @@ jest.mock("../features/offline/reachability", () => ({
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { FEED_PASS_FLOOR_MS } = require("../features/offline/feedPasses") as typeof import("../features/offline/feedPasses");
+const { AppState } = require("react-native") as typeof import("react-native");
+const { requestMirrorRefresh, onMirrorListed } = require("../features/offline/mirrorEvents") as typeof import("../features/offline/mirrorEvents");
 const { useMirrorSync, MIRROR_INTERVAL_MS } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
 /* eslint-enable @typescript-eslint/no-require-imports */
+
+/** A head whose gateway says when access moved (`objectHeads.ts` `accessOf`): the same access, whatever changed. */
+const TOLD = (change: string) => `object:${change.padStart(32, "0")}${"a".repeat(32)}`;
 
 async function settle(rounds = 40) {
   await act(async () => {
@@ -84,13 +92,13 @@ async function mount(feed: () => ReadonlyMap<string, string> | undefined) {
 
 describe("the feed drives the device copy", () => {
   test("a head that moves is a pass; one that stays is not", async () => {
-    let feed = new Map([["w1", "nodes:e1|1"]]);
+    let feed = new Map([["w1", TOLD("1")]]);
     const harness = await mount(() => feed);
     const afterMount = walks;
     expect(afterMount).toBeGreaterThan(0);
     await harness.rerender();
     expect(walks).toBe(afterMount);
-    feed = new Map([["w1", "nodes:e1|2"]]);
+    feed = new Map([["w1", TOLD("2")]]);
     await harness.rerender();
     await act(async () => {
       jest.advanceTimersByTime(FEED_PASS_FLOOR_MS);
@@ -106,8 +114,8 @@ describe("the feed drives the device copy", () => {
       { workspaceId: "w2", role: "owner" },
     ];
     let feed = new Map([
-      ["w1", "nodes:e1|1"],
-      ["w2", "nodes:e2|1"],
+      ["w1", TOLD("1")],
+      ["w2", TOLD("3")],
     ]);
     const harness = await mount(() => feed);
     await act(async () => {
@@ -116,8 +124,8 @@ describe("the feed drives the device copy", () => {
     await settle();
     walked = [];
     feed = new Map([
-      ["w1", "nodes:e1|1"],
-      ["w2", "nodes:e2|2"],
+      ["w1", TOLD("1")],
+      ["w2", TOLD("4")],
     ]);
     await harness.rerender();
     await act(async () => {
@@ -134,8 +142,72 @@ describe("the feed drives the device copy", () => {
     await harness.unmount();
   });
 
+  test("opening the app, and coming back to it, lists at once, inside the floor", async () => {
+    const listeners: ((state: string) => void)[] = [];
+    const spy = jest.spyOn(AppState, "addEventListener").mockImplementation(((_event: string, listener: (state: string) => void) => {
+      listeners.push(listener);
+      return { remove: () => listeners.splice(listeners.indexOf(listener), 1) };
+    }) as never);
+    const say = async (state: string) => {
+      await act(async () => [...listeners].forEach((listener) => listener(state)));
+      await settle();
+    };
+    const harness = await mount(() => new Map([["w1", TOLD("1")]]));
+    // Opened: no time has passed at all.
+    expect(walks).toBe(1);
+    await say("background");
+    await act(async () => {
+      jest.advanceTimersByTime(1_000);
+    });
+    expect(walks).toBe(1);
+    await say("active");
+    expect(walks).toBe(2);
+    await harness.unmount();
+    spy.mockRestore();
+  });
+
+  test("the tree signal waits for the floor; opening a context and a person's own change do not", async () => {
+    // The store is this file's own, and the tests above listed it on a clock moved ahead: an older listing is refused.
+    jest.setSystemTime(Date.now() + 24 * 60 * 60_000);
+    const harness = await mount(() => new Map([["w1", TOLD("1")]]));
+    // The first head is listed once more after a minute (`PROMPT_FLOOR_MS`): let that pass, then start again.
+    await act(async () => {
+      jest.advanceTimersByTime(FEED_PASS_FLOOR_MS);
+    });
+    await settle();
+    walks = 1;
+    let listed = 0;
+    const stop = onMirrorListed(() => (listed += 1));
+    expect(walks).toBe(1);
+    const ask = async (request: { background?: boolean; own?: boolean }) => {
+      await act(async () => requestMirrorRefresh("w1", request));
+      await settle();
+    };
+    await ask({ background: true });
+    await ask({ background: true });
+    expect(walks).toBe(1);
+    await ask({ own: true });
+    expect(walks).toBe(2);
+    // What Home redraws from.
+    expect(listed).toBe(1);
+    await ask({});
+    expect(walks).toBe(3);
+    await act(async () => {
+      jest.advanceTimersByTime(FEED_PASS_FLOOR_MS - 1);
+    });
+    await settle();
+    expect(walks).toBe(3);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    await settle();
+    expect(walks).toBeGreaterThan(3);
+    stop();
+    await harness.unmount();
+  });
+
   test("no timed pass while every context is fed; the timed pass stays for one that is not", async () => {
-    let feed: ReadonlyMap<string, string> = new Map([["w1", "nodes:e1|1"]]);
+    let feed: ReadonlyMap<string, string> = new Map([["w1", TOLD("1")]]);
     const harness = await mount(() => feed);
     // The head first seen at mount is a pass of its own once the floor ends.
     await act(async () => {

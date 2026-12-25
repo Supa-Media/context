@@ -12,6 +12,18 @@ import { createServer } from "node:http";
 
 const NOTE = "inbox/meetings/2026-12-24-verify-0000.md";
 
+/** What was sent about one meeting, in order: `session`, `transcribe`, `segments`, `finalize`. */
+export function kindsOf({ received }, id) {
+  const about = received.filter((each) => each.body.sessionId === id || each.body.id === id);
+  return about.map((each) => (each.path.endsWith("/sessions") ? "session" : each.path.split("/").at(-1)));
+}
+
+/** Whose words one meeting's note got: `mic` is the person, `system` the others. */
+export function channelsOf({ received }, id) {
+  const words = received.filter((each) => each.path.endsWith("/segments") && each.body.sessionId === id).flatMap((each) => each.body.segments);
+  return [...new Set(words.map((each) => each.channel))].sort();
+}
+
 export class Gateway {
   #server;
   #parked = new Map();
@@ -19,11 +31,15 @@ export class Gateway {
   #access = `at_${randomBytes(12).toString("hex")}`;
   #console;
   portal = false;
+  /** Takes meetings and no audio, as when the network drops partway. */
+  deaf = false;
   registration = null;
   refusals = [];
   authorize = null;
   /** What arrived, in order: `{ path, body, authorized }`. */
   received = [];
+  /** Every path anything asked for, WebSockets included. */
+  paths = [];
 
   /** `consoleUrl` is where a parked approval is sent to be answered. */
   constructor(consoleUrl) {
@@ -59,6 +75,7 @@ export class Gateway {
 
   #answer(request, text, response) {
     const url = new URL(request.url, this.url);
+    this.paths.push(url.pathname);
     const json = (status, body) =>
       response.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": "*" }).end(JSON.stringify(body));
 
@@ -95,6 +112,15 @@ export class Gateway {
     if (url.pathname === "/__portal") {
       this.portal = url.searchParams.get("on") === "true";
       return json(200, {});
+    }
+    if (url.pathname === "/__deaf") {
+      this.deaf = url.searchParams.get("on") === "true";
+      return json(200, {});
+    }
+    if (url.pathname.endsWith("/transcribe")) {
+      if (this.deaf) return request.socket.destroy();
+      this.received.push({ path: url.pathname, body: { sessionId: url.pathname.split("/").at(-2) }, authorized: request.headers.authorization === `Bearer ${this.#access}` });
+      return json(200, { segments: [{ text: "late words" }], refusedSegments: 0 });
     }
     if (url.pathname === "/token") return this.#token(new URLSearchParams(text), json);
     if (request.method === "POST" && url.pathname.includes("/meetings/")) {

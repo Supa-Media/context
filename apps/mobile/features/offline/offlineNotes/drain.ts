@@ -7,6 +7,8 @@ import { newOpId, reconcile } from "./reconcile";
 /** Everything `useOfflineNotes`'s `drain` reads, handed in from the hook. */
 export interface DrainInputs {
   workspaceId: string | null;
+  /** Is the account this queue is filed under the one signed in? Asked before every request. */
+  maySend: () => boolean;
   mine: () => boolean;
   commit: (next: Outbox, immediate: boolean) => void;
   rememberCreated: (note: OpenNote) => void;
@@ -36,6 +38,7 @@ export interface DrainInputs {
  */
 export function drainLiveQueue({
   workspaceId,
+  maySend,
   mine,
   commit,
   rememberCreated,
@@ -64,7 +67,7 @@ export function drainLiveQueue({
     It is still not a cancellation: a drain already in flight finishes, and
     what the epoch stops is anything it would write back to this device.
   */
-  if (draining.current || workspaceId === null || !mine()) return;
+  if (draining.current || workspaceId === null || !mine() || !maySend()) return;
   const current = outboxRef.current;
   if (isEmpty(current)) return;
   draining.current = true;
@@ -78,6 +81,7 @@ export function drainLiveQueue({
     ...(storedRef.current === undefined ? {} : { stored: storedRef.current }),
     ...(send === undefined ? {} : { op: (op: PendingOp) => send(op) }),
     now: () => Date.now(),
+    maySend,
     onOpDone: (done) => {
       rememberOpDone(done);
     },

@@ -249,6 +249,7 @@ function PlaceRows({
   onOpenTag: (tag: string) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   if (folders.length === 0 && tags.length === 0) {
     if (look !== "folders" && look !== "tags") return null;
     return (
@@ -275,7 +276,7 @@ function PlaceRows({
             style={({ pressed }) => [styles.row, index > 0 && styles.rule, pressed && styles.pressed]}
             testID="search-folder"
           >
-            <Icon name="folder" size={20} />
+            <Icon name="folder" size={20} color={colors.muted} />
             <View style={styles.rowText}>
               <Marked text={hit.label} ranges={hit.ranges} />
               <Text variant="meta" numberOfLines={1}>
@@ -296,7 +297,7 @@ function PlaceRows({
             style={({ pressed }) => [styles.row, (folders.length > 0 || index > 0) && styles.rule, pressed && styles.pressed]}
             testID="search-tag"
           >
-            <Icon name="tag" size={20} />
+            <Icon name="tag" size={20} color={colors.muted} />
             <View style={styles.rowText}>
               <Text style={styles.rowLabel} numberOfLines={1}>
                 {"Tagged "}

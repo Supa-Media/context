@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { parentPath } from "../paths";
 import { useOfflineNotes } from "../../../offline/useOfflineNotes";
 import { holdAncestors, releaseAncestors } from "../../../offline/mirrorHolds";
+import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { useMirrorStatus } from "../../../offline/mirrorStatus";
 import type { OpOutcome, OpSent } from "../../../offline/sync";
 import { queuedOpSender, storedNoteReader } from "../queuedWrite";
@@ -180,6 +181,7 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
    * holding (`rebased`).
    */
   const onOpDrained = useCallback((done: OpSent) => {
+    if (workspaceId !== null) requestMirrorRefresh(workspaceId, { own: true });
     for (const handler of [...landedListeners.current]) {
       try {
         handler(done);
@@ -190,7 +192,7 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     if (done.kind !== "move" || done.etag === undefined || done.to === undefined) return;
     if (editorRef.current.path !== done.to) return;
     dispatch({ type: "rebased", from: opFromEtag.current.get(done.id) ?? null, etag: done.etag });
-  }, []);
+  }, [workspaceId]);
   /**
    * A tool wrote the open note, and presence has already merged the shared
    * document onto it.

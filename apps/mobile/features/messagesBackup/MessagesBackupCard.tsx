@@ -6,7 +6,7 @@ import { Text } from "../design/components/Text";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { useMessageSlot } from "../messages/useInAppMessage";
 import { useBackupStatus } from "./useBackupStatus";
-import { waitingForFullDiskAccess } from "./view";
+import { waitingForFullDiskAccess } from "./waiting";
 
 /**
  * "Your texts, ready for Tex": the first time the Mac app opens (board 1 of
@@ -30,17 +30,19 @@ export function MessagesBackupCard() {
   const waiting = waitingForFullDiskAccess(backup.status);
   const slot = useMessageSlot({ id: "messages-backup", eligible: known && !closed, seen: !waiting });
 
-  if (!slot.visible || backup.status?.backup === undefined) return null;
-  const view = backup.status.backup;
+  const live = backup.status?.live !== undefined;
+  const view = backup.status?.live ?? backup.status?.backup;
+  if (!slot.visible || view === undefined) return null;
 
   return (
     <Dialog title="Your texts, ready for Tex" onClose={() => setClosed(true)} testID="messages-backup-card">
       <Text variant="paneSub">
-        Context is copying the Messages on this Mac into your own storage, so Tex and your AIs can look
-        something up when you ask. Only you can read them, and they never turn into notes.
+        {live
+          ? "Tex and your AIs can look something up in the Messages on this Mac when you ask, while it's awake and online. Nothing is copied, and only you can ask."
+          : "Context is copying the Messages on this Mac into your own storage, so Tex and your AIs can look something up when you ask. Only you can read them, and they never turn into notes."}
       </Text>
       <Text variant="paneSub" style={styles.strong} testID="messages-backup-card-whose">
-        {`Copying texts${view.account === null ? "" : ` for ${view.account}`}${view.machine === null ? " on this Mac" : ` on ${view.machine}`}`}
+        {`${live ? "Texts" : "Copying texts"}${view.account === null ? "" : ` for ${view.account}`}${view.machine === null ? " on this Mac" : ` on ${view.machine}`}`}
       </Text>
       <View style={styles.steps}>
         <Text variant="paneSub">1. Open System Settings › Privacy &amp; Security › Full Disk Access</Text>

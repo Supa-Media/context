@@ -12,7 +12,7 @@
  * named for, and the first it was called with.
  */
 
-import { texObjects } from "./texStore/objects.js";
+import { allOrNone, texObjects } from "./texStore/objects.js";
 import { texLedger } from "./texStore/ledger.js";
 import { serveTexStore } from "./texStore/wire.js";
 import wire from "../../../packages/shared/src/texContract/texStoreWire.cjs";
@@ -39,7 +39,7 @@ export class BotStore {
     if (this.objects !== null) return this.objects;
     const sql = this.state.storage.sql;
     sql.exec(SCHEMA);
-    this.objects = texObjects(sql, { now: this.now });
+    this.objects = texObjects(sql, { now: this.now, together: allOrNone(this.state.storage) });
     this.objects.ledger = texLedger(sql, { now: this.now });
     return this.objects;
   }
