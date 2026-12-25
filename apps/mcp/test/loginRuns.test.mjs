@@ -88,7 +88,7 @@ test("the words that were approved are the words that run, whatever a listing sa
 test("only the person approves, in the app, and only what they were shown", async () => {
   const w = await loginWorld({ approved: false });
   const [status] = await w.app({ op: "logins-status" });
-  assert.deepEqual(status, { on: true, version: status.version, approved: false, environment: "prod" });
+  assert.deepEqual(status, { on: true, version: status.version, approved: false, changed: null, approvedAt: null, environment: "prod", hosts: ["api.anthropic.com", "api.example.org"] });
   const refused = async (options, over = {}) => assert.equal((await w.app({ op: "logins-approve", version: status.version, ...over }, options))[1], 409);
   await refused({ person: false });
   await refused({}, { version: "0".repeat(64) });
@@ -108,6 +108,53 @@ test("only the person approves, in the app, and only what they were shown", asyn
     const [, code] = await runAct({ op: "logins-approve", bot: "ledger", version: status.version }, store, { actorUserId: "user_nora", actorClientId: client, workspaceId: "ws_team", scopes: ["context:read", "context:write"], scope: "team", flags: FLAGS }, { WORKSPACE_STORE: {} }, { consoleDoor });
     assert.notEqual(code, 200, client);
   }
+});
+
+test("the person takes their yes back: nothing starts, and a run that has logins loses them", async () => {
+  const w = await loginWorld();
+  const assign = await w.start();
+  assert.equal((await w.out(assign)).response.status, 200);
+  // Ade's is about Ade's bots.
+  assert.deepEqual(await w.app({ op: "logins-withdraw" }, { handle: "ade" }), [{ ok: true }, 200]);
+  assert.equal((await w.app({ op: "logins-status" }))[0].approved, true);
+  // A card that can't be read doesn't keep its logins, and an ask that only takes access away needs no app.
+  const words = w.notes[CARD];
+  delete w.notes[CARD];
+  assert.deepEqual(await w.app({ op: "logins-withdraw" }, { person: false }), [{ ok: true }, 200]);
+  w.notes[CARD] = words;
+  assert.equal((await w.out(assign)).response.status, 403);
+  const [status] = await w.app({ op: "logins-status" });
+  assert.deepEqual([status.approved, status.changed, status.approvedAt], [false, null, null]);
+  assert.ok(askOfBody({ op: "logins-withdraw", bot: "ledger" }));
+  assert.equal(askOfBody({ op: "logins-withdraw", bot: "ledger", version: status.version }), null);
+});
+
+test("the approval says when it was given and which note changed since, and never names a colleague's login", async () => {
+  const w = await loginWorld();
+  const status = async () => (await w.app({ op: "logins-status" }))[0];
+  const given = await status();
+  assert.deepEqual([given.approved, given.changed, Number.isSafeInteger(given.approvedAt)], [true, null, true]);
+  const [card, environment] = [w.notes[CARD], w.notes[PROD]];
+  w.notes[CARD] += "\nOne more line.\n";
+  const changed = await status();
+  assert.deepEqual([changed.approved, changed.changed, changed.approvedAt], [false, "card", given.approvedAt]);
+  w.notes[PROD] += "\nOne more line.\n";
+  assert.equal((await status()).changed, "both");
+  w.notes[CARD] = card;
+  assert.equal((await status()).changed, "environment");
+  w.notes[PROD] = environment;
+  assert.equal((await status()).approved, true);
+  assert.equal(JSON.stringify(changed).includes("ades.example"), false);
+  assert.equal(JSON.stringify(changed).includes("site-key"), false);
+});
+
+test("an approval kept before the two parts were is said as both changed, and still holds", async () => {
+  const w = await loginWorld();
+  const { version } = (await w.app({ op: "logins-status" }))[0];
+  w.machines.logins.approve("user_nora", "ledger", version);
+  assert.equal((await w.app({ op: "logins-status" }))[0].approved, true);
+  w.notes[CARD] += "\nOne more line.\n";
+  assert.equal((await w.app({ op: "logins-status" }))[0].changed, "both");
 });
 
 test("a runner that doesn't take logins, and a computer not kept for its person's bots, get none", async () => {

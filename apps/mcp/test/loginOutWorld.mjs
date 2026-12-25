@@ -48,6 +48,7 @@ export async function loginWorld({ signIn = true, site = true, flags = FLAGS, fa
   const app = (ask, { person = true, handle = "nora" } = {}) => loginsAct({ bot: "ledger", ...ask }, as(handle), session(handle, "context_console"), {}, { path: CARD, owner: `@${handle}`, mine: true, name: "Ledger" }, {
     person,
     readNote: m.gate.readNote,
+    list: m.gate.listVault,
     callWorkspace,
     computers: async (fields) => {
       const answer = await (await m.computers.serve(fields)).json();

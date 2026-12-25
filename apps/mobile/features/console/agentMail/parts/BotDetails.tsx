@@ -205,7 +205,7 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
             // A key's last characters are for its own person, so nobody else gets the row.
             <Section head="More" testID="bot-panel-more-rows">
               <View style={styles.pad}>
-                {run === undefined ? null : <BotRunRows {...run.rows} only={["box", "helpers", "billing", ...(run.rows.readOnly === true || onComputer ? [] : (["keys"] as const)), "runs_on", "computer", "environment", "workspace"]} names={{ runs_on: "Hosting" }} />}
+                {run === undefined ? null : <BotRunRows {...run.rows} only={["box", "helpers", "billing", ...(run.rows.readOnly === true || onComputer ? [] : (["keys"] as const)), "runs_on", "computer", "environment", "workspace", "logins"]} names={{ runs_on: "Hosting" }} />}
                 {bot.more}
               </View>
             </Section>

@@ -41,10 +41,12 @@ import { helpersOf } from "./botHelpers";
 import { runOfCard } from "./runSetup";
 import { useBotPanelOrg, type BotPanelOrg } from "./botPanelOrg";
 import { SeatMail } from "./SeatMail";
+import { readingFor } from "./BotLogins";
 import { BotRunRows, type BotRunRowsProps, type RowAsk } from "./BotRunRows";
 import { lastRunNote, type HealthFix } from "./runHealth";
 import { environmentFolderOf, environmentsIn } from "./environments";
 import { useBotRun } from "./useBotRun";
+import { environmentPathOf } from "@context/shared/src/botEnvironment.cjs";
 import type { BotRunIO } from "./useBotRunIO";
 import { useNotesIn } from "./useNotesIn";
 import { startedMail } from "./refreshBot";
@@ -174,16 +176,29 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       : managedCard && run !== undefined
         ? true
         : health !== undefined && !paused && (health.bad || health.state === "not set up" || health.state === "not checking"));
+  const environmentPath = bot.environment ? environmentPathOf(bot.card.path, bot.environment) : null;
+  const showLogins = () => {
+    showMore();
+    setAsk({ row: "logins", n: (ask?.n ?? 0) + 1 });
+  };
+  // Back from reading a note its Logins row asks about: the row is open as it was left.
+  useEffect(() => {
+    if (readingFor.slug !== bot.slug) return;
+    readingFor.slug = null;
+    showLogins();
+    // Only on arriving at this bot; what the row was left for doesn't change while its panel is up.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bot.slug]);
   const rows: Omit<BotRunRowsProps, "only"> | null =
     live === null || run === undefined
       ? null
-      : { onSwitched: (value) => setSaved({ slug: bot.slug, run: value }), slug: bot.slug, mine: bot.mine, run: settings, environment: bot.environment ?? null, sealedKey: live.key, io: run, write: writeRun, onSealed: runner.sealed, environments: environmentsIn(environmentFolderOf(bot.card.path), notes), ...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment }), workspace: live.run.workspace, fresh: runner, ask, readOnly: !editsCaps };
+      : { onSwitched: (value) => setSaved({ slug: bot.slug, run: value }), slug: bot.slug, name: bot.name, mine: bot.mine, run: settings, environment: bot.environment ?? null, sealedKey: live.key, io: run, write: writeRun, onSealed: runner.sealed, environments: environmentsIn(environmentFolderOf(bot.card.path), notes), ...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment }), workspace: live.run.workspace, fresh: runner, ask, readOnly: !editsCaps, onOpenCard: () => open(bot.card.path), onLogins: runner.refresh, ...(environmentPath === null ? {} : { onOpenEnvironment: () => open(environmentPath) }) };
   const manual = managed && editsCaps && live.manual === true && live.run.state !== "paused" && live.run.state !== "off" ? run : undefined;
 
   const base: BotView = {
     status: statusOf(managed ? live.run : null, managedCard ? null : (health ?? null), paused, computerCard ? (live?.place ?? null) : null),
     ...(wrong
-      ? { trouble: <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={asking} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={showMore} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} /> }
+      ? { trouble: <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={asking} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={showMore} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} {...(editsCaps ? { onLogins: showLogins } : {})} /> }
       : {}),
     paused,
     // Nothing reaches a bot that isn't set up, so it has no Chat until it is.

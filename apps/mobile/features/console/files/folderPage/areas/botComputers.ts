@@ -21,6 +21,8 @@ export const ANY_COMPUTER_WORDS = "Any with room";
 
 /** What the card says under its rows while it runs on a computer: what a computer does not do yet, said plainly. */
 export const COMPUTER_NOTE = "On a computer a bot runs as one session, on that computer's own Claude sign-in. Bots that need secrets stay in Context's cloud.";
+/** The same note once the person's environment gives a bot its logins there (`BotLogins.tsx`). */
+export const COMPUTER_LOGINS_NOTE = "On your computer a bot runs with its environment's logins. Context adds them to its requests, and the computer never holds them.";
 /** The Helper limit row's hint there: no helper pool on a computer, and no hardware limit is made up. */
 export const COMPUTER_HELPER_NOTE = "On a computer, helpers are the bot's own subagents.";
 
@@ -127,6 +129,9 @@ export function waitingReason(reason: string | undefined): string {
   if (reason === "notOn") return "Bots on computers aren't switched on for you yet";
   if (reason === "cloudRun") return "Its last run in Context's cloud is still finishing";
   if (reason === "cardPrivate") return "Its card is private, so its runs can't read it. Share the card with this workspace";
+  if (reason === "loginApproval") return "It needs your approval before it runs on your computer";
+  if (reason === "otherEnvironment") return "That computer already runs bots of another environment";
+  if (reason === "runnerTooOld") return "That computer needs an update first";
   if (reason === "tool") return "That computer can't run its coding tool for it";
   return "No computer has room right now";
 }
@@ -139,6 +144,7 @@ export function placeStatus(place: RunPlace | null | undefined, running: boolean
   if (place === null || place === undefined) return null;
   // Its computer went away during a run: which one, because bringing it back is what puts this right.
   if (place.waiting?.reason === "wentAway" && place.computer !== null) return { tone: "waiting", words: `Waiting for ${place.computer.name}`, short: "Waiting", more: `${waitingReason("wentAway")}. If its work was lost, the bot starts it again` };
+  if (place.waiting?.reason === "loginApproval") return { tone: "waiting", words: "Waiting for your approval", short: "Waiting", more: waitingReason("loginApproval") };
   if (place.waiting !== null) return { tone: "waiting", words: "Waiting for a computer", short: "Waiting", more: waitingReason(place.waiting.reason) };
   if (place.computer !== null && running) return { tone: "ok", words: `Running on ${place.computer.name}`, short: `On ${place.computer.name}` };
   return null;

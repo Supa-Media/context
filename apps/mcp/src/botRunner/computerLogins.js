@@ -26,7 +26,7 @@ const LATER = ["github.com", "githubusercontent.com"];
 
 const under = (host, parent) => host === parent || host.endsWith(`.${parent}`);
 
-/** `{version, props, environment}` from one read of each note, or `{skip}` when either isn't there or can't be read. */
+/** `{version, parts, props, environment}` from one read of each note, or `{skip}` when either isn't there or can't be read. */
 export async function readForLogins(card, { store, session, readNote }) {
   const note = await readNoteText(store, session, card.path, readNote).catch(() => null);
   if (note === null) return { skip: "no card" };
@@ -44,7 +44,9 @@ export async function readForLogins(card, { store, session, readNote }) {
     if (parsed.error) return { skip: "bad environment" };
     ({ environment } = parsed);
   }
-  return { version: await sha256Hex(JSON.stringify(["context-logins:v1", card.path, name, note.text, words])), props, environment };
+  // `parts` only say which of the two changed since a yes; picking another environment is a change of the card.
+  const [version, ofCard, ofEnvironment] = await Promise.all([["context-logins:v1", card.path, name, note.text, words], [card.path, note.text], [name, words]].map((each) => sha256Hex(JSON.stringify(each))));
+  return { version, parts: { card: ofCard, environment: ofEnvironment }, props, environment };
 }
 
 /** Whether a saved login for `host` may leave through a computer at all: one exact public name, never Context's own. */
