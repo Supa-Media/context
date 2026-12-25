@@ -1,27 +1,13 @@
 name: CI
-# No `branches:` filter on pull_request, and no `paths:` filter — see mcp.yml
-# for the whole argument. A base-branch filter means a pull request stacked on
-# another branch runs no checks at all, which once let a pull request merge with zero check
-# runs, and this is the workflow that carries the mobile, convex and shared
-# suites. Widening costs nothing in exposure: the reusable workflow below is
-# handed no secret at all. It runs every same-repository branch's code, so the
-# inherit line came out (P-24, 2026-11-30): the only secret it reads,
-# `packages-token`, is a name no GitHub secret can have, and inheriting would
-# hand any secret it ever reads to that code (packages/sandbox/src/trust.mjs).
-# The `push:` filter stays on `main`. `merge_group` is the merge queue's trial commit (docs/decisions/testing/ci-pipelines.md).
+# The mobile, convex and app suites. The reusable workflow below is handed no
+# secret: the only one it reads, `packages-token`, is a name no GitHub secret can
+# have, and inheriting would hand any secret it ever reads to the code it runs
+# (P-24, 2026-11-30; packages/sandbox/src/trust.mjs).
+# Part of the full set of checks: full-checks.yml calls this on main after merges
+# (and by hand on a branch). A pull request runs only merge-check.yml
+# (docs/decisions/testing/ci-pipelines.md, "One check before a merge").
 on:
-  pull_request:
-  merge_group:
-    types: [checks_requested]
-  push:
-    branches: [main]
-
-# A newer push to a pull request supersedes the run for the older commit, so
-# that run is cancelled rather than holding runners (a free account gets 20
-# at once). Pushes to main are each kept: the group is the commit there.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  workflow_call:
 
 jobs:
   ci:
@@ -102,220 +88,16 @@ jobs:
       # here, under the required `ci / Test Summary`, and Gateway Contracts
       # keeps only its detector. `scripts/check-ci-path-gates.mjs` holds the
       # two lists together.
+      # Everything, on every run: this is the full set, so nothing here is
+      # narrowed by what changed. GitHub compares a push with the one before it,
+      # and full-checks.yml runs once for a group of merges, so a real list would
+      # miss the earlier merges in the group. The lists a pull request is
+      # narrowed by are in .github/change-filters.yml.
       change-filters: |
-        shared:
-          - 'packages/shared/**'
-          - 'packages/bench/**'
-          - 'package.json'
-          - 'pnpm-lock.yaml'
-          - 'tsconfig.json'
-          - 'pnpm-workspace.yaml'
-        mobile:
-          - 'apps/mobile/**'
-          - 'packages/shared/**'
-          - 'packages/bench/**'
-          - 'package.json'
-          - 'pnpm-lock.yaml'
-          - 'tsconfig.json'
-          - 'pnpm-workspace.yaml'
-          # How the mobile job runs is set here, so a change to it runs it.
-          - '.github/workflows/ci.yml'
-          # editorBundle/mapBundle tests read the rebuild job there.
-          - '.github/workflows/editor-bundle.yml'
-          # Everything apps/mobile reads or imports outside the app, and what
-          # those imports import: a change to ledger.js, which a mobile
-          # test reads, skipped this suite and turned main red.
-          # `node scripts/check-mobile-outside-reads.mjs --filter` prints what
-          # is missing; Fast repository guards fails until it is here.
-          - '.github/workflows/**'
-          - '.github/workflows/deploy-mobile-native.yml'
-          - 'apps/convex/functions/agentGrant.ts'
-          - 'apps/convex/functions/files.ts'
-          - 'apps/convex/functions/lib/archiveRoots.ts'
-          - 'apps/convex/functions/lib/consentScopes.ts'
-          - 'apps/convex/functions/lib/feedback/report.ts'
-          - 'apps/convex/functions/lib/fileOps/errors.ts'
-          - 'apps/convex/functions/lib/fileOps/images.ts'
-          - 'apps/convex/functions/lib/fileOps/store.ts'
-          - 'apps/convex/functions/lib/fileOps/writing.ts'
-          - 'apps/convex/functions/lib/filesFns/noteWrites.ts'
-          - 'apps/convex/functions/lib/metaConversion.ts'
-          - 'apps/convex/functions/lib/premium.ts'
-          - 'apps/convex/functions/lib/privacy.ts'
-          - 'apps/convex/functions/lib/scaffold.ts'
-          - 'apps/convex/functions/lib/scaffold/customFolders.ts'
-          - 'apps/convex/functions/lib/scaffold/detect.ts'
-          - 'apps/convex/functions/lib/scaffold/mandatedPaths.ts'
-          - 'apps/convex/functions/lib/scaffold/readmes.ts'
-          - 'apps/convex/functions/lib/scaffold/run.ts'
-          - 'apps/convex/functions/lib/scaffold/store.ts'
-          - 'apps/convex/functions/lib/workspaces/constants.ts'
-          - 'apps/convex/functions/lib/xConversion.ts'
-          - 'apps/convex/functions/nodesMigration.ts'
-          - 'apps/convex/functions/textLinks.ts'
-          - 'apps/machine-runner/README.md'
-          - 'apps/machine-runner/install.sh'
-          - 'apps/machine-runner/src/pair.rs'
-          - 'apps/machine-runner/src/service.rs'
-          - 'apps/mcp/src/agentActivity.js'
-          - 'apps/mcp/src/chaos/contacts.js'
-          - 'apps/mcp/src/chaos/rubric.js'
-          - 'apps/mcp/src/data/formula/**'
-          - 'apps/mcp/src/data/sheetLinks.js'
-          - 'apps/mcp/src/data/sync/about.js'
-          - 'apps/mcp/src/notes/format.js'
-          - 'apps/mcp/src/encryption.js'
-          - 'apps/mcp/src/encryption/**'
-          - 'apps/mcp/src/forms.js'
-          - 'apps/mcp/src/forms/**'
-          - 'apps/mcp/src/lists.js'
-          - 'apps/mcp/src/lists/**'
-          - 'apps/mcp/src/sheets/**'
-          - 'apps/mcp/src/machines/setupPrompt.js'
-          - 'apps/mcp/src/oauth/registration.js'
-          - 'apps/mcp/src/peopleActive.js'
-          - 'apps/mcp/src/plugins/catalog.js'
-          - 'apps/mcp/src/presence.js'
-          - 'apps/mcp/src/presenceRoom.js'
-          - 'apps/mcp/src/presenceRoom/**'
-          - 'apps/mcp/src/search/config/labDraft.cjs'
-          - 'apps/mcp/src/search/config/searchConfig.cjs'
-          - 'apps/mcp/src/search/config/searchConfig.json'
-          - 'apps/mcp/src/session.js'
-          - 'apps/mcp/src/vault/pay.js'
-          - 'apps/mcp/src/vault/sharedHosts.js'
-          - 'apps/mcp/src/workspacePath.js'
-          - 'apps/mcp/src/workspaceStore/projectSheets.js'
-          - 'apps/mcp/test/encryptionPassphraseVector.fixtures.json'
-          - 'infra/email-worker/src/note.ts'
-          - 'infra/router/src/cspReport.ts'
-          - 'infra/router/src/download.ts'
-          - 'infra/router/src/homeSite.ts'
-          - 'infra/router/src/pluginSandbox.ts'
-          - 'infra/router/src/shareSegment.fixtures.json'
-          - 'infra/router/src/shortLinkSlug.fixtures.json'
-          - 'infra/embed-sandbox/src/kit.generated.js'
-          # Packages a mobile test imports by name (`from "@context/meetings/recorder"`): the guard
-          # (scripts/check-mobile-outside-reads.mjs) names each one it finds, and watches the whole folder.
-          - 'apps/convex/**'
-          - 'packages/communications/**'
-          - 'packages/desktop-bridge/**'
-          - 'packages/drawings/**'
-          - 'packages/meetings/**'
-          - 'packages/obsidian-runtime/**'
-          - 'plugins/context/skills/sync/SKILL.md'
-          - 'scripts/build-plugin-sandbox.mjs'
-          - 'scripts/eas-build-artifact.cjs'
-          - 'scripts/validate-ios-ipa.cjs'
-        convex:
-          - 'apps/convex/**'
-          # Not all of apps/mcp: only the gateway files Convex code and tests
-          # reach (`node scripts/convex-gateway-reads.mjs --filter` prints this
-          # list; check-ci-path-gates.mjs fails when it stops covering them).
-          - 'apps/mcp/src/activity/**'
-          - 'apps/mcp/src/asks/**'
-          - 'apps/mcp/src/botRunner/onTex.js'
-          - 'apps/mcp/src/chaos/**'
-          - 'apps/mcp/src/communications/**'
-          - 'apps/mcp/src/context/**'
-          - 'apps/mcp/src/controlPlane.js'
-          - 'apps/mcp/src/controlPlane/**'
-          - 'apps/mcp/src/crypto/**'
-          - 'apps/mcp/src/data/formula/**'
-          - 'apps/mcp/src/data/sync/usageToolCalls.js'
-          - 'apps/mcp/src/encryption.js'
-          - 'apps/mcp/src/encryption/**'
-          - 'apps/mcp/src/flags.js'
-          - 'apps/mcp/src/forms.js'
-          - 'apps/mcp/src/forms/**'
-          - 'apps/mcp/src/forwarding.js'
-          - 'apps/mcp/src/history/**'
-          - 'apps/mcp/src/http/**'
-          - 'apps/mcp/src/ingestion/inbox.js'
-          - 'apps/mcp/src/labSandbox/**'
-          - 'apps/mcp/src/links.js'
-          - 'apps/mcp/src/lists.js'
-          - 'apps/mcp/src/lists/**'
-          - 'apps/mcp/src/sheets/**'
-          - 'apps/mcp/src/live/**'
-          - 'apps/mcp/src/mail/**'
-          - 'apps/mcp/src/mcp/**'
-          - 'apps/mcp/src/moves/**'
-          - 'apps/mcp/src/notes/**'
-          - 'apps/mcp/src/objectPlace.js'
-          - 'apps/mcp/src/observability/**'
-          - 'apps/mcp/src/orient/**'
-          - 'apps/mcp/src/plugins/**'
-          - 'apps/mcp/src/presence.js'
-          - 'apps/mcp/src/privacy/**'
-          - 'apps/mcp/src/projects/**'
-          - 'apps/mcp/src/search/**'
-          - 'apps/mcp/src/session.js'
-          - 'apps/mcp/src/sessionPayload.js'
-          - 'apps/mcp/src/sessionStore.js'
-          - 'apps/mcp/src/storageLayout.js'
-          - 'apps/mcp/src/store/**'
-          - 'apps/mcp/src/texStore/**'
-          - 'apps/mcp/src/texts/**'
-          - 'apps/mcp/src/tools/approvalKeys.js'
-          - 'apps/mcp/src/tools/calendarEdit.js'
-          - 'apps/mcp/src/tools/calendarTimes.js'
-          - 'apps/mcp/src/tools/calendarWrite.js'
-          - 'apps/mcp/src/tools/emailRead.js'
-          - 'apps/mcp/src/tools/etagPlace.js'
-          - 'apps/mcp/src/tools/fileParts.js'
-          - 'apps/mcp/src/tools/googleAiAccess.js'
-          - 'apps/mcp/src/tools/pdfLinks.js'
-          - 'apps/mcp/src/tools/readFile.js'
-          - 'apps/mcp/src/tools/moves/archive.js'
-          - 'apps/mcp/src/tools/moves/destination.js'
-          - 'apps/mcp/src/tools/moves/folder.js'
-          - 'apps/mcp/src/tools/moves/note.js'
-          - 'apps/mcp/src/tools/moves/notes.js'
-          - 'apps/mcp/src/tools/moves/objectMove.js'
-          - 'apps/mcp/src/tools/v2/actions.js'
-          - 'apps/mcp/src/tools/moves/queuedFolder.js'
-          - 'apps/mcp/src/tools/moves/references.js'
-          - 'apps/mcp/src/tools/pathAddress.js'
-          - 'apps/mcp/src/tools/notes/botCards.js'
-          - 'apps/mcp/src/tools/notes/namedAlike.js'
-          - 'apps/mcp/src/tools/notes/positionMemorySave.js'
-          - 'apps/mcp/src/tools/notes/replaceInObject.js'
-          - 'apps/mcp/src/tools/notes/write.js'
-          - 'apps/mcp/src/tools/readImage.js'
-          - 'apps/mcp/src/tools/results.js'
-          - 'apps/mcp/src/tools/search.js'
-          - 'apps/mcp/src/tools/visibility.js'
-          - 'apps/mcp/src/tree/**'
-          - 'apps/mcp/src/vault/**'
-          - 'apps/mcp/src/workspacePath.js'
-          - 'apps/mcp/src/workspaceStore/**'
-          - 'apps/mcp/test/attachmentsCore.test.mjs'
-          - 'apps/mcp/test/durableSqlite.mjs'
-          - 'packages/**'
-          - 'infra/**'
-          - 'plugins/context/**'
-          - 'apps/mobile/features/auth/**'
-          - 'apps/mobile/features/workspace/presets.ts'
-          - 'apps/mobile/features/design/tokens/colors.ts'
-          - '.github/workflows/deploy-convex.yml'
-          - 'package.json'
-          - 'pnpm-lock.yaml'
-          - 'tsconfig.json'
-          - 'pnpm-workspace.yaml'
-          - '.npmrc'
-          - 'patches/**'
-          - '.github/workflows/ci.yml'
-        e2e:
-          - 'apps/mobile/**'
-          - 'packages/shared/**'
-          - 'packages/bench/**'
-          - 'tests/e2e/**'
-          - 'playwright.config.ts'
-          - 'package.json'
-          - 'pnpm-lock.yaml'
-          - 'pnpm-workspace.yaml'
-
+        shared: ['**']
+        mobile: ['**']
+        convex: ['**']
+        e2e: ['**']
   # ── THE BRIDGE BETWEEN THE ONE UI AND THE SHELL ──────────────────────────
   #
   # `packages/desktop-bridge` is what `apps/mobile` asks and `apps/desktop`
@@ -396,9 +178,7 @@ jobs:
       # six source trees, and nothing said so; see the script's header.
       - name: Releases require staging, deploy what changed, and cover everything Convex bundles
         run: |
-          node --test scripts/production-release.test.mjs
           node --test scripts/web-frame-policy.test.mjs
-          node --test scripts/promote-production.test.mjs
           node --test scripts/egress-base-image.test.mjs
           node --test scripts/tex-folder-edit-grants.test.mjs
           node --test scripts/github-rate-limit.test.mjs
@@ -414,6 +194,8 @@ jobs:
           node --test scripts/new-claude-models.test.mjs
           # The form-wake e2e's log keep-list and verdict (form-wake-live-staging.yml).
           node --test scripts/staging-form-wake-logs.test.mjs scripts/mail-read-timings.test.mjs scripts/metric-read-timings.test.mjs scripts/object-load.test.mjs scripts/app-timings.test.mjs scripts/object-profile.test.mjs scripts/binding-refusals.test.mjs scripts/privacy-staff-window.test.mjs
+          # The off switch for the two check-in flags (check-in-flags-off.yml).
+          node --test scripts/check-in-flags-off.test.mjs
           # The one-text staging fixture used before the form-wake e2e (form-wake-one-text.yml).
           node --test scripts/staging-form-wake-one-text.test.mjs
           # The per-pull-request previews: their guards, config, and teardown (seed and smoke import convex, which this job does not install).
@@ -431,7 +213,6 @@ jobs:
           node --test scripts/search-promote-pr.test.mjs
           # The required gate each workflow ends with (docs/decisions/repository-and-review.md).
           node --test scripts/ci-required-gate.test.mjs
-          node --test scripts/auto-merge-sweep.test.mjs
           # Errors to PostHog (SUPA-256): the source-map upload, the incident inbox deploy, and what the control plane sends.
           node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/posthog-web-sourcemaps.test.mjs scripts/server-source-map.test.mjs scripts/sentry-inbox-deploy.test.mjs apps/convex/functions/lib/observability/posthog.test.mjs
           node --test scripts/reserved-names-occupancy.test.mjs
@@ -502,58 +283,13 @@ jobs:
   # deliberately not merged into one: this one is meant to be cheap and fast
   # enough to run on every relevant pull request, and the release gate is
   # meant to prove the exact bits about to ship. Neither replaces the other.
-  # The two macOS jobs below decide here, on Linux, whether they have anything
-  # to do. The org has only a handful of macOS runners, and asking for one just
-  # to run a path filter left every pull request and merge waiting for one: on
-  # 2026-11-17 both jobs sat 19-22 minutes without a runner and were cancelled.
-  # A job skipped by its `if:` still reports success to a required check, so
-  # nothing is left pending; the filters themselves are unchanged.
-  macos-scope:
-    name: Which checks this change needs
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 5
-    outputs:
-      desktop: ${{ steps.changes.outputs.desktop }}
-      extension: ${{ steps.changes.outputs.extension }}
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          package-manager-cache: false
-
-      - name: Does this touch the desktop app or the Messages extension?
-        uses: dorny/paths-filter@v3
-        id: changes
-        with:
-          filters: |
-            desktop:
-              - "apps/desktop/**"
-              - "packages/desktop-bridge/**"
-              - "plugins/context/**"
-              - "packages/communications/**"
-              - "packages/meetings/**"
-              - "apps/mcp/**"
-              - "packages/collaboration/**"
-              - ".github/workflows/ci.yml"
-            extension:
-              - "apps/mobile/targets/context-messages/**"
-              - "apps/mobile/plugins/with-context-messages.js"
-              - ".github/workflows/ci.yml"
-
   desktop-launch-smoke:
     name: The desktop app launches
-    needs: macos-scope
-    if: github.event_name == 'push' || needs.macos-scope.outputs.desktop == 'true'
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
-      # The job's `if:` runs it on every push to `main`, ungated; see the
-      # comment above this job for why a merge gets no path filter and a pull
-      # request does.
       - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v5
@@ -672,26 +408,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # Inside the job as a step, never a `paths:` filter on the trigger —
-      # see `browser.yml` and `scripts/check-workflow-triggers.mjs`.
-      - name: Does this touch the app or what it bundles?
-        uses: dorny/paths-filter@v3
-        id: changes
-        with:
-          filters: |
-            mobile: ["apps/mobile/**", "apps/convex/**", "packages/collaboration/**", "packages/communications/**", "packages/desktop-bridge/**", "packages/drawings/**", "packages/meetings/**", "packages/obsidian-runtime/**", "packages/shared/**", "packages/bench/**", ".npmrc", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/**", ".github/workflows/ci.yml"]
-
       - uses: pnpm/action-setup@v4
-        if: steps.changes.outputs.mobile == 'true'
 
       - uses: actions/setup-node@v5
-        if: steps.changes.outputs.mobile == 'true'
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install dependencies
-        if: steps.changes.outputs.mobile == 'true'
         run: pnpm install --frozen-lockfile
 
       # A syntactically valid, deliberately unreachable host, as `editor-webkit`
@@ -705,7 +429,6 @@ jobs:
       # measured 110s cold against 19s warm. The lockfile is in the key so a
       # dependency change starts cold; each run saves under its own commit.
       - name: Restore Metro's cache
-        if: steps.changes.outputs.mobile == 'true'
         uses: actions/cache@v4
         with:
           path: /tmp/metro-cache
@@ -714,7 +437,6 @@ jobs:
             metro-native-${{ matrix.platform }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - name: Export the ${{ matrix.platform }} bundle
-        if: steps.changes.outputs.mobile == 'true'
         working-directory: apps/mobile
         env:
           EXPO_PUBLIC_CONVEX_URL: "https://native-bundle-check.invalid"
@@ -732,25 +454,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The same filter as the native bundle: what the app's types reach.
-      - name: Does this touch the app or what it types against?
-        uses: dorny/paths-filter@v3
-        id: changes
-        with:
-          filters: |
-            mobile: ["apps/mobile/**", "apps/convex/**", "packages/collaboration/**", "packages/communications/**", "packages/desktop-bridge/**", "packages/drawings/**", "packages/meetings/**", "packages/obsidian-runtime/**", "packages/shared/**", "packages/bench/**", ".npmrc", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/**", ".github/workflows/ci.yml"]
-
       - uses: pnpm/action-setup@v4
-        if: steps.changes.outputs.mobile == 'true'
 
       - uses: actions/setup-node@v5
-        if: steps.changes.outputs.mobile == 'true'
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install dependencies
-        if: steps.changes.outputs.mobile == 'true'
         run: pnpm install --frozen-lockfile
 
       # tsc --incremental (apps/mobile/tsconfig.json) rechecks only files whose
@@ -758,7 +469,6 @@ jobs:
       # info skips unchanged files, and a changed file is always checked again:
       # a stale cache cannot let a wrong file pass.
       - name: Restore the app typecheck
-        if: steps.changes.outputs.mobile == 'true'
         uses: actions/cache@v4
         with:
           path: apps/mobile/.tsbuildinfo
@@ -767,7 +477,6 @@ jobs:
             app-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/tsconfig.json') }}-
 
       - name: Typecheck the app
-        if: steps.changes.outputs.mobile == 'true'
         working-directory: apps/mobile
         env:
           NODE_OPTIONS: --max-old-space-size=6144
@@ -782,123 +491,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: ./.github/actions/ci-scope
-        id: scope
-        with:
-          packages: "@context/convex"
-          # On main, diff against the commit this push replaced. A merge that
-          # does not touch this list skips the minute of tsc. An unavailable
-          # base fails open and runs it. The Convex suite on main is still the
-          # backstop for the tests.
-          push-diff: "true"
-          # packages/** too: Convex reaches packages/communications and
-          # packages/meetings by relative path, not as declared dependencies,
-          # and this is now the only place the deploy typecheck runs.
-          # The gateway files Convex reaches, as in the convex filter above;
-          # check-ci-path-gates.mjs holds both lists to the same derivation.
-          paths: |
-            apps/mcp/src/activity/**
-            apps/mcp/src/asks/**
-            apps/mcp/src/botRunner/onTex.js
-            apps/mcp/src/chaos/**
-            apps/mcp/src/communications/**
-            apps/mcp/src/context/**
-            apps/mcp/src/controlPlane.js
-            apps/mcp/src/controlPlane/**
-            apps/mcp/src/crypto/**
-            apps/mcp/src/data/formula/**
-            apps/mcp/src/data/sync/usageToolCalls.js
-            apps/mcp/src/encryption.js
-            apps/mcp/src/encryption/**
-            apps/mcp/src/flags.js
-            apps/mcp/src/forms.js
-            apps/mcp/src/forms/**
-            apps/mcp/src/forwarding.js
-            apps/mcp/src/history/**
-            apps/mcp/src/http/**
-            apps/mcp/src/ingestion/inbox.js
-            apps/mcp/src/labSandbox/**
-            apps/mcp/src/links.js
-            apps/mcp/src/lists.js
-            apps/mcp/src/lists/**
-            apps/mcp/src/sheets/**
-            apps/mcp/src/live/**
-            apps/mcp/src/mail/**
-            apps/mcp/src/mcp/**
-            apps/mcp/src/moves/**
-            apps/mcp/src/notes/**
-            apps/mcp/src/objectPlace.js
-            apps/mcp/src/observability/**
-            apps/mcp/src/orient/**
-            apps/mcp/src/plugins/**
-            apps/mcp/src/presence.js
-            apps/mcp/src/privacy/**
-            apps/mcp/src/projects/**
-            apps/mcp/src/scan/**
-            apps/mcp/src/search/**
-            apps/mcp/src/session.js
-            apps/mcp/src/sessionPayload.js
-            apps/mcp/src/sessionStore.js
-            apps/mcp/src/storageLayout.js
-            apps/mcp/src/store/**
-            apps/mcp/src/texStore/**
-            apps/mcp/src/texts/**
-            apps/mcp/src/tools/approvalKeys.js
-            apps/mcp/src/tools/calendarEdit.js
-            apps/mcp/src/tools/calendarTimes.js
-            apps/mcp/src/tools/calendarWrite.js
-            apps/mcp/src/tools/emailRead.js
-            apps/mcp/src/tools/etagPlace.js
-            apps/mcp/src/tools/fileParts.js
-            apps/mcp/src/tools/googleAiAccess.js
-            apps/mcp/src/tools/pdfLinks.js
-            apps/mcp/src/tools/readFile.js
-            apps/mcp/src/tools/moves/archive.js
-            apps/mcp/src/tools/moves/destination.js
-            apps/mcp/src/tools/moves/folder.js
-            apps/mcp/src/tools/moves/note.js
-            apps/mcp/src/tools/moves/notes.js
-            apps/mcp/src/tools/moves/objectMove.js
-            apps/mcp/src/tools/v2/actions.js
-            apps/mcp/src/tools/moves/queuedFolder.js
-            apps/mcp/src/tools/moves/references.js
-            apps/mcp/src/tools/pathAddress.js
-            apps/mcp/src/tools/notes/botCards.js
-            apps/mcp/src/tools/notes/namedAlike.js
-            apps/mcp/src/tools/notes/positionMemorySave.js
-            apps/mcp/src/tools/notes/replaceInObject.js
-            apps/mcp/src/tools/notes/write.js
-            apps/mcp/src/tools/readImage.js
-            apps/mcp/src/tools/results.js
-            apps/mcp/src/tools/search.js
-            apps/mcp/src/tools/visibility.js
-            apps/mcp/src/tree/**
-            apps/mcp/src/vault/**
-            apps/mcp/src/workspacePath.js
-            apps/mcp/src/workspaceStore/**
-            apps/mcp/test/attachmentsCore.test.mjs
-            apps/mcp/test/durableSqlite.mjs
-            packages/**
-            .github/workflows/ci.yml
-
       - uses: pnpm/action-setup@v4
-        if: steps.scope.outputs.affected == 'true'
 
       - uses: actions/setup-node@v5
-        if: steps.scope.outputs.affected == 'true'
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install dependencies
-        if: steps.scope.outputs.affected == 'true'
         run: pnpm install --frozen-lockfile
 
       # tsc --incremental (apps/convex/tsconfig.json) rechecks files whose
       # content changed. The checkout's mtimes are new; the build info stores
       # content hashes, so a restored info still skips unchanged files.
       - name: Restore the Convex typecheck
-        if: steps.scope.outputs.affected == 'true'
         uses: actions/cache@v4
         with:
           path: apps/convex/.tsbuildinfo
@@ -907,18 +513,14 @@ jobs:
             convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-
 
       - name: Typecheck what the Convex deploy would push
-        if: steps.scope.outputs.affected == 'true'
         run: pnpm exec convex typecheck
 
   # The Messages extension (`apps/mobile/targets/context-messages`) is built
   # only by a native release, which is a separate, hand-run step; a Swift
   # mistake would otherwise first show up there, after the change merged.
-  # This type-checks it against the iOS SDK on every pull request that
-  # touches it, without building the app.
+  # This type-checks it against the iOS SDK without building the app.
   messages-extension:
     name: The Messages extension compiles
-    needs: macos-scope
-    if: needs.macos-scope.outputs.extension == 'true'
     runs-on: macos-latest
     timeout-minutes: 10
     steps:
@@ -943,24 +545,3 @@ jobs:
             --target-device iphone --target-device ipad --app-icon "iMessage App Icon" \
             --product-type com.apple.product-type.app-extension.messages \
             --output-partial-info-plist "$output/Info.plist"
-
-  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
-  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
-  # passing, so this is the check branch protection requires. Its allow-list names the skips the jobs' own change detection makes. A job added here joins `needs:`.
-  required-gate:
-    name: required gate (ci)
-    if: ${{ always() }}
-    needs: [ci, emulators, desktop-bridge, macos-scope, desktop-launch-smoke, native-bundle, mobile-typecheck, convex-deploy-typecheck, messages-extension]
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          sparse-checkout: scripts/ci-required-gate.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Every needed job passed, or skipped for an allowed reason
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: node scripts/ci-required-gate.mjs --allow-skip desktop-launch-smoke=macos-scope.desktop!=true --allow-skip messages-extension=macos-scope.extension!=true
