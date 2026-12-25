@@ -348,3 +348,11 @@ describe("the app that was called Cursor", () => {
     for (const name of ["Grok Bot", "grok-bot", "Grok"]) expect(providerIdForClientName(name)).toBeNull();
   });
 });
+
+describe("a button naming an app", () => {
+  test("keeps to the guide's three words, with the verb", () => {
+    for (const provider of CLIENT_PROVIDERS) {
+      expect(`Open ${provider.shortName ?? provider.name}`.split(" ").length).toBeLessThanOrEqual(3);
+    }
+  });
+});

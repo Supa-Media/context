@@ -127,6 +127,8 @@ export interface ClientProvider {
   id: string;
   /** As the client calls itself. */
   name: string;
+  /** For a button, where `name` is too long for one (UI guide 8: 1 to 3 words). */
+  shortName?: string;
   /**
    * Matches the name this client registers itself under over OAuth, so a row
    * can say "connected" instead of making somebody cross-reference two lists.
@@ -428,6 +430,7 @@ export const CLIENT_PROVIDERS: readonly ClientProvider[] = [
     // Cursor became Grok Build on 2026-11-30; it may register either name. Never "Grok" alone: Grok Bot is another app.
     matches: /cursor|grok[\s._-]*build/i,
     name: "Grok Build (formerly Cursor)",
+    shortName: "Grok Build",
     form: "connector",
     note: "Installs it for you. Grok Build opens with the server filled in and asks you to confirm.",
     customization: {
