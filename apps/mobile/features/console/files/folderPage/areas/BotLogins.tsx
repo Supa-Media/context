@@ -11,7 +11,6 @@ import { densityFor } from "../../../../app/frame";
 import { Button } from "../../../../design/components/Button";
 import { SolidButton } from "../../../../design/components/SolidButton";
 import type { StatusTone } from "../../../../design/components/StatusWords";
-import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -150,10 +149,10 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
     <View style={styles.box} testID="bot-run-logins">
       {status === null || status === undefined || control.problem !== null ? null : (
         <>
-          <RowText testID="bot-run-logins-lets">{loginsLets(name, status.environment)}</RowText>
-          <RowText testID="bot-run-logins-given">{loginsGiven(status)}</RowText>
-          <RowText testID="bot-run-logins-not-covered">{LOGINS_NOT_COVERED}</RowText>
-          <RowText testID="bot-run-logins-stand">{loginsStand(status)}</RowText>
+          <RowText style={styles.words} testID="bot-run-logins-lets">{loginsLets(name, status.environment)}</RowText>
+          <RowText style={styles.words} testID="bot-run-logins-given">{loginsGiven(status)}</RowText>
+          <RowText style={styles.words} testID="bot-run-logins-not-covered">{LOGINS_NOT_COVERED}</RowText>
+          <RowText style={styles.words} testID="bot-run-logins-stand">{loginsStand(status)}</RowText>
           <View style={styles.links}>
             {onCard === undefined ? null : <TextLink style={link} label="Read its card" onPress={reading(onCard)} testID="bot-run-logins-card" />}
             {onEnvironment === undefined || status.environment === null ? null : <TextLink style={link} label={`Read the ${titleOf(status.environment)} environment`} onPress={reading(onEnvironment)} testID="bot-run-logins-environment" />}
@@ -162,9 +161,9 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
       )}
       {control.checking === null ? null : <RowText testID="bot-run-logins-checking">Checking…</RowText>}
       {said === null ? null : (
-        <Text variant="treeMeta" role="alert" style={styles.problem} testID="bot-run-logins-problem">
+        <RowText role="alert" style={styles.problem} testID="bot-run-logins-problem">
           {said}
-        </Text>
+        </RowText>
       )}
       <View style={styles.foot}>
         <Button label="Close" kind="quiet" size={size} onPress={shut} testID="bot-run-logins-close" />
@@ -183,6 +182,7 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     box: { gap: space.x2 },
+    words: { color: colors.text },
     links: { flexDirection: "row", flexWrap: "wrap", columnGap: space.x3 },
     foot: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: space.x2 },
     problem: { color: colors.critText },
