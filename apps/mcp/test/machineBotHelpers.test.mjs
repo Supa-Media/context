@@ -323,7 +323,7 @@ test("a bot that needs secrets starts a helper only on a computer kept for its p
 });
 
 test("light work a bot asks for is counted as light, and anything else it says as heavy", async () => {
-  const { ask, helper, w } = await setup({ mac: { bots: "mine", dedicated: true } });
+  const { ask, helper, w } = await setup({ mac: { bots: "mine", dedicated: true, limits: { slots: 4 } } });
   const start = async (jobId, more) => (await ask("assign", helper({ jobId, ...more }))).code ?? "started";
   // 8 GB: 6 once the system has its share, with nothing kept for turns on one this small.
   assert.deepEqual([await start("t_1", { weight: "light" }), await start("t_2", { weight: "tiny" }), await start("t_3", {}), await start("t_4", { weight: "light" })], ["started", "busy", "busy", "started"]);
