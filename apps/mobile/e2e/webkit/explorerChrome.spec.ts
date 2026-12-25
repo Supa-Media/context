@@ -91,7 +91,7 @@ test("the pointer entering the column leaves the header exactly as it was", asyn
 /**
  * The row over the tree is exactly the column's width (owner, 2026-09-28), and
  * the open notes sit in the top of the note card, which is flat against the tree
- * (Sayo's approved mock, 2026-12-09, #681; `CARD_LEFT` is 0 in
+ * (the approved mock, 2026-12-09, #681; `CARD_LEFT` is 0 in
  * `noteCardStyles.ts`): the tab row and the page under it start at the column's
  * own edge, and the first tab starts inside that card by its padding
  * (`space.x2`, 8). The card stood 8 past the column until then. The tab keeps its
