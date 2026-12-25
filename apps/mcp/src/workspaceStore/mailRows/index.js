@@ -13,7 +13,7 @@ import { dropMailRows, ensureMailRows } from "./schema.js";
 import { mailRowsOn, mailTidyOn, setMailRows } from "./switch.js";
 import { mailChanges, visibleNotes } from "./seams.js";
 import { mailRowWriter } from "./writer.js";
-import { serveMailLater, serveMailPins, serveMailRowAsk } from "./reads.js";
+import { serveMailLater, serveMailMute, serveMailPins, serveMailRowAsk } from "./reads.js";
 import { serveMailSeen } from "./seen.js";
 import { checkInShares } from "./check.js";
 import { lookAtAsks, settleAsks } from "../askCloses.js";
@@ -23,7 +23,7 @@ import { serveWho } from "./who.js";
 import { serveAskRules } from "../asks/rules.js";
 import { keepAges } from "../asks/unanswered.js";
 
-export const MAIL_ROW_OPS = Object.freeze({ ASK: "ws.mailrows.ask", SEEN: "ws.mailrows.seen", PIN: "ws.mailrows.pin", LATER: "ws.mailrows.later", STATUS: "ws.mailrows.status", CHECK: "ws.mailrows.check", TIDY: "ws.mailrows.tidy", LOOK: "ws.mailrows.look", SETTLE: "ws.mailrows.settle", REOPEN: "ws.mailrows.reopen", RULES: "ws.mailrows.rules", AGED: "ws.mailrows.aged", WHO: "ws.mailrows.who" });
+export const MAIL_ROW_OPS = Object.freeze({ ASK: "ws.mailrows.ask", SEEN: "ws.mailrows.seen", PIN: "ws.mailrows.pin", LATER: "ws.mailrows.later", MUTE: "ws.mailrows.mute", STATUS: "ws.mailrows.status", CHECK: "ws.mailrows.check", TIDY: "ws.mailrows.tidy", LOOK: "ws.mailrows.look", SETTLE: "ws.mailrows.settle", REOPEN: "ws.mailrows.reopen", RULES: "ws.mailrows.rules", AGED: "ws.mailrows.aged", WHO: "ws.mailrows.who" });
 const OPS = new Set(Object.values(MAIL_ROW_OPS));
 export const isMailRowOp = (op) => OPS.has(op);
 
@@ -60,6 +60,7 @@ export function serveMailRows(store, op, fields, judge) {
   if (op === MAIL_ROW_OPS.ASK) return serveMailRowAsk(store, fields, judge, { leftFirst: true });
   if (op === MAIL_ROW_OPS.SEEN) return serveMailSeen(store, fields, judge);
   if (op === MAIL_ROW_OPS.PIN) return serveMailPins(store, fields, judge);
+  if (op === MAIL_ROW_OPS.MUTE) return serveMailMute(store, fields, judge);
   if (op === MAIL_ROW_OPS.LATER) return serveMailLater(store, fields, judge);
   if (op === MAIL_ROW_OPS.STATUS) return store.mailRows.writer.status(fields, judge);
   if (op === MAIL_ROW_OPS.CHECK) return checkInShares((cursor) => store.mailRows.writer.check({ ...fields, cursor }), { cursor: fields?.cursor ?? null });

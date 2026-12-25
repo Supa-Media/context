@@ -23,21 +23,17 @@ name: Deploy Desktop (build the Mac and Linux apps)
 on:
   workflow_dispatch:
     inputs:
-      reason:
-        description: "Why this build exists — it goes in the run's title"
-        required: false
-        default: "a build to try on a Mac"
+      reason: { description: "Why this build exists — it goes in the run's title", default: "a build to try on a Mac" }
       publish:
         description: "Publish a GitHub Release (needs a signed, notarised build; a version already released is refused)"
-        required: false
-        type: boolean
-        default: false
+        type: boolean # off unless ticked
       app:
         description: "electron, or the Rust app: rust-preview installs beside it, rust-release replaces it, rust-publish releases a signed_run"
         type: choice
         options: [electron, rust-preview, rust-release, rust-publish]
         default: electron
       signed_run: { description: "rust-publish: the id of the rust-release run to publish", type: string }
+      seal_to: { description: "rust-preview: the public key the app is sealed to, or it stops", type: string }
 
 permissions:
   contents: read
@@ -48,10 +44,14 @@ concurrency:
 
 jobs:
   rust: # the replacement for the Electron app
-    if: inputs.app == 'rust-preview' || inputs.app == 'rust-release'
+    if: inputs.app == 'rust-release'
     uses: ./.github/workflows/sign-desktop-tauri.yml
-    with:
-      kind: ${{ inputs.app == 'rust-release' && 'release' || 'preview' }}
+    secrets: inherit
+  rust-preview: # for one person, sealed to their key
+    if: inputs.app == 'rust-preview'
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/sign-desktop-tauri-preview.yml
+    with: { seal_to: "${{ inputs.seal_to }}" }
     secrets: inherit
   publish-rust: # files that run already signed, never a new build
     if: inputs.app == 'rust-publish' && inputs.publish == true

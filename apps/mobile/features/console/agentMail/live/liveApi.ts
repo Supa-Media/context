@@ -2,8 +2,10 @@
 
 import type { MailApi } from "../data/types";
 import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED } from "../data/pins";
+import { MAY_HAVE_HANDED, NOT_HANDED } from "../data/closing";
 import { NOT_CHANGED, NOT_CLOSED, NOT_REOPENED, NOT_SENT } from "../data/store";
 import { NOT_BACK, NOT_LATER } from "../data/later";
+import { NOT_MUTED, NOT_UNMUTED } from "../data/quiet";
 import { NOT_UNREAD } from "../data/unread";
 import { MAY_HAVE_SENT } from "../data/words";
 import { newWith, NotMail, startOf, Wire } from "./wire";
@@ -64,8 +66,9 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     return answer.body;
   };
   /** An action's answer. Only a 200 says it happened; a refusal says why where it can. */
-  const act = async (body: Record<string, unknown>, otherwise: string, unheard: string | null = null) => {
+  const act = async (body: Record<string, unknown>, otherwise: string, unheard: string | null = null, heard: (body: unknown) => void = () => {}) => {
     const answer = await ask(body);
+    heard(answer?.body);
     const said = wire.sent(answer?.body ?? null, otherwise);
     if (answer?.status === 200 && said.ok) return said;
     const problem = unheard !== null && unknown(answer) ? unheard : said.ok ? otherwise : said.problem;
@@ -108,6 +111,12 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       const answer = await ask({ seen: thread, unread: true });
       return answer?.status === 200 && (answer.body as { ok?: unknown } | null)?.ok === true ? null : NOT_UNREAD;
     },
+    mute: async ({ chat, thread }, on) => {
+      const answer = await ask({ mute: { ...(thread === undefined ? { chat: newWith(chat) ?? chat } : { thread }), on } });
+      const said = answer?.body as { ok?: unknown; problem?: unknown } | null | undefined;
+      if (answer?.status === 200 && said?.ok === true) return null;
+      return typeof said?.problem === "string" && said.problem !== "" ? said.problem : on ? NOT_MUTED : NOT_UNMUTED;
+    },
     later: async (asks, until) => {
       const otherwise = until === null ? NOT_BACK : NOT_LATER;
       const answer = await ask({ later: { asks, until } });
@@ -133,6 +142,14 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     close: async (thread) => {
       const said = await act({ close: thread }, NOT_CLOSED);
       return said.ok ? null : said.problem;
+    },
+    hand: async ({ thread, chat, name }) => {
+      let body: { ok?: unknown; open?: unknown } | null = null;
+      const said = await act({ hand: { thread, ...startOf(chat), name } }, NOT_HANDED, MAY_HAVE_HANDED, (heard) => void (body = heard as typeof body));
+      const { ok, open } = (body as { ok?: unknown; open?: unknown } | null) ?? {};
+      // It went wherever the server says so, even where it can't say which chat it is in.
+      if (!said.ok && ok !== true) return { ok: false, problem: said.problem };
+      return { ok: true, chat: said.ok ? said.chat : null, ...(said.ok ? { people: said.people } : {}), ...(open === true ? { open: true } : {}) };
     },
     closed: async (next) => wire.closed(await read({ ask: "closed" }, next)),
     reopenAsks: (asks) => settle({ reopen: asks }, NOT_REOPENED),

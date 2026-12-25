@@ -45,9 +45,8 @@
   // SUPA-325: a bot whose card says `coordinator: on` runs as a coordinator with threads (src/coordinatorPlan.mjs), and the
   // runner signals it when a thread goes quiet, asks, or its pull request turns red or merges (src/signals.js). "0" turns
   // either off. THREAD_MESSAGES lets such a bot's threads message each other (src/threadMessages.mjs), the same way.
-  // CARD_MODEL_REPLIES answers people on the card's own model, in its turns and the reply slot; "0" goes back to the small one.
   // THREAD_RESUME keeps its old threads with their conversations, so it can find and reopen one (src/threadRecords.mjs).
-  "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "CARD_MODEL_REPLIES": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1" },
+  "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1" },
   // SUPA-207: the daily sweep (src/sweep.js), 8:17 AM ET. It does nothing unless CONTEXT_CLAUDE_PUSH_WAKE is on.
   "triggers": { "crons": ["17 13 * * *"] },
   "observability": { "enabled": true },
@@ -73,7 +72,7 @@
       },
       "services": [{ "binding": "GATEWAY", "service": "context-mcp-staging", "entrypoint": "BotRunnerGate" }],
       "triggers": { "crons": ["17 13 * * *"] },
-      "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "CARD_MODEL_REPLIES": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1" }
+      "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1" }
     }
   }
 }

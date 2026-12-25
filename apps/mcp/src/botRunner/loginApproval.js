@@ -3,7 +3,7 @@
  * of `/app/bots/run`:
  *
  * - `{op: "logins-status", bot}` → `{on, version, approved, environment}`: the hash of the bot's card and environment as
- *   they are now, and whether that very version was approved.
+ *   they are now, and of whether GitHub is offered there; and whether that very version was approved.
  * - `{op: "logins-approve", bot, version}` → `{ok}`: approves the version the person was shown. One that changed since
  *   is refused, so nobody approves words they did not see.
  *
@@ -32,7 +32,7 @@ export async function loginsAct(ask, store, session, env, card, { person, comput
   const owner = store?.actor?.userId;
   const { workspaceId } = store?.actor ?? {};
   if (typeof owner !== "string" || owner === "" || owner !== session.actorUserId) return [{ error: "forbidden" }, 403];
-  const read = await readForLogins(card, { store, session, readNote }).catch(() => ({ skip: "unread" }));
+  const read = await readForLogins(card, { store, session, env, readNote }).catch(() => ({ skip: "unread" }));
   if (read.skip) return refused(read.skip === "unread" ? BUSY : "The bot's card or its environment can't be read. Check both, then try again.");
   const of = { ownerId: owner, bot: ask.bot };
   if (ask.op === "logins-status") {

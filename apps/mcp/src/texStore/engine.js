@@ -32,11 +32,13 @@ export class TexEngine {
   /**
    * @param {object} state the Durable Object's state (`storage.sql`, `setAlarm`, `deleteAlarm`, sockets)
    * @param {object} env the Worker's bindings
-   * @param {{dispatch: Function, now?: () => number, pageDeps?: object, tables?: {objects: string, chunks: string}, guard?: () => void, otherWake?: () => (number|null)}} options
+   * @param {{dispatch: Function, now?: () => number, pageDeps?: object, tables?: {objects: string, chunks: string}, guard?: () => void, otherWake?: () => (number|null), sql?: {exec: Function}}} options
+   *   `sql` is the host's own handle on the state's SQL, where it counts the rows read (`observability/sqlMeter.js`).
    *   `otherWake` is the host's own next alarm, if it has one: the object has one runtime alarm, armed at the earliest.
    */
-  constructor(state, env, { dispatch, now = Date.now, pageDeps = {}, tables = DEFAULT_TABLES, guard = () => {}, otherWake = () => null }) {
+  constructor(state, env, { dispatch, now = Date.now, pageDeps = {}, tables = DEFAULT_TABLES, guard = () => {}, otherWake = () => null, sql = null }) {
     this.state = state;
+    this.sql = sql ?? state.storage.sql;
     this.env = env;
     this.dispatch = dispatch;
     this.now = now;
@@ -53,7 +55,7 @@ export class TexEngine {
   /** The notes, ledger, page and alarms, built on first use. */
   ready() {
     if (this.objects !== null) return this;
-    const sql = this.state.storage.sql;
+    const sql = this.sql;
     const guard = this.guard;
     this.objects = texObjects(sql, { now: this.now, guard, tables: this.tables, together: allOrNone(this.state.storage) });
     // The chat's one record of everything that happened (`ledger.js`), beside the notes.
@@ -90,7 +92,7 @@ export class TexEngine {
   /** Sets the runtime alarm at the earliest routine, open page's poll or host wake, or clears it when there is none. */
   arm() {
     this.ready();
-    const times = [nextAt(this.state.storage.sql), this.page.pollAt(), this.otherWake()].filter((at) => typeof at === "number");
+    const times = [nextAt(this.sql), this.page.pollAt(), this.otherWake()].filter((at) => typeof at === "number");
     if (times.length === 0) this.state.storage.deleteAlarm();
     else this.state.storage.setAlarm(Math.min(...times));
   }
@@ -118,7 +120,7 @@ export class TexEngine {
   /** After a wipe: the open pages closed and the routine alarms gone with the notes they ran. */
   wiped() {
     this.wipePage();
-    clearAlarms(this.state.storage.sql);
+    clearAlarms(this.sql);
     this.arm();
   }
 
@@ -130,7 +132,7 @@ export class TexEngine {
    */
   async runDue() {
     this.ready();
-    const sql = this.state.storage.sql;
+    const sql = this.sql;
     const started = this.now();
     // An open page's jobs, read again when due; a failure waits for the next one and never stops a routine.
     const pollAt = this.page.pollAt();

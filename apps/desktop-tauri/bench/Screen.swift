@@ -3,7 +3,8 @@
 //   screen <seconds> <folder for pictures>
 // Prints {"changed": ms, "settled": ms, "frames": n, "how": "..."}: the first
 // change, and the first moment from which the middle of the screen stays as it
-// is at the end. Wall-clock milliseconds.
+// is at the end. Wall-clock milliseconds. "middles" is how light the middle of
+// each picture was: [ms, 0 to 255].
 import AppKit
 import CoreMedia
 import ScreenCaptureKit
@@ -38,6 +39,15 @@ func differing(_ a: Shot, _ b: Shot, by least: Int = 24) -> Int {
   var count = 0
   for i in (rows.lowerBound * width)..<(rows.upperBound * width) where abs(Int(a.gray[i]) - Int(b.gray[i])) > least { count += 1 }
   return count
+}
+
+/// The middle eighth of the screen each way, inside any window that is centred.
+func middle(_ shot: Shot) -> Int {
+  var sum = 0, count = 0
+  for y in (height * 7 / 16)..<(height * 9 / 16) {
+    for x in (width * 7 / 16)..<(width * 9 / 16) { sum += Int(shot.gray[y * width + x]); count += 1 }
+  }
+  return sum / count
 }
 
 func save(_ shot: Shot, _ name: String) {
@@ -104,4 +114,5 @@ let settled = (shots.lastIndex { differing($0, last) > 120 }).map { shots[min($0
 let changed = shots.first { differing($0, first, by: 6) > 2000 }
 save(last, "last.png")
 save(settled, "settled.png")
-print("{\"changed\":\(changed?.at ?? 0),\"settled\":\(settled.at),\"frames\":\(shots.count),\"how\":\"\(how)\"}")
+let middles = shots.map { "[\($0.at),\(middle($0))]" }.joined(separator: ",")
+print("{\"changed\":\(changed?.at ?? 0),\"settled\":\(settled.at),\"frames\":\(shots.count),\"how\":\"\(how)\",\"middles\":[\(middles)]}")

@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { beforeEach, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { createRoot, type Root } from "react-dom/client";
 import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorStoreCore";
 
@@ -18,6 +18,10 @@ let auths = 0;
 // The first load of these modules is the slow part of this file.
 jest.setTimeout(60_000);
 jest.spyOn(console, "log").mockImplementation(() => {});
+
+/** Nothing here reaches a server: a connection that never opens. */
+class NoSocket { readyState = 0; send() {} close() {} }
+const browserSocket = globalThis.WebSocket;
 
 /** A fresh app: module state is a tab's, so each test loads its own. */
 function app() {
@@ -88,7 +92,12 @@ const edit = (tab: ReturnType<typeof app>) =>
   tab.cache.putOutbox(tab.openStore(), tab.enqueue(tab.emptyOutbox("w1"), { path: "a.md", text: "words typed here", baseEtag: null, now: 1 }));
 const has = (words: string) => Object.keys(localStorage).some((key) => localStorage.getItem(key)!.includes(words));
 
+afterEach(() => {
+  globalThis.WebSocket = browserSocket;
+});
+
 beforeEach(() => {
+  globalThis.WebSocket = NoSocket as never;
   root?.unmount();
   root = null;
   auths = 0;

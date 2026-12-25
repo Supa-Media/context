@@ -36,6 +36,7 @@ import { listMeta } from "../vault/entries.js";
 import { runnerCard } from "./cards.js";
 import { loginsFor, readForLogins } from "./computerLogins.js";
 import { environmentOf } from "./environment.js";
+import { gitIdentityOf } from "./github.js";
 import { openForBot, saveTranscript } from "./gate.js";
 import { heldForTex } from "./onTex.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
@@ -101,15 +102,23 @@ export function computerSystemPrompt({ botName, cardPath, own = null }) {
   ].join("\n");
 }
 
+/** How a bot uses GitHub there: Context's access where it adds one, else what the computer is signed in to. */
+export function githubWords(repos, logins, author) {
+  if (repos.length === 0) return "";
+  const list = `Your repositories: ${repos.join(", ")}. Clone one that is not there yet.`;
+  if (logins?.hosts.includes("github.com") !== true) return ` For GitHub, use the sign-in this computer already has (git and gh). ${list}`;
+  return ` For GitHub too, in your repositories alone: use git with https addresses, never ssh, and gh as usual; if gh can't check the certificate, call api.github.com with curl.${author === null ? "" : ` Commit as ${author.name} <${author.email}>.`} ${list}`;
+}
+
 /**
  * What a bot is told on a computer kept for its person's bots. `own.repos` are its environment's repositories, `own.secrets`
  * whether that environment has saved secrets, which stay in Context: a bot that finds one missing must say so, not guess.
  */
-function ownWords({ repos, secrets, logins = null }) {
+function ownWords({ repos, secrets, logins = null, author = null }) {
   if (logins !== null) {
     return [
       "This computer is kept for your person's own bots. Work in a folder of your own, named after you, inside the folder this run was given: other bots work beside you, so leave their folders and any sign-in files alone.",
-      `No login is on this computer for you. For these websites Context adds your environment's login to your requests as they leave: ${logins.hosts.join(", ")}. Call them as usual, with the made-up value you were given or none. Requests that would make, show or change a login are refused.${repos.length > 0 ? ` For GitHub, use the sign-in this computer already has (git and gh). Your repositories: ${repos.join(", ")}. Clone one that is not there yet.` : ""}`,
+      `No login is on this computer for you. For these websites Context adds your environment's login to your requests as they leave: ${logins.hosts.join(", ")}. Call them as usual, with the made-up value you were given or none. Requests that would make, show or change a login are refused.${githubWords(repos, logins, author)}`,
       "Your environment's setup steps and network rule were not applied here. If work needs an access you do not have, say plainly in the thread which one. Never ask a person to paste a credential into mail, and never print, copy or save one.",
     ];
   }
@@ -238,7 +247,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   let picked = null;
   let version;
   if (approving) {
-    const read = await readForLogins(card, { store, session, readNote: d.readNote }).catch(() => ({ skip: "unread" }));
+    const read = await readForLogins(card, { store, session, env, readNote: d.readNote }).catch(() => ({ skip: "unread" }));
     if (read.skip) return refuse("environment");
     ({ version } = read);
     picked = { environment: read.environment };
@@ -310,8 +319,8 @@ export async function startComputerRun(env, ask, place, deps = {}) {
           doneWhen: "The mail and asks waiting for you in Context are answered or handed on, and MEMORY.md says what you learned.",
           grant: { token: grant.accessToken, expiresAt: grantEnds, mcpUrl: mcpUrlOf(env) },
           deadline,
-          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { owner, grantHash: mine.grants[0] } } } : {}),
-          settings: { systemPrompt: computerSystemPrompt({ botName: card.name || ask.bot, cardPath: card.path, own: needs || kept ? { repos: picked.environment?.repos ?? [], secrets, logins } : null }), ...(named ? { [tool === "codex" ? "codexModel" : "claudeModel"]: settings.model } : {}) },
+          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { owner, grantHash: mine.grants[0], repos: picked.environment?.repos ?? [] } } } : {}),
+          settings: { systemPrompt: computerSystemPrompt({ botName: card.name || ask.bot, cardPath: card.path, own: needs || kept ? { repos: picked.environment?.repos ?? [], secrets, logins, author: gitIdentityOf(env, card.name) } : null }), ...(named ? { [tool === "codex" ? "codexModel" : "claudeModel"]: settings.model } : {}) },
         },
       }),
     )

@@ -164,6 +164,7 @@ export class Wire {
       waiting_on_you: each.waiting === "you",
       overdue: each.overdue === true,
       waiting_on: this.id(each.waiting_on),
+      ...(each.muted === true ? { muted: true as const } : {}),
       unread: each.unread === true,
       ...(each.unread === true && count(each.unread_count) > 0 ? { unread_count: count(each.unread_count) } : {}),
     };
@@ -187,6 +188,7 @@ export class Wire {
       excerpt: word(each.excerpt) ?? "",
       count: count(each.count),
       unread: each.unread === true,
+      ...(each.muted === true ? { muted: true as const } : {}),
       closed_by: this.id(each.closed_by),
       reason: word(each.reason),
     };
