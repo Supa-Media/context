@@ -20,8 +20,13 @@ const PHRASES = [
   ["Call action spaces", "Call list_google_chat_spaces"],
   [" Use one of the methods slack_api lists.", ""],
   ["write action mail, args { join }", "join_note_mail"],
-  ["manage pair_device", "pair_device"],
+  // Pairing a computer is not offered here: it takes a code that lets a device in.
+  ["Pair this computer with manage pair_device first", "Leave device out"],
+  ["when it is paired (manage pair_device; ", "when it is paired ("],
   ["(manage area { bind_bot })", "(set_area with bind_bot)"],
+  // `set_area` here takes no webhook or bot_run (`operations.js`).
+  ["metric, bot, webhook, test_webhook,", "metric, bot, test_webhook,"],
+  ["name the bot (webhook.bot, or bot.name)", "name the bot in test_webhook"],
   ["manage area {", "set_area {"],
   ['manage project_authority { action: "chart" }', "read_organization"],
   ["(manage project_authority, action chart, lists yours)", "(read_organization lists yours)"],
@@ -36,6 +41,14 @@ const PHRASES = [
   ["manage connect_google", "connect_google"],
   ["manage connect", "connect_app"],
   ["fetch apps:", "list_connected_apps"],
+  // The tool is offered, but not with the arguments the six-tool interface gives it.
+  ['with fetch <note> { mail: "<t_ id>" }', 'with read_note, its path and mail: "<t_ id>"'],
+  ["with an email search (search with args { email: true })", "with search_email"],
+  // `send_note_mail` takes no reply_to and no group.
+  ['"ack", with reply_to, for', '"ack" for'],
+  [" Three or more bots: a group (see group).", ""],
+  ["with an upload link (see upload)", "with an upload link (see prepare_image_upload)"],
+  ["(write action rows, update { match: { id }, set: { state, link, by, at } })", "(change_sheet_rows with rows: { update: { match: { id }, set: { state, link, by, at } } })"],
 ];
 
 /** Then single names, matched whole: `google_chat` is not the end of `read_google_chat`, nor `docs/write_note.md` a tool. */
@@ -47,6 +60,20 @@ const RENAMED = {
 
 const swapPhrases = (text, phrases) => phrases.reduce((out, [from, to]) => out.replaceAll(from, to), text);
 const swapName = (text, from, to) => text.replace(new RegExp(`(?<![\\w/.@-])${from}(?![\\w/-]|\\.\\w)`, "g"), () => to);
+
+/** Where a connection is not offered a tool its other tools' words send it to: a team connection has no email search or links. */
+const WITHOUT = {
+  search_email: [
+    ["first find the email being answered with search_email, then pass its whole email:<address>/<id> id as in_reply_to", "pass the whole email:<address>/<id> id of the email being answered as in_reply_to, which this connection cannot look up"],
+    [" Search for it first; don't ask the person for it.", ""],
+  ],
+  create_link: [["publish it: create_link with mode=collect on this note. Without one", "the person makes a link to it in the Context app. Without one"]],
+};
+
+/** `text` for a connection offered only `names`. */
+export function forConnection(text, names) {
+  return Object.entries(WITHOUT).reduce((out, [name, phrases]) => (names.has(name) ? out : swapPhrases(out, phrases)), text);
+}
 
 /** Words that are wholly Context's (a description, or one of `REFUSAL_WORDS`) in this endpoint's names. */
 export function inChatgptNames(text) {
@@ -118,6 +145,9 @@ export const REFUSAL_WORDS = [
   'a position you can see here; manage project_authority { action: "chart" } lists them',
   "for a position the chart gives you (manage project_authority, action chart, lists yours)",
   "Change who holds it in the chart (manage project_authority), or pass seat: null",
+  "pass owner, delegate, modes, approvals, metric, bot, webhook, test_webhook, bind_bot",
+  "invalid: name the bot (webhook.bot, or bot.name)",
+  "then save the row (write action rows, update { match: { id }, set: { state, link, by, at } })",
 ];
 
 /** A refusal with those words in this endpoint's names; the tool it says to call again is the operation called. */
@@ -145,13 +175,13 @@ const FIXED_ANSWERS = {
  * note after one). Any other answer can carry a note's own text, which is passed on as written, apart from the fixed
  * sentences above (`texContract/v2Names.cjs` keeps the same rule for the six tools).
  */
-export function answerInChatgptNames(op, result, offered) {
+export function answerInChatgptNames(op, result, offered, names = offered) {
   const reword = result?.isError === true
     ? (text) => {
         const [own, ...rest] = text.split("\n\n");
         return [refusalInChatgptNames(own, op, offered), ...rest].join("\n\n");
       }
-    : FIXED_ANSWERS[op.name];
+    : FIXED_ANSWERS[op.name] && ((text) => forConnection(FIXED_ANSWERS[op.name](text), names));
   if (!reword || !Array.isArray(result?.content)) return result;
   return { ...result, content: result.content.map((part) => (part?.type === "text" && typeof part.text === "string" ? { ...part, text: reword(part.text) } : part)) };
 }

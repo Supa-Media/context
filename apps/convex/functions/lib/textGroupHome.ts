@@ -111,6 +111,33 @@ export async function makeChatHome(
 }
 
 /**
+ * The chat's home naming only `people`, some of those it names now (`lib/chatRoster.ts`); nobody at all is a home closed
+ * to everyone. Unlike `makeChatHome` it makes nothing and adds nobody. A row that refuses the change throws, so the list
+ * that asked for it is not recorded and is sent again.
+ */
+export async function narrowChatHome(ctx: MutationCtx, chat: Doc<"textGroups">, people: readonly Id<"users">[]): Promise<void> {
+  const before = chat.homeUsers ?? [];
+  const wanted: Id<"users">[] = [];
+  // An account deleted since can't be named on a row (`setAccess.ts` `wantedOf`).
+  for (const userId of peopleList(people)) if (before.includes(userId) && (await ctx.db.get(userId)) !== null) wanted.push(userId);
+  const pinned = await sealedPin(ctx);
+  const folder = chat.homeWords === undefined ? null : chatHomePath(chat.homeWords);
+  const actor = chat.sponsorId ?? chat.boundBy ?? before[0];
+  if (pinned !== null && folder !== null && actor !== undefined && (await liveNodeAt(ctx.db, pinned, folder)) !== null) {
+    const answer = await setAccessRow(ctx, {
+      workspaceId: pinned,
+      path: folder,
+      base: "private",
+      grantees: wanted.map((userId) => ({ kind: "user" as const, userId, role: "edit" as const })),
+      kind: "folder",
+      actor: { userId: actor, role: "owner", clientId: CHAT_HOMES_CLIENT_ID },
+    });
+    if (!answer.ok) throw new Error(`chat_home_row_${answer.code}`);
+  }
+  await ctx.db.patch(chat._id, { homeUsers: wanted });
+}
+
+/**
  * `makeChatHome`, answering the folder or null, as a turn needs it. A home that could not be made is said in the log,
  * by its code alone, so a chat answered without one is never silent again (2026-11-01: three chats had none).
  */

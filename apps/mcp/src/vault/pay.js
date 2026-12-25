@@ -28,6 +28,7 @@ import { cardLabel } from "./card.js";
 import { changeMeta, readMeta } from "./entries.js";
 
 import { VAULT_PAY } from "../../../../packages/shared/src/texContract/asks.cjs";
+import { TEXTS_GROUP_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 
 export { VAULT_PAY };
 /** How long an ask waits. */
@@ -36,6 +37,22 @@ export const PAY_ASK_TTL_MS = 10 * 60 * 1000;
 export const PAY_TTL_MS = 30 * 60 * 1000;
 /** The fills one yes covers: a box refused and filled again, a page reset and filled again. */
 export const FILLS_PER_YES = 3;
+
+const SAY = "Nothing was filled and nobody was asked. Tell them, in these words: ";
+const UNNAMED = `${SAY}"Nothing was paid. If you have a Context account, ask me again here. If not, someone here who has one can ask me."`;
+
+/**
+ * What a group chat's turn is told when it isn't its account's own (`taggerId`), or null when it may go on. Both
+ * ids are the server's session's (`texContract/identity.cjs` `actorFor`), never the call's.
+ */
+function notOwnTurn(actor) {
+  // The group client with no chat on its session is not a one-to-one chat either (`access.js` `workspaceOnly`).
+  if (actor.groupChat !== true) return actor.clientId === TEXTS_GROUP_CLIENT_ID ? UNNAMED : null;
+  const named = typeof actor.taggerId === "string" && actor.taggerId !== "";
+  if (named && actor.taggerId === actor.userId) return null;
+  if (named) return `${SAY}"Nothing was paid. Ask me again here and I'll pick it up."`;
+  return UNNAMED;
+}
 
 /**
  * The checkout's total as the page shows it, in one spelling: "$131.50",
@@ -69,14 +86,19 @@ function yesFor(meta, { clientId, userId, host, total, now }) {
  * message}` saying what the person is being asked. `asks` is a texted turn's
  * ledger (`privacy/egress.js`): the ask joins it, raised unarmed, and is
  * armed only when the turn's answer texts it whole (`textedApprovals.js`).
+ * `appOnly`: a texted turn whose card is saved in another workspace, so the
+ * yes is given in the app and no text can give it; the message says so, and
+ * where the question is.
  */
-export async function payAllowed(store, { entryId, meta, host, total, asks = null, now = Date.now() }) {
+export async function payAllowed(store, { entryId, meta, host, total, asks = null, appOnly = false, now = Date.now() }) {
   const actor = store?.actor ?? {};
   const clientId = typeof actor.clientId === "string" && actor.clientId.length > 0 ? actor.clientId : null;
   if (clientId === null) return { allowed: false, message: "This connection can't be asked about, so Context will not fill a card for it." };
   if (store?.capabilities?.conditionalWrite === false) {
     return { allowed: false, message: "This workspace's storage can't make sure a yes is used only once, so a card can't be filled from it." };
   }
+  const notOwn = notOwnTurn(actor);
+  if (notOwn !== null) return { allowed: false, message: notOwn };
   const userId = actor.userId;
   if (typeof total !== "string" || payTotal(total) !== total) return { allowed: false, message: "Pass total: the checkout's total as the page shows it, like $131.50." };
   if (yesFor(meta, { clientId, userId, host, total, now })) {
@@ -125,12 +147,29 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
         "Tell them what you are buying, and stop here. When they say yes, you'll be told to fill the card again; that one yes covers this purchase, refills included, while the total stays the same.",
     };
   }
+  const where = whereToAnswer(store);
+  const waitingFor = `Waiting for the person to allow paying ${total} with ${cardLabel(meta)} on ${host}, in the Context app. `;
+  if (appOnly) {
+    return {
+      allowed: false,
+      inApp: true,
+      message:
+        waitingFor +
+        "Nothing is paid and nothing is allowed yet. This card is saved in another workspace, so no text can approve it, a yes included. " +
+        `Tell them that, what you are buying and the total, and where to approve it: ${where}. Ask them to text you once they have. ` +
+        "Until this tool says the card is filled, never say you are paying. When they text back, fill the card again: that is how you find out whether they approved it. No answer in 10 minutes means no.",
+    };
+  }
   return {
     allowed: false,
-    message:
-      `Waiting for the person to allow paying ${total} with ${cardLabel(meta)} on ${host}, in the Context app. ` +
-      "Tell them what you are buying and the total, and to tap Allow in the app; then fill the card again. No answer in 10 minutes means no.",
+    message: `${waitingFor}Tell them what you are buying and the total, and where to approve it: ${where}; then fill the card again. No answer in 10 minutes means no.`,
   };
+}
+
+/** Where the app shows a payment ask, on a phone and on a computer: Agent Mail of the workspace holding the card. */
+function whereToAnswer(store) {
+  const name = (Array.isArray(store?.contexts) ? store.contexts : []).find((entry) => entry?.current)?.name;
+  return `Agent Mail${typeof name === "string" && name !== "" ? ` in ${name}` : ""}, under Needs you, where they press Go ahead or Not now`;
 }
 
 /**
@@ -154,10 +193,17 @@ export async function grantPay(store, record, { userId, now = Date.now() }) {
   // The AI's own reach, as it asked: a group chat's yes stays the workspace's card (`access.js`).
   const asker = { ...record.actor, userId, workspaceId, groups: store.actor?.userId === userId ? store.actor?.groups : [] };
   if (meta === null || meta.type !== "card" || !actorMayUse(meta, asker)) return { ok: false, text: "That card is gone, or no longer yours to use." };
+  // One question gives one yes: its id is kept beside the yes, spent or not, until the question itself would have expired.
+  const askId = typeof record.id === "string" ? record.id : null;
+  let repeated = false;
   const changed = await changeMeta(store, keys, workspaceId, entryId, (fresh) => {
+    const answered = (Array.isArray(fresh.payAsks) ? fresh.payAsks : []).filter((ask) => Number(ask?.until) > now);
+    repeated = askId !== null && answered.some((ask) => ask.id === askId);
+    if (repeated) return null;
     const rest = (Array.isArray(fresh.pay) ? fresh.pay : []).filter((grant) => Number(grant?.until) > now);
-    return { ...fresh, pay: [...rest, { id: clientId, host, total, left: FILLS_PER_YES, until: now + PAY_TTL_MS, by: userId }].slice(-20), updatedAt: now };
+    return { ...fresh, pay: [...rest, { id: clientId, host, total, left: FILLS_PER_YES, until: now + PAY_TTL_MS, by: userId }].slice(-20), payAsks: askId === null ? answered : [...answered, { id: askId, until: Number(record.expires_at) || now + PAY_ASK_TTL_MS }], updatedAt: now };
   });
+  if (repeated) return { ok: false, text: "That one was already answered." };
   if (changed.meta == null) return { ok: false, text: "That card changed just now. Try again." };
   await recordChange(store, "vault_pay_allowed", "private", [], { entry_id: entryId, client_id: clientId, host, total, team_visible: false }).catch(() => {});
   return { ok: true, text: `Allowed for this purchase, ${total} on ${host}.` };

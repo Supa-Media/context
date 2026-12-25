@@ -98,11 +98,25 @@ A preview is a separate world, not a view onto staging or production.
   `packages/sandbox/src/convex-env.mjs` derives `MANAGED_R2_ACCOUNT_ID` from it and
   refuses an id on the deny list, and the seed stores the preview environment's
   `PREVIEW_R2_API_TOKEN` (falling back to `CLOUDFLARE_API_TOKEN`) as the
-  deployment's `MANAGED_R2_API_TOKEN` integration secret. Provisioning mints a
-  bucket-scoped key per workspace, so that token needs **Workers R2 Storage
-  Edit** and **Account API Tokens Edit** on the preview's account; an
-  account-owned token with just those two keeps token minting off the deploy
-  token. Cleanup already deletes the `pr<N>-` buckets in that account.
+  deployment's `MANAGED_R2_API_TOKEN` integration secret. That token makes buckets and
+  mints keys, so it needs **Workers R2 Storage Edit** and **Account API Tokens
+  Edit** on the preview's account; an account-owned token with just those two
+  keeps token minting off the deploy token. Cleanup already deletes the
+  `pr<N>-` buckets in that account.
+- **A preview's seeded workspaces share one storage key** (2026-12-24,
+  SUPA-225). Cloudflare allows 500 account API tokens per account and a key per
+  workspace made eight for each preview, so 37 previews held about 296, and
+  Cloudflare began refusing previews while they seeded. The seed now makes the
+  buckets of every workspace that has none, then mints one key naming exactly
+  those buckets, before anything provisions them
+  (`apps/convex/functions/lib/managedProvisioningFns/previewSharedKey.ts`). Each
+  workspace still has a bucket of its own. A workspace made on the preview
+  later gets its own key. Production and staging keep one key per workspace,
+  since there the key is a boundary between customers; both halves ask
+  `isIsolatedPreview`, and `previewSharedKey.test.ts` fails if either stops.
+  What it costs: a preview cannot show a bug where one workspace's key is used
+  on another's bucket, because there it works. When Cloudflare refuses, the
+  deploy log names the call, Cloudflare's codes and its message, scrubbed.
 - **Analytics Engine datasets end in `_preview`.** Each is the staging name
   with `_preview` in place of `_staging`.
 - **Workflows end in `-pr<N>`**, such as `job-run-pr<N>`.
@@ -172,6 +186,17 @@ and resource names), and neither may name the staging deployment.
 `tex.lc` host, a service binding to any Worker other than the preview's own or
 the staging Workers named above, a Vectorize, D1 or R2 binding, or
 a dataset or workflow name with the wrong suffix.
+
+**The one `context.lc` address a preview's gateway accepts (2026-12-25).** The
+router also answers at `https://pr<N>.preview.context.lc`, where dev sign-in
+is, so the app there has to reach the gateway. `config.mjs render` checks the
+branch's config first, with no exception, and then adds that address to
+`ALLOWED_ORIGINS` itself, only when the list is exactly the preview's own
+workers.dev address. Code that reads the finished file (`config.mjs check` and
+the shared-host step, `pool/config.mjs`) allows that one whole line for that
+one pull request, and nothing else. The check on a branch's config must never
+get this exception: a branch can write the same line, and the text can't show
+who wrote it.
 
 ## Seed and smoke check
 
@@ -287,11 +312,24 @@ deployment (found by its `pr<N>` name with the preview deploy key, so its data,
 env vars and stored storage token go too, instead of waiting for Convex's 5 to
 14 day expiry), the `pr<N>-` buckets after emptying them through the R2 REST
 API, the search databases and indexes, and the bucket-scoped R2 tokens named
-exactly `Context — pr<N>-ctx-<id>`. `verifyGone`
+exactly `Context — pr<N>-ctx-<id>`, the shared `pr<N>-ctx-shared` among them. `verifyGone`
 (`packages/sandbox/src/teardown.mjs`) then lists every one of those kinds and fails
 the run on anything left. A preview deploy that finishes after its pull request
 closed deletes the preview again at its last step, so a sweep that ran mid
 deploy cannot be undone by it.
+
+**A refused storage key says why (2026-12-24, SUPA-225).** That day several
+previews had room but failed because Cloudflare refused them a storage key, and
+the code kept only "refused". A cap on keys per account is suspected, not
+confirmed. So a preview records Cloudflare's status, code and message after our
+own code, in the error field it already had, and the shared key's step answers it too (no new Convex function or field;
+`lib/managedProvisioningFns/refusal.ts`), the setup step prints them,
+and each cleanup prints how many keys the account holds. Production and staging
+keep our own code only, because Cloudflare's text can name an account. The
+workflow log is public, so `publicRefusal` in `packages/sandbox/src/seed.mjs`,
+which is main's copy, removes names, ids and key-like text whatever the branch's
+code answers. Tests: `previewRefusal.test.ts`, `seed.test.mjs` and
+`teardown.test.mjs`.
 
 **The ceiling is 45 because of Durable Object classes.** Each preview brings its
 own set of Durable Object classes, and the account allows about 500 of them. At
@@ -477,7 +515,9 @@ A bot working on a branch uses a preview like this.
 
 A bot must never set a texting-line key, mail key, SMS key or payment key on a
 preview. It must never point anything at a production or staging origin, or
-use a production deploy key, a production identifier or a `context.lc` host. A
+use a production deploy key, a production identifier or a `context.lc` host. The
+one exception is the preview's own `https://pr<N>.preview.context.lc`, which the
+deploy adds itself: a bot may open it, but never writes it in a config. A
 preview that fails a guard is reported as failed, and is not worked around by
 removing the guard.
 

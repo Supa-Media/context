@@ -31,6 +31,17 @@ search is then the embedding and one call to the object, and the embedding is th
   A build gathers its rows first and asks the model for all their passages together, 32 to a call and
   `EMBED_PARALLEL` (4) calls at once: one note at a time, at about 130 ms a call, a 512-passage build took a minute
   and a large workspace's first build never finished (production, 2026-11-03).
+- **An edit keeps the passages it did not change** (2026-12-24, SUPA-399). Every edit used to send all of a note's
+  passages to the model and write them all again. Each passage now has a `hash` of the model's name and the exact text
+  it was sent, title included (`passageHash`). A passage held for the same words stands, wherever in the note it now
+  is, and takes the note's path, tier and its new place in the table, in memory and in the packed copy; the rest go to
+  the model and are written over the ones no longer wanted. The hashes are worked out before anything is written, so
+  replacing a note's passages is still one step with no wait in it. On workerd, a word changed in a note of 29
+  passages went from 94 rows written and 29 passages sent to 7 rows and 2 passages. A line near the top or a new title
+  changes every passage's text, so all are sent, and 34 rows are written. A passage from before the hash is made again
+  the first time its note changes. **A new model needs a new `LAYOUT`**, which empties the index.
+  `apps/mcp/test/meaningKeepsPassages.test.mjs` fails until both change, and holds the index to what one built from
+  nothing is after each kind of change.
 - **The query goes first, and the build only when something waits** (2026-11-28). A search used to send a build
   call just ahead of its query, and the query waited behind that build's start: its reads of the changed notes and
   its writes to the change log, which the object holds every answer behind until they are stored (production: a

@@ -223,6 +223,18 @@ test("a chat is unread for a new line in either place, and read once both are", 
   assert.deepEqual([moved.unread, moved.unread_count], [false, 0], "attack: an archive copy the reader may not see");
 });
 
+test("a thread the reader marked unread is unread in its chat, whoever wrote last and however long ago it was read", async () => {
+  const w = await office(twoPlaces());
+  const put = (thread) => w.space.sql.exec("INSERT INTO ws_mail_seen (who, thread, seen_at) VALUES (?, ?, ?)", ME, thread, Date.parse(at(50)));
+  put("");
+  assert.deepEqual([w.list("inbox")[0].unread, w.list("inbox")[0].unread_count], [false, 0]);
+  const { id } = w.space.threads(idOf(1))[0];
+  put(`unread:${id}`);
+  assert.deepEqual([w.list("inbox")[0].unread, w.list("inbox")[0].unread_count], [true, 1]);
+  const listed = w.ask({ ask: "threads", chat: "pos-1--pos-2" }).threads;
+  assert.deepEqual(listed.filter((each) => each.unread).map((each) => each.thread), [id]);
+});
+
 test("more threads than are counted stop at a hundred", async () => {
   const lines = Array.from({ length: 130 }, (_, n) => line(at(n % 60), "planner", "role:pos-1", `[topic: Round ${n}] Hello ${n}.`));
   const w = await office({ [PAIR_NOTE]: note(lines) });
@@ -509,4 +521,23 @@ test("rows still being filled, or behind for a note, drop no ask", async () => {
   assert.equal(w.ask({ ask: "asks" }).counts.you, 2);
   const behind = { ...w.store, mailRows: { ...w.store.mailRows, whole: () => false } };
   assert.equal(serveMailRowAsk(behind, { ...PERSON, ask: "asks" }, everything, { now: w.space.clock.now }).counts.you, 3);
+});
+
+test("a bot's update leaves the thread waiting on it and says so, until it answers or is asked again", async () => {
+  const pair = "inbox/mail/direct/pos-1--pos-2.md";
+  const asked = line(at(1), "@ada", "role:pos-2", "[topic: Slip] How is it going?", { kind: "ask" });
+  const update = line(at(2), "planner", "everyone", "Under way.", { re: at(1), kind: "ack" });
+  const read = async (...lines) => {
+    const w = await office({ [pair]: note(lines) });
+    const [thread] = w.ask({ ask: "threads", chat: "pos-1--pos-2" }).threads;
+    const opened = w.ask({ ask: "thread", thread: thread.thread }).thread;
+    const ask = serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, everything, { now: w.space.clock.now, leftFirst: true }).directs[0];
+    return [thread.waiting_on, thread.progress, opened.progress, ask?.progress];
+  };
+  assert.deepEqual(await read(asked), ["pos-2", undefined, undefined, undefined]);
+  assert.deepEqual(await read(asked, update), ["pos-2", true, true, true], "signed by its name, asked by its position");
+  assert.deepEqual(await read(asked, update, line(at(3), "@ada", "role:pos-2", "And now?", { re: at(1) })), ["pos-2", undefined, undefined, undefined], "asked again");
+  assert.deepEqual(await read(asked, line(at(2), "@ada", "everyone", "Thanks.", { re: at(1), kind: "ack" })), ["pos-2", undefined, undefined, undefined], "the asker's own is no reply");
+  assert.deepEqual(await read(asked, line(at(2), "scribe", "everyone", "Noted.", { re: at(1), kind: "ack" })), ["pos-2", undefined, undefined, undefined], "nor is somebody else's");
+  assert.deepEqual(await read(asked, update, line(at(3), "planner", "everyone", "Done.", { re: at(1) })), [null, undefined, undefined, undefined], "answered");
 });

@@ -71,7 +71,7 @@ export const accountRowValidator = v.object({
   archived: v.boolean(),
   /** Marked as a test user (`lib/testAccounts.ts`): the People list leaves it out unless asked. */
   test: v.boolean(),
-  /** Staff, test or synthetic (`lib/staffAccounts.ts`): Growth leaves these out of its lists. */
+  /** Staff, test, synthetic or archived (`lib/staffAccounts.ts`): Growth leaves these out of its lists. */
   staff: v.boolean(),
   from: fromValidator,
   /** The inviter's handle, when `from` is `friend`. */

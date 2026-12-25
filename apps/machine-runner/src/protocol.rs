@@ -188,6 +188,9 @@ pub struct MachineFacts {
     /// This runner answers `checkRun` with `runState`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_checks: Option<bool>,
+    /// This runner keeps each run to its `memory_mb` and works out its own room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sized_runs: Option<bool>,
 }
 
 /// How a run's tool runs, from the gateway's production note, so it changes
@@ -314,6 +317,9 @@ pub struct Assign {
     /// Only on a helper: the work is a workspace bot's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub for_bot: Option<bool>,
+    /// The most memory the run may use. Without it, it is run as heavy work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_mb: Option<u64>,
     /// Only on a turn or a helper: the whole system prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<String>,
@@ -696,6 +702,8 @@ pub struct Usage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tokens: Option<TokenUsage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busy: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_limited: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_resets_at: Option<u64>,
@@ -721,6 +729,20 @@ pub struct RunResult {
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
+    /// A turn's or a helper's steps that came back marked as failed, the newest 200.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_steps: Option<Vec<u64>>,
+    /// Each tool and action whose every call failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_calls: Option<Vec<CallName>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CallName {
+    pub tool: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

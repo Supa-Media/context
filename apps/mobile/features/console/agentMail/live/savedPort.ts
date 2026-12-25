@@ -16,7 +16,7 @@ function whole(mail: SavedMail | null): mail is SavedMail {
   if (places !== undefined && !(typeof places === "object" && places !== null && Object.values(places).every((each) => typeof each?.chat === "string" && Array.isArray(each.with)))) return false;
   if (typeof chats !== "object" || chats === null) return false;
   if (![chats.inbox, chats.team, pins].every((rows) => rows === undefined || (Array.isArray(rows) && rows.every((each) => Array.isArray(each?.with))))) return false;
-  return asks === undefined || ([asks.you, asks.directs, asks.team].every(Array.isArray) && typeof asks.counts?.you === "number");
+  return asks === undefined || ([asks.you, asks.directs, asks.team, asks.later ?? []].every(Array.isArray) && typeof asks.counts?.you === "number");
 }
 
 export function savedFor(workspaceId: string, scope: CacheScope, me: string, wire: Wire): SavedPort {
@@ -39,7 +39,7 @@ export function savedFor(workspaceId: string, scope: CacheScope, me: string, wir
       copy.keep({
         chats: { inbox: chats.inbox?.slice(0, KEPT), team: chats.team?.slice(0, KEPT) },
         ...(pins === undefined ? {} : { pins }),
-        ...(asks === undefined ? {} : { asks: { counts: asks.counts, you: asks.you.slice(0, KEPT), directs: asks.directs.slice(0, KEPT), team: asks.team.slice(0, KEPT) } }),
+        ...(asks === undefined ? {} : { asks: { counts: asks.counts, you: asks.you.slice(0, KEPT), directs: asks.directs.slice(0, KEPT), team: asks.team.slice(0, KEPT), later: (asks.later ?? []).slice(0, KEPT) } }),
         people,
         ...(places === undefined ? {} : { places }),
       }),

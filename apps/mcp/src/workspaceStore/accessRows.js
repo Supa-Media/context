@@ -310,7 +310,20 @@ export function workspaceAccess(sql) {
       }
       const { rows, ...header } = set;
       setMeta("access:set", JSON.stringify(header));
+      this.setLeftOut([]);
       return { kept: true, version: set.version };
+    },
+    /** Who was added here to a row that the push held does not have them on: `[{token, kind, id, role}]` (`pushBehind.js`). */
+    leftOut() {
+      return JSON.parse(meta("access:leftOut") ?? "[]");
+    },
+    setLeftOut(entries) {
+      setMeta("access:leftOut", JSON.stringify(entries));
+    },
+    /** Forget those `matches`: a later change here has said who they are to the row. */
+    forgetLeftOut(matches) {
+      const entries = this.leftOut();
+      if (entries.some(matches)) this.setLeftOut(entries.filter((entry) => !matches(entry)));
     },
     /** The last access version this object minted itself (`accessWrite.js`), or null. */
     minted() {
@@ -334,7 +347,16 @@ export function workspaceAccess(sql) {
       }
       setMeta("access:set", JSON.stringify({ ...JSON.parse(header), version }));
       setMeta("access:minted", String(version));
+      // Whoever the record names is on the row again; the rest stay as they were (`accessWrite.js` says who it takes off).
+      this.forgetLeftOut((entry) => entry.token === record.token && record.grantees.some((grantee) => grantee.kind === entry.kind && grantee.id === entry.id));
       return version;
+    },
+    /** A version the object minted for a change that leaves every record held as it is. Inside the caller's transaction. */
+    mint(version) {
+      const header = meta("access:set");
+      if (header === null) throw new WorkspaceRowRefused("no access set is held yet");
+      setMeta("access:set", JSON.stringify({ ...JSON.parse(header), version }));
+      setMeta("access:minted", String(version));
     },
     /**
      * A base asked for a path with no row yet, kept as pending access at a version the object minted (the write side of

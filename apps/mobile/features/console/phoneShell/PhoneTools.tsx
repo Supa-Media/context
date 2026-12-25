@@ -8,6 +8,7 @@ import { useKeyboardRoom } from "../../design/keyboardRoom";
 import { fonts, layout, radii, space, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { TexChatTab } from "../../tex/chat/TexChatTabEntry";
+import { ChatOnPage } from "../../tex/chat/chatPage";
 import { useEditorReach } from "../files/editorReach";
 import { noteWriter } from "../files/noteWriter";
 import { useNoteBarPresence } from "../presence/noteBarPresence";
@@ -74,48 +75,43 @@ export function PhoneTools({
       <ViewSwitch options={options} value={shown} onChange={onPane} label="Beside this note" minOptionHeight={layout.minTouchTarget} minOptionWidth={layout.minTouchTarget} labelSize={touchType.ui} style={styles.head} testID="phone-tools-pane" />
       {tex === null || !met ? null : (
         <View style={shown === "tex" ? styles.pane : styles.away}>
-          <TexChatTab
-            {...tex}
-            active={open && shown === "tex"}
-            placeholder="Ask Tex about this note"
-            empty={
-              <View style={styles.empty} testID="phone-tex-empty">
-                <Icon name="sparkle" size={layout.minTouchTarget / 2} color={styles.emptyMark.color} />
-                <Text style={styles.emptyWords}>Ask about this note</Text>
-              </View>
-            }
-            aboveBox={(send) =>
-              askedOn === path ? null : (
-                <View style={styles.asks}>
-                  {ASKS.map(({ label, ask }) => (
-                    <Pressable
-                      key={label}
-                      onPress={() => {
-                        setAskedOn(path);
-                        send(ask);
-                      }}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [styles.ask, pressed && styles.pressed]}
-                    >
-                      <Text style={styles.askWords}>{label}</Text>
-                    </Pressable>
-                  ))}
+          <ChatOnPage.Provider value>
+            <TexChatTab
+              {...tex}
+              active={open && shown === "tex"}
+              placeholder="Ask about this note"
+              empty={
+                <View style={styles.empty} testID="phone-tex-empty">
+                  <Icon name="sparkle" size={layout.minTouchTarget / 2} color={styles.emptyMark.color} />
+                  <Text style={styles.emptyWords}>Ask about this note</Text>
                 </View>
-              )
-            }
-          />
+              }
+              aboveBox={(send) =>
+                askedOn === path ? null : (
+                  <View style={styles.asks}>
+                    {ASKS.map(({ label, ask }) => (
+                      <Pressable
+                        key={label}
+                        onPress={() => {
+                          setAskedOn(path);
+                          send(ask);
+                        }}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [styles.ask, pressed && styles.pressed]}
+                      >
+                        <Text style={styles.askWords}>{label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )
+              }
+            />
+          </ChatOnPage.Provider>
         </View>
       )}
       {shown === "comments" ? <PhoneComments threads={threads} wanted={wanted} onReply={reply} onResolve={resolve} /> : null}
     </View>
   );
-}
-
-/** How many unresolved comments the open note has, for the key that opens its tools. */
-export function useOpenComments(data: ConsoleData): number {
-  const presence = useNoteBarPresence();
-  const text = presence?.collaboration?.text ?? data.files.editor.draft;
-  return useMemo(() => openThreads(text).length, [text]);
 }
 
 const makeStyles = (colors: Colors) =>
@@ -125,10 +121,10 @@ const makeStyles = (colors: Colors) =>
     pane: { flex: 1, minHeight: 0 },
     away: { display: "none" },
     asks: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, paddingHorizontal: space.x4, paddingVertical: space.x2 },
-    ask: { minHeight: layout.minTouchTarget, justifyContent: "center", paddingHorizontal: space.x3, borderRadius: radii.control, borderWidth: 1, borderColor: colors.lineStrong },
+    ask: { minHeight: layout.minTouchTarget, justifyContent: "center", paddingHorizontal: space.x4, borderRadius: radii.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surface },
     pressed: { backgroundColor: colors.chipFill },
     empty: { alignItems: "center", gap: space.x2 },
     emptyMark: { color: colors.accentText },
     emptyWords: { fontFamily: fonts.reading, fontSize: touchType.h3, color: colors.text },
-    askWords: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text },
+    askWords: { fontFamily: fonts.body, fontSize: layout.phoneChip, color: colors.text },
   });

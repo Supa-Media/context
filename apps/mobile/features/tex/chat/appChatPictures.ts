@@ -10,12 +10,14 @@ import { MAX_PICTURE_BYTES } from "./appChatGateway";
 
 /** The longest side a picture is shrunk to, in pixels. */
 export const SHRINK_LONG_SIDE = 1600;
+/** What a see-through picture is drawn on: a JPEG has no see-through, and would come out black. */
+export const SHRINK_GROUND = "#ffffff";
 
 /**
  * Each try is a JPEG at a quality and a fraction of the size already tried.
  * The first is the usual one; the rest only run when a picture is still too big.
  */
-const ATTEMPTS: readonly { quality: number; scale: number }[] = [
+export const SHRINK_ATTEMPTS: readonly { quality: number; scale: number }[] = [
   { quality: 0.85, scale: 1 },
   { quality: 0.7, scale: 1 },
   { quality: 0.7, scale: 0.75 },
@@ -74,7 +76,7 @@ export async function shrinkPicture(source: Blob): Promise<Blob | null> {
   const longSide = Math.max(image.naturalWidth, image.naturalHeight);
   if (longSide === 0) return null;
   const base = Math.min(1, SHRINK_LONG_SIDE / longSide);
-  for (const attempt of ATTEMPTS) {
+  for (const attempt of SHRINK_ATTEMPTS) {
     const width = Math.max(1, Math.round(image.naturalWidth * base * attempt.scale));
     const height = Math.max(1, Math.round(image.naturalHeight * base * attempt.scale));
     const canvas = document.createElement("canvas");
@@ -82,7 +84,7 @@ export async function shrinkPicture(source: Blob): Promise<Blob | null> {
     canvas.height = height;
     const context = canvas.getContext("2d");
     if (context === null) return null;
-    context.fillStyle = "#ffffff";
+    context.fillStyle = SHRINK_GROUND;
     context.fillRect(0, 0, width, height);
     context.drawImage(image, 0, 0, width, height);
     const blob = await jpegOf(canvas, attempt.quality);
