@@ -140,3 +140,15 @@ test("a group test chat's turn reading a note it wrote is told too, as Tex's tur
   assert.match(header(await read("group")), new RegExp(`^${NAMED_ALIKE}: friday-setlist.page.md$`, "m"));
   assert.doesNotMatch((await read("person")).content[0].text, new RegExp(NAMED_ALIKE));
 });
+
+test("the notes beside a note are asked for one level of its folder, never its whole subtree", async () => {
+  const store = workspaceStore(NOTES, RULES);
+  const asked = [];
+  const manifest = store.treeManifest;
+  store.treeManifest = async (fields) => (asked.push(fields), manifest(fields));
+  const result = await callToolForSession({ name: "read_note", arguments: { path: "band/zephyr-setlist.page.md" } }, store, { scope: "private", workspaceId: "ws-own", actorClientId: TEXTS_GROUP_CLIENT_ID });
+  assert.match(header(result), new RegExp(`^${NAMED_ALIKE}: friday-setlist.page.md, saturday-setlist.md$`, "m"), header(result));
+  const folderAsks = asked.filter((fields) => fields.folder === "band");
+  assert.ok(folderAsks.length > 0, "the folder was listed");
+  assert.ok(folderAsks.every((fields) => fields.depth === 1), JSON.stringify(folderAsks));
+});

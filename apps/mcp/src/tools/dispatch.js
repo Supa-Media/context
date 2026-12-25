@@ -282,7 +282,7 @@ async function runTool(name, args, store, scope, options = {}) {
         // A data source's about.md carries its sync status in the header (`data/sync/aboutStatus.js`).
         read = await withSyncLine(read, store);
         // A group chat's Tex is told the notes beside it named alike (`notes/namedAlike.js`).
-        if (options.namedAlike === true) read = await readWithNamedAlike(read, servedListingStore(store), scope, rules, overrides);
+        if (options.namedAlike === true) read = await readWithNamedAlike(read, store, scope, rules, overrides);
         if (options.fetchCap === true && args.full !== true) read = capWhole(read);
         return withRoutineBrief(read, servedListingStore(store), scope, rules, overrides, args.path);
       }
