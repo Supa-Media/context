@@ -246,3 +246,5 @@ export function openObjectAccess(options: ObjectAccessOptions): ObjectAccess {
     },
   };
 }
+
+// Timing probe for context#2080; this branch is never merged.
