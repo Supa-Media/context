@@ -53,6 +53,7 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 export function serveRedMainIndex(sql, op, fields) {
   sql.exec("CREATE TABLE IF NOT EXISTS red_main_home (id INTEGER PRIMARY KEY CHECK (id = 1), workspace TEXT NOT NULL, user TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS red_main_tokens (token TEXT PRIMARY KEY, until INTEGER NOT NULL)");
+  sql.exec("CREATE INDEX IF NOT EXISTS red_main_tokens_until ON red_main_tokens (until)");
   sql.exec("CREATE TABLE IF NOT EXISTS red_main_sent (run TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (run, kind))");
   const refused = (message) => Response.json({ error: "refused", message }, { status: 422 });
   if (op === OPS.ARM) {
