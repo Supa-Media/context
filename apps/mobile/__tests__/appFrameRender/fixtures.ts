@@ -356,6 +356,11 @@ export function appRegionOf(node: HTMLElement): string | null {
   return null;
 }
 
+/** Whether the Tauri app is told a press here never moves the window: its own mark, or one around it. */
+export function keptOutOfTheHandle(node: HTMLElement): boolean {
+  return node.closest('[data-tauri-drag-region="false"]') !== null;
+}
+
 export function installMacShell(): void {
   (globalThis as Record<string, unknown>).desktop = fakeDesktopBridge({
     shell: { app: "Context", version: "1.0.0", platform: "macos" },
