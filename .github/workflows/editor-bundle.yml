@@ -6,7 +6,7 @@ on:
   merge_group:
     types: [checks_requested]
   push:
-    branches: [main]
+    branches: [main, anvil/supa-400-proof-base]
 
 # The same grouping as ci.yml: a newer push to a pull request cancels the run
 # for the older commit, and pushes to main are each kept.

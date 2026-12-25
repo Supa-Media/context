@@ -14,7 +14,7 @@ on:
   merge_group:
     types: [checks_requested]
   push:
-    branches: [main]
+    branches: [main, anvil/supa-400-proof-base]
 
 # A newer push to a pull request supersedes the run for the older commit, so
 # that run is cancelled rather than holding runners (a free account gets 20
