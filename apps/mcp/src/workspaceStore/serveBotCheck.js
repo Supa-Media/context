@@ -22,6 +22,14 @@ import { readingOnce } from "./readOnce.js";
 
 const { mailJoinName } = areaBots;
 
+/** `ws.bots.told`: handover notices an answer has now shown, marked told for that bot alone (`botHandover.js` `told`, SUPA-380). */
+export function serveBotsTold(store, objectHome, fields) {
+  const handover = store.areaRoutines?.handover;
+  if (handover === undefined || !objectHome) return { served: false };
+  handover.told(typeof fields.bot === "string" ? fields.bot : "", fields.ids);
+  return { served: true };
+}
+
 /** `answer` with when the call began here, so the gateway can tell its waiting from its work (`store/objectBots.js`). */
 export const withArrival = (answer, { arrived }) => (Number.isFinite(arrived) ? { ...answer, arrived } : answer);
 
