@@ -4,27 +4,27 @@
  * whether a pull request is examined at all — and whether an untrusted one can
  * reach production credentials.
  *
- * ── WHAT WENT WRONG ───────────────────────────────────────────────────────
+ * ── ONE CHECK BEFORE A MERGE (2026-12-24) ─────────────────────────────────
  *
- * Every test workflow said:
+ * A pull request waits for one job: `Merge check` in merge-check.yml. Every
+ * other suite runs on main in full-checks.yml, and production deploys only a
+ * commit that passed (docs/decisions/testing/ci-pipelines.md). Four rules keep
+ * that true, all under the letter F or P:
  *
- *   on:
- *     pull_request:
- *       branches: [main]
+ *   P  only the workflows in ON_PULL_REQUEST may have a `pull_request` trigger,
+ *      or the one check quietly becomes many again; and the merge check's job
+ *      has no `if:` and no `needs:`, since GitHub counts a skipped required
+ *      check as a pass.
+ *   F  a workflow that only runs when called (`workflow_call`) and deploys
+ *      nothing is called by full-checks.yml, or named in CALLED_BY_DEPLOYS. A
+ *      suite nobody calls runs nowhere, and nothing says so.
+ *   F  every suite full-checks.yml calls is in its last job's `needs:`, or that
+ *      suite could fail and main still read as green.
  *
- * which reads as "check pull requests" and means "check pull requests INTO
- * main". A pull request based on any other branch therefore ran NO checks at
- * all — not a failing check, not a pending one: zero check runs. Measured on
- * one pull request (base `offline/notes-cache`), which had none across its whole life and
- * was merged on local test runs alone.
- *
- * Stacked pull requests are the normal shape in this repository, because basing
- * a fix on the pull request it fixes is what keeps its diff reviewable. So
- * CLAUDE.md's "merge only on green CI, and never on red" silently did not apply
- * to exactly those pull requests — there was no green to be had, and nothing
- * said so. That is this repository's most-repeated failure shape (a check that
- * is green, or absent, because it did not execute) wearing a base-branch
- * filter.
+ * Before that, every test workflow said `pull_request: branches: [main]`, which
+ * reads as "check pull requests" and means "check pull requests INTO main": a
+ * stacked pull request ran no checks at all, and one was merged that way. Rule A
+ * still refuses any filter on that trigger.
  *
  * ── AND THE HALF THAT MUST NOT BE "FIXED" THE SAME WAY ─────────────────────
  *
@@ -45,9 +45,9 @@
  *
  * That hazard is why this checker's more important assertion is the negative
  * one — no deploy workflow may grow a `pull_request` trigger — and it is the
- * reason this is a guard rather than a one-off edit. Widening the test
- * workflows is the kind of change whose obvious next step ("make them all
- * consistent") is a breach.
+ * reason this is a guard rather than a one-off edit. Moving
+ * triggers around the test workflows is the kind of change whose obvious next
+ * step ("make them all consistent") is a breach.
  *
  * ── WHY IT PARSES RATHER THAN GREPS ───────────────────────────────────────
  *
@@ -147,14 +147,10 @@
  *
  * ── WHERE IT RUNS ─────────────────────────────────────────────────────────
  *
- * From two workflows (fast-guards.yml and email-worker.yml), on purpose. A
- * checker hosted in one workflow is blind to that workflow's own trigger being
- * narrowed — narrow it and the job simply does not run on the pull request that
- * narrowed it, which is the bug it exists to catch. Two hosts means one
- * narrowing is always caught by the other. The residual is stated rather than
- * papered over: a single change narrowing BOTH would go unreported on its own
- * pull request, and would fail on the push run to `main` afterwards, because
- * both files list their own path in their `push:` filter.
+ * In fast-guards.yml, whose steps `pnpm check` runs in the merge check, and
+ * again in email-worker.yml on main. A pull request that broke merge-check.yml's
+ * own trigger would run no merge check, and the required check would never
+ * report, so it could not merge.
  *
  * Run `node scripts/check-workflow-triggers.mjs --self-test` to prove the rules
  * catch what they claim.
@@ -163,6 +159,7 @@ import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { cases as selfTestCases } from "./check-workflow-triggers.cases.mjs";
+import { fullCheckSuites } from "./lib/workflow-jobs.mjs";
 
 /*
   Resolved from this file rather than the working directory: the relative form
@@ -245,11 +242,27 @@ const REQUIRED_PR_TYPES = ["opened", "synchronize", "reopened"];
 
 /**
  * The one workflow that may listen only for `edited`. It does not grade the
- * pull request; it re-runs the workflows that do, and only when the owner's
- * skip line changed (`.github/workflows/pr-description.yml`). Any other file
+ * pull request; it checks the edited title and body for values that must
+ * never be public (`.github/workflows/pr-description.yml`). Any other file
  * with that filter drops the three events a pull request is checked on.
+ * The merge check grades the pull request and listens for `edited`,
+ * `labeled` and `unlabeled` as well as the three, which rule A allows: it
+ * only refuses a `types:` list that drops one of the three.
  */
 const EDIT_ONLY = new Set(["pr-description.yml"]);
+
+/**
+ * The only workflows with a `pull_request` trigger: the one check a merge waits
+ * for, the check of an edited title and body for values that must never be
+ * public, and the signal that wakes the auto-merge sweep. The last two grade
+ * nothing about the code.
+ */
+const MERGE_CHECK_FILE = "merge-check.yml";
+const FULL_CHECKS_FILE = "full-checks.yml";
+const ON_PULL_REQUEST = new Set([MERGE_CHECK_FILE, "pr-description.yml", "ready-signal.yml"]);
+
+/** Called by the deploys, not by the full checks: they build or publish what a deploy ships. */
+const CALLED_BY_DEPLOYS = new Set(["build-mobile-ota.yml", "build-web.yml", "health-check.yml", "upload-server-source-map.yml"]);
 
 /**
  * The one workflow that may run on `push` to every branch but main, and the
@@ -273,6 +286,10 @@ const PUSH_WITHOUT_PULL_REQUEST = new Set([
   // change (Fast repository guards already required the line), and a label belongs on a merged pull request
   // (docs/decisions/observability/follow-up-rate.md).
   "pr-follows-label.yml",
+  // Every suite, after merges, before a deploy (see "ONE CHECK BEFORE A MERGE").
+  FULL_CHECKS_FILE,
+  // The desktop builds, which block neither a merge nor a deploy; it runs when the desktop app changes.
+  "desktop-verify.yml",
 ]);
 
 /**
@@ -484,6 +501,8 @@ export function analyse(files) {
 
   let ci = 0;
   let deploy = 0;
+  const fullChecks = files.find(({ name }) => name === FULL_CHECKS_FILE)?.text ?? "";
+  const suites = fullCheckSuites(fullChecks);
 
   for (const { name, text } of files) {
     let triggers;
@@ -659,6 +678,27 @@ export function analyse(files) {
 
     if (!isDeploy && (triggers.has("push") || pr)) ci += 1;
 
+    // P — one check before a merge. A second workflow on `pull_request` is a
+    // second thing to wait for, and nothing else would notice it come back.
+    if (pr && !isDeploy && !ON_PULL_REQUEST.has(name)) {
+      fail("P", name, `has a \`pull_request\` trigger. A pull request runs one check, ${MERGE_CHECK_FILE}; put the suite in ${FULL_CHECKS_FILE}, or the guard in fast-guards.yml, which \`pnpm check\` runs.`);
+    }
+    if (name === MERGE_CHECK_FILE && /^    (?:if|needs):/m.test(text.slice(text.search(/^jobs:/m)))) {
+      fail("P", name, "has a job-level `if:` or `needs:`. A job they skip reports as passed, so the one required check could pass having run nothing.");
+    }
+
+    // F — a suite that only runs when called must be called by the full checks.
+    if (!isDeploy && triggers.has("workflow_call") && !CALLED_BY_DEPLOYS.has(name) && fullChecks && !suites.includes(name)) {
+      fail("F", name, `runs only when another workflow calls it, and ${FULL_CHECKS_FILE} does not. Call it there, or name it in CALLED_BY_DEPLOYS.`);
+    }
+    // F — and the full checks' last job must wait for every one it calls.
+    if (name === FULL_CHECKS_FILE) {
+      const waits = /^  verdict:\n(?:    .*\n)*?    needs: \[([^\]]*)\]/m.exec(text)?.[1].split(",").map((item) => item.trim()) ?? [];
+      for (const [, job] of text.matchAll(/^  ([\w-]+):\n(?:    .*\n)*?    uses: \.\/\.github\/workflows\//gm)) {
+        if (!waits.includes(job)) fail("F", name, `calls \`${job}\` but its \`verdict\` job does not need it, so that suite could fail and main still read as green.`);
+      }
+    }
+
     // D — the anchor. Without it, deleting a `pull_request:` trigger outright
     // would escape rule A silently. A workflow that runs on pushes to `main` is
     // a workflow whose jobs are meant to see this repository's code; running
@@ -711,7 +751,7 @@ function readWorkflows() {
  */
 function selfTest() {
   const good = [
-    { name: "mcp.yml", text: "name: A\non:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n  push:\n    branches: [main]\njobs: {}\n" },
+    { name: "merge-check.yml", text: "name: A\non:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n  push:\n    branches: [main]\njobs: {}\n" },
     { name: "deploy-mcp.yml", text: "name: B\n# never on pull_request, see header\non:\n  push:\n    branches: [main]\n    paths:\n      - \"apps/mcp/**\"\n  workflow_dispatch:\njobs:\n  d:\n    steps:\n      - run: pnpm exec wrangler deploy\n" },
     { name: "health-check.yml", text: "name: C\non:\n  workflow_dispatch:\njobs: {}\n" },
     { name: "gateway-health.yml", text: "name: D\non:\n  schedule:\n    - cron: \"*/15 * * * *\"\n  workflow_dispatch:\njobs: {}\n" },
@@ -778,6 +818,11 @@ if (invokedAs && import.meta.url === pathToFileURL(invokedAs).href) {
     process.exit(1);
   }
 
+  // Without either file, rules P and F have nothing to hold.
+  for (const needed of [MERGE_CHECK_FILE, FULL_CHECKS_FILE]) {
+    if (!files.some(({ name }) => name === needed)) problems.push({ rule: "P", file: needed, message: "is missing: it is half of how a change is checked (one check before a merge, every suite after)." });
+  }
+
   if (problems.length > 0) {
     console.error("Workflow triggers break the rules in this script's header:\n");
     for (const p of problems) console.error(`  [${p.rule}] ${p.file}: ${p.message}`);
@@ -786,7 +831,7 @@ if (invokedAs && import.meta.url === pathToFileURL(invokedAs).href) {
   }
 
   console.log(
-    `OK — ${counts.ci} CI workflow(s) accept pull requests on any base branch, ` +
+    `OK — ${counts.ci} workflow(s) run on pull requests or main, one of them the merge check, ` +
       `${counts.deploy} deploy workflow(s) accept none, and every push filter is [main].`
   );
 }

@@ -10,6 +10,8 @@ import type { PickGesture } from "./selection";
 export type { RowInteractionOptions, RowInteractions } from "./rowInteractionContract";
 export { LONG_PRESS_MS } from "./rowInteractionContract";
 
+const DRAG_TYPE = "application/x-context-tree-row";
+
 /**
  * Right-click and drag on a tree row — the pointer half.
  *
@@ -248,7 +250,12 @@ export function useRowInteractions(options: RowInteractionOptions): RowInteracti
         }
         // `effectAllowed` is what makes the browser offer copy when ⌥ is held;
         // without it a modified drag still reports "move".
-        if (event.dataTransfer !== null) event.dataTransfer.effectAllowed = "copyMove";
+        if (event.dataTransfer !== null) {
+          event.dataTransfer.effectAllowed = "copyMove";
+          // WebKit on Linux ends a drag that carries nothing as soon as it starts. A type of our own, and no text
+          // or address, so a row let go over a note or another app still puts nothing there.
+          event.dataTransfer.setData(DRAG_TYPE, current.path);
+        }
         liftDragged(event, element, themeNow.current);
         current.onDragStart(current.path);
       };

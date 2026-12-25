@@ -1,4 +1,4 @@
-/** The head of a chat in the phone's three tabs: Back, who it is with, and one capsule for what can be done to it. */
+/** The head of a chat in the phone's tabs: Back, who it is with, and one capsule for what can be done to it. */
 
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -8,7 +8,7 @@ import { layout, radii, space, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { CapsuleKey, PhoneCapsule } from "../../phoneShell/PhoneKeys";
 
-export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, done, status = null }: {
+export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, onDone, status = null }: {
   back: ReactNode;
   name: string;
   /** Under the name: the topic, or what they do. */
@@ -18,7 +18,7 @@ export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, don
   /** Opens who they are; absent for Tex. */
   onInfo?: () => void;
   /** Marks the topic done; absent where it cannot be. */
-  done?: { busy: boolean; onPress: () => void };
+  onDone?: () => void;
   status?: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -31,9 +31,9 @@ export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, don
       </PressRow>
       <View style={[styles.side, styles.end]}>
         {status}
-        {onInfo === undefined && done === undefined ? null : (
+        {onInfo === undefined && onDone === undefined ? null : (
           <PhoneCapsule>
-            {done === undefined ? null : <CapsuleKey icon="check" label={done.busy ? "Marking done" : "Mark done"} onPress={done.busy ? () => {} : done.onPress} testID="agent-mail-close" />}
+            {onDone === undefined ? null : <CapsuleKey icon="check" label="Mark done" onPress={onDone} testID="agent-mail-close" />}
             {onInfo === undefined ? null : <CapsuleKey icon="info" label={`About ${name}`} onPress={onInfo} testID="agent-mail-info" />}
           </PhoneCapsule>
         )}

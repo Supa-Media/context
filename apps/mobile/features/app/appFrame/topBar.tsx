@@ -9,6 +9,7 @@ import type { FrameApi } from "./context";
 import { CardTop } from "./SideRoom";
 import { FrameIconButton, SearchTrigger } from "./controls";
 import type { FrameStyles } from "./styles";
+import { NOT_A_HANDLE } from "../../engine/dragHandle";
 
 /**
  * The frame's top bar: the phone's account mark, the tabs, the
@@ -179,7 +180,7 @@ export function frameTopBar({
           {navigation}
         </View>
       ) : navigation === null ? null : (
-        <View style={styles.topNav}>{navigation}</View>
+        <View style={styles.topNav} {...NOT_A_HANDLE}>{navigation}</View>
       )}
       {/*
         The phone's top row, in two parts: a pinned account mark and the
@@ -212,7 +213,7 @@ export function frameTopBar({
           )}
         </>
       ) : lead == null ? null : (
-        <View style={styles.topLead}>{lead}</View>
+        <View style={styles.topLead} {...NOT_A_HANDLE}>{lead}</View>
       )}
 
       {/*
@@ -257,7 +258,7 @@ export function frameTopBar({
         one card on the chrome rather than tabs hanging from a bar that spans the window.
       */}
       {compact ? null : (
-        <CardTop open={columnHead} sideWidth={explorerWidth} style={styles.topCard} testID="frame-note-card-top">
+        <CardTop {...NOT_A_HANDLE} open={columnHead} sideWidth={explorerWidth} style={styles.topCard} testID="frame-note-card-top">
           <View style={styles.topCardRule} />
           {tabs == null ? (
             <View style={styles.topCardFill} />

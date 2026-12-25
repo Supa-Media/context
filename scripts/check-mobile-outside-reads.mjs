@@ -2,10 +2,10 @@
 
 /**
  * apps/mobile tests read files outside the app by path: `readFileSync(join(
- * __dirname, "../../mcp/src/controlPlane.js"))` reads the gateway. The mobile
- * job runs only when ci.yml's `mobile:` change filter matches a changed file,
- * so a pull request that changed ledger.js skipped the mobile tests and broke
- * main until it was reverted.
+ * __dirname, "../../mcp/src/controlPlane.js"))` reads the gateway. A pull
+ * request runs mobile tests only when the `mobile:` list in
+ * .github/change-filters.yml matches a changed file, so one that changed
+ * ledger.js skipped the mobile tests and broke main until it was reverted.
  *
  * So this lists every file outside apps/mobile that the app names or imports,
  * and fails when that filter does not watch one. It recognises three shapes:
@@ -23,7 +23,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "n
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { changeFilter, matches } from "./check-ci-path-gates.mjs";
+import { CHANGE_FILTERS, changeFilter, matches } from "./check-ci-path-gates.mjs";
 import { componentInputs } from "./deploy-plan.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -194,16 +194,16 @@ export function unwatchedReads(reads, watched) {
   });
 }
 
-/** Every read must be watched by ci.yml's mobile change filter. */
+/** Every read must be watched by the mobile change filter. */
 export function assertReadsWatched(reads, watched) {
   const missing = unwatchedReads(reads, watched);
   if (missing.length) {
-    throw new Error(`apps/mobile reads ${missing.join(", ")} outside the app, but ci.yml's mobile change filter does not watch it; a change there would skip Test Mobile App (node scripts/check-mobile-outside-reads.mjs --filter prints the lines to add)`);
+    throw new Error(`apps/mobile reads ${missing.join(", ")} outside the app, but the mobile list in .github/change-filters.yml does not watch it; a pull request that changes it would run no mobile test (node scripts/check-mobile-outside-reads.mjs --filter prints the lines to add)`);
   }
 }
 
 function mobileFilter(root) {
-  return changeFilter(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), "mobile");
+  return changeFilter(readFileSync(join(root, CHANGE_FILTERS), "utf8"), "mobile");
 }
 
 export function check(root = ROOT) {
@@ -269,7 +269,7 @@ if (invoked && import.meta.url === pathToFileURL(invoked).href) {
   } else if (process.argv.includes("--list")) {
     for (const read of mobileOutsideReads()) console.log(read);
   } else if (process.argv.includes("--filter")) {
-    for (const read of unwatchedReads(mobileOutsideReads(), mobileFilter(ROOT))) console.log(`          - '${read}'`);
+    for (const read of unwatchedReads(mobileOutsideReads(), mobileFilter(ROOT))) console.log(`  - '${read}'`);
   } else {
     check();
     console.log("Mobile outside reads OK");

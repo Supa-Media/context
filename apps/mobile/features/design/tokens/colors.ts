@@ -270,6 +270,10 @@ export const darkColors = {
    * lighter than it in dark (Dev, 2026-12-24).
    */
   menuSurface: "#262320",
+  /** The phone's floating bar and keys: the menu's paper, let through a little and blurred (`design/components/Glass`). */
+  glass: "rgba(38,35,32,0.82)",
+  /** The same paper where nothing shows through: the ring round a count on the bar. */
+  glassSolid: "#22201D",
   /** The top seat of an Areas chart: the prototype's `--rootSurface`, a step off the page. */
   rootSurface: "#2B2825",
   /**
@@ -550,6 +554,8 @@ export const lightColors: Colors = {
   emptyMark: "#2A45CF",
   cardSurface: "#FFFDF9",
   menuSurface: "#FFFDF9",
+  glass: "rgba(255,253,249,0.86)",
+  glassSolid: "#FFFDF9",
   rootSurface: "#F7F4ED",
   castDesk: "#DDD7CC",
   castSwitcher: "#2B2825",

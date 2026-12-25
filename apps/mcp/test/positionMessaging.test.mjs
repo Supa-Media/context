@@ -18,6 +18,7 @@ import { isWorking, obligations, WORKING_IDLE_MS } from "../src/workspaceStore/o
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 import { seedChart, replaceChart } from "./orgSeats.mjs";
+import { setTexInbox } from "../src/workspaceStore/texInbox.js";
 import { stagePersonLine } from "../src/workspaceStore/personLines.js";
 
 const RULES = [{ prefix: "inbox", vis: "team" }, { prefix: "bots", vis: "team" }];
@@ -30,8 +31,8 @@ function sqlite() {
   return { exec: (q, ...args) => { const rows = db.prepare(q).all(...args); return { toArray: () => rows }; } };
 }
 
-async function world() {
-  const SEATS = START.map((s) => ({ ...s }));
+async function world(start = START) {
+  const SEATS = start.map((s) => ({ ...s }));
   const base = createMemoryStore();
   for (const [name, handle] of [["Beacon", "beacon"], ["Atlas", "atlas"], ["Wren", "wren"]]) await base.put(`bots/ana/${handle}/about.md`, card(name, handle));
   await base.put("bots/ana/beacon/mail/atlas.md", "# Mail with Beacon\n");
@@ -357,4 +358,27 @@ test("a person's plain follow-up in a position conversation is owed by the bot a
   await sync();
   const last = (await lines(text, PAIR)).at(-1);
   assert.equal(inbox().items.length, 1, "the person's follow-up is owed by the bot again");
+});
+
+// Tex answers what a position it holds was sent from a check-in, whose client is named "Tex, checking in" (SUPA-367).
+// Sabotage, confirmed: the check-in's line of `unjoinedName` in `mail.js` taken out -> signed "tex-checking-in", still owed.
+test("a check-in answers an ask to Tex's position as tex, in its thread, and that settles it", async () => {
+  const w = await world([...START.filter((s) => s.id !== "pos-10"), seat("pos-10", "tex", "bot", [], "pos-5")]);
+  const woken = [];
+  setTexInbox(w.sql, () => true, (account) => woken.push(account));
+  const path = "inbox/mail/direct/pos-1--pos-10.md";
+  const sent = await write(w.store, "inbox/mail/direct", { to: "role:pos-10", kind: "ask", topic: "Tent", text: "Which tent?" });
+  assert.equal(sent.isError, undefined, said(sent));
+  await w.sync();
+  assert.deepEqual(woken, ["u1"]);
+  const [ask] = await lines(w.text, path);
+  await w.as(null);
+  w.store.actor = { ...w.store.actor, client: "Tex, checking in", clientName: "Tex, checking in", clientId: "context_heartbeat" };
+  const answered = await write(w.store, path, { text: "The blue one.", reply_to: ask.thread ?? ask.at, used: 0 });
+  assert.equal(answered.isError, undefined, said(answered));
+  await w.sync();
+  const [, line] = await lines(w.text, path);
+  assert.deepEqual([line.from, line.replyTo], ["tex", ask.at]);
+  assert.equal(w.sql.exec("SELECT COUNT(*) AS n FROM ws_obligations WHERE receipt IS NULL").toArray()[0].n, 0);
+  assert.deepEqual(woken, ["u1"], "its own answer wakes nobody");
 });

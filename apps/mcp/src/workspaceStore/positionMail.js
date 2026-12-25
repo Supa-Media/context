@@ -1,13 +1,16 @@
 // The index owns no message text. The note remains the source for the thread
 // and its ACL. Never move a position thread into an occupant's personal queue.
+import mail from "../../../../packages/shared/src/mail.cjs";
 import folders from "../../../../packages/shared/src/botFolders.cjs";
 import { orgChart } from "./orgChart.js";
 import { assistantWithPower } from "../projects/assistantPowers.js";
 import { isWorking, obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
 import { leftForPerson } from "./asks/looks.js";
 import { orgCoreOn } from "../projects/orgCore.js";
+import { TEX, TEX_MAIL_DUE_MS, texInboxIn, wakeTexInbox } from "./texInbox.js";
 import { fromPositionOf, isConversation, issueRef } from "./positionConversations.js";
 const { cardOwner } = folders;
+const { approvalOf } = mail;
 /** How far up a chain of vacant positions role mail looks for a holder. */
 const MAX_MANAGER_HOPS = 16;
 const all = (cursor) => cursor.toArray();
@@ -28,7 +31,7 @@ export function preparePositions(sql) {
 }
 /** The org chart's seats (read from the position notes) and links, as role mail reads them (`orgChart.js`). */
 export function chart(sql) {
-  return orgChart(sql);
+  return { ...orgChart(sql), texInbox: texInboxIn(sql) };
 }
 // A seat answers to its permanent ID and to the slug it had before numbering.
 export const seatOf = (seats, id) => seats.find((s) => s.id === id) ?? seats.find((s) => s.aliases?.includes(id));
@@ -52,9 +55,10 @@ export function orgRouting(env, slug) {
  * - A vacant position goes up to its first held manager position; a bot there answers it.
  * - A person-held position (or the first person up from a vacancy) goes to the one assistant holding that person's
  *   `mail` power; with none, to the assistant of the nearest person above who has one (the manager's assistant).
+ * - A position Tex holds is Tex's while it has an inbox here (`texInbox.js`), and so is a vacancy under it.
  * - A position that is, or sits under, one in `hold` keeps today's route, and so does one with nobody to reach.
  */
-export function deliveryOf({ seats, links }, id, now, { hold = [] } = {}) {
+export function deliveryOf({ seats, links, texInbox = false }, id, now, { hold = [] } = {}) {
   const byId = new Map(seats.map((s) => [s.id, s]));
   const start = seatOf(seats, id);
   const positions = seats.map((s) => ({ ...s, parent: s.parent ?? null, areas: s.areas ?? [] }));
@@ -71,6 +75,7 @@ export function deliveryOf({ seats, links }, id, now, { hold = [] } = {}) {
   const holder = chain[at];
   if (holder.kind === "bot")
     return at === 0 ? null : { handler: holder.actor, owedBy: holder.actor, via: "manager", power: null };
+  if (texInbox && holder.tex === true) return { handler: TEX, owedBy: holder.actor, via: "assistant", power: "mail" };
   const own = assistantOf(holder);
   if (own) return { handler: own.actor, owedBy: holder.actor, via: "assistant", power: "mail" };
   for (const above of chain.slice(at + 1)) {
@@ -84,6 +89,13 @@ export function deliveryOf({ seats, links }, id, now, { hold = [] } = {}) {
 
 /** A seat whose mail is routed under the flag: held by a person, or held by nobody. */
 const routedSeat = (seat) => seat.kind !== "bot" || !seat.actor;
+/** The bot to wake for a delivery: Tex is none. */
+const botOf = (delivery) => (delivery && delivery.handler !== TEX ? delivery.handler : null);
+/** Whether a line is addressed to a position Tex holds and works. */
+function toTexSeat(sql, to) {
+  if (!to?.startsWith("role:") || !texInboxIn(sql)) return false;
+  return seatOf(chart(sql).seats, to.slice(5))?.tex === true;
+}
 export function owner(bots, seat) {
   if (seat?.kind !== "bot" || !seat.actor) return null;
   const card = bots?.cardOfMail(seat.actor);
@@ -112,7 +124,8 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
   if (!["ack", "topic"].includes(line.mailKind) && Number.isSafeInteger(at)) {
     const kind = line.mailKind === "close" ? "close" : "reply";
     const owed = obligations(sql);
-    owed.receipt({ source: "mail", noteId, thread: line.thread, by: line.from, kind, at });
+    // Somebody else's Tex writing to a position Tex holds signs the same name, and is no answer from it.
+    if (!(line.from === TEX && toTexSeat(sql, line.to))) owed.receipt({ source: "mail", noteId, thread: line.thread, by: line.from, kind, at });
     if (person !== null)
       personCleared = owed.receipt({ source: "mail", noteId, thread: line.thread, by: person, kind, at, account: true });
   }
@@ -191,7 +204,7 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
     // An answer in a thread still reaches whoever works the position it is addressed to; a fresh FYI wakes nobody.
     if (!line.replyTo) return null;
     if (!routedSeat(addressed)) return addressed.actor;
-    return orgCore ? (deliveryOf(current, addressed.id, now, orgCore)?.handler ?? null) : null;
+    return orgCore ? botOf(deliveryOf(current, addressed.id, now, orgCore)) : null;
   }
   const principal = owner(bots, addressed);
   if (addressed.kind === "bot" && addressed.actor && !principal) return null;
@@ -199,8 +212,9 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
   if (existing && (existing.at >= at || !visible(existing, addressed, bots)))
     return null;
   // Under the flag a person-held or vacant position is routed; a bot-held one is as before.
-  const delivery =
-    orgCore && routedSeat(addressed) ? deliveryOf(current, position, now, orgCore) : null;
+  const reached = orgCore && routedSeat(addressed) ? deliveryOf(current, position, now, orgCore) : null;
+  // What the person writes to their own Tex's position is not an ask on themselves.
+  const delivery = reached?.handler === TEX && person === reached.owedBy ? null : reached;
   // An ask a sender routes to itself (to a vacancy it manages) waits in a conversation, owed by its position.
   const routed = delivery !== null && (delivery.handler !== line.from || conversation);
   sql.exec(
@@ -213,8 +227,11 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
     at,
     routed ? 1 : 0,
   );
-  if (routed)
-    obligations(sql).open({
+  if (routed) {
+    const owed = obligations(sql);
+    // Handed to the person once, the thread stays theirs.
+    const theirs = delivery.handler === TEX && (approvalOf(line.text) || owed.get(obligationId("mail", noteId, line.thread, delivery.owedBy))?.via === "returned");
+    const id = owed.open({
       source: "mail",
       noteId,
       thread: line.thread,
@@ -224,9 +241,12 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
       power: delivery.power,
       via: delivery.via,
       at,
-      // An assistant's (or the manager's assistant's) mail is due in a day; past it the alarm hands it back.
-      due: delivery.power === null ? due : at + ROLE_MAIL_DUE_MS,
+      // An assistant's (or the manager's assistant's) mail is due in a day, Tex's in two hours; past it the alarm hands it back.
+      due: delivery.power === null ? due : at + (delivery.handler === TEX ? TEX_MAIL_DUE_MS : ROLE_MAIL_DUE_MS),
     });
+    if (theirs && id !== null) owed.passOn(id, at);
+    else if (delivery.handler === TEX && id !== null) wakeTexInbox(sql, delivery.owedBy);
+  }
   // Every ask held by a position has one reference (`positionConversations.js`) and, for a bot-held one, one
   // obligation owed by its holder: a person's or a vacancy's was opened above, when it was routed.
   if (!routedSeat(addressed) || routed) {
@@ -237,7 +257,7 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
     obligations(sql).open({ source: "mail", noteId, thread: line.thread, position: addressed.id, owedBy: addressed.actor, at, due });
     return addressed.actor;
   }
-  return routed ? delivery.handler : null;
+  return routed ? botOf(delivery) : null;
 }
 
 /**
@@ -266,7 +286,8 @@ export function positionAsks(sql, bots, sees, name, { orgCore = false, now = Dat
       if (!orgCore || !seat.path || !sees(seat.path)) continue;
       const delivery = deliveryOf(current, seat.id, now, orgCore);
       const handler = delivery?.handler;
-      if (!handler || (name && handler !== name)) continue;
+      // Tex has no queue: it reads its person's list (`asks/list.js`).
+      if (!handler || handler === TEX || (name && handler !== name)) continue;
       const owed = obligations(sql);
       for (const row of namesOf(seat).flatMap((id) =>
         all(sql.exec("SELECT * FROM ws_position_mail WHERE pending=1 AND routed=1 AND position=?", id)),

@@ -55,6 +55,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # On main a red Mac test does not hold the app's deploy (machine-runner.yml), so it is held to here: nothing is
+  # published until the tests pass on a Mac for this commit.
+  test-macos:
+    name: Test on a Mac
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/machine-runner
+
+      # The version machine-runner.yml tests with.
+      - name: Install Claude Code
+        run: npm install --prefix "$RUNNER_TEMP/claude" --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+
+      - name: Test
+        working-directory: apps/machine-runner
+        run: CONTEXT_TEST_CLAUDE="$RUNNER_TEMP/claude/node_modules/.bin/claude" cargo test
+
   build-linux:
     name: Build ${{ matrix.target }}
     runs-on: ubuntu-latest
@@ -264,7 +287,7 @@ jobs:
 
   release:
     name: Publish the GitHub Release
-    needs: [build-linux, build-macos]
+    needs: [test-macos, build-linux, build-macos]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
