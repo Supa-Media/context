@@ -43,8 +43,11 @@ export function attachLinkCalls(store, session, controlPlane, env) {
   });
   // A vault link (`tools/vault.js`): a page where the person saves or shares
   // a login themselves, signed in. The control plane builds the URL.
+  // `chatCannot`: the control plane refuses every link this row asks for (`gatewayEditorClearance`), so none is tried.
+  const linkRow = (Array.isArray(session.workspaces) ? session.workspaces : []).find((row) => row?.workspaceId === session.workspaceId);
   Object.defineProperty(store, "vaultLinks", {
     value: {
+      chatCannot: linkRow?.homeOnly === true || linkRow?.askerOwn === true,
       request: (request) => controlPlane.vaultRequest(session.accessToken, session.workspaceId, request),
     },
     enumerable: false,

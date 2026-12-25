@@ -7,11 +7,15 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { BOT_GITHUB_PERMISSIONS, botGithubAppOf, gitIdentityOf, githubSecrets, repoNamesOf, tokenSecrets } from "../src/botRunner/github.js";
 import { serveRunnerGate } from "../src/botRunner/gate.js";
 
 const TOKEN = "ghs_" + "T".repeat(36);
 const NOW = Date.UTC(2026, 11, 12, 16);
+const WS = "workspace1";
+const hashOf = (id) => createHash("sha256").update(id).digest("hex");
 
 async function rsaKey() {
   const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
@@ -33,12 +37,12 @@ function fakeGithub({ status = 201, token = TOKEN } = {}) {
   return { calls, fetcher };
 }
 
-const envOf = (pem, extra = {}) => ({ BOT_GITHUB_APP_ID: "123456", BOT_GITHUB_INSTALLATION_ID: "7890123", BOT_GITHUB_APP_KEY: pem, BOT_GITHUB_APP_SLUG: "context-bots", BOT_GITHUB_BOT_USER_ID: "424242", ...extra });
+const envOf = (pem, extra = {}) => ({ BOT_GITHUB_APP_ID: "123456", BOT_GITHUB_INSTALLATION_ID: "7890123", BOT_GITHUB_APP_KEY: pem, BOT_GITHUB_APP_SLUG: "context-bots", BOT_GITHUB_BOT_USER_ID: "424242", BOT_GITHUB_WORKSPACES: hashOf(WS), ...extra });
 
 test("the App signs an RS256 JWT a GitHub check would accept, and asks for the run's token narrowed to its repos and permissions", async () => {
   const { pem, publicKey } = await rsaKey();
   const { calls, fetcher } = fakeGithub();
-  const secrets = await githubSecrets(envOf(pem), { repos: ["Supa-Media/context", "https://github.com/Supa-Media/tex.git"], fetcher, nowMs: NOW });
+  const secrets = await githubSecrets(envOf(pem), { workspaceId: WS, repos: ["Supa-Media/context", "https://github.com/Supa-Media/tex.git"], fetcher, nowMs: NOW });
   assert.equal(calls.length, 1);
   const [{ url, init }] = calls;
   assert.equal(url, "https://api.github.com/app/installations/7890123/access_tokens");
@@ -77,12 +81,12 @@ test("the token goes to github.com as git's Basic credential and to api.github.c
 test("no repos named asks for the whole installation; repos named but none readable mints nothing", async () => {
   const { pem } = await rsaKey();
   const whole = fakeGithub();
-  await githubSecrets(envOf(pem), { fetcher: whole.fetcher, nowMs: NOW });
+  await githubSecrets(envOf(pem), { workspaceId: WS, fetcher: whole.fetcher, nowMs: NOW });
   assert.equal("repositories" in JSON.parse(whole.calls[0].init.body), false);
 
   // A list that named something we can't read must never widen to every repository the App can reach.
   const bad = fakeGithub();
-  assert.deepEqual(await githubSecrets(envOf(pem), { repos: ["../../etc", "not a repo"], fetcher: bad.fetcher, nowMs: NOW }), []);
+  assert.deepEqual(await githubSecrets(envOf(pem), { workspaceId: WS, repos: ["../../etc", "not a repo"], fetcher: bad.fetcher, nowMs: NOW }), []);
   assert.equal(bad.calls.length, 0);
   // An ssh remote, joined so the public-values guard doesn't read it as an email address.
   const ssh = ["git", "github.com:Supa-Media/tex.git"].join("@");
@@ -93,7 +97,7 @@ test("unset or partial config mints nothing and the run works as before", async 
   const { pem } = await rsaKey();
   const { calls, fetcher } = fakeGithub();
   for (const env of [{}, null, envOf(pem, { BOT_GITHUB_APP_ID: "" }), envOf(pem, { BOT_GITHUB_INSTALLATION_ID: "abc" }), envOf("not a key")]) {
-    assert.deepEqual(await githubSecrets(env, { fetcher, nowMs: NOW }), []);
+    assert.deepEqual(await githubSecrets(env, { workspaceId: WS, fetcher, nowMs: NOW }), []);
   }
   assert.equal(calls.length, 0);
   assert.equal(botGithubAppOf({}), null);
@@ -101,11 +105,11 @@ test("unset or partial config mints nothing and the run works as before", async 
 
 test("GitHub refusing the mint, or a key that can't sign, gives no secrets", async () => {
   const { pem } = await rsaKey();
-  assert.deepEqual(await githubSecrets(envOf(pem), { fetcher: fakeGithub({ status: 404 }).fetcher, nowMs: NOW }), []);
-  assert.deepEqual(await githubSecrets(envOf(pem), { fetcher: fakeGithub({ token: "" }).fetcher, nowMs: NOW }), []);
+  assert.deepEqual(await githubSecrets(envOf(pem), { workspaceId: WS, fetcher: fakeGithub({ status: 404 }).fetcher, nowMs: NOW }), []);
+  assert.deepEqual(await githubSecrets(envOf(pem), { workspaceId: WS, fetcher: fakeGithub({ token: "" }).fetcher, nowMs: NOW }), []);
   const broken = "-----BEGIN " + "PRIVATE KEY-----\nAAAA\n-----END " + "PRIVATE KEY-----";
-  assert.deepEqual(await githubSecrets(envOf(broken), { fetcher: fakeGithub().fetcher, nowMs: NOW }), []);
-  assert.deepEqual(await githubSecrets(envOf(pem), { fetcher: async () => { throw new Error("offline"); }, nowMs: NOW }), []);
+  assert.deepEqual(await githubSecrets(envOf(broken), { workspaceId: WS, fetcher: fakeGithub().fetcher, nowMs: NOW }), []);
+  assert.deepEqual(await githubSecrets(envOf(pem), { workspaceId: WS, fetcher: async () => { throw new Error("offline"); }, nowMs: NOW }), []);
 });
 
 test("the commit identity is the bot's name and the App's noreply address, or none without the App's slug and user id", () => {
@@ -117,9 +121,33 @@ test("the commit identity is the bot's name and the App's noreply address, or no
   assert.equal(gitIdentityOf(envOf("k"), "Led\nger <evil>").name, "Ledger evil");
 });
 
+test("BOT_GITHUB_WORKSPACES is read as a list of hashed workspace ids", async () => {
+  const { pem } = await rsaKey();
+  const { calls, fetcher } = fakeGithub();
+  const repos = ["Supa-Media/context"];
+  const ask = (workspaceId, named, over = {}) => githubSecrets(envOf(pem, named === undefined ? {} : { BOT_GITHUB_WORKSPACES: named }), { workspaceId, repos, fetcher, nowMs: NOW, ...over });
+  for (const other of ["workspace2", "workspace", "workspace11", "WORKSPACE1", " workspace1", hashOf(WS), "", undefined, null, 5, [WS], { toString: () => WS }]) {
+    for (const over of [{}, { exact: true }, { repos: undefined }]) assert.deepEqual(await ask(other, undefined, over), [], String(other));
+  }
+  // Nothing readable in the setting is nobody: not a name, an id as it is, a wildcard or half a hash.
+  for (const named of ["", " ", ",", "*", "on", WS, hashOf(WS).slice(1), `${hashOf(WS)}0`]) assert.deepEqual(await ask(WS, named), [], named);
+  const unset = envOf(pem);
+  delete unset.BOT_GITHUB_WORKSPACES;
+  assert.deepEqual(await githubSecrets(unset, { workspaceId: WS, repos, fetcher, nowMs: NOW }), []);
+  assert.equal(calls.length, 0, "GitHub is never asked");
+  assert.deepEqual(await ask(WS, `${hashOf("first")}, ${hashOf(WS)}`), tokenSecrets(TOKEN));
+});
+
+test("the setting in production and staging is a list this reads", () => {
+  const [production, staging] = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8").split("[env.staging.vars]");
+  for (const vars of [production, staging]) {
+    const named = /^BOT_GITHUB_WORKSPACES = "([^"]*)"$/m.exec(vars)?.[1].split(",") ?? [];
+    assert.ok(named.length > 0 && named.every((each) => /^[0-9a-f]{64}$/.test(each.trim())));
+  }
+});
+
 // ── Through the gate ──
 
-const WS = "workspace1";
 const GRANT = "cat_" + "a".repeat(64);
 const CLOUD = { runs_on: "cloudflare", harness: "claude-code", billing: "subscription", model: "claude-sonnet-5-5", daily_limit: "10" };
 
@@ -197,4 +225,48 @@ test("the extra-secrets hook is injectable, its result appended to the run's sec
   // A hook answering something that isn't a well-formed secret list hands nothing on.
   const odd = await (await serveRunnerGate(start(), { CONTEXT_BOT_RUNNER: "on" }, deps({ extraSecrets: async () => [{ host: "x" }, "y", null] }))).json();
   assert.deepEqual(otherThanBase(odd.run.secrets), []);
+});
+
+test("a run's workspace is its session's", async () => {
+  const { pem } = await rsaKey();
+  const note = `---\nnetwork: full\nrepos: [Supa-Media/context]\nworkspaceId: ${WS}\n---\n`;
+  const run = async (workspaceId, unified, environment, fetcher) => {
+    const env = { CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: unified, PUBLIC_ORIGIN: "https://mcp.example.invalid", ...envOf(pem) };
+    const request = new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify({ workspaceId, workspaceSlug: "one", settings: { workspaceId: WS }, bot: "ledger", owner: "@nora", botName: "Ledger", spentUsd: 0, raisedUsd: 0, inject: true }) });
+    return (await serveRunnerGate(request, env, deps({
+      fetcher,
+      resolve: async () => ({ workspaceId, workspaceSlug: "one", flags: [] }),
+      findCard: async () => ({ path: "bots/nora/ledger/about.md", props: { ...CLOUD, ...(environment ? { environment: "dev" } : {}), workspaceId: WS }, name: "Ledger", owner: "@nora", mine: true }),
+      readNote: async () => ({ content: [{ type: "text", text: `x\n\n${note}` }] }),
+      openSecrets: async () => [],
+    }))).json();
+  };
+  for (const unified of ["on", "", "two"]) {
+    for (const environment of [true, false]) {
+      const { calls, fetcher } = fakeGithub();
+      const answer = await run("workspace2", unified, environment, fetcher);
+      assert.equal(calls.length, 0, "GitHub is never asked");
+      assert.equal(JSON.stringify(answer).includes(TOKEN), false);
+      if (unified === "on" && environment) assert.equal(answer.skip, "repository unavailable");
+      else assert.deepEqual(githubOnly(answer.run.secrets), []);
+    }
+  }
+  // The same run in the workspace it is for has its token, at its start and again at each refresh, which asks the same way.
+  const own = async (_url, init) => Response.json({ token: TOKEN, repositories: JSON.parse(init.body).repositories.map((name) => ({ full_name: `Supa-Media/${name}` })) }, { status: 201 });
+  for (const _ask of ["start", "refresh"]) assert.deepEqual(githubOnly((await run(WS, "on", true, own)).run.secrets), tokenSecrets(TOKEN));
+});
+
+test("a run whose request names another workspace is still its session's", async () => {
+  const { pem } = await rsaKey();
+  const { calls, fetcher } = fakeGithub();
+  const env = { CONTEXT_BOT_RUNNER: "on", PUBLIC_ORIGIN: "https://mcp.example.invalid", ...envOf(pem) };
+  // `start()` names WS; the grant and the session it opens are for another one.
+  const answer = await (await serveRunnerGate(start(), env, deps({
+    fetcher,
+    controlPlane: { botRunGrant: async () => ({ grant: { accessToken: GRANT, grantId: "g1", expiresAt: 1, workspaceId: "workspace2" } }), botRunEnd: async () => ({ status: "ended" }) },
+    resolve: async () => ({ workspaceId: "workspace2", flags: [] }),
+  }))).json();
+  assert.ok(answer.run, "the run starts, so the token is what is refused");
+  assert.equal(calls.length, 0, "GitHub is never asked");
+  assert.deepEqual(githubOnly(answer.run.secrets), []);
 });

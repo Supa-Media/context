@@ -47,8 +47,7 @@
  *   are about has none left. Each does only what a record in that workspace's own object allows (`botRunner/texBots.js`):
  *   a fresh run grant for a helper that bot's own run started, and a message Tex lost, delivered once more. Production's
  *   binding alone: staging's is refused.
- * - `PLAN_MODEL_PATH`: not a call but one of Claude Code's own model requests, which the gateway sends on the sign-in of
- *   the environment the token's person, or bot, names (`planModelDoor.js`): Tex never holds one.
+ * - `PLAN_MODEL_PATH`: Tex's cloud asking to run on a person's own plan. Always answered "none" (`planModelDoor.js`).
  *
  * A refusal (no token, a token that resolves to nobody, no read scope) is an HTTP status with a fixed code, before
  * any store opens or any body is read past its call. Ids only are timed (`mcp/mcpEntryPoint.js`, surface "tex").
@@ -190,13 +189,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   if (path === TEX_MCP_BATCH_PATH) return serveBatch(request, { workerEnv, env, ctx, mcp, session, controlPlane, tools, deployment });
   if (path === PLAN_MODEL_PATH) {
     mcp.call = "plan-model";
-    const openStore = async () => {
-      const opened = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane));
-      if (opened instanceof Response) return opened;
-      equip(mcp.watch(opened), { session, env, controlPlane, ctx, request, origin: publicOrigin(request, env), openOnce: onceEach((target) => openOtherContext(mcp, target, env, controlPlane)), mcp });
-      return Object.assign(opened, { actor: stampedActor(actorFor(session), deployment) });
-    };
-    return mcp.done(await mcp.step("answer", () => servePlanModel(request, { session, env, staging: deployment === TEX_STAGING_DEPLOYMENT, openStore })));
+    return mcp.done(servePlanModel(session));
   }
   const call = await mcp.step("read_body", () => readCall(request, path));
   if (call === null) return mcp.done(refusal(400, "invalid_request"));

@@ -383,12 +383,12 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       define(method, (path, ...rest) => (mirroredPath(path) ? routed(path, ...rest) : outer[method](path, ...rest)));
     }
     define("noteIdAt", noteIdAtWith(ask));
-    /** The live keyed row at `path` as `{key, etag, noteId}`, or `null`, from the row alone; `stored` too where primed `withSheets`. */
+    /** The live keyed row at `path` as `{key, etag, noteId}`, or `null`, from the row alone; `size` too where primed `withSheets`. */
     define("noteAt", async (path) => {
       if (!mirroredPath(path)) return null;
       const { entry } = await resolveWith(ask, path);
       if (!keyedEntry(entry)) return null;
-      return { key: entry.key, etag: entry.etag, noteId: typeof entry.noteId === "string" ? entry.noteId : null, ...(entry.stored ? { stored: entry.stored } : {}) };
+      return { key: entry.key, etag: entry.etag, noteId: typeof entry.noteId === "string" ? entry.noteId : null, ...(Number.isFinite(entry.size) ? { size: entry.size } : {}) };
     });
     define("prime", (paths, options) => ask.prime((Array.isArray(paths) ? paths : []).filter(mirroredPath), options));
     // The keyed note at `path`, its Markdown and its editing history's text in one call to the workspace object

@@ -208,6 +208,14 @@ describe("pictures and files", () => {
     expect(pastedFiles(data(["text/html", "Files"]))).toHaveLength(1);
     expect(pastedFiles(data(["Files"]))).toHaveLength(1);
   });
+  test("the attach key opens the browser's own picker at once, with no menu first", async () => {
+    await show();
+    const opened = jest.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+    await press(find("agent-mail-attach"));
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    opened.mockRestore();
+  });
   test("where nothing can keep files there is no key for them, and a paste is left to the browser", async () => {
     await show(null);
     expect(find("agent-mail-attach")).toBeNull();

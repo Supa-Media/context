@@ -53,6 +53,8 @@ CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
 # the rows are dropped and mail is read from the notes as before.
 CONTEXT_MAIL_ROWS = "on"
+# iPhone alerts (SUPA-376, workspaceStore/phoneSend.js), for people whose `mobile.message-alerts` is on. Clear to stop them all.
+CONTEXT_PHONE_ALERTS = "on"
 # Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
 # (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
 CONTEXT_MAIL_TIDY = "on"
@@ -61,6 +63,9 @@ CONTEXT_MAIL_TIDY = "on"
 CONTEXT_BOT_RUNNER = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
 CONTEXT_UNIFIED_INBOX = "on"
+# The workspaces the bots' GitHub App is for (docs/bot-github-app.md): the SHA-256 of each one's id, split on commas.
+# A self-hosted install with an App of its own puts its own here. Clear for none.
+BOT_GITHUB_WORKSPACES = "ea9996826991c83760a038e5e74280c6f200b48e379cdcf5c000c3a539f60b96"
 
 # Gmail push (src/gmailPush/): Gmail's change notices reach POST /google/push/gmail through a Cloud Pub/Sub push
 # subscription, which signs each delivery as GMAIL_PUSH_SERVICE_ACCOUNT with audience PUBLIC_ORIGIN + the path.
@@ -141,6 +146,9 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. @supa first, as the pilot; "off" rolls it back.
 CONTEXT_COMMENT_ROLES = "@supa"
+# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`): "on" or a list of workspace
+# names, under CONTEXT_ORG_CORE. @supa first, as the pilot; "off" rolls it back.
+CONTEXT_TEX_INBOX = "@supa"
 # Project index (SUPA-310, src/workspaceStore/projectIndex.js): the Projects List's rollback switch, read on every
 # request. "shadow" answers the old way, builds the index and logs any difference (event project_index_parity);
 # "serve" answers from the index, the old way whenever it cannot answer for certain; "off" reads every note row as
@@ -606,6 +614,8 @@ CONTEXT_MAIL_TIDY = "on"
 CONTEXT_BOT_RUNNER = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
 CONTEXT_UNIFIED_INBOX = "on"
+# The workspaces the bots' GitHub App is for, as in production.
+BOT_GITHUB_WORKSPACES = "ea9996826991c83760a038e5e74280c6f200b48e379cdcf5c000c3a539f60b96"
 # Date keys on every note (src/notes/addedDates.js): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
 # The texts simulator's chats, once their chat object runs here (`src/texChat.js`); as the texting Worker's staging
@@ -650,6 +660,8 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. As in production.
 CONTEXT_COMMENT_ROLES = "off"
+# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`). Off here: production names one workspace.
+CONTEXT_TEX_INBOX = "off"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
 # whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).
@@ -838,6 +850,8 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. On in previews so it can be tried.
 CONTEXT_COMMENT_ROLES = "on"
+# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`). On in previews so it can be tried.
+CONTEXT_TEX_INBOX = "on"
 # Project index (SUPA-310, `src/workspaceStore/projectIndex.js`): served, as production does, so a preview shows the
 # Projects List people get. Unset it was shadow here. Remove with production's by 2026-12-30.
 CONTEXT_PROJECT_INDEX = "serve"

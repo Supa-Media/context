@@ -64,6 +64,13 @@ bot cards live in are listed. Anything but a clear answer still reads the whole 
 `apps/mcp/test/mailSendCost.test.mjs` fails when a send's calls grow with the organization. Test copies had missed it:
 three positions make it look quick. Actions → Mail read timings has a row for each kind of act.
 
+**What does not depend on an answer is asked beside it (2026-12-25).** A busy object answers one call at a time, so every
+call a send makes in line waits its turn again. That day a reply took 15.7 seconds at the median over 20 hours, asking 22
+questions, 18 of them one after another, and read its note twice. The page's route now asks who the connection is, the
+seat and the bots' cards beside the note (`askAhead`, `onceFor`), hands the note it read to the send (`readAhead.js`; the
+save still names the version read), stages both of a person's marks at once and does not look up a row it holds.
+`test/mailSendCost.test.mjs` counts the turns, and fails when a reply or a close waits more than ten.
+
 **The rail's dot reads the new list (2026-12-23).** The Mail button on the right rail went on asking for the older page's
 whole list every two minutes in every open console, hidden tabs too: about two seconds an answer and a quarter second of
 the workspace object's time, which every other read waited behind. For a person with the new page it now asks for the

@@ -9,7 +9,7 @@
 
 import { keepInGroup, ungroupFirst } from "./accessHandOff/ungroup";
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { MAX_MEMBERS_PER_GROUP } from "../groups";
 import { nodeAt } from "./nodes/paths";
 import { granteeInputOf, setAccessRow, type GranteeInput } from "./nodes/setAccess";
@@ -28,6 +28,28 @@ export async function nameOutsider(ctx: MutationCtx, chat: Doc<"textGroups">, us
   const wanted = [...(chat.guestFolderUsers ?? [])];
   if (!wanted.includes(userId)) wanted.push(userId);
   await syncFolderPeople(ctx, chat, chat.boundBy, wanted.slice(0, MAX_FOLDER_PEOPLE));
+}
+
+/** Everyone the chat added to its older folder and group (`lib/chatRoster.ts`), by account. */
+export async function chatPeopleOf(ctx: QueryCtx, chat: Doc<"textGroups">): Promise<Id<"users">[]> {
+  const groupId = chat.guestGroupId;
+  const rows = groupId === undefined ? [] : await ctx.db.query("workspaceGroupMembers").withIndex("by_group", (q) => q.eq("groupId", groupId)).take(MAX_MEMBERS_PER_GROUP);
+  return [...new Set([...(chat.guestFolderUsers ?? []), ...rows.filter((row) => row.viaChat === chat._id).map((row) => row.userId)])];
+}
+
+/**
+ * The chat's older folder and group keeping only `staying`, some of the people the chat added; nobody is put on. False
+ * when the folder refused the change.
+ */
+export async function narrowChatPeople(ctx: MutationCtx, chat: Doc<"textGroups">, staying: ReadonlySet<Id<"users">>): Promise<boolean> {
+  const people = await chatPeopleOf(ctx, chat);
+  if (chat.workspaceId !== undefined && chat.guestGroupId !== undefined) {
+    await syncGroupRows(ctx, chat.workspaceId, chat.guestGroupId, chat._id, null, people.filter((userId) => staying.has(userId)));
+  }
+  const named = chat.guestFolderUsers ?? [];
+  const actor = chat.boundBy ?? chat.sponsorId ?? named[0];
+  if (actor === undefined || named.every((userId) => staying.has(userId))) return true;
+  return await syncFolderPeople(ctx, chat, actor, named.filter((userId) => staying.has(userId)));
 }
 
 /** Everything the chat added, taken back: guest mode is off. */
@@ -72,12 +94,12 @@ async function syncGroupRows(
  * The outsiders named on the chat's folder row: the ones the chat named before come off, the ones in it now go on,
  * and everything else on the list stays. Waits for the row to exist and to have had the group's grant
  * (`guestFolderGranted`, set by the legacy guest mode's grant, which is gone); a chat without it keeps its folder list as
- * it is.
+ * it is. False only when the row refused the change.
  */
-async function syncFolderPeople(ctx: MutationCtx, chat: Doc<"textGroups">, actor: Id<"users">, wanted: Id<"users">[]): Promise<void> {
-  if (chat.workspaceId === undefined || chat.guestFolder === undefined || chat.guestFolderGranted !== true) return;
+async function syncFolderPeople(ctx: MutationCtx, chat: Doc<"textGroups">, actor: Id<"users">, wanted: Id<"users">[]): Promise<boolean> {
+  if (chat.workspaceId === undefined || chat.guestFolder === undefined || chat.guestFolderGranted !== true) return true;
   const row = await nodeAt(ctx.db, chat.workspaceId, chat.guestFolder);
-  if (row === null || row.goneAt !== undefined || row.kind !== "folder") return;
+  if (row === null || row.goneAt !== undefined || row.kind !== "folder") return true;
   const grants = await ctx.db
     .query("nodeAccess")
     .withIndex("by_node", (q) => q.eq("nodeId", row._id))
@@ -86,19 +108,20 @@ async function syncFolderPeople(ctx: MutationCtx, chat: Doc<"textGroups">, actor
   const shared = grants.some((grant) => grant.granteeKind === "group" && grant.granteeGroupId === chat.guestGroupId);
   const outsiders = shared ? wanted : [];
   const before = chat.guestFolderUsers ?? [];
-  if (before.length === outsiders.length && before.every((userId) => outsiders.includes(userId))) return;
+  if (before.length === outsiders.length && before.every((userId) => outsiders.includes(userId))) return true;
   const ours = new Set<string>([...before, ...outsiders]);
   const kept: GranteeInput[] = grants
     .filter((grant) => grant.source === "owner")
     .filter((grant) => !(grant.granteeKind === "user" && grant.granteeUserId !== undefined && ours.has(grant.granteeUserId)))
     .flatMap((grant) => granteeInputOf(grant) ?? []);
-  const answer = await setAccessRow(ctx, {
-    workspaceId: chat.workspaceId,
-    path: chat.guestFolder,
-    base: row.access?.base ?? "inherit",
-    grantees: [...kept, ...outsiders.map((userId) => ({ kind: "user" as const, userId, role: "edit" as const }))],
-    kind: "folder",
-    actor: { userId: actor, role: "owner", clientId: TEXTS_GROUP_CLIENT_ID },
-  });
+  const { workspaceId, guestFolder: path } = chat;
+  const wantedList: GranteeInput[] = [...kept, ...outsiders.map((userId) => ({ kind: "user" as const, userId, role: "edit" as const }))];
+  const set = async (grantees: GranteeInput[]) =>
+    await setAccessRow(ctx, { workspaceId, path, base: row.access?.base ?? "inherit", grantees, kind: "folder", actor: { userId: actor, role: "owner", clientId: TEXTS_GROUP_CLIENT_ID } });
+  let answer = await set(wantedList);
+  // A personal workspace's Tex folder takes no edit grant any more (`setAccess.ts`): whoever stays may view it, so that
+  // somebody can still come off.
+  if (!answer.ok && answer.code === "FORBIDDEN" && outsiders.every((userId) => before.includes(userId))) answer = await set(wantedList.map((grantee) => ({ ...grantee, role: "view" as const })));
   if (answer.ok) await ctx.db.patch(chat._id, { guestFolderUsers: outsiders.length > 0 ? outsiders : undefined });
+  return answer.ok;
 }

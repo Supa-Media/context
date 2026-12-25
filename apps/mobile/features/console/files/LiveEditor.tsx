@@ -629,6 +629,8 @@ export function LiveEditor({
     const hide = Keyboard.addListener(hideEvent, () => {
       keyboardHeight.current = 0;
       if (!compact) bridge.setInset(0);
+      // Android's Back hides the keys and leaves the caret, and a note being written keeps every sideways swipe.
+      if (Platform.OS === "android") bridge.run({ name: "blur" });
     });
     // The bar can appear while the keyboard is already up — focus arrives over
     // the bridge a frame or two after the keys do — so the inset is republished

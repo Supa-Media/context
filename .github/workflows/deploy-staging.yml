@@ -300,7 +300,10 @@ jobs:
       AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
       ANTHROPIC_CREDIT_KEY: ${{ secrets.ANTHROPIC_CREDIT_KEY }}
     steps:
+      # The whole history: the contract version the gateway serves is counted from it (scripts/tex-contract.mjs).
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -359,7 +362,11 @@ jobs:
       # gateway serves. Soft when Tex is down; a Tex that answers with a newer contract fails it.
       - name: Check the live Tex Worker fits this gateway's contract
         if: ${{ matrix.worker.name == 'mcp' }}
-        run: node scripts/wait-health.mjs workers.dev:context-agent-staging --name "Tex's staging Worker" --max-contract "$(node -p "require('./scripts/tex-contract/package.json').version")" --timeout-ms 60000 --interval-ms 15000 --soft
+        run: |
+          set -euo pipefail
+          contract="$(node scripts/tex-contract.mjs --version)"
+          taken_back="$(node scripts/tex-contract.mjs --taken-back)"
+          node scripts/wait-health.mjs workers.dev:context-agent-staging --name "Tex's staging Worker" --max-contract "$contract" --not-contract "$taken_back" --timeout-ms 60000 --interval-ms 15000 --soft
       - name: Deploy staging Worker
         # The gateway records its commit (TEX_CODE_VERSION) on what it serves Tex.
         # Photon secrets go on this deploy, not a later secret put: that second
@@ -373,7 +380,10 @@ jobs:
           trap cleanup EXIT
           if [ "$WORKER" = "mcp" ]; then
             # Both named on the gateway's /health for the deploy order's waits (apps/mcp/src/http/health.js).
-            args+=(--var "TEX_CODE_VERSION:${GITHUB_SHA}" --var "TEX_CONTRACT_VERSION:$(node -p "require('./scripts/tex-contract/package.json').version")")
+            contract="$(node scripts/tex-contract.mjs --version)"
+            args+=(--var "TEX_CODE_VERSION:${GITHUB_SHA}" --var "TEX_CONTRACT_VERSION:${contract}")
+            taken_back="$(node scripts/tex-contract.mjs --taken-back)"
+            if [ -n "$taken_back" ]; then args+=(--var "TEX_CONTRACT_TAKEN_BACK:${taken_back}"); fi
           fi
           pnpm --dir "$WORKER_DIR" exec wrangler deploy "${args[@]}"
       # The gateway's new classes, left out of the objects' Worker before it (deploy-mcp.yml, the same step).
