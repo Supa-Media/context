@@ -3,8 +3,8 @@
 
 use crate::state::{self, State};
 use crate::{
-    awake, conn, default_endpoint, facts, goodbye_error, guard, keeper, machine, pair, protocol,
-    update,
+    awake, conn, default_endpoint, facts, goodbye_error, guard, keeper, logins, machine, pair,
+    protocol, update,
 };
 use anyhow::{bail, Result};
 use std::path::PathBuf;
@@ -66,11 +66,12 @@ fn dial(state: &State, opts: &RunOpts) -> Result<conn::Dial> {
 }
 
 /// The keeper: this computer's key and its connection, and nothing that a run could ask of it.
-pub(crate) async fn keep(state: &State) -> Result<()> {
+pub(crate) async fn keep(state: &State, server: bool) -> Result<()> {
     let worker = keeper::Pair::inherited()?;
     let dial = dial(state, &RunOpts::default())?;
+    let runs = keeper::Runs::new(state, &dial, &default_endpoint(state), server)?;
     let reason = tokio::select! {
-        ended = keeper::keep(state, dial, worker) => ended?,
+        ended = keeper::keep(state, dial, worker, runs) => ended?,
         _ = shutdown() => return Ok(()),
     };
     if reason == protocol::GoodbyeReason::Revoked {
@@ -101,6 +102,10 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
         None => Some(dial(&state, &opts)?),
     };
     let saved = state.machine();
+    let apart = key_apart(keeper.is_some());
+    if let (Some(pair), true) = (&keeper, apart) {
+        logins::ask(pair.asker());
+    }
     let swept = state.sweep_secrets();
     if swept > 0 {
         eprintln!("removed {swept} credential file(s) left by runs that did not finish");
@@ -115,7 +120,7 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
     let exe = std::env::current_exe()?;
     let mut m = machine::Machine::new(state.clone(), facts, out_tx, exe, name);
     m.by_keeper = keeper.is_some();
-    m.key_apart = key_apart(m.by_keeper);
+    m.key_apart = apart;
 
     if !opts.no_keep_awake {
         tokio::spawn(awake::keep_awake_while_plugged_in());
