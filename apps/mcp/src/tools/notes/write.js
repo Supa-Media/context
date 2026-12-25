@@ -38,7 +38,7 @@ import { toolError, toolText, writePermissionError } from "../results.js";
 import { storeNoteImages } from "../../notes/uploadedImages.js";
 import { prepareAttachedImages } from "./attachedImages.js";
 import { botPictureClash } from "../../notes/botPictureClash.js";
-import { seatChangeRefusal } from "./personSeat.js";
+import { cardRefusal, refusedByObject } from "./cardLimit.js";
 import { botsRootRefusal } from "./botsRoot.js";
 import { positionMemorySave } from "./positionMemorySave.js";
 import { statusAdvice, statusListAhead } from "./statusList.js";
@@ -458,9 +458,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   content = attached.content;
   const clash = await botPictureClash(store, scope, rules, overrides, path, content, storedBody);
   if (clash) return toolError(clash.refusal);
-  // Only the person may move their own delegate seat (`personSeat.js`, SUPA-194).
-  const seatRefused = await seatChangeRefusal(store, path, content, storedBody);
-  if (seatRefused) return toolError(seatRefused);
+  // Only the person may move their own delegate seat (`personSeat.js`, SUPA-194) or raise their bot's limit (`cardLimit.js`).
+  const cardRefused = await cardRefusal(store, path, content, storedBody);
+  if (cardRefused) return toolError(cardRefused);
   if (attached.images.length) await storeNoteImages(store, attached.images);
   const collaborationEligibleExisting = Boolean(
     existing && collaborationSupported(store) && collaborationEligible(path, storedBody),
@@ -493,7 +493,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
         }),
       );
     } catch (error) {
-      if (error?.code === "MAIL_READ_ONLY") return toolError(String(error.message)); // The object's memo check.
+      if (refusedByObject(error)) return toolError(String(error.message)); // The object's memo and card checks.
       if (error?.code === "CONFLICT") return toolError(await conflictRefusal(store, path, { mailOwn: options.mailOwn === true }));
       // A supported ordinary note has one write authority: the collaboration
       // engine. Do not fall back to the legacy raw put after a merge failure.

@@ -75,7 +75,7 @@ test("status passes the runner's health through: ok, or why and one plain line",
 });
 
 test("raise lifts today's limit through the runner", async () => {
-  const { call, calls } = await world({ runner: { "/raise": (body) => ({ raisedUsd: body.usd }) } });
+  const { call, calls } = await manualWorld({ runner: { "/raise": (body) => ({ raisedUsd: body.usd }) } });
   const body = answer(await call({ op: "raise", bot: "ledger" }));
   assert.equal(body.ok, true);
   assert.ok(body.raisedUsd > 0);
@@ -354,6 +354,35 @@ test("a card that can't be read is never 'not your bot' or 'no such bot': every 
     assert.match(said(result), /busy.*Try again/, op);
   }
   assert.equal(calls.length, 0);
+});
+
+/** Who is not the owner's own connection: a bot's run, its helper, a connection bound as a bot, and one that can't be told. */
+const NOT_THE_OWNER = {
+  "a bot's own run": ({ session, store }) => { session.actorClientId = store.actor.clientId = "context_bot_runner_ledger"; },
+  "another bot's run": ({ session, store }) => { session.actorClientId = store.actor.clientId = "context_bot_runner_tally"; },
+  "a bot's helper": ({ session, store }) => { session.actorClientId = store.actor.clientId = "context_bot_runner_ledger.helper"; },
+  "a connection bound as a bot": ({ store }) => { store.objectReading.client.mail.bound = async () => ({ served: true, bots: [{ bot: "ledger" }] }); },
+  "bindings that can't be read": ({ store }) => { store.objectReading.client.mail.bound = async () => { throw new Error("offline"); }; },
+};
+
+test("only the owner's own connection raises today's limit, on the box and on Tex", async () => {
+  for (const lines of ["", "system: tex\nharness: pi\n"]) {
+    for (const [who, change] of Object.entries(NOT_THE_OWNER)) {
+      const fixture = await manualWorld({ runner: { "/raise": (body) => ({ raisedUsd: body.usd }) } });
+      await fixture.store.put("bots/nora/ledger/about.md", CARD.replace("---\n", `---\n${lines}`));
+      fixture.session.flags = ["bots.on-tex"];
+      const objects = [];
+      fixture.store.env.WORKSPACE_STORE = { idFromName: (name) => name, get: () => ({ fetch: async (request) => (objects.push(request.url), Response.json({ ok: true, raisedUsd: 5 })) }) };
+      change(fixture);
+      for (let press = 0; press < 3; press += 1) assert.equal((await fixture.call({ op: "raise", bot: "ledger" })).isError, true, who);
+      assert.deepEqual([fixture.calls.length, objects.length], [0, 0], `${who}: nothing was asked to raise it`);
+    }
+  }
+  const { runAct } = await import("../src/botRunner/appRoute.js");
+  const app = await manualWorld({ runner: { "/raise": (body) => ({ raisedUsd: body.usd }) } });
+  const press = async (actorClientId) => await runAct({ op: "raise", bot: "ledger" }, app.store, { ...app.session, actorClientId }, app.store.env, { consoleDoor: true });
+  assert.equal((await press("context_console"))[1], 200, "the app's own button");
+  assert.equal((await press("context_bot_runner_ledger"))[1], 409, "a bot at the app's route");
 });
 
 test("a refused wake says why: bindings unread, signed in as a bot, run elsewhere, or no such bot", async () => {

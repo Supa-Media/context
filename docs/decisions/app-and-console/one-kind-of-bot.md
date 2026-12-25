@@ -179,6 +179,10 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
   the day's spend before anything is handed over; spend it can't read starts nothing. At the limit the messages wait for
   midnight Eastern, or for Raise for today. A person's own urgent line still starts up to 30 runs a day past it, each let
   by its grant's hash, so no other run is.
+- **Only a bot's person raises its limit** (Torvalds, 2026-12-25), for today or on its card, whichever system runs it.
+  Raise asks what a wake asks: the app, or the owner's own connection that no bot is bound to. A save by a bot, its
+  helper or a connection bound as it that would bring its own card's limit up is refused, by the workspace's object as
+  well as the gateway; lowering it is not. What dropping either costs: dollars are the one thing that stops a bot.
 - **Context alone tells the person a limit was met**, once a day for a bot's own limit and once a day for the person's own
   cap, which Tex meets and reports by name (`daily_cap`). The mark is the workspace's, so a person with bots in two
   workspaces can hear of their cap in each. Since 2026-12-25 no count of turns is a limit on a bot

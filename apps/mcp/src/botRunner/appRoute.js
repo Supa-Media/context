@@ -6,7 +6,8 @@
  * - `{op: "status", bot}` → `{on, run: {state, spentUsd, raisedUsd, tokensIn, tokensOut, runsToday, lastRunAt,
  *   lastError, health, workspace: {kept, at}}, key: {saved, billing, ends}}`. `health` is `{ok: true}` or `{ok: false, why, words}`: the
  *   runner's own check (`infra/bot-runner/src/health.js`), `words` one plain sentence for the panel.
- * - `{op: "raise", bot}` → `{ok, raisedUsd}`: today's limit goes up by `RAISE_STEP` dollars, until midnight ET.
+ * - `{op: "raise", bot}` → `{ok, raisedUsd}`: today's limit goes up by `RAISE_STEP` dollars, until midnight ET. The
+ *   owner's own connection only, as a wake is: never a bot's.
  * - `{op: "reset", bot}` → `{ok, dropped}`: the bot's kept workspace (its last run's container snapshot) is dropped,
  *   so its next run starts from a fresh container.
  * - `{op: "stop", bot}` → `{ok, stopped, state}`: the run going now is stopped and its container destroyed, so a wedged
@@ -352,6 +353,12 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   }
   if (ask.op === "raise") {
     if (card === null) return refused("Add the bot first.");
+    // The day's dollars are what stops a bot, so only its person lifts them: asked as a wake is, whichever system runs it.
+    const by = person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, card);
+    if (by !== "owner") log({ op: ask.op, workspaceId, bot: ask.bot, refused: by });
+    if (by === "unread") return refused(BUSY);
+    if (by === "bot") return refused("This connection is signed in as a bot, and only the owner's own connection can raise a bot's limit.");
+    if (by !== "owner") return refused("Only the owner's own connection can raise a bot's limit.");
     if (onTexFor(card, session)) {
       const raised = await openWorkspace(env, workspaceId)?.texLimit({ act: "raise", bot: ask.bot, usd: RAISE_STEP }).catch(() => null);
       return raised?.ok === true ? ok({ ok: true, raisedUsd: raised.raisedUsd }) : refused(BUSY_LIMIT);
