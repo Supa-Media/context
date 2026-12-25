@@ -47,9 +47,12 @@ export function machineRunRefuses(session, name) {
 }
 
 const NOTHING_CHANGED = "Nothing changed.";
-/** A run may be a job, a helper or a chat's turn, and only a job is sure to have a note to mail Tex on. */
+/**
+ * A run may be a job, a helper or a chat's turn, and only a job is sure to have a note to mail Tex on. Never "ask Tex
+ * for it": their own chat's turn may run on this computer too, and is refused the same.
+ */
 const TELL_THEM =
-  "If this job has a note, mail Tex there with what should be done and why; otherwise say it in your answer. The person can then do it in the app or ask Tex for it in their own chat. Go on with the rest.";
+  "If this job has a note, mail Tex there with what wasn't done and why; otherwise say it in your answer. The person can do it in the app: tell them so, and go on with the rest.";
 
 /** What `manage area` does that starts a bot's routine or sends its mail to an address outside, and what is said. */
 const HELD_AREA_FIELDS = Object.freeze({
@@ -76,5 +79,5 @@ export async function machineRunHolds(session, name, args, widening) {
   if (field !== undefined) return HELD_AREA_FIELDS[field];
   const widens = await widening();
   if (widens === null || widens.elsewhereOnly === true || widens.savedKey === true) return null;
-  return `Not done: this would ${widens.summary}, and work running on a person's computer can't share, publish or let more people see something. ${NOTHING_CHANGED} ${TELL_THEM}`;
+  return `Not done: this would ${widens.summary}, and work running on a person's computer can't share, publish, let more people see something or fetch a picture from an outside address. ${NOTHING_CHANGED} ${TELL_THEM}`;
 }

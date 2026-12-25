@@ -188,7 +188,8 @@ the two cases other clients run unjudged (a note matching its team folder, and p
 person belongs to (`elsewhereOnly`), and a request with a saved key (the owner, 2026-11-05), which the judge still
 reads. Other AI clients are unchanged.
 
-**What it costs.** A person who asks a job to share or publish waits for one more message from Tex. Code:
+**What it costs.** A person who asks a job to share or publish does that step in the app. So does one whose own chat is
+answered on their computer, which is why no refusal says to ask Tex again. Code:
 `machineRunHolds` in `apps/mcp/src/tools/machineRun.js`, asked by `egressGate` and, for a move between two
 workspaces, before that move. Reversing it fails `apps/mcp/test/machineRunShares.test.mjs`.
 

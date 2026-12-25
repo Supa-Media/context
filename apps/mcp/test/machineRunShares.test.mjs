@@ -120,6 +120,12 @@ test("nobody else is held by this: another AI client, Tex, or a bot's own run, o
     assert.equal(await machineRunHolds({ actorClientId }, "create_form", {}, widens), null, actorClientId);
   }
   assert.match(await machineRunHolds({ actorClientId: MACHINE_RUN_CLIENT_ID }, "create_form", {}, widens), /this would share it/);
+  // Their own chat's turn may run on the same computer, so no refusal sends them back to ask there.
+  for (const args of [{}, { webhook: { bot: "Finance" } }, { test_webhook: "Finance" }, RUN]) {
+    const said = await machineRunHolds({ actorClientId: MACHINE_RUN_CLIENT_ID }, "set_area", args, widens);
+    assert.match(said, /in the app: tell them so/);
+    assert.doesNotMatch(said, /ask Tex/);
+  }
   world.env.SHARING_JUDGE = "on";
   for (const [token, path, words] of [[TOKEN_MCP, "2-areas/third.md", "make third visible to the team"], [TOKEN_BOT, "2-areas/fourth.md", "make fourth visible to the team"]]) {
     world.model.install([YES]);
