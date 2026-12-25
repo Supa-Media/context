@@ -109,9 +109,10 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  * The word index over `sql`, beside `rows` (`rows.js`) and `objects` (`texStore/objects.js`, the notes' text).
  *
  * @param {{exec: (query: string, ...binds: unknown[]) => {toArray(): object[]}}} sql
- * @param {{rows: ReturnType<typeof import("./rows.js").workspaceRows>, objects: {get(key: string): object|null}}} held
+ * @param {{rows: ReturnType<typeof import("./rows.js").workspaceRows>, objects: {get(key: string): object|null}, together?: (work: () => unknown) => unknown}} held
+ *   `together` runs one note's writes so that all of them land or none does (`texStore/objects.js` `allOrNone`).
  */
-export function workspaceSearch(sql, { rows, objects }) {
+export function workspaceSearch(sql, { rows, objects, together = (work) => work() }) {
   const log = changeLog(sql, "ws_search");
   const meta = (name) => all(sql.exec("SELECT value FROM ws_search_meta WHERE name = ?", name))[0]?.value ?? null;
   const setMeta = (name, value) => sql.exec("INSERT INTO ws_search_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", name, value);
@@ -254,13 +255,18 @@ export function workspaceSearch(sql, { rows, objects }) {
       for (const id of ids) {
         // A note longer than a build's whole budget is indexed alone in its call; a search never takes one inline.
         const room = whole && spent === 0 ? Infinity : bytes - spent;
-        const read = refresh(id, rules, overrides, room);
+        // A note's rows and its place on the log change together, so a build that stops leaves each note as it was,
+        // still on the log, or whole.
+        const read = together(() => {
+          const took = refresh(id, rules, overrides, room);
+          if (took !== null) log.done(id);
+          return took;
+        });
         if (read === null) {
           full = true;
           break;
         }
         spent += read;
-        log.done(id);
         done += 1;
         if (spent >= bytes) break;
       }
