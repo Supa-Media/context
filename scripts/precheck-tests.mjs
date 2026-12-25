@@ -76,6 +76,27 @@ export function capsFor(env = process.env, bot = onBotMachine(env)) {
 const byPath = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const compare = (a, b) => (a === b ? 0 : a < b ? -1 : 1);
 
+/**
+ * The paths CI's `mobile-typecheck` job typechecks the app for: its own `mobile: [...]` filter in ci.yml.
+ * @param {string} yaml
+ * @returns {string[]}
+ */
+export function typecheckPaths(yaml) {
+  const list = yaml.split("\n  mobile-typecheck:\n")[1]?.split(/\n  [\w-]+:\n/)[0].match(/^ +mobile: (\[.*\])$/m)?.[1];
+  if (!list) throw new Error("ci.yml's mobile-typecheck job has no mobile path filter to read");
+  return JSON.parse(list);
+}
+/**
+ * Whether a bot's machine skips the app typecheck (SUPA-403): only when CI's own job would skip it too, because no
+ * changed file is on that job's list. A cold typecheck is 122 processor seconds (measured 2026-12-24), and a bot's new
+ * worktree is always cold.
+ */
+export function skipsTypecheck(changed, { bot = onBotMachine() && !fullRunReason() } = {}) {
+  if (!bot) return false;
+  const paths = typecheckPaths(readFileSync(join(ROOT, CI_WORKFLOW), "utf8"));
+  return !changed.some((file) => paths.some((pattern) => matches(file, pattern)));
+}
+
 /** Repository files that differ from `base` (the working tree, so uncommitted edits count), plus untracked files. */
 export function changedFiles(root, base) {
   const git = (...args) =>

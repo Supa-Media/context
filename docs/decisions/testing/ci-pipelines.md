@@ -328,9 +328,9 @@ _Decided 2026-12-24 (SUPA-403), from the container bill._ The bots' machines use
 price, against 138,951 the day before. GitHub runs the same suites for a pull
 request, and this repository is public, so its standard runners cost nothing.
 
-Measured on one bot machine, in processor seconds: 100 gateway test files GATEWAY100,
+Measured on one bot machine, in processor seconds: 100 gateway test files 160,
 10 files 14; the app typecheck 122 in a new worktree and 18 when repeated; the
-architecture check 3. Of 30 changes merged before the decision, 16 reached a
+architecture check 3. Of 30 changes merged before the decision, 15 reached a
 gateway test and 14 of those reached over 100, so the cap was the usual size.
 
 On a bot's machine, and nowhere else (`scripts/bot-machine.mjs`: the runner's

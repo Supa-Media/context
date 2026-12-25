@@ -39,9 +39,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { fullRunReason, onBotMachine } from "./bot-machine.mjs";
-import { matches } from "./check-ci-path-gates.mjs";
-import { changedFiles } from "./precheck-tests.mjs";
+import { changedFiles, skipsTypecheck } from "./precheck-tests.mjs";
 import { assertChainedBaseFetchRefused } from "./precheck-fetch.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -62,26 +60,6 @@ export const TYPECHECK_HEAP = "--max-old-space-size=6144";
  */
 export function testsWait(total = totalmem(), limit = process.constrainedMemory?.() ?? 0) {
   return Math.min(total, limit > 0 ? limit : Infinity) < 10 * 1024 ** 3;
-}
-/**
- * The paths CI's `mobile-typecheck` job typechecks the app for: its own `mobile: [...]` filter in ci.yml.
- * @param {string} yaml
- * @returns {string[]}
- */
-export function typecheckPaths(yaml) {
-  const list = jobSource(yaml, "mobile-typecheck")?.match(/^ +mobile: (\[.*\])$/m)?.[1];
-  if (!list) throw new Error("ci.yml's mobile-typecheck job has no mobile path filter to read");
-  return JSON.parse(list);
-}
-/**
- * Whether a bot's machine skips the app typecheck (SUPA-403): only when CI's own job would skip it too, because no
- * changed file is on that job's list. A cold typecheck is 122 processor seconds (measured 2026-12-24), and a bot's new
- * worktree is always cold.
- */
-export function skipsTypecheck(changed, { bot = onBotMachine() && !fullRunReason() } = {}) {
-  if (!bot) return false;
-  const paths = typecheckPaths(readFileSync(CI, "utf8"));
-  return !changed.some((file) => paths.some((pattern) => matches(file, pattern)));
 }
 /**
  * Local run of the architecture check CI turns on with `architecture-check: true`.
