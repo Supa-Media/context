@@ -1,6 +1,6 @@
 /** An open chat's own ••• on a phone: what holding it in the list does, for whoever has not found that or can't hold. */
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { useMenuAnchor } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
@@ -18,9 +18,11 @@ export const rowFor = (chat: string, parties: readonly MailParty[], rows: readon
 
 /** `row` is the open chat's, or null where none is or this is not a phone's tabs. */
 export function usePhoneChat(row: ChatRow | null, listed: { pins: readonly ChatRow[]; people: PeopleMap; onPin: (row: ChatRow, on: boolean, section?: string) => Promise<string | null>; quiet: QuietActs }): { more: ReactNode; foot: ReactNode } {
-  const { menuOf, foot } = useListActs({ ...listed, touch: true });
+  const { menuOf, foot, hush } = useListActs({ ...listed, touch: true });
   const trigger = useMenuAnchor();
   const [menu, setMenu] = useState<Anchor | null>(null);
+  const chat = row?.chat ?? null;
+  useEffect(hush, [chat, hush]);
   if (row === null) return { more: null, foot: null };
   const { onPin, ...can } = menuOf(row);
   const close = () => setMenu(null);

@@ -119,10 +119,11 @@ export function PhoneMailList({
     if (line.draw === "tex") return <PhoneRow mark={<TexFace size={FACE} />} title="Tex" sub={tex?.waiting ? "Tex needs your yes" : tex?.working ? "Working on it" : "Ask anything"} waits={tex?.waiting === true} onPress={onTex} testID="phone-mail-tex" />;
     if (line.draw === "ask") {
       const from: MailParty = people[line.ask.from] ?? { id: line.ask.from, name: nameOf(line.ask.from, people), seat: "", kind: "person" };
-      const asks = (holds: Holds) => <PhoneRow mark={face([from])} title={namesOf([from])} aside={seatLine(from)} sub={line.ask.topic || "Has a question"} waits strong end={rowTime(line.ask.since, now)} onPress={() => onAsk(line.ask)} busy={holds.over} onLongPress={holds.onLongPress} delayLongPress={holds.delayLongPress} testID={`phone-mail-ask-${line.ask.ask}`} />;
       const { chat } = line.ask;
+      const row = chat === null ? null : rowFor(chat, line.ask.with ?? [from], [...pins, ...(list.rows ?? [])], line.ask.since);
+      const asks = (holds: Holds) => <PhoneRow mark={face([from])} title={namesOf([from])} aside={seatLine(from)} sub={line.ask.topic || "Has a question"} waits strong end={rowTime(line.ask.since, now)} endMark={row?.muted === true ? <Icon name="bellOff" size={16} color={colors.muted} /> : undefined} onPress={() => onAsk(line.ask)} busy={holds.over} onLongPress={holds.onLongPress} delayLongPress={holds.delayLongPress} testID={`phone-mail-ask-${line.ask.ask}`} />;
       // One asked on a page has no chat to do anything to.
-      return chat === null ? asks(NOT_HELD) : held(rowFor(chat, line.ask.with ?? [from], [...pins, ...(list.rows ?? [])], line.ask.since), namesOf([from]), asks);
+      return row === null ? asks(NOT_HELD) : held(row, namesOf([from]), asks);
     }
     const says = rowSays(line.row, people, shownSides(line.row.with).length === 1);
     return held(line.row, says.name, (holds) => (

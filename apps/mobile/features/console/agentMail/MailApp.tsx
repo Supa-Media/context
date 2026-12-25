@@ -583,6 +583,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onFull={(each) => ports.openFull(each)}
         onClose={() => (acts.markDone([open.thread], open.chat, chat), hide())}
         menu={<OpenTopicMenu ports={ports} store={store} acts={acts} turns={turns} open={open} yours={yours} onGone={hide} />}
+        chatMuted={groupRow?.muted === true}
         foot={split && chat === open.chat ? null : <AskFoot acts={acts} chat={open.chat} />}
         offline={ports.offline}
         onUnsent={(id, what) => (what === "group" ? toggleInfo() : onUnsent(id, what))}

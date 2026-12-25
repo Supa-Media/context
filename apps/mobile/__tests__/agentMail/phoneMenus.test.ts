@@ -11,6 +11,8 @@
  *  3. `more` not drawn by `PhoneChatHead` → "an open topic" and "an open chat";
  *  4. the ask rows not held → "a chat that waits on the reader";
  *  5. no OK on a line with no Undo → "what didn't happen".
+ *  6. `chatMuted` not read by `ThreadPane` → "a muted chat that opens straight on its one topic";
+ *  7. no `hush` when the chat changes → "what didn't happen".
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -39,7 +41,11 @@ const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="
 const REGATTA = [ME, "marlow", "quill"].join("--");
 const settle = (ms = 30) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
 const press = async (id: string) => {
-  await act(async () => void find(id)!.click());
+  // The whole press: a row that was held forgets that as the next press starts.
+  await act(async () => {
+    for (const type of ["mousedown", "mouseup"]) find(id)!.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+    find(id)!.click();
+  });
   await settle();
 };
 const row = (who: string) => `agent-mail-chat-${chatOf(who, ME)}`;
@@ -87,7 +93,7 @@ test("a chat that waits on the reader has the same menu from its row", async () 
   const ask = document.querySelector<HTMLElement>('[data-testid^="phone-mail-ask-"]')!.dataset.testid!;
   await hold(ask);
   await press("agent-mail-pin");
-  expect(find("agent-mail-pin-said")!.textContent).toBe("Pinned to top.Undo");
+  expect(find("agent-mail-pin-said")!.textContent).toBe("Pinned.Undo");
   expect(mail.asked.some((each) => each.startsWith("pin:"))).toBe(true);
 });
 
@@ -98,6 +104,23 @@ test("what didn't happen is said until it is put away", async () => {
   expect(find("agent-mail-pin-said")!.textContent).toBe(`${NOT_MUTED}OK`);
   await press("agent-mail-pin-undo");
   expect(find("agent-mail-pin-said")).toBeNull();
+  // Said in one open chat, it does not wait in the next.
+  await press(`agent-mail-chat-${REGATTA}`);
+  await press("agent-mail-chat-more");
+  await press("agent-mail-chat-mute");
+  expect(find("agent-mail-pin-said")!.textContent).toBe(`${NOT_MUTED}OK`);
+  await press("agent-mail-to-list");
+  await press(row("isla"));
+  expect(find("agent-mail-pin-said")).toBeNull();
+});
+
+test("a muted chat that opens straight on its one topic has the bell in that head", async () => {
+  await hold(row("isla"));
+  await press("agent-mail-chat-mute");
+  await settle();
+  await press(row("isla"));
+  expect(find("agent-mail-to-topics")).not.toBeNull();
+  expect(find("agent-mail-head-muted")).not.toBeNull();
 });
 
 test("an open chat has the menu in its head, with no holding, and its name still opens who they are", async () => {

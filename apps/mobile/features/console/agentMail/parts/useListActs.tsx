@@ -37,7 +37,7 @@ export function useListActs({ pins, people, onPin, quiet, touch = false }: {
   const place = (each: ChatRow, on: boolean, byKey: boolean, section?: string) => {
     const was = pins.find((row) => row.chat === each.chat);
     // P puts a plain pin back. Out of a section it can't, so the line says what happened and takes it back.
-    const words = section !== undefined ? `Moved to ${section}.` : was?.filed !== undefined ? (on ? `Pinned, and out of ${was.filed}.` : `Out of ${was.filed}.`) : !touch ? null : on ? "Pinned to top." : "Unpinned.";
+    const words = section !== undefined ? `Moved to ${section}.` : was?.filed !== undefined ? (on ? `Pinned, and out of ${was.filed}.` : `Out of ${was.filed}.`) : !touch ? null : on ? "Pinned." : "Unpinned.";
     setSaid(words === null ? null : { words, undo: () => {
       setSaid(null);
       void onPin(each, was !== undefined, was?.filed).then((problem) => problem !== null && setSaid({ words: problem }));
@@ -89,7 +89,9 @@ export function useListActs({ pins, people, onPin, quiet, touch = false }: {
       )}
     </>
   );
-  return { pinned, sections, names, pin, move, mute, unread, name, menuOf, foot };
+  /** Puts away what is said and asked, where the page is another chat's now. */
+  const hush = useSteady(() => (setSaid(null), setNaming(null)));
+  return { hush, pinned, sections, names, pin, move, mute, unread, name, menuOf, foot };
 }
 
 /** The keyboard goes with a chat it moved, once the chat is drawn in its new place. */
