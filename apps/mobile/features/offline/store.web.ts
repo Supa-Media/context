@@ -1,6 +1,7 @@
 import { getDesktopBridge, offlineStoreOf } from "@context/desktop-bridge";
 import { memoryStore, type KeyValueStore } from "./memory";
-import { isKept, nativeCopy, type NativeCopy } from "./nativeCopy";
+import { isKept } from "./keptKeys";
+import { nativeCopyLater, type NativeCopy } from "./nativeCopyLater";
 
 /**
  * The durable store — web.
@@ -97,7 +98,7 @@ let copy: NativeCopy | null | undefined;
 function openCopy(storage: Storage): NativeCopy | null {
   if (copy !== undefined) return copy;
   const app = window.location.protocol === "app:" ? null : offlineStoreOf(getDesktopBridge());
-  return (copy = app === null ? null : nativeCopy(storage, app));
+  return (copy = app === null ? null : nativeCopyLater(storage, app));
 }
 
 export function openStore(): KeyValueStore {
