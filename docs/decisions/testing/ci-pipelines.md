@@ -66,6 +66,17 @@ when the newest push run of every one of them succeeded on that commit.
 cancelled, is still going or never started holds that commit back; re-run the
 failed job, or merge a fix, and the newest commit that is green throughout ships.
 
+**One release may pass over one failing check, by hand** (asked for by Bug Basher,
+approved by Torvalds, 2026-12-24), because most of what ships can only be rolled
+back by a revert through main. `Deploy to Production` takes the check, the exact
+commit and a reason, and `scripts/release-past-check.mjs` refuses CI, Fast
+repository guards, a check of a part being released, a check that has not
+finished, a second red check, a re-run and an empty reason. Only a login that is
+Bug Basher's or Torvalds's alone may use it. Neither has one, since every bot
+starts workflows as the same GitHub App, so it refuses everybody until
+`MAY_RELEASE` names one. While such a release waits, Promote starts nothing: the
+next check to finish on main wakes it again.
+
 The CLI's suite and the web first-load budget run there too and hold nothing:
 neither tests what a deploy ships.
 

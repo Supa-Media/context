@@ -42,9 +42,11 @@ export function mainRunsQuery(sha) {
 
 /**
  * { ok, url, missing } for one commit, from the runs GitHub lists, newest
- * first. `missing` names each check that is not green and why.
+ * first. `missing` names each check that is not green and why. `past` is the
+ * one check a release by hand may pass over (scripts/release-past-check.mjs),
+ * and only once it has finished.
  */
-export function judgeMain(runs, sha) {
+export function judgeMain(runs, sha, past = null) {
   const missing = [];
   let url = null;
   for (const [file, name] of Object.entries(MAIN_CHECKS)) {
@@ -56,6 +58,7 @@ export function judgeMain(runs, sha) {
       if (file === "ci.yml") url = run.html_url;
       continue;
     }
+    if (name === past && run?.status === "completed") continue;
     missing.push(`${name}: ${!run ? "no run" : run.status !== "completed" ? run.status : run.conclusion}`);
   }
   return { ok: missing.length === 0, url, missing };

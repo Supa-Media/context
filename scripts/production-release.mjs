@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { judgeMain, mainRunsQuery } from './main-checks.mjs';
+import { MAY_RELEASE, pastCheck } from './release-past-check.mjs';
 
 // An automatic release is dispatched on `prod-deploy/<sha>`, a branch the
 // starter creates at that exact commit. workflow_dispatch cannot take a SHA,
@@ -11,7 +12,7 @@ export const PRODUCTION_DEPLOY_BRANCH = 'prod-deploy/';
 
 // The run's commit is the one this release ships. A manual press is the tip
 // of main. An automatic release is the commit the pin branch points at.
-export async function requireStagingRelease(env, request = fetch) {
+export async function requireStagingRelease(env, request = fetch, may = MAY_RELEASE) {
   const ref = env.GITHUB_REF ?? '';
   const sha = env.GITHUB_SHA ?? '';
   const pin = ref.startsWith(`refs/heads/${PRODUCTION_DEPLOY_BRANCH}`) ? ref.slice(`refs/heads/${PRODUCTION_DEPLOY_BRANCH}`.length) : '';
@@ -24,6 +25,7 @@ export async function requireStagingRelease(env, request = fetch) {
     throw new Error('Missing or invalid release commit/repository.');
   }
   if (!env.GH_TOKEN) throw new Error('Missing GitHub Actions read token.');
+  const past = pastCheck(env, may);
   const onMain = await assertCommitOnMain(env, request, env.GITHUB_SHA);
   // Staging is not a gate (owner, 2026-11-17): a collapsed or pending staging
   // run was holding every release. Deploy Staging still runs on its own.
@@ -32,7 +34,7 @@ export async function requireStagingRelease(env, request = fetch) {
   // Only each workflow's conclusion counts, so a job skipped inside a green run
   // does not fail it. A missing run, a failed newest run, or a run that was not
   // a push to main is a failure: a skipped workflow did not prove the commit.
-  const { ok, url, missing } = await mainVerdict(env, request);
+  const { ok, url, missing } = await mainVerdict(env, request, env.GITHUB_SHA, past?.check);
   if (!ok) throw new Error(`The full run on main has not passed on this commit (${missing.join('; ')}); fix or rerun it before promoting.`);
   await stopIfNewerGreen(env, request, onMain);
   return url;
@@ -76,12 +78,12 @@ async function cancelThisRun(env, request) {
   if (!response.ok) throw new Error(`Unable to cancel the superseded deploy (HTTP ${response.status}).`);
 }
 
-async function mainVerdict(env, request, sha = env.GITHUB_SHA) {
+async function mainVerdict(env, request, sha, past = null) {
   const url = new URL(`https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/runs`);
   url.search = mainRunsQuery(sha);
   const response = await request(url, { headers: authHeaders(env) });
   if (!response.ok) throw new Error(`Unable to verify the full run on main (HTTP ${response.status}).`);
-  return judgeMain((await response.json()).workflow_runs, sha);
+  return judgeMain((await response.json()).workflow_runs, sha, past);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -1,4 +1,6 @@
 name: Deploy to Production
+# promote-production.mjs knows a release past a failing check by this title and never cancels it while it waits.
+run-name: ${{ inputs.past_check && inputs.past_check != 'none' && format('Deploy to Production, past {0}', inputs.past_check) || 'Deploy to Production' }}
 
 # Promote one commit after the full run on main has passed it: every workflow
 # in scripts/main-checks.mjs, on that commit. Staging is not a gate.
@@ -43,6 +45,20 @@ on:
         description: Deploy every component, whatever changed
         type: boolean
         default: false
+      # For an urgent fix held by an unrelated red check. Every limit is enforced by scripts/release-past-check.mjs.
+      past_check:
+        description: Release past this one failing check (Bug Basher or Torvalds only)
+        type: choice
+        default: none
+        options: ["none", "Browser CI", "Editor bundle", "Email Worker", "Gateway Contracts", "MCP Gateway", "Machine runner", "Workers"]
+      past_commit:
+        description: The full commit this releases past the check
+        type: string
+        default: ""
+      past_reason:
+        description: Why it cannot wait. Anyone can read this
+        type: string
+        default: ""
 
 # One deploy runs. A newer run replaces one that has not started, and
 # Promote also cancels a queued run of any other commit, so a burst keeps
@@ -96,12 +112,24 @@ jobs:
       - run: node scripts/production-release.mjs
         env:
           GH_TOKEN: ${{ github.token }}
+          FULL_DEPLOY: ${{ inputs.full }}
+          PAST_CHECK: ${{ inputs.past_check }}
+          PAST_COMMIT: ${{ inputs.past_commit }}
+          PAST_REASON: ${{ inputs.past_reason }}
       - name: Compare with what production is running
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           FULL_DEPLOY: ${{ inputs.full }}
         run: node scripts/deploy-plan.mjs --target production
+      - name: Refuse to pass over a check of what is being released
+        env:
+          PARTS: ${{ toJSON(steps.plan.outputs) }}
+          FULL_DEPLOY: ${{ inputs.full }}
+          PAST_CHECK: ${{ inputs.past_check }}
+          PAST_COMMIT: ${{ inputs.past_commit }}
+          PAST_REASON: ${{ inputs.past_reason }}
+        run: node scripts/release-past-check.mjs
 
   convex:
     needs: validate

@@ -5,6 +5,7 @@ import { promote } from './promote-production.mjs';
 import { parseOnBlock } from './check-workflow-triggers.mjs';
 import { PRODUCTION_DEPLOY_BRANCH } from './production-release.mjs';
 import { MAIN_CHECKS } from './main-checks.mjs';
+import { PAST_TITLE } from './release-past-check.mjs';
 
 const TIP = 'b'.repeat(40);
 const OLDER = 'a'.repeat(40);
@@ -231,6 +232,27 @@ test('a deploy that shows as queued between its jobs is not cancelled', async ()
   const result = await promote(env, { ...quiet, request: gh.request });
   assert.equal(result.promoted, true);
   assert.deepEqual(gh.calls.filter(call => call.cancel).map(call => call.cancel), ['/repos/example/app/actions/runs/23/cancel']);
+});
+
+test('a waiting release past a failing check is never cancelled, by asking or by starting another', async () => {
+  const past = { id: 7, head_sha: OLDER, status: 'pending', display_title: `${PAST_TITLE}Email Worker` };
+  const waiting = github({ ci: { [TIP]: [green(TIP)] }, production: { queued: [past, { id: 8, head_sha: OLDER, status: 'queued' }] } });
+  const held = await promote(env, { request: waiting.request, log: () => {} });
+  assert.equal(held.promoted, false);
+  assert.match(held.reason, /past a failing check is waiting/);
+  assert.deepEqual(waiting.calls, []);
+  // One that appears while Promote is working is seen before the dispatch.
+  let reads = 0;
+  const late = github({ ci: { [TIP]: [green(TIP)] } });
+  const request = async (url, init) => url.pathname.endsWith('/deploy-production.yml/runs') && !url.searchParams.get('head_sha') && ++reads > 2
+    ? { ok: true, status: 200, json: async () => ({ workflow_runs: [past] }) }
+    : late.request(url, init);
+  assert.equal((await promote(env, { request, log: () => {} })).promoted, false);
+  assert.deepEqual(late.calls, []);
+  // Once it has started, the next release queues behind it as usual.
+  const started = github({ ci: { [TIP]: [green(TIP)] }, production: { queued: [past] }, jobs: { 7: [{ status: 'in_progress' }] } });
+  assert.equal((await promote(env, { request: started.request, log: () => {} })).promoted, true);
+  assert.ok(!started.calls.some(call => call.cancel));
 });
 
 test('the newest commit already deploying still cancels a queued older deploy', async () => {

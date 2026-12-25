@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import { PRODUCTION_DEPLOY_BRANCH } from './production-release.mjs';
 import { responseWaitMs, retryOnRateLimit } from './github-rate-limit.mjs';
+import { PAST_TITLE } from './release-past-check.mjs';
 import { MAIN_CHECKS, judgeMain, mainRunsQuery } from './main-checks.mjs';
 
 // After a push to main, start Deploy to Production for the newest commit on
@@ -97,13 +98,24 @@ async function hasStarted(api, run) {
   return (data.jobs ?? []).some(job => job.status === 'in_progress' || job.status === 'completed');
 }
 
+// A release past a failing check, started by hand and still waiting its turn.
+// GitHub keeps one waiting run per concurrency group, so starting another
+// deploy would cancel it as surely as asking to.
+async function waitingPast(api) {
+  const data = await api('/actions/workflows/deploy-production.yml/runs?per_page=30');
+  for (const run of data.workflow_runs ?? []) {
+    if (run.display_title?.startsWith(PAST_TITLE) && QUEUED.has(run.status) && !(await hasStarted(api, run))) return run;
+  }
+  return null;
+}
+
 // A queued run has not deployed. Cancelling it lets the newest pin take
 // the one waiting slot. A run that has started is left alone.
 async function cancelQueuedOthers(api, sha) {
   const data = await api('/actions/workflows/deploy-production.yml/runs?per_page=30');
   let cancelled = 0;
   for (const run of data.workflow_runs ?? []) {
-    if (run.head_sha === sha || !QUEUED.has(run.status) || !run.id) continue;
+    if (run.head_sha === sha || !QUEUED.has(run.status) || !run.id || run.display_title?.startsWith(PAST_TITLE)) continue;
     if (await hasStarted(api, run)) continue;
     await api(`/actions/runs/${run.id}/cancel`, { method: 'POST' });
     cancelled += 1;
@@ -143,10 +155,16 @@ export async function promote(env, { request = fetch, log = console.log, sleep, 
   const api = client(env, request, { deadline: now() + RATE_LIMIT_WAIT_MS, sleep, now, log });
   const sha = await select(api, log);
   if (!sha) return { promoted: false, reason: 'no commit on main has a green full run' };
+  const held = async () => (await waitingPast(api)) && { promoted: false, reason: 'a release past a failing check is waiting, and starting another would cancel it', sha };
+  const waiting = await held();
+  if (waiting) return waiting;
   const cancelled = await cancelQueuedOthers(api, sha);
   if (cancelled) log(`Cancelled ${cancelled} queued deploy${cancelled === 1 ? '' : 's'} of an older commit.`);
   const decision = await dispatchDecision(api, sha);
   if (decision !== 'dispatch') return { promoted: false, reason: decision, sha };
+  // Asked again at the last moment: one may have been started since.
+  const late = await held();
+  if (late) return late;
   await openDeployment(api, sha);
   log(`Every check passed on ${sha}.`);
   return { promoted: true, sha, reason: `every check passed on ${sha}` };
