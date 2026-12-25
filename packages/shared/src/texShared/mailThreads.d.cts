@@ -34,6 +34,8 @@ export declare const THREADS_LAUNCH_AT: string;
 export declare const REFUSAL_LIST: number;
 /** `place`: the note's path or chat, so a position conversation knows which side each sender is (`mailConversation.cjs`). */
 export declare function threadsOf(events: readonly MailEvent[], now?: number, place?: string | null): MailThread[];
+/** A bot's plain note to a named reader in a thread already answered or closed: nobody's to answer (SUPA-459). */
+export declare function isSettledNote(events: readonly MailEvent[], line: MailEvent, place?: string | null): boolean;
 export declare function titleOf(thread: MailThread): string;
 export declare function excerptOf(text: string): string;
 export declare function cleanTopic(raw: unknown): { topic: string; error?: undefined } | { error: string; topic?: undefined };

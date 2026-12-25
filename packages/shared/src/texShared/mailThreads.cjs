@@ -11,6 +11,9 @@
  * - A reply from the reader the thread waits on, back to the asker or to everyone, sets it **answered**.
  * - A reply that names another reader (`to: <bot>`) sets it **waiting** on that reader.
  * - A `close` line sets it **closed**; a later reply (not an ack) opens it again.
+ * - A bot's plain note to a named reader in a thread already **answered** or **closed** asks nothing (SUPA-459:
+ *   "Approved", "Merged" and "No answer needed" sent it back to waiting and woke the other bot). Only an ask or an
+ *   interrupt asks again; a person's line is as before.
  * - An `ack` reply changes nothing and wakes nobody. A `topic` line from the opener renames the thread, the old topic
  *   kept in the note above it (Q1).
  * - A note thread, or an answered one, with no new line for 24 hours is closed by itself (Q2). An ask still waiting
@@ -59,6 +62,29 @@ function botNoteToPerson(sides, event) {
 }
 
 /**
+ * A bot's plain note to a named reader in a thread already answered or closed: nobody owes it an answer, and nobody is
+ * woken for it (SUPA-459). Not so for a writer's first line in a thread whose opener named several positions
+ * (`also`): the first answer settles the thread here, and theirs is still to come.
+ */
+function settledNote(thread, event, sides, shared) {
+  if (thread.state !== "answered" && thread.state !== "closed") return false;
+  if ((event.mailKind ?? "note") !== "note" || !isName(event.to)) return false;
+  if (typeof event.from !== "string" || event.from.startsWith("@") || botNoteToPerson(sides, event)) return false;
+  const writers = shared.get(thread);
+  return writers === undefined || writers.has(event.from);
+}
+
+/** Whether `line`, one of `events` (`parseMail(...).events`), is such a note where it stands (`settledNote`). */
+function isSettledNote(events, line, place = null) {
+  const index = Array.isArray(events) ? events.indexOf(line) : -1;
+  if (index < 0 || typeof line.thread !== "string") return false;
+  // No time passes here (`NaN`): only what the lines before it say, as `threadsOf` reads them one by one.
+  const shared = new WeakMap();
+  const thread = threadsOf(events.slice(0, index), Number.NaN, place, shared).find((each) => each.id === line.thread);
+  return thread !== undefined && settledNote(thread, line, conversationSides(events, place), shared);
+}
+
+/**
  * Every thread in a note's parsed mail (`parseMail(...).events`), oldest opener first:
  * `{ id, at, from, to, kind: "ask"|"note", topic, excerpt, state: "open"|"waiting"|"answered"|"closed", waitingOn,
  * since, lastAt, replies, closedBy, reason, auto, answeredAt }`. `answeredAt` is when an ask was first answered (null
@@ -66,7 +92,8 @@ function botNoteToPerson(sides, event) {
  * topics. `now` is a time in milliseconds, for the auto-close.
  */
 /** `place`: the note's path or chat, so a position conversation knows which side each sender is (`mailConversation.cjs`). */
-function threadsOf(events, now = Date.now(), place = null) {
+function threadsOf(events, now = Date.now(), place = null, shared = new WeakMap()) {
+  // `shared`: for each thread whose opener named several positions, who has written in it.
   const sides = conversationSides(events, place);
   const threads = new Map();
   for (const event of Array.isArray(events) ? events : []) {
@@ -103,11 +130,13 @@ function threadsOf(events, now = Date.now(), place = null) {
         answeredAt: null,
       };
       threads.set(event.thread, thread);
+      if (event.also?.length) shared.set(thread, new Set([event.from]));
       // A silent line that opens a thread of its own (its opener edited away) is listed, closed, and changes nothing.
       if (SILENT_KINDS.includes(event.mailKind)) Object.assign(thread, { state: "closed", waitingOn: null, closedBy: event.from });
       continue;
     }
-    step(thread, event, sides);
+    step(thread, event, sides, shared);
+    if (!SILENT_KINDS.includes(event.mailKind)) shared.get(thread)?.add(event.from);
   }
   const list = [...threads.values()];
   for (const thread of list) autoClose(thread, now);
@@ -116,7 +145,7 @@ function threadsOf(events, now = Date.now(), place = null) {
 }
 
 /** One reply moves its thread. */
-function step(thread, event, sides = null) {
+function step(thread, event, sides, shared) {
   thread.lastAt = later(thread.lastAt, event.at);
   if (event.mailKind === "ack") return;
   if (event.mailKind === "topic") {
@@ -141,6 +170,11 @@ function step(thread, event, sides = null) {
     }
   }
   const reopened = thread.state === "closed";
+  if (settledNote(thread, event, sides, shared)) {
+    // Kept in the note and nobody's turn. A closed thread reads answered again, so the next note stays one too.
+    if (reopened) Object.assign(thread, { state: "answered", waitingOn: null, since: event.at, closedBy: null, reason: null, auto: false });
+    return;
+  }
   if (reopened) Object.assign(thread, { closedBy: null, reason: null, auto: false });
   const set = (state, waitingOn) => {
     if (state === "answered" && thread.answeredAt === null) thread.answeredAt = event.at;
@@ -151,7 +185,8 @@ function step(thread, event, sides = null) {
   // A bot's plain reply in a position conversation that names the other side reads as a reply to everyone: it answers
   // when the thread waited on the bot, and otherwise leaves the thread as it stood (Seyi, 2026-12-23, t_iih2).
   if (isName(event.to) && !botNoteToPerson(sides, event)) {
-    if (fromAwaited && event.to === thread.from) return set("answered", null);
+    // A question back answers nothing: the asker owes it, so its plain answer is no settled note.
+    if (fromAwaited && event.to === thread.from && !["ask", "interrupt"].includes(event.mailKind)) return set("answered", null);
     if (event.to !== event.from) return set("waiting", event.to);
   } else if (fromAwaited) {
     // In a position conversation a reply to everyone that is an ask asks the other side, so the thread waits on them
@@ -276,4 +311,4 @@ function refusalText(threads, text) {
   return `refused: every message in agent mail opens a thread or answers one. Add topic: "<what this is about>"${reply}, then send again.${hint}`;
 }
 
-module.exports = { AUTO_CLOSE_MS, ARCHIVE_QUIET_MS, THREADS_LAUNCH_AT, REFUSAL_LIST, threadsOf, titleOf, excerptOf, cleanTopic, openWithTopic, likelyThread, refusalText };
+module.exports = { AUTO_CLOSE_MS, ARCHIVE_QUIET_MS, THREADS_LAUNCH_AT, REFUSAL_LIST, threadsOf, titleOf, excerptOf, isSettledNote, cleanTopic, openWithTopic, likelyThread, refusalText };

@@ -9,8 +9,10 @@
  */
 
 import mail from "../../../../packages/shared/src/mail.cjs";
+import mailThreads from "../../../../packages/shared/src/texShared/mailThreads.cjs";
 
 const { SILENT_KINDS } = mail;
+const { isSettledNote } = mailThreads;
 
 const SCHEMA = ["CREATE TABLE IF NOT EXISTS ws_bot_mail_joins (note_id TEXT PRIMARY KEY, last TEXT NOT NULL)"];
 /** Asks one join hands over at most. */
@@ -22,11 +24,11 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 const markOf = (event) => `${event.at}|${event.from}`;
 
 /** The lines before index `before` in `events` still owed to `name`, newest per thread, oldest first. */
-export function owedTo(events, name, before = events.length) {
+export function owedTo(events, name, before = events.length, place = null) {
   const byThread = new Map();
   for (let index = 0; index < before; index += 1) {
     const event = events[index];
-    if (event.kind !== "mail" || event.to !== name || event.from === name || SILENT_KINDS.includes(event.mailKind)) continue;
+    if (event.kind !== "mail" || event.to !== name || event.from === name || SILENT_KINDS.includes(event.mailKind) || isSettledNote(events, event, place)) continue;
     byThread.set(event.thread ?? `line:${event.at}`, event);
   }
   const answered = (thread) => events.some((event) => event.thread === thread && (event.from === name || event.mailKind === "close") && event.kind === "mail");

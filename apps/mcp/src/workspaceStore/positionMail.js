@@ -121,7 +121,7 @@ export function visible(row, seat, bots) {
 // before the save (`personLines.js`), or null. A mail name proves nobody; only that id lets a person-held position's
 // own holder answer its role mail. `path`: the note's path, so a position conversation's FYI lines owe nothing.
 // `due`: when a bot owes its answer to this line (`asks/answerBy.js`), or null.
-export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now(), person = null, path = null, due = null } = {}) {
+export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now(), person = null, path = null, due = null, settled = false } = {}) {
   const at = Date.parse(line.at);
   let personCleared = [];
   // Every line may be the receipt for an obligation in its thread, whether or not the flag is still on: signed by its
@@ -182,7 +182,8 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
           store.settle(owed.id, { by: line.from, kind: line.mailKind === "close" ? "close" : "reply", at });
     }
   }
-  if (!position || silent) return [];
+  // A settled note still counts as its writer's answer above; it opens nothing and wakes nobody.
+  if (!position || silent || settled) return [];
   // In a position conversation (SUPA-234) only an ask is owed: a note or a reply with no ask is an FYI, and opens nothing.
   const conversation = isConversation(path);
   // A conversation is between its two positions: a line there is owed by the one it is to, never by others it names.
