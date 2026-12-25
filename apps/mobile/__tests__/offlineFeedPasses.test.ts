@@ -1,5 +1,5 @@
 /**
- * A moved head syncs its own context, at most once a minute, and the last
+ * A moved head syncs its own context, at most once every five minutes, and the last
  * move is never dropped.
  *
  * Before this, every move started a pass over every context at once. On
@@ -10,6 +10,7 @@
  */
 import { describe, expect, test } from "@jest/globals";
 import { FEED_PASS_FLOOR_MS, UNANSWERED_RETRY_MS, feedPasses } from "../features/offline/feedPasses";
+import { TREE_SIGNAL_FLOOR_MS } from "../features/offline/useMirrorSync";
 
 function harness(floorMs = FEED_PASS_FLOOR_MS) {
   let now = 1_000_000;
@@ -82,6 +83,26 @@ describe("passes started by the feed", () => {
     expect(h.runs).toEqual([["a"]]);
     h.advance(1);
     expect(h.runs).toEqual([["a"], ["a"]]);
+    expect(h.waiting()).toBe(false);
+  });
+
+  test("an app waits as long as a browser tab does: five minutes", () => {
+    expect(FEED_PASS_FLOOR_MS).toBe(5 * 60_000);
+    expect(FEED_PASS_FLOOR_MS).toBe(TREE_SIGNAL_FLOOR_MS);
+  });
+
+  test("the tree signal waits for the same floor, and shares the head's pass", () => {
+    const h = harness();
+    h.passes.passed(["a"]);
+    h.advance(5_000);
+    h.passes.moved("a");
+    h.passes.heads(feed({ a: "1" }));
+    h.passes.moved("a");
+    expect(h.runs).toEqual([]);
+    h.advance(FEED_PASS_FLOOR_MS - 5_000 - 1);
+    expect(h.runs).toEqual([]);
+    h.advance(1);
+    expect(h.runs).toEqual([["a"]]);
     expect(h.waiting()).toBe(false);
   });
 

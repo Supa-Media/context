@@ -21,10 +21,13 @@ type Gone<T> = { readonly key: string; readonly item: T; readonly after: string 
  * row above it that stayed, or first when none did; a row that returns while
  * it is closing is simply in the list again.
  *
+ * `waits` is how long a row stands before it closes (a note being archived is
+ * crossed out first), and it is kept that much longer.
+ *
  * Its previous list is only replaced once a render commits, so a render React
  * discards (or draws twice, in development) answers the same.
  */
-export function useDepartures<T>(items: readonly T[], keyOf: (item: T) => string): WithDepartures<T> {
+export function useDepartures<T>(items: readonly T[], keyOf: (item: T) => string, waits?: (item: T) => number): WithDepartures<T> {
   const seen = useRef<readonly T[] | null>(null);
   const [kept, setKept] = useState<readonly Gone<T>[]>([]);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -45,7 +48,7 @@ export function useDepartures<T>(items: readonly T[], keyOf: (item: T) => string
     const timer = setTimeout(() => {
       timers.current.delete(timer);
       setKept((before) => before.filter((each) => !fresh.includes(each)));
-    }, motion.layoutMs);
+    }, motion.layoutMs + Math.max(0, ...fresh.map((gone) => waits?.(gone.item) ?? 0)));
     timers.current.add(timer);
     return undefined;
   });

@@ -1,4 +1,6 @@
 import { StyleSheet, View } from "react-native";
+import { NO_GROUP_LENDING_FLAG } from "@context/shared/src/texContract/computerTool.cjs";
+import { useFlagWhereConnected } from "../../flags/useFlag";
 import { Switch } from "../../design/components/Switch";
 import { useThemedStyles } from "../../design/theme";
 import type { ViewProps } from "./TexPageBody";
@@ -20,9 +22,14 @@ const PERSON = "person:";
  * the person's connected machines, with its settings for this one group chat:
  * who may send it work, whether to ask first, and how many of its slots this
  * chat may use. A machine not yet in the chat gets one outlined button to add it.
- * Draws nothing when the gateway answers no machines, or none is connected.
+ * Draws nothing when the gateway answers no machines, or none is connected, and
+ * nothing where lending has ended (`tex.no-group-lending`, SUPA-367).
  */
 export function GroupMachines(props: ViewProps) {
+  return useFlagWhereConnected(NO_GROUP_LENDING_FLAG) ? null : <LentMachines {...props} />;
+}
+
+function LentMachines(props: ViewProps) {
   const { source, page, chat } = props;
   const machines = useTexMachines(source, chat, page.changes);
   const { read } = useTexList(source, chat, "settings", page.changes);

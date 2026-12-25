@@ -1,12 +1,12 @@
 /**
  * A workspace object's answer to one call (`workspaceStore/api.js`).
  *
- * Bucket-shaped calls (`head`, `get`, `put`, `delete`, `list`) are Tex's
- * objects' own (`texStore/wire.js` `serveTexStore`), over the same storage.
+ * Bucket-shaped calls (`head`, `get`, `put`, `delete`, `list`) are Tex's objects' own (`texStore/wire.js` `serveTexStore`), over the same storage.
  * The `ws.*` calls carry JSON bodies and answer JSON.
  */
 
-import { BOT_STATE_OP, serveBotState } from "./botStates.js";
+import { BOT_STATE_OP, serveBotState, serveTexBots } from "./botStates.js";
+import { isBotStoreOp, serveBotStores } from "./botStores.js";
 import { serveMachineCall } from "./serveMachines.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { canSee } from "../privacy/engine.js";
@@ -45,19 +45,18 @@ import { SearchAskRefused } from "./searchIndex.js";
 import { MeaningAskRefused } from "./meaningIndex.js";
 import { OpensRefused } from "./opens.js";
 import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listing.js";
-import { withLookupBody } from "./lookupBody.js";
+import { withLookupBody, withLookupSheets } from "./lookupBody.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
 import { serveBotCheck, withArrival } from "./serveBotCheck.js";
 import { serveBotCheckIn, staleSheets } from "./serveBotCheckIn.js";
 import { isCommentOp, serveComments } from "./serveComments.js";
-
 import { positionHistory } from "./positionMail.js";
 import { serveOwed } from "./owedList.js";
 import { servePositionMail } from "./positionConversations.js";
 import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "./orgLive.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
-import { changed } from "./treeChanged.js";
+import { changed, pathsTouched, renamedBy } from "./treeChanged.js";
 
 export { parsedRules };
 
@@ -272,12 +271,6 @@ function listingAnswer(store, fields) {
   return { served: true, listing: listFolderFromRows({ folder, clearance, held, children, more, own: tree.own(folder), roots: tree.jobRows(), sortAt: (path) => tree.sortAt(path) }) };
 }
 
-/** The paths a row change touches, before and after, for a tree watcher (`store.onTreeChange`). */
-function pathsTouched(rows, ids, incoming = []) {
-  const before = rows.get(ids).map((row) => row.path);
-  return [...new Set([...before, ...incoming.map((row) => row?.path).filter((path) => typeof path === "string")])];
-}
-
 /**
  * `store` is `{rows: workspaceRows(sql), objects: texObjects(sql), onTreeChange?}`. `onTreeChange({paths, rules})`
  * runs after a row or rules change lands (the app's live tree), and never fails the call.
@@ -371,6 +364,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     }
     // How a bot is doing, from its runner (`botStates.js`): checked against the bot's card there, and no reader's call.
     if (op === BOT_STATE_OP) return Response.json(rows.home() === HOMES.OBJECT ? serveBotState(store, fields) : { ok: true, kept: false });
+    if (op?.startsWith("ws.bots.tex")) return Response.json(await serveTexBots(store, op, fields));
+    if (isBotStoreOp(op)) return Response.json(await settledAnswer(store, () => serveBotStores(store, op, fields, judgeFor(rows, fields, store.members ?? null)))); // `botStores.js`
     // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -493,8 +488,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(await rows.digest());
       case "ws.rows.put": {
         const paths = Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : [];
+        const renamed = renamedBy(rows, fields.rows);
         const answer = rows.put(fields.rows);
-        changed(store, { paths, rules: false });
+        changed(store, { paths, rules: false, renamed });
         return Response.json(answer);
       }
       case "ws.rows.remove": {
@@ -515,6 +511,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           ...(Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : []),
           ...(Array.isArray(fields.removed) ? pathsTouched(rows, fields.removed) : []),
         ];
+        const renamed = renamedBy(rows, fields.rows);
         const answer = run(() => {
           const kept = Array.isArray(fields.rows) && fields.rows.length > 0 ? rows.put(fields.rows).kept : 0;
           const removed = Array.isArray(fields.removed) && fields.removed.length > 0 ? rows.remove(fields.removed, fields.at).removed : 0;
@@ -529,13 +526,13 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });
-        changed(store, { paths, rules: Object.values(answer.rules).some((rule) => rule.kept) });
+        changed(store, { paths, rules: Object.values(answer.rules).some((rule) => rule.kept), renamed });
         if (answer.access?.asks) await store.mirrorSoon();
         return Response.json(answer);
       }
       case "ws.rows.lookup":
-        // An edit's one lookup carries its note's Markdown too (`withBody`, `lookupBody.js`), for this reader's found row only.
-        return Response.json(await settledAnswer(store, () => withLookupBody(store, lookUp(rows, fields, "path", store.members ?? null, store.access ?? null), fields)));
+        // An edit's lookup carries its note's Markdown, a metrics ask's its sheets' sizes (`lookupBody.js`): this reader's found rows only.
+        return Response.json(await settledAnswer(store, () => withLookupSheets(store, withLookupBody(store, lookUp(rows, fields, "path", store.members ?? null, store.access ?? null), fields), fields)));
       case "ws.rows.resolve":
         return Response.json(await settledAnswer(store, () => lookUp(rows, fields, "noteId", store.members ?? null)));
       case "ws.rows.names":

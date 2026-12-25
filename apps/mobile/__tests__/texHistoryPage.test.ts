@@ -108,6 +108,18 @@ describe("the chat's history file", () => {
     expect(byTestId("tex-history-day-choice-option-today")!.getAttribute("aria-checked")).toBe("true");
   });
 
+  // Drawn 30 high: the box a thumb may land on reaches 9 past the inside of its border, above and below.
+  test("on a phone the day control takes a thumb past its drawn edges, and on a computer it does not", async () => {
+    const reach = () => [...byTestId("tex-history-day-choice")!.children].filter((n) => getComputedStyle(n).top === "-9px" && getComputedStyle(n).bottom === "-9px").length;
+    for (const [width, boxes] of [[390, 1], [1280, 0]] as const) {
+      Object.defineProperty(document.documentElement, "clientWidth", { value: width, configurable: true });
+      act(() => void window.dispatchEvent(new Event("resize")));
+      await render(fixtureSource());
+      if (byTestId("tex-history-day-choice") === null) await press("tex-history-open-full");
+      expect(reach()).toBe(boxes);
+    }
+  });
+
   test("is one tap from the hub's history, one line a message, the turn in the order it happened", async () => {
     await render(fixtureSource());
     await press("tex-history-open-full");

@@ -80,6 +80,8 @@ pub async fn gather() -> MachineFacts {
         repos: None,
         sign_in: Some(vec![Tool::Claude, Tool::Codex]),
         run_settings: Some(true),
+        when_rule: Some(true),
+        bot_runs: Some(true),
         install: crate::install::tools_dir()
             .and(crate::install::platform_here())
             .map(|_| vec![Tool::Claude, Tool::Codex]),

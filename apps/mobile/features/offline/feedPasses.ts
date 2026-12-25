@@ -14,18 +14,33 @@
  * So a move syncs **the context whose head moved**, and no more often than
  * `FEED_PASS_FLOOR_MS`. The last move is never dropped: one that lands inside
  * the floor runs when the floor ends. A browser tab's walk has had the same
- * kind of floor since 2026-12-13 (`TREE_SIGNAL_FLOOR_MS`).
+ * kind of floor since 2026-12-13 (`TREE_SIGNAL_FLOOR_MS`), and the two are the
+ * same five minutes since 2026-12-24: at a minute, bots writing all day still
+ * made each open app list the whole tree every minute (SUPA-203).
+ *
+ * The tree signal's refresh waits here too (`moved`): on a device it used to
+ * list the open context at once, however recently it had been listed.
  *
  * What is not held back: the folders on screen are live from the server
  * (`useLiveTree`), an open note is read from the server, opening a context
  * lists it at once (`onMirrorRefreshRequest`), and a project folder's notes
- * are fetched as it opens (`folderFreshener.ts`). What a floor can delay is
- * the device's copy of a context nobody opened in the last minute: Home's
- * list, the switcher and the saved bodies.
+ * are fetched as it opens (`folderFreshener.ts`), mount, reconnecting and the
+ * foreground pass at once, and a person's own change lists at once
+ * (`RefreshRequest.own`). What a floor can delay is other people's changes in
+ * the device's copy: Home's list, the switcher and the saved bodies. Losing a
+ * note is not one of them: those passes have a floor of their own
+ * (`PROMPT_FLOOR_MS`).
  */
 
-/** The least time between two passes of one context that start only because its head moved. */
-export const FEED_PASS_FLOOR_MS = 60_000;
+/** The least time between two passes of one context that start only because something changed there. */
+export const FEED_PASS_FLOOR_MS = 5 * 60_000;
+
+/**
+ * The same for a change to what this person may see (a share taken back, a note made private, a group left), whose
+ * saved copy must leave the device sooner. Also for every change where the head cannot tell the two apart
+ * (`objectHeads.ts` `accessOf`): the wait both had before the longer floor (SUPA-203).
+ */
+export const PROMPT_FLOOR_MS = 60_000;
 
 /** How long after an ask the object did not answer it is made again. Its own number: a longer floor must not slow a retry. */
 export const UNANSWERED_RETRY_MS = 60_000;
@@ -33,6 +48,8 @@ export const UNANSWERED_RETRY_MS = 60_000;
 export interface FeedPasses {
   /** The feed as it stands now. Schedules a pass for each context whose head is new or moved. */
   heads(feed: ReadonlyMap<string, string>): void;
+  /** The tree signal said something changed there: a pass, once the floor allows. */
+  moved(workspaceId: string): void;
   /** A pass of these contexts started for another reason (mount, foreground, the interval): they are current. */
   passed(workspaceIds: Iterable<string>): void;
   /** The object did not answer what changed there: ask again `UNANSWERED_RETRY_MS` from now, whether or not its head moves. */
@@ -48,6 +65,10 @@ export function feedPasses(options: {
   schedule: (fn: () => void, ms: number) => unknown;
   cancel: (handle: unknown) => void;
   floorMs?: number;
+  /** Whether only this context's own pass answers for its moved head, so one made for another reason leaves it due. */
+  owed?: (workspaceId: string) => boolean;
+  /** Whether a moved head of this context waits for no floor at all. */
+  atOnce?: (workspaceId: string) => boolean;
 }): FeedPasses {
   const floor = options.floorMs ?? FEED_PASS_FLOOR_MS;
   /** The head each context was last seen at. */
@@ -82,6 +103,7 @@ export function feedPasses(options: {
       let moved = false;
       for (const [workspaceId, head] of feed) {
         if (seen.get(workspaceId) === head) continue;
+        if (seen.has(workspaceId) && options.atOnce?.(workspaceId) === true) startedAt.delete(workspaceId);
         seen.set(workspaceId, head);
         due.add(workspaceId);
         moved = true;
@@ -94,9 +116,14 @@ export function feedPasses(options: {
       }
       if (moved) settle();
     },
+    moved(workspaceId) {
+      due.add(workspaceId);
+      settle();
+    },
     passed(workspaceIds) {
       const now = options.now();
       for (const workspaceId of workspaceIds) {
+        if (due.has(workspaceId) && options.owed?.(workspaceId) === true) continue;
         startedAt.set(workspaceId, now);
         due.delete(workspaceId);
       }
