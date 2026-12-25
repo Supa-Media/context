@@ -340,6 +340,12 @@ impl MeetingQueue for Outbox {
         self.writes.lock().unwrap().push((id.into(), kind, body));
         Ok(())
     }
+    fn belongs(&self, _: &str, _: Option<&Owner>) -> Result<(), String> {
+        Ok(())
+    }
+    fn would_know(&self, _: i64) -> bool {
+        true
+    }
     fn request_drain(&self) {
         *self.drains.lock().unwrap() += 1;
     }

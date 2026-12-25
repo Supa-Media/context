@@ -136,6 +136,11 @@ built field by field so a caller cannot slip words in.
 
 - **The reader is judged again before every frame**, from the live rules and membership, never once at the open. Access
   taken away while someone is connected stops their frames at once, and someone removed has the socket closed.
+- **A busy workspace is read at a pace, not at every change** (2026-12-24). A page in front read its lists again for each
+  frame, so one to three pages sent 3,704 requests in 137 minutes, and counting each open page's asks once a second took
+  7 to 8% of the workspace's computing in two profiles. The first change after a quiet spell is still read at once. After
+  that a list is read again at most every 10 seconds (`LIVE_REST_MS`), and asks are counted at most every 10
+  (`ASKS_REST_MS`). A new line in the thread on screen, and what the reader does, never wait.
 - **Read and unread follow the person** (`mailRows/seen.js`): one mark per person and thread, plus one for "all". A mark
   only moves forward, never past now, and is told only to that person's own devices. Guests keep none.
 - **Mark as unread is a row of its own, never a mark moved back** (Dev, 2026-12-24): `unread:<thread>` in the same table.
