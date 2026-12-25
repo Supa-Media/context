@@ -795,6 +795,7 @@ test/mailRowsPins.test.mjs
 test/mailPins.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
+test/mailHand.test.mjs
 test/closeAsks.test.mjs
 test/mailRowsClosed.test.mjs
 test/reopenAsks.test.mjs
