@@ -48,6 +48,10 @@ export interface OwnedSession {
    */
   cleared?: boolean;
   charged: boolean;
+  /** The owner's generation when this browser started (`BrowseLedger.admit`). Absent is 0. */
+  generation?: number;
+  /** An earlier generation's browser, still to be stopped: never driven, shown or held again. */
+  retired?: true;
   /** The effective caps the session started under, so its spend warns against them when the idle alarm stops it. */
   caps?: BrowserUseCaps;
 }
@@ -68,6 +72,12 @@ export interface CapWarnRow {
 }
 
 export type LedgerSummary = BrowseLogSummary & { dayUsd: number; monthUsd: number; warnings: CapWarnRow[] };
+
+/** A browser owner's generation: it only goes up, and "sign Tex out" is what raises it. `at` is when it last did. */
+export interface Generation {
+  generation: number;
+  at: number;
+}
 
 const MAX_LOGS = 500;
 const MAX_WARNS = 100;
@@ -170,9 +180,59 @@ export class BrowseLedger {
     return { ...summarizeBrowseLog(logs), ...spend, warnings: await this.warnings() };
   }
 
-  async remember(owner: string, session: OwnedSession): Promise<void> {
+  /** The owner's generation; an owner never retired is at 0. */
+  async generation(owner: string): Promise<Generation> {
+    return (await this.kv.get<Generation>(`generation:${owner}`)) ?? { generation: 0, at: 0 };
+  }
+
+  private async moveTo(owner: string, generation: number): Promise<void> {
+    await this.kv.put(`generation:${owner}`, { generation, at: this.now() } satisfies Generation);
+    const sessions = (await this.kv.get<Record<string, OwnedSession>>("sessions")) ?? {};
+    const session = sessions[owner];
+    if (!session || (session.generation ?? 0) >= generation) return;
+    sessions[owner] = { ...session, retired: true };
+    await this.kv.put("sessions", sessions);
+  }
+
+  /** Starts the owner's next generation. Answers it, and the id of a browser still starting, for the caller to stop. */
+  async retire(owner: string): Promise<Generation & { starting: string | null }> {
+    await this.moveTo(owner, (await this.generation(owner)).generation + 1);
+    return { ...(await this.generation(owner)), starting: (await this.kv.get<string>(`starting:${owner}`)) ?? null };
+  }
+
+  /** Whether a call of `generation` may run: not when it is behind the owner's. One ahead moves the owner to it. */
+  async admit(owner: string, generation: number): Promise<boolean> {
+    const now = (await this.generation(owner)).generation;
+    if (generation > now) await this.moveTo(owner, generation);
+    return generation >= now;
+  }
+
+  /** Files a browser just made, before any sign-in goes on it. False, and nothing filed, for an earlier generation's. */
+  async starting(owner: string, id: string, generation: number): Promise<boolean> {
+    if (generation !== (await this.generation(owner)).generation) return false;
+    await this.kv.put(`starting:${owner}`, id);
+    return true;
+  }
+
+  async started(owner: string, id: string): Promise<void> {
+    if ((await this.kv.get<string>(`starting:${owner}`)) === id) await this.kv.delete(`starting:${owner}`);
+  }
+
+  /** Keeps the owner's browser for the next step. False, and nothing kept, for an earlier generation's. */
+  async remember(owner: string, session: OwnedSession): Promise<boolean> {
+    if ((session.generation ?? 0) !== (await this.generation(owner)).generation) return false;
     const sessions = (await this.kv.get<Record<string, OwnedSession>>("sessions")) ?? {};
     sessions[owner] = session;
+    await this.kv.put("sessions", sessions);
+    return true;
+  }
+
+  /** Keeps a browser that would not stop, only so that it is stopped later; never over one in use. */
+  async keepToStop(owner: string, session: OwnedSession): Promise<void> {
+    const sessions = (await this.kv.get<Record<string, OwnedSession>>("sessions")) ?? {};
+    if (sessions[owner] && sessions[owner].id !== session.id) return;
+    const earlier = (session.generation ?? 0) !== (await this.generation(owner)).generation;
+    sessions[owner] = { ...session, ...(earlier ? { retired: true as const } : {}) };
     await this.kv.put("sessions", sessions);
   }
 
@@ -181,9 +241,10 @@ export class BrowseLedger {
     return sessions[owner] ?? null;
   }
 
-  async forget(owner: string): Promise<void> {
+  /** With `id`, only that browser: one kept since stays. */
+  async forget(owner: string, id?: string): Promise<void> {
     const sessions = (await this.kv.get<Record<string, OwnedSession>>("sessions")) ?? {};
-    if (!sessions[owner]) return;
+    if (!sessions[owner] || (id !== undefined && sessions[owner].id !== id)) return;
     delete sessions[owner];
     await this.kv.put("sessions", sessions);
   }
@@ -200,9 +261,15 @@ export interface LedgerStub {
   addSpend(usd: number, caps?: BrowserUseCaps): Promise<{ dayUsd: number; monthUsd: number }>;
   record(row: unknown): Promise<boolean>;
   summary(): Promise<LedgerSummary>;
-  remember(owner: string, session: OwnedSession): Promise<void>;
+  generation(owner: string): Promise<Generation>;
+  retire(owner: string): Promise<Generation & { starting: string | null }>;
+  admit(owner: string, generation: number): Promise<boolean>;
+  starting(owner: string, id: string, generation: number): Promise<boolean>;
+  started(owner: string, id: string): Promise<void>;
+  remember(owner: string, session: OwnedSession): Promise<boolean>;
+  keepToStop(owner: string, session: OwnedSession): Promise<void>;
   recall(owner: string): Promise<OwnedSession | null>;
-  forget(owner: string): Promise<void>;
+  forget(owner: string, id?: string): Promise<void>;
 }
 
 export interface LedgerEnv {

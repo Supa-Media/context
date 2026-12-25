@@ -26,6 +26,7 @@ import { fillLoginTool, savedLoginOn } from "../vault/agent/fillLogin.js";
 import { fillCardTool } from "../vault/agent/fillCard.js";
 import { makeLoginTool } from "../vault/agent/makeLogin.js";
 import { browserJar } from "../vault/agent/browserJar.js";
+import { browserGeneration, mayUseLogins, signOutEverywhere } from "../vault/agent/browserGeneration.js";
 import { toolError } from "./results.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 
@@ -36,6 +37,9 @@ const UNKNOWN = `unknown tool: ${VAULT_TYPE_TOOL}`;
 const CONSOLE_CLIENT_ID = "context_console";
 
 const FILLS = new Set([FILL_LOGIN_TOOL, FILL_CARD_TOOL, MAKE_LOGIN_TOOL]);
+/** Work under way when its browser was signed out goes on signed out: a saved login is for what they ask next. */
+const NOT_THIS_WORK = "The browser was signed out while this work was under way, so it can't use or make a saved login. Go on signed out, or say the site needs signing in; saved logins work again when they next ask.";
+
 const JAR = new Set(["jar_load", "jar_save", "jar_forget"]);
 
 /** Whether the grant is one of Tex's own: the texting clients, its scheduled runs, or the app. */
@@ -45,6 +49,9 @@ export function isTexClient(store, session = null) {
 }
 
 const counted = (value) => (Number.isInteger(value) && value >= 0 && value <= 100 ? value : 0);
+
+/** The generation a call names; one that names none is of the first. */
+const generationIn = (value) => (Number.isSafeInteger(value) && value > 0 ? value : 0);
 
 const json = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
 
@@ -82,13 +89,19 @@ export async function toolVaultType(store, args, options = {}) {
   // A group chat's grant with no chat kept has no jar of its own, and never another's (nor its sponsor's own).
   const chatless = options.session?.actorClientId === TEXTS_GROUP_CLIENT_ID && group === null;
 
+  const env = store?.env ?? {};
+  const binding = options.binding ?? env.SITE_SHOTS ?? null;
+  const ownBrowser = async () => (chatless ? null : await (group === null ? browserOwner(env, store?.actor?.userId) : groupBrowserOwner(env, group)).catch(() => null));
+
   if (JAR.has(what)) {
-    const jar = chatless ? null : browserJar(store, { group });
-    if (what === "jar_load") return json({ jar: jar === null ? null : await jar.load() });
+    const browser = browserGeneration(binding, await ownBrowser());
+    // Read before the jar is, and the profile after both: an answer that spans a sign-out names the earlier generation.
+    const now = what === "jar_load" ? (await browser.read())?.generation ?? null : null;
+    const jar = chatless ? null : browserJar(store, { group, generation: async () => (what === "jar_load" ? now : (await browser.read())?.generation ?? null) });
+    if (what === "jar_load") return json({ jar: jar === null ? null : await jar.load(), generation: now });
     if (jar === null) return json({ ok: false });
-    if (what === "jar_forget") return json({ ok: await jar.forget() });
-    await jar.save(args?.jar);
-    return json({ ok: true });
+    if (what === "jar_forget") return json(await signOutEverywhere({ browser, jar, profiles: store?.browserProfiles, owner: await ownBrowser() }));
+    return json({ ok: await jar.save(args?.jar, generationIn(args?.generation)) });
   }
 
   if (what === "saved_login_on") {
@@ -98,9 +111,9 @@ export async function toolVaultType(store, args, options = {}) {
   if (!FILLS.has(what)) return toolError("Pass a known do.");
   const checked = checkHandle(args?.browser);
   if (checked.error) return toolError(checked.error);
-  const env = store?.env ?? {};
   if (!(await ownsBrowser(env, store, checked.handle, group, options.session ?? null))) return toolError("Use their own browser.");
-  const browser = browserTyper(options.binding ?? env.SITE_SHOTS ?? null, checked.handle);
+  const browser = browserTyper(binding, checked.handle);
+  if (what !== FILL_CARD_TOOL && !(await mayUseLogins(browserGeneration(binding, await ownBrowser()), checked.handle))) return toolError(NOT_THIS_WORK);
   const state = args?.state && typeof args.state === "object" ? args.state : {};
   const toolArgs = args?.arguments && typeof args.arguments === "object" && !Array.isArray(args.arguments) ? args.arguments : {};
 
