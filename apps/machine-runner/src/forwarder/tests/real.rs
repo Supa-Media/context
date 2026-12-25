@@ -78,6 +78,8 @@ async fn started_at(
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())
         .env("HOME", home.path())
+        // The run adds its own git setting after these.
+        .envs(std::env::vars().filter(|(name, _)| name.starts_with("GIT_CONFIG_")))
         .env("GIT_TRACE_CURL", "1")
         .env("GIT_TRACE", "1")
         .current_dir(&work)
@@ -138,6 +140,26 @@ async fn git_trusts_the_forwarder() {
     let seen = seen.lock().unwrap();
     let asked = seen.first().map(address).unwrap_or_default();
     assert!(asked.starts_with(&format!("{to}/info/refs")), "{out:?}");
+}
+
+// Threat: "git hands the forwarder's password to its credential helper, which keeps it in a file or the Keychain".
+#[tokio::test]
+async fn git_does_not_keep_the_forwarders_password() {
+    let (url, seen) = canned("text/plain", "hello from the website").await;
+    let to = format!("https://{HOST}/some/path");
+    let home = tempfile::tempdir().unwrap();
+    let kept = home.path().join("kept");
+    std::fs::write(
+        home.path().join(".gitconfig"),
+        format!("[credential]\n\thelper = store --file {}\n", kept.display()),
+    )
+    .unwrap();
+    let args = ["ls-remote", &to];
+    let out = started_at(home, Path::new("git"), &args, &url, &[HOST]).await;
+    assert!(!seen.lock().unwrap().is_empty(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!said.contains("credential-store"), "{said}");
+    assert!(!said.contains("credential-osxkeychain"), "{said}");
 }
 
 const CLAUDES_ANSWER: &str = concat!(

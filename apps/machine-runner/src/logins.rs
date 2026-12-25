@@ -102,7 +102,7 @@ pub const CODEXS_ARG: &str = "--ignore-user-config";
 /// What to change in the environment a run starts with.
 pub struct RunEnv {
     pub unset: Vec<&'static str>,
-    pub set: Vec<(&'static str, String)>,
+    pub set: Vec<(String, String)>,
     certificates: PathBuf,
     /// The forwarder, open for as long as this is kept.
     _closes: Box<dyn Send + Sync>,
@@ -142,7 +142,7 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
         opened.password, opened.port
     );
     let mut unset = PROXIES.to_vec();
-    let mut set: Vec<(&'static str, String)> = vec![
+    let mut set: Vec<(&str, String)> = vec![
         ("HTTPS_PROXY", proxy.clone()),
         ("https_proxy", proxy),
         ("NO_PROXY", HERE.into()),
@@ -150,6 +150,12 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
     ];
     let file = certificates.display().to_string();
     set.extend(CERTIFICATES.iter().map(|name| (*name, file.clone())));
+    let already = std::env::var("GIT_CONFIG_COUNT").ok();
+    let gits = gits(opened.port, already.as_deref());
+    set.extend(
+        gits.iter()
+            .map(|(name, value)| (name.as_str(), value.clone())),
+    );
     if let Some(kind) = logins.claude {
         unset.extend(CLAUDES);
         let name = match kind {
@@ -166,10 +172,25 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
     }
     RunEnv {
         unset,
-        set,
+        set: set.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
         certificates,
         _closes: held.closes,
     }
+}
+
+/// Tells git to keep the forwarder's password from its credential helpers. After a proxy takes a password, git hands it
+/// to them to store: in a file, or on a Mac in the Keychain, which can also stop to ask. An empty helper clears the
+/// list, for the forwarder's address alone. It goes after whatever settings the computer already gives git this way.
+fn gits(port: u16, already: Option<&str>) -> [(String, String); 3] {
+    let n: usize = already.and_then(|n| n.parse().ok()).unwrap_or(0);
+    [
+        ("GIT_CONFIG_COUNT".into(), (n + 1).to_string()),
+        (
+            format!("GIT_CONFIG_KEY_{n}"),
+            format!("credential.http://127.0.0.1:{port}.helper"),
+        ),
+        (format!("GIT_CONFIG_VALUE_{n}"), String::new()),
+    ]
 }
 
 /// This computer's own trusted certificates with the run's added, as PEM.

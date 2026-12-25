@@ -245,3 +245,24 @@ async fn no_password_is_written_down() {
         assert!(!text.contains(&held().opened.password));
     }
 }
+
+#[test]
+fn the_computers_own_git_settings_are_added_to() {
+    let names = |already| gits(9, already).map(|(k, v)| format!("{k}={v}"));
+    let key = "credential.http://127.0.0.1:9.helper";
+    assert_eq!(
+        names(None)[..2],
+        [
+            "GIT_CONFIG_COUNT=1".to_string(),
+            format!("GIT_CONFIG_KEY_0={key}")
+        ]
+    );
+    assert_eq!(
+        names(Some("2")),
+        [
+            "GIT_CONFIG_COUNT=3".to_string(),
+            format!("GIT_CONFIG_KEY_2={key}"),
+            "GIT_CONFIG_VALUE_2=".into()
+        ]
+    );
+}

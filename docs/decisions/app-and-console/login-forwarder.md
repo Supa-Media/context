@@ -26,6 +26,9 @@ it and checks again on every request, is a change of its own.
   round the forwarder. The folder's `.claude` settings are still read, as in every run, but can't change Claude's
   address or skip the proxy. A folder that names a proxy of its own still can: that run's requests carry the made-up
   login, so no login leaves, and the run fails.
+- **git never keeps the forwarder's password.** After a proxy takes a password, git hands it to its credential helpers,
+  which store it in a file or the Mac's Keychain. The run's environment clears the helpers for the forwarder's address
+  alone, so the ones for GitHub and the rest still work. This needs git 2.31 or newer.
 - **On a server no private address is reached** (`Spec.server`), so a box can't open another box or the provider's own
   machines. On a personal computer the owner's own network stays reachable, as it is without a forwarder.
 - **Only the owner's own run may have logins**, and the runner refuses any other itself.
