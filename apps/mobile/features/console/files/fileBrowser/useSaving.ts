@@ -241,8 +241,9 @@ export function useSaving(deps: SavingDeps) {
         dispatch({
           type: "saveQueued",
           message:
+            // Online, a new note is on its way at once: no line of its own.
             queuedNew && offline.reachability !== "offline"
-              ? "Sending this new note."
+              ? ""
               : offline.reachability !== "offline"
               ? "Waiting for the rename before it to reach your bucket."
               : offline.durable
