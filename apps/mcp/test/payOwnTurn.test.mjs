@@ -28,8 +28,8 @@ const CHAT = "c".repeat(64);
 const PAY = { total: "$12.00", number_ref: 1, exp_ref: 2, cvc_ref: 3 };
 
 const LINE = {
-  unnamed: "Nothing was paid. If you have a Context account, ask me again here. If not, someone here who has one can ask me.",
-  other: "Nothing was paid. Ask me again here and I'll pick it up.",
+  unnamed: "I can't use a card for this right now. If a payment was already under way, check whether it went through first. Then, if you have a Context account, ask me again here. If not, someone here who has one can ask me.",
+  other: "I can't use a card for this right now. If a payment was already under way, check whether it went through first. Then ask me again here and I'll pick it up.",
 };
 
 const session = (extra = {}) => ({

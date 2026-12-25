@@ -38,8 +38,10 @@ export const PAY_TTL_MS = 30 * 60 * 1000;
 /** The fills one yes covers: a box refused and filled again, a page reset and filled again. */
 export const FILLS_PER_YES = 3;
 
-const SAY = "Nothing was filled and nobody was asked. Tell them, in these words: ";
-const UNNAMED = `${SAY}"Nothing was paid. If you have a Context account, ask me again here. If not, someone here who has one can ask me."`;
+/** A refused fill. An earlier fill on the same yes may have paid already, so no line here says that nothing was paid. */
+const SAY = "The card wasn't filled this time and nobody was asked. Tell them, in these words: ";
+const CHECK_FIRST = "I can't use a card for this right now. If a payment was already under way, check whether it went through first.";
+const UNNAMED = `${SAY}"${CHECK_FIRST} Then, if you have a Context account, ask me again here. If not, someone here who has one can ask me."`;
 
 /**
  * What a group chat's turn is told when it isn't its account's own (`taggerId`), or null when it may go on. Both
@@ -50,7 +52,7 @@ function notOwnTurn(actor) {
   if (!isGroupTurn(actor)) return null;
   if (namedOwn(actor)) return null;
   const named = typeof actor.taggerId === "string" && actor.taggerId !== "";
-  if (named) return `${SAY}"Nothing was paid. Ask me again here and I'll pick it up."`;
+  if (named) return `${SAY}"${CHECK_FIRST} Then ask me again here and I'll pick it up."`;
   return UNNAMED;
 }
 
@@ -105,7 +107,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
   const chat = askedIn?.chat ?? null;
   const texted = Array.isArray(asks?.asked);
   if (askedIn !== null && needsFlag(meta, actor, texted) && !payFlagOn(actor)) {
-    return { allowed: false, message: `${SAY}"I can't pay with that card in a group chat yet, so nothing was paid."` };
+    return { allowed: false, message: `${SAY}"I can't use that card in a group chat yet."` };
   }
   if (typeof total !== "string" || payTotal(total) !== total) return { allowed: false, message: "Pass total: the checkout's total as the page shows it, like $131.50." };
   if (yesFor(meta, { clientId, userId, host, total, chat, now })) {

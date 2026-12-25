@@ -170,7 +170,7 @@ for (const path of ["text", "app"]) {
         return;
       }
       assert.equal(askId, null, "nobody is asked");
-      assert.ok((await w.fill(off)).said.endsWith(`Tell them, in these words: "I can't pay with that card in a group chat yet, so nothing was paid."`));
+      assert.ok((await w.fill(off)).said.endsWith(`Tell them, in these words: "I can't use that card in a group chat yet."`));
       assert.equal(await w.open(), 0);
       const late = await w.ask(as(ANN));
       assert.equal((await w.answer(off, late)).text, CLOSED, "turned off before the yes");
@@ -269,6 +269,23 @@ for (const path of ["text", "app"]) {
     }
   });
 }
+
+// The first fill may have paid: a refill refused after it must not tell the asker otherwise, or they could buy again.
+// Sabotage: any of `pay.js`'s refusals saying "nothing was paid" fails this.
+test("a refill refused after a fill never says nothing was paid", async () => {
+  for (const [why, as] of [
+    ["the flag turned off between the fills", turn("user_ann", { flags: [] })],
+    ["the asker texted again, so the earlier turn's sign-in names nobody", GUEST],
+    ["a turn that is somebody else's", turn("user_ann", { tagger: "user_ben" })],
+  ]) {
+    const w = await world("text", CARDS["shared with the chat"].meta);
+    assert.equal((await w.answer(ANN, await w.ask(ANN))).ok, true);
+    assert.equal((await w.fill(ANN)).paid, true);
+    const refill = await w.fill(as);
+    assert.equal(refill.paid, false, why);
+    assert.doesNotMatch(refill.said, /nothing was (?:paid|filled)/i, why);
+  }
+});
 
 test("a group turn whose grant names no chat is not asked", async () => {
   const w = await world("text", CARDS["shared with the workspace"].meta);

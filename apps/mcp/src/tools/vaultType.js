@@ -119,7 +119,7 @@ export async function toolVaultType(store, args, options = {}) {
     // In a group chat a card is filled only in a turn somebody there started: Tex's code says when a turn is none. Read
     // from the call itself, never from `arguments`, which are the model's.
     const own = options.session?.actorClientId === TEXTS_GROUP_CLIENT_ID && Object.hasOwn(OWN_TURNS, args?.turn) ? OWN_TURNS[args.turn] : null;
-    if (own !== null) return { ...toolError(`Nothing was paid, and trying again here won't change it. Leave the checkout as it is and tell them: "${own}"`), _meta: { vault: { used: counted(state.used) } } };
+    if (own !== null) return { ...toolError(`The card wasn't filled this time, and trying again here won't change it. Leave the checkout as it is and tell them: "${own}"`), _meta: { vault: { used: counted(state.used) } } };
     // A texted turn's payment ask goes out with its answer: handed back for Tex's ledger to text (`vault/pay.js`).
     // `inApp`: it waits for a yes in the app instead, so Tex knows no text of theirs is one.
     const asks = args?.texted === true ? { asked: [] } : null;
