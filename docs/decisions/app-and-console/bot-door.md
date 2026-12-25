@@ -36,21 +36,16 @@ A bot's run spends the built-in model through `tex_model` with the purpose `bot-
 counted on its person's personal workspace, whichever workspace the bot works in, so a shared workspace never pays for
 one member's bot. No new cap: it is the cap their own texts are under.
 
-## A person's plan, spent without Tex holding it
+## Tex's cloud never runs on a saved login
 
-Seyi, 2026-12-24, on whether Context may keep a person's Claude sign-in to run their bot in our cloud: sign-ins are tied
-to the bot's environment. So nothing new stores one. Claude Code runs in Tex's box with no sign-in, and each model request
-it makes comes to `/tex-mcp/plan-model` (`http/planModelDoor.js`). The gateway opens the environment's saved sign-in, adds
-it to that one request and streams the answer back. Tex, its box and the model never hold it.
+A Claude login saved in an environment is for use on its owner's own computer, and Tex's cloud isn't one (Dev2, 2026-12-25;
+asked whether Tex answers on our usual model when that computer is off: "exactly"). So `/tex-mcp/plan-model`
+(`http/planModelDoor.js`) answers "none" to everyone who may ask, and opens nothing: no store, no login, no request
+onward. It was built on 2026-12-24 to add the saved login to each request from Tex's box. The path stays because the
+published contract names it, and "none" sends an older Tex to our usual model.
 
-- **Who can spend it.** The person who saved it, on their own texting grant, or a bot's run that is theirs. The vault
-  matches the person who saved each entry, so an environment or a card somebody else wrote opens nothing.
-- **Only in a person's own personal workspace, for now.** `mayUseWorkspace` is the one line that says so. A shared
-  workspace's environment answers "no environment", as one that isn't there does. Opening it is a decision, not a fix.
-- **A request that may have run is never sent twice.** Another of the person's sign-ins is tried only when the provider
-  refused the sign-in itself (401, 403 or 429). A plan the provider says is at its limit rests until the time it gives.
-- **What comes back.** A refusal is scrubbed of the sign-in, a failed request answers a fixed phrase, and the log has
-  ids, a slot name and a status.
+An API key of the person's own could be served here one day. That is a new decision, not a switch: a key of its own kind
+in the environment, opened only for the person who saved it, sent as a key and not as a login, and billed to its owner.
 
 ## Moving a bot, and its work list
 
