@@ -1,0 +1,93 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * Settings › Meetings, AI typing from your voice (SUPA-388): the switch.
+ *
+ * ## Sabotage record
+ *
+ * Each was applied, run, seen to fail the named case, and reverted:
+ *  1. `stopSpeaking()` dropped from `turnOff` → "turning it off stops a recording still waiting to be sent, before the account hears";
+ *  2. the switch allowing without asking → "turning it on asks first".
+ */
+
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const mockDone: string[] = [];
+let mockAnswer: unknown;
+let mockFails = false;
+jest.mock("convex/react", () => {
+  const { getFunctionName } = jest.requireActual("convex/server") as typeof import("convex/server");
+  return {
+    ...(jest.requireActual("convex/react") as object),
+    useConvex: () => ({}),
+    useQuery: () => mockAnswer,
+    useMutation: (ref: never) => async (args: { about: string }) => {
+      mockDone.push(`${getFunctionName(ref).split(":")[1]} ${args.about}`);
+      if (mockFails) throw new Error("offline");
+    },
+  };
+});
+
+import { DICTATION_CONSENT_COPY, DICTATION_CONSENT_VERSION } from "@context/shared";
+import { DictationSettings } from "../../features/console/settings/panels/DictationSettings";
+import { ThemeProvider } from "../../features/design/theme";
+import { liveSpeech } from "../../features/voice/phone/liveSpeech";
+
+let root: Root;
+let host: HTMLElement;
+const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
+const show = () => act(async () => root.render(createElement(ThemeProvider, null, createElement(DictationSettings))));
+async function press(id: string) {
+  await act(async () => void find(id)!.click());
+  await settle();
+}
+
+beforeEach(() => {
+  mockDone.length = 0;
+  mockFails = false;
+  mockAnswer = { allowed: false, dictation: { allowed: true, version: DICTATION_CONSENT_VERSION } };
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+test("turning it off stops a recording still waiting to be sent, before the account hears", async () => {
+  mockFails = true;
+  const fetchImpl = ((_url: string, init: { signal: AbortSignal }) =>
+    new Promise((_done, drop) => init.signal.addEventListener("abort", () => (mockDone.push("recording stopped"), drop(new Error("aborted")))))) as unknown as typeof fetch;
+  const port = liveSpeech({} as never, { url: "https://made-up.convex.cloud", token: () => "mine", fetchImpl });
+  const typed = port.toText({ base64: "U0FJRA==", mimeType: "audio/mp4", durationMs: 900 }, new AbortController().signal).catch(() => "nothing");
+  await show();
+  await press("dictation-consent-switch");
+  expect(mockDone).toEqual(["recording stopped", "withdrawTranscription dictation"]);
+  expect(await typed).toBe("nothing");
+  // The account was not told, and the row says so.
+  expect(find("dictation-consent-unsaved")).not.toBeNull();
+});
+
+test("turning it on asks first", async () => {
+  // A computer shows the row only while it is on, so it goes off with the row on screen.
+  await show();
+  const phone = jest.requireActual<typeof import("react-native")>("react-native").Platform;
+  const was = phone.OS;
+  phone.OS = "ios";
+  mockAnswer = { allowed: true, dictation: { allowed: false } };
+  await show();
+  await press("dictation-consent-switch");
+  expect(mockDone).toEqual([]);
+  expect(document.body.textContent).toContain(DICTATION_CONSENT_COPY.title);
+  await press("transcription-consent-allow");
+  expect(mockDone).toEqual(["allowTranscription dictation"]);
+  phone.OS = was;
+});

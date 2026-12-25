@@ -18,7 +18,9 @@
  *  8. `unheard` dropped from `finish` → "nothing heard says so, until the person types";
  *  9. `limit` dropped from `finish` → "the limit types what was said and says it was the limit";
  * 10. `now` ignored in `MicKey` → "the key is filled only while the microphone is open";
- * 11. the announcement dropped from `Composer` → "a screen reader is told why nothing was typed, and not while it listens".
+ * 11. the announcement dropped from `Composer` → "a screen reader is told why nothing was typed, and not while it listens";
+ * 12. `gone.abort()` dropped from `over` in `engine.ts` → "never goes once the app has given up" and "never goes once the message is put away";
+ * 13. `stopSpeaking` emptied → "never goes once this is turned off".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -88,7 +90,7 @@ import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 import { MOST_MS, phoneEngine, TYPING_MS } from "../../features/voice/phone/engine";
-import { liveSpeech } from "../../features/voice/phone/liveSpeech";
+import { liveSpeech, stopSpeaking } from "../../features/voice/phone/liveSpeech";
 import type { SpeechPort, Spoken } from "../../features/voice/phone/speech";
 
 let root: Root;
@@ -370,15 +372,78 @@ test("words that come after the message was put away are dropped", async () => {
 
 test("the account's own answer about speaking is the one read, saved and sent with", async () => {
   const asked: unknown[] = [];
+  let signed = "";
   const client = {
     query: async () => ({ allowed: true, dictation: { allowed: false } }),
     mutation: async (_name: unknown, args: unknown) => void asked.push(args),
-    action: async (_name: unknown, args: unknown) => (asked.push(args), { segments: [{ text: " The winch" }, { text: "is in. " }] }),
   };
-  const port = liveSpeech(client as never);
+  const fetchImpl = (async (url: string, init: { headers: Record<string, string>; body: string }) => {
+    signed = `${url} ${init.headers.Authorization}`;
+    asked.push(JSON.parse(init.body).args[0]);
+    const body = { status: "success", value: { segments: [{ text: " The winch" }, { text: "is in. " }] }, logLines: [] };
+    return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
+  }) as unknown as typeof fetch;
+  const port = liveSpeech(client as never, { url: "https://made-up.convex.cloud", token: () => "mine", fetchImpl });
   // A yes to meetings is not one to this.
   expect(await port.allowed()).toBe(false);
   await port.allow();
-  expect(await port.toText({ base64: "U0FJRA==", mimeType: "audio/mp4", durationMs: 900 })).toBe("The winch is in.");
+  expect(await port.toText({ base64: "U0FJRA==", mimeType: "audio/mp4", durationMs: 900 }, new AbortController().signal)).toBe("The winch is in.");
   expect(asked).toEqual([{ version: 1, about: "dictation" }, { audioBase64: "U0FJRA==", mimeType: "audio/mp4", chunkId: expect.stringMatching(/^spoken-[\d-]+$/), offsetMs: 0, durationMs: 900, about: "dictation" }]);
+  expect(signed).toBe("https://made-up.convex.cloud/api/action Bearer mine");
+});
+
+/** Convex's own HTTP client over a network that is down: what is asked waits, and goes when it is back unless it was stopped. */
+describe("a recording that couldn't be sent", () => {
+  function offline() {
+    const arrived: string[] = [];
+    const held: (() => void)[] = [];
+    const fetchImpl = ((_url: string, init: { body: string; signal: AbortSignal }) =>
+      new Promise((_done, drop) => {
+        init.signal.addEventListener("abort", () => drop(new Error("aborted")));
+        held.push(() => void (init.signal.aborted || arrived.push(JSON.parse(init.body).args[0].audioBase64)));
+      })) as unknown as typeof fetch;
+    const port = liveSpeech({} as never, { url: "https://made-up.convex.cloud", token: () => "mine", fetchImpl });
+    const said: string[] = [];
+    const spoken = { base64: "U0FJRA==", mimeType: "audio/mp4", durationMs: 900 };
+    const engine = phoneEngine({ start: async () => null, finish: async () => spoken, drop: async () => {} }, port.toText);
+    engine.open({ interim: () => {}, final: (words) => said.push(words), error: (why) => said.push(why), ended: () => said.push("ended") });
+    engine.finalize();
+    return { engine, said, held, arrived, reconnect: () => held.forEach((go) => go()) };
+  }
+  beforeEach(() => void jest.useFakeTimers());
+  afterEach(() => void jest.useRealTimers());
+
+  test("goes when the network is back in time, so the two below mean something", async () => {
+    const { held, arrived, reconnect } = offline();
+    await jest.advanceTimersByTimeAsync(TYPING_MS - 1);
+    expect(held).toHaveLength(1);
+    reconnect();
+    expect(arrived).toEqual(["U0FJRA=="]);
+  });
+  test("never goes once the app has given up", async () => {
+    const { held, said, arrived, reconnect } = offline();
+    await jest.advanceTimersByTimeAsync(TYPING_MS);
+    expect(said).toEqual(["unreachable"]);
+    expect(held).toHaveLength(1);
+    reconnect();
+    expect(arrived).toEqual([]);
+  });
+  test("never goes once the message is put away", async () => {
+    const { engine, held, arrived, reconnect } = offline();
+    await jest.advanceTimersByTimeAsync(10);
+    engine.abandon();
+    expect(held).toHaveLength(1);
+    reconnect();
+    expect(arrived).toEqual([]);
+  });
+  test("never goes once this is turned off", async () => {
+    const { held, said, arrived, reconnect } = offline();
+    await jest.advanceTimersByTimeAsync(10);
+    stopSpeaking();
+    expect(held).toHaveLength(1);
+    reconnect();
+    await jest.advanceTimersByTimeAsync(10);
+    expect(arrived).toEqual([]);
+    expect(said).toEqual(["unreachable"]);
+  });
 });

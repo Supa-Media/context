@@ -13,7 +13,8 @@ export interface SpeechPort {
   allowed: () => Promise<boolean>;
   /** Keeps the yes on the account. Rejects when it did not save. */
   allow: () => Promise<void>;
-  toText: (spoken: Spoken) => Promise<string>;
+  /** Once `gone` fires the recording must never leave the phone after it: the person has been told it wasn't typed. */
+  toText: (spoken: Spoken, gone: AbortSignal) => Promise<string>;
 }
 
 /** Where one press stands: the phone is still opening the microphone, it is open, or what was said is being typed. */

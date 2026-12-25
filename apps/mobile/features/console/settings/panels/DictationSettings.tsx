@@ -7,6 +7,7 @@ import { DICTATION_CONSENT_COPY, DICTATION_CONSENT_VERSION, DICTATION_SETTINGS_C
 import { Switch } from "../../../design/components/Switch";
 import { TranscriptionConsent } from "../../../meetings/components/TranscriptionConsent";
 import { CONSENT_NOT_SAVED, useTranscriptionConsentAnswer } from "../../../meetings/useTranscriptionConsent";
+import { stopSpeaking } from "../../../voice/phone/liveSpeech";
 import { RowProblem, SettingsRow } from "../rows/SettingsRow";
 
 /**
@@ -33,6 +34,11 @@ function DictationSettingsLive() {
     setFailed(false);
     work.then(() => setAsking(false), () => setFailed(true)).finally(() => setBusy(false));
   };
+  /** Off here first, so a recording still waiting to be sent never goes, whatever the network does next. */
+  const turnOff = () => {
+    stopSpeaking();
+    save(withdraw({ about: "dictation" }));
+  };
   const copy = DICTATION_SETTINGS_COPY;
   return (
     <>
@@ -41,7 +47,7 @@ function DictationSettingsLive() {
         title={copy.title}
         value={on ? copy.on : copy.off}
         testID="dictation-consent"
-        control={<Switch value={on} disabled={busy} onValueChange={(next) => (next ? setAsking(true) : save(withdraw({ about: "dictation" })))} label={copy.title} testID="dictation-consent-switch" />}
+        control={<Switch value={on} disabled={busy} onValueChange={(next) => (next ? setAsking(true) : turnOff())} label={copy.title} testID="dictation-consent-switch" />}
       />
       {failed && !asking ? <RowProblem testID="dictation-consent-unsaved">That didn’t save, so it’s still on. Try again.</RowProblem> : null}
       {asking ? (

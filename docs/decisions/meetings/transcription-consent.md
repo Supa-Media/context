@@ -19,7 +19,9 @@ AI typing from your voice turns it off.
 
 **What we claim.** We don't keep the recording: the phone's copy is read into
 memory and deleted as the recording ends, sent once, and never queued, so a
-failure means saying it again. The policy adds what Cloudflare states about its
+failure means saying it again. It goes as one request of its own, not over the live Convex connection, which keeps
+what it could not send and sends it on reconnect. The request is stopped when the app gives up after a minute, when the
+message is put away, and when the switch goes off. The policy adds what Cloudflare states about its
 side, that inputs are not kept after the answer; that is Cloudflare's statement,
 not something we measured.
 
