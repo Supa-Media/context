@@ -6,7 +6,8 @@
  * A session ended from another device takes this one to sign-in (`features/auth/EndedSession.tsx`, SUPA-438).
  *
  * Sabotage, each confirmed to fail a case here: sign out on the refusal without asking; take a failed ask for an ended
- * session; ask at once; stop asking after the first answer; go on after the refusal clears.
+ * session; ask at once; stop asking after the first answer; go on after the refusal clears; act on an
+ * answer about a token this device no longer holds.
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -14,10 +15,11 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 const mockSignOut = jest.fn<() => Promise<void>>();
+let mockToken: string;
 const mockAsk = jest.fn<(url: string, token: string) => Promise<unknown[]>>();
 jest.mock("@convex-dev/auth/react", () => {
   const actions = { signOut: () => mockSignOut() };
-  return { useAuthActions: () => actions, useAuthToken: () => "this-device" };
+  return { useAuthActions: () => actions, useAuthToken: () => mockToken };
 });
 jest.mock("convex/react", () => ({ useConvex: () => ({ url: "https://example-deployment.convex.cloud" }) }));
 jest.mock("convex/browser", () => ({
@@ -35,6 +37,7 @@ const LIVE = [{ id: "s1", current: true }];
 let root: Root;
 beforeEach(() => {
   jest.useFakeTimers();
+  mockToken = "this-device";
   mockSignOut.mockReset().mockResolvedValue(undefined);
   mockAsk.mockReset().mockResolvedValue([]);
   root = createRoot(document.createElement("div"));
@@ -84,6 +87,19 @@ describe("a refused session", () => {
     draw(false);
     await pass(ASK_AFTER_MS * 2);
     expect(mockAsk).not.toHaveBeenCalled();
+  });
+
+  test("whose token changes while the server is asked is not signed out by the answer about the old one", async () => {
+    let answer!: (sessions: unknown[]) => void;
+    mockAsk.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue(LIVE);
+    draw(true);
+    await pass(ASK_AFTER_MS);
+    mockToken = "signed-in-again";
+    draw(true);
+    answer([]);
+    await pass(ASK_AFTER_MS);
+    expect(mockAsk.mock.calls.map(([, token]) => token)).toEqual(["this-device", "signed-in-again"]);
+    expect(mockSignOut).not.toHaveBeenCalled();
   });
 });
 
