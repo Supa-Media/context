@@ -25,7 +25,7 @@ import { humanReplyModel } from "./humanReplyPlan.mjs";
 import { coordinatorEnds } from "./replyEnds.mjs";
 import { COORDINATOR_MODELS } from "./coordinatorModels.mjs";
 import { startRelay } from "./coordinatorRelay.mjs";
-import { KNOWN_FILE, TOLD_DIR, toldNames } from "./midTurnPeople.mjs";
+import { KNOWN_FILE, TOLD_DIR, replyWatch, toldAt, toldNames } from "./midTurnPeople.mjs";
 import { readPeople, savePeople } from "./peopleNote.mjs";
 import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, leftOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
 
@@ -134,15 +134,18 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     try { writeJson(join(dir, NOW_FILE), on); } catch { /* it only says less */ }
   };
   const heard = (line) => {
-    let tool;
-    try { tool = models.tool(JSON.parse(line)); } catch { return; }
+    let row, tool;
+    try { row = JSON.parse(line); tool = models.tool(row); } catch { return; }
+    replies.hear(row);
     if (typeof tool === "string") say(tool);
   };
+  const replies = replyWatch(); // what the turn that is going has sent
   const usage = noUsage();
   const shown = new Set(); // inbox and signal files a turn has seen
   const seen = new Set(); // signals by thread, kind and time: the runner may send one twice
   const ends = new Set(); // threads whose end a turn has seen
   const told = new Set(); // messages between threads a turn has seen
+  const carried = new Map(); // people's messages told mid-turn that the next turn still has to be shown, by file name
   const asked = new Map(); // how many turns were shown each unanswered message
   const waitingSince = new Map(); // when the loop first saw each unanswered message, for the runner's log
   let left = new Set(); // work and ended threads it has looked at twice and left as they are
@@ -172,9 +175,9 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const running = () => groups.some((group) => !existsSync(join(dir, `helper-${group}.json`)));
   const ended = () => names(dir, /^helper-\d+\.json$/).filter((name) => !ends.has(name));
   const collect = () => {
-    const events = [];
+    const events = [...carried.values()];
     for (const folder of ["inbox", "signals"]) for (const name of names(join(dir, folder), /\.json$/)) {
-      if (shown.has(name)) continue;
+      if (shown.has(name) || carried.has(name)) continue;
       const item = readJson(join(dir, folder, name));
       if (item === null) continue;
       if (item.type === "signal") {
@@ -186,7 +189,8 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
         // Thread ids start again at t-1 in every run, so one the last run left behind is never read as this run's.
         if (Date.parse(item.at) < startedAt) item.lastRun = true;
       }
-      events.push({ name, item, file: join(dir, folder, name) });
+      // When it came is read now: reading the work list moves the file out of the inbox.
+      events.push({ name, item, file: join(dir, folder, name), came: cameAt(name) });
     }
     return events;
   };
@@ -254,7 +258,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     const before = await look();
     for (const p of before.people) if (!waitingSince.has(p.key)) {
       // From when their message reached the box, so the wait for the turn before is counted.
-      const came = events.filter((e) => fromPerson(e.item) && isFor(e.item, p)).map((e) => cameAt(e.name));
+      const came = events.filter((e) => fromPerson(e.item) && isFor(e.item, p)).map((e) => e.came);
       waitingSince.set(p.key, Math.min(Date.now(), ...came));
     }
     // A thread stopped and restarted in one turn ends after that turn's snapshot and is settled before the next: there is
@@ -274,6 +278,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     if (outcome.ok || outcome.acted) {
       for (const e of events) {
         shown.add(e.name);
+        carried.delete(e.name);
         if (e.item.type === "signal") rmSync(e.file, { force: true }); // what stays in the inbox is handed to the next run
       }
       for (const t of before.threads) if (t.ended) ends.add(`helper-${t.id.slice(2)}.json`);
@@ -291,18 +296,21 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
       continue;
     }
     fails = 0;
-    const heardOf = toldNames(dir).filter((name) => !shown.has(name));
-    const read = outcome.changed && await refresh(times.refresh, new Set([...events.map((e) => e.name), ...heardOf]));
+    // Read before the work list is, which moves their files out of the inbox.
+    const heardOf = toldNames(dir).filter((name) => !shown.has(name))
+      .map((name) => ({ name, item: readJson(join(dir, "inbox", name)), file: join(dir, "inbox", name), came: cameAt(name) })).filter((e) => e.item !== null);
+    const read = outcome.changed && await refresh(times.refresh, new Set([...events, ...heardOf].map((e) => e.name)));
     const after = await look();
-    // Who was told mid-turn and is on no list read since has their answer: their message starts no turn of its own. An
-    // ack leaves its row on the list, and a list that was cut or not read again proves nothing, so the next turn has those.
+    // Who was told mid-turn has their answer when this turn sent one after that and they are on no list read since: their
+    // message starts no turn of its own. Anyone else is an event of the next turn, which comes at once. An ack leaves its
+    // row on the list, and a list that was cut, is late or was not read again proves nothing.
     const answered = [];
-    if (read && fresh && !after.moreWork) for (const name of heardOf) {
-      const item = readJson(join(dir, "inbox", name));
-      if (item === null || [...after.people, ...after.work].some((row) => isFor(item, row))) continue;
-      waitingSince.set(name, cameAt(name));
-      shown.add(name);
-      answered.push({ key: name });
+    for (const e of heardOf) {
+      if (read && fresh && !after.moreWork && replies.answered(e.item, toldAt(dir, e.name)) && ![...after.people, ...after.work].some((row) => isFor(e.item, row))) {
+        waitingSince.set(e.name, e.came);
+        shown.add(e.name);
+        answered.push({ key: e.name });
+      } else carried.set(e.name, e);
     }
     // For the runner's log (`replyEndLog.js`): who this turn answered, how long they had waited and in which turn.
     if (fresh) try {

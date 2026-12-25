@@ -49,9 +49,9 @@ its scripts can call only the tools the run has. `test/coordinator.test.mjs` fai
 **A person who writes mid-turn is told to that turn (SUPA-430, 2026-12-25).** The loop reads the inbox between turns, so
 a message sent during one waited for the whole of it: of 12 replies slower than a minute that could be placed, 9 had a
 bot that was up and in a turn. Claude Code now runs `midTurnPeople.mjs` after each tool call. It says who wrote and
-where, never the words, and the turn answers before it goes on. The message is still shown to the next turn unless the
-work list, read again after this one, no longer has it, so an ack without a thread is not lost. The turn is not stopped
-instead: a stop in the middle of a call leaves nobody sure what was done. A second answerer beside it was ruled out
+where, never the words, and the turn answers before it goes on. The message still gets a next turn, at once, unless this
+one sent its thread an answer and the work list, read again since, no longer has it. So an ack without a thread is not
+lost, nor is a message the list shows late. The turn is not stopped instead: a stop in the middle of a call leaves nobody sure what was done. A second answerer beside it was ruled out
 above. Codex has no hooks here and works as before. Off switch: `MID_TURN_PEOPLE` on the runner Worker.
 `test/midTurnPeople.test.mjs` fails if this is reversed.
 

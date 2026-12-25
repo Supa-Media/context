@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { coordinate } from "../src/coordinator.mjs";
 import { claudeArgs } from "../src/coordinatorModels.mjs";
-import { KNOWN_FILE, midTurnText, takePeople, toldNames } from "../src/midTurnPeople.mjs";
-import { mcpConfigOf, runEnvOf } from "../src/scripts.js";
-import { linux, scratch } from "./coordinatorBox.mjs";
+import { KNOWN_FILE, midTurnText, replyWatch, takePeople, toldNames } from "../src/midTurnPeople.mjs";
+import { mcpConfigOf, runCommand, runEnvOf } from "../src/scripts.js";
+import { box, linux, mail, scratch, until } from "./coordinatorBox.mjs";
 
 const person = (extra = {}) => ({ type: "mail", note: "inbox/direct.md", thread: "t_b", from: "@ada", human: "1", unified: "1", ...extra });
 
@@ -66,8 +66,8 @@ if (first) {
   const at = args.indexOf("--settings");
   if (at > 0) fs.writeFileSync(dir + "/heard", execSync(JSON.parse(fs.readFileSync(args[at + 1], "utf8")).hooks.PostToolUse[0].hooks[0].command));
 }
-emit({ type: "assistant", message: { id: "a", content: [{ type: "tool_use", name: ${JSON.stringify(acts ? "mcp__context__write" : "mcp__context__fetch")} }], usage: { input_tokens: 5 } } });
-emit({ type: "user", message: { content: [{ type: "tool_result", content: "ok" }] } });
+emit({ type: "assistant", message: { id: "a", content: [{ type: "tool_use", id: "u1", name: ${JSON.stringify(acts ? "mcp__context__write" : "mcp__context__fetch")}, input: ${JSON.stringify(acts ? { action: "mail", path: "inbox/direct.md", args: { text: "Done", reply_to: "t_b" } } : {})} }], usage: { input_tokens: 5 } } });
+emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "u1", content: "ok" }] } });
 emit({ type: "result", result: "done", is_error: false, usage: { input_tokens: 5, output_tokens: 1 } });
 `, { mode: 0o755 });
   const env = { PATH: process.env.PATH, HOME: home, COORDINATOR_HOME: join(home, ".coordinator"), MODEL: "claude-opus-5-6", ...extra };
@@ -101,6 +101,99 @@ test("a person told mid-turn who may still wait is in the next turn too", linux,
     next("the list could not be read again", { refresh: 1 }),
     next("the turn wrote nothing", { acts: false }),
   ]);
+});
+
+/**
+ * The shipped run with its real `work refresh`, which moves inbox files away. A thread works all through, and two earlier
+ * messages are answered first, so the loop has turns behind it that moved nothing and rests after one more. @ada's
+ * message t_d lands in the turn for t_c, which hears of it and does `then`; `late` keeps it off the work list until that
+ * turn is over.
+ */
+async function realRun(t, then, { late = false, again = true } = {}) {
+  const b = await box(t, [mail("a", "@ada")], `
+    const { execSync } = require("node:child_process");
+    const send = async (thread, ask, kind) => {
+      const id = "u" + Math.random();
+      emit({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "mcp__context__write", input: { action: "mail", path: "inbox/direct.md", args: { text: "words", reply_to: thread, kind } } }] } });
+      await context(ask);
+      emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } });
+    };
+    if (input.includes('"key":"a:1"') && !fs.existsSync(base + "/tools")) { await send("t_a", { ack: "a" }, "ack"); await tool("start_thread", { name: "Fix the export", brief: "Fix it.", size: "large", keys: ["a:1"] }); }
+    if (input.includes('"key":"b:1"')) await send("t_b", { answer: "b" });
+    if (input.includes('"key":"c:1"')) {
+      fs.writeFileSync(base + "/in-c", "");
+      while (!fs.existsSync(base + "/go")) await new Promise((r) => setTimeout(r, 20));
+      fs.writeFileSync(base + "/told", execSync(JSON.parse(fs.readFileSync(args[args.indexOf("--settings") + 1], "utf8")).hooks.PostToolUse[0].hooks[0].command));
+      ${then}
+      await send("t_c", { answer: "c" });
+    } else if (input.includes("thread t_d")) await send("t_d", { answer: "d" });`);
+  const write = (id) => {
+    if (id !== "d" || !late) b.world.tasks.push(mail(id, "@ada"));
+    writeFileSync(join(b.dir, "inbox", id + ".json"), JSON.stringify(person({ thread: "t_" + id })));
+  };
+  const ends = () => { try { return JSON.parse(readFileSync(join(b.dir, "human-stats.json"), "utf8")).ends; } catch { return []; } };
+  const quiet = async () => { for (let n = -1; n !== b.wakes().length; await new Promise((r) => setTimeout(r, 900))) n = b.wakes().length; };
+  b.shell(runCommand());
+  await until(() => existsSync(join(b.base, "thread-input")), "the thread");
+  await quiet();
+  write("b");
+  await until(() => !b.world.tasks.some((x) => x.id === "b"), "the first answer");
+  await quiet();
+  write("c");
+  await until(() => existsSync(join(b.base, "in-c")), "the turn she writes in");
+  write("d");
+  await new Promise((r) => setTimeout(r, 300));
+  const turn = b.wakes().length;
+  writeFileSync(join(b.base, "go"), "");
+  await until(() => !b.world.tasks.some((x) => x.id === "c"), "the turn's own answer");
+  await until(() => !existsSync(join(b.dir, "inbox", "d.json")), "the real refresh to take the file");
+  if (again) await until(() => b.wakes().length > turn, "a later turn", 10_000);
+  await quiet();
+  const after = b.wakes().slice(turn).map((w) => w.input), counted = ends();
+  assert.match(b.log("told").join("\n"), /thread t_d/);
+  assert.equal(existsSync(join(b.dir, "exit")), false, "the thread still works");
+  writeFileSync(join(b.base, "thread-done"), "");
+  b.world.tasks = [];
+  await until(() => existsSync(join(b.dir, "exit")), "the run's end");
+  return { after, counted };
+}
+
+test("only an ack mid-turn, or a work list that shows her late: the next turn comes at once and has her message", linux, async (t) => {
+  const runs = await Promise.all([realRun(t, 'await send("t_d", { ack: "d" }, "ack");'), realRun(t, "", { late: true })]);
+  for (const { after } of runs) assert.match(after[0], /New mail from @ada \(note inbox\/direct\.md, thread t_d\)/);
+});
+
+test("answered mid-turn, through the real refresh: no second turn, and her wait is counted from when it came", linux, async (t) => {
+  const { after, counted } = await realRun(t, 'await send("t_d", { answer: "d" });', { again: false });
+  assert.deepEqual(after.filter((input) => input.includes("t_d")), []);
+  const end = counted.filter((each) => each.turns === 0);
+  assert.equal(end.length, 1);
+  assert.ok(end[0].waitMs >= 300, "waited " + end[0].waitMs);
+});
+
+test("a reply counts for a message only in its own thread, after it was told, sent, and not an ack", () => {
+  const item = person(), told = Date.now() - 1000;
+  const after = (input, { error = false, name = "mcp__context__write", at = told } = {}) => {
+    const replies = replyWatch();
+    replies.hear({ message: { content: [{ type: "tool_use", id: "1", name, input }] } });
+    assert.equal(replies.answered(item, at), false, "not before its result");
+    replies.hear({ message: { content: [{ type: "tool_result", tool_use_id: "1", is_error: error }] } });
+    return replies.answered(item, at);
+  };
+  const reply = (args = {}, more = {}) => ({ action: "mail", path: "inbox/direct.md", args: { text: "Done", reply_to: "t_b", ...args }, ...more });
+  assert.equal(after(reply()), true);
+  assert.equal(after(reply({ kind: "ack" })), false);
+  assert.equal(after(reply({ reply_to: "t_other" })), false);
+  assert.equal(after(reply({}, { path: "inbox/other.md" })), false);
+  assert.equal(after(reply(), { error: true }), false);
+  assert.equal(after(reply(), { name: "mcp__context__fetch" }), false);
+  assert.equal(after(reply(), { at: Date.now() + 1000 }), false);
+});
+
+test("a crowd is named up to a limit, as in a wake", () => {
+  const text = midTurnText(Array.from({ length: 201 }, (_, i) => person({ thread: "t_" + i })));
+  assert.equal(text.match(/New mail/g).length, 20);
+  assert.match(text, /and 181 more/);
 });
 
 test("MID_TURN_PEOPLE turns it off, and the message waits for the next turn", linux, async (t) => {
