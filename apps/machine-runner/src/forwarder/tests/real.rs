@@ -121,7 +121,7 @@ async fn started_in(
     };
     let logins = Logins {
         url: url.into(),
-        hosts: vec![],
+        hosts: hosts.iter().map(|h| h.to_string()).collect(),
         claude: Some(LoginKind::SignIn),
         codex: Some(codexs(hosts)),
     };
@@ -217,6 +217,50 @@ async fn git_does_not_keep_the_forwarders_password() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(!said.contains("credential-store"), "{said}");
     assert!(!said.contains("credential-osxkeychain"), "{said}");
+}
+
+// Threat: "the person's own git settings, or an address written for ssh, send a push out on their key".
+#[tokio::test]
+async fn git_reaches_github_through_the_forwarder_whatever_the_computer_says() {
+    let own = concat!(
+        "[url \"ssh://git@127.0.0.1:1/\"]\n\tinsteadOf = https://github.com/\n",
+        "[credential]\n\thelper = \"!echo password=the-computers-own; echo username=me; #\"\n",
+    );
+    let hub = "github.com";
+    for to in [
+        format!("https://{hub}/acme/app"),
+        format!("git@{hub}:acme/app"),
+        format!("ssh://git@{hub}/acme/app"),
+    ] {
+        let (url, seen) = canned("text/plain", "hello from the website").await;
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join(".gitconfig"), own).unwrap();
+        let args = ["ls-remote", &to];
+        let out = started_at(home, Path::new("git"), &args, &url, &["github.com"]).await;
+        let seen = seen.lock().unwrap();
+        let asked = seen.first().map(address).unwrap_or_default();
+        let expected = "https://github.com/acme/app/info/refs?service=git-upload-pack";
+        assert_eq!(asked, expected, "{to}: {out:?}");
+    }
+}
+
+/// `gh` checks certificates with a Mac's own list alone, so there this can't work, and the bot is told to use curl.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_real_gh_answers_through_it() {
+    let Some(gh) = named("CONTEXT_TEST_GH") else {
+        return;
+    };
+    let (url, seen) = canned("application/json", r#"{"full_name":"acme/app"}"#).await;
+    let args = ["api", "repos/acme/app", "--jq", ".full_name"];
+    let out = started(&gh, &args, &url, &["github.com", "api.github.com"]).await;
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        "acme/app",
+        "{out:?}"
+    );
+    let seen = seen.lock().unwrap();
+    assert_eq!(address(&seen[0]), "https://api.github.com/repos/acme/app");
 }
 
 const CLAUDES_ANSWER: &str = concat!(
