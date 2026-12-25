@@ -263,6 +263,50 @@ async fn it_listens_on_this_computer_only() {
     assert!(listening("/proc/net/tcp6").is_empty());
 }
 
+// The same threat, tried: the right port and the right password, by the address other computers know this one by.
+#[tokio::test]
+async fn it_does_not_answer_at_the_computers_network_address() {
+    let Some(ip) = my_address() else { return };
+    let fake = fake(USED).await;
+    let f = open(spec(&fake.url)).await.unwrap();
+    let port = f.opened().port;
+    assert!(TcpStream::connect((ip, port)).await.is_err());
+    assert!(TcpStream::connect(("127.0.0.1", port)).await.is_ok());
+}
+
+// Threat: "a program knows, or keeps from an earlier run, where the forwarder is and what opens it".
+#[tokio::test]
+async fn each_run_has_a_port_and_a_password_nobody_can_know_before() {
+    let fake = fake(USED).await;
+    let mut open_now = vec![];
+    for _ in 0..8 {
+        open_now.push(open(spec(&fake.url)).await.unwrap());
+    }
+    let ports: std::collections::HashSet<_> = open_now.iter().map(|f| f.opened().port).collect();
+    let words: std::collections::HashSet<_> = open_now
+        .iter()
+        .map(|f| f.opened().password.clone())
+        .collect();
+    assert_eq!((ports.len(), words.len()), (8, 8));
+    // Given by the system each time, not counted up from one number.
+    let mut sorted: Vec<_> = ports.into_iter().collect();
+    sorted.sort_unstable();
+    assert!(sorted.windows(2).any(|w| w[1] - w[0] > 2), "{sorted:?}");
+    for w in &words {
+        assert_eq!(URL_SAFE_NO_PAD.decode(w).unwrap().len(), 32);
+    }
+    // An earlier run's password opens nothing now.
+    let old = open_now.remove(0);
+    let kept = old.opened().password.clone();
+    drop(old);
+    let r = client_as(open_now[0].opened(), &kept)
+        .get(format!("https://{HOST}/"))
+        .send()
+        .await;
+    assert!(r.is_err());
+    assert!(fake.seen.lock().unwrap().is_empty());
+}
+
 // Threat: "one run uses another's forwarder, and so the other's login".
 #[tokio::test]
 async fn one_runs_password_opens_no_other_runs() {
