@@ -51,7 +51,7 @@ export function SharedWelcomeCard({
           <Row
             mark="track"
             title={`Connect your AI to ${welcome.handle}`}
-            sub="So it knows what the team knows. Cursor, Codex and others are in Connections."
+            sub="So it knows what the team knows. Grok Build, Codex and others are in Connections."
             testID="shared-welcome-connect"
           />
           <View style={styles.tiles}>

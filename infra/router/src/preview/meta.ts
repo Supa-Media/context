@@ -28,7 +28,7 @@ export const HOME_TITLE = "Context.LC — Less chaos. Finally, everyone’s on t
 /** It names the MCP endpoint outright: an assistant asked "can you connect to context.lc" reads this first. */
 export const HOME_DESCRIPTION =
   "Shared memory for your team and every AI you use, in Markdown notes you own. " +
-  `MCP server: ${MCP_ENDPOINT}. Sign in with OAuth from ChatGPT, Claude or Cursor.`;
+  `MCP server: ${MCP_ENDPOINT}. Sign in with OAuth from ChatGPT, Claude or Grok Build.`;
 
 /**
  * The home page's structured data: Google reads `WebSite` for the site name

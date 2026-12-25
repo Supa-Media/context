@@ -142,7 +142,7 @@ describe("/llms.txt", () => {
       "Shared Markdown notes for people, groups, and the AI tools they use.",
       "An agent connects at https://mcp.context.lc/mcp and signs in with OAuth.",
       "The same plain Markdown files give every connected tool shared memory, instead of a separate memory inside each assistant.",
-      "Claude, Claude Code, ChatGPT, Codex, Cursor, and other MCP clients can read and write the same notes.",
+      "Claude, Claude Code, ChatGPT (on plans that allow custom servers), Codex, Grok Build (formerly Cursor), and other MCP clients can read and write the same notes.",
       "Context does not charge for an account.",
       "Anyone can sign up.",
       "One connection reaches every workspace that account belongs to, addressed as @name.",
@@ -304,14 +304,14 @@ describe("/shared-ai-memory", () => {
     expect(response.headers.get("X-Robots-Tag")).toBeNull();
     const html = await response.text();
     expect(html).toContain(
-      "<title>Shared AI memory across ChatGPT, Claude, and Cursor, backed by notes you own | Context.LC</title>",
+      "<title>Shared AI memory across ChatGPT, Claude, and Grok Build, backed by notes you own | Context.LC</title>",
     );
     expect(SHARED_MEMORY_TITLE).toBe(
-      "Shared AI memory across ChatGPT, Claude, and Cursor, backed by notes you own | Context.LC",
+      "Shared AI memory across ChatGPT, Claude, and Grok Build, backed by notes you own | Context.LC",
     );
     expect(html).toContain(`<meta name="description" content="${SHARED_MEMORY_DESCRIPTION}">`);
     expect(SHARED_MEMORY_DESCRIPTION).toBe(
-      "Share memory between ChatGPT, Claude, Cursor, and other MCP-compatible clients with Context.LC. " +
+      "Share memory between ChatGPT, Claude, Grok Build (formerly Cursor), and other MCP-compatible clients with Context.LC. " +
         "The same plain Markdown notes stay in files you own.",
     );
     expect(html).toContain('<link rel="canonical" href="https://context.lc/shared-ai-memory">');
@@ -324,7 +324,7 @@ describe("/shared-ai-memory", () => {
       "How Context gives AI tools shared memory",
       "Share memory between ChatGPT and Claude",
       "An MCP memory server in files you own",
-      "Persistent context across Claude Code and Cursor",
+      "Persistent context across Claude Code and Grok Build (formerly Cursor)",
       "What stays true",
     ]) {
       expect(html).toContain(`<h2>${heading}</h2>`);

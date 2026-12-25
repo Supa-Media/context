@@ -341,7 +341,7 @@ export const CLIENT_PROVIDERS: readonly ClientProvider[] = [
     matches: /chatgpt|openai/i,
     name: "ChatGPT",
     form: "connector",
-    note: "Opens ChatGPT's Plugins page. Press Add, then Add custom MCP server. Custom MCP servers need a paid ChatGPT plan.",
+    note: "Opens ChatGPT's Plugins page. Press Add, then Add custom MCP server. OpenAI's help page lists these only for ChatGPT Business and Enterprise/Edu, and an admin or owner may need to add it.",
     customization: {
       hint: "Paste it into Settings → Personalization → Custom instructions.",
     },
@@ -425,12 +425,13 @@ export const CLIENT_PROVIDERS: readonly ClientProvider[] = [
   },
   {
     id: "cursor",
-    matches: /cursor/i,
-    name: "Cursor",
+    // Cursor became Grok Build on 2026-11-30; it may register either name. Never "Grok" alone: Grok Bot is another app.
+    matches: /cursor|grok[\s._-]*build/i,
+    name: "Grok Build (formerly Cursor)",
     form: "connector",
-    note: "Installs it for you — Cursor opens with the server filled in and asks you to confirm.",
+    note: "Installs it for you. Grok Build opens with the server filled in and asks you to confirm.",
     customization: {
-      hint: "Paste it into User Rules under Cursor Settings → Rules, or a new .mdc file in a project's .cursor/rules/ directory.",
+      hint: "Paste it into User Rules under Customize → Rules, or a new .mdc file in a project's .cursor/rules/ directory.",
     },
     hook: {
       note: MCP_ONLY_NOTE,
@@ -438,7 +439,7 @@ export const CLIENT_PROVIDERS: readonly ClientProvider[] = [
     },
     link: (endpoint) => ({
       kind: "install",
-      label: "Add to Cursor",
+      label: "Add to Grok Build",
       href: cursorInstallHref(endpoint),
     }),
     fields: (endpoint) => connectorFields(endpoint, false),
