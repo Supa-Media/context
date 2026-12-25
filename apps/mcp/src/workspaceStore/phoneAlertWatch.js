@@ -10,6 +10,8 @@
  * Mail is for a person when it is:
  *   - to them by name, or to a position they hold, one of several included (`[also: …]`);
  *   - to everyone, in a two-way chat of theirs or a group they are in.
+ * Mail to a position Tex holds for them is Tex's (`texInbox.js`) and alerts them only where it is theirs, as their Mail
+ * shows it: an ask for approval, or one from before Tex had an inbox.
  * Never their own line, and never an "on it", a close or a new topic. A comment is for them when it mentions them, or
  * answers a thread they wrote in (`commentTags.js` says which).
  *
@@ -22,6 +24,7 @@ import { personReader, userOfHandle } from "./commentReach.js";
 import { groupIn, readSides, withOf } from "./mailRows/chatSides.js";
 import { mailReader } from "./mailRows/reader.js";
 import { cardsOf, handlesKept, pairOf, seatsOf } from "./mailRows/sameChat.js";
+import { passedTo } from "./mailRows/texMail.js";
 import { MAIL_ROW_TABLES as T } from "./mailRows/schema.js";
 import { mailSeen } from "./mailRows/seen.js";
 import { seatOf } from "./positionMail.js";
@@ -89,6 +92,9 @@ export function peopleFor(store, row, now = Date.now()) {
     const reader = mailReader(store, { userId, handles }, judge);
     // Their own line signed another way, such as by the position they hold.
     if (reader.isMe(row.sender)) continue;
+    // Mail that reaches them only through a position Tex holds is Tex's, until it is passed on.
+    const texOnly = reader.texSeats.size > 0 && [...sides].filter((side) => accountOf(side) === userId).every((side) => reader.texForms.includes(side));
+    if (texOnly && !passedTo({ sql, reader, now, sees: () => true }, row.note_id).some((each) => each.id === row.thread)) continue;
     // A line to everyone in a note many write in is nobody's in particular.
     if (toAll && group === null && withOf({ reader, sidesOf: (id) => readSides({ sql }, id) }, row.chat, [noteRow]).parties.length > 1) continue;
     const from = reader.describe(reader.idOf(row.sender) ?? row.sender);

@@ -37,6 +37,9 @@ person.
 - **Who a message is for is decided once, right before it is sent** (`phoneAlertWatch.js`): ten seconds after it lands,
   against the members, rules and read marks of that moment. There is no earlier answer to go stale. Where the object
   can't decide, nobody is told. Comments alert only for a mention, or an answer in a thread the person wrote in.
+- **Mail to a position Tex holds is Tex's** (`../identity-and-access/tex-as-assistant.md`) and alerts the person only when it
+  is theirs: an ask for approval, or one from before Tex had an inbox. One handed to them after two hours is in Mail with
+  no alert, because its message is no longer news.
 - **An alert carries a name, a fixed line and a random id** (`phoneSend.js`). Expo and Apple pass it on, so it never holds
   a message's words, a note's path or a workspace's name. A tap asks the gateway where the id goes
   (`POST /files/phones`), and the workspace's object judges the reader again. Another person's alert, a closed note and a

@@ -11,6 +11,8 @@
  *                       drop the `mailSeen` filter           → "already read"
  *                       drop `found.delete` and `isMe`       → "their own message"
  *                       drop the parties check               → "a note many write in"
+ *                       drop the `texOnly` check             → "mail to a position Tex holds"
+ *                       drop its `passedTo`                  → "an ask for approval there"
  *   phoneSend.js        drop the flag from `wanted`          → "the switch off for one person"
  *                       drop the reach check from `wanted`   → "a person's own object says they left"
  *                       drop the holder check                → "a phone handed to somebody else"
@@ -84,6 +86,27 @@ test("which mail alerts, and which never does", { skip }, async (t) => {
       const w = await world(each);
       await w.withPhone("ada");
       await w.write(DIRECT, PAIR, noteOf([said]));
+      assert.equal((await w.later()).length, count);
+    });
+  }
+});
+
+test("mail to a position Tex holds for them is Tex's until it is theirs", { skip }, async (t) => {
+  const TEXS = "inbox/mail/direct/pos-2--pos-4.md";
+  const seats = [{ id: "pos-4", path: "inbox/seats/four.md", title: "Assistant", kind: "bot", actor: "tex", parent: "pos-1", aliases: [] }];
+  const on = { CONTEXT_ORG_CORE: "on", CONTEXT_TEX_INBOX: "on" };
+  const cases = [
+    ["mail to a position Tex holds", on, line("atlas", "role:pos-4", "which one?", { kind: "ask" }), 0],
+    ["a message to it that asks nothing", on, line("atlas", "role:pos-4", "all done", { kind: "note" }), 0],
+    ["an ask for approval there", on, line("atlas", "role:pos-4", "[approval] may I send it?", { kind: "ask" }), 1],
+    ["to it and to their own position", on, line("atlas", "role:pos-4", "[also: role:pos-1] hello", { kind: "ask" }), 1],
+    ["with Tex's inbox off", { ...on, CONTEXT_TEX_INBOX: "off" }, line("atlas", "role:pos-4", "which one?", { kind: "ask" }), 1],
+  ];
+  for (const [what, vars, said, count] of cases) {
+    await t.test(what, async (each) => {
+      const w = await world(each, { vars, seats });
+      await w.withPhone("ada");
+      await w.write(DIRECT, TEXS, noteOf([said]));
       assert.equal((await w.later()).length, count);
     });
   }

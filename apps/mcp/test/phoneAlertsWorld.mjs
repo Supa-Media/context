@@ -13,7 +13,7 @@ export const phone = (name) => `ExponentPushToken[${name.padEnd(12, "0")}]`;
 export const noteOf = (lines, above = "Words.") => `# Mail\n\n${above}\n\n\`\`\`mail\n${lines.map((each) => `${each}\n`).join("")}\`\`\`\n`;
 export const DIRECT = "0199c000-0000-7000-8000-0000000000a1";
 
-export async function world(t, { on = true, flags = ["ada", "bo", "cy"] } = {}) {
+export async function world(t, { on = true, flags = ["ada", "bo", "cy"], vars = {}, seats = [] } = {}) {
   const real = { now: Date.now, fetch: globalThis.fetch, log: console.log };
   const clock = { now: NOW };
   const logs = [];
@@ -38,7 +38,7 @@ export async function world(t, { on = true, flags = ["ada", "bo", "cy"] } = {}) 
 
   const objects = new Map();
   const alarms = new Map();
-  const env = { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret", CONTEXT_MAIL_ROWS: "on", ...(on ? { CONTEXT_PHONE_ALERTS: "on" } : {}) };
+  const env = { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret", CONTEXT_MAIL_ROWS: "on", ...(on ? { CONTEXT_PHONE_ALERTS: "on" } : {}), ...vars };
   const objectOf = (name) => {
     if (!objects.has(name)) {
       const { sql, transact } = durableSqlite();
@@ -90,6 +90,7 @@ export async function world(t, { on = true, flags = ["ada", "bo", "cy"] } = {}) 
     { id: "pos-1", path: "inbox/seats/one.md", title: "Lead", kind: "human", actor: "u_ada", handle: "@ada", parent: null, aliases: [] },
     { id: "pos-2", path: "inbox/seats/two.md", title: "Planner", kind: "bot", actor: "atlas", parent: "pos-1", aliases: [] },
     { id: "pos-3", path: "inbox/seats/three.md", title: "Builder", kind: "bot", actor: "bolt", parent: "pos-2", aliases: [] },
+    ...seats,
   ]);
 
   const write = async (id, path, text) => {
