@@ -316,7 +316,7 @@ describe("the list is the context switcher too", () => {
   test("every context this person can reach is a row", () => {
     const host = list(() => {});
     for (const slug of ["ada", "kim", "town-choir"]) {
-      expect(host.querySelector(`[data-testid="settings-context-${slug}"]`)).not.toBeNull();
+      expect(document.querySelector(`[data-testid="settings-context-${slug}"]`)).not.toBeNull();
     }
   });
 
@@ -325,7 +325,7 @@ describe("the list is the context switcher too", () => {
     const host = list((slug) => asked.push(slug));
     act(() => {
       (
-        host.querySelector('[data-testid="settings-context-town-choir"]') as HTMLElement
+        document.querySelector('[data-testid="settings-context-town-choir"]') as HTMLElement
       ).click();
     });
     expect(asked).toEqual(["town-choir"]);
@@ -335,9 +335,17 @@ describe("the list is the context switcher too", () => {
     const asked: string[] = [];
     const host = list((slug) => asked.push(slug));
     act(() => {
-      (host.querySelector('[data-testid="settings-context-ada"]') as HTMLElement).click();
+      (document.querySelector('[data-testid="settings-context-ada"]') as HTMLElement).click();
     });
     expect(asked).toEqual([]);
+  });
+
+  test("Switch opens a menu over the page, named and closed by a press outside", () => {
+    list(() => {});
+    const menu = document.querySelector('[data-testid="settings-workspace-menu"]')!;
+    expect([menu.getAttribute("role"), menu.getAttribute("aria-label")]).toEqual(["menu", "Workspace"]);
+    act(() => (document.querySelector('[data-testid="settings-workspace-menu-scrim"]') as HTMLElement).click());
+    expect(document.querySelector('[data-testid="settings-workspace-menu"]')).toBeNull();
   });
 
   test("only the open context carries its sections", () => {
@@ -436,7 +444,7 @@ describe("the workspace is one switcher, under This workspace", () => {
     act(() => {
       (host.querySelector('[data-testid="settings-workspace-switcher"]') as HTMLElement).click();
     });
-    const chips = host.querySelectorAll('[data-testid^="settings-context-"][aria-current="true"]');
+    const chips = document.querySelectorAll('[data-testid^="settings-context-"][aria-checked="true"]');
     expect(chips).toHaveLength(1);
   });
 });
