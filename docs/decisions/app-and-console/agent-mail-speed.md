@@ -25,7 +25,14 @@ press may wait for one where the page could have asked before:
 - **what is sent is on screen at once.** Replies and new threads all go through the device's waiting mail
   (`offline/mailOutbox.ts`), online too: drawn as they are sent, "Sending" until the server has them, "Didn't send" with
   Try again if it refuses. An ask answered or closed from its row leaves at once, and comes back with its box open, the
-  words in it, if it would not. A device that can't keep the message sends it the old way, which waits;
+  words in it, if it would not. A full device keeps the message in memory for as long as the tab is open and
+  sends it the same way (`offline/mailStore.ts`): until 2026-12-24 it sent it the old way, with the words left in the
+  box until the server answered. A send, a close or any other act is waited for up to 60 seconds, not a read's eight,
+  since an act given up on still happens: that day replies were saved in 12 to 31 seconds and the page said "That didn't
+  send". What is lost is looked for after 60 seconds (`SETTLE_MS`), never sooner than it is waited for, or a slow one
+  would be sent twice. That holds after a server failure too, since the save it gave up on may still land. A message
+  only the tab holds says "Keep this tab open until it goes", and a send with no answer that nothing kept says it can't
+  tell if it went, never that it didn't;
 - what the top eight chats open on is asked for by the early start as soon as the list names them, and by the page as its
   list lands, in one read and not in line behind anything: a press often comes within half a second of the list. Asks'
   threads are asked for as Asks lands. Timing this needs a browser that speaks HTTP/2, as people's do: the headless shell
@@ -56,6 +63,13 @@ for that one position (`ws.bots.position` `seat`), naming it only to a reader wh
 bot cards live in are listed. Anything but a clear answer still reads the whole chart, which says why.
 `apps/mcp/test/mailSendCost.test.mjs` fails when a send's calls grow with the organization. Test copies had missed it:
 three positions make it look quick. Actions → Mail read timings has a row for each kind of act.
+
+**What does not depend on an answer is asked beside it (2026-12-25).** A busy object answers one call at a time, so every
+call a send makes in line waits its turn again. That day a reply took 15.7 seconds at the median over 20 hours, asking 22
+questions, 18 of them one after another, and read its note twice. The page's route now asks who the connection is, the
+seat and the bots' cards beside the note (`askAhead`, `onceFor`), hands the note it read to the send (`readAhead.js`; the
+save still names the version read), stages both of a person's marks at once and does not look up a row it holds.
+`test/mailSendCost.test.mjs` counts the turns, and fails when a reply or a close waits more than ten.
 
 **The rail's dot reads the new list (2026-12-23).** The Mail button on the right rail went on asking for the older page's
 whole list every two minutes in every open console, hidden tabs too: about two seconds an answer and a quarter second of

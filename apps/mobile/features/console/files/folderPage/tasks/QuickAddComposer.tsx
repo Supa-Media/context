@@ -21,13 +21,17 @@ import { useEffect, useRef, useState } from "react";
 import { StyleSheet, TextInput, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Button } from "../../../../design/components/Button";
+import { FieldButton } from "../../../../design/components/FieldButton";
+import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { fonts, pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { useFieldFont } from "../../../../design/fieldFont";
 import { ownerLabel, type OwnerChoice } from "../items";
+import { measureAnchor } from "../../../../design/components/menuAnchor";
 import { OwnerPicker } from "../OwnerPicker";
 import { ComposerMenu, DuePanel, TagPanel, WordChip, type Anchor } from "./QuickAddParts";
+import { useFocusBack } from "./usePanelBox";
 import {
   DUE_PRESET_LABELS,
   PRIORITIES,
@@ -75,6 +79,9 @@ export interface QuickAddComposerProps {
 
 type MenuState = { readonly kind: "priority" | "due" | "owner"; readonly anchor: Anchor } | null;
 
+/** The button each box opens from, which has the focus again when it closes. */
+const OPENERS = { tag: ["quick-add-tag"], due: ["quick-add-due"] };
+
 const EMPTY = { priority: null as Priority | null, owners: [] as string[], tags: [] as string[], due: null as string | null };
 
 export function QuickAddComposer({
@@ -100,6 +107,7 @@ export function QuickAddComposer({
   const [adding, setAdding] = useState(false);
   const [mentioned, setMentioned] = useState<{ word: string; value: string | null } | null>(null);
   const today = now ?? new Date();
+  useFocusBack(panel, OPENERS);
   const search = owners?.search;
   const prefer = owners?.prefer;
   const mention = parseMention(title).mention;
@@ -177,39 +185,30 @@ export function QuickAddComposer({
 
   const openMenu = (kind: "priority" | "due" | "owner", from: View | null) => {
     setMenu({ kind, anchor: null });
-    from?.measureInWindow?.((x, y, width, height) => setMenu({ kind, anchor: { x, y, width, height } }));
+    measureAnchor(from, (anchor) => setMenu({ kind, anchor }));
   };
 
-  const fieldView = (
-    <TextInput
-      ref={field}
-      autoFocus
-      value={title}
-      onChangeText={(text) => {
-        setTitle(text);
-        setProblem(null);
-      }}
-      onKeyPress={onKey}
-      onSubmitEditing={() => void submit()}
-      blurOnSubmit={false}
-      placeholder={placeholder ?? (compact ? "Add a subtask…" : "Task name")}
-      placeholderTextColor={colors.chromeMuted}
-      accessibilityLabel={fieldLabel ?? (compact ? "New subtask" : "New task")}
-      style={[styles.field, compact && styles.fieldCompact, fieldFont]}
-      testID="quick-add-title"
-    />
-  );
+  const typing = {
+    ref: field,
+    autoFocus: true,
+    value: title,
+    onChangeText: (text: string) => {
+      setTitle(text);
+      setProblem(null);
+    },
+    onKeyPress: onKey,
+    onSubmitEditing: () => void submit(),
+    blurOnSubmit: false,
+    placeholder: placeholder ?? (compact ? "Add a subtask…" : "Task name"),
+    testID: "quick-add-title",
+  };
+  const named = fieldLabel ?? (compact ? "New subtask" : "New task");
 
   if (compact) {
     return (
       <View style={styles.compact} testID="quick-add-compact">
-        {fieldView}
-        <Button label="Add" variant="dialogPrimary" onPress={() => void submit()} disabled={adding} testID="quick-add-submit" />
-        {problem === null ? null : (
-          <Text variant="treeMeta" style={styles.problem} role="alert" testID="quick-add-problem">
-            {problem}
-          </Text>
-        )}
+        <TextField {...typing} label={named} labelHidden size="md" containerStyle={styles.compactField} {...(problem === null ? {} : { error: problem })} />
+        <FieldButton label="Add" kind="primary" size="md" onPress={() => void submit()} disabled={adding} testID="quick-add-submit" />
       </View>
     );
   }
@@ -225,7 +224,7 @@ export function QuickAddComposer({
             {`New task in ${groupLabel}`}
           </Text>
         )}
-        {fieldView}
+        <TextInput {...typing} placeholderTextColor={colors.chromeMuted} accessibilityLabel={named} style={[styles.field, fieldFont]} />
         {props.owners.length > 1 || props.tags.length > 0 ? (
           <View style={styles.row}>
             {props.owners.length > 1
@@ -339,7 +338,7 @@ const makeStyles = (colors: Colors) =>
       borderRadius: radii.xl + 2,
       backgroundColor: colors.surface,
     },
-    compact: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2, paddingVertical: space.x1 },
+    compact: { flexDirection: "row", alignItems: "flex-start", flexWrap: "wrap", gap: space.x2, paddingVertical: space.x1 },
     where: { color: colors.chromeMuted },
     field: {
       fontFamily: fonts.body,
@@ -349,16 +348,7 @@ const makeStyles = (colors: Colors) =>
       borderWidth: 0,
       backgroundColor: "transparent",
     },
-    fieldCompact: {
-      flex: 1,
-      minWidth: 160,
-      height: 30,
-      paddingHorizontal: space.x2,
-      fontSize: pointerType.ui,
-      borderWidth: 1,
-      borderColor: colors.accent,
-      borderRadius: radii.sm,
-    },
+    compactField: { flex: 1, minWidth: 160 },
     row: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x1 + 2 },
     push: { flexGrow: 1 },
     problem: { color: colors.critText },

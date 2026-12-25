@@ -20,6 +20,8 @@ export interface KindFacts {
   readonly checksEvery?: number | null;
   /** It is run by Context, with this harness's words ("Claude Code"); null for a bot in its own app. */
   readonly managed: string | null;
+  /** It runs on a computer its people lend (`runs_on: computer`), not in Context's cloud. */
+  readonly computer?: boolean;
   /** A saved webhook reaches it, whatever its card says. */
   readonly hooked?: boolean;
   /** Whose it is, for someone else's; null for the reader's own. */
@@ -43,6 +45,7 @@ function reachWords(facts: KindFacts): string {
 }
 
 export function botKindLine(facts: KindFacts): string {
-  const what = facts.managed !== null ? `Context managed · ${facts.managed}` : `${appName(facts.bot)} · ${reachWords(facts)}`;
+  // On a lent computer Context starts it too, and the line says where (docs/decisions/app-and-console/computers.md).
+  const what = facts.managed !== null ? `${facts.computer === true ? "On a computer" : "Context managed"} · ${facts.managed}` : `${appName(facts.bot)} · ${reachWords(facts)}`;
   return facts.whose === null ? what : `${what} · ${facts.whose}’s`;
 }

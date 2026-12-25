@@ -30,9 +30,9 @@ test('a commit whose CI on main failed, is pending or never ran cannot be promot
   for (const runs of [[], [{ ...ci, conclusion: 'failure' }], [{ ...ci, status: 'in_progress' }], [{ ...ci, head_sha: 'b'.repeat(40) }], [{ ...ci, conclusion: 'skipped' }], [{ ...ci, event: 'pull_request' }], [{ ...ci, conclusion: 'failure' }, ci]]) {
     const request = async (url) => {
       if (String(url.pathname).includes('/compare/')) return { ok: true, json: async () => ({ status: 'identical' }) };
-      return { ok: true, json: async () => ({ workflow_runs: url.pathname.endsWith('/ci.yml/runs') ? runs : [good] }) };
+      return { ok: true, json: async () => ({ workflow_runs: url.pathname.endsWith('/full-checks.yml/runs') ? runs : [good] }) };
     };
-    await assert.rejects(requireStagingRelease(env, request), /CI has not passed/);
+    await assert.rejects(requireStagingRelease(env, request), /full checks have not passed/);
   }
   // A green conclusion is enough. A skipped job listed beside it is not consulted.
   const asked = [];
@@ -48,7 +48,7 @@ test('a commit whose CI on main failed, is pending or never ran cannot be promot
       : { ...good, jobs: [{ name: 'ci / Test Shared Package', conclusion: 'skipped' }] };
     return { ok: true, json: async () => ({ workflow_runs: [run] }) };
   });
-  assert.deepEqual(asked, ['compare', 'ci.yml', 'ci.yml']);
+  assert.deepEqual(asked, ['compare', 'full-checks.yml', 'full-checks.yml']);
   assert.ok(!asked.includes('deploy-staging.yml'));
 });
 
@@ -110,7 +110,7 @@ test('a merge no longer starts production before CI, and nothing can skip the ch
   assert.doesNotMatch(production, /alongside_staging|ALONGSIDE_STAGING/);
   assert.doesNotMatch(production, /^ {2}deployment:/m);
   const promote = readFileSync(new URL('promote-production.yml', dir), 'utf8');
-  assert.match(promote, /workflows: \["CI"\]/);
+  assert.match(promote, /workflows: \["Full checks"\]/);
   assert.doesNotMatch(promote, /Deploy Staging/);
   assert.match(promote, /vars\.AUTO_DEPLOY_PRODUCTION != 'off'/);
   assert.doesNotMatch(promote, /gh workflow run deploy-/);
@@ -179,16 +179,18 @@ test('no deploy workflow runs automatically on a push; staging is manual-only an
       // yes of 2026-12-09): at tex's main, given only the pull request and a key, it reads Tex's setup folders and deploys
       // nothing. Any other start of a deploy workflow, here or there, is refused.
       // Both start through scripts/tex-run.mjs, which dispatches only in Supa-Media/tex, only at main, and waits out
-      // GitHub's rate limit (Hermes t_g0bi, 2026-12-09); nothing here runs `gh workflow run` itself.
+      // GitHub's rate limit (Hermes t_g0bi, 2026-12-09); nothing here runs `gh workflow run` itself. `--stop` starts
+      // nothing: it cancels the run this preview's own key names (scripts/preview-room.mjs).
       assert.doesNotMatch(text, /gh workflow run\b/);
       const starts = text.split('\n').filter(line => !/^\s*#/.test(line) && /scripts\/tex-run\.mjs\b/.test(line));
-      assert.deepEqual(starts.map(line => line.trim().replace(/^out="\$\(/, '').split(' --key ')[0]), ['node scripts/tex-run.mjs --workflow deploy-agent-preview.yml --timeout-ms 600000', 'node scripts/tex-run.mjs --workflow preview-setup.yml --timeout-ms 900000']);
+      assert.deepEqual(starts.map(line => line.trim().replace(/^out="\$\(/, '').split(' --key ')[0]), ['node scripts/tex-run.mjs --workflow deploy-agent-preview.yml --timeout-ms 600000', 'run: node scripts/tex-run.mjs --stop --workflow deploy-agent-preview.yml', 'node scripts/tex-run.mjs --workflow preview-setup.yml --timeout-ms 900000']);
       assert.match(starts[0], / --input tex_ref="\$tex_ref" \|\| code=\$\?$/);
-      assert.match(starts[1], /--key "\$key" --input pr="\$PR" --input key="\$key"\)" \|\| \{/);
+      assert.match(starts[2], /--key "\$key" --input pr="\$PR" --input key="\$key"\)" \|\| \{/);
       const runner = readFileSync(new URL('../scripts/tex-run.mjs', import.meta.url), 'utf8');
       assert.match(runner, /^const REPO = "Supa-Media\/tex";$/m);
       assert.match(runner, /\{ ref: "main", inputs: opts\.inputs \}/);
       assert.equal((runner.match(/\/dispatches`/g) ?? []).length, 1, 'tex-run.mjs starts one workflow, at main, in Supa-Media/tex');
+      assert.match(starts[1], / --key "\$GITHUB_RUN_ID-\$GITHUB_RUN_ATTEMPT" --timeout-ms \d+$/, 'it stops only the run this preview started');
       const refs = text.split('\n').filter(line => !/^\s*#/.test(line) && /^\s*tex_ref=/.test(line)).map(line => line.trim());
       assert.deepEqual(refs, ['tex_ref="$(node scripts/tex-preview-ref.mjs "$PR")"'], 'the Tex ref is only ever the checked one');
       continue;
@@ -265,13 +267,13 @@ test('web is one artifact and a failed router release restores its exact prior v
   assert.match(rollback, /wrangler rollback "\$VERSION_ID" --yes/);
 });
 
-test('production decides what to deploy only after proving CI passed', () => {
+test('production decides what to deploy only after proving the full checks passed', () => {
   const production = readFileSync(new URL('../.github/workflows/deploy-production.yml', import.meta.url), 'utf8');
   const proof = production.indexOf('run: node scripts/production-release.mjs');
   const plan = production.indexOf('run: node scripts/deploy-plan.mjs --target production');
-  assert.match(production, /name: Require a green CI run on main/);
+  assert.match(production, /name: Require the full checks to be green on main/);
   assert.doesNotMatch(production, /Require a successful staging deployment/);
-  assert.ok(proof !== -1 && plan > proof, 'the CI proof must run before the plan, in the same job');
+  assert.ok(proof !== -1 && plan > proof, 'the proof must run before the plan, in the same job');
 });
 
 // POST /actions/runs/{id}/cancel needs actions: write. The workflow token is
@@ -307,4 +309,16 @@ test('a machine-runner release never becomes the release the Mac app updates fro
   const steps = text.split(/\n\s*- (?=uses:|name:)/).filter((step) => /softprops\/action-gh-release/.test(step));
   assert.ok(steps.length > 0, 'the release step is found');
   for (const step of steps) assert.match(step, /\n\s*make_latest:\s*false\s*\n/);
+});
+
+// A published runner can't be taken back: every runner that updates itself has it. So a run that only tries the build
+// and the signing publishes nothing, and nothing but the job the tick guards may write to the repository.
+test('a machine-runner run publishes only when it is told to', () => {
+  const text = readFileSync(new URL('../.github/workflows/release-machine-runner.yml', import.meta.url), 'utf8');
+  assert.match(text, /\n      publish:\n(?:        .*\n)*?        default: false\n        type: boolean\n/);
+  const jobs = text.slice(text.indexOf('\njobs:\n')).split(/\n(?=  [a-z][\w-]*:\n)/).slice(1);
+  const publishing = jobs.filter((job) => /action-gh-release|contents: write|gh release/.test(job));
+  assert.equal(publishing.length, 1, 'one job publishes');
+  assert.match(publishing[0], /\n    if: inputs\.publish\n/);
+  assert.match(publishing[0], /\n    needs: \[version, checksums\]\n/);
 });

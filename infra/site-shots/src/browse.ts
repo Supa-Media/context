@@ -102,6 +102,8 @@ export interface Element {
   href?: string;
   filled?: boolean;
   checked?: boolean;
+  /** The heading this is the first numbered thing under: where a section starts (./reading.ts). */
+  section?: string;
 }
 
 export interface Reading {

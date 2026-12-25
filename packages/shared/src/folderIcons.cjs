@@ -170,6 +170,8 @@ const TEX_PART_ICONS = Object.freeze({
   "jobs.md": contextPartMarker("tex_jobs"),
   // A job's own note, when it belongs to no project (in Tex's repository): the jobs list's clipboard.
   jobs: contextPartMarker("tex_jobs"),
+  // What a cloud code job saved (in Tex's repository, SUPA-373): a job's own notes, so the same clipboard.
+  "code-results": contextPartMarker("tex_jobs"),
   // The pictures they texted Tex, a note a month (in Tex's repository): a camera.
   pictures: contextPartMarker("tex_pictures"),
   routines: contextPartMarker("tex_routines"),

@@ -158,6 +158,7 @@ export class Wire {
       title: word(each.title),
       ...groupOf(each),
       section,
+      ...(word(each.filed) === null ? {} : { filed: word(each.filed)! }),
       note: none ? null : word(each.note),
       last_at: last_at ?? "",
       waiting_on_you: each.waiting === "you",
@@ -178,6 +179,7 @@ export class Wire {
       topic: word(each.topic) ?? "",
       state: STATES.includes(each.state as ThreadState) ? (each.state as ThreadState) : "open",
       waiting_on: this.id(each.waiting_on),
+      ...(each.progress === true ? { progress: true as const } : {}),
       since: timeOf(each.since),
       last_at,
       last_from: this.id(each.last_from) ?? "",
@@ -258,7 +260,10 @@ export class Wire {
         topic: word(each.topic) ?? "",
         from: this.id(each.from) ?? "",
         waiting_on: this.id(each.waiting_on) ?? "",
+        ...(each.progress === true ? { progress: true as const } : {}),
         since,
+        ...(word(each.excerpt) === null ? {} : { excerpt: word(each.excerpt)! }),
+        ...(timeOf(each.back_at) === null ? {} : { back_at: timeOf(each.back_at) }),
         due_at: timeOf(each.due_at),
         overdue: each.overdue === true,
         approval: each.approval === true,
@@ -266,7 +271,7 @@ export class Wire {
         settles: each.source !== "review" && !(key ?? "").startsWith("lifecycle:"),
       };
     };
-    return { ...page, you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
+    return { ...page, you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), later: list(answer.later, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
   }
 
   closed(value: unknown): ClosedPage {

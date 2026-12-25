@@ -22,12 +22,14 @@ import type { MutationCtx } from "../../../_generated/server";
 import { personalWorkspaceOf } from "../faces/people";
 import { resolveAddressedUser } from "../identities";
 import { accessHomeOf, type AccessScope } from "../accessObjects/home";
+import { workspacesNamingAddress } from "../accessObjects/grantFacts";
+import { accountsForEmail, confirmedEmailsOf } from "../signInEmails";
 import { AUTHORITY_TABLES, targetsOf, type AccessWrite, type ObjectTable } from "./record";
 
 export const WORKSPACE_SWITCHED = "workspace_switched";
 
 /** Which switch decides a table: a workspace's own for members and invites, its person's for the rest. */
-export const scopeOf = (table: ObjectTable): AccessScope => (table === "members" || table === "invites" ? "workspace" : "person");
+export const scopeOf = (table: ObjectTable): AccessScope => (table === "members" || table === "invites" || table === "grantFacts" ? "workspace" : "person");
 
 /** The object each person's tables live in: their personal workspace's. `null` for an account without one. */
 async function personObject(
@@ -62,6 +64,8 @@ export async function objectsChanged(
 ): Promise<Map<Id<"workspaces">, Set<ObjectTable>>> {
   const changed = new Map<Id<"workspaces">, Set<ObjectTable>>();
   const persons = new Map<string, Id<"workspaces"> | null>();
+  // Read once a mutation, however many of its writes name the same members or group.
+  const holders = new Map<string, Id<"users">[]>();
   const add = (workspaceId: Id<"workspaces"> | null, table: ObjectTable) => {
     if (workspaceId === null) return;
     let tables = changed.get(workspaceId);
@@ -72,8 +76,17 @@ export async function objectsChanged(
     for (const target of targetsOf(write)) {
       if (target.kind === "workspace") add(target.workspaceId, target.table);
       else if (target.kind === "person") add(await personObject(ctx, target.userId, persons), target.table);
-      else if (target.kind === "holders") {
-        for (const userId of await holdersOf(ctx, target.workspaceId, target.groupId)) add(await personObject(ctx, userId, persons), target.table);
+      else if (target.kind === "address") {
+        const naming = await workspacesNamingAddress(ctx, target.email);
+        for (const workspaceId of naming) add(workspaceId, "grantFacts");
+        // An address two accounts hold is nobody's, so a write to one can change what it gives the other.
+        const holders = naming.length === 0 ? [] : new Set([target.userId, ...(await accountsForEmail(ctx, target.email))]);
+        for (const userId of holders) add(await personObject(ctx, userId, persons), "reach");
+      } else if (target.kind === "holders") {
+        const key = target.groupId ?? target.workspaceId;
+        let held = holders.get(key);
+        if (held === undefined) holders.set(key, (held = await holdersOf(ctx, target.workspaceId, target.groupId)));
+        for (const userId of held) add(await personObject(ctx, userId, persons), target.table);
       } else if (target.recipientKind === "name" || target.recipientKind === "email") {
         const userId = await resolveAddressedUser(ctx, { kind: target.recipientKind, value: target.recipient });
         if (userId !== null) add(await personObject(ctx, userId, persons), target.table);
@@ -85,19 +98,22 @@ export async function objectsChanged(
 
 /**
  * The outbox entries for `writes`, or a refusal, in the caller's transaction. `writeBehind` is a write made after the
- * object already took the change (the gateway's mirror, the copy); it is never refused and never pushed back.
+ * object already took the change (the gateway's mirror, the copy); it is never refused and never pushed back to that
+ * object. A write behind still sends `nodeAccess` holders their reach.
  */
 export async function flushAccessWrites(
   ctx: MutationCtx,
   writes: readonly AccessWrite[],
   options: { writeBehind: boolean | "authorityTaken" },
 ): Promise<void> {
-  if (writes.length === 0 || options.writeBehind === true) return;
+  // `nodeAccess` writes land in copy tables only (`record.ts` `targetsOf`).
+  const carried = options.writeBehind === true ? writes.filter((write) => write.table === "nodeAccess") : writes;
+  if (carried.length === 0) return;
   // After a take-away the switched objects already hold the change to their authority tables (`accessTakeAway.ts`).
   const taken = options.writeBehind === "authorityTaken";
   // A fold's own membership rows are written here first and taken to the objects by its queue (`fold.ts`).
   const own: AccessWrite[] = [];
-  for (const write of writes) if (!(await foldCovers(ctx, write))) own.push(write);
+  for (const write of carried) if (!(await foldCovers(ctx, write))) own.push(write);
   const changed = await objectsChanged(ctx, own);
   for (const [workspaceId, tables] of changed) {
     const homes = { workspace: await accessHomeOf(ctx.db, workspaceId, "workspace"), person: await accessHomeOf(ctx.db, workspaceId, "person") };
@@ -122,4 +138,14 @@ export async function flushAccessWrites(
     await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: sending.sort(), at: Date.now(), ...(added === undefined ? {} : { adds: added }) });
     await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.drain, { workspaceId });
   }
+}
+
+/**
+ * The addresses `userId` holds, told as a write to them is. For a sign-in, which the auth library writes in a mutation
+ * of its own that is not watched (`../emailCodeSends.ts`).
+ */
+export async function addressesHeld(ctx: MutationCtx, userId: Id<"users">): Promise<void> {
+  const writes: AccessWrite[] = [];
+  for (const email of await confirmedEmailsOf(ctx, userId)) writes.push({ table: "signInEmails", id: "", op: "insert", doc: { userId, email } });
+  await flushAccessWrites(ctx, writes, { writeBehind: false });
 }

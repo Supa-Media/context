@@ -50,6 +50,7 @@ export function GroupMaker({
     <View style={styles.maker} testID="share-group-maker">
       <View style={styles.makerRow}>
         <TextField
+          size="md"
           label="Group name"
           labelHidden
           containerStyle={makerField}

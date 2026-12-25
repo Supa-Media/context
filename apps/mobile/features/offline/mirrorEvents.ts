@@ -29,9 +29,16 @@ type Listener = (workspaceId: string) => void;
  * browser tab's folders on screen are live already, so such a walk only keeps Home, pins and recents current, and
  * is held to `TREE_SIGNAL_FLOOR_MS` (`useMirrorSync.ts`). On 2026-12-16 every open @supa tab re-walked the whole
  * tree every ten seconds as bots wrote, and the workspace object spent most of its time answering those walks.
+ * A device that keeps a copy holds it to `FEED_PASS_FLOOR_MS` (`feedPasses.ts`).
  */
 export interface RefreshRequest {
   background?: boolean;
+  /**
+   * This person just changed the context's files here. A device lists it at once, so Home and the rest of what is
+   * drawn from its copy show the change without waiting out the background floor. A browser tab ignores it: it keeps
+   * no copy, and its folders on screen are live.
+   */
+  own?: boolean;
 }
 type RefreshListener = (workspaceId: string, request: RefreshRequest) => void;
 

@@ -170,6 +170,7 @@ export function GeneralAccess({
           ) : (
             <Pressable
               ref={triggerRef}
+              role="button"
               style={[styles.audienceTrigger, menuId === "audience" && styles.dropdownOpen]}
               accessibilityLabel={`Who can open it: ${labels[shown].label}`}
               aria-haspopup="menu"

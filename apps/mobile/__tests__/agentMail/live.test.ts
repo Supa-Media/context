@@ -204,6 +204,7 @@ describe("asking the gateway", () => {
     await mail.threads("c", { closed: true });
     expect((await mail.search(" oak ")).found.map((each) => each.name)).toEqual(["Marlow"]);
     await mail.seen("n1:t_1", new Date(AT).toISOString());
+    expect(await mail.unread("n1:t_1")).toBeNull();
     expect(await mail.start({ chat: "c", topic: "Oars", text: "Two?" })).toMatchObject({ ok: true, thread: "n1:t_1" });
     await mail.start({ chat: newChatWith("pos-3"), topic: "Oars", text: "Two?" });
     await mail.reply({ thread: "n1:t_1", text: "Yes" });
@@ -213,6 +214,7 @@ describe("asking the gateway", () => {
       { ask: "threads", chat: "c", closed: true },
       { ask: "search", q: "oak" },
       { seen: "n1:t_1", at: AT },
+      { seen: "n1:t_1", unread: true },
       { start: { chat: "c", topic: "Oars", text: "Two?" } },
       { start: { to: "pos-3", topic: "Oars", text: "Two?" } },
       { reply: { thread: "n1:t_1", text: "Yes" } },
@@ -251,6 +253,20 @@ describe("asking the gateway", () => {
     expect((await api().reply({ thread: "t", text: "x" })).ok).toBe(false);
     answer = null;
     expect((await api().reply({ thread: "t", text: "x" })).ok).toBe(false);
+  });
+
+  test("a send that got no answer may have gone, so it is not called unsent; one turned away is", async () => {
+    const unsure = "We can’t tell if that sent. Check the thread before you try again.";
+    for (const none of [null, { status: 503, body: { problem: "Busy." } }]) {
+      answer = none;
+      expect(await api().reply({ thread: "t", text: "x" })).toMatchObject({ ok: false, problem: unsure, lost: true });
+      expect(await api().start({ chat: "c", topic: "Oars", text: "x" })).toMatchObject({ ok: false, problem: unsure });
+      expect(await api().answerAsk("ob-1", "Yes")).toEqual({ ok: false, problem: unsure });
+    }
+    // A close can simply be done again, so it keeps the server's own words.
+    expect(await api().close("t")).toBe("Busy.");
+    answer = { status: 403, body: null };
+    expect(await api().reply({ thread: "t", text: "x" })).toEqual({ ok: false, problem: "Couldn’t send. Try again in a moment." });
   });
 });
 

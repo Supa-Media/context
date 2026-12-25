@@ -1,0 +1,166 @@
+import { useEffect, useMemo, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
+import { Icon } from "../../design/components/Icon";
+import { Text } from "../../design/components/Text";
+import { layout, radii, space } from "../../design/tokens";
+import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { buildHome, type HomeOpened, type HomePin, type HomeRecent } from "../home/homeModel";
+import { buildInbox, type Inbox, type InboxActivity, type InboxNote } from "../home/inboxModel";
+import { baseName } from "../files/paths";
+import { showSelectBar, type BulkActions } from "../files/selectActions";
+import type { FileEntry } from "../files/types";
+import { HOME_LABEL } from "../home/phoneBack";
+import { useReadShownAhead } from "../home/readShownAhead";
+import type { HomeSource } from "../home/useHomeSource";
+import { barRoomFor } from "./barRoom";
+import { useNotesSort } from "./notesSort";
+import { PhoneRow, PhoneSection, PhoneTitle } from "./PhoneRow";
+import { usePhoneShell } from "./PhoneShellContext";
+import { howLongAgo, underDay } from "./when";
+
+/** The days behind this week and this month, in the mock's words; a month keeps its own name. */
+const EARLIER: Record<string, string> = { "Previous 7 Days": "Earlier this week", "Previous 30 Days": "Earlier this month" };
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** The same notes by name, under one heading: the pinned ones still lead. */
+export const byName = (list: Pick<Inbox, "groups">): InboxNote[] => list.groups.flatMap((group) => group.notes).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" }));
+
+/** A note picked from this list, as the file actions take it; one whose folder this phone has not listed is known by its path alone. */
+const pickable = (path: string, entryOf: ((path: string) => FileEntry | null | undefined) | undefined): FileEntry =>
+  entryOf?.(path) ?? { kind: "file", path, name: baseName(path), visibility: "private", inherited: "private", exception: false, readOnly: false };
+
+/**
+ * The phone shell's Notes: pinned notes, then the ones you wrote, by day. Names and times only (the mock approved on
+ * 2026-12-24). A row opens its note and does nothing else: what can be done to a note is in the note's own menu, and to several at
+ * once in "Select notes" of the three dots beside Search, which also has the order they are in. The
+ * folders are one swipe right, so no row of them is drawn here, and what is on the page is what `PhoneInbox` lists,
+ * from the same model.
+ */
+export function PhoneNotes({
+  source,
+  pins,
+  recents,
+  opened,
+  entries,
+  isMe,
+  ready,
+  opening,
+  onOpen,
+  onShownNotes,
+  entryOf,
+  bulk,
+}: {
+  source: HomeSource;
+  pins: readonly HomePin[];
+  recents: readonly HomeRecent[];
+  opened: readonly HomeOpened[];
+  entries: readonly InboxActivity[];
+  isMe: (by: string) => boolean;
+  /** Whether what the page is built from has arrived: until then grey rows, never "no notes". */
+  ready: boolean;
+  opening: string | null;
+  onOpen: (path: string) => void;
+  /** The notes listed, in order, so the first few are read ahead of a tap. */
+  onShownNotes?: (paths: readonly string[]) => void;
+  entryOf?: (path: string) => FileEntry | null | undefined;
+  /** What can be done to the notes picked; absent for somebody who may change none. */
+  bulk?: (entries: readonly FileEntry[]) => BulkActions;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const sort = useNotesSort();
+  // The scroller holds its content clear of the keys; the list's own ground runs up under them, so the page is one colour.
+  const under = insets.top + layout.phoneTopBar;
+  const [now] = useState(() => Date.now());
+  const list = useMemo(() => {
+    const home = buildHome({ ...source, pins: [], opened, recents: null, tag: null, now });
+    return buildInbox({ notes: source.notes, pins, recents, home, entries, isMe, now });
+  }, [source, pins, recents, opened, entries, isMe, now]);
+  const named = useMemo(() => (sort === "name" ? byName(list) : null), [sort, list]);
+  const paths = useMemo(() => [...list.pinned, ...(named ?? list.groups.flatMap((group) => group.notes))].map((note) => note.path), [list, named]);
+  useReadShownAhead(paths, onShownNotes);
+
+  // Picking several: a press picks or lets go, and the bar's place is taken by what can be done with them.
+  const selecting = usePhoneShell()?.selecting === true && bulk !== undefined;
+  const [marked, setMarked] = useState<ReadonlySet<string>>(NONE);
+  if (!selecting && marked.size > 0) setMarked(NONE);
+  // One that has been moved or archived away is no longer listed, so no longer picked.
+  const picked = useMemo(() => (selecting ? paths.filter((path) => marked.has(path)) : []), [selecting, paths, marked]);
+  useEffect(() => {
+    if (!selecting) return undefined;
+    showSelectBar({ count: picked.length, actions: bulk(picked.map((path) => pickable(path, entryOf))) });
+    return () => showSelectBar(null);
+  }, [selecting, picked, bulk, entryOf]);
+  const toggle = (path: string) =>
+    setMarked((was) => {
+      const next = new Set(was);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
+
+  const row = (when: (at: number, now: number) => string) => (note: InboxNote) => (
+    <PhoneRow
+      key={note.path}
+      mark={
+        !selecting ? (
+          <Icon name={isSheetPath(note.path) ? "table" : "file"} size={20} color={colors.muted} />
+        ) : marked.has(note.path) ? (
+          <Icon name="checkCircle" size={20} color={colors.text} bold />
+        ) : (
+          <View style={styles.unpicked} />
+        )
+      }
+      picked={selecting ? marked.has(note.path) : undefined}
+      title={note.title}
+      end={note.at === undefined ? undefined : when(note.at, now)}
+      busy={opening === note.path}
+      onPress={() => (selecting ? toggle(note.path) : onOpen(note.path))}
+      testID="phone-note-row"
+    />
+  );
+  const empty = list.pinned.length === 0 && list.groups.length === 0;
+  return (
+    <View style={[styles.root, { marginTop: -under, paddingTop: under, paddingBottom: barRoomFor(insets.bottom) }]} testID="phone-notes">
+      <PhoneTitle>{!selecting ? HOME_LABEL : picked.length === 0 ? "Select notes" : `${picked.length} selected`}</PhoneTitle>
+      {list.pinned.length === 0 ? null : <PhoneSection>Pinned</PhoneSection>}
+      {list.pinned.map(row(howLongAgo))}
+      {named === null || named.length === 0 ? null : (
+        <>
+          <PhoneSection>A to Z</PhoneSection>
+          {named.map(row(howLongAgo))}
+        </>
+      )}
+      {(named === null ? list.groups : []).map((group) => (
+        <View key={group.label}>
+          <PhoneSection>{EARLIER[group.label] ?? group.label}</PhoneSection>
+          {group.notes.map(row(underDay))}
+        </View>
+      ))}
+      {!empty ? null : ready ? (
+        <Text style={styles.none} testID="phone-notes-empty">
+          Nothing here yet. The plus starts a note.
+        </Text>
+      ) : (
+        <View style={styles.waiting} testID="phone-notes-loading">
+          {[0, 1, 2, 3].map((at) => (
+            <View key={at} style={styles.grey} />
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    root: { flexGrow: 1, backgroundColor: colors.ground },
+    none: { paddingHorizontal: space.x4, paddingTop: space.x4, color: colors.muted },
+    waiting: { paddingHorizontal: space.x4, paddingTop: space.x5, gap: space.x5 },
+    /** The same ring the tick is drawn in, empty. */
+    unpicked: { width: 16, height: 16, margin: 2, borderRadius: radii.pill, borderWidth: 1.5, borderColor: colors.muted },
+    grey: { height: space.x5, borderRadius: radii.md, backgroundColor: colors.chipFill },
+  });

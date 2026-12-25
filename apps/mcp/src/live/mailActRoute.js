@@ -8,8 +8,12 @@
  *   { close: thread }                       a thread closed by its id
  *   { rename: { thread, topic } }           a thread renamed by its id
  *   { seen: thread | "all" | "closed", at }            read up to `at`, in milliseconds, on every device of the person's
+ *   { seen: thread, unread: true }           marked unread again, until they read it
  *     → { ok: true, thread, chat, at }  or  { problem } in words the page shows, with a 4xx or 503
- *   { pin: { chat, on } }                  a chat pinned for this person, or unpinned (`mailRows/pins.js`) → { ok: true }
+ *   { pin: { chat, on, section? } }        a chat pinned for this person, or put in a section of theirs, or taken out of
+ *     either (`mailRows/pins.js`) → { ok: true }
+ *   { later: { asks, until } }             asks of theirs put off until then, in milliseconds, or brought back with null
+ *     (`mailRows/later.js`) → { ok: true }
  *   { closeAsks: { asks, reason } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
  *   { answerAsk: { ask, text } }            one ask answered where it sits
  *   { reopen: asks, reason? }               closed asks opened again (`asks/reopenAsks.js`)
@@ -33,18 +37,20 @@ import { reopenAsks } from "../asks/reopenAsks.js";
 import { json } from "../http/responses.js";
 import { isArchivedPath } from "../mail/archive.js";
 import { GROUP_FOLDER, GROUP_MAX, groupMembersOf, isGroupNote, isPersonMember } from "../mail/botGroups.js";
+import { boundBotsOf } from "../mail/boundBot.js";
 import { positionsOf } from "../mail/ownMail.js";
 import { readerOf } from "../mail/rowsRead.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
 import { botCardOf } from "../tools/notes/botBind.js";
-import { speakerOf, speakersOf } from "../tools/notes/botCards.js";
+import { botCards, speakerOf, speakersOf } from "../tools/notes/botCards.js";
 import { toolMailNote } from "../tools/notes/mail.js";
 import { CONSOLE_CLIENT_ID, positionsHeld, sentLineOf } from "../tools/notes/mailPerson.js";
-import { listed } from "../tools/notes/mailRoleTo.js";
+import { listed, seatHere } from "../tools/notes/mailRoleTo.js";
 import { AGENT_MAIL_NOTE } from "../tools/notes/mailThread.js";
 import { toolReadNote } from "../tools/notes/read.js";
+import { keepRead } from "../tools/notes/readAhead.js";
 import { MAX_TEXT, SAY, sayRefusal } from "./mailSay.js";
 import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
 import { chatOf } from "../workspaceStore/mailRows/shapes.js";
@@ -55,7 +61,7 @@ const { MAX_TOPIC, mailName, parseMail } = mail;
 export { sayRefusal };
 
 
-export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "pin", "closeAsks", "answerAsk", "reopen"]);
+export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "pin", "later", "closeAsks", "answerAsk", "reopen"]);
 /** A message of `MAX_TEXT` characters, each up to six bytes as JSON may escape it, and the short fields beside it. */
 const MAX_BODY_BYTES = MAX_TEXT * 6 + 4096;
 
@@ -84,7 +90,7 @@ async function actOf(request) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
   const act = MAIL_ACTS.find((name) => Object.hasOwn(body, name));
   if (act === undefined) return null;
-  const allowed = act === "seen" ? ["seen", "at"] : act === "reopen" ? ["reopen", "reason"] : [act];
+  const allowed = act === "seen" ? ["seen", "at", "unread"] : act === "reopen" ? ["reopen", "reason"] : [act];
   return Object.keys(body).every((key) => allowed.includes(key)) ? { act, body } : { act: null };
 }
 
@@ -104,7 +110,8 @@ async function openAct(store, session) {
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return stop(SAY.busy, 503);
   store.actor = actorFor(session);
-  const able = listed(store);
+  // Its own view of the store, so what this act asks once ends with it (`onceFor`).
+  const able = Object.assign(Object.create(listed(store)), { askOnce: true });
   const at = [able, session.scope, privacy.rules, privacy.overrides];
   const rowBy = async (ask, field, value) => {
     const answer = await reader.client.rows[ask]({ [field]: [value], ...reader.judged }).catch(() => null);
@@ -124,7 +131,7 @@ async function openAct(store, session) {
     byPath: async (path) => await rowBy("lookup", "paths", path),
     /** A note's mail and, for a group's, its members, or null where this person may not open it. */
     note: async (path) => {
-      const read = await toolReadNote(...at, path);
+      const read = keepRead(able, path, await toolReadNote(...at, path));
       return read?.isError || typeof read?.opened?.text !== "string" ? null : { events: parseMail(read.opened.text).events, members: groupMembersOf(read.opened.text) };
     },
     write,
@@ -187,6 +194,7 @@ async function changeGroup(open, value) {
 
 async function start(open, value) {
   const { chat, to, group, topic, text } = fieldsOf(value, ["chat", "to", "group", "topic", "text"]);
+  askAhead(open);
   // An ask: a plain line that opens a conversation between positions is for information only and reaches nobody
   // (`workspaceStore/positionMail.js`), and what a person types here is waiting for an answer (Seyi, 2026-12-22).
   const line = { topic: subjectOf(topic).trim(), text: messageOf(text), kind: "ask" };
@@ -218,54 +226,85 @@ async function start(open, value) {
   return await open.send(`${card.path.slice(0, -"/about.md".length)}/mail/${handle}.md`, { ...line, to: card.mail });
 }
 
+/**
+ * What a send asks for whatever it says, asked at once and beside the note: who this connection is, and the bots' cards
+ * (`onceFor`). A busy workspace object answers one call at a time, so each one asked in line waits its turn again.
+ */
+function askAhead(open) {
+  void boundBotsOf(open.store).catch(() => {});
+  void botCards(open.store).catch(() => {});
+}
+
+/** Where a line landed, with the row of its note where the act already holds it: it is not looked up again. */
+const landed = (line, row) => (line !== null && line.path === row.path ? { ...line, row } : line);
+
 async function reply(open, value) {
   const { thread, text } = fieldsOf(value, ["thread", "text"]);
   const words = messageOf(text);
-  const { path, id } = await threadAt(open, thread);
-  const note = await open.note(path);
+  const at = await threadAt(open, thread);
+  const { path, id } = at;
+  askAhead(open);
+  const other = otherSeat(open, path);
+  // Its card is looked up beside the note too. Whatever it says, or a failure, is the send's own to find.
+  void other.then((seat) => (seat === null ? null : seatHere(open.store, seat.other))).catch(() => {});
+  const [note, seat] = await Promise.all([open.note(path), other]);
   if (note === null) return stop(SAY.missing, 404);
   const { events } = note;
   // In a group chat with people in it an answer is to everyone. Elsewhere it is
   // named, so the thread waits on them now: a line to everyone leaves an ask the person just answered waiting on them.
   const peopled = isGroupNote(path) && note.members.some(isPersonMember);
-  const seat = await otherSeat(open, path);
   const to = seat !== null ? `role:${seat.other}` : peopled ? null : (lastOther(open, events, id) ?? (await folderBot(open, path)));
-  return await open.send(path, { text: words, reply_to: id, ...(to === null ? {} : { to }) });
+  return landed(await open.send(path, { text: words, reply_to: id, ...(to === null ? {} : { to }) }), at);
 }
 
 async function close(open, thread) {
-  const { path, id } = await threadAt(open, thread);
-  return await open.send(path, { close: id });
+  const at = await threadAt(open, thread);
+  // Read beside who this connection is, as the send asks them in line. A note that can't be read is refused there.
+  await Promise.all([open.note(at.path), boundBotsOf(open.store)]);
+  return landed(await open.send(at.path, { close: at.id }), at);
 }
 
 async function rename(open, value) {
   const { thread, topic } = fieldsOf(value, ["thread", "topic"]);
   const subject = subjectOf(topic).trim();
-  const { path, id } = await threadAt(open, thread);
-  return await open.send(path, { rename: id, topic: subject });
+  const at = await threadAt(open, thread);
+  return landed(await open.send(at.path, { rename: at.id, topic: subject }), at);
 }
 
 /** Read marks go to the object, which takes whose they are from the judged reader (`workspaceStore/mailRows/seen.js`). */
-async function seen(store, { seen: thread, at }) {
-  if (typeof thread !== "string" || !Number.isSafeInteger(at) || at <= 0) return stop(SAY.unreadable);
+async function seen(store, { seen: thread, at, unread }) {
+  const mark = unread === true && at === undefined ? { unread } : { at };
+  if (typeof thread !== "string" || (mark.unread !== true && (unread !== undefined || !Number.isSafeInteger(at) || at <= 0))) return stop(SAY.unreadable);
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client?.mailRows?.seen !== "function") return stop(SAY.busy, 503);
-  const answer = await reader.client.mailRows.seen({ thread, at, ...reader.judged }).catch(() => null);
+  const answer = await reader.client.mailRows.seen({ thread, ...mark, ...reader.judged }).catch(() => null);
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
   return answer.ok === true ? { ok: true, thread, chat: answer.chat, at: answer.at } : stop(SAY.missing, 404);
 }
 
 /** A pin is the person's own, as a read mark is, so whoever may read mail may keep one. */
 async function pinChat(store, value) {
-  const { chat, on } = fieldsOf(value, ["chat", "on"]);
-  if (typeof chat !== "string" || typeof on !== "boolean") return stop(SAY.unreadable);
+  const { chat, on, section } = fieldsOf(value, ["chat", "on", "section"]);
+  if (typeof chat !== "string" || typeof on !== "boolean" || (section !== undefined && (!on || typeof section !== "string"))) return stop(SAY.unreadable);
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client?.mailRows?.pin !== "function") return stop(SAY.busy, 503);
   const { handles } = readerOf(store.actor, reader.workspaceId);
-  const answer = await reader.client.mailRows.pin({ op: on ? "pin" : "unpin", chat, handles, ...reader.judged }).catch(() => null);
+  const answer = await reader.client.mailRows.pin({ op: on ? "pin" : "unpin", chat, ...(section === undefined ? {} : { section }), handles, ...reader.judged }).catch(() => null);
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
   if (answer.ok === true) return { ok: true };
-  return answer.error === "full" ? stop(SAY.pinsFull, 409) : stop(SAY.missing, 404);
+  return answer.error === "full" ? stop(SAY.pinsFull, 409) : answer.error === "invalid" ? stop(SAY.section) : stop(SAY.missing, 404);
+}
+
+/** Putting an ask off is the person's own, as a pin is, and tells nobody. */
+async function putOff(store, value) {
+  const { asks, until } = fieldsOf(value, ["asks", "until"]);
+  const reader = objectReader(store?.objectReading ?? {});
+  if (reader === null || typeof reader.client?.mailRows?.later !== "function") return stop(SAY.busy, 503);
+  const { handles } = readerOf(store.actor, reader.workspaceId);
+  const answer = await reader.client.mailRows.later({ asks, until, handles, ...reader.judged }).catch(() => null);
+  if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
+  if (answer.ok === true) return { ok: true };
+  return answer.error === "not_found" ? stop(SAY.askGone, 404) : stop(SAY.unreadable);
 }
 
 /** Several asks closed with one reason, or one answered, from the Asks list (`asks/closeAsks.js`). */
@@ -292,9 +331,9 @@ async function perform(store, session, act, body) {
   if (act === null) return stop(SAY.unreadable);
   if (session?.actorClientId !== CONSOLE_CLIENT_ID || typeof session.actorUserId !== "string" || session.actorUserId === "") return stop(SAY.readOnly, 403);
   if (act === "seen") return await seen(store, body);
-  if (act === "pin") {
+  if (act === "pin" || act === "later") {
     store.actor = actorFor(session);
-    return await pinChat(store, body.pin);
+    return act === "pin" ? await pinChat(store, body.pin) : await putOff(store, body.later);
   }
   if (!hasScope(session, SCOPE_WRITE)) return stop(SAY.readOnly, 403);
   if (act === "closeAsks" || act === "answerAsk" || act === "reopen") {
@@ -306,7 +345,7 @@ async function perform(store, session, act, body) {
   if (act === "group") return await changeGroup(open, body.group);
   const line = await LINES[act](open, body[act]);
   // The line is saved by now: whatever is unknown about where it landed is left out, and never said to have failed.
-  const row = line === null ? null : await open.byPath(line.path).catch(() => null);
+  const row = line === null ? null : (line.row ?? (await open.byPath(line.path).catch(() => null)));
   if (row === null || line.thread === null) return { ok: true, thread: null, chat: null, at: line === null ? Date.now() : Date.parse(line.at) };
   return { ok: true, thread: `${row.noteId}:${line.thread}`, chat: chatOf(row.path, row.noteId), at: Date.parse(line.at) };
 }

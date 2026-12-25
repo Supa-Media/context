@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { Animated, Easing, type ImageStyle, type StyleProp } from "react-native";
+import { motion } from "../../design/tokens";
 import { useReducedMotion } from "../../design/useReducedMotion";
 
 const HALF_MS = 2000;
@@ -11,7 +12,7 @@ export function BreathingPicture({ src, style }: { src: string; style: StyleProp
   const fade = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (reduced) return;
-    const to = (toValue: number) => Animated.timing(fade, { toValue, duration: HALF_MS, easing: Easing.bezier(0.2, 0, 0, 1), useNativeDriver: false });
+    const to = (toValue: number) => Animated.timing(fade, { toValue, duration: HALF_MS, easing: Easing.bezier(...motion.easeBezier), useNativeDriver: false });
     const loop = Animated.loop(Animated.sequence([to(0.65), to(1)]));
     loop.start();
     return () => {

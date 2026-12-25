@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { CloseButton } from "../../../../design/components/CloseButton";
 import { Icon } from "../../../../design/components/Icon";
@@ -11,7 +11,7 @@ import type { MapMode, MapPageState } from "../hooks/useMapPage";
 import { LOOK_RANGES, type MapLook } from "../look";
 import { LiveDot } from "./controls";
 import { LookSlider } from "./LookSlider";
-import { RangePicker, type Anchor } from "./RangePicker";
+import { RangePicker } from "./RangePicker";
 import { radii } from "../../../../design/tokens/radii";
 
 /**
@@ -94,14 +94,7 @@ export function MapSettings({
 }) {
   const styles = useThemedStyles(makeStyles);
   const { look, setLook } = page;
-  const pickNode = useRef<View>(null);
-  const [picker, setPicker] = useState<Anchor | null>(null);
-
-  const openPicker = () => {
-    const node = pickNode.current as unknown as { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null;
-    if (node?.measureInWindow) node.measureInWindow((x, y, width, height) => setPicker({ x, y, width, height }));
-    else setPicker({ x: 16, y: 16, width: 0, height: 0 });
-  };
+  const [picker, setPicker] = useState(false);
 
   return (
     <View style={[styles.panel, compact && styles.sheet]} testID="map-settings">
@@ -120,8 +113,8 @@ export function MapSettings({
             onChange={(mode) => page.setMode(mode)}
             testID="map-settings-when"
           />
-          <View ref={pickNode} collapsable={false} style={styles.pickRow}>
-            <Pill label={page.mode === "custom" ? "Other dates…" : "Pick dates…"} on={page.mode === "custom"} onPress={openPicker} testID="map-settings-pick-dates" />
+          <View style={styles.pickRow}>
+            <Pill label={page.mode === "custom" ? "Other dates…" : "Pick dates…"} on={page.mode === "custom"} onPress={() => setPicker(true)} testID="map-settings-pick-dates" />
           </View>
         </Section>
 
@@ -174,7 +167,7 @@ export function MapSettings({
           <Text style={styles.note}>Kept on your account, so the map opens the same way on every computer and phone.</Text>
         </View>
       </ScrollView>
-      {picker !== null ? <RangePicker page={page} compact={compact} anchor={picker} onClose={() => setPicker(null)} /> : null}
+      {picker ? <RangePicker page={page} compact={compact} onClose={() => setPicker(false)} /> : null}
     </View>
   );
 }
@@ -252,6 +245,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         accessibilityLabel={title}
         style={styles.sectionHead}
       >

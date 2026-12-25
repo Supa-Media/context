@@ -21,6 +21,9 @@
  * every row judged against every rule (`canSee`) in one unbroken turn, about 110 ms on a laptop for 6,000 rows and 200
  * folder rules, several times that in the object. Now rows come `GREP_LIST_ROWS` at a time and are judged
  * `GREP_JUDGE_ROWS` at a time, with a turn between each.
+ *
+ * Where the object serves its trigram index (`store.grepIndexServes`), `grepIndex.js` answers instead, from the few
+ * notes that can match, and what is below answers whenever it cannot. Both give the same matches and the same cursor.
  */
 
 import { compareKeys } from "../tree/served.js";
@@ -31,9 +34,11 @@ import { TEX_TABLES, texObjects } from "../texStore/objects.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { isEncryptedNote } from "../encryption.js";
 import { isArchived } from "../search/priors.js";
-import { compileGlob, compileGrep, matchingLines, PATTERN_CAP } from "../search/grep.js";
+import { compileGlob, compileGrep, matchingLines, PATTERN_CAP, planGrep } from "../search/grep.js";
+import { waitForMarks } from "./marks.js";
 import { FILE_SHAPES } from "./rows.js";
-import { limitWorkspaceGrep } from "./grepConcurrency.js";
+import { GREP_BUSY, limitWorkspaceGrep, takeWideGrepTurn } from "./grepConcurrency.js";
+import { isCodeResult } from "../privacy/strangerNotes.js";
 
 /** Bytes of note text one call reads at most: about a quarter of a second of this object's time. */
 export const GREP_BYTES_PER_CALL = 24 * 1024 * 1024;
@@ -48,6 +53,10 @@ export const GREP_JUDGE_ROWS = 250;
 export const GREP_OBJECT_LINES_MAX = 500;
 
 const NOT_SERVED = Object.freeze({ served: false });
+/** A change was still coming when its turn came: the gateway greps for itself, or says to try again. */
+const BEHIND = Object.freeze({ served: false, behind: true });
+/** A folder the reader may not see answers as an empty one. */
+const NOTHING = Object.freeze({ served: true, notes: [], total: 0, before: 0, read: 0, encrypted: 0, cursor: null });
 const decoder = new TextDecoder();
 
 /** One turn of the event loop, so this object answers what is waiting before a grep goes on. */
@@ -94,12 +103,54 @@ async function filesUnderInTurns(rows, prefix, yieldTo) {
   }
 }
 
+/** A folder no note is in: a hidden folder is asked for as this, so it costs and answers what an absent one does. */
+const NOWHERE = "\u0001";
+
+/** The error's kind alone: its message can quote the pattern. */
+const indexFailed = (error) => {
+  console.error(JSON.stringify({ event: "grep_index_failed", kind: error instanceof Error ? error.name : typeof error }));
+  return null;
+};
+
+/** What the index can be asked for a pattern, or `null` where it cannot be. */
+function planned(store, fields) {
+  if (store.grepIndexServes !== true || !store.grepIndex) return null;
+  try {
+    return planGrep(fields.pattern, { regex: fields.regex === true, caseSensitive: fields.caseSensitive === true });
+  } catch (error) {
+    return indexFailed(error);
+  }
+}
+
+/** The index's answer (`grepIndex.js`), or `null` where the grep below must give it: too far behind, or it failed. */
+async function fromIndex(store, judge, plan, { folder, files, base, glob, matcher, cursor, limit, yieldTo }) {
+  try {
+    const inside = base !== "" && (folder === "" || `${base}/`.startsWith(`${folder}/`));
+    const hidden = folder !== "" && !folderVisibleAtScope(folder, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
+    const answer = await store.grepIndex.grep({
+      plan, matcher, judge, glob, cursor, limit, yieldTo,
+      folder: hidden ? NOWHERE : inside ? base : folder,
+      // A pattern with no wildcard is one note's path.
+      exact: !hidden && inside && !/[*?{]/.test(files) ? files : null,
+      archive: isArchived(`${folder}/x`),
+      maxBytes: GREP_BYTES_PER_CALL,
+      maxLines: GREP_OBJECT_LINES_MAX,
+    });
+    if (answer === null) return null;
+    return { served: true, indexed: true, notes: answer.notes, read: answer.read, encrypted: answer.encrypted, cursor: answer.cursor, total: null, before: null };
+  } catch (error) {
+    return indexFailed(error);
+  }
+}
+
 /**
- * @param {{rows: ReturnType<import("./rows.js").workspaceRows>, objects: {get(key: string, options?: object): object|null}, sql?: object}} store
+ * @param {{rows: ReturnType<import("./rows.js").workspaceRows>, objects: {get(key: string, options?: object): object|null}, sql?: object, grepIndex?: object|null, grepIndexServes?: boolean}} store
  * @param {ReturnType<import("./serve.js").judgeFor>} judge
  * @param {{pattern?: unknown, regex?: unknown, caseSensitive?: unknown, folder?: unknown, files?: unknown, cursor?: unknown, limit?: unknown}} fields
+ * `settle` is asked after every wait for a turn: the reader judged afresh, or null while a change is still coming
+ * (`marks.js`).
  */
-export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, concurrencyEnabled = store.grepConcurrencyEnabled !== false } = {}) {
+export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, settle = async () => judge, concurrencyEnabled = store.grepConcurrencyEnabled !== false } = {}) {
   if (judge.clearance === null || judge.parsed === null) return NOT_SERVED;
   const folder = folderPathOf(typeof fields?.folder === "string" ? fields.folder : "");
   if (folder === null) return { served: true, error: "invalid folder" };
@@ -107,44 +158,111 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, conc
   const cursor = typeof fields?.cursor === "string" && fields.cursor !== "" && fields.cursor.length <= 1024 ? fields.cursor : null;
   const limit = Math.max(1, Math.min(GREP_OBJECT_LINES_MAX, Number.isInteger(fields?.limit) ? fields.limit : 100));
   let glob = null;
+  let base = "";
   if (typeof fields?.files === "string" && fields.files !== "") {
     const compiled = compileGlob(fields.files);
     if (compiled.error) return { served: true, error: compiled.error };
     glob = compiled.test;
+    base = compiled.base;
   }
   const matcher = compileGrep(fields.pattern, { regex: fields.regex === true, caseSensitive: fields.caseSensitive === true });
   if (matcher.error) return { served: true, error: matcher.error };
 
+  let turn = null;
   try {
-    const { rules, overrides } = judge.parsed;
-    const prefix = folder === "" ? "" : `${folder}/`;
-    // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does (`manifestPage`).
-    const under = await filesUnderInTurns(store.rows, prefix, yieldTo);
-    if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, notes: [], total: 0, before: 0, read: 0, encrypted: 0, cursor: null };
-    const askedArchive = isArchived(`${folder}/x`);
-    const candidates = [];
-    for (let at = 0; at < under.length; at += GREP_JUDGE_ROWS) {
-      if (at > 0) await yieldTo();
-      for (const row of under.slice(at, at + GREP_JUDGE_ROWS)) {
-        if (isNotePath(row.path) && (askedArchive || !isArchived(row.path)) && (glob === null || glob(row.path)) && judge.sees(row)) candidates.push(row);
-      }
-    }
-    candidates.sort((a, b) => compareKeys(a.path, b.path));
-    const total = candidates.length;
-    const start = cursor === null ? 0 : candidates.findIndex((row) => compareKeys(row.path, cursor) > 0);
-    const rest = start === -1 ? [] : candidates.slice(start);
+    // Decided by what was asked, never by what the folder holds, so a wait or `GREP_BUSY` says nothing of a hidden one.
+    const wide = folder === "" && base === "";
+    /** The reader judged by what holds now, after a wait; answers what to say instead where they cannot be. */
+    const judgeAgain = async () => {
+      judge = await settle();
+      if (judge === null) return BEHIND;
+      return judge.clearance === null || judge.parsed === null ? NOT_SERVED : null;
+    };
+    const waitTurn = async () => {
+      const askedAt = Date.now();
+      turn = await takeWideGrepTurn(store);
+      return turn === null ? { served: true, error: GREP_BUSY, queueWaitMs: Date.now() - askedAt } : await judgeAgain();
+    };
 
-    if (total > 250) {
-      const queued = await limitWorkspaceGrep(store, concurrencyEnabled, () => readCandidates(store, rest, total, total - rest.length, limit, matcher, yieldTo));
-      return { ...queued.value, queueWaitMs: queued.queueWaitMs };
+    const plan = planned(store, fields);
+    if (plan !== null) {
+      // Nothing the index can narrow: it reads as many notes as the grep below, so it takes a turn as that does.
+      if (plan.match === "" && wide && concurrencyEnabled) {
+        const refused = await waitTurn();
+        if (refused !== null) return refused;
+      }
+      const files = glob === null ? "" : fields.files.trim().replace(/^\/+/, "");
+      const indexed = await fromIndex(store, judge, plan, { folder, files, base, glob, matcher, cursor, limit, yieldTo });
+      if (indexed !== null) return { ...indexed, queueWaitMs: turn?.waitedMs ?? 0 };
+      // The index may have stood aside because the rules changed under it.
+      const refused = await judgeAgain();
+      if (refused !== null) return refused;
     }
-    return { ...await readCandidates(store, rest, total, total - rest.length, limit, matcher, yieldTo), queueWaitMs: 0 };
+
+    // A pattern that names its folder (`inbox/mail/direct/a.md`) lists that folder, never the whole tree.
+    const within = base !== "" && (folder === "" || `${base}/`.startsWith(`${folder}/`)) ? base : folder;
+    const prefix = within === "" ? "" : `${within}/`;
+    if (wide && concurrencyEnabled && turn === null) {
+      const refused = await waitTurn();
+      if (refused !== null) return refused;
+    }
+    const turnWaitMs = turn?.waitedMs ?? 0;
+    const ask = { folder, prefix, glob, cursor };
+    let listed = await listFor(store, judge, ask, yieldTo);
+    if (listed === null) return NOTHING;
+    if (listed.total <= 250) return { ...await readCandidates(store, listed, limit, matcher, yieldTo), queueWaitMs: turnWaitMs };
+
+    const reading = limitWorkspaceGrep(store, concurrencyEnabled, async (waited) => {
+      if (!waited) return readCandidates(store, listed, limit, matcher, yieldTo);
+      const now = await settle();
+      if (now === null) return BEHIND;
+      if (now.clearance === null || now.parsed === null) return NOT_SERVED;
+      // Listed again, not only judged again: a note may have moved.
+      const fresh = await listFor(store, now, ask, yieldTo);
+      return fresh === null ? NOTHING : readCandidates(store, fresh, limit, matcher, yieldTo);
+    });
+    // One that did not wait has begun reading by now; one that waits holds no list meanwhile.
+    listed = null;
+    const queued = await reading;
+    const queueWaitMs = turnWaitMs + queued.queueWaitMs;
+    // `total` counts only notes this reader may see, so this too says nothing of a hidden one.
+    if (queued.value === null) return { served: true, error: GREP_BUSY, queueWaitMs };
+    return { ...queued.value, queueWaitMs };
   } finally {
+    turn?.end();
     matcher.release();
   }
 }
 
-async function readCandidates(store, rest, total, before, limit, matcher, yieldTo) {
+/**
+ * `ws.grep` for the reader `judgeNow` answers for. A grep may wait for its turn, so it settles again once that comes, as
+ * `serve.js` `settledAnswer` does before any answer.
+ */
+export function settledGrep(store, judgeNow, fields) {
+  return grepHere(store, judgeNow(), fields, { settle: async () => ((await waitForMarks(store.marks ?? null)) ? null : judgeNow()) });
+}
+
+/** The notes one ask is about that `judge` may see, in order from its cursor; null for a folder it may not see. */
+async function listFor(store, judge, { folder, prefix, glob, cursor }, yieldTo) {
+  // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does (`manifestPage`).
+  const under = await filesUnderInTurns(store.rows, prefix, yieldTo);
+  if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, judge.parsed.rules, judge.parsed.overrides)) return null;
+  const askedArchive = isArchived(`${folder}/x`);
+  const candidates = [];
+  for (let at = 0; at < under.length; at += GREP_JUDGE_ROWS) {
+    if (at > 0) await yieldTo();
+    for (const row of under.slice(at, at + GREP_JUDGE_ROWS)) {
+      if (isNotePath(row.path) && (askedArchive || !isArchived(row.path)) && (glob === null || glob(row.path)) && judge.sees(row)) candidates.push(row);
+    }
+  }
+  candidates.sort((a, b) => compareKeys(a.path, b.path));
+  const total = candidates.length;
+  const start = cursor === null ? 0 : candidates.findIndex((row) => compareKeys(row.path, cursor) > 0);
+  const rest = start === -1 ? [] : candidates.slice(start);
+  return { rest, total, before: total - rest.length };
+}
+
+async function readCandidates(store, { rest, total, before }, limit, matcher, yieldTo) {
     let texHeld = null;
     const texNotes = () => (texHeld ??= texObjects(store.sql, { tables: TEX_TABLES }));
     const notes = [];
@@ -176,7 +294,7 @@ async function readCandidates(store, rest, total, before, limit, matcher, yieldT
       // A note is never split across calls: the one that reaches the limit gives every matching line it holds.
       const found = matchingLines(text, matcher, GREP_OBJECT_LINES_MAX);
       if (found.length === 0) continue;
-      notes.push({ path: row.path, found });
+      notes.push({ path: row.path, found, ...(isCodeResult(row.path, text) ? { untrusted: true } : {}) });
       lines += found.length;
     }
     const more = read < rest.length;

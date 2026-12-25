@@ -77,7 +77,7 @@ async function grant(t: TestConvex, workspaceId: Id<"workspaces">, userId: Id<"u
 
 describe("which object a write lands in", () => {
   test("a membership changes its workspace's members and its person's reach; a group chat's grant reaches nobody", () => {
-    expect(targetsOf({ id: "x", op: "insert", table: "workspaceMembers", doc: { workspaceId: "w", userId: "u" } }).map((target) => target.table)).toEqual(["members", "reach"]);
+    expect(targetsOf({ id: "x", op: "insert", table: "workspaceMembers", doc: { workspaceId: "w", userId: "u" } }).map((target) => "table" in target && target.table)).toEqual(["members", "reach"]);
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "claude" } })).toEqual([{ kind: "person", userId: "u", table: "connections" }]);
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "claude", texGroup: {} } })).toEqual([]);
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "context_texts" } })).toEqual([]);
@@ -90,11 +90,15 @@ describe("which object a write lands in", () => {
       { kind: "person", userId: "u", table: "reach" },
     ]);
     expect(targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { granteeKind: "group", granteeGroupId: "g", workspaceId: "w" } })).toEqual([
+      { kind: "workspace", workspaceId: "w", table: "grantFacts" },
       { kind: "holders", workspaceId: "w", groupId: "g", table: "reach" },
     ]);
     expect(targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { granteeKind: "email", granteeEmail: "a@example.invalid", workspaceId: "w" } })).toEqual([
+      { kind: "workspace", workspaceId: "w", table: "grantFacts" },
       { kind: "recipient", recipientKind: "email", recipient: "a@example.invalid", table: "reach" },
     ]);
+    const group = (op: "insert" | "before" | "after") => targetsOf({ id: "g", op, table: "workspaceGroups", doc: { workspaceId: "w" } }).map((target) => "table" in target && target.table);
+    expect([group("insert"), group("before"), group("after")]).toEqual([["members"], ["members", "grantFacts"], ["members", "grantFacts"]]);
   });
 });
 
@@ -208,7 +212,7 @@ function fakeDoor() {
 }
 
 describe("through a real mutation", () => {
-  test("revoking a connection in the app is queued on dual and refused on object", async () => {
+  test("revoking a connection in the app is queued on dual, and on object queued for the object first", async () => {
     const { t, ownerPersonal, owner } = await world();
     const first = await grant(t, ownerPersonal, owner);
     await setHomes(t, ownerPersonal, { personAccess: "dual" });
@@ -217,8 +221,7 @@ describe("through a real mutation", () => {
 
     const second = await grant(t, ownerPersonal, owner);
     await setHomes(t, ownerPersonal, { personAccess: "object" });
-    const refused = await asUser(t, owner).mutation(api.functions.grants.revokeGrant, { grantId: second }).catch((error) => error);
-    expect(errorCode(refused)).toBe(WORKSPACE_SWITCHED);
+    expect(await asUser(t, owner).mutation(api.functions.grants.revokeGrant, { grantId: second })).toEqual({ revoked: false, pending: true });
     expect((await t.run((ctx) => ctx.db.get(second)))?.status).toBe("active");
   });
 });

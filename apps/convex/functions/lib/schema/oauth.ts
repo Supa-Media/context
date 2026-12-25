@@ -328,6 +328,11 @@ export const oauthTables = {
     pathTokenRoute: v.optional(v.string()),
     /** Retired, never read or written: a bot's binding is kept in its workspace's object (`apps/mcp/src/workspaceStore/mailBots.js`). */
     bots: v.optional(v.array(v.object({ workspaceId: v.id("workspaces"), bot: v.string(), name: v.string() }))),
+    /**
+     * When this connection's own person, as staff, let it set feature flags (`lib/flagConnections.ts`). Absent: it may
+     * not. On the grant so the yes ends with the connection and never covers another one.
+     */
+    maySetFlags: v.optional(v.object({ at: v.number() })),
     createdAt: v.number(),
     revokedAt: v.optional(v.number()),
   })
@@ -337,6 +342,8 @@ export const oauthTables = {
     // The live connections alone, so a list of them never reads the revoked
     // rows nothing sweeps (`grants.listGrants` with `activeOnly`).
     .index("by_workspace_status", ["workspaceId", "status"])
+    /** The active grants of AI apps, without Context's own (`lib/outsideGrants.ts`). */
+    .index("by_status_client", ["status", "clientId"])
     .index("by_workspace_user_status", ["workspaceId", "userId", "status"])
     // The console mint's read (`agentGrant.applyConsoleGrantWork`): one
     // client's live rows for a person in a workspace, so another client's
@@ -346,7 +353,8 @@ export const oauthTables = {
     .index("by_refresh_token", ["hashedRefreshToken"])
     .index("by_access_token", ["hashedAccessToken"])
     .index("by_previous_refresh_token", ["previousHashedRefreshToken"])
-    .index("by_path_token_seen", ["pathTokenSeenAt"]),
+    .index("by_path_token_seen", ["pathTokenSeenAt"])
+    .index("by_may_set_flags", ["maySetFlags.at"]),
 
   /**
    * A texting grant's access tokens that a newer mint replaced but that have

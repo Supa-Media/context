@@ -498,7 +498,8 @@ export function expressLink(
   if (style === "bare") {
     file = targetPath.slice(targetPath.lastIndexOf("/") + 1);
   } else if (style === "rooted") {
-    file = targetPath;
+    // `/index.md` keeps its slash: without it a top-level note's path is a bare name, which another note can carry.
+    file = written.startsWith("/") ? `/${targetPath}` : targetPath;
   } else {
     const relative = relativePath(dirOf(referrerPath), targetPath);
     /*

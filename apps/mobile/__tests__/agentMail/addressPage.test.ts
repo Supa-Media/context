@@ -124,20 +124,24 @@ describe("what is opened is in the address", () => {
     expect(find("agent-mail-thread")).toBeNull();
     expect(topic("Winch parts")).toBeDefined();
     await bar.step(-1);
-    expect(find("agent-mail-topics")!.textContent).toContain("Waiting on you");
+    expect(find("agent-mail-topics")!.textContent).toContain("Your turn");
     await bar.step(2);
     expect(find("agent-mail-log")!.textContent).toContain("The winch parts came this morning");
     expect(bar.steps).toHaveLength(3);
   });
 
-  test("what the page does by itself is not a step: a chat's only thread opens on the chat's own", async () => {
+  test("with room for an inbox a chat's only topic is not opened for the reader: the chat is one step, the topic another", async () => {
     const { bar } = await show("/mail/harbor");
     await press(chatRow("Bram"));
-    expect(find("agent-mail-log")!.textContent).toContain("No cracks");
+    expect(find("agent-mail-log")).toBeNull();
     expect(bar.steps).toHaveLength(2);
+    expect(bar.url).not.toContain("?thread=");
+    await press(host.querySelector<HTMLElement>('[data-testid^="agent-mail-topic-"]'));
+    expect(find("agent-mail-log")!.textContent).toContain("No cracks");
+    expect(bar.steps).toHaveLength(3);
     expect(bar.url).toContain("?thread=");
-    await bar.step(-1);
-    expect(find("agent-mail-topics")!.textContent).toContain("Waiting on you");
+    await bar.step(-2);
+    expect(find("agent-mail-topics")!.textContent).toContain("Your turn");
   });
 
   test("the press after one of those is a step again", async () => {
@@ -226,7 +230,7 @@ describe("a refresh, or a link", () => {
     expect(bar.url).toMatch(/\?view=asks&thread=/);
     await refresh(bar);
     expect(find("agent-mail-log")!.textContent).toContain("slipway plan is ready");
-    expect(find("agent-mail-topics")!.textContent).toContain("Waiting on you");
+    expect(find("agent-mail-topics")!.textContent).toContain("Your turn");
   });
 
   test("shows what was closed for the reader, and the thread or page opened from it", async () => {
@@ -271,14 +275,14 @@ describe("a refresh, or a link", () => {
     await press("agent-mail-asks");
     expect(bar.url).toBe("/mail/harbor?view=asks");
     await refresh(bar, 390);
-    expect(find("agent-mail-topics")!.textContent).toContain("Waiting on you");
+    expect(find("agent-mail-topics")!.textContent).toContain("Your turn");
   });
 
   test("a page that isn't mail opens beside the asks, and one that isn't theirs is the same answer", async () => {
     const mail = fakeMail();
     const page = await show("/mail/harbor/projects/slipway/plan.md", { mail });
     expect(page.bar.url).toBe("/mail/harbor/projects/slipway/plan.md?view=asks");
-    expect(find("agent-mail-topics")!.textContent).toContain("Waiting on you");
+    expect(find("agent-mail-topics")!.textContent).toContain("Your turn");
     const theirs = await show("/mail/harbor/inbox/mail/direct/someone-else.md?thread=t_1", { mail });
     expect(theirs.bar.url).toBe("/mail/harbor/inbox/mail/direct/someone-else.md?view=asks");
     expect(find("agent-mail-log")).toBeNull();
@@ -325,7 +329,8 @@ describe("a refresh, or a link", () => {
     await press(chatRow("Odette"));
     await act(async () => answer());
     await settle();
-    expect(find("agent-mail-log")!.textContent).toContain("Red sails");
+    expect(find("agent-mail-finding")).toBeNull();
+    expect(find("agent-mail-topics")!.textContent).toContain("Red sails");
     expect(late.bar.steps).toHaveLength(2);
   });
 });

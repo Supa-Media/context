@@ -15,6 +15,7 @@ import { isPerson, whenLabel } from "./model";
 import { TEX_AUTHOR } from "./tex/contract";
 import { delegateLabel } from "./mentions";
 import { texMarkNode } from "../../../chaos/texMarkDom";
+import { isComposing } from "../../../engine/composing";
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -164,10 +165,10 @@ export function composer(
   };
   input.addEventListener("keydown", (event) => {
     event.stopPropagation();
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !isComposing(event)) {
       event.preventDefault();
       send();
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" && !isComposing(event)) {
       event.preventDefault();
       onCancel();
     }

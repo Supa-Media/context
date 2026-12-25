@@ -9,9 +9,10 @@
  * `profile` is the owner's saved Browser Use profile, made by the control
  * plane, and every browser of that owner opens it: it keeps sign-ins the jar
  * cannot (a Google sign-in bound to the browser's own key). The sealed jar is
- * restored only onto a browser with no profile, a new one (`profileNew`), or
- * one Browser Use no longer has, which the answer names (`profileGone`) so
- * the gateway asks for a new one. A Browserbase profile id is never sent.
+ * restored only onto a browser with no profile, a new one (`profileNew`) as
+ * its browser starts, or one Browser Use no longer has, which the answer names
+ * (`profileGone`) so the gateway asks for a new one. A Browserbase profile id
+ * is never sent.
  *
  * Browserbase's upload and download storage is not used here. A download or
  * upload step runs on the page alone, and fails honestly when that is not enough.
@@ -304,7 +305,9 @@ async function runOnBrowserUse(
       createdNew = true;
     }
     // A profile in use holds newer sign-ins than the jar, among them ones bound to that browser, which an older copy would break.
-    const restoreJar = profile === null || profileNew || profileGone;
+    // So a new profile is given the jar only by the call that starts its browser: in one already running, the person may
+    // have signed in since (a take-over link, or a job that waited for the browser), and that sign-in is the newer.
+    const restoreJar = profile === null || (profileNew && createdNew) || profileGone;
     const deadline = Date.now() + caps.jobMinutes * 60_000;
     const driveWithinCap = async (): Promise<DriveResult> => {
       const left = deadline - Date.now();

@@ -44,7 +44,7 @@ describe("the gateway's metric readings", () => {
       if (refuse && metrics.length < MAX_METRICS) return { status: 503, json: async () => ({}) };
       return { status: 200, json: async () => ({ ...answer, readings: metrics.map((path) => ({ path, found: false })) }) };
     }) as unknown as typeof fetch;
-    const ask = () => askEveryReading({ url: "https://gateway.test/files/metrics", paths, token: async () => "t", fetchImpl });
+    const ask = () => askEveryReading({ url: "https://gateway.test/files/metrics", paths, token: async () => "t", fetchImpl, busyWaitMs: 0 });
     expect([...((await ask()) as Map<string, unknown>).keys()]).toEqual(paths);
     expect(asked).toEqual([MAX_METRICS, 16]);
     refuse = true;
@@ -70,6 +70,23 @@ describe("the gateway's metric readings", () => {
     expect(readings instanceof Map && readings.size).toBe(3);
     expect(calls).toBe(2);
     expect(sent[0]).toEqual({ version: METRICS_VERSION, metrics: ["data/metrics/revenue.md"] });
+  });
+
+  // SABOTAGE: drop the 503 branch in `askReadings` → this fails.
+  test("a busy workspace is asked once more, and no more than that", async () => {
+    let calls = 0;
+    let busy = 1;
+    const fetchImpl = (async () => {
+      calls += 1;
+      return calls <= busy ? { status: 503, json: async () => ({ error: "workspace_busy" }) } : { status: 200, json: async () => answer };
+    }) as unknown as typeof fetch;
+    const ask = () => askReadings({ url: "https://gateway.test/files/metrics", paths: ["data/metrics/revenue.md"], token: async () => "t", fetchImpl, busyWaitMs: 0 });
+    expect((await ask()) instanceof Map).toBe(true);
+    expect(calls).toBe(2);
+    calls = 0;
+    busy = 9;
+    expect(await ask()).toBeNull();
+    expect(calls).toBe(2);
   });
 
   test("a workspace not in its object, and a failed ask, leave the page to work the metrics out itself", async () => {

@@ -112,7 +112,6 @@ import * as links from "./functions/lib/gatewayRoutes/links";
 import * as vault from "./functions/lib/gatewayRoutes/vault";
 import * as vaultText from "./functions/lib/gatewayRoutes/vaultText";
 import * as accountName from "./functions/lib/gatewayRoutes/accountName";
-import * as grantReader from "./functions/lib/gatewayRoutes/grantReader";
 import * as groupHolds from "./functions/lib/gatewayRoutes/groupHolds";
 import * as personEmail from "./functions/lib/gatewayRoutes/personEmail";
 import * as personMail from "./functions/lib/gatewayRoutes/personMail";
@@ -125,6 +124,7 @@ import * as renderPass from "./functions/lib/gatewayRoutes/renderPass";
 import { gatewayPageCoverHandler, MAX_COVER_REQUEST_BYTES } from "./functions/lib/gatewayRoutes/pageCover";
 import * as workspaceRoutes from "./functions/lib/gatewayRoutes/workspaces";
 import * as feedback from "./functions/lib/gatewayRoutes/feedback";
+import * as flagConnections from "./functions/lib/gatewayRoutes/flagConnections";
 import * as texReview from "./functions/lib/gatewayRoutes/texReview";
 import * as agentTexts from "./functions/lib/gatewayRoutes/agentTexts";
 import * as agentTextMoves from "./functions/lib/gatewayRoutes/agentTextMoves";
@@ -812,8 +812,6 @@ export const gatewayVaultText = gatewayRoute(vaultText.gatewayVaultTextHandler);
 http.route({ path: "/gateway/vault/text", method: "POST", handler: gatewayVaultText });
 export const gatewayAccountName = gatewayRoute(accountName.gatewayAccountNameHandler); // their own name, from their own chat with Tex (`accountName.ts`)
 http.route({ path: "/gateway/account/name", method: "POST", handler: gatewayAccountName });
-export const gatewayGrantReader = gatewayRoute(grantReader.gatewayGrantReaderHandler); // who reads through a grant, for the object that judges it (`grantReader.ts`)
-http.route({ path: "/gateway/grant-reader", method: "POST", handler: gatewayGrantReader });
 // An answer held from a group chat, and the asker's yes that shares it (`groupHolds.ts`).
 export const gatewayGroupHold = gatewayRoute(groupHolds.gatewayGroupHoldHandler);
 http.route({ path: "/gateway/group/hold", method: "POST", handler: gatewayGroupHold });
@@ -878,6 +876,7 @@ http.route({ path: "/gateway/calendar/days", method: "POST", handler: gatewayPer
 export const gatewayFeedback = gatewayRoute(feedback.gatewayFeedbackHandler);
 
 http.route({ path: "/gateway/feedback", method: "POST", handler: gatewayFeedback });
+http.route({ path: "/gateway/flags", method: "POST", handler: gatewayRoute(flagConnections.gatewayFlagsHandler) });
 
 // Tex's review of a finished conversation: scores for everyone, words only where everyone said yes.
 http.route({ path: "/gateway/tex-review", method: "POST", handler: gatewayRoute(texReview.gatewayTexReviewHandler) });

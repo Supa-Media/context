@@ -110,12 +110,14 @@ import { isStagingPersonaSession, isStagingPersonaWorkspace, STAGING_REFUSED } f
 import { isGroupSession, logStagingGroup, stagingGroupCheckFailed } from "./http/stagingGroup.js";
 import { isStagingDeveloperWorkspace } from "./http/stagingDevelopers.js";
 import { serveRunnerGate } from "./botRunner/gate.js";
+import { serveTexBotMessage } from "./botRunner/texBots.js";
 import { resolvePresentedSession } from "./http/presentedToken.js";
 import { createControlPlane } from "./controlPlane.js";
 import { serveTexMcp } from "./http/texMcpDoor.js";
 import { TEX_STAGING_DEPLOYMENT } from "./context/identity.js";
 import { hearForTexts, TEXTS_HEAR_PATH } from "./http/textsHear.js";
 import { PresenceRoom as PresenceRoomDurableObject } from "./presenceRoom.js";
+import { BotStore as BotStoreDurableObject } from "./botStore.js";
 import { TexStore as TexStoreDurableObject } from "./texStore.js";
 import { WorkspaceStore as WorkspaceStoreDurableObject } from "./workspaceStore.js";
 import { BenchStore as BenchStoreObject } from "./searchBench/store.js";
@@ -190,6 +192,8 @@ export const LiveTicket = LiveTicketObject;
 
 /** Tex's notes, one Durable Object per person and per group chat (`texStore.js`). */
 export const TexStore = TexStoreDurableObject;
+/** One bot's own chats, one Durable Object per bot (`botStore.js`). */
+export const BotStore = BotStoreDurableObject;
 // Tex's live objects (each chat's `TexChat`, each job's `TexJob`) are Tex's Worker's (Supa-Media/tex): this gateway
 // reaches them by `script_name` where Tex runs beside it, and exports none of them, so it imports no Tex code for them.
 /** The search quality log's key root (`search/qualityKeyObject.js`), reached only from this Worker. */
@@ -284,6 +288,21 @@ export const TexMcpStaging = {
 };
 
 /**
+ * A message for a bot on Tex's system (`botRunner/texBots.js`, SUPA-367), for this deployment's workspace objects alone:
+ * through `ctx.exports` where this Worker holds them, and through their own Worker's `TEX_BOT_GATE` binding where it
+ * does not (`scripts/workspace-store-worker.mjs`). A named entrypoint has no public URL.
+ */
+export const TexBotGate = {
+  async fetch(request, env) {
+    try {
+      return await serveTexBotMessage(request, env);
+    } catch {
+      return json({ error: "server_error" }, 500);
+    }
+  },
+};
+
+/**
  * The bot runner's door (`botRunner/gate.js`), for the bot runner Worker alone (`infra/bot-runner`): a run's start,
  * with its per-run grant and its credential opened from the vault, its transcript, and its end. A named entrypoint has
  * no public URL.
@@ -317,7 +336,14 @@ const gatewayWorker = {
       if (missing.length) return json({ error: "control_plane_not_configured", settings: missing }, 503);
       // Every request counted by route and client kind, so a busy minute names who made it (`observability/callCounts.js`).
       const began = Date.now();
-      const response = await route(request, env, ctx);
+      let response;
+      try {
+        response = await route(request, env, ctx);
+      } catch (error) {
+        // A request that failed is counted too, as the status answered below: the slowest often end here.
+        countInbound(env, request, error instanceof NoteCapReached ? 403 : error instanceof WorkspaceBusy ? 503 : 500, Date.now() - began);
+        throw error;
+      }
       countInbound(env, request, response?.status, Date.now() - began);
       return response;
     } catch (error) {

@@ -1,10 +1,10 @@
 /**
- * What can be done to a chat where it is listed: pinned to the top, or unpinned. A pointer finds it in the row's three
+ * What can be done to a chat where it is listed: pinned to the top, or unpinned, or put in a section of the reader's. A pointer finds it in the row's three
  * dots, the keyboard with P on the chat, and a finger by holding it.
  */
 
 import { useRef, useState, type ReactNode } from "react";
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import { pageOnComputer } from "../../../app/density";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
@@ -12,6 +12,8 @@ import { Menu } from "../../../design/components/Menu";
 import { anchorFromEvent, measureAnchor } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import { useColors } from "../../../design/theme";
+import { space } from "../../../design/tokens";
+import type { MenuItem } from "../../files/menuItem";
 import { LONG_PRESS_MS } from "../../files/rowInteractionContract";
 import { useMailLook } from "./look";
 
@@ -27,15 +29,42 @@ export interface Holds {
 /** A chat nothing is done to where it is drawn. */
 export const NOT_HELD: Holds = { over: false, dots: false };
 
-export function ChatActs({ chat, name, pinned, onPin, dots, style, children }: {
+/** The sections a chat can go in, and what is done with one. */
+export interface SectionActs {
+  names: readonly string[];
+  /** The one this chat is in. */
+  mine: string | undefined;
+  /** Into this one, or with null out of the one it is in. */
+  onMove: (name: string | null, byKey: boolean) => void;
+  /** Into one it has yet to name. */
+  onNew: (byKey: boolean) => void;
+}
+
+type Item = "pin" | "section" | "section-new" | "section-none" | `in:${string}`;
+
+/** Move to section: each of theirs, a new one, and out of the one it is in. */
+const sectionItem = ({ names, mine }: SectionActs, color: string): MenuItem<Item> => ({
+  id: "section",
+  label: "Move to section",
+  leading: <Icon name="folder" size={16} color={color} />,
+  testID: "agent-mail-section",
+  items: [
+    ...names.map((name) => ({ id: `in:${name}` as const, label: name, checked: name === mine })),
+    { id: "section-new", label: "New section", separatorBefore: names.length > 0, leading: <Icon name="plus" size={16} color={color} />, testID: "agent-mail-section-new" },
+    ...(mine === undefined ? [] : [{ id: "section-none" as const, label: `Take out of ${mine}`, testID: "agent-mail-section-none" }]),
+  ],
+});
+
+export function ChatActs({ chat, name, pinned, onPin, sections, dots, children }: {
   chat: string;
   name: string;
   pinned: boolean;
   /** `byKey`: with P, or from a menu the keyboard opened, so the keyboard goes with the chat to its new place. */
   onPin: (byKey: boolean) => void;
-  /** Where the three dots sit over what is drawn, and how big they are; null where there is no room for them. */
-  dots: { top: number; right: number; size: number } | null;
-  style?: StyleProp<ViewStyle>;
+  /** Absent where a chat is only a face: P pins it there. */
+  sections?: SectionActs;
+  /** How far from the end the three dots sit, on the row's middle, and how big they are; null where there is no room for them. */
+  dots: { right: number; size: number } | null;
   children: (holds: Holds) => ReactNode;
 }) {
   const colors = useColors();
@@ -74,21 +103,28 @@ export function ChatActs({ chat, name, pinned, onPin, dots, style, children }: {
       ref={holder}
       onPointerEnter={(event) => event.nativeEvent.pointerType !== "touch" && setOver(true)}
       onPointerLeave={() => setOver(false)}
-      style={[NO_SELECT, style]}
+      style={NO_SELECT}
       {...(Platform.OS === "web" ? ({ ...keys, ...(pointer ? {} : touches) } as object) : {})}
     >
       {children({ over: lit, dots: shown, ...(pointer ? {} : { onLongPress: hold, delayLongPress: LONG_PRESS_MS }) })}
       {!pointer || dots === null ? null : (
         // Always there for the keyboard, which shows them by reaching them.
-        <View style={[styles.dots, { top: dots.top, right: dots.right }, shown ? null : styles.away]} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+        <View style={[styles.dots, { right: dots.right }, shown ? null : styles.away]} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
           <Button kind="icon" size="sm" label={`More for ${name}`} hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event), byKey: (event.nativeEvent as { detail?: number }).detail === 0 })} style={{ width: dots.size, height: dots.size }} icon={({ color }) => <Icon name="more" size={16} color={color} />} testID={`agent-mail-more-${chat}`} />
         </View>
       )}
       {menu === null ? null : (
-        <Menu<"pin">
-          items={[{ id: "pin", label: pinned ? "Unpin" : "Pin to top", ...(pointer ? { shortcut: "P" } : {}), leading: <Icon name="pin" size={16} color={colors.accent} />, testID: "agent-mail-pin" }]}
+        <Menu<Item>
+          items={[{ id: "pin", label: pinned ? "Unpin" : "Pin to top", ...(pointer ? { shortcut: "P" } : {}), leading: <Icon name="pin" size={16} color={colors.accent} />, testID: "agent-mail-pin" }, ...(sections === undefined ? [] : [sectionItem(sections, colors.accent)])]}
           anchor={menu.anchor}
-          onSelect={() => act(menu.byKey)}
+          onSelect={(id) => {
+            if (id === "pin") return act(menu.byKey);
+            setMenu(null);
+            setOver(false);
+            if (id === "section-new") sections?.onNew(menu.byKey);
+            else if (id === "section-none") sections?.onMove(null, menu.byKey);
+            else if (id.startsWith("in:") && id.slice(3) !== sections?.mine) sections?.onMove(id.slice(3), menu.byKey);
+          }}
           onDismiss={() => setMenu(null)}
         />
       )}
@@ -98,4 +134,4 @@ export function ChatActs({ chat, name, pinned, onPin, dots, style, children }: {
 
 /** Holding a chat is for its menu, so a phone's browser must not start picking its words. */
 const NO_SELECT = (Platform.OS === "web" ? { userSelect: "none", WebkitTouchCallout: "none" } : {}) as ViewStyle;
-const styles = StyleSheet.create({ dots: { position: "absolute" }, away: { opacity: 0, pointerEvents: "none" } });
+const styles = StyleSheet.create({ dots: { position: "absolute", top: space.x1, bottom: 0, justifyContent: "center" }, away: { opacity: 0, pointerEvents: "none" } });

@@ -150,10 +150,11 @@ and one tab at a time. The gateway has no key that tells one message sent twice
 from two alike, so what the thread already held is written down before each
 send; when an answer is lost, the next pass looks for the message there before
 sending again. Retrying without looking would post it twice. What the server
-refuses stays, with its reason, for the person to send again or remove. Only
-mail sent while the device is known to be offline waits: a send that fails
-online still says "That didn't send. Your words are still here." Test:
-`agentMail/outbox.test.ts`.
+refuses stays, with its reason, for the person to send again or remove. Mail
+sent online goes the same way ([agent-mail-speed](./agent-mail-speed.md)). Where
+the device is full, a message that can go now is held in memory until it has
+gone, and one written offline is refused with the words left in the box, since
+closing the tab would lose it. Test: `agentMail/outbox.test.ts`.
 
 Search was already server-first online (`useDeviceSearch`). The phone app's
 Home still counts from its copy, which is the app's offline copy by design.
@@ -339,7 +340,7 @@ age bound reached them: every complete sync re-derives, from the server's own
 `canSee`, what this device may hold. A `FILE_NOT_FOUND` from `readNotes` is an
 answer about that path and drops it even from an incomplete run.
 
-A moved head syncs its own context, at most once a minute:
+A moved head syncs its own context, at most once every five minutes:
 [device-sync-floor](./device-sync-floor.md).
 
 #### The ancestor rule

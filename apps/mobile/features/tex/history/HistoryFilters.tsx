@@ -24,11 +24,12 @@ export function HistoryFilters({ history, slide = false }: { history: HistoryRea
       key={s}
       accessibilityRole="button"
       accessibilityState={{ selected: shown[s] }}
+      aria-pressed={shown[s]}
       onPress={() => toggle(s)}
       style={styles.toggle}
       testID={`tex-history-show-${s}`}
     >
-      <T weight={slide ? "500" : shown[s] ? "600" : "400"} tone={shown[s] ? "text" : "muted"} style={shown[s] ? null : styles.off}>
+      <T size={14} weight={slide ? "500" : shown[s] ? "600" : "400"} tone={shown[s] ? "text" : "muted"} style={shown[s] ? null : styles.off}>
         {SHOW_LABEL[s]}
       </T>
     </Pressable>

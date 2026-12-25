@@ -1,4 +1,6 @@
-//! Install the runner as a per-user background service (launchd or systemd --user).
+//! Install the runner as a background service: per user by default (launchd or
+//! systemd --user, starts at login), or the system service (`guard.rs`), which
+//! starts at boot and keeps the machine's key in an account of its own.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -27,20 +29,30 @@ const UNIT: &str = "context-machine.service";
 const LOG_FILE: &str = "runner.log";
 
 pub fn launchd_plist(exe: &Path, log_dir: &Path) -> String {
-    let exe = xml_escape(&exe.to_string_lossy());
-    let log = xml_escape(&log_dir.join(LOG_FILE).to_string_lossy());
+    plist(
+        LABEL,
+        &[&exe.to_string_lossy(), "run"],
+        &log_dir.join(LOG_FILE).to_string_lossy(),
+    )
+}
+
+fn plist(label: &str, command: &[&str], log: &str) -> String {
+    let args: Vec<String> = command
+        .iter()
+        .map(|a| format!("    <string>{}</string>\n", xml_escape(a)))
+        .collect();
+    let args = args.concat();
+    let log = xml_escape(log);
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>{LABEL}</string>
+  <string>{label}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>{exe}</string>
-    <string>run</string>
-  </array>
+{args}  </array>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
@@ -91,6 +103,165 @@ fn systemd_arg(s: &str) -> String {
         .replace('%', "%%")
         .replace('$', "$$");
     format!("\"{escaped}\"")
+}
+
+/// The system service's name on a Mac. Not `LABEL`: the per-user one may still be loaded beside it.
+const SYSTEM_LABEL: &str = "lc.context.machine.system";
+
+pub fn system_unit_path() -> PathBuf {
+    if cfg!(target_os = "macos") {
+        Path::new("/Library/LaunchDaemons").join(format!("{SYSTEM_LABEL}.plist"))
+    } else {
+        Path::new("/etc/systemd/system").join(UNIT)
+    }
+}
+
+/// A login name as it may appear after `User=`: nothing that could end the
+/// line or start another directive.
+pub fn is_user_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && !s.starts_with('-')
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+}
+
+/// The PATH the system service's worker has, so `claude`, `codex` and what they start
+/// (node, git) are found with no login shell: where the coding tools are now
+/// (`found`), the runner's own tools folder, the person's `~/.local/bin`, the
+/// runner's folder, then the system's. Only absolute folders with no `:` or
+/// control character; each once.
+pub fn service_path(home: &Path, exe: &Path, tools: Option<&Path>, found: &[PathBuf]) -> String {
+    let mut dirs: Vec<PathBuf> = found.to_vec();
+    dirs.extend(tools.map(|t| t.join("bin")));
+    dirs.push(home.join(".local/bin"));
+    dirs.extend(exe.parent().map(Path::to_path_buf));
+    for d in [
+        "/usr/local/sbin",
+        "/usr/local/bin",
+        "/usr/sbin",
+        "/usr/bin",
+        "/sbin",
+        "/bin",
+    ] {
+        dirs.push(PathBuf::from(d));
+    }
+    let mut out: Vec<String> = vec![];
+    for d in dirs {
+        let text = d.to_string_lossy().into_owned();
+        if d.is_absolute() && !text.contains(':') && !has_control(&text) && !out.contains(&text) {
+            out.push(text);
+        }
+    }
+    out.join(":")
+}
+
+/// The unit of the system service (`guard.rs`). root starts it; it runs nothing of its own as root.
+pub fn guard_unit(exe: &Path, person: &str, server: bool) -> Result<String> {
+    check_guard(exe, person)?;
+    Ok(format!(
+        r#"[Unit]
+Description=Context machine runner
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart={exe} guard --for {person}{server}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+"#,
+        exe = systemd_arg(&exe.to_string_lossy()),
+        server = if server { " --server" } else { "" },
+    ))
+}
+
+/// The same on a Mac: a LaunchDaemon.
+pub fn guard_plist(exe: &Path, person: &str, server: bool) -> Result<String> {
+    check_guard(exe, person)?;
+    let exe = exe.to_string_lossy();
+    let mut command = vec![&*exe, "guard", "--for", person];
+    if server {
+        command.push("--server");
+    }
+    Ok(plist(
+        SYSTEM_LABEL,
+        &command,
+        "/var/log/context-machine.log",
+    ))
+}
+
+/// Refuses anything that could end its line: a name with a line break in it would write directives of its own.
+fn check_guard(exe: &Path, person: &str) -> Result<()> {
+    if !is_user_name(person) {
+        bail!("not a login name a service can carry: {person:?}");
+    }
+    if !exe.is_absolute() || has_control(&exe.to_string_lossy()) {
+        bail!("the runner path must be absolute and have no control characters");
+    }
+    Ok(())
+}
+
+fn has_control(s: &str) -> bool {
+    s.chars().any(char::is_control)
+}
+
+/// Writes the system service and starts it, or starts it again.
+pub fn start_system(body: &str) -> Result<()> {
+    let path = system_unit_path();
+    write_file(&path, body)?;
+    let at = path.to_string_lossy();
+    if platform() == Some(Platform::Mac) {
+        // Not loaded the first time.
+        let _ = run("/bin/launchctl", &["bootout", &system_target()]);
+        return run("/bin/launchctl", &["bootstrap", "system", &at]);
+    }
+    run("systemctl", &["daemon-reload"])?;
+    run("systemctl", &["enable", UNIT])?;
+    run("systemctl", &["restart", UNIT])
+}
+
+/// Stops the system service and removes it.
+pub fn stop_system() -> Result<()> {
+    let path = system_unit_path();
+    if platform() == Some(Platform::Mac) {
+        let _ = run("/bin/launchctl", &["bootout", &system_target()]);
+    } else {
+        let _ = run("systemctl", &["disable", "--now", UNIT]);
+    }
+    if path.exists() {
+        fs::remove_file(&path).with_context(|| format!("remove {}", path.display()))?;
+    }
+    if platform() == Some(Platform::Linux) {
+        let _ = run("systemctl", &["daemon-reload"]);
+    }
+    Ok(())
+}
+
+pub fn system_installed() -> bool {
+    platform().is_some() && system_unit_path().exists()
+}
+
+/// Whether the service on this computer now says it is a server for bots. An error when its file can't be read.
+pub fn system_is_server() -> Result<bool> {
+    match std::fs::read_to_string(system_unit_path()) {
+        Ok(body) => Ok(says_server(&body)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e).with_context(|| format!("read {}", system_unit_path().display())),
+    }
+}
+
+fn says_server(body: &str) -> bool {
+    body.lines().map(str::trim).any(|l| {
+        l == "<string>--server</string>"
+            || (l.starts_with("ExecStart=") && l.ends_with(" --server"))
+    })
+}
+
+fn system_target() -> String {
+    format!("system/{SYSTEM_LABEL}")
 }
 
 fn xml_escape(s: &str) -> String {
@@ -192,6 +363,16 @@ pub fn uninstall(home: &Path) -> Result<String> {
 
 pub fn stop() -> Result<String> {
     let p = platform().context("the background service is not supported on this platform")?;
+    if system_installed() {
+        if uid() != 0 {
+            bail!("stopping the system service needs an administrator. Run it with sudo.");
+        }
+        match p {
+            Platform::Mac => run("/bin/launchctl", &["bootout", &system_target()])?,
+            Platform::Linux => run("systemctl", &["stop", UNIT])?,
+        }
+        return Ok("Stopped the runner.".to_string());
+    }
     match p {
         Platform::Mac => run("launchctl", &["bootout", mac_target().as_str()])?,
         Platform::Linux => run("systemctl", &["--user", "stop", UNIT])?,
@@ -201,6 +382,17 @@ pub fn stop() -> Result<String> {
 
 /// After `context-machine update`: the background service, if it is running, moves onto the new binary.
 pub fn restart_if_running() {
+    if system_installed() {
+        let target = system_target();
+        let done = match platform() {
+            Some(Platform::Mac) => run("/bin/launchctl", &["kickstart", "-k", &target]),
+            _ => run("systemctl", &["try-restart", UNIT]),
+        };
+        if let Err(e) = done {
+            println!("The service moves onto it when it next starts ({e:#}).");
+        }
+        return;
+    }
     let done = match platform() {
         Some(Platform::Linux) => run("systemctl", &["--user", "try-restart", UNIT]).is_ok(),
         Some(Platform::Mac) => {
@@ -253,102 +445,4 @@ fn uid() -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn plist_has_run_arguments_and_keep_alive() {
-        let plist = launchd_plist(
-            Path::new("/opt/context/context-machine"),
-            Path::new("/home/u/.local/state/context"),
-        );
-        assert!(plist.contains("<string>lc.context.machine</string>"));
-        assert!(plist
-            .contains("<string>/opt/context/context-machine</string>\n    <string>run</string>"));
-        assert!(plist.contains("<key>KeepAlive</key>\n  <true/>"));
-        assert!(plist.contains("<key>RunAtLoad</key>\n  <true/>"));
-        assert!(plist.contains("<string>Background</string>"));
-        assert_eq!(
-            plist
-                .matches("<string>/home/u/.local/state/context/runner.log</string>")
-                .count(),
-            2
-        );
-    }
-
-    #[test]
-    fn plist_escapes_xml_in_paths() {
-        let plist = launchd_plist(Path::new("/tmp/a&b<c>/x"), Path::new("/tmp/\"q\"'s"));
-        assert!(plist.contains("<string>/tmp/a&amp;b&lt;c&gt;/x</string>"));
-        assert!(plist.contains("/tmp/&quot;q&quot;&apos;s/runner.log"));
-        assert!(!plist.contains("a&b<c>"));
-    }
-
-    #[test]
-    fn systemd_unit_plain_path() {
-        let unit = systemd_unit(Path::new("/opt/context/context-machine"));
-        assert!(unit.contains("\nExecStart=/opt/context/context-machine run\n"));
-        assert!(unit.contains("After=network-online.target"));
-        assert!(unit.contains("Restart=always\nRestartSec=5\n"));
-        assert!(unit.contains("NoNewPrivileges=true"));
-        assert!(unit.contains("WantedBy=default.target"));
-    }
-
-    #[test]
-    fn systemd_unit_quotes_spaces() {
-        let unit = systemd_unit(Path::new("/home/u/My Apps/context-machine"));
-        assert!(unit.contains("ExecStart=\"/home/u/My Apps/context-machine\" run\n"));
-    }
-
-    #[test]
-    fn systemd_unit_escapes_specifiers_and_quotes() {
-        let unit = systemd_unit(Path::new("/x/a%b\"c$d"));
-        assert!(unit.contains("ExecStart=\"/x/a%%b\\\"c$$d\" run\n"));
-    }
-
-    #[test]
-    fn unit_paths_per_platform() {
-        let home = Path::new("/home/u");
-        assert_eq!(
-            unit_path(Platform::Mac, home),
-            PathBuf::from("/home/u/Library/LaunchAgents/lc.context.machine.plist")
-        );
-        assert_eq!(
-            unit_path(Platform::Linux, home),
-            PathBuf::from("/home/u/.config/systemd/user/context-machine.service")
-        );
-    }
-
-    #[test]
-    fn xdg_config_home_only_when_absolute() {
-        let home = Path::new("/home/u");
-        assert_eq!(
-            unit_path_with(Platform::Linux, home, Some(Path::new("/srv/cfg"))),
-            PathBuf::from("/srv/cfg/systemd/user/context-machine.service")
-        );
-        assert_eq!(
-            unit_path_with(Platform::Linux, home, Some(Path::new("relative/cfg"))),
-            PathBuf::from("/home/u/.config/systemd/user/context-machine.service")
-        );
-        assert_eq!(
-            unit_path_with(Platform::Linux, home, None),
-            PathBuf::from("/home/u/.config/systemd/user/context-machine.service")
-        );
-        // The launchd path ignores XDG.
-        assert_eq!(
-            unit_path_with(Platform::Mac, home, Some(Path::new("/srv/cfg"))),
-            unit_path(Platform::Mac, home)
-        );
-    }
-
-    #[test]
-    fn is_installed_follows_the_unit_file() {
-        let Some(p) = platform() else { return };
-        let dir = tempfile::tempdir().unwrap();
-        assert!(!is_installed(dir.path()));
-        let path = unit_path(p, dir.path());
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, "x").unwrap();
-        assert!(is_installed(dir.path()));
-    }
-}
+mod tests;

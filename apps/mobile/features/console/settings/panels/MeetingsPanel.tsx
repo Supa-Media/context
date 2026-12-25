@@ -21,6 +21,7 @@ import {
 } from "../../../meetings/capture";
 import { loadedFolders } from "../../files/browser";
 import { CloudTranscriptionSettings } from "./CloudTranscriptionSettings";
+import { DictationSettings } from "./DictationSettings";
 import { MeetingsDestination } from "./MeetingsDestination";
 import { MeetingJoinSettings } from "./MeetingJoinSettings";
 import { RowButton, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
@@ -85,6 +86,7 @@ export function MeetingsPanel({
         />
         {/* On the account, so it is here whichever workspace is open. */}
         {data.demo !== true ? <CloudTranscriptionSettings /> : null}
+        {data.demo !== true ? <DictationSettings /> : null}
         <AudioRow />
       </SettingsGroup>
 

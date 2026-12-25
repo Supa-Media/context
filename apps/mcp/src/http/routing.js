@@ -43,8 +43,11 @@ export function attachLinkCalls(store, session, controlPlane, env) {
   });
   // A vault link (`tools/vault.js`): a page where the person saves or shares
   // a login themselves, signed in. The control plane builds the URL.
+  // `chatCannot`: the control plane refuses every link this row asks for (`gatewayEditorClearance`), so none is tried.
+  const linkRow = (Array.isArray(session.workspaces) ? session.workspaces : []).find((row) => row?.workspaceId === session.workspaceId);
   Object.defineProperty(store, "vaultLinks", {
     value: {
+      chatCannot: linkRow?.homeOnly === true || linkRow?.askerOwn === true,
       request: (request) => controlPlane.vaultRequest(session.accessToken, session.workspaceId, request),
     },
     enumerable: false,
@@ -305,6 +308,13 @@ export function attachLinkCalls(store, session, controlPlane, env) {
   Object.defineProperty(store, "answerReport", {
     value: (reference, message, { text = true } = {}) =>
       text ? controlPlane.answerReport(session.accessToken, reference, message) : controlPlane.closeReport(session.accessToken, reference),
+    enumerable: false,
+    writable: false,
+    configurable: true,
+  });
+  // `feature_flags`: staff read or set one of Context's flags; the control plane decides on this connection's own token.
+  Object.defineProperty(store, "featureFlags", {
+    value: (set) => controlPlane.featureFlags(session.accessToken, set),
     enumerable: false,
     writable: false,
     configurable: true,
