@@ -214,6 +214,16 @@ test("a day with coordinators on never plays, or scores, like one with them off"
   const [off, on] = [await day({}), await day({ coordinator: "on" })];
   assert.ok(off.main > 0 && off.wakes === 0);
   assert.ok(on.wakes > 0 && on.main === 0, `${on.main} turns of ordinary sessions with every coordinator on`);
-  // Their wakes run on the card's own model since 2026-12-24, so a day saves less than on the small one.
-  assert.ok(on.usdPerTask < 0.9 * off.usdPerTask, `$${on.usdPerTask} a task with coordinators on, $${off.usdPerTask} with them off`);
+  assert.ok(on.usdPerTask < 0.75 * off.usdPerTask, `$${on.usdPerTask} a task with coordinators on, $${off.usdPerTask} with them off`);
+});
+
+test("a simulated card starts helpers on the class its helper_models line allows", () => {
+  const opus = { model: "claude-opus-5-5", billing: "subscription", harness: "claude-code" };
+  const sonnet = { model: "claude-sonnet-5-5", billing: "subscription", harness: "claude-code" };
+  assert.equal(code.modelFor(opus, "small"), "claude-haiku-5-5");
+  assert.equal(code.modelFor(opus, "large"), "claude-opus-5-5");
+  assert.equal(code.modelFor(sonnet, "large"), "claude-sonnet-5-5");
+  assert.equal(code.modelFor({ ...sonnet, helper_models: "large" }, "small"), "claude-opus-5-5");
+  assert.equal(code.modelFor({ ...opus, helper_models: "small" }, "large"), "claude-haiku-5-5");
+  assert.equal(code.modelFor({ ...opus, helper_models: "sonnet or less" }, "large"), "claude-sonnet-5-5");
 });
