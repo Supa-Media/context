@@ -1,0 +1,256 @@
+name: Package the Tauri desktop app
+
+# Builds installable copies of the Rust desktop app (`apps/desktop-tauri`) and
+# proves that somebody on the Electron app can be moved to it. Nothing here is
+# signed by Apple or published: it uses no secret and no environment, so it is
+# safe on any branch. The shell lives in `apps/desktop-tauri/packaging/`.
+#
+# It runs on main after a merge that touches what it tests, and by hand on a branch:
+# `gh workflow run desktop-tauri-package.yml --ref <branch>`. A pull request waits only for
+# merge-check.yml, and a red run here does not stop a production deploy, because
+# a deploy ships none of this. The desktop app is released by hand.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop-tauri/**"
+      - "apps/machine-runner/**"
+      - ".github/workflows/desktop-tauri-package.yml"
+  workflow_dispatch:
+    inputs:
+      signed_run:
+        description: "Only let the last Electron release update itself to the signed app this run of Deploy Desktop made (its id)"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.signed_run }}
+  # A newer merge replaces a waiting run, never a running one.
+  cancel-in-progress: false
+
+jobs:
+  # Real apps on both sides: the Electron one people have, and the signed one they
+  # would be given.
+  signed:
+    name: The released app updates to the signed one
+    if: ${{ inputs.signed_run }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: context-rust-release-arm64
+          run-id: ${{ inputs.signed_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - name: Let it update
+        run: |
+          ditto -x -k "$RUNNER_TEMP"/signed/*-mac.zip "$RUNNER_TEMP/new"
+          bash apps/desktop-tauri/packaging/move-from-old.sh 0.2.4 "$RUNNER_TEMP/new/Context.app" update
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Then go back to the released app
+        run: |
+          CONTEXT_SIGNED_APP=/Applications/Context.app cargo test --manifest-path apps/desktop-tauri/Cargo.toml \
+            -p context-update --test mac --locked -- --nocapture the_signed_app_takes_the_last_electron_release
+          /Applications/Context.app/Contents/MacOS/Context --smoke
+
+  # A real Electron, the one the shipped app carries, writes a profile; the
+  # import reads it back, keychain and all. The updater checks and swaps really
+  # signed apps.
+  move:
+    name: Move from Electron (Mac)
+    if: ${{ !inputs.signed_run }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      CONTEXT_TEST_IDENTITY: Context test signing
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri
+      - name: Install the Electron app's own Electron
+        run: pnpm install --filter @context/desktop --frozen-lockfile
+      - name: See what the last Electron release leaves on a Mac
+        run: bash apps/desktop-tauri/packaging/old-release.sh 0.2.4
+      - name: Make a test signing identity
+        run: bash apps/desktop-tauri/packaging/test-identity.sh "$CONTEXT_TEST_IDENTITY"
+      - name: Test the move and the updater
+        run: bash apps/desktop-tauri/packaging/test-on-mac.sh
+
+  # The dmg itself: built, opened and started against the live console. Not
+  # signed by Apple; `deploy-desktop.yml` does that, by hand.
+  preview:
+    name: Context Preview (${{ matrix.arch }})
+    if: ${{ !inputs.signed_run }}
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            apps/desktop-tauri
+            apps/machine-runner
+          key: ${{ matrix.arch }}
+      - name: Build it
+        run: bash apps/desktop-tauri/packaging/package-mac.sh "$ARCH" preview
+      - name: Start it
+        run: bash apps/desktop-tauri/packaging/smoke-mac.sh apps/desktop-tauri/packaging/out/*.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: context-preview-unsigned-${{ matrix.arch }}
+          path: apps/desktop-tauri/packaging/out/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  # Built on the oldest Ubuntu with this web view, so that it runs on newer ones.
+  linux:
+    name: Linux packages (${{ matrix.arch }})
+    if: ${{ !inputs.signed_run }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install the system webview
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xdg-utils xvfb
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            apps/desktop-tauri
+            apps/machine-runner
+      - name: Build them
+        run: bash apps/desktop-tauri/packaging/package-linux.sh
+      - name: Install and start them
+        run: bash apps/desktop-tauri/packaging/smoke-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: context-linux-unsigned-${{ matrix.arch }}
+          path: |
+            apps/desktop-tauri/packaging/out/*.deb
+            apps/desktop-tauri/packaging/out/*.AppImage
+          if-no-files-found: error
+          retention-days: 7
+
+  # The tests, the installer, and the app it installs. Not in the required tests
+  # until there is a Windows app to break.
+  windows:
+    name: Windows installer (x64)
+    if: ${{ !inputs.signed_run }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Tests read this repository's own files, whose lines end as they are committed.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri
+      - name: Build the installer
+        run: bash apps/desktop-tauri/packaging/package-windows.sh
+      - name: Install it and start it
+        run: bash apps/desktop-tauri/packaging/smoke-windows.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-windows-unsigned-x64
+          path: |
+            apps/desktop-tauri/packaging/out/*.exe
+            apps/desktop-tauri/packaging/out/pictures/*.png
+          retention-days: 7
+      - name: Clippy
+        if: always()
+        run: cargo clippy --manifest-path apps/desktop-tauri/Cargo.toml --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        if: always()
+        run: cargo test --manifest-path apps/desktop-tauri/Cargo.toml --workspace --locked --no-fail-fast
+
+  # The one update that cannot be tried twice: the Electron app replacing itself
+  # with this one, through its own updater.
+  update:
+    name: Electron updates into it (Mac)
+    if: ${{ !inputs.signed_run }}
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      CONTEXT_TEST_IDENTITY: Context test signing
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            apps/desktop-tauri
+            apps/machine-runner
+      - name: Install the Electron app
+        run: pnpm install --filter "@context/desktop..." --frozen-lockfile
+      - name: Make a test signing identity
+        run: bash apps/desktop-tauri/packaging/test-identity.sh "$CONTEXT_TEST_IDENTITY"
+      - name: Install the Electron app and let it update
+        run: bash apps/desktop-tauri/packaging/rehearse-update.sh "$CONTEXT_TEST_IDENTITY"

@@ -262,7 +262,15 @@ const FULL_CHECKS_FILE = "full-checks.yml";
 const ON_PULL_REQUEST = new Set([MERGE_CHECK_FILE, "pr-description.yml", "ready-signal.yml"]);
 
 /** Called by the deploys, not by the full checks: they build or publish what a deploy ships. */
-const CALLED_BY_DEPLOYS = new Set(["build-mobile-ota.yml", "build-web.yml", "health-check.yml", "upload-server-source-map.yml"]);
+const CALLED_BY_DEPLOYS = new Set([
+  "build-mobile-ota.yml",
+  "build-web.yml",
+  "health-check.yml",
+  "upload-server-source-map.yml",
+  // Both by deploy-desktop.yml, which only a person starts.
+  "publish-desktop-tauri.yml",
+  "sign-desktop-tauri.yml",
+]);
 
 /**
  * The one workflow that may run on `push` to every branch but main, and the
@@ -288,7 +296,10 @@ const PUSH_WITHOUT_PULL_REQUEST = new Set([
   "pr-follows-label.yml",
   // Every suite, after merges, before a deploy (see "ONE CHECK BEFORE A MERGE").
   FULL_CHECKS_FILE,
-  // The desktop builds, which block neither a merge nor a deploy; it runs when the desktop app changes.
+  // The desktop builds, which block neither a merge nor a deploy; each runs when the desktop app changes.
+  "desktop-meetings.yml",
+  "desktop-tauri-package.yml",
+  "desktop-tauri.yml",
   "desktop-verify.yml",
 ]);
 

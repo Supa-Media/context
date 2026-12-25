@@ -6,6 +6,7 @@
  */
 
 import fileKinds from "../../../../packages/shared/src/texShared/fileKinds.cjs";
+import { kindsOf } from "./gateway.mjs";
 
 const BRIDGE_VERSION = 12;
 const CAPABILITIES = ["systemAudio", "mic", "detection", "tray", "outbox", "connection"];
@@ -84,6 +85,8 @@ export function judgeBridge(body, { name }) {
     row("bridge: today's meetings are taken", reads.calendar?.ok === true, show(reads.calendar)),
     row("bridge: pause and resume with nothing recording do nothing", reads.pauseIdle?.ok === true && reads.resumeIdle?.ok === true, show([reads.pauseIdle, reads.resumeIdle])),
     row("bridge: stop with nothing recording answers zero", valueOf(reads.stopIdle)?.segments === 0, show(reads.stopIdle)),
+    // The released Electron app is older than this answer.
+    ...(name === "@context/desktop" ? [] : [row("bridge: and says no audio is waiting", valueOf(reads.stopIdle)?.audioWaiting === 0, show(reads.stopIdle))]),
   );
 
   const bad = Object.entries(body.bad ?? {});
@@ -181,6 +184,18 @@ export function judgeOffline({ online, offline, fresh, freshCode, running }) {
   ];
 }
 
+/** `early` is what the gateway had before the audio could get through, `sent` what it had in the end. */
+export function judgeOfflineMeeting({ ended, early, sent }) {
+  const words = sent.indexOf("segments");
+  return [
+    row("offline meeting: it records", ended?.started?.ok === true, show(ended)),
+    row("offline meeting: stopping tells the page audio is waiting", valueOf(ended?.stopped)?.audioWaiting >= 1, show(ended?.stopped)),
+    row("offline meeting: so does ending it, and it names no note yet", valueOf(ended?.ended)?.audioWaiting >= 1 && !valueOf(ended?.ended)?.notePath, show(ended?.ended)),
+    row("offline meeting: the ending waits for the words", !early.includes("finalize"), show(early)),
+    row("offline meeting: the words arrive once it can send, and before the ending", sent.includes("transcribe") && words >= 0 && words < sent.indexOf("finalize"), show(sent)),
+  ];
+}
+
 export function judgeUpgrade({ before, after, mark }) {
   const was = before?.outbox?.value?.pending;
   const now = after?.outbox?.value?.pending;
@@ -195,8 +210,7 @@ export function judgeConnect({ connecting, connected, gateway, meetings, files }
   const [before, during, after] = meetings;
   const asked = gateway.authorize ?? {};
   const scope = (asked.scope ?? "").split(" ").sort().join(" ");
-  const sent = (id) =>
-    gateway.received.filter((each) => each.body.sessionId === id || each.body.id === id).map((each) => (each.path.endsWith("/sessions") ? "session" : each.path.split("/").at(-1)));
+  const sent = (id) => kindsOf(gateway, id);
   const whole = (id) => sent(id).filter((kind, index, all) => all.indexOf(kind) === index).join(" ") === "session segments finalize";
   const leaked = gateway.secrets.filter((secret) => connected?.seen?.includes(secret));
   const inPlain = files.filter(({ text }) => gateway.secrets.some((secret) => text.includes(secret))).map(({ name }) => name);

@@ -10,6 +10,7 @@ mod codex;
 mod confine;
 mod conn;
 mod drive;
+mod ending;
 mod facts;
 mod failures;
 mod forwarder;
@@ -39,6 +40,7 @@ mod workdir;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
+use ending::{exit_code, goodbye_error};
 use serve::{keep, run, RunOpts};
 use state::State;
 use std::path::PathBuf;
@@ -117,6 +119,9 @@ enum Command {
         /// Do not keep the machine awake (the Mac app does it itself).
         #[arg(long)]
         no_keep_awake: bool,
+        /// Stop when stdin closes, for an app that holds it open, so the runner never outlives the app.
+        #[arg(long)]
+        stop_with_stdin: bool,
         #[arg(long)]
         name: Option<String>,
     },
@@ -211,45 +216,6 @@ enum ServiceAction {
         #[arg(long)]
         system: bool,
     },
-}
-
-/// The machine grant is dead: the owner disconnected this computer in Context,
-/// or the gateway no longer knows it. `run` exits with `EXIT_GRANT_REFUSED`,
-/// which is how the Mac app knows to forget its stored grant and pair again.
-#[derive(Debug)]
-pub(crate) struct GrantRefused;
-
-impl std::fmt::Display for GrantRefused {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("this machine was disconnected in Context; run `context-machine pair` to connect it again")
-    }
-}
-
-impl std::error::Error for GrantRefused {}
-
-/// `EXIT_GRANT_REFUSED` in the Mac app's `machineRunner.ts`.
-pub(crate) const EXIT_GRANT_REFUSED: i32 = 3;
-
-/// The exit code for an error: 3 for a refused grant, 1 for anything else.
-fn exit_code(e: &anyhow::Error) -> i32 {
-    if e.downcast_ref::<GrantRefused>().is_some() {
-        EXIT_GRANT_REFUSED
-    } else {
-        1
-    }
-}
-
-/// What a goodbye ends `run` with.
-fn goodbye_error(reason: protocol::GoodbyeReason) -> anyhow::Error {
-    use protocol::GoodbyeReason::*;
-    match reason {
-        Revoked => anyhow::Error::new(GrantRefused),
-        Replaced => anyhow::anyhow!("another runner connected as this machine"),
-        BadSignature => anyhow::anyhow!(
-            "the gateway did not accept this machine's key; run `context-machine pair` again"
-        ),
-        Protocol => anyhow::anyhow!("the gateway did not understand this runner; update it"),
-    }
 }
 
 fn main() {
@@ -381,6 +347,7 @@ async fn real_main(args: Args) -> Result<()> {
             machine_id,
             status_json,
             no_keep_awake,
+            stop_with_stdin,
             name,
         } => {
             let opts = RunOpts {
@@ -390,6 +357,7 @@ async fn real_main(args: Args) -> Result<()> {
                 machine_id,
                 status_json,
                 no_keep_awake,
+                stop_with_stdin,
                 name,
                 keeper: None,
             };
@@ -569,23 +537,6 @@ fn default_endpoint(state: &State) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The Mac app clears its stored grant only on exit code 3
-    /// (`EXIT_GRANT_REFUSED` in `machineRunner.ts`). `run` used to exit 1 for
-    /// every error, so a disconnected Mac kept trying a dead grant.
-    #[test]
-    fn a_revoked_grant_exits_3_and_nothing_else_does() {
-        use protocol::GoodbyeReason::*;
-        assert_eq!(exit_code(&goodbye_error(Revoked)), 3);
-        for reason in [Replaced, BadSignature, Protocol] {
-            assert_eq!(exit_code(&goodbye_error(reason)), 1, "{reason:?}");
-        }
-        assert_eq!(exit_code(&anyhow::anyhow!("pair first")), 1);
-        // Context added on the way up does not hide it.
-        let wrapped = goodbye_error(Revoked).context("run");
-        assert_eq!(exit_code(&wrapped), 3);
-        assert!(format!("{:#}", goodbye_error(Revoked)).contains("context-machine pair"));
-    }
 
     #[test]
     fn status_says_the_when_rule_and_why_it_counts_as_away_or_not() {

@@ -1,0 +1,17 @@
+[package]
+name = "context-outbox"
+version.workspace = true
+description = "Meetings waiting to reach the gateway, kept on disk until it acknowledges them"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+reqwest = { workspace = true, features = ["blocking"] }
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[dev-dependencies]
+tempfile = "3"
