@@ -655,7 +655,7 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. As in production.
 CONTEXT_COMMENT_ROLES = "off"
-# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`), as in production.
+# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`). Off here while production tries it.
 CONTEXT_TEX_INBOX = "off"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
