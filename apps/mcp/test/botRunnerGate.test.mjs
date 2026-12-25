@@ -91,7 +91,7 @@ test("a run starts with placeholders in its environment and the credential and p
   assert.equal(answer.run.limitUsd, 10);
   assert.equal(answer.run.helperLimit, 6);
   assert.equal(answer.run.warmMinutes, 0, "no box is kept warm unless the card asks");
-  // Helpers start on the harness's lite, medium and heavy models, capped at the card's own tier unless helper_models says otherwise.
+  // Helpers start on the harness's small, medium and large models, capped at the card's own tier unless helper_models says otherwise.
   assert.deepEqual(answer.run.modelClasses, { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-sonnet-5-5" });
   assert.equal(answer.run.mcpUrl, "https://mcp.example.invalid/mcp");
   assert.deepEqual(answer.run.env, { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER, CONTEXT_TOKEN: INJECTED_PLACEHOLDER });

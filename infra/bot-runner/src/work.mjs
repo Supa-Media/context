@@ -17,7 +17,7 @@ const hash = (value) => createHash("sha256").update(JSON.stringify(value)).diges
 const key = (task) => task.id + ":" + task.version;
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 /** The model classes a dispatch may give a group (`packages/shared/src/modelClasses.cjs`). */
-export const SIZES = Object.freeze(["small", "medium", "large", "lite", "heavy"]); const canonicalSize = (size) => (size === "lite" ? "small" : size === "heavy" ? "large" : size);
+export const SIZES = Object.freeze(["small", "medium", "large"]);
 /**
  * No new helper group after this long into a run: the run is stopped at 2 hours (`ledger.js` `RUN_SECONDS`), and a
  * group started later rarely finishes, so the stop cut it off and the run ended as a timeout (exit 124).
@@ -97,7 +97,7 @@ const MAX_REMAINS = 2000;
 const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 export function helperModel(size, classes = process.env.HELPER_MODELS, fallback = process.env.MODEL) {
   try {
-    const model = JSON.parse(classes ?? "{}")?.[canonicalSize(size)];
+    const model = JSON.parse(classes ?? "{}")?.[size];
     if (SIZES.includes(size) && typeof model === "string" && SAFE_MODEL.test(model)) return model;
   } catch { /* no classes: the run's own model */ }
   return fallback;
@@ -555,7 +555,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       }
       if (action === "dispatch" && SIZES.includes(claim)) {
         if (groups.at(-1).length || sizes.at(-1) !== null) throw Error("Size");
-        sizes[sizes.length - 1] = canonicalSize(claim);
+        sizes[sizes.length - 1] = claim;
         continue;
       }
       const task = byKey.get(claim);

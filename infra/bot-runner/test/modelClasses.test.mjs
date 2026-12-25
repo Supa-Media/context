@@ -53,28 +53,28 @@ test("a card on a larger model still starts unnamed helper sizes on the class de
   assert.deepEqual(of({}, "codex", "gpt-6.1-terra", "openai"), { small: "gpt-6-luna", medium: "gpt-6-luna", large: "gpt-6-luna" });
 });
 
-test("lite, medium and heavy name the same classes as small, medium and large", () => {
-  assert.deepEqual([modelClassOf("lite"), modelClassOf("small"), modelClassOf("heavy"), modelClassOf("large")], ["small", "small", "large", "large"]);
-  assert.deepEqual(of({ model_lite: "claude-haiku-5-5", model_heavy: "claude-opus-5-5" }), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
-  assert.equal(helperModel("lite", JSON.stringify({ small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" }), "run"), "claude-haiku-5-5");
-  assert.equal(helperModel("heavy", JSON.stringify({ small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" }), "run"), "claude-opus-5-5");
-});
-
 test("helper_models fixes, caps or raises every helper class", () => {
   const opus = "claude-opus-5-6";
-  assert.deepEqual(of({ helper_models: "lite" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-haiku-5-5", large: "claude-haiku-5-5" });
-  assert.deepEqual(of({ helper_models: "heavy" }, "claude-code", opus), { small: "claude-opus-5-5", medium: "claude-opus-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual([modelClassOf("small"), modelClassOf("medium"), modelClassOf("large"), modelClassOf("lite"), modelClassOf("heavy")], ["small", "medium", "large", null, null]);
+  assert.deepEqual(of({ helper_models: "small" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-haiku-5-5", large: "claude-haiku-5-5" });
+  assert.deepEqual(of({ helper_models: "large" }, "claude-code", opus), { small: "claude-opus-5-5", medium: "claude-opus-5-5", large: "claude-opus-5-5" });
   assert.deepEqual(of({ helper_models: "medium or less" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-sonnet-5-5" });
-  assert.deepEqual(of({ helper_models: "heavy or less" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual(of({ helper_models: "large or less" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
   assert.deepEqual(of({ helper_models: "sonnet or less" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-sonnet-5-5" });
   assert.deepEqual(of({ helper_models: "opus or less" }, "claude-code", "claude-sonnet-5-5"), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
   assert.deepEqual(of({ helper_models: "<= medium" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-sonnet-5-5" });
   assert.deepEqual(of({ helper_models: "up to medium" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-sonnet-5-5" });
   assert.deepEqual(of({ helper_models: "medium or more" }, "claude-code", opus), { small: "claude-sonnet-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual(of({ helper_models: "large or more" }, "claude-code", opus), { small: "claude-opus-5-5", medium: "claude-opus-5-5", large: "claude-opus-5-5" });
   assert.deepEqual(of({ helper_models: ">= medium" }, "claude-code", opus), { small: "claude-sonnet-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
   assert.deepEqual(of({ helper_models: "haiku or less" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-haiku-5-5", large: "claude-haiku-5-5" });
+  assert.deepEqual(of({ helper_models: "small or less" }, "claude-code", opus), { small: "claude-haiku-5-5", medium: "claude-haiku-5-5", large: "claude-haiku-5-5" });
   // A card that names a class still has that name clamped by the policy.
-  assert.equal(of({ helper_models: "lite", model_large: "claude-opus-5-5" }, "claude-code", opus).large, "claude-haiku-5-5");
+  assert.equal(of({ helper_models: "small", model_large: "claude-opus-5-5" }, "claude-code", opus).large, "claude-haiku-5-5");
+  assert.equal(of({ model_lite: "claude-sonnet-5-5", model_heavy: "claude-haiku-5-5" }, "claude-code", opus).small, "claude-haiku-5-5");
+  assert.equal(of({ model_lite: "claude-sonnet-5-5", model_heavy: "claude-haiku-5-5" }, "claude-code", opus).large, "claude-opus-5-5");
+  assert.deepEqual(of({ helper_models: "lite" }, "claude-code", opus), of({}, "claude-code", opus));
+  assert.deepEqual(of({ helper_models: "heavy" }, "claude-code", opus), of({}, "claude-code", opus));
 });
 
 test("the container takes only well-formed classes", () => {
@@ -109,20 +109,6 @@ test("dispatch takes a class per group, defaults to medium, and the pool sees it
   await invoke("dispatch", "large", a, "+", "small", b, "+", c);
   const sizes = [...dispatchedGroups(dir).values()].map(([task]) => task.size);
   assert.deepEqual(sizes, ["large", "small", "medium"]);
-});
-
-test("dispatch accepts lite and heavy as small and large", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "runner-classes-alias-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
-  const items = ["a", "b"].map((thread, at) => ({ kind: "mail", note: "m.md", thread, at }));
-  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) =>
-    Response.json({ result: await workList("worker", { items, cursor: 1 }, JSON.parse(init.body).params.arguments) }));
-  const invoke = (...args) => work(dir, call, args);
-  await invoke("start");
-  const [a, b] = (await invoke("list")).map((row) => row.claim);
-  await invoke("dispatch", "heavy", a, "+", "lite", b);
-  assert.deepEqual([...dispatchedGroups(dir).values()].map(([task]) => task.size), ["large", "small"]);
 });
 
 test("a retried row carries the orchestrator's words to its next helper, and only that row", async (t) => {

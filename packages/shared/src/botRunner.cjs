@@ -18,7 +18,7 @@
  * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
  * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
  * - `helper_limit:` maximum concurrent helpers per run, from 1 to 20 (default 6).
- * - `helper_models:` which lite, medium and heavy classes helpers may use (`packages/shared/src/modelClasses.cjs`).
+ * - `helper_models:` which small, medium and large classes helpers may use (`packages/shared/src/modelClasses.cjs`).
  *   Omitted, helpers may use any class at or below the card's own `model:`.
  * - `fallback:` what a Cloudflare run starts when its own harness can't: `codex` (the default for `antigravity`),
  *   `claude` (`claude-code`, `claude-haiku`) for a `codex` card, or `none`. `fallback_model:` the model it starts

@@ -14,12 +14,12 @@ person wrote while a bot's helpers were still working, but its main session had 
   file tools are offered, and anything else is denied by the command line, not by the prompt. Each turn is stopped at
   90 seconds and the next one is told. If a person was still waiting (a slow provider can use up a turn before a reply
   is sent), the next turn only answers them and has 4 minutes; the rest of the work is in the turn after.
-- **It runs on the card's small model** (`model_small`, or `model_lite`). Each thread's model follows the size the
-  coordinator gives it, after the card's `helper_models:` line. From 2026-12-24 until 2026-12-25 those turns, the reply
-  slot, and unnamed helper sizes ran on the card's own model (context#1557). Seyi, 2026-12-25: helpers and routine turns
-  may use a smaller model than the orchestrator again, and a card may pin helpers to lite, medium or heavy, or to a
-  ceiling or floor. A session started on another model is not gone on with. When a sign-in hits its limit the run ends
-  and the next one starts on the next sign-in, on the same model.
+- **It runs on the card's small model** (`model_small`). Each thread's model follows the size the coordinator gives it,
+  after the card's `helper_models:` line. From 2026-12-24 until 2026-12-25 those turns, the reply slot, and unnamed
+  helper sizes ran on the card's own model (context#1557). Seyi, 2026-12-25: helpers and routine turns may use a smaller
+  model than the orchestrator again, and a card may pin helpers to small, medium or large, or to a ceiling or floor.
+  A session started on another model is not gone on with. When a sign-in hits its limit the run ends and the next one
+  starts on the next sign-in, on the same model.
 - **It knows how its people want to be written to.** It starts without reading its long notes, so "Eastern time only" was
   in Context and in none of its replies. One short note beside a person's bots, `people.md` in the folder that holds
   them, is read as a run starts and given to every turn and every thread (`peopleNote.mjs`). It decides wording only and

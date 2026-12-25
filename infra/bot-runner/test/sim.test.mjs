@@ -223,7 +223,7 @@ test("a simulated card starts helpers on the class its helper_models line allows
   assert.equal(code.modelFor(opus, "small"), "claude-haiku-5-5");
   assert.equal(code.modelFor(opus, "large"), "claude-opus-5-5");
   assert.equal(code.modelFor(sonnet, "large"), "claude-sonnet-5-5");
-  assert.equal(code.modelFor({ ...sonnet, helper_models: "heavy" }, "small"), "claude-opus-5-5");
-  assert.equal(code.modelFor({ ...opus, helper_models: "lite" }, "large"), "claude-haiku-5-5");
-  assert.equal(code.modelFor({ ...opus, helper_models: "sonnet or less" }, "heavy"), "claude-sonnet-5-5");
+  assert.equal(code.modelFor({ ...sonnet, helper_models: "large" }, "small"), "claude-opus-5-5");
+  assert.equal(code.modelFor({ ...opus, helper_models: "small" }, "large"), "claude-haiku-5-5");
+  assert.equal(code.modelFor({ ...opus, helper_models: "sonnet or less" }, "large"), "claude-sonnet-5-5");
 });

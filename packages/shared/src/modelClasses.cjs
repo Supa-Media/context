@@ -1,18 +1,18 @@
 "use strict";
 
 /**
- * Model classes: the lite, medium and heavy model of whatever harness a managed bot runs (Dev2, 2026-12-16: "we are
+ * Model classes: the small, medium and large model of whatever harness a managed bot runs (Dev2, 2026-12-16: "we are
  * swapping between the harnesses small medium and large models ... claude haiku, gemini hydrogen and chatgpt luna are
  * in a similar class"). The bot's own `model:` runs the orchestrator, which sorts its inbox and gives each group of
- * work a class: small (lite) to answer a comment or a mail, medium for a small fix or a review, large (heavy) for a
- * feature. Each helper then starts on that class's model, on the same harness and sign-in as the run.
+ * work a class: small to answer a comment or a mail, medium for a small fix or a review, large for a feature. Each
+ * helper then starts on that class's model, on the same harness and sign-in as the run.
  *
- * - `model_small:` / `model_lite:`, `model_medium:`, `model_large:` / `model_heavy:` on the card name a class's model.
- *   A line the harness can't run is ignored. `lite` and `small` are the same class; so are `heavy` and `large`.
+ * - `model_small:`, `model_medium:`, `model_large:` on the card name a class's model. A line the harness can't run is
+ *   ignored.
  * - With no line, a class takes its provider's default below (Claude Code and Codex). Antigravity lists its models
  *   from the person's Google account, so its classes come from the card alone; a class with neither runs `model:`.
  * - `helper_models:` on the card says which of those classes helpers may use (Seyi, 2026-12-25). A fixed tier
- *   (`lite`, `medium`, `heavy`) puts every helper on that class. A ceiling (`medium or less`, `sonnet or less`,
+ *   (`small`, `medium`, `large`) puts every helper on that class. A ceiling (`medium or less`, `sonnet or less`,
  *   `<= medium`, `up to medium`) keeps the classes at or below it. A floor (`medium or more`, `>= medium`) raises
  *   the ones below it. With no line, helpers may use any class at or below the card's own `model:`: a Sonnet card
  *   does not silently start a helper on Opus, and an Opus card still starts a small helper on Haiku.
@@ -28,11 +28,11 @@
 
 const MODEL_CLASSES = Object.freeze(["small", "medium", "large"]);
 
-/** Cross-harness names for the same three classes. */
-const CLASS_ALIASES = Object.freeze({
-  lite: "small", small: "small", haiku: "small",
+/** Family names a `helper_models:` line may use for the same three classes. */
+const POLICY_WORDS = Object.freeze({
+  small: "small", haiku: "small",
   medium: "medium", sonnet: "medium",
-  heavy: "large", large: "large", opus: "large",
+  large: "large", opus: "large",
 });
 
 /** Dollars per million input tokens: up to `SMALL_UNTIL` is small, up to `MEDIUM_UNTIL` medium, then large. */
@@ -81,20 +81,15 @@ function runnable(id, { harness, provider, modelOf }) {
   return modelOf(id)?.provider === provider;
 }
 
-/** `lite` / `small` / `haiku` to `small`, `heavy` / `large` / `opus` to `large`, or null. */
-function canonicalClass(value) {
+/** A `helper_models:` word to `small`, `medium` or `large`, including Haiku, Sonnet and Opus, or null. */
+function policyClass(value) {
   const word = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return CLASS_ALIASES[word] ?? null;
+  return POLICY_WORDS[word] ?? null;
 }
 
-/** The card's named model for a class, from the canonical key or its alias. */
+/** The card's named model for a class. */
 function namedModelOf(props, size) {
-  const keys = size === "small" ? ["model_small", "model_lite"] : size === "large" ? ["model_large", "model_heavy"] : ["model_medium"];
-  for (const key of keys) {
-    const named = typeof props[key] === "string" ? props[key].trim() : "";
-    if (named) return named;
-  }
-  return "";
+  return typeof props[`model_${size}`] === "string" ? props[`model_${size}`].trim() : "";
 }
 
 /**
@@ -108,18 +103,18 @@ function helperModelsRange(props, model, modelOf) {
   const fallback = { floor: 0, ceiling: cardCeiling };
   if (!raw) return fallback;
   const ceilingOf = (word) => {
-    const size = canonicalClass(word);
+    const size = policyClass(word);
     return size ? { floor: 0, ceiling: MODEL_CLASSES.indexOf(size) } : null;
   };
   const floorOf = (word) => {
-    const size = canonicalClass(word);
+    const size = policyClass(word);
     return size ? { floor: MODEL_CLASSES.indexOf(size), ceiling: MODEL_CLASSES.indexOf("large") } : null;
   };
   const less = /^(?:<=\s*|up to\s+)(.+)$/.exec(raw) ?? /^(.+?)\s+or less$/.exec(raw);
   if (less) return ceilingOf(less[1]) ?? fallback;
   const more = /^(?:>=\s*)(.+)$/.exec(raw) ?? /^(.+?)\s+or more$/.exec(raw);
   if (more) return floorOf(more[1]) ?? fallback;
-  const fixed = canonicalClass(raw);
+  const fixed = policyClass(raw);
   if (!fixed) return fallback;
   const at = MODEL_CLASSES.indexOf(fixed);
   return { floor: at, ceiling: at };
@@ -159,9 +154,10 @@ function modelClassesOf(props, { harness, model, provider, modelOf }) {
   return clamped;
 }
 
-/** A class name as an orchestrator writes it, or null. `lite` and `heavy` are `small` and `large`. */
+/** A class name as an orchestrator writes it, or null. */
 function modelClassOf(value) {
-  return canonicalClass(value);
+  const word = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return MODEL_CLASSES.includes(word) ? word : null;
 }
 
 /** The classes as the container receives them (`HELPER_MODELS`), validated again on the way in, or null. */
@@ -178,6 +174,6 @@ function parseModelClasses(text) {
 }
 
 module.exports = {
-  MODEL_CLASSES, CLASS_DEFAULTS, CLASS_ALIASES, ULTRA_FROM_PER_M, tierOf, canonicalClass, helperModelsRange,
+  MODEL_CLASSES, CLASS_DEFAULTS, ULTRA_FROM_PER_M, tierOf, helperModelsRange,
   modelClassesOf, modelClassOf, parseModelClasses,
 };
