@@ -27,7 +27,7 @@ import type { EnvironmentSummary } from "./environments";
 import { workspaceWords, type KeptWorkspace } from "./runHealth";
 import { WorkspaceEditor, type FreshControl } from "./WorkspaceRow";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
-import { COMPUTER_HELPER_NOTE, COMPUTER_NOTE, NO_COMPUTERS_NOTE, computerChoices, computerWords, noComputers, type RunComputer } from "./botComputers";
+import { COMPUTERS_ELSEWHERE_NOTE, COMPUTER_HELPER_NOTE, COMPUTER_NOTE, NO_COMPUTERS_NOTE, computerChoices, computerWords, noComputers, type RunComputer } from "./botComputers";
 import { useOpenPanelApp } from "../../../aside/openPanelApp";
 import { computerAllowed, computerOf, runsOnNote, HELPER_NOTE, helperEdit, BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, COMPUTER_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
@@ -240,7 +240,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close, computer
   const styles = useThemedStyles(makeStyles);
   const compact = densityFor(useWindowDimensions().width) === "compact";
   const openPanel = useOpenPanelApp();
-  // A phone has no side panel to open the computers in, so the link is left out there.
+  // A phone has no side panel to open the computers in, so it says where they are instead.
   const openComputers = onOpenComputers ?? (compact ? undefined : () => openPanel("computers"));
   const [draft, setDraft] = useState<RunSettings>(run);
   const [secret, setSecret] = useState("");
@@ -316,7 +316,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close, computer
           <OptionRows label="Computer" options={computerChoices(computers ?? [], mine)} value={computerOf(draft)} onPick={(computer) => put({ computer })} testID="bot-run-computer" />
           {computers === null ? <Note>The computers couldn’t be read. Any with room still works.</Note> : null}
           {noComputers(computers) ? <Note testID="bot-run-no-computers">{NO_COMPUTERS_NOTE}</Note> : null}
-          {openComputers === undefined ? null : <TextLink label="Open Computers" onPress={openComputers} testID="bot-run-open-computers" />}
+          {openComputers === undefined ? <Note testID="bot-run-computers-elsewhere">{COMPUTERS_ELSEWHERE_NOTE}</Note> : <TextLink label="Open Computers" onPress={openComputers} testID="bot-run-open-computers" />}
         </>
       ) : null}
       {id === "helpers" ? (

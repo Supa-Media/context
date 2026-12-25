@@ -77,7 +77,7 @@ function boxOf() {
 /** `start` answers one ask for a box: its fields go over a good answer's, or it is a `{ skip }`. */
 export function world({ start = () => ({}) } = {}) {
   const objects = new Map();
-  const gateway = { calls: [], live: new Set([ASKING]), made: 0, endFails: null };
+  const gateway = { calls: [], live: new Set([ASKING]), made: 0, endFails: null, spendFails: null, counted: new Map() };
   const env = { THREAD_RESUME: "0" };
   env.GATEWAY = {
     fetch: async (request) => {
@@ -89,6 +89,11 @@ export function world({ start = () => ({}) } = {}) {
         if (gateway.endFails) return Response.json({ ok: true, failed: true });
         for (const grant of body.grants ?? [...gateway.live]) gateway.live.delete(grant);
         return Response.json({ ok: true });
+      }
+      if (path === "/runner/spend") {
+        if (gateway.spendFails !== "refused" && !gateway.counted.has(body.key)) gateway.counted.set(body.key, body.usd);
+        if (gateway.spendFails === "silent") throw Error("no answer");
+        return Response.json({ ok: gateway.spendFails === null });
       }
       if (path !== "/runner/start") return Response.json({ ok: true });
       const said = await start(gateway, body);

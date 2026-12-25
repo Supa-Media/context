@@ -611,11 +611,11 @@ export const ROUTES = Object.freeze({
  * @property {string} [markdown]  The event's name for the same field; either.
  *
  * @typedef {Object} FinalizeBody
- * @property {string} [endedAt]      `POST …/finalize`. Defaults to the gateway's
- *   clock only when the client sent no `end` event and no time of its own.
- * @property {string} [enhanced]     The generated summary. The gateway does not
- *   enhance — it has no model and no key — so this arrives from the client that
- *   did, and a meeting with none gets the note's own placeholder.
+ * @property {string} [endedAt]      `POST …/finalize`. The gateway's clock when
+ *   the client sent neither this nor an `end` event.
+ * @property {number} [recordedMs]   Audio, without pauses; read when no log said.
+ * @property {string} [enhanced]     The generated summary. The gateway has no
+ *   model, so a meeting with none gets the note's own placeholder.
  * @property {string} [folder]       Where this meeting's note goes: the folder
  *   the person picked on the device, replacing `MEETINGS_FOLDER` whole.
  *   `paths.js` owns what a legal one is (`normalizeMeetingFolder`) and the

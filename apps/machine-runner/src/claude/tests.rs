@@ -37,7 +37,9 @@ fn a_shell_step_names_only_the_program() {
     let ev = parse(TOOL);
     assert_eq!(
         ev,
-        vec![CliEvent::Step(StepLine::new("shell", "run", "curl"))]
+        vec![CliEvent::Step(
+            StepLine::new("shell", "run", "curl").called("toolu_x")
+        )]
     );
     assert!(!format!("{ev:?}").contains("sk-secret"));
 }
@@ -47,7 +49,7 @@ fn context_tools_and_text() {
     let ev = parse(MCP);
     assert_eq!(
         ev[0],
-        CliEvent::Step(StepLine::new("context", "fetch", "projects/a.md"))
+        CliEvent::Step(StepLine::new("context", "fetch", "projects/a.md").called("t"))
     );
     assert_eq!(ev[1], CliEvent::Text("Reading the task.".into()));
 }
@@ -219,4 +221,17 @@ fn thinking_is_read_and_an_empty_one_skipped() {
         ev,
         vec![CliEvent::Thinking("Check the tests first.".into())]
     );
+}
+
+#[test]
+fn says_which_call_failed_and_nothing_of_what_it_answered() {
+    // Claude Code 2.1.358: a refusal and a time-out are marked alike; a call that worked has no mark.
+    let refused = r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"MCP server \"c\" tool \"slow\" timed out after 3s","is_error":true,"tool_use_id":"toolu_3"}]}}"#;
+    assert_eq!(parse(refused), vec![CliEvent::CallFailed("toolu_3".into())]);
+    for fine in [
+        r#"{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_0","type":"tool_result","content":[{"type":"text","text":"is_error"}]}]}}"#,
+        r#"{"type":"user","message":{"role":"user","content":"is_error"}}"#,
+    ] {
+        assert_eq!(parse(fine), vec![]);
+    }
 }

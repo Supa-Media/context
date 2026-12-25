@@ -7,8 +7,9 @@
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
-import { emptyAndDeleteR2Bucket, revokeApiToken } from "../cloudflare";
+import { emptyAndDeleteR2Bucket, revokeApiToken, revokeBucketToken } from "../cloudflare";
 import { MANAGED_R2_API_TOKEN_SECRET, managedAccountId, managedBucketName } from "../managedStorage";
+import { isIsolatedPreview } from "../previewDeployment";
 
 export async function deleteManagedStorageAfterRetention(
   ctx: ActionCtx,
@@ -33,17 +34,26 @@ export async function deleteManagedStorageAfterRetention(
   // Switched back inside the week: the bucket stays. The provisioning run that
   // re-adopted it minted a token of its own, so the one from before the move
   // opens nothing anyone holds and is revoked rather than left standing.
-  if (!standing.tokenLive) await revokeRetiredToken(ctx, args.tokenId);
+  if (!standing.tokenLive) await revokeRetiredToken(ctx, args);
   return null;
 }
 
-async function revokeRetiredToken(ctx: ActionCtx, tokenId: string): Promise<void> {
+/**
+ * Revoke the workspace's key. On a preview the key may be the one its seeded workspaces share, which must outlive any
+ * one of them, so there only a token named for this bucket is deleted (`previewSharedKey.ts`).
+ */
+async function revokeOwnToken(options: { apiToken: string; accountId: string; bucket: string; tokenId: string }): Promise<boolean> {
+  if (!isIsolatedPreview()) return await revokeApiToken(options);
+  return await revokeBucketToken(options).then(() => true, () => false);
+}
+
+async function revokeRetiredToken(ctx: ActionCtx, args: { bucket: string; tokenId: string }): Promise<void> {
   const accountId = managedAccountId();
   const apiToken = await ctx.runAction(internal.functions.admin.readIntegrationSecret, {
     name: MANAGED_R2_API_TOKEN_SECRET,
   });
   if (accountId === null || typeof apiToken !== "string" || apiToken.length === 0) return;
-  await revokeApiToken({ apiToken, accountId, tokenId });
+  await revokeOwnToken({ apiToken, accountId, bucket: args.bucket, tokenId: args.tokenId });
 }
 
 async function deleteManagedResources(ctx: ActionCtx, args: { workspaceId: Id<"workspaces">; bucket: string; tokenId: string }): Promise<null> {
@@ -65,7 +75,7 @@ async function deleteManagedResources(ctx: ActionCtx, args: { workspaceId: Id<"w
   }
   // Revoke even when emptying fails: leaving a standing bucket credential is
   // strictly worse than leaving an unreachable bucket for operator cleanup.
-  const revoked = await revokeApiToken({ apiToken, accountId, tokenId: args.tokenId });
+  const revoked = await revokeOwnToken({ apiToken, accountId, bucket: args.bucket, tokenId: args.tokenId });
   if (bucketFailure !== undefined) throw bucketFailure;
   if (!revoked) throw new Error("Managed bucket was deleted but its scoped token could not be revoked.");
   return null;

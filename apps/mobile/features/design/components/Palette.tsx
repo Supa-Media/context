@@ -195,7 +195,7 @@ export interface PaletteProps {
    */
   onNarrowTree?: (query: string) => void;
   /**
-   * A phone in its three tabs: the field over the results, "Look in" left out, and a last row that makes a note called
+   * A phone in its tabs: the field over the results, "Look in" left out, and a last row that makes a note called
    * what was typed (`onCreate`, absent for somebody who cannot write here).
    */
   findOrCreate?: { onCreate?: (name: string) => void };

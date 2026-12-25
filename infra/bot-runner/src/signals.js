@@ -17,6 +17,7 @@
  * COORDINATOR_SIGNALS variable: on unless it is "0" or "off".
  */
 
+import { boxOf } from "./box.js";
 import { BOT_USER, HOME, PATH, RUN_DIR } from "./container.js";
 import { CLOUDFLARE_CA } from "./egressPlan.js";
 import { charge, coversSignal, enqueue, ledgerFor, runCost } from "./ledger.js";
@@ -191,7 +192,7 @@ export function signalsFrom({ threads, seen, pulls = new Map(), over = false, en
 }
 
 const print = (runner, command, env, ms) =>
-  within(runner.ctx.container.exec(command, { user: BOT_USER, env: { PATH, HOME, ...env }, stderr: "ignore" }).then((p) => p.output()), ms, "signals")
+  within(boxOf(runner.ctx).exec(command, { user: BOT_USER, env: { PATH, HOME, ...env }, stderr: "ignore" }).then((p) => p.output()), ms, "signals")
     .then((out) => new TextDecoder().decode(out.stdout));
 
 async function pullsFor(runner, threads, seen) {
@@ -218,7 +219,7 @@ export async function sendSignals(runner, run, { checkPulls = false, now = Date.
   const { signals: all, seen } = signalsFrom({ threads, seen: run.signals, pulls, over: await overLimit(runner, run, usage), now });
   const signals = all.filter((item) => !seenInBox(item));
   if (signals.length) {
-    const burst = await within(runner.ctx.container.exec(burstCommand(), {
+    const burst = await within(boxOf(runner.ctx).exec(burstCommand(), {
       user: BOT_USER, env: { PATH, HOME, ITEMS: signals.map((item) => JSON.stringify(item)).join("\n") }, stdout: "ignore", stderr: "ignore",
     }).then((p) => p.exitCode), READ_MS, "signals");
     if (burst !== 0) throw Error("The box took no signals");
@@ -232,7 +233,7 @@ export async function sendSignals(runner, run, { checkPulls = false, now = Date.
  * `clean`: the coordinator's loop ended on its own, so it saw every thread that finished or failed.
  */
 export async function lastSignals(runner, run, { clean, now = Date.now() }) {
-  const text = runner.ctx.container.running ? await print(runner, readCommand(), {}, READ_MS).catch(() => "") : "";
+  const text = boxOf(runner.ctx).running ? await print(runner, readCommand(), {}, READ_MS).catch(() => "") : "";
   const { signals } = signalsFrom({ threads: parseRead(text).threads, seen: run.signals, ending: true, now });
   return clean ? signals.filter((item) => !seenInBox(item)) : signals;
 }

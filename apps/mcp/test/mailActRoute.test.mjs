@@ -212,7 +212,9 @@ test("a read mark is kept for the person who made it, and nobody else", async ()
   assert.deepEqual(await w.act("nora", { seen: "all", at: 300 }), { status: 200, ok: true, thread: "all", chat: null, at: 300 });
   const kept = w.team.sql.exec("SELECT who, thread, seen_at FROM ws_mail_seen ORDER BY who").toArray().map((row) => ({ ...row }));
   assert.deepEqual(kept, [{ who: "ukim", thread, seen_at: 500 }, { who: "unora", thread: "", seen_at: 300 }]);
-  for (const body of [{ seen: thread }, { seen: thread, at: "500" }, { seen: thread, at: 1.5 }, { seen: 4, at: 5 }]) assert.equal((await w.act("kim", body)).status, 400);
+  assert.deepEqual(await w.act("kim", { seen: thread, unread: true }), { status: 200, ok: true, thread, chat: "bot-atlas--bot-birch", at: 500 });
+  assert.deepEqual(w.team.sql.exec("SELECT who FROM ws_mail_seen WHERE thread = ?", `unread:${thread}`).toArray().map((row) => row.who), ["ukim"]);
+  for (const body of [{ seen: thread }, { seen: thread, unread: false, at: 5 }, { seen: thread, unread: true, at: 5 }, { seen: thread, at: "500" }, { seen: thread, at: 1.5 }, { seen: 4, at: 5 }]) assert.equal((await w.act("kim", body)).status, 400);
 });
 
 test("who is acting is never in the body, and a malformed act is refused", async () => {

@@ -24,26 +24,28 @@ A bot that runs on Tex gets a grant for each run, as the runner's do, and the to
   leave a grant live. It ends grants of the caller's own handle only.
 - **A grant is minted for the person the call's own token stands for.** One that turns out to be anybody else's is ended
   and refused. Holding the service binding is never enough.
+- **A helper's grant is marked as a helper's.** The control plane mints it under a client of its own,
+  `context_bot_runner_<bot>.helper`, so the mark is the grant's and no call can add or drop it. A helper reads and writes
+  notes as its bot, and is not the bot anywhere a door asks: `botOfClient` (`botRunner/runClient.js`) is null for it, no
+  action of this door but opening a turn answers it, and it spends on neither Tex's models nor its person's plan. A mail
+  name has no dot, so no bot can be named to look like one. A helper's grant that comes back without the mark, as from a
+  control plane older than this, is ended and the box starts nothing. A place that mints for a helper passes
+  `helper: true` to `openForBot`.
 
 A bot's run spends the built-in model through `tex_model` with the purpose `bot-run`, and with no other purpose. It is
 counted on its person's personal workspace, whichever workspace the bot works in, so a shared workspace never pays for
 one member's bot. No new cap: it is the cap their own texts are under.
 
-## A person's plan, spent without Tex holding it
+## Tex's cloud never runs on a saved login
 
-Seyi, 2026-12-24, on whether Context may keep a person's Claude sign-in to run their bot in our cloud: sign-ins are tied
-to the bot's environment. So nothing new stores one. Claude Code runs in Tex's box with no sign-in, and each model request
-it makes comes to `/tex-mcp/plan-model` (`http/planModelDoor.js`). The gateway opens the environment's saved sign-in, adds
-it to that one request and streams the answer back. Tex, its box and the model never hold it.
+A Claude login saved in an environment is for use on its owner's own computer, and Tex's cloud isn't one (Dev2, 2026-12-25;
+asked whether Tex answers on our usual model when that computer is off: "exactly"). So `/tex-mcp/plan-model`
+(`http/planModelDoor.js`) answers "none" to everyone who may ask, and opens nothing: no store, no login, no request
+onward. It was built on 2026-12-24 to add the saved login to each request from Tex's box. The path stays because the
+published contract names it, and "none" sends an older Tex to our usual model.
 
-- **Who can spend it.** The person who saved it, on their own texting grant, or a bot's run that is theirs. The vault
-  matches the person who saved each entry, so an environment or a card somebody else wrote opens nothing.
-- **Only in a person's own personal workspace, for now.** `mayUseWorkspace` is the one line that says so. A shared
-  workspace's environment answers "no environment", as one that isn't there does. Opening it is a decision, not a fix.
-- **A request that may have run is never sent twice.** Another of the person's sign-ins is tried only when the provider
-  refused the sign-in itself (401, 403 or 429). A plan the provider says is at its limit rests until the time it gives.
-- **What comes back.** A refusal is scrubbed of the sign-in, a failed request answers a fixed phrase, and the log has
-  ids, a slot name and a status.
+An API key of the person's own could be served here one day. That is a new decision, not a switch: a key of its own kind
+in the environment, opened only for the person who saved it, sent as a key and not as a login, and billed to its owner.
 
 ## Moving a bot, and its work list
 
@@ -58,6 +60,32 @@ the refusal says the act may have been done.
 A person with no bot signs an environment in as `bot: "tex"`, in their own personal workspace, for the environment
 sign-in ops and nothing else.
 
+## What a bot spends in a day
+
+A bot's card has a `daily_limit`. The box counts its own runs against it; a run on Tex spends through the gateway, so the
+gateway counts it (`workspaceStore/botSpend.js`), in the workspace's own object, by the card's note id and the Eastern
+day, with the box's prices and weights. A model with no list price is counted as Opus, never as free.
+
+- **Read before each round, written after it.** A count that can't be read runs nothing. A round whose cost can't be
+  written is not handed back. The person's plan counts too, at list price; that answer streams, so a count that fails
+  there is said in the log and missed.
+- **Two limits, told apart.** `daily_cap` is the person's own allowance, `bot_limit` the card's. Each refusal says when it
+  lifts. Anything else that goes wrong carries neither, so it is never read as over the limit.
+- **A helper in the bot's box joins the same count** through `countBotSpend` (`botRunner/spend.js`), on the bot and never
+  its person. Each report has a key, so one sent twice counts once.
+- **Not counted:** a helper on its person's own computer, which their own plan pays for.
+
+## Deleting a bot reaches Tex
+
+A bot's first model start or round here writes it down in the workspace's object, chat or no chat. When its card is
+deleted for good, or its workspace is, the object empties the bot's store and calls Tex's `botForget`, and drops the row
+only when Tex says it is done. The object's alarm asks again for a card, and the control plane for a workspace
+(`texStoreWipe.ts`), which no longer gives up after a day.
+
+A workspace's deletion also has Tex forget its person's own work list (`botForget({ person: { workspaceId } })`), named by
+their workspace and never by a phone number. By then the account is gone, so a helper on their own computer can't be told
+to stop as them: its grants have ended, so it can write nothing to Context, and Tex goes on trying to stop it for a week.
+
 ## Known limits
 
 Both were weighed in review and accepted for the staff stage.
@@ -69,5 +97,5 @@ Both were weighed in review and accepted for the staff stage.
 read. Ending grants without naming them would cut off the slow run that is still working. Keeping what a card says would
 let a paused or handed-over bot act for minutes more.
 
-Tests: `texBotDoor`, `planModelDoor`, `botMoveWork` and `botRunOnTex` (`apps/mcp/test`), and
+Tests: `texBotDoor`, `botHelperGrant`, `planModelDoor`, `botMoveWork`, `botRunOnTex` and `botSpend` (`apps/mcp/test`), and
 `apps/convex/__tests__/builtinModelBotRun.test.ts`.
