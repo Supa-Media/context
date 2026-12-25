@@ -152,7 +152,20 @@ export function seatTurns(noteText, _readThrough, asks) {
     )
       return false;
     // An ask Tex already answered (its ack reply to that line) is never answered again.
-    if (lines.some((each) => String(each.from).toLowerCase() === TEX && each.replyTo === event.at && Date.parse(each.at) > Date.parse(event.at))) return false;
+    // By thread, not by line: the writer stores the answer's `re` as the thread's first line (`mailThread.js` `rootOf`),
+    // which is not the ask's own time when the ask is a reply in an existing thread (Torvalds's review of #1796, 886f353f).
+    if (
+      lines.some(
+        (each) =>
+          String(each.from).toLowerCase() === TEX &&
+          each.mailKind === "ack" &&
+          (each.thread === event.thread ||
+            (typeof each.replyTo === "string" && each.replyTo !== "" && each.replyTo === (typeof event.replyTo === "string" && event.replyTo !== "" ? event.replyTo : event.at))) &&
+          String(each.to ?? "").toLowerCase() === String(event.from).toLowerCase() &&
+          Date.parse(each.at) > Date.parse(event.at),
+      )
+    )
+      return false;
     return true;
   });
   const groups = new Map();

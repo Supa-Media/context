@@ -324,9 +324,22 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     // A seat run's answer is an ack, so the ask stays waiting on the person (SUPA-254). It is still Tex's answer to the
     // bot that asked, so it reaches that bot and wakes it, as a plain reply would (Torvalds's review of #1796, 25d5a567).
     // Only a seat answer: Tex's ack replies to an ask (or interrupt) addressed to a position, back to that ask's writer.
+    // Matched by thread, not by line: the writer stores a reply's `re` as the thread's first line (`mailThread.js`
+    // `rootOf`), so an ask sent as a reply in a thread the person opened, or the asker opened with a plain note, is not
+    // the line the ack names (Torvalds's review of #1796, 886f353f).
+    const threadRoot = (each) => (typeof each.replyTo === "string" && each.replyTo !== "" ? each.replyTo : each.at);
     const answeredAsk =
       typeof line.replyTo === "string" && line.replyTo !== ""
-        ? lines.find((each) => each.at === line.replyTo && String(each.from).toLowerCase() === String(line.to ?? "").toLowerCase())
+        ? lines.find(
+            (each) =>
+              each !== line &&
+              (each.thread === line.thread || threadRoot(each) === line.replyTo) &&
+              Date.parse(each.at) < Date.parse(line.at) &&
+              String(each.from).toLowerCase() === String(line.to ?? "").toLowerCase() &&
+              deliveredKind(each.mailKind) === "ask" &&
+              ((typeof each.to === "string" && each.to.startsWith("role:")) ||
+                (Array.isArray(each.also) && each.also.some((name) => typeof name === "string" && name.startsWith("role:")))),
+          )
         : undefined;
     const seatAnswer =
       line.mailKind === "ack" &&

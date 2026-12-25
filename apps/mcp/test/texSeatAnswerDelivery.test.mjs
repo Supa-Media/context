@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
+import { rootOf } from "../src/tools/notes/mailThread.js";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { seedSeats } from "./orgSeats.mjs";
 import { at, line, note, workspace } from "./mailRowsFixture.mjs";
@@ -111,3 +112,29 @@ test("a Tex ack that is not a seat answer wakes nobody: a reply to a line not ad
   await w.send(line(at(8, DAY), "tex", "mira", "Noted.", { kind: "ack", re: OTHER }));
   assert.deepEqual(w.told.filter((m) => m.bot === "mira"), [], "a Tex ack not addressed back to the ask's writer wakes nobody");
 });
+
+// An ask sent as a reply in an existing thread (Torvalds's review of #1796, 886f353f). The writer stores the answer's
+// `re` as the thread's first line (`mailThread.js` `rootOf`), so the asker is found by thread, not by that line.
+for (const [who, openerFrom, openerTo] of [
+  ["the person", "mira", "steve-jobs"],
+  ["the asker, with a plain note", "steve-jobs", "role:pos-12"],
+]) {
+  test(`a seat answer to an ask sent as a reply in a thread ${who} opened still reaches the asker and wakes it`, async () => {
+    const w = await office();
+    const OPEN = at(4, DAY);
+    const ASK = at(5, DAY);
+    await w.send(line(OPEN, openerFrom, openerTo, "[topic: Approval] Here is the draft."));
+    await w.send(line(ASK, "steve-jobs", "role:pos-12", "Can you approve the post?", { kind: "ask", re: OPEN }));
+    const root = rootOf(w.events(), ASK);
+    assert.equal(root, OPEN, "the real rootOf stores the reply ask under the thread's first line");
+    const wokenBefore = w.told.filter((m) => m.bot === "steve-jobs").length;
+    const inboxBefore = w.inbox.check("steve-jobs", () => true, undefined, true).length;
+
+    await w.send(line(at(6, DAY), "tex", "steve-jobs", "Yes, approved for Friday.", { kind: "ack", re: root }));
+
+    const woken = w.told.filter((m) => m.bot === "steve-jobs");
+    assert.ok(woken.length > wokenBefore, "the asker is woken by the seat answer: " + JSON.stringify(w.told));
+    assert.match(JSON.stringify(woken.at(-1)), /approved for Friday/, "the wake carries the answer");
+    assert.ok(w.inbox.check("steve-jobs", () => true, undefined, true).length > inboxBefore, "the answer is in the asker's inbox");
+  });
+}

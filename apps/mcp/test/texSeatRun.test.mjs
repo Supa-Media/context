@@ -25,6 +25,7 @@ import { resolvePresentedSession } from "../src/http/presentedToken.js";
 import { callTexAction, callToolForSession } from "../src/tools/session.js";
 import { SEAT_RUN_REFUSAL, seatRunActionRefusal, seatRunRefusal } from "../src/tools/seatRun.js";
 import { handleMailRun, seatTurns } from "../src/http/mailRunDoor.js";
+import { rootOf } from "../src/tools/notes/mailThread.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
 import { texWorkerFor } from "./noteRunWorkerStub.mjs";
@@ -231,6 +232,9 @@ function noteWith(entries) {
   return words;
 }
 
+// The mail writer stores a reply's `re` as the thread's first line (`mailThread.js` `rootOf`), not the line named in
+// `reply_to`, so the stub does the same (Torvalds's review of #1796, 886f353f).
+const storedRe = (entries, replyTo) => (typeof replyTo === "string" && replyTo !== "" ? (rootOf(mail.parseMail(mailNote(entries)).events, replyTo) ?? replyTo) : replyTo);
 const mailNote = (entries) => `# Mail\n\n\`\`\`mail\n${entries.map((e) => `- ${e.at} ${e.from} to ${e.to}${e.kind ? ` [${e.kind}]` : ""}${e.re ? ` [re ${e.re}]` : ""}: ${e.text}`).join("\n")}\n\`\`\`\n`;
 const say = (at, from, to, words, mailKind = "ask", more = {}) => ({ kind: "mail", from, app: from, to, text: words, mailKind, at, used: 0, ...more });
 
@@ -419,7 +423,7 @@ test("ask 1 unanswered and ask 2 answered: every follow-up names only ask 1, ask
       note: mailNote(lines),
       // Ask 1 never gets an answer; ask 2 always does.
       byAsk: (ask) => (/approve the post/.test(ask) ? "" : "Yes, signed."),
-      onWrite: (m) => lines.push({ at: `2026-12-24T20:${minute++}:00.000Z`, from: "tex", to: m.to, text: m.text, kind: m.kind, re: m.reply_to }),
+      onWrite: (m) => lines.push({ at: `2026-12-24T20:${minute++}:00.000Z`, from: "tex", to: m.to, text: m.text, kind: m.kind, re: storedRe(lines, m.reply_to) }),
       controlPlane: { askTexSeatMail: async (...args) => (kept.push(args), { owner: "ws_mira", mailboxId: BOX }) },
     });
     await world.run();
@@ -492,7 +496,7 @@ test("twenty waiting asks are all answered across four runs of five, and no over
       box: { readThrough },
       note: mailNote(lines),
       answers: ["Answered."],
-      onWrite: (m) => lines.push({ at: `2026-12-24T21:${minute++}:00.000Z`, from: "tex", to: m.to, text: m.text, kind: m.kind, re: m.reply_to }),
+      onWrite: (m) => lines.push({ at: `2026-12-24T21:${minute++}:00.000Z`, from: "tex", to: m.to, text: m.text, kind: m.kind, re: storedRe(lines, m.reply_to) }),
       controlPlane: { askTexSeatMail: async (...args) => (kept.push(args), { owner: "ws_mira", mailboxId: BOX }) },
     });
     const result = await (await world.run()).json();
@@ -521,7 +525,7 @@ test("a newer ask answered by its own run does not hide older leftover asks from
     for (const [, mark] of world.read) if (Date.parse(mark) > Date.parse(readThrough)) readThrough = mark;
   };
   let minute = 30;
-  const write = (m) => lines.push({ at: `2026-12-24T21:${minute++}:00.000Z`, from: "tex", to: m.to, text: m.text, kind: m.kind, re: m.reply_to });
+  const write = (m) => lines.push({ at: `2026-12-24T21:${minute++}:00.000Z`, from: "tex", to: m.to, text: m.text, kind: m.kind, re: storedRe(lines, m.reply_to) });
   // Run one: the oldest five of the twelve, and a follow-up kept for the seven left.
   const kept = [];
   const first = doorWorld({
@@ -575,3 +579,41 @@ test("a newer ask answered by its own run does not hide older leftover asks from
   for (let i = 1; i <= 12; i++) assert.equal(answered.filter((each) => each === at(i)).length, 1, `ask ${i} answered once`);
   assert.equal(answered.filter((each) => each === newer.at).length, 1, "the newer ask answered once");
 });
+
+// An ask sent as a reply in an existing thread (Torvalds's review of #1796, 886f353f): Tex's answer is stored with `re`
+// set to the thread's first line (`rootOf`), so "already answered" is matched by thread, not by the ask's own time.
+for (const [who, opener] of [
+  ["the person", { from: "mira", to: "steve-jobs", text: "[topic: Post] Here is the draft.", kind: undefined }],
+  ["the asker, with a plain note", { from: "steve-jobs", to: "role:pos-12", text: "[topic: Post] Here is the draft.", kind: undefined }],
+]) {
+  test(`an ask sent as a reply in a thread ${who} opened is not answered again once Tex answered it`, async () => {
+    const OPEN = "2026-12-24T20:05:00.000Z";
+    let lines = [
+      { at: OPEN, from: opener.from, to: opener.to, text: opener.text },
+      { at: AT, from: "steve-jobs", to: "role:pos-12", text: "Can you approve the post?", kind: "ask", re: OPEN },
+    ];
+    const asks = [{ at: AT, from: "steve-jobs", writer: "user_jon" }];
+    assert.equal(rootOf(mail.parseMail(mailNote(lines)).events, AT), OPEN, "the real rootOf stores the reply ask under the thread's first line");
+    assert.deepEqual(seatTurns(mailNote(lines), "2026-12-24T19:00:00.000Z", asks).map((turn) => turn.replyTo), [AT], "the reply ask is answered once");
+    const kept = [];
+    const world = doorWorld({
+      session: seatSession({ seatRun: { ...payload().seatRun, asks } }),
+      note: mailNote(lines),
+      answers: ["Yes, approved."],
+      onWrite: (m) => lines.push({ at: "2026-12-24T20:30:00.000Z", from: "tex", to: m.to, text: m.text, kind: m.kind, re: storedRe(lines, m.reply_to) }),
+      controlPlane: { askTexSeatMail: async (...args) => (kept.push(args), { owner: "ws_mira", mailboxId: BOX }) },
+    });
+    assert.equal((await (await world.run()).json()).answered, 1);
+    assert.equal(lines.at(-1).re, OPEN, "the answer is stored under the thread's first line");
+    // Named again (for example if the write landed but reported a failure), the answered ask is not sent to the model.
+    assert.deepEqual(seatTurns(mailNote(lines), "2026-12-24T19:00:00.000Z", asks), [], "Tex's answer in the thread is recognised");
+    const again = doorWorld({
+      session: seatSession({ seatRun: { ...payload().seatRun, asks } }),
+      note: mailNote(lines),
+      answers: ["Yes, approved."],
+      controlPlane: { askTexSeatMail: async (...args) => (kept.push(args), { owner: "ws_mira", mailboxId: BOX }) },
+    });
+    assert.deepEqual(await (await again.run()).json(), { outcome: "nothing", sent: false });
+    assert.equal(again.calls.filter(([name]) => name === "write_note").length, 0, "no second answer");
+  });
+}
