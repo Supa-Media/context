@@ -112,6 +112,7 @@ test/chatMailReply.test.mjs
 test/noteMailDelivery.test.mjs
 test/toolTitles.test.mjs
 test/treeFacts.test.mjs
+test/treeHeadAccess.test.mjs
 test/treeLinks.test.mjs
 test/treeRecord.test.mjs
 test/treeReferenceInventory.test.mjs
