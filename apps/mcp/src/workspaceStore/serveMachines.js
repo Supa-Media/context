@@ -82,7 +82,7 @@ function loginsOf(fields, bot) {
   const asked = fields.logins;
   if (bot === null || asked === null || typeof asked !== "object") return null;
   const { whose, ...sent } = asked;
-  return { sent, kept: { environment: fields.environment, version: fields.version, ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts } };
+  return { sent, kept: { environment: fields.environment, version: fields.version, ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts, repos: whose.repos } };
 }
 
 /**

@@ -6,15 +6,16 @@
  */
 
 /**
- * What of `environment` goes in the box. A quick turn gets no repositories and no setup: it would be over first. Nor does
- * any run get repositories under `none`, which closes GitHub too.
+ * What of `environment` goes in the box. A quick turn gets no repositories and no setup: it would be over first. Where
+ * Context adds GitHub's access (`ours`), GitHub is one of the logins' websites, reached under any rule and only for these
+ * repositories. Elsewhere `none` closes GitHub too, so no repositories are sent, and a list has to let all of GitHub in.
  */
-function sentOf({ network, hosts, repos, setup, variables }, { turn = false } = {}) {
+function sentOf({ network, hosts, repos, setup, variables }, { turn, ours }) {
   return {
     network,
     // As in the cloud (`egressPlan.js`): naming a repository lets its bot reach where repositories are.
-    ...(network === "allowlist" ? { hosts: [...new Set([...hosts, ...(repos.length > 0 ? ["github.com"] : [])])] } : {}),
-    ...(turn || network === "none" || repos.length === 0 ? {} : { repos }),
+    ...(network === "allowlist" ? { hosts: [...new Set([...hosts, ...(repos.length > 0 && !ours ? ["github.com"] : [])])] } : {}),
+    ...(turn || (network === "none" && !ours) || repos.length === 0 ? {} : { repos }),
     ...(turn || setup === "" ? {} : { setup }),
     ...(Object.keys(variables).length === 0 ? {} : { variables: Object.entries(variables).map(([name, value]) => ({ name, value })) }),
   };
@@ -39,14 +40,16 @@ const REACH = {
 };
 
 /** What the bot is told, in place of what it would be told on a computer that is somebody's. */
-function wordsOf(sent, { repos, logins }) {
+function wordsOf(sent, { repos, logins, github }) {
   const beside = [sent.repos ? `your repositories are cloned into ~/work (${sent.repos.join(", ")})` : null, sent.setup ? "your environment's setup script runs in ~/work" : null].filter((part) => part !== null);
   return [
     "This run is in a box of its own, made for it and thrown away when it ends: only your conversation stays. Keep work where others can see it, in Context or on a branch.",
     `No login is in the box. For these websites Context adds your environment's login to your requests as they leave: ${some(logins.hosts)}. Call them as usual, with the made-up value you were given or none. Requests that would make, show or change a login are refused.`,
     REACH[sent.network](sent.hosts ?? []),
     ...(beside.length > 0 ? [`As you start, ${beside.join(", then ")}. Wait for that only before work that needs it: once /tmp/prepared exists it is over, and that file says ok or what failed. /tmp/prepare.log has what was printed.`] : []),
-    ...(!sent.repos && repos.length > 0 ? [`Your repositories are not in this box: ${repos.join(", ")}.`] : []),
+    ...(github !== "" ? [github.trim()] : []),
+    ...(github === "" && sent.repos ? ["Context has no GitHub access for this box, so a private repository can't be cloned or changed from it."] : []),
+    ...(github === "" && !sent.repos && repos.length > 0 ? [`Your repositories are not in this box: ${repos.join(", ")}.`] : []),
     "If work needs an access you do not have, say plainly which one. Never ask a person to paste a credential into mail, and never print, copy or save one.",
   ];
 }
@@ -71,10 +74,10 @@ export function boxedSystem(box, system, background) {
 
 /**
  * `{environment, words}` for a run with its environment's logins, or null: without an environment or its logins no box
- * takes the run at all.
+ * takes the run at all. `github` is what the bot is told of the GitHub access Context adds, or "" where it adds none.
  */
-export function boxOf(environment, logins, { turn = false } = {}) {
+export function boxOf(environment, logins, { turn = false, github = "" } = {}) {
   if (!environment || !logins) return null;
-  const sent = sentOf(environment, { turn });
-  return { environment: sent, words: wordsOf(sent, { repos: environment.repos, logins }) };
+  const sent = sentOf(environment, { turn, ours: logins.hosts.includes("github.com") });
+  return { environment: sent, words: wordsOf(sent, { repos: environment.repos, logins, github }) };
 }

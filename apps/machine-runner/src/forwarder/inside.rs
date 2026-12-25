@@ -33,18 +33,7 @@ impl Inside {
     pub fn new(authority: Authority) -> io::Result<Self> {
         let mut roots = rustls::RootCertStore::empty();
         roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
-        Self::trusting(authority, roots)
-    }
-
-    pub fn trusting(authority: Authority, roots: rustls::RootCertStore) -> io::Result<Self> {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let mut config = rustls::ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .map_err(io::Error::other)?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-        config.alpn_protocols = vec![b"http/1.1".to_vec()];
-        let website = TlsConnector::from(Arc::new(config));
+        let website = trusting(roots)?;
         Ok(Self { authority, website })
     }
 
@@ -96,6 +85,17 @@ impl Inside {
         };
         Some((send, going))
     }
+}
+
+fn trusting(roots: rustls::RootCertStore) -> io::Result<TlsConnector> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let mut config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(io::Error::other)?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(TlsConnector::from(Arc::new(config)))
 }
 
 /// Why a request goes no further: it is not for this website. Where one ends and the next begins is hyper's to say, and

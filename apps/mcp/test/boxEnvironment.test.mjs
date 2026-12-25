@@ -79,6 +79,22 @@ test("under `none` no repository is sent, for GitHub is closed too, and the bot 
   assert.doesNotMatch(words.join("\n"), /cloned/);
 });
 
+test("where Context adds GitHub's access, repositories come under any rule and nothing else of GitHub is opened", () => {
+  const logins = { hosts: ["github.com", "api.github.com", ...LOGINS.hosts] };
+  const github = " For GitHub too, in your repositories alone.";
+  const none = boxOf({ ...ENVIRONMENT, network: "none" }, logins, { github });
+  assert.deepEqual([none.environment.network, none.environment.hosts, none.environment.repos], ["none", undefined, ["acme/site"]]);
+  const list = boxOf(ENVIRONMENT, logins, { github });
+  assert.deepEqual(list.environment.hosts, ["registry.npmjs.org"]);
+  const turn = boxOf(ENVIRONMENT, logins, { github, turn: true });
+  assert.equal(turn.environment.repos, undefined);
+  for (const { words } of [none, list, turn]) {
+    assert.ok(words.includes(github.trim()));
+    assert.doesNotMatch(words.join("\n"), /no GitHub access|not in this box/);
+  }
+  assert.match(boxOf(ENVIRONMENT, LOGINS).words.join("\n"), /a private repository can't be cloned or changed/);
+});
+
 test("the longest environment and the most logins still make a run the protocol takes", async () => {
   const name = (n) => `${String(n).padStart(3, "0")}.${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.${"d".repeat(58)}.example`;
   const names = (count) => Array.from({ length: count }, (_, n) => name(n));

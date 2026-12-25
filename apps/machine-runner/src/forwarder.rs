@@ -124,6 +124,21 @@ struct Shared {
     client: reqwest::Client,
     /// How the websites of a network rule are opened. Without a rule nothing is.
     inside: Option<inside::Inside>,
+    /// Where every website is, in a test: all it can have are on this computer, which `reach` refuses.
+    #[cfg(test)]
+    stands_in: Option<std::net::SocketAddr>,
+}
+
+impl Shared {
+    /// A connection to a website that is not one of the run's logins'.
+    async fn website(&self, host: &str, port: u16) -> Option<TcpStream> {
+        #[cfg(test)]
+        if let Some(at) = self.stands_in {
+            return TcpStream::connect(at).await.ok();
+        }
+        let website = reach(host, port, self.spec.server).await?;
+        (!came_back(&website)).then_some(website)
+    }
 }
 
 pub async fn open(spec: Spec) -> io::Result<Forwarder> {
@@ -164,6 +179,8 @@ fn ready(mut spec: Spec) -> io::Result<(Shared, String)> {
         tls,
         client,
         inside,
+        #[cfg(test)]
+        stands_in: None,
     };
     Ok((shared, ca_pem))
 }
@@ -335,12 +352,10 @@ async fn connection(mut stream: TcpStream, shared: Arc<Shared>) {
     if !let_through(&host, port, &shared.spec) {
         return say(&mut stream, "403 Forbidden").await;
     }
-    match reach(&host, port, shared.spec.server).await {
-        Some(website) if !came_back(&website) => match &shared.inside {
-            Some(inside) => inside.serve(stream, website, &host, port).await,
-            None => through(stream, website).await,
-        },
-        _ => say(&mut stream, "502 Bad Gateway").await,
+    match (shared.website(&host, port).await, &shared.inside) {
+        (Some(website), Some(inside)) => inside.serve(stream, website, &host, port).await,
+        (Some(website), None) => through(stream, website).await,
+        (None, _) => say(&mut stream, "502 Bad Gateway").await,
     }
 }
 

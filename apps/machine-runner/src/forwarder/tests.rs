@@ -82,7 +82,7 @@ fn key() -> SigningKey {
     SigningKey::from_bytes(&[7; 32])
 }
 
-fn spec(url: &str) -> Spec {
+pub(super) fn spec(url: &str) -> Spec {
     Spec {
         machine_id: "m_test".into(),
         machine_grant: "cmg_made-up".into(),
@@ -125,7 +125,7 @@ async fn raw(o: &Opened, text: String) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn connect(o: &Opened, to: &str) -> String {
+pub(super) fn connect(o: &Opened, to: &str) -> String {
     let word = STANDARD.encode(format!("{USER}:{}", o.password));
     format!("CONNECT {to} HTTP/1.1\r\nHost: {to}\r\nProxy-Authorization: Basic {word}\r\n\r\n")
 }

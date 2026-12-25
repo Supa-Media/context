@@ -1,3 +1,5 @@
+use super::super::tests::{connect, spec};
+use super::super::{accept, read_head, ready, Opened};
 use super::*;
 use http_body_util::BodyExt;
 use rustls::pki_types::{pem::PemObject, CertificateDer};
@@ -17,19 +19,28 @@ fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
 
-/// A website on this computer, the forwarder's part before it, and what a program in a run trusts.
+/// A website on this computer, a run's whole forwarder with a network rule before it, and what a program there trusts.
 struct World {
-    at: std::net::SocketAddr,
-    inside: Arc<Inside>,
+    opened: Opened,
     program: TlsConnector,
+    going: tokio::task::JoinHandle<()>,
     /// The name each connection to the website gave, and each request it got with its body.
     names: Arc<std::sync::Mutex<Vec<String>>>,
     seen: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
+impl Drop for World {
+    fn drop(&mut self) {
+        self.going.abort();
+    }
+}
+
 /// `called` is who the website can prove to be.
-async fn world(called: &str) -> World {
-    let made = rcgen::generate_simple_self_signed(vec![called.to_string()]).unwrap();
+async fn world(called: &[&str]) -> World {
+    let made = rcgen::generate_simple_self_signed(
+        called.iter().map(|c| c.to_string()).collect::<Vec<_>>(),
+    )
+    .unwrap();
     let key = rustls::pki_types::PrivatePkcs8KeyDer::from(made.signing_key.serialize_der());
     let config = rustls::ServerConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
@@ -69,45 +80,52 @@ async fn world(called: &str) -> World {
             });
         }
     });
-    let ends = super::super::now_ms() + 60_000;
-    let (authority, pem) = Authority::new(&[HOST.to_string()], ends).unwrap();
-    let inside = Inside::trusting(authority, trust(made.cert.der().clone())).unwrap();
+    let mut spec = spec("https://mcp.context.example/machines/out");
+    spec.only = Some(vec![HOST.into(), "*.packages.example".into()]);
+    let (mut shared, pem) = ready(spec).unwrap();
+    let website = trusting(trust(made.cert.der().clone())).unwrap();
+    shared.inside.as_mut().unwrap().website = website;
+    shared.stands_in = Some(at);
     let ca = CertificateDer::from_pem_slice(pem.as_bytes()).unwrap();
     let program = rustls::ClientConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_root_certificates(trust(ca))
         .with_no_client_auth();
+    let near = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let opened = Opened {
+        port: near.local_addr().unwrap().port(),
+        password: shared.password.clone(),
+        ca_pem: pem,
+    };
     World {
-        at,
-        inside: Arc::new(inside),
+        opened,
         program: TlsConnector::from(Arc::new(program)),
+        going: tokio::spawn(accept(near, Arc::new(shared))),
         names,
         seen,
     }
 }
 
 impl World {
-    /// What a program gets for the CONNECT, and its end of the connection.
-    async fn connect(&self) -> (String, TcpStream) {
-        let near = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let mut program = TcpStream::connect(near.local_addr().unwrap())
+    /// What a program gets for a CONNECT, and its end of the connection.
+    async fn connect(&self, to: &str) -> (String, TcpStream) {
+        let mut program = TcpStream::connect(("127.0.0.1", self.opened.port))
             .await
             .unwrap();
-        let (stream, _) = near.accept().await.unwrap();
-        let website = TcpStream::connect(self.at).await.unwrap();
-        let inside = self.inside.clone();
-        tokio::spawn(async move { inside.serve(stream, website, HOST, 443).await });
-        let mut answer = vec![];
-        while !answer.ends_with(b"\r\n\r\n") {
-            answer.push(program.read_u8().await.unwrap());
-        }
-        (String::from_utf8(answer).unwrap(), program)
+        let asks = connect(&self.opened, &format!("{to}:443"));
+        program.write_all(asks.as_bytes()).await.unwrap();
+        let answer = read_head(&mut program).await.unwrap();
+        (answer, program)
+    }
+
+    async fn say(&self, name: &'static str, said: &str) -> io::Result<String> {
+        self.say_to(HOST, name, said).await
     }
 
     /// Everything a program reads after it says `said` inside, or why it could not.
-    async fn say(&self, name: &'static str, said: &str) -> io::Result<String> {
-        let (answer, program) = self.connect().await;
+    async fn say_to(&self, to: &str, name: &'static str, said: &str) -> io::Result<String> {
+        let (answer, program) = self.connect(to).await;
         assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
         let name = ServerName::try_from(name).unwrap();
         let mut program = self.program.connect(name, program).await?;
@@ -123,7 +141,7 @@ impl World {
 
 #[tokio::test]
 async fn a_website_of_the_rule_works_as_it_would() {
-    let w = world(HOST).await;
+    let w = world(&[HOST, "a.packages.example"]).await;
     let said = "GET /a?b=c HTTP/1.1\r\nHost: Registry.Example\r\n\r\n\
         POST /up HTTP/1.1\r\nHost: registry.example:443\r\nTransfer-Encoding: chunked\r\n\r\n3\r\none\r\n4\r\n two\r\n0\r\n\r\n\
         PUT /last HTTP/1.1\r\nHost: registry.example\r\nContent-Length: 5\r\nConnection: close\r\n\r\nthree";
@@ -137,13 +155,21 @@ async fn a_website_of_the_rule_works_as_it_would() {
             "PUT registry.example/last three",
         ]
     );
-    assert_eq!(*w.names.lock().unwrap(), [HOST]);
+    // And one that is under a name of the rule.
+    let under = "a.packages.example";
+    let said = "GET / HTTP/1.1\r\nHost: a.packages.example\r\nConnection: close\r\n\r\n";
+    let got = w.say_to(under, under, said).await.unwrap();
+    assert!(got.starts_with("HTTP/1.1 200 OK"), "{got}");
+    assert_eq!(*w.names.lock().unwrap(), [HOST, under]);
+    // The rule itself comes first.
+    let (answer, _) = w.connect("evil.example").await;
+    assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
 }
 
 // Threat: "a run asks for a website its rule allows, and names another one inside the connection".
 #[tokio::test]
 async fn a_request_for_another_website_goes_no_further() {
-    let w = world(HOST).await;
+    let w = world(&[HOST, "a.packages.example"]).await;
     let good = "GET /good HTTP/1.1\r\nHost: registry.example\r\n\r\n";
     for (why, said, status) in [
         ("another", "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n", 421),
@@ -184,8 +210,8 @@ async fn a_request_for_another_website_goes_no_further() {
 
 #[tokio::test]
 async fn a_website_that_cant_prove_its_name_is_not_reached() {
-    let w = world("evil.example").await;
-    let (answer, _) = w.connect().await;
+    let w = world(&["evil.example"]).await;
+    let (answer, _) = w.connect(HOST).await;
     assert!(answer.starts_with("HTTP/1.1 502"), "{answer}");
     assert!(w.names.lock().unwrap().is_empty());
 }

@@ -51,9 +51,15 @@ pub(super) async fn answering(
                         }
                     };
                     kept.lock().unwrap().push(asked);
+                    let wants_a_password = body == WHO_ARE_YOU;
                     let mut r = Response::new(http_body_util::Full::new(Bytes::from(body)));
                     if state == "refused" {
                         *r.status_mut() = hyper::StatusCode::FORBIDDEN;
+                    }
+                    if wants_a_password {
+                        *r.status_mut() = hyper::StatusCode::UNAUTHORIZED;
+                        let ask = HeaderValue::from_static("Basic realm=\"a website\"");
+                        r.headers_mut().insert("www-authenticate", ask);
                     }
                     let h = r.headers_mut();
                     h.insert("x-context-out", HeaderValue::from_static(state));
@@ -69,6 +75,9 @@ pub(super) async fn answering(
     });
     (url, seen)
 }
+
+/// The answer of a website that wants a name and a password.
+const WHO_ARE_YOU: &str = "who are you?";
 
 fn tool_said(seen: &Seen) -> bool {
     String::from_utf8_lossy(&seen.body).contains("function_call_output")
@@ -113,7 +122,6 @@ async fn started_at(
     started_in(home.path(), None, program, args, url, hosts).await
 }
 
-/// `home` outlives the run, as the runner's own folder does.
 async fn started_in(
     home: &Path,
     resume: Option<&str>,
@@ -121,6 +129,19 @@ async fn started_in(
     args: &[&str],
     url: &str,
     hosts: &[&str],
+) -> Output {
+    started_with(home, resume, program, args, url, hosts, &[]).await
+}
+
+/// `home` outlives the run, as the runner's own folder does. `given` is what else the computer's environment holds.
+async fn started_with(
+    home: &Path,
+    resume: Option<&str>,
+    program: &Path,
+    args: &[&str],
+    url: &str,
+    hosts: &[&str],
+    given: &[(&str, String)],
 ) -> Output {
     let mut s = spec(url);
     s.hosts = hosts.iter().map(|h| h.to_string()).collect();
@@ -131,7 +152,7 @@ async fn started_in(
     };
     let logins = Logins {
         url: url.into(),
-        hosts: vec![],
+        hosts: hosts.iter().map(|h| h.to_string()).collect(),
         claude: Some(LoginKind::SignIn),
         codex: Some(codexs(hosts)),
     };
@@ -147,6 +168,7 @@ async fn started_in(
         .env("HOME", home)
         // The run adds its own git setting after these.
         .envs(std::env::vars().filter(|(name, _)| name.starts_with("GIT_CONFIG_")))
+        .envs(given.iter().map(|(name, value)| (*name, value)))
         .env("GIT_TRACE_CURL", "1")
         .env("GIT_TRACE", "1")
         .current_dir(&work)
@@ -227,6 +249,159 @@ async fn git_does_not_keep_the_forwarders_password() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(!said.contains("credential-store"), "{said}");
     assert!(!said.contains("credential-osxkeychain"), "{said}");
+}
+
+// Threat: "the person's own git settings, or an address written for ssh, send a push out on their key".
+#[tokio::test]
+async fn git_reaches_github_through_the_forwarder_whatever_the_computer_says() {
+    let own = concat!(
+        "[url \"ssh://git@127.0.0.1:1/\"]\n\tinsteadOf = https://github.com/\n",
+        "[credential]\n\thelper = \"!echo password=the-computers-own; echo username=me; #\"\n",
+    );
+    let hub = "github.com";
+    for to in [
+        format!("https://{hub}/acme/app"),
+        format!("git@{hub}:acme/app"),
+        format!("ssh://git@{hub}/acme/app"),
+    ] {
+        let (url, seen) = canned("text/plain", "hello from the website").await;
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join(".gitconfig"), own).unwrap();
+        let args = ["ls-remote", &to];
+        let out = started_at(home, Path::new("git"), &args, &url, &["github.com"]).await;
+        let seen = seen.lock().unwrap();
+        let asked = seen.first().map(address).unwrap_or_default();
+        let expected = "https://github.com/acme/app/info/refs?service=git-upload-pack";
+        assert_eq!(asked, expected, "{to}: {out:?}");
+    }
+}
+
+// Threat: "an address nobody thought of, or settings given in the environment, start ssh on the person's key".
+#[cfg(unix)]
+#[tokio::test]
+async fn git_never_starts_ssh_where_the_run_brings_github() {
+    use std::os::unix::fs::PermissionsExt;
+    let hub = "github.com";
+    let https = format!("https://{hub}/acme/app");
+    let to_ssh = format!("url.ssh://git@{hub}/.insteadOf");
+    let kept = |i: usize| {
+        (
+            format!("GIT_CONFIG_KEY_{i}"),
+            format!("GIT_CONFIG_VALUE_{i}"),
+        )
+    };
+    type Given = Vec<(String, String)>;
+    let mut counted: Given = vec![("GIT_CONFIG_COUNT".into(), "9".into())];
+    for i in 0..9 {
+        counted.push((kept(i).0, to_ssh.clone()));
+        counted.push((kept(i).1, format!("https://{hub}/")));
+    }
+    let parameters = vec![(
+        "GIT_CONFIG_PARAMETERS".to_string(),
+        format!("'{to_ssh}'='https://{hub}/'"),
+    )];
+    let mut tries: Vec<(String, Given, bool)> = [
+        format!("ssh://{hub}/acme/app"),
+        format!("{hub}:acme/app"),
+        format!("ssh://git@{hub}:22/acme/app"),
+        format!("ssh://git@ssh.{hub}:443/acme/app"),
+        format!("git@ssh.{hub}:acme/app"),
+        format!("git@{}:acme/app", "GitHub.com"),
+        format!("git+ssh://git@{hub}/acme/app"),
+        format!("ssh+git://git@{hub}/acme/app"),
+        format!("org-1@{hub}:acme/app"),
+        "work:acme/app".to_string(),
+    ]
+    .into_iter()
+    .map(|to| (to, vec![], false))
+    .collect();
+    tries.push((https.clone(), counted, true));
+    tries.push((https, parameters, true));
+    for (to, more, reaches) in tries {
+        let (url, seen) = canned("text/plain", "hello from the website").await;
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join("bin");
+        let started = home.path().join("ssh-was-started");
+        std::fs::create_dir(&bin).unwrap();
+        let ssh = bin.join("ssh");
+        std::fs::write(&ssh, format!("#!/bin/sh\n: > '{}'\n", started.display())).unwrap();
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let mut given = vec![
+            ("PATH", path),
+            ("GIT_SSH", ssh.display().to_string()),
+            ("GIT_SSH_COMMAND", ssh.display().to_string()),
+        ];
+        given.extend(
+            more.iter()
+                .map(|(name, value)| (name.as_str(), value.clone())),
+        );
+        let git = Path::new("git");
+        let args = ["ls-remote", &to];
+        let run = |hosts| started_with(home.path(), None, git, &args, &url, hosts, &given);
+        // Where the run brings no GitHub, git is left as the computer has it: so the stand-in ssh is one git starts.
+        // (A count is what the runner itself was started with, not what this test gives.)
+        if !more.iter().any(|(name, _)| name == "GIT_CONFIG_COUNT") {
+            let out = run(&["api.example.org"]).await;
+            assert!(started.exists(), "{to}: {out:?}");
+            std::fs::remove_file(&started).unwrap();
+        }
+        let out = run(&["github.com"]).await;
+        assert!(!started.exists(), "{to}: {out:?}");
+        assert_eq!(!seen.lock().unwrap().is_empty(), reaches, "{to}: {out:?}");
+    }
+}
+
+// Threat: "a folder's own git settings name a password helper, which answers with the person's password".
+#[tokio::test]
+async fn git_asks_no_password_helper_where_the_run_brings_github() {
+    let home = tempfile::tempdir().unwrap();
+    let work = home.path().join("work");
+    std::fs::create_dir(&work).unwrap();
+    let git = |args: &[&str]| {
+        let mut cmd = std::process::Command::new("git");
+        assert!(cmd
+            .args(args)
+            .current_dir(&work)
+            .status()
+            .unwrap()
+            .success());
+    };
+    git(&["init", "-q"]);
+    let asked = "!echo asked > ../helper-was-asked; #";
+    git(&["config", "credential.helper", asked]);
+    let marker = home.path().join("helper-was-asked");
+    // Where the run brings no GitHub, git asks it, as the computer has it.
+    for (host, asks) in [("api.example.org", true), ("github.com", false)] {
+        let (url, seen) = canned("text/plain", WHO_ARE_YOU).await;
+        let to = format!("https://{host}/acme/app");
+        let args = ["ls-remote", &to];
+        let given = [("GIT_TERMINAL_PROMPT", "0".to_string())];
+        let program = Path::new("git");
+        let out = started_with(home.path(), None, program, &args, &url, &[host], &given).await;
+        assert!(!seen.lock().unwrap().is_empty(), "{to}: {out:?}");
+        assert_eq!(marker.exists(), asks, "{to}: {out:?}");
+        let _ = std::fs::remove_file(&marker);
+    }
+}
+
+/// `gh` checks certificates with a Mac's own list alone, so there this can't work, and the bot is told to use curl.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_real_gh_answers_through_it() {
+    let Some(gh) = named("CONTEXT_TEST_GH") else {
+        return;
+    };
+    let (url, seen) = canned("application/json", r#"{"full_name":"acme/app"}"#).await;
+    let args = ["api", "repos/acme/app", "--jq", ".full_name"];
+    let out = started(&gh, &args, &url, &["github.com", "api.github.com"]).await;
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        "acme/app",
+        "{out:?}"
+    );
+    let seen = seen.lock().unwrap();
+    assert_eq!(address(&seen[0]), "https://api.github.com/repos/acme/app");
 }
 
 pub(super) const CLAUDES_ANSWER: &str = concat!(
