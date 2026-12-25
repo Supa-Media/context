@@ -13,6 +13,7 @@ import { Button } from "../../../../design/components/Button";
 import { CheckBox } from "../../../../design/components/CheckBox";
 import { Icon } from "../../../../design/components/Icon";
 import { PressRow } from "../../../../design/components/PressRow";
+import { SolidButton } from "../../../../design/components/SolidButton";
 import { Text } from "../../../../design/components/Text";
 import { layout, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -107,12 +108,12 @@ export function RunOrderEditor({ control: given }: { control: OrderControl }) {
       {state.kind === "loading" ? (
         <>
           <Said role="status" testID="bot-run-order-loading">Loading logins…</Said>
-          <Foot><Button label="Save changes" kind="primary" size="lg" disabled testID="bot-run-order-save" /></Foot>
+          <Foot><SolidButton label="Save changes" size="lg" disabled testID="bot-run-order-save" /></Foot>
         </>
       ) : state.kind === "failed" ? (
         <>
           <Said role="alert" testID="bot-run-order-failed">Couldn’t load logins. Try again.</Said>
-          <Foot><Button label="Retry" kind="primary" size="lg" onPress={control.reload} testID="bot-run-order-retry" /></Foot>
+          <Foot><SolidButton label="Retry" size="lg" onPress={control.reload} testID="bot-run-order-retry" /></Foot>
         </>
       ) : (
         <Order key={`${state.order.revision} ${state.saved ?? 0}`} order={state.order} saved={state.saved !== undefined} control={control} refocus={() => keepFocus(root.current)} />
@@ -235,11 +236,11 @@ function Order({ order, saved: justSaved, control, refocus }: { order: RunOrder;
       {problem === null ? null : <Said role="alert" testID="bot-run-order-problem">{problem.stale === true ? `${problem.error.replace(/'/g, "’")}${changed ? " Your changes here will be lost." : ""}` : `${problem.error} ${order.sharing ? "Your changes are still here." : "Nothing changed."}`}</Said>}
       <Foot>
         {problem?.stale === true ? (
-          <Button label="Reload" kind="primary" size="lg" onPress={control.reload} testID="bot-run-order-reload" />
+          <SolidButton label="Reload" size="lg" onPress={control.reload} testID="bot-run-order-reload" />
         ) : order.sharedLogins > 0 && !order.sharing ? (
-          <Button label={busy ? "Saving…" : problem === null ? "Use shared logins" : "Try again"} kind="primary" size="lg" disabled={busy} onPress={() => void save()} testID="bot-run-order-share" />
+          <SolidButton label={busy ? "Saving…" : problem === null ? "Use shared logins" : "Try again"} size="lg" disabled={busy} onPress={() => void save()} testID="bot-run-order-share" />
         ) : (
-          <Button label={busy ? "Saving…" : problem === null ? "Save changes" : "Try again"} kind="primary" size="lg" disabled={busy || !changed || !editable} onPress={() => void save()} testID="bot-run-order-save" />
+          <SolidButton label={busy ? "Saving…" : problem === null ? "Save changes" : "Try again"} size="lg" disabled={busy || !changed || !editable} onPress={() => void save()} testID="bot-run-order-save" />
         )}
         {editable ? <Text variant="treeMeta" testID="bot-run-order-changed">{changed ? "Unsaved changes" : justSaved ? "Saved" : "No changes"}</Text> : null}
       </Foot>

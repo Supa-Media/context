@@ -32,8 +32,10 @@ import { act, createElement } from "react";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 import { BotRunRows } from "../features/console/files/folderPage/areas/BotRunRows";
 import { botRunIOOver } from "../features/console/files/folderPage/areas/useBotRunIO";
+import { runOrderOf } from "../features/console/files/folderPage/areas/runOrder";
 import type { FreshControl } from "../features/console/files/folderPage/areas/WorkspaceRow";
 import { CARD, fakeIO, panel, render, status } from "./botRunner/fixtures";
+import { one, press } from "./projectPage/fixtures";
 
 afterEach(() => {
   flags = ["bots.run-order"];
@@ -132,6 +134,62 @@ describe("the row", () => {
     if (tab !== undefined) await act(async () => tab.click());
     const ids = [...container.querySelectorAll("[data-testid^='bot-run-row-']")].map((each) => each.getAttribute("data-testid"));
     expect(ids.slice(0, 3)).toEqual(["bot-run-row-harness", "bot-run-row-order", "bot-run-row-model"]);
+  });
+});
+
+/*
+  One solid button a view (UI guide section 3). Drawn in the whole panel, because Chat is outside this row.
+  SABOTAGE (2026-12-25, temporary, reverted): each of the five drawn as a plain primary Button: this fails each time.
+*/
+describe("one solid button in the bot panel", () => {
+  const opens = async (order: () => unknown, save: () => unknown = () => ({ error: "Couldn’t save." })) => {
+    const io = Object.assign(fakeIO(status("idle", 1)), { order: async () => order(), saveOrder: async () => save() }) as unknown as ReturnType<typeof fakeIO>;
+    const { container } = await panel({ run: io, props: { ...CARD, environment: "bot-dev" }, openChat: () => undefined });
+    const fill = (id: string) => getComputedStyle(one(id, container)).backgroundColor;
+    const [solid, quiet] = [fill("bot-panel-chat"), fill("bot-panel-pause")];
+    expect(solid).not.toBe(quiet);
+    await press(one("bot-run-row-order", container));
+    /** Chat is quiet, and `id` is the button in its place: off (no fill of its own to compare) or solid. */
+    const has = (id: string) => {
+      expect([id, fill("bot-panel-chat")]).toEqual([id, quiet]);
+      if (one(id, container).getAttribute("aria-disabled") !== "true") expect([id, fill(id)]).toEqual([id, solid]);
+    };
+    return { container, fill, solid, quiet, has, tap: (id: string) => press(one(id, container)) };
+  };
+  const read = (backups: Id[], more: Record<string, unknown> = {}) => runOrderOf(gateway(backups, more));
+
+  test("Save, then Try again: Chat is quiet from the row opening until it closes", async () => {
+    const at = await opens(() => read(["codex", "google"]));
+    at.has("bot-run-order-save");
+    await at.tap("bot-run-order-up-google");
+    at.has("bot-run-order-save");
+    await at.tap("bot-run-order-save");
+    expect(one("bot-run-order-save", at.container).textContent).toBe("Try again");
+    at.has("bot-run-order-save");
+    await at.tap("bot-run-row-order");
+    expect(at.fill("bot-panel-chat")).toBe(at.solid);
+  });
+
+  test("Reload, on a save refused as out of date", async () => {
+    const at = await opens(() => read(["codex", "google"]), () => ({ error: "Changed.", stale: true }));
+    await at.tap("bot-run-order-up-google");
+    await at.tap("bot-run-order-save");
+    at.has("bot-run-order-reload");
+  });
+
+  test("Use shared logins, Retry, and Save while the logins load", async () => {
+    (await opens(() => read(["codex"], { sharing: false }))).has("bot-run-order-share");
+    (await opens(() => ({ error: "Couldn’t load logins. Try again." }))).has("bot-run-order-retry");
+    (await opens(() => new Promise(() => {}))).has("bot-run-order-save");
+  });
+
+  test("a row opened after it takes the solid button, and gives it back", async () => {
+    const at = await opens(() => read(["codex", "google"]));
+    await at.tap("bot-run-order-up-google");
+    await at.tap("bot-run-row-batch");
+    const open = (id: string) => at.container.querySelector(`[data-testid="${id}"]`) !== null;
+    // One row of a group is open at a time, so opening the next closes this one or covers it.
+    expect([at.fill("bot-panel-chat"), at.fill("bot-run-batch-save"), open("bot-run-order-save") ? at.fill("bot-run-order-save") : at.quiet]).toEqual([at.quiet, at.solid, at.quiet]);
   });
 });
 
