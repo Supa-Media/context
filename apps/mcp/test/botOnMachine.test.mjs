@@ -415,11 +415,10 @@ test("with one grant a bot, the computer run's end leaves a live cloud run's gra
 });
 
 test("with the feature off for its person, a card that names a computer starts nothing and keeps no grant", async () => {
-  // Everything else a staff person holds with nothing set in the console, so this feature's own flag is what holds it.
-  const others = Object.entries(featureFlags.FLAGS)
-    .filter(([id, flag]) => id !== "bots.own-computers" && (flag.staff === true || flag.defaultOn === true)).map(([id]) => id);
-  assert.ok(others.includes("bots.grant-per-run"));
-  for (const flags of [[], others]) await startsNothing(world({ flags }));
+  // What a person who isn't staff holds with nothing set in the console: this feature is on for staff alone.
+  const anyone = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.defaultOn === true).map(([id]) => id);
+  assert.ok(anyone.includes("bots.grant-per-run"));
+  for (const flags of [[], anyone]) await startsNothing(world({ flags }));
 });
 
 async function startsNothing(w) {
