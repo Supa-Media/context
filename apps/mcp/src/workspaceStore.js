@@ -105,6 +105,8 @@ import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceSto
 import { obligationsDue } from "./workspaceStore/obligations.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
+import { recordSeatSave } from "./workspaceStore/asks/seatSavers.js";
+import seatMail from "../../../packages/shared/src/mail.cjs";
 import { ownerName, texStoreStub, texTimers } from "./texStore/wire.js";
 import { TEX_MAIL_ALARM } from "./mail/deliver.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
@@ -227,6 +229,14 @@ export class WorkspaceStore {
         this.store?.due?.touch("obligations");
         this.store?.due?.touch("botwake");
         this.store?.personWake?.noted();
+        try {
+          if (typeof key === "string" && key.startsWith("notes/") && change?.changed === true && change.bytes) {
+            const events = seatMail.parseMail(new TextDecoder().decode(change.bytes)).events.filter((event) => event.kind === "mail");
+            recordSeatSave(sql, key, change, events.map((line) => line.at + "|" + line.from), change.saver);
+          }
+        } catch {
+          // Recording who saved never fails a write.
+        }
         this.store?.texSeatWake?.noted(key, change);
         // A project's `about.md`: its lifecycle asks and its holder (`workspaceStore/aboutSaved.js`).
         if (change?.changed === true && this.store) aboutSaved(this.store, key);

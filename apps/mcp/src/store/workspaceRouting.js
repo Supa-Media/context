@@ -259,7 +259,9 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       const routed = await sides(key);
       if (routed === null) return await store.put(key, value, options);
       const bytes = value instanceof Uint8Array || typeof value === "string" ? value : new Uint8Array(await new Response(value).arrayBuffer());
-      const written = await routed.primary.put(key, bytes, options);
+      const who = writer();
+      const putOptions = who?.userId && typeof key === "string" && (key.startsWith("notes/") || key.endsWith(".md")) ? { ...options, saver: who.userId } : options;
+      const written = await routed.primary.put(key, bytes, putOptions);
       if (written !== null) {
         await mirror("put", key, () => routed.secondary.put(key, bytes, plainOptions(options)));
         const documentId = routed.home === HOMES.OBJECT ? documentStateId(key) : null;

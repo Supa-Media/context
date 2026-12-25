@@ -296,6 +296,19 @@ async function serveRun(request, store, session, env, deps) {
   const readStarted = Date.now();
   const note = await readNoteAs(dispatch, path, target.context);
   if (note === null) return json({ error: "not_readable" }, 404);
+  const workspaceOnly = async () => {
+    if (seat === null) return true;
+    try {
+      return (await (deps.controlPlane ?? createControlPlane(env)).seatNoteWorkspaceOnly(seat.workspaceId, path)) === true;
+    } catch {
+      return false;
+    }
+  };
+  // A seat run does not start on a note shared outside the workspace, and does not start when that cannot be confirmed.
+  if (seat !== null && !(await workspaceOnly())) {
+    console.log(JSON.stringify({ event: "mail_run", outcome: "nothing", seat: true }));
+    return json({ outcome: "nothing", sent: false });
+  }
   const allTurns = seat !== null ? seatTurns(note.note, box.readThrough, seat.asks, seat.person ?? null) : [mailTurn(note.note, box.readThrough)].filter((turn) => turn !== null);
   // A seat run answers the oldest threads first, at most MAX_SEAT_ANSWERS; the rest wait for a follow-up run.
   const turns = seat !== null ? allTurns.slice(0, MAX_SEAT_ANSWERS) : allTurns;
@@ -373,6 +386,11 @@ async function serveRun(request, store, session, env, deps) {
     // A seat run's answer is a reply in its asker's own thread (`reply_to`), the one write its token may make.
     // A seat run's answer is an ack, so the ask stays waiting on the person until they have seen it (`tools/seatRun.js` `asSeatAck`).
     const mailLine = { text: seat !== null ? withAnsweredAsks(answer, turn.asks) : answer, to: turn.to, used: 0, ...(seat !== null ? { kind: "ack" } : {}), ...(turn.replyTo !== undefined ? { reply_to: turn.replyTo } : {}) };
+    // Checked again just before the answer is written, in case the note was shared while the answer was made.
+    if (seat !== null && !(await workspaceOnly())) {
+      seatMarkStuck = true;
+      break;
+    }
     const written = await dispatch("write_note", { path, mail: mailLine, ...(target.context ? { context: target.context } : {}) }).catch(() => null);
     if (written !== null && written?.isError !== true) {
       sent = true;

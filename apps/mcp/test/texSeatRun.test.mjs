@@ -295,7 +295,7 @@ function doorWorld({ session = seatSession(), box = {}, note = noteWith(NOISY), 
       return { content: [{ type: "text", text: "ok" }] };
     },
     texting,
-    ...(controlPlane === undefined ? {} : { controlPlane }),
+    controlPlane: { seatNoteWorkspaceOnly: async () => true, ...(controlPlane ?? {}) },
     ...extraDeps,
   };
   const request = (body = { workspaceId: "ws_supa", path: PATH, mailboxId: BOX }) => new Request("https://gateway/tex/mail-run", { method: "POST", body: JSON.stringify(body) });
@@ -697,4 +697,29 @@ test("the seat person's handles survive from the seat token through sessionPaylo
   const open = doorWorld({ session, note: otherMember, controlPlane: { askTexSeatMail: async () => null } });
   assert.equal((await (await open.run()).json()).answered, 1, "another member's plain note does not settle the ask");
   assert.equal(open.runs.length, 1);
+});
+
+test("a note shared by name with someone outside the workspace writes no seat answer", async () => {
+  const world = doorWorld({ session: seatSession({ seatRun: { ...payload().seatRun, asks: NAMED } }), controlPlane: { seatNoteWorkspaceOnly: async () => false } });
+  assert.deepEqual(await (await world.run()).json(), { outcome: "nothing", sent: false });
+  assert.equal(world.calls.filter(([name]) => name === "write_note").length, 0);
+  assert.equal(world.runs.length, 0);
+});
+
+test("a note shared by link writes no seat answer", async () => {
+  let checks = 0;
+  const world = doorWorld({
+    session: seatSession({ seatRun: { ...payload().seatRun, asks: NAMED } }),
+    controlPlane: { seatNoteWorkspaceOnly: async () => { checks += 1; return checks === 1; } },
+  });
+  const answer = await (await world.run()).json();
+  assert.equal(answer.sent, false);
+  assert.equal(world.calls.filter(([name]) => name === "write_note").length, 0);
+  assert.ok(checks >= 2);
+});
+
+test("a seat answer is not written when share status cannot be confirmed", async () => {
+  const world = doorWorld({ session: seatSession({ seatRun: { ...payload().seatRun, asks: NAMED } }), controlPlane: { seatNoteWorkspaceOnly: async () => { throw new Error("unavailable"); } } });
+  assert.deepEqual(await (await world.run()).json(), { outcome: "nothing", sent: false });
+  assert.equal(world.calls.filter(([name]) => name === "write_note").length, 0);
 });

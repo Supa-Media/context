@@ -150,6 +150,12 @@ function seatAsksField(value: unknown): Array<{ at: string; from: string; writer
 export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const workspaceId = stringField(body, "workspaceId");
   const path = stringField(body, "path");
+  // Whether a seat run's note is open only inside the workspace, asked before its answer is written.
+  if (body.seatShareCheck === true) {
+    if (workspaceId === null || path === null) return json({ workspaceOnly: false });
+    const workspaceOnly = await ctx.runQuery(internal.functions.noteMail.seatNoteWorkspaceOnly, { workspaceId, path });
+    return json({ workspaceOnly: workspaceOnly === true });
+  }
   // An ask to an executive assistant position Tex holds (SUPA-254): `{ workspaceId, path, seatOwner, since, asks }`, from
   // the workspace object that saved the lines, with no sender token; each ask is `{ at, from, writer }`, the line's time
   // and signer and the member whose line it is. `{ owner, mailboxId }` comes back.

@@ -202,3 +202,24 @@ test("an ask for approval is not taken by Tex's inbox, so the seat run still wak
   assert.deepEqual(await w.run(), ["acct-mira"]);
   assert.equal(w.asked.length, 1);
 });
+
+import { recordSeatSave } from "../src/workspaceStore/asks/seatSavers.js";
+
+test("the wake uses the account that saved the line, not the name written in the note", async () => {
+  const w = await office();
+  const saved = ask(20, "@mira");
+  await w.send(saved);
+  recordSeatSave(w.space.sql, "notes/" + NOTE + ".md", { changed: true, etag: "e-saved" }, [at(20, DAY) + "|@mira"], "acct-jon");
+  assert.deepEqual(await w.run(), ["acct-mira"]);
+  assert.equal(w.asked.length, 1);
+  assert.deepEqual(w.asked[0].asks, [{ at: at(20, DAY), from: "@mira", writer: "acct-jon" }]);
+});
+
+test("a line saved by an account outside the workspace does not wake the seat", async () => {
+  const w = await office();
+  const saved = ask(20, "@mira");
+  await w.send(saved);
+  recordSeatSave(w.space.sql, "notes/" + NOTE + ".md", { changed: true, etag: "e-outside" }, [at(20, DAY) + "|@mira"], "acct-casey");
+  assert.deepEqual(await w.run(), []);
+  assert.equal(w.asked.length, 0);
+});

@@ -40,6 +40,7 @@ import { TEX, texInboxIn } from "../texInbox.js";
 import { isConversation } from "../positionConversations.js";
 import { principalOf, texAssists } from "../principals.js";
 import { cardsIn } from "./looks.js";
+import { seatLineSaver } from "./seatSavers.js";
 
 const { parseMail, approvalOf } = mail;
 
@@ -210,8 +211,10 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
       if (typeof line.from !== "string" || line.from.toLowerCase() === "tex") continue;
       seats ??= texSeats(store);
       if (seats.size === 0) continue;
-      const writer = writerMember(store, line.from);
+      const savedBy = seatLineSaver(store.sql, noteId, markOf(line));
+      const writer = savedBy ?? writerMember(store, line.from);
       if (writer === null) continue;
+      if (savedBy !== null && !handlesKept(store.sql).some((each) => each.account === savedBy)) continue;
       for (const [owner, ids] of seats) {
         if (!targets.some((id) => ids.has(id))) continue;
         // Tex's inbox already has this ask (#1845): do not wake Tex a second time for it.

@@ -151,7 +151,7 @@ function doorWorld({ session = seatSession(), box = {}, note = noteWith(NOISY), 
       return { content: [{ type: "text", text: "ok" }] };
     },
     texting,
-    ...(controlPlane === undefined ? {} : { controlPlane }),
+    controlPlane: { seatNoteWorkspaceOnly: async () => true, ...(controlPlane ?? {}) },
     ...extraDeps,
   };
   const request = (body = { workspaceId: "ws_supa", path: PATH, mailboxId: BOX }) => new Request("https://gateway/tex/mail-run", { method: "POST", body: JSON.stringify(body) });

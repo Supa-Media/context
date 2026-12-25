@@ -98,6 +98,7 @@ export async function runFileOperationHandler(
     scope: "private" | "team";
     grantedNames?: string[];
     actorName?: string | null;
+    actorUserId?: Id<"users">;
     operation: Infer<typeof operationValidator>;
   },
   /** Counts what this operation sends (`egressMeter.ts`). Absent on the action's own call, which logs it. */
@@ -475,6 +476,13 @@ export async function runFileOperationHandler(
   // Every read of the rules below goes through this, the console's and the gateway's alike.
   // A row's tier set by the operation itself (a copy narrowed, a move's destination tightened) goes through `setAccess`.
   store = withPrivacyAuthority(store as never, await storePrivacyAuthority(ctx, args.workspaceId, readerAudience(args))) as unknown as FileStore;
+  if (typeof args.actorUserId === "string" && args.actorUserId !== "") {
+    try {
+      (store as { actor?: { userId: string } }).actor = { userId: args.actorUserId };
+    } catch {
+      // A store that does not keep the saver still saves.
+    }
+  }
   // The forwarding ledger and the icons from Convex (`lib/smallData/attach.ts`): their bucket files are never read back.
   attachSmallData(ctx, args.workspaceId, meterPuts(store, meter));
 

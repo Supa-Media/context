@@ -28,6 +28,7 @@ import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { TOKEN_HASH_PATTERN } from "../crypto";
 import { phoneSignInPaused } from "../emailProof";
+import { noteSharedOutside } from "./seatNoteShares";
 import { getMembership } from "../workspaceAuth";
 import { recordAudit } from "../audit";
 import { SCOPE_READ, SCOPE_WRITE } from "../consentScopes";
@@ -141,6 +142,12 @@ export async function mintSeatRunToken(
   const workspace = await ctx.db.get(run.workspaceId);
   if (workspace === null || workspace.kind !== "shared") return null;
   if ((await getMembership(ctx, run.workspaceId, run.userId)) === null) return null;
+  // No seat run starts when the asking note is shared outside the workspace.
+  try {
+    if (await noteSharedOutside(ctx, run.workspaceId, run.path)) return null;
+  } catch {
+    return null;
+  }
   const asks = await liveSeatAsks(ctx, run.workspaceId, run.seat.asks);
   if (asks.length === 0) return null;
   const ownerWorkspace = await ctx.db.get(run.ownerWorkspaceId);
@@ -153,7 +160,7 @@ export async function mintSeatRunToken(
     action: "tex.seat_run.claimed",
     paths: [run.path],
     details: {
-      askedBy: [...new Set(asks.map((ask) => ask.from))].join(", ").slice(0, 400),
+      askedBy: [...new Set(asks.map((ask) => ask.writer))].join(", ").slice(0, 400),
       asks: asks.length,
       mailboxId: run.mailboxId,
     },

@@ -18,6 +18,7 @@ import { addressable, contextsForGrant, resolveLiveGrant, resolveRunGrant } from
 import { resolveHelperGrant } from "./lib/controlPlane/helperGrants";
 import { liveSeatAsks, seatAttempt, MAX_SEAT_ASKS, resolveSeatRunGrant, type SeatRunAsk, type SeatRunInfo } from "./lib/controlPlane/seatRunGrants";
 import { getMembership } from "./lib/workspaceAuth";
+import { noteSharedOutside } from "./lib/controlPlane/seatNoteShares";
 import { deviceStillLive } from "./texMachineDevices";
 import { personalWorkspaceOf, TEXTS_CLIENT_ID } from "./textLinks";
 import { TEXTS_GROUP_CLIENT_ID } from "./textGroups";
@@ -483,6 +484,12 @@ async function seatAsk(
   const workspace = await ctx.db.get(workspaceId);
   if (workspace === null || workspace.kind !== "shared") return null;
   if ((await getMembership(ctx, workspaceId, userId)) === null) return null;
+  // No seat run when the asking note is shared outside the workspace.
+  try {
+    if (await noteSharedOutside(ctx, workspaceId, args.path)) return null;
+  } catch {
+    return null;
+  }
   const asks = await liveSeatAsks(ctx, workspaceId, args.asks);
   if (asks.length === 0) return null;
   const personal = await personalWorkspaceOf(ctx, userId);
@@ -731,5 +738,20 @@ export const askChatMail = internalMutation({
     // The chat's own line never wakes its own check-in, nor does a grant of that chat.
     if (mayUse(live, row) || live.grant.texGroup?.groupId === row.chatId) return false;
     return await wakeChatReplyLook(ctx, row.chatId, { workspaceId: row.workspaceId, path: row.path }, Date.now());
+  },
+});
+
+/** Whether a seat run's note is open only inside the workspace. False when it is shared outside, or cannot be confirmed. */
+export const seatNoteWorkspaceOnly = internalQuery({
+  args: { workspaceId: v.string(), path: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
+    if (workspaceId === null || !args.path || args.path.length > MAX_PATH) return false;
+    try {
+      return !(await noteSharedOutside(ctx, workspaceId, args.path));
+    } catch {
+      return false;
+    }
   },
 });

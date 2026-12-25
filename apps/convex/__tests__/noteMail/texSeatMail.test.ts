@@ -133,7 +133,7 @@ describe("an ask to a Tex-held executive assistant seat", () => {
     expect(runs).toHaveLength(1);
     const rows = await t.run(async (ctx) => (await ctx.db.query("auditEvents").collect()).filter((row) => row.action === "tex.seat_run.claimed"));
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ workspaceId: team, actorUserId: mira, paths: [PATH], details: { askedBy: "steve-jobs", asks: 1 } });
+    expect(rows[0]).toMatchObject({ workspaceId: team, actorUserId: mira, paths: [PATH], details: { askedBy: jon, asks: 1 } });
   });
 
   test("an owner of the shared workspace is read as an editor there, so a private note stays shut", async () => {
@@ -276,5 +276,49 @@ describe("a seat run's follow-up (Torvalds's review of #1796, cde43f98)", () => 
     await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: [{ at: AT, from: "steve-jobs", writer: jon }] });
     const [run] = await claim(t, miraWs);
     expect((await sessionOf(t, run!.accessToken))?.seatRun?.asks).toEqual([{ at: AT, from: "steve-jobs", writer: jon, attempt: 2 }]);
+  });
+});
+
+async function shareNote(t: T, team: string, jon: string, recipientKind: "name" | "anyone", recipient: string) {
+  await t.run(async (ctx) => {
+    await ctx.db.insert("noteShares", {
+      workspaceId: team as never,
+      entryPath: PATH,
+      recipientKind,
+      recipient,
+      createdBy: jon as never,
+      token: (recipientKind + recipient).padEnd(64, "0").slice(0, 64),
+      status: "active",
+      titleInPreview: true,
+      createdAt: Date.now(),
+    });
+  });
+}
+
+describe("a seat run and a note shared outside the workspace", () => {
+  test("a note shared by name with someone outside the workspace starts no seat run at the wake", async () => {
+    const { t, mira, jon, team, asks } = await world();
+    await shareNote(t, team, jon, "name", "casey");
+    expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner).toBeNull();
+  });
+
+  test("a note shared by link starts no seat run at the wake", async () => {
+    const { t, mira, jon, team, asks } = await world();
+    await shareNote(t, team, jon, "anyone", "");
+    expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner).toBeNull();
+  });
+
+  test("a note shared by name with someone outside the workspace starts no seat run at the claim", async () => {
+    const { t, mira, miraWs, jon, team, asks } = await world();
+    expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner).toBe(miraWs);
+    await shareNote(t, team, jon, "name", "casey");
+    expect(await claim(t, miraWs)).toHaveLength(0);
+  });
+
+  test("a note shared by link starts no seat run at the claim", async () => {
+    const { t, mira, miraWs, jon, team, asks } = await world();
+    expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner).toBe(miraWs);
+    await shareNote(t, team, jon, "anyone", "");
+    expect(await claim(t, miraWs)).toHaveLength(0);
   });
 });

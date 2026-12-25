@@ -199,7 +199,7 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     store(key, bytes, { etag, uploaded, contentType, custom });
     if (typeof onPut === "function") {
       try {
-        onPut(key, { created: existing === null, changed: existing === null || existing.etag !== etag, etag, bytes });
+        onPut(key, { created: existing === null, changed: existing === null || existing.etag !== etag, etag, bytes, ...(typeof options.saver === "string" ? { saver: options.saver } : {}) });
       } catch {
         // Counting never fails a write.
       }
