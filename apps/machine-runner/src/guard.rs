@@ -199,7 +199,12 @@ pub async fn guard(person: &str, server: bool) -> Result<()> {
             _ = term.recv() => true,
             _ = tokio::signal::ctrl_c() => true,
         };
-        tokio::join!(stop(&mut keep), stop(&mut work));
+        let follows = if stopping { Duration::ZERO } else { FOLLOWS };
+        let unpaired = end_both(&mut keep, &mut work, follows).await;
+        // Here, whatever the worker did itself as it heard the goodbye: no run is left by now to write another.
+        if unpaired {
+            forget_sessions(&exe, &person).await;
+        }
         if stopping {
             return Ok(());
         }
@@ -217,6 +222,23 @@ pub async fn guard(person: &str, server: bool) -> Result<()> {
             _ = term.recv() => return Ok(()),
         }
     }
+}
+
+/// How long one half may take to end by itself once the other has.
+const FOLLOWS: Duration = Duration::from_secs(3);
+
+/// Ends both halves, and returns whether either ended because Context had ended this computer's pairing. When it has, the
+/// two end within moments of each other in either order, and it may be only the second that knows why.
+async fn end_both(keep: &mut Child, work: &mut Child, follows: Duration) -> bool {
+    let _ = tokio::time::timeout(follows, async {
+        let _ = tokio::join!(keep.wait(), work.wait());
+    })
+    .await;
+    tokio::join!(stop(keep), stop(work));
+    let (keep, work) = tokio::join!(keep.wait(), work.wait());
+    [keep, work].into_iter().any(|status| {
+        status.is_ok_and(|status| status.code() == Some(crate::ending::EXIT_GRANT_REFUSED))
+    })
 }
 
 fn how(status: std::io::Result<std::process::ExitStatus>) -> String {
@@ -440,6 +462,16 @@ pub async fn retire(state: &State, home: &Path) -> Result<()> {
     state.forget()
 }
 
+/// Deletes the conversations kept for bots (`logins/sessions.rs`). They are in the person's folder, so in their account:
+/// root follows no path there.
+async fn forget_sessions(exe: &Path, person: &Account) -> bool {
+    as_account(exe, person, None, &["forget-sessions"])
+        .stdin(Stdio::null())
+        .status()
+        .await
+        .is_ok_and(|s| s.success())
+}
+
 /// `service uninstall --system`; with `forget`, the pairing and the program go too.
 pub async fn uninstall(forget: bool) -> Result<()> {
     if !here() {
@@ -447,12 +479,25 @@ pub async fn uninstall(forget: bool) -> Result<()> {
         return Ok(());
     }
     need_root("removing the system service")?;
+    // Read before the service's file goes. A half-done install has none.
+    let said = service::system_person();
+    let guessed = said.is_none();
+    let person = said.or_else(|| std::env::var("SUDO_USER").ok());
     service::stop_system()?;
     println!("Stopped the runner and removed the system service.");
     if !forget {
         return Ok(());
     }
     let p = places();
+    let person = person.and_then(|name| account::named(&name).ok().flatten());
+    let forgotten = match person.filter(|who| who.uid != 0) {
+        Some(who) if p.exe.exists() => forget_sessions(&p.exe, &who).await,
+        _ => false,
+    };
+    // Whoever typed `sudo` need not be who the runs worked as (`--for`).
+    if guessed || !forgotten {
+        println!("Conversations kept for bots may be left in .context-machine/codex-sessions, in the home folder of the account they worked in. Delete that folder too.");
+    }
     if let Some(keeper) = account::named(p.account)? {
         if p.state.exists() && p.exe.exists() {
             let left = as_account(&p.exe, &keeper, Some(&p.state), &["leave"])
@@ -478,6 +523,42 @@ mod tests {
         assert_eq!(pause(1), Duration::from_secs(5));
         assert_eq!(pause(2), Duration::from_secs(10));
         assert_eq!(pause(40), Duration::from_secs(300));
+    }
+
+    // Threat: "conversations stay on a computer that was unpaired". Seen on a Mac: the worker saw the keeper's end of
+    // their pair close and ended before the keeper, with nothing to say of why.
+    #[tokio::test]
+    async fn either_half_can_say_the_pairing_is_gone_whichever_ends_first() {
+        let sh = |line: &str| {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", line]).kill_on_drop(true).spawn().unwrap()
+        };
+        let refused = format!("exit {}", crate::ending::EXIT_GRANT_REFUSED);
+        let later = format!("sleep 0.5; {refused}");
+        for (keep, work, gone) in [
+            (&*later, "exit 1", true),
+            (&*refused, "sleep 30", true),
+            ("sleep 30", &*refused, true),
+            ("exit 1", &*refused, true),
+            (&*refused, &*refused, true),
+            ("exit 1", "exit 1", false),
+        ] {
+            let (mut k, mut w) = (sh(keep), sh(work));
+            // As in `guard`: one of them has ended.
+            tokio::select! { _ = k.wait() => {} _ = w.wait() => {} }
+            let since = Instant::now();
+            assert_eq!(
+                end_both(&mut k, &mut w, FOLLOWS).await,
+                gone,
+                "{keep}, {work}"
+            );
+            assert!(since.elapsed() < Duration::from_secs(9), "{keep}, {work}");
+        }
+        // Told to stop, it waits for neither.
+        let (mut k, mut w) = (sh("exec sleep 30"), sh("exec sleep 30"));
+        let since = Instant::now();
+        assert!(!end_both(&mut k, &mut w, Duration::ZERO).await);
+        assert!(since.elapsed() < Duration::from_secs(2));
     }
 
     #[test]
