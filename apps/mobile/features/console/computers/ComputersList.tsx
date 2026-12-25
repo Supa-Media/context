@@ -3,7 +3,8 @@
  * A"): the computers of the person's own workspace, one row each with its name,
  * one plain sentence and its status in words. Pressing a row opens it under
  * itself with one question, "When can bots use this computer?", and for its
- * own owner one more, "Whose bots?". Each answer saves at once. Everything
+ * own owner one more, "Whose bots?", and with "Only mine" and the switch
+ * `bots.dedicated-computers` a last one, "Kept just for bots?". Each answer saves at once. Everything
  * finer stays on the computer's full page, one link away
  * (docs/decisions/app-and-console/computers.md).
  *
@@ -44,6 +45,7 @@ type Listed = { kind: "wait" } | { kind: "ok"; machines: Machine[] } | { kind: "
 export function ComputersList({
   actions,
   thisMac = null,
+  offerKept = false,
   onOpenSettings,
   pollMs = COMPUTERS_POLL_MS,
   startAt,
@@ -51,6 +53,8 @@ export function ComputersList({
   actions: ComputersActions;
   /** "Let Tex use this Mac", inside the Mac app; null anywhere else, and then no switch is drawn. */
   thisMac?: ThisMac | null;
+  /** The reader may say a computer is only for their bots. */
+  offerKept?: boolean;
   /** Open a computer's full page. Absent draws no "All settings". */
   onOpenSettings?: (machineId: string) => void;
   /** 0 never reads again by itself (tests). */
@@ -265,6 +269,7 @@ export function ComputersList({
                   <ComputerDetail
                     machine={m}
                     busy={busy}
+                    offerKept={offerKept}
                     onSet={(values) => void set(m.id, values)}
                     onAnswer={(approve) => void answer(m, approve)}
                     onAdd={add}
