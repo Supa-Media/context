@@ -5,8 +5,9 @@ import { beforeEach, describe, expect, jest, test } from "@jest/globals";
  * it cannot go.
  *
  * The promise on the report screen is that a report is never lost to a bad
- * connection — offline, past the day's limit, or a send that failed and was
- * put off all leave it on the device until the server has taken it. The limit
+ * connection — offline, past the day's limit, or a send that failed all leave
+ * it on the device, without the person choosing to, until the server has taken
+ * it or the person deletes it. The limit
  * itself is the server's; here it is only obeyed: a report the server said
  * must wait is held until the time it named. Against an in-memory store and a
  * fake transport, so a regression is a red test rather than a tester's report
@@ -19,6 +20,12 @@ import { beforeEach, describe, expect, jest, test } from "@jest/globals";
  *   a failed send is discarded from the queue                             1
  *   a limited report is not held (sent again at once)                     2
  *   a rejected report blocks the queue instead of leaving it              1
+ *   a failed send is not saved                                             3
+ *   a retry goes under a new id                                            4
+ *   a report deleted during a run is still sent                            1
+ *   a held report comes back after it was deleted                          1
+ *   two changes at once overwrite each other                               3
+ *   one failing report holds up the rest                                   1
  */
 
 type MockResult =
@@ -155,10 +162,108 @@ describe("sending, and keeping what cannot go", () => {
     expect(await queue.queuedCount()).toBe(0);
   });
 
-  test("a failed send from the screen is not queued by itself — the person chooses", async () => {
+  test("a failed send from the screen is saved at once, picture and all, and goes on the next run", async () => {
+    const shot = { base64: model.bytesToBase64(new Uint8Array([4, 5, 6])), contentType: "image/jpeg" };
     mockAnswer = () => ({ kind: "failed" });
-    expect(await queue.submit(draft("i"), { online: true, now: NOON })).toEqual({ kind: "failed" });
+    expect(await queue.submit(draft("i", { screenshot: shot }), { online: true, now: NOON })).toEqual({ kind: "failed", saved: true });
+    // Nobody pressed anything: this is what is left if the dialog is closed, or the tab is.
+    expect(await queue.queuedCount()).toBe(1);
+
+    mockAnswer = SENT;
+    await queue.drainQueue(NOON);
+    const report = mockSent[0] as { clientReportId: string; screenshot?: { data: Uint8Array } };
+    expect(report.clientReportId).toBe("i");
+    expect(Array.from(report.screenshot?.data ?? [])).toEqual([4, 5, 6]);
     expect(await queue.queuedCount()).toBe(0);
+  });
+
+  test("a send whose answer was lost is retried under its own id, so it is filed once", async () => {
+    // The server's rule (`reserveFeedback`): an id it has already taken is answered, not filed again.
+    const filed = new Set<string>();
+    let answerLost = true;
+    mockAnswer = (id) => {
+      filed.add(id);
+      return answerLost ? { kind: "failed" } : SENT();
+    };
+    expect(await queue.submit(draft("j"), { online: true, now: NOON })).toEqual({ kind: "failed", saved: true });
+    expect(await queue.submit(draft("j"), { online: true, now: NOON })).toEqual({ kind: "failed", saved: true });
+    expect(await queue.queuedCount()).toBe(1);
+
+    answerLost = false;
+    await queue.drainQueue(NOON);
+    await queue.drainQueue(NOON);
+    expect([...filed]).toEqual(["j"]);
+    expect(mockSent).toHaveLength(1);
+    expect(await queue.queuedCount()).toBe(0);
+  });
+
+  test("Try again that works leaves nothing waiting to go a second time", async () => {
+    mockAnswer = () => ({ kind: "failed" });
+    await queue.submit(draft("k"), { online: true, now: NOON });
+    mockAnswer = SENT;
+    expect((await queue.submit(draft("k"), { online: true, now: NOON })).kind).toBe("sent");
+    await queue.drainQueue(NOON);
+    expect(mockSent.map((r) => r.clientReportId)).toEqual(["k"]);
+  });
+
+  test("a failed report the person deletes is never sent", async () => {
+    mockAnswer = () => ({ kind: "failed" });
+    await queue.submit(draft("l"), { online: true, now: NOON });
+    await queue.discard("l");
+    expect(await queue.queuedCount()).toBe(0);
+    mockAnswer = SENT;
+    await queue.drainQueue(NOON);
+    expect(mockSent).toEqual([]);
+  });
+
+  test("a report deleted while an earlier one is being sent does not go after it", async () => {
+    await queue.enqueue(draft("m"));
+    await queue.enqueue(draft("n"));
+    let deleted: Promise<void> | null = null;
+    mockAnswer = () => {
+      deleted ??= queue.discard("n");
+      return SENT();
+    };
+    await queue.drainQueue(NOON);
+    await deleted;
+    expect(mockSent.map((r) => r.clientReportId)).toEqual(["m"]);
+    expect(await queue.queuedCount()).toBe(0);
+  });
+
+  test("a report deleted while it is being sent does not come back when the server says wait", async () => {
+    await queue.enqueue(draft("o"));
+    let deleted: Promise<void> | null = null;
+    mockAnswer = () => {
+      deleted = queue.discard("o");
+      return { kind: "limited", retryAfterMs: 60_000 };
+    };
+    await queue.drainQueue(NOON);
+    await deleted;
+    expect(await queue.queuedCount()).toBe(0);
+  });
+
+  test("two reports saved at the same moment are both kept", async () => {
+    await Promise.all([queue.enqueue(draft("p")), queue.enqueue(draft("q"))]);
+    expect(await queue.queuedCount()).toBe(2);
+  });
+
+  test("a report that keeps failing does not hold up the ones behind it", async () => {
+    await queue.enqueue(draft("stuck"));
+    await queue.enqueue(draft("fine"));
+    mockAnswer = (id) => (id === "stuck" ? { kind: "failed" } : SENT());
+    await queue.drainQueue(NOON);
+    expect(mockSent.map((r) => r.clientReportId)).toEqual(["fine"]);
+    expect(await queue.queuedCount()).toBe(1);
+  });
+
+  test("a device with no room says the report was not saved", async () => {
+    mockAnswer = () => ({ kind: "failed" });
+    const full = jest.spyOn(storeModule.__store, "set").mockRejectedValue(new Error("quota"));
+    try {
+      expect(await queue.submit(draft("r"), { online: true, now: NOON })).toEqual({ kind: "failed", saved: false });
+    } finally {
+      full.mockRestore();
+    }
   });
 
   test("the old per-device count is removed", async () => {

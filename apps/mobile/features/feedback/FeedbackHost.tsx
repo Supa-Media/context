@@ -8,12 +8,16 @@ import { useAccountTelemetrySync } from "./useAccountTelemetrySync";
 import { useAppVitals } from "../observability/useAppVitals";
 import { useSendTimings } from "../observability/timing/useSendTimings";
 
+/** How often a report that failed while online is tried again, for as long as the app stays open. */
+export const RETRY_EVERY_MS = 15 * 60 * 1000;
+
 /**
  * The one place the report dialog is drawn, mounted by the signed-in app
  * layout — so visitors to the homepage and shared links never get it.
  *
- * It also sends what is waiting on this device: once when the app opens, and
- * again whenever the device comes back online — and keeps the Privacy &
+ * It also sends what is waiting on this device: once when the app opens, again
+ * whenever the device comes back online, and every fifteen minutes while the
+ * app stays open, for a report that failed while online — and keeps the Privacy &
  * feedback switches following the account, and the app's own vitals
  * (start time, load time, clean sessions) reaching the control plane and its
  * load times the gateway. A new
@@ -34,7 +38,10 @@ export function FeedbackHost() {
   const reachability = useReachability();
 
   useEffect(() => {
-    if (reachability !== "offline" && canReport) void drainQueue();
+    if (reachability === "offline" || !canReport) return;
+    void drainQueue();
+    const retry = setInterval(() => void drainQueue(), RETRY_EVERY_MS);
+    return () => clearInterval(retry);
   }, [reachability, canReport]);
 
   return report === null ? null : (

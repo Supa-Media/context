@@ -22,17 +22,16 @@ jest.mock("react-native-safe-area-context", () => ({
 
 const mockSubmits: Array<{ draft: Record<string, unknown>; online: boolean }> = [];
 const mockOutcome: { next: unknown } = { next: { kind: "sent", code: "FB-7F2C9A" } };
-const mockQueued: string[] = [];
+const mockDeleted: string[] = [];
 
 jest.mock("../features/feedback/queue", () => ({
   submit: async (draft: Record<string, unknown>, options: { online: boolean }) => {
     mockSubmits.push({ draft, online: options.online });
     return mockOutcome.next;
   },
-  enqueue: async (draft: { clientReportId: string }) => {
-    mockQueued.push(draft.clientReportId);
+  discard: async (id: string) => {
+    mockDeleted.push(id);
   },
-  discard: async () => {},
 }));
 
 jest.mock("../features/feedback/screenshot", () => ({
@@ -56,7 +55,7 @@ const live: Array<() => void> = [];
 afterEach(() => {
   while (live.length > 0) live.pop()!();
   mockSubmits.length = 0;
-  mockQueued.length = 0;
+  mockDeleted.length = 0;
   mockOutcome.next = { kind: "sent", code: "FB-7F2C9A" };
   activity.resetActivityForTests();
 });
@@ -178,14 +177,48 @@ describe("the report screen", () => {
     expect(ui.closed).toEqual(["closed"]);
   });
 
-  test("a failed send keeps the report and offers to send it later", async () => {
-    mockOutcome.next = { kind: "failed" };
+  test("a failed send says the report is saved, and closing keeps it", async () => {
+    mockOutcome.next = { kind: "failed", saved: true };
     const ui = await mount();
     ui.type("Hi");
     await ui.press("feedback-send");
-    expect(ui.find("feedback-failed")?.textContent).toContain("Your report is still here");
-    await ui.press("feedback-later");
-    expect(mockQueued).toHaveLength(1);
+    expect(ui.find("feedback-failed")?.textContent).toContain("saved on this device");
+    await ui.press("feedback-keep");
+    expect(ui.closed).toEqual(["closed"]);
+    expect(mockDeleted).toEqual([]);
+  });
+
+  test("Try again after a failure sends the same report, under the same id", async () => {
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    mockOutcome.next = { kind: "sent", code: "FB-7F2C9A" };
+    await ui.press("feedback-retry");
+    expect(mockSubmits).toHaveLength(2);
+    expect(mockSubmits[1]!.draft).toEqual(mockSubmits[0]!.draft);
+    expect(ui.find("feedback-sent")).not.toBeNull();
+  });
+
+  test("a failed report can be deleted from the same dialog", async () => {
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    await ui.press("feedback-delete");
+    expect(mockDeleted).toEqual([mockSubmits[0]!.draft.clientReportId]);
+    expect(ui.closed).toEqual(["closed"]);
+  });
+
+  test("a report this device could not save says so, and a tap outside does not lose it", async () => {
+    mockOutcome.next = { kind: "failed", saved: false };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    expect(ui.find("feedback-failed")?.textContent).toContain("couldn't save your report");
+    expect(ui.find("feedback-keep")).toBeNull();
+    expect(document.body.querySelector('[aria-label="Close"]')).toBeNull();
+    expect(ui.find("feedback-retry")).not.toBeNull();
   });
 
   test("from the broken page, the error is on the list and cannot be unticked", async () => {

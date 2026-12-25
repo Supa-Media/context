@@ -6,11 +6,16 @@ import { sendFeedbackReport, type SendResult } from "./transport";
  * Sending a report, and keeping it on this device when it cannot go yet.
  *
  * Three reasons a report waits: the device is offline, the server said it is
- * past the day's limit, or the person pressed "Send later" after a failure.
- * All three put it in one queue, which `drainQueue` empties when the app
- * starts and whenever the device comes back online. A queued report leaves
- * the queue only once the server has taken it — or refused it for good, which
- * a report this app built should never be.
+ * past the day's limit, or the send failed. All three put it in one queue at
+ * once, before the person is asked anything, so closing the dialog loses
+ * nothing. `drainQueue` empties it when the app starts, whenever the device
+ * comes back online, and every so often while the app stays open
+ * (`FeedbackHost`). A queued report leaves the queue once the server has taken
+ * it, once the person deletes it, or once the server refuses it for good,
+ * which a report this app built should never be.
+ *
+ * A retry carries the report's own id, and the server files one id once, so a
+ * send whose answer was lost and then retried is still one report.
  *
  * The limit is the server's (`functions/feedback.ts`): it counts across every
  * device, and this only keeps a report until the time the server named.
@@ -24,7 +29,8 @@ export type SubmitOutcome =
   | { kind: "sent"; code: string }
   | { kind: "offline" }
   | { kind: "limited" }
-  | { kind: "failed" }
+  /** `saved`: whether this device kept it. False only when its storage took nothing. */
+  | { kind: "failed"; saved: boolean }
   | { kind: "rejected" };
 
 type Listener = (count: number) => void;
@@ -55,17 +61,21 @@ async function writeQueue(queue: FeedbackDraft[]): Promise<void> {
   for (const listener of listeners) listener(queue.length);
 }
 
-export async function enqueue(draft: FeedbackDraft): Promise<void> {
-  const queue = await readQueue();
-  await writeQueue([
-    ...queue.filter((item) => item.clientReportId !== draft.clientReportId),
-    draft,
-  ]);
+let lastChange: Promise<unknown> = Promise.resolve();
+
+/** One change at a time: a report saved while another is being removed must not be written over. */
+function change(edit: (queue: FeedbackDraft[]) => FeedbackDraft[]): Promise<void> {
+  const next = lastChange.then(async () => writeQueue(edit(await readQueue())));
+  lastChange = next.catch(() => {});
+  return next;
 }
 
-export async function discard(clientReportId: string): Promise<void> {
-  const queue = await readQueue();
-  await writeQueue(queue.filter((item) => item.clientReportId !== clientReportId));
+export function enqueue(draft: FeedbackDraft): Promise<void> {
+  return change((queue) => [...queue.filter((item) => item.clientReportId !== draft.clientReportId), draft]);
+}
+
+export function discard(clientReportId: string): Promise<void> {
+  return change((queue) => queue.filter((item) => item.clientReportId !== clientReportId));
 }
 
 export async function queuedCount(): Promise<number> {
@@ -92,17 +102,12 @@ function deliver(draft: FeedbackDraft): Promise<SendResult> {
   });
 }
 
-async function holdUntil(draft: FeedbackDraft, notBefore: number): Promise<void> {
-  const queue = await readQueue();
-  const kept = queue.some((item) => item.clientReportId === draft.clientReportId);
-  await writeQueue(
-    kept
-      ? queue.map((item) => (item.clientReportId === draft.clientReportId ? { ...item, notBefore } : item))
-      : [...queue, { ...draft, notBefore }],
-  );
+/** Hold a waiting report until then. One the person deleted meanwhile stays deleted. */
+function holdUntil(clientReportId: string, notBefore: number): Promise<void> {
+  return change((queue) => queue.map((item) => (item.clientReportId === clientReportId ? { ...item, notBefore } : item)));
 }
 
-/** Send now if it can go now; otherwise say why, and keep it if it can go later. */
+/** Send now if it can go now; otherwise keep it on this device and say why. */
 export async function submit(
   draft: FeedbackDraft,
   { online, now = Date.now() }: { online: boolean; now?: number },
@@ -114,39 +119,43 @@ export async function submit(
   const result = await deliver(draft);
   switch (result.kind) {
     case "sent":
-      await discard(draft.clientReportId);
+      // It went. A copy that could not be removed is retried under the same id, which files nothing new.
+      await discard(draft.clientReportId).catch(() => {});
       return { kind: "sent", code: reportCode(result.eventId) };
     case "limited":
-      await holdUntil(draft, now + result.retryAfterMs);
+      await enqueue({ ...draft, notBefore: now + result.retryAfterMs });
       return { kind: "limited" };
     case "rejected":
-      await discard(draft.clientReportId);
+      await discard(draft.clientReportId).catch(() => {});
       return { kind: "rejected" };
     case "failed":
-      return { kind: "failed" };
+      return { kind: "failed", saved: await enqueue(draft).then(() => true, () => false) };
   }
 }
 
 let draining: Promise<void> | null = null;
 
 /**
- * Send what is waiting and due, oldest first. A failure stops the run — the
- * rest wait for the next chance; the day's limit holds the report that hit it
- * until the time the server named, and stops the run too.
+ * Send what is waiting and due, oldest first. One that fails waits for the next
+ * chance and does not hold up the rest; the day's limit holds the report that
+ * hit it until the time the server named, and stops the run. Each is looked up
+ * again just before it goes, so one deleted during the run is not sent.
  */
 export function drainQueue(now = Date.now()): Promise<void> {
   if (draining !== null) return draining;
   draining = (async () => {
     await openStore().remove(LEGACY_SENT_KEY).catch(() => {});
-    for (const draft of await readQueue()) {
+    for (const { clientReportId } of await readQueue()) {
+      const draft = (await readQueue()).find((item) => item.clientReportId === clientReportId);
+      if (draft === undefined) continue;
       if (draft.notBefore !== undefined && draft.notBefore > now) continue;
       const result = await deliver(draft);
-      if (result.kind === "failed") return;
+      if (result.kind === "failed") continue;
       if (result.kind === "limited") {
-        await holdUntil(draft, now + result.retryAfterMs);
+        await holdUntil(clientReportId, now + result.retryAfterMs);
         return;
       }
-      await discard(draft.clientReportId);
+      await discard(clientReportId);
     }
   })().finally(() => {
     draining = null;
