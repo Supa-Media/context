@@ -351,6 +351,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     const roleNotes = [];
     // An escalation past the sender's manager, whose copy goes to that manager once the line is written (`mailReachCheck.js`).
     let escalationCopy = null;
+    let refiled = false; // an archived thread's plain note, kept for everyone and delivered to nobody
 
     if (joining) {
       const name = mailName(request.join);
@@ -508,8 +509,9 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       const moved = live && filed.unknown ? await archivedReply(store, scope, rules, overrides, line) : null;
       if (moved) filed = moved.filed;
       // A bot's plain note on an archived thread would open a new one to its reader, which is an ask: it is kept for
-      // everyone instead (SUPA-459).
-      if (moved && !filed.replyTo && bot && mailKind === "note" && request.also === undefined && !from.startsWith("@")) to = EVERYONE;
+      // everyone instead, and delivered to nobody (SUPA-459).
+      refiled = Boolean(moved) && !filed.replyTo && bot && mailKind === "note" && request.also === undefined && !from.startsWith("@");
+      if (refiled) to = EVERYONE;
       if (moved?.said) warnings.push(moved.said);
       if (filed.refused) await recordFiled(store, { path, from, outcome: "refused" });
       if (filed.error) return toolError(filed.error);
@@ -616,8 +618,8 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     // An ack, a close or a new topic wakes nobody (`mail.cjs` `SILENT_KINDS`).
     // A bot's settled note is delivered to nobody, so it wakes no session, machine or Tex (SUPA-459).
     const sentEvents = (helper !== null || speakingBot !== null) && mailKind === "note" ? parseMail(next).events : [];
-    const settled = isSettledNote(sentEvents, sentEvents.find((event) => event.at === at && event.from === entry.from), path);
-    const delivered = !settled && !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
+    const settled = isSettledNote(sentEvents, sentEvents.find((event) => event.kind === "mail" && event.at === at && event.from === entry.from), path);
+    const delivered = !settled && !refiled && !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
     // Who it reaches, whether each can read the note, and when each last checked in (agent mail v2 change 1).
     const told = entry.to?.startsWith("role:") || mailKind === "ack" || ownKind ? null : await readersLine({ to: entry.to, root: entry.replyTo ?? null, events, from: entry.from, readersOf: async (names) => (await store.objectMail?.readers?.(path, names)) ?? null });
     const copied = escalationCopy ? await sendEscalationCopy((next) => toolMailNote(store, scope, rules, overrides, next, session), { copy: escalationCopy, path, as: helper ? undefined : (speakingBot?.bot ?? undefined) }) : null;

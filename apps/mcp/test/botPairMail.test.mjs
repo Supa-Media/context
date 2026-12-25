@@ -491,4 +491,5 @@ test("a bot's settled note is not delivered to sessions, and one on an archived 
   await send({ text: "Merged.", reply_to: opener.thread });
   const [moved] = await linesIn(text, PAIR);
   assert.equal(moved.to, "everyone");
+  assert.deepEqual(delivered, []);
 });
