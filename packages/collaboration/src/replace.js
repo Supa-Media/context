@@ -141,7 +141,9 @@ export async function replaceText(store, path, input) {
     // The same base and text again is a resend whose first answer was lost. It
     // already had its effect; merging it into whatever was edited since would
     // add its words a second time. Remembered in the same write that applies it.
-    const send = await operationKey(loaded.state.documentId, input.expectedEtag, input.text);
+    const key = await operationKey(loaded.state.documentId, input.expectedEtag, input.text);
+    // Only the hash is kept: the state is rewritten on every save.
+    const send = key.slice(key.lastIndexOf("/") + 1, -".json".length);
     if (Array.isArray(loaded.state.sends) && loaded.state.sends.includes(send)) return makeResult(loaded.state, loaded.revision);
     let baseRevision;
     const tokenMatch = /^c2\.([A-Za-z0-9-]+)\.([A-Za-z0-9-]+)$/.exec(input.expectedEtag);
@@ -181,7 +183,7 @@ export async function replaceText(store, path, input) {
     }
     const update = await cachedReplacementUpdate(
       store,
-      send,
+      key,
       loaded.state.documentId,
       loaded.state.generation,
       input.expectedEtag,
