@@ -20,7 +20,7 @@
  * **Facts.** On each ask: `age_days`; `last_at`, `last_from` and `messages` from its thread's row; `last_text`, the start
  * of its newest message where that is not the ask itself, since an answer nobody closed on is what settles most; `asker_waiting`,
  * whether the thread still stands waiting; `asker_gone`, whether whoever asked has left that mail or is no person,
- * position or bot here; and `work`, the projects its subject, words or note name, with their status and whether that
+ * position or bot here; `opened`, on an approval in mail, whether the person has read its thread to the end; and `work`, the projects its subject, words or note name, with their status and whether that
  * says finished; beside them `looked`, whether an assistant left it for the person (`looks.js`, which takes `at` back as
  * `seen`), and `rule`, what one of the person's standing rules says of it, where one fits (`rules.js`). Null is not known. No fact is a verdict: the agent reads them, and the thread, and decides.
  */
@@ -34,6 +34,7 @@ import { all } from "../mailRows/walk.js";
 import { assistantsOf, cardsIn } from "./looks.js";
 import { readerNamed } from "./named.js";
 import { rulesFor } from "./rules.js";
+import { hasOpened } from "../unopenedApprovals.js";
 
 const { excerptOf } = mailThreads;
 export const ASKS_LIST_OP = "ws.asks.list";
@@ -104,7 +105,7 @@ function projectsFor(store, judge, names, notes) {
 }
 
 /** Each ask with its facts. Every note a fact came from is added to `notes`, which the gateway judges again. */
-function withFacts(store, judge, answer, now) {
+function withFacts(store, judge, answer, now, person) {
   const asks = SECTIONS.flatMap((section) => answer[section]);
   const read = asks.map((ask) => {
     const thread = threadOf(store, judge, ask);
@@ -123,6 +124,7 @@ function withFacts(store, judge, answer, now) {
       last_text: said.length > 1 ? excerptOf(said[0]) : null,
       asker_waiting: thread === null ? null : standing(thread, now).state === "waiting",
       asker_gone: ask.from === null ? null : answer.people[ask.from]?.kind === "app" || (thread !== null && hasLeft(store, thread.note_id, ask.from)),
+      ...(ask.approval === true && thread !== null && text(person) ? { opened: hasOpened(store.sql, person, thread.id) } : {}),
       work: workOf(named),
     };
   });
@@ -165,7 +167,7 @@ export function serveAsksList(store, fields, judge, { now = Date.now() } = {}) {
     for (const section of SECTIONS) answer[section] = answer[section].filter((ask) => ask.source !== "review");
     delete answer.counts;
   }
-  withFacts(store, judge, answer, now);
+  withFacts(store, judge, answer, now, own ? named.userId : null);
   // Whose asks these are, by account, for the gateway to run their rules by; it is never shown (`tools/asks.js`).
   const whose = withRules(store, judge, named, answer, now);
   return { ...answer, assistant: assistantFor(store, judge, named), whose, at: now, ok: true };
