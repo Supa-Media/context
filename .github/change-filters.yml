@@ -126,6 +126,8 @@ convex:
   - 'apps/mcp/src/controlPlane/**'
   - 'apps/mcp/src/crypto/**'
   - 'apps/mcp/src/data/formula/**'
+  - 'apps/mcp/src/data/sheetLinks.js'
+  - 'apps/mcp/src/data/narrowSheet.js'
   - 'apps/mcp/src/data/sync/usageToolCalls.js'
   - 'apps/mcp/src/encryption.js'
   - 'apps/mcp/src/encryption/**'

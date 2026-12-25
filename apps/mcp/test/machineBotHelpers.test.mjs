@@ -60,7 +60,7 @@ async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NOD
     async botRunGrant(workspaceId, body) {
       const accessToken = `cat_helper_${live.size + 1}_0000000000000000`;
       calls.push(["grant", workspaceId, body]);
-      live.set(await sha256Hex(accessToken), { accessToken, bot: body.bot });
+      live.set(await sha256Hex(accessToken), { accessToken, bot: body.bot, helper: body.helper === true });
       return { grant: { accessToken, grantId: "g", expiresAt: w.clock.at + 60 * 60_000, ...this.grantSays } };
     },
     async botRunEnd(workspaceId, body) {
@@ -81,7 +81,11 @@ async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NOD
   const bound = [];
   const deps = {
     openStore: async () => notesWorld.store,
-    resolve: async (accessToken) => bot([...live.values()].find((grant) => grant.accessToken === accessToken).bot, { accessToken, ...controlPlane.minted }),
+    resolve: async (accessToken) => {
+      const grant = [...live.values()].find((each) => each.accessToken === accessToken);
+      const run = bot(grant.bot, { accessToken });
+      return { ...run, ...(grant.helper ? { actorClientId: `${run.actorClientId}.helper` } : {}), ...controlPlane.minted };
+    },
     attach: () => {},
     bind: async (_store, as) => (bound.push(as), { ok: true }),
     listVault: async () => [],
@@ -117,7 +121,7 @@ test("a bot starts a helper on its person's computer, on a grant that is the bot
   assert.match(frame.brief, /^You are a helper of Ledger \(ledger\).*bots\/nora\/ledger\/about\.md/);
   assert.ok(frame.brief.endsWith("\n\nCount the receipts."));
   // A bot's grant of the bot's own person, bound as the bot; never the person's own, and never the asking run's.
-  assert.deepEqual(calls, [["grant", WS, { owner: "@nora", bot: "ledger", botName: "Ledger" }]]);
+  assert.deepEqual(calls, [["grant", WS, { owner: "@nora", bot: "ledger", helper: true, botName: "Ledger" }]]);
   assert.deepEqual(bound, [{ bot: "ledger", name: "Ledger" }]);
   assert.equal(said.grant, await sha256Hex(frame.grant.token));
   assert.equal(live.get(said.grant).accessToken, frame.grant.token);
@@ -150,13 +154,13 @@ test("another person's bot, another workspace's bot and a helper's grant are eac
   assert.ok(!ops.includes("ws.machine.claim") && !ops.includes("ws.machine.assign"));
 });
 
-test("a helper's own grant, which looks like its bot's, opens none of the routes, while it runs or after", async () => {
+test("a helper's own grant, marked as a helper's, opens none of the routes, while it runs or after", async () => {
   const { w, servers, ask, helper, sent, calls, deps } = await setup();
   const said = await ask("assign", helper());
   const run = { workspaceId: WS, runId: said.runId };
-  // The session its token really resolves to: the same client, person and scopes as the bot's own run.
+  // The session its token really resolves to: the bot's person and scopes, under the helper's own mark.
   const taken = await deps.resolve(sent()[0].grant.token);
-  assert.equal(taken.actorClientId, bot().actorClientId);
+  assert.equal(taken.actorClientId, `${bot().actorClientId}.helper`);
   const before = calls.length;
   for (const state of ["live", "ended"]) {
     if (state === "ended") await w.frame(servers.mac_nora, { type: "result", runId: said.runId, outcome: "finished", answer: "ok", wallMs: 5 });
@@ -225,6 +229,29 @@ test("the card's line picks the computer when the start names none", async () =>
   assert.deepEqual(await typo.ask("assign", typo.helper({ machineId: undefined })), { ok: false, code: "noComputer" });
 });
 
+test("a bot on Tex with our own models starts a helper on the computer its card names, and on none when it names none", async () => {
+  const onTex = (lines) => ({ notes: { "bots/nora/ledger/about.md": card({ harness: "pi", ...lines }) } });
+  for (const computer of ["any", "mac_nora"]) {
+    forgetPlaces();
+    const s = await setup(onTex({ computer }));
+    const started = await s.ask("assign", s.helper({ machineId: undefined }));
+    assert.deepEqual([started.ok, started.machineId, s.sent()[0].forBot], [true, "mac_nora", true], computer);
+  }
+  for (const [lines, fields, code] of [
+    [{}, {}, "notComputer"],
+    [{ computer: "my mac!" }, {}, "notComputer"],
+    [{ computer: "any", only_my_computers: "on" }, {}, "notComputer"],
+    // Nobody lent it Kim's: named by the card or by the start, it answers as one that isn't there.
+    [{ computer: "mac_kim" }, { machineId: undefined }, "unknown_machine"],
+    [{ computer: "any" }, { machineId: "mac_kim" }, "unknown_machine"],
+  ]) {
+    forgetPlaces();
+    const s = await setup(onTex(lines));
+    assert.deepEqual(await s.ask("assign", s.helper(fields)), { ok: false, code }, JSON.stringify(lines));
+    assert.deepEqual([s.sent(), s.calls], [[], []]);
+  }
+});
+
 test("with any of its flags off nothing starts, and a texting grant's own start is as it was", async () => {
   for (const flag of ["bots.own-computers", "bots.on-tex", "bots.grant-per-run"]) {
     const s = await setup();
@@ -257,6 +284,42 @@ test("the card is read as the start is asked for: off Tex, off computers, paused
     assert.deepEqual(await s.ask("assign", s.helper()), { ok: false, code }, JSON.stringify(lines));
     assert.deepEqual([s.sent(), s.calls], [[], []]);
   }
+});
+
+test("a bot that needs secrets starts a helper only on a computer kept for its person's bots", async () => {
+  const web = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/environments/web.md": "---\nnetwork: none\nrepos: [acme/app]\n---\n" };
+  const flags = [...ON, "bots.dedicated-computers"];
+  const start = async (options, body = {}, on = flags) => {
+    forgetPlaces();
+    const s = await setup({ notes: web, ...options });
+    return { s, said: await s.ask("assign", s.helper(body), bot("ledger", { flags: on })) };
+  };
+  const kept = { mac: { bots: "mine", dedicated: true } };
+  for (const machineId of ["mac_nora", "any"]) {
+    const { s, said } = await start(kept, { machineId });
+    assert.equal(said.ok, true, JSON.stringify(said));
+    // Its half hour and its own hour's grant are what a helper has anywhere.
+    assert.equal(said.deadline, s.w.clock.at + 30 * 60_000);
+    assert.equal(s.calls.some(([, , body]) => body.long), false);
+    for (const [options, on] of [[{}, flags], [kept, ON]]) {
+      const refused = await start(options, { machineId }, on);
+      assert.deepEqual(refused.said, { ok: false, code: "needsSecrets" });
+      assert.deepEqual([refused.s.sent(), refused.s.calls], [[], []]);
+    }
+  }
+  // Somebody else's is not there, kept or not.
+  const kims = await start({ kim: { bots: "mine", dedicated: true } }, { machineId: "mac_kim" });
+  assert.deepEqual(kims.said, { ok: false, code: "unknown_machine" });
+  // Turned off as the helper starts: nothing is sent, and its grant is ended.
+  forgetPlaces();
+  const s = await setup({ notes: web, ...kept });
+  const mint = s.controlPlane.botRunGrant;
+  s.controlPlane.botRunGrant = async function (...args) {
+    s.w.machines.set("mac_nora", { dedicated: false });
+    return await mint.apply(this, args);
+  };
+  assert.deepEqual(await s.ask("assign", s.helper(), bot("ledger", { flags })), { ok: false, code: "needsSecrets" });
+  assert.deepEqual([s.sent(), s.live.size], [[], 0]);
 });
 
 test("only a helper, and nothing in the body says whose", async () => {

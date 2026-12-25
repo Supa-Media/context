@@ -200,7 +200,7 @@ export async function stagingBodyIsDeveloperOnly(
 /** The simulator's group ids (Tex's `simulatedGroup.ts` `SIM_GROUP_ID`): minted there, never a real chat's. */
 const SIM_GROUP_ID = /^sim-group-[0-9a-f]{32}$/;
 /** What a simulated group's turn may send; anything else (a workspace named, an unknown key) is refused. */
-const SIM_GROUP_KEYS = new Set(["line", "groupId", "sender", "participants", "command", "mint", "routine", "asked"]);
+const SIM_GROUP_KEYS = new Set(["line", "groupId", "sender", "participants", "command", "mint", "routine", "asked", "listed", "readAt"]);
 /** The commands a simulated group may carry: none that shares a workspace or a mailbox with the chat. */
 const SIM_GROUP_COMMANDS = new Set(["stop", "start", "speaks_up"]);
 
@@ -224,6 +224,10 @@ export async function stagingBodyIsSimulatedGroup(ctx: ActionCtx, body: Record<s
     if (!Array.isArray(participants) || participants.length === 0 || participants.length > 9) return false;
     // Tex's own line in the group is the simulator's fictional one too, and so is the sender and every participant.
     if (![body.line, body.sender, ...participants].every((phone) => isFictionalPhone(phone))) return false;
+    // The list a turn read, when it sends one, holds only the line and the people the turn already named.
+    const { listed, readAt } = body;
+    if (readAt !== undefined && typeof readAt !== "number") return false;
+    if (listed !== undefined && (!Array.isArray(listed) || listed.length > 10 || !listed.every((phone) => phone === body.line || phone === body.sender || participants.includes(phone)))) return false;
     let personaHolds = false;
     for (const phone of new Set([body.sender as string, ...(participants as string[])])) {
       if (phone === body.line) continue;

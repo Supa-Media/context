@@ -4,7 +4,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { asksInOrder } from "../data/words";
+import { asksInOrder, orderThreads } from "../data/words";
+import { focusFromKeyboard } from "../../../design/focusModality";
 import type { Section } from "../data/askList";
 import { backWords } from "../data/later";
 import type { AskResult, AskRow } from "../data/types";
@@ -16,6 +17,8 @@ export type AskKind = "answer" | "close";
 export type AskBox = AskKind | "when";
 /** Whose words the reason for all the picked ones is. */
 export const PICKED = "";
+/** In place of a topic: the tabs over a chat's topics, where none is left for the keyboard to go to. */
+export const TABS = "tabs";
 /** How long the line that says what happened stays (UI guide, 6 motion). */
 const SAID_MS = 8_000;
 
@@ -36,6 +39,12 @@ export interface AskActs {
   send(ask: AskRow, kind: AskKind, asker: string | null): Promise<string | null>;
   /** Puts these off until then, or with null brings them back. They move at once, and back if they would not. Done from a chat, `chat` is its key: no row of this list is next, and the line is that chat's. */
   later(asks: readonly AskRow[], until: number | null, chat?: string | null): void;
+  /** Marks these topics of `chat` done. They go at once, and one that would not comes back, with why in `notDone`. `from` is the chat it was done in, or null for Needs you. */
+  markDone(threads: readonly string[], chat: string, from: string | null): void;
+  /** Topics that were not marked done, or not opened again, each with why. They stay until put away. */
+  notDone: readonly string[];
+  /** Puts those away. */
+  heard(): void;
   /** The page's clock, which the times offered are from. */
   now(): number;
   /** The rows picked that are still in the list. While any is, a press on a row picks it. */
@@ -95,6 +104,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
   const [failed, setFailed] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ ask: string; kind: AskKind; problem: string } | null>(null);
   const [said, setSaid] = useState<{ words: string; closed?: readonly AskResult[]; back?: () => void; chat?: string | null } | null>(null);
+  const [notDone, setNotDone] = useState<readonly string[]>([]);
   useEffect(() => {
     if (said === null) return;
     const timer = setTimeout(() => setSaid(null), SAID_MS);
@@ -181,6 +191,38 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
       };
       move(() => until, () => move((ask) => (ask.back_at == null ? null : Date.parse(ask.back_at))));
     },
+    markDone: (threads, chat, from) => {
+      const rows = orderThreads(store.get().threads[chat]?.open.rows ?? []);
+      const nameOfTopic = (thread: string) => rows.find((each) => each.thread === thread)?.topic ?? store.get().mail[thread]?.thread?.topic ?? "It";
+      const named = new Map(threads.map((thread) => [thread, `“${nameOfTopic(thread)}”`]));
+      if (focusFromKeyboard()) {
+        const last = rows.findIndex((each) => each.thread === threads[threads.length - 1]);
+        const left = [...rows.slice(last + 1), ...rows.slice(0, Math.max(last, 0)).reverse()].find((each) => !threads.includes(each.thread));
+        const sections = store.get().asks.sections;
+        const asked = sections === null ? undefined : asksInOrder(sections).find((each) => each.thread === threads[0]);
+        const to = from !== null ? (left?.thread ?? TABS) : asked === undefined ? null : rowAfter(store, asked.ask);
+        if (to !== null) setNext({ ask: to, from: null });
+      }
+      const going = { words: threads.length === 1 ? "Marking it done." : `Marking ${threads.length} done.`, chat: from };
+      setSaid(going);
+      /** Those that would not are kept in sight. */
+      const each = async (which: readonly string[], act: (thread: string) => Promise<string | null>, not: string, plain: string) => {
+        const said = await Promise.all(which.map(async (thread) => ({ thread, problem: await act(thread) })));
+        const refused = said.filter((one) => one.problem !== null);
+        if (refused.length > 0) setNotDone((was) => [...was, ...refused.map((one) => `${named.get(one.thread)} ${not}${because(one.problem, plain)}`)]);
+        return said.filter((one) => one.problem === null).map((one) => one.thread);
+      };
+      void each(threads, (thread) => store.close(thread, chat), "isn’t marked done", NOT_CLOSED).then((done) => {
+        // Another may have been marked done since, whose line and Undo stay.
+        if (done.length === 0) return setSaid((was) => (was === going ? null : was));
+        setSaid({ words: threads.length === 1 ? "Done." : `${done.length} done.`, chat: from, back: !done.every(store.mayReopen) ? undefined : () => {
+          setSaid({ words: done.length === 1 ? "Open again." : `${done.length} open again.`, chat: from });
+          void each(done, store.reopen.bind(store), "didn’t open again", NOT_REOPENED).then((opened) => opened.length < done.length && setSaid(null));
+        } });
+      });
+    },
+    notDone,
+    heard: () => setNotDone([]),
     send: async (ask, kind, asker) => {
       const after = rowAfter(store, ask.ask);
       const words = (drafts[key(ask.ask, kind)] ?? "").trim();
@@ -206,5 +248,5 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
       return null;
     },
     now,
-  }), [at, drafts, failed, next, now, picked, refused, said, store, write]);
+  }), [at, drafts, failed, next, notDone, now, picked, refused, said, store, write]);
 }

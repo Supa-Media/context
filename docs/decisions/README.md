@@ -51,6 +51,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
 - [A question about one level reads one level](./storage-and-credentials/one-level-listings.md) (2026-12-24)
+- [The file list is kept in the object's memory](./storage-and-credentials/file-list-in-memory.md) (2026-12-24)
 - [An open app is sent the files that changed, not the whole list](./storage-and-credentials/tree-changes.md) (2026-12-24)
 - [A busy workspace object says busy; nothing about a note falls back to Convex](./storage-and-credentials/no-convex-for-notes.md) (2026-11-06)
 - [A workspace object's background jobs run from one list of due times](./storage-and-credentials/one-alarm-scheduler.md) (2026-12-16)
@@ -461,6 +462,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Finished projects stay on the List; only the oldest past 30 are archived](./app-and-console/projects-list.md#finished-projects-stay-on-the-list-only-the-oldest-past-30-are-archived-seyi-2026-12-09) (2026-12-09)
 - [Every check-in lists the bot's unfinished projects](./app-and-console/bot-presence.md#every-check-in-lists-the-bots-unfinished-projects-seyi-2026-12-09) (2026-12-09)
 - [A bot can run on Cloudflare, and its keys are opened only for one run](./app-and-console/bot-runner.md) (2026-12-11)
+- [One file reaches a bot's box, so it can run on another host](./app-and-console/bot-box-hosts.md) (2026-12-25)
 - [A person first, and short runs](./app-and-console/bot-runner.md#a-person-first-and-short-runs-supa-309-seyi-2026-12-23) (2026-12-23)
 - [Bots share their environment's model sign-ins](./app-and-console/bot-runner.md#bots-share-their-environments-model-sign-ins-supa-300-2026-12-23) (2026-12-23)
 - [A run whose sign-in could not be renewed tries again soon](./app-and-console/bot-sign-in-retry.md) (2026-12-24)
@@ -476,6 +478,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Light helpers and heavy slots](./app-and-console/bot-runner.md#light-helpers-and-heavy-slots-supa-317-seyi-2026-12-23) (2026-12-23)
 - [A bot run on a lent computer](./app-and-console/computer-runs.md) (2026-12-24)
 - [A chat turn or a helper on a person's own computer](./app-and-console/node-runs.md) (2026-12-24)
+- [Runners say what they can do, and threads go where they fit](./app-and-console/runners.md) (2026-12-24)
 - [Computers people lend, and when bots may use them](./app-and-console/computers.md) (2026-12-24)
 - [Each helper is a thread with a state](./app-and-console/bot-threads.md) (2026-12-23)
 - [An idle bot with work it can move is started again](./app-and-console/idle-bots.md) (2026-12-24)
@@ -636,7 +639,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Several rows are one operation, and a pick is what the keyboard acts on
 - No UI ships without a design audit first
 - Every unasked message goes through one path, one at a time, answered per account
-- [The phone as three tabs and two drawers](./app-and-console/phone-shell.md) (2026-12-24)
+- [The phone as four tabs and two drawers](./app-and-console/phone-shell.md) (2026-12-24)
 - [Pins and "You open most" live on the account, and follow a move for whoever may see it](./app-and-console/phone-home-places.md)
 - [The phone's Home is Apple Notes', and so is its bottom bar](./app-and-console/phone-home-places.md#the-phones-home-and-a-bottom-bar-that-is-apple-notes-2026-09-30)
 - [The map is drawn on paper and a blackboard; its words are not](./app-and-console/live-map-board.md)

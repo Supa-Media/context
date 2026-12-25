@@ -5,12 +5,13 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
+import { leave, NOT_CLOSED, NOT_REOPENED, quieted, without, type Leaving } from "./closing";
 import { moveLater, turnIn, NOT_BACK, NOT_LATER } from "./later";
 import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section, type Taken } from "./askList";
 import { inTurn, notTheirs, refusedOf } from "./inTurn";
 import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage, GroupChange } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
-import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
+import { askKey, byTime, chatKey, messageKey, nothing, startOf, threadKey, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { learnBot } from "./botState";
 import { sameSides } from "./names";
 import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED, pinsWith } from "./pins";
@@ -27,12 +28,6 @@ const PLACES = 50;
 /** Lists held from earlier in the session are drawn as they are, and say so only when the current ones take this long. */
 export const SLOW_MS = 1_000;
 
-const chatKey = (row: ChatRow) => row.chat;
-const threadKey = (row: ThreadRow) => row.thread;
-const messageKey = (row: MessageRow) => row.message;
-const askKey = (row: AskRow) => row.ask;
-const byTime = (rows: readonly MessageRow[]) => [...rows].sort((a, b) => a.at.localeCompare(b.at));
-
 export class MailStore {
   private state: MailState;
   private readonly listeners = new Set<() => void>();
@@ -44,6 +39,10 @@ export class MailStore {
   private onChat: string | null = null;
   /** Asks taken out of the list while their close is on its way. */
   private readonly leaving = new Set<string>();
+  /** Topics being marked done, gone from the open ones already whatever a read says, each with the chat it leaves waiting on nobody. */
+  private readonly shutting = new Map<string, string | null>();
+  /** What the ones marked done took with them, for an undo. */
+  private readonly shut = new Map<string, Leaving & { chat: string | undefined }>();
   /** What the last close took out, and what an undo has put back while it is on its way. */
   private undoable: Taken = NONE;
   private returning: Taken = NONE;
@@ -82,23 +81,8 @@ export class MailStore {
       this.saidPins = this.state.pins;
       return;
     }
-    const kept = saved?.read() ?? null;
-    this.saidPins = kept?.pins ?? [];
-    const from = <T>(rows: T[] | undefined): Listed<T> => ({ ...nothing<T>(), rows: rows ?? null });
-    this.state = {
-      people: kept?.people ?? {},
-      chats: { inbox: from(kept?.chats.inbox), team: from(kept?.chats.team) },
-      pins: this.saidPins,
-      asks: {
-        ...nothing<AskRow>(),
-        sections: kept?.asks === undefined ? null : { you: kept.asks.you, directs: kept.asks.directs, team: kept.asks.team, later: kept.asks.later ?? [] },
-        counts: kept?.asks?.counts ?? null,
-      },
-      threads: {},
-      mail: {},
-      places: kept?.places ?? {},
-      updating: kept !== null,
-    };
+    this.state = startOf(saved?.read() ?? null);
+    this.saidPins = this.state.pins;
   }
 
   get = (): MailState => this.state;
@@ -338,7 +322,7 @@ export class MailStore {
       // Someone's first opening ever: what came before it is read, so only mail from now on shows as new.
       if (page.first === true && opened !== undefined) void this.api.seen("all", this.api.askedAt?.() ?? opened).catch(() => {});
       const had = this.state.chats[view].rows;
-      const fresh = orderChats(page.chats);
+      const fresh = orderChats(quieted(page.chats, this.shutting));
       // Rows past the first page were read by scrolling; the first page alone must not take them away.
       const deeper = had !== null && had.length > page.chats.length && page.next !== null;
       // Each of their people with no mail yet comes with the first page, so one that isn't there now has mail.
@@ -346,7 +330,7 @@ export class MailStore {
       const rows = had === null || (live && !this.held) ? (live && deeper ? orderChats(all) : all) : keepOrder(had, all, chatKey);
       if (live && this.held) this.behind = true;
       this.set({ people: this.meet(page.people) });
-      if (page.pinned !== undefined) this.setPins(page.pinned);
+      if (page.pinned !== undefined) this.setPins(quieted(page.pinned, this.shutting));
       this.setChats(view, { rows, next: deeper ? this.state.chats[view].next : page.next, loading: false });
       this.keep();
     } catch {
@@ -427,7 +411,7 @@ export class MailStore {
     const current = this.asking(`threads:${chat}`);
     this.setThreads(chat, (had) => ({ ...had, open: { ...had.open, loading: true, failed: false } }));
     try {
-      const page = await (read?.() ?? this.api.threads(chat, { next: more ? list!.next : null }));
+      const page = without(await (read?.() ?? this.api.threads(chat, { next: more ? list!.next : null })), this.shutting);
       if (!current()) return;
       this.set({ people: this.meet(page.people) });
       this.setThreads(chat, (had) => ({
@@ -601,14 +585,32 @@ export class MailStore {
   async reply(thread: string, text: string): Promise<Sent> {
     return this.after(await this.api.reply({ thread, text: text.trim() }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
   }
-  async close(thread: string): Promise<string | null> {
+  /** Marked done: it leaves the lists as it is asked for, and comes back where the server would not. Answers why not, or null. */
+  async close(thread: string, chat = this.state.mail[thread]?.thread?.chat): Promise<string | null> {
+    const left = leave(this.state, thread, chat, this.me);
+    this.shutting.set(thread, left.quiet ? chat! : null);
+    for (const ask of left.asks) this.leaving.add(ask);
+    this.set(left.now);
     const problem = await this.api.close(thread).catch(() => NOT_CLOSED);
-    if (problem !== null) return problem;
-    const chat = this.state.mail[thread]?.thread?.chat;
-    // Only the thread itself is waited for: the lists it leaves are read behind it, so Mark done answers as soon as it is done.
-    void Promise.all([...(chat === undefined ? [] : [this.readThreads(chat)]), this.readChats("inbox", { live: true }), this.readAsks()]);
-    await this.readThread(thread, true);
-    return null;
+    this.shutting.delete(thread);
+    for (const ask of left.asks) this.leaving.delete(ask);
+    if (problem !== null) this.set(left.back(this.state));
+    else this.shut.set(thread, { ...left, chat });
+    this.moved(thread, chat);
+    return problem;
+  }
+  private readonly moved = (thread: string, chat: string | undefined) =>
+    void Promise.all([...(chat === undefined ? [] : [this.readThreads(chat)]), this.readChats("inbox", { live: true }), this.readAsks(), this.readThread(thread, this.watching === thread)]);
+  /** Whether this one can be opened again as it was. With no ask in it there is nothing to ask again: a reply opens it. */
+  readonly mayReopen = (thread: string) => (this.shut.get(thread)?.asks.length ?? 0) > 0;
+  /** One just marked done, open again as it was, at once; answers why not, or null. A read still on its way is dropped: it would take it out again. */
+  async reopen(thread: string): Promise<string | null> {
+    const left = this.shut.get(thread)!;
+    for (const read of ["asks", "chats:inbox", `threads:${left.chat}`]) this.asking(read);
+    this.set(left.back(this.state));
+    const said = await this.api.reopenAsks(left.asks).catch((): AsksDone => ({ ok: false, problem: NOT_REOPENED }));
+    this.moved(thread, left.chat);
+    return said.ok ? (said.results.find((each) => each.outcome === "refused")?.problem ?? null) : said.problem;
   }
 
   /** A group renamed, or its members changed; then the lists it moved in are read again. */
@@ -694,6 +696,4 @@ export class MailStore {
 }
 
 export const NOT_CHANGED = "That didn’t change. Try again in a moment.";
-export const NOT_CLOSED = "That didn’t close. Try again in a moment.";
-export const NOT_REOPENED = "That didn’t open again. Try again in a moment.";
-export { NOT_SENT };
+export { NOT_CLOSED, NOT_REOPENED, NOT_SENT };

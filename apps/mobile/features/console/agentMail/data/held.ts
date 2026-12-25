@@ -1,6 +1,6 @@
 /** What Agent Mail holds, as `MailStore` (`store.ts`) keeps it and the page draws it. */
 
-import type { AskRow, AsksPage, ChatRow, MailPlace, MailView, MessageRow, OneThread, PeopleMap, ThreadRow } from "./types";
+import type { AskRow, AsksPage, ChatRow, MailPlace, MailView, MessageRow, OneThread, PeopleMap, SavedMail, ThreadRow } from "./types";
 
 /** One list, as far as it has been read. `rows` is null until something is known. */
 export interface Listed<T> {
@@ -41,3 +41,28 @@ export interface MailState {
   /** The saved copy is showing and the current one is on its way. */
   updating: boolean;
 }
+
+/** What a page starts with: the last answers kept, or nothing yet. */
+export function startOf(kept: SavedMail | null): MailState {
+  const from = <T>(rows: T[] | undefined): Listed<T> => ({ ...nothing<T>(), rows: rows ?? null });
+  return {
+    people: kept?.people ?? {},
+    chats: { inbox: from(kept?.chats.inbox), team: from(kept?.chats.team) },
+    pins: kept?.pins ?? [],
+    asks: {
+      ...nothing<AskRow>(),
+      sections: kept?.asks === undefined ? null : { you: kept.asks.you, directs: kept.asks.directs, team: kept.asks.team, later: kept.asks.later ?? [] },
+      counts: kept?.asks?.counts ?? null,
+    },
+    threads: {},
+    mail: {},
+    places: kept?.places ?? {},
+    updating: kept !== null,
+  };
+}
+
+export const chatKey = (row: ChatRow) => row.chat;
+export const threadKey = (row: ThreadRow) => row.thread;
+export const messageKey = (row: MessageRow) => row.message;
+export const askKey = (row: AskRow) => row.ask;
+export const byTime = (rows: readonly MessageRow[]) => [...rows].sort((a, b) => a.at.localeCompare(b.at));

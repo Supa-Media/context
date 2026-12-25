@@ -18,134 +18,20 @@
  * reports at once delivering twice; the old grant left live; an untaken message kept as Tex's; the sign left off.
  */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { test } from "node:test";
 import mail from "../../../packages/shared/src/mail.cjs";
 import botRun from "../../../packages/shared/src/texContract/botRun.cjs";
 import { texFirst, messageOf } from "../src/botRunner/deliver.js";
 import { serveRunnerGate } from "../src/botRunner/gate.js";
-import { helperAction, serveBotLost, serveBotWake, serveTexBotMessage } from "../src/botRunner/texBots.js";
+import { serveTexBotMessage } from "../src/botRunner/texBots.js";
 import { serveTexMcp } from "../src/http/texMcpDoor.js";
 import { TEX_STAGING_DEPLOYMENT } from "../src/context/identity.js";
 import { callToolForSession } from "../src/tools/session.js";
-import { WorkspaceStore } from "../src/workspaceStore.js";
 import { TEX_GIVEN_OP } from "../src/workspaceStore/texGiven.js";
 import { TEX_HELPER_OP } from "../src/workspaceStore/texHelpers.js";
-import { durableSqlite } from "./durableSqlite.mjs";
+import { OTHER, PATH, WS, cardText, gateway, hashOf, objectOf, quiet } from "./texBotsWorld.mjs";
 
 const { BOT_HELPER_TTL_MS, BOT_LOST_PATH, BOT_WAKE_PATH, readBotRunAnswer, readLostCall, readWakeCall } = botRun;
-const WS = "ws_crew";
-const OTHER = "ws_other";
-const PATH = "bots/nora/ledger/about.md";
-const hashOf = (token) => createHash("sha256").update(token).digest("hex");
-const cardText = (lines = {}) => `---\n${Object.entries({ kind: "agent", holder: "Ledger", bot: "claude", mail_name: "ledger", belongs_to: '"@nora"', system: "tex", harness: "pi", ...lines }).filter(([, value]) => value !== null).map(([key, value]) => `${key}: ${value}`).join("\n")}\n---\n`;
-
-/** The real workspace object, with one bot's card in it. */
-async function objectOf(workspaceId, { lines = {}, exports, env = {}, now = null } = {}) {
-  const { sql, transact } = durableSqlite();
-  const waits = [];
-  const object = new WorkspaceStore(
-    {
-      id: { toString: () => `object-${workspaceId}` },
-      storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {} },
-      waitUntil: (promise) => waits.push(promise),
-      getWebSockets: () => [],
-      acceptWebSocket() {},
-      setWebSocketAutoResponse() {},
-      exports,
-    },
-    { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret", ...env },
-  );
-  const store = object.ready();
-  store.rows.pinWorkspace(workspaceId);
-  store.rows.put(["areas", "bots", "bots/nora", "bots/nora/ledger", "bots/nora/ledger/mail"].map((path, index) => ({ id: `f-${index}`, path, kind: "folder", at: 1 })));
-  const put = async (n, path, text, at = 2) => {
-    const noteId = `0199a000-0000-7000-8000-0000000000${String(n).padStart(2, "0")}`;
-    const { etag } = await store.objects.put(`notes/${noteId}.md`, text);
-    store.rows.put([{ id: `row-${n}`, noteId, path, kind: "file", storageKey: `notes/${noteId}.md`, etag, at }]);
-    store.areaRoutines.bots.forget();
-    return noteId;
-  };
-  const botId = await put(1, PATH, cardText(lines));
-  store.rows.putRules({ etag: "m.1", accessVersion: 1, folders: [{ prefix: "bots", visibility: "team" }], notes: [] }, "member");
-  store.rows.setHome("object");
-  store.rows.markBackfilled(1);
-  if (now !== null) store.texHelpers = (await import("../src/workspaceStore/texHelpers.js")).texHelpers(store, { now });
-  const call = async (op, fields) =>
-    await (await object.fetch(new Request(`https://store.internal/${op}`, { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify({ workspaceId, ...fields }) }))).json();
-  const settle = async () => {
-    for (let i = 0; i < 6; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      await Promise.allSettled(waits.splice(0));
-    }
-  };
-  return { object, store, call, put, settle, botId };
-}
-
-/** The gateway's side: grants, sessions, the bot's card as its person reads it, and Tex. */
-function gateway({ card = {}, flags = ["bots.on-tex"], off = false, bound = { ok: true }, tex = async () => ({ taken: true, keeps: true }), wired = async () => ({ on: true }), users = { nora: "u_nora" } } = {}) {
-  const live = new Map();
-  const kept = new Map();
-  const seen = { kept, asked: [], told: [], bound: [], ended: [], wired: [] };
-  let made = 0;
-  const current = { path: PATH, props: { system: "tex", harness: "pi" }, name: "Ledger", owner: "@nora", mine: true, ...card };
-  const objects = new Map();
-  const deps = {
-    controlPlane: {
-      botRunGrant: async (workspaceId, ask) => {
-        seen.asked.push({ workspaceId, ...ask });
-        if (off) return { grant: null, off: true };
-        const userId = users[ask.owner.replace("@", "")];
-        if (userId === undefined) return { grant: null };
-        const accessToken = `cat_${String(++made).padStart(64, "0")}`;
-        live.set(hashOf(accessToken), { workspaceId, userId, bot: ask.bot, accessToken });
-        return { grant: { accessToken, grantId: `g${made}`, expiresAt: 1000 + made, workspaceId } };
-      },
-      botRunEnd: async (_workspaceId, { grants }) => {
-        seen.ended.push(grants);
-        for (const hash of grants ?? [...live.keys()]) live.delete(hash);
-        return { status: "ended" };
-      },
-    },
-    resolve: async (token) => {
-      const held = live.get(hashOf(token));
-      if (held === undefined) throw new Error("no session");
-      return { workspaceId: held.workspaceId, actorUserId: held.userId, actorClientId: `context_bot_runner_${held.bot}`, grantId: "g", scopes: ["context:read", "context:write"], flags, accessToken: token };
-    },
-    openStore: async () => ({}),
-    attach: () => {},
-    findCard: async () => current,
-    bind: async (_store, what) => (seen.bound.push(what), bound),
-    wait: async () => {},
-    openWorkspace: (_env, id) => (objects.has(id)
-      ? { texHelper: (fields) => objects.get(id).call(TEX_HELPER_OP, fields), texGiven: (fields) => objects.get(id).call(TEX_GIVEN_OP, fields) }
-      : { texHelper: async () => ({ found: false }), texGiven: async ({ act, run, ...rest }) => (act === "given" ? kept.set(run, rest) : kept.delete(run), { ok: true }) }),
-    timeoutMs: 50,
-  };
-  const env = { CONTEXT_BOT_RUNNER: "on", TEXTING: { botRun: async (call) => (seen.told.push(call), await tex(call)), runWired: async (ask) => (seen.wired.push(ask), await wired(ask)) } };
-  const message = async (body = {}) => {
-    const response = await serveTexBotMessage(new Request("https://tex-bots/message", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "@nora", botName: "Ledger", message: { type: "mail", urgent: true, from: "@nora", text: "hello" }, ...body }) }), env, deps);
-    return { status: response.status, ...(await response.json()) };
-  };
-  const wake = async (body) => {
-    const response = await serveBotWake(new Request(`https://tex-mcp${BOT_WAKE_PATH}`, { method: "POST", body: JSON.stringify(body) }), env, deps);
-    return { status: response.status, ...(await response.json()) };
-  };
-  const lost = async (body) => {
-    const response = await serveBotLost(new Request(`https://tex-mcp${BOT_LOST_PATH}`, { method: "POST", body: JSON.stringify(body) }), env, deps);
-    return response.status;
-  };
-  /** A live run of the bot, and its door calls. */
-  const run = async (workspaceId = WS, bot = "ledger", owner = "@nora") => {
-    const { grant } = await deps.controlPlane.botRunGrant(workspaceId, { owner, bot, onTex: true });
-    const session = await deps.resolve(grant.accessToken);
-    return { token: grant.accessToken, hash: hashOf(grant.accessToken), session, says: (args, as = session) => helperAction(args, as, { env, token: grant.accessToken }, deps) };
-  };
-  return { live, seen, deps, env, current, objects, message, wake, lost, run };
-}
-
-const quiet = (t) => t.mock.method(console, "log", () => undefined);
-
 test("a message is handed to Tex on that run's own grant, bound as the bot, and the grant is Tex's to end", async (t) => {
   const said = quiet(t);
   const w = gateway();
@@ -175,7 +61,7 @@ test("any answer but a plain yes to both ends that one grant, by its hash", asyn
     [async () => ({ taken: false, keeps: true }), "not_taken"],
     [async () => ({ taken: "yes", keeps: "yes" }), "not_taken"],
     [async () => ({ taken: false, keeps: false, why: "paused" }), "not_taken"],
-    [async () => ({ taken: false, keeps: false, why: "daily_limit", until: 5000 }), "not_taken"],
+    [async () => ({ taken: false, keeps: false, why: "daily_limit", until: 5000 }), "held"],
     [async () => ({ taken: false, keeps: false, why: "off" }), "today"],
     [async () => ({ taken: false, keeps: false, why: "runner" }), "today"],
     [async () => null, "not_taken"],
@@ -564,7 +450,7 @@ test("a woken bot's lost turn wakes it once more", async (t) => {
 test("a hand-over that can't be written down is not made, so none is lost without a trace", async (t) => {
   quiet(t);
   const w = gateway();
-  w.deps.openWorkspace = () => ({ texGiven: async () => { throw new Error("busy"); } });
+  w.deps.openWorkspace = () => ({ texLimit: async () => ({ ok: true, over: false }), texGiven: async () => { throw new Error("busy"); } });
   assert.equal((await w.message()).answer, "not_taken");
   assert.equal(w.seen.told.length + w.live.size, 0);
 });

@@ -273,7 +273,7 @@ describe("the range picker", () => {
   test("Replay hands the stretch to the page, from the first day to now, and closes", async () => {
     const { page, calls } = pageWith();
     let closed = 0;
-    await mount(createElement(RangePicker, { page, compact: false, anchor: null, onClose: () => closed++ }));
+    await mount(createElement(RangePicker, { page, compact: false, onClose: () => closed++ }));
     const title = document.body.textContent ?? "";
     expect(title).toContain("Replay a stretch of time");
     expect(title).toContain("Nothing has happened here yet");
@@ -285,11 +285,23 @@ describe("the range picker", () => {
     expect(closed).toBe(1);
   });
 
-  test("Escape closes it", async () => {
-    const { page } = pageWith();
+  test("Escape and Cancel close it without replaying", async () => {
+    const { page, calls } = pageWith();
     let closed = 0;
-    await mount(createElement(RangePicker, { page, compact: false, anchor: null, onClose: () => closed++ }));
-    await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    await mount(createElement(RangePicker, { page, compact: false, onClose: () => closed++ }));
+    await act(async () => document.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" })));
     expect(closed).toBe(1);
+    await press(find(document.body, "map-range-cancel"));
+    expect(closed).toBe(2);
+    expect(calls.playStretch).toEqual([]);
+  });
+
+  test.each([false, true])("it is the app's one dialog, with both buttons (phone: %s)", async (compact) => {
+    const { page } = pageWith();
+    await mount(createElement(RangePicker, { page, compact, onClose: () => {} }));
+    const card = find(document.body, "map-range-picker")!;
+    expect(card.getAttribute("role")).toBe("dialog");
+    expect(card.getAttribute("aria-label")).toBe("Replay a stretch of time");
+    expect(Array.from(card.querySelectorAll('[role="button"]')).slice(-2).map((b) => b.textContent)).toEqual(["Cancel", "Replay"]);
   });
 });

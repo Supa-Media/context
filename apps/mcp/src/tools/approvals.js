@@ -72,6 +72,11 @@ async function readAll(store, prefix, ids = null) {
         const object = await getWithLegacyFallback(store, key);
         if (!object) return null;
         const record = JSON.parse(await object.text());
+        if (record?.claimed === true) {
+          // Already answered (`settlePending`): nobody's to read again, and cleared here if its answer never got to.
+          await deleteWithLegacyFallback(store, key).catch(() => {});
+          return null;
+        }
         return record && typeof record === "object" && typeof record.id === "string" ? { key, etag: object.etag, record } : null;
       } catch {
         // A record that cannot be read is one nobody can approve; it ages out.
@@ -357,11 +362,14 @@ export async function settlePending(store, id, { userId, action, run, actorScope
   const found = live.find(({ record }) => record.id === id);
   if (!found) return { status: "not_found" };
   const { key, etag, record } = found;
-  // Taken off the queue before it runs, conditionally on the version that was
-  // read, so two approvals of one record racing each other run it once: the
-  // second delete finds the object gone and is answered `null`.
-  const removed = await deleteWithLegacyFallback(store, key, etag ? { onlyIf: { etagMatches: etag } } : undefined);
-  if (removed === null) return { status: "not_found" };
+  // The first answer has it: claimed by a write on condition of the version read, before anything else happens. A claim
+  // also reads as expired and unarmed, so a release that does not know `claimed` treats it as closed too. A write that
+  // throws answers nothing, and nothing runs.
+  if (!etag) return { status: "not_found" };
+  const claimed = await store.put(key, JSON.stringify({ ...record, claimed: true, expires_at: 0, texting: false }), { onlyIf: { etagMatches: etag } });
+  if (!claimed) return { status: "not_found" };
+  // Then off the queue. One left behind is still closed, and the next listing clears it (`readAll`).
+  await deleteWithLegacyFallback(store, key).catch(() => {});
   await recordChange(store, action === "approve" ? "approve_action" : "deny_action", actorScope, [], {
     approval_id: record.id,
     tool: record.tool,

@@ -72,20 +72,16 @@ export function refreshedInjects(run, answer) {
   return egressPlan(fresh).intercepts.filter((each) => each.kind === "inject" && hosts.has(each.host));
 }
 
-/** Registers `injects` on the running `container` again: registering a host again replaces its handler. */
-export function registerInjects(container, exports, injects) {
-  for (const intercept of injects) {
-    const handler = exports.InjectSecrets({ props: intercept.props });
-    if (intercept.protocol === "https") container.interceptOutboundHttps(intercept.host, handler);
-    else container.interceptOutboundHttp(intercept.host, handler);
-  }
+/** Registers `injects` on the running `box` again: registering a host again replaces its handler. */
+export function registerInjects(box, injects) {
+  for (const intercept of injects) box.route(intercept);
   return injects.length;
 }
 
-/** `{swapped, failed}`: the injects registered on a running container, or the error's name when registering threw. */
-export function swapInjects(container, exports, injects) {
+/** `{swapped, failed}`: the injects registered on a running box, or the error's name when registering threw. */
+export function swapInjects(box, injects) {
   try {
-    return { swapped: injects.length && container.running ? registerInjects(container, exports, injects) : 0, failed: null };
+    return { swapped: injects.length && box.running ? registerInjects(box, injects) : 0, failed: null };
   } catch (error) {
     return { swapped: 0, failed: String(error?.name ?? "Error").slice(0, 40) };
   }
