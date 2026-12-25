@@ -1,5 +1,6 @@
 //! Sending, against a made-up Messages. Nothing here can reach a real person:
 //! the double below is the only thing asked to send.
+#![cfg(unix)] // Messages is only on a Mac, and Linux stands in for one.
 
 use context_messages_send::*;
 use serde_json::{json, Value};

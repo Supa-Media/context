@@ -150,7 +150,7 @@ mod tests {
 
     #[test]
     fn a_test_run_touches_nothing_of_the_persons() {
-        for args in [["--smoke"], ["--fake-signals"], ["--user-data-dir=/tmp/x"]] {
+        for args in [["--smoke"], ["--fake-signals"], [crate::flags::A_FOLDER]] {
             assert_eq!(scope(&flags("lc.context.desktop", &args), true), None);
         }
     }

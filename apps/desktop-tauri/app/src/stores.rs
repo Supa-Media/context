@@ -87,6 +87,8 @@ mod tests {
             offline.call(call.clone()).await.unwrap();
             assert_eq!(picture.exists(), left, "{call}");
         }
+        // Windows deletes nothing that is still open.
+        drop(offline);
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

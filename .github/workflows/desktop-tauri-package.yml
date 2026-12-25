@@ -207,6 +207,8 @@ jobs:
       run:
         shell: bash
     steps:
+      # Tests read this repository's own files, whose lines end as they are committed.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
         with:
           persist-credentials: false

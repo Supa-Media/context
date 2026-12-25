@@ -83,6 +83,13 @@ impl Flags {
 }
 
 #[cfg(test)]
+pub const A_FOLDER: &str = if cfg!(windows) {
+    r"--user-data-dir=C:\x"
+} else {
+    "--user-data-dir=/tmp/x"
+};
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -111,18 +118,16 @@ mod tests {
     #[test]
     fn reads_the_flags_the_release_step_passes() {
         let flags = read(
-            &[
-                "--smoke-load",
-                "--smoke",
-                "--fake-signals",
-                "--user-data-dir=/tmp/x",
-            ],
+            &["--smoke-load", "--smoke", "--fake-signals", A_FOLDER],
             Some("https://example.com/console"),
         )
         .unwrap();
         assert_eq!(flags.smoke, Some(Smoke::Load));
         assert!(flags.fake && flags.custom_data_dir);
-        assert_eq!(flags.data_dir, PathBuf::from("/tmp/x"));
+        assert_eq!(
+            flags.data_dir,
+            PathBuf::from(&A_FOLDER["--user-data-dir=".len()..])
+        );
         assert_eq!(flags.live.as_str(), "https://example.com/console");
     }
 
