@@ -134,10 +134,12 @@ const typeNewNote = async () => {
 /** The draft as an app without the fix left it: where the note joined live sync, with `more` typed after. */
 const leaveDraft = (more = "") => putDraft(openStore(), "w1", { path: PATH, text: joinedWith + more, baseEtag: joinedAt, savedAt: 0 });
 let joinedWith = "", joinedAt = "";
-const recordNow = () => JSON.parse(localStorage.getItem(RECORD)!);
+/** Read as the app reads it: under the signed-in account, where the app files waiting work by account. */
+const storedRecord = () => openStore().get(RECORD);
+const recordNow = async () => JSON.parse((await storedRecord())!);
 const newNote = async () => {
   const unmount = await typeNewNote();
-  ({ text: joinedWith, baseEtag: joinedAt } = recordNow().recovery.adopt);
+  ({ text: joinedWith, baseEtag: joinedAt } = (await recordNow()).recovery.adopt);
   return unmount;
 };
 /** Opens the note, and says whether the two-version page showed at any point. */
@@ -152,7 +154,7 @@ const ALL = START + words(1, 60);
 test("the draft goes once live sync's saved copy holds all its words", async () => {
   const unmount = await newNote();
   expect(joinedWith).not.toBe(ALL);
-  expect(recordNow().recovery.desired).toBe(ALL);
+  expect((await recordNow()).recovery.desired).toBe(ALL);
   expect(await draftOnDevice()).toBeNull();
   unmount();
 });
@@ -160,12 +162,12 @@ test("the draft goes once live sync's saved copy holds all its words", async () 
 test("the draft stays while live sync's copy could not be saved on the device", async () => {
   const real = Storage.prototype.setItem;
   const full = jest.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
-    if (key === RECORD) throw new Error("full");
+    if (key.includes("collaboration") && key.endsWith(PATH)) throw new Error("full");
     real.call(this, key, value);
   });
   try {
     const unmount = await typeNewNote();
-    expect(localStorage.getItem(RECORD)).toBeNull();
+    expect(await storedRecord()).toBeNull();
     expect((await draftOnDevice())?.text).toMatch(/w030 /);
     unmount();
   } finally { full.mockRestore(); }
