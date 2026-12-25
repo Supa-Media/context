@@ -104,7 +104,9 @@ describe("a page drawn without the panel", () => {
   const page = (open: boolean, inPage: boolean) =>
     act(() => root.render(createElement(SideRoom, { open, inPage, width: 300, closed: null, edge: "left", testID: "room", onLeftFocused: left, children: createElement("button", { id: "row" }, "row") })));
   const drawn = () => settle();
-  beforeEach(() => left.mockClear());
+  beforeEach(() => {
+    left.mockClear();
+  });
 
   test("takes it away and brings it back at once", () => {
     page(true, true);
