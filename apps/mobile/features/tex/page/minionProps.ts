@@ -236,7 +236,6 @@ const TOOLS: Record<string, Activity> = {
   mail: "sending",
   mail_agent: "sending",
   google_chat: "sending",
-  send_text: "sending",
   slack_api: "sending",
   forward_rule: "sending",
   invite_member: "sending",

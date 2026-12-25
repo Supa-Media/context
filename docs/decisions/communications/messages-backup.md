@@ -2,8 +2,6 @@
 
 _Part of [Communications](../communications.md)._
 
-_Since 2026-12-24 the Rust Mac app does not back up: it reads Messages when asked ([messages-live](./messages-live.md)). This file describes the Electron app's backup, which goes on, and what is already kept._
-
 The owner asked for it on 2026-10-26: the desktop app should copy the Messages
 history that is already on the Mac into the person's own storage, index it
 with our own index, be on by default, and let Tex answer "my sister texted me

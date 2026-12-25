@@ -2,7 +2,7 @@ import { inlineTags, noteHeading, noteProperties } from "../../../mcp/src/lists.
 import { noteLede } from "../console/files/folderPage/lede";
 import { currentEpoch } from "./epoch";
 import type { CacheScope } from "./keys";
-import { isNotePath, mirroredBodyAt, readIndex } from "./mirror";
+import { isNotePath, mirroredBodyAt, parseIndex } from "./mirror";
 import { KEPT_LISTS_PATH, takeKeptListsDropped, type MirrorStore } from "./mirrorStoreCore";
 import type { ListNote, ListSource, PropertyValue } from "../console/files/listBlock/model";
 import { withinDepth } from "./serverLists";
@@ -105,7 +105,7 @@ export async function mirroredListNotes(
     }
   }
 
-  const index = await readIndex(store, scope, workspaceId);
+  const index = parseIndex(await store.readIndex(scope, workspaceId));
   if (ended() || index === null) return null;
   // A body removed since the last pass removed the record with it; what is still held is written again.
   let changed = takeKeptListsDropped(scope, workspaceId);

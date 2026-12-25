@@ -11,7 +11,7 @@ export const MAX_CAST_TEXT = 600;
 /** An assistant's name: up to three words, `Claude Code` included. */
 export const NAME = String.raw`[A-Za-z][A-Za-z0-9._-]{0,30}(?: [A-Za-z0-9][A-Za-z0-9._-]{0,30}){0,2}`;
 /** `@maya`, `Claude`, or somebody's agent: `@jon's Claude`. */
-export const ACTOR = String.raw`(@[A-Za-z0-9][A-Za-z0-9_.-]{0,38}(?:['\u2019]s ${NAME})?|${NAME})`;
+export const ACTOR = String.raw`(@[A-Za-z0-9][A-Za-z0-9_.-]{0,38}(?:['’]s ${NAME})?|${NAME})`;
 export const AGENT_NAME = new RegExp(String.raw`^${NAME}$`);
 
 export function actor(written: string): CastActor {

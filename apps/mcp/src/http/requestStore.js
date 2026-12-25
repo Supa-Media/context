@@ -11,7 +11,6 @@ import { attachChangeReporters } from "../controlPlane/changeReporters.js";
 import { markPersonActive } from "../usage/mark.js";
 import { countPersonNote, countPersonUse } from "../observability/callCounts.js";
 import { deferredWork } from "../mcp/usage.js";
-import { macLinkFor } from "../communications/macLink.js";
 import { textsCleared } from "../communications/messagesBackup.js";
 import { searchBudgetFor } from "../search/budget.js";
 import { searchSettingsFor } from "../search/settings.js";
@@ -52,7 +51,7 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
   // report they file by text (`tools/reportGate.js`): again a function of the binding, never the binding itself.
   store.texRecentTurns = async (turns) => await texRecentTurns(env, ownWorkspaceSession(session) && typeof store.texLedger === "function" ? store.texLedger(null) : null, DESK_LEDGER.chat, turns);
   // The person's texts (`tools/texts.js`), for their own personal workspace's owner only.
-  if (textsCleared(session)) Object.defineProperty(store, "texts", { value: Object.freeze({ cleared: true, reader: session.actorClientName ?? null, mac: macLinkFor(env, session.workspaceId) }) });
+  if (textsCleared(session)) Object.defineProperty(store, "texts", { value: Object.freeze({ cleared: true, reader: session.actorClientName ?? null }) });
   // The one way anything in this worker gets to keep working after the
   // response has gone out. Request-scoped like the budget above, and the
   // credential inside `store` never outlives the request either: an

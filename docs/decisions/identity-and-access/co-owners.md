@@ -49,11 +49,6 @@ A co-owner may upgrade, and may always download everything: the exit is never th
   (`access-in-objects.md`). The object's own socket still refuses any change to an owner row, so the owner check
   lives in one place, Convex.
 
-- **An offline start opens everything an owner or co-owner had on the device** (Dev, 2026-12-24). The app starts from
-  the role it last saw. A co-owner stepped down while their device was offline can still read the private notes already
-  on it until it reconnects. Remembering owners as `editor` instead closed that gap, and showed every owner of a shared
-  workspace an empty one offline: their copies are filed at `private`, and `editor` reads only `team`.
-
 ## What a simplification would cost
 
 - Treating every owner as the owner lets any co-owner delete the workspace or hand it away: one stolen co-owner
@@ -64,5 +59,3 @@ A co-owner may upgrade, and may always download everything: the exit is never th
 `apps/convex/__tests__/coOwners.test.ts` fails if a co-owner can take a one-way step, if a phone alone can make a
 co-owner or hand over, if an `object` workspace's role is written to Convex before the object, or if the owner's
 account going leaves no owner.
-
-`apps/mobile/__tests__/offlineRemembered.test.ts` fails if a shared workspace's owner starts offline without their notes.

@@ -88,8 +88,6 @@ export async function postWithGrant(options: {
   body: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
-  /** How the answer's body is read. Absent: as JSON. */
-  read?: (response: Response) => Promise<unknown>;
 }): Promise<{ status: number; body: unknown } | null> {
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   if (typeof doFetch !== "function") return null;
@@ -103,7 +101,7 @@ export async function postWithGrant(options: {
         body: options.body,
         ...(abort === null ? {} : { signal: abort.signal }),
       });
-      const body = await (options.read ?? ((said: Response) => said.json()))(response).catch(() => null);
+      const body = await response.json().catch(() => null);
       return abort?.signal.aborted ? null : { status: response.status, body };
     } catch {
       return null;

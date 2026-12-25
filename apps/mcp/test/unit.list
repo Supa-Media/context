@@ -202,12 +202,10 @@ test/sitePublishElsewhere.test.mjs
 test/collaborationByNoteId.test.mjs
 test/keyedCollabRename.test.mjs
 test/relatedNotes.test.mjs
-test/macLink.test.mjs
 test/messagesBackup.test.mjs
 test/messagesBackupFiles.test.mjs
 test/messagesBackupRead.test.mjs
 test/texts.test.mjs
-test/textsLive.test.mjs
 test/pages.test.mjs
 test/pagesFormat.test.mjs
 test/pagesToNote.test.mjs

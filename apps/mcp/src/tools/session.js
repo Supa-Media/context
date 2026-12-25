@@ -80,7 +80,6 @@ import { EMAIL_TOOL } from "../../../../packages/shared/src/texContract/toolCont
 import { CALENDAR_TOOL } from "./calendarWrite.js";
 import { FORWARD_RULE_TOOL } from "./forwardRuleGate.js";
 import { GOOGLE_CHAT_TOOL } from "./googleChatGate.js";
-import { SEND_TEXT_TOOL } from "./sendText.js";
 import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
 import { viewOnlyRefusal, withAskerCanOpen } from "./roomRefusal.js";
 
@@ -98,7 +97,7 @@ const heavyReads = inFlightGate(HEAVY_READS_IN_FLIGHT, HEAVY_READS_WAIT_MS);
 export const heavyReadsInFlight = () => heavyReads.counts();
 
 /** The tools that only ever act as the connection's own account, through its own grant (`ownAccountTarget.js`). */
-const OWN_ACCOUNT_TOOLS = new Set([EMAIL_TOOL, CALENDAR_TOOL, GOOGLE_CHAT_TOOL, FORWARD_RULE_TOOL, SEND_TEXT_TOOL]);
+const OWN_ACCOUNT_TOOLS = new Set([EMAIL_TOOL, CALENDAR_TOOL, GOOGLE_CHAT_TOOL, FORWARD_RULE_TOOL]);
 
 /**
  * Tools that rearrange notes inside one context. A move adds nothing, so on a

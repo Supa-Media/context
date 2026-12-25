@@ -55,7 +55,6 @@ import { useOrgSlot } from "../../orgPage/OrgSlot";
 import { useVaultPage } from "../../vault/VaultPage";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 
-import { useLastLook } from "../../lastLook/useLastLook";
 import { useHomeView } from "../../home/homeView";
 import { ownPersonalContext } from "../../identity";
 import { isHistoryView } from "../../files/ledgerDownload";
@@ -211,7 +210,6 @@ export function BrowseDocument({
    * "choose a note" names a tree that is on the screen.
    */
   const landing = compact ? entryAt(files.listings, "") : null;
-  useLastLook({ selected: settled ? selected : null, opening: files.opening, editor: files.editor, comms: commsRoute !== null });
 
   /**
    * Whether what is about to be drawn is the context's own page.

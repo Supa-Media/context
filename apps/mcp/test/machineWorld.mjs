@@ -13,7 +13,7 @@ import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 const require = createRequire(import.meta.url);
 export const protocol = require("../../../packages/shared/src/machineProtocol.cjs");
 
-export function sqlite() {
+function sqlite() {
   const db = new DatabaseSync(":memory:");
   return {
     exec(query, ...binds) {

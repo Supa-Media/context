@@ -74,10 +74,7 @@ export function watchPerson(store, access, deps = {}) {
   access.provide(personAccessTopics(store, { mirror: deps.mirror }));
   const revokedOut = () => {
     const revoked = new Set(person.live("connections").filter((row) => row.status === "revoked").map((row) => row.grantId));
-    if (revoked.size === 0) return;
-    access.lockOutWhere((reader) => revoked.has(reader.grantId));
-    // The person's Mac answers on its app's own connection, so taking that back closes it too (`macSockets.js`).
-    deps.macs?.lockOut(revoked);
+    if (revoked.size > 0) access.lockOutWhere((reader) => revoked.has(reader.grantId));
   };
   const after = (name, topicsOf) => {
     const write = person[name].bind(person);

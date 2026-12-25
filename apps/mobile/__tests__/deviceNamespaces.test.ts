@@ -86,7 +86,6 @@ const KEPT: Record<string, string> = {
   onboarding: "`resume-asked.v1`, one boolean with no workspace and no path: whether the resume prompt has been offered on this device. Keeping it means the next person is not asked; clearing it would be defensible and is not a disclosure either way.",
   "context-intro": "`dismissed.v1.<kind>.<workspaceId>`, the value `\"1\"`: this context's intro has been read here. A dismissal that carries across a sign-out is a UX choice, not a leak.",
   "storage-migration": "`dismissed.v1.<workspaceId>`, whether the migration notice has been waved off here. Whether the migration is *needed* is re-read from the binding every time; this only stops the offer.",
-  "native-copy": "When this device last wrote unsent typing, and whether the desktop app's copy agreed (`nativeCopy.ts`). No workspace, no path, no words. The typing itself is cleared here and in the app's copy, and the sign-out checks both. Clearing this too would make the next launch take the app's rows for newer ones and put them back.",
   keepCompleteTree: "A browser flag, value `off`: a developer turned off SUPA-242 piece 2 keeping the last complete folder list in this browser. No workspace, no path, nothing about anybody's notes.",
 };
 

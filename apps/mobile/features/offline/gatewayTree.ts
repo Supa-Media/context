@@ -76,46 +76,17 @@ export async function treeThroughGateway(options: {
   url: string;
   token: (refresh: false | { rejected: string }) => Promise<string>;
   cursor: string | undefined;
-  /** The mark of the list already here, `""` for none. Absent: the answer is not marked. */
-  known?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<ManifestPage | null> {
-  const { known } = options;
-  let mark: string | null = null;
   const answer = await postWithGrant({
     url: options.url,
     token: options.token,
     body: JSON.stringify(options.cursor === undefined ? {} : { cursor: options.cursor }),
     timeoutMs: options.timeoutMs ?? GATEWAY_TREE_TIMEOUT_MS,
     ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
-    ...(known === undefined || options.cursor !== undefined
-      ? {}
-      : {
-          read: async (response: Response) => {
-            const bytes = await response.arrayBuffer();
-            mark = response.status === 200 ? await markOf(bytes) : null;
-            // The same list: not worth making a hundred thousand objects of.
-            if (mark !== null && mark === known) return null;
-            return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
-          },
-        }),
   });
-  if (answer?.status !== 200) return null;
-  if (mark !== null && mark === known) {
-    return { entries: [], folders: [], cursor: null, truncated: false, manifestUsable: true, same: true };
-  }
-  const page = treeAnswer(answer.body);
-  // One page or no mark: the first page of several says nothing of the rest.
-  return page === null || mark === null || page.cursor !== null ? page : { ...page, mark };
-}
-
-/** SHA-256 of the answer as it came, or `null` where the runtime has none. */
-async function markOf(bytes: ArrayBuffer): Promise<string | null> {
-  const subtle = globalThis.crypto?.subtle;
-  if (subtle === undefined) return null;
-  const digest = new Uint8Array(await subtle.digest("SHA-256", bytes));
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return answer?.status === 200 ? treeAnswer(answer.body) : null;
 }
 
 /**
@@ -127,15 +98,14 @@ async function markOf(bytes: ArrayBuffer): Promise<string | null> {
 export async function manifestGatewayFirst<Page>(options: {
   workspaceId: string;
   cursor: string | undefined;
-  known?: string;
   via: Map<string, "gateway" | "convex">;
-  gateway: ((args: { workspaceId: string; cursor?: string; known?: string }) => Promise<ManifestPage | null>) | undefined;
+  gateway: ((args: { workspaceId: string; cursor?: string }) => Promise<ManifestPage | null>) | undefined;
   control: (cursor: string | undefined) => Promise<Page>;
 }): Promise<ManifestPage | Page> {
-  const { workspaceId, cursor, known, via, gateway } = options;
+  const { workspaceId, cursor, via, gateway } = options;
   const tryGateway = gateway !== undefined && (cursor === undefined || via.get(workspaceId) === "gateway");
   if (tryGateway) {
-    const page = await gateway({ workspaceId, ...(cursor === undefined ? {} : { cursor }), ...(known === undefined ? {} : { known }) }).catch(() => null);
+    const page = await gateway({ workspaceId, ...(cursor === undefined ? {} : { cursor }) }).catch(() => null);
     if (page != null) {
       via.set(workspaceId, "gateway");
       return page;
