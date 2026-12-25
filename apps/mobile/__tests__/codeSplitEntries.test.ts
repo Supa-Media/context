@@ -23,6 +23,12 @@ jest.mock("../features/console/aside/MeetingsTab", () => ({ MeetingsTab: functio
 jest.mock("../features/tex/chat/TexChatTab", () => ({ TexChatTab: function TexChatTab() {} }));
 jest.mock("../features/kitSheet/ComponentSheet", () => ({ ComponentSheet: function ComponentSheet() {} }));
 
+jest.mock("../features/console/home/PhoneInbox", () => ({ PhoneInbox: function PhoneInbox() {} }));
+jest.mock("../features/console/home/PhoneFolderHead", () => ({ PhoneFolderHead: function PhoneFolderHead() {}, PhoneFolderButtons: function PhoneFolderButtons() {} }));
+jest.mock("../features/console/phoneShell/PhoneFiles", () => ({ PhoneFiles: function PhoneFiles() {} }));
+jest.mock("../features/console/phoneShell/PhoneYou", () => ({ PhoneYou: function PhoneYou() {} }));
+jest.mock("../features/console/phoneShell/PhoneNoteMenu", () => ({ PhoneNoteMenu: function PhoneNoteMenu() {} }));
+
 import * as AdminPaneEntry from "../features/admin/AdminPaneEntry";
 import * as AdminPaneModule from "../features/admin/AdminPane";
 import * as StaffConsoleModule from "../features/admin/console/StaffConsole";
@@ -51,9 +57,26 @@ import * as TexChatTabModule from "../features/tex/chat/TexChatTab";
 import * as ComponentSheetEntry from "../features/kitSheet/ComponentSheetEntry";
 import * as ComponentSheetModule from "../features/kitSheet/ComponentSheet";
 
+import * as PhoneInboxEntry from "../features/console/home/PhoneInboxEntry";
+import * as PhoneInboxModule from "../features/console/home/PhoneInbox";
+import * as PhoneFolderHeadModule from "../features/console/home/PhoneFolderHead";
+import * as PhoneViewsEntry from "../features/console/phoneShell/PhoneViewsEntry";
+import * as PhoneFilesModule from "../features/console/phoneShell/PhoneFiles";
+import * as PhoneYouModule from "../features/console/phoneShell/PhoneYou";
+import * as PhoneNoteMenuModule from "../features/console/phoneShell/PhoneNoteMenu";
+
 describe("code split entries with the flag off", () => {
   it("leaves the flag off by default", () => {
     expect(process.env.EXPO_PUBLIC_CODE_SPLIT).toBeUndefined();
+  });
+
+  it("hands the phone the same Inbox, folder head, Files drawer, You page and note menu as before", () => {
+    expect(PhoneInboxEntry.PhoneInbox).toBe(PhoneInboxModule.PhoneInbox);
+    expect(PhoneViewsEntry.PhoneFolderHead).toBe(PhoneFolderHeadModule.PhoneFolderHead);
+    expect(PhoneViewsEntry.PhoneFolderButtons).toBe(PhoneFolderHeadModule.PhoneFolderButtons);
+    expect(PhoneViewsEntry.PhoneFiles).toBe(PhoneFilesModule.PhoneFiles);
+    expect(PhoneViewsEntry.PhoneYou).toBe(PhoneYouModule.PhoneYou);
+    expect(PhoneViewsEntry.PhoneNoteMenu).toBe(PhoneNoteMenuModule.PhoneNoteMenu);
   });
 
   it("hands the admin routes the same staff console and pane as before", () => {

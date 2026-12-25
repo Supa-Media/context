@@ -11,7 +11,7 @@ import type { HoldPoint } from "../../home/homeRows";
 import type { HomeView } from "../../home/homeView";
 import type { InboxActivity } from "../../home/inboxModel";
 import { PhoneHome } from "../../home/PhoneHome";
-import { PhoneInbox } from "../../home/PhoneInbox";
+import { PhoneInbox } from "../../home/PhoneInboxEntry";
 import { PhoneNotes } from "../../phoneShell/PhoneNotes";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import type { HomeSource } from "../../home/useHomeSource";
