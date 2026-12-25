@@ -374,7 +374,7 @@ const FIRST_DAY_CUT = "There were too many app registrations to tell our desktop
 function firstDayCells(entry, old, now) {
   const kept = { ai_day1: String(old?.ai_day1 ?? ""), ai_minutes: String(old?.ai_minutes ?? "") };
   if (entry === undefined) return kept;
-  if (now - entry.at <= DAY_MS) return { ai_day1: "", ai_minutes: "" };
+  if (now - entry.at <= 60_000) return { ai_day1: "", ai_minutes: "" }; // TEMPORARY, preview check only
   const minutes = (at) => String(Math.max(0, Math.round((at - entry.at) / 60_000)));
   const fromDesktop = Number.isFinite(entry.desktopAt) && kept.ai_minutes === minutes(entry.desktopAt);
   if (kept.ai_day1 === "1" && !fromDesktop) return kept;
