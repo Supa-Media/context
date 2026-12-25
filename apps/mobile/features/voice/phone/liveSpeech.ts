@@ -3,16 +3,14 @@
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import type { ConvexReactClient } from "convex/react";
-import { DICTATION_CONSENT_VERSION } from "@context/shared";
+import { allowDictation, dictationAllowed, refuseDictation, type DictationAnswer } from "../dictationAnswer";
 import type { SpeechPort } from "./speech";
 
 type About = { about: "dictation" };
 type Chunk = About & { audioBase64: string; mimeType: string; chunkId: string; offsetMs: number; durationMs: number };
 
 // Named by path, as `meetings/capture/transcriber.ts` names it, and for its reasons.
-const ANSWER = makeFunctionReference<"query", Record<string, never>, { dictation?: { allowed: boolean } } | null>("functions/transcriptionConsent:myTranscriptionConsent");
-const ALLOW = makeFunctionReference<"mutation", About & { version: number }, null>("functions/transcriptionConsent:allowTranscription");
-const WITHDRAW = makeFunctionReference<"mutation", About, null>("functions/transcriptionConsent:withdrawTranscription");
+const ANSWER = makeFunctionReference<"query", Record<string, never>, DictationAnswer | null>("functions/transcriptionConsent:myTranscriptionConsent");
 const TO_TEXT = makeFunctionReference<"action", Chunk, { segments: { text: string }[] }>("functions/meetings/transcribe:transcribeChunk");
 
 /** How long the answer is waited for: offline, the client would wait for ever. */
@@ -45,28 +43,27 @@ async function sendOnce(chunk: Chunk, { url, token, fetchImpl = (...asked) => gl
 }
 
 export function liveSpeech(client: Pick<ConvexReactClient, "query" | "mutation">, sending: Sending): SpeechPort {
-  /** A yes being taken back. The live connection keeps a yes it could not send, and sends this one after it, in order. */
-  let owed: Promise<unknown> = Promise.resolve();
-  const takeBack = () => {
-    owed = client.mutation(WITHDRAW, { about: "dictation" });
-    owed.catch(() => {});
-    return owed;
-  };
+  /** Whose answer the last press read: the question is always asked after a press. */
+  let account: string | null = null;
   return {
-    // Until the no has landed the account may still read yes, so nothing is asked of it before then.
-    allowed: async () => (await soon(owed.catch(takeBack).then(() => client.query(ANSWER, {}))))?.dictation?.allowed === true,
+    async allowed() {
+      const answer = await soon(client.query(ANSWER, {}));
+      account = answer?.account ?? null;
+      return answer !== null && soon(dictationAllowed(client, answer));
+    },
     async allow(gone) {
-      const refused = () => void takeBack();
-      gone.addEventListener("abort", refused);
+      const whose = account;
+      if (whose === null) throw new Error("signed out");
+      const refuse = () => void refuseDictation(client, whose).catch(() => {});
+      gone.addEventListener("abort", refuse);
       try {
-        await soon(client.mutation(ALLOW, { version: DICTATION_CONSENT_VERSION, about: "dictation" }));
-        if (!gone.aborted) owed = Promise.resolve();
+        await soon(allowDictation(client, whose));
       } catch (unsaved) {
         // The person is told it didn't save, so it must not save later.
-        if (!gone.aborted) refused();
+        if (!gone.aborted) refuse();
         throw unsaved;
       } finally {
-        gone.removeEventListener("abort", refused);
+        gone.removeEventListener("abort", refuse);
       }
     },
     async toText({ base64, mimeType, durationMs }, gone) {

@@ -10,7 +10,7 @@
  * Each was applied, run, seen to fail the named case, and reverted:
  *  1. `stopSpeaking()` dropped from `turnOff` → "turning it off stops a recording still waiting to be sent, before the account hears" and "turning it off closes a microphone that is still open";
  *  2. the switch allowing without asking → "turning it on asks first";
- *  3. the withdraw dropped from `decline` → "Not now while the yes is still saving takes it back".
+ *  3. `refuseDictation` dropped from `decline` → "Not now while the yes is still saving takes it back".
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -23,20 +23,22 @@ const mockDone: string[] = [];
 let mockAnswer: unknown;
 let mockFails = false;
 let mockHeld: null | Promise<void> = null;
+const mockClient = {
+  mutation: async (ref: never, args: { about: string }) => {
+    mockDone.push(`${getFunctionName(ref).split(":")[1]} ${args.about}`);
+    await mockHeld;
+    if (mockFails) throw new Error("offline");
+  },
+};
 jest.mock("convex/react", () => {
-  const { getFunctionName } = jest.requireActual("convex/server") as typeof import("convex/server");
   return {
     ...(jest.requireActual("convex/react") as object),
-    useConvex: () => ({}),
+    useConvex: () => mockClient,
     useQuery: () => mockAnswer,
-    useMutation: (ref: never) => async (args: { about: string }) => {
-      mockDone.push(`${getFunctionName(ref).split(":")[1]} ${args.about}`);
-      await mockHeld;
-      if (mockFails) throw new Error("offline");
-    },
   };
 });
 
+import { getFunctionName } from "convex/server";
 import { DICTATION_CONSENT_COPY, DICTATION_CONSENT_VERSION } from "@context/shared";
 import { DictationSettings } from "../../features/console/settings/panels/DictationSettings";
 import { ThemeProvider } from "../../features/design/theme";
@@ -65,7 +67,7 @@ beforeEach(() => {
   mockDone.length = 0;
   mockFails = false;
   mockHeld = null;
-  mockAnswer = { allowed: false, dictation: { allowed: true, version: DICTATION_CONSENT_VERSION } };
+  mockAnswer = { account: "ana", allowed: false, dictation: { allowed: true, version: DICTATION_CONSENT_VERSION } };
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -107,7 +109,7 @@ test("Not now while the yes is still saving takes it back", async () => {
   const was = phone.OS;
   phone.OS = "ios";
   try {
-    mockAnswer = { allowed: true, dictation: { allowed: false } };
+    mockAnswer = { account: "ana", allowed: true, dictation: { allowed: false } };
     await show();
     // A plain Not now writes nothing.
     await press("dictation-consent-switch");
@@ -133,7 +135,7 @@ test("turning it on asks first", async () => {
   const phone = jest.requireActual<typeof import("react-native")>("react-native").Platform;
   const was = phone.OS;
   phone.OS = "ios";
-  mockAnswer = { allowed: true, dictation: { allowed: false } };
+  mockAnswer = { account: "ana", allowed: true, dictation: { allowed: false } };
   await show();
   await press("dictation-consent-switch");
   expect(mockDone).toEqual([]);
