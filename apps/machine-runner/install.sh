@@ -79,14 +79,18 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-command -v curl >/dev/null 2>&1 || die "curl is required"
-
 if [ "$SERVICE" = "system" ] && [ "$(id -u)" != 0 ]; then
   echo "Setting a computer up for bots needs an administrator: its key goes in a system" >&2
   echo "account of its own, where no bot can read it. Run this instead:" >&2
   echo "  curl -fsSL https://raw.githubusercontent.com/$REPO/main/apps/machine-runner/install.sh | sudo sh -s -- --service=system" >&2
   exit 1
 fi
+if [ "$SERVICE" = "system" ]; then
+  # A Mac's sudo keeps the person's PATH: as root, no program comes from a folder of theirs.
+  PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+  export PATH
+fi
+command -v curl >/dev/null 2>&1 || die "curl is required"
 [ -z "$PERSON" ] || [ "$SERVICE" = "system" ] || die "--for goes with --service=system"
 
 # Work out the release tag: pinned, or the newest machine-runner-v* release.

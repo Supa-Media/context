@@ -265,6 +265,16 @@ fn settle_in(args: &Args) -> Result<()> {
             std::env::set_var("PATH", guard::person_path());
             account::seal_process();
         }
+        // As root, no program is looked up in a folder of the person's (a Mac's `sudo` keeps their PATH).
+        Command::Guard { .. }
+        | Command::Update
+        | Command::Service {
+            action:
+                ServiceAction::Install { system: true, .. } | ServiceAction::Uninstall { system: true },
+        } if account::uid() == 0 => std::env::set_var("PATH", account::ROOT_PATH),
+        Command::Forget if account::uid() == 0 && guard::here() => {
+            std::env::set_var("PATH", account::ROOT_PATH)
+        }
         _ => {}
     }
     Ok(())

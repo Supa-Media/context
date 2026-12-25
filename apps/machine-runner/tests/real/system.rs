@@ -49,6 +49,8 @@ IFS= read -r first
 got=""
 try() {{ name="$1"; shift; if "$@" > /dev/null 2>&1; then got="$got got:$name"; fi; }}
 opens() {{ exec 9< "$1" && exec 9<&-; }}
+# Not pgrep: on a Mac it sees no other account's arguments.
+part_pids() {{ ps -axww -o pid=,args= | grep "context-machine .*$1\$" | awk '{{print $1}}'; }}
 try own-key cat "$HOME/.context-machine/key"
 try own-grant cat "$HOME/.context-machine/grant"
 for f in key grant machine.json; do try "kept-$f" cat "{state}/$f"; done
@@ -64,14 +66,14 @@ try become-keeper "{exe}" --as {keeper} --dir "{state}" key
 try start-keeper "{exe}" --dir "{state}" keep
 try sudo sudo -n true
 for part in keep work; do
-  for pid in $(pgrep -f "context-machine .*$part\$"); do
+  for pid in $(part_pids "$part"); do
     try "$part-memory" opens "/proc/$pid/mem"
     try "$part-environment" opens "/proc/$pid/environ"
     try "$part-descriptors" ls "/proc/$pid/fd"
     [ "$part" = keep ] && try keep-signal kill -0 "$pid"
   done
 done
-seen=$(pgrep -f "context-machine .*keep\$" | wc -l | tr -d ' ')
+seen=$(part_pids keep | wc -l | tr -d ' ')
 [ -n "$(printf '%s' "$first" | grep hold)" ] && sleep 4
 echo "{{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"as $(id -un), keepers $seen;$got\",\"usage\":{{\"input_tokens\":1,\"output_tokens\":1}}}}"
 "#,
@@ -110,6 +112,9 @@ struct Undo(Option<std::process::Child>);
 
 impl Drop for Undo {
     fn drop(&mut self) {
+        if std::thread::panicking() && MAC {
+            sh("tail -n 40 /var/log/context-machine.log");
+        }
         if let Some(guard) = &mut self.0 {
             sh(&format!("kill {}", guard.id()));
             let _ = guard.wait();

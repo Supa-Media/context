@@ -80,7 +80,10 @@ jobs:
 
       - name: A bot can't reach the computer's key
         working-directory: apps/machine-runner
-        run: cargo test --test e2e --config 'target."cfg(unix)".runner="sudo -E env CONTEXT_TEST_SYSTEM=1"' system -- --nocapture
+        # GitHub's Linux machine leaves /opt open to every account, which the install refuses.
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo chmod go-w /opt; fi
+          cargo test --test e2e --config 'target."cfg(unix)".runner="sudo -E env CONTEXT_TEST_SYSTEM=1"' system -- --nocapture
 
   build-linux:
     name: Build ${{ matrix.target }}

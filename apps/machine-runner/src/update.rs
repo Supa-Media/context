@@ -204,36 +204,57 @@ async fn place(exe: &Path, archive: &[u8]) -> Result<()> {
     result
 }
 
-async fn unpack_and_swap(exe: &Path, archive: &[u8], work: &Path) -> Result<()> {
-    let file = work.join("runner.tar.gz");
-    std::fs::write(&file, archive).context("save the download")?;
-    let out = tokio::process::Command::new("tar")
-        .arg("-xzf")
-        .arg(&file)
-        .arg("-C")
-        .arg(work)
-        .arg("context-machine")
-        .output()
-        .await
-        .context("run tar")?;
-    if !out.status.success() {
-        bail!("the download would not unpack");
-    }
-    let new = work.join("context-machine");
-    let meta = std::fs::symlink_metadata(&new).context("find the new runner")?;
-    if !meta.file_type().is_file() {
-        bail!("the download held no runner");
-    }
+/// A file of this process's own, where none was.
+fn fresh(path: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+}
+
+fn runnable(path: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))
-            .context("make the new runner runnable")?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
     }
+    Ok(())
+}
+
+/// Copies a program's bytes only: `fs::copy` on a Mac clones the file, with its owner and access list.
+pub fn copy_program(from: &Path, to: &Path) -> std::io::Result<()> {
+    let _ = std::fs::remove_file(to);
+    let mut out = fresh(to)?;
+    std::io::copy(&mut std::fs::File::open(from)?, &mut out)?;
+    out.sync_all()?;
+    runnable(to)
+}
+
+async fn unpack_and_swap(exe: &Path, archive: &[u8], work: &Path) -> Result<()> {
+    let file = work.join("runner.tar.gz");
+    std::fs::write(&file, archive).context("save the download")?;
+    // Its bytes into a file of ours: unpacked by root, a file keeps the owner the archive names.
+    let new = work.join("context-machine");
+    let done = tokio::process::Command::new("tar")
+        .arg("-xzOf")
+        .arg(&file)
+        .arg("context-machine")
+        .stdout(fresh(&new).context("make a file to unpack into")?)
+        .stderr(std::process::Stdio::null())
+        .status()
+        .await
+        .context("run tar")?;
+    if !done.success() {
+        bail!("the download would not unpack");
+    }
+    if std::fs::metadata(&new)?.len() == 0 {
+        bail!("the download held no runner");
+    }
+    runnable(&new).context("make the new runner runnable")?;
     // Beside the old one first, so the last step is one rename on the same disk.
     let staged = exe.with_file_name("context-machine.new");
     std::fs::rename(&new, &staged)
-        .or_else(|_| std::fs::copy(&new, &staged).map(|_| ()))
+        .or_else(|_| copy_program(&new, &staged))
         .context("put the new runner beside this one")?;
     std::fs::rename(&staged, exe).context("swap the new runner in")?;
     Ok(())
@@ -370,6 +391,24 @@ mod tests {
             vec![std::ffi::OsString::from("context-machine")],
             "nothing left beside it"
         );
+        // Unpacked by root, a file keeps the owner the archive names: that could be the person's own account.
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let made = std::process::Command::new("tar")
+                .args(["--owner=12345", "--group=12345", "-C"])
+                .arg(&stage)
+                .arg("-czf")
+                .arg(&archive)
+                .arg("context-machine")
+                .status()
+                .unwrap();
+            assert!(made.success());
+            place(&exe, &std::fs::read(&archive).unwrap())
+                .await
+                .unwrap();
+            assert_ne!(std::fs::metadata(&exe).unwrap().uid(), 12345);
+        }
         // An archive without the runner changes nothing.
         std::fs::write(stage.join("other"), b"x").unwrap();
         std::process::Command::new("tar")

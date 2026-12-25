@@ -314,7 +314,7 @@ pub async fn install(
     println!("This computer's key goes in a separate system account, where no bot can read it. That is what the administrator password is for, and it is asked for only now.");
     let p = places();
     let keeper = account::ensure_system(p.account)?;
-    place_program(&update::this_exe()?, &p.exe)?;
+    place_program(&update::this_exe()?, &p)?;
     own_folder(&p.state, &keeper)?;
     if !p.state.join("grant").exists() {
         println!();
@@ -349,21 +349,23 @@ pub async fn install(
 }
 
 /// Copies the program where only root can change it.
-fn place_program(from: &Path, to: &Path) -> Result<()> {
+fn place_program(from: &Path, p: &Places) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    let dir = to.parent().context("the program's folder")?;
-    std::fs::create_dir_all(dir).with_context(|| format!("make {}", dir.display()))?;
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755))?;
+    let dir = p.exe.parent().context("the program's folder")?;
+    // Both, whatever this shell's umask is.
+    for d in [p.folder.as_path(), dir] {
+        std::fs::create_dir_all(d).with_context(|| format!("make {}", d.display()))?;
+        std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755))?;
+    }
     // The folder first: a copy into one somebody else can change would already be lost.
     account::only_root_writes(dir)?;
-    if from != to {
-        let staged = to.with_extension("new");
-        let _ = std::fs::remove_file(&staged);
-        std::fs::copy(from, &staged).with_context(|| format!("write {}", staged.display()))?;
-        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))?;
-        std::fs::rename(&staged, to)?;
+    if from != p.exe {
+        let staged = p.exe.with_extension("new");
+        update::copy_program(from, &staged)
+            .with_context(|| format!("write {}", staged.display()))?;
+        std::fs::rename(&staged, &p.exe)?;
     }
-    account::only_root_writes(to)
+    account::only_root_writes(&p.exe)
 }
 
 /// The keeper's folder, which only its account opens. root makes it and never writes inside it.
