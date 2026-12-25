@@ -140,7 +140,7 @@ for (const [name, desktop] of [["1", false], ["2", true]] as const) {
     expect((await second.cache.getOutbox(second.openStore(), WS)).writes).toEqual([]);
     // Only the version the waiting edit was made against, filed with it.
     expect(await onDevice("words Ana read")).toBe(1);
-    expect(localStorage.getItem("context.lc.last-account")).toBe("bo");
+    expect(localStorage.getItem("context.lc.last-account")).toBe("clean.up.owed");
     expect(warned).not.toHaveBeenCalled();
 
     // The edit is still waiting for the account that made it.

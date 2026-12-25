@@ -244,11 +244,16 @@ export async function forgetLocalCopies(): Promise<ForgetResult> {
   return result;
 }
 
-/** File waiting edits by account. */
-export async function forgetSavedCopies(): Promise<ForgetResult> {
+/** File waiting edits by account: what this page holds in memory goes at once, with nothing to wait for. */
+export function leaveAccount(): void {
   accountLeaving({ keep: true });
   endSession({ keepTyping: true });
   forgetInMemory();
+}
+
+/** File waiting edits by account. */
+export async function forgetSavedCopies(): Promise<ForgetResult> {
+  leaveAccount();
   const result = await withDeadline(clearSavedCopies(), "switching account", () => ({ verdict: "unmeasured" }) as ForgetResult);
   if (result.verdict === "cleared") await rememberNobody();
   return result;

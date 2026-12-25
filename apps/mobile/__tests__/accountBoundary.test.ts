@@ -33,6 +33,8 @@ function app() {
   const cache = require("../features/offline/cache") as typeof import("../features/offline/cache");
   const { emptyOutbox, enqueue } = require("../features/offline/outbox") as typeof import("../features/offline/outbox");
   const forget = require("../features/offline/forget") as typeof import("../features/offline/forget");
+  const tree = require("../features/offline/serverTree") as typeof import("../features/offline/serverTree");
+  const { currentEpoch } = require("../features/offline/epoch") as typeof import("../features/offline/epoch");
   /* eslint-enable @typescript-eslint/no-require-imports */
   account.setCurrentAccount(null);
   const signIn = ConvexReactClient.prototype.setAuth;
@@ -42,8 +44,10 @@ function app() {
   };
   const drawn: string[] = [];
   let mounts = 0;
+  let held: ReturnType<typeof openStore>;
   function Screen() {
     const [mine] = react.useState(() => (mounts += 1));
+    [held] = react.useState(openStore); // As the console holds one for as long as it is open.
     useAuthToken(); // Drawn again when the sign-in changes, as the app's screens are.
     drawn.push(`${mine}:${account.currentAccount()}:${localStorage.getItem("context.lc.offline\u001fv2\u001fnote\u001fteam\u001fw1\u001fa.md") === null ? "no copy" : "a copy"}`);
     return null;
@@ -55,7 +59,7 @@ function app() {
     else localStorage.setItem(KEY, token);
     window.dispatchEvent(new StorageEvent("storage", { key: KEY, newValue: token, storageArea: localStorage }));
   };
-  return { account, openStore, cache, emptyOutbox, enqueue, drawn, otherTab, forget, mounts: () => mounts };
+  return { account, openStore, cache, emptyOutbox, enqueue, drawn, otherTab, forget, tree, currentEpoch, mounts: () => mounts, screen: () => held };
 }
 const wait = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Waits for the result, however long a busy machine takes. */
@@ -69,19 +73,6 @@ const out = (tab: ReturnType<typeof app>) => until(() => tab.account.currentAcco
 const LAST = "context.lc.last-account";
 /** The last account is on record, so the next launch knows it. */
 const recorded = (account: string) => until(() => localStorage.getItem(LAST) === account);
-/** A device that will not let go of its copies. */
-const stuck = () => {
-  const remove = Storage.prototype.removeItem;
-  let tried = 0;
-  const spy = jest.spyOn(Storage.prototype, "removeItem").mockImplementation(function (this: Storage, key: string) {
-    if (key.includes("\u001fnote\u001f")) {
-      tried += 1;
-      throw new Error("busy");
-    }
-    remove.call(this, key);
-  });
-  return { tried: () => tried, free: () => spy.mockRestore() };
-};
 const saveCopy = (tab: ReturnType<typeof app>) =>
   tab.cache.putNote(tab.openStore(), "team", "w1", { path: "a.md", text: "words read here", etag: "1", visibility: "team", inherited: "team", exception: false, readOnly: false } as never, Date.now());
 const edit = (tab: ReturnType<typeof app>) =>
@@ -93,38 +84,8 @@ beforeEach(() => {
   root = null;
   auths = 0;
   localStorage.clear();
+  sessionStorage.clear();
   mockMirror = memoryMirrorStore();
-});
-
-test("file waiting edits by account 1", async () => {
-  localStorage.setItem(KEY, jwt("ana"));
-  const tab = app();
-  await openAs(tab, "ana");
-  await saveCopy(tab);
-  await edit(tab);
-  tab.otherTab(null);
-  await out(tab);
-  expect(has("words read here")).toBe(true);
-  const before = tab.drawn.length;
-  tab.otherTab(jwt("bo"));
-  await openAs(tab, "bo");
-  expect(tab.drawn.slice(before).filter((one) => one.includes(":bo:a copy"))).toEqual([]);
-  expect(has("words read here")).toBe(false);
-  expect(has("words typed here")).toBe(true);
-  expect((await tab.cache.getOutbox(tab.openStore(), "w1")).writes).toEqual([]);
-});
-
-test("file waiting edits by account 2", async () => {
-  localStorage.setItem(KEY, jwt("ana"));
-  const first = app();
-  await openAs(first, "ana");
-  await recorded("ana");
-  await saveCopy(first);
-  root!.unmount();
-  localStorage.setItem(KEY, jwt("bo"));
-  const second = app();
-  await openAs(second, "bo");
-  expect(second.drawn.filter((one) => one.includes(":bo:a copy"))).toEqual([]);
 });
 
 test("file waiting edits by account 3", async () => {
@@ -142,129 +103,43 @@ test("file waiting edits by account 3", async () => {
   expect(tab.mounts()).toBe(mounted);
 });
 
-test("file waiting edits by account 4", async () => {
-  localStorage.setItem(KEY, jwt("ana"));
-  const tab = app();
-  await openAs(tab, "ana");
-  await saveCopy(tab);
-  const signedIn = auths;
-  const mounted = tab.mounts();
-  tab.otherTab(jwt("bo"));
-  await openAs(tab, "bo");
-  expect(auths).toBeGreaterThan(signedIn);
-  expect(tab.mounts()).toBeGreaterThan(mounted);
-  expect(tab.drawn.filter((one) => one.includes(":bo:a copy"))).toEqual([]);
-});
-
-test("file waiting edits by account 5", async () => {
-  localStorage.setItem(KEY, jwt("ana"));
-  const tab = app();
-  await openAs(tab, "ana");
-  await recorded("ana");
-  await tab.forget.forgetLocalCopies();
-  tab.otherTab(null);
-  await out(tab);
-  const mounted = tab.mounts();
-  tab.otherTab(jwt("bo"));
-  await openAs(tab, "bo");
-  expect(tab.mounts()).toBe(mounted);
-});
-
-const seed = () => localStorage.setItem("context.lc.offline\u001fv2\u001fnote\u001fteam\u001fw1\u001fa.md", JSON.stringify({ value: { path: "a.md", text: "words read here" }, cachedAt: Date.now() }));
-
-test("file waiting edits by account 6", async () => {
-  seed();
-  localStorage.setItem(KEY, jwt("ana"));
-  await openAs(app(), "ana");
-  await recorded("ana");
-  expect(has("words read here")).toBe(true);
-});
-
-test("file waiting edits by account 7", async () => {
-  seed();
-  const tab = app();
-  await out(tab);
-  await until(() => localStorage.getItem(LAST) !== null); // It knows it is signed out.
-  tab.otherTab(jwt("bo"));
-  await openAs(tab, "bo");
-  expect(has("words read here")).toBe(false);
-});
-
-test("file waiting edits by account 8", async () => {
-  seed();
-  const first = app();
-  await out(first);
-  await until(() => localStorage.getItem(LAST) !== null);
-  root!.unmount();
-  localStorage.setItem(KEY, jwt("bo"));
-  const second = app();
-  await openAs(second, "bo");
-  expect(second.drawn.filter((one) => one.includes(":bo:a copy"))).toEqual([]);
-  expect(has("words read here")).toBe(false);
-});
-
-test("file waiting edits by account 9", async () => {
-  localStorage.setItem(KEY, jwt("ana"));
-  const tab = app();
-  await openAs(tab, "ana");
-  await recorded("ana");
-  await saveCopy(tab);
-  const device = stuck();
-  try {
+for (const [name, signedOutBetween] of [["1", false], ["2", true]] as const) {
+  test(`file waiting edits by account ${name}`, async () => {
+    localStorage.setItem(KEY, jwt("ana"));
+    const tab = app();
+    await openAs(tab, "ana");
+    await recorded("ana");
+    await saveCopy(tab);
+    await edit(tab);
+    const folder = { path: "", folderDefault: "team", truncated: false, manifestUsable: true, entries: [{ kind: "file", name: "a.md", path: "a.md", visibility: "team", inherited: "team", exception: false, readOnly: false }] };
+    const listed = { value: new Map([["", folder]]), cachedAt: 1, listedAt: 1, complete: true, live: true } as never;
+    tab.tree.holdServerTree("team", "w1", listed, tab.currentEpoch());
+    tab.tree.keepServerTree("team", "w1", listed);
+    expect(tab.tree.serverTree("team", "w1", tab.currentEpoch())).not.toBeNull();
+    expect(tab.tree.keptServerTree("team", "w1")).not.toBeNull();
+    const mounted = tab.mounts();
+    if (signedOutBetween) {
+      tab.otherTab(null);
+      await out(tab);
+      expect(tab.mounts()).toBe(mounted);
+    }
     tab.otherTab(jwt("bo"));
-    await until(() => device.tried() > 0);
-    expect(tab.drawn.some((one) => one.includes(":bo:"))).toBe(false);
-  } finally {
-    device.free();
-  }
-  await openAs(tab, "bo");
-  await recorded("bo");
-  expect(tab.drawn.filter((one) => one.includes(":bo:a copy"))).toEqual([]);
-  expect(has("words read here")).toBe(false);
-});
-
-test("file waiting edits by account 10", async () => {
-  localStorage.setItem(KEY, jwt("ana"));
-  const tab = app();
-  await openAs(tab, "ana");
-  await recorded("ana");
-  await saveCopy(tab);
-  const device = stuck();
-  try {
-    tab.otherTab(jwt("bo"));
-    // Not locked out for good, and still owed.
     await openAs(tab, "bo");
-    expect(localStorage.getItem(LAST)).not.toBe("bo");
-    // What could not be cleared is not opened.
+    // The screen left open is a new one, over the second account's own work.
+    expect(tab.mounts()).toBeGreaterThan(mounted);
+    expect((await tab.cache.getOutbox(tab.screen(), "w1")).writes).toEqual([]);
     expect(has("words read here")).toBe(true);
-    expect(await tab.cache.getNote(tab.openStore(), "team", "w1", "a.md")).toBeNull();
-  } finally {
-    device.free();
-  }
-  root!.unmount();
-  const next = app();
-  await openAs(next, "bo");
-  await recorded("bo");
-  expect(next.drawn.filter((one) => one.includes(":bo:a copy"))).toEqual([]);
-  expect(has("words read here")).toBe(false);
-});
-
-test("file waiting edits by account 11", async () => {
-  localStorage.setItem(KEY, jwt("ana"));
-  const tab = app();
-  await openAs(tab, "ana");
-  await recorded("ana");
-  await saveCopy(tab);
-  const device = stuck();
-  try {
-    tab.otherTab(jwt("bo"));
-    await until(() => device.tried() > 0);
-    root!.unmount();
-  } finally {
-    device.free();
-  }
-  localStorage.setItem(KEY, jwt("ana"));
-  const next = app();
-  await openAs(next, "ana");
-  expect(has("words read here")).toBe(false);
-});
+    expect(await tab.cache.getNote(tab.screen(), "team", "w1", "a.md")).toBeNull();
+    // Nor the list of files this tab held.
+    expect(tab.tree.serverTree("team", "w1", tab.currentEpoch())).toBeNull();
+    expect(tab.tree.keptServerTree("team", "w1")).toBeNull();
+    await tab.cache.putOutbox(tab.screen(), tab.enqueue(tab.emptyOutbox("w1"), { path: "b.md", text: "second words", baseEtag: null, now: 2 }));
+    const under = (account: string) => Object.keys(localStorage).filter((key) => key.includes(`\u001f${account}\u001f`)).map((key) => localStorage.getItem(key)!);
+    expect(under("bo").join()).toContain("second words");
+    expect(under("ana").join()).toContain("words typed here");
+    expect(under("ana").join()).not.toContain("second words");
+    // The clean-up that was skipped is still owed.
+    await until(() => localStorage.getItem(LAST) !== "ana");
+    expect(localStorage.getItem(LAST)).not.toBe("bo");
+  });
+}

@@ -2,14 +2,13 @@ import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, typ
 import { useAuthToken } from "@convex-dev/auth/react";
 import { useConvex, useConvexAuth, type ConvexReactClient } from "convex/react";
 import { accountOfToken, setCurrentAccount } from "../offline/account";
-import { forgetSavedCopies } from "../offline/forget";
+import { leaveAccount } from "../offline/forget";
 import { heldLastAccount, readLastAccount, rememberAccount, rememberOwed } from "../offline/lastAccount";
 
 const FIXTURE = process.env.EXPO_PUBLIC_E2E_FIXTURE === "1" ? "fixture" : null;
 
-/** How often a clean-up is tried before the app opens anyway; the next launch tries again. */
-const TRIES = 3;
-const AGAIN_MS = 300;
+/** The longest the app waits to hear which account was here last. */
+const LAST_MS = 2_000;
 
 /** Is a call to the server still waiting in this connection? */
 function callsWaiting(client: ConvexReactClient): boolean {
@@ -17,7 +16,10 @@ function callsWaiting(client: ConvexReactClient): boolean {
   return inflightActions + inflightMutations > 0;
 }
 
-/** File waiting edits by account. */
+/**
+ * File waiting edits by account, without the clean-up on the way in: the app
+ * opens at once, and a clean-up that was skipped stays owed until a sign-out.
+ */
 export function AccountBoundary({ children, onReplaced }: { children: ReactNode; onReplaced: () => void }) {
   const token = useAuthToken();
   const client = useConvex();
@@ -39,12 +41,13 @@ export function AccountBoundary({ children, onReplaced }: { children: ReactNode;
   const [letIn, setLetIn] = useState<string | null>(null);
   if (letIn !== null && letIn !== account) setLetIn(null);
   const last = heldLastAccount();
+  const [waited, setWaited] = useState(false);
   const stranger =
     account !== null &&
     account !== letIn &&
     last !== null &&
     (last.known ? last.account !== null && last.account !== account : startedOut);
-  const held = account !== null && (replaced || last === null || stranger);
+  const held = account !== null && (replaced || (last === null && !waited) || stranger);
 
   if (!held && account !== null) used.current = { client, account, out: false };
   setCurrentAccount(held ? null : (account ?? FIXTURE));
@@ -57,7 +60,10 @@ export function AccountBoundary({ children, onReplaced }: { children: ReactNode;
   }, [replaced]);
 
   useEffect(() => {
-    if (last === null) void readLastAccount().then(again);
+    if (last !== null) return;
+    void readLastAccount().then(again);
+    const timer = setTimeout(() => setWaited(true), LAST_MS);
+    return () => clearTimeout(timer);
   }, [last]);
 
   // Signed out with copies here and nobody named: said on the device, so it holds across a reload.
@@ -68,29 +74,10 @@ export function AccountBoundary({ children, onReplaced }: { children: ReactNode;
 
   useEffect(() => {
     if (account === null || replaced || last === null || account === letIn) return;
-    let gone = false;
-    void (async () => {
-      if (!stranger) return void (await rememberAccount(account));
-      // Said first, so one that is cut short is still owed at the next launch.
-      await rememberOwed();
-      for (let tries = 1; !gone; tries += 1) {
-        const { verdict } = await forgetSavedCopies();
-        if (gone) return;
-        if (verdict === "cleared") {
-          await rememberAccount(account);
-          break;
-        }
-        if (tries === TRIES) {
-          setLetIn(account);
-          break;
-        }
-        await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
-      }
-      if (!gone) again();
-    })();
-    return () => {
-      gone = true;
-    };
+    if (!stranger) return void rememberAccount(account);
+    leaveAccount();
+    void rememberOwed();
+    setLetIn(account);
   }, [account, last, letIn, replaced, stranger]);
 
   return held ? null : <Fragment>{children}</Fragment>;

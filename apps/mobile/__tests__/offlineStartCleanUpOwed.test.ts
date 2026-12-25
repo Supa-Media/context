@@ -167,14 +167,19 @@ for (const [name, desktop, online] of [["offline", false, false], ["desktop, onl
       expect(localStorage.getItem(LAST)).not.toBe("bo");
     }
 
-    // The clean-up goes through, and the device keeps copies again.
+    // Nothing is cleared on the way in: a sign-out does it, and the device keeps copies again.
     refuses = false;
+    const leaving = start();
+    await leaving.openedFor("bo");
+    expect(await leaving.shows()).toEqual([]);
+    expect(await leaving.typed()).toEqual(["second typing", "third typing"]);
+    expect((await leaving.forgetLocalCopies()).verdict).toBe("cleared");
     const cleared = start();
     await cleared.openedFor("bo");
     await until(() => localStorage.getItem(LAST) === "bo");
     expect(await cleared.shows()).toEqual([]);
     expect(await onDevice("first words")).toBe(false);
-    expect(await cleared.typed()).toEqual(["second typing", "third typing"]);
+    expect(await cleared.typed()).toEqual([]);
     await cleared.keep("fourth words");
     const normal = start();
     await normal.openedFor("bo");
