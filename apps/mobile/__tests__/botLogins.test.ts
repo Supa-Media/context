@@ -80,26 +80,60 @@ describe("the Logins row", () => {
     expect([...asked(cloud.run, "logins"), ...asked(theirs.run, "logins")]).toEqual([]);
   });
 
-  test("before the answer: nothing wrong is said, and the row is there at once where it is expected", async () => {
-    const slow = (run?: RunStatus) => ({ ...gateway(LOGINS, run).run, logins: () => new Promise<never>(() => undefined) });
-    // The last answer was that it is off, so no row flashes by, and neither line is said yet.
-    await panel({ run: gateway(null).run, props: ON_COMPUTER });
-    const unknown = await panel({ run: slow(), props: ON_COMPUTER });
-    expect(all("bot-run-row-logins", unknown.container)).toHaveLength(0);
-    expect(all("bot-run-computer-note", unknown.container)).toHaveLength(0);
-    // Waiting for this approval, or on for the bot before: both rows, with nothing said in Logins yet.
-    const waits = await panel({ run: slow(WAITING), props: ON_COMPUTER });
-    await panel({ run: gateway().run, props: ON_COMPUTER });
-    const next = await panel({ run: slow(), props: ON_COMPUTER });
-    for (const { container } of [waits, next]) {
-      expect(all("bot-run-row-environment", container)).toHaveLength(1);
-      expect(all("bot-run-row-logins", container)).toHaveLength(1);
-      expect(all("bot-run-value-logins", container)).toHaveLength(0);
+  describe("before its answer", () => {
+    const never = () => new Promise<never>(() => undefined);
+    const slow = (run?: RunStatus) => ({ ...gateway(LOGINS, run).run, logins: never });
+    const failing = (run?: RunStatus) => gateway({ error: "Check your connection, then try again." }, run).run;
+    /** The last answer this person had, for another bot of theirs. */
+    const before = (answer: BotLogins | null, me?: string) => panel({ run: gateway(answer).run, props: me === undefined ? ON_COMPUTER : { ...ON_COMPUTER, belongs_to: me }, ...(me === undefined ? {} : { me }) });
+    const drawn = (container: HTMLElement) => all("bot-run-row-logins", container).length;
+
+    test("both rows are there at once where it is expected, with nothing said in Logins", async () => {
+      await before(null);
+      const waits = await panel({ run: slow(WAITING), props: ON_COMPUTER });
+      await before(LOGINS);
+      const next = await panel({ run: slow(), props: ON_COMPUTER });
+      for (const { container } of [waits, next]) {
+        expect(drawn(container)).toBe(1);
+        expect(all("bot-run-row-environment", container)).toHaveLength(1);
+        expect(all("bot-run-value-logins", container)).toHaveLength(0);
+        expect(all("bot-run-computer-note", container)).toHaveLength(0);
+      }
+      await press(one("bot-panel-approve-logins", waits.container));
+      expect(strip(one("bot-run-logins", waits.container).textContent)).toContain("Checking");
+      expect(all("bot-run-logins-approve", waits.container)).toHaveLength(0);
+    });
+
+    test("a cloud bot or a colleague's draws none after a bot that has it", async () => {
+      await before(LOGINS);
+      const cloud = await panel({ run: slow(), props: { ...CARD, environment: "prod" } });
+      const theirs = await panel({ run: slow(), props: ON_COMPUTER, me: "@ade" });
+      expect([drawn(cloud.container), drawn(theirs.container)]).toEqual([0, 0]);
+    });
+
+    test("one person's answer never draws it for the next to sign in", async () => {
+      await before(LOGINS);
+      const other = await panel({ run: slow(), props: { ...ON_COMPUTER, belongs_to: "@ade" }, me: "@ade" });
+      // Theirs, on a computer and asked for: only whose answer it was keeps the row away.
+      expect(all("bot-run-row-computer", other.container)).toHaveLength(1);
+      expect(drawn(other.container)).toBe(0);
+    });
+
+    test("an answer that it is off clears it, and then neither line is said until the next answer", async () => {
+      await before(LOGINS);
+      await before(null);
+      const { container } = await panel({ run: slow(), props: ON_COMPUTER });
+      expect(drawn(container)).toBe(0);
       expect(all("bot-run-computer-note", container)).toHaveLength(0);
-    }
-    await press(one("bot-panel-approve-logins", waits.container));
-    expect(strip(one("bot-run-logins", waits.container).textContent)).toContain("Checking");
-    expect(all("bot-run-logins-approve", waits.container)).toHaveLength(0);
+    });
+
+    test("a failed check draws it only where it is expected", async () => {
+      await before(null);
+      expect(drawn((await panel({ run: failing(), props: ON_COMPUTER })).container)).toBe(0);
+      expect(row((await panel({ run: failing(WAITING), props: ON_COMPUTER })).container)).toBe("Couldn't be checked");
+      await before(LOGINS);
+      expect(row((await panel({ run: failing(), props: ON_COMPUTER })).container)).toBe("Couldn't be checked");
+    });
   });
 
   test("says what the runs may use and what isn't covered, approves the version shown, and takes it back", async () => {
@@ -155,7 +189,7 @@ describe("the Logins row", () => {
   });
 
   test("one that couldn't be read says so, approves nothing, and can be tried again", async () => {
-    const { run, state } = gateway({ error: "This couldn't be checked just now." });
+    const { run, state } = gateway({ error: "This couldn't be checked just now." }, WAITING);
     const { container } = await panel({ run, props: ON_COMPUTER });
     expect(row(container)).toBe("Couldn't be checked");
     await press(one("bot-run-row-logins", container));

@@ -18,23 +18,39 @@ import { titleOf } from "./environments";
 import { RowText, useRowLink } from "./RowText";
 import type { BotLogins, BotRunIO } from "./useBotRunIO";
 
-/** `status`: undefined while read, null where there is no such row, `problem` where it couldn't be read. */
+/** `status`: undefined until it is read, null where there is no such row, `problem` where it couldn't be read. */
 export interface LoginsControl {
   readonly status: BotLogins | null | undefined;
   readonly problem: string | null;
-  /** Read for the first time, with no answer yet: `row` is whether there is likely to be one. */
-  readonly checking: { readonly row: boolean } | null;
+  /** Whether the row is drawn: it is there, or there is no answer yet and it is expected. */
+  readonly row: boolean;
+  /** Asked, and with no answer that says whether there is a row. */
+  readonly unknown: boolean;
   /** Reads it again; answers once it is read. */
   read(): Promise<void>;
 }
 
-/** Whether the last answer had the row, so the next bot's is drawn before its own answer. */
-const last = { on: false };
+/**
+ * Whether the last answer had the row, and for whom: it is on for a person, not for a bot, so their next bot's is drawn
+ * before its own answer. Nobody else is ever told by it, and an answer that it is off clears it.
+ */
+const last: { person: string | null; on: boolean } = { person: null, on: false };
 
-/** The bot's approval, read when `active` and again whenever `about` (its card's lines) changes. `waits`: the bot waits for it. */
-export function useBotLogins(io: BotRunIO, bot: string, active: boolean, about: string, waits = false): LoginsControl {
-  const [status, setStatus] = useState<BotLogins | null | undefined>(undefined);
-  const [problem, setProblem] = useState<string | null>(null);
+export interface LoginsAsk {
+  readonly bot: string;
+  /** Who is reading. */
+  readonly person: string | undefined;
+  /** The bot is theirs, runs on a computer, and its row belongs here; nothing is read or drawn otherwise. */
+  readonly active: boolean;
+  /** Its card's lines: read again when they change. */
+  readonly about: string;
+  /** It waits for this approval, so there is a row whatever the last answer was. */
+  readonly waits: boolean;
+}
+
+/** The bot's approval, and whether its row is drawn. */
+export function useBotLogins(io: BotRunIO, { bot, person, active, about, waits }: LoginsAsk): LoginsControl {
+  const [held, setHeld] = useState<{ bot: string; status: BotLogins | null | undefined; problem: string | null }>({ bot, status: undefined, problem: null });
   // Only the newest read is kept, so a slow one never puts back what it replaced.
   const turn = useRef(0);
   const ask = io.logins;
@@ -43,24 +59,24 @@ export function useBotLogins(io: BotRunIO, bot: string, active: boolean, about: 
     const mine = ++turn.current;
     const next = await ask(bot).catch(() => ({ error: "Check your connection, then try again." }));
     if (mine !== turn.current) return;
-    if (next !== null && "error" in next) return setProblem(next.error);
-    setProblem(null);
+    if (next !== null && "error" in next) return setHeld((now) => ({ ...now, problem: next.error }));
+    last.person = person ?? null;
     last.on = next !== null;
-    setStatus(next);
-  }, [ask, bot]);
+    setHeld({ bot, status: next, problem: null });
+  }, [ask, bot, person]);
   useEffect(() => {
     if (!active) return;
-    setStatus(undefined);
+    setHeld({ bot, status: undefined, problem: null });
     void read();
     return () => {
       turn.current += 1;
     };
-  }, [active, read, about]);
-  // Once it is there, the row stays while it is read again, so an open one doesn't close under its reader.
-  const held = useRef(false);
-  const unknown = status === undefined && problem === null;
-  if (!unknown) held.current = status !== null || problem !== null;
-  return { status, problem, checking: active && ask !== undefined && unknown ? { row: waits || last.on || held.current } : null, read };
+  }, [active, read, bot, about]);
+  const asked = active && ask !== undefined;
+  // What was read for the bot before is never said of this one.
+  const { status, problem } = asked && held.bot === bot ? held : { status: undefined, problem: null };
+  const expected = waits || (last.on && person !== undefined && last.person === person);
+  return { status, problem, row: asked && (status === undefined ? expected : status !== null), unknown: asked && status === undefined, read };
 }
 
 /** What the closed row says; null while it is read, when it says nothing. */
@@ -159,7 +175,7 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
           </View>
         </>
       )}
-      {control.checking === null ? null : <RowText testID="bot-run-logins-checking">Checking…</RowText>}
+      {!control.unknown || control.problem !== null ? null : <RowText testID="bot-run-logins-checking">Checking…</RowText>}
       {said === null ? null : (
         <RowText role="alert" style={styles.problem} testID="bot-run-logins-problem">
           {said}

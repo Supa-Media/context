@@ -78,6 +78,8 @@ export interface BotRunRowsProps {
   /** Opens its card and its environment's note, which the Logins row asks its person to read; absent where they can't be. */
   onOpenCard?: () => void;
   onOpenEnvironment?: () => void;
+  /** Who is reading, for the Logins row alone. */
+  reader?: string;
   /** It waits for its person to approve its logins, so there is a Logins row before the approval is read. */
   waitsForLogins?: boolean;
   /** Its logins were approved or taken back, so what it waits for may have changed. */
@@ -86,7 +88,7 @@ export interface BotRunRowsProps {
   onOpenComputers?: () => void;
 }
 
-export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, onOpenCard, onOpenEnvironment, waitsForLogins = false, onLogins }: BotRunRowsProps) {
+export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, onOpenCard, onOpenEnvironment, waitsForLogins = false, onLogins, reader }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const onComputer = run.runsOn === "computer";
   // The workspace's computers, read once a computer is what it runs on: undefined while read, null when they couldn't be.
@@ -105,8 +107,8 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
   }, [onComputer, readComputers]);
 
   // Whether its person approved its logins there: theirs alone to read, and only the group that draws the row asks.
-  const logins = useBotLogins(io, slug, onComputer && mine && !readOnly && (only === undefined || only.includes("logins")), JSON.stringify([run, environment]), waitsForLogins);
-  const loginsOn = logins.problem !== null || (logins.status !== undefined && logins.status !== null) || logins.checking?.row === true;
+  const loginsHere = onComputer && mine && !readOnly && (only === undefined || only.includes("logins"));
+  const logins = useBotLogins(io, { bot: slug, person: reader, active: loginsHere, about: JSON.stringify([run, environment]), waits: waitsForLogins });
   const loginsNow = loginsWords(logins);
 
   const compact = densityFor(useWindowDimensions().width) === "compact";
@@ -158,7 +160,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
         ? // On a computer: which one, and its helpers (its own subagents). No kept workspace, mail batch or box there; its environment and logins only where they reach a computer.
           ([
             ["computer", "Computer", computerWords(computerOf(run), computers)],
-            ...(loginsOn ? [["environment", "Environment", environmentWords(environment)], ["logins", "Logins", <LoginsLine key="logins" now={loginsNow} />]] : []),
+            ...(logins.row ? [["environment", "Environment", environmentWords(environment)], ["logins", "Logins", <LoginsLine key="logins" now={loginsNow} />]] : []),
             ["helpers", "Helper limit", String(run.helperLimit)],
           ] as [RowId, string, React.ReactNode][])
         : []),
@@ -224,7 +226,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
       })}
       {/* What a computer does not do yet, said once, under the group that names the computer. The Logins row says its own,
           so nothing is said here beside it, or until it is known which of the two is true. */}
-      {onComputer && !loginsOn && logins.checking === null && rows.some(([id]) => id === "computer") ? (
+      {onComputer && !logins.row && !logins.unknown && rows.some(([id]) => id === "computer") ? (
         <View style={styles.hint}>
           <Note testID="bot-run-computer-note">{COMPUTER_NOTE}</Note>
         </View>
