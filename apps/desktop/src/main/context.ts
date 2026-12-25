@@ -27,6 +27,7 @@ import type {
   UpcomingMeetingView,
   UpcomingMeetings,
 } from "@context/desktop-bridge";
+import type { HeldAudio } from "../core/capture/heldAudio.ts";
 import type { DetectionLoop, DetectionUpdate } from "../core/detection/loop.ts";
 import type { BeginResult, MeetingController, SessionView } from "../core/recording/controller.ts";
 import type { TokenStore } from "../core/sync/tokenStore.ts";
@@ -144,6 +145,8 @@ export interface MainState {
    * same one.
    */
   readonly notePaths: Map<string, string>;
+  /** Where each meeting is addressed, as the console's writes say. Its audio goes to the same place. */
+  readonly meetingContexts: Map<string, string | null>;
   /**
    * Today's meetings, as the console last pushed them (`calendar.setUpcoming`).
    * In memory only, and kept when the window closes, so the menu bar still
@@ -174,6 +177,7 @@ export interface MainServices {
   /** `null` under `--fake-signals`, where there is no real recorder. */
   capture: DesktopCaptureRecorder | null;
   controller: MeetingController;
+  heldAudio: HeldAudio;
   updater: DesktopUpdater;
   loop: DetectionLoop;
   tray: AppTray;
@@ -263,6 +267,7 @@ export function createMainContext(): MainContext {
     handover: createApprovalHandover(),
     connectError: null,
     notePaths: new Map<string, string>(),
+    meetingContexts: new Map<string, string | null>(),
     upcoming: NO_UPCOMING,
     askedMeetings: new Set<string>(),
   };

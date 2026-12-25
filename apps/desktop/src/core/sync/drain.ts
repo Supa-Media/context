@@ -110,6 +110,8 @@ export async function drainOnce(
   config: GatewayConfig,
   now: () => number,
   maxRequests = 25,
+  /** Whether a meeting's audio is still waiting to become words. See `nextDrain`. */
+  awaitingAudio: (sessionId: string) => boolean = () => false,
 ): Promise<DrainReport> {
   /*
     Before anything is sent: a `finalize` that has been stuck since before this
@@ -126,7 +128,7 @@ export async function drainOnce(
   const refusals: DrainReport["refusals"] = [];
 
   for (let i = 0; i < maxRequests; i += 1) {
-    const entry = nextDrain(current, now());
+    const entry = nextDrain(current, now(), awaitingAudio);
     if (!entry) break;
     const result = await postEntry(config, entry);
     current = applyDrain(current, entry.id, result, now());

@@ -367,10 +367,12 @@ export function createConnectFlow(ctx: MainContext): Pick<MainActions, "answerFr
    *
    * The outbox is deliberately left alone: somebody disconnecting has not asked
    * to lose the meetings that have not been sent yet, and connecting again
-   * drains them. What goes is the credential.
+   * drains them. What goes is the credential, and any audio still waiting for
+   * its words: a recording is not left behind for whoever connects next.
    */
   async function disconnectThisMachine(): Promise<void> {
     await connection.disconnect();
+    ctx.heldAudio.forgetAll();
     ctx.connectError = null;
     await update({ gatewayBaseUrl: null });
   }

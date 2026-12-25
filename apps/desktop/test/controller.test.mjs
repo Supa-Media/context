@@ -360,7 +360,7 @@ export async function runControllerChecks(check) {
     const silent = {
       id: "cloud",
       audioLeavesDevice: true,
-      label: "cloud (audio not stored)",
+      label: "cloud (audio not kept once transcribed)",
       async start() {
         return { push() {}, async finish() {} };
       },
@@ -582,7 +582,7 @@ export async function runControllerChecks(check) {
     const engine = {
       id: "cloud",
       audioLeavesDevice: true,
-      label: "cloud (audio not stored)",
+      label: "cloud (audio not kept once transcribed)",
       async start(options) {
         notices.push(options.onNotice);
         return { push() {}, async finish() {} };
@@ -602,7 +602,7 @@ export async function runControllerChecks(check) {
     const engine = {
       id: "cloud",
       audioLeavesDevice: true,
-      label: "cloud (audio not stored)",
+      label: "cloud (audio not kept once transcribed)",
       async start(options) {
         seen.push(options.sessionId);
         return { push() {}, async finish() {} };

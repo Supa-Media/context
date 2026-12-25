@@ -66,6 +66,8 @@ export function createOutboxDrain(ctx: MainContext): Pick<MainActions, "drain"> 
         scope: () => connection.scope(),
       },
       () => Date.now(),
+      undefined,
+      (sessionId) => ctx.heldAudio.waitingFor(sessionId) > 0,
     );
     ctx.outbox = reconcileDrain(before, report.outbox, ctx.outbox);
     /*
@@ -94,6 +96,9 @@ export function createOutboxDrain(ctx: MainContext): Pick<MainActions, "drain"> 
     for (const landed of report.written) notePaths.set(landed.sessionId, landed.notePath);
     await store.writeOutbox(ctx.outbox);
     push();
+    // After the rows, which the gateway must have first, and not awaited: an hour
+    // recorded offline takes minutes to send, and the next meeting's row cannot wait.
+    void ctx.heldAudio.sendWaiting();
   }
 
   return { drain };

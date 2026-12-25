@@ -254,6 +254,7 @@ export function createConsoleCapture(ctx: MainContext): Pick<MainActions, "shell
         `meeting_segment_misaddressed to=${write.sessionId} from=${foreign.join(",")} kind=${write.kind}`,
       );
     }
+    ctx.meetingContexts.set(write.sessionId, write.context);
     ctx.outbox = queueWrite(ctx.outbox, {
       sessionId: write.sessionId,
       kind: write.kind,
@@ -309,6 +310,7 @@ export function createConsoleCapture(ctx: MainContext): Pick<MainActions, "shell
       queued: ctx.outbox.entries.some((entry) => entry.sessionId === write.sessionId),
       notePath,
       rejected: null,
+      audioWaiting: ctx.heldAudio.waitingFor(write.sessionId),
     };
   }
 
@@ -345,6 +347,7 @@ export function createConsoleCapture(ctx: MainContext): Pick<MainActions, "shell
       // `endMeeting` already ran. The page reads it to say "queued" rather than
       // "saved", which is the rule `docs/decisions/app-and-console.md` states.
       pending: ctx.outbox.entries.filter((entry) => entry.sessionId === finished.id).length,
+      audioWaiting: ctx.heldAudio.unseenBy(finished.id),
     };
     return { ...lastCaptureSummary };
   }

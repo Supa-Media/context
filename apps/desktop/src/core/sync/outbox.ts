@@ -373,9 +373,14 @@ export function queueWrite(outbox: Outbox, input: QueueInput): Outbox {
  * `selectionRank`. A parked or backed-off head blocks its own session and
  * nothing else — the meeting that cannot be sent must not stop the next one
  * from going out, and a high-priority head that is not ready loses its place
- * to a lower-priority one that is, rather than holding the slot open.
+ * to a lower-priority one that is, rather than holding the slot open. A
+ * `finalize` also waits for the meeting's audio: a finished note takes no words.
  */
-export function nextDrain(outbox: Outbox, now: number): OutboxEntry | null {
+export function nextDrain(
+  outbox: Outbox,
+  now: number,
+  awaitingAudio: (sessionId: string) => boolean = () => false,
+): OutboxEntry | null {
   const heads = new Map<string, OutboxEntry>();
   for (const entry of outbox.entries) {
     const head = heads.get(entry.sessionId);
@@ -385,6 +390,7 @@ export function nextDrain(outbox: Outbox, now: number): OutboxEntry | null {
   }
   const ready = [...heads.values()]
     .filter((entry) => entry.state === "pending" && entry.nextAttemptAt <= now)
+    .filter((entry) => entry.kind !== "finalize" || !awaitingAudio(entry.sessionId))
     .sort(
       (a, b) =>
         selectionRank(a.kind) - selectionRank(b.kind) ||

@@ -9,20 +9,17 @@
  *
  * ## What this file guarantees
  *
- * **Audio is never queued.** The outbox exists so that a meeting recorded on a
- * plane still becomes a note, and it holds *text*. Audio is deliberately not in
- * it: queueing a recording means keeping somebody's recording, and
- * `docs/decisions/meetings.md` is explicit — *audio is never persisted by us.
- * Not as an attachment, not as a cache, not "temporarily" in a queue that has
- * no expiry.* A chunk that cannot be sent now is dropped, with a notice. What
- * is lost is words; what is never lost is the note.
+ * **Audio is stored here before it is sent, and only until its words are.** It
+ * is never in the outbox, which holds text. `HeldAudio` keeps each piece
+ * encrypted on this machine, and sends later what could not go now. Without a
+ * keychain nothing is stored, and a piece that cannot be sent is dropped with a
+ * notice, as every piece was until 2026-12-25.
  *
  * **The send is off the recorder's critical path.** `push` returns
  * immediately. The phone learned this one expensively: with the round trip
  * inside the rotation, seconds of every twenty were never recorded while the
  * offsets went on claiming the chunks were contiguous. `MAX_INFLIGHT_CHUNKS`
- * bounds how many may be outstanding, and at the bound a chunk is dropped
- * rather than queued — see `@context/meetings/chunks` for that argument, which
+ * bounds how many may be outstanding, and past it a stored piece waits — see `@context/meetings/chunks` for that argument, which
  * is shared with both mobile recorders.
  *
  * **A refusal that will not change is not retried.** A gateway that has no
@@ -40,6 +37,7 @@
 import { MAX_INFLIGHT_CHUNKS, chunkIdFor, segmentIdFor } from "@context/meetings/chunks";
 import { DRAIN_INTERVAL_MS } from "../sync/drain.ts";
 import type { TranscriptSegment } from "../contract.ts";
+import type { HeldAudio, HeldPiece } from "./heldAudio.ts";
 import type { AudioFrame } from "./recorder.ts";
 import type {
   Transcriber,
@@ -56,6 +54,8 @@ export interface TranscribeRequest {
   chunkId: string;
   offsetMs: number;
   durationMs: number;
+  /** The `@name` the meeting is addressed to. Absent or `null`, this machine's own context. */
+  context?: string | null;
 }
 
 /**
@@ -78,11 +78,19 @@ export class TranscribeRefused extends Error {
    */
   readonly notYet: boolean;
 
-  constructor(message: string, permanent: boolean, notYet = false) {
+  /**
+   * What the gateway itself said the refusal is about, or `null` when it did
+   * not say. `account`: transcription is off for it, which is the only answer
+   * stored audio is ever deleted for. `piece`: this audio, and not the next.
+   */
+  readonly about: "account" | "piece" | null;
+
+  constructor(message: string, permanent: boolean, notYet = false, about: "account" | "piece" | null = null) {
     super(message);
     this.name = "TranscribeRefused";
     this.permanent = permanent;
     this.notYet = notYet;
+    this.about = about;
   }
 }
 
@@ -209,6 +217,7 @@ export type SendChunk = (request: TranscribeRequest) => Promise<TranscribeAnswer
 export const CAPTURE_NOTICES = Object.freeze({
   dropped: "Transcription is running behind, so a few seconds of audio were not transcribed. Recording continues.",
   failed: "A few seconds of audio could not be transcribed. Recording continues.",
+  kept: "Audio is being kept on this machine and will be transcribed when the connection is back. Recording continues.",
   refused:
     "This meeting is not being transcribed — the gateway would not accept the audio. Your notes and the meeting still land in your bucket.",
   /*
@@ -275,6 +284,10 @@ export const NOT_YET_GRACE_MS = 2 * DRAIN_INTERVAL_MS;
 
 export interface GatewayTranscriberDeps {
   send: SendChunk;
+  /** Keeps each piece until its words are written down. Absent, a piece that cannot go now is dropped. */
+  held?: Pick<HeldAudio, "keep" | "release" | "settle" | "refuse" | "waitingFor">;
+  /** The `@name` a meeting is addressed to, or `null` for this machine's own context. */
+  contextOf?: (sessionId: string) => string | null;
   /**
    * Where a chunk's speech evidence goes. Never `onNotice`, which is a person.
    *
@@ -309,7 +322,7 @@ export function gatewayTranscriber(deps: GatewayTranscriberDeps): Transcriber {
     // Said out loud in the notepad's rail, read off the engine rather than
     // typed into the markup. Audio does leave this machine on this path.
     audioLeavesDevice: true,
-    label: "cloud (audio not stored)",
+    label: "cloud (audio not kept once transcribed)",
 
     async start(options: TranscriberOptions): Promise<TranscriptionStream> {
       const inFlight = new Set<Promise<void>>();
@@ -333,30 +346,65 @@ export function gatewayTranscriber(deps: GatewayTranscriberDeps): Transcriber {
         }
       }
 
-      function nextChunkId(frame: AudioFrame, sessionId: string): string {
+      function nextIndex(frame: AudioFrame): number {
         const index = counters.get(frame.channel) ?? 0;
         counters.set(frame.channel, index + 1);
-        return chunkIdFor(`${sessionId}-${frame.channel}`, index);
+        return index;
+      }
+
+      /** A stored piece came back unsent or refused. Nothing here is lost. */
+      function notSent(held: NonNullable<GatewayTranscriberDeps["held"]>, piece: HeldPiece, error: unknown): void {
+        const refused = error instanceof TranscribeRefused ? error : null;
+        held.refuse(piece, error);
+        // Off for this account, or a meeting the gateway will never know: the next piece would be told the same.
+        const over =
+          refused !== null &&
+          (refused.notYet || refused.about === "account") &&
+          held.waitingFor(piece.sessionId) === 0;
+        if (over) givenUp = true;
+        notice({
+          recoverable: !over,
+          message: over ? CAPTURE_NOTICES.refused : refused?.about === "piece" ? CAPTURE_NOTICES.failed : CAPTURE_NOTICES.kept,
+        });
       }
 
       return {
         push(frame: AudioFrame): void {
           if (givenUp) return;
           if (frame.data.length === 0 || frame.durationMs <= 0) return;
-          if (inFlight.size >= limit) {
+          const full = inFlight.size >= limit;
+          const held = deps.held;
+          if (full && held === undefined) {
             // Dropped rather than queued. See the header, and
             // `MAX_INFLIGHT_CHUNKS` for the argument.
             notice({ recoverable: true, message: CAPTURE_NOTICES.dropped });
             return;
           }
 
+          const audioBase64 = base64(frame.data);
+          const piece: HeldPiece = {
+            sessionId: options.sessionId,
+            channel: frame.channel,
+            index: nextIndex(frame),
+            atMs: frame.atMs,
+            durationMs: frame.durationMs,
+          };
+          const kept = held?.keep(piece, { audioBase64, mimeType: frame.mimeType }) ?? false;
+          if (full) {
+            // Stored, so it waits its turn; not stored, so it is gone and says so.
+            if (kept) held?.release(piece);
+            else notice({ recoverable: true, message: CAPTURE_NOTICES.dropped });
+            return;
+          }
+
           const request: TranscribeRequest = {
             sessionId: options.sessionId,
-            audioBase64: base64(frame.data),
+            audioBase64,
             mimeType: frame.mimeType,
-            chunkId: nextChunkId(frame, options.sessionId),
+            chunkId: chunkIdFor(`${options.sessionId}-${frame.channel}`, piece.index),
             offsetMs: frame.atMs,
             durationMs: frame.durationMs,
+            context: deps.contextOf?.(options.sessionId) ?? null,
           };
 
           const run = deps
@@ -365,7 +413,7 @@ export function gatewayTranscriber(deps: GatewayTranscriberDeps): Transcriber {
               // A chunk got through, so whatever was not known a moment ago is
               // known now. The grace below measures an *unbroken* run.
               notYetSince = null;
-              const segments = answer.segments;
+              const segments = segmentsFor(request.chunkId, frame.channel, answer);
               /*
                 The engine's evidence, reported before anything is decided about
                 the words — including before the quiet-chunk notice below, so a
@@ -395,33 +443,11 @@ export function gatewayTranscriber(deps: GatewayTranscriberDeps): Transcriber {
               if (segments.length === 0 && answer.refusedSegments > 0) {
                 notice({ recoverable: true, message: CAPTURE_NOTICES.silent });
               }
-              segments.forEach((segment, index) => {
-                options.onSegment({
-                  ...segment,
-                  /*
-                    The id is derived here rather than taken from the answer.
-
-                    Two reasons, and the second is the one that would hurt. The
-                    protocol merges by segment id, so the id decides whether a
-                    re-transcription of the same audio replaces rows or doubles
-                    them — a decision that belongs to the side that knows the
-                    audio is the same, which is this one. And an id from the
-                    wire is a string this app did not compose, going into a key
-                    the gateway stores; deriving it means the only ids this
-                    client can ever send are ones `segmentIdFor` produced.
-                  */
-                  id: segmentIdFor(request.chunkId, index),
-                  /*
-                    The channel is this machine's knowledge, not the engine's:
-                    the far end hears one file and cannot know whether it was
-                    the room or the call. Stamped here so `## Transcript` can
-                    say who was speaking at all.
-                  */
-                  channel: frame.channel,
-                });
-              });
+              for (const segment of segments) options.onSegment(segment);
+              if (kept) return held?.settle(piece, segments, request.context ?? null);
             })
             .catch((error: unknown) => {
+              if (kept && held !== undefined) return notSent(held, piece, error);
               /*
                 "I do not know that" is checked before `permanent`, and it is
                 the only refusal with a deadline rather than a verdict.
@@ -474,6 +500,22 @@ export function gatewayTranscriber(deps: GatewayTranscriberDeps): Transcriber {
       };
     },
   };
+}
+
+/**
+ * The answer's words, under ids and a channel this machine knows.
+ *
+ * The id is derived here rather than taken from the answer. The protocol merges
+ * by segment id, so the id decides whether the same audio sent twice replaces
+ * rows or doubles them, and only this side knows the audio is the same. An id
+ * from the wire would also be a string this app did not compose, going into a
+ * key the gateway stores.
+ *
+ * The channel is this machine's knowledge too: the far end hears one file and
+ * cannot know whether it was the room or the call.
+ */
+export function segmentsFor(chunkId: string, channel: AudioFrame["channel"], answer: TranscribeAnswer): TranscriptSegment[] {
+  return answer.segments.map((segment, index) => ({ ...segment, id: segmentIdFor(chunkId, index), channel }));
 }
 
 /**

@@ -31,6 +31,7 @@ import type {
   TranscribeRequest,
 } from "../core/capture/gatewayTranscriber.ts";
 import type { TranscriptSegment } from "../core/contract.ts";
+import { UNROUTABLE, routableContext } from "../core/sync/outbox.ts";
 import type { GatewayConnection } from "../core/sync/connection.ts";
 
 /** A chunk is twenty seconds of speech; a slow link is not a dead one. */
@@ -89,6 +90,16 @@ function notYet(status: number): boolean {
   return status === 404;
 }
 
+/**
+ * Read only off a code the gateway names. A sign-in page or a proxy answers 403
+ * and 501 as well, and `account` deletes audio nobody can record again.
+ */
+function about(status: number, code: string): "account" | "piece" | null {
+  if (notYet(status) || !(Object.values(ERRORS) as string[]).includes(code)) return null;
+  if (status === 501 || code === ERRORS.forbidden) return "account";
+  return code === ERRORS.invalid ? "piece" : null;
+}
+
 export async function transcribeChunk(
   connection: GatewayConnection,
   request: TranscribeRequest,
@@ -103,10 +114,15 @@ export async function transcribeChunk(
     throw new TranscribeRefused("this machine cannot authenticate to its context", true);
   }
 
+  // Under the meeting's own workspace, as its other writes are: anywhere else, the gateway has never heard of it.
+  const slug = routableContext(request.context);
+  if (slug === UNROUTABLE) throw new TranscribeRefused("this meeting is addressed to a context this machine cannot reach", true, false, "piece");
+  const address = `${slug === null ? "" : `/@${slug}`}${ROUTES.transcribe(request.sessionId)}`;
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await fetchImpl(`${baseUrl}${ROUTES.transcribe(request.sessionId)}`, {
+    const response = await fetchImpl(`${baseUrl}${address}`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
       body: JSON.stringify({
@@ -128,6 +144,7 @@ export async function transcribeChunk(
         `the gateway refused a chunk (${response.status})`,
         permanent(response.status, code),
         notYet(response.status),
+        about(response.status, code),
       );
     }
 

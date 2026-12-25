@@ -8,15 +8,18 @@
  */
 
 import { hostname } from "node:os";
-import { app } from "electron";
+import { app, safeStorage } from "electron";
 import { createDetectionLoop, loadDetector } from "../core/detection/loop.ts";
 import { macosCollectors } from "../platform/macos/index.ts";
 import { fixedCollectors } from "../core/detection/collectors.ts";
 import { MeetingController } from "../core/recording/controller.ts";
 import { fakeTranscriber } from "../core/capture/transcriber.ts";
 import { gatewayTranscriber, speechEvidenceLine } from "../core/capture/gatewayTranscriber.ts";
+import { HeldAudio } from "../core/capture/heldAudio.ts";
 import { fakeRecorder } from "../core/capture/recorder.ts";
 import type { AudioRecorder } from "../core/capture/recorder.ts";
+import { queueWrite } from "../core/sync/outbox.ts";
+import { fileAudioStore } from "./audioStore.ts";
 import { DesktopCaptureRecorder } from "./capture.ts";
 import { electronPermissionBroker } from "./permissions.ts";
 import { createLocalAgent } from "./localAgent.ts";
@@ -85,6 +88,28 @@ export async function createServices(
     ? null
     : new DesktopCaptureRecorder(RENDERER_DIR, (level) => ctx.consoleBridge?.emitLevel(level));
   const recorder: AudioRecorder = capture ?? fakeRecorder();
+  const contextOf = (sessionId: string): string | null =>
+    ctx.meetingContexts.get(sessionId) ??
+    ctx.outbox.entries.find((entry) => entry.sessionId === sessionId)?.context ??
+    null;
+  const heldAudio = new HeldAudio({
+    store: fileAudioStore(app.getPath("userData"), safeStorage),
+    send: (request) => transcribeChunk(connection, request),
+    contextOf,
+    sessionQueued: (sessionId) =>
+      ctx.outbox.entries.some((entry) => entry.sessionId === sessionId && entry.kind === "session"),
+    deliver: async (piece, segments, context) => {
+      ctx.outbox = queueWrite(ctx.outbox, {
+        sessionId: piece.sessionId,
+        kind: "segments",
+        body: { sessionId: piece.sessionId, segments },
+        context,
+        now: Date.now(),
+      });
+      await store.writeOutbox(ctx.outbox);
+    },
+    onSettled: () => void drain(),
+  });
   const controller = new MeetingController({
     recorder,
     /*
@@ -106,6 +131,8 @@ export async function createServices(
       ? fakeTranscriber(["...", "..."])
       : gatewayTranscriber({
           send: (request) => transcribeChunk(connection, request),
+          held: heldAudio,
+          contextOf,
           /*
             THE ENGINE'S OWN EVIDENCE, WHERE SOMEBODY CAN READ IT.
 
@@ -203,5 +230,5 @@ export async function createServices(
     onChange: (status) => ctx.consoleBridge?.emitMachine(status),
   });
   if (ctx.settings.machineEnabled) void machine.setEnabled(true);
-  return { localAgent, imessage, messagesBackup, machine, panel, notepad, capture, controller, updater, loop };
+  return { localAgent, imessage, messagesBackup, machine, panel, notepad, capture, controller, heldAudio, updater, loop };
 }

@@ -358,6 +358,7 @@ function writeAckFrom(payload: unknown, sessionId: string): MeetingWriteAck {
       source.rejected === null || source.rejected === undefined
         ? null
         : { code: text(rejected.code), message: text(rejected.message) },
+    audioWaiting: count(source.audioWaiting),
   };
 }
 
@@ -374,6 +375,7 @@ function summaryFrom(payload: unknown): CaptureSummary {
     // which is exactly what it knew.
     frames: count(source.frames),
     pending: count(source.pending),
+    audioWaiting: count(source.audioWaiting),
   };
 }
 

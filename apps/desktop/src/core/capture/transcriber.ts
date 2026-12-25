@@ -10,8 +10,9 @@
  * disagree with the engine is a lie waiting to happen.
  *
  * Whichever runs, the same thing reaches the bucket: text. Audio is never
- * written to the customer's storage and never kept on disk here — the note is
- * the artefact, and the recording is not.
+ * written to the customer's storage, and is on disk here only until its words
+ * are written down (`heldAudio.ts`) — the note is the artefact, and the
+ * recording is not.
  */
 
 import type { TranscriptSegment } from "../contract.ts";
@@ -66,7 +67,7 @@ export interface Transcriber {
    * property of the engine rather than a claim in a paragraph.
    */
   readonly audioLeavesDevice: boolean;
-  /** Human-readable, for the rail: "on device", "cloud (audio not stored)". */
+  /** Human-readable, for the rail: "on device", "cloud (audio not kept once transcribed)". */
   readonly label: string;
   start(options: TranscriberOptions): Promise<TranscriptionStream>;
 }
@@ -140,7 +141,7 @@ export function unavailableTranscriber(id: "on-device" | "cloud"): Transcriber {
   return {
     id,
     audioLeavesDevice: id === "cloud",
-    label: id === "cloud" ? "cloud (audio not stored)" : "on device",
+    label: id === "cloud" ? "cloud (audio not kept once transcribed)" : "on device",
     async start() {
       throw new Error(
         `the ${id} transcriber is not built yet — see apps/desktop/README.md, "what is stubbed"`,
