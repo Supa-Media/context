@@ -10,6 +10,8 @@
  *  2. `onUnread` offered on an unread chat → "already unread";
  *  3. `mayQuiet` answering true → "no mail in it yet";
  *  4. the thread left out of what `OpenTopicMenu` mutes → "one topic".
+ *  5. the open topic not left in `quietActs` → "the topic on screen";
+ *  6. `acts.did` not called → "one topic".
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -77,7 +79,7 @@ test("a chat muted is no longer new, says so, and Undo ends it", async () => {
   expect(mail.asked).toContain(`mute:${chat("isla")}`);
   expect(bold("isla")).toMatch(/Muted$/);
   expect(bold("isla")).not.toContain("unread");
-  expect(find("agent-mail-pin-said")!.textContent).toContain("Muted. What waits on you still shows.");
+  expect(find("agent-mail-pin-said")!.textContent).toContain("Isla is muted.");
   await press("agent-mail-pin-undo");
   await settle();
   expect(bold("isla")).toContain("unread");
@@ -107,6 +109,18 @@ test("a read chat is marked unread by its newest open topic, and one already unr
   expect(bold("marlow")).toContain("unread");
 });
 
+test("a chat marked unread by the topic on screen leaves that topic, which would be read again", async () => {
+  await show();
+  await press(`agent-mail-chat-${chat("marlow")}`);
+  await press(document.querySelector<HTMLElement>('[data-testid^="agent-mail-topic-"]')!.dataset.testid!);
+  expect(find("agent-mail-thread")).not.toBeNull();
+  await more("marlow");
+  await press("agent-mail-chat-unread");
+  await settle();
+  expect(find("agent-mail-thread")).toBeNull();
+  expect(bold("marlow")).toContain("unread");
+});
+
 test("a chat with no mail in it yet has nothing to mute", () => {
   const base = { chat: "c", with: [], title: null, section: "others" as const, waiting_on_you: false, unread: false };
   expect([mayQuiet({ ...base, last_at: "" }), mayQuiet({ ...base, last_at: "2026-06-16T10:00:00Z" })]).toEqual([false, true]);
@@ -121,7 +135,11 @@ test("one topic muted from its own menu: that one alone, and the menu then unmut
   await settle();
   const [asked] = mail.asked.filter((each) => each.startsWith("mute:"));
   expect(mail.threads.some((each) => `mute:${each.thread}` === asked)).toBe(true);
+  expect(find("agent-mail-ask-said")!.textContent).toContain("Muted. What waits on you still shows.");
   expect(find("agent-mail-thread")!.querySelector('[aria-label="Muted"]')).not.toBeNull();
   await press("agent-mail-topic-more");
   expect(find("agent-mail-topic-mute")!.textContent).toContain("Unmute");
+  await press("agent-mail-ask-undo");
+  await settle();
+  expect(find("agent-mail-thread")!.querySelector('[aria-label="Muted"]')).toBeNull();
 });

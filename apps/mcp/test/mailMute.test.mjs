@@ -8,7 +8,8 @@
  *  1. `WHERE who = ?` dropped from `keptBy` → "muted for one person";
  *  2. the mute rows not spared in `mailSeen.mark` → "marking everything read";
  *  3. `ctx.sees` dropped from `serveMailMute` → "attack: one they can't open";
- *  4. the chats left out of `unreadOf` → "a whole chat".
+ *  4. the chats left out of `unreadOf` → "a whole chat";
+ *  5. `endUnread` not called → "muted after it was marked unread".
  */
 
 import assert from "node:assert/strict";
@@ -65,6 +66,19 @@ test("one marked unread by hand is unread, muted or not", async () => {
   await w.act("nora", { mute: { thread: w.ids[0], on: true } });
   await w.act("nora", { seen: w.ids[0], unread: true });
   assert.deepEqual((await w.topics()).Slipway, [true, true]);
+});
+
+test("one muted after it was marked unread is quiet, by itself or with its whole chat, and no other chat's marks go", async () => {
+  const w = await world();
+  await w.act("nora", { seen: w.ids[0], unread: true });
+  await w.act("nora", { seen: w.ids[1], unread: true });
+  await w.act("nora", { mute: { thread: w.ids[0], on: true } });
+  assert.deepEqual(await w.topics(), { Slipway: [false, true], Sails: [true, false] });
+  await w.act("nora", { mute: { chat: CHAT, on: true } });
+  assert.deepEqual([(await w.row()).unread, (await w.topics()).Sails], [false, [false, false]]);
+  await w.act("nora", { seen: w.ids[1], unread: true });
+  await w.act("nora", { mute: { thread: w.ids[0], on: true } });
+  assert.deepEqual((await w.topics()).Sails, [true, false]);
 });
 
 test("marking everything read leaves what is muted muted", async () => {

@@ -434,7 +434,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onChat={(row) => openChat(row.chat, row.with)}
         onExpect={(row) => store.expect({ chat: row.chat })}
         onPin={(row, on, section) => store.pin(row, on, section)}
-        quiet={quietActs(ports.api, store)}
+        quiet={quietActs(ports.api, store, { thread: open?.thread ?? null, leave: hide })}
         onMore={() => void store.moreChats(view)}
         onRetry={() => void store.readChats(view)}
         onHold={(held) => store.hold(held)}
@@ -590,6 +590,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onFull={(each) => ports.openFull(each)}
         onClose={() => (acts.markDone([open.thread], open.chat, chat), hide())}
         menu={<OpenTopicMenu ports={ports} store={store} acts={acts} turns={turns} open={open} yours={yours} onGone={hide} />}
+        foot={split && chat === open.chat ? null : <AskFoot acts={acts} chat={open.chat} />}
         offline={ports.offline}
         onUnsent={(id, what) => (what === "group" ? toggleInfo() : onUnsent(id, what))}
         onSend={waitingId(open.thread) !== null ? null : async (draft) => {

@@ -147,7 +147,7 @@ export function MailList({
       setSaid(null);
       void quiet.mute({ chat: each.chat }, !on).then((problem) => problem !== null && setSaid({ words: problem }));
     } });
-    void quiet.mute({ chat: each.chat }, on).then((problem) => (problem !== null ? setSaid({ words: problem }) : tell(on ? "Muted. What waits on you still shows." : "No longer muted.")));
+    void quiet.mute({ chat: each.chat }, on).then((problem) => (problem !== null ? setSaid({ words: problem }) : tell(`${rowSays(each, people, false).name} is ${on ? "muted" : "no longer muted"}.`)));
     if (byKey) focusChat(each.chat);
   });
   const unread = useSteady((each: ChatRow) => void quiet.unread(each).then((problem) => setSaid(problem === null ? null : { words: problem })));

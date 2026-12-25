@@ -152,6 +152,7 @@ built field by field so a caller cannot slip words in.
   an ask that waits on them shows there and in Needs you as before, so nobody goes unanswered because of it. Nobody else
   is told. It is a row beside the read marks (`mute:<thread>`, `mute-chat:<chat>`), which marking everything read leaves.
   The page sends `{ mute: { thread | chat, on } }`; an assistant uses `manage mail_pins` with `mute` and `unmute`.
+  Of Mute and Mark as unread the later one counts: muting ends the marks they made before it.
   Reversing it fails `apps/mcp/test/mailMute.test.mjs`.
 - **Remind me later is kept per person, and settles nothing** (Dev, 2026-12-24: "remind me later is good";
   `mailRows/later.js`, `ws_mail_later`). An ask put off leaves the reader's "Waiting on you" and its count until its time,
