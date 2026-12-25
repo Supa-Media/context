@@ -174,12 +174,6 @@ jobs:
         run: bash apps/desktop-tauri/packaging/package-mac.sh "$ARCH" preview
       - name: Start it
         run: bash apps/desktop-tauri/packaging/smoke-mac.sh apps/desktop-tauri/packaging/out/*.dmg
-      - uses: actions/upload-artifact@v4
-        with:
-          name: context-preview-unsigned-${{ matrix.arch }}
-          path: apps/desktop-tauri/packaging/out/*.dmg
-          if-no-files-found: error
-          retention-days: 7
 
   # Built on the oldest Ubuntu with this web view, so that it runs on newer ones.
   linux:
