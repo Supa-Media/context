@@ -172,6 +172,7 @@ export function TopicRows({
   const count = chat?.closedCount ?? 0;
   if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{title === null ? `Nothing between you and ${namesOf(parties)} yet` : "No messages yet"}</Text>;
   const ordered = orderThreads(threads, (thread) => turns.get(thread)?.back_at != null);
+  const foundNone = find.rows?.length === 0 && !find.loading && !find.failed;
   const pickable = ordered.filter((each) => waitingId(each.thread) === null).map((each) => each.thread);
   return (
     <>
@@ -204,8 +205,9 @@ export function TopicRows({
               </Fragment>
             );
           })}
-          {find.rows?.length === 0 && !find.loading && !find.failed ? <Text role="status" style={[styles.muted, styles.nothing, narrow ? styles.nothingNarrow : styles.inset, { fontSize: look.sub }]} testID="agent-mail-done-none-found">{`Nothing done here says “${find.q.trim()}”`}</Text> : null}
-          {find.failed ? <DidNotLoad what="The search" retry={find.retry} /> : find.rows !== null || find.loading ? (find.loading ? <Loading style={listInset} words="Searching" /> : null) : chat?.closed.failed ? <DidNotLoad what="Done topics" retry={onRetry} /> : chat?.closed.loading ? <Loading style={listInset} words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}
+          {/* Always there while searching, so a screen reader hears it change: what was found is seen, and nothing found is said to everyone. */}
+          {find.on ? <Text role="status" style={foundNone ? [styles.muted, styles.nothing, narrow ? styles.nothingNarrow : styles.inset, { fontSize: look.sub }] : styles.heard} testID="agent-mail-done-status">{foundNone ? `Nothing holds “${find.q.trim()}”` : find.rows === null || find.loading || find.failed ? "" : `${find.rows.length} found`}</Text> : null}
+          {find.failed || find.stuck ? <DidNotLoad what={find.failed ? "That search" : "The rest"} retry={find.retry} /> : find.rows !== null || find.loading ? (find.loading ? <Loading style={listInset} words="Searching" /> : null) : chat?.closed.failed ? <DidNotLoad what="Done topics" retry={onRetry} /> : chat?.closed.loading ? <Loading style={listInset} words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}
         </>
       ) : (
         <>
@@ -299,5 +301,6 @@ const makeStyles = (colors: Colors) =>
     nothing: { paddingVertical: space.x2 },
     group: { fontWeight: "600", paddingTop: space.x4, paddingBottom: space.x1, paddingHorizontal: space.x3 },
     nothingNarrow: { paddingHorizontal: space.x2 },
+    heard: { position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 },
     inset: { paddingHorizontal: space.x3 },
   });

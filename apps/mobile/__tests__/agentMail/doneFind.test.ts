@@ -9,7 +9,9 @@
  *  1. `turn === asked.current` answering true → "an answer that comes late";
  *  2. the effect on `chat` not putting it away → "another chat";
  *  3. `find.more` not asked for more → "a page at a time";
- *  4. `find.rows` not read by `TopicRows` → "by its words".
+ *  4. `takeFocus` always answering yes → "coming back";
+ *  5. a failed page not said → "a next page that fails";
+ *  6. `find.rows` not read by `TopicRows` → "by its words".
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -84,18 +86,21 @@ test("a done topic is found by its words, and the whole list is back when the se
   const whole = drawn();
   expect(whole.length).toBeGreaterThan(1);
   await press("agent-mail-done-find");
+  expect(document.activeElement).toBe(find("agent-mail-done-q"));
   await type("r");
   expect(drawn()).toEqual(whole);
   // Words of the message, which its subject does not hold.
   await type("lands friday");
   expect(drawn()).toEqual(["Rope order"]);
+  expect(find("agent-mail-done-status")!.textContent).toBe("1 found");
   expect(mail.asked).toContain(`threads:${chat("marlow")}:closed:lands friday`);
   await type("giraffe");
   expect(drawn()).toEqual([]);
-  expect(find("agent-mail-done-none-found")!.textContent).toBe("Nothing done here says “giraffe”");
+  expect(find("agent-mail-done-status")!.textContent).toBe("Nothing holds “giraffe”");
   await act(async () => void find("agent-mail-done-q")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   await settle();
   expect(find("agent-mail-done-q")).toBeNull();
+  expect(document.activeElement).toBe(find("agent-mail-done-find"));
   expect(drawn()).toEqual(whole);
 });
 
@@ -107,17 +112,32 @@ test("a search that didn't answer says so, and goes again", async () => {
   const { threads } = mail.api;
   mail.api.threads = async () => Promise.reject(new Error("offline"));
   await type("rope");
-  expect(document.body.textContent).toContain("The search didn’t load.");
+  expect(drawn()).toEqual([]);
+  expect(document.body.textContent).toContain("That search didn’t load.");
   mail.api.threads = threads;
   await act(async () => void [...document.querySelectorAll<HTMLElement>("*")].reverse().find((each) => each.textContent === "Try again")!.click());
   await settle(200);
   expect(drawn()).toEqual(["Rope order"]);
 });
 
+test("coming back from a topic it found keeps the search, and leaves the keyboard where it is", async () => {
+  await show();
+  await press(row("marlow"));
+  await press("agent-mail-topics-tab-done");
+  await press("agent-mail-done-find");
+  await type("friday");
+  await press(document.querySelector<HTMLElement>('[data-testid^="agent-mail-topic-"]')!.dataset.testid!);
+  expect(find("agent-mail-done-q")).toBeNull();
+  await press("agent-mail-to-topics");
+  expect((find("agent-mail-done-q") as HTMLInputElement).value).toBe("friday");
+  expect(document.activeElement).not.toBe(find("agent-mail-done-q"));
+  expect(drawn()).toEqual(["Rope order"]);
+});
+
 /** The hook alone, over answers that come when the test says. */
 function alone() {
-  const calls: { q?: string; next?: string | null; land: (page: ThreadsPage) => void }[] = [];
-  const api: Pick<MailApi, "threads"> = { threads: (_, options = {}) => new Promise((land) => calls.push({ q: options.q, next: options.next, land })) };
+  const calls: { q?: string; next?: string | null; land: (page: ThreadsPage) => void; fail: () => void }[] = [];
+  const api: Pick<MailApi, "threads"> = { threads: (_, options = {}) => new Promise((land, fail) => calls.push({ q: options.q, next: options.next, land, fail: () => fail(new Error("offline")) })) };
   const now: { find: DoneFind } = { find: null as never };
   const Probe = ({ chat }: { chat: string | null }) => ((now.find = useDoneFind(api, chat)), null);
   const draw = (chat: string | null) => act(async () => root.render(createElement(Probe, { chat })));
@@ -157,4 +177,21 @@ test("what it finds comes a page at a time", async () => {
   expect(said(now.find)).toEqual(["1", "2", "3"]);
   await act(async () => now.find.more());
   expect(calls).toHaveLength(2);
+});
+
+test("a next page that fails says so, keeps what was found, and is asked again only by Try again", async () => {
+  const { calls, now, draw } = alone();
+  await draw("a");
+  await act(async () => now.find.toggle());
+  await act(async () => now.find.type("rope"));
+  await settle(200);
+  await act(async () => calls[0]!.land(page(["1"], "c1")));
+  await act(async () => now.find.more());
+  await act(async () => calls[1]!.fail());
+  expect([said(now.find), now.find.stuck, now.find.loading]).toEqual([["1"], true, false]);
+  await act(async () => now.find.more());
+  expect(calls).toHaveLength(2);
+  await act(async () => now.find.retry());
+  await act(async () => calls[2]!.land(page(["2"])));
+  expect([said(now.find), now.find.stuck]).toEqual([["1", "2"], false]);
 });
