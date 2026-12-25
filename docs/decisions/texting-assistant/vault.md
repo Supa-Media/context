@@ -140,6 +140,21 @@ Decided by the owner, 2026-10-21: "add cards to the vault please". A card is an 
 
 Tests: `apps/mcp/test/agentFillCard.test.mjs` ("one yes is one purchase", "a different total asks again", "any yes taken as a payment's" is refused), `apps/mcp/test/vaultCard.test.mjs`, `apps/convex/__tests__/vaultCards.test.ts`, `infra/site-shots/src/paymentFrames.test.ts`, `infra/site-shots/src/cardMenus.test.ts`.
 
+## In a group chat, only the asker's own yes pays
+
+Everyone in a group chat steers the same Tex, so a payment there is the yes of the person who asked for it, said in that chat (SUPA-390, 2026-12-24). This holds for every kind of card: shared with the chat, its group or the workspace, or the asker's own.
+
+- **Who and where come from the server.** The question keeps the chat and the person from the turn's grant (`texChatId`, `texTaggerId`), never from the call or the model, and the yes keeps the same. They are checked before the question is taken, when the yes is written into the card, and at every fill. If either is missing, nothing is paid. One-to-one chats and other AIs keep the account check alone.
+- **Who can't.** A guest without an account runs on somebody else's, so the server can't tell whose yes it is. They can ask someone there who has an account.
+- **Somebody else's answer changes nothing.** Their yes, no or tapback leaves the question open. It closes when its ten minutes end, when the asker answers it, or when Tex asks that chat something else. What the asker is asked in another chat leaves it open. A question in the app closes only when answered or out of time.
+- **One yes, one purchase.** A newer question in the chat replaces that person's earlier one there. A texted yes with two open pays nothing. An Allow in the app answers only the question it names. A question's id is kept beside its yes, so a second answer finds it taken.
+- **What Tex may learn.** `tex_asks` `pay_state` says how the asker's own last question stands, and of anybody else's only that one is open: never whose, nor the card, shop or total. An accepted yes is read from the card itself, and a yes that was cut short answers `unclear`, so nobody is told nothing was paid when it might have been.
+- **The switch.** `tex.group-chat-cards`, off by default, holds the cards whose yes was always refused before: shared only with the chat, or the asker's own. It is read when asking, on the yes and on the fill. The check on who answers has no switch.
+
+**What a simplification would cost:** checking the account alone lets one person's yes pay for another's request. Checking after the question is taken lets anyone in the chat close it. Leaving the chat out of the yes lets one given in one chat pay in another.
+
+Tests: `apps/mcp/test/groupPayAsker.test.mjs`, `apps/mcp/test/payOwnTurn.test.mjs` and `apps/mcp/test/answerOnce.test.mjs`.
+
 ## Later, not now
 
 Anything that hands a coding agent an environment's values to run with stays out, since the agent would print what it was handed. The proxy above is the answer to that need. TOTP secrets and email codes each need their own decision before they are built.
