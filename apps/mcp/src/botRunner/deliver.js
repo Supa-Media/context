@@ -115,7 +115,9 @@ export function messageOf(message) {
  * The workspace object's one bot call with Tex's bots taken out first: `today(message)` for every other bot, and for a
  * Tex bot whose person has the flag off. `clear` leaves a message only the words its bot may read (`hookClearance.js`).
  * Answers what `today` does: null, or a promise of `{ok, status}`. A call that did not come back is not taken, never
- * today's path: Tex may have it, and two systems must not answer one message.
+ * today's path: Tex may have it, and two systems must not answer one message. An object with no way to the gate can't
+ * tell whether the flag is off, and the box starts nothing for a Tex bot while it is on, so that is said in the log and
+ * not taken either.
  */
 export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {} }, today) {
   // `again` names a run Tex lost (`workspaceStore/texGiven.js`), which this message makes up for: Tex's side alone reads it.
@@ -130,7 +132,11 @@ export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}
     }
     const id = workspaceId();
     const owner = card === null ? "" : cardOwner(card);
-    if (id === null || owner === "" || !cardOnTex(card) || typeof gate?.fetch !== "function") return today(message);
+    if (id === null || owner === "" || !cardOnTex(card)) return today(message);
+    if (typeof gate?.fetch !== "function") {
+      console.log(JSON.stringify({ event: "tex_bot_gate_missing", workspaceId: id, bot: message.bot }));
+      return Promise.resolve(NOT_TAKEN);
+    }
     const body = JSON.stringify({ workspaceId: id, bot: message.bot, owner, botName: cardName(card) || message.bot, message: { ...messageOf(clear(message)), urgent: messageOf(message).urgent }, ...(again === undefined ? {} : { again }) });
     const answer = Promise.resolve()
       .then(() => gate.fetch("https://tex-bots/message", { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(GATE_TIMEOUT_MS) }))

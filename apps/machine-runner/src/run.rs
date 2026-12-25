@@ -122,6 +122,8 @@ pub async fn run(
         wall_ms: started.elapsed().as_millis() as u64,
         error: Some(error.into()),
         branch: None,
+        failed_steps: None,
+        failed_calls: None,
     };
     if make_private_dir(&run_dir).is_err() {
         return fail("workdir", &record);
@@ -198,6 +200,8 @@ pub async fn run(
         wall_ms: started.elapsed().as_millis() as u64,
         error: outcome.error,
         branch: None,
+        failed_steps: outcome.failures.steps,
+        failed_calls: outcome.failures.calls,
     }
 }
 
