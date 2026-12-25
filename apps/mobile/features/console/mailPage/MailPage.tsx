@@ -16,7 +16,7 @@
 
 import { Icon } from "../../design/components/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View, type TextInput } from "react-native";
 import { FieldBox } from "../../design/components/FieldBox";
 import { CloseButton } from "../../design/components/CloseButton";
 import { Text } from "../../design/components/Text";
@@ -112,6 +112,7 @@ export function MailPage({
   const searching = query.trim().length >= SEARCH_MIN;
   // Held in a ref: a new IO from a re-render must not ask the same words again.
   const searchOf = useRef(io.search);
+  const searchField = useRef<TextInput>(null);
   searchOf.current = io.search;
   useEffect(() => {
     setHits(null);
@@ -411,10 +412,20 @@ export function MailPage({
   const search = (
     <FieldBox
       label="Search Agent Mail"
+      ref={searchField}
       boxStyle={styles.search}
       after={
         query === "" ? null : (
-          <Pressable onPress={() => setQuery("")} accessibilityRole="button" accessibilityLabel="Clear the search" style={[styles.searchClear, compact && styles.searchClearTouch]} testID="mail-search-clear">
+          <Pressable
+            onPress={() => {
+              setQuery("");
+              searchField.current?.focus();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Clear the search"
+            style={[styles.searchClear, compact && styles.searchClearTouch]}
+            testID="mail-search-clear"
+          >
             <Icon name="close" size={12} />
           </Pressable>
         )

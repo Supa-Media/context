@@ -1,0 +1,131 @@
+/**
+ * Room on a computer kept for its owner's bots is counted by memory (`src/workspaceStore/machineRoom.js`, SUPA-367,
+ * docs/decisions/app-and-console/runners.md): by task and never by bot, with room for quick turns that long work can't
+ * take, and nothing changed on any other computer. Every value is synthetic.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+import nodeRunner from "../../../packages/shared/src/texContract/nodeRunner.cjs";
+import { fitsMemory, memoryOf, memoryRoom } from "../src/workspaceStore/machineRoom.js";
+import { machineRunners } from "../src/workspaceStore/machineRunners.js";
+import { FACTS, machineWorld } from "./machineWorld.mjs";
+
+const GB = 1024;
+const OWNER = "user_owner";
+const server = (gb, more = {}) => ({ ownerId: OWNER, bots: "mine", dedicated: true, service: true, facts: { memoryMb: gb * GB - 700 }, ...more });
+const heavy = { memoryMb: 6144 };
+const turn = { kind: "turn", memoryMb: 2048 };
+const fill = (machine, ask) => {
+  const live = [];
+  while (fitsMemory(machine, live, ask) && live.length < 200) live.push({ kind: ask.kind, memoryMb: memoryOf(ask) });
+  return live;
+};
+
+test("a server takes the long work the design says, and still has room for its quick turns", () => {
+  for (const [gb, long, turns] of [[64, 8, 4], [128, 17, 8], [192, 28, 8]]) {
+    const live = fill(server(gb), { kind: "helper" });
+    assert.equal(live.length, long, `${gb} GB`);
+    assert.equal(fitsMemory(server(gb), live, { kind: "helper", weight: "light" }), memoryRoom(server(gb), live).threads >= 2048);
+    for (let n = 0; n < turns; n += 1) {
+      assert.equal(fitsMemory(server(gb), live, turn), true, `turn ${n + 1} on ${gb} GB`);
+      live.push(turn);
+    }
+    assert.equal(fitsMemory(server(gb), live, { kind: "helper" }), false);
+  }
+});
+
+test("work that says nothing is heavy, a turn is light whatever it says, and what is really free holds when it is less", () => {
+  assert.deepEqual([memoryOf(), memoryOf({ kind: "helper", weight: "tiny" }), memoryOf({ weight: "light" }), memoryOf({ kind: "turn", weight: "heavy" })], [6144, 6144, 2048, 2048]);
+  // A run kept before sizes were is heavy too.
+  assert.equal(memoryRoom(server(64), [{}]).threads, memoryRoom(server(64), [heavy]).threads);
+  assert.deepEqual(memoryRoom(server(64, { status: { freeMemoryMb: 12_000 } }), [heavy]), { turns: 12_000, threads: 12_000 - 8192 });
+  assert.equal(fitsMemory(server(64, { status: { freeMemoryMb: 12_000 } }), [heavy], {}), false);
+});
+
+test("a small computer takes one heavy run while it does nothing, and only then", () => {
+  assert.equal(fitsMemory(server(8), [], {}), true);
+  assert.equal(fitsMemory(server(8), [turn], {}), false);
+  assert.equal(fitsMemory(server(8), [turn], turn), true);
+});
+
+test("any other computer is not counted by memory", () => {
+  for (const more of [{ dedicated: false }, { bots: "workspace" }, { facts: {} }]) {
+    assert.equal(memoryRoom(server(64, more), [heavy]), null);
+    assert.equal(fitsMemory(server(64, more), Array(50).fill(heavy), {}), true);
+  }
+});
+
+const NODE_FACTS = { ...FACTS, memoryMb: 32 * GB, whenRule: true, botRuns: true, turnRuns: true, helperRuns: true, messageAcks: true, runChecks: true };
+async function paired(facts = {}, settings = { bots: "mine", dedicated: true, limits: { slots: 8 } }) {
+  const w = machineWorld({ workspaceId: "ws_team" });
+  const machine = await w.add("mch_1");
+  const runner = await w.connect(machine, { hello: { facts: { ...NODE_FACTS, ...facts }, slots: { recommended: 8, most: 8 } } });
+  w.machines.set("mch_1", settings);
+  let n = 0;
+  const start = async (more = {}) => {
+    const { chat: _chat, fromOwner: _from, askerId: _asker, ...rest } = w.assignment("mch_1", { jobId: `t-${(n += 1)}`, folder: "@work", kind: "helper", bot: { ownerId: OWNER, name: "triage" }, runId: undefined, ...more });
+    return await w.call("ws.machine.assign", rest);
+  };
+  const listed = () => machineRunners(w.machines, () => true, { ownerId: OWNER, name: "triage" })[0];
+  return { w, runner, start, listed };
+}
+
+test("a start that doesn't fit is refused as busy, by task and not by bot, and what is listed says the same", async () => {
+  // 32 GB: 8 for the system, 4 for two turns, so three heavy runs.
+  const { w, start, listed } = await paired();
+  assert.deepEqual([listed().freeMb, listed().room], [20 * GB, 8]);
+  for (let n = 0; n < 3; n += 1) assert.equal((await start({ bot: { ownerId: OWNER, name: `bot${n}` } })).ok, true);
+  assert.deepEqual([(await start()).code, listed().freeMb], ["busy", 2 * GB]);
+  // The memory a run holds is what was asked for it, and light work still fits.
+  assert.equal((await start({ weight: "light" })).ok, true);
+  assert.deepEqual([(await start({ weight: "light" })).code, listed().freeMb], ["busy", 0]);
+  assert.deepEqual(w.machines.liveRuns("mch_1").map((run) => run.memoryMb).sort(), [2048, 6144, 6144, 6144]);
+  // Room is back when one ends.
+  w.machines.end(w.machines.liveRuns("mch_1").find((run) => run.memoryMb === 6144).runId, { outcome: "finished" });
+  assert.equal((await start()).ok, true);
+});
+
+test("only a runner that keeps runs to a size is told one, and memory alone holds it", async () => {
+  const plain = await paired();
+  await plain.start();
+  assert.equal("memoryMb" in plain.runner.last(), false);
+  const sized = await paired({ sizedRuns: true, memoryMb: 128 * GB });
+  assert.equal(sized.listed().room, null);
+  for (let n = 0; n < 17; n += 1) assert.equal((await sized.start()).ok, true, `heavy ${n + 1}`);
+  assert.equal((await sized.start()).code, "busy");
+  assert.equal(sized.runner.last().memoryMb, 6144);
+  // A computer that isn't kept for bots keeps its slots, whatever its runner says.
+  const own = await paired({ sizedRuns: true, memoryMb: 128 * GB }, { bots: "mine", limits: { slots: 2 } });
+  assert.deepEqual([own.listed().room, own.listed().freeMb], [2, null]);
+  assert.deepEqual([(await own.start()).ok, (await own.start()).ok, (await own.start()).code], [true, true, "busy"]);
+});
+
+test("the usual day of run time doesn't stop a server held by memory, and one its owner set does", async () => {
+  const worked = async (facts, limits = {}) => {
+    const { w, start } = await paired({ memoryMb: 64 * GB, ...facts }, { bots: "mine", dedicated: true, limits: { slots: 8, ...limits } });
+    const { runId } = await start();
+    w.machines.end(runId, { outcome: "finished", wallMs: 21 * 3_600_000 });
+    return (await start()).code ?? "started";
+  };
+  assert.deepEqual([await worked({ sizedRuns: true }), await worked({})], ["started", "limit_day"]);
+  assert.equal(await worked({ sizedRuns: true }, { dayMs: 6 * 3_600_000 }), "limit_day");
+  assert.equal(await worked({ sizedRuns: true }, { weekMs: 10 * 3_600_000 }), "limit_week");
+});
+
+test("a thread goes where its bot already works while there is room, and to another server when there isn't", () => {
+  const { pickRunner, runnerOf } = nodeRunner;
+  const on = (id, freeMb, more = {}) => runnerOf({ place: "computer", computer: id, engines: ["claude-code"], machine: true, internet: "full", repos: null, pays: "computer", memoryMb: 65_536, resumes: true, online: true, room: null, freeMb, ...more });
+  const order = [{ place: "computer", computer: "any", engine: "claude-code" }];
+  const pick = (needs, runners, held) => { const { runner, wait } = pickRunner({ machine: true, ...needs }, runners, order, { held }); return runner?.computer ?? (wait ? "wait" : null); };
+  const two = [on("a", 40_000), on("b", 20_000)];
+  assert.equal(pick({}, two), "a");
+  assert.equal(pick({}, two, { "computer:b": { threads: 2 } }), "b");
+  assert.equal(pick({}, two, { "computer:b": { threads: 2, pending: 2, pendingMb: 16_000 } }), "a");
+  assert.equal(pick({ weight: "light" }, two, { "computer:b": { threads: 2, pending: 2, pendingMb: 16_000 } }), "b");
+  assert.equal(pick({}, [on("a", 6143), on("b", 0)]), "wait");
+  assert.equal(pick({ weight: "light" }, [on("a", 6143), on("b", 0)]), "a");
+  // A server comes before a person's own computer, whose threads still spread out.
+  const own = (id) => on(id, null, { room: 4 });
+  assert.equal(pick({}, [own("m1"), on("z", 8000)]), "z");
+  assert.equal(pick({}, [own("m1"), own("m2"), on("z", 100)], { "computer:m1": { threads: 1 } }), "m2");
+});

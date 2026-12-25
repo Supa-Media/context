@@ -5,7 +5,7 @@
  * @jest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { act, createElement, useEffect } from "react";
+import { act, createElement, useEffect, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { oneWait, waitBox } from "../features/admin/console/marks";
 import { Loading } from "../features/design/components/Loading";
@@ -55,6 +55,18 @@ describe("the kit's Loading in a group", () => {
     const Pane = ({ id, width }: { id: string; width: number }) => {
       const { draws, onWidth } = useDrawsMark();
       useEffect(() => onWidth(width), [onWidth, width]);
+      return draws ? createElement("i", { "data-testid": `${id}-spinner` }) : null;
+    };
+    act(() => root.render(createElement(LoadingGroup, null, createElement(Pane, { id: "a", width: 300 }), createElement(Pane, { id: "b", width: 700 }))));
+    expect(marks()).toEqual(["b"]);
+  });
+
+  test("a pane that says how wide it is before it has joined still counts as that wide", () => {
+    // On a busy machine a browser reports the layout before React has run the effect that joins, and it reports it
+    // once: a width lost then left the mark in the list for the whole wait (SB-124). A layout effect is before it too.
+    const Pane = ({ id, width }: { id: string; width: number }) => {
+      const { draws, onWidth } = useDrawsMark();
+      useLayoutEffect(() => onWidth(width), [onWidth, width]);
       return draws ? createElement("i", { "data-testid": `${id}-spinner` }) : null;
     };
     act(() => root.render(createElement(LoadingGroup, null, createElement(Pane, { id: "a", width: 300 }), createElement(Pane, { id: "b", width: 700 }))));

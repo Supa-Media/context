@@ -10,12 +10,15 @@
  */
 
 import type {
+  ImessageSending,
   ImessageStatus,
   MessagesBackupDownload,
   MessagesBackupFiles,
   MessagesBackupFilesChoice,
   MessagesBackupPhase,
   MessagesBackupView,
+  MessagesLivePhase,
+  MessagesLiveView,
 } from "@context/desktop-bridge";
 
 function record(value: unknown): Record<string, unknown> {
@@ -47,6 +50,20 @@ export function imessageStatusFrom(payload: unknown): ImessageStatus {
     lastSyncedAt: time(source.lastSyncedAt),
     lastError: sentence(source.lastError),
     ...(source.backup === undefined ? {} : { backup: backupViewFrom(source.backup) }),
+    ...(source.sending === undefined ? {} : { sending: sendingFrom(source.sending) }),
+    ...(source.live === undefined ? {} : { live: liveViewFrom(source.live) }),
+  };
+}
+
+const LIVE_PHASES: readonly MessagesLivePhase[] = ["off", "needs_permission", "no_messages", "not_connected", "not_allowed", "offline", "online"];
+
+/** Sent only by the Rust app, which is given this file as its preload. */
+function liveViewFrom(payload: unknown): MessagesLiveView {
+  const source = record(payload);
+  return {
+    phase: LIVE_PHASES.includes(source.phase as MessagesLivePhase) ? (source.phase as MessagesLivePhase) : "off",
+    account: label(source.account),
+    machine: label(source.machine),
   };
 }
 
@@ -112,4 +129,11 @@ export function downloadFrom(payload: unknown): MessagesBackupDownload {
     return { ok: true, conversations: count(source.conversations), transcripts: count(source.transcripts), pictures: count(source.pictures), notCopied: count(source.notCopied) };
   }
   return { ok: false, problem: typeof source.problem === "string" && DOWNLOAD_PROBLEMS.has(source.problem) ? source.problem : "unavailable" };
+}
+
+/** Whether this Mac may text, and nothing else it was handed. */
+function sendingFrom(payload: unknown): ImessageSending {
+  const source = (payload ?? {}) as { enabled?: unknown; automation?: unknown };
+  const { automation } = source;
+  return { enabled: source.enabled === true, automation: automation === "granted" || automation === "denied" ? automation : "unknown" };
 }

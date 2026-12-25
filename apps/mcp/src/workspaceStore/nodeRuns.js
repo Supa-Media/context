@@ -11,14 +11,16 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { botOf } from "./machines.js";
+import { pairedByService } from "./machineRoom.js";
 
 const { invalid } = protocol;
 
 export const isNode = (kind) => kind === "turn" || kind === "helper";
 
 const FACT = { turn: "turnRuns", helper: "helperRuns" };
-/** Whether a computer's runner says it takes this kind, and can answer for it. An older one is sent nothing new. */
-export const takesNode = (facts, kind) => facts?.[FACT[kind]] === true && facts.messageAcks === true && facts.runChecks === true;
+/** Whether a computer's runner was paired by its service, says it takes this kind, and can answer for it. */
+export const takesNode = (machine, kind) => pairedByService(machine) && takes(machine.facts, kind);
+const takes = (facts, kind) => facts?.[FACT[kind]] === true && facts.messageAcks === true && facts.runChecks === true;
 
 /** How long a caller waits for the runner to say what became of a message, and for it to answer for a run. */
 export const DELIVER_WAIT_MS = 10_000;

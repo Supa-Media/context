@@ -2,7 +2,8 @@
 
 [One kind of bot](./one-kind-of-bot.md) puts Tex's graph in charge of every bot. Tex runs in its own Worker and holds no
 card, no list of grants and no sign-in, so what it needs of a bot it asks Context for. This note is the rules of that
-door. Every part is behind a flag that is on for staff alone, and with the flags off each path answers as it did before.
+door. Every part is behind a flag
+([who has each](./one-kind-of-bot.md#flags)), and with the flags off each path answers as it did before.
 
 ## One read of the card, checked every time
 
@@ -13,6 +14,18 @@ the next call, and the common read is one note, not a listing. The log line `tex
 whether the place was kept (`botRunner/texBotCard.js`).
 
 Another person's bot and a bot that isn't there get one answer. A card that couldn't be read is an error, never "nothing chosen".
+
+## The model is the card's (Dev2, 2026-12-25)
+
+"It should run whatever model is specified on the bots card." The settings answer carries `model`, which
+`botRunner.cjs` `ourModelOf` reads from the card's `model:` line, and Tex runs the bot's turns on it:
+
+- a Claude model we list runs as named;
+- another provider's model, which our road can't run, has the Claude model of its size, never a smaller one;
+- no `model:` line, or a name we don't list, has the default every bot has, Claude Sonnet 5.5.
+
+What it costs is counted at that model's list price, on the bot's own `daily_limit` and on its person. The meter in the
+control plane needs a price row for every model named here, or a turn is counted at a fraction of its cost.
 
 ## A run's grant, and its end
 
@@ -88,7 +101,7 @@ to stop as them: its grants have ended, so it can write nothing to Context, and 
 
 ## Known limits
 
-Both were weighed in review and accepted for the staff stage.
+Both were weighed in review and accepted. The second needs `bots.engine-choice`, which is on for staff alone.
 
 - **A run can get another grant for the same bot before its own ends,** as the runner's can today.
 - **Only a refusal is scrubbed of the sign-in.** A successful answer is streamed as it arrives, so nothing reads it first.

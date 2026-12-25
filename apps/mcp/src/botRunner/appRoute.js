@@ -25,6 +25,7 @@
  * - `environment-status`, `environment-login-start`, `environment-login-finish`, `environment-disconnect`: the
  *   environment's own Claude, ChatGPT and Antigravity sign-ins, which its person's bots run on when they have none of their own
  *   (SUPA-300, `environmentSignInAct.js`).
+ * - `logins-status`, `logins-approve`: the person's yes to the bot's logins on their computer (`loginApproval.js`).
  * - `move`, `work`, `work-act`: which system runs the bot, and its work list on Tex (SUPA-367, `texSide.js`).
  *
  * In a person's own personal workspace, `bot: "tex"` names their own Tex for the environment sign-in ops alone
@@ -58,7 +59,8 @@ import { humanMailUrgentOn } from "../tools/notes/urgentMail.js";
 import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
-import { cardOnTex, flagOnTex } from "./onTex.js";
+import { isLoginsAsk, loginsAct, validLoginsAsk } from "./loginApproval.js";
+import { onTexFor } from "./onTex.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 import { callComputers, computersOn } from "./machineRun.js";
 import { giveToTex } from "./texBots.js";
@@ -105,6 +107,7 @@ export function askOfBody(body) {
   // Before a harness switch's check: these carry `harness` too.
   if (isEnvironmentSignInAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validEnvironmentSignInAsk(body) ? body : null;
   if (isTexSideAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validTexSideAsk(body) ? body : null;
+  if (isLoginsAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validLoginsAsk(body) ? body : null;
   if (isSwitchAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validSwitchAsk(body) ? body : null;
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
@@ -267,6 +270,10 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
+  if (isLoginsAsk(ask)) {
+    if (ask.op === "logins-approve" && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
+    return loginsAct(ask, store, session, env, card, { person, computers: (fields) => computers(env, workspaceId, fields) });
+  }
   // A bot on a lent computer: its run is in its workspace object, not the runner Worker.
   if (card !== null && botRunner.runsOnComputer(card.props) && computersOn(env) && COMPUTER_OPS.has(ask.op)) {
     return computerAct(ask, store, session, card, { person, consoleDoor, workspaceId, computers: (fields) => computers(env, workspaceId, fields) });
@@ -297,7 +304,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
 
   // Past ownership, a wake asks two more things: the bot is one Context runs, and the owner's own connection asks, never a bot's.
   const boxed = card !== null && botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug);
-  const managed = boxed || (card !== null && cardOnTex(card) && flagOnTex(session));
+  const managed = boxed || (card !== null && onTexFor(card, session));
   const asker = !managed || !(MANUAL_OPS.has(ask.op) || ask.op === "status") || !hasScope(session, SCOPE_WRITE) ? "other"
     : person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, card);
   const manual = asker === "owner";
@@ -319,7 +326,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
       const result = await store.objectMail?.urgent?.(path, { sender, to: ask.bot, at, human: true });
       return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Urgent mail is unavailable. Try again.");
     }
-    if (cardOnTex(card)) {
+    if (onTexFor(card, session)) {
       const { answer: said } = await giveToTex({ ...where, owner: card.owner, botName: name, message: { type: "wake", urgent: true } }, env);
       if (said === "taken") return ok({ ok: true });
       if (said === "held") return refused("The bot reached its limit for today. Raise it for today, then wake it.");
@@ -340,12 +347,12 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   if (ask.op === "status") {
     if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
     const [run, key] = await Promise.all([callRunner(env, "/status", where), credentialFacts(store, ask.bot)]);
-    const day = cardOnTex(card) && flagOnTex(session) ? await openWorkspace(env, workspaceId)?.texLimit({ act: "today", bot: ask.bot }).catch(() => null) : null;
+    const day = onTexFor(card, session) ? await openWorkspace(env, workspaceId)?.texLimit({ act: "today", bot: ask.bot }).catch(() => null) : null;
     return ok({ on: true, run: day?.ok === true ? texRunOf(runOf(run), day) : runOf(run), key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
   }
   if (ask.op === "raise") {
     if (card === null) return refused("Add the bot first.");
-    if (cardOnTex(card) && flagOnTex(session)) {
+    if (onTexFor(card, session)) {
       const raised = await openWorkspace(env, workspaceId)?.texLimit({ act: "raise", bot: ask.bot, usd: RAISE_STEP }).catch(() => null);
       return raised?.ok === true ? ok({ ok: true, raisedUsd: raised.raisedUsd }) : refused(BUSY_LIMIT);
     }

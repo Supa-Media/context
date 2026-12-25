@@ -7,7 +7,7 @@
  */
 
 import { GITHUB_API, githubHeaders } from "../data/connect/githubApp.js";
-import { githubSecrets } from "./github.js";
+import { botGithubFor, githubSecrets } from "./github.js";
 
 const PULL = /^([\w.-]{1,100}\/[\w.-]{1,100})#([1-9]\d{0,8})$/;
 const SHA = /^[0-9a-f]{40}$/;
@@ -37,12 +37,12 @@ function checksOf(runs, status) {
 export async function pullState(env, { workspaceId, pull, repos, fetcher = fetch, now = Date.now() }) {
   const named = PULL.exec(pull ?? "");
   const mine = (Array.isArray(repos) ? repos : []).some((repo) => typeof repo === "string" && repo.toLowerCase() === named?.[1].toLowerCase());
-  if (named === null || !mine) return null;
+  if (named === null || !mine || !(await botGithubFor(env, workspaceId))) return null;
   const key = `${workspaceId}|${pull}`;
   const kept = held.get(key);
   if (kept !== undefined && kept.until > now) return kept.state;
   const [, repo, number] = named;
-  const token = (await githubSecrets(env, { repos: [repo], exact: true, permissions: READ_ONLY, fetcher })).find((each) => each.host === "api.github.com");
+  const token = (await githubSecrets(env, { workspaceId, repos: [repo], exact: true, permissions: READ_ONLY, fetcher })).find((each) => each.host === "api.github.com");
   if (token === undefined) return null;
   const get = async (path) => {
     const response = await fetcher(`${GITHUB_API}/repos/${repo}${path}`, { headers: { ...githubHeaders(""), "user-agent": "context-bot-runner", authorization: token.value }, redirect: "manual", signal: AbortSignal.timeout(8_000) });

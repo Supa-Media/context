@@ -9,6 +9,8 @@
  * - The changes laid over are those still queued for the control plane and those it took lately (`mirrorOutbox.js`
  *   `unseen`), by the last word on each row. It is judged by what it does to who sees the row, not by its name: a return
  *   to `inherit` may do either.
+ * - A person added here and left out is kept beside the set (`accessRows.js` `leftOut`): the names they bring to that row
+ *   are answered as brought (`rowNames.js`) until the next push.
  * - Where this object's rendering equals the control plane's, the rules are then rendered here, each row at its path now.
  * - Where it does not, every path takes the narrower of the rules sent and this object's own rendering.
  * - Where rules came without a set this object kept, only the rows it moved or closed are treated so, by every path they
@@ -59,7 +61,7 @@ function closingSet(held, access) {
       }
       return "private";
     });
-  const out = { rows, pending: held.pending, granters: held.granters, skipped: false, changed: false };
+  const out = { rows, pending: held.pending, granters: held.granters, skipped: false, changed: false, leftOut: [] };
   const rowAt = (token, kind, path) => rows.get(`${kind}:${token}`) ?? { token, kind, path, base: null, grantees: [] };
   /** `row` with `base` and `grantees`, or the nearest to it that shows it to nobody `row` does not. */
   const close = (row, { base = row.base, grantees = row.grantees }) => {
@@ -129,7 +131,11 @@ function lay({ state, rowAt, close }, { rows, dropped, waiting }) {
     for (const [person, given] of word.list) {
       if (given === null) continue;
       const grant = held.get(person);
-      if (grant === undefined || (grant.role !== given.role && grant.role !== "edit")) state.skipped = true;
+      if (grant === undefined || (grant.role !== given.role && grant.role !== "edit")) {
+        state.skipped = true;
+        const at = person.indexOf(":");
+        state.leftOut.push({ token: word.token, kind: person.slice(0, at), id: person.slice(at + 1), role: given.role });
+      }
       // The same role given again by somebody else is another grant: whose it is decides who it opens the row to.
       else if (state.granters && writerOf(grant, grant.grantedBy) !== given.by) state.skipped = true;
     }
@@ -262,7 +268,8 @@ export function catchUpPush(store, parity, readAt, now) {
   if (moved.length === 0 && unseen.length === 0) return false;
   const set = closingSet(held, store.access);
   lay(set, lastWords(unseen, held.pending, store.access.rowOf));
-  const { rows, pending, changed, skipped } = set.state;
+  const { rows, pending, changed, skipped, leftOut } = set.state;
+  store.access.setLeftOut(leftOut);
   if (changed) store.access.amend({ rows: [...rows.values()], pending });
   if (equalFor(parity)) {
     keepRules({ access: store.access, rows: store.rows, now }, held.version);

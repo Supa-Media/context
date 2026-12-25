@@ -51,7 +51,7 @@ export function passOnAsk(store, owed, ask, now) {
   if (row && owed.passOn(row.id, now)) tellHandedBack(store, [row]);
 }
 
-/** Tell the open Mail pages that these asks are the person's now: no line was written, so no save says so. */
+/** Tell the open Mail pages, and the person's phone, that these asks are theirs now: no line was written, so no save says so. */
 export function tellHandedBack(store, rows) {
   const changes = store.mailRows?.changes;
   if (!changes || rows.length === 0) return;
@@ -61,4 +61,10 @@ export function tellHandedBack(store, rows) {
     if (thread) changes.changed({ note_id: row.note_id, chat: thread.chat, threads: [thread.id], at: thread.last_at, what: "state" });
   }
   changes.changed({ what: "asks" });
+  try {
+    store.phoneAlerts?.handedOver(rows);
+  } catch (error) {
+    // The ask is handed over already: an alert that can't be queued never undoes that.
+    console.log(JSON.stringify({ event: "phone_alert_not_queued", reason: String(error?.name ?? "Error") }));
+  }
 }

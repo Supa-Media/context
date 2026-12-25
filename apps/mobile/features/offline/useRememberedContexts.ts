@@ -68,19 +68,15 @@ import { openStore } from "./store";
  * from `member` to `editor` — none are seen until the next successful load,
  * and all of them correct themselves on it.
  *
- * It cannot be **wider than the truth**, which is the only direction that
- * discloses anything. The clearance a cached copy is served under is
- * `private` for `owner` and `team` for everybody else, an owner of a shared
- * workspace is remembered at `team` (a co-owner can be stepped down;
- * `rememberedAs`), and a personal workspace's owner role
- * cannot be taken away — `setMemberRole`, `removeMember` and `leaveWorkspace`
- * each refuse it by name, and ownership transfer is not built. A remembered
- * `owner` was true when it was written and is still true now; every other role
- * remembers a clearance that is already the narrow one. The argument lives
- * next to the key in `keys.ts` and the premise is pinned, in the app that owns
- * it, by `apps/convex/__tests__/ownerRoleIsPermanent.test.ts`.
+ * It can be **wider than the truth** in one case, accepted by the owner on
+ * 2026-12-24: a co-owner of a shared workspace stepped down since this device
+ * last connected still opens the private notes already on it, until it
+ * reconnects (`docs/decisions/identity-and-access/co-owners.md`). Every other
+ * role reads at `team`, and a personal workspace's owner role cannot be taken
+ * away (`apps/convex/__tests__/ownerRoleIsPermanent.test.ts`). The argument
+ * lives next to the key in `keys.ts`.
  *
- * It also cannot reach a context whose membership ended, because the notes and
+ * It cannot reach a context whose membership ended, because the notes and
  * the row go together: `forgetDepartedContexts` takes a departed context's
  * cached bodies *and* its remembered row on the first load that sees it gone,
  * and `keysForWorkspace` takes both when somebody presses Leave.

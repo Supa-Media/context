@@ -70,6 +70,17 @@ function disposition(kind, item, blocker) {
 /** Role mail its bot acked and still owes (`workspaceStore/positionMail.js` `positionAccepted`). */
 const ackedRoleMail = (task) => task.kind === "mail" && task.position != null && task.state === "accepted";
 
+/**
+ * Mail its bot settled as blocked (`askBlockers.js`), as it reads with no blocker, or null for any other row. Its version
+ * is made from this, as a project's is (`withTaskBlock`): with the blocker's owner and due time in it, settling the row
+ * gave it a new key, so it came straight back and woke the bot again (Growth Lead, SUPA-325, 2026-12-24).
+ */
+function unblockedMail(item, kind) {
+  if (kind !== "mail" || item.lifecycle || item.state !== "blocked" || !item.blocker) return null;
+  const { blocker: _blocker, state: _state, askState, ...mail } = item;
+  return askState == null ? mail : { ...mail, state: askState };
+}
+
 async function taskOf(bot, item, kind = item.kind) {
   const note = item.note ?? item.path;
   const step = item.lifecycle;
@@ -115,7 +126,8 @@ async function taskOf(bot, item, kind = item.kind) {
   if (step) Object.assign(task, { step: step.step, roles: step.roles, via: step.via, since: step.since, state: step.state ?? task.state });
   // An ack on role mail is told beside the version too: the ask is the same, so a helper's claim on it stays good.
   const { state, ...unacked } = task;
-  const version = await fingerprint([ackedRoleMail(task) ? unacked : task, step?.unblock]);
+  const unblocked = unblockedMail(item, kind);
+  const version = unblocked !== null ? (await taskOf(bot, unblocked, kind)).version : await fingerprint([ackedRoleMail(task) ? unacked : task, step?.unblock]);
   // Told beside the version, not in it: `seen` moves on every check, and the ask has not.
   return { ...task, version, ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}) };
 }

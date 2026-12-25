@@ -554,7 +554,8 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
         states.seen(bot, where, { thread, at, by: "check" });
         const state = states.statesOf(bot, where).find((each) => (each.thread ?? "") === thread);
         // A blocker its bot recorded holds until it lapses (`askBlockers.js`): the ask's own state would read as ready.
-        return state === undefined ? item : { ...item, state: item.state === "blocked" ? item.state : state.state, ...(state.dueAt !== null && item.due == null ? { dueAt: state.dueAt } : {}) };
+        // That state goes beside it, for the version the ask keeps (`orient/workList.js` `unblockedMail`).
+        return state === undefined ? item : { ...item, ...(item.state === "blocked" ? { askState: state.state } : { state: state.state }), ...(state.dueAt !== null && item.due == null ? { dueAt: state.dueAt } : {}) };
       });
     },
     /** The ask states, for the alarm, the check-in's held lists and the webhook's answers. */
