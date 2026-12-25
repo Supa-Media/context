@@ -207,6 +207,16 @@
                 "wallMs": 1500000,
                 "branch": "tex/fix-flaky-upload"
               },
+              {
+                "type": "result",
+                "runId": "run_2",
+                "outcome": "finished",
+                "answer": "I couldn't save it.",
+                "lastStep": 3,
+                "wallMs": 9000,
+                "failedSteps": [2, 3],
+                "failedCalls": [{"tool": "context", "action": "write"}, {"tool": "web"}]
+              },
               {"type": "status", "ready": true, "busy": 1, "freeMemoryMb": 4200, "tools": [{"name": "claude", "installed": true, "signedIn": true}]},
               {"type": "signInState", "signInId": "si_1", "tool": "claude", "state": "link", "url": "https://claude.com/cai/oauth/authorize?code=true"},
               {"type": "signInState", "signInId": "si_1", "tool": "claude", "state": "failed", "error": "That code wasn't accepted."},

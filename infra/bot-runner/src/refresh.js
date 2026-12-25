@@ -34,8 +34,13 @@ export function grantsOf(run, answer = null) {
 
 /** The waits before each new try after a failed refresh; then it is given up and told (`gaveUp`). */
 export const REFRESH_RETRY_MS = [1, 2, 4, 8, 15].map((minutes) => minutes * 60 * 1000);
-/** The refusals a new try can get past: Context could not be reached, or could not sign the bot in at that moment. */
-const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable"]);
+/**
+ * The refusals a new try can get past: Context could not be reached, or could not sign the bot in at that moment. A
+ * busy workspace object can also fail the card read ("workspace busy") or the environment note read ("no
+ * environment"); the run started with both, so at a refresh either one is the moment, not a decision
+ * (2026-12-25: Tex Worker and Torvalds each lost one refresh to a busy @supa and were never tried again).
+ */
+const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable", "workspace busy", "no environment"]);
 
 /** Whether a refresh that answered `answer` and swapped `swapped` hosts left the run without fresh credentials for a reason that may pass. */
 export function refreshFailed(answer, { swapped }) {
