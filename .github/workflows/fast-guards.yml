@@ -89,6 +89,7 @@ jobs:
           node scripts/check-workflow-triggers.mjs
           node scripts/pr-description.mjs --self-test
           node scripts/merge-group.mjs --self-test
+          node scripts/check-hold-label.mjs --self-test
           node scripts/check-workflow-interpolation.mjs --self-test
           node scripts/tex-preview-ref.mjs --self-test
           node scripts/check-workflow-interpolation.mjs

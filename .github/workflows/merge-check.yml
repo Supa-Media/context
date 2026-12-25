@@ -51,6 +51,19 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
+      # First after checkout, before dependencies are installed: a pull request
+      # with a label starting with `hold` fails here. The labels are read live
+      # from the API; on merge_group, for the pull request the group was built
+      # for and every one ahead of it (scripts/check-hold-label.mjs).
+      - name: No hold label is on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: node scripts/check-hold-label.mjs
+
       - name: Name the commit this change lands on
         run: git update-ref refs/remotes/origin/main "$(git rev-parse HEAD^1)"
 
