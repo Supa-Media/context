@@ -85,6 +85,7 @@ mobile:
   - 'apps/mcp/src/search/config/searchConfig.cjs'
   - 'apps/mcp/src/search/config/searchConfig.json'
   - 'apps/mcp/src/session.js'
+  - 'apps/mcp/src/vault/pay.js'
   - 'apps/mcp/src/vault/sharedHosts.js'
   - 'apps/mcp/src/workspacePath.js'
   - 'apps/mcp/src/workspaceStore/projectSheets.js'

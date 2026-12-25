@@ -21,6 +21,7 @@ import { objectFirstComments } from "./store/objectComments.js";
 import { openedFromObject } from "./store/objectBinding.js";
 import { takeReadAhead } from "./store/readAhead.js";
 import { mayRefresh, refreshEnded } from "./store/bindingRefresh.js";
+import { readEncryptionKey, readRotation } from "./store/keyDescriptors.js";
 import { StorageUnavailable, managedEncryptionForStore, storeForBinding } from "./store/factory.js";
 import { treeNoteCount } from "./tree/names.js";
 import { ControlPlaneError } from "./controlPlane.js";
@@ -107,6 +108,9 @@ async function openBinding(session, env, controlPlane, later = () => {}) {
     if (rulesHeld === null) throw new StorageUnavailable("object rules not held");
     opened = { ...opened, privacy: rulesHeld };
     delete opened.privacyFrom;
+  } else if (opened && typeof opened === "object" && opened.privacy && rulesHeld !== null) {
+    // Rendered by both: the object's, as when the binding is kept there, since they are read for this reader.
+    opened = { ...opened, privacy: rulesHeld };
   }
   // The answer is kept in the object for the next request beside this one, not before it (a seal and a
   // `ws.binding.put` that queues behind this request's own calls to the same object: production, 2026-11-24, a median
@@ -664,37 +668,4 @@ export function storeForOpenedBinding(opened, expectedWorkspaceId, env) {
     configurable: true,
   });
   return store;
-}
-
-/**
- * Narrow the control plane's encryption-key descriptor, or answer `null`.
- *
- * `current` and `keys` or neither, matching how every other partial
- * descriptor in this gateway is treated: half a key is not a degraded key, it
- * is no key, because there is one cure and it is the same one. A `current`
- * that is not a string, an empty one, a `keys` that is not an object, or a
- * `keys` with nothing under `current` are each the whole descriptor being
- * absent — never a shape a later `?.` or bracket lookup would read as present
- * and then fail on.
- */
-function readEncryptionKey(descriptor) {
-  if (!descriptor || typeof descriptor !== "object") return null;
-  const { current, keys } = descriptor;
-  if (typeof current !== "string" || current === "") return null;
-  if (!keys || typeof keys !== "object" || Array.isArray(keys)) return null;
-  if (typeof keys[current] !== "string" || keys[current] === "") return null;
-  return { current, keys };
-}
-
-/**
- * Narrow the control plane's rotation descriptor, or answer `null`.
- *
- * Same discipline as `readEncryptionKey`: both fields or neither.
- */
-function readRotation(descriptor) {
-  if (!descriptor || typeof descriptor !== "object") return null;
-  const { fromGeneration, toGeneration } = descriptor;
-  if (typeof fromGeneration !== "string" || fromGeneration === "") return null;
-  if (typeof toGeneration !== "string" || toGeneration === "") return null;
-  return { fromGeneration, toGeneration };
 }

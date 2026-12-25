@@ -34,7 +34,7 @@ function gatewayConfig(text, pr, keepBindings) {
   const number = String(pr);
   if (!PR_PATTERN.test(number)) throw new Error("invalid preview PR number");
   const tenant = `pr${number}`;
-  if (renderedProblems(text, "toml", { pr: number }).length) throw new Error("expected a sanitized preview gateway config");
+  if (renderedProblems(text, "toml", { pr: number, finished: true }).length) throw new Error("expected a sanitized preview gateway config");
   const blocks = text.replace(/\r\n/g, "\n").split(/(?=^\[)/m);
   const table = (block) => block.split("\n").filter((line) => line.trim() && !line.trimStart().startsWith("#"));
   const preview = blocks.map(table).filter(([header]) => header === "[env.preview]");
