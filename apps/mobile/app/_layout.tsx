@@ -17,6 +17,7 @@ import "../features/auth/firstTouch";
 // Before the router first draws, which is when it starts its record of steps.
 import "../features/app/browserSteps";
 import { ensureFontsLoaded } from "../features/design/fonts";
+import { listenForHoverNames } from "../features/design/hoverNames";
 import { listenForLinkKeys } from "../features/design/linkKeys";
 import { keepAppShellOffline } from "../features/offline/appShell";
 import { useColors, useScheme } from "../features/design/theme";
@@ -60,6 +61,7 @@ const SITE_HOSTNAME = siteHostname();
  */
 ensureFontsLoaded();
 listenForLinkKeys();
+listenForHoverNames();
 
 /*
   Before anything renders, and beside the fonts for the same reason: what both
