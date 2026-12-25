@@ -464,11 +464,14 @@ function assertGuardPhaseLeavesHistory(bodies) {
     const clone = makeFullClone(join(root, "after"));
     const count = Number(git(clone, ["rev-list", "--count", "HEAD"]));
     const sha = git(clone, ["merge-base", "HEAD", "origin/main"]);
+    // merge-check.yml names the real pull request's head, and this clone has no merge of it.
+    const env = { ...process.env, BASE_SHA: sha };
+    delete env.PR_HEAD;
     for (const body of bodies) {
       const command = body.replace(/^\s*node\b.*$/gm, "true");
       execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", command], {
         cwd: clone,
-        env: { ...process.env, BASE_SHA: sha },
+        env,
       });
     }
     if (existsSync(join(clone, ".git", "shallow"))) throw new Error("guard phase wrote .git/shallow");
