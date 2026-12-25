@@ -91,6 +91,7 @@ export const workOf = (body) => ({
   tool: body.tool,
   ...(body.kind === "helper" ? { folder: body.folder, repo: body.repo } : {}),
   permission: body.permission,
+  ...(body.weight === "light" ? { weight: "light" } : {}),
   brief: body.brief,
   system: body.system,
   doneWhen: body.doneWhen,

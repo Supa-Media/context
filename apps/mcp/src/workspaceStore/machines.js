@@ -46,6 +46,9 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { loginApprovals, LOGIN_VERSION } from "./loginRuns.js";
+import { dedicatedTo, fitsMemory, heldByMemoryAlone } from "./machineRoom.js";
+
+export { dedicatedTo };
 
 const { DEFAULT_LIMITS, MAX_LONGEST_RUN_MS, MAX_SLOTS } = protocol;
 
@@ -175,11 +178,6 @@ export const WHEN = Object.freeze(["never", "away", "always"]);
 export const BOTS = Object.freeze(["none", "mine", "workspace"]);
 const whenOf = (value) => (WHEN.includes(value) ? value : "always");
 const botsOf = (value) => (BOTS.includes(value) ? value : "none");
-/**
- * Whether a computer is only for `ownerId`'s own bots: its owner said so, it is that same person's, and it is lent to
- * nobody. Read from this row alone, never from what a runner says of itself.
- */
-export const dedicatedTo = (machine, ownerId) => machine?.dedicated === true && machine.bots === "mine" && machine.ownerId === ownerId;
 /** Whether anybody but its owner may send a computer work from a chat. */
 const lentToChat = (chats) => Object.values(chats).some((rule) => rule.who !== "owner");
 /** Whether a computer is lent to anybody but its owner, for a chat's work or a bot's. */
@@ -220,7 +218,7 @@ export function machinesForBot(machines, online, rawBot, want = {}) {
     if (named !== null && machine.id !== named) continue;
     if ((named === null || want.onlyOwn === true) && machine.ownerId !== bot.ownerId) continue;
     const tools = want.tool === undefined || want.tool === null ? machine.tools : [want.tool];
-    const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER, dedicated: want.dedicated === true, ...loginAsk(want) }, online(machine.id) === true) === null);
+    const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER, dedicated: want.dedicated === true, kind: want.kind, weight: want.weight, ...loginAsk(want) }, online(machine.id) === true) === null);
     if (tool !== undefined) picked.push({ id: machine.id, name: machine.name, ownerId: machine.ownerId, tool });
   }
   return picked;
@@ -575,17 +573,21 @@ export function workspaceMachines(sql, deps = {}) {
       if (ask.folder !== WORK_FOLDER && !machine.folders.includes(ask.folder)) return { code: "folder" };
       const live = liveRuns(id);
       const { limits } = machine;
-      if (live.length >= limits.slots) return { code: "busy" };
+      const byMemory = heldByMemoryAlone(machine);
+      if (!byMemory && live.length >= limits.slots) return { code: "busy" };
+      if (!fitsMemory(machine, live, ask)) return { code: "busy" };
       // What another environment's bot, or anybody else, started there before ends first.
       if (ask.logins === true && live.some((held) => held.fromOwner !== true || (held.environment !== undefined && held.environment !== ask.environment))) return { code: "busy" };
       if (!own) {
         if (limits.keepOneForOwner && live.length >= limits.slots - 1) return { code: "busy" };
         if (!isBot && live.filter((held) => held.chat === ask.chat && !held.fromOwner).length >= rule.slots) return { code: "busy" };
       }
+      // Run time adds up over every run at once, so 25 of them would use the usual day in ten minutes. A limit its owner set holds.
+      const unlimited = (key) => byMemory && limits[key] === DEFAULT_LIMITS[key];
       const today = usage(id, [dayOf(now(), limits.timeZone)]);
-      if (today.ownerMs + today.othersMs >= dayLimitOf(machine, now())) return { code: "limit_day" };
+      if (!unlimited("dayMs") && today.ownerMs + today.othersMs >= dayLimitOf(machine, now())) return { code: "limit_day" };
       const week = usage(id, weekOf(now(), limits.timeZone));
-      if (week.ownerMs + week.othersMs >= limits.weekMs) return { code: "limit_week" };
+      if (!unlimited("weekMs") && week.ownerMs + week.othersMs >= limits.weekMs) return { code: "limit_week" };
       if (!own && (today.othersMs >= limits.othersDayMs || today.othersRuns >= limits.othersRunsPerDay)) return { code: "limit_others" };
       return null;
     },

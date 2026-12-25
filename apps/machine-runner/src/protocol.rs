@@ -191,6 +191,9 @@ pub struct MachineFacts {
     /// This runner answers `checkRun` with `runState`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_checks: Option<bool>,
+    /// This runner keeps each run to its `memory_mb` and works out its own room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sized_runs: Option<bool>,
 }
 
 /// The websites whose login Context adds to this run's requests. No login is here.
@@ -331,6 +334,9 @@ pub struct Assign {
     /// Only on a helper: the work is a workspace bot's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub for_bot: Option<bool>,
+    /// The most memory the run may use. Without it, it is run as heavy work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_mb: Option<u64>,
     /// Only on a turn or a helper: the whole system prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<String>,

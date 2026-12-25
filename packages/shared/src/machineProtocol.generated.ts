@@ -72,6 +72,8 @@ export type MachineFacts = {
   messageAcks?: boolean;
   /** This runner answers `checkRun` with `runState`. An older runner closes the connection on a message it does not know, so the gateway sends it only when this is true. */
   runChecks?: boolean;
+  /** This runner keeps each run to the memory its assignment gives it (`memoryMb`) and works out its own room by memory. The gateway sends `memoryMb` only when this is true. */
+  sizedRuns?: boolean;
 };
 
 /** Only on a bot's work, on a computer its owner keeps for their own bots: the websites whose login Context adds. The runner sends the run's requests for them to `url` (`machineOutSigningText`) and nothing else there. No login is here, and none reaches the computer. */
@@ -178,6 +180,8 @@ export type Assign = {
   kind?: "job" | "bot" | "turn" | "helper";
   /** Only on a helper: the work is a workspace bot's, so the run is held to every rule a `bot` run is. A helper without it is the machine owner's own work, and refused unless `fromOwner`. */
   forBot?: boolean;
+  /** The most memory the run may use, in MB. Sent only to a runner whose facts say `sizedRuns`; one without it is run as heavy work. */
+  memoryMb?: number;
   /** Only on a turn or a helper: the whole system prompt, in place of the runner's own words. The runner keeps it in a 0600 file while the run lasts, never in argv. */
   system?: string;
   /** Whether the run may reach the network. Off for others' runs unless the owner turned it on for that chat. */

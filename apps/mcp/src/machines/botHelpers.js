@@ -70,7 +70,7 @@ async function usable(id, { env, workspaceId, bot, onlyMine }) {
 
 /** A computer of the bot's own person that would take it now, or null. */
 async function anyOwn(body, { env, workspaceId, bot, dedicated, whole }) {
-  const free = await call(env, workspaceId, "ws.machine.forBot", { bot, machineId: ANY, tool: body.tool, folder: body.folder, dedicated, ...whole });
+  const free = await call(env, workspaceId, "ws.machine.forBot", { bot, machineId: ANY, tool: body.tool, folder: body.folder, dedicated, kind: body.kind, weight: body.weight, ...whole });
   return (free?.machines ?? []).find((machine) => machine.ownerId === bot.ownerId)?.id ?? null;
 }
 

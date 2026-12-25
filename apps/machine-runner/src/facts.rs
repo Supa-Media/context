@@ -88,6 +88,8 @@ pub async fn gather() -> MachineFacts {
         run_checks: Some(true),
         // Said once the forwarder is built (`logins`).
         login_forwarder: None,
+        // Not until a run is really held to its memory.
+        sized_runs: None,
         install: crate::install::tools_dir()
             .and(crate::install::platform_here())
             .map(|_| vec![Tool::Claude, Tool::Codex]),

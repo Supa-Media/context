@@ -323,6 +323,16 @@ test("a bot that needs secrets starts a helper only on a computer kept for its p
   assert.deepEqual([s.sent(), s.live.size], [[], 0]);
 });
 
+test("light work a bot asks for is counted as light, and anything else it says as heavy", async () => {
+  const { ask, helper, w } = await setup({ mac: { bots: "mine", dedicated: true, limits: { slots: 4 } } });
+  const start = async (jobId, more) => (await ask("assign", helper({ jobId, ...more }))).code ?? "started";
+  // 8 GB: 6 once the system has its share, with nothing kept for turns on one this small.
+  assert.deepEqual([await start("t_1", { weight: "light" }), await start("t_2", { weight: "tiny" }), await start("t_3", {}), await start("t_4", { weight: "light" })], ["started", "busy", "busy", "started"]);
+  assert.deepEqual(w.machines.liveRuns("mac_nora").map((run) => run.memoryMb), [2048, 2048]);
+  assert.equal(await start("t_5", { weight: "light", machineId: "any" }), "started");
+  assert.equal(await start("t_6", { weight: "light", machineId: "any" }), "noComputer");
+});
+
 test("only a helper, and nothing in the body says whose", async () => {
   const s = await setup();
   // A turn has a switch of its own, off here (below).
@@ -553,4 +563,47 @@ for (const kind of ["helper", "turn"]) test(`a ${kind} has its own run's logins,
   assert.deepEqual(s.sent().at(-1).logins, { url: `${ORIGIN}/machines/out`, hosts: ["api.example.org"] });
   const { logins } = s.w.machines.run(said.runId);
   assert.deepEqual([logins.grantHash, logins.ownerId, logins.bot, logins.environment], [said.grant, NORA, "ledger", "web"]);
+});
+
+/** Two bots of Nora's on her kept computer: ledger, whose environment has a saved login, and scout, whose has none. */
+async function keptForTwo() {
+  const environment = "---\nnetwork: none\nrepos: [acme/app]\n---\n";
+  const notes = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/scout/about.md": onComputer({ name: "scout", holder: "Scout", environment: "dev" }), "bots/nora/environments/web.md": environment, "bots/nora/environments/dev.md": environment };
+  const s = await setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true, runSettings: true, sizedRuns: true } });
+  s.deps.listVault = async () => [{ meta: { createdBy: NORA, runnerNetwork: { environment: "web", host: "api.example.org", header: "Authorization", scheme: "Bearer" } } }];
+  const { readForLogins } = await import("../src/botRunner/computerLogins.js");
+  const { readNoteForGateway } = await import("../src/tools/dispatch.js");
+  const as = (name) => bot(name, { flags: [...ON, "bots.dedicated-computers", "bots.computer-logins"] });
+  for (const name of ["ledger", "scout"]) {
+    const read = await readForLogins({ path: `bots/nora/${name}/about.md` }, { store: s.notesWorld.as(as(name)), session: as(name), readNote: readNoteForGateway });
+    s.w.machines.logins.approve(NORA, name, read.version);
+  }
+  return { ...s, readNoteForGateway, start: (name, body = {}) => s.ask("assign", s.helper({ jobId: `thread_${name}`, weight: "light", ...body }), as(name)) };
+}
+
+test("no run with logins starts beside another environment's run", async () => {
+  const s = await keptForTwo();
+  const other = await s.start("scout");
+  assert.equal(other.ok, true, JSON.stringify(other));
+  assert.equal(s.sent().at(-1).logins, undefined);
+  assert.equal((await s.start("ledger")).code, "busy");
+  await s.w.frame(s.servers.mac_nora, { type: "result", runId: other.runId, outcome: "finished", answer: "Done.", wallMs: 5 });
+  const said = await s.start("ledger");
+  assert.equal(said.ok, true, JSON.stringify(said));
+  // It has both: its size, and its logins.
+  assert.deepEqual([s.sent().at(-1).logins?.hosts, s.sent().at(-1).memoryMb], [["api.example.org"], 2048]);
+});
+
+test("a helper with logins runs by the words its person approved, not by an earlier read of the card", async () => {
+  const s = await keptForTwo();
+  let reads = 0;
+  s.deps.readNote = async (...args) => {
+    const note = await s.readNoteForGateway(...args);
+    if (!args[2].endsWith("ledger/about.md") || (reads += 1) > 1) return note;
+    return { opened: { ...note.opened, text: note.opened.text.replace("harness:", "model: claude-haiku-5-5\nharness:") } };
+  };
+  const said = await s.start("ledger");
+  assert.equal(said.ok, true, JSON.stringify(said));
+  assert.equal(reads, 2);
+  assert.equal(s.sent().at(-1).settings?.claudeModel, undefined);
 });
