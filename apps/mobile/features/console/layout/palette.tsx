@@ -57,7 +57,7 @@ export function consolePalette({
   setScope?: (scope: string | null) => void;
   /** A phone's folders and tags, for Look in and the places search finds (boards 03, 04). */
   places?: { notes: readonly { path: string; tags: readonly string[] }[]; folders: readonly string[]; rootLabel: string };
-  /** The phone's three tabs: the field at the top, and what was typed can be a new note. */
+  /** The phone's tabs: the field at the top, and what was typed can be a new note. */
   findOrCreate?: { onCreate?: (name: string) => void };
 }) {
   /*

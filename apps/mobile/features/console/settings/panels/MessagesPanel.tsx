@@ -21,7 +21,10 @@ import { settingsSectionLabel } from "../sections";
  * them.
  */
 export function MessagesPanel({ owned, workspaceId = null }: { owned: boolean; workspaceId?: string | null }) {
-  const backup = useBackupStatus();
+  const reported = useBackupStatus();
+  // A Mac app with no backup has nothing to download with, and nothing to turn off before a delete.
+  const missing = reported.status !== null && backupOnThisMac(reported.status).kind === "outdated";
+  const backup = missing ? { ...reported, download: null, forget: null } : reported;
 
   return (
     <SettingsPage title={settingsSectionLabel("messages")}>
@@ -34,7 +37,7 @@ export function MessagesPanel({ owned, workspaceId = null }: { owned: boolean; w
       </SettingsGroup>
       {owned ? (
         <SettingsGroup title="Your copy">
-          <DownloadRow backup={backup} />
+          <DownloadRow backup={backup} missing={missing} />
           {workspaceId === null ? null : <WhoReadsRow workspaceId={workspaceId} />}
           {workspaceId === null ? null : <DeleteBackup workspaceId={workspaceId} backup={backup} />}
         </SettingsGroup>
@@ -42,6 +45,9 @@ export function MessagesPanel({ owned, workspaceId = null }: { owned: boolean; w
     </SettingsPage>
   );
 }
+
+/** A Mac app that reports no backup: a release without Messages in it, or one from before the backup. */
+const NOT_IN_VERSION = "Not in this version of the Mac app";
 
 function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
   if (backup.bridge === null || backup.bridge.imessage === undefined) {
@@ -52,7 +58,7 @@ function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
   }
   const here = backupOnThisMac(backup.status);
   if (here.kind === "outdated") {
-    return <SettingsRow icon="phone" title="Back up Messages" value="Quit and reopen the Mac app to update it" wrap valueTestID="messages-outdated" />;
+    return <SettingsRow icon="phone" title="Back up Messages" value={`${NOT_IN_VERSION}. What's already copied stays.`} wrap valueTestID="messages-not-in-version" />;
   }
 
   const progress = progressLines(here.enabled, here.view, { now: Date.now(), lastCopiedAt: backup.status.lastSyncedAt });
@@ -98,7 +104,7 @@ function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
  * JSON lines with the pictures (owner, 2026-10-27). Only the Mac app can write
  * that folder; anywhere else, Download a copy carries the texts.
  */
-function DownloadRow({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
+function DownloadRow({ backup, missing }: { backup: ReturnType<typeof useBackupStatus>; missing: boolean }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const download = backup.download;
@@ -106,7 +112,7 @@ function DownloadRow({ backup }: { backup: ReturnType<typeof useBackupStatus> })
     <SettingsRow
       icon="archive"
       title="Download messages"
-      value={said ?? (download === null ? "In the Mac app" : "To your Downloads folder")}
+      value={said ?? (missing ? NOT_IN_VERSION : download === null ? "In the Mac app" : "To your Downloads folder")}
       wrap={said !== null}
       valueTestID={said === null ? "messages-download-detail" : "messages-download-result"}
       control={

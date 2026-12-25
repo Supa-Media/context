@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { MEANING_ONLY_LABEL, WHY_LABEL, type Match, type PaletteItem } from "../../console/files/palette";
 import { space } from "../tokens";
-import { useThemedStyles, type Colors } from "../theme";
+import { useColors, useThemedStyles, type Colors } from "../theme";
 import { Icon, type IconName } from "./Icon";
 import { PickedName } from "./PickedName";
 import { Text } from "./Text";
@@ -108,6 +108,7 @@ export function PaletteRow({
   testID: string;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const [hovered, setHovered] = useState(false);
   const labelVariant = touch ? "treeTouch" : "tree";
   const runs = highlightRuns(match.item.label, match.ranges);
@@ -132,7 +133,7 @@ export function PaletteRow({
       ]}
     >
       {touch ? (
-        <Icon name={ICONS[match.item.kind]} size={20} />
+        <Icon name={ICONS[match.item.kind]} size={20} color={colors.muted} />
       ) : match.item.kind === "filter" ? (
         <Icon name={ICONS.filter} size={16} />
       ) : null}

@@ -17,6 +17,7 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botPresence from "../../../../packages/shared/src/botPresence.cjs";
+import { cardOnTex } from "../botRunner/onTex.js";
 import { handleSees } from "./commentReach.js";
 import { botCommentItems } from "./serveComments.js";
 
@@ -59,7 +60,8 @@ function readerOf(store, raw, path, now = Date.now()) {
     kind: "bot",
     sees: typeof sees === "boolean" ? sees : null,
     lastCheck,
-    runtime: botRuntime(props, props.reach),
+    // This object hands it each message (`botRunner/deliver.js` `texFirst`), so it keeps no check-in to be late for.
+    runtime: cardOnTex(card) ? "tex" : botRuntime(props, props.reach),
     checksEvery: minutes,
     presence: presence.state,
     ...(typeof owner === "string" ? { owner } : {}),

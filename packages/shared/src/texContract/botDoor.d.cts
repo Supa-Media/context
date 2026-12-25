@@ -39,10 +39,27 @@ export interface BotWorkAsk {
 }
 export type BotWorkAnswer = { ok: true; list: { threads: WorkThread[] } } | { ok: false; why: BotWorkWhy };
 
+/** Which day's limit is reached: the person's own allowance, or the bot card's `daily_limit`. */
+export type BotLimit = "daily_cap" | "bot_limit";
+/** A bot's start refused because one of them is. */
+export interface BotOverLimitStart {
+  allowed: false;
+  reason: BotLimit;
+  until: number;
+}
+/** The `structuredContent` of a bot's round refused for the same reason. */
+export interface BotOverLimitRound {
+  refused: BotLimit;
+  until: number;
+}
+
 export declare const BOT_ACTION: "tex_bot";
-export declare const BOT_ACTION_OPS: readonly ("settings" | "grant" | "end")[];
+export declare const BOT_ACTION_OPS: readonly ("settings" | "grant" | "end" | "runners")[];
 export declare const MAX_ENDED_GRANTS: number;
 export declare const BOT_WORK_METHOD: "botWork";
 export declare const BOT_WORK_OPS: readonly BotWorkOp[];
 export declare const BOT_WORK_WHYS: readonly BotWorkWhy[];
 export declare const MAX_WORK_TEXT: number;
+export declare const BOT_FORGET_METHOD: "botForget";
+export declare const BOT_OVER_LIMIT: "daily_cap";
+export declare const BOT_OVER_OWN_LIMIT: "bot_limit";

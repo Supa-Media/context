@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } f
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { MenuActionId, MenuItem } from "../../console/files/menu";
 import { radii, space } from "../tokens";
-import { useThemedStyles, type Colors, type Shadows } from "../theme";
+import { useColors, useThemedStyles, type Colors, type Shadows } from "../theme";
 import { Icon } from "./Icon";
 import { ItemRow, MenuHeading, Row, Separator } from "./MenuRow";
 import { MARGIN, placeFrom, type Anchor } from "./popoverPlacement";
@@ -93,6 +93,7 @@ export function Menu<Id extends string = MenuActionId>({
 }: MenuProps<Id>) {
   const items = sheet?.items ?? pointerItems;
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const view = useWindowDimensions();
   const insets = useSafeAreaInsets();
   /**
@@ -159,7 +160,7 @@ export function Menu<Id extends string = MenuActionId>({
                 testID="menu-back"
                 label={parent.label}
                 accessibilityLabel={`Back to ${parent.label}`}
-                leading={<Icon name="chevronLeft" size={20} />}
+                leading={<Icon name="chevronLeft" size={20} color={colors.muted} />}
                 touch
                 onActivate={() => setOpenId(null)}
               />
