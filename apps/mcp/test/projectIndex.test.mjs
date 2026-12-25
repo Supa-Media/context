@@ -15,6 +15,8 @@
 // - The sweep marking a full page while the drain applied one (before 2026-12-23 evening) failed "a first build over
 //   many pages finishes in a few reads"; reading every marked note's text again failed "the backfill reads at most
 //   APPLY_BUDGET notes' text".
+// - In the one statement for the list (2026-12-25), each of these failed "read together": no lookup by note id, no newest
+//   row at a path, `gone` rows let in. Asking per project again or looking for the sheets, failed "the projects alone".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -24,6 +26,7 @@ import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
+import { isNotePath } from "../../../packages/shared/src/fileKinds.cjs";
 import { APPLY_BUDGET, MAX_TRIES, projectIndexMode } from "../src/workspaceStore/projectIndex.js";
 
 let DatabaseSync = null;
@@ -65,7 +68,7 @@ function world({ wired = true } = {}) {
   facts = workspaceFacts(sql, kept);
   const store = { objects: kept, rows, members: workspaceMembers(sql), facts };
   const env = { WORKSPACE_STORE: { idFromName: (name) => ({ name }), get: () => ({ fetch: (request) => serveWorkspaceStore(store, request) }) } };
-  return { sql, ws: workspaceClient(env, "ws_one") };
+  return { sql, facts, kept, ws: workspaceClient(env, "ws_one") };
 }
 
 const ID = (n) => `0199a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -321,4 +324,73 @@ test("a note row naming a key outside the notes range is listed the old way", { 
   const answer = await list(ws, "serve");
   assert.equal(answer.index.answered, "fallback");
   assert.deepEqual(answer.projects, (await list(ws, "off")).projects);
+});
+
+/** What the list held when each project's object and rows were asked for one at a time (before SUPA-322), kept to compare with. */
+function oneAtATime(sql) {
+  const first = (query, ...binds) => sql.exec(query, ...binds).toArray()[0];
+  const found = [];
+  for (const { key, id, etag } of sql.exec("SELECT key, id, etag FROM ws_project_index WHERE id > '' ORDER BY id").toArray()) {
+    if (first("SELECT etag FROM objects WHERE key = ?", key)?.etag !== etag) return null;
+    const row =
+      first("SELECT path, at FROM ws_rows WHERE storage_key = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", key) ??
+      first("SELECT path, at FROM ws_rows WHERE note_id = ? AND storage_key IS NULL AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", key.slice("notes/".length, -".md".length));
+    if (row === undefined || !isNotePath(row.path)) continue;
+    const top = first("SELECT storage_key, note_id FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", row.path);
+    if ((top.storage_key ?? `notes/${top.note_id}.md`) === key) found.push({ path: row.path, id, updatedAt: row.at });
+  }
+  return found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/** `count` notes that hold an id, and rows for them in every state a tree gets into, by a repeatable draw. */
+function scattered(sql, facts, kept, count, seed) {
+  let drawn = seed;
+  const draw = (below) => (drawn = (drawn * 48271) % 2147483647) % below;
+  for (let n = 1; n <= count; n += 1) kept.put(`notes/${ID(n)}.md`, `---\nid: SUPA-${n}\n---\n# ${n}\n`);
+  let at = 0;
+  for (let n = 0; n < count * 2; n += 1) {
+    const note = 1 + draw(count);
+    // Few paths, so rows meet at one; no key on some rows; some gone, some folders, some no note at all.
+    const path = `projects/p${draw(count)}/${draw(12) === 0 ? "photo.png" : "about.md"}`;
+    sql.exec(
+      "INSERT INTO ws_rows (id, note_id, path, kind, storage_key, at, gone) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      `r${n}`, ID(note), path, draw(15) === 0 ? "folder" : "file", draw(3) === 0 ? null : `notes/${ID(note)}.md`, (at += 1 + draw(5)), draw(5) === 0 ? 1 : 0,
+    );
+  }
+  assert.equal(facts.projectList({ label: "SUPA", index: "serve" }, () => true).index.answered, "index");
+}
+
+test("read together, the projects are the ones read one at a time, whatever state their rows are in", { skip }, () => {
+  let listed = 0;
+  let left = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const { sql, facts, kept } = world();
+    scattered(sql, facts, kept, 40, seed);
+    const { projects, index } = facts.projectList({ label: "SUPA", index: "serve" }, () => true);
+    const before = oneAtATime(sql);
+    assert.equal(index.answered, "index");
+    assert.deepEqual(projects.map(({ path, id, updatedAt }) => ({ path, id, updatedAt })), before, `seed ${seed}`);
+    listed += before.length;
+    left += 40 - before.length;
+  }
+  assert.ok(listed > 200 && left > 200, `some are listed and some are not: ${listed}, ${left}`);
+});
+
+test("the projects alone are the same projects, with no sheet looked for, in no more statements for more of them", { skip }, () => {
+  const asked = (count) => {
+    const { sql, facts, kept } = world();
+    scattered(sql, facts, kept, count, 7);
+    let statements = 0;
+    const whole = facts.projectList({ label: "SUPA", index: "serve" }, () => true).projects.map(({ lifecycle, ...row }) => row);
+    const { exec } = sql;
+    sql.exec = (query, ...binds) => {
+      statements += 1;
+      assert.ok(!query.includes("ws_project_sheets") && !binds.some((bind) => String(bind).endsWith("lifecycle.csv")), "no sheet is looked for");
+      return exec(query, ...binds);
+    };
+    const alone = facts.projectList({ label: "SUPA", index: "serve", sheets: false }, () => true);
+    assert.deepEqual([alone.projects, alone.index.answered], [whole, "index"]);
+    return statements;
+  };
+  assert.equal(asked(200), asked(20));
 });

@@ -74,6 +74,7 @@ import { sendBackoff } from "./workspaceStore/sendBackoff.js";
 import { createControlPlane } from "./controlPlane/index.js";
 import { isTexCall, texHost } from "./workspaceStore/texHost.js";
 import { countNoteWrite, countObjectCall, countHeavyStatements, countObjectCost, objectCaller } from "./observability/callCounts.js";
+import { heldObject } from "./observability/heldObject.js";
 import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
@@ -143,6 +144,8 @@ export class WorkspaceStore {
     this.texSide = null;
     // The rows each call reads and writes, counted (`observability/sqlMeter.js`).
     this.meter = null;
+    // Which call held this object for a second or more, logged (`observability/heldObject.js`).
+    this.held = heldObject({ later: (work) => this.state.waitUntil?.(work), workspaceId: () => this.store?.rows.workspaceId() ?? null });
   }
 
   /** What one call cost this object, written as it ends (`countObjectCost`). Never throws. */
@@ -150,6 +153,8 @@ export class WorkspaceStore {
     try {
       const { read, written, heavy } = this.meter?.take() ?? { read: 0, written: 0, heavy: [] };
       countObjectCost(this.env, this.state.id?.toString?.(), op, caller, Date.now() - started, read, written);
+      // The alarm's steps are watched from their start (`runAlarm`), not here.
+      if (!op.startsWith("alarm.")) this.held.ended(op, caller, started, read);
       if (heavy.length > 0) countHeavyStatements(this.env, this.state.id?.toString?.(), op, heavy);
     } catch {
       // Counting never fails a call.
@@ -655,7 +660,7 @@ export class WorkspaceStore {
     });
     // Convex written behind each take-away access write, before the object reports it done (`controlPlane/accessMirror.js`).
     const mirror = async (workspaceId, change) => await createControlPlane(this.env).accessMirror(workspaceId, change);
-    watchMembers(this.store, this.access, this.env, { mirror });
+    watchMembers(this.store, this.access, this.env, { mirror, judgedAgain: () => tree.notice({ all: true }) });
     watchPerson(this.store, this.access, { mirror, macs: this.macs });
     keepBotLogins(this.store, { later: (work) => this.state.waitUntil?.(work) });
     return this.store;
@@ -663,7 +668,7 @@ export class WorkspaceStore {
 
   async fetch(request) {
     // The object's clock as the call begins: a timed write says how long its trip spent outside the op (`serveWrites.js`).
-    const arrived = Date.now();
+    const arrived = this.held.began();
     // Every call counted by op and caller, under this object's id (`observability/callCounts.js`).
     const tex = isTexCall(request);
     const op = opOf(request) ?? new URL(request.url).pathname.slice(1);
@@ -745,7 +750,7 @@ export class WorkspaceStore {
     // While it runs, a timed write says so (`serveWrites.js`): the alarm shares the object with the calls it overlaps.
     this.alarmRunning = true;
     this.alarmStarts = (this.alarmStarts ?? 0) + 1;
-    const started = Date.now();
+    const started = this.held.began({ isAlarm: true });
     try {
       await this.runAlarm();
     } finally {
@@ -766,20 +771,24 @@ export class WorkspaceStore {
     // Changes owed to Convex's mirror and to members' person objects go first, whenever any are owed. A send that could
     // not finish is tried again later, backing off (`retryLater`); a clean one starts the back-off again.
     if (store.mirror.count() > 0 || store.members.pending().length > 0) {
+      this.held.step("mirror");
       const flushed = (await store.flushMirror()).done;
       if (!flushed) await store.retryLater();
       step("mirror");
+      this.held.step("reach");
       const left = await flushReach(store);
       if (flushed && left === 0) store.retry.cleared();
       step("reach");
     }
     const tex = this.tex();
+    this.held.step("tex");
     await tex.alarm();
     step("tex");
     // Each job below runs only when its own time in the list has come (`workspaceStore/dueTimes.js`), then says when
     // it is next due. A job's failure is a code in the log, never a path, and never holds the next job back.
     const runIfDue = async (kind, event, work) => {
       if (!due.isDue(kind)) return;
+      this.held.step(kind);
       try {
         await work();
       } catch (error) {
@@ -811,19 +820,21 @@ export class WorkspaceStore {
     // The search indexes, after Tex's routines, so a build never holds a routine back. Grep's first: it waits on no
     // model. Its rows are its own point (`grepBuildSql`); what its pauses let in is counted with the steps after it.
     if (store.grepBuild !== undefined && due.isDue("grepindex")) {
+      this.held.step("grepindex");
       const { read, written } = await store.grepBuild.run();
       due.ran("grepindex");
       countObjectCost(this.env, this.state.id?.toString?.(), "alarm.grepindex", "alarm", Date.now() - stepStarted, read, written);
       stepStarted = Date.now();
     }
     await runIfDue("index", "index_build_failed", () => store.indexBuild.run());
+    this.held.step("arm");
     tex.arm();
     step("arm");
   }
 
 
   async webSocketMessage(ws, raw) {
-    const started = Date.now();
+    const started = this.held.began();
     try {
       return await this.frame(ws, raw);
     } finally {
