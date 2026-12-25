@@ -39,7 +39,7 @@ function mount(element: ReactElement): HTMLElement {
     act(() => root.unmount());
     container.remove();
   });
-  return container.querySelector('[role="button"], button') as HTMLElement;
+  return container.querySelector('[role="button"], [role="switch"], button') as HTMLElement;
 }
 
 function over(node: Element, pointerType = "mouse") {
@@ -76,11 +76,11 @@ describe("the name on hover", () => {
     expect(button.getAttribute("title")).toBe("Map");
   });
 
-  test("a name that changes under the pointer is read again", () => {
+  test("a press that renames the button is heard with the pointer still", async () => {
     const button = mount(keyed("Pause", "mic"));
     over(button);
     button.setAttribute("aria-label", "Resume");
-    over(button);
+    await Promise.resolve();
     expect(button.getAttribute("title")).toBe("Resume");
   });
 
@@ -88,6 +88,21 @@ describe("the name on hover", () => {
     const button = mount(keyed("Discard what was dictated", "close"));
     over(button);
     expect(button.getAttribute("title")).toBe("Discard what was dictated");
+  });
+
+  test("the × of a tab with unsaved changes gives its warning", () => {
+    const button = mount(keyed("Close Roadmap, unsaved changes", "close"));
+    over(button);
+    expect(button.getAttribute("title")).toBe("Close Roadmap, unsaved changes");
+  });
+
+  test("a switch drawn as an icon is named, and one in a settings row is not", () => {
+    const icon = mount(keyed("File tree", "link", { role: "switch" }));
+    over(icon);
+    expect(icon.getAttribute("title")).toBe("File tree");
+    const row = mount(createElement(Pressable, { role: "switch", accessibilityLabel: "Sounds" }));
+    over(row);
+    expect(row.getAttribute("title")).toBeNull();
   });
 
   test("an arrow that opens a menu says what is in it", () => {
