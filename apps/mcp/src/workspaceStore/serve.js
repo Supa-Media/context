@@ -43,6 +43,9 @@ import { withOpen } from "./sessionOpen.js";
 import { treeRows } from "./treeRows.js";
 import { absentHere, plainUnderHomes, texHomeOwner } from "./lookupMiss.js";
 import { namesTaken } from "./namesTaken.js";
+import { TEX_TABLES } from "../texStore/objects.js";
+import { hasTable } from "./hasTable.js";
+import { authorizeSearchCandidates, readSearchBodies, readSearchRows } from "./searchAuthorize.js";
 import { SearchAskRefused } from "./searchIndex.js";
 import { MeaningAskRefused } from "./meaningIndex.js";
 import { OpensRefused } from "./opens.js";
@@ -551,6 +554,34 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         // `search` with `grep`, over this object's own notes for one reader (`grepHere.js`).
         if (!store.objects || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
         return Response.json(await settledAnswer(store, () => settledGrep(store, () => judgeFor(rows, fields, store.members ?? null), fields)));
+      case "ws.search.outbox.head":
+        // Ordered outbox head for SearchStore read-after-write (SUPA-461, design.md R2).
+        if (!store.searchOutbox || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+        return Response.json({ served: true, ...store.searchOutbox.head() });
+      case "ws.search.outbox.pull":
+        if (!store.searchOutbox || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+        return Response.json({ served: true, ...store.searchOutbox.pull({ after: fields.after, limit: fields.limit }) });
+      case "ws.search.outbox.ack":
+        if (!store.searchOutbox || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+        return Response.json({ served: true, ...store.searchOutbox.ack(fields.upToSeq) });
+      case "ws.search.rows":
+        // Keyset-paginated live notes with text etags for SearchStore initial backfill / seq-gap resync.
+        if (!store.objects || !store.sql || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+        return Response.json(readSearchRows(store.sql, { after: fields.after, limit: fields.limit, texReady: store.searchOutbox?.texReady ?? hasTable(store.sql, TEX_TABLES.objects) }));
+      case "ws.search.read":
+        // Bounded batch body read-back by (rowId, textEtag?). Unchanged text etags skip reading bytes.
+        if (!store.objects || !store.sql || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+        return Response.json(readSearchBodies(store.sql, fields.items, { texReady: store.searchOutbox?.texReady ?? hasTable(store.sql, TEX_TABLES.objects), includeText: fields.includeText !== false }));
+      case "ws.search.authorize": {
+        // Final access judge for SearchStore candidates (SUPA-461, B1/R1/R2). Fails closed when behind or without rules.
+        if (!store.objects || !store.sql || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+        const texReady = store.searchOutbox?.texReady ?? hasTable(store.sql, TEX_TABLES.objects);
+        const settled = await settledAnswer(store, () =>
+          authorizeSearchCandidates(store, judgeFor(rows, fields, store.members ?? null, store.access ?? null), fields.candidates, { texReady })
+        );
+        if (settled?.behind === true) return Response.json({ served: false, behind: true });
+        return Response.json(settled);
+      }
       case "ws.search":
         // The gateway's search, over this object's own word index (`searchIndex.js`); its `canSee` filters the rows.
         if (!store.search || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });

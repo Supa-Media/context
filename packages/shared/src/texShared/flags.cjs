@@ -349,6 +349,23 @@ const FLAGS = Object.freeze({
   // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
   "tex.group-chat-cards": { guarded: true, label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },
   "tex.group-roster": { guarded: true, label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
+  // Thin WorkspaceStore search split (SUPA-461): both default off for staged rollout and safe rollback.
+  "search.split-shadow": {
+    guarded: true,
+    label: "SearchStore shadow mode",
+    description: "Runs SearchStore beside WorkspaceStore (trigger outbox, text copy, pull, and authorize parity checks) without answering searches (SUPA-461). Off by default.",
+    added: "2026-12-25",
+    expires: "2027-01-01",
+    defaultOn: false,
+  },
+  "search.split-serve": {
+    guarded: true,
+    label: "SearchStore serves agent and Tex search",
+    description: "Routes agent and Tex exact-text, word and meaning searches through SearchStore with WorkspaceStore as the only access judge (SUPA-461). Off by default until shadow parity holds.",
+    added: "2026-12-25",
+    expires: "2027-01-01",
+    defaultOn: false,
+  },
   "bots.run-order": {
     guarded: true,
     label: "Bot run order",

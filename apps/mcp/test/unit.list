@@ -854,3 +854,4 @@ test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs
 test/loginCodex.test.mjs
 test/loginGithub.test.mjs
+test/searchSplitFoundation.test.mjs
