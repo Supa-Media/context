@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { getFunctionName } from "convex/server";
 
-import { cliFailureReason, hasSetup, isSetupPath, issuePersonaCode, parseSetupFile, probeCloudflare, publicRefusal, runConvexSeed, seedPlan, setSetupFolders, storageFailure, storeStorageToken, writeFixtureNote, writeSetupNotes } from "./seed.mjs";
+import { cliFailureReason, hasSetup, isSetupPath, issuePersonaCode, parseSetupFile, probeCloudflare, publicRefusal, runConvexSeed, seedPlan, setSetupFolders, sharedKeyAnswer, storageFailure, storeStorageToken, writeFixtureNote, writeSetupNotes } from "./seed.mjs";
 
 test("a failed CLI run names its cause from stderr", () => {
   const reason = cliFailureReason(
@@ -122,6 +122,26 @@ test("a failed storage token store names the exit status, never stderr or the to
       return true;
     },
   );
+});
+
+test("a refused shared key fails the seed naming the call, and keeps every other word of the answer back", () => {
+  const run = () => ({
+    status: 0,
+    stdout: JSON.stringify({ outcome: "refused", stage: "mint-token", errorCode: "PROVISION_FAILED", status: 400, codes: [1234], detail: "account text" }),
+  });
+  assert.throws(
+    () => storeStorageToken({ deployment: "example-preview-123", deployKey: "preview:team|key456", token: "cf-token-fixture", run }),
+    { message: "Cloudflare refused the preview's shared storage key at mint-token (PROVISION_FAILED, HTTP 400, codes 1234)." },
+  );
+  // What Cloudflare said follows, scrubbed.
+  assert.equal(
+    sharedKeyAnswer(JSON.stringify({ outcome: "refused", stage: "mint-token", errorCode: "PROVISION_FAILED", status: 400, codes: [1234], said: "HTTP 400: 1234 no more tokens for pr7-ctx-abc" })).reason,
+    "mint-token (PROVISION_FAILED, HTTP 400, codes 1234). Cloudflare said: HTTP 400: 1234 no more tokens for …",
+  );
+  assert.equal(sharedKeyAnswer(JSON.stringify({ outcome: "made" })).outcome, "made");
+  // A branch cut before the shared key: the function answers null.
+  assert.equal(sharedKeyAnswer("null\n").outcome, "one per workspace");
+  assert.equal(sharedKeyAnswer(JSON.stringify({ outcome: "cf-token secret 123" })).outcome, "unknown");
 });
 
 test("the Cloudflare probe asks the five paths with the bearer token and returns status and codes only", async () => {
@@ -297,6 +317,16 @@ test("what Cloudflare said keeps its codes and words, and loses every name, id, 
   const shown = publicRefusal(`HTTP 400: 1001 token "Context — pr7-ctx-abc" on pr7-ctx-abc for ${id} and 0a1b2c3d-0a1b-4c2d-8e3f-0a1b2c3d4e5f by a@b.example, see https://x.example/${id}\n::error::Zx9_${"k".repeat(36)}`);
   assert.doesNotMatch(shown, /pr7|abc|0123|0a1b|example|kkk|::|\n/);
   assert.match(shown, /^HTTP 400: 1001 token … on … for … and … by …/);
+});
+
+test("an apostrophe is not a quote, so it never hides a second code, and a long answer is cut before it is read", () => {
+  const said = "HTTP 403: 9109 This token can't create tokens; 1001 it doesn't have access";
+  assert.equal(publicRefusal(said), said);
+  assert.equal(publicRefusal("1001 token 'my key' isn't valid"), "1001 token … isn't valid");
+  assert.ok(!publicRefusal(`${"a ".repeat(100_000)}end`).includes("end"));
+  const started = performance.now();
+  publicRefusal("a".repeat(200_000));
+  assert.ok(performance.now() - started < 1000);
 });
 
 test("a refused workspace's log says what Cloudflare said, scrubbed, and the error keeps our code alone", async () => {

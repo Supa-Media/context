@@ -47,7 +47,7 @@ export function CalcMenu({
   return (
     <Menu<CalcKind>
       items={items}
-      {...(anchor === null ? {} : { anchor: { x: anchor.x, y: anchor.bottom } })}
+      {...(anchor === null ? {} : { anchor: anchor.button })}
       sheet={{ items }}
       onSelect={onPick}
       onDismiss={onClose}

@@ -10,6 +10,7 @@ import { RecordingBar } from "../../features/meetings/components/RecordingBar";
 import { StrandedBar } from "../../features/meetings/components/StrandedBar";
 import { FeedbackHost } from "../../features/feedback/FeedbackHost";
 import { useSignupChannel } from "../../features/auth/useSignupChannel";
+import { AlertsHost } from "../../features/notifications/alerts/AlertsHost";
 import { MessagesBackupCard } from "../../features/messagesBackup/MessagesBackupCard";
 import { PhoneCheckScreen } from "../../features/auth/PhoneCheckScreen";
 import { EmailGate } from "../../features/auth/gmailFirst/EmailGate";
@@ -361,6 +362,8 @@ export default function AppLayout() {
           be opened from, and where the early-beta notice is shown once.
         */}
         <FeedbackHost />
+        {/* Alerts on this iPhone: kept up to date, and quiet for the thread on screen. */}
+        <AlertsHost />
         {/*
           An invitation waiting for somebody who already has a workspace of
           their own (t116): join the team's instead of making a second.

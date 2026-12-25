@@ -15,11 +15,11 @@ const BUSY = "The workspace could not answer just now. List the pins before tryi
 const SAY = {
   invalid: "list takes nothing else; pin and unpin take chat.",
   not_found: 'No chat like that here: pass a position ("pos-4"), a person\'s @handle, a bot\'s mail name, or a mail note\'s path.',
-  full: "They have 50 pinned already: unpin one first.",
+  full: "They have 100 pinned and in sections already: take one out first, with unpin.",
 };
 
 /** A pinned chat as an agent reads it: what to pass back, its name, and whether it waits on them. */
-const said = (row) => ({ chat: row.chat, name: row.title ?? row.with.map((side) => side.name).join(", "), ...(row.with.length === 1 && row.with[0].seat ? { position: row.with[0].seat } : {}), note: row.note, waiting_on_you: row.waiting_on_you > 0, unread: row.unread_count });
+const said = (row) => ({ chat: row.chat, ...(row.filed === undefined ? {} : { section: row.filed }), name: row.title ?? row.with.map((side) => side.name).join(", "), ...(row.with.length === 1 && row.with[0].seat ? { position: row.with[0].seat } : {}), note: row.note, waiting_on_you: row.waiting_on_you > 0, unread: row.unread_count });
 
 export async function toolMailPins(store, scope, rules, overrides, args) {
   if (!mailRowsOn(store?.env)) return toolError("Agent Mail's pins are off in this workspace.");

@@ -253,8 +253,10 @@ describe("one question per computer", () => {
     const { actions, acts } = fakes([machine({ canAway: false, canBots: false })]);
     await draw(actions, { startAt: { open: "m1" } });
     expect(find("computer-when-m1-away")?.hasAttribute("disabled") || find("computer-when-m1-away")?.getAttribute("aria-disabled") === "true").toBe(true);
-    expect(text("computer-when-update-m1")).toContain("Update this computer to use this.");
-    expect(text("computer-bots-line-m1")).toBe("Update this computer to use this.");
+    expect(text("computer-when-update-m1")).toBe("When I'm away: Needs an update first.");
+    expect(text("computer-bots-line-m1")).toBe("Needs an update first.");
+    // How, said once for both.
+    expect(text("computer-update-how-m1")).toBe("To update it, run context-machine update there. If it uses the Mac app, update the app.");
     press("computer-when-m1-away");
     press("computer-bots-m1-mine");
     press("computer-bots-m1-workspace");

@@ -52,6 +52,7 @@ describe("what Cloudflare said when it refused a key", () => {
     const failure = { errorCode: "PROVISION_FAILED", message: "x" } as const;
     expect(refusalDetail(new CloudflareApiError(failure, '{"account":"raw"}', 502))).toBe("HTTP 502");
     expect(refusalDetail(new CloudflareApiError(failure, "connect failed"))).toBe("no answer");
+    expect(refusalDetail(new CloudflareApiError(failure, "1001 token “x” refused\nnow", 400))).toBe('HTTP 400: 1001 token "x" refused now');
     expect(refusalDetail(new Error("other"))).toBeUndefined();
   });
 });

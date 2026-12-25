@@ -13,5 +13,8 @@ const CODED = /^\d{3,6}\b/;
 export function refusalDetail(error: unknown): string | undefined {
   if (!isIsolatedPreview() || !(error instanceof CloudflareApiError)) return undefined;
   const status = error.status === undefined ? "no answer" : `HTTP ${error.status}`;
-  return CODED.test(error.detail) ? `${status}: ${error.detail}`.slice(0, 500) : status;
+  // Plain ASCII, because `backupPending.ts` counts failures under this text and Convex refuses any other record key.
+  // Curly quotes become straight ones, so `publicRefusal` still sees that what is inside them was quoted.
+  const said = error.detail.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x20-\x7e]+/g, " ");
+  return CODED.test(error.detail) ? `${status}: ${said}`.slice(0, 500) : status;
 }

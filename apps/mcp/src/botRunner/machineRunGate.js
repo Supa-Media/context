@@ -88,12 +88,14 @@ export function computerSystemPrompt({ botName, cardPath }) {
 }
 
 /** What woke it: kinds and a note's path, never a line of mail. */
-export function computerBrief({ botName, bot, cardPath, kind, note, items }) {
+export function computerBrief({ botName, bot, cardPath, kind, note, items, cut = false }) {
   const count = Number.isSafeInteger(items) && items > 1 ? ` (${items} items since your last run; this is the newest)` : "";
   const where = typeof note === "string" && note !== "" ? ` in the note ${oneLine(note, 300)}` : "";
   return [
     `You are ${botName} (${bot}), a bot in a Context workspace. Your card is ${cardPath}.`,
     `What woke you: ${oneLine(kind || "mail", 20)}${where}${count}.`,
+    // Never "start over": the lost run had the same access, and what it sent or changed stands.
+    ...(cut ? ["Your last run was cut off when its computer went away, so this one does its work again. Some of it may already be done: before you send, post or change anything, check the threads, the notes and the newest transcript in sessions/ beside your card, and carry on from there. Never do the same thing twice."] : []),
     "Call the Context tool orient with for: bot, read what is waiting for you there, do the work, and reply in each thread as the bot.",
   ].join("\n");
 }
@@ -127,7 +129,7 @@ const handleOf = (owner) => String(owner ?? "").replace(/^@/, "").toLowerCase();
 
 /**
  * Starts `ask`'s bot on a computer, or says why not: `{ok: true, runId, machineId, machineName, deadline, ownerId}`
- * or `{ok: false, reason, ownerId?}`. `ask` is `{workspaceId, bot, owner, kind, note, items}` as the workspace object
+ * or `{ok: false, reason, ownerId?}`. `ask` is `{workspaceId, bot, owner, kind, note, items, cut}` as the workspace object
  * kept it; `place(fields)` picks the machine and sends the assignment (`machineRun.js` `place`).
  */
 export async function startComputerRun(env, ask, place, deps = {}) {
@@ -232,7 +234,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
           title: oneLine(card.name || ask.bot, 200),
           // The bot works only in the runner's own work folder, as a cloud run works in its box: the tool's full mode.
           permission: "full",
-          brief: computerBrief({ botName: card.name || ask.bot, bot: ask.bot, cardPath: card.path, kind: ask.kind, note: ask.note, items: ask.items }),
+          brief: computerBrief({ botName: card.name || ask.bot, bot: ask.bot, cardPath: card.path, kind: ask.kind, note: ask.note, items: ask.items, cut: ask.cut === true }),
           doneWhen: "The mail and asks waiting for you in Context are answered or handed on, and MEMORY.md says what you learned.",
           grant: { token: grant.accessToken, expiresAt: grantEnds, mcpUrl: mcpUrlOf(env) },
           deadline,

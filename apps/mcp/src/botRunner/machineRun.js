@@ -27,10 +27,11 @@ import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { callTexStore } from "../texStore/wire.js";
 import { workspaceStub } from "../workspaceStore/api.js";
 import { machinesForBot, WORK_FOLDER } from "../workspaceStore/machines.js";
+import { isNode } from "../workspaceStore/nodeRuns.js";
 import { MACHINE_OPS, serveMachineCall } from "../workspaceStore/serveMachines.js";
 
 const { cardOwner } = botFolders;
-const { runSettings, runsOnComputer, COMPUTER_HARNESSES } = botRunner;
+const { ANY_COMPUTER, runSettings, runsOnComputer, COMPUTER_HARNESSES } = botRunner;
 
 /** The workspace object's call for a computer bot: its status, a stop, a wake (`serve` below). */
 export const BOT_COMPUTER_OP = "ws.bot.computer";
@@ -38,7 +39,7 @@ export const BOT_COMPUTER_OP = "ws.bot.computer";
 const SCHEMA = [
   // One row per bot with an item waiting or a run going. Kinds, a note's path and times: never mail text, never a grant.
   // `grant_hash` names the running run's own grant, so its end ends that one and no other run's; it opens nothing.
-  `CREATE TABLE IF NOT EXISTS ws_bot_computer (bot TEXT PRIMARY KEY, owner TEXT NOT NULL, owner_id TEXT, kind TEXT NOT NULL, note TEXT, urgent INTEGER NOT NULL DEFAULT 0, items INTEGER NOT NULL DEFAULT 1, first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, due_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', state_at INTEGER NOT NULL DEFAULT 0, again INTEGER NOT NULL DEFAULT 0, run TEXT, machine TEXT, reason TEXT, reason_at INTEGER, try_at INTEGER NOT NULL DEFAULT 0, hold INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, grant_hash TEXT)`,
+  `CREATE TABLE IF NOT EXISTS ws_bot_computer (bot TEXT PRIMARY KEY, owner TEXT NOT NULL, owner_id TEXT, kind TEXT NOT NULL, note TEXT, urgent INTEGER NOT NULL DEFAULT 0, items INTEGER NOT NULL DEFAULT 1, first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, due_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', state_at INTEGER NOT NULL DEFAULT 0, again INTEGER NOT NULL DEFAULT 0, run TEXT, machine TEXT, reason TEXT, reason_at INTEGER, try_at INTEGER NOT NULL DEFAULT 0, hold INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, grant_hash TEXT, cut INTEGER NOT NULL DEFAULT 0)`,
   `CREATE INDEX IF NOT EXISTS ws_bot_computer_run ON ws_bot_computer (run)`,
   // How each bot's last run on a computer ended, for its status.
   `CREATE TABLE IF NOT EXISTS ws_bot_computer_last (bot TEXT PRIMARY KEY, at INTEGER NOT NULL, outcome TEXT NOT NULL, machine TEXT, machine_name TEXT)`,
@@ -53,6 +54,12 @@ const STUCK_MS = 3 * MINUTE;
 const WATCH_MS = 5 * MINUTE;
 /** Past a run's cap by this much with no result, it is cancelled here. */
 const OVERRUN_MS = 2 * 60 * MINUTE + 10 * MINUTE;
+/** A run cut off when its computer went away is done again this many times in a row: one that takes the computer down with it must not go on doing so. */
+export const REDO_MAX = 2;
+/** A connected computer reports every minute; one this quiet lost its power or its network, and its socket has not noticed yet. */
+const QUIET_MS = 3 * MINUTE;
+/** Why a running row will not be done again: its person stopped it, and the computer may go before it answers. */
+const STOPPED = "stopped";
 /** A bot that waited this long for a computer says so ("Waiting for a computer"). */
 export const WAITING_SAID_MS = 10 * MINUTE;
 /** How long a refusal holds a row before the next try: a minute, doubling to these. */
@@ -83,11 +90,16 @@ export function computersOn(env) {
  */
 export function botComputers(sql, deps) {
   for (const statement of SCHEMA) sql.exec(statement);
-  if (!all(sql.exec("SELECT name FROM pragma_table_info('ws_bot_computer')")).some((column) => column.name === "grant_hash")) sql.exec("ALTER TABLE ws_bot_computer ADD COLUMN grant_hash TEXT");
+  const columns = new Set(all(sql.exec("SELECT name FROM pragma_table_info('ws_bot_computer')")).map((column) => column.name));
+  if (!columns.has("grant_hash")) sql.exec("ALTER TABLE ws_bot_computer ADD COLUMN grant_hash TEXT");
+  // How many runs in a row were cut off by their computer going away, for the next one's words and `REDO_MAX`.
+  if (!columns.has("cut")) sql.exec("ALTER TABLE ws_bot_computer ADD COLUMN cut INTEGER NOT NULL DEFAULT 0");
   const now = deps.now ?? (() => Date.now());
   const { machines, sockets } = deps;
   const store = { machines, machineSockets: sockets };
   const online = (id) => sockets.online(id) === true;
+  /** Whether a running row's computer is there: connected, and heard from. */
+  const there = (row) => online(row.machine) && now() - Math.max(machines.get(row.machine)?.seenAt ?? 0, row.state_at) < QUIET_MS;
   const later = (work) => {
     const guarded = Promise.resolve(work).catch((error) => log({ event: "failed", reason: String(error?.name ?? "Error") }));
     deps.later?.(guarded);
@@ -210,7 +222,7 @@ export function botComputers(sql, deps) {
     };
     let answer;
     try {
-      answer = await deps.start({ workspaceId: deps.workspaceId(), bot, owner: row.owner, kind: row.kind, note: row.note, urgent: row.urgent === 1, items: row.items }, place, { mark });
+      answer = await deps.start({ workspaceId: deps.workspaceId(), bot, owner: row.owner, kind: row.kind, note: row.note, urgent: row.urgent === 1, items: row.items, cut: row.cut > 0 }, place, { mark });
     } catch {
       answer = { ok: false, reason: "busy" };
     } finally {
@@ -231,13 +243,19 @@ export function botComputers(sql, deps) {
     held(after, typeof answer?.reason === "string" ? answer.reason : "noComputer", { ownerId: answer?.ownerId });
   }
 
+  /** How a row's run ended. One nothing says the end of is lost: its computer went away with it. */
+  const outcomeOf = (row) => {
+    const said = (row.run ? machines.run(row.run) : null)?.result?.outcome;
+    return typeof said === "string" ? said : "lost";
+  };
+
   /** The run is over: the row is served, the transcript written and the grant ended, then the next run tried. */
   async function finishRun(row) {
     if (busy.has(row.bot)) return;
     busy.add(row.bot);
     const run = row.run ? machines.run(row.run) : null;
     const machineName = (row.machine ? machines.get(row.machine)?.name : null) ?? null;
-    const outcome = typeof run?.result?.outcome === "string" ? run.result.outcome : "lost";
+    const outcome = outcomeOf(row);
     setState(row.bot, "finishing");
     sql.exec(
       "INSERT INTO ws_bot_computer_last (bot, at, outcome, machine, machine_name) VALUES (?, ?, ?, ?, ?) ON CONFLICT(bot) DO UPDATE SET at = excluded.at, outcome = excluded.outcome, machine = excluded.machine, machine_name = excluded.machine_name",
@@ -255,18 +273,28 @@ export function botComputers(sql, deps) {
     settle(row.bot, run?.result?.refused ? String(run.result.refused).slice(0, 40) : null);
   }
 
-  /** After a finish: the row goes, unless more arrived meanwhile or the computer refused the run it was sent. */
+  /**
+   * After a finish: the row goes, unless more arrived meanwhile, the computer refused the run it was sent, or the
+   * computer went away during it. That last one is done again at once, wherever the card allows, and told it was cut
+   * off (`computerBrief`): what it was for may still be waiting in the bot's mailbox, and nothing else would wake it.
+   */
   function settle(bot, refused = null) {
     const row = rowOf(bot);
     if (row === null) return;
     if (refused !== null) return held(row, refused);
-    if (row.again !== 1) {
+    const lost = row.reason !== STOPPED && outcomeOf(row) === "lost";
+    const redo = lost && row.cut < REDO_MAX;
+    if (row.again !== 1 && !redo) {
       drop(bot);
       return;
     }
-    setState(bot, "waiting", { again: 0, run: null, machine: null, grant_hash: null, reason: null, reason_at: null, try_at: 0, hold: 0, tries: 0 });
+    const at = now();
+    const due = redo ? Math.min(row.due_at, at) : row.due_at;
+    // What arrived meanwhile is served by the same run; the batch it waited for does not hold back the cut-off work.
+    setState(bot, "waiting", { again: 0, run: null, machine: null, grant_hash: null, reason: null, reason_at: null, try_at: 0, hold: 0, tries: 0, cut: redo ? row.cut + 1 : 0, due_at: due, ...(redo ? { last_at: at } : {}) });
+    if (redo) log({ event: "redo", bot, cut: row.cut + 1 });
     arm();
-    if (row.due_at <= now()) later(tryBot(bot));
+    if (due <= at) later(tryBot(bot));
   }
 
   const retry = (options) => {
@@ -282,7 +310,10 @@ export function botComputers(sql, deps) {
     if (row === null) return { state: "idle", computer: null, waiting: null, items: 0, dueAt: null, last: lastRun };
     if (row.state === "running" || row.state === "finishing") {
       const machine = row.machine ? machines.get(row.machine) : null;
-      return { state: "running", computer: row.machine ? { id: row.machine, name: machine?.name ?? "a computer" } : null, since: row.state_at, waiting: null, items: row.items, dueAt: null, last: lastRun };
+      // Its computer is not connected: nobody here knows whether the run goes on, so it is not called running there.
+      const seen = machine?.seenAt ?? row.state_at;
+      const gone = row.state === "running" && row.machine && !there(row) ? { since: seen, reason: "wentAway", long: now() - seen >= WAITING_SAID_MS } : null;
+      return { state: "running", computer: row.machine ? { id: row.machine, name: machine?.name ?? "a computer" } : null, since: row.state_at, waiting: gone, items: row.items, dueAt: null, last: lastRun };
     }
     const at = now();
     // Mail still inside its batch window is not waiting on anybody; past it, or refused once, it waits for a computer.
@@ -290,6 +321,9 @@ export function botComputers(sql, deps) {
     const waiting = overdue ? { since: row.due_at, ...(row.reason ? { reason: row.reason, reasonAt: row.reason_at } : {}), long: at - row.due_at >= WAITING_SAID_MS } : null;
     return { state: "waiting", computer: null, waiting, items: row.items, dueAt: row.due_at, last: lastRun };
   }
+
+  /** The computer its card names, idle or not: `any` has no name, and one that has left says so with null. */
+  const chosen = (id) => (id === null ? null : { id, name: id === ANY_COMPUTER ? null : (machines.get(id)?.name ?? null) });
 
   return {
     place,
@@ -340,9 +374,11 @@ export function botComputers(sql, deps) {
     async stop(bot) {
       const row = rowOf(bot);
       if (row === null || row.state !== "running" || !row.run) return { ok: true, stopped: false, state: row?.state ?? "idle" };
+      // Kept first: a computer that goes away before it answers ended a run nobody wants done again.
+      sql.exec("UPDATE ws_bot_computer SET reason = ? WHERE bot = ?", STOPPED, bot);
       await serveMachineCall(store, MACHINE_OPS.CANCEL, { runId: row.run, reason: "stopped" });
       const run = machines.run(row.run);
-      if (!run || run.state === "ended") await finishRun(row);
+      if (!run || run.state === "ended") await finishRun(rowOf(bot) ?? row);
       return { ok: true, stopped: true, state: "running" };
     },
 
@@ -369,6 +405,11 @@ export function botComputers(sql, deps) {
         } else if (row.state === "running") {
           const run = row.run ? machines.run(row.run) : null;
           if (!run || run.state === "ended") await finishRun(row);
+          else if (!there(row) && Number.isSafeInteger(run.deadline) && run.deadline <= at) {
+            // Past its deadline its access is gone and its own runner has stopped it: it is not waited for any longer.
+            machines.end(row.run, { outcome: "lost", error: "offline", wallMs: Math.max(0, run.deadline - run.startedAt) });
+            await finishRun(row);
+          }
           else if (at - row.state_at >= OVERRUN_MS) await this.stop(row.bot);
         } else if (row.state === "waiting" && at - row.last_at >= PENDING_KEPT_MS) drop(row.bot);
       }
@@ -392,7 +433,10 @@ export function botComputers(sql, deps) {
       }
       const theirs = card !== null && card !== undefined && handle(cardOwner(card)) !== "" && handle(cardOwner(card)) === handle(fields.owner);
       if (!theirs) return Response.json({ ok: false, code: "unknown_bot" });
-      if (fields.action === "status") return Response.json({ ok: true, status: status(bot), wants: runSettings(card.props).computer });
+      if (fields.action === "status") {
+        const wants = runSettings(card.props).computer;
+        return Response.json({ ok: true, status: status(bot), wants, chosen: chosen(wants) });
+      }
       if (fields.action === "stop") return Response.json(await this.stop(bot));
       if (fields.action === "wake") {
         if (!runsOnComputer(card.props)) return Response.json({ ok: false, code: "not_computer" });
@@ -433,7 +477,8 @@ export function viaComputer(computers, message, card) {
 export async function routeMachineEvent(event, { machines, computers, tex }) {
   const run = typeof event?.runId === "string" ? machines.run(event.runId) : null;
   const botRun = run?.chat === "bot" || (typeof event?.runId === "string" && computers?.owns(event.runId) === true);
-  if (!botRun && event?.kind !== "status") await tex(event);
+  // A turn's or a helper's caller reads its own run; the job objects these events are for do not know it.
+  if (!botRun && !isNode(run?.kind) && event?.kind !== "status") await tex(event);
   await computers?.event(event);
 }
 

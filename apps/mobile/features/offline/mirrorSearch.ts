@@ -1,6 +1,6 @@
 import { currentEpoch } from "./epoch";
 import type { CacheScope } from "./keys";
-import { isNotePath, mirroredBodyAt, parseIndex, type MirrorEntry, type MirrorIndex } from "./mirror";
+import { isNotePath, mirroredBodyAt, parseIndex, readIndex, type MirrorEntry, type MirrorIndex } from "./mirror";
 import type { MirrorStore } from "./mirrorStoreCore";
 
 /**
@@ -87,7 +87,8 @@ import type { MirrorStore } from "./mirrorStoreCore";
  * search is a scan over folded strings in memory. `offlineMirrorSearch.test.ts`
  * measures 3,000 synthetic notes of ~2.5KB and prints both numbers. Memory is
  * roughly twice the text of the notes searched — the original, for snippets,
- * and the folded copy — bounded per note by `MAX_SEARCHED_CHARS`.
+ * and the folded copy — bounded per note by `MAX_SEARCHED_CHARS`, and let go
+ * two minutes after the last search.
  */
 
 /** How many hits an answer carries. The gateway's own ceiling is fifty. */
@@ -228,8 +229,8 @@ interface Corpus {
   /** The store it was read from — a memo from one store never answers for another. */
   store: MirrorStore;
   epoch: number;
-  /** The index exactly as the store returned it, to skip a reconcile when nothing moved. */
-  raw: string;
+  /** The held index, or its text from a store that holds none, to skip a reconcile when nothing moved. */
+  seen: MirrorIndex | string;
   docs: Map<string, Doc>;
   encrypted: number;
 }
@@ -262,6 +263,18 @@ export function forgetMirrorSearch(workspaceId?: string): void {
   for (const key of [...corpora.keys()]) {
     if (workspaceId === undefined || key.endsWith(`\u001f${workspaceId}`)) corpora.delete(key);
   }
+}
+
+/** How long after the last search the notes' text stays in memory. */
+export const SEARCH_KEPT_MS = 2 * 60_000;
+let lettingGo: ReturnType<typeof setTimeout> | undefined;
+
+/** Twice the text of every note is a lot to hold for a search that is over. */
+function letGoLater(): void {
+  clearTimeout(lettingGo);
+  lettingGo = setTimeout(() => corpora.clear(), SEARCH_KEPT_MS);
+  // Under Node, in the tests, a waiting timer would keep the process alive.
+  (lettingGo as { unref?: () => void }).unref?.();
 }
 
 function docOf(path: string, etag: string, body: string): Doc {
@@ -298,11 +311,13 @@ async function reconcile(
   /** A sign-out or a forget since this began: nothing read is kept or answered. */
   const ended = () => currentEpoch() !== epoch || generation !== startedAt;
 
-  const raw = await store.readIndex(scope, workspaceId);
+  const raw = store.revision === undefined ? await store.readIndex(scope, workspaceId) : null;
+  const held = store.revision === undefined ? null : await readIndex(store, scope, workspaceId);
+  const seen = raw ?? held;
   if (ended()) return null;
-  if (previous !== undefined && raw !== null && previous.raw === raw) return previous;
-  const index: MirrorIndex | null = parseIndex(raw);
-  if (raw === null || index === null) {
+  if (previous !== undefined && previous.seen === seen) return previous;
+  const index = held ?? parseIndex(raw);
+  if (seen === null || index === null) {
     corpora.delete(key);
     return null;
   }
@@ -334,7 +349,7 @@ async function reconcile(
     });
   }
 
-  const corpus: Corpus = { store, epoch, raw, docs, encrypted };
+  const corpus: Corpus = { store, epoch, seen, docs, encrypted };
   corpora.set(key, corpus);
   return corpus;
 }
@@ -475,6 +490,7 @@ export async function searchMirror(
 ): Promise<DeviceSearchAnswer> {
   const limit = options.limit ?? DEFAULT_LIMIT;
   let corpus: Corpus | null;
+  letGoLater();
   try {
     corpus = await corpusFor(store, scope, workspaceId);
   } catch {

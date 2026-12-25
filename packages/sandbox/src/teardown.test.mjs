@@ -55,6 +55,8 @@ test("the cleanup empties a preview's bucket instead of leaving it behind (the o
 
 test("only a scoped token named for one of this pull request's buckets is revoked", async () => {
   assert.deepEqual(previewTokenOf("Context — pr7-ctx-abc123"), { bucket: "pr7-ctx-abc123", pr: "7" });
+  // The one key a preview's seeded workspaces share (apps/convex previewSharedKey.ts): the same revoke finds it.
+  assert.deepEqual(previewTokenOf("Context — pr7-ctx-shared"), { bucket: "pr7-ctx-shared", pr: "7" });
   for (const name of ["Context — ctx-abc123", "Context — staging-ctx-abc", "Context — pr07-ctx-a", "Context — pr7-ctx-", "Context — pr7-ctx-a b", "Deploy token", "Context — pr7-ctx-abc ", "x Context — pr7-ctx-abc", undefined]) {
     assert.equal(previewTokenOf(name), null, String(name));
   }

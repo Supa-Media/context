@@ -64,6 +64,7 @@ import {
   sealedTemporaryValidator,
   temporaryKeyStandingHandler,
 } from "./lib/managedProvisioningFns/temporaryKey";
+import { previewSharedKeyFor } from "./lib/managedProvisioningFns/previewSharedKey";
 import { retryManagedProvisioningHandler } from "./lib/managedProvisioningFns/retry";
 import {
   MANAGED_STORAGE_SETTLE_POLL_MS,
@@ -338,14 +339,19 @@ export const provisionManagedStorage = internalAction({
         is served on meanwhile, asked for together: the temporary one hangs off
         our own token, not off the key being minted (t114, 2026-12-01).
       */
-      const [minted, temporary] = await Promise.all([
-        createBucketScopedToken({
-          apiToken,
-          accountId,
-          bucket,
-          jurisdiction: "default",
-          permissionGroupId,
-          name: scopedTokenName(bucket),
+      const [key, temporary] = await Promise.all([
+        // A preview's seeded buckets share one key; everywhere else this is null and the bucket gets its own.
+        previewSharedKeyFor(ctx, bucket).then(async (shared) => {
+          if (shared !== null) return shared;
+          const minted = await createBucketScopedToken({
+            apiToken,
+            accountId,
+            bucket,
+            jurisdiction: "default",
+            permissionGroupId,
+            name: scopedTokenName(bucket),
+          });
+          return { accessKeyId: minted.id, secretAccessKey: await deriveS3SecretAccessKey(minted.value) };
         }),
         // Served at once on a temporary credential while the key just minted
         // settles; `null` keeps the old wait (`managedProvisioningFns/temporaryKey.ts`).
@@ -366,9 +372,8 @@ export const provisionManagedStorage = internalAction({
         *operator* token is never stored here either — it lives in `appSecrets`
         and was opened for this call alone.
       */
-      const secretAccessKey = await deriveS3SecretAccessKey(minted.value);
       const encryptedSecretAccessKey = await encryptSecret(
-        secretAccessKey,
+        key.secretAccessKey,
         requireKeyset(),
         {
           workspaceId: args.workspaceId,
@@ -383,7 +388,7 @@ export const provisionManagedStorage = internalAction({
             actorUserId: standing.ownerId,
             endpoint: r2Endpoint(accountId, "default"),
             bucket,
-            accessKeyId: minted.id,
+            accessKeyId: key.accessKeyId,
             encryptedSecretAccessKey,
             ...(temporary === null ? {} : { temporary }),
           },
@@ -397,7 +402,7 @@ export const provisionManagedStorage = internalAction({
             sourceBindingId: standing.bindingId,
             endpoint: r2Endpoint(accountId, "default"),
             bucket,
-            accessKeyId: minted.id,
+            accessKeyId: key.accessKeyId,
             encryptedSecretAccessKey,
           },
         );

@@ -5,8 +5,9 @@
  * - **Buckets are emptied before they are deleted.** R2 refuses to delete a
  *   bucket that holds objects, and a preview's managed buckets always hold its
  *   seeded notes, so a bare DELETE left every one of them behind.
- * - **The bucket-scoped R2 tokens are revoked.** Managed provisioning mints one
- *   account token per bucket, named `Context — <bucket>`
+ * - **The bucket-scoped R2 tokens are revoked.** The seeded workspaces share one,
+ *   `Context — pr<N>-ctx-shared`, and any other bucket has its own, named
+ *   `Context — <bucket>`
  *   (apps/convex/functions/lib/cloudflare/naming.ts `scopedTokenName`). Only a
  *   token whose name is exactly that, for a `pr<N>-ctx-` bucket, is touched.
  * - **The Convex preview deployment is deleted**, with its data, env vars and

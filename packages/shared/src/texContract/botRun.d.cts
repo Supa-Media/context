@@ -14,6 +14,8 @@ export interface BotRunMessage {
   text?: string;
   /** On a timed wake (`type: "work"`), the open rows it is for. */
   plan?: Record<string, { count: number; rows: Record<string, unknown>[] }>;
+  /** The messages that waited with this one: what each is and where, with no words. At most twenty. */
+  others?: Pick<BotRunMessage, "type" | "note" | "area" | "from" | "thread" | "topic" | "form">[];
 }
 export interface BotRunSession {
   workspaceId: string;
@@ -76,6 +78,8 @@ export const BOT_HELPER_TTL_MS: number;
 export const BOT_LIMITS: readonly BotLimit[];
 export const TODAYS_PATH: readonly string[];
 export function readBotRunAnswer(value: unknown): BotRunAnswer;
+/** `TexRoutines.botStatus`'s answer; null for one that can't be read. */
+export function readBotStatus(value: unknown): "idle" | "running" | null;
 export function readHelperCall(value: unknown): BotHelperCall | null;
 export function readWakeCall(value: unknown): BotWakeCall | null;
 export function readLostCall(value: unknown): BotLostCall | null;

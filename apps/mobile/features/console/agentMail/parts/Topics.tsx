@@ -1,28 +1,30 @@
 /** The rows the middle column holds: a chat's threads, and Asks. */
 
-import { Fragment, useDeferredValue, useState, type ReactNode } from "react";
-import { StyleSheet } from "react-native";
+import { Fragment, useDeferredValue, useEffect, useState, type ReactNode } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
+import { backWords } from "../data/later";
 import type { Section } from "../data/askList";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, peopleKnown, shownSides } from "../data/names";
 import { waitingId } from "../data/outgoing";
-import { doneGroup, orderAsks, orderMine, orderThreads, rowTime, threadLine } from "../data/words";
+import { doneGroup, orderAsks, orderLater, orderMine, orderThreads, questionOf, rowTime, threadLine } from "../data/words";
 import { FIRST_ROWS, useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
 import { AskLine } from "./AskRow";
 import { Loading } from "../../../design/components/Loading";
 import { DidNotLoad, Head, listInset } from "./Bits";
+import { WhenBox } from "./LaterMenu";
 import { useMailLook } from "./look";
 import { MailRow } from "./MailRow";
 import { TopicHead } from "./TopicHead";
 import { TopicRow } from "./TopicRow";
 import type { TopicPicks } from "./useTopicPicks";
-import type { AskActs } from "./useAskActs";
+import { TABS, type AskActs } from "./useAskActs";
 
 /** Beside an open thread the rows are drawn tighter. */
 interface Shape {
@@ -44,6 +46,12 @@ export function TopicRows({
   onExpect,
   onClosed,
   onDone,
+  wanted,
+  onArrived,
+  onUnread,
+  turns,
+  clock,
+  onLater,
   onRetry,
 }: Shape & {
   chat: ChatThreads | undefined;
@@ -61,38 +69,75 @@ export function TopicRows({
   /** A pointer rests on this thread, or a finger is on it. */
   onExpect?: (thread: string) => void;
   onClosed: () => void;
-  /** Marks these done; answers why some were not, or null. */
-  onDone: (threads: readonly string[]) => Promise<string | null>;
+  /** Marks these done. */
+  onDone: (threads: readonly string[]) => void;
+  /** The topic the keyboard goes to, or `TABS`; null when it goes nowhere. */
+  wanted: string | null;
+  onArrived: () => void;
+  /** Marks these unread; answers why some were not, or null. */
+  onUnread: (threads: readonly string[]) => Promise<string | null>;
+  /** What the reader has to answer here, by thread: `back_at` says when one put off is back. */
+  turns: ReadonlyMap<string, AskRow>;
+  clock: () => number;
+  /** Puts these off until then, or with null brings them back. The line at the foot says so, with Undo. */
+  onLater: (threads: readonly string[], until: number | null) => void;
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const threads = chat?.open.rows ?? null;
   const two = shownSides(parties).length > 1;
   // One line a row needs a pointer's width; a phone, or a list beside a thread, keeps the two-line row.
   const lines = !look.compact && !narrow;
-  const done = async (which: readonly string[]) => {
-    setBusy(true);
-    setProblem(await onDone(which));
-    setBusy(false);
+  const done = (which: readonly string[]) => {
+    setProblem(null);
+    onDone(which);
   };
+  useEffect(() => {
+    if (wanted === null) return;
+    onArrived();
+    if (Platform.OS !== "web") return;
+    const at = (name: string) => [...document.querySelectorAll<HTMLElement>("[data-testid]")].find((each) => each.dataset.testid === name);
+    at(wanted === TABS ? "agent-mail-topics-tab-open" : `agent-mail-topic-${wanted}`)?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time the keyboard is sent here.
+  }, [wanted]);
+  /** The topics a time is being picked for, and whether they are the picked ones. */
+  const [when, setWhen] = useState<{ threads: readonly string[]; bar: boolean } | null>(null);
+  const put = (which: readonly string[], until: number | null) => {
+    setWhen(null);
+    onLater(which, until);
+  };
+  const laterOf = (which: readonly string[], bar: boolean) => ({
+    off: which.every((each) => turns.get(each)?.back_at != null),
+    now: clock,
+    onPut: (until: number | null) => put(which, until),
+    onWhen: () => setWhen({ threads: which, bar }),
+  });
+  const whenBox = (which: readonly string[]) => (
+    <View style={styles.when}>
+      <WhenBox lead={false} back={which.length === 1 ? (turns.get(which[0]!)?.back_at ?? null) : null} clock={clock} onPick={(until) => put(which, until)} onNotNow={() => setWhen(null)} />
+    </View>
+  );
+  const unread = async (which: readonly string[]) => setProblem(await onUnread(which));
   const line = (row: ThreadRow) => {
-    const { words, waiting } = threadLine(row, me, people, two);
+    const turn = turns.get(row.thread);
+    const back = row.state === "closed" ? null : (turn?.back_at ?? null);
+    const said = threadLine(row, me, people, two);
+    const { words, waiting } = back === null ? said : { words: backWords(back, now), waiting: false };
     const time = rowTime(row.last_at, now);
     // A closed one needs nothing from the reader, so it is never drawn as new.
     const fresh = row.unread && row.state !== "closed";
     const label = [row.topic, words, time, fresh ? "New mail" : null].filter(Boolean).join(". ");
     if (!lines) return <MailRow key={row.thread} title={row.topic} line={words} waiting={waiting} time={time} on={open === row.thread} quiet={row.state === "closed"} read={!fresh} narrow={narrow} label={label} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
-    const mine = row.waiting_on === me && row.state !== "closed" && row.refused !== true;
-    return (
+    const mine = back === null && row.waiting_on === me && row.state !== "closed" && row.refused !== true;
+    const drawn = (
       <TopicRow
         key={row.thread}
         thread={row.thread}
         subject={row.topic}
         // The arrow says it waits on the reader, so the line is free to say what was asked.
-        words={mine && row.excerpt !== "" ? row.excerpt : words}
+        words={mine && row.excerpt !== "" ? questionOf(row.excerpt) : words}
         time={time}
         on={open === row.thread}
         fresh={fresh}
@@ -104,9 +149,12 @@ export function TopicRows({
         onPress={() => (picks.picked.size > 0 && row.state !== "closed" ? picks.pick(row.thread) : onThread(row))}
         onIntent={() => onExpect?.(row.thread)}
         onPick={() => picks.pick(row.thread)}
-        onDone={() => void done([row.thread])}
+        onDone={() => done([row.thread])}
+        onUnread={() => void unread([row.thread])}
+        later={turn === undefined ? null : laterOf([row.thread], false)}
       />
     );
+    return when !== null && !when.bar && when.threads[0] === row.thread ? <Fragment key={row.thread}>{drawn}{whenBox(when.threads)}</Fragment> : drawn;
   };
   if (threads === null) {
     return (
@@ -118,7 +166,7 @@ export function TopicRows({
   }
   const count = chat?.closedCount ?? 0;
   if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{title === null ? `Nothing between you and ${namesOf(parties)} yet` : "No messages yet"}</Text>;
-  const ordered = orderThreads(threads);
+  const ordered = orderThreads(threads, (thread) => turns.get(thread)?.back_at != null);
   const pickable = ordered.filter((each) => waitingId(each.thread) === null).map((each) => each.thread);
   return (
     <>
@@ -132,10 +180,12 @@ export function TopicRows({
         room={lines}
         onAll={() => picks.all(pickable)}
         onClear={picks.clear}
-        onDone={() => void done([...picks.picked])}
-        busy={busy}
+        onDone={() => done([...picks.picked])}
+        onUnread={threads.some((each) => picks.picked.has(each.thread) && !each.unread) ? () => void unread([...picks.picked]) : undefined}
+        later={picks.picked.size > 0 && [...picks.picked].every((each) => turns.has(each)) ? laterOf([...picks.picked], true) : undefined}
         problem={problem}
       />
+      {when?.bar === true && when.threads.some((each) => picks.picked.has(each)) ? whenBox([...picks.picked]) : null}
       {closedShown ? (
         <>
           {count === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-done">Nothing done yet</Text> : (chat?.closed.rows ?? []).map((row, at, rows) => {
@@ -196,7 +246,7 @@ export function AskRows({
   const drawn = useRows();
   // A thread opening beside the list makes every row narrower: those past the first screen just after it is drawn.
   const later = useDeferredValue(narrow);
-  const mineHead = (end?: ReactNode) => <Head words="Waiting on you" end={end} first inset={narrow ? space.x3 : 0} />;
+  const mineHead = (end?: ReactNode) => <Head words="Your turn" count={asks.sections?.you.length ? asks.counts?.you : undefined} end={end} first inset={narrow ? space.x3 : 0} />;
   if (asks.sections === null) {
     return (
       <>
@@ -206,7 +256,8 @@ export function AskRows({
       </>
     );
   }
-  const { you, directs, team } = asks.sections;
+  const { you, directs, team, later: off } = asks.sections;
+  const others = orderAsks([...directs, ...team]);
   const line = (ask: AskRow, mine: boolean, at: number) => {
     if (at >= drawn) return null;
     // An ask made on a page may not say who made it. Then the page is what it is known by, and nobody is made up.
@@ -214,19 +265,19 @@ export function AskRows({
     const on = open !== null && (open === ask.thread || open === ask.ask);
     return <AskLine key={ask.ask} ask={ask} mine={mine} parties={parties} people={people} me={me} now={now} on={on} narrow={at < FIRST_ROWS ? narrow : later} known={known} acts={acts} onAsk={press} onExpect={expect} />;
   };
-  const all = (of: Section) => {
-    const left = asks.next !== null || asks.sections![of].some((each) => each.settles !== false && !acts.picked.has(each.ask));
-    return acts.picked.size === 0 || !left ? null : <TextLink label="Select all" onPress={() => acts.pickAll(of)} style={{ fontSize: look.meta }} testID="agent-mail-select-all" />;
+  const all = (...parts: Section[]) => {
+    const left = asks.next !== null || parts.some((of) => asks.sections![of].some((each) => each.settles !== false && !acts.picked.has(each.ask)));
+    return acts.picked.size === 0 || !left ? null : <TextLink label="Select all" onPress={() => parts.forEach(acts.pickAll)} style={{ fontSize: look.meta }} testID="agent-mail-select-all" />;
   };
   return (
     <>
       {mineHead(all("you"))}
       {first}
       {you.length === 0 && first === null ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : orderMine(you).map((each, at) => line(each, true, at))}
-      {directs.length === 0 ? null : <Head words="Waiting on your directs" end={all("directs")} inset={narrow ? space.x3 : 0} />}
-      {orderAsks(directs).map((each, at) => line(each, false, you.length + at))}
-      {team.length === 0 ? null : <Head words="Waiting on your team" end={all("team")} inset={narrow ? space.x3 : 0} />}
-      {orderAsks(team).map((each, at) => line(each, false, you.length + directs.length + at))}
+      {off.length === 0 ? null : <Head words="Later" count={off.length} inset={narrow ? space.x3 : 0} />}
+      {orderLater(off).map((each, at) => line(each, true, you.length + at))}
+      {others.length === 0 ? null : <Head words="Waiting on others" count={asks.counts === null ? undefined : asks.counts.directs + asks.counts.team} end={all("directs", "team")} inset={narrow ? space.x3 : 0} />}
+      {others.map((each, at) => line(each, false, you.length + off.length + at))}
       {asks.failed ? <DidNotLoad what="The rest" retry={onRetry} /> : asks.loading && asks.next !== null ? <Loading style={listInset} words="Loading more" /> : null}
     </>
   );
@@ -234,6 +285,8 @@ export function AskRows({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    // In line with a topic's subject, past its box and its arrow.
+    when: { paddingLeft: 74, paddingTop: space.x2, paddingBottom: space.x3, gap: space.x3 },
     muted: { color: colors.muted },
     none: { textAlign: "center" },
     nothing: { paddingVertical: space.x2 },
