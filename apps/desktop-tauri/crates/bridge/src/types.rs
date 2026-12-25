@@ -61,6 +61,9 @@ pub struct CaptureSummary {
     /// Chunks of audio produced. Zero means the microphone gave nothing.
     pub frames: u32,
     pub pending: u32,
+    /// Pieces of audio still to be sent. Their words reach the note and not the
+    /// page, so above zero the page must not call the meeting empty.
+    pub audio_waiting: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -218,6 +221,9 @@ pub struct MeetingWriteAck {
     pub queued: bool,
     pub note_path: Option<String>,
     pub rejected: Option<Rejection>,
+    /// Pieces of this meeting's audio still to be sent. Above zero its finalize
+    /// waits here, and the page must not file the note itself.
+    pub audio_waiting: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

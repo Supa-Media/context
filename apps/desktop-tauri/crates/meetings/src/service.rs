@@ -85,6 +85,7 @@ pub struct Summary {
     pub segments: u64,
     pub frames: u64,
     pub pending: usize,
+    pub audio_waiting: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -100,6 +101,7 @@ pub struct WriteAck {
     pub session_id: String,
     pub queued: bool,
     pub note_path: Option<String>,
+    pub audio_waiting: usize,
     pub rejected: Option<Rejected>,
 }
 
@@ -563,11 +565,14 @@ impl Service {
         context: Option<&str>,
     ) -> Result<WriteAck, String> {
         self.controller.address(session_id, context);
+        let audio_waiting = self.controller.audio_waiting(session_id);
         if kind == WriteKind::Finalize && self.controller.hold_ending(session_id, &body, context) {
             return Ok(WriteAck {
                 session_id: session_id.to_owned(),
                 queued: true,
                 note_path: None,
+                // At least one, or the page would take the meeting back.
+                audio_waiting: audio_waiting.max(1),
                 rejected: None,
             });
         }
@@ -594,6 +599,7 @@ impl Service {
             } else {
                 None
             },
+            audio_waiting,
             rejected,
         })
     }
@@ -603,7 +609,17 @@ impl Service {
     /// End the meeting and send what can be sent. A meeting that already ended
     /// is only cleared away.
     pub fn end_meeting(&self) -> Option<SessionView> {
+        self.finish().0
+    }
+
+    /// Also answers how many pieces of audio were waiting while the page could
+    /// still hear. The words of those may reach the note and never the page.
+    fn finish(&self) -> (Option<SessionView>, usize) {
         let finished = self.controller.end();
+        let audio_waiting = self
+            .controller
+            .view()
+            .map_or(0, |view| self.controller.audio_waiting(&view.id));
         (self.events)(Event::Changed);
         if finished.is_some() {
             self.queue.drain();
@@ -614,14 +630,15 @@ impl Service {
                 episode_key(&watching.detector).map(|episode| (episode, Decision::Declined));
         }
         self.controller.clear();
-        finished
+        (finished, audio_waiting)
     }
 
     /// The page's Stop. Pressed twice, or after the microphone died, it
     /// answers with the last meeting's numbers.
     pub fn stop_from_console(&self) -> Summary {
         let last = self.controller.view();
-        let Some(finished) = self.end_meeting().or(last) else {
+        let (finished, audio_waiting) = self.finish();
+        let Some(finished) = finished.or(last) else {
             return self.watching.lock().unwrap().last_summary.clone();
         };
         let summary = Summary {
@@ -631,6 +648,7 @@ impl Service {
             duration_ms: finished.recorded_ms,
             segments: finished.segments,
             frames: finished.frames,
+            audio_waiting,
         };
         self.watching.lock().unwrap().last_summary = summary.clone();
         summary

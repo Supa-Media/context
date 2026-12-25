@@ -19,21 +19,14 @@ use crate::evidence::evidence_line;
 use crate::gateway::{Gateway, Http, MeetingQueue, WriteKind};
 use crate::notices;
 use crate::protocol::{
-    chunk_id, segment_id, transcribe_route, Channel, TranscriptSegment, DRAIN_INTERVAL_MS,
-    MAX_INFLIGHT_CHUNKS,
+    chunk_id, segment_id, transcribe_route, Channel, TranscriptSegment, MAX_INFLIGHT_CHUNKS,
 };
+pub use crate::refusal::Patience;
+use crate::refusal::{refusal_of, Refusal};
 use crate::spool::{About, Piece, Spool};
 
 const TIMEOUT: Duration = Duration::from_secs(45);
 const MIME_TYPE: &str = "audio/wav";
-
-/// How long a meeting keeps trying after "I do not know that meeting", once
-/// its row has gone out.
-///
-/// The row travels through the outbox and the audio does not, so the first
-/// answers can honestly be "not yet". Two drain periods is long enough for the
-/// row to have had its turn, twice.
-pub const NOT_YET_GRACE: Duration = Duration::from_millis(2 * DRAIN_INTERVAL_MS);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Heard {
@@ -45,34 +38,6 @@ pub enum Heard {
 
 /// Told which meeting, and what.
 pub type HeardSink = Arc<dyn Fn(&str, Heard) + Send + Sync>;
-
-#[derive(Debug, PartialEq, Eq)]
-enum Refusal {
-    /// This account or this gateway does not transcribe. Nobody will ever turn
-    /// this audio into words, so it is not kept either.
-    NoTranscription,
-    /// This piece, for its own sake.
-    Piece,
-    NotYet,
-    /// The gateway took it and got nowhere: an outage, or a piece that breaks
-    /// the transcriber. One answer cannot tell which.
-    Failed,
-    /// Nothing to do with the piece: the network, the sign-in, too many at once.
-    Later,
-}
-
-fn refusal_of(status: u16, code: &str) -> Refusal {
-    match status {
-        405 | 501 => Refusal::NoTranscription,
-        // "Not yours", "not there" and "not written yet" are one answer on
-        // purpose, so one 404 must never end a meeting.
-        404 => Refusal::NotYet,
-        _ if code == "meeting_forbidden" => Refusal::NoTranscription,
-        _ if code == "meeting_invalid" => Refusal::Piece,
-        500.. => Refusal::Failed,
-        _ => Refusal::Later,
-    }
-}
 
 /// How often a piece may fail while others get through before it is set aside.
 const MAX_FAILURES: u32 = 3;
@@ -101,6 +66,8 @@ struct Meeting {
     sent: HashMap<Channel, u64>,
     closed: Option<Closed>,
     not_yet_since: Option<Instant>,
+    /// Since when every answer has been that it does not transcribe.
+    refused_since: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -122,7 +89,7 @@ struct Shared {
     gateway: Arc<dyn Gateway>,
     queue: Arc<dyn MeetingQueue>,
     sink: HeardSink,
-    grace: Duration,
+    patience: Patience,
     spool: Spool,
     state: Mutex<State>,
     landed: Condvar,
@@ -143,7 +110,7 @@ impl Courier {
         gateway: Arc<dyn Gateway>,
         queue: Arc<dyn MeetingQueue>,
         spool: Spool,
-        grace: Duration,
+        patience: Patience,
         sink: HeardSink,
     ) -> Self {
         let shared = Arc::new(Shared {
@@ -151,12 +118,13 @@ impl Courier {
             gateway,
             queue,
             sink,
-            grace,
+            patience,
             spool,
             state: Mutex::default(),
             landed: Condvar::new(),
             endings: Mutex::new(()),
         });
+        let turns = patience.not_yet / 2;
         let (wake, woken) = mpsc::channel();
         let sender = Arc::downgrade(&shared);
         let spawned = std::thread::Builder::new()
@@ -175,14 +143,14 @@ impl Courier {
                     match asked {
                         Err(mpsc::RecvTimeoutError::Disconnected) => return,
                         Ok(Wake::InTurn) => {
-                            turn.get_or_insert_with(|| Instant::now() + grace / 2);
+                            turn.get_or_insert_with(|| Instant::now() + turns);
                         }
                         Ok(Wake::Now) | Err(mpsc::RecvTimeoutError::Timeout) => {
                             let Some(shared) = sender.upgrade() else {
                                 return;
                             };
                             let left = shared.send_what_waits();
-                            turn = left.then(|| Instant::now() + grace / 2);
+                            turn = left.then(|| Instant::now() + turns);
                         }
                     }
                 }
@@ -207,6 +175,7 @@ impl Courier {
         meeting.about.page = page;
         meeting.closed = None;
         meeting.not_yet_since = None;
+        meeting.refused_since = None;
         // This app's own meetings are filed in the person's own workspace.
         meeting.about.addressed |= !page;
     }
@@ -313,6 +282,11 @@ impl Courier {
         }
         drop(state);
         let _ = self.wake.send(Wake::Now);
+    }
+
+    /// How many pieces of a meeting are still on this computer to be sent.
+    pub fn waiting(&self, session: &str) -> usize {
+        self.shared.spool.waiting(session).len()
     }
 
     /// Put a meeting's ending aside until its audio is in. False when nothing
@@ -471,7 +445,10 @@ impl Shared {
     fn send(&self, piece: &Piece, data: &[u8], kept: bool, late: bool) -> Sent {
         let session = &*piece.session;
         let about = self.about(session);
-        let refusal = match self.post(piece, data, about.context.as_deref()) {
+        let answer = self.post(piece, data, about.context.as_deref());
+        let for_good =
+            self.refused_for_good(session, matches!(answer, Err(Refusal::NoTranscription)));
+        let refusal = match answer {
             Ok(answer) => {
                 self.got_through(piece);
                 if self.deliver(piece, &answer, &about, late) {
@@ -494,6 +471,9 @@ impl Shared {
             Refusal::Piece => {
                 self.spool.set_aside(piece);
                 (Some(notices::CHUNK_FAILED), Sent::Done)
+            }
+            Refusal::NoTranscription if !for_good => {
+                (Some(notices::TRANSCRIPTION_REFUSED), Sent::NotThisMeeting)
             }
             Refusal::NoTranscription => (
                 self.close(session, Closed::NoTranscription),
@@ -537,19 +517,35 @@ impl Shared {
         if self.queue.standing(session).waiting > 0 {
             return false;
         }
+        self.meeting(session, |meeting| {
+            let since = meeting.not_yet_since.get_or_insert_with(Instant::now);
+            since.elapsed() >= self.patience.not_yet
+        })
+    }
+
+    /// Whether the gateway has said for long enough, and nothing else, that it
+    /// does not transcribe. Any other answer starts the time again.
+    fn refused_for_good(&self, session: &str, refused: bool) -> bool {
+        self.meeting(session, |meeting| {
+            if !refused {
+                meeting.refused_since = None;
+                return false;
+            }
+            let since = meeting.refused_since.get_or_insert_with(Instant::now);
+            since.elapsed() >= self.patience.refused
+        })
+    }
+
+    /// What is known of a meeting, which may be from an earlier run.
+    fn meeting<T>(&self, session: &str, with: impl FnOnce(&mut Meeting) -> T) -> T {
         let mut state = self.state.lock().unwrap();
-        let meeting = state.meetings.entry(session.to_owned()).or_insert_with(|| {
+        with(state.meetings.entry(session.to_owned()).or_insert_with(|| {
             let about = self.spool.about(session).unwrap_or_default();
             Meeting {
                 about,
                 ..Meeting::default()
             }
-        });
-        meeting
-            .not_yet_since
-            .get_or_insert_with(Instant::now)
-            .elapsed()
-            >= self.grace
+        }))
     }
 
     /// No more of this meeting is sent. Answers what to say, once.
@@ -659,26 +655,5 @@ impl Shared {
         }
         (self.sink)(&piece.session, Heard::Segments(segments));
         true
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_refusal_costs_the_audio_only_when_nobody_will_ever_take_it() {
-        assert_eq!(refusal_of(501, ""), Refusal::NoTranscription);
-        assert_eq!(refusal_of(405, ""), Refusal::NoTranscription);
-        assert_eq!(
-            refusal_of(403, "meeting_forbidden"),
-            Refusal::NoTranscription
-        );
-        assert_eq!(refusal_of(400, "meeting_invalid"), Refusal::Piece);
-        assert_eq!(refusal_of(404, "meeting_forbidden"), Refusal::NotYet);
-        for status in [401, 403, 429] {
-            assert_eq!(refusal_of(status, ""), Refusal::Later);
-        }
-        assert_eq!(refusal_of(503, "meeting_unavailable"), Refusal::Failed);
     }
 }
