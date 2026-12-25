@@ -91,6 +91,7 @@ export const listFlags = query({
         why: v.union(v.string(), v.null()),
         override: v.union(v.string(), v.null()),
         undo: v.union(settingValidator, v.null()),
+        undoEveryone: v.boolean(),
       }),
     ),
   }),

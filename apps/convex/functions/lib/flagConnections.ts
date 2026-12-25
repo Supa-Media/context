@@ -236,6 +236,7 @@ export async function flagChanges(ctx: QueryCtx) {
       why: text("why"),
       override: text("override"),
       undo: undoable ? from : null,
+      undoEveryone: undoable && modeOf(flagId, from) === "everyone",
     });
     if (out.length >= CHANGES_SHOWN) break;
   }

@@ -258,10 +258,14 @@ describe("the record and the undo", () => {
     expect(JSON.stringify(event)).not.toContain(token);
 
     const [change] = (await console.query(api.functions.featureFlags.listFlags, {})).changes;
-    expect(change).toMatchObject({ flagId: "tex.sample", from: "default", to: "people", who: "@staffer", connection: "Claude for work", why: up.why, undo: "default" });
+    expect(change).toMatchObject({ flagId: "tex.sample", from: "default", to: "people", who: "@staffer", connection: "Claude for work", why: up.why, undo: "default", undoEveryone: false });
     await console.mutation(api.functions.featureFlags.setFlagMode, { flagId: "tex.sample", mode: change!.undo! });
     expect(await row(t, "tex.sample")).toBeNull();
     const after = (await console.query(api.functions.featureFlags.listFlags, {})).changes;
     expect(after.map((c) => [c.connection, c.undo])).toEqual([[null, "people"], ["Claude for work", null]]);
+
+    // Undoing back to a default that is on for everyone says so, so the console asks first.
+    await call(t, token, { flag: "app.default-on", to: "off", why: "it breaks sign-up" });
+    expect((await console.query(api.functions.featureFlags.listFlags, {})).changes[0]).toMatchObject({ undo: "default", undoEveryone: true });
   });
 });

@@ -54,8 +54,8 @@ function fakeListed() {
       { grantId: "gr_other", name: "ChatGPT", who: "@nora", mine: false, allowed: true, connectedAt: Date.now() - 9 * 86400e3, lastUsedAt: null },
     ],
     changes: [
-      { id: "ch_2", at: Date.now() - 60e3, flagId: "search.v2", label: "Search v2", from: "default", to: "off", who: "@nora", connection: "ChatGPT", why: "it <i>broke</i>", override: null, undo: "default" },
-      { id: "ch_1", at: Date.now() - 120e3, flagId: "mail.in-notes", label: "Mail in notes", from: null, to: "people", who: "@maya", connection: null, why: null, override: null, undo: null },
+      { id: "ch_2", at: Date.now() - 60e3, flagId: "search.v2", label: "Search v2", from: "default", to: "off", who: "@nora", connection: "ChatGPT", why: "it <i>broke</i>", override: null, undo: "default", undoEveryone: false },
+      { id: "ch_1", at: Date.now() - 120e3, flagId: "mail.in-notes", label: "Mail in notes", from: null, to: "people", who: "@maya", connection: null, why: null, override: null, undo: null, undoEveryone: false },
     ],
   };
 }
@@ -312,5 +312,16 @@ describe("Flags page: AI connections and the record", () => {
     expect(d.setMode).not.toHaveBeenCalled();
     await acts.flagundo!(el({ id: "ch_2" }), asD(d));
     expect(d.setMode).toHaveBeenCalledWith({ flagId: "search.v2", mode: "default" });
+  });
+
+  it("asks before an undo that turns a flag back on for everyone, as the Everyone button does", async () => {
+    const d = fakeData();
+    Object.assign(d.listed.changes[0]!, { undoEveryone: true });
+    await acts.flagundo!(el({ id: "ch_2" }), asD(d));
+    expect(d.setMode).not.toHaveBeenCalled();
+    expect(flagsPage.render!(asD(d))).toContain("Turn Search v2 on for everyone?");
+    await acts.flagundoall!(el({ id: "ch_2" }), asD(d));
+    expect(d.setMode).toHaveBeenCalledWith({ flagId: "search.v2", mode: "default" });
+    expect(S.confirm).toBeNull();
   });
 });

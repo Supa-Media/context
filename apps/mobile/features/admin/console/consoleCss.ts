@@ -250,6 +250,7 @@ ${ROOT_VARS}
 .sc .field textarea{resize:vertical;min-height:70px}
 .sc textarea.code{font-family:var(--mono);font-size:var(--t-meta);min-height:220px}
 .sc .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sc .row.listed{padding:6px 0;border-bottom:1px solid var(--line)}
 .sc .chips{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
 .sc .need .chips{flex:1;min-width:0;justify-content:flex-end}
 .sc .chipx{display:inline-flex;align-items:center;gap:2px;border:none;padding:2px 0;font-size:var(--t-ui);background:none;margin-right:10px}
@@ -326,7 +327,7 @@ ${ROOT_VARS}
   .sc .kpis{grid-template-columns:1fr 1fr}
   .sc .graphs{grid-template-columns:minmax(0,1fr)}
   .sc .seg button,.sc .ib,.sc .thm button{min-width:44px;min-height:44px;justify-content:center}
-  .sc .rowi,.sc td .ghost,.sc td .primary{min-height:44px}
+  .sc .rowi,.sc td .ghost,.sc td .primary,.sc .listed .ghost,.sc .listed .primary{min-height:44px}
   .sc .phead h1{flex-basis:100%}.sc .phead .seg{margin-left:-14px}
   .sc .pph{align-items:center}
   .sc .kpis>*:last-child:nth-child(odd){grid-column:span 2}

@@ -8,7 +8,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { ago } from "./ago";
-import { confirmBox, esc, ic, panel, pickedIf, waitBox } from "../kit";
+import { confirmBox, esc, ic, panel, pickedIf, pill, waitBox } from "../kit";
 import { S, render, toast } from "../state";
 import type { ConsolePage } from "../types";
 
@@ -134,7 +134,7 @@ const SETTING_WORDS: Record<string, string> = { off: "Off", people: "Testers", e
 const settingWord = (s: string | null) => (s === null ? "" : (SETTING_WORDS[s] ?? s));
 
 /** A row's name over its facts. */
-const words = (name: string, facts: string) => `<span style="flex:1 1 150px;min-width:0"><span class="nm">${esc(name)}</span><div class="sub">${esc(facts)}</div></span>`;
+const words = (name: string, facts: string, status = "") => `<span style="flex:1 1 150px;min-width:0"><span class="nm">${esc(name)}</span>${status ? ` ${status}` : ""}<div class="sub">${esc(facts)}</div></span>`;
 
 function connectionRow(c: Connection, confirming: boolean) {
   const facts = [c.mine ? "" : c.who, `connected ${ago(c.connectedAt)}`, c.lastUsedAt === null ? "never used" : `used ${ago(c.lastUsedAt)}`].filter(Boolean).join(" · ");
@@ -144,7 +144,7 @@ function connectionRow(c: Connection, confirming: boolean) {
     : confirming
       ? confirmBox(`Let ${esc(c.name)} change any flag?`, "Allow", "aiallow", c.grantId)
       : `<button class="ghost" data-act="aiask" data-id="${id}" aria-label="Allow ${esc(c.name)}">Allow</button>`;
-  return `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)">${words(c.name, facts)}${c.allowed ? '<span class="sub">Can change flags</span>' : ""}${act}</div>`;
+  return `<div class="row listed">${words(c.name, facts, c.allowed ? pill("Can change flags", "ok") : "")}${act}</div>`;
 }
 
 /** The person's own AI connections, each of which may change flags only once they press Allow here. */
@@ -154,21 +154,44 @@ function connectionsPanel(connections: Connection[]) {
   return panel("fl-ai", "AI connections", allowed === 0 ? "none can change flags" : `${allowed} can change flags`, body);
 }
 
-function changeRow(c: Change) {
+function changeRow(c: Change, confirming: boolean) {
   const by = c.connection === null ? c.who : `${c.who} through ${c.connection}`;
   const line = [by, ago(c.at), c.why ?? "", c.override === null ? "" : `skipped the wait: ${c.override}`].filter(Boolean).join(" · ");
   const moved = c.from === null ? settingWord(c.to) : `${settingWord(c.from)} to ${settingWord(c.to)}`;
-  const undo = c.undo === null ? "" : `<button class="ghost" data-act="flagundo" data-id="${esc(c.id)}" aria-label="Undo ${esc(c.label)}">Undo</button>`;
-  return `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)">${words(`${c.label}: ${moved}`, line)}${undo}</div>`;
+  const back = settingWord(c.undo).toLowerCase();
+  const undo =
+    c.undo === null
+      ? ""
+      : confirming
+        ? confirmBox(`Turn ${esc(c.label)} on for everyone?`, "Turn on", "flagundoall", c.id)
+        : `<button class="ghost" data-act="flagundo" data-id="${esc(c.id)}" aria-label="Undo ${esc(c.label)}: back to ${back}">Back to ${back}</button>`;
+  return `<div class="row listed">${words(`${c.label}: ${moved}`, line)}${undo}</div>`;
 }
 
 function changesPanel(changes: Change[]) {
-  return changes.length ? panel("fl-changes", "Recent changes", "", changes.map(changeRow).join("")) : "";
+  return changes.length ? panel("fl-changes", "Recent changes", "", changes.map((c) => changeRow(c, S.confirm === "flagundoall" + c.id)).join("")) : "";
 }
 
 /** The act's flag, by the id its button carries. */
 function flagOf(d: FlagsData | undefined, id: string | undefined): Flag | undefined {
   return d?.listed?.flags.find((f) => f.id === id);
+}
+
+function changeOf(d: FlagsData | undefined, id: string | undefined): Change | undefined {
+  return d?.listed?.changes.find((c) => c.id === id);
+}
+
+/** Put a flag back to what it was before one change, where the server says that can still be done. */
+async function undoChange(d: FlagsData | undefined, change: Change | undefined) {
+  if (!d || !change || change.undo === null) return;
+  try {
+    await d.setMode({ flagId: change.flagId, mode: change.undo });
+    toast(`${change.label} is back to ${settingWord(change.undo).toLowerCase()}`);
+  } catch (error) {
+    toast(errText(error));
+  }
+  S.confirm = null;
+  render();
 }
 
 /** Allow or stop one connection, and say which. */
@@ -197,7 +220,7 @@ export const flagsPage: ConsolePage<FlagsData> = {
     const flags = listed.flags.length
       ? listed.flags.map((f) => flagPanel(f, S.confirm === "flagall" + f.id)).join("")
       : '<div class="empty">No flags yet. A flag is added in code, in packages/shared/src/flags.cjs, with the day it expires.</div>';
-    return connectionsPanel(listed.connections) + changesPanel(listed.changes) + flags + groupsPanel(listed.groups, S.adding);
+    return connectionsPanel(listed.connections) + flags + groupsPanel(listed.groups, S.adding) + changesPanel(listed.changes);
   },
 
   acts: {
@@ -246,15 +269,17 @@ export const flagsPage: ConsolePage<FlagsData> = {
     },
 
     async flagundo(el, d) {
-      const change = d?.listed?.changes.find((c) => c.id === el.dataset.id);
-      if (!d || !change || change.undo === null) return;
-      try {
-        await d.setMode({ flagId: change.flagId, mode: change.undo });
-        toast(`${change.label} is back to ${settingWord(change.undo).toLowerCase()}`);
-      } catch (error) {
-        toast(errText(error));
+      const change = changeOf(d, el.dataset.id);
+      // Back to everyone asks first, as the Everyone button does.
+      if (change?.undoEveryone) {
+        S.confirm = "flagundoall" + change.id;
+        return render();
       }
-      render();
+      await undoChange(d, change);
+    },
+
+    async flagundoall(el, d) {
+      await undoChange(d, changeOf(d, el.dataset.id));
     },
 
     async rmtester(el, d) {
