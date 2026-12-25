@@ -82,7 +82,7 @@ test("what the box says is checked: bad ids, states and pull requests never reac
   assert.deepEqual(parseRead(JSON.stringify(raw)).threads, [{ id: "t-1", state: "working", ended: false, pull: "acme/app#7", progressAt: 9 }]);
   assert.equal(parseRead("nonsense").threads, null);
   for (const bad of ["acme/app", "acme/../x#1", "../..#1", "https://evil.test/acme/app/pull/1", "acme/app#1;rm", null, 4]) assert.equal(pullOf(bad), null, String(bad));
-  assert.equal(parsePulls(JSON.stringify([{ pull: "acme/app#1", red: "not a sha" }, { pull: "x" }])).get("acme/app#1").red, null);
+  assert.equal(parsePulls(JSON.stringify({ rows: [{ pull: "acme/app#1", red: "not a sha" }, { pull: "x" }] })).get("acme/app#1").red, null);
   assert.equal(signalItem({ type: "signal", signal: "made_up", thread: "t-1", at: "2026-12-24T02:10:00Z" }), null);
   assert.deepEqual(Object.keys(signalItem({ type: "signal", signal: "quiet", thread: "t-1", at: "2026-12-24T02:10:00Z", human: "1", from: "@nora", urgency: "urgent" })), ["type", "signal", "thread", "at", "unified"]);
 });
@@ -112,25 +112,59 @@ test("the switches: a coordinator run needs the card, a unified run on a harness
   assert.deepEqual([undefined, "1", "0", "off"].map(signalsOn), [true, true, false, false]);
 });
 
-test("GitHub: merged, red from a check or a status, green, and one that can't be read is left out", async () => {
-  const answers = {
-    "/repos/acme/app/pulls/1": { merged: true, state: "closed" },
-    "/repos/acme/app/pulls/2": { state: "open", head: { sha: SHA } },
-    "/repos/acme/app/pulls/3": { state: "open", head: { sha: "b".repeat(40) } },
-    "/repos/acme/app/pulls/4": { state: "open", head: { sha: "c".repeat(40) } },
-    [`/repos/acme/app/commits/${SHA}/check-runs?per_page=100`]: { check_runs: [{ conclusion: "success" }, { conclusion: "failure" }] },
-    [`/repos/acme/app/commits/${"b".repeat(40)}/status`]: { state: "failure" },
-    [`/repos/acme/app/commits/${"c".repeat(40)}/check-runs?per_page=100`]: { check_runs: [{ conclusion: null }, { conclusion: "skipped" }] },
-    [`/repos/acme/app/commits/${"c".repeat(40)}/status`]: { state: "pending" },
-  };
-  const request = async (url) => ({ ok: url.slice(5) in answers, json: async () => answers[url.slice(5)] });
-  const rows = await readPulls([1, 2, 3, 4, 5].map((n) => `acme/app#${n}`), "gh://", request);
-  assert.deepEqual(rows, [
+const found = (head, nodes = [], more = false, extra = {}) => ({ pullRequest: { merged: false, state: "OPEN", headRefOid: head, commits: { nodes: [{ commit: { oid: head, statusCheckRollup: { contexts: { pageInfo: { hasNextPage: more }, nodes } } } }] }, ...extra } });
+const github = (body, ok = true) => {
+  const calls = [];
+  return { calls, request: async (url, options) => (calls.push({ url, ...options }), { ok, json: async () => body }) };
+};
+const pullsUpTo = (count) => Array.from({ length: count }, (_, i) => `acme/app#${i + 1}`);
+
+test("GitHub: one question; merged, closed, red from a check, a timeout or a status, and green", async () => {
+  const { calls, request } = github({ data: {
+    rateLimit: { cost: 1, remaining: 4999 },
+    p0: { pullRequest: { merged: true, state: "MERGED" } },
+    p1: { pullRequest: { merged: false, state: "CLOSED" } },
+    p2: found(SHA, [{ conclusion: "SUCCESS" }, { conclusion: "FAILURE" }]),
+    p3: found("b".repeat(40), [{ state: "ERROR" }]),
+    p4: found("c".repeat(40), [{ conclusion: "TIMED_OUT" }]),
+    p5: found("d".repeat(40), [{ conclusion: null }, { conclusion: "SKIPPED" }, { state: "PENDING" }]),
+  } });
+  const answer = await readPulls(pullsUpTo(6), "gh://", request);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "gh:///graphql");
+  assert.match(JSON.parse(calls[0].body).query, /rateLimit \{ cost remaining \}.*p5: repository\(owner: "acme", name: "app"\) \{ pullRequest\(number: 6\)/);
+  assert.deepEqual(answer.rows, [
     { pull: "acme/app#1", merged: true },
-    { pull: "acme/app#2", merged: false, red: SHA },
-    { pull: "acme/app#3", merged: false, red: "b".repeat(40) },
-    { pull: "acme/app#4", merged: false, red: null },
+    { pull: "acme/app#2", merged: false },
+    { pull: "acme/app#3", merged: false, red: SHA },
+    { pull: "acme/app#4", merged: false, red: "b".repeat(40) },
+    { pull: "acme/app#5", merged: false, red: "c".repeat(40) },
+    { pull: "acme/app#6", merged: false, red: null },
   ]);
+});
+
+test("GitHub: what can't be read is unknown, never not red, and one bad pull request keeps the others", async () => {
+  const green = () => found(SHA, [{ conclusion: "SUCCESS" }]);
+  const { request } = github({
+    data: { p0: null, p1: green(), p2: green(), p3: found(SHA, [{ conclusion: "SUCCESS" }], true), p4: found(SHA, [{ conclusion: "FAILURE" }], true), p5: found(SHA, [], false, { headRefOid: "b".repeat(40) }) },
+    errors: [{ path: ["p0"] }, { path: ["p1", "pullRequest", "commits"] }],
+  });
+  assert.deepEqual((await readPulls(pullsUpTo(6), "gh://", request)).rows, [
+    { pull: "acme/app#3", merged: false, red: null },
+    { pull: "acme/app#5", merged: false, red: SHA },
+  ]);
+  const none = { rows: [], limit: null };
+  assert.deepEqual(await readPulls(pullsUpTo(2), "gh://", github({ data: { p0: green() } }, false).request), none);
+  assert.deepEqual(await readPulls(pullsUpTo(2), "gh://", async () => { throw Error("no answer"); }), none);
+  assert.deepEqual((await readPulls(pullsUpTo(1), "gh://", github({ data: { p0: green() }, errors: [{ message: "limited" }] }).request)).rows, []);
+});
+
+test("GitHub: what the question cost and what is left reach the log", (t) => {
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(line));
+  const map = parsePulls(JSON.stringify({ rows: [{ pull: "acme/app#1", merged: true }], limit: { cost: 1, remaining: 4321 } }));
+  assert.equal(map.get("acme/app#1").merged, true);
+  assert.deepEqual(lines.map((line) => JSON.parse(line)), [{ worker: "bot-runner", event: "pulls_read", cost: 1, remaining: 4321 }]);
 });
 
 const WHO = { workspaceId: "ws_1", bot: "ledger", owner: "@nora", botName: "Ledger" };
@@ -164,7 +198,7 @@ function live(t, { env = {}, run = {}, pulls = [], start = null, noLoop = false 
       if (noLoop && argv[0] === "test" && argv[2].endsWith("/coordinator.mjs")) return { exitCode: Promise.resolve(1) };
       if (start && options.env?.PROMPT) bot.launched = options.env;
       if (start) return { exitCode: 0, output: async () => ({ stdout: Buffer.from(""), exitCode: 0 }) };
-      if (argv[2] === pullsCommand()[2]) return { exitCode: 0, output: async () => ({ stdout: Buffer.from(JSON.stringify(bot.pulls.filter((row) => options.env.PULLS.split("\n").includes(row.pull)))) }) };
+      if (argv[2] === pullsCommand()[2]) return { exitCode: 0, output: async () => ({ stdout: Buffer.from(JSON.stringify({ rows: bot.pulls.filter((row) => options.env.PULLS.split("\n").includes(row.pull)) })) }) };
       if (argv[3] === "signals") {
         bot.bursts += 1;
         if (bot.refuse) return { exitCode: Promise.resolve(1) };

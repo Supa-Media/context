@@ -29,6 +29,11 @@ asking a model (`infra/bot-runner/src/signals.js`).
   (`ledger.js` `runCost`); tokens with no model we know are priced at the run's own, never free. Every other run is
   priced as before.
 
+- **All pull requests are read in one question** (SUPA-432, Dec 25, 2026). Three REST calls a pull request every 2
+  minutes was a large share of the bots' GitHub allowance, so the box asks GraphQL once, which is counted apart and had
+  room. Missing is unknown, never "not red": a refused or errored pull request, or one with more than 100 checks and none
+  of the first 100 red, is left out of that round. The question's cost and what is left are logged (`pulls_read`).
+
 Known gap: pull requests are read only while the box is up. A pull request that merges or turns red after the run ended
 makes no signal until a gateway webhook does it.
 
