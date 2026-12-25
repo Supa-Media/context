@@ -25,6 +25,7 @@ const made = new WeakSet();
 function ready(sql) {
   if (made.has(sql)) return;
   sql.exec("CREATE TABLE IF NOT EXISTS ws_unopened_approvals (account TEXT NOT NULL, thread TEXT NOT NULL, due_at INTEGER NOT NULL, PRIMARY KEY (account, thread)) WITHOUT ROWID");
+  sql.exec("CREATE INDEX IF NOT EXISTS ws_unopened_approvals_due ON ws_unopened_approvals (due_at)");
   made.add(sql);
 }
 
