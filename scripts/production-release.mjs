@@ -1,4 +1,5 @@
 import { pathToFileURL } from 'node:url';
+import { judgeMain, mainRunsQuery } from './main-checks.mjs';
 
 // An automatic release is dispatched on `prod-deploy/<sha>`, a branch the
 // starter creates at that exact commit. workflow_dispatch cannot take a SHA,
@@ -26,18 +27,15 @@ export async function requireStagingRelease(env, request = fetch) {
   const onMain = await assertCommitOnMain(env, request, env.GITHUB_SHA);
   // Staging is not a gate (owner, 2026-11-17): a collapsed or pending staging
   // run was holding every release. Deploy Staging still runs on its own.
-  // A pull request runs only the Convex tests its change reaches
-  // (scripts/convex-tests.mjs); main runs the whole suite, and this is where
-  // that run stops a release. Only the workflow conclusion counts, so a job
-  // skipped for a docs-only diff does not fail a green run. A missing run, a
-  // failed newest run, or a run that was not a push to main is a failure: a
-  // skipped workflow did not prove the commit.
-  const ci = await newestRun(env, request, 'ci.yml', 'CI on main');
-  if (!ci || ci.event !== 'push' || ci.status !== 'completed' || ci.conclusion !== 'success') {
-    throw new Error('CI has not passed on this commit on main; fix or rerun it before promoting.');
-  }
+  // A pull request runs only the checks for what it touches; main runs them
+  // all, and this is where that run stops a release (scripts/main-checks.mjs).
+  // Only each workflow's conclusion counts, so a job skipped inside a green run
+  // does not fail it. A missing run, a failed newest run, or a run that was not
+  // a push to main is a failure: a skipped workflow did not prove the commit.
+  const { ok, url, missing } = await mainVerdict(env, request);
+  if (!ok) throw new Error(`The full run on main has not passed on this commit (${missing.join('; ')}); fix or rerun it before promoting.`);
   await stopIfNewerGreen(env, request, onMain);
-  return ci.html_url;
+  return url;
 }
 
 function authHeaders(env) {
@@ -56,7 +54,7 @@ export async function assertCommitOnMain(env, request, sha) {
 }
 
 // A deploy that has not changed anything yet must not roll an older commit
-// out over one whose CI is already green. Cancelling the run keeps the
+// out over one whose full run is already green. Cancelling the run keeps the
 // conclusion off the failure list; the throw stops the plan step either way.
 async function stopIfNewerGreen(env, request, compare) {
   if (compare.status !== 'ahead') return;
@@ -64,10 +62,9 @@ async function stopIfNewerGreen(env, request, compare) {
   for (const commit of [...compare.commits].reverse()) {
     const sha = commit?.sha;
     if (!/^[a-f0-9]{40}$/.test(sha ?? '')) continue;
-    const run = await newestRun(env, request, 'ci.yml', 'CI on main', sha);
-    if (run?.event === 'push' && run.status === 'completed' && run.conclusion === 'success') {
+    if ((await mainVerdict(env, request, sha)).ok) {
       await cancelThisRun(env, request);
-      throw new Error(`A newer commit on main (${sha}) already has green CI. This deploy is superseded.`);
+      throw new Error(`A newer commit on main (${sha}) is already green. This deploy is superseded.`);
     }
   }
 }
@@ -79,15 +76,12 @@ async function cancelThisRun(env, request) {
   if (!response.ok) throw new Error(`Unable to cancel the superseded deploy (HTTP ${response.status}).`);
 }
 
-async function newestRun(env, request, workflow, what, sha = env.GITHUB_SHA) {
-  const url = new URL(`https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/workflows/${workflow}/runs`);
-  url.search = new URLSearchParams({ branch: 'main', head_sha: sha, event: 'push', per_page: '20' }).toString();
+async function mainVerdict(env, request, sha = env.GITHUB_SHA) {
+  const url = new URL(`https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/runs`);
+  url.search = mainRunsQuery(sha);
   const response = await request(url, { headers: authHeaders(env) });
-  if (!response.ok) throw new Error(`Unable to verify ${what} (HTTP ${response.status}).`);
-  const data = await response.json();
-  // GitHub returns newest first. A failed/pending rerun must not be hidden by
-  // an older successful run of the same commit.
-  return data.workflow_runs?.find(r => r.head_sha === sha && r.head_branch === 'main' && r.event === 'push');
+  if (!response.ok) throw new Error(`Unable to verify the full run on main (HTTP ${response.status}).`);
+  return judgeMain((await response.json()).workflow_runs, sha);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

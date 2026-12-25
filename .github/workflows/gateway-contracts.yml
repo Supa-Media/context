@@ -81,13 +81,6 @@ on:
     types: [checks_requested]
   push:
     branches: [main]
-    paths:
-      - "apps/mcp/**"
-      - "apps/convex/**"
-      - "apps/mobile/**"
-      - "packages/shared/**"
-      - "packages/collaboration/**"
-      - ".github/workflows/gateway-contracts.yml"
 
 permissions:
   contents: read
@@ -95,16 +88,23 @@ permissions:
 
 # Only the newest commit on a branch is worth checking.
 concurrency:
-  group: gateway-contracts-${{ github.workflow }}-${{ github.event.merge_group.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
+  group: gateway-contracts-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   contracts:
     name: Gateway contracts
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
+    outputs:
+      contracts: ${{ steps.plan.outputs.contracts }}
     steps:
       - uses: actions/checkout@v5
+
+      # Decides whether this change needs this workflow's gate (scripts/ci-job-plan.mjs).
+      - name: Which jobs this change needs
+        id: plan
+        run: node scripts/ci-job-plan.mjs .github/workflows/gateway-contracts.yml
 
       - uses: ./.github/actions/ci-scope
         id: scope
@@ -172,12 +172,13 @@ jobs:
           fi
           cd apps/convex && pnpm exec vitest run "${tests[@]}"
 
-  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
-  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
-  # passing, so this is the check branch protection requires. Nothing here may skip. A job added here joins `needs:`.
+  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30) needs every job above and fails on a failure,
+  # a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as passing, so its own
+  # `if:` may be false only when the deciding job succeeded and said nothing here is needed (2026-12-24): anything
+  # else, a broken plan included, runs it. scripts/check-ci-path-gates.mjs holds that `if:`. A job added here joins `needs:`.
   required-gate:
     name: required gate (gateway-contracts)
-    if: ${{ always() }}
+    if: ${{ always() && (needs.contracts.result != 'success' || needs.contracts.outputs.contracts != 'false') }}
     needs: [contracts]
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2

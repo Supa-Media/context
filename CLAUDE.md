@@ -350,13 +350,15 @@ change that would break a non-negotiable, or work framed as a spike — each a
 statement of what is blocking, not a request for permission. Longer form:
 [repository-and-review](./docs/decisions/repository-and-review.md).
 
-**Merging skips staging, and production follows a green main CI.** `Deploy
+**Merging skips staging, and production follows a green full run on main.** A
+pull request runs only the checks for the folders it touches; main runs them
+all after each merge ([ci-pipelines](./docs/decisions/testing/ci-pipelines.md)). `Deploy
 Staging` is kept but manual-only (`workflow_dispatch`); merges to `main` do
 not run it (Seyi, Dec 17 2026). `Promote to Production`
-(`promote-production.yml`) starts `Deploy to Production` when that CI run
-succeeds, for the newest commit on main whose CI succeeded, and not before
-(decided by the owner, 2026-11-17). Staging does not gate it. A red main CI
-does not deploy.
+(`promote-production.yml`) starts `Deploy to Production` for the newest commit
+on main on which every workflow in `scripts/main-checks.mjs` succeeded, and not
+before (decided by the owner, 2026-11-17, for CI; every workflow since
+2026-12-24). Staging does not gate it. A red or cancelled one does not deploy.
 Check that production finished; do not dispatch it a second time. Set
 `AUTO_DEPLOY_PRODUCTION` to `off` to leave production to the manual press.
 Desktop releases, native builds, store submissions and secret rotation remain

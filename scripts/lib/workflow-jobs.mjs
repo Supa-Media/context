@@ -33,7 +33,7 @@ export function assertUnitSlices(yaml) {
   if (!unit.includes(`pnpm test:unit \${{ matrix.shard }}/${total}`)) throw new Error(`mcp.yml:unit does not run slice INDEX/${total}`);
   if (!unit.includes(`(\${{ matrix.shard }}/${total})`)) throw new Error(`mcp.yml:unit's name does not say /${total}`);
   const units = jobBlock(yaml, "units");
-  if (!/\n    name: Test Gateway units\n/.test(units) || !/\n    needs: unit\n/.test(units) || !units.includes("always()")) {
+  if (!/\n    name: Test Gateway units\n/.test(units) || !/\n    needs: \[no-nul-bytes, unit\]\n/.test(units) || !units.includes("always()") || !units.includes('[ "$RESULT" != "success" ]')) {
     throw new Error("mcp.yml:units is not the one `Test Gateway units` check over every slice");
   }
 }

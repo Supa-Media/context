@@ -1,0 +1,47 @@
+name: Export one native bundle
+description: Build the iOS or Android JavaScript bundle the way the OTA deploy does, publishing nothing
+
+inputs:
+  platform:
+    description: ios or android
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 22
+        cache: pnpm
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    # Metro's transform cache from an earlier run of this job (2026-10-07).
+    # Metro keys every entry on the file's content and the transform config,
+    # and re-reads EXPO_PUBLIC_ values per export (checked: a warm export
+    # with a different EXPO_PUBLIC_CONVEX_URL carried the new value), so a
+    # warm export produces byte-identical output to a cold one (diffed) —
+    # measured 110s cold against 19s warm. The lockfile is in the key so a
+    # dependency change starts cold; each run saves under its own commit.
+    - name: Restore Metro's cache
+      uses: actions/cache@v4
+      with:
+        path: /tmp/metro-cache
+        key: metro-native-${{ inputs.platform }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+        restore-keys: |
+          metro-native-${{ inputs.platform }}-${{ hashFiles('pnpm-lock.yaml') }}-
+
+    # A syntactically valid, deliberately unreachable host: nothing in an
+    # export dials out, and a missing one would fail the build for a reason
+    # that is not the one this job is asking about.
+    - name: Export the bundle
+      shell: bash
+      working-directory: apps/mobile
+      env:
+        EXPO_PUBLIC_CONVEX_URL: "https://native-bundle-check.invalid"
+        PLATFORM: ${{ inputs.platform }}
+      run: pnpm exec expo export --platform "$PLATFORM" --output-dir "$RUNNER_TEMP/native-bundle"

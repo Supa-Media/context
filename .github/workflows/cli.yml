@@ -32,9 +32,6 @@ on:
     types: [checks_requested]
   push:
     branches: [main]
-    paths:
-      - "plugins/context/**"
-      - ".github/workflows/cli.yml"
 
 permissions:
   contents: read
@@ -42,6 +39,8 @@ permissions:
 jobs:
   test:
     name: Test Session Hook
+    needs: no-dependencies
+    if: ${{ !cancelled() && needs.no-dependencies.outputs.test != 'false' }}
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
@@ -81,8 +80,15 @@ jobs:
     name: CLI dependencies stay reviewed
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
+    outputs:
+      test: ${{ steps.plan.outputs.test }}
     steps:
       - uses: actions/checkout@v5
+
+      # Decides, for the other jobs here, whether this change needs it (scripts/ci-job-plan.mjs).
+      - name: Which jobs this change needs
+        id: plan
+        run: node scripts/ci-job-plan.mjs .github/workflows/cli.yml
 
       - uses: ./.github/actions/ci-scope
         id: scope
@@ -136,12 +142,13 @@ jobs:
           node scripts/check-gateway-imports.mjs --self-test
           node scripts/check-gateway-imports.mjs --allow-node-builtins --allow-import=add-mcp:src/installer.js --allow-import=@clack/prompts:src/prompt.js plugins/context/src plugins/context/cli plugins/context/hooks
 
-  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
-  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
-  # passing, so this is the check branch protection requires. Nothing here may skip. A job added here joins `needs:`.
+  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30) needs every job above and fails on a failure,
+  # a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as passing, so its own
+  # `if:` may be false only when the deciding job succeeded and said nothing here is needed (2026-12-24): anything
+  # else, a broken plan included, runs it. scripts/check-ci-path-gates.mjs holds that `if:`. A job added here joins `needs:`.
   required-gate:
     name: required gate (cli)
-    if: ${{ always() }}
+    if: ${{ always() && (needs.no-dependencies.result != 'success' || needs.no-dependencies.outputs.test != 'false') }}
     needs: [test, no-dependencies]
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
@@ -155,4 +162,4 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: node scripts/ci-required-gate.mjs
+        run: node scripts/ci-required-gate.mjs --allow-skip test=no-dependencies.test=false

@@ -29,6 +29,51 @@ the bundle rebuilds for that reason. The `ci-change-scope` self-test pins the
 first-parent rule. `ci / Lint` follows the reusable workflow's `mobile` filter
 (`lint-filter`), so a pull request that touches no app code does not lint.
 
+## One job per workflow decides, and the rest do not start
+
+_Decided 2026-12-24 (SUPA-400), asked for by the CTO._ The section above still
+started a runner for every job so that the job could find out it had nothing to
+do. A pull request that changed one gateway test file started 47 jobs, and most
+of its wait was for runners.
+
+Now the cheapest job of each workflow runs `scripts/ci-job-plan.mjs` and the
+others wait on its outputs. The plan holds no path list: it reads the `ci-scope`
+steps in the same workflow file, so what starts a job and what gates its steps
+are one list. GitHub reports a job skipped by its `if:` under the job's own
+name and counts it as passing, so every required name still reports.
+
+- **Only the word `false` skips a job.** `if: !cancelled() && needs.<plan>.outputs.<job> != 'false'`:
+  a plan that failed or printed nothing runs the job, and the required gate fails.
+- **Shared and unknown paths run everything.** `scripts/ci-known-paths.mjs` lists
+  the shared files and the folders the jobs know. Any other path, such as a new
+  app, and any list of changes that cannot be read, runs every job. The mobile,
+  Convex and shared suites of the reusable workflow get a `**` filter line then.
+- **`ci` itself never skips.** A skipped reusable workflow reports no
+  `ci / Test Summary`, and that name is required.
+- **A required name is never a matrix job's.** A skipped matrix reports one check
+  with the unexpanded name. So the native bundle is two jobs, not a matrix.
+- **A renamed file counts under both names**, and a deleted one under its own.
+
+**Main runs everything, and production waits for it.** After each merge every
+workflow in `scripts/main-checks.mjs` runs with no path filter, each on its own
+commit: a newer merge does not cancel an older run. A commit is deployed only
+when the newest push run of every one of them succeeded on that commit.
+`promote-production.mjs` checks before it starts a deploy and
+`production-release.mjs` again as the deploy's first step. A run that failed, was
+cancelled, is still going or never started holds that commit back; re-run the
+failed job, or merge a fix, and the newest commit that is green throughout ships.
+
+Two things run on main only when the merge touched them, a shared path or an
+unknown one: the editor's browser tests (Dev2, 2026-10-07, below) and the
+machine runner's Mac tests, because the org has five Macs. When they run, their
+failure holds the deploy like any other.
+
+Reversing the first half puts about a third of the runners back on every pull
+request. Dropping the second half lets a wrong path list reach production, which
+is why the two landed together. `check-ci-path-gates.mjs` (`assertPlanned`,
+`assertFullOnMain`), `ci-job-plan.test.mjs` and `main-checks.test.mjs` fail on
+each of these when it is undone.
+
 ## The Convex suite watches the gateway files Convex reaches
 
 _Decided 2026-10-20, from the owner's ask that a texting-assistant change ship
@@ -52,7 +97,7 @@ or importing an agent module from a Convex test, fails the path-gates check;
 declaring `canSee` in an agent module fails `privacyEngine/portParity.test.ts`
 in Gateway Contracts.
 
-## The Convex deploy typecheck is cached, and a main push skips it when nothing it reads changed
+## The Convex deploy typecheck is cached
 
 _Decided 2026-11-17._ `pnpm exec convex typecheck` was about 63 seconds, plus a
 22 second install, on every push to main: the job's scope had no `push-diff`,
@@ -62,12 +107,13 @@ median while `ci / Test Summary` was at 5m12, and the typecheck held a runner
 the shards were waiting for. It now diffs a main push the way a pull request
 already did (`push-diff`), and `tsc` is incremental with the build info in
 the Actions cache, keyed by the lockfile and `apps/convex/tsconfig.json`.
-The job still reports success when it skips. The Convex suite on main is
-unchanged and still runs the whole suite when its own filter matches.
+The job still reports success when it skips.
+
+_Amended 2026-12-24:_ the `push-diff` is gone. Main runs every check on every
+merge, this one and the Convex suite included; the cache stays.
 
 Dropping the cache, or the incremental flag, puts the full typecheck back on
-every Convex change. Skipping the job entirely on main, instead of diffing,
-would let a filter bug through. `ci-change-scope.mjs --self-test` fails if a
+every Convex change. `ci-change-scope.mjs --self-test` fails if a
 push with `push-diff` is not diffed, and if one without it skips the backstop.
 
 ## The gateway suite runs as two jobs, and its slow file in shards
@@ -358,11 +404,12 @@ What each check does there:
   groups, and the queue rebuilds a group when one ahead of it drops out. A
   payload whose head is not the checkout names no base, and the job runs.
 - **Jobs scoped by `dorny/paths-filter`**: the machine runner passes the same
-  base. The app typecheck, the native bundle and the Mac decision in `ci.yml`
-  pass none, so the action diffs the group against where it left main: this
+  base. The Mac decision in `ci.yml`
+  passes none, so the action diffs the group against where it left main: this
   pull request and the ones queued ahead of it. That runs a job more often
   than it must and never less. `ci.yml` is at its 1,000-line limit, and three
-  `base:` lines did not fit.
+  `base:` lines did not fit. (Since 2026-12-24 the app typecheck and the native
+  bundle use `ci-scope`.)
 - **`ci / Test Summary`** is supa-framework's reusable workflow, which treats
   anything that is not a pull request as a push: it lints, runs every Convex
   shard and checks the whole tree. Scoping it is a change there.

@@ -37,10 +37,15 @@ jobs:
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
-      harness: ${{ steps.filter.outputs.harness == 'true' || github.event_name == 'workflow_dispatch' }}
-      tauri: ${{ steps.here.outputs.tauri == 'true' && (steps.filter.outputs.tauri == 'true' || steps.filter.outputs.harness == 'true' || github.event_name == 'workflow_dispatch') }}
+      harness: ${{ steps.filter.outputs.harness == 'true' || steps.plan.outputs.everything != 'false' }}
+      tauri: ${{ steps.here.outputs.tauri == 'true' && (steps.filter.outputs.tauri == 'true' || steps.filter.outputs.harness == 'true' || steps.plan.outputs.everything != 'false') }}
     steps:
       - uses: actions/checkout@v5
+
+      # Decides whether the change must run everything (scripts/ci-job-plan.mjs).
+      - name: Which jobs this change needs
+        id: plan
+        run: node scripts/ci-job-plan.mjs .github/workflows/desktop-verify.yml
 
       - uses: dorny/paths-filter@v3
         if: github.event_name != 'workflow_dispatch'

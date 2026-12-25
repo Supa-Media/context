@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { assertUnitSlices, jobBlock, stepBlocks } from "./lib/workflow-jobs.mjs";
 import { convexGatewayReads } from "./convex-gateway-reads.mjs";
+import { MAIN_CHECKS } from "./main-checks.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const INFRA_PATHS = [".npmrc", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/**"];
@@ -97,33 +98,6 @@ export function changeFilter(yaml, name) {
   }
   if (paths.size === 0) throw new Error(`ci.yml's change-filters has no ${name} list`);
   return paths;
-}
-
-export function filterPaths(yaml, job, filter) {
-  const block = jobBlock(yaml, job);
-  const filtersAt = block.indexOf("filters: |");
-  if (filtersAt === -1) throw new Error(`${job} has no in-job path filter`);
-  const afterFilters = block.slice(filtersAt);
-  const list = afterFilters.match(new RegExp(`^            ${filter}:\\n((?:              - [^\\n]+\\n?)+)`, "m"));
-  if (list) {
-    return new Set(
-      list[1]
-      .trim()
-      .split("\n")
-      .map((line) => line.replace(/^\s*-\s*/, "").replace(/^['\"]|['\"]$/g, "")),
-    );
-  }
-  const inline = afterFilters.match(new RegExp(`^            ${filter}: (\\[[^\\n]+\\])$`, "m"));
-  if (inline) return new Set(JSON.parse(inline[1]));
-  throw new Error(`${job} has no ${filter} path set`);
-}
-
-export function assertPaths(actual, required, label) {
-  if (actual.has("packages/**")) {
-    throw new Error(`${label} uses packages/** and therefore runs for unrelated package changes`);
-  }
-  const missing = [...required].filter((path) => !actual.has(path));
-  if (missing.length > 0) throw new Error(`${label} is missing: ${missing.join(", ")}`);
 }
 
 /**
@@ -337,19 +311,6 @@ export function assertGuardRootsWatched(script, root = ROOT) {
   assertRootsCovered(guardRoots(script, root), guardHosts(script, root), script);
 }
 
-export function assertExpensiveStepsAreGated(yaml, job, output) {
-  const steps = stepBlocks(jobBlock(yaml, job));
-  const detector = steps.findIndex((step) => step.includes("id: changes"));
-  if (detector === -1) throw new Error(`${job} has no change detector`);
-  const condition = `steps.changes.outputs.${output} == 'true'`;
-  for (const step of steps.slice(detector + 1)) {
-    if (!step.includes(condition)) {
-      const name = step.match(/name:\s*([^\n]+)/)?.[1] ?? step.match(/uses:\s*([^\n]+)/)?.[1] ?? "unnamed step";
-      throw new Error(`${job}: ${name} is not gated by ${output}`);
-    }
-  }
-}
-
 export function assertScopedJob(yaml, job, workflow, packages) {
   const steps = stepBlocks(jobBlock(yaml, job));
   const detector = steps.findIndex((step) => step.includes("uses: ./.github/actions/ci-scope"));
@@ -412,8 +373,86 @@ export function assertMultiScopedJob(yaml, job, workflow, suites) {
   }
 }
 
-function requiredPaths(rootNames, workflow, root = ROOT) {
-  return new Set([...workspacePaths(rootNames, root), ...INFRA_PATHS, workflow]);
+/**
+ * The workflows whose jobs wait for a plan (scripts/ci-job-plan.mjs): the job
+ * that runs it, and the outputs its required gate reads. The CI workflow's gate
+ * is not here to be skipped: some of its jobs always run.
+ */
+export const PLANNED = {
+  "browser.yml": { host: "plugin_sandbox_scope", gate: ["webkit_build", "affected"] },
+  "ci.yml": { host: "macos-scope", gate: null },
+  "cli.yml": { host: "no-dependencies", gate: ["test"] },
+  "editor-bundle.yml": { host: "editor-bundle", gate: ["editor-bundle"] },
+  "email-worker.yml": { host: "test", gate: ["test"] },
+  "gateway-contracts.yml": { host: "contracts", gate: ["contracts"] },
+  "machine-runner.yml": { host: "changes", gate: ["code"] },
+  "mcp.yml": { host: "no-nul-bytes", gate: ["test", "unit", "packages", "desktop"] },
+  "workers.yml": { host: "test", gate: ["test"] },
+};
+
+const jobIf = (block) => /\n    if: (.*)\n/.exec(block)?.[1].replace(/^\$\{\{ (.*) \}\}$/, "$1") ?? "";
+
+/**
+ * A job that does not start must be one the plan said is not needed, and a
+ * required gate that does not start must mean every job behind it was.
+ *
+ * GitHub counts a skipped check as passing, so a wrong `if:` here is a green
+ * check that ran nothing. Held for each workflow in PLANNED:
+ *
+ * - the host runs the plan for this same file, publishes what it decided under
+ *   the job's own name, and has no `if:` of its own;
+ * - a job with a `ci-scope` step waits for the host, and is skipped only by the
+ *   exact word `false` under its own name;
+ * - no check named after a matrix is behind the plan if its name is one the
+ *   branch protection could require: a skipped matrix reports one check with
+ *   the unexpanded name;
+ * - the gate needs every job, and its `if:` is exactly "the host did not
+ *   succeed, or it said something is needed".
+ */
+export function assertPlanned(yaml, workflow, { host, gate }) {
+  const body = yaml.slice(yaml.search(/^jobs:$/m));
+  const ids = [...body.matchAll(/^ {2}([A-Za-z0-9_-]+):$/gm)].map((match) => match[1]);
+  const hostBlock = jobBlock(body, host);
+  if (jobIf(hostBlock)) throw new Error(`${workflow}:${host} decides for the others, so it may not have an if:`);
+  if (!hostBlock.includes(`run: node scripts/ci-job-plan.mjs .github/workflows/${workflow}\n`)) {
+    throw new Error(`${workflow}:${host} no longer plans ${workflow}`);
+  }
+  const decided = new Set();
+  for (const job of ids) {
+    const block = jobBlock(body, job);
+    if (job === host || !block.includes("uses: ./.github/actions/ci-scope")) continue;
+    if (!new RegExp(`\\n    needs: (${host}|\\[[^\\]]*\\b${host}\\b[^\\]]*\\])\\n`).test(block)) throw new Error(`${workflow}:${job} does not wait for ${host}`);
+    const expected = `!cancelled() && needs.${host}.outputs.${job} != 'false'`;
+    if (jobIf(block) !== expected) throw new Error(`${workflow}:${job} may be skipped only when ${host} said false: if: ${expected}`);
+    if (!hostBlock.includes(`\n      ${job}: \${{ steps.plan.outputs.${job} }}\n`)) throw new Error(`${workflow}:${host} does not publish ${job}`);
+    decided.add(job);
+  }
+  const gateBlock = jobBlock(body, "required-gate");
+  const needed = new Set(/\n    needs: \[([^\]]+)\]/.exec(gateBlock)?.[1].split(",").map((id) => id.trim()));
+  const forgotten = ids.filter((id) => id !== "required-gate" && !needed.has(id));
+  if (forgotten.length) throw new Error(`${workflow}: the required gate does not wait for ${forgotten.join(", ")}`);
+  for (const job of decided) {
+    if (gate && !gate.includes(job)) throw new Error(`${workflow}: the required gate may skip while ${job} is needed`);
+  }
+  const expected = gate ? `always() && (needs.${host}.result != 'success' || ${gate.map((output) => `needs.${host}.outputs.${output} != 'false'`).join(" || ")})` : "always()";
+  const loose = /--allow-skip \S*!=/.exec(gateBlock);
+  if (loose) throw new Error(`${workflow}: the required gate may allow a skip only for an answer the plan gave, never for a missing one`);
+  if (jobIf(gateBlock) !== expected) throw new Error(`${workflow}: the required gate's if: must be ${expected}`);
+}
+
+/**
+ * Main is where a commit is proven whole, so nothing narrows a run there: no
+ * path filter on the push, no newer merge cancelling an older run, and no
+ * `push-diff` outside the browser workflow (Dev2, 2026-10-07).
+ */
+export function assertFullOnMain(yaml, workflow) {
+  const push = /\n  push:\n((?: {4}.*\n)*)/.exec(yaml.slice(yaml.indexOf("\non:"), yaml.search(/^jobs:$/m)))?.[1];
+  if (push !== "    branches: [main]\n") throw new Error(`${workflow} must run on every push to main, with no path filter`);
+  const group = /\nconcurrency:\n  group: (.*)\n  cancel-in-progress: (.*)\n/.exec(yaml);
+  if (group && (!group[1].includes("github.sha") || group[2] !== "${{ github.event_name == 'pull_request' }}")) {
+    throw new Error(`${workflow}: a newer merge would cancel or replace this run on main`);
+  }
+  if (workflow !== "browser.yml" && /\n\s+push-diff: "true"/.test(yaml)) throw new Error(`${workflow} narrows its run on main`);
 }
 
 export function check(root = ROOT) {
@@ -424,8 +463,27 @@ export function check(root = ROOT) {
   const browser = readFileSync(browserPath, "utf8");
   const collaboration = readFileSync(collaborationPath, "utf8");
 
-  const nativeMobile = requiredPaths(["@context/mobile"], ".github/workflows/ci.yml", root);
-  assertPaths(filterPaths(ci, "native-bundle", "mobile"), nativeMobile, "native-bundle");
+  for (const [workflow, rule] of Object.entries(PLANNED)) {
+    assertPlanned(readFileSync(join(root, ".github/workflows", workflow), "utf8"), workflow, rule);
+  }
+  for (const workflow of Object.keys(MAIN_CHECKS)) {
+    assertFullOnMain(readFileSync(join(root, ".github/workflows", workflow), "utf8"), workflow);
+  }
+  // Every suite list opens with the line that runs it when the change is not narrowed.
+  const suites = /\n {6}change-filters: \|\n((?: {8}.*\n)+)/.exec(ci)?.[1] ?? "";
+  for (const suite of ["shared", "mobile", "convex"]) {
+    if (!suites.includes(`        ${suite}:\n          - "\${{ needs.macos-scope.outputs.everything == 'false' && '.ci-matches-nothing' || '**' }}"\n`)) {
+      throw new Error(`ci.yml's ${suite} filter no longer runs the suite for a shared, unknown or unreadable change`);
+    }
+  }
+  if (!/\n  ci:\n    needs: macos-scope\n(?:    #.*\n)*    if: \$\{\{ !cancelled\(\) \}\}\n/.test(ci)) {
+    throw new Error("ci.yml:ci may be skipped, and `ci / Test Summary` would then never report");
+  }
+  for (const platform of ["ios", "android"]) {
+    if (!jobBlock(ci, `native-${platform}`).includes(`\n    name: The native bundle still builds (${platform})\n`)) {
+      throw new Error(`The native bundle still builds (${platform}) is a required check and must be a job's own name`);
+    }
+  }
 
   // Per push the browser runs only the note editor's tests, scoped by what the
   // editor imports; the rest of the suite is daily (Dev2, 2026-10-07). The
@@ -536,6 +594,9 @@ export function check(root = ROOT) {
   const scoped = [
     [".github/workflows/editor-bundle.yml", "editor-bundle", []],
     [".github/workflows/ci.yml", "convex-deploy-typecheck", ["@context/convex"]],
+    [".github/workflows/ci.yml", "native-ios", ["@context/mobile"]],
+    [".github/workflows/ci.yml", "native-android", ["@context/mobile"]],
+    [".github/workflows/ci.yml", "mobile-typecheck", ["@context/mobile"]],
     [".github/workflows/gateway-contracts.yml", "contracts", ["@context/mcp", "@context/convex"]],
     [".github/workflows/mcp.yml", "test", ["@context/mcp"]],
     [".github/workflows/mcp.yml", "unit", ["@context/mcp"]],
@@ -586,23 +647,16 @@ export function selfTest() {
   const mcp = readFileSync(join(ROOT, ".github/workflows/mcp.yml"), "utf8");
   expectFailure("a unit slice dropped from the matrix", () => assertUnitSlices(mcp.replace("shard: [1, 2, 3]", "shard: [1, 2]")), "does not run slice");
   expectFailure("a unit slice numbered wrong", () => assertUnitSlices(mcp.replace("shard: [1, 2, 3]", "shard: [1, 2, 4]")), "not 1 to 3");
-  expectFailure("the units check stops waiting", () => assertUnitSlices(mcp.replace("    needs: unit\n", "")), "is not the one");
-  expectFailure(
-    "broad package scope",
-    () => assertPaths(new Set(["apps/mobile/**", "packages/**"]), new Set(["apps/mobile/**"]), "test"),
-    "unrelated package changes",
-  );
-  expectFailure(
-    "missing dependency",
-    () => assertPaths(new Set(["apps/mobile/**"]), new Set(["apps/mobile/**", "packages/shared/**"]), "test"),
-    "packages/shared/**",
-  );
-  const unguarded = `  browser:\n    steps:\n      - uses: actions/checkout@v5\n      - uses: dorny/paths-filter@v3\n        id: changes\n        with:\n          filters: |\n            browser:\n              - "apps/mobile/**"\n      - name: Expensive\n        run: do-work\n`;
-  expectFailure(
-    "unguarded expensive step",
-    () => assertExpensiveStepsAreGated(unguarded, "browser", "browser"),
-    "Expensive",
-  );
+  expectFailure("the units check stops waiting", () => assertUnitSlices(mcp.replace("needs: [no-nul-bytes, unit]", "needs: no-nul-bytes")), "is not the one");
+  const planned = (text) => () => assertPlanned(text, "mcp.yml", PLANNED["mcp.yml"]);
+  planned(mcp)();
+  expectFailure("a job skipped by an empty plan", planned(mcp.replace("no-nul-bytes.outputs.test != 'false' }}", "no-nul-bytes.outputs.test == 'true' }}")), "may be skipped only when");
+  expectFailure("a job that forgot to wait", planned(mcp.replace("    needs: no-nul-bytes\n", "")), "does not wait for");
+  expectFailure("a gate that skips on a broken plan", planned(mcp.replace("always() && (needs.no-nul-bytes.result != 'success' || needs.no-nul-bytes.outputs.test", "always() && (needs.no-nul-bytes.outputs.test")), "the required gate's if:");
+  expectFailure("a skip allowed without an answer", planned(mcp.replace("--allow-skip test=no-nul-bytes.test=false", "--allow-skip test=no-nul-bytes.test!=true")), "never for a missing one");
+  expectFailure("a job the gate forgot", planned(mcp.replace("units, packages, desktop, no-nul-bytes]", "units, packages, no-nul-bytes]")), "does not wait for desktop");
+  expectFailure("a path filter back on main", () => assertFullOnMain(mcp.replace("    branches: [main]\n", "    branches: [main]\n    paths:\n      - \"apps/mcp/**\"\n"), "mcp.yml"), "no path filter");
+  expectFailure("a merge that cancels the last one", () => assertFullOnMain(mcp.replace("|| github.sha }}", "|| github.ref }}"), "mcp.yml"), "cancel or replace");
   const unscoped = `  test:\n    steps:\n      - uses: actions/checkout@v5\n      - uses: ./.github/actions/ci-scope\n        id: scope\n        with:\n          packages: "@context/router"\n          paths: ".github/workflows/router.yml"\n      - name: Expensive\n        run: do-work\n`;
   expectFailure(
     "unguarded shared scope",

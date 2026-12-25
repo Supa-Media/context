@@ -467,17 +467,15 @@ This adds no approval: which changes need one is decided elsewhere
 Patrick, 2026-11-30. GitHub counts a skipped required check as passing, and
 neither branch protection nor a ruleset can change that. So each workflow that
 holds a required check ends in a `required gate (<workflow file>)` job with
-`if: always()` and `needs:` on every job of the workflow, and branch protection
+`always()` in its `if:` and `needs:` on every job of the workflow, and branch protection
 requires the gates beside the job checks: `required gate (mcp)`,
 `(ci)`, `(workers)`, `(email-worker)`, `(cli)`,
 `(gateway-contracts)`, `(machine-runner)`, `(browser)` and `(editor-bundle)`.
 `scripts/ci-required-gate.mjs` fails a gate when a needed job failed or was
 cancelled, or skipped for a reason its allow-list does not name or that does
 not hold on this run. The allow-lists name only the skips a workflow's own
-change detector makes, and allow each only when that detector job succeeded
-and said the work is not needed: the browser jobs on `webkit_build` and
-`plugin_sandbox_scope`, the machine runner's tests on `changes`, and the
-desktop smoke and the Messages extension on `macos-scope`. `ci / Test
+deciding job makes, and allow each only when that job succeeded and gave the
+explicit answer `false`; a missing answer is not one. `ci / Test
 Summary` keeps treating a suite its change detection skipped as passing,
 inside the reusable workflow; the gate fails if that workflow does not
 succeed. A workflow that does not trigger leaves its gate pending, which also
@@ -486,11 +484,18 @@ holds a merge. A job added to a gated workflow joins its gate's `needs:`.
 of it locally, where a gate has no jobs to read, and its one job has no `if:`
 and needs nothing, so it cannot skip.
 
-**What would break if "simplified".** Dropping `if: always()` lets the gate
+_Amended 2026-12-24 (SUPA-400)._ A gate is left out in one case: the deciding
+job succeeded and answered `false` for every job behind the gate. Its `if:` is
+`always() && (needs.<job>.result != 'success' || needs.<job>.outputs.<x> != 'false')`,
+so a deciding job that failed, was cancelled, skipped or answered nothing runs
+the gate, and the gate then fails. `required gate (ci)` keeps plain `always()`.
+See [ci-pipelines](./testing/ci-pipelines.md#one-job-per-workflow-decides-and-the-rest-do-not-start).
+
+**What would break if "simplified".** Dropping `always()` lets the gate
 skip with the job it guards; an allow-list entry without a detector condition
 lets a mis-edited `if:` go green; requiring only the job checks brings the
-skip-passes hole back. `scripts/ci-required-gate.test.mjs` fails on the first
-two.
+skip-passes hole back. `scripts/ci-required-gate.test.mjs`,
+`scripts/ci-job-plan.test.mjs` and `check-ci-path-gates.mjs` fail on the first two.
 
 ## Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
 

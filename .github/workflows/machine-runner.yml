@@ -28,17 +28,6 @@ on:
     types: [checks_requested]
   push:
     branches: [main]
-    paths:
-      - "apps/machine-runner/**"
-      - "packages/shared/src/machineProtocol.*"
-      - "apps/mcp/src/machines/**"
-      - "apps/mcp/src/mail/**"
-      - "apps/mcp/src/workspaceStore/machine*"
-      - "apps/mcp/src/workspaceStore/serveMachines.js"
-      - "apps/mcp/src/tools/pairDevice.js"
-      - "apps/mcp/test/e2e/**"
-      - "scripts/context-machine-hook.sh"
-      - ".github/workflows/machine-runner.yml"
 
 permissions:
   contents: read
@@ -55,9 +44,18 @@ jobs:
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
-      code: ${{ steps.filter.outputs.code }}
+      # The runner's own files changed, or the change could touch anything.
+      code: ${{ steps.filter.outputs.code == 'true' || steps.plan.outputs.everything != 'false' }}
+      # Main runs the Linux half after every merge. The org has five Macs, so there the Mac half runs only when
+      # the merge changed the runner's own files, a shared file or an unknown one. A pull request runs both.
+      os: ${{ github.event_name == 'push' && steps.filter.outputs.code == 'false' && steps.plan.outputs.shared == 'false' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest"]' }}
     steps:
       - uses: actions/checkout@v5
+
+      # Decides whether the change must run everything (scripts/ci-job-plan.mjs).
+      - name: Which jobs this change needs
+        id: plan
+        run: node scripts/ci-job-plan.mjs .github/workflows/machine-runner.yml
 
       - uses: dorny/paths-filter@v3
         id: filter
@@ -85,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(needs.changes.outputs.os) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -177,7 +175,7 @@ jobs:
   machine-runner:
     name: Machine runner
     needs: [changes, test, e2e]
-    if: always()
+    if: ${{ always() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false') }}
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -199,12 +197,13 @@ jobs:
           echo "::error::The test job finished as '$TEST_RESULT', the end-to-end job as '$E2E_RESULT'."
           exit 1
 
-  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
-  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
-  # passing, so this is the check branch protection requires. Its allow-list names the skips the jobs' own change detection makes. A job added here joins `needs:`.
+  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30) needs every job above and fails on a failure,
+  # a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as passing, so its own
+  # `if:` may be false only when the deciding job succeeded and said nothing here is needed (2026-12-24): anything
+  # else, a broken plan included, runs it. scripts/check-ci-path-gates.mjs holds that `if:`. A job added here joins `needs:`.
   required-gate:
     name: required gate (machine-runner)
-    if: ${{ always() }}
+    if: ${{ always() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false') }}
     needs: [changes, test, e2e, machine-runner]
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
@@ -218,4 +217,4 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: node scripts/ci-required-gate.mjs --allow-skip test=changes.code!=true --allow-skip e2e=changes.code!=true
+        run: node scripts/ci-required-gate.mjs --allow-skip test=changes.code=false --allow-skip e2e=changes.code=false --allow-skip machine-runner=changes.code=false

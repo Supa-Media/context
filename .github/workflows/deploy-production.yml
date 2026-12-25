@@ -1,12 +1,13 @@
 name: Deploy to Production
 
-# Promote one commit after CI on main has passed it. Staging is not a gate.
+# Promote one commit after the full run on main has passed it: every workflow
+# in scripts/main-checks.mjs, on that commit. Staging is not a gate.
 #
 # A manual run deploys the tip of main. Promote to Production dispatches
 # `prod-deploy/<sha>`, a branch at one commit, so the run's SHA is that
 # commit rather than whatever main is when a branch dispatch starts.
-# `validate` refuses a run whose commit is not on main, or whose newest CI
-# run did not succeed.
+# `validate` refuses a run whose commit is not on main, or for which any of
+# those workflows failed, was cancelled, is still running or never ran.
 #
 # Only the components that changed since production's last successful run are
 # deployed; `validate` decides with scripts/deploy-plan.mjs, which deploys

@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { requireStagingRelease } from './production-release.mjs';
 import { parseOnBlock } from './check-workflow-triggers.mjs';
+import { MAIN_CHECKS } from './main-checks.mjs';
 
 const env = { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main', GITHUB_SHA: 'a'.repeat(40), GITHUB_REPOSITORY: 'example/app', GH_TOKEN: 'fake-test-token' };
 const good = { head_sha: env.GITHUB_SHA, head_branch: 'main', status: 'completed', conclusion: 'success', event: 'push', html_url: 'https://example.com/run' };
+/** A commit's runs as GitHub lists them: `run` for CI, and every other check on main green for the same commit. */
+const full = (run, sha = run.head_sha) => Object.keys(MAIN_CHECKS).map(file => ({ ...(file === 'ci.yml' ? run : { ...good, head_sha: sha }), path: `.github/workflows/${file}` }));
 const reply = runs => async (url) => {
   if (String(url.pathname).includes('/compare/')) return { ok: true, json: async () => ({ status: 'identical' }) };
   return { ok: true, json: async () => ({ workflow_runs: runs }) };
@@ -20,7 +23,7 @@ test('promotion verifies the dispatch commit rather than the current main tip', 
     }
     assert.equal(url.searchParams.get('head_sha'), env.GITHUB_SHA);
     assert.equal(url.searchParams.get('branch'), 'main');
-    return { ok: true, json: async () => ({ workflow_runs: [good] }) };
+    return { ok: true, json: async () => ({ workflow_runs: full(good) }) };
   });
   assert.equal(url, good.html_url);
 });
@@ -30,15 +33,15 @@ test('a commit whose CI on main failed, is pending or never ran cannot be promot
   for (const runs of [[], [{ ...ci, conclusion: 'failure' }], [{ ...ci, status: 'in_progress' }], [{ ...ci, head_sha: 'b'.repeat(40) }], [{ ...ci, conclusion: 'skipped' }], [{ ...ci, event: 'pull_request' }], [{ ...ci, conclusion: 'failure' }, ci]]) {
     const request = async (url) => {
       if (String(url.pathname).includes('/compare/')) return { ok: true, json: async () => ({ status: 'identical' }) };
-      return { ok: true, json: async () => ({ workflow_runs: url.pathname.endsWith('/ci.yml/runs') ? runs : [good] }) };
+      return { ok: true, json: async () => ({ workflow_runs: [...runs.map(run => ({ ...run, path: '.github/workflows/ci.yml' })), ...full(good).filter(run => run.path !== '.github/workflows/ci.yml')] }) };
     };
-    await assert.rejects(requireStagingRelease(env, request), /CI has not passed/);
+    await assert.rejects(requireStagingRelease(env, request), /full run on main has not passed on this commit \(CI: /);
   }
   // A green conclusion is enough. A skipped job listed beside it is not consulted.
   const asked = [];
   const newer = 'c'.repeat(40);
   await requireStagingRelease(env, async (url) => {
-    asked.push(String(url.pathname).includes('/compare/') ? 'compare' : url.pathname.split('/').at(-2));
+    asked.push(String(url.pathname).includes('/compare/') ? 'compare' : url.searchParams.get('head_sha'));
     if (String(url.pathname).includes('/compare/')) {
       return { ok: true, json: async () => ({ status: 'ahead', ahead_by: 1, commits: [{ sha: newer }] }) };
     }
@@ -46,10 +49,14 @@ test('a commit whose CI on main failed, is pending or never ran cannot be promot
     const run = sha === newer
       ? { ...good, head_sha: newer, conclusion: 'failure' }
       : { ...good, jobs: [{ name: 'ci / Test Shared Package', conclusion: 'skipped' }] };
-    return { ok: true, json: async () => ({ workflow_runs: [run] }) };
+    return { ok: true, json: async () => ({ workflow_runs: full(run) }) };
   });
-  assert.deepEqual(asked, ['compare', 'ci.yml', 'ci.yml']);
-  assert.ok(!asked.includes('deploy-staging.yml'));
+  assert.deepEqual(asked, ['compare', env.GITHUB_SHA, newer]);
+});
+
+test('a red gateway run on main stops the deploy though CI is green', async () => {
+  const runs = full(good).map(run => run.path.endsWith('/mcp.yml') ? { ...run, conclusion: 'failure' } : run);
+  await assert.rejects(requireStagingRelease(env, reply(runs)), /MCP Gateway: failure/);
 });
 
 test('a deploy stops before it changes anything when a newer commit is already green', async () => {
@@ -65,7 +72,7 @@ test('a deploy stops before it changes anything when a newer commit is already g
     }
     const sha = url.searchParams.get('head_sha');
     const run = sha === newer ? { ...good, head_sha: newer } : good;
-    return { ok: true, json: async () => ({ workflow_runs: [run] }) };
+    return { ok: true, json: async () => ({ workflow_runs: full(run) }) };
   };
   await assert.rejects(requireStagingRelease({ ...env, GITHUB_RUN_ID: '99' }, request), /superseded/);
   assert.deepEqual(cancelled, ['POST']);
@@ -84,7 +91,7 @@ test('a newer commit whose CI is still running or red does not block this deploy
         return { ok: true, json: async () => ({ status: 'ahead', commits: [{ sha: newer }] }) };
       }
       const sha = url.searchParams.get('head_sha');
-      return { ok: true, json: async () => ({ workflow_runs: [sha === newer ? run : good] }) };
+      return { ok: true, json: async () => ({ workflow_runs: full(sha === newer ? run : good) }) };
     };
     assert.equal(await requireStagingRelease(env, request), good.html_url);
   }
@@ -93,7 +100,7 @@ test('a newer commit whose CI is still running or red does not block this deploy
 test('a pin branch deploys its commit only when the name matches and the commit is on main', async () => {
   const pin = `refs/heads/prod-deploy/${env.GITHUB_SHA.slice(0, 12)}`;
   const pinned = { ...env, GITHUB_REF: pin };
-  assert.equal(await requireStagingRelease(pinned, reply([good])), good.html_url);
+  assert.equal(await requireStagingRelease(pinned, reply(full(good))), good.html_url);
   await assert.rejects(requireStagingRelease(pinned, async (url) => {
     assert.match(url.pathname, /\/compare\//);
     return { ok: true, json: async () => ({ status: 'diverged' }) };
@@ -110,7 +117,6 @@ test('a merge no longer starts production before CI, and nothing can skip the ch
   assert.doesNotMatch(production, /alongside_staging|ALONGSIDE_STAGING/);
   assert.doesNotMatch(production, /^ {2}deployment:/m);
   const promote = readFileSync(new URL('promote-production.yml', dir), 'utf8');
-  assert.match(promote, /workflows: \["CI"\]/);
   assert.doesNotMatch(promote, /Deploy Staging/);
   assert.match(promote, /vars\.AUTO_DEPLOY_PRODUCTION != 'off'/);
   assert.doesNotMatch(promote, /gh workflow run deploy-/);
@@ -127,7 +133,7 @@ test('a release does not ask whether staging succeeded', async () => {
   await requireStagingRelease(env, async (url) => {
     seen.push(url.pathname);
     if (String(url.pathname).includes('/compare/')) return { ok: true, json: async () => ({ status: 'identical' }) };
-    return { ok: true, json: async () => ({ workflow_runs: [good] }) };
+    return { ok: true, json: async () => ({ workflow_runs: full(good) }) };
   });
   assert.ok(seen.every(path => !path.includes('deploy-staging')));
   await assert.rejects(requireStagingRelease(env, async () => ({ ok: false, status: 403 })), /HTTP 403/);

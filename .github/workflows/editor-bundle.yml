@@ -42,8 +42,15 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      editor-bundle: ${{ steps.plan.outputs.editor-bundle }}
     steps:
       - uses: actions/checkout@v5
+
+      # Decides whether this change needs this workflow's gate (scripts/ci-job-plan.mjs).
+      - name: Which jobs this change needs
+        id: plan
+        run: node scripts/ci-job-plan.mjs .github/workflows/editor-bundle.yml
 
       - uses: ./.github/actions/ci-scope
         id: scope
@@ -167,12 +174,13 @@ jobs:
             apps/mobile/features/console/map/live/webview/bundle.generated.ts
           if-no-files-found: error
 
-  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
-  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
-  # passing, so this is the check branch protection requires. Nothing here may skip. A job added here joins `needs:`.
+  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30) needs every job above and fails on a failure,
+  # a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as passing, so its own
+  # `if:` may be false only when the deciding job succeeded and said nothing here is needed (2026-12-24): anything
+  # else, a broken plan included, runs it. scripts/check-ci-path-gates.mjs holds that `if:`. A job added here joins `needs:`.
   required-gate:
     name: required gate (editor-bundle)
-    if: ${{ always() }}
+    if: ${{ always() && (needs.editor-bundle.result != 'success' || needs.editor-bundle.outputs.editor-bundle != 'false') }}
     needs: [editor-bundle]
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { promote } from './promote-production.mjs';
 import { parseOnBlock } from './check-workflow-triggers.mjs';
 import { PRODUCTION_DEPLOY_BRANCH } from './production-release.mjs';
+import { MAIN_CHECKS } from './main-checks.mjs';
 
 const TIP = 'b'.repeat(40);
 const OLDER = 'a'.repeat(40);
@@ -20,10 +21,11 @@ const env = {
 const green = sha => ({ head_sha: sha, head_branch: 'main', status: 'completed', conclusion: 'success', event: 'push', html_url: 'https://example.com/run' });
 
 /**
- * CI and staging runs keyed by sha, the commits on main newest first, and
+ * CI runs keyed by sha (every other check on main is green unless `red` names
+ * its workflow file), staging runs, the commits on main newest first, and
  * any production runs already open for a sha. `jobs` is keyed by run id.
  */
-function github({ commits = [TIP], ci = {}, staging = {}, production = {}, jobs = {}, tip = TIP } = {}) {
+function github({ commits = [TIP], ci = {}, red = [], staging = {}, production = {}, jobs = {}, tip = TIP } = {}) {
   production.queued ??= [];
   const calls = [];
   const request = async (url, init = {}) => {
@@ -34,10 +36,15 @@ function github({ commits = [TIP], ci = {}, staging = {}, production = {}, jobs 
       assert.equal(url.searchParams.get('sha'), 'main');
       return { ok: true, status: 200, json: async () => commits.map(sha => ({ sha })) };
     }
-    if (path.endsWith('/ci.yml/runs')) {
+    if (path.endsWith('/actions/runs')) {
       const sha = url.searchParams.get('head_sha');
       assert.equal(url.searchParams.get('event'), 'push');
-      return { ok: true, status: 200, json: async () => ({ workflow_runs: ci[sha] ?? [] }) };
+      return { ok: true, status: 200, json: async () => ({
+        workflow_runs: [
+          ...(ci[sha] ?? []).map(run => ({ ...run, path: '.github/workflows/ci.yml' })),
+          ...Object.keys(MAIN_CHECKS).filter(file => file !== 'ci.yml').map(file => ({ ...green(sha), conclusion: red.includes(file) ? 'failure' : 'success', path: `.github/workflows/${file}` })),
+        ],
+      }) };
     }
     if (path.endsWith('/deploy-staging.yml/runs')) {
       const sha = url.searchParams.get('head_sha');
@@ -113,6 +120,24 @@ test('red CI on the tip deploys nothing when it is the only commit, and deploys 
   const result = await promote(env, { ...quiet, request: older.request });
   assert.equal(result.promoted, true);
   assert.equal(result.sha, OLDER);
+});
+
+test('a red gateway, Workers or email run on main stops the commit though CI is green', async () => {
+  for (const file of Object.keys(MAIN_CHECKS).filter(each => each !== 'ci.yml')) {
+    const gh = github({ ci: { [TIP]: [green(TIP)] }, red: [file] });
+    const said = [];
+    const result = await promote(env, { ...quiet, log: line => said.push(line), request: gh.request });
+    assert.equal(result.promoted, false, file);
+    assert.deepEqual(gh.calls, []);
+    assert.ok(said.some(line => line.includes(`${MAIN_CHECKS[file]}: failure`)), file);
+  }
+});
+
+test('the last check to finish starts the deploy, whichever it is', async () => {
+  for (const name of Object.values(MAIN_CHECKS)) {
+    const gh = github({ ci: { [TIP]: [green(TIP)] } });
+    assert.equal((await promote({ ...env, EVENT_WORKFLOW: name }, { ...quiet, request: gh.request })).promoted, true, name);
+  }
 });
 
 test('a skipped CI workflow is not a pass, so a later green commit is the one deployed', async () => {
@@ -243,15 +268,14 @@ test('a red or foreign wake-up starts nothing', async () => {
   await assert.rejects(promote({ ...env, EVENT_SHA: 'main' }, quiet), /invalid commit/);
 });
 
-test('the workflow follows CI only, and stays off when the variable says so', () => {
+test('the workflow follows the full run on main only, and stays off when the variable says so', () => {
   const text = readFileSync(new URL('../.github/workflows/promote-production.yml', import.meta.url), 'utf8');
   assert.deepEqual([...parseOnBlock(text).keys()], ['workflow_run']);
-  assert.match(text, /workflows: \["CI"\]/);
   assert.doesNotMatch(text, /Deploy Staging/);
   assert.match(text, /vars\.AUTO_DEPLOY_PRODUCTION != 'off'/);
   assert.match(text, /github\.event\.workflow_run\.conclusion == 'success'/);
   assert.match(text, /github\.event\.workflow_run\.head_branch == 'main'/);
-  assert.match(text, /github\.event\.workflow_run\.name == 'CI' && github\.event\.workflow_run\.event == 'push'/);
+  assert.match(text, /github\.event\.workflow_run\.event == 'push'/);
   assert.match(text, /cancel-in-progress: false/);
   assert.match(text, /EVENT_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
   assert.match(text, /run: node scripts\/promote-production\.mjs/);

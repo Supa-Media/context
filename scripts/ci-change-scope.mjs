@@ -15,20 +15,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { matches, workspacePaths } from "./check-ci-path-gates.mjs";
+import { SHARED, everythingReason } from "./ci-known-paths.mjs";
 import { reach, reached } from "./import-reach.mjs";
-
-const ROOT_INPUTS = [
-  ".npmrc",
-  "package.json",
-  "pnpm-lock.yaml",
-  "pnpm-workspace.yaml",
-  "patches/**",
-  ".github/actions/ci-scope/**",
-  "scripts/ci-change-scope.mjs",
-  "scripts/check-ci-path-gates.mjs",
-  "scripts/lib/workflow-jobs.mjs",
-  "scripts/import-reach.mjs",
-];
 
 export function parseList(value = "") {
   return String(value)
@@ -50,7 +38,7 @@ export function selectChanged(changed, watched) {
 }
 
 export function watchedPaths(packages, paths, root = process.cwd()) {
-  return [...new Set([...workspacePaths(packages, root), ...ROOT_INPUTS, ...paths])].sort();
+  return [...new Set([...workspacePaths(packages, root), ...SHARED, ...paths])].sort();
 }
 
 function git(...args) {
@@ -135,7 +123,12 @@ export function changedFiles(env = process.env) {
   if (!env.GITHUB_EVENT_PATH || !existsSync(env.GITHUB_EVENT_PATH)) {
     return { files: [], backstop: "the event payload is unavailable" };
   }
-  const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
+  let event;
+  try {
+    event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
+  } catch {
+    return { files: [], backstop: "the event payload cannot be read" };
+  }
   // A new branch or a force push reports no usable `before`; that runs.
   const base = pushDiff
     ? event.before
@@ -152,10 +145,16 @@ export function changedFiles(env = process.env) {
       return { files: [], backstop: `base commit ${base.slice(0, 8)} could not be fetched` };
     }
   }
-  return {
-    files: git("diff", "--name-only", "--no-renames", base, "HEAD").split("\n").filter(Boolean),
-    backstop: null,
-  };
+  try {
+    // `--no-renames` lists a moved file under its old name and its new one, so
+    // both folders' jobs run; a deleted file is listed like any other. `-z`
+    // keeps a name with a quote or an accent as it is.
+    const files = git("diff", "--name-only", "--no-renames", "-z", base, "HEAD").split("\0").filter(Boolean);
+    if (!files.length && env.GITHUB_EVENT_NAME === "pull_request") return { files, backstop: "the pull request lists no changed file" };
+    return { files, backstop: null };
+  } catch {
+    return { files: [], backstop: `the changes since ${base.slice(0, 8)} could not be read` };
+  }
 }
 
 function writeOutput(name, value, env = process.env) {
@@ -181,16 +180,18 @@ export function decide({
 }) {
   const watched = watchedPaths(packages, paths, root);
   const scope = entries.length ? reach(entries, root) : null;
+  // A shared file, or one under a folder nobody listed, runs every job.
+  const whole = backstop ?? everythingReason(changed);
   const matched = backstop
     ? []
     : changed.filter((file) => watched.some((pattern) => matches(file, pattern)) || (scope && reached(file, scope)));
-  const affected = Boolean(backstop || matched.length);
-  const reason = backstop
-    ? backstop
+  const affected = Boolean(whole || matched.length);
+  const reason = whole
+    ? whole
     : matched.length
       ? `${matched.length} watched path${matched.length === 1 ? "" : "s"} changed`
       : `${changed.length} changed path${changed.length === 1 ? "" : "s"}, none watched by this job`;
-  return { affected, reason, matched, watched };
+  return { affected, everything: Boolean(whole), reason, matched, watched };
 }
 
 export function selfTest() {

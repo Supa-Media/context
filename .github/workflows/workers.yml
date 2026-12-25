@@ -31,32 +31,29 @@ on:
     types: [checks_requested]
   push:
     branches: [main]
-    paths:
-      - "infra/router/**"
-      - "infra/transcribe-worker/**"
-      - "infra/egress-service/**"
-      - "infra/bot-runner/**"
-      - "infra/site-shots/**"
-      - "packages/shared/src/**"
-      - "apps/mcp/src/**"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/workers.yml"
 
 permissions:
   contents: read
   packages: read
 
 concurrency:
-  group: workers-ci-${{ github.event.merge_group.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
+  group: workers-ci-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
     name: Test Workers
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
+    outputs:
+      test: ${{ steps.plan.outputs.test }}
     steps:
       - uses: actions/checkout@v5
+
+      # Decides whether this change needs this workflow's gate (scripts/ci-job-plan.mjs).
+      - name: Which jobs this change needs
+        id: plan
+        run: node scripts/ci-job-plan.mjs .github/workflows/workers.yml
 
       # Before the scopes, unconditionally: seconds, and shared by every suite.
       - uses: pnpm/action-setup@v4
@@ -222,12 +219,13 @@ jobs:
           PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
         run: npx vitest run
 
-  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
-  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
-  # passing, so this is the check branch protection requires. Nothing here may skip. A job added here joins `needs:`.
+  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30) needs every job above and fails on a failure,
+  # a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as passing, so its own
+  # `if:` may be false only when the deciding job succeeded and said nothing here is needed (2026-12-24): anything
+  # else, a broken plan included, runs it. scripts/check-ci-path-gates.mjs holds that `if:`. A job added here joins `needs:`.
   required-gate:
     name: required gate (workers)
-    if: ${{ always() }}
+    if: ${{ always() && (needs.test.result != 'success' || needs.test.outputs.test != 'false') }}
     needs: [test]
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2

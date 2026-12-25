@@ -48,33 +48,6 @@ on:
     types: [checks_requested]
   push:
     branches: [main]
-    paths:
-      - "apps/mcp/**"
-      - "packages/collaboration/**"
-      - "pnpm-lock.yaml"
-      # The meetings core, because `Test Meetings Core` below is its only CI
-      # anywhere and a push run that skipped it would leave the package with
-      # none on `main`. The pull-request trigger has no filter and covers the
-      # normal path; this closes the direct-push one rather than leaving an
-      # asterisk on the sentence above.
-      - "packages/meetings/**"
-      # And the communications core, for the same reason one line up: `Test
-      # Communications Core` below is its only CI anywhere.
-      - "packages/communications/**"
-      # And the desktop app, for exactly the same reason: `Test Desktop` below
-      # is its only CI anywhere, so a direct push that skipped it would leave
-      # the app with none on `main`.
-      - "apps/desktop/**"
-      # And the offline decryptor, same reason again: `Test Offline Decryptor`
-      # below is its only CI anywhere.
-      - "packages/encryption-decryptor/**"
-      # And the drawings core, same reason again: `Test Drawings Core` below is
-      # its only CI anywhere.
-      - "packages/drawings/**"
-      - "packages/obsidian-runtime/**"
-      - "infra/sentry-worker/**"
-      - "infra/embed-sandbox/**"
-      - ".github/workflows/mcp.yml"
 
 permissions:
   contents: read
@@ -89,6 +62,8 @@ concurrency:
 jobs:
   test:
     name: Test Gateway
+    needs: no-nul-bytes
+    if: ${{ !cancelled() && needs.no-nul-bytes.outputs.test != 'false' }}
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
@@ -185,6 +160,8 @@ jobs:
   # check that says whether every slice passed.
   unit:
     name: Test Gateway units (${{ matrix.shard }}/3)
+    needs: no-nul-bytes
+    if: ${{ !cancelled() && needs.no-nul-bytes.outputs.unit != 'false' }}
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     strategy:
@@ -233,8 +210,8 @@ jobs:
   # slice passed or skipped as out of scope.
   units:
     name: Test Gateway units
-    needs: unit
-    if: ${{ always() }}
+    needs: [no-nul-bytes, unit]
+    if: ${{ always() && (needs.no-nul-bytes.result != 'success' || needs.no-nul-bytes.outputs.unit != 'false') }}
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -242,7 +219,7 @@ jobs:
         env:
           RESULT: ${{ needs.unit.result }}
         run: |
-          if [ "$RESULT" != "success" ] && [ "$RESULT" != "skipped" ]; then
+          if [ "$RESULT" != "success" ]; then
             echo "::error::A gateway unit slice did not pass ($RESULT)."
             exit 1
           fi
@@ -258,6 +235,8 @@ jobs:
     # its own package's scope. `!cancelled()` keeps one red suite from
     # skipping the ones after it, so every suite still reports.
     name: Test package cores
+    needs: no-nul-bytes
+    if: ${{ !cancelled() && needs.no-nul-bytes.outputs.packages != 'false' }}
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
@@ -461,6 +440,8 @@ jobs:
 
   desktop:
     name: Test Desktop
+    needs: no-nul-bytes
+    if: ${{ !cancelled() && needs.no-nul-bytes.outputs.desktop != 'false' }}
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
@@ -522,8 +503,19 @@ jobs:
     name: Source stays diffable
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
+    # It always runs, so it also decides for the rest: a job of its own would be one more runner.
+    outputs:
+      test: ${{ steps.plan.outputs.test }}
+      unit: ${{ steps.plan.outputs.unit }}
+      packages: ${{ steps.plan.outputs.packages }}
+      desktop: ${{ steps.plan.outputs.desktop }}
     steps:
       - uses: actions/checkout@v5
+
+      # Decides, for the other jobs here, whether this change needs it (scripts/ci-job-plan.mjs).
+      - name: Which jobs this change needs
+        id: plan
+        run: node scripts/ci-job-plan.mjs .github/workflows/mcp.yml
 
       # A raw NUL in a source file makes git call it binary, and a binary file
       # has no diff: `git show` and GitHub both render `Bin 0 -> N bytes,
@@ -767,12 +759,13 @@ jobs:
           sys.exit(exit_code(failed, unearned))
           PY
 
-  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
-  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
-  # passing, so this is the check branch protection requires. Nothing here may skip. A job added here joins `needs:`.
+  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30) needs every job above and fails on a failure,
+  # a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as passing, so its own
+  # `if:` may be false only when the deciding job succeeded and said nothing here is needed (2026-12-24): anything
+  # else, a broken plan included, runs it. scripts/check-ci-path-gates.mjs holds that `if:`. A job added here joins `needs:`.
   required-gate:
     name: required gate (mcp)
-    if: ${{ always() }}
+    if: ${{ always() && (needs.no-nul-bytes.result != 'success' || needs.no-nul-bytes.outputs.test != 'false' || needs.no-nul-bytes.outputs.unit != 'false' || needs.no-nul-bytes.outputs.packages != 'false' || needs.no-nul-bytes.outputs.desktop != 'false') }}
     needs: [test, unit, units, packages, desktop, no-nul-bytes]
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
@@ -786,4 +779,4 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: node scripts/ci-required-gate.mjs
+        run: node scripts/ci-required-gate.mjs --allow-skip test=no-nul-bytes.test=false --allow-skip unit=no-nul-bytes.unit=false --allow-skip packages=no-nul-bytes.packages=false --allow-skip desktop=no-nul-bytes.desktop=false --allow-skip units=no-nul-bytes.unit=false

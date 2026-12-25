@@ -39,7 +39,6 @@ jobs:
         uses: ./.github/actions/ci-scope
         id: scope
         with:
-          push-diff: "true"
           packages: |
             @context/mobile
           paths: |

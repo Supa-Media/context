@@ -25,6 +25,9 @@ concurrency:
 
 jobs:
   ci:
+    needs: macos-scope
+    # Always: a reusable workflow that is skipped never reports `ci / Test Summary`, and every merge would wait for it.
+    if: ${{ !cancelled() }}
     uses: Supa-Media/supa-framework/.github/workflows/ci.yml@main
     with:
       app-slug: "context"
@@ -102,8 +105,11 @@ jobs:
       # here, under the required `ci / Test Summary`, and Gateway Contracts
       # keeps only its detector. `scripts/check-ci-path-gates.mjs` holds the
       # two lists together.
+      # The first line of each list is `**` when the change is shared, unknown or unreadable, and on main:
+      # then every suite runs, whatever the list says.
       change-filters: |
         shared:
+          - "${{ needs.macos-scope.outputs.everything == 'false' && '.ci-matches-nothing' || '**' }}"
           - 'packages/shared/**'
           - 'packages/bench/**'
           - 'package.json'
@@ -111,6 +117,7 @@ jobs:
           - 'tsconfig.json'
           - 'pnpm-workspace.yaml'
         mobile:
+          - "${{ needs.macos-scope.outputs.everything == 'false' && '.ci-matches-nothing' || '**' }}"
           - 'apps/mobile/**'
           - 'packages/shared/**'
           - 'packages/bench/**'
@@ -207,6 +214,7 @@ jobs:
           - 'scripts/eas-build-artifact.cjs'
           - 'scripts/validate-ios-ipa.cjs'
         convex:
+          - "${{ needs.macos-scope.outputs.everything == 'false' && '.ci-matches-nothing' || '**' }}"
           - 'apps/convex/**'
           # Not all of apps/mcp: only the gateway files Convex code and tests
           # reach (`node scripts/convex-gateway-reads.mjs --filter` prints this
@@ -333,10 +341,18 @@ jobs:
   # now say it does not.
   emulators:
     name: Test Emulators
+    needs: macos-scope
+    if: ${{ !cancelled() && needs.macos-scope.outputs.emulators != 'false' }}
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/ci-scope
+        id: scope
+        with:
+          packages: "@context/emulators"
+          paths: ".github/workflows/ci.yml"
 
       - uses: pnpm/action-setup@v4
 
@@ -398,6 +414,7 @@ jobs:
           node --test scripts/production-release.test.mjs
           node --test scripts/web-frame-policy.test.mjs
           node --test scripts/promote-production.test.mjs
+          node --test scripts/main-checks.test.mjs scripts/ci-job-plan.test.mjs
           node --test scripts/egress-base-image.test.mjs
           node --test scripts/tex-folder-edit-grants.test.mjs
           node --test scripts/github-rate-limit.test.mjs
@@ -512,8 +529,14 @@ jobs:
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
-      desktop: ${{ steps.changes.outputs.desktop }}
-      extension: ${{ steps.changes.outputs.extension }}
+      desktop: ${{ steps.plan.outputs.everything != 'false' || steps.changes.outputs.desktop != 'false' }}
+      extension: ${{ steps.plan.outputs.everything != 'false' || steps.changes.outputs.extension != 'false' }}
+      everything: ${{ steps.plan.outputs.everything }}
+      emulators: ${{ steps.plan.outputs.emulators }}
+      native-ios: ${{ steps.plan.outputs.native-ios }}
+      native-android: ${{ steps.plan.outputs.native-android }}
+      mobile-typecheck: ${{ steps.plan.outputs.mobile-typecheck }}
+      convex-deploy-typecheck: ${{ steps.plan.outputs.convex-deploy-typecheck }}
     steps:
       - uses: actions/checkout@v5
 
@@ -521,6 +544,11 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+
+      # Decides, for the other jobs here, whether this change needs it (scripts/ci-job-plan.mjs).
+      - name: Which jobs this change needs
+        id: plan
+        run: node scripts/ci-job-plan.mjs .github/workflows/ci.yml
 
       - name: Does this touch the desktop app or the Messages extension?
         uses: dorny/paths-filter@v3
@@ -544,7 +572,7 @@ jobs:
   desktop-launch-smoke:
     name: The desktop app launches
     needs: macos-scope
-    if: github.event_name == 'push' || needs.macos-scope.outputs.desktop == 'true'
+    if: ${{ !cancelled() && needs.macos-scope.outputs.desktop != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -658,66 +686,44 @@ jobs:
   #
   # `--dump-assetmap` and `--source-maps` are deliberately left off: this job
   # asks whether the bundle *builds*, and the deploy asks for the rest.
-  native-bundle:
-    name: The native bundle still builds (${{ matrix.platform }})
+  # Two jobs, not a matrix. Both names are required, and a matrix job skipped by
+  # its `if:` reports one check named after the unexpanded expression, so
+  # neither name would report and no merge could finish. One runner per platform: the exports share only the install.
+  native-ios:
+    name: The native bundle still builds (ios)
+    needs: macos-scope
+    if: ${{ !cancelled() && needs.macos-scope.outputs.native-ios != 'false' }}
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
-    # One platform per runner: the two exports share nothing but the install,
-    # and one runner doing both took ~104s of a ~137s job (2026-10-07).
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [ios, android]
     steps:
       - uses: actions/checkout@v5
-
-      # Inside the job as a step, never a `paths:` filter on the trigger —
-      # see `browser.yml` and `scripts/check-workflow-triggers.mjs`.
-      - name: Does this touch the app or what it bundles?
-        uses: dorny/paths-filter@v3
-        id: changes
+      - uses: ./.github/actions/ci-scope
+        id: scope
         with:
-          filters: |
-            mobile: ["apps/mobile/**", "apps/convex/**", "packages/collaboration/**", "packages/communications/**", "packages/desktop-bridge/**", "packages/drawings/**", "packages/meetings/**", "packages/obsidian-runtime/**", "packages/shared/**", "packages/bench/**", ".npmrc", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/**", ".github/workflows/ci.yml"]
-
-      - uses: pnpm/action-setup@v4
-        if: steps.changes.outputs.mobile == 'true'
-
-      - uses: actions/setup-node@v5
-        if: steps.changes.outputs.mobile == 'true'
+          packages: "@context/mobile"
+          paths: ".github/workflows/ci.yml"
+      - uses: ./.github/actions/native-bundle
+        if: steps.scope.outputs.affected == 'true'
         with:
-          node-version: 22
-          cache: pnpm
+          platform: ios
 
-      - name: Install dependencies
-        if: steps.changes.outputs.mobile == 'true'
-        run: pnpm install --frozen-lockfile
-
-      # A syntactically valid, deliberately unreachable host, as `editor-webkit`
-      # uses: nothing in an export dials out, and a missing one would fail the
-      # build for a reason that is not the one this job is asking about.
-      # Metro's transform cache from an earlier run of this job (2026-10-07).
-      # Metro keys every entry on the file's content and the transform config,
-      # and re-reads EXPO_PUBLIC_ values per export (checked: a warm export
-      # with a different EXPO_PUBLIC_CONVEX_URL carried the new value), so a
-      # warm export produces byte-identical output to a cold one (diffed) —
-      # measured 110s cold against 19s warm. The lockfile is in the key so a
-      # dependency change starts cold; each run saves under its own commit.
-      - name: Restore Metro's cache
-        if: steps.changes.outputs.mobile == 'true'
-        uses: actions/cache@v4
+  native-android:
+    name: The native bundle still builds (android)
+    needs: macos-scope
+    if: ${{ !cancelled() && needs.macos-scope.outputs.native-android != 'false' }}
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/ci-scope
+        id: scope
         with:
-          path: /tmp/metro-cache
-          key: metro-native-${{ matrix.platform }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: |
-            metro-native-${{ matrix.platform }}-${{ hashFiles('pnpm-lock.yaml') }}-
-
-      - name: Export the ${{ matrix.platform }} bundle
-        if: steps.changes.outputs.mobile == 'true'
-        working-directory: apps/mobile
-        env:
-          EXPO_PUBLIC_CONVEX_URL: "https://native-bundle-check.invalid"
-        run: pnpm exec expo export --platform "${{ matrix.platform }}" --output-dir "$RUNNER_TEMP/native-bundle"
+          packages: "@context/mobile"
+          paths: ".github/workflows/ci.yml"
+      - uses: ./.github/actions/native-bundle
+        if: steps.scope.outputs.affected == 'true'
+        with:
+          platform: android
 
   # The app's own `tsc`. Without it a Convex function's return shape could
   # change under a screen that still read the old one: a Convex change cut
@@ -726,30 +732,31 @@ jobs:
   # strips types, so no test saw it. Needs about 3 GB of heap.
   mobile-typecheck:
     name: The app typechecks
+    needs: macos-scope
+    if: ${{ !cancelled() && needs.macos-scope.outputs.mobile-typecheck != 'false' }}
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
-      # The same filter as the native bundle: what the app's types reach.
-      - name: Does this touch the app or what it types against?
-        uses: dorny/paths-filter@v3
-        id: changes
+      # The same scope as the native bundle: what the app's types reach.
+      - uses: ./.github/actions/ci-scope
+        id: scope
         with:
-          filters: |
-            mobile: ["apps/mobile/**", "apps/convex/**", "packages/collaboration/**", "packages/communications/**", "packages/desktop-bridge/**", "packages/drawings/**", "packages/meetings/**", "packages/obsidian-runtime/**", "packages/shared/**", "packages/bench/**", ".npmrc", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/**", ".github/workflows/ci.yml"]
+          packages: "@context/mobile"
+          paths: ".github/workflows/ci.yml"
 
       - uses: pnpm/action-setup@v4
-        if: steps.changes.outputs.mobile == 'true'
+        if: steps.scope.outputs.affected == 'true'
 
       - uses: actions/setup-node@v5
-        if: steps.changes.outputs.mobile == 'true'
+        if: steps.scope.outputs.affected == 'true'
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install dependencies
-        if: steps.changes.outputs.mobile == 'true'
+        if: steps.scope.outputs.affected == 'true'
         run: pnpm install --frozen-lockfile
 
       # tsc --incremental (apps/mobile/tsconfig.json) rechecks only files whose
@@ -757,7 +764,7 @@ jobs:
       # info skips unchanged files, and a changed file is always checked again:
       # a stale cache cannot let a wrong file pass.
       - name: Restore the app typecheck
-        if: steps.changes.outputs.mobile == 'true'
+        if: steps.scope.outputs.affected == 'true'
         uses: actions/cache@v4
         with:
           path: apps/mobile/.tsbuildinfo
@@ -766,7 +773,7 @@ jobs:
             app-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/tsconfig.json') }}-
 
       - name: Typecheck the app
-        if: steps.changes.outputs.mobile == 'true'
+        if: steps.scope.outputs.affected == 'true'
         working-directory: apps/mobile
         env:
           NODE_OPTIONS: --max-old-space-size=6144
@@ -776,6 +783,8 @@ jobs:
   # `tsc` does not, so a stranded `@param` block once passed PR CI and broke staging.
   convex-deploy-typecheck:
     name: The Convex deploy typecheck passes
+    needs: macos-scope
+    if: ${{ !cancelled() && needs.macos-scope.outputs.convex-deploy-typecheck != 'false' }}
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
@@ -785,11 +794,6 @@ jobs:
         id: scope
         with:
           packages: "@context/convex"
-          # On main, diff against the commit this push replaced. A merge that
-          # does not touch this list skips the minute of tsc. An unavailable
-          # base fails open and runs it. The Convex suite on main is still the
-          # backstop for the tests.
-          push-diff: "true"
           # packages/** too: Convex reaches packages/communications and
           # packages/meetings by relative path, not as declared dependencies,
           # and this is now the only place the deploy typecheck runs.
@@ -917,7 +921,7 @@ jobs:
   messages-extension:
     name: The Messages extension compiles
     needs: macos-scope
-    if: needs.macos-scope.outputs.extension == 'true'
+    if: ${{ !cancelled() && needs.macos-scope.outputs.extension != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 10
     steps:
@@ -949,7 +953,7 @@ jobs:
   required-gate:
     name: required gate (ci)
     if: ${{ always() }}
-    needs: [ci, emulators, desktop-bridge, macos-scope, desktop-launch-smoke, native-bundle, mobile-typecheck, convex-deploy-typecheck, messages-extension]
+    needs: [ci, emulators, desktop-bridge, macos-scope, desktop-launch-smoke, native-ios, native-android, mobile-typecheck, convex-deploy-typecheck, messages-extension]
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
@@ -962,4 +966,4 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: node scripts/ci-required-gate.mjs --allow-skip desktop-launch-smoke=macos-scope.desktop!=true --allow-skip messages-extension=macos-scope.extension!=true
+        run: node scripts/ci-required-gate.mjs --allow-skip desktop-launch-smoke=macos-scope.desktop=false --allow-skip messages-extension=macos-scope.extension=false --allow-skip emulators=macos-scope.emulators=false --allow-skip native-ios=macos-scope.native-ios=false --allow-skip native-android=macos-scope.native-android=false --allow-skip mobile-typecheck=macos-scope.mobile-typecheck=false --allow-skip convex-deploy-typecheck=macos-scope.convex-deploy-typecheck=false

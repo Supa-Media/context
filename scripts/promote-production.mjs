@@ -1,9 +1,10 @@
 import { pathToFileURL } from 'node:url';
 import { PRODUCTION_DEPLOY_BRANCH } from './production-release.mjs';
 import { responseWaitMs, retryOnRateLimit } from './github-rate-limit.mjs';
+import { MAIN_CHECKS, judgeMain, mainRunsQuery } from './main-checks.mjs';
 
-// After CI succeeds on a push to main, start Deploy to Production for the
-// newest commit on main whose CI succeeded (decided by the owner, 2026-11-17;
+// After a push to main, start Deploy to Production for the newest commit on
+// main whose full run succeeded: every workflow in main-checks.mjs (decided by the owner, 2026-11-17;
 // docs/decisions/repository-and-review.md). Staging is not consulted. A
 // collapsed or still-pending staging run must not hold a release.
 //
@@ -15,10 +16,11 @@ import { responseWaitMs, retryOnRateLimit } from './github-rate-limit.mjs';
 // a modified one. Deploy to Production checks CI and that the commit is
 // still on main before it changes anything.
 //
-// Only the CI workflow's conclusion is read. A job skipped inside a green
-// run (docs-only diffs, conditional suites) does not block the release. A
-// skipped CI workflow is not a success, so that commit is not deployed, and
-// the next green run still is.
+// Any of those workflows finishing wakes this; the last one to finish green is
+// the one that finds the commit ready. Only each workflow's conclusion is read,
+// so a job skipped inside a green run does not block the release. A workflow
+// that failed, was cancelled or was skipped does: that commit is not deployed,
+// and the next commit that is green throughout still is.
 //
 // One starter runs and one waits. Each pass picks the newest green commit,
 // so a burst leaves at most one production run in progress and one queued.
@@ -62,34 +64,23 @@ function refuse(env) {
   if (env.EVENT_REPO !== env.GITHUB_REPOSITORY) return `event repository ${env.EVENT_REPO}`;
   if (env.EVENT_BRANCH !== 'main') return `branch ${env.EVENT_BRANCH}`;
   if (env.EVENT_CONCLUSION !== 'success') return `conclusion ${env.EVENT_CONCLUSION}`;
-  if (env.EVENT_WORKFLOW !== 'CI') return `workflow ${env.EVENT_WORKFLOW}`;
-  if (env.EVENT_EVENT !== 'push') return `CI ran for ${env.EVENT_EVENT}, not a push to main`;
+  if (!Object.values(MAIN_CHECKS).includes(env.EVENT_WORKFLOW)) return `workflow ${env.EVENT_WORKFLOW}`;
+  if (env.EVENT_EVENT !== 'push') return `${env.EVENT_WORKFLOW} ran for ${env.EVENT_EVENT}, not a push to main`;
   return null;
 }
 
-function onMain(run, sha) {
-  return run?.head_sha === sha && run.head_branch === 'main';
-}
-
-async function newestRun(api, sha) {
-  const params = new URLSearchParams({ branch: 'main', head_sha: sha, event: 'push', per_page: '20' });
-  const data = await api(`/actions/workflows/ci.yml/runs?${params}`);
-  return (data.workflow_runs ?? []).find(run => onMain(run, sha) && run.event === 'push') ?? null;
-}
-
-function succeeded(run) {
-  return run?.status === 'completed' && run.conclusion === 'success';
-}
-
-// Newest commit on main whose newest CI push succeeded. A red, skipped, or
-// still-running tip is skipped so an older green commit can still ship.
-async function select(api) {
+// Newest commit on main whose whole run succeeded. A red, skipped, or
+// still-running tip is passed over so an older green commit can still ship.
+async function select(api, log) {
   const commits = await api(`/commits?sha=main&per_page=${COMMIT_LIMIT}`);
   if (!Array.isArray(commits)) throw new Error('Commit list was not a list.');
   for (const commit of commits) {
     const sha = commit.sha;
     if (!/^[a-f0-9]{40}$/.test(sha ?? '')) continue;
-    if (succeeded(await newestRun(api, sha))) return sha;
+    const data = await api(`/actions/runs?${mainRunsQuery(sha)}`);
+    const { ok, missing } = judgeMain(data.workflow_runs, sha);
+    if (ok) return sha;
+    log(`${sha.slice(0, 12)} is not ready: ${missing.join('; ')}.`);
   }
   return null;
 }
@@ -150,15 +141,15 @@ export async function promote(env, { request = fetch, log = console.log, sleep, 
   if (skipped) return { promoted: false, reason: skipped };
   if (!env.GH_TOKEN) throw new Error('Missing GitHub Actions token.');
   const api = client(env, request, { deadline: now() + RATE_LIMIT_WAIT_MS, sleep, now, log });
-  const sha = await select(api);
-  if (!sha) return { promoted: false, reason: 'no commit on main has a green CI run' };
+  const sha = await select(api, log);
+  if (!sha) return { promoted: false, reason: 'no commit on main has a green full run' };
   const cancelled = await cancelQueuedOthers(api, sha);
   if (cancelled) log(`Cancelled ${cancelled} queued deploy${cancelled === 1 ? '' : 's'} of an older commit.`);
   const decision = await dispatchDecision(api, sha);
   if (decision !== 'dispatch') return { promoted: false, reason: decision, sha };
   await openDeployment(api, sha);
-  log(`CI passed on ${sha}.`);
-  return { promoted: true, sha, reason: `CI passed on ${sha}` };
+  log(`Every check passed on ${sha}.`);
+  return { promoted: true, sha, reason: `every check passed on ${sha}` };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
