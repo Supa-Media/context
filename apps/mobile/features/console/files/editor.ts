@@ -54,7 +54,7 @@ export type EditorStatus =
 export interface EditorState {
   status: EditorStatus;
   path: string | null;
-  /** The names this note has had since it was opened here, oldest first: what tells a rename from another note. */
+  /** The names this note had before, when it was renamed while open, oldest first: what tells a rename from another note. */
   earlierPaths?: readonly string[];
   /** The text as last known on the server. What "unchanged" compares against. */
   baseline: string;
@@ -178,6 +178,8 @@ export interface RestoredDraft {
    * `undefined` for a restore that is not a conflict.
    */
   baseEtag?: string | null;
+  /** What was on screen here when a rename's reread was asked for. Typing since then is newer (`typedSince`). */
+  typedHere?: true;
 }
 
 export const emptyEditor: EditorState = {
@@ -320,6 +322,17 @@ export function isManifestReadOnly(state: Pick<EditorState, "readOnly" | "heldCo
   return state.readOnly && state.heldCopy !== true;
 }
 
+/**
+ * Typing in a note renamed while open, which its reread under the new name must not drop. The reread reads what is on
+ * screen from the last draw, and a letter typed since is only here: it stayed on screen and was never saved (SUPA-442).
+ */
+function typedSince(state: EditorState, { note, restored }: Extract<EditorAction, { type: "opened" }>): RestoredDraft | undefined {
+  if (state.path !== note.path || state.earlierPaths === undefined || state.status !== "dirty") return undefined;
+  if (state.collaborationEtag !== undefined || note.readOnly || note.encrypted === true) return undefined;
+  if (restored !== undefined && restored.typedHere !== true) return undefined;
+  return state.draft === state.baseline || state.draft === note.text ? undefined : { text: state.draft, status: "dirty" };
+}
+
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case "opened": {
@@ -341,9 +354,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...(action.note.heldCopy === true ? { heldCopy: true } : {}),
         // Read again at the name it has now (its first rename does that), it is still the note made here.
         ...(action.unsent === true || (state.madeHere === true && state.path === action.note.path) ? { madeHere: true as const } : {}),
+        // Read again under the same name, it is still the note that was renamed here.
+        ...(state.earlierPaths !== undefined && state.path === action.note.path ? { earlierPaths: state.earlierPaths } : {}),
         message: action.notice,
       };
-      if (action.restored === undefined) return opened;
+      const restored = typedSince(state, action) ?? action.restored;
+      if (restored === undefined) return opened;
       /*
         There was work waiting for this note. The queue's text wins over the
         bucket's — it is what the person typed and has not got back yet — while
@@ -352,11 +368,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       */
       return {
         ...opened,
-        status: action.restored.status,
-        draft: action.restored.text,
-        message: action.restored.message ?? action.notice,
-        conflictEtag: action.restored.conflictEtag,
-        draftBase: action.restored.baseEtag,
+        status: restored.status,
+        draft: restored.text,
+        message: restored.message ?? action.notice,
+        conflictEtag: restored.conflictEtag,
+        draftBase: restored.baseEtag,
       };
     }
 

@@ -69,7 +69,7 @@ import { setEditorName } from "../editorName";
 import { showTitleNote } from "./titleLine";
 import { showPropertySlot } from "./propertySlot";
 import { showStarterAskSlot } from "./starterAskSlot";
-import { bindSharedDocument, followNote } from "./sharedBinding";
+import { bindSharedDocument, followNote, reportedSince } from "./sharedBinding";
 import { runEditorMenuAction } from "./contextMenu";
 import { forgetIgnoredWords } from "../spelling/extension";
 import { canComment, commentUi, setActiveThread } from "../comments/extension";
@@ -344,8 +344,8 @@ export function LiveEditor({
   // decide whether a write is a genuine external change or the echo of our own
   // last keystroke. See the module comment.
   const latestValue = useRef(value);
-  // The last few texts handed to `onChange` — see `followNote`.
-  const reported = useRef<string[]>([]);
+  // The text the app last drew here, and those handed to `onChange` since — see `followNote`.
+  const reported = useRef<string[]>([value]);
 
   useEffect(() => {
     return mountEditor({
@@ -541,6 +541,7 @@ export function LiveEditor({
   // what the comparison is for, and without it the caret jumps to the end of
   // the document on every keystroke.
   useEffect(() => {
+    reported.current = reportedSince(reported.current, value);
     const current = view.current;
     if (current === null) return;
     if (value === latestValue.current) return;

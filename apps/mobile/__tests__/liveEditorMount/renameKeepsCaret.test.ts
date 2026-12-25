@@ -7,7 +7,8 @@
  */
 import { expect, test } from "@jest/globals";
 import type { EditorView } from "@codemirror/view";
-import { editorReducer, emptyEditor } from "../../features/console/files/editor";
+import { editorReducer, emptyEditor, type EditorAction } from "../../features/console/files/editor";
+import { carriedDraft } from "../../features/console/files/fileBrowser/carriedDraft";
 import { editorEngaged } from "../../features/console/files/livePreview/engagement";
 import { mount, viewIn } from "./fixtures";
 
@@ -99,8 +100,68 @@ test("a different note opens as itself when the first one's letter has not reach
   m.unmount();
 });
 
+test("a second blank note opens blank after typing the app has drawn", () => {
+  const { m, view } = start("");
+  type(view, "x");
+  m.update({ value: "x" });
+  m.update({ value: "", notePath: "inbox/untitled-2.md" });
+  expect(seen(view)).toEqual({ text: "", caret: 0 });
+  m.unmount();
+});
+
+test("somebody else putting back what was typed here a moment ago is shown", () => {
+  const { m, view } = start();
+  for (const c of ["x", "y"]) {
+    type(view, c);
+    m.update({ value: m.changes[m.changes.length - 1] });
+  }
+  m.update({ value: `${TEXT}x`, ...NAMED });
+  expect(view.state.doc.toString()).toBe(`${TEXT}x`);
+  m.unmount();
+});
+
+const note = (path: string) => ({ path, text: TEXT, etag: "1", readOnly: false, visibility: "team" as const, inherited: "team" as const, exception: false });
+
+/** The editor with the app's own reducer behind it. `go` runs the actions and draws once, as one render does. */
+const withApp = () => {
+  let app = editorReducer(emptyEditor, { type: "opened", note: note(OLD) });
+  const { m, view } = start();
+  const go = (...actions: EditorAction[]) => {
+    app = actions.reduce(editorReducer, app);
+    m.update({ value: app.draft, notePath: app.path, earlierPaths: app.earlierPaths });
+  };
+  return { m, view, go, app: () => app };
+};
+
+test("the name and the reread after it, drawn at once, keep the letter and the caret", () => {
+  const { m, view, go } = withApp();
+  type(view, "x");
+  go({ type: "renamed", from: OLD, to: "a.md" }, { type: "opened", note: note("a.md") });
+  expect(seen(view)).toEqual(atEnd(`${TEXT}x`));
+  m.unmount();
+});
+
+test.each([["after others", "x"], ["and nothing else", ""]])("a letter typed as the reread lands, %s, is in what the app saves", (_, before) => {
+  const { m, view, go, app } = withApp();
+  if (before !== "") type(view, before);
+  go({ type: "edited", text: TEXT + before });
+  go({ type: "renamed", from: OLD, to: "a.md" });
+  const restored = carriedDraft(OLD, note("a.md"), app(), new Set());
+  type(view, "y");
+  go({ type: "edited", text: `${TEXT}${before}y` }, { type: "opened", note: note("a.md"), restored });
+  expect(seen(view)).toEqual(atEnd(`${TEXT}${before}y`));
+  expect([app().draft, app().status]).toEqual([`${TEXT}${before}y`, "dirty"]);
+  m.unmount();
+});
+
+test("work the queue holds, and a note nobody renamed, are opened as they are", () => {
+  const dirty = editorReducer(editorReducer(emptyEditor, { type: "opened", note: note("a.md") }), { type: "edited", text: "typed" });
+  expect(editorReducer(dirty, { type: "opened", note: note("a.md") }).draft).toBe(TEXT);
+  const renamed = editorReducer(dirty, { type: "renamed", from: "a.md", to: "b.md" });
+  expect(editorReducer(renamed, { type: "opened", note: note("b.md"), restored: { text: "queued", status: "queued" } }).draft).toBe("queued");
+});
+
 test("the app counts a note's earlier names from a rename, and none for a note it opens", () => {
-  const note = (path: string) => ({ path, text: TEXT, etag: "1", readOnly: false, visibility: "team" as const, inherited: "team" as const, exception: false });
   const opened = editorReducer(emptyEditor, { type: "opened", note: note(OLD) });
   const once = editorReducer(opened, { type: "renamed", from: OLD, to: "a.md" });
   const twice = editorReducer(once, { type: "renamed", from: "a.md", to: "b.md" });

@@ -47,7 +47,7 @@ import { getSpelling } from "../spelling/store";
 import { followShowMarkdown } from "./showMarkdown";
 import { pageStyleNonce } from "./styleNonce";
 
-/** How many of the texts last handed to the app `followNote` can recognise when one comes back late. */
+/** A cap on `reported`, for an app that never draws what it is handed. */
 const REPORTS_KEPT = 16;
 
 export function mountEditor({

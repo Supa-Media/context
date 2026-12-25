@@ -36,6 +36,12 @@ export function unbind(view: EditorView, collab: Compartment): void {
   view.dispatch({ effects: [collab.reconfigure([]), setCaretDocument.of(null)] });
 }
 
+/** What is still on its way round once the app has drawn `value`: that text and any reported after it. */
+export function reportedSince(reported: string[], value: string): string[] {
+  const at = reported.lastIndexOf(value);
+  return at === -1 ? [value] : reported.slice(at);
+}
+
 /*
   A different note was opened, and the room bound here is the one being left.
 
@@ -72,7 +78,7 @@ export function followNote({
   collab: { current: Compartment };
   bound: { current: SharedDoc | null };
   latestValue: { current: string };
-  /** The last few texts this editor handed the app, oldest first. */
+  /** The text the app last drew here, then those this editor handed it since. */
   reported: { current: string[] };
   notePath: string | null | undefined;
   /** The names the note at `notePath` had before, if it was renamed while open. */
@@ -108,7 +114,7 @@ export function followNote({
     the caret at the start of the note, and the rest of the sentence was typed
     above the title (SUPA-442). So the text on screen stays.
 
-    If `value` is one of this editor's own texts coming back late, it is noted
+    If `value` is one of this editor's own texts still on its way round, it is noted
     as seen, or the effect that watches `value` would write it in after all.
     Text from anywhere else is left for that effect.
 
@@ -119,7 +125,7 @@ export function followNote({
     if (reported.current.includes(value)) latestValue.current = value;
     return;
   }
-  reported.current = [];
+  reported.current = [value];
   latestValue.current = value;
   /*
     Compared rather than written unconditionally, because a path can change
