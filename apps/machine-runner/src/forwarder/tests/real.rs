@@ -70,7 +70,7 @@ async fn started_at(
         claude: Some(LoginKind::SignIn),
         codex: Some(LoginKind::Key),
     };
-    let env = RunEnv::new(held, &logins, home.path()).unwrap();
+    let env = RunEnv::new(held, &logins, home.path()).await.unwrap();
     let work = home.path().join("work");
     std::fs::create_dir_all(&work).unwrap();
     let mut cmd = tokio::process::Command::new(program);
@@ -78,14 +78,31 @@ async fn started_at(
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())
         .env("HOME", home.path())
+        .env("GIT_TRACE_CURL", "1")
+        .env("GIT_TRACE", "1")
         .current_dir(&work)
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
     env.apply(&mut cmd);
-    tokio::time::timeout(Duration::from_secs(50), cmd.output())
-        .await
-        .expect("the program ended")
-        .unwrap()
+    // Into files, so what a program that hangs has said is still there to read.
+    let said = [home.path().join("out"), home.path().join("err")];
+    let file = |i: usize| std::fs::File::create(&said[i]).unwrap();
+    cmd.stdout(file(0)).stderr(file(1));
+    let mut child = cmd.spawn().unwrap();
+    let ended = tokio::time::timeout(Duration::from_secs(50), child.wait()).await;
+    let [stdout, stderr] = said.each_ref().map(|f| std::fs::read(f).unwrap());
+    let Ok(status) = ended else {
+        panic!(
+            "{program:?} never ended: {} {}",
+            String::from_utf8_lossy(&stdout),
+            String::from_utf8_lossy(&stderr)
+        );
+    };
+    Output {
+        status: status.unwrap(),
+        stdout,
+        stderr,
+    }
 }
 
 fn address(seen: &Seen) -> String {
@@ -102,23 +119,25 @@ fn named(var: &str) -> Option<std::path::PathBuf> {
 }
 
 #[tokio::test]
-async fn curl_and_git_trust_the_forwarder() {
+async fn curl_trusts_the_forwarder() {
     let (url, seen) = canned("text/plain", "hello from the website").await;
     let to = format!("https://{HOST}/some/path");
-    let curl = started(Path::new("curl"), &["-sS", &to], &url, &[HOST]).await;
-    assert_eq!(
-        String::from_utf8_lossy(&curl.stdout),
-        "hello from the website",
-        "{curl:?}"
-    );
+    let out = started(Path::new("curl"), &["-sSv", &to], &url, &[HOST]).await;
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(said, "hello from the website", "{out:?}");
+    assert_eq!(address(&seen.lock().unwrap()[0]), to);
+}
+
+#[tokio::test]
+async fn git_trusts_the_forwarder() {
+    let (url, seen) = canned("text/plain", "hello from the website").await;
+    let to = format!("https://{HOST}/some/path");
     // It finds no repository there; that it asked is what is tested.
-    let git = started(Path::new("git"), &["ls-remote", &to], &url, &[HOST]).await;
+    let args = ["-c", "http.sslVerify=true", "ls-remote", &to];
+    let out = started(Path::new("git"), &args, &url, &[HOST]).await;
     let seen = seen.lock().unwrap();
-    assert_eq!(address(&seen[0]), to);
-    assert!(
-        address(&seen[1]).starts_with(&format!("{to}/info/refs")),
-        "{git:?}"
-    );
+    let asked = seen.first().map(address).unwrap_or_default();
+    assert!(asked.starts_with(&format!("{to}/info/refs")), "{out:?}");
 }
 
 const CLAUDES_ANSWER: &str = concat!(

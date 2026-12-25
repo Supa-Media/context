@@ -185,8 +185,11 @@ pub async fn run(
         // Never on this computer's own login instead: the run is for the environment's.
         (Some(_), None) => return fail("logins", &record),
         (Some(logins), Some(open)) => {
-            let held = open(a.run_id.clone()).await;
-            match held.and_then(|held| RunEnv::new(held, logins, &run_dir)) {
+            let env = match open(a.run_id.clone()).await {
+                Ok(held) => RunEnv::new(held, logins, &run_dir).await,
+                Err(e) => Err(e),
+            };
+            match env {
                 Ok(env) => Some(env),
                 Err(_) => return fail("logins", &record),
             }

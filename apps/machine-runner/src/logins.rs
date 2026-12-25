@@ -110,9 +110,12 @@ pub struct RunEnv {
 
 impl RunEnv {
     /// Writes the certificates the run trusts into its folder: this computer's own, and the forwarder's.
-    pub fn new(held: Held, logins: &Logins, run_dir: &Path) -> anyhow::Result<RunEnv> {
+    pub async fn new(held: Held, logins: &Logins, run_dir: &Path) -> anyhow::Result<RunEnv> {
         let certificates = run_dir.join("certificates.pem");
-        crate::state::write_private(&certificates, trusted(&held.opened.ca_pem).as_bytes())?;
+        let ca = held.opened.ca_pem.clone();
+        // Off the runner's own threads: a Mac can take seconds to list its certificates.
+        let all = tokio::task::spawn_blocking(move || trusted(&ca)).await?;
+        crate::state::write_private(&certificates, all.as_bytes())?;
         Ok(run_env(held, logins, certificates))
     }
 

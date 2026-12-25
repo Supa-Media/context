@@ -58,7 +58,7 @@ async fn the_computers_own_login_never_reaches_the_run() {
         .collect();
     let d = tempfile::tempdir().unwrap();
     let both = logins(Some(LoginKind::SignIn), Some(LoginKind::Key));
-    let env = RunEnv::new(held(), &both, d.path()).unwrap();
+    let env = RunEnv::new(held(), &both, d.path()).await.unwrap();
     let got = sees(&env, &before).await;
     assert!(!got.values().any(|v| v == "the-computers-own"), "{got:?}");
     assert_eq!(got["CLAUDE_CODE_OAUTH_TOKEN"], MADE_UP);
@@ -76,10 +76,12 @@ async fn the_computers_own_login_never_reaches_the_run() {
     assert!(!got.contains_key("CLAUDE_CODE_OAUTH_TOKEN"));
 }
 
-#[test]
-fn the_certificates_keep_the_computers_own_and_go_with_the_run() {
+#[tokio::test]
+async fn the_certificates_keep_the_computers_own_and_go_with_the_run() {
     let d = tempfile::tempdir().unwrap();
-    let env = RunEnv::new(held(), &logins(None, None), d.path()).unwrap();
+    let env = RunEnv::new(held(), &logins(None, None), d.path())
+        .await
+        .unwrap();
     let file = d.path().join("certificates.pem");
     let pem = std::fs::read_to_string(&file).unwrap();
     assert!(pem.starts_with(&held().opened.ca_pem));
@@ -164,7 +166,7 @@ async fn driven(
             .is_ok()
     };
     let l = logins(Some(LoginKind::SignIn), None);
-    let env = RunEnv::new(held, &l, d.path()).unwrap();
+    let env = RunEnv::new(held, &l, d.path()).await.unwrap();
     let mut a = assign(true, Some(l));
     a.deadline = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -218,12 +220,13 @@ async fn driven(
 #[tokio::test]
 async fn the_forwarder_closes_however_the_run_ends() {
     use crate::protocol::Outcome;
-    let answer = r#"sleep 0.5; echo '{"type":"result","subtype":"success","is_error":false,"result":"done"}'"#;
+    let answer =
+        r#"sleep 3; echo '{"type":"result","subtype":"success","is_error":false,"result":"done"}'"#;
     let (finished, crashed, cancelled, late) = tokio::join!(
         driven(answer, 30_000, false),
-        driven("sleep 0.5; kill -9 $$", 30_000, false),
+        driven("sleep 3; kill -9 $$", 30_000, false),
         driven("sleep 60", 30_000, true),
-        driven("sleep 60", 1_500, false),
+        driven("sleep 60", 4_000, false),
     );
     assert_eq!(finished, (Outcome::Finished, true, false));
     assert_eq!(crashed, (Outcome::Failed, true, false));
@@ -232,11 +235,11 @@ async fn the_forwarder_closes_however_the_run_ends() {
 }
 
 // The password is a secret for as long as the run goes: in the run's environment, and in no file.
-#[test]
-fn no_password_is_written_down() {
+#[tokio::test]
+async fn no_password_is_written_down() {
     let d = tempfile::tempdir().unwrap();
     let both = logins(Some(LoginKind::SignIn), Some(LoginKind::Key));
-    let _env = RunEnv::new(held(), &both, d.path()).unwrap();
+    let _env = RunEnv::new(held(), &both, d.path()).await.unwrap();
     for file in std::fs::read_dir(d.path()).unwrap().flatten() {
         let text = std::fs::read_to_string(file.path()).unwrap();
         assert!(!text.contains(&held().opened.password));
