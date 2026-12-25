@@ -307,8 +307,9 @@ export async function fetchRoom(request) {
       pair[1].close(CLOSE_REFUSED, "another note");
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
-    await this.holdLogFor(noteId);
   }
+  // Live sync too: the room is one note's, not only its log.
+  await this.holdLogFor(noteId);
 
   const now = Date.now();
   const room = this.roomFromSockets();
