@@ -74,7 +74,7 @@ kept token is used.
 - github.com: git's own three addresses of those repositories get the token. Any other page may be read as a stranger reads it,
   with no login, so a public repository can still be cloned and a release downloaded.
 - api.github.com: the parts of a repository a bot works with (its files, branches, issues, pull requests, checks, releases and
-  Actions runs), GraphQL, which `gh` uses, and search. Its keys, hooks, people, settings, secrets and runners are refused, and
+  Actions runs), GraphQL, which `gh` uses, and search. The App's own rights hold there too: it has none to issues today. Its keys, hooks, people, settings, secrets and runners are refused, and
   so are GitHub's addresses that make a token. GraphQL is one address, so there only the token's own rights hold a run back.
 - A GitHub key a person saved for themselves is never used: it may reach far more than the environment's repositories.
 - A download of a private archive, a run's log or an artifact is answered with GitHub's own short-lived link. That link does

@@ -271,7 +271,8 @@ async fn git_never_starts_ssh_where_the_run_brings_github() {
             format!("GIT_CONFIG_VALUE_{i}"),
         )
     };
-    let mut counted: Vec<(String, String)> = vec![("GIT_CONFIG_COUNT".into(), "9".into())];
+    type Given = Vec<(String, String)>;
+    let mut counted: Given = vec![("GIT_CONFIG_COUNT".into(), "9".into())];
     for i in 0..9 {
         counted.push((kept(i).0, to_ssh.clone()));
         counted.push((kept(i).1, format!("https://{hub}/")));
@@ -280,13 +281,13 @@ async fn git_never_starts_ssh_where_the_run_brings_github() {
         "GIT_CONFIG_PARAMETERS".to_string(),
         format!("'{to_ssh}'='https://{hub}/'"),
     )];
-    let mut tries: Vec<(String, Vec<(String, String)>, bool)> = [
+    let mut tries: Vec<(String, Given, bool)> = [
         format!("ssh://{hub}/acme/app"),
         format!("{hub}:acme/app"),
         format!("ssh://git@{hub}:22/acme/app"),
         format!("ssh://git@ssh.{hub}:443/acme/app"),
         format!("git@ssh.{hub}:acme/app"),
-        "git@GitHub.com:acme/app".to_string(),
+        format!("git@{}:acme/app", "GitHub.com"),
         format!("git+ssh://git@{hub}/acme/app"),
         format!("ssh+git://git@{hub}/acme/app"),
         format!("org-1@{hub}:acme/app"),
