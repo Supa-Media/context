@@ -64,7 +64,7 @@
     "apps/mcp/src/orient/areaMetrics.js": {"serial":1},
     "apps/mcp/src/orient/lifecycleSweep.js": {"serial":1},
     "apps/mcp/src/orient/workList.js": {"serial":2},
-    "apps/mcp/src/plugins/inventory.js": {"waterfall":5,"serial":2},
+    "apps/mcp/src/plugins/inventory.js": {"serial":2,"waterfall":5},
     "apps/mcp/src/projects/authorityAction.js": {"waterfall":1},
     "apps/mcp/src/projects/authorityChart.js": {"serial":1},
     "apps/mcp/src/projects/decisionPolicy.js": {"serial":1},
