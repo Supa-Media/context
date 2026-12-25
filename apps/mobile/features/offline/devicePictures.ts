@@ -143,6 +143,7 @@ export async function devicePicture(
 ): Promise<string | null> {
   if (!isPictureLeaf(leaf)) return null;
   for (const at of readableAt(scope)) {
+    if (!workspaceId.startsWith("own-") && (await readPictureIndex(store, at, workspaceId))[leaf]?.pending !== undefined) continue;
     const src = await store.readBody(at, workspaceId, SLOT, leaf);
     if (src !== null && isPictureSrc(src)) return src;
   }
@@ -186,6 +187,7 @@ export async function sendPendingPictures(
       await settle(store, epoch, scope, workspaceId, leaf);
       continue;
     }
+    if (!mine()) return { sent, failed: false };
     try {
       await send({ bytes: bytesFromBase64(src.slice(src.indexOf(",") + 1)), contentType: entry.pending.contentType });
     } catch {
@@ -211,4 +213,22 @@ function settle(store: MirrorStore, epoch: number, scope: CacheScope, workspaceI
 /** The data URL a picture is kept as. */
 export function pictureSrc(bytes: ArrayBuffer, contentType: string): string {
   return dataUrlFor(bytes, contentType);
+}
+
+export async function movePendingPictures(
+  store: MirrorStore,
+  epoch: number,
+  from: { scope: CacheScope; workspaceId: string },
+  to: { scope: CacheScope; workspaceId: string },
+): Promise<number | "failed"> {
+  let moved = 0;
+  for (const [leaf, entry] of Object.entries(await readPictureIndex(store, from.scope, from.workspaceId))) {
+    if (entry.pending === undefined) continue;
+    const src = await store.readBody(from.scope, from.workspaceId, SLOT, leaf);
+    if (src === null || !isPictureLeaf(leaf) || !isPictureSrc(src)) continue;
+    const { contentType, queuedAt } = entry.pending;
+    if (!(await keepPicture(store, epoch, to.scope, to.workspaceId, { leaf, src, pending: { contentType } }, queuedAt))) return "failed";
+    moved += 1;
+  }
+  return moved;
 }

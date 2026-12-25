@@ -330,6 +330,7 @@ test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
 test/pushBehindObject.test.mjs
+test/apartRows.test.mjs
 test/trashKeepsAccess.test.mjs
 test/accessBetweenCalls.test.mjs
 test/trashOwnName.test.mjs
@@ -835,6 +836,7 @@ test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
 test/hasTable.test.mjs
+test/texAwayComputer.test.mjs
 test/texBotBox.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs

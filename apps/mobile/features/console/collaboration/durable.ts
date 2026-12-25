@@ -5,6 +5,7 @@ import { createSharedDoc, fromBase64, toBase64, type SharedDoc } from "../presen
 import { applyTextDiff, applyTextEdits } from "./textEdits";
 import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, isSnapshotOf, keptOver, typedOver, type Recovery } from "./offlineDraft";
 import { closeNote, endLive, openNote, setLive } from "./noteLease";
+import { mintFor } from "./mintFor";
 import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow, type Persisted } from "./record";
 import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
 import { goOnFrom, mergeTyping, UnseenWords } from "./unseenWords";
@@ -960,10 +961,9 @@ export class DurableCollaborationController {
    *
    * The console's grant is shared by the editor, presence and the agent, and
    * minting for this instance revokes the token minted before it. So a 401 is
-   * usually a token another consumer rotated — or one that expired on the
-   * server first — not a revocation. Treating it as terminal is what stranded
-   * a note on "access revoked" when presence refreshed its credential. A 401
-   * with the replacement, or a 403, is the gateway's real answer.
+   * usually a token another consumer rotated, or one the server expired first,
+   * not a revocation: treating it as terminal stranded a note on "access
+   * revoked". A 401 with the replacement, or a 403, is the gateway's real answer.
    */
   private async send(body: Parameters<CollaborationTransport["request"]>[1]): Promise<CollaborationResponse> {
     try {
@@ -977,12 +977,12 @@ export class DurableCollaborationController {
   }
 
   private async authorized(body: Parameters<CollaborationTransport["request"]>[1]): Promise<CollaborationResponse> {
-    const token = await this.options.transport.mint();
+    const token = await mintFor(this.store, this.options.transport);
     try {
       return await this.options.transport.request(token, body);
     } catch (error) {
       if (!(error instanceof Error && error.message === "401") || this.stopped) throw error;
-      return await this.options.transport.request(await this.options.transport.mint(token), body);
+      return await this.options.transport.request(await mintFor(this.store, this.options.transport, token), body);
     }
   }
 

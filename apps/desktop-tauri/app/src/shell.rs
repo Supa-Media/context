@@ -111,8 +111,7 @@ impl Shell {
             settings,
             tokens: connection.clone(),
             machine_grant,
-            fake: shell.flags.fake,
-            preview: shell.flags.preview,
+            flags: shell.flags.clone(),
             audio_key,
             events: Arc::new(Events(shell.clone())),
         });
@@ -249,7 +248,7 @@ impl Shell {
 
 /// Two copies of the app with different folders never share a credential.
 pub fn keychain_account(what: &str, flags: &Flags) -> String {
-    if !flags.custom_data_dir && !flags.preview {
+    if !flags.custom_data_dir && !flags.preview() {
         return what.to_owned();
     }
     let name: String = folder_id(flags)

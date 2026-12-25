@@ -4,6 +4,7 @@ import { useCleanUrls } from "../../urls/cleanUrls";
 import { browseHref, noteHref } from "../nav";
 import { MAIL_HOME, mailHref, type MailAddress } from "./mailAddress";
 import type { MailPageFixtureProps } from "./MailPage";
+import { openWhenHere, stopWaitingForMail } from "./openWhenHere";
 
 /**
  * Whether a console URL asks for the Mail page the way it did until it had an address of its own: `?mail=1`. Such a
@@ -50,7 +51,7 @@ export function routeMail(
   { me, address = MAIL_HOME, behind = null, cleanUrls = false }: { me?: string; address?: MailAddress; behind?: string | null; cleanUrls?: boolean } = {},
 ): MailRoute {
   const go = (to: MailAddress, how: "push" | "replace") => router[how](mailHref(slug, to));
-  const openMail = () => go(MAIL_HOME, "push");
+  const openMail = () => openWhenHere(() => go(MAIL_HOME, "push"));
   const closeMail = () => router.push(behind === null ? browseHref(slug, { cleanUrls }) : noteHref(slug, behind, undefined, { cleanUrls }));
   return {
     open,
@@ -61,11 +62,17 @@ export function routeMail(
     go,
     openMail,
     openThread: (path: string) => {
-      wantThread(path);
-      go({ ...MAIL_HOME, note: path }, "push");
+      // Asked for as it opens, so a press taken back leaves nothing for the next visit.
+      const show = () => {
+        wantThread(path);
+        go({ ...MAIL_HOME, note: path }, "push");
+      };
+      if (open) show();
+      else openWhenHere(show);
     },
     closeMail,
-    toggle: () => (open ? closeMail() : openMail()),
+    // Pressed again while the page is still waited for: the press is taken back.
+    toggle: () => (open ? closeMail() : stopWaitingForMail() ? undefined : openMail()),
   };
 }
 
@@ -153,6 +160,12 @@ export function mailTabLabel<T extends { path: string; label: string | null }>(
   return titleEdit;
 }
 
+/** What the console's address has open besides Mail and the note: a full page, Settings, or a panel on the right. */
+export function openBeside(params: Partial<Record<"mapOpen" | "trashOpen" | "orgOpen" | "vaultOpen" | "meetingsOpen" | "texOpen" | "openSettingsSection" | "openSettingsHome", unknown>>): string {
+  const { mapOpen, trashOpen, orgOpen, vaultOpen, meetingsOpen, texOpen, openSettingsSection, openSettingsHome } = params;
+  return JSON.stringify([mapOpen, trashOpen, orgOpen, vaultOpen, meetingsOpen, texOpen, openSettingsSection, openSettingsHome].map((each) => each ?? false));
+}
+
 export function useConsoleMailRoute(
   router: ConsoleRouter,
   /** What a mail address asks for; null on any other page. `true` for the address the page had before. */
@@ -170,6 +183,8 @@ export function useConsoleMailRoute(
     me?: string;
     slug?: string;
   },
+  /** What else the address has open (`openBeside`): another map, page or panel is a later choice than Mail. */
+  beside = "",
 ): MailRoute | undefined {
   const cleanUrls = useCleanUrls();
   const open = asked !== null;
@@ -186,6 +201,8 @@ export function useConsoleMailRoute(
   );
   const old = asked === true ? route?.go : undefined;
   useEffect(() => void old?.(MAIL_HOME, "replace"), [old]);
+  // Another note, another workspace, another page or panel, or Mail itself: a wait for it is over.
+  useEffect(() => () => void stopWaitingForMail(), [selectedPath, workspaceId, open, beside]);
   const last = useRef(selectedPath);
   const close = route?.closeMail;
   useEffect(() => {

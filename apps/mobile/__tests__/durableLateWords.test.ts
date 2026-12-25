@@ -3,7 +3,7 @@
  * device before they are sent, and survive a lost answer, a save still on its way, going offline and a reload
  * (SUPA-455). The server is the one `@context/collaboration` runs.
  */
-import { beforeEach, expect, test } from "@jest/globals";
+import { afterEach, beforeEach, expect, test } from "@jest/globals";
 import { readDocument, replaceText, commitUpdate } from "@context/collaboration";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
 import { DurableCollaborationController, type CollaborationResponse } from "../features/console/collaboration/durable";
@@ -56,8 +56,10 @@ async function serve(body: Body): Promise<CollaborationResponse> {
 }
 const stored = async () => (await readDocument(bucket, PATH)).text;
 
+// A controller left running reads again every 30 seconds, and Jest never exits.
+afterEach(() => { for (const one of running.splice(0)) one.stop(); });
+
 beforeEach(async () => {
-  for (const one of running.splice(0)) one.stop();
   bucket = new Bucket();
   rawEtag = (await bucket.put(PATH, SAVED))!.etag;
   etag = (await readDocument(bucket, PATH)).etag;

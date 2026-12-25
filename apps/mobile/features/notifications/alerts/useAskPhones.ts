@@ -1,4 +1,3 @@
-import { useQuery } from "convex/react";
 import { useMemo } from "react";
 import { api } from "@context/convex/_generated/api";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
@@ -7,6 +6,7 @@ import { MCP_ENDPOINT } from "../../console/placeholderData";
 import { gatewayOriginFrom } from "../../meetings/gateway";
 import { ownPersonalWorkspace } from "../../onboarding/resume";
 import type { AskPhones } from "./phoneAlerts";
+import { useQueryWhileSignedIn } from "../../console/useQueryWhileSignedIn";
 
 const WAIT_MS = 10_000;
 
@@ -15,7 +15,7 @@ const WAIT_MS = 10_000;
  * the token's sign-in, so which of their workspaces the token was made for changes nothing.
  */
 export function useAskPhones(waitMs = WAIT_MS): AskPhones | null {
-  const rows = useQuery(api.functions.workspaces.listMyWorkspaces, {});
+  const rows = useQueryWhileSignedIn(api.functions.workspaces.listMyWorkspaces, {});
   const grant = useConsoleGrant();
   const workspaceId = (ownPersonalWorkspace(rows) ?? rows?.[0])?.workspaceId;
   const origin = gatewayOriginFrom(MCP_ENDPOINT);
