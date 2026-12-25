@@ -8,8 +8,11 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { densityFor } from "../../app/frame";
+import { Dialog } from "../../design/components/Dialog";
 import { FocusRing } from "../../design/components/FocusRing";
 import { Icon } from "../../design/components/Icon";
 import { TextField } from "../../design/components/Input";
@@ -33,8 +36,9 @@ import { linkRows, type LinkRow, type LinkTarget } from "./linkMarkdown";
  * as it was (`cancelLink`): the scrim, a drag down on the grabber, and Escape
  * — the last because the phone web build is a real surface with a Bluetooth
  * keyboard, and a sheet with a text field in it is exactly where a person
- * reaches for Escape. Return picks the first row, which is drawn as the
- * default for that reason.
+ * reaches for Escape. The dialog on a wide window has an × as well, and no
+ * grabber. Return in the field picks the first row, which is drawn as the
+ * default for that reason; Tab moves that to the row it reaches.
  *
  * Native `Modal` and the plain `KeyboardAvoidingView`, as
  * `Palette` uses them: the field is at the top, so the keyboard can only ever
@@ -58,8 +62,12 @@ export function LinkSheet({
 }): JSX.Element {
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const compact = densityFor(useWindowDimensions().width) === "compact";
   const [typed, setTyped] = useState("");
   const rows = useMemo(() => linkRows(typed, paths, self), [typed, paths, self]);
+  /** The row Tab has reached, or `null` while the caret is still in the field. */
+  const [reached, setReached] = useState<string | null>(null);
+  const picked = rows.some((row) => row.key === reached) ? reached : rows[0]?.key;
 
   /*
     Drag the grabber down past a thumb's worth and let go: cancel. Anything
@@ -78,6 +86,62 @@ export function LinkSheet({
       }),
     [],
   );
+
+  const find = (
+    <>
+      <TextField
+        label="Web address or note"
+        labelHidden
+        value={typed}
+        onChangeText={setTyped}
+        placeholder="Paste a web address, or type a note's name"
+        autoFocus
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="done"
+        onSubmitEditing={() => {
+          if (rows.length > 0) onPick(rows[0].link);
+        }}
+        onKeyPress={(event) => {
+          if (event.nativeEvent.key === "Escape") onCancel();
+        }}
+        // 16, not the pointer 13: iOS Safari zooms the page into any
+        // field set smaller, and this one opens with the keyboard.
+        style={styles.field}
+        testID="link-sheet-field"
+      />
+
+      {/* No list, no space for one: the field keeps the same room under it as above. */}
+      {rows.length === 0 ? null : (
+        <ScrollView style={styles.list} contentContainerStyle={styles.rows} keyboardShouldPersistTaps="handled" testID="link-sheet-list">
+          {rows.map((row) => (
+            <LinkSheetRow
+              key={row.key}
+              row={row}
+              picked={row.key === picked}
+              onReach={(here) => setReached((now) => (here ? row.key : now === row.key ? null : now))}
+              onPress={() => onPick(row.link)}
+            />
+          ))}
+        </ScrollView>
+      )}
+    </>
+  );
+
+  /*
+    A computer has no thumb to bring a sheet to: the link key opens the same
+    field and rows in the one dialog, in the middle of the window.
+  */
+  if (Platform.OS === "web" && !compact) {
+    return (
+      <Dialog title="Link" onClose={onCancel} closable fullHeight={FULL_HEIGHT} testID="link-sheet">
+        <Text variant="rowSub" numberOfLines={1}>
+          on &ldquo;{words}&rdquo;
+        </Text>
+        {find}
+      </Dialog>
+    );
+  }
 
   return (
     <Modal aria-label="Link" transparent animationType="slide" visible onRequestClose={onCancel}>
@@ -106,33 +170,7 @@ export function LinkSheet({
               </View>
             </View>
 
-            <TextField
-              label="Web address or note"
-              labelHidden
-              value={typed}
-              onChangeText={setTyped}
-              placeholder="Paste a web address, or type a note's name"
-              autoFocus
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="done"
-              onSubmitEditing={() => {
-                if (rows.length > 0) onPick(rows[0].link);
-              }}
-              onKeyPress={(event) => {
-                if (event.nativeEvent.key === "Escape") onCancel();
-              }}
-              // 16, not the pointer 13: iOS Safari zooms the page into any
-              // field set smaller, and this one opens with the keyboard.
-              style={styles.field}
-              testID="link-sheet-field"
-            />
-
-            <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
-              {rows.map((row, index) => (
-                <LinkSheetRow key={row.key} row={row} first={index === 0} onPress={() => onPick(row.link)} />
-              ))}
-            </ScrollView>
+            {find}
           </Pressable>
         </Pressable>
       </KeyboardAvoidingView>
@@ -143,14 +181,22 @@ export function LinkSheet({
 /** How far down, in points, a drag on the grabber has to travel to close. */
 const DRAG_TO_CLOSE = 60;
 
+/** The dialog with every row `linkRows` can give it. */
+const FULL_HEIGHT = 480;
+
+const RING = 4;
+
 function LinkSheetRow({
   row,
-  first,
+  picked,
+  onReach,
   onPress,
 }: {
   row: LinkRow;
-  /** Return picks this one, so it is drawn as the default. */
-  first: boolean;
+  /** Return picks this one, so it is the one row drawn as the default. */
+  picked: boolean;
+  /** Focus came to this row, or left it. */
+  onReach: (here: boolean) => void;
   onPress: () => void;
 }): JSX.Element {
   const styles = useThemedStyles(makeStyles);
@@ -161,9 +207,15 @@ function LinkSheetRow({
       role="button"
       accessibilityLabel={`${row.title}, ${row.detail}`}
       onPress={onPress}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      style={({ pressed }) => [styles.row, (first || pressed) && styles.rowDefault]}
+      onFocus={() => {
+        setFocused(true);
+        onReach(true);
+      }}
+      onBlur={() => {
+        setFocused(false);
+        onReach(false);
+      }}
+      style={({ pressed }) => [styles.row, (picked || pressed) && styles.rowDefault]}
       testID={`link-sheet-row-${row.key}`}
     >
       <Icon name={row.icon} size={17} />
@@ -227,7 +279,9 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
 
   field: { fontSize: touchType.ui },
 
-  list: { flexGrow: 0, flexShrink: 1, marginTop: 8 },
+  /** The rows' focus ring is drawn just outside them, and a list clips what leaves it: `RING` of room on every side. */
+  list: { flexGrow: 0, flexShrink: 1, marginTop: 8 - RING, marginHorizontal: -RING, marginBottom: -RING },
+  rows: { padding: RING },
 
   row: {
     flexDirection: "row",

@@ -51,6 +51,7 @@ export function Dialog({
   sheet,
   anchor,
   width,
+  fullHeight,
   closable = false,
   dismissable = true,
   alert = false,
@@ -72,6 +73,12 @@ export function Dialog({
   anchor?: DialogAnchor;
   /** A wider card than the usual 460, for a dialog with a chart in it. */
   width?: number;
+  /**
+   * How tall the card gets once its list has filled, for a dialog whose list
+   * arrives as you type: the card is placed as if it were that tall already, so
+   * its top, and the field in it, stay where they are. Ignored on a phone.
+   */
+  fullHeight?: number;
   /** An × beside the title, for a dialog whose only button is its own action. */
   closable?: boolean;
   /**
@@ -101,6 +108,10 @@ export function Dialog({
   // dialog follows the window on its own.
   const onPhone = sheet ?? (anchor === undefined && densityFor(frame.width) === "compact");
   const placed = anchor === undefined || onPhone ? null : placeAnchored(anchor, frame);
+  const held =
+    fullHeight === undefined || onPhone || placed !== null
+      ? null
+      : { justifyContent: "flex-start" as const, paddingTop: Math.max(SCRIM_EDGE, (frame.height - fullHeight) / 2) };
   const reduced = useSharedReducedMotion();
   const moving = arriving !== null && !reduced ? arriving : null;
   const scrim = useRef<View>(null);
@@ -137,7 +148,7 @@ export function Dialog({
       <Pressable
         tabIndex={-1}
         ref={scrim}
-        style={[styles.scrim, onPhone && styles.phoneScrim, placed !== null && styles.anchoredScrim, !dimmed && moving?.scrim]}
+        style={[styles.scrim, onPhone && styles.phoneScrim, placed !== null && styles.anchoredScrim, held, !dimmed && moving?.scrim]}
         accessibilityLabel={dismissable ? "Close" : undefined}
         onPress={dismissable ? onClose : undefined}
         {...(Platform.OS === "web" ? { onFocus: intoFirstField } : {})}
@@ -246,6 +257,8 @@ export interface DialogAnchor {
 export const ANCHORED_WIDTH = 360;
 export const ANCHORED_HEIGHT = 520;
 const EDGE = 8;
+/** The least room between a card in the middle and the window's edge. */
+const SCRIM_EDGE = 24;
 
 /**
  * Where an anchored card goes: at the anchor, pulled back inside the window
@@ -294,7 +307,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     backgroundColor: colors.scrim,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
+    padding: SCRIM_EDGE,
   },
   card: {
     width: "100%",

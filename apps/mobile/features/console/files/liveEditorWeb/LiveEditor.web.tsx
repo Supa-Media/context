@@ -74,6 +74,7 @@ import { runEditorMenuAction } from "./contextMenu";
 import { forgetIgnoredWords } from "../spelling/extension";
 import { canComment, commentUi, setActiveThread } from "../comments/extension";
 import { noteUxOn } from "../noteUx";
+import { noteShortcutsOn } from "../noteShortcutsFlag";
 import { texInNoteExtension } from "../comments/tex/noteRun";
 import { hasMargin } from "../comments/model";
 import { takeWantedThread, useThreadAsks } from "../comments/wantedThread";
@@ -120,6 +121,7 @@ export function LiveEditor({
   onPickSuggestion,
   onPreviewLinks,
   onDictate,
+  onAskLink,
 }: LiveEditorProps) {
   const host = useRef<HTMLDivElement | null>(null);
   const view = useRef<EditorView | null>(null);
@@ -325,8 +327,8 @@ export function LiveEditor({
    * `onChange` forever, and every keystroke after the first state change would
    * be sent to a stale reducer.
    */
-  const handlers = useRef({ onChange, onSave, controls, onFocus, onBlur, onLineState, onTitleCaret, onDictate, commenter, commentModerator, onSignInToComment, texInNote });
-  handlers.current = { onChange, onSave, controls, onFocus, onBlur, onLineState, onTitleCaret, onDictate, commenter, commentModerator, onSignInToComment, texInNote };
+  const handlers = useRef({ onChange, onSave, controls, onFocus, onBlur, onLineState, onTitleCaret, onDictate, onAskLink, commenter, commentModerator, onSignInToComment, texInNote });
+  handlers.current = { onChange, onSave, controls, onFocus, onBlur, onLineState, onTitleCaret, onDictate, onAskLink, commenter, commentModerator, onSignInToComment, texInNote };
 
   /**
    * The right-click menu over the note body, and the table-size picker it can
@@ -680,6 +682,7 @@ export function LiveEditor({
             canList: view.current.state.facet(listHost)?.current != null,
             canComment: canComment(view.current.state),
             canHighlight: noteUxOn(),
+            shortcuts: noteShortcutsOn(),
             spelling: menuAt.spelling ?? null,
             spellingHint: menuAt.spellingHint === true,
             spellingLearns: menuAt.spellingLearns === true,

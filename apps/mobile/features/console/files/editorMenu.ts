@@ -106,6 +106,8 @@ export interface EditorMenuContext {
   canDictate?: boolean;
   /** Offer Highlight: its flag is on (`noteUx.ts`). */
   canHighlight?: boolean;
+  /** The heading, checkbox and link keys are on, so their rows print them (`noteShortcuts.ts`). */
+  shortcuts?: boolean;
   /** A folder list can be drawn here: the surface has a copy of the notes. */
   canList?: boolean;
   /** Somebody is signed in to sign a comment with (files/comments/). */
@@ -225,6 +227,9 @@ export function editorMenuItems(context: EditorMenuContext): MenuItem<EditorMenu
 
   if (!canEdit) return items;
 
+  // Printed only while the key does something.
+  const flagged = (command: Command) => (context.shortcuts === true ? chord(command, apple) : undefined);
+
   const separatorBefore = items.length > 0;
   items.push(
     { id: "bold", label: "Bold", separatorBefore, ...chord("bold", apple) },
@@ -235,21 +240,21 @@ export function editorMenuItems(context: EditorMenuContext): MenuItem<EditorMenu
       ? [{ id: "highlight" as const, label: "Highlight", ...chord("highlight", apple) }]
       : []),
 
-    { id: "link", label: "Link to a note", separatorBefore: true },
+    { id: "link", label: "Link to a note", separatorBefore: true, ...flagged("link") },
 
     {
       id: "heading",
       label: "Heading",
       separatorBefore: true,
       items: [
-        { id: "heading1", label: "Heading 1" },
-        { id: "heading2", label: "Heading 2" },
-        { id: "heading3", label: "Heading 3" },
+        { id: "heading1", label: "Heading 1", ...flagged("heading1") },
+        { id: "heading2", label: "Heading 2", ...flagged("heading2") },
+        { id: "heading3", label: "Heading 3", ...flagged("heading3") },
       ],
     },
     { id: "bulletList", label: "Bulleted list" },
     { id: "numberedList", label: "Numbered list" },
-    { id: "task", label: "Task checkbox" },
+    { id: "task", label: "Task checkbox", ...flagged("task") },
     { id: "quote", label: "Quote" },
 
     // The ellipsis is the menu convention for "this asks you something first" —

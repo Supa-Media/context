@@ -64,6 +64,8 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   setLineState: (state: LineState) => void;
   /** A link was held: open its menu (`LinkHoldMenu.tsx`). */
   holdLink: (link: HeldLink, at?: LinkRect) => void;
+  /** Opens the Link sheet over these words, for the link key (`noteShortcuts.ts`). */
+  onAskLink: (words: string) => void;
   padding: ReturnType<typeof useSurfacePadding>;
   barUp: boolean;
   /** Puts the phone's bottom toolbar away while reading on down (`scrollAway.ts`); null off a phone. */

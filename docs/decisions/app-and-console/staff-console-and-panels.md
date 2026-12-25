@@ -352,6 +352,24 @@ well: letting it through would leave the page. The brief's fallback was ⌘⌥H,
 which cannot work: it is macOS's Hide Others, also in the desktop app's own
 menu, and no page is ever offered it. The check: `highlightControls.test.ts`.
 
+**Headings, checkboxes and links have keys on the web and in the desktop app**
+(SUPA-344, 2026-12-24, behind `notes.format-shortcuts`, on for staff first):
+⌘⌥1 to ⌘⌥3, ⌘⇧9 and ⌘⇧K, with Ctrl and Alt elsewhere. ⌘1 to ⌘9 switch tabs and
+⌘K is the command palette, so neither was free. ⌘⇧K was CodeMirror's "delete
+line" and is not while the flag is on. Pressing a heading or checkbox key again
+takes the mark off, and the link key never writes over the selected words: it
+opens the Link sheet over them, drawn as a dialog on a wide window. While the
+keys are on, the menu's rows print them and do the same thing, so a heading
+replaces the one before it instead of stacking in front. A checkbox takes a
+heading's mark off (`## Plans` becomes `- [ ] Plans`), and on the note's title
+line it does nothing, because that line is the note's name; the menu's Task
+checkbox row leaves the title alone with the flag off as well. In a note's
+properties none of the keys, nor their menu rows, do anything. In a table's cell
+none of them writes. ⌘⌥1 to ⌘⌥3 and ⌘⇧K are still kept from the browser there:
+Safari opens a bookmark on the first three and leaves the note, and Firefox opens
+its console on the last. The iPhone app's web view
+has none of this. The check: `noteShortcuts.test.ts`.
+
 Two smaller things fell out and are worth recording so they are not undone:
 `place`/`fixedAt`'s flip-don't-clip arithmetic moved to
 `design/components/popoverPlacement.ts` because the picker is the second thing
