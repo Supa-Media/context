@@ -50,6 +50,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS ws_machine_runs_live ON ws_machine_runs (machine, state)`,
   // A turn's or a helper's runs, found by its job (`nodeRuns.js`).
   `CREATE INDEX IF NOT EXISTS ws_machine_runs_job ON ws_machine_runs (job)`,
+  // Whose grant a caller holds is asked on every call a bot makes to the machine routes (`grantGiven`).
+  `CREATE INDEX IF NOT EXISTS ws_machine_runs_grant ON ws_machine_runs (json_extract(row, '$.grantHash'))`,
   // "Ask me first": one ask per job, chat and asker on a machine, waiting for its owner's answer.
   `CREATE TABLE IF NOT EXISTS ws_machine_asks (id TEXT PRIMARY KEY, machine TEXT NOT NULL, chat TEXT NOT NULL, asker TEXT NOT NULL, job TEXT NOT NULL, state TEXT NOT NULL, row TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_machine_asks_for ON ws_machine_asks (machine, chat, asker, job)`,
@@ -365,6 +367,8 @@ export function workspaceMachines(sql, deps = {}) {
     run,
     liveRuns,
     /** Every run kept for a job, whoever asked for it and on whichever computer. */
+    /** Whether a run here, live or ended, was handed the grant with this hash: written before the runner is sent it. */
+    grantGiven: (hash) => all(sql.exec("SELECT 1 AS yes FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? LIMIT 1", hash)).length > 0,
     runsOfJob: (jobId) => (typeof jobId === "string" && ID.test(jobId) ? all(sql.exec("SELECT row, state FROM ws_machine_runs WHERE job = ?", jobId)).map(runOf) : []),
     list: () => all(sql.exec("SELECT row FROM ws_machines WHERE gone = 0 ORDER BY id")).map((row) => rowOf(JSON.parse(row.row))),
 

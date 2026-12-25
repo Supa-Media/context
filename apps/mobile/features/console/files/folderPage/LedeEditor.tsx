@@ -27,6 +27,7 @@ import { Text, useTextStyles } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { noteLede } from "./lede";
+import { isComposing } from "../../../engine/composing";
 
 export interface LedeEditing {
   /** The paragraph as written, for the field; "" when there is none. */
@@ -106,6 +107,7 @@ export function Lede({
     });
   };
   const keys = (event: NativeSyntheticEvent<TextInputKeyPressEventData>) => {
+    if (isComposing(event.nativeEvent)) return;
     const key = event.nativeEvent.key;
     if (key === "Enter") {
       event.preventDefault();
