@@ -475,7 +475,9 @@ pub async fn uninstall(forget: bool) -> Result<()> {
     }
     need_root("removing the system service")?;
     // Read before the service's file goes. A half-done install has none.
-    let person = service::system_person().or_else(|| std::env::var("SUDO_USER").ok());
+    let said = service::system_person();
+    let guessed = said.is_none();
+    let person = said.or_else(|| std::env::var("SUDO_USER").ok());
     service::stop_system()?;
     println!("Stopped the runner and removed the system service.");
     if !forget {
@@ -487,7 +489,8 @@ pub async fn uninstall(forget: bool) -> Result<()> {
         Some(who) if p.exe.exists() => forget_sessions(&p.exe, &who).await,
         _ => false,
     };
-    if !forgotten {
+    // Whoever typed `sudo` need not be who the runs worked as (`--for`).
+    if guessed || !forgotten {
         println!("Conversations kept for bots may be left in .context-machine/codex-sessions, in the home folder of the account they worked in. Delete that folder too.");
     }
     if let Some(keeper) = account::named(p.account)? {
@@ -531,6 +534,8 @@ mod tests {
             (&*later, "exit 1", true),
             (&*refused, "sleep 30", true),
             ("sleep 30", &*refused, true),
+            ("exit 1", &*refused, true),
+            (&*refused, &*refused, true),
             ("exit 1", "exit 1", false),
         ] {
             let (mut k, mut w) = (sh(keep), sh(work));
