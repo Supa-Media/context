@@ -3,7 +3,7 @@
  * starts only when something new reaches it, so one that ended with open work slept on it: on 2026-12-24 a bot was off
  * for an hour with 9 open asks. Every 15 minutes each managed bot is looked at once, on the object's alarm:
  *
- *   1. **Is it free?** The runner says (`status`): idle, able to start and under today's limit. A bot that is running,
+ *   1. **Is it free?** The runner says (`status`), or Tex for a bot on its system (`botStatus`): idle, able to start and under today's limit. A bot that is running,
  *      waiting, paused, signed out or out of money is left alone, and none of its work is read.
  *   2. **Has it work it can move?** Its own work list, as a run would read it (`orient/workList.js`), judged at its
  *      person's clearance and without counting as a check-in. An actionable row counts, and a step waiting on its own
@@ -29,6 +29,7 @@
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import botRun from "../../../../packages/shared/src/texContract/botRun.cjs";
 import { callRunner } from "../botRunner/runnerClient.js";
 import { workTasks, withTaskBlock } from "../orient/workList.js";
 import { sentNeedingLook } from "./asks/answerBy.js";
@@ -38,10 +39,12 @@ import { handleReader } from "./commentReach.js";
 import { WORKING_IDLE_MS } from "./obligations.js";
 import { botCommentItems } from "./serveComments.js";
 import { kindOf, planOf } from "./wakePlan.js";
+import { serveTexLimit } from "./texLimits.js";
 import { markHolders } from "./serveBotCheck.js";
 
 const { runSettings } = botRunner;
 const { cardOwner } = botFolders;
+const { readBotStatus } = botRun;
 
 /** How often each bot is looked at. */
 export const LOOK_MS = 15 * 60 * 1000;
@@ -59,6 +62,9 @@ const APART_MS = 60 * 1000;
 const STATUS_TIMEOUT_MS = 5_000;
 /** `why` of a bot whose last runs failed (`infra/bot-runner/src/health.js`), the runner's retries included. */
 const FAILING = "failing";
+
+/** Marks mail its bot settled as blocked in the rows a look keeps (`wakesFor`). */
+const WAITS = "waits";
 
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_work_wakes (bot TEXT PRIMARY KEY, look_at INTEGER NOT NULL, woke_at INTEGER, work TEXT, still INTEGER NOT NULL DEFAULT 0, rested INTEGER NOT NULL DEFAULT 0)",
@@ -102,18 +108,21 @@ export function notFree(status, card) {
 }
 
 /**
- * Whether to wake for `work` (`[[id, version]]`), and what to remember. `before` is what the last look kept: `work` as it
- * was, `still` (wakes in a row that moved no row), `wokeAt`, and `rested` once the bot was left to rest.
+ * Whether to wake for `work` (`[[id, version]]`, with `WAITS` third on mail its bot settled as blocked), and what to
+ * remember. `before` is what the last look kept: `work` as it was, `still` (wakes in a row that moved no
+ * row), `wokeAt`, and `rested` once the bot was left to rest.
  *
  * The first look after a wake compares rows, not versions: a bot's own reply changes a row's version, and that is not new
  * work. Once it rests, the list it left is the one to compare with, so any row that is new or changed since wakes it.
+ * Settled mail keeps its version, so the end of its wait is told by `WAITS` going; the start of one is no news.
  */
 export function wakesFor(work, { work: was = null, still = 0, wokeAt = null, rested = false } = {}, at) {
   if (work.length === 0) return { wake: false, still: 0, rested: false };
   if (was === null || wokeAt === null) return { wake: true, still: 0, rested: false };
   if (rested) {
-    const kept = new Set(was.map((pair) => pair.join("@")));
-    if (work.some((pair) => !kept.has(pair.join("@")))) return { wake: true, still: 0, rested: false };
+    const kept = new Map(was.map(([id, version, waits]) => [`${id}@${version}`, waits]));
+    const news = ([id, version, waits]) => !kept.has(`${id}@${version}`) || (kept.get(`${id}@${version}`) === WAITS && waits !== WAITS);
+    if (work.some(news)) return { wake: true, still: 0, rested: false };
     // Rested long enough: one more try, not another pair of them.
     return at - wokeAt >= REST_MS ? { wake: true, still: MAX_STILL - 1, rested: false } : { wake: false, still, rested: true };
   }
@@ -254,14 +263,31 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
   const waits = tasks.filter((task) => !moves.includes(task) && stuck(task, at));
   const open = [...moves, ...waits];
   // A late ask to another bot wakes its asker once: asking again is one try, so it earns no second wake.
-  return { work: open.map((task) => [task.id, task.version]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), moves: moves.filter((task) => task.kind !== "sent").length, plan: planOf(open) };
+  return { work: open.map((task) => [task.id, task.version, ...(task.kind === "mail" && task.state === "blocked" ? [WAITS] : [])]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), moves: moves.filter((task) => task.kind !== "sent").length, plan: planOf(open) };
 }
 
-/** The workspace object's own wiring (`workspaceStore.js`). `managed(bot)` says whether the runner runs it from one inbox. */
+/** Tex's answer for a bot on its system, in the runner's words, or null when it does not say in time. */
+async function texStatus(store, env, bot, card) {
+  if (String(card?.props?.paused) === "true") return { state: "paused" };
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), STATUS_TIMEOUT_MS);
+  });
+  const asked = Promise.resolve().then(() => env.TEXTING.botStatus({ workspaceId: store.rows.workspaceId(), bot }));
+  const state = readBotStatus(await Promise.race([asked.catch(() => null), late]).finally(() => clearTimeout(timer)));
+  // What it spent can't be read: that is no answer, never nothing spent.
+  const day = state === null ? null : serveTexLimit(store, { act: "today", bot });
+  return day?.ok === true ? { state, spentUsd: day.spentUsd, raisedUsd: day.raisedUsd } : null;
+}
+
+/**
+ * The workspace object's own wiring (`workspaceStore.js`). `managed(bot)` says whether the runner runs it from one inbox.
+ * A bot whose last message Tex took is Tex's to answer for (`texBatch.js` `onTex`), and any other the runner's.
+ */
 export function workWakeHere(store, { env, managed, cardOf, tell, arm }) {
   return workWake(store.sql, {
-    cardOf: (bot) => (managed(bot) ? cardOf(bot) : null),
-    statusOf: (bot) => callRunner(env, "/status", { workspaceId: store.rows.workspaceId(), bot }, { timeoutMs: STATUS_TIMEOUT_MS }),
+    cardOf: (bot) => (managed(bot) || store.texBatch?.onTex(cardOf(bot)) ? cardOf(bot) : null),
+    statusOf: (bot) => store.texBatch?.onTex(cardOf(bot)) ? texStatus(store, env, bot, cardOf(bot)) : callRunner(env, "/status", { workspaceId: store.rows.workspaceId(), bot }, { timeoutMs: STATUS_TIMEOUT_MS }),
     workOf: (bot, card, at) => openWork(store, bot, card, at),
     recent: (since) => store.areaRoutines.inbox.checks().filter((each) => each.at >= since).map((each) => each.bot),
     enabled: () => workWakeOn(env),

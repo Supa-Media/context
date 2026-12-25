@@ -17,7 +17,9 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botPresence from "../../../../packages/shared/src/botPresence.cjs";
+import { cardOnTex } from "../botRunner/onTex.js";
 import { handleSees } from "./commentReach.js";
+import { cardIsPrivate } from "./hookClearance.js";
 import { botCommentItems } from "./serveComments.js";
 
 const { cardMailName, cardOwner } = botFolders;
@@ -54,12 +56,16 @@ function readerOf(store, raw, path, now = Date.now()) {
   const props = card.props ?? {};
   const minutes = checkMinutes(props);
   const presence = presenceOf({ props, checkedAt: lastCheck, now, minutes });
+  // A run Context starts (its cloud or a computer) is woken by its mail, so it keeps no check-in to be late for either.
+  const runtime = cardOnTex(card) ? "tex" : presence.managed === true ? "context" : botRuntime(props, props.reach);
   return {
     name,
     kind: "bot",
     sees: typeof sees === "boolean" ? sees : null,
     lastCheck,
-    runtime: botRuntime(props, props.reach),
+    // This object hands it each message (`botRunner/deliver.js` `texFirst`), so it keeps no check-in to be late for.
+    runtime,
+    ...((runtime === "tex" || runtime === "context") && cardIsPrivate(store, card.path) ? { cardPrivate: true } : {}),
     checksEvery: minutes,
     presence: presence.state,
     ...(typeof owner === "string" ? { owner } : {}),

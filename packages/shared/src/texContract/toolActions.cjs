@@ -209,6 +209,11 @@ const ACTIONS = {
     connect_google: { tool: "connect_google", summary: "Get the link where the person connects Gmail or Calendar.", take: plain },
     connect: { tool: "connect_app", summary: "Get the link where the person connects an app fetch apps: lists, through its own approval screen.", take: plain },
     dream_now: { tool: "dream_now", summary: "Start Tex's dream now: it rewrites tex/about.md (owner only).", take: plain },
+    flags: {
+      tool: "feature_flags",
+      summary: "Staff only: list Context's feature flags, or set one (flag, to, why) once the person allowed this connection in the staff console.",
+      take: plain,
+    },
     run_model: {
       tool: "run_model",
       summary: "Run one Workers AI model for the Architecture Lab (clef or glm-4.7-flash) on a JSON input; staff only, not for Tex.",
@@ -216,7 +221,7 @@ const ACTIONS = {
     },
     area: {
       tool: "set_area",
-      summary: "Managed bot_run with harness antigravity supports create (name and bot, paused direct mail), status, login-start, login-finish (poll loginId, no codes in chat), login-cancel, models, select or test (exact model), refresh, disconnect or restore-account (accountRef, revision), pause, resume and restore-paused (revision). Use switch with testId and revision for the next run. Managed bot_run {bot, op, harness:'codex'}: status, login-start (owner enters code at returned OpenAI URL), login-finish (loginId only), models, test (model), disconnect (revision). Switch with bot, testId and revision. Test claude-code to return. An environment's own Claude or ChatGPT sign-in, used by the person's bots there that have none of their own: bot_run {bot, environment} environment-status, or with harness claude-code or codex environment-login-start, environment-login-finish (finishing again replaces) and environment-disconnect. Set an area's owner, its delegate (the one bot or Tex acting for a person owner there), modes, approval rules or metric, or a bot's card or webhook; or, from a bot's own main chat, setup_bot: \"<its name>\" for its whole setup in one call (bind_bot only binds); or, from a bot, start_helper: { task } before it starts Claude Code or another agent for deep work, and end_helper to end one.",
+      summary: "Managed bot_run with harness antigravity supports create (name and bot, paused direct mail), status, login-start, login-finish (poll loginId, no codes in chat), login-cancel, models, select or test (exact model), refresh, disconnect or restore-account (accountRef, revision), pause, resume and restore-paused (revision). Use switch with testId and revision for the next run. Managed bot_run {bot, op, harness:'codex'}: status, login-start (owner enters code at returned OpenAI URL), login-finish (loginId only), models, test (model), disconnect (revision). Switch with bot, testId and revision. Test claude-code to return. An environment's own Claude or ChatGPT sign-in, used by the person's bots there that have none of their own: bot_run {bot, environment} environment-status, or with harness claude-code or codex environment-login-start, environment-login-finish (finishing again replaces) and environment-disconnect. A bot on Tex: bot_run {bot, op: move, to: tex or runner}; op work lists its threads, and work-act {id, do: stop, restart, answer (text) or approve} acts on one. Set an area's owner, its delegate (the one bot or Tex acting for a person owner there), modes, approval rules or metric, or a bot's card or webhook; or, from a bot's own main chat, setup_bot: \"<its name>\" for its whole setup in one call (bind_bot only binds); or, from a bot, start_helper: { task } before it starts Claude Code or another agent for deep work, and end_helper to end one.",
       take: plain,
     },
     fill_dates: { tool: "fill_dates", summary: "Fill every empty date created / date modified from each note's history, once (owner only).", take: plain },

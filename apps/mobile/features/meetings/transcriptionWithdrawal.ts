@@ -26,16 +26,8 @@ import { deviceWithdrawalStore, type StrictKeyValue } from "./transcriptionWithd
 /** What this device holds for an account: a kept Turn off, nothing, or a store it could not read. */
 export type KeptWithdrawal = "pending" | "clear" | "unknown";
 
-const PREFIX = "context.transcription.withdrawnHere:";
-
 let injected: StrictKeyValue | null = null;
 let opened: StrictKeyValue | null = null;
-/**
- * What this process has read or written, per account, so a yes needs no wait
- * after the first. An unreadable store is never cached: the next answer reads
- * again.
- */
-const known = new Map<string, boolean>();
 
 let signedInAccount: string | null = null;
 
@@ -48,53 +40,75 @@ export function consentAccount(): string | null {
   return signedInAccount;
 }
 
-/** Tests hand in a store; `null` goes back to the device's own. */
-export function setWithdrawalStore(store: StrictKeyValue | null): void {
-  injected = store;
-  known.clear();
-}
-
 function store(): StrictKeyValue {
   if (injected !== null) return injected;
   opened ??= deviceWithdrawalStore();
   return opened;
 }
 
-/** What this process already knows for this account, or `undefined` before the store is read. */
-export function knownPendingWithdrawal(account: string): KeptWithdrawal | undefined {
-  const cached = known.get(account);
-  return cached === undefined ? undefined : cached ? "pending" : "clear";
+/** What each question has read or written in this process, forgotten together when a test hands in a store. */
+const memories: Map<string, boolean>[] = [];
+
+/** One question's Turn offs on this device, kept under `prefix` and the account. */
+export function keptWithdrawals(prefix: string) {
+  /**
+   * What this process has read or written, per account, so a yes needs no wait
+   * after the first. An unreadable store is never cached: the next answer reads
+   * again.
+   */
+  const known = new Map<string, boolean>();
+  memories.push(known);
+
+  /** What this process already knows for this account, or `undefined` before the store is read. */
+  function knownHere(account: string): KeptWithdrawal | undefined {
+    const cached = known.get(account);
+    return cached === undefined ? undefined : cached ? "pending" : "clear";
+  }
+
+  async function read(account: string): Promise<KeptWithdrawal> {
+    const cached = knownHere(account);
+    if (cached !== undefined) return cached;
+    let pending: boolean;
+    try {
+      pending = (await store().get(prefix + account)) !== null;
+    } catch {
+      // Unreadable is not "nothing kept": hold off, and read again next time.
+      return knownHere(account) ?? "unknown";
+    }
+    // A Turn off or an Allow pressed while this read was in flight wins over what it found.
+    if (!known.has(account)) known.set(account, pending);
+    return knownHere(account)!;
+  }
+
+  async function remember(account: string): Promise<void> {
+    known.set(account, true);
+    try {
+      await store().set(prefix + account, String(Date.now()));
+    } catch {
+      // The in-process latch still holds; only a restart could lose it.
+    }
+  }
+
+  async function clear(account: string): Promise<void> {
+    known.set(account, false);
+    try {
+      await store().remove(prefix + account);
+    } catch {
+      // A key left behind costs one more withdrawal retry, which is harmless.
+    }
+  }
+
+  return { known: knownHere, read, remember, clear };
 }
 
-export async function readPendingWithdrawal(account: string): Promise<KeptWithdrawal> {
-  const cached = knownPendingWithdrawal(account);
-  if (cached !== undefined) return cached;
-  let pending: boolean;
-  try {
-    pending = (await store().get(PREFIX + account)) !== null;
-  } catch {
-    // Unreadable is not "nothing kept": hold off, and read again next time.
-    return knownPendingWithdrawal(account) ?? "unknown";
-  }
-  // A Turn off or an Allow pressed while this read was in flight wins over what it found.
-  if (!known.has(account)) known.set(account, pending);
-  return knownPendingWithdrawal(account)!;
-}
+const meetings = keptWithdrawals("context.transcription.withdrawnHere:");
+export const knownPendingWithdrawal = meetings.known;
+export const readPendingWithdrawal = meetings.read;
+export const rememberWithdrawal = meetings.remember;
+export const clearWithdrawal = meetings.clear;
 
-export async function rememberWithdrawal(account: string): Promise<void> {
-  known.set(account, true);
-  try {
-    await store().set(PREFIX + account, String(Date.now()));
-  } catch {
-    // The in-process latch still holds; only a restart could lose it.
-  }
-}
-
-export async function clearWithdrawal(account: string): Promise<void> {
-  known.set(account, false);
-  try {
-    await store().remove(PREFIX + account);
-  } catch {
-    // A key left behind costs one more withdrawal retry, which is harmless.
-  }
+/** Tests hand in a store; `null` goes back to the device's own. */
+export function setWithdrawalStore(store: StrictKeyValue | null): void {
+  injected = store;
+  for (const memory of memories) memory.clear();
 }

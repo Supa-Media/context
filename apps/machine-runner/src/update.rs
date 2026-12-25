@@ -8,6 +8,9 @@
 //! new binary in its own place (`exec`), with the same arguments, so the service,
 //! the pairing and the settings carry on.
 //!
+//! The system service's program is in a folder only root changes, so its `guard`
+//! does the same there (`guard.rs`) and the part that starts runs never can.
+//!
 //! The Mac app's runner never updates itself: the app ships it inside its signed
 //! bundle and updates as a whole (it passes `--grant-file`). Neither does a runner
 //! run from anywhere else (a cargo build, a package manager), and
@@ -80,7 +83,7 @@ pub fn sha256_in(file: &str) -> Option<String> {
 /// Whether this runner may replace itself: one `install.sh` put in place, not the
 /// Mac app's (which passes a grant file), and not turned off.
 pub fn may_update(exe: &Path, grant_file: bool, off: Option<&str>) -> bool {
-    if grant_file || off.is_some_and(|v| matches!(v.trim(), "off" | "0" | "false" | "no")) {
+    if grant_file || !wanted(off) {
         return false;
     }
     let named = exe.file_name().is_some_and(|n| n == "context-machine");
@@ -89,6 +92,18 @@ pub fn may_update(exe: &Path, grant_file: bool, off: Option<&str>) -> bool {
         .and_then(|p| p.file_name())
         .is_some_and(|n| n == "bin");
     named && in_bin
+}
+
+/// Whether updates are on, from `CONTEXT_MACHINE_AUTO_UPDATE`.
+pub fn wanted(off: Option<&str>) -> bool {
+    !off.is_some_and(|v| matches!(v.trim(), "off" | "0" | "false" | "no"))
+}
+
+/// Which file is at `exe` now: a swap changes it.
+pub fn stamp(exe: &Path) -> Option<(u64, std::time::SystemTime)> {
+    use std::os::unix::fs::MetadataExt;
+    let m = std::fs::metadata(exe).ok()?;
+    Some((m.ino(), m.modified().ok()?))
 }
 
 /// This runner's own binary, with links followed.
@@ -164,12 +179,8 @@ async fn fetch_newer_than(exe: &Path, here: (u64, u64, u64)) -> Result<Option<St
     if bytes.len() as u64 > MOST_BYTES {
         bail!("the download is bigger than any runner should be");
     }
-    let got = hex(&Sha256::digest(&bytes));
-    if got != want {
-        bail!("the download did not match its checksum; nothing was changed");
-    }
     let version = format!("{}.{}.{}", newest.0, newest.1, newest.2);
-    place(exe, &bytes).await?;
+    place(exe, &bytes, &want).await?;
     Ok(Some(version))
 }
 
@@ -177,8 +188,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Unpacks the archive beside `exe` and swaps its `context-machine` in, in one rename.
-async fn place(exe: &Path, archive: &[u8]) -> Result<()> {
+/// Unpacks the archive beside `exe` and swaps its `context-machine` in, in one rename. Only an archive whose digest is
+/// `want`.
+async fn place(exe: &Path, archive: &[u8], want: &str) -> Result<()> {
+    if hex(&Sha256::digest(archive)) != want {
+        bail!("the download did not match its checksum; nothing was changed");
+    }
     let dir = exe
         .parent()
         .ok_or_else(|| anyhow!("this runner's folder is unknown"))?;
@@ -189,36 +204,57 @@ async fn place(exe: &Path, archive: &[u8]) -> Result<()> {
     result
 }
 
-async fn unpack_and_swap(exe: &Path, archive: &[u8], work: &Path) -> Result<()> {
-    let file = work.join("runner.tar.gz");
-    std::fs::write(&file, archive).context("save the download")?;
-    let out = tokio::process::Command::new("tar")
-        .arg("-xzf")
-        .arg(&file)
-        .arg("-C")
-        .arg(work)
-        .arg("context-machine")
-        .output()
-        .await
-        .context("run tar")?;
-    if !out.status.success() {
-        bail!("the download would not unpack");
-    }
-    let new = work.join("context-machine");
-    let meta = std::fs::symlink_metadata(&new).context("find the new runner")?;
-    if !meta.file_type().is_file() {
-        bail!("the download held no runner");
-    }
+/// A file of this process's own, where none was.
+fn fresh(path: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+}
+
+fn runnable(path: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))
-            .context("make the new runner runnable")?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
     }
+    Ok(())
+}
+
+/// Copies a program's bytes only: `fs::copy` on a Mac clones the file, with its owner and access list.
+pub fn copy_program(from: &Path, to: &Path) -> std::io::Result<()> {
+    let _ = std::fs::remove_file(to);
+    let mut out = fresh(to)?;
+    std::io::copy(&mut std::fs::File::open(from)?, &mut out)?;
+    out.sync_all()?;
+    runnable(to)
+}
+
+async fn unpack_and_swap(exe: &Path, archive: &[u8], work: &Path) -> Result<()> {
+    let file = work.join("runner.tar.gz");
+    std::fs::write(&file, archive).context("save the download")?;
+    // Its bytes into a file of ours: unpacked by root, a file keeps the owner the archive names.
+    let new = work.join("context-machine");
+    let done = tokio::process::Command::new("tar")
+        .arg("-xzOf")
+        .arg(&file)
+        .arg("context-machine")
+        .stdout(fresh(&new).context("make a file to unpack into")?)
+        .stderr(std::process::Stdio::null())
+        .status()
+        .await
+        .context("run tar")?;
+    if !done.success() {
+        bail!("the download would not unpack");
+    }
+    if std::fs::metadata(&new)?.len() == 0 {
+        bail!("the download held no runner");
+    }
+    runnable(&new).context("make the new runner runnable")?;
     // Beside the old one first, so the last step is one rename on the same disk.
     let staged = exe.with_file_name("context-machine.new");
     std::fs::rename(&new, &staged)
-        .or_else(|_| std::fs::copy(&new, &staged).map(|_| ()))
+        .or_else(|_| copy_program(&new, &staged))
         .context("put the new runner beside this one")?;
     std::fs::rename(&staged, exe).context("swap the new runner in")?;
     Ok(())
@@ -322,6 +358,11 @@ mod tests {
         assert!(std::fs::metadata(&exe).unwrap().len() > 1_000_000);
     }
 
+    async fn put(exe: &Path, archive: &Path) -> Result<()> {
+        let bytes = std::fs::read(archive).unwrap();
+        place(exe, &bytes, &hex(&Sha256::digest(&bytes))).await
+    }
+
     #[tokio::test]
     async fn a_new_binary_is_swapped_in_by_one_rename() {
         let dir = tempfile::tempdir().unwrap();
@@ -342,9 +383,7 @@ mod tests {
             .status()
             .unwrap();
         assert!(made.success());
-        place(&exe, &std::fs::read(&archive).unwrap())
-            .await
-            .unwrap();
+        put(&exe, &archive).await.unwrap();
         assert_eq!(std::fs::read(&exe).unwrap(), b"new");
         let left: Vec<_> = std::fs::read_dir(&bin)
             .unwrap()
@@ -355,6 +394,27 @@ mod tests {
             vec![std::ffi::OsString::from("context-machine")],
             "nothing left beside it"
         );
+        // Unpacked by root, a file keeps the owner the archive names: that could be the person's own account.
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let made = std::process::Command::new("tar")
+                .args(["--owner=12345", "--group=12345", "-C"])
+                .arg(&stage)
+                .arg("-czf")
+                .arg(&archive)
+                .arg("context-machine")
+                .status()
+                .unwrap();
+            assert!(made.success());
+            put(&exe, &archive).await.unwrap();
+            assert_ne!(std::fs::metadata(&exe).unwrap().uid(), 12345);
+        }
+        // Nor does one that is not what its checksum says.
+        let bytes = std::fs::read(&archive).unwrap();
+        let other = hex(&Sha256::digest(b"another"));
+        assert!(place(&exe, &bytes, &other).await.is_err());
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new");
         // An archive without the runner changes nothing.
         std::fs::write(stage.join("other"), b"x").unwrap();
         std::process::Command::new("tar")
@@ -365,9 +425,7 @@ mod tests {
             .arg("other")
             .status()
             .unwrap();
-        assert!(place(&exe, &std::fs::read(&archive).unwrap())
-            .await
-            .is_err());
+        assert!(put(&exe, &archive).await.is_err());
         assert_eq!(std::fs::read(&exe).unwrap(), b"new");
     }
 }

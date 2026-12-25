@@ -229,6 +229,15 @@ export const DELIBERATELY_UNREACHABLE: readonly RouteReachability[] = [
     marker: "the link Tex texts for another Gmail",
   },
   {
+    route: "/alert/[id]",
+    file: "app/(app)/alert/[id].tsx",
+    reachable: false,
+    reason:
+      "Where a tapped alert on an iPhone lands on its way to the message. The id exists in that alert " +
+      "and nowhere in the app, where the same message is under Notifications.",
+    marker: "the id exists in that alert alone",
+  },
+  {
     route: "/vault/[token]",
     file: "app/vault/[token].tsx",
     reachable: false,

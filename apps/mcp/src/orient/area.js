@@ -29,6 +29,7 @@ import { areaContextSections } from "./areaContext.js";
 import { actingWords, assistantsOf, assists, personCards } from "./assistants.js";
 import { authorityPreview } from "./authorityPreview.js";
 import { botMailRulesText } from "./botMailRules.js";
+import { texSeatLine } from "./texSeat.js";
 import { seatNames } from "../tools/notes/personSeat.js";
 import { botsNamed, orgGuideSection } from "./orgGuide.js";
 import { POLICIES_ROOTS } from "../projects/policyPaths.js";
@@ -440,7 +441,7 @@ export async function rosterAnswer(store, scope, rules, overrides) {
     const bot = botOfSeat(props.get(path)?.properties);
     if (bot !== null) byBot.set(bot.toLowerCase(), [...(byBot.get(bot.toLowerCase()) ?? []), path.slice(0, -"/about.md".length)]);
   }
-  const seats = await areaSeatsSection(store, scope, rules, overrides);
+  const [tex, seats] = await Promise.all([texSeatLine(store, scope, rules, overrides), areaSeatsSection(store, scope, rules, overrides)]);
   const bots = await otherBotsSection(store, entries, areasRoot, null, byBot, await botsState(store));
   // The org view of the mail (draft 3 §3): every seated area's open asks, its longest wait and what moved today.
   const seated = abouts.filter((path) => seatOf(props.get(path)?.properties).owner !== null).map((path) => path.slice(0, -"/about.md".length));
@@ -449,5 +450,6 @@ export async function rosterAnswer(store, scope, rules, overrides) {
   const org = mailLines.length ? `Mail by area, open asks and the longest wait:\n${mailLines.join("\n")}` : "";
   // Every bot's lines in agent mail and how many launch would refuse (draft 3 §5, the dry run).
   const filed = (await filedLines(store)).join("\n");
-  return toolText([seats || "No area here names an owner yet.", org, filed, bots].filter(Boolean).join("\n\n"));
+  // Tex first: its own turns keep only the start of this answer.
+  return toolText([tex, seats || "No area here names an owner yet.", org, filed, bots].filter(Boolean).join("\n\n"));
 }

@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { BenchStore } from "../src/searchBench/store.js";
 import { benchUserOf } from "../src/searchBench/world.js";
 import { MEANING_DIMENSIONS, MEANING_MODEL } from "../src/search/meaning/embed.js";
+import { savepoints } from "./durableSqlite.mjs";
 
 /** An object's SQLite, in memory, as a Durable Object's `sql`, with `deleteAll`'s table drop. */
 function objectSqlite() {
@@ -25,22 +26,11 @@ function objectSqlite() {
       return { toArray: () => [] };
     },
   };
-  const transact = (work) => {
-    db.exec("BEGIN");
-    try {
-      const result = work();
-      db.exec("COMMIT");
-      return result;
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  };
   const dropAll = () => {
     // Virtual tables first: dropping one drops its shadow tables with it.
     for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY sql LIKE 'CREATE VIRTUAL%' DESC").all()) db.exec(`DROP TABLE IF EXISTS "${name}"`);
   };
-  return { sql, transact, dropAll };
+  return { sql, transact: savepoints(sql), dropAll };
 }
 
 /** Bench objects by name. `alarms` keeps the time each object last armed its alarm, for a test to run them. */

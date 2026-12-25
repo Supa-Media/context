@@ -69,6 +69,7 @@ const SHARED_IGNORED = [
   "plugins/**",
   "artifacts/**",
   "apps/desktop/**",
+  "apps/desktop-tauri/**",
   "infra/domain-connect/**",
   "packages/encryption-decryptor/**",
   "README.md",
@@ -130,7 +131,7 @@ export const TARGETS = {
       // Staging publishes the app export inside this Worker's Static Assets
       // version, so an app input is also a router input.
       router: { packages: ["@context/router", "@context/mobile"], importOnly: APP_IMPORT_ONLY, worker: "infra/router" },
-      app: { packages: ["@context/mobile"], importOnly: APP_IMPORT_ONLY, files: ["scripts/build-drawing-editor.mjs"] },
+      app: { packages: ["@context/mobile"], importOnly: APP_IMPORT_ONLY, files: ["scripts/build-drawing-editor.mjs", "scripts/web-frame-policy.mjs"] },
     },
     fanOut: [...SHARED_FAN_OUT, workflow("deploy-staging")],
     // Staging runs no Sentry inbox.
@@ -152,7 +153,7 @@ export const TARGETS = {
       // No agent: a preview's own copy of Tex's Worker deploys from Supa-Media/tex's main on every
       // preview run (deploy-preview.yml), whatever this pull request changed.
       router: { packages: ["@context/router", "@context/mobile"], importOnly: APP_IMPORT_ONLY, worker: "infra/router", files: [PREVIEW_CONFIG] },
-      app: { packages: ["@context/mobile"], importOnly: APP_IMPORT_ONLY, files: ["scripts/build-drawing-editor.mjs"] },
+      app: { packages: ["@context/mobile"], importOnly: APP_IMPORT_ONLY, files: ["scripts/build-drawing-editor.mjs", "scripts/web-frame-policy.mjs"] },
     },
     // The preview's own scripts decide what a preview is allowed to deploy, so
     // a change to any of them deploys every component.
@@ -179,12 +180,12 @@ export const TARGETS = {
       web: {
         packages: ["@context/mobile", "@context/router"],
         importOnly: APP_IMPORT_ONLY,
-        files: ["scripts/build-drawing-editor.mjs", workflow("build-web"), workflow("deploy-router")],
+        files: ["scripts/build-drawing-editor.mjs", "scripts/web-frame-policy.mjs", workflow("build-web"), workflow("deploy-router")],
       },
       router: {
         packages: ["@context/mobile", "@context/router"],
         importOnly: APP_IMPORT_ONLY,
-        files: ["scripts/build-drawing-editor.mjs", workflow("build-web"), workflow("deploy-router")],
+        files: ["scripts/build-drawing-editor.mjs", "scripts/web-frame-policy.mjs", workflow("build-web"), workflow("deploy-router")],
       },
       ota: { packages: ["@context/mobile"], importOnly: APP_IMPORT_ONLY, files: [workflow("build-mobile-ota"), workflow("deploy-production-ota")] },
     },

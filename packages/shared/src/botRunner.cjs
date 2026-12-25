@@ -5,9 +5,12 @@
  * 6:52 AM ET Dec 11, 2026). Read the same way by the gateway, which starts a run, and by the app's bot panel, which
  * edits these lines in place.
  *
- * - `runs_on:` `cloudflare` (the bot runner Worker: one Durable Object per bot, a container per run) or `self-hosted`
- *   (the default: the box, a desktop or any machine running the runner). Every existing card stays self-hosted until
- *   its person switches it.
+ * - `runs_on:` `cloudflare` (the bot runner Worker: one Durable Object per bot, a container per run), `computer` (a
+ *   computer a person lent, through the `context-machine` runner: docs/decisions/app-and-console/computers.md) or
+ *   `self-hosted` (the default: the box, a desktop or any machine running the bot itself). Every existing card stays
+ *   self-hosted until its person switches it.
+ * - `computer:` for `runs_on: computer`, which one: `any` (the default: the first of its owner's own that admits
+ *   the bot, never a colleague's) or one machine's id. A computer runs `claude-code` and `codex` on its own sign-in; no key is sent.
  * - `harness:` the agent program a run starts. runs `claude-code` and `codex` on Cloudflare; the others stay self-hosted.
  * - `model:` the model id the harness is started with.
  * - `billing:` `subscription` (a Claude Max or Pro sign-in), `anthropic-key` or `deepseek-key`. The credential itself
@@ -29,16 +32,22 @@
  *   (`fallbacks: [claude]` on a Claude bot) means those accounts and no other harness.
  * - `batch_minutes:` how long a Cloudflare bot's mail waits so a burst becomes one run, a whole number of minutes from
  *   1 to 30; 15 when the card has none (Seyi, 7:07 PM ET Dec 11). A person's line or an interrupt skips the wait.
+ * - `system:` `tex` (Tex's graph runs this bot) or `runner` (the default, and any other word), and `only_my_computers:`.
+ *   Both are only read here; nothing acts on them yet (SUPA-367, docs/decisions/app-and-console/one-kind-of-bot.md).
+ *   The engine and computer those lines choose together are `engineLinesOf` (`texContract/engineChoice.cjs`).
  *
  * Pure and dependency-free.
  */
 
 const { CLASS_DEFAULTS, tierOf } = require("./modelClasses.cjs");
+const { ANY_COMPUTER, computerOf, engineLinesOf } = require("./texContract/engineChoice.cjs");
 
-const RUNS_ON = Object.freeze(["self-hosted", "cloudflare"]);
+const RUNS_ON = Object.freeze(["self-hosted", "cloudflare", "computer"]);
 const HARNESSES = Object.freeze(["claude-code", "codex", "antigravity", "opencode", "deepseek-cli", "hermes", "grok"]);
 /** What a Cloudflare run can start. */
 const CLOUD_HARNESSES = Object.freeze(["claude-code", "codex", "antigravity"]);
+/** What a lent computer can start, on its own sign-in. */
+const COMPUTER_HARNESSES = Object.freeze(["claude-code", "codex"]);
 const BILLINGS = Object.freeze(["subscription", "anthropic-key", "deepseek-key"]);
 /** The billing paid by the person's own Claude plan, signed in with `claude setup-token` rather than a pasted key. */
 const CLAUDE_SIGN_IN = BILLINGS[0];
@@ -190,7 +199,20 @@ function runSettings(props) {
   const batchMinutes = batchMinutesOf(p.batch_minutes) ?? DEFAULT_BATCH_MINUTES;
   const helperLimit = helperLimitOf(p.helper_limit) ?? DEFAULT_HELPER_LIMIT;
   const warmMinutes = warmMinutesOf(p.warm_minutes) ?? 0;
-  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes, helperLimit, warmMinutes };
+  const computer = computerOf(p.computer);
+  const { system, onlyMine: onlyMyComputers } = engineLinesOf(p, "bot");
+  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes, helperLimit, warmMinutes, system, onlyMyComputers, computer };
+}
+
+/**
+ * Whether a card asks to run on a lent computer (`runs_on: computer`). Never true of a Cloudflare card, and a
+ * Cloudflare card is never this: the two are told apart by the one `runs_on` word. A harness a computer can't start
+ * is still a computer's bot: it is refused there with a reason, never sent to Cloudflare or a webhook instead.
+ */
+function runsOnComputer(props) {
+  if (!props || typeof props !== "object") return false;
+  if (props.harness != null && !HARNESSES.includes(word(props.harness))) return false;
+  return runSettings(props).runsOn === "computer";
 }
 
 /** Whether a card asks to run on Cloudflare with a harness v1 can start there. */
@@ -301,6 +323,20 @@ function sharesAccounts(props) {
   return listWords(props?.fallbacks).some((said) => said !== "none");
 }
 
+/**
+ * The Claude model a bot thinks with on our own models (`harness: pi`), from its card (Dev2, 2026-12-25: "it should run
+ * whatever model is specified on the bots card"). A listed Claude model is run as named. A model of another provider,
+ * which our road can't run, has the Claude model of its size, so no bot gets a smaller one than its card names. No
+ * `model:` line, or one nobody lists, has the default every bot has.
+ */
+function ourModelOf(props) {
+  const named = modelOf(props?.model);
+  if (named === null) return DEFAULT_MODEL.anthropic;
+  if (named.provider === "anthropic") return named.id;
+  const tier = tierOf(named.id, modelOf);
+  return CLASS_DEFAULTS.anthropic[tier === "ultra" ? "large" : tier];
+}
+
 /** Dollars, estimated at list price, for tokens in and out on `model`. Zero for a model not on the list. */
 function costOf(model, tokensIn, tokensOut) {
   const found = modelOf(model);
@@ -342,6 +378,10 @@ module.exports = {
   RUNS_ON,
   HARNESSES,
   CLOUD_HARNESSES,
+  COMPUTER_HARNESSES,
+  ANY_COMPUTER,
+  computerOf,
+  runsOnComputer,
   BILLINGS,
   PLANS,
   MODELS,
@@ -366,6 +406,7 @@ module.exports = {
   BILLING_LABEL,
   PLAN_LABEL,
   modelOf,
+  ourModelOf,
   providerOf,
   dollars,
   batchMinutesOf,

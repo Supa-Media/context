@@ -11,10 +11,11 @@ describe("delivery state, run card and live run on the wire", () => {
     expect(rowFrom({ ...base, who: "tex", state: "sent" })?.state).toBeUndefined();
   });
 
-  test("a Tex row keeps its finished run card; bad steps are left out", () => {
-    const row = rowFrom({ ...base, who: "tex", run: { secs: 12, steps: [{ k: "think", at: 0, text: "x" }, { k: "zzz", at: 1 }, { k: "tool", at: 900, name: "read_note", ok: true, ms: 80 }] } });
-    expect(row?.run).toEqual({ secs: 12, steps: [{ k: "think", at: 0, text: "x" }, { k: "tool", at: 900, name: "read_note", ok: true, ms: 80 }] });
-    expect(rowFrom({ ...base, who: "tex", run: { secs: 3, steps: [] } })?.run).toBeUndefined();
+  test("the steps the route sends never reach the app: not on a finished row, not on the running turn", () => {
+    const steps = [{ k: "tool", at: 900, name: "read_note", what: "people/ada.md", ok: true, ms: 80 }];
+    const read = readChat(200, { rows: [{ ...base, who: "tex", run: { secs: 12, steps } }], typing: true, run: { turn: "t1", covers: ["e1"], startedAt: 500, steps } });
+    expect(JSON.stringify(read)).not.toContain("read_note");
+    expect(read).toMatchObject({ run: { turn: "t1", covers: ["e1"], startedAt: 500 } });
   });
 
   test("a read answers the live run and the digest the next wait holds on", () => {

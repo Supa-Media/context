@@ -11,11 +11,10 @@ test("Agent Mail waits with one #, in the thread and not in the list beside it",
   const waits = page.locator('[role="status"][aria-busy="true"]');
   await expect(waits).toHaveCount(2);
   await expect(waits.locator("svg")).toHaveCount(1);
-  await expect(page.getByRole("status", { name: "Loading asks" }).locator("svg")).toHaveCount(1);
-
-  await page.getByText("Closed for you").first().click();
-  await expect(page.getByRole("status", { name: "Loading your mail" }).locator("svg")).toHaveCount(0);
-  await expect(waits.locator("svg")).toHaveCount(1);
+  // Told by where it is, not by what the page calls its parts: those words change.
+  const list = (await waits.first().boundingBox())!;
+  const mark = (await waits.locator("svg").boundingBox())!;
+  expect(mark.x).toBeGreaterThan(list.x + list.width);
 });
 
 test("a staff page waits with one #, and folding its section passes it on", async ({ page }) => {

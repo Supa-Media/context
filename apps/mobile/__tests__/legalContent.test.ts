@@ -4,7 +4,7 @@ import { privacyContent, supportContent, termsContent } from "../features/legal/
 
 describe("the privacy policy describes connected AI assistants", () => {
   test("names their access, workspace boundary, third-party terms, and training", () => {
-    expect(privacyContent.updated).toBe("December 24, 2026");
+    expect(privacyContent.updated).toBe("December 25, 2026");
     expect(privacyContent.intro).toContain(
       "what an AI assistant you connect can see and do",
     );
@@ -62,6 +62,39 @@ describe("the privacy policy describes meeting transcripts and summaries", () =>
     expect(text).toContain("Context.lc does not store the audio");
     expect(text).toContain("Cloudflare states that it does not use content sent to Workers AI to train AI models.");
     expect(text).not.toMatch(/Cloudflare (deletes|does not (keep|retain|store))/);
+  });
+});
+
+/**
+ * OpenAI's review of the ChatGPT app (4.1, 2026-12-16) asked how long diagnostic data and session recordings are kept.
+ * Only periods with a source: PostHog's own project settings, and Sentry's published table.
+ */
+describe("the privacy policy says how long diagnostics are kept", () => {
+  const text = privacyContent.sections.find((section) => section.title === "Retention and deletion")?.body.join(" ") ?? "";
+
+  test("names each period, and claims no more than the sources do", () => {
+    expect(text).toContain("PostHog keeps recordings of visits on the web for 30 days");
+    expect(text).toContain("is 12 months, and deletion runs on PostHog's schedule");
+    expect(text).toContain("Sentry keeps crash reports, and the copy of a feedback report sent to it, for up to 90 days");
+    expect(text).toContain("can last longer than the reports themselves");
+    // The longest in Sentry's table on any plan: ours could not be read.
+    expect(text).toContain("Sentry keeps performance timings for up to 90 days, and may keep a sample of them for up to 13 months.");
+  });
+
+  // Nothing deletes a waitlist row (`apps/convex/functions/lib/schema/waitlist.ts`): build that before promising it here.
+  test("says the waitlist entry and its ad details have no end date and outlive the account", () => {
+    expect(text).toContain("the details of the ad, site and landing page you came from, with no set end date");
+    expect(text).toContain("including the email address or phone number you joined with, is not deleted with your account");
+    expect(text).toContain("We do not save the click ids of X and Meta ads in our database");
+    expect(privacyContent.sections.flatMap((section) => section.body).join(" ")).not.toContain("Nothing else in the address you arrived at is kept");
+  });
+
+  // The account's row goes with it (`personalRows.ts`); `data/usage/sign-ups.csv` keeps its copy 400 days (`runUsage.js` in `apps/mcp`).
+  test("says the sign-up word and ref label go with the account, and the coded copy lasts 400 days", () => {
+    expect(text).toContain(
+      "The word and any ref label your account keeps about how you found us are deleted from your account when you delete it. A copy in our sign-up statistics, under a coded ID rather than your account ID, is kept for up to 400 days after you signed up, even if you delete your account.",
+    );
+    expect(text).not.toContain("The one word your account keeps");
   });
 });
 
@@ -213,9 +246,18 @@ describe("the policy describes Google data as the code uses it", () => {
   });
 
   test("names the processors the assistant sends content to", () => {
-    for (const name of ["Browserbase", "Brave Search", "Sendblue", "Linq", "Whapi", "Gemini", "Anthropic", "Cloudflare Workers AI"]) {
+    for (const name of ["Browserbase", "Brave Search", "Photon", "Sendblue", "Linq", "Whapi", "Gemini", "Anthropic", "Cloudflare Workers AI"]) {
       expect(privacy).toContain(name);
     }
+  });
+
+  test("says how the companies that carry texts may use what they receive", () => {
+    const sharing = privacyContent.sections.find((section) => section.title === "Sharing")?.body.join("\n") ?? "";
+    expect(sharing).toContain("Photon, Sendblue, Linq and Whapi (carrying your texts with Tex over iMessage, SMS and WhatsApp)");
+    expect(sharing).toContain("Some of them may also use data for their own purposes under their own terms");
+    expect(sharing).toContain("once it no longer reasonably identifies you.");
+    expect(privacy).not.toContain("permitted to process data only for the service we provide");
+    expect(googleUse).toContain("the company that carries the text receives it. That company handles it under its own terms");
   });
 
   test("contact names: looked up on the phone, only names sent, off until turned on", () => {
@@ -225,11 +267,13 @@ describe("the policy describes Google data as the code uses it", () => {
     expect(collected).toContain("off until you turn it on");
   });
 
-  test("says what the first touch keeps for a sign-up's channel, and that nothing else from the address is", () => {
+  test("says what the first touch keeps for a sign-up's channel, and what a waitlist entry keeps", () => {
     const diagnostics = privacyContent.sections.find((section) => section.title === "Diagnostics and feedback")!.body.join(" ");
     expect(diagnostics).toContain("its address only, never the page");
     expect(diagnostics).toContain("utm_source, utm_medium and ref");
-    expect(diagnostics).toContain("Nothing else in the address you arrived at is kept.");
+    expect(diagnostics).toContain("and your account keeps one word from it, such as search, social or invite, and the link's ref label if it had one.");
+    expect(diagnostics).not.toContain("just one word");
+    expect(diagnostics).toContain("your waitlist entry keeps the whole record, with the ad campaign labels on the link and the landing page you saw");
   });
 
   test("says what each web visit sends about its source and whether a person was there", () => {
@@ -240,7 +284,7 @@ describe("the policy describes Google data as the code uses it", () => {
   });
 
   test("both pages carry the date of their last change", () => {
-    expect(privacyContent.updated).toBe("December 24, 2026");
+    expect(privacyContent.updated).toBe("December 25, 2026");
     expect(termsContent.updated).toBe("November 29, 2026");
   });
 });

@@ -166,6 +166,10 @@ export class PresenceRoom {
     return await log.readLog.call(this);
   }
 
+  async holdLogFor(noteId) {
+    return await log.holdLogFor.call(this, noteId);
+  }
+
   async appendUpdate(update, ...options) {
     return await log.appendUpdate.call(this, update, ...options);
   }
@@ -348,7 +352,11 @@ export class PresenceRoom {
   async dropLogIfEmpty() {
     if (this.openSockets().length > 0) return false;
     const entries = await this.state.storage.list({ prefix: "u:" });
-    if (entries.size === 0) return false;
+    if (entries.size === 0) {
+      // Whose log this was goes too (`holdLogFor`), so an empty room stores nothing.
+      await this.state.storage.delete(["note"]);
+      return false;
+    }
     await this.state.storage.deleteAll();
     return true;
   }

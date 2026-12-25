@@ -498,6 +498,8 @@ export type ToHost =
   | { v: number; type: "link-hold"; link: HeldLink; at?: LinkRect }
   /** Focus, so the host can tell the keyboard layer the note is being typed into. */
   | { v: number; type: "focus"; focused: boolean }
+  /** The finger just put down is the note's own to drag sideways (`sidewaysTouch.ts`), so the phone's page keeps still. */
+  | { v: number; type: "sideways" }
   /**
    * How tall the document laid out, in CSS pixels, including the scroller's own
    * padding.
@@ -723,6 +725,7 @@ export const TO_HOST_TYPES: ReadonlySet<ToHost["type"]> = new Set([
   "crdtUpdate",
   "save",
   "focus",
+  "sideways",
   "height",
   "caret",
   "ask-slot",

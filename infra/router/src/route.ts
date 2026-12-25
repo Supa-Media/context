@@ -111,7 +111,8 @@ export type RouteDecision =
   // reaches an upstream unchecked.
   // `link` marks the `/note/@slug/<path>` address, whose untitled card is
   // NOTE_LINK_PREVIEW rather than the product card.
-  | { kind: "note-preview"; slug: string; path: string; link?: true }
+  // `clean` marks `/console/<slug>/<path>`, whose untitled card is the console's.
+  | { kind: "note-preview"; slug: string; path: string; link?: true; clean?: true }
   // A note link Tex texted with its name and key, and the card its tags point
   // at. Only shape-checked here; the control plane checks the key.
   | { kind: "signed-note-preview"; link: SignedNoteLink }
@@ -424,7 +425,8 @@ export function route(
     // has explicitly linked — see `consoleNoteFrom`.
     const note = consoleNoteFrom(url);
     if (note !== null) {
-      return { kind: "note-preview", slug: note.slug, path: note.path };
+      const clean = url.pathname.split("/").filter(Boolean).length > 2;
+      return { kind: "note-preview", slug: note.slug, path: note.path, ...(clean ? { clean } : {}) };
     }
     // A note link Tex texted with its name and a key: its own card when the
     // control plane says the key is Tex's (`noteLinkCards.ts`).

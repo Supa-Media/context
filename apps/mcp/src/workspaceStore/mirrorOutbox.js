@@ -15,7 +15,7 @@ const SCHEMA = [
     change TEXT NOT NULL,
     at INTEGER NOT NULL
   )`,
-  // Access changes the control plane has taken, kept a while for the pushes that follow (`unseen`).
+  // Access changes and moves the control plane has taken, kept a while for the pushes that follow (`unseen`).
   `CREATE TABLE IF NOT EXISTS ws_mirror_taken (seq INTEGER PRIMARY KEY, change TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_mirror_taken_at ON ws_mirror_taken (at)`,
   `CREATE TABLE IF NOT EXISTS ws_mirror_meta (name TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
@@ -23,6 +23,8 @@ const SCHEMA = [
 
 /** The changes that say who may see a note (`pushBehind.js` makes them again on a push that had not seen them). */
 const ACCESS_CHANGES = `('access', 'accessPending', 'adopt', 'narrowBases', 'dropGrantee')`;
+/** And those that moved a row, whose rules a push names by the path it had (`pushBehind.js` `pathsHeld`). */
+const MOVES = "(json_extract(change, '$.op') = 'tree' AND json_array_length(change, '$.record.moves') > 0)";
 /** How long a taken access change is kept: far past the time a push is on its way. */
 const TAKEN_KEPT_MS = 10 * 60 * 1000;
 /** How far the control plane's clock may run ahead of this object's, as a mark allows (`marks.js`). */
@@ -57,10 +59,10 @@ export function mirrorOutbox(sql) {
       }));
     },
 
-    /** The mirror applied these: forgotten, but for the access changes a push may still arrive without. */
+    /** The mirror applied these: forgotten, but for the access changes and moves a push may still arrive without. */
     taken(seqs, now = Date.now()) {
       for (const seq of seqs) {
-        sql.exec(`INSERT OR REPLACE INTO ws_mirror_taken (seq, change, at) SELECT seq, change, ? FROM ws_mirror WHERE seq = ? AND json_extract(change, '$.op') IN ${ACCESS_CHANGES}`, now, seq);
+        sql.exec(`INSERT OR REPLACE INTO ws_mirror_taken (seq, change, at) SELECT seq, change, ? FROM ws_mirror WHERE seq = ? AND (json_extract(change, '$.op') IN ${ACCESS_CHANGES} OR ${MOVES})`, now, seq);
       }
       sql.exec("DELETE FROM ws_mirror_taken WHERE at < ?", now - TAKEN_KEPT_MS);
       outbox.drop(seqs);
@@ -71,10 +73,44 @@ export function mirrorOutbox(sql) {
      * a push asked for (`askPush`), which changes nothing.
      */
     unseen(readAt) {
-      const taken = all(sql.exec("SELECT seq, change FROM ws_mirror_taken WHERE at >= ?", readAt - CLOCK_MARGIN_MS));
+      const taken = all(sql.exec(`SELECT seq, change FROM ws_mirror_taken WHERE at >= ? AND json_extract(change, '$.op') IN ${ACCESS_CHANGES}`, readAt - CLOCK_MARGIN_MS));
       // full-scan-ok: the queue holds only what the mirror has not taken yet, and every queued access change is wanted.
       const queued = all(sql.exec(`SELECT seq, change FROM ws_mirror WHERE json_extract(change, '$.op') IN ${ACCESS_CHANGES}`));
       return [...taken, ...queued].sort((a, b) => Number(a.seq) - Number(b.seq)).map((row) => JSON.parse(row.change)).filter((change) => change.record.rows?.length !== 0);
+    },
+
+    /** The moves a push read at `readAt` may not have seen, trash and restore among them, oldest first: `[{kind, from, to}]`. */
+    unseenMoves(readAt) {
+      const taken = all(sql.exec(`SELECT seq, change FROM ws_mirror_taken WHERE at >= ? AND ${MOVES}`, readAt - CLOCK_MARGIN_MS));
+      // full-scan-ok: the queue holds only what the mirror has not taken yet, and every queued move is wanted.
+      const queued = all(sql.exec(`SELECT seq, change FROM ws_mirror WHERE ${MOVES}`));
+      return [...taken, ...queued].sort((a, b) => Number(a.seq) - Number(b.seq)).flatMap((row) => JSON.parse(row.change).record.moves);
+    },
+
+    /** Whether the access changes kept here last put `kind:id` on any row. */
+    lastPut(kind, id) {
+      const on = new Set();
+      const holds = (grantee) => grantee.kind === kind && grantee.id === id;
+      for (const { op, record } of outbox.unseen(0)) {
+        if (op === "dropGrantee" && holds(record)) on.clear();
+        if (op !== "access") continue;
+        const row = `${record.kind}:${record.noteId ?? record.rowId}`;
+        if ((record.removed ?? []).some(holds)) on.delete(row);
+        if ((record.added ?? []).some(holds)) on.add(row);
+      }
+      return on.size > 0;
+    },
+
+    /** Who the access changes kept here last put on a row: `kind:id` to `{kind, id, role}`. Whoever they last took off is not named. */
+    lastList(token, kind) {
+      const list = new Map();
+      for (const { op, record } of outbox.unseen(0)) {
+        if (op === "dropGrantee") list.delete(`${record.kind}:${record.id}`);
+        if (op !== "access" || (record.noteId ?? record.rowId) !== token || record.kind !== kind) continue;
+        for (const grantee of record.removed ?? []) list.delete(`${grantee.kind}:${grantee.id}`);
+        for (const grantee of record.added ?? []) list.set(`${grantee.kind}:${grantee.id}`, { kind: grantee.kind, id: grantee.id, role: grantee.role });
+      }
+      return list;
     },
 
     /**

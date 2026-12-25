@@ -53,6 +53,8 @@ CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
 # the rows are dropped and mail is read from the notes as before.
 CONTEXT_MAIL_ROWS = "on"
+# iPhone alerts (SUPA-376, workspaceStore/phoneSend.js), for people whose `mobile.message-alerts` is on. Clear to stop them all.
+CONTEXT_PHONE_ALERTS = "on"
 # Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
 # (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
 CONTEXT_MAIL_TIDY = "on"
@@ -61,6 +63,9 @@ CONTEXT_MAIL_TIDY = "on"
 CONTEXT_BOT_RUNNER = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
 CONTEXT_UNIFIED_INBOX = "on"
+# The workspaces the bots' GitHub App is for (docs/bot-github-app.md): the SHA-256 of each one's id, split on commas.
+# A self-hosted install with an App of its own puts its own here. Clear for none.
+BOT_GITHUB_WORKSPACES = "ea9996826991c83760a038e5e74280c6f200b48e379cdcf5c000c3a539f60b96"
 
 # Gmail push (src/gmailPush/): Gmail's change notices reach POST /google/push/gmail through a Cloud Pub/Sub push
 # subscription, which signs each delivery as GMAIL_PUSH_SERVICE_ACCOUNT with audience PUBLIC_ORIGIN + the path.
@@ -87,15 +92,8 @@ HANDBACK_JUDGE = "on"
 # whether its words may go with the scores. Needs the AI gateway.
 TEX_REVIEW = "on"
 
-# The gateway's own public origin, e.g. "https://mcp.example.com" (no trailing
-# slash).
-#
-# Every URL in both discovery documents is built from this — including the
-# `authorization_endpoint` a client will send a person's browser to — so it has
-# to be the origin *you* serve on. Left unset, the worker falls back to the
-# request's `Host` header, which is right for `wrangler dev` and a workers.dev
-# URL and wrong behind anything that rewrites `Host`. Set it before serving
-# production traffic, and set it to your own origin, never someone else's.
+# The gateway's own public origin, no trailing slash: every URL in both discovery documents is built from it. Set it
+# to your own before serving production traffic (SETUP.md, "Configure the Worker", says what a wrong or missing one does).
 PUBLIC_ORIGIN = "https://mcp.context.lc"
 
 # OpenAI verifies ownership of the MCP hostname by reading this public token
@@ -103,27 +101,9 @@ PUBLIC_ORIGIN = "https://mcp.context.lc"
 # Context Plugin draft and is public by design once the endpoint is deployed.
 OPENAI_APPS_CHALLENGE = "mvCPz_ecepW9QtwBVmDzCk3cxzqSXHmRE0TE52cJbcc"
 
-# Browser origins permitted to reach `/mcp` and `/inbox`, comma- or
-# space-separated. MCP requires a server to validate `Origin` on the Streamable
-# HTTP transport, because a page in a victim's browser that rebinds a hostname
-# to this gateway would otherwise reach a session that can read and write the
-# whole context.
-#
-# Unset means "non-browser clients only". That is deliberately fail-closed and
-# breaks nothing you are already running: Claude Desktop, Codex CLI and the MCP
-# SDKs send no `Origin` at all, and a request without one is always served. It
-# only refuses *browser* clients you have not listed. The origin in
-# `PUBLIC_ORIGIN` above is always permitted and does not need listing — but
-# only that one. With `PUBLIC_ORIGIN` unset there is no declared self, so
-# nothing is self-permitted: the fallback named above is the request's own
-# `Host`, and trusting it here would let a page claiming any hostname allow
-# itself. So on `wrangler dev`, list the origin you browse from.
-#
-# Matching is exact — scheme, host and port, no wildcards. On the product
-# deployment the console is the apex. `https://tex.lc` is listed deliberately,
-# after Tex moved to its own repository: tex.lc's sign-up and the Lab call
-# Context's sign-in and API from the browser, so they need it. Remove it only
-# once nothing served at tex.lc calls Context from a page.
+# Browser origins permitted to reach `/mcp` and `/inbox`, matched exactly; unset means non-browser clients only, and
+# PUBLIC_ORIGIN's own needs no listing (SETUP.md, "ALLOWED_ORIGINS"). `https://tex.lc` is listed deliberately: its
+# sign-up and the Lab call Context's sign-in and API from the browser. Remove it only once nothing served there does.
 ALLOWED_ORIGINS = "https://context.lc https://tex.lc"
 # The app, named in the OAuth metadata as `context_app_origin` so the CLI can
 # send the browser to the app's "connected" page after signing in. Optional:
@@ -146,8 +126,9 @@ USAGE_WORKSPACE = "supa"
 CONTEXT_BUG_ROUTING = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
-# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11).
+# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11). Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
+CONTEXT_PLANNING_CLOSES = "on"
 
 # One delegate seat per person (projects/delegate-seat, SUPA-194): a person's
 # areas reach their person card's delegate. "on" for everyone, or a list of
@@ -165,6 +146,11 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. @supa first, as the pilot; "off" rolls it back.
 CONTEXT_COMMENT_ROLES = "@supa"
+# A whole-note save keeps the comments it left out (SUPA-420, `src/tools/notes/writeComments.js`): "off" rolls it back.
+CONTEXT_KEEP_COMMENTS = "on"
+# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`): "on" or a list of workspace
+# names, under CONTEXT_ORG_CORE. @supa first, as the pilot; "off" rolls it back.
+CONTEXT_TEX_INBOX = "@supa"
 # Project index (SUPA-310, src/workspaceStore/projectIndex.js): the Projects List's rollback switch, read on every
 # request. "shadow" answers the old way, builds the index and logs any difference (event project_index_parity);
 # "serve" answers from the index, the old way whenever it cannot answer for certain; "off" reads every note row as
@@ -181,8 +167,8 @@ CONTEXT_BATCH_READS = "on"
 
 # Grep's own index (docs/decisions/search/grep-and-glob.md, src/workspaceStore/grepIndex.js): "on" keeps it and answers
 # from it, "build" keeps it while today's grep still answers, anything else drops it and leaves saves as they were.
-# "build" here until the build has been checked in production.
-CONTEXT_GREP_INDEX = "build"
+# Built in production first, from December 24, 2026.
+CONTEXT_GREP_INDEX = "on"
 # Date keys on every note (src/notes/addedDates.js, t_t5rr): a save adds a missing created and modified, fill_dates
 # backfills them from version history, and read_note's header says both. "on" or a list of workspace names; left out,
 # off. @supa first, then every workspace once its QA passed (Steve Jobs, 2026-12-09).
@@ -204,40 +190,12 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 # isolate and five minutes after a failure (src/store/bindingRefresh.js). Anything but "on" refreshes on every stale serve.
 BINDING_REFRESH_SPACING = "on"
 
-# Store operations one search may spend (index sync + conditional write +
-# snippet reads). Set ONLY on a worker verifiably on the paid plan: the code's
-# default of 40 fits the free tier's 50-subrequest ceiling, and a raised value
-# on a free-tier worker makes every search die with "Too many subrequests" —
-# measured live when "600" was set on an assumed-paid worker that was not.
-# The owner upgraded this deployment to Workers Paid on 2026-08-30, which is
-# what re-enabled it. Clamped in code to [15, 900]; unset or unparseable falls
-# back to 40. Self-hosting on the free tier: leave this unset.
-#
-# Raising it no longer lengthens a search. It used to: this is a *subrequest*
-# budget, and 600 of them authorized ~580 sequential note reads in front of an
-# answer — measured live at 40-60 seconds. An interactive search now spends
-# `INTERACTIVE_BACKFILL_OPS` note reads and continues the same index sync after
-# its response has been sent, so what this number buys is how much of the index
-# one invocation finishes, not how long the caller waits. The whole invocation,
-# deferred half included, still stays inside it.
+# Store operations one search may spend, on Workers Paid only: a raised value on a free-tier worker makes every search
+# die. Self-hosting on the free tier: leave it unset (SETUP.md, "SEARCH_SUBREQUEST_BUDGET").
 SEARCH_SUBREQUEST_BUDGET = "600"
 
-# ── Presence: who else has this note open ───────────────────────────────────
-#
-# One Durable Object per note, addressed by `idFromName(workspaceId + path)`.
-# Unlike the per-workspace search databases — which are created at runtime and
-# therefore cannot be bindings at all (`src/search/d1/client.js`) — a Durable
-# Object namespace is ONE binding covering unlimited instances, so the ceiling
-# that forced search onto the HTTP API does not apply here.
-#
-# The object has no storage and holds no credential: the roster is rebuilt from
-# the live sockets on every wake, so there is nothing to migrate, nothing to
-# delete when the last person leaves, and nothing of one tenant that can outlive
-# a request into another. A note nobody has opened was never instantiated.
-#
-# Self-hosting: Durable Objects need a paid Workers plan. Leave this commented
-# out on the free tier — `GET /presence` then answers 501 and every note still
-# opens, saves and conflicts exactly as before.
+# Presence, who else has this note open: one object per note, which keeps nothing (SETUP.md, "Presence"). Self-hosting
+# on the free tier: leave it out, and `GET /presence` answers 501 with every note working as before.
 [[durable_objects.bindings]]
 name = "PRESENCE_ROOM"
 class_name = "PresenceRoom"
@@ -404,6 +362,13 @@ new_sqlite_classes = ["SearchBench"]
 [[migrations]]
 tag = "v17-lab-sandbox-retired"
 deleted_classes = ["LabSandbox"]
+# One bot's own chats, an object per bot (src/botStore.js). Self-hosting: leave it out, and no bot keeps any.
+[[durable_objects.bindings]]
+name = "BOT_STORE"
+class_name = "BotStore"
+[[migrations]]
+tag = "v18-bot-store"
+new_sqlite_classes = ["BotStore"]
 
 # Where each Tex turn's time went (src/agent/turnStages.js): numbers, a kind
 # and an outcome per turn, never words, a person or a workspace. Read with the
@@ -651,6 +616,8 @@ CONTEXT_MAIL_TIDY = "on"
 CONTEXT_BOT_RUNNER = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
 CONTEXT_UNIFIED_INBOX = "on"
+# The workspaces the bots' GitHub App is for, as in production.
+BOT_GITHUB_WORKSPACES = "ea9996826991c83760a038e5e74280c6f200b48e379cdcf5c000c3a539f60b96"
 # Date keys on every note (src/notes/addedDates.js): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
 # The texts simulator's chats, once their chat object runs here (`src/texChat.js`); as the texting Worker's staging
@@ -677,8 +644,9 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 CONTEXT_BUG_ROUTING = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
-# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11).
+# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11). Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
+CONTEXT_PLANNING_CLOSES = "on"
 # SUPA-180: the binding refresh behind a stale serve is spaced (`src/store/bindingRefresh.js`), as in production.
 BINDING_REFRESH_SPACING = "on"
 # One delegate seat per person (SUPA-194): on for Seyi's areas only until Sayo's yes.
@@ -694,6 +662,10 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. As in production.
 CONTEXT_COMMENT_ROLES = "off"
+# A whole-note save keeps the comments it left out (SUPA-420, `src/tools/notes/writeComments.js`): "off" rolls it back.
+CONTEXT_KEEP_COMMENTS = "on"
+# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`). Off here: production names one workspace.
+CONTEXT_TEX_INBOX = "off"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
 # whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).
@@ -705,6 +677,9 @@ class_name = "PresenceRoom"
 [[env.staging.durable_objects.bindings]]
 name = "TEX_STORE"
 class_name = "TexStore"
+[[env.staging.durable_objects.bindings]]
+name = "BOT_STORE"
+class_name = "BotStore"
 
 [[env.staging.durable_objects.bindings]]
 name = "WORKSPACE_STORE"
@@ -850,17 +825,15 @@ ALLOWED_ORIGINS = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 APP_ORIGIN = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 SEARCH_SUBREQUEST_BUDGET = "600"
 SEARCH_TEST_SET_RUNS = "off"
-# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): on in previews so it can be tried.
+# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): on in previews so it can be tried. Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
-# Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`): on in previews so they can be tried; off in staging
-# and production until Grok Bot says yes for Seyi.
+CONTEXT_PLANNING_CLOSES = "on"
+# Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`), as in production.
 CONTEXT_LIFECYCLE_PINNED = "on"
 # Batched object reads (`src/http/batchReads.js`): `/files/read-many` as one lookup and one read. On in previews so
 # they can be tried; off in staging and production until it is turned on for @supa first.
 CONTEXT_BATCH_READS = "on"
-# Date keys on every note (`src/notes/addedDates.js`): a save adds a missing `created` and `modified`, and
-# `fill_dates` backfills them from version history. On in previews so it can be tried; off in staging and production
-# until it is turned on for @supa first (`on`, or a list of workspace names).
+# Date keys on every note (`src/notes/addedDates.js`): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
 # Forms A3: rows landing in a form's answer sheet wake its handlers (`formRows.js`), as in production.
 CONTEXT_FORMS_WAKE = "on"
@@ -881,6 +854,10 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. On in previews so it can be tried.
 CONTEXT_COMMENT_ROLES = "on"
+# A whole-note save keeps the comments it left out (SUPA-420, `src/tools/notes/writeComments.js`): "off" rolls it back.
+CONTEXT_KEEP_COMMENTS = "on"
+# Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`). On in previews so it can be tried.
+CONTEXT_TEX_INBOX = "on"
 # Project index (SUPA-310, `src/workspaceStore/projectIndex.js`): served, as production does, so a preview shows the
 # Projects List people get. Unset it was shadow here. Remove with production's by 2026-12-30.
 CONTEXT_PROJECT_INDEX = "serve"
@@ -892,6 +869,9 @@ class_name = "PresenceRoom"
 [[env.preview.durable_objects.bindings]]
 name = "TEX_STORE"
 class_name = "TexStore"
+[[env.preview.durable_objects.bindings]]
+name = "BOT_STORE"
+class_name = "BotStore"
 
 [[env.preview.durable_objects.bindings]]
 name = "WORKSPACE_STORE"
@@ -905,21 +885,9 @@ class_name = "LiveTicket"
 name = "GMAIL_PUSH_MAILBOX"
 class_name = "GmailPushMailbox"
 
-# Tex's chat and job objects are the preview's Tex Worker's, made there by its own first deploy
-# (its own wrangler config), as staging's and production's are their Tex Worker's. A preview's first deploy puts this
-# gateway up without these bindings, since that Worker does not exist yet, and again with them once it does
-# (packages/sandbox/src/bootstrap.mjs, .github/workflows/deploy-preview.yml). Staging's Tex Worker can't stand in: it
-# reads and writes through staging's gateway and control plane, which know none of a preview's people.
-[[env.preview.durable_objects.bindings]]
-name = "TEX_CHAT"
-class_name = "TexChat"
-script_name = "context-agent-__PREVIEW__"
-
-[[env.preview.durable_objects.bindings]]
-name = "TEX_JOB"
-class_name = "TexJob"
-script_name = "context-agent-__PREVIEW__"
-
+# Not bound here: Tex's chat and job objects (TEX_CHAT, TEX_JOB). They are the preview's Tex Worker's own, no code in
+# this gateway reads them, and a binding by class name would make that Worker keep a Durable Object namespace for each
+# (the account allows 500; packages/sandbox/src/config.mjs `stripTexObjects`).
 [[env.preview.durable_objects.bindings]]
 name = "SEARCH_QUALITY_KEY"
 class_name = "SearchQualityKey"

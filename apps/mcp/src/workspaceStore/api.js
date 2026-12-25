@@ -41,6 +41,9 @@ import { objectByName } from "../objectPlace.js";
 import { callTexStore, texBucket } from "../texStore/wire.js";
 import { personAccessClient } from "./personClient.js";
 import { restartSafeStub } from "./restartRetry.js";
+import { TEX_GIVEN_OP } from "./texGiven.js";
+import { TEX_HELPER_OP } from "./texHelpers.js";
+import { TEX_LIMIT_OP } from "./texLimits.js";
 
 /** Where a workspace's note bodies are read from. */
 export const HOMES = Object.freeze({ BUCKET: "bucket", DUAL: "dual", OBJECT: "object" });
@@ -90,13 +93,17 @@ export function workspaceStub(env, workspaceId) {
  * - `bodies`: a ContextStore (`store/r2.js`) over the object's keys.
  * - `userId` (optional on every read): who is reading, judged by the object's own members where it decides access
  * - `rows.lookup({paths, scope, groups, audience, withBody?, workspaceKind?})`, `rows.resolve({noteIds, ...})` → `{rows: [{found, path, noteId, key, etag, kind, collaborates, body?}], accessVersion}`;
- *   `withBody` on a one-path lookup carries the found note's Markdown as `body: {meta, text}` (`lookupBody.js`)
+ *   `withBody` on a one-path lookup carries the found note's Markdown as `body: {meta, text}` (`lookupBody.js`);
+ *   `withSheets` adds each found row's `size`
  * - `read({ids, scope, groups, audience})` → `{notes: Array<{id, found: true, path, etag, contentType, text}|{id, found: false}>, accessVersion}`
  * - `visible({ids, scope, groups})` → booleans, the same check (for the parity checker)
  * - `rows.manifest({folder, cursor, scope, groups, audience})` → `{served: true, entries: [{path, etag, size, updatedAt, noteId}], cursor}`
  *   or `{served: false}`: the agent tools' listing, judged the same way (`workspaceStore/manifest.js`)
  * - `rows.tree({cursor, scope, groups, audience})` → `{served: true, entries, folders, cursor, truncated, manifestUsable}`
- *   or `{served: false}`: the app's whole-tree walk, `syncManifest`'s shape (`manifest.js` `treePage`)
+ *   or `{served: false}`: the app's whole-tree walk, `syncManifest`'s shape (`manifest.js` `treePage`). With `mark: true`
+ *   the first page may carry a `marker`; with `since: marker` the answer is only what changed, `{served: true, changes:
+ *   true, entries, gone, folders, goneFolders, marker}`, or `{served: true, full: reason}` for "take the whole list".
+ *   Tex's setup read is given neither: its rules are made for each call
  * - `rows.put(rows)`, `rows.remove(ids, at)`, `rows.get(ids)`, `rows.list({after, limit})`
  * - `rows.snapshot({epoch, rows, last, mode})`: a whole copy in pages; `replace` swaps on the last page, `merge` upserts
  * - `rows.names({paths, canWrite})` → `{served, files, folders, behind?}`: a writer's "is that name taken?", unfiltered,
@@ -151,6 +158,12 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // The unified inbox (`owedList.js`): `{actors}` lists, `{actors, claim}` marks one as being worked on.
     // How a bot is doing, from its runner (`botStates.js`).
     botState: fields => ask(BOT_STATE_OP, fields),
+    // Which run of a Tex bot started which helper (`texHelpers.js`).
+    texHelper: fields => ask(TEX_HELPER_OP, fields),
+    // What was handed to Tex on which run's grant, and what became of a run Tex lost (`texGiven.js`).
+    texGiven: fields => ask(TEX_GIVEN_OP, fields),
+    // A Tex bot's day against its card's limit: asked, raised, and told once (`texLimits.js`).
+    texLimit: fields => ask(TEX_LIMIT_OP, fields),
     owed: fields => ask(DECISION_OPS.OWED, fields),
     // Position reviews (SUPA-236, `positionReviews.js`): `{call, actors, ...}`, the actors the gateway resolved.
     positionReview: fields => ask(DECISION_OPS.REVIEW, fields),
@@ -166,7 +179,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       put: async (rows) => await ask("ws.rows.put", { rows }),
       remove: async (ids, at) => await ask("ws.rows.remove", { ids, at }),
       get: async (ids) => await ask("ws.rows.get", { ids }),
-      lookup: async ({ paths, scope, groups = [], audience = "member", userId = null, chatNames = null, withBody = false, workspaceKind = null, chatHome = null, setupRead = false }) => await ask("ws.rows.lookup", { paths, scope, groups, audience, ...(setupRead === true ? { setupRead: true } : {}), ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}), ...(withBody === true ? { withBody: true } : {}), ...(workspaceKind === "personal" || workspaceKind === "shared" ? { workspaceKind } : {}), ...(chatHome && typeof chatHome === "object" ? { chatHome: { folder: chatHome.folder, chat: chatHome.chat } } : {}) }),
+      lookup: async ({ paths, scope, groups = [], audience = "member", userId = null, chatNames = null, withBody = false, withSheets = false, metrics = false, workspaceKind = null, chatHome = null, setupRead = false }) => await ask("ws.rows.lookup", { paths, scope, groups, audience, ...(setupRead === true ? { setupRead: true } : {}), ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}), ...(withBody === true ? { withBody: true } : {}), ...(withSheets === true ? { withSheets: true } : {}), ...(metrics === true ? { metrics: true } : {}), ...(workspaceKind === "personal" || workspaceKind === "shared" ? { workspaceKind } : {}), ...(chatHome && typeof chatHome === "object" ? { chatHome: { folder: chatHome.folder, chat: chatHome.chat } } : {}) }),
       resolve: async ({ noteIds, scope, groups = [], audience = "member", userId = null, chatNames = null }) => await ask("ws.rows.resolve", { noteIds, scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       list: async ({ after = null, limit = 1000 } = {}) => await ask("ws.rows.list", { after, limit }),
       listing: async (/** @type {{path: string, scope: string, groups?: string[], audience?: string}} */ options) =>
@@ -177,8 +190,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
         await ask("ws.rows.files", { after: options.after ?? null, limit: options.limit ?? 1000, root: options.root ?? null, audience: options.audience ?? "member", ...(options.rulesOnly ? { rulesOnly: true } : {}), ...(options.compact ? { compact: true } : {}) }),
       manifest: async ({ folder = "", cursor = null, depth = null, only = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
         await ask("ws.rows.manifest", { folder, ...(cursor ? { cursor } : {}), ...(Number.isInteger(depth) ? { depth } : {}), ...(typeof only === "string" ? { only } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
-      tree: async ({ cursor = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
-        await ask("ws.rows.tree", { ...(cursor ? { cursor } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
+      tree: async ({ cursor = null, since = null, mark = false, setupRead = false, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
+        await ask("ws.rows.tree", { ...(cursor ? { cursor } : {}), ...(since && !setupRead ? { since } : {}), ...(mark === true && !setupRead ? { mark: true } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       children: async ({ folders, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
         await ask("ws.rows.children", { folders, scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       snapshot: async ({ epoch, rows, last = false, mode = "replace" }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode }),
@@ -190,6 +203,16 @@ export function workspaceClient(env, workspaceId, slug = null) {
       list: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.trash.list", { scope, groups, audience, ...(userId ? { userId } : {}) }),
       // The stamp folder the daily emptying erases next (`dueStampFolder`), for the control plane once its copy has stopped.
       due: async () => await ask("ws.trash.due", {}),
+    },
+    // The bots that keep a store of their own (`botStores.js`): one bot's id by its mail name, and the stores a reader may copy.
+    botStores: {
+      open: async ({ bot, handles, ...reader }) => await ask("ws.botstore.open", { bot, handles, ...reader }),
+      list: async ({ handles, ...reader }) => await ask("ws.botstore.list", { handles, ...reader }),
+    },
+    // What a bot that runs on Tex spent today, against its card's limit (`botSpend.js`).
+    botSpend: {
+      check: async ({ bot, handles, ...reader }) => await ask("ws.botspend.check", { bot, handles, ...reader }),
+      add: async ({ bot, handles, microUsd, key, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...reader }),
     },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
     bugs: {
@@ -300,6 +323,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       seen: async (fields) => await ask("ws.mailrows.seen", fields),
       // The chats a person pinned, listed or changed (`mailRows/pins.js`).
       pin: async (fields) => await ask("ws.mailrows.pin", fields),
+      // Their own asks put off until a time, or brought back (`mailRows/later.js`).
+      later: async (fields) => await ask("ws.mailrows.later", fields),
       // For an owner: how far the rows' fill is, and the rows compared with the notes.
       status: async (fields) => await ask("ws.mailrows.status", fields),
       check: async (fields) => await ask("ws.mailrows.check", fields),
@@ -419,6 +444,8 @@ function membershipClient(ask) {
       setHome: async (home) => await ask("ws.access.home", { home }),
       flushReach: async () => await ask("ws.reach.flush"),
     },
+    // Who the groups and addresses on this workspace's rows are (`workspaceStore/grantFacts.js`).
+    grantFacts: { put: async (rows, at) => await ask("ws.grantFacts.put", { rows, at }) },
     invites: { ...table("invites", "ids"), find: async (tokenHash) => await ask("ws.invites.find", { tokenHash }) },
   };
 }

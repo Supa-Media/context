@@ -113,10 +113,15 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   "others".
 - **Pinned chats are kept per person in the workspace's object** (Dev, 2026-12-23; `mailRows/pins.js`, `ws_mail_pins`),
   not on the device and not in Convex, so they are the same everywhere that person signs in. Any chat they can see can
-  be pinned, 50 at most, in the order they pinned. A pin is only a chat's key: it grants nothing, each read judges the
+  be pinned, in the order they pinned. A pin is only a chat's key: it grants nothing, each read judges the
   chat again, and one hidden from them is left out but kept. Keys the org chart has since renamed are read as today's.
   The page pins with the act `pin`, an assistant with `manage mail_pins`; a change is told only to that person's own
   devices. Turning the rows off keeps them, as it does the read marks.
+- **A section is a pin with a name** (Dev, 2026-12-24, the drawing "Sections"): the same row with `section` set, so a chat
+  is pinned, or in one section, or neither, and a section is there only while a chat is in it. Nothing has to be made,
+  emptied or deleted. A name is one line of 40 letters at most, and the same name in other letters is the same section.
+  Pins and sections together hold 100 chats. The list answers them all under `pinned`, a section's with its name as
+  `filed`, so an app that doesn't know sections shows those chats as pinned.
 - **Two judges, and the second refuses instead of trimming.** The object judges each note before it counts. The
   gateway judges every note the answer drew on again; if they disagree, which only a rule changing that moment can
   cause, the whole answer is refused as busy. Dropping rows there would leave counts and a cursor that hint at them.
@@ -131,8 +136,22 @@ built field by field so a caller cannot slip words in.
 
 - **The reader is judged again before every frame**, from the live rules and membership, never once at the open. Access
   taken away while someone is connected stops their frames at once, and someone removed has the socket closed.
+- **A busy workspace is read at a pace, not at every change** (2026-12-24). A page in front read its lists again for each
+  frame, so one to three pages sent 3,704 requests in 137 minutes, and counting each open page's asks once a second took
+  7 to 8% of the workspace's computing in two profiles. The first change after a quiet spell is still read at once. After
+  that a list is read again at most every 10 seconds (`LIVE_REST_MS`), and asks are counted at most every 10
+  (`ASKS_REST_MS`). A new line in the thread on screen, and what the reader does, never wait.
 - **Read and unread follow the person** (`mailRows/seen.js`): one mark per person and thread, plus one for "all". A mark
   only moves forward, never past now, and is told only to that person's own devices. Guests keep none.
+- **Mark as unread is a row of its own, never a mark moved back** (Dev, 2026-12-24): `unread:<thread>` in the same table.
+  Moving the mark back would call unread only what somebody else wrote last, and the mark for "all" would hide it. The
+  thread is unread whoever wrote last, until its reader reads it or marks everything read, and one person keeps 200 at
+  most. The page sends `{ seen: thread, unread: true }`.
+- **Remind me later is kept per person, and settles nothing** (Dev, 2026-12-24: "remind me later is good";
+  `mailRows/later.js`, `ws_mail_later`). An ask put off leaves the reader's "Waiting on you" and its count until its time,
+  then is back by itself: nothing runs, the row has only passed. One asked again since is back at once. Only an ask that
+  waits on them now can be put off, a year at most, and nobody else is told. An agent's list still has it, so no bot
+  reads a put-off ask as settled. The page sends `{ later: { asks, until } }`.
 - **A chat says how many of its open threads are not read** (Dev, 2026-12-23): `unread_count` beside `unread`, up to 100, shown
   as a plain number at the end of its row. Closed threads count for nothing, in the number, the bold name or the "closed"
   line (Dev, the same day, on a chat whose 11 were all closed: "the 11 number is wild"): a closed thread needs nothing
@@ -140,7 +159,7 @@ built field by field so a caller cannot slip words in.
 
 ## What a person may do from the page
 
-`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `rename`, `seen`, `pin`, `closeAsks` or `answerAsk`
+`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `rename`, `seen`, `pin`, `later`, `closeAsks` or `answerAsk`
 (`live/mailActRoute.js`). Each
 write goes through `write action mail`, the path a bot uses, so the note stays the record. Who is acting comes from the
 session and never from the body.
