@@ -135,8 +135,10 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
 - **Only our own models go to Tex.** The card must say `system: tex` and `harness: pi`, and not hold the bot to its
   person's computers. Any other `system: tex` card goes to the box as before, until Tex runs those engines. Moving one bot
   back is the same line: `system: runner`.
-- **One side answers a message.** The workspace's object offers such a bot's message to Tex first, through its
-  own Worker's `TexBotGate` entrypoint (`ctx.exports`, so no binding and no public URL). Tex's "off" is the only answer
+- **One side answers a message.** The workspace's object offers such a bot's message to Tex first, through the
+  gateway's `TexBotGate` entrypoint, which has no public URL: on `ctx.exports` where the gateway holds the objects, and by
+  the `TEX_BOT_GATE` binding in production, where they run in a Worker of their own. No way to the gate counts as an
+  answer that is lost, and is logged. Tex's "off" is the only answer
   that sends it the old way. An answer that is lost is not "off": Tex may have the message, so the box is not told too,
   and the bot is told again later. The box asks the same question before it starts, and starts nothing for a Tex bot.
 - **Each run has its own grant, and each end names it.** Whoever minted a grant ends it by its hash, unless Tex said both
