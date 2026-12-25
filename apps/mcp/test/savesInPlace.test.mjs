@@ -171,7 +171,7 @@ test("a save whose second chunk fails leaves the old text, version and time whol
   told.length = 0;
   failing = true;
   const whole = () => {
-    assert.deepEqual(objects.get(KEY).body, old);
+    assert.ok(Buffer.from(old).equals(objects.get(KEY).body), "the old text is whole");
     assert.deepEqual(objects.head(KEY), first);
     assert.deepEqual(told, [], "no listener is told of a save that did not land");
   };
@@ -188,7 +188,7 @@ test("a save whose second chunk fails leaves the old text, version and time whol
   whole();
   failing = false;
   await objects.put(KEY, next);
-  assert.deepEqual(objects.get(KEY).body, next);
+  assert.ok(Buffer.from(next).equals(objects.get(KEY).body));
 });
 
 test("a copied object replaces what was there with its own time", async () => {
