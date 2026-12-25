@@ -2,10 +2,11 @@ import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { CloseButton } from "../../design/components/CloseButton";
 import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
+import { ListGroup, ListRow } from "../../design/components/ListRow";
 import { PageTitle } from "../../design/components/PageTitle";
 import { Text } from "../../design/components/Text";
 import { type Colors, useThemedStyles } from "../../design/theme";
@@ -149,18 +150,21 @@ export function TrashView({
         </Text>
       ) : null}
 
-      {restored.map((item) => (
-        <View key={`back:${item.trash}`} style={styles.row} testID="trash-restored">
-          <Icon name="check" size={14} />
-          <View style={styles.rowText}>
-            <Text variant="rowTitle" numberOfLines={1}>{trashName(item)}</Text>
-            <Text variant="meta" style={styles.muted} numberOfLines={1}>
-              {[trashCopy.restored, fromLabel(item.path)?.replace(/^from/, "to")].filter(Boolean).join(" ")}
-            </Text>
-          </View>
-          <Button label={trashCopy.open} variant="dialog" onPress={() => onOpen(item.path)} testID="trash-open-restored" />
-        </View>
-      ))}
+      {restored.length === 0 ? null : (
+        <ListGroup>
+          {restored.map((item) => (
+            <ListRow
+              key={`back:${item.trash}`}
+              icon="check"
+              title={trashName(item)}
+              oneLine
+              sub={[trashCopy.restored, fromLabel(item.path)?.replace(/^from/, "to")].filter(Boolean).join(" ")}
+              button={<Button label={trashCopy.open} accessibilityLabel={`${trashCopy.open} ${trashName(item)}`} variant="dialog" onPress={() => onOpen(item.path)} testID="trash-open-restored" />}
+              testID="trash-restored"
+            />
+          ))}
+        </ListGroup>
+      )}
 
       {refused ? null : listing === undefined ? (
         <Loading words="Loading the trash" />
@@ -171,20 +175,14 @@ export function TrashView({
       ) : (
         <>
           {soon.length > 0 ? (
-            <View style={styles.group}>
-              <Text variant="eyebrow" style={styles.soonEyebrow} testID="trash-soon">
-                {trashCopy.soon}
-              </Text>
+            <ListGroup title={trashCopy.soon} testID="trash-soon">
               {soon.map(row)}
-            </View>
+            </ListGroup>
           ) : null}
           {later.length > 0 ? (
-            <View style={styles.group}>
-              <Text variant="eyebrow" style={styles.eyebrow} testID="trash-later">
-                {trashCopy.later}
-              </Text>
+            <ListGroup title={trashCopy.later} testID="trash-later">
               {later.map(row)}
-            </View>
+            </ListGroup>
           ) : null}
           {listing.more ? (
             <Text variant="meta" style={styles.muted}>
@@ -216,46 +214,36 @@ function TrashRow({
 }) {
   const styles = useThemedStyles(makeStyles);
   const soon = erasedSoon(item.eraseAt, now);
-  const meta = compact
-    ? [item.kind === "folder" ? trashCopy.notes(item.notes) : null, item.byYou ? "You" : (item.byName ?? "Someone"), fromLabel(item.path)]
-        .filter(Boolean)
-        .join(" · ")
-    : [byLine(item), relativeTime(item.at, now), fromLabel(item.path)].filter(Boolean).join(" · ");
-  const name = (
-    <View style={styles.rowText}>
-      <Text variant="rowTitle" numberOfLines={1}>
-        {trashName(item)}
-        {item.kind === "folder" && !compact ? <Text variant="meta" style={styles.muted}>{` · ${trashCopy.notes(item.notes)}`}</Text> : null}
-      </Text>
-      <Text variant="meta" style={styles.muted} numberOfLines={1}>
-        {meta}
-      </Text>
-    </View>
+  const days = compact ? daysLeftLabel(item.eraseAt, now) : eraseLabel(item.eraseAt, now);
+  const who = compact ? (item.byYou ? "You" : (item.byName ?? "Someone")) : byLine(item);
+  const meta = [item.kind === "folder" ? trashCopy.notes(item.notes) : null, who, compact ? null : relativeTime(item.at, now), fromLabel(item.path)]
+    .filter(Boolean)
+    .join(" · ");
+  // On a phone a note has no button: it opens, and Restore is there.
+  const restore = compact && item.kind === "file" ? undefined : (
+    <Button
+      label={busy ? trashCopy.restoring : trashCopy.restore}
+      accessibilityLabel={`${busy ? trashCopy.restoring : trashCopy.restore} ${trashName(item)}`}
+      variant="dialog"
+      disabled={disabled}
+      onPress={onRestore}
+      leading={<Icon name="undo" size={12} />}
+      testID="trash-restore"
+    />
   );
   return (
-    <View style={styles.row} testID="trash-row">
-      <Icon name={item.kind === "folder" ? "folder" : "file"} size={14} />
-      {onOpen !== undefined ? (
-        <Pressable role="link" accessibilityLabel={`Open ${trashName(item)}`} onPress={onOpen} style={styles.rowPress}>
-          {name}
-        </Pressable>
-      ) : (
-        <View style={styles.rowPress}>{name}</View>
-      )}
-      <Text variant="meta" style={soon ? styles.soonLabel : styles.muted} numberOfLines={1} testID="trash-days">
-        {compact ? daysLeftLabel(item.eraseAt, now) : eraseLabel(item.eraseAt, now)}
-      </Text>
-      {compact && item.kind === "file" ? null : (
-        <Button
-          label={busy ? trashCopy.restoring : trashCopy.restore}
-          variant="dialog"
-          disabled={disabled}
-          onPress={onRestore}
-          leading={<Icon name="undo" size={12} />}
-          testID="trash-restore"
-        />
-      )}
-    </View>
+    <ListRow
+      icon={item.kind === "folder" ? "folder" : "file"}
+      title={trashName(item)}
+      oneLine
+      sub={meta}
+      side={soon ? <Text variant="meta" style={styles.soonLabel} numberOfLines={1}>{days}</Text> : days}
+      button={restore}
+      role="link"
+      label={`Open ${trashName(item)}, ${meta}, ${days}`}
+      onPress={onOpen}
+      testID="trash-row"
+    />
   );
 }
 
@@ -267,12 +255,6 @@ const makeStyles = (colors: Colors) =>
     lede: { color: colors.chromeMuted },
     bold: { color: colors.critText, fontWeight: "700" },
     failure: { color: colors.critText },
-    group: { gap: space.x1 },
-    eyebrow: { color: colors.chromeMuted, marginTop: space.x2 },
-    soonEyebrow: { color: colors.critText, marginTop: space.x2 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x2, minWidth: 0 },
-    rowPress: { flex: 1, minWidth: 0 },
-    rowText: { flex: 1, minWidth: 0, gap: 2 },
     muted: { color: colors.chromeMuted },
     soonLabel: { color: colors.critText, fontWeight: "700" },
   });
