@@ -260,9 +260,26 @@ describe("what an allowed connection can do", () => {
   test("the real flags that change who can reach something are guarded", async () => {
     const { FLAGS } = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
     // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
-    for (const id of ["bots.dedicated-computers", "bots.own-computers", "bots.on-tex", "bots.grant-per-run", "tex.no-group-lending", "tex.group-rule-a", "files.tree-copy-stopped", "files.privacy-from-object", "files.share-cards-in-objects", "shares.grants-from-object", "shares.shared-with-me-in-objects", "notes.app-visibility-in-objects", "mail.in-notes"]) {
+    for (const id of ["bots.dedicated-computers", "bots.own-computers", "bots.on-tex", "bots.grant-per-run", "tex.no-group-lending", "tex.group-rule-a", "files.tree-copy-stopped", "files.privacy-from-object", "files.share-cards-in-objects", "shares.grants-from-object", "shares.shared-with-me-in-objects", "notes.app-visibility-in-objects", "mail.in-notes", "tex.group-roster", "bots.turns-on-computers", "app.browser-copy", "bots.helpers-box", "tex.group-chat-cards", "tex.mail-arrived"]) {
       if (FLAGS[id] !== undefined) expect(FLAGS[id]!.guarded, id).toBe(true);
     }
+  });
+
+  test("a new flag says which it is: guarded, or looked at and safe for a connection to set", async () => {
+    // An unmarked flag is a connection's to set, so a new one is either `guarded: true` in flags.cjs or added here by
+    // somebody who checked that it changes nobody's reach, no money and nothing setting it back leaves changed.
+    const { FLAGS } = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
+    const safe = [
+      "mcp.orient-bound-held", "mcp.orient-check-once", "mcp.orient-one-trip-check", "mcp.tree-changes",
+      "mcp.orient-parallel-binding", "mobile.message-alerts", "runner.helper-classes", "runner.session-diagnostics",
+      "tex.invite-confirm", "console.growth-no-staff", "console.growth-page", "design.kit-loading",
+      "mail.agent-mail-app", "pages.context-style", "onboarding.text-tex", "urls.clean-urls",
+      "mcp.mail-footer-markdown", "mcp.review-sheet-once", "mcp.review-candidates-only",
+      "mcp.authority-markdown-reads", "mcp.fetch-one-hop", "mcp.check-sweep-behind", "mcp.orient-batched-reads",
+      "mcp.orient-narrow-listing", "mcp.waiting-prefetch", "notes.editor-ux", "notes.editor-ux-web",
+      "app.instant-pages", "bots.engine-choice", "bots.one-home", "bots.work-list",
+    ];
+    expect(Object.keys(FLAGS).filter((id) => !FLAGS[id]!.guarded && !safe.includes(id))).toEqual([]);
   });
 
   test("two hours with nobody on staff listed is not two hours with staff", async () => {

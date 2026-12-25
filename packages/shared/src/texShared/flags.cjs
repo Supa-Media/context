@@ -28,9 +28,9 @@
  *
  * ## Guarded
  *
- * `guarded: true` marks a flag that changes who can reach something, where access rules are read, or something setting
- * it back does not undo. Only a person sets one, in the console: a staff member's allowed AI connection is refused it
- * in both directions (`apps/convex/functions/lib/flagConnections.ts`). Mark a new flag of that kind when you add it.
+ * `guarded: true` marks a flag that changes who can reach something, where access rules are read, what money pays, or
+ * something setting it back does not undo. Only a person sets one, in the console: a staff member's allowed AI
+ * connection is refused it in both directions (`apps/convex/functions/lib/flagConnections.ts`). Mark a new flag of that kind when you add it.
  *
  * ## Ids
  *
@@ -143,6 +143,7 @@ const FLAGS = Object.freeze({
     defaultOn: true,
   },
   "tex.mail-arrived": {
+    guarded: true,
     label: "Tex hears about new mail at once",
     description: "When new mail lands in a person's own mailbox and they text Tex, Context sends Tex one typed signal per message (ids, arrival time, read, sent by them, who started the thread, their last reply to the sender; never a body, subject or address), so Tex's look-ahead can text them about an important unread mail within minutes.",
     added: "2026-12-09",
@@ -314,6 +315,7 @@ const FLAGS = Object.freeze({
     defaultOn: true,
   },
   "app.browser-copy": {
+    guarded: true,
     label: "Browser copy of opened notes",
     description: "A note this browser opened before shows at once, read-only and marked as a copy, while the current version is fetched; the copy is dropped when access is refused and at sign-out (SUPA-272 option C).",
     added: "2026-12-22",
@@ -331,13 +333,13 @@ const FLAGS = Object.freeze({
   "bots.dedicated-computers": { guarded: true, label: "A server only for your bots", description: "A person can mark a computer of theirs as only for their bots. A bot that needs a repository or saved secrets may then run there on the computer's own sign-ins, for two hours at most. Off: such a bot stays in the cloud.", added: "2026-12-25", expires: "2027-01-01" },
   "bots.one-home": { label: "One home for Tex and bots", description: "Tex and the bots a person makes keep the same files in the same places. Off: each keeps today's.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "bots.on-tex": { guarded: true, label: "Bots on Tex's system", description: "A bot whose card says system: tex runs on Tex's graph, and the bots list and bot page show the new controls. Off: every bot stays on the bot runner, whatever its card says.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
-  "bots.turns-on-computers": { label: "A bot's own turns on a computer", description: "A bot on Tex whose card says runs_on: computer thinks there. Off: the bot runner starts it there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
-  "bots.helpers-box": { label: "Our cloud's box for bots on Tex", description: "A bot on Tex's system may run its coding helpers in our cloud. For our own bots only, and going away: everyone else's helpers run on a computer of their own. Off: Tex starts none there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
+  "bots.turns-on-computers": { guarded: true, label: "A bot's own turns on a computer", description: "A bot on Tex whose card says runs_on: computer thinks there. Off: the bot runner starts it there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
+  "bots.helpers-box": { guarded: true, label: "Our cloud's box for bots on Tex", description: "A bot on Tex's system may run its coding helpers in our cloud. For our own bots only, and going away: everyone else's helpers run on a computer of their own. Off: Tex starts none there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
   "bots.work-list": { label: "One work list", description: "A bot's threads and Tex's long jobs are one list, kept by the orchestrator. Off: today's threads and jobs.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "tex.no-group-lending": { guarded: true, label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
-  "tex.group-chat-cards": { label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },
-  "tex.group-roster": { label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
+  "tex.group-chat-cards": { guarded: true, label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },
+  "tex.group-roster": { guarded: true, label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
