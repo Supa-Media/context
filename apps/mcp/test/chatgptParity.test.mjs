@@ -14,7 +14,7 @@ import { toolError } from "../src/tools/results.js";
 import { toolVaultShareLink, toolVaultViewLink } from "../src/tools/vault.js";
 import { toolDefinitions } from "../src/tools/registry.js";
 import { readdirSync, readFileSync } from "node:fs";
-import { worker, env, accessTokenFor } from "./harness.mjs";
+import { worker, env, accessTokenFor, objects, storedText } from "./harness.mjs";
 
 let id = 0;
 async function rpc(method, params = {}, token = "priv-token", path = "/mcp/chatgpt/v2") {
@@ -35,7 +35,7 @@ for (const [family, actions] of Object.entries(ACTIONS)) {
     assert.ok(row.tools.length || row.exclusion, `Neither implemented nor explicitly excluded: ${row.capability}`);
   }
 }
-assert.deepEqual(chatgptCoverage().filter(r => r.exclusion).map(r => r.capability).sort(), ["manage.run_model", "manage.vault_add", "send.answer_report", "send.api", "send.app"]);
+assert.deepEqual(chatgptCoverage().filter(r => r.exclusion).map(r => r.capability).sort(), ["manage.pair_device", "manage.run_model", "manage.vault_add", "send.answer_report", "send.api", "send.app"]);
 const documented = JSON.parse(readFileSync(new URL("../../../docs/connectors/chatgpt-capabilities.json", import.meta.url), "utf8"));
 assert.deepEqual(documented.capabilities, chatgptCoverage());
 assert.deepEqual(documented.tool_names, chatgptOperations().map(op => op.name));
@@ -95,11 +95,209 @@ const { tools: listed, instructions } = { ...(await rpc("tools/list")), ...(awai
 assert.equal(typeof instructions, "string");
 assert.deepEqual(staleNames(instructions), [], "the server instructions");
 assert.deepEqual([...allTools, ...listed].flatMap(t => staleNames(t).map(name => `${t.name}: ${name}`)), []);
-assert.equal(definitions.find(t => t.name === "pair_device")?.annotations.destructiveHint, true, "pair_device.destructiveHint");
 const listing = await rpc("tools/list");
 assert.ok(listing.tools.some(t => t.name === "orient"));
 assert.equal((await rpc("tools/list", {}, "priv-token", "/mcp/chatgpt")).tools.length, 10, "Claude's frozen contract changed");
 assert.deepEqual((await rpc("tools/list", {}, "priv-token", "/mcp")).tools.map(t => t.name).sort(), ["fetch", "manage", "orient", "search", "send", "write"]);
+/*
+  NOR AN OPTION THE TOOL DOES NOT TAKE, NOR A TOOL THIS CONNECTION IS NOT OFFERED.
+
+  The third round of the same fault (final QA, 2026-12-24): the tool was there and the option was not. `orient` said
+  "search with args { grep: true }", and trying it answered: unknown argument "args". So each option our words give a tool
+  is looked up in the fields that tool lists, and it all runs for a private connection and for a team one, which is offered
+  fewer tools: `create_link` was named to connections that do not have it.
+*/
+const fieldNames = schema => [...Object.entries(schema?.properties ?? {}).flatMap(([name, field]) => [name, ...fieldNames(field)]), ...(schema?.items ? fieldNames(schema.items) : [])];
+/** The text between `open` and its closing brace, or to the end when it is cut short. */
+const braced = (words, open) => { let depth = 0; for (let at = open; at < words.length; at += 1) { if (words[at] === "{") depth += 1; if (words[at] === "}" && --depth === 0) return words.slice(open + 1, at); } return words.slice(open + 1); };
+/** The names at the top level of `a: 1, b, c: { d: 2 }`. */
+const topKeys = inner => { let depth = 0, quoted = false, part = ""; const parts = []; for (const char of inner) { if (char === '"') quoted = !quoted; if (!quoted && "{[".includes(char)) depth += 1; if (!quoted && "}]".includes(char)) depth -= 1; if (char === "," && !depth && !quoted) { parts.push(part); part = ""; } else part += char; } return [...parts, part].map(each => /^\s*([a-z_]+)\s*(?::|$)/i.exec(each)?.[1]).filter(Boolean); };
+const OPTION = /(?<![\w"-])([a-z_]+): (?=true\b|false\b|["[{<])|(?<!\w)(args)(?= ?[{(])|\(see ([a-z_]+)\)/g;
+/** Every argument any client's tools take. In a tool's own description only these count: "all must hold: [{ … }]" is English. */
+const ARGUMENTS = new Set(["args", "email", ...toolDefinitions().flatMap(t => fieldNames(t.inputSchema))]);
+/** Its own words about another call: the note is written with `images` once they are uploaded. */
+const ABOUT_ANOTHER_CALL = new Set(["prepare_image_upload: images"]);
+/** Each option `words` gives a tool that does not take it. `own` is the tool whose own description this is, if any. */
+function wrongOptions(words, tools, own = null) {
+  const byName = new Map(tools.map(tool => [tool.name, tool]));
+  const named = new RegExp(`(?<![\\w/])(${[...byName.keys()].sort((a, b) => b.length - a.length).join("|")})(?![\\w/]|\\.\\w)`, "g");
+  const wrong = [];
+  for (const clause of words.split(/(?<=[.;!?])\s+|\n+/)) {
+    const calls = [...clause.matchAll(named)].filter(m => m[1].includes("_") || /^`?(?: \{| with |,? and [a-z_]+:| about\b)/.test(clause.slice(m.index + m[1].length)));
+    const pieces = [[own, clause.slice(0, calls[0]?.index ?? clause.length)], ...calls.map((m, at) => [byName.get(m[1]), clause.slice(m.index + m[1].length, calls[at + 1]?.index ?? clause.length)])];
+    for (const [tool, said] of pieces) {
+      if (!tool) continue;
+      const takes = new Set(fieldNames(tool.inputSchema));
+      const call = /^`? \{/.exec(said);
+      const options = call ? topKeys(braced(said, said.indexOf("{"))).filter(key => !Object.hasOwn(tool.inputSchema.properties, key)) : [...said.matchAll(OPTION)].map(m => m[1] ?? m[2] ?? m[3]).filter(key => !takes.has(key) && (tool !== own || ARGUMENTS.has(key)));
+      wrong.push(...options.map(key => `${tool.name}: ${key}`).filter(each => !ABOUT_ANOTHER_CALL.has(each)));
+    }
+  }
+  if (own) {
+    // "pass from and to", "pass grep": an argument the same tool takes from other clients, and not here.
+    const target = chatgptOperations().find(op => op.name === own.name)?.target;
+    const here = new Set(fieldNames(own.inputSchema));
+    for (const key of fieldNames(toolDefinitions().find(t => t.name === target)?.inputSchema)) {
+      if (!here.has(key) && new RegExp(`(?<!\\w)pass(?:ing)? (?:[a-z_]+(?:,| and| or) )*${key}(?!\\w)|\\b(?:grep|glob|regex)\\b(?<=${key})`).test(words)) wrong.push(`${own.name}: ${key}`);
+    }
+  }
+  return [...new Set(wrong)];
+}
+const everyOffer = new Set([...everyTool, ...offeredHere]);
+const enumValues = schema => [...(schema?.enum ?? []), ...Object.values(schema?.properties ?? {}).flatMap(enumValues), ...(schema?.items ? enumValues(schema.items) : [])];
+/** Names with an underscore that are neither a tool nor an argument, each read in its place. */
+const NOT_A_TOOL = new Set([
+  "age_days", "last_at", "last_from", "asker_waiting", "asker_gone", // what `asks` answers
+  "linked_from_here", "links_here", "related_text", // what `related_notes` answers
+  "ok_from", // what `send_email` answers
+  "orient_mark", // the line `orient` ends with
+  "remember_fact", // an action `list_changes` shows
+  "date_created", "date_modified", "created_at", "updated_at", "runs_on", // lines a note may have
+]);
+/**
+ * Names this connection is not offered: a tool of either interface, or any other name_like_this that is no argument or
+ * value of its tools. `orient` sent ChatGPT to `search_web` and `draw_visual`, which are Tex's own and on no list here.
+ */
+const absentNames = (words, tools) => {
+  const offered = new Set(tools.map(t => t.name));
+  const known = new Set([...offered, ...tools.flatMap(t => [...fieldNames(t.inputSchema), ...enumValues(t.inputSchema)]), ...NOT_A_TOOL]);
+  return [...new Set([...[...words.matchAll(/(?<![\w/.@-])[a-z]+(?:_[a-z]+)+(?![\w/-]|\.\w)/g)].map(m => m[0]).filter(name => !known.has(name)), ...staleNames(words), ...[...everyOffer].filter(name => name.includes("_") && !offered.has(name) && new RegExp(`(?<![\\w/])${name}(?![\\w/])`).test(words))])];
+};
+const spokenBy = tool => { const all = [tool.title, tool.description]; const walk = schema => { for (const field of Object.values(schema?.properties ?? {})) { if (field.description) all.push(field.description); walk(field); } if (schema?.items) { if (schema.items.description) all.push(schema.items.description); walk(schema.items); } }; walk(tool.inputSchema); return all; };
+// The sweep itself, on the wording the final QA found, each with the real tool list.
+const sampleTool = name => listed.find(t => t.name === name);
+for (const [words, own, fault] of [
+  ["To prove nothing does, search with args { grep: true } (the query is the text)", null, "search: args"],
+  ["first find the email being answered with an email search (search with args { email: true })", null, "search: args"],
+  ['read its thread with fetch <note> { mail: "<t_ id>" }', "asks", "asks: mail"],
+  ["pass from and to (YYYY-MM-DD, at most 14 days) instead", "search", "search: to"],
+  ["For exact text, pass grep (a string, or a regex with regex: true) instead", "search", "search: grep"],
+  ["for note paths by pattern, glob", "search", "search: glob"],
+  ["read_note { path, mail: true, thread }", null, "read_note: thread"],
+  ["Three or more bots: a group (see group).", "send_note_mail", "send_note_mail: group"],
+  ["read_note with mail: true and colour: true", null, "read_note: colour"],
+]) assert.ok(wrongOptions(words, listed, own && sampleTool(own)).includes(fault), `${fault} is seen in: ${words}`);
+for (const [words, own] of [
+  ['read its thread with read_note, its path and mail: "<t_ id>"', "asks"],
+  ["change_sheet_rows { path, rows: { append: [{...}] } }", null],
+  ['pass context: "@name" with the rest of the path', "search"],
+  ["search before you ask the person something", null],
+  ["Optional filters, all must hold: [{ column, op, value }]", "read_sheet"],
+  ["Each result gives an email:<address>/<id> id to fetch.", "search_email"],
+]) assert.deepEqual(wrongOptions(words, listed, own && sampleTool(own)), [], words);
+assert.deepEqual(absentNames("Use the create_link tool", listed), []);
+assert.deepEqual(absentNames("search_web with pictures: true, or draw the places with `draw_visual` (template map)", listed), ["search_web", "draw_visual"]);
+assert.deepEqual(absentNames('"ack", with reply_to, for "noted"', listed), ["reply_to"]);
+const TOPICS = ["tools", "access", "website", "pages", "health"];
+for (const token of ["priv-token", "team-token"]) {
+  const tools = (await rpc("tools/list", {}, token)).tools;
+  if (token === "team-token") {
+    assert.ok(!tools.some(t => t.name === "create_link") && tools.some(t => t.name === "send_email"), "the team connection has fewer tools");
+    assert.deepEqual(absentNames("Use the create_link tool", tools), ["create_link"]);
+  }
+  const about = tools.find(t => t.name === "orient").inputSchema.properties.about.description;
+  for (const topic of TOPICS) assert.ok(about.includes(topic), topic);
+  assert.equal(about, `${TOPICS.join(", ")}, or the name of one exposed tool. Omit for the workspace overview.`, "a topic added to orient is added to TOPICS, so it is called here");
+  for (const tool of tools) for (const words of spokenBy(tool)) {
+    assert.deepEqual(absentNames(words, tools), [], `${token} ${tool.name}: ${words}`);
+    assert.deepEqual(wrongOptions(words, tools, tool), [], `${token} ${tool.name}: ${words}`);
+  }
+  const topics = [...TOPICS, ...["decision", "research", "plan", "status", "review", "trip"].map(name => `template ${name}`)];
+  for (const [name, args] of [["orient", {}], ["scope_info", {}], ...topics.map(topic => ["orient", { about: topic }]), ...tools.map(t => ["orient", { about: t.name }])]) {
+    const result = await call(name, args, token);
+    const words = text(result);
+    assert.ok(!result.isError && words, `${token} ${name} ${JSON.stringify(args)}: ${words}`);
+    // The schema is JSON, read field by field above.
+    const prose = words.split("\n\nInput schema:\n")[0];
+    assert.deepEqual(absentNames(prose, tools), [], `${token} ${name} ${JSON.stringify(args)}`);
+    assert.deepEqual(wrongOptions(prose, tools), [], `${token} ${name} ${JSON.stringify(args)}`);
+  }
+}
+/*
+  NO FIELD CHATGPT CAN FILL TAKES A SECRET.
+
+  OpenAI asked for no path that collects them, and `set_area` still took a webhook's Authorization value, its signing key
+  and a Claude sign-in code (Bug Basher's QA, 2026-12-24). Every field of every tool is read, nested ones too, by its name
+  and by what it says; a yes or no holds no secret. A new one fails here until it is removed, or read and listed below with why it is not a secret.
+*/
+const SECRET_NAME = /^(header|headers|authorization|auth|bearer|login|secret|secrets|password|passwd|passphrase|passcode|token|tokens|key|keys|signing|credential|credentials|code|otp|pin|cvv|cvc|card|confirm|webhook)$/;
+const SECRET_WORDS = /passwords?\b|passphrase|passcode|\bsecrets?\b|(?:api|signing|private|access) (?:key|token)|authorization|\bbearer\b|(?:sign-in|one-time|pairing|verification) code|\bcode (?:they|claude|the person)|card number|security code/i;
+const secretFields = (schema, path) => [
+  ...Object.entries(schema?.properties ?? {}).flatMap(([name, field]) => {
+    const words = name.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase().split("_");
+    const here = `${path}.${name}`;
+    return [...(field.type !== "boolean" && (words.some(word => SECRET_NAME.test(word)) || SECRET_WORDS.test(field.description ?? "")) ? [here] : []), ...secretFields(field, here)];
+  }),
+  ...(schema?.items ? secretFields(schema.items, `${path}[]`) : []),
+];
+const NOT_A_SECRET = [
+  "manage_members.confirm", // the code this same tool answered, passed back after the owner's yes
+  "set_area.test_webhook", // a bot's name
+  "vote_position_review.key", // a label the caller makes up, so a retry is not a second vote
+];
+const setAreaElsewhere = toolDefinitions().find(t => t.name === "set_area").inputSchema;
+for (const field of ["webhook", "webhook.header", "webhook.signing_key", "bot_run.code", "bot_run.loginId"]) assert.ok(secretFields(setAreaElsewhere, "set_area").includes(`set_area.${field}`), `${field}: other clients keep it, and the sweep sees it`);
+assert.deepEqual(secretFields(toolDefinitions().find(t => t.name === "pair_device").inputSchema, "pair_device"), ["pair_device.code"], "other clients keep pair_device, and the sweep sees its code");
+for (const [name, field] of [["apiKey", {}], ["card_number", {}], ["value", { description: "The person's password." }]]) assert.deepEqual(secretFields({ properties: { a: { type: "array", items: { properties: { [name]: field } } } } }, "sample"), [`sample.a[].${name}`]);
+assert.deepEqual([...new Set([...allTools, ...listed].flatMap(t => secretFields(t.inputSchema, t.name)))].sort(), NOT_A_SECRET);
+const REMOVED_WORDS = /bot_run|signing_key|header_from_shell|webhook[.:]\s*[{a-z_]*(?:bot|address|header)|\bwebhook, test_webhook|login-(?:start|finish)/;
+assert.match(JSON.stringify(setAreaElsewhere), REMOVED_WORDS);
+for (const t of [...allTools, ...listed]) assert.doesNotMatch(JSON.stringify(t), REMOVED_WORDS, t.name);
+const setArea = listed.find(t => t.name === "set_area").inputSchema.properties;
+assert.deepEqual(Object.keys(setAreaElsewhere.properties).filter(name => !Object.hasOwn(setArea, name)), ["webhook", "bot_run"], "the rest of set_area stays");
+// A call that still sends one is refused before anything runs: its value is in no answer, log line, request or stored note.
+const MADE_UP = "made-up-value-5d1c7e";
+const seen = [];
+const real = { fetch: globalThis.fetch, ...Object.fromEntries(["log", "info", "warn", "error", "debug"].map(level => [level, console[level]])) };
+for (const level of ["log", "info", "warn", "error", "debug"]) console[level] = (...said) => { seen.push(said.map(each => typeof each === "string" ? each : JSON.stringify(each)).join(" ")); };
+globalThis.fetch = async (input, init) => {
+  const request = new Request(input, init);
+  seen.push(`fetch ${request.url} ${JSON.stringify([...request.headers])} ${await request.text()}`);
+  return real.fetch(input, init);
+};
+const refusals = [];
+let pairing;
+try {
+  for (const args of [
+    { webhook: { bot: "sample", address: "https://example.com/hook", header: `Authorization: Bearer ${MADE_UP}` } },
+    { webhook: { bot: "sample", address: "https://example.com/hook", signing_key: MADE_UP } },
+    { webhook: MADE_UP },
+    { bot_run: { op: "login-finish", bot: "sample", loginId: "sample", code: MADE_UP } },
+    { bot_run: { op: "key", bot: "sample", key: MADE_UP } },
+    { area: "areas/sample", create: true, bot: { name: "sample", webhook: { header: MADE_UP } } },
+  ]) refusals.push([args, await call("set_area", args)]);
+  pairing = await call("pair_device", { code: MADE_UP });
+  await new Promise(done => setTimeout(done, 50)); // the counts a call reports after its answer
+} finally {
+  globalThis.fetch = real.fetch;
+  for (const level of ["log", "info", "warn", "error", "debug"]) console[level] = real[level];
+}
+// Nor does it approve a computer: the code it took lets another device in (Steve Jobs, 2026-12-25).
+assert.ok(![...allTools, ...listed].some(t => t.name === "pair_device"), "pair_device must not be offered to ChatGPT");
+assert.equal(pairing.isError, true);
+assert.match(text(pairing), /^Tool unavailable on this endpoint/);
+assert.ok(!JSON.stringify(pairing).includes(MADE_UP), text(pairing));
+for (const [args, refused] of refusals) {
+  assert.equal(refused.isError, true, JSON.stringify(args));
+  assert.match(text(refused), /^unknown argument "(?:webhook|bot_run|bot\.webhook)"; permitted here: /);
+  assert.ok(!JSON.stringify(refused).includes(MADE_UP), text(refused));
+}
+assert.ok(seen.some(line => line.startsWith("fetch ")) && seen.some(line => line.includes("mcp_call_start")), "the watch saw no request or no log line, so it proves nothing");
+assert.ok(!seen.join("\n").includes(MADE_UP), "a refused value was logged or sent on");
+const stored = () => [...objects.keys()].map(key => storedText(key) ?? "").join("\n");
+assert.ok(!stored().includes(MADE_UP), "a refused value was stored");
+assert.equal((await call("create_note", { path: "tex/kept.md", content: "# Kept sample" })).isError, undefined);
+assert.ok(stored().includes("Kept sample"), "the look at stored notes sees none, so it proves nothing");
+// What set_area and the bot guide still answer names neither argument.
+for (const [name, args, says] of [
+  ["set_area", { area: "areas/sample" }, /pass owner, delegate, modes, approvals, metric, bot, test_webhook, bind_bot/],
+  ["orient", { about: "bots" }, /done by the person in the Context app/],
+  ["orient", { about: "set_area" }, /Input schema/],
+]) {
+  const answer = text(await call(name, args));
+  assert.match(answer, says, name);
+  assert.doesNotMatch(answer, REMOVED_WORDS, name);
+}
 /*
   WHAT A CALL ANSWERS IS SENT TO CHATGPT TOO.
 
@@ -160,7 +358,7 @@ assert.ok(text(misquoted).includes('"our write_note text" does not appear'), tex
 // Refusals a first try can meet, each naming only what ChatGPT has.
 for (const [name, args, says] of [
   ["create_note", { path: "tex/quoted.md", content: "again" }, /save it with update_note — or/],
-  ["join_note_mail", { path: "tex/quoted.md", join: "sample", device: "a".repeat(32) }, /with pair_device first/],
+  ["join_note_mail", { path: "tex/quoted.md", join: "sample", device: "a".repeat(32) }, /person.s\. Leave device out\n/],
   ["set_area", { bind_bot: "nobody-sample" }, /Make it first with set_area \{ bot/],
   ["send_google_chat_message", { space: "", text: "sample" }, /Call list_google_chat_spaces to list them/],
 ]) {
@@ -223,6 +421,10 @@ for (const args of [{ path: SHEET, content: "name:text,done:text\nAda,no\n" }, {
 const cells = text(await answered("read_sheet", { path: SHEET }));
 assert.match(cells, /^cell comments: 1 open .*, words: read_sheet and comments: true$/m);
 assert.deepEqual(staleNames(cells), [], cells);
+assert.match(cells, /To add rows, use change_sheet_rows \{ path, rows: \{ append: \[\{\.\.\.\}\] \} \}\.$/);
+assert.deepEqual(wrongOptions(cells, listed), [], cells);
+assert.match(text(await call("fetch", { id: SHEET })), /use change_sheet_rows/);
+assert.match(text(await rpc("tools/call", { name: "fetch", arguments: { id: SHEET } }, "priv-token", "/mcp")), /write with action rows/, "other clients keep their own names");
 const { next } = explicitOrientation();
 const lost = await mailFooter("mb_gone", { store: { explicitToolContract: { next }, mail: { get: async () => null } } });
 assert.match(lost, /join a note's mail with join_note_mail$/);
@@ -263,6 +465,10 @@ assert.equal((await call("save_context", { platform: "chatgpt", content: "The us
 const memberForm = await call("create_form", { path: "inbox/parity-member-form.md", submit: "member", fields: [{ name: "answer", type: "line", max: 80 }] });
 assert.match(text(memberForm), /publish it: create_link with mode=collect on this note\. Without one/);
 assert.deepEqual(staleNames(text(memberForm)), [], text(memberForm));
+const teamForm = text(await call("create_form", { path: "1-projects/portable/team-form.md", submit: "member", fields: [{ name: "answer", type: "line", max: 80 }] }, "team-token"));
+assert.match(teamForm, /the person makes a link to it in the Context app\. Without one/);
+assert.deepEqual(absentNames(teamForm, (await rpc("tools/list", {}, "team-token")).tools), [], teamForm);
+assert.match(answerInChatgptNames({ name: "change_sheet_rows", target: "write_note" }, toolError("then save the row (write action rows, update { match: { id }, set: { state, link, by, at } })"), offeredHere).content[0].text, /^then save the row \(change_sheet_rows with rows: /);
 assert.equal((await call("create_note", { path: "tex/parity.md", content: "overwrite" })).isError, true);
 assert.equal((await call("create_note", { path: "inbox/readonly.md", content: "no" }, "readonly-token")).isError, true);
 assert.equal((await call("fetch", { id: "1-projects/secret-thing/status.md" }, "team-token")).isError, true);

@@ -229,11 +229,13 @@ suite needs Node's TypeScript stripping, so it stays in its existing Node 22
 job. Removing that setup brought the aggregate check to 12 seconds. The
 workflow prints the hosted Node version so a runner-image change is visible.
 `email-worker.yml` remains the second host for checks that must survive a syntax
-or trigger error in this workflow. Branch protection requires `Fast repository
-guards`. The previous required gateway-boundary context was removed only after
+or trigger error in this workflow. Branch protection requires `Merge check`,
+which runs these guards. The previous required gateway-boundary context was removed only after
 the aggregate check passed; the other replaced job names were never required.
 
 ### WebKit in CI proves the JavaScript engine, not the OS gesture recogniser
+
+_Since 2026-12-24 these run on main, not on pull requests ([one check](./testing/ci-pipelines.md#one-check-before-a-merge))._
 
 The browser jobs are required checks, not universal work. Their workflows
 still accept every pull request so GitHub always receives a result, but the

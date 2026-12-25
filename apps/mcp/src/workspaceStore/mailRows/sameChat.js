@@ -16,8 +16,10 @@ import mail from "../../../../../packages/shared/src/mail.cjs";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { botFolderMail, botPairNames, botPairPath, DIRECT_FOLDER } from "../../mail/botPairs.js";
 import { chart, seatOf } from "../positionMail.js";
+import { texInboxIn } from "../texInbox.js";
 import { MAIL_ROW_TABLES as T } from "./schema.js";
 import { all } from "./walk.js";
+import { hasTable } from "../hasTable.js";
 
 const { mailName } = mail;
 const { cardMailName } = botFolders;
@@ -48,7 +50,7 @@ export function seatsOf(sql) {
 
 /** The handles this object has seen people sign comments with, by account (`commentPings.js`); [] where it kept none. */
 export function handlesKept(sql) {
-  if (all(sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ws_comment_people'")).length === 0) return [];
+  if (!hasTable(sql, "ws_comment_people")) return [];
   // full-scan-ok: one short row per person in the workspace
   return all(sql.exec("SELECT handle, user_id FROM ws_comment_people")).map((row) => ({ handle: `@${String(row.handle).replace(/^@/, "")}`, account: row.user_id }));
 }
@@ -84,8 +86,9 @@ const NUMBERED = /^pos-[1-9]\d*$/;
 
 /**
  * @param {any} store the workspace object's store
- * @param {{ seats?: object[], cards?: () => ReturnType<typeof cardsOf>, people?: { handle: string, account: string }[] }} [known]
- *   what the caller already read, and any handles it knows beside those kept here
+ * @param {{ seats?: object[], cards?: () => ReturnType<typeof cardsOf>, people?: { handle: string, account: string }[], person?: string | null }} [known]
+ *   what the caller already read, and any handles it knows beside those kept here; `person` is
+ *   the reader, whose mail to a position Tex holds for them is one chat with their own (`texMail.js`)
  */
 export function sameChats(store, known = {}) {
   const { sql, rows } = store;
@@ -138,8 +141,19 @@ export function sameChats(store, known = {}) {
     return seat === null ? null : numbered(seatToward(account, seat), seat);
   };
 
+  const texSeats = known.person && texInboxIn(sql) ? seats.filter((each) => each.tex === true && each.actor === known.person && NUMBERED.test(each.id)) : [];
+  /** The reader's own chat with the other side of mail to a position Tex holds for them; any other chat as it is. */
+  const ownChat = (chat) => {
+    const pair = texSeats.length === 0 ? null : pairOf(chat);
+    const at = pair === null ? -1 : pair.findIndex((side) => texSeats.some((each) => each.id === side));
+    const other = at === -1 ? null : seatOf(seats, pair[1 - at]);
+    if (!other || other.actor === known.person) return chat;
+    return numbered(seatToward(known.person, other), other) ?? chat;
+  };
+
   /** The chat a note is shown in: `chat` is its row's. */
-  const of = (noteId, chat) => {
+  const of = (noteId, chat) => ownChat(placed(noteId, chat));
+  const placed = (noteId, chat) => {
     if (chat !== noteId) {
       const bots = botPairNames(pairPath(chat));
       return (bots === null ? null : betweenBots(...bots)) ?? chat;
@@ -162,6 +176,7 @@ export function sameChats(store, known = {}) {
     const found = new Map(all(sql.exec(`${columns} WHERE chat = ?`, chat)).map((row) => [row.note_id, row]));
     const pair = pairOf(chat);
     if (pair !== null) {
+      for (const tex of texSeats) for (const side of pair) if (side !== tex.id && NUMBERED.test(side)) for (const row of all(sql.exec(`${columns} WHERE chat = ?`, seatPair(tex.id, side)))) found.set(row.note_id, row);
       const [left, right] = pair.map((side) => [...new Set(namesOf(side))]);
       for (const a of left) {
         for (const b of right) {

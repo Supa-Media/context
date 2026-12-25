@@ -99,9 +99,11 @@ import { OrgRouteProvider, useConsoleOrgRoute } from "./orgPage/OrgRouteContext"
 import { useHomeView } from "./home/homeView";
 import { commenterFor } from "./files/comments/model";
 import { PhoneNoteMenu } from "./phoneShell/PhoneNoteMenu";
+import { PhoneNotesKeys } from "./phoneShell/PhoneNotesKeys";
 import { PhoneShell } from "./phoneShell/PhoneShell";
 import { PhoneNoteKeys, PhoneTopLead, PhoneTopSearch } from "./phoneShell/phoneTop";
 import { TapShield } from "./phoneShell/TapShield";
+import { useMakes } from "./phoneShell/useMakes";
 import { usePhoneShellState } from "./phoneShell/usePhoneShellState";
 import { usePhoneHistoryEnd, usePreviousPage } from "./home/phoneHistory";
 import { useSyncSheetRequests } from "./files/syncSheetRequest";
@@ -381,7 +383,7 @@ export function ConsoleFrame({
   }, [actionsEntry]);
 
   /*
-    The phone as three lists and two drawers (`phoneShell/PhoneShell.tsx`). `phonePage` is what the
+    The phone as four tabs and two drawers (`phoneShell/PhoneShell.tsx`). `phonePage` is what the
     Notes tab is on: its own list, an open note, or a page that brings its own way back.
   */
   const mapped = mapRoute?.open === true || trashRoute?.open === true || orgRoute?.open === true || params.vaultOpen === true;
@@ -498,6 +500,7 @@ export function ConsoleFrame({
   // An account's own surface, and a visitor has no account.
   const settingsSurface = visitor === undefined ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere }) : null;
   const openSettings = switcherProps.onOpenSettings ?? (() => {});
+  const makes = useMakes({ data, setBarDialog, onRecord: startMeeting });
   const openActions = () => {
     actionsButton.measure(setActionsAt);
     setActionsOpen(true);
@@ -555,13 +558,12 @@ export function ConsoleFrame({
         you={{
           shared: sharedShown ? { unseen: sharedEntry.unseen, onOpen: () => router.push(SHARED_HREF) } : undefined,
           onWorkspace: (slug) => {
-            shell.setYou(false);
+            shell.setOver(null);
             switcherProps.onOpenContext(slug);
           },
           onSettings: openSettings,
         }}
-        newNote={data.files.canEdit ? { onPress: () => newNoteHere(data, askWhere) } : null}
-        onRecord={startMeeting}
+        makes={makes}
       >
       <AppFrame
         /*
@@ -601,7 +603,7 @@ export function ConsoleFrame({
         }
         wholePage={mailWhole}
         topTrailing={mailWhole ? undefined : shellBar ? (
-          phoneNote === null ? <PhoneTopSearch onSearch={() => setPaletteOpen(true)} /> : (
+          phonePage === "list" ? <PhoneNotesKeys data={data} makes={makes} onSearch={() => setPaletteOpen(true)} /> : phoneNote === null ? <PhoneTopSearch onSearch={() => setPaletteOpen(true)} /> : (
             <PhoneNoteKeys data={data} onActions={actionsEntry === null ? undefined : openActions} actionsRef={actionsButton.ref} />
           )
         ) : consoleTopTrailing({

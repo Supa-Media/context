@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { CLASS_NAME, bundledFiles, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName, withoutNewClasses } from "./workspace-store-worker.mjs";
+import { CLASS_NAME, GATE_BINDING, bundledFiles, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName, withoutNewClasses } from "./workspace-store-worker.mjs";
 import { boundElsewhere, listNamespaces } from "./wait-durable-object-home.mjs";
 import { erasedBotStores, wipeBotStores } from "../apps/mcp/src/workspaceStore/botStores.js";
 
@@ -61,7 +61,7 @@ test("the store config carries the gateway's flags and bindings, and none of wha
   const gateway = fakeGateway();
   const config = storeConfig(gateway);
   assert.deepEqual(config.vars, gateway.vars);
-  assert.deepEqual(config.services, gateway.services);
+  assert.deepEqual(config.services.slice(0, -1), gateway.services);
   assert.deepEqual(config.analytics_engine_datasets, gateway.analytics_engine_datasets);
   assert.deepEqual(config.ai, gateway.ai);
   assert.deepEqual(config.images, gateway.images);
@@ -69,6 +69,12 @@ test("the store config carries the gateway's flags and bindings, and none of wha
   assert.equal(config.triggers, undefined);
   assert.equal(config.routes, undefined);
   assert.equal(config.vectorize, undefined, "an empty list is left out");
+});
+
+test("the gate's names are the ones the gateway exports and the object reads", () => {
+  const source = (path) => readFileSync(join(ROOT, "apps/mcp/src", path), "utf8");
+  assert.match(source("index.js"), /^export const TexBotGate = \{/m);
+  assert.ok(source("workspaceStore.js").includes(`this.env?.${GATE_BINDING} ??`));
 });
 
 test("a gateway with no WorkspaceStore of its own is refused, never guessed", () => {
@@ -84,6 +90,10 @@ test("the real gateway config yields a store config for production and staging",
     assert.equal(config.migrations[0].transferred_classes[0].from_script, gatewayName);
     // Every flag the object reads inside the gateway, it reads here too.
     assert.deepEqual(config.vars, gateway.vars);
+    // The gate a message for a bot on Tex goes through is the same environment's gateway's, by the name it exports and
+    // the name the object reads (`apps/mcp/src/workspaceStore.js`).
+    assert.deepEqual(config.services.filter((entry) => entry.binding === GATE_BINDING), [{ binding: GATE_BINDING, service: gatewayName, entrypoint: "TexBotGate" }]);
+    assert.equal(gateway.services.some((entry) => entry.binding === GATE_BINDING), false, "the gateway itself has none");
     for (const binding of gateway.durable_objects.bindings) {
       const copy = config.durable_objects.bindings.find((entry) => entry.name === binding.name);
       assert.ok(copy, `${binding.name} is carried`);

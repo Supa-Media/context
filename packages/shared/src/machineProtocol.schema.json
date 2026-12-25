@@ -115,6 +115,10 @@
                                               "runChecks": {
                                                          "description": "This runner answers `checkRun` with `runState`. An older runner closes the connection on a message it does not know, so the gateway sends it only when this is true.",
                                                          "type": "boolean"
+                                                       },
+                                              "sizedRuns": {
+                                                         "description": "This runner keeps each run to the memory its assignment gives it (`memoryMb`) and works out its own room by memory. The gateway sends `memoryMb` only when this is true.",
+                                                         "type": "boolean"
                                                        }
                                             }
                             },
@@ -304,6 +308,12 @@
                                         "forBot": {
                                                   "description": "Only on a helper: the work is a workspace bot's, so the run is held to every rule a `bot` run is. A helper without it is the machine owner's own work, and refused unless `fromOwner`.",
                                                   "type": "boolean"
+                                                },
+                                        "memoryMb": {
+                                                  "description": "The most memory the run may use, in MB. Sent only to a runner whose facts say `sizedRuns`; one without it is run as heavy work.",
+                                                  "type": "integer",
+                                                  "minimum": 256,
+                                                  "maximum": 1048576
                                                 },
                                         "system": {
                                                   "description": "Only on a turn or a helper: the whole system prompt, in place of the runner's own words. The runner keeps it in a 0600 file while the run lasts, never in argv.",
@@ -597,6 +607,7 @@
                                       "runId": {"$ref": "#/$defs/Id"},
                                       "wallMs": {"type": "integer", "minimum": 0},
                                       "tokens": {"$ref": "#/$defs/TokenUsage"},
+                                      "busy": {"description": "A turn's or a helper's processes used the processor since the last look, though the tool may have said nothing: it is at work, not stuck. Absent otherwise.", "type": "boolean"},
                                       "planLimited": {"description": "The tool reported its plan is used up.", "type": "boolean"},
                                       "planResetsAt": {"$ref": "#/$defs/Timestamp"},
                                       "planUtilization": {
@@ -634,7 +645,27 @@
                                                     "description": "No longer sent: a run works in the person's own checkout and makes no branch of its own. Kept so older runners' results stay valid.",
                                                     "type": "string",
                                                     "maxLength": 200
-                                                  }
+                                                  },
+                                        "failedSteps": {
+                                                         "description": "Only for a turn or a helper: the steps that came back marked as failed, by number, the newest 200. A time-out is marked like a refusal, so a failed step may still have acted.",
+                                                         "type": "array",
+                                                         "maxItems": 200,
+                                                         "items": {"type": "integer", "minimum": 1}
+                                                       },
+                                        "failedCalls": {
+                                                         "description": "Only for a turn or a helper: each tool and action whose every call failed.",
+                                                         "type": "array",
+                                                         "maxItems": 50,
+                                                         "items": {
+                                                                    "type": "object",
+                                                                    "additionalProperties": false,
+                                                                    "required": ["tool"],
+                                                                    "properties": {
+                                                                                    "tool": {"type": "string", "minLength": 1, "maxLength": 64},
+                                                                                    "action": {"type": "string", "maxLength": 64}
+                                                                                  }
+                                                                  }
+                                                       }
                                       }
                       },
             "Status": {
@@ -705,7 +736,7 @@
                                           "askId": {"$ref": "#/$defs/Id"},
                                           "runId": {"$ref": "#/$defs/Id"},
                                           "state": {"enum": ["running", "ended", "unknown"]},
-                                          "idleMs": {"description": "Only while running: how long the tool has said nothing.", "type": "integer", "minimum": 0}
+                                          "idleMs": {"description": "Only while running: how long the tool has said nothing and its processes done nothing.", "type": "integer", "minimum": 0}
                                         }
                         },
             "RunnerMessage": {

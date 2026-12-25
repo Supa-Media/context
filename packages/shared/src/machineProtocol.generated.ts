@@ -70,6 +70,8 @@ export type MachineFacts = {
   messageAcks?: boolean;
   /** This runner answers `checkRun` with `runState`. An older runner closes the connection on a message it does not know, so the gateway sends it only when this is true. */
   runChecks?: boolean;
+  /** This runner keeps each run to the memory its assignment gives it (`memoryMb`) and works out its own room by memory. The gateway sends `memoryMb` only when this is true. */
+  sizedRuns?: boolean;
 };
 
 /** How the run's tool runs, from the gateway's production note, so it changes without a runner release. Each absent field keeps the runner's built-in value. */
@@ -164,6 +166,8 @@ export type Assign = {
   kind?: "job" | "bot" | "turn" | "helper";
   /** Only on a helper: the work is a workspace bot's, so the run is held to every rule a `bot` run is. A helper without it is the machine owner's own work, and refused unless `fromOwner`. */
   forBot?: boolean;
+  /** The most memory the run may use, in MB. Sent only to a runner whose facts say `sizedRuns`; one without it is run as heavy work. */
+  memoryMb?: number;
   /** Only on a turn or a helper: the whole system prompt, in place of the runner's own words. The runner keeps it in a 0600 file while the run lasts, never in argv. */
   system?: string;
   /** Whether the run may reach the network. Off for others' runs unless the owner turned it on for that chat. */
@@ -358,6 +362,8 @@ export type Usage = {
   runId: Id;
   wallMs: number;
   tokens?: TokenUsage;
+  /** A turn's or a helper's processes used the processor since the last look, though the tool may have said nothing: it is at work, not stuck. Absent otherwise. */
+  busy?: boolean;
   /** The tool reported its plan is used up. */
   planLimited?: boolean;
   planResetsAt?: Timestamp;
@@ -380,6 +386,13 @@ export type Result = {
   error?: string;
   /** No longer sent: a run works in the person's own checkout and makes no branch of its own. Kept so older runners' results stay valid. */
   branch?: string;
+  /** Only for a turn or a helper: the steps that came back marked as failed, by number, the newest 200. A time-out is marked like a refusal, so a failed step may still have acted. */
+  failedSteps?: number[];
+  /** Only for a turn or a helper: each tool and action whose every call failed. */
+  failedCalls?: Array<{
+    tool: string;
+    action?: string;
+  }>;
 };
 
 /** The runner's state, sent after the hello and whenever it changes. */
@@ -433,7 +446,7 @@ export type RunState = {
   askId: Id;
   runId: Id;
   state: "running" | "ended" | "unknown";
-  /** Only while running: how long the tool has said nothing. */
+  /** Only while running: how long the tool has said nothing and its processes done nothing. */
   idleMs?: number;
 };
 

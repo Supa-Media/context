@@ -34,9 +34,21 @@ A file whose message was never sent stays in the store unnamed, where nothing ca
 
 ## Where it works
 
-Selecting, attaching and dictating are the browser's and the desktop app's. The phone app draws quotes and pictures;
-it has the keyboard's own microphone, no selection to read, and no attach key yet.
+Attaching works everywhere. Selecting and dictating are the browser's and the desktop app's: the phone app has the
+keyboard's own microphone and no selection to read.
 
-Tests: `apps/mcp/test/attachmentRoute.test.mjs` fails if a file opens past the gate, and
+In the phone app (SUPA-388, Seyi, 2026-12-24) the attach key opens a menu from itself, Photos or Files, and then the
+system's own picker (`parts/pickFiles.ts`; a browser's is `pickFiles.web.ts`). What is picked stays a file on the phone:
+React Native sends it from its `uri`, and the message draws it from there, so a photo's bytes never pass through the
+app's own code. A picture over 4.5 MB is the exception. The app has no canvas and no resizer in its builds, so the message
+box gives it to a page nobody sees (`parts/PictureShrinker.tsx`), which makes it smaller by the same tries as a browser and
+can load nothing. A picture over 40 MB is named and left out, because holding it could close the app. The pickers, the web
+view and the file system are in every build, so this needed no new one.
+
+The phone sends two files at a time, so ten photos on a weak signal do not all run out of time together. One that is
+removed leaves that line, or stops and gives up its place (`live/liveFiles.ts`). A browser sends them all at once.
+
+Tests: `apps/mobile/__tests__/agentMail/phoneAttach.test.ts` runs the phone's half, over made-up pickers.
+`apps/mcp/test/attachmentRoute.test.mjs` fails if a file opens past the gate, and
 `apps/mobile/__tests__/agentMail/carries.test.ts` fails if a message goes without its file or a quote takes in the next
 message.
