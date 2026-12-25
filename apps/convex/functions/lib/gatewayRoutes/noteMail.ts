@@ -153,7 +153,7 @@ export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string,
   // Whether a seat run's note is open only inside the workspace, asked before its answer is written.
   if (body.seatShareCheck === true) {
     if (workspaceId === null || path === null) return json({ workspaceOnly: false });
-    const workspaceOnly = await ctx.runQuery(internal.functions.noteMail.seatNoteWorkspaceOnly, { workspaceId, path });
+    const workspaceOnly = await ctx.runMutation(internal.functions.noteMail.askChatMail, { workspaceId, path, seatShareCheck: true });
     return json({ workspaceOnly: workspaceOnly === true });
   }
   // An ask to an executive assistant position Tex holds (SUPA-254): `{ workspaceId, path, seatOwner, since, asks }`, from

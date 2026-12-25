@@ -717,14 +717,27 @@ async function chatSeatMailbox(
  */
 export const askChatMail = internalMutation({
   args: {
-    hashedAccessToken: v.string(),
+    hashedAccessToken: v.optional(v.string()),
     workspaceId: v.string(),
     path: v.string(),
-    mailboxId: v.string(),
+    mailboxId: v.optional(v.string()),
+    /** A seat run asks whether this note is open only inside the workspace, before its answer is written. */
+    seatShareCheck: v.optional(v.literal(true)),
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId)) return false;
+    if (args.seatShareCheck === true) {
+      const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
+      if (workspaceId === null || !args.path || args.path.length > MAX_PATH) return false;
+      try {
+        return !(await noteSharedOutside(ctx, workspaceId, args.path));
+      } catch {
+        return false;
+      }
+    }
+    const mailboxId = args.mailboxId;
+    if (args.hashedAccessToken === undefined || mailboxId === undefined) return false;
+    if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(mailboxId)) return false;
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return false;
     const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
@@ -732,26 +745,11 @@ export const askChatMail = internalMutation({
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return false;
     const row = await ctx.db
       .query("noteMailboxes")
-      .withIndex("by_mailboxId", (q) => q.eq("mailboxId", args.mailboxId))
+      .withIndex("by_mailboxId", (q) => q.eq("mailboxId", mailboxId))
       .unique();
     if (row === null || row.workspaceId !== target.workspaceId || row.path !== args.path || row.chatId === undefined) return false;
     // The chat's own line never wakes its own check-in, nor does a grant of that chat.
     if (mayUse(live, row) || live.grant.texGroup?.groupId === row.chatId) return false;
     return await wakeChatReplyLook(ctx, row.chatId, { workspaceId: row.workspaceId, path: row.path }, Date.now());
-  },
-});
-
-/** Whether a seat run's note is open only inside the workspace. False when it is shared outside, or cannot be confirmed. */
-export const seatNoteWorkspaceOnly = internalQuery({
-  args: { workspaceId: v.string(), path: v.string() },
-  returns: v.boolean(),
-  handler: async (ctx, args) => {
-    const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
-    if (workspaceId === null || !args.path || args.path.length > MAX_PATH) return false;
-    try {
-      return !(await noteSharedOutside(ctx, workspaceId, args.path));
-    } catch {
-      return false;
-    }
   },
 });

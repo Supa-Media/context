@@ -21,6 +21,7 @@ const made = new WeakSet();
 function init(sql) {
   if (made.has(sql)) return;
   sql.exec("CREATE TABLE IF NOT EXISTS ws_tex_seat_staged (note_id TEXT NOT NULL, etag TEXT NOT NULL, account TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(note_id, etag))");
+  sql.exec("CREATE INDEX IF NOT EXISTS ws_tex_seat_staged_created ON ws_tex_seat_staged (created)");
   sql.exec("CREATE TABLE IF NOT EXISTS ws_tex_seat_line_savers (note_id TEXT NOT NULL, mark TEXT NOT NULL, account TEXT NOT NULL, PRIMARY KEY(note_id, mark))");
   sql.exec("CREATE TABLE IF NOT EXISTS ws_tex_seat_marks (note_id TEXT NOT NULL PRIMARY KEY, marks TEXT NOT NULL)");
   made.add(sql);
