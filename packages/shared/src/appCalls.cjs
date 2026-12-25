@@ -6,7 +6,7 @@
  */
 
 /** What a person does on Agent Mail, each told apart from its reads (`MAIL_ACTS` in the gateway's `mailActRoute.js`). */
-const MAIL_ACT_NAMES = Object.freeze(["start", "group", "reply", "close", "hand", "rename", "seen", "pin", "later", "closeAsks", "answerAsk", "reopen"]);
+const MAIL_ACT_NAMES = Object.freeze(["start", "group", "reply", "close", "hand", "rename", "seen", "pin", "mute", "later", "closeAsks", "answerAsk", "reopen"]);
 
 const PATHS = Object.freeze([
   "/agent-activity", "/app/bots/run", "/app/search", "/approvals", "/collaboration",

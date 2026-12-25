@@ -110,7 +110,7 @@ function chatOf(ctx, chat, notes, { parties }) {
     const kept = list([...ctx.seen.kept]);
     for (const { note_id: noteId, only } of notes) {
       for (const [state, open] of OPEN.entries()) {
-        const later = all(sql.exec(`SELECT t.id, t.note_id, t.archived, t.last_at, t.last_from FROM ${T.threads} t WHERE t.note_id = ? AND ${open} AND (t.last_at > ? OR t.id IN (SELECT value FROM json_each(?))) ORDER BY t.last_at DESC, t.id DESC LIMIT ?`, noteId, state === 0 ? now : now - AUTO_CLOSE_MS, since, kept, UNREAD_MOST));
+        const later = all(sql.exec(`SELECT t.id, t.note_id, t.chat, t.archived, t.last_at, t.last_from FROM ${T.threads} t WHERE t.note_id = ? AND ${open} AND (t.last_at > ? OR t.id IN (SELECT value FROM json_each(?))) ORDER BY t.last_at DESC, t.id DESC LIMIT ?`, noteId, state === 0 ? now : now - AUTO_CLOSE_MS, since, kept, UNREAD_MOST));
         unread += later.filter((row) => only?.has(row.id) !== false && ctx.sees(row) && ctx.unread(row)).length;
       }
     }
@@ -127,11 +127,12 @@ function chatOf(ctx, chat, notes, { parties }) {
     overdue: overdueIn(sql, ids, now, off),
     unread: unread > 0,
     unread_count: Math.min(unread, UNREAD_MOST),
+    ...(ctx.muted().chats.has(chat) ? { muted: true } : {}),
   };
 }
 
 /** The row of a chat with no mail in it yet. */
-const quietRow = (ctx, chat, section) => ({ chat, ...headOf(ctx, chat, []), section, note: null, last_at: null, waiting_on_you: 0, waiting: null, waiting_on: null, overdue: false, unread: false, unread_count: 0 });
+const quietRow = (ctx, chat, section) => ({ chat, ...headOf(ctx, chat, []), section, note: null, last_at: null, waiting_on_you: 0, waiting: null, waiting_on: null, overdue: false, unread: false, unread_count: 0, ...(ctx.muted().chats.has(chat) ? { muted: true } : {}) });
 
 /** Whether a position is held and the reader can open it: one they can't is not said. */
 const isShown = (ctx, seat) => typeof seat.actor === "string" && seat.actor !== "" && ctx.judge.sees({ path: seat.path });

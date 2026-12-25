@@ -3,6 +3,7 @@
 import { STILL_OPEN } from "../data/closing";
 import { waitingId } from "../data/outgoing";
 import { shownName } from "../data/names";
+import { MUTED, quietActs, UNMUTED } from "../data/quiet";
 import type { MailStore } from "../data/store";
 import type { AskRow, MailParty } from "../data/types";
 import type { MailPorts } from "../ports";
@@ -23,6 +24,9 @@ export function OpenTopicMenu({ ports, store, acts, turns, open, yours, onGone }
   const state = store.get();
   const ask = turns.get(thread) ?? state.asks.sections?.later.find((each) => each.thread === thread) ?? null;
   const row = state.threads[chat]?.open.rows?.some((each) => each.thread === thread) === true;
+  const muted = state.mail[thread]?.thread?.muted === true;
+  const mute = (on: boolean, undo: boolean) =>
+    void quietActs(ports.api, store).mute({ chat, thread }, on).then((problem) => (problem !== null ? acts.tell(problem) : acts.did(on ? MUTED : UNMUTED, chat, undo ? () => mute(!on, false) : undefined)));
   return (
     <TopicMenu
       topic={state.mail[thread]?.thread?.topic ?? "this topic"}
@@ -36,6 +40,8 @@ export function OpenTopicMenu({ ports, store, acts, turns, open, yours, onGone }
         return !said.ok ? { problem: said.problem } : said.open === true ? { kept: STILL_OPEN(shownName(to)) } : null;
       }}
       onLate={(words) => acts.tell(`“${state.mail[thread]?.thread?.topic ?? "This topic"}”: ${words}`)}
+      muted={muted}
+      onMute={waitingId(thread) !== null ? null : () => mute(!muted, true)}
       onUnread={!row ? null : () => (void store.unread(chat, thread), onGone())}
     />
   );

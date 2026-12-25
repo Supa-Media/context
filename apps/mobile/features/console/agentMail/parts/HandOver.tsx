@@ -130,7 +130,9 @@ export function HandOver({ api, me, inIt, yours, anchor, onHand, onLate, onDismi
           value={q}
           onChangeText={setQ}
           onKeyPress={(event) => {
-            const { key, repeat } = event.nativeEvent as { key: string; repeat?: boolean };
+            const { key, repeat, isComposing } = event.nativeEvent as { key: string; repeat?: boolean; isComposing?: boolean };
+            // Return and the arrows are the keyboard's own while a word is being composed.
+            if (isComposing === true) return;
             if (key === "Escape") return onDismiss();
             if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Enter") return;
             // The field would let go of the keyboard after Return, and the next one would do nothing.

@@ -30,6 +30,8 @@ export interface TopicRowProps {
   fresh: boolean;
   /** It waits on the reader. */
   mine: boolean;
+  /** The reader muted it. */
+  muted: boolean;
   /** Marked done already: nothing to pick, and drawn quietly. */
   done: boolean;
   picked: boolean;
@@ -46,7 +48,7 @@ export interface TopicRowProps {
   later: Pick<LaterKeyProps, "off" | "now" | "onPut" | "onWhen"> | null;
 }
 
-export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, picked, picking, label, onPress, onIntent, onPick, onDone, onUnread, later }: TopicRowProps) {
+export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted, done, picked, picking, label, onPress, onIntent, onPick, onDone, onUnread, later }: TopicRowProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -72,6 +74,7 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, 
         <View style={styles.turn}>{mine ? <Icon name="reply" size={16} color={colors.text} /> : null}</View>
         <Text numberOfLines={1} style={[styles.subject, fresh || mine ? styles.ink : styles.read, fresh && styles.bold, { fontSize: look.row }]}>{subject}</Text>
         <Text numberOfLines={1} style={[styles.words, { fontSize: look.row }]}>{words}</Text>
+        {muted ? <Icon name="bellOff" size={16} color={colors.muted} /> : null}
         <Text style={[styles.time, fresh && styles.ink, fresh && styles.bold, shown && styles.away, shown && styles.three, { fontSize: look.meta }]}>{time}</Text>
       </PressRow>
       {done ? null : (

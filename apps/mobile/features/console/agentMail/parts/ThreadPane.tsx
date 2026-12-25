@@ -14,7 +14,7 @@ import type { MailParty, PeopleMap } from "../data/types";
 import { boxName } from "../data/groups";
 import { namesOf, shownSides } from "../data/names";
 import type { PageBody } from "../ports";
-import { BackKey, CloseKey } from "./Bits";
+import { BackKey, CloseKey, MutedMark } from "./Bits";
 import { BotLine } from "./BotLine";
 import { Composer, type Draft } from "./Composer";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
@@ -57,6 +57,7 @@ export function ThreadPane({
   onUnsent,
   back = null,
   menu = null,
+  foot = null,
 }: {
   held: HeldThread | undefined;
   parties: MailParty[];
@@ -90,6 +91,8 @@ export function ThreadPane({
   offline: boolean;
   /** What else can be done to it, in its •••. Not on a phone yet, whose own head is drawn apart. */
   menu?: ReactNode;
+  /** What was just done in it, with its Undo, over the box to write in. */
+  foot?: ReactNode;
   /** When its ask is back, where the reader put it off. */
   back?: string | null;
   onUnsent: (id: string, what: "retry" | "drop" | "group") => void;
@@ -143,6 +146,7 @@ export function ThreadPane({
             <Text role="heading" aria-level={2} numberOfLines={line ? 1 : undefined} style={[styles.title, alone && styles.titleTouch, line && styles.titleLine, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
           </View>
           {look.compact ? status : null}
+          {thread?.muted === true ? <MutedMark size={look.icon} color={colors.muted} style={styles.done} /> : null}
           {!mayClose ? null : <Button kind="quiet" size={look.compact ? "lg" : "sm"} label="Mark done" onPress={onClose} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />}
           {mayClose && !look.compact ? menu : null}
           {alone ? null : <View style={styles.hide}><CloseKey label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
@@ -160,6 +164,7 @@ export function ThreadPane({
         </View>
       )}
       </View>
+      {foot}
       {onSend === null ? null : (
         <WriteBox start={!alone}>
           <Composer subject={false} attach taken={added} draft={draft} onDraft={onDraft} placeholder={placeholder} label={placeholder} note={note} onSend={onSend} />

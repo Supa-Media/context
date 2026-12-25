@@ -42,6 +42,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-25",
+    text: 'manage action mail_pins mutes mail for the person: args { op: "mute", chat }, or { op: "mute", note, thread } for one thread, keeps it from ever showing as unread for them, and unmute ends it. What waits on them still shows.',
+  },
+  {
+    date: "2026-12-25",
     text: 'manage action asks puts asks off for the person: args { op: "later", asks, until } takes them out of what waits on them until that time, an ISO time with its offset, and until: "now" brings them back. Nobody is told, and op list still shows them.',
   },
   {
