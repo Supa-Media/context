@@ -19,12 +19,15 @@
  * chips inside are moved, never remounted, and a menu or a half-typed tag
  * survives the title changing above it.
  *
+ * An element that moves loses the focus, though, so a chip just used or a tag
+ * box between two tags is given it back once the redraw is over (`keepFocus`).
+ *
  * Events in the box are the chips', not the editor's (`ignoreEvent`), and the
  * box is not editable: a click on a chip must not put a caret in the note.
  */
 
 import { type EditorState, type Extension, StateEffect, StateField } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
+import { Decoration, type DecorationSet, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import { titleRange } from "./titleLine";
 
 /** Put the chips' host under the title, or `null` to take the box away. */
@@ -140,8 +143,28 @@ const propertySlotField = StateField.define<{ host: HTMLElement | null; decorati
   provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
 });
 
+/**
+ * What in the host has the focus before a redraw has it after. `update` runs
+ * before the editor touches the page and `docViewUpdate` right after.
+ */
+const keepFocus = ViewPlugin.define((view) => {
+  let held: HTMLElement | null = null;
+  return {
+    update() {
+      const host = view.state.field(propertySlotField, false)?.host ?? null;
+      const at = document.activeElement;
+      held = host !== null && at instanceof HTMLElement && host.contains(at) ? at : null;
+    },
+    docViewUpdate() {
+      const was = held;
+      held = null;
+      if (was !== null && was.isConnected && document.activeElement === document.body) was.focus({ preventScroll: true });
+    },
+  };
+});
+
 export function propertySlot(): Extension {
-  return propertySlotField;
+  return [propertySlotField, keepFocus];
 }
 
 /** Draw the box with `host` in it, or take it away. */
