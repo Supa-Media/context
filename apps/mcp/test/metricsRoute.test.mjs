@@ -567,3 +567,4 @@ test("the engine judges every sheet with canSee itself, whatever the store would
   const owner = await workMetric(open, "private", state.rules, state.overrides, note("sum(stripe/revenue.amount)"), "data", { at });
   assert.equal(readingOf("data/metrics/x.md", owner).latest.value, 612);
 });
+// Throwaway line: replays a one-test-file change (#1819).
