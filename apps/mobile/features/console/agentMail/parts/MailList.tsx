@@ -29,6 +29,7 @@ import { AsksRing, asksWords, FACE, FaceKeys, FacePins, FaceTile, StripKey, Tile
 import { useMailLook } from "./look";
 import { NameSection } from "./NameSection";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
+import type { FirstWays } from "./FirstTime";
 import { FacePinned, placeWords } from "./Pins";
 
 /** How long the line that says where a chat went stays (UI guide, 6 motion). */
@@ -65,6 +66,7 @@ export function MailList({
   onChat,
   onExpect,
   onPin,
+  ways,
   quiet,
   onMore,
   onRetry,
@@ -99,6 +101,8 @@ export function MailList({
   onExpect?: (row: ChatRow) => void;
   /** Pinned, put in a section, or taken out of either; answers why not, where the server would not. */
   onPin: (row: ChatRow, on: boolean, section?: string) => Promise<string | null>;
+  /** Nobody is here yet. */
+  ways: FirstWays | null;
   /** Muted, or marked unread. */
   quiet: QuietActs;
   onMore: () => void;
@@ -177,16 +181,20 @@ export function MailList({
         <>
           <Bar>
             <BackKey to="notes" onPress={onBack} testID="agent-mail-back" />
-            <ViewSwitch
-              options={[{ value: "inbox", label: "Inbox" }, { value: "team", label: "Team" }] as const}
-              value={view}
-              onChange={onView}
-              label="Whose mail"
-              minOptionHeight={look.compact ? 44 : undefined}
-              labelSize={look.compact ? touchType.lede : look.row}
-              style={styles.views}
-              testID="agent-mail-view"
-            />
+            {ways !== null && !ways.team && view === "inbox" ? (
+              <Text role="heading" aria-level={1} style={[styles.ink, styles.bold, styles.views, { fontSize: look.compact ? touchType.lede : look.row }]} testID="agent-mail-view">Inbox</Text>
+            ) : (
+              <ViewSwitch
+                options={[{ value: "inbox", label: "Inbox" }, { value: "team", label: "Team" }] as const}
+                value={view}
+                onChange={onView}
+                label="Whose mail"
+                minOptionHeight={look.compact ? 44 : undefined}
+                labelSize={look.compact ? touchType.lede : look.row}
+                style={styles.views}
+                testID="agent-mail-view"
+              />
+            )}
             <View style={styles.grow} />
             {look.compact ? status : null}
             {look.compact ? null : (
@@ -202,9 +210,11 @@ export function MailList({
                 <TexFace size={FACE} />
               </Tile>
             )}
-            <Tile label={asksWords(asks)} words="Needs you" on={asksOpen} onPress={onAsks} testID="agent-mail-asks">
-              <AsksRing asks={asks} />
-            </Tile>
+            {ways !== null ? null : (
+              <Tile label={asksWords(asks)} words="Needs you" on={asksOpen} onPress={onAsks} testID="agent-mail-asks">
+                <AsksRing asks={asks} />
+              </Tile>
+            )}
           </TileRow>
         </>
       )}
@@ -257,7 +267,7 @@ export function MailList({
             {list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} place={list.rows === null ? "pane" : "line"} /> : null}
             {list.loading && list.rows === null ? <Loading words="Loading your mail" place="pane" /> : null}
             {list.loading && list.rows !== null && list.next !== null ? <Loading style={listInset} words="Loading more" testID="agent-mail-more" /> : null}
-            {list.rows?.length === 0 && !list.loading ? <Text style={[styles.muted, { fontSize: look.sub }]}>No mail yet</Text> : null}
+            {ways !== null && view === "inbox" ? (ways.screen === null ? null : <View style={styles.ways}>{ways.screen}</View>) : list.rows?.length === 0 && !list.loading ? <Text style={[styles.muted, { fontSize: look.sub }]}>No mail yet</Text> : null}
           </>
         )}
       </ScrollView>
@@ -438,6 +448,7 @@ const makeStyles = (colors: Colors) =>
     unread: { flexShrink: 0, fontVariant: ["tabular-nums"] },
     under: { opacity: 0 },
     muted: { color: colors.muted },
+    ways: { paddingTop: space.x6 },
     said: { paddingHorizontal: space.x4, paddingVertical: space.x2 },
     keys: { flexDirection: "row", justifyContent: "space-around", alignItems: "center", height: 56, flexShrink: 0, borderTopWidth: 1, borderTopColor: colors.line },
   });
