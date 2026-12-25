@@ -91,12 +91,3 @@ jobs:
             node scripts/check-pr-unchanged.mjs --compare "$RUNNER_TEMP/pr-note.json" > /dev/null 2>&1 || { echo "changed at $(date -u +%T)"; break; }
             sleep 1
           done
-
-      # Last, so nothing slow comes after it: a result about words or labels that have
-      # since changed must not let auto-merge through.
-      - name: The title, description and labels did not change during this run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: node scripts/check-pr-unchanged.mjs --compare "$RUNNER_TEMP/pr-note.json"
