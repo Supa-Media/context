@@ -86,8 +86,7 @@ pub async fn gather() -> MachineFacts {
         helper_runs: Some(true),
         message_acks: Some(true),
         run_checks: Some(true),
-        // Said once the forwarder is built (`logins`).
-        login_forwarder: None,
+        login_forwarder: crate::logins::source().map(|_| true),
         // Not until a run is really held to its memory.
         sized_runs: None,
         install: crate::install::tools_dir()

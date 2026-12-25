@@ -67,6 +67,8 @@ type Tables = Partial<Record<AccessTable, unknown[]>>;
 export interface Expected {
   tables: Tables;
   skipped: number;
+  /** A person's: the workspaces whose rows name an address they hold (`lib/accessObjects/grantFacts.ts`). */
+  naming?: Id<"workspaces">[];
 }
 
 export const TABLES_OF: Record<AccessScope, readonly AccessTable[]> = { workspace: WORKSPACE_TABLES, person: PERSON_TABLES };
@@ -86,6 +88,7 @@ export async function expectedFor(ctx: ActionCtx, workspaceId: Id<"workspaces">,
     return {
       tables: { reach: person.reach.rows, sharedToMe: person.sharedToMe.rows, connections: person.connections.rows },
       skipped: person.reach.skipped + person.sharedToMe.skipped + person.connections.skipped,
+      naming: person.naming,
     };
   }
   const members: unknown[] = [];

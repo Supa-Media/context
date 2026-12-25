@@ -53,10 +53,10 @@ function request(base, actor, before = async () => {}) {
   return store;
 }
 
-/** A card, and one payment question about it: in the app, or asked by text and armed. */
+/** A card, and one payment question about it: in the app, asked by text and armed, or raised by Tex for the app. */
 async function paymentAsked(door) {
   const base = bucket();
-  const store = request(base, door === "text" ? TEX : AI);
+  const store = request(base, door === "app" ? AI : TEX);
   const id = newEntryId();
   const { fields, summary } = normalizeCard({ number: "4242424242424242", expMonth: "8", expYear: "2039", cvc: "737", name: "Ada Lovelace" }, Date.now());
   await writeEntry(store, KEYS, "ws_1", {
@@ -64,8 +64,8 @@ async function paymentAsked(door) {
     meta: { type: "card", name: "Visa", sites: [], people: ["user_a"], fields: fields.map((field) => ({ name: field.name, perEnv: false, set: ["_"] })), card: summary, createdBy: "user_a", createdAt: 1, updatedAt: 1 },
     secret: { fields },
   });
-  const pay = async (on = request(base, door === "text" ? TEX : AI)) =>
-    payAllowed(on, { entryId: id, meta: await readMeta(on, KEYS, "ws_1", id), host: HOST, total: TOTAL, asks: door === "text" ? { asked: [] } : null });
+  const pay = async (on = request(base, door === "app" ? AI : TEX)) =>
+    payAllowed(on, { entryId: id, meta: await readMeta(on, KEYS, "ws_1", id), host: HOST, total: TOTAL, asks: door === "text" ? { asked: [] } : null, appOnly: door === "tex app" });
   await pay();
   const [entry] = await listPending(store, user);
   if (door === "text") await rearmForText(store, entry, true);
@@ -287,3 +287,37 @@ test("settling a held email, through the gateway", async () => {
   }
   assert.ok(step > 2 && step < MOST_STEPS, `${step} steps`);
 });
+
+for (const [slow, quick] of [["approve", "approve"], ["approve", "deny"], ["deny", "approve"]]) {
+  test(`settling Tex's question in the app (${slow}, ${quick})`, async () => {
+    let step = 1;
+    for (; step < MOST_STEPS; step += 1) {
+      const asked = await paymentAsked("tex app");
+      const took = await inOrder(asked.base, TEX, step, (store) => answers.app(store, asked.askId, slow), (store) => answers.app(store, asked.askId, quick));
+      if (took === null) break;
+      assert.equal(Number(took.slowTook) + Number(took.quickTook), 1, `step ${step}`);
+    }
+    assert.ok(step > 3 && step < MOST_STEPS, "every step was tried");
+  });
+}
+
+for (const action of ["approve", "deny"]) {
+  test(`settling a question that moves to a text (${action})`, async () => {
+    let texted = 0;
+    let step = 1;
+    for (; step < MOST_STEPS; step += 1) {
+      const asked = await paymentAsked("tex app");
+      const took = await inOrder(asked.base, TEX, step, (store) => answers.app(store, asked.askId, action), async (store) => {
+        const [entry] = await listPending(store, user);
+        if (!entry) return false;
+        return await rearmForText(store, entry, true).then(() => true, () => false);
+      });
+      if (took === null) break;
+      const byText = await answers.text(request(asked.base, TEX), asked.askId, "approve");
+      assert.equal(took.slowTook, !took.quickTook, `step ${step}: the app's answer counts only when the question was never texted`);
+      assert.equal(byText, took.quickTook, `step ${step}: the text's answer counts only when it was`);
+      if (took.quickTook) texted += 1;
+    }
+    assert.ok(texted > 0 && step < MOST_STEPS, "it was texted ahead of an answer at least once, and every step was tried");
+  });
+}

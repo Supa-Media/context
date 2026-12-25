@@ -268,6 +268,13 @@ test("a long answer arrives piece by piece, exactly as it was sent, and is watch
   assert.equal(looks, seen, "and not after it ended");
 });
 
+/** A website that never answers, and gives up as `fetch` does: at once when the request had already ended. */
+const silent = (signal) => new Promise((_, reject) => {
+  const gone = () => reject(new Error("aborted"));
+  if (signal.aborted) gone();
+  else signal.addEventListener("abort", gone);
+});
+
 test("an answer still streaming is cut when its run ends, its computer is unmarked or its time is up, and so is a wait for one", async () => {
   const ends = {
     "the run is told to stop": (w, assign) => void w.callWorkspace(null, "", "ws.machine.cancel", { runId: assign.runId }),
@@ -296,7 +303,7 @@ test("an answer still streaming is cut when its run ends, its computer is unmark
   // Its time runs out before the website has said anything.
   const { w, assign } = await started();
   w.clock.at = assign.deadline - 30;
-  const out = await w.out(assign, {}, { site: (_url, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted")))) });
+  const out = await w.out(assign, {}, { site: (_url, init) => silent(init.signal) });
   assert.equal(out.code, "unreachable");
 });
 
@@ -308,7 +315,7 @@ test("a runner that goes away ends the request to the website", async () => {
   assert.equal(signal.aborted, true);
   const leaving = new AbortController();
   const request = await w.request(assign, { signal: leaving.signal });
-  const waiting = w.out(assign, request, { site: (_url, init) => new Promise((_, reject) => (init.signal.addEventListener("abort", () => reject(new Error("aborted"))), leaving.abort())) });
+  const waiting = w.out(assign, request, { site: (_url, init) => (leaving.abort(), silent(init.signal)) });
   assert.equal((await waiting).code, "unreachable");
 });
 

@@ -72,7 +72,6 @@ fn assign(folder: &Path, from_owner: bool) -> Assign {
         asker: None,
         chat: None,
         settings: None,
-        logins: None,
         network: false,
         helpers: false,
         computer_use: false,
@@ -80,6 +79,7 @@ fn assign(folder: &Path, from_owner: bool) -> Assign {
         for_bot: None,
         memory_mb: None,
         system: None,
+        logins: None,
     }
 }
 
