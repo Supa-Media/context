@@ -3,8 +3,8 @@
  * read, and one that arrives lands under a "1 new" line and moves nothing.
  */
 
-import { useEffect, useMemo, useRef } from "react";
-import { Platform, ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
+import { useEffect, useRef } from "react";
+import { ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
 import { pointerType, radii, space } from "../../../design/tokens";
@@ -17,7 +17,6 @@ import { answerWords, closedWords, nameOf, tailWords, waitedMessage } from "../d
 import { Loading } from "../../../design/components/Loading";
 import { DidNotLoad, listInset } from "./Bits";
 import { useMailLook } from "./look";
-import { LogPlaceContext, type LogPlace } from "./logPlace";
 import type { PageLink } from "./MailWords";
 import { ClosedHere, Message } from "./Message";
 import { ThreadSign } from "./ThreadSign";
@@ -28,8 +27,6 @@ const END_PX = 20;
 const TOP_PX = 120;
 /** For a minute a message sent from here says so. */
 const JUST_NOW_MS = 60_000;
-/** How long after a press on a picture the change of height is its own. */
-const PRESSED_MS = 500;
 const NO_BOTS: readonly { party: MailParty; now: BotNow }[] = [];
 
 export function ThreadLog({ held, back = null, me, people, two, reach = "both", bots = NO_BOTS, clock, now, wide, offline, onUnsent, onOlder, onEnd, onRetry, onOpenPage }: { /** When its ask is back, where the reader put it off. */ back?: string | null; held: HeldThread | undefined; me: string; people: PeopleMap; two: boolean; /** Who a message to several went to. */ reach?: string; /** The thread's bots, with what is known of each now. */ bots?: readonly { party: MailParty; now: BotNow }[]; clock?: () => number; now: number; wide: boolean; offline: boolean; onUnsent: (id: string, what: "retry" | "drop" | "group") => void; onOlder: () => void; onEnd: () => void; onRetry: () => void; onOpenPage: (page: PageLink) => void }) {
@@ -40,11 +37,6 @@ export function ThreadLog({ held, back = null, me, people, two, reach = "both", 
   const placed = useRef(false);
   const first = useRef<string | null>(null);
   const last = useRef<string | null>(null);
-  const pressedAt = useRef(0);
-  const place = useMemo<LogPlace>(() => ({
-    hold: () => void (pressedAt.current = Date.now()),
-    box: () => (Platform.OS === "web" ? ((log.current?.getScrollableNode() as HTMLElement | undefined) ?? null) : null),
-  }), []);
   const rows = held?.rows ?? null;
   const fresh = held?.fresh ?? null;
   const thread = held?.thread ?? null;
@@ -71,7 +63,7 @@ export function ThreadLog({ held, back = null, me, people, two, reach = "both", 
       // Mine, or what came since this was last open: nobody has read past the end yet, so it stays at the end.
     } else if (end !== null && end.message !== last.current && (end.from === me || fresh === null)) toEnd();
     // The sign at the foot came or went: whoever was reading the end still is.
-    else if (end?.message === last.current && wasAtEnd && Date.now() - pressedAt.current > PRESSED_MS) toEnd();
+    else if (end?.message === last.current && wasAtEnd) toEnd();
     first.current = top;
     last.current = end?.message ?? null;
   };
@@ -98,7 +90,6 @@ export function ThreadLog({ held, back = null, me, people, two, reach = "both", 
   const answers = answerWords(talk, me, now, offline);
   const newWords = `${fresh?.count ?? 0} new`;
   return (
-    <LogPlaceContext.Provider value={place}>
     <View style={styles.log}>
       <ScrollView
         ref={log}
@@ -135,7 +126,6 @@ export function ThreadLog({ held, back = null, me, people, two, reach = "both", 
       </ScrollView>
       {fresh !== null && thread.unread ? <Button kind="quiet" size={look.compact ? "lg" : "sm"} label={newWords} accessibilityLabel={`${newWords}. Go to the end`} onPress={toEnd} style={styles.jump} testID="agent-mail-jump" /> : null}
     </View>
-    </LogPlaceContext.Provider>
   );
 }
 
