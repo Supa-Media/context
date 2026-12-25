@@ -20,4 +20,7 @@ export function workspaceViewsArrived(views: WorkspaceViews): WorkspaceViews {
   return views;
 }
 
+/** Whether a view may be drawn at once: for a build that carries its views whole, as the phone apps do. */
+export const drawsArrivedViewsAtOnce = (): boolean => allowed;
+
 export const workspaceViewsNow = (): WorkspaceViews | null => (allowed ? here : null);

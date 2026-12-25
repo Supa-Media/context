@@ -6,7 +6,7 @@
 import type { ComponentType } from "react";
 import { lazyView } from "../../app/lazyView";
 import type { FolderListSource } from "../files/listBlock/model";
-import { workspaceViewsNow } from "../files/workspaceViewsNow";
+import { drawsArrivedViewsAtOnce, workspaceViewsNow } from "../files/workspaceViewsNow";
 import type { MailRoute } from "../mailPage/MailRouteContext";
 import type { Presence } from "../presence/usePresence";
 
@@ -28,10 +28,16 @@ export type AgentMailPageProps = {
 /**
  * Nothing of the page runs until someone with the flag opens it. Where the build splits, it loads with the note and
  * folder views it shares an editor with (`../files/workspaceViews.ts`): a chunk of its own would move everything the
- * two share into the first load.
+ * two share into the first load. Where it doesn't split, as in the phone apps, the `require` stays inside the branch: in a
+ * function of its own it would be in every build's first load.
  */
 export const AgentMailPage: ComponentType<AgentMailPageProps> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
     ? lazyView(() => import("../files/workspaceViews").then((m) => m.LiveAgentMail), undefined, () => workspaceViewsNow()?.LiveAgentMail ?? null)
-    : // eslint-disable-next-line @typescript-eslint/no-require-imports
-      lazyView(async () => (require("./live/LiveAgentMail") as typeof import("./live/LiveAgentMail")).LiveAgentMail);
+    : lazyView(
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        async () => (require("./live/LiveAgentMail") as typeof import("./live/LiveAgentMail")).LiveAgentMail,
+        undefined,
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        () => (drawsArrivedViewsAtOnce() ? (require("./live/LiveAgentMail") as typeof import("./live/LiveAgentMail")).LiveAgentMail : null),
+      );
