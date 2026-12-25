@@ -111,13 +111,18 @@ impl Runs {
         let now = now_ms();
         self.runs
             .retain(|_, r| r.ends_at_ms.saturating_add(REMEMBERED_MS) > now);
+        // Context's newest word on a run is the one that counts: an earlier assignment nothing was opened for is gone,
+        // also where this one has no logins or is not its owner's.
+        if let Some(Is::Assigned { .. }) = self.runs.get(&a.run_id).map(|r| &r.is) {
+            self.runs.remove(&a.run_id);
+        }
         let Some(logins) = &a.logins else { return };
         // The worker refuses these too (`logins::refused`). It is not the one to be trusted with it.
         if !a.from_owner || crate::confine::needed(a) {
             return;
         }
-        // One forwarder a run, ever. An assignment sent again before that brings its newest grant.
-        if matches!(self.runs.get(&a.run_id), Some(r) if !matches!(r.is, Is::Assigned { .. })) {
+        // One forwarder a run, ever.
+        if self.runs.contains_key(&a.run_id) {
             return;
         }
         let run = Run {

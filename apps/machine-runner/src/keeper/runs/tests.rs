@@ -178,3 +178,14 @@ fn a_server_says_so_to_every_forwarder_and_the_rest_is_the_keepers_and_contexts(
         );
     }
 }
+
+// Threat: "Context takes a run's logins back, and the assignment before still opens them".
+#[tokio::test]
+async fn a_newer_assignment_takes_back_the_one_before() {
+    for newer in [json!({ "logins": null }), json!({ "fromOwner": false })] {
+        let (mut t, _d) = table(false);
+        t.context_said(&assign("run_1", json!({})));
+        t.context_said(&assign("run_1", newer.clone()));
+        assert_eq!(t.open("run_1").await, None, "{newer}");
+    }
+}
