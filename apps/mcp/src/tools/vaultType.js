@@ -45,7 +45,7 @@ const OWN_TURNS = Object.freeze({
   job: "I can't pay from a background job. Ask me in the chat when you're ready to pay.",
   job_report: "I can't pay from a background job. Ask me in the chat when you're ready to pay.",
   routine: "I can't pay from a routine. Ask me in the chat when you're ready to pay.",
-  unasked: "I can't pay from work you didn't ask for just now. Ask me in the chat when you're ready to pay.",
+  unasked: "I can't pay on my own. Ask me in the chat when you're ready to pay.",
 });
 /** Tex's clients that only run scheduled work: refused a card by their sign-in alone, whatever the call names. */
 const SCHEDULED_CLIENTS = new Set(["context_routines", "context_heartbeat", "context_dreams", "context_housekeeping"]);

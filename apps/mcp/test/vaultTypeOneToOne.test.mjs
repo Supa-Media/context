@@ -30,7 +30,7 @@ const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)
 const SECRET = "test-gateway-secret";
 const JOB = "I can't pay from a background job. Ask me in the chat when you're ready to pay.";
 const ROUTINE = "I can't pay from a routine. Ask me in the chat when you're ready to pay.";
-const UNASKED = "I can't pay from work you didn't ask for just now. Ask me in the chat when you're ready to pay.";
+const UNASKED = "I can't pay on my own. Ask me in the chat when you're ready to pay.";
 
 /** Ada's own workspace with a made-up card, and a screenshot Worker that records every post. */
 async function ownWorkspace(clientId = "context_texts") {
