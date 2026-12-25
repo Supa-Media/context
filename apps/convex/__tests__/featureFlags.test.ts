@@ -98,6 +98,16 @@ describe("the list of flags", () => {
     expect(unknown).toEqual([]);
   });
 
+  test("shares.grants-from-object is looked at again by January 15, 2027", async () => {
+    // `longLived` lets it pass the 7-day limit but also ends the date check, so its date is checked here. Once the flag
+    // is launched or removed, delete this test.
+    const real = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
+    const flag = real.FLAGS["shares.grants-from-object"];
+    if (flag === undefined) return;
+    expect(flag.expires <= "2027-01-15", "moved past January 15, 2027").toBe(true);
+    expect(real.daysLeft(flag, real.todayOf()), `its review date, ${flag.expires}, has passed`).toBeGreaterThanOrEqual(0);
+  });
+
   test("an expired flag, one kept too long and a bad id are each named", async () => {
     const { flagProblems } = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
     const good = { label: "L", description: "D", added: "2026-11-01", expires: "2026-12-01" };
