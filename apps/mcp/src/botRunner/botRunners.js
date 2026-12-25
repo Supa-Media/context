@@ -15,6 +15,7 @@ import { readNoteForGateway } from "../tools/dispatch.js";
 import { listMeta } from "../vault/entries.js";
 import { environmentOf } from "./environment.js";
 import { environmentSignInFacts, environmentSignInsOn, ownSignInPresent } from "./environmentSignIns.js";
+import { dedicatedOn } from "../machines/ownComputers.js";
 import { environmentNeedsSecrets } from "./machineRunGate.js";
 import { cardOnTex } from "./onTex.js";
 import { runnerBound } from "./runnerClient.js";
@@ -69,8 +70,10 @@ export async function botRunners({ store, session, env, bot, card }, { readNote 
   if (!runsOnComputer(card.props) || settings.computer === null || !flagOn(session, "bots.own-computers")) return [box];
   const answer = await callWorkspace(env, session.workspaceId, "ws.machine.runners", { bot: { ownerId: session.actorUserId, name: bot }, machineId: settings.computer });
   if (answer?.ok !== true) throw new Error("computers unread");
-  // The rules a start on a computer is held to (`machines/botHelpers.js`): no secret goes there, and never a colleague's for `only_my_computers`.
+  // The rules a start on a computer is held to (`machines/botHelpers.js`): no secret goes there, so a
+  // bot that needs one is offered only a computer kept for its person's bots, and never a colleague's for `only_my_computers`.
   const barred = picked.skip ? "badEnvironment" : (await environmentNeedsSecrets(store, picked.environment, { list: listVault })) ? "needsSecrets" : null;
   const computers = settings.onlyMyComputers ? answer.runners.filter((runner) => runner.mine) : answer.runners;
-  return [...computers.map(({ mine: _mine, ...runner }) => (barred === null ? runner : { ...runner, closed: barred })), box];
+  const open = (dedicated) => barred === null || (barred === "needsSecrets" && dedicated === true && dedicatedOn(session));
+  return [...computers.map(({ mine: _mine, dedicated, ...runner }) => (open(dedicated) ? runner : { ...runner, closed: barred })), box];
 }

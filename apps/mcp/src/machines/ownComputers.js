@@ -7,3 +7,6 @@ import { flagOn } from "../flags.js";
 
 export const OWN_COMPUTERS_FLAG = "bots.own-computers";
 export const ownComputersOn = (session) => flagOn(session, OWN_COMPUTERS_FLAG);
+/** A computer only for its owner's bots (computers.md, "A server only for your bots"): nothing without the switch above. */
+export const DEDICATED_FLAG = "bots.dedicated-computers";
+export const dedicatedOn = (session) => ownComputersOn(session) && flagOn(session, DEDICATED_FLAG);
