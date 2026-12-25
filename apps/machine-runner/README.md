@@ -37,38 +37,46 @@ per-user service):
 curl -fsSL https://raw.githubusercontent.com/Supa-Media/context/main/apps/machine-runner/install.sh | sh -s -- --service
 ```
 
-### A server with no screen
+### For bots: the system service
 
-A per-user service stops at logout unless lingering is on
-(`loginctl enable-linger $USER`). On a server, install the system unit
-instead: it starts at boot with nobody logged in, and still runs the runner as
-you, never as root on your behalf.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/Supa-Media/context/main/apps/machine-runner/install.sh | sh -s -- --service=system
-# or, with the runner already installed and paired:
-context-machine service install --system
-```
-
-Run it as the user the runner should run as, without `sudo`. It writes the
-unit into the runner's own folder and prints the one command that needs root:
+A computer set up as above does your own jobs and takes **no bots, no helpers
+and no turns**. Those need this computer's identity kept in an account of its
+own. On Linux or a Mac:
 
 ```sh
-sudo install -m 0644 -o root -g root ~/.context-machine/context-machine.service /etc/systemd/system/context-machine.service \
-  && sudo systemctl daemon-reload && sudo systemctl enable --now context-machine.service
+curl -fsSL https://raw.githubusercontent.com/Supa-Media/context/main/apps/machine-runner/install.sh | sudo sh -s -- --service=system
 ```
 
-The unit carries `User=<you>`, the runner's folder (`--dir`), and a `PATH`
-that holds where `claude` and `codex` are at install time, `~/.local/bin` and
-the system folders, so the tools are found with no login shell;
-`WantedBy=multi-user.target`, `Restart=always`. Sign the coding tool in as
-that user first (or from the computer's page in Context). A shell that is
-root in its own right installs the unit directly and the runner runs as root:
-a user of its own is better. Pairing still ends with a person's yes on the
-short code: a server is never trusted because it asked.
-`context-machine service uninstall --system` removes it. A Mac has no
-system-wide service yet (no LaunchDaemon): `--system` says so, and the
-per-user agent with automatic login is the way for a Mac nobody sits at.
+One command, and one administrator password. It pairs the computer (a person
+still says yes to the short code) and starts a service that starts with the
+computer, nobody logged in. Why it asks: the runner becomes three processes
+(`src/guard.rs`, `src/keeper.rs`):
+
+| Process | Account | Has |
+| --- | --- | --- |
+| `guard` | root | Starts the other two and puts updates in place. Reads nothing from them. |
+| `keep` | `context-machine` (`_contextmachine` on a Mac) | The key, the grant and the connection, in a folder only it opens. |
+| `work` | yours | The rules, the runs, Claude Code and Codex. Neither key nor grant. |
+
+- The program is in a folder only root changes: `/opt/context-machine`, or
+  `/Library/PrivilegedHelperTools/lc.context.machine`.
+- `keep` signs the hello of its own connection and nothing it is asked to.
+- `--for NAME` picks the account the work runs in (default: whoever ran
+  `sudo`). It is never root, and never one that can become root without a
+  password (`NOPASSWD` in sudoers, `nopass` in doas, the `docker` group, a
+  Docker socket it can open), or where that can't be checked. One way isn't
+  looked for: a root service that runs a program the person can change, as some
+  Homebrew services do. Don't run bots beside one. An account that becomes
+  one later stops taking bots.
+- An earlier pairing on the computer is given up, not moved. If Context doesn't
+  confirm that, the install says so, and the old computer has to be removed in
+  Context: until then a copy of its key would go on working. The computer is a
+  new one in Context, and its settings start fresh.
+- The program is not on anyone's PATH, so give its whole address:
+  `sudo /opt/context-machine/bin/context-machine forget` removes all of it, and
+  `service uninstall --system` in place of `forget` only the service. The
+  install prints the line for this computer.
+- The Mac app's own runner keeps its key in your account, so it takes no bots.
 
 ### Updates
 
@@ -78,7 +86,8 @@ after it starts and then every six hours it looks for a newer
 swaps the binary in, and once no job or install is under way restarts into it
 with the same arguments. The Mac app's runner never does (the app updates as a
 whole). `CONTEXT_MACHINE_AUTO_UPDATE=off` turns it off; `context-machine update`
-does it at once.
+does it at once. The system service's program is root's, so `guard` updates it the
+same way, and by hand it takes `sudo`.
 
 ## Commands
 
@@ -87,7 +96,7 @@ does it at once.
 | `pair [--endpoint URL] [--name NAME]` | Pairs with a short code. Every poll is signed with the machine key. |
 | `run` | Connects and takes jobs in the foreground. |
 | `status [--json]` | Pairing, tools, slots, today's and this week's use, and the `when` rule in effect; under `away`, whether the computer counts as away now and why (idle seconds, no screen, on battery). |
-| `service install\|uninstall [--system]`, `stop` | The background service: per user by default, or a systemd system unit that starts at boot (Linux). |
+| `service install\|uninstall [--system]`, `stop` | The background service: per user by default, or with `--system` and `sudo` the one that lets bots in (above). |
 | `update` | Updates to the newest release now and restarts the background service onto it. |
 | `forget` | Removes the service, the key, the grant and every run's files. |
 | `key [--json]` | Prints the public key (made on first use); with `--json`, `{publicKey, facts}`. |
@@ -166,6 +175,9 @@ The gateway checks the rules too, but the runner never trusts it to: every
   program, else the login manager's idle hint for this user's graphical and
   console sessions. A screen session that cannot be read counts as in use.
   The runner says it enforces this with the fact `whenRule: true`.
+- **Bots, turns and helpers only with the system service.** With the
+  per-user service or the Mac app the runner says none of `botRuns`,
+  `turnRuns` or `helperRuns`, and refuses each (`not_ready`) if one is sent.
 - **Bots.** An assignment with `kind: "bot"` (the fact `botRuns: true`) is a
   workspace bot's run. It runs only in the work folder (`@work`), never in
   one of the owner's folders, never with computer use, and is told it is a
@@ -265,11 +277,12 @@ restart.
 - Sabotage-tested: weakening the folder check, the secret guard, owner-only
   computer use, the day limit, the command-name check, the hello signature or
   a schema field name each fails its test. So does dropping the `away` check,
-  the login-name check on the system unit's `User=`, or exit code 3 for a
+  the login-name check on the system service, or exit code 3 for a
   revoked grant.
 
 ```sh
 cargo test                                               # unit + end-to-end with a fake CLI
 CONTEXT_TEST_CLAUDE="$(command -v claude)" cargo test --test e2e confined   # somebody else's bot, held by the real claude; calls no model
+cargo test --test e2e --config 'target."cfg(unix)".runner="sudo -E env CONTEXT_TEST_SYSTEM=1"' system   # the system service with two real accounts; changes this computer, and puts it back
 cargo test --test e2e live_claude -- --ignored --nocapture   # with the real, signed-in claude
 ```
