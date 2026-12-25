@@ -343,6 +343,7 @@ const FLAGS = Object.freeze({
   "tex.group-chat-cards": { guarded: true, label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },
   "tex.group-roster": { guarded: true, label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "bots.run-order": {
+    guarded: true,
     label: "Bot run order",
     description: "A bot's Setup has a Run order row, where its person picks which model providers back up its main one and in what order, and bot_run has order and order-save (SUPA-359). Off for everyone until its design and QA checks pass.",
     added: "2026-12-24",
