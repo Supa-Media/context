@@ -216,16 +216,17 @@ test("the words for what it waits for, and for what it may use", () => {
   expect(loginsWords({ status: undefined, problem: null })).toBeNull();
   expect(loginsLets("Ledger", "prod")).toBe("Lets Ledger run on your computer with its card and the Prod environment as they are now, setup script included.");
   expect(loginsLets("Ledger", null)).toBe("Lets Ledger run on your computer with its card as it is now.");
-  expect(loginsGiven({ hosts: [] })).toBe("No logins are saved for it yet.");
-  // Every website is named, and that a run may do there whatever the login allows.
-  expect(loginsGiven({ hosts: ["api.anthropic.com", "a.example", "b.example", "c.example"] })).toBe("It can use your saved logins for Claude, a.example, b.example and c.example, and do anything there that those logins allow. The logins stay in Context, never on the computer.");
+  expect(loginsGiven({ hosts: [], environment: null })).toBe("No logins are saved for it yet.");
+  expect(loginsGiven({ hosts: [], environment: "prod" })).toBe("No logins are saved for this environment yet. It can use any you save later, without asking you again.");
+  // Every website is named, that one saved later counts too, and that a run may do there whatever the login allows.
+  expect(loginsGiven({ hosts: ["api.anthropic.com", "a.example", "b.example", "c.example"], environment: "prod" })).toBe("It can use your saved logins for Claude, a.example, b.example and c.example, and any you save for this environment later, and do anything there that those logins allow. The logins stay in Context and are never sent to the computer.");
 });
 
 test("where the approval stands names the note that changed and when the yes was given", () => {
   const approvedAt = Date.UTC(2026, 11, 25, 19, 15);
   const stand = (approved: boolean, changed: BotLogins["changed"], at: number | null = approvedAt, environment: string | null = "prod") => loginsStand({ approved, changed, approvedAt: at, environment }, "America/New_York");
-  expect(stand(false, null, null)).toBe("Any change to its card or its environment needs your approval again.");
-  expect(stand(false, null, null, null)).toBe("Any change to its card needs your approval again.");
+  expect(stand(false, null, null)).toBe("Any change to its card or its environment note needs your approval again before it next starts there.");
+  expect(stand(false, null, null, null)).toBe("Any change to its card needs your approval again before it next starts there.");
   expect(stand(false, "card")).toBe("Its card changed since you approved it on Dec 25 at 2:15 PM. It won't start there until you approve it again.");
   expect(stand(false, "environment")).toContain("Its environment changed since");
   expect(stand(false, "both")).toContain("Its card and environment changed since");

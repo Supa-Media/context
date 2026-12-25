@@ -103,9 +103,11 @@ export const loginsLets = (bot: string, environment: string | null): string =>
     ? `Lets ${bot} run on your computer with its card as it is now.`
     : `Lets ${bot} run on your computer with its card and the ${titleOf(environment)} environment as they are now, setup script included.`;
 
-/** Which logins its runs may use, every website by name. */
-export const loginsGiven = ({ hosts }: Pick<BotLogins, "hosts">): string =>
-  hosts.length === 0 ? "No logins are saved for it yet." : `It can use your saved logins for ${listed(hosts.map((host) => NAMES[host] ?? host))}, and do anything there that those logins allow. The logins stay in Context, never on the computer.`;
+/** Which logins its runs may use, every website by name. One saved later counts too: the approval is of the two notes. */
+export function loginsGiven({ hosts, environment }: Pick<BotLogins, "hosts" | "environment">): string {
+  if (hosts.length > 0) return `It can use your saved logins for ${listed(hosts.map((host) => NAMES[host] ?? host))}, and any you save for this environment later, and do anything there that those logins allow. The logins stay in Context and are never sent to the computer.`;
+  return environment === null ? "No logins are saved for it yet." : "No logins are saved for this environment yet. It can use any you save later, without asking you again.";
+}
 
 /** What isn't approved: other people write there too. */
 export const LOGINS_NOT_COVERED = "Your approval doesn't cover its mail, its MEMORY.md or other notes beside its card. What somebody writes there can still steer it.";
@@ -115,7 +117,7 @@ export function loginsStand({ approved, changed, approvedAt, environment }: Pick
   const on = approvedAt === null ? "" : ` ${approvedOn(approvedAt, zone)}`;
   if (approved) return `Approved${on}. If you take it back, it can't start there, and a run going now loses its logins.`;
   if (changed !== null) return `${CHANGED[changed]} changed since you approved it${on === "" ? "" : ` on${on}`}. It won't start there until you approve it again.`;
-  return `Any change to its card${environment === null ? "" : " or its environment"} needs your approval again.`;
+  return `Any change to its card${environment === null ? "" : " or its environment note"} needs your approval again before it next starts there.`;
 }
 
 /** The bot whose Logins row its person left to read a note, so the row is open when they come back. */
