@@ -57,8 +57,22 @@ function replacementUpdate(baseSnapshot, targetText, diff) {
   return { base, update: Y.encodeStateAsUpdate(base, beforeVector) };
 }
 
-async function cachedReplacementUpdate(store, documentId, generation, expectedEtag, text, baseSnapshot, diff) {
-  const key = await operationKey(documentId, expectedEtag, text);
+/** How many applied replacements a document remembers, so a resend can be recognised. */
+const REMEMBERED_SENDS = 64;
+
+function withSend(state, send) {
+  const sends = Array.isArray(state.sends) ? state.sends : [];
+  return [...sends, send].slice(-REMEMBERED_SENDS);
+}
+
+/** Remember a send that changed nothing, so a resend of it changes nothing either. */
+async function rememberSend(store, loaded, send) {
+  const next = { ...loaded.state, sends: withSend(loaded.state, send) };
+  const written = await put(store, loaded.head.stateKey, JSON.stringify(next), { etagMatches: loaded.stateEtag });
+  return written ? makeResult(next, loaded.revision) : null;
+}
+
+async function cachedReplacementUpdate(store, key, documentId, generation, expectedEtag, text, baseSnapshot, diff) {
   const existing = await readObject(store, key);
   if (existing) {
     const value = parseJson(existing.text, "replacement operation");
@@ -124,6 +138,11 @@ export async function replaceText(store, path, input) {
     // is somebody else's edit, so the write is a conflict rather than a merge.
     // Checked on every attempt, so a commit lost to a race is refused too.
     if (input.onlyCurrent === true) assertExpectedRevision(loaded.state, input.expectedEtag);
+    // The same base and text again is a resend whose first answer was lost. It
+    // already had its effect; merging it into whatever was edited since would
+    // add its words a second time. Remembered in the same write that applies it.
+    const send = await operationKey(loaded.state.documentId, input.expectedEtag, input.text);
+    if (Array.isArray(loaded.state.sends) && loaded.state.sends.includes(send)) return makeResult(loaded.state, loaded.revision);
     let baseRevision;
     const tokenMatch = /^c2\.([A-Za-z0-9-]+)\.([A-Za-z0-9-]+)$/.exec(input.expectedEtag);
     if (tokenMatch) {
@@ -143,17 +162,26 @@ export async function replaceText(store, path, input) {
     const current = docFromSnapshot(loaded.revision.value.snapshot);
     // The writer's own typing, replayed against a base from before it landed,
     // must not be inserted a second time. See `replay.js`.
-    const replay = replayResolution(docFromSnapshot(baseRevision.value.snapshot), current, input.text, diff);
-    if (replay === "unchanged") return makeResult(loaded.state, loaded.revision);
+    const base = docFromSnapshot(baseRevision.value.snapshot);
+    const replay = replayResolution(base, current, input.text, diff);
+    if (replay === "unchanged") {
+      // Text equal to its own base asks for nothing, then or later.
+      if (base.getText("note").toString() === input.text) return makeResult(loaded.state, loaded.revision);
+      const result = await rememberSend(store, loaded, send);
+      if (result) return result;
+      loaded = await ready(store, path);
+      continue;
+    }
     if (replay === "rebase") {
       applyTextDiff(current, input.text, diff);
-      const result = await commitSnapshot(store, path, loaded, loaded.state.documentId, current);
+      const result = await commitSnapshot(store, path, loaded, loaded.state.documentId, current, withSend(loaded.state, send));
       if (result) return result;
       loaded = await ready(store, path);
       continue;
     }
     const update = await cachedReplacementUpdate(
       store,
+      send,
       loaded.state.documentId,
       loaded.state.generation,
       input.expectedEtag,
@@ -162,7 +190,7 @@ export async function replaceText(store, path, input) {
       diff,
     );
     applyUpdateTo(current, update);
-    const result = await commitSnapshot(store, path, loaded, loaded.state.documentId, current);
+    const result = await commitSnapshot(store, path, loaded, loaded.state.documentId, current, withSend(loaded.state, send));
     if (result) return result;
     loaded = await ready(store, path);
   }

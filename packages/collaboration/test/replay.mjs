@@ -257,3 +257,54 @@ test("a replay after the writer retitled the note keeps one copy", async () => {
   const replayed = await replaceText(store, "kings.md", { documentId: typed.documentId, expectedEtag: created, text: desired });
   assert.equal(replayed.text, desired);
 });
+
+const SONGS = "# List\n- [ ] Print song sheets\n## End\n";
+
+for (const [name, at, desired] of [
+  ["above the original", "# List\n".length, "# List\n- [ ] Print song sheets\n- [ ] Tea\n## End\n"],
+  ["below the original", SONGS.indexOf("## End"), "# List\n- [ ] Tea\n- [ ] Print song sheets\n## End\n"],
+]) {
+  test(`a peer's repeat of a line the writer already had is kept: ${name}`, async () => {
+    const store = new MemoryStore();
+    store.seed("list.md", SONGS);
+    const writer = await readDocument(store, "list.md");
+    await peerEdit(store, "list.md", (note) => note.insert(at, "- [ ] Print song sheets\n"));
+    const merged = await replaceText(store, "list.md", { documentId: writer.documentId, expectedEtag: writer.etag, text: desired });
+    assert.equal(occurrences(merged.text, "Print song sheets"), 2, JSON.stringify(merged.text));
+    assert.equal(occurrences(merged.text, "Tea"), 1);
+  });
+}
+
+// The answer to a save is lost, someone else edits, and the same save arrives again.
+const MINE = "Ask Tunde about parking on Friday\n";
+const PAGE = "Opening line\nSecond line\n";
+
+for (const [name, edit] of [
+  ["adds above", (note) => note.insert(0, "Peer line\n")],
+  ["adds at the end", (note) => note.insert(note.length, "Peer line\n")],
+  ["deletes a line", (note) => note.delete(0, "Opening line\n".length)],
+  ["rewrites a line", (note) => { note.delete(0, "Opening".length); note.insert(0, "Closing"); }],
+  ["deletes the sent words", (note) => note.delete(note.toString().indexOf(MINE), MINE.length)],
+]) {
+  for (const [kind, first] of [
+    ["merged with the base", null],
+    ["applied to the current text", "typed"],
+    ["changing nothing", "landed"],
+  ]) {
+    test(`the same save twice changes the note once: ${kind}, then a peer ${name}`, async () => {
+      const store = new MemoryStore();
+      store.seed("page.md", PAGE);
+      const writer = await readDocument(store, "page.md");
+      // Some of the writer's words reach the document before the whole save does.
+      if (first === "typed") await peerEdit(store, "page.md", (note) => note.insert(note.length, "Ask Tunde"));
+      if (first === "landed") await peerEdit(store, "page.md", (note) => note.insert(note.length, MINE));
+      const input = { documentId: writer.documentId, expectedEtag: writer.etag, text: PAGE + MINE };
+      const saved = await replaceText(store, "page.md", input);
+      assert.equal(saved.text, PAGE + MINE);
+      const edited = await peerEdit(store, "page.md", edit);
+      const resent = await replaceText(store, "page.md", input);
+      assert.equal(resent.text, edited.text);
+      assert.equal(resent.etag, edited.etag);
+    });
+  }
+}
