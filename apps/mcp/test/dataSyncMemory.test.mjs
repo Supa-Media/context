@@ -12,7 +12,9 @@
  *    blank line keeps every row" fails (12,000 rows became the one just fetched, 2026-12-25).
  * 7. `readSheet` passing on text that parses to no columns: "text with no header is never written over" fails.
  * 8. `rowEnd` parsing again at every line end to ask whether a quote is open: "long quoted cells" fails.
- * 9. `rowEnd` opening a quote in the middle of a cell, or not again after `""`: "any quotes at all" fails.
+ * 9. `rowEnd` passing over a line that ends in `\r` alone, or `head` without its `"\n"`: "a header with an odd line
+ *    end" fails (rows beside the header were read again with every piece, Bug Basher and Workhorse, 2026-12-25).
+ * 10. `rowEnd` opening a quote in the middle of a cell, or not again after `""`: "any quotes at all" fails.
  */
 
 import { test } from "node:test";
@@ -59,6 +61,21 @@ test("any quotes at all, closed or not, parse in pieces as they do whole", () =>
     assert.ok(JSON.stringify([pieced.columns, pieced.rows, pieced.tooLarge]) === JSON.stringify([whole.columns, whole.rows, whole.tooLarge]), `round ${round}`);
     assert.equal(pieced.errors.some((error) => error.lossy), whole.errors.some((error) => error.lossy), `round ${round}`);
   }
+});
+
+test("a header with an odd line end or start is read once, and a file of blank lines quickly", () => {
+  const rows = (eol) => Array.from({ length: 12_000 }, (_, n) => `${n},${"words ".repeat(8)}${eol}`).join("");
+  for (const start of ["id,words\r", "\r\rid,words\r", '\n\ufeff"id",words\n', "\ufeff\nid,words\r\n", '\ufeff""\r\n""\nid,words\r', '"id\r",words\r'])
+    for (const eol of ["\n", "\r\n", "\r"]) {
+      const text = `${start}first,row\n${rows(eol)}`;
+      const whole = parseSheet(text);
+      const pieced = parseSheetInPieces(text);
+      assert.equal(pieced.rows.length, 12_001, JSON.stringify(start + eol));
+      assert.ok(JSON.stringify([pieced.columns, pieced.rows]) === JSON.stringify([whole.columns, whole.rows]), JSON.stringify(start + eol));
+    }
+  const from = process.cpuUsage().user;
+  assert.deepEqual(parseSheetInPieces("\n".repeat(2_000_000)).columns, []);
+  assert.ok((process.cpuUsage().user - from) / 1000 < 3_000, "2 MB of blank lines");
 });
 
 test("long quoted cells, or a quote never closed, take no longer to read in pieces", () => {

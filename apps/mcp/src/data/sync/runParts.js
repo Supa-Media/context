@@ -126,7 +126,10 @@ function rowEnd(text, from, least) {
       if (at + 1 - from > least) return at + 1;
       empty = true;
     } else if (ch === "\r") {
-      if (text[at + 1] !== "\n") empty = true;
+      if (text[at + 1] !== "\n") {
+        if (at + 1 - from > least) return at + 1;
+        empty = true;
+      }
     } else if (ch === '"' && empty) quoted = true;
     else empty = ch === ",";
   }
@@ -142,15 +145,16 @@ function rowEnd(text, from, least) {
  */
 export function parseSheetInPieces(text) {
   if (text.length <= PIECE || new TextEncoder().encode(text).byteLength > MAX_SHEET_BYTES) return parseSheet(text);
-  let from = 0;
-  let head;
-  let sheet;
-  do {
-    const to = rowEnd(text, from, 0);
-    head = text.slice(from, to);
-    sheet = parseSheet(head);
-    from = to;
-  } while (sheet.columns.length === 0 && from < text.length);
+  let start = 0;
+  let from = rowEnd(text, 0, 0);
+  // A row of nothing: at most `""` and its line end, after the mark that may start the text.
+  while (from < text.length && /^(?:"")?[\r\n]+$/.test(text.slice(start, Math.min(from, start + 6)).replace(start === 0 ? "\ufeff" : "", ""))) {
+    start = from;
+    from = rowEnd(text, start, 0);
+  }
+  // The parser drops a byte order mark that starts its text, so a header further down is kept from starting it.
+  const head = (start > 0 ? "\n" : "") + text.slice(start, from);
+  const sheet = parseSheet(head);
   while (from < text.length) {
     const to = rowEnd(text, from, PIECE);
     const piece = parseSheet(head + text.slice(from, to));
