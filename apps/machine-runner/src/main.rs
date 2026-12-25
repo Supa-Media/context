@@ -8,6 +8,7 @@ mod codex;
 mod confine;
 mod conn;
 mod drive;
+mod ending;
 mod facts;
 mod hook;
 mod idle;
@@ -31,6 +32,7 @@ mod workdir;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
+use ending::{app_gone, exit_code, shutdown, watch_stdin, Ended};
 use state::State;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -163,11 +165,6 @@ enum ServiceAction {
         #[arg(long)]
         system: bool,
     },
-}
-
-/// The exit code for an error: the gateway's goodbye has its own (`Ended`), anything else is 1.
-fn exit_code(e: &anyhow::Error) -> i32 {
-    e.downcast_ref::<Ended>().map_or(1, Ended::exit_code)
 }
 
 #[tokio::main]
@@ -422,45 +419,6 @@ fn dial_url(opts: &RunOpts, saved: &state::Machine, endpoint: &str) -> Result<St
     Ok(url)
 }
 
-/// The gateway ended this runner for good. The app that started it decides what to do by the exit code: the Mac app
-/// (`apps/desktop/src/main/machineRunner.ts`) knows only `EXIT_GRANT_REFUSED`, the Tauri one
-/// (`apps/desktop-tauri/crates/machine-host`) all of them.
-#[derive(Debug)]
-struct Ended(protocol::GoodbyeReason);
-
-/// The machine grant is dead: the owner disconnected this computer in Context, or the gateway no longer knows it.
-pub(crate) const EXIT_GRANT_REFUSED: i32 = 3;
-/// The grant does not go with this machine's key.
-const EXIT_WRONG_KEY: i32 = 4;
-/// Another runner connected as this machine.
-const EXIT_REPLACED: i32 = 5;
-
-impl Ended {
-    fn exit_code(&self) -> i32 {
-        use protocol::GoodbyeReason::*;
-        match self.0 {
-            Revoked => EXIT_GRANT_REFUSED,
-            BadSignature => EXIT_WRONG_KEY,
-            Replaced => EXIT_REPLACED,
-            Protocol => 1,
-        }
-    }
-}
-
-impl std::fmt::Display for Ended {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        use protocol::GoodbyeReason::*;
-        f.write_str(match self.0 {
-            Revoked => "this machine was disconnected in Context; run `context-machine pair` to connect it again",
-            Replaced => "another runner connected as this machine",
-            BadSignature => "the gateway did not accept this machine's key; run `context-machine pair` again",
-            Protocol => "the gateway did not understand this runner; update it",
-        })
-    }
-}
-
-impl std::error::Error for Ended {}
-
 pub(crate) async fn run(state: State, opts: &RunOpts) -> Result<()> {
     let app = opts.stop_with_stdin.then(watch_stdin);
     let say = |line: serde_json::Value| {
@@ -625,70 +583,9 @@ async fn status_lines(m: machine::Machine, mut conn: tokio::sync::watch::Receive
     }
 }
 
-/// How long a runner whose app is gone has to stop on its own.
-const LAST_WAIT: Duration = Duration::from_secs(10);
-
-/// Hears when stdin closes. The system closes it however the app ends, a crash and a force quit included, and a Mac has
-/// no other signal for that. A thread of its own, so it is heard even when the rest is stuck.
-fn watch_stdin() -> tokio::sync::oneshot::Receiver<()> {
-    let (tell, heard) = tokio::sync::oneshot::channel();
-    std::thread::spawn(move || {
-        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
-        let _ = tell.send(());
-        std::thread::sleep(LAST_WAIT);
-        std::process::exit(1);
-    });
-    heard
-}
-
-async fn app_gone(app: Option<tokio::sync::oneshot::Receiver<()>>) {
-    match app {
-        Some(app) => {
-            let _ = app.await;
-        }
-        None => std::future::pending().await,
-    }
-}
-
-async fn shutdown() {
-    #[cfg(unix)]
-    {
-        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("signal handler");
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            _ = term.recv() => {}
-        }
-    }
-    #[cfg(not(unix))]
-    let _ = tokio::signal::ctrl_c().await;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The Mac app clears its stored grant only on exit code 3
-    /// (`EXIT_GRANT_REFUSED` in `machineRunner.ts`). `run` used to exit 1 for
-    /// every error, so a disconnected Mac kept trying a dead grant. The Tauri
-    /// app also tells 4 and 5 apart.
-    #[test]
-    fn a_revoked_grant_exits_3_and_nothing_else_does() {
-        use protocol::GoodbyeReason::*;
-        let ended = |reason| anyhow::Error::from(Ended(reason));
-        for (reason, code) in [
-            (Revoked, 3),
-            (BadSignature, 4),
-            (Replaced, 5),
-            (Protocol, 1),
-        ] {
-            assert_eq!(exit_code(&ended(reason)), code, "{reason:?}");
-        }
-        assert_eq!(exit_code(&anyhow::anyhow!("pair first")), 1);
-        // Context added on the way up does not hide it.
-        assert_eq!(exit_code(&ended(Revoked).context("run")), 3);
-        assert!(format!("{:#}", ended(Revoked)).contains("context-machine pair"));
-    }
 
     #[test]
     fn status_says_the_when_rule_and_why_it_counts_as_away_or_not() {
