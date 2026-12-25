@@ -14,7 +14,7 @@ const { engineLinesOf } = engineChoice;
 
 export const BOTS_ON_TEX_FLAG = "bots.on-tex";
 
-/** A bot's own turns on a computer (SUPA-367): off for everyone until the login route has passed its reviews. */
+/** A bot's own turns on a computer (SUPA-367), for staff: it answers on that computer's own sign-in, as the bot runner's runs there do. */
 export const TURNS_ON_COMPUTERS_FLAG = "bots.turns-on-computers";
 
 const placeOnTex = (card) => {

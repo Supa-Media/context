@@ -56,7 +56,8 @@ reading or cancelling it, that grant runs out by itself.
 
 A bot on Tex whose card says `runs_on: computer` has its messages read by the coding tool there, and our own models are
 its backup (Dev2, 2026-12-25). Tex starts it on the same route with the bot's run grant and `kind: "turn"`, behind
-`bots.turns-on-computers`, off for staff too until the login route has passed its reviews. It is a bot's helper in
+`bots.turns-on-computers` (staff). The tool answers on that computer's own sign-in, as a run the bot runner starts there
+does, and a card moves only by asking for a computer itself. It is a bot's helper in
 every way above, its marked grant included, so it starts, messages and ends nothing itself. It is held closer in three:
 
 - the card itself must say `runs_on: computer`, and the tool is the card's `harness:`;
