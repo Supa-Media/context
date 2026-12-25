@@ -2,12 +2,9 @@ import type { Dispatch, SetStateAction } from "react";
 import { checkoutOutcomeFrom } from "@context/shared";
 import { inviteHref } from "../../auth/redirect";
 import { Confirm } from "../files/Dialogs";
-import { recentPaths, type HistoryState } from "../files/history";
 import { NO_PENDING } from "../files/pendingMarks";
-import { RecentSheet } from "../files/RecentSheet";
 import { saveChip } from "../files/status";
 import { SyncSheet } from "../files/SyncSheet";
-import { TreeSheet } from "../files/TreeSheet";
 import type { useTabs } from "../files/useTabs";
 import { noteHref, settingsHref, type settingsFromQuery } from "../nav";
 import { AgentSetupOverlay } from "../../agentSetup/AgentSetupOverlayEntry";
@@ -18,77 +15,11 @@ import { selectedContext, type ConsoleData } from "../types";
 import type { ConsoleRouter } from "./types";
 
 /*
-  The sheets and dialogs the console layout mounts over the frame: Recent,
+  The sheets and dialogs the console layout mounts over the frame:
   sync, settings and the close-tab confirm. Each is a function returning the
   element (or `null`) rather than a component, so the children `AppFrame`
   receives are exactly the ones it received when these were inline.
 */
-
-export function consoleRecentSheet({
-  recentOpen,
-  phone,
-  somewhereToGo,
-  history,
-  data,
-  setRecentOpen,
-}: {
-  recentOpen: boolean;
-  phone: boolean;
-  somewhereToGo: boolean;
-  history: HistoryState;
-  data: ConsoleData;
-  setRecentOpen: Dispatch<SetStateAction<boolean>>;
-}) {
-  /*
-    The Recent sheet, mounted only where there is a control that opens it.
-    It closes itself when the list empties (see its effect), and the guard
-    on `somewhereToGo` is what stops it re-opening onto a single row
-    pointing at the note already on screen — a context switch clears the
-    history from under it, and this component sits above the route that
-    does that.
-
-    `select` rather than `router`: the note is a selection this browser
-    holds, the URL follows it through `useNoteAddress`, and asking the
-    router to navigate instead remounts the route under the press. See
-    `docs/decisions/app-and-console.md` on the breadcrumb root, which is
-    the same press taking the same shortcut for the same reason.
-  */
-  return (
-    recentOpen && phone && somewhereToGo ? (
-      <RecentSheet
-        paths={recentPaths(history)}
-        currentPath={data.files.selectedPath}
-        pendingStateFor={data.files.pending?.stateFor}
-        onOpen={(path) => {
-          data.files.select(path);
-          setRecentOpen(false);
-        }}
-        onDismiss={() => setRecentOpen(false)}
-      />
-    ) : null
-  );
-}
-
-/** The folder key's sheet: the whole tree, on a phone. See `TreeSheet`. */
-export function consoleTreeSheet({
-  treeSheetOpen,
-  phone,
-  browsing,
-  data,
-  contextLabel,
-  setTreeSheetOpen,
-}: {
-  treeSheetOpen: boolean;
-  phone: boolean;
-  browsing: boolean;
-  data: ConsoleData;
-  contextLabel: string;
-  setTreeSheetOpen: Dispatch<SetStateAction<boolean>>;
-}) {
-  return treeSheetOpen && phone && browsing ? (
-    <TreeSheet files={data.files} title={contextLabel} onDismiss={() => setTreeSheetOpen(false)} />
-  ) : null;
-}
 
 export function consoleSyncSheet({
   syncOpen,
@@ -104,8 +35,10 @@ export function consoleSyncSheet({
   closeSync: () => void;
 }) {
   /*
-    The phone's sync sheet. `select` for the reason the Recent sheet
-    above uses it — and opening a note is the whole answer the sheet
+    The phone's sync sheet. `select` rather than `router`: the note is a
+    selection this browser holds, the URL follows it through
+    `useNoteAddress`, and asking the router to navigate instead remounts the
+    route under the press. Opening a note is the whole answer the sheet
     offers: a waiting write is checked by looking at it, and a parked one
     is restored as a conflict the moment its note opens (`open` in
     `useFileBrowser`), which is where its three answers are.

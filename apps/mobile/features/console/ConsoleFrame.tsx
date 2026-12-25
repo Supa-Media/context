@@ -31,7 +31,6 @@ import { type Dialog } from "./files/Explorer";
 import { useSignOutFlow } from "./useSignOutFlow";
 import { useTabs } from "./files/useTabs";
 import { TabStrip } from "./files/TabStrip";
-import { hasSomewhereToGo } from "./files/history";
 import { NO_PICK, type TreePick } from "./files/selection";
 import { useUnsavedGuard } from "./files/useUnsavedGuard";
 import { atName } from "./format";
@@ -80,8 +79,6 @@ import {
 import { consoleNavBandNodes } from "./layout/navBand";
 import {
   consoleCloseTabConfirm,
-  consoleRecentSheet,
-  consoleTreeSheet,
   consoleAgentSetup,
   consoleSettings,
   consoleSyncSheet,
@@ -177,20 +174,6 @@ export function ConsoleFrame({
     if (!paletteOpen) setSearchScope(null);
   }, [paletteOpen]);
   /*
-    The phone's answer to the tab strip: a Recent sheet over `history`, where
-    the tab count and its switcher used to be. `RecentSheet.tsx` carries the
-    whole argument — the short version is that nothing on a phone could open a
-    second tab, so the count could only ever read `1` and its × was a no-op you
-    could watch.
-
-    Held here beside `history` for the reason the tab state is: the sheet acts
-    on that model, and a piece of state living one level down from the thing it
-    opens is a ref waiting to be written.
-  */
-  const [recentOpen, setRecentOpen] = useState(false);
-  // The folder key's tree sheet (`TreeSheet`), beside Recent for the same reason.
-  const [treeSheetOpen, setTreeSheetOpen] = useState(false);
-  /*
     The phone's sync sheet, behind the pill in its header. A phone has no
     status strip, so this is where "which notes?" is answered there — see
     `SyncSheet.tsx`.
@@ -282,32 +265,6 @@ export function ConsoleFrame({
   const { search, paletteItems, recent, places } = usePaletteSearch({
     data, insideContext, current, paletteOpen, history, scope: searchScope, phone,
   });
-  /*
-    A panel is not a preference — `frame.ts` states the rule for its own two,
-    and this is a third one living outside it. The sheet can only be raised on
-    a phone, on Browse; rotating a tablet out of compact, or walking to Map,
-    leaves nothing on screen that could put it away. Without this it comes back
-    the moment you rotate home, over a note you never asked about.
-
-    Cleared rather than merely not rendered, because "not rendered" is what
-    makes it come back: the flag would still be true.
-  */
-  useEffect(() => {
-    if (!phone || !browsing) {
-      setRecentOpen(false);
-      setTreeSheetOpen(false);
-    }
-  }, [phone, browsing]);
-
-  /**
-   * Whether the Recent sheet has anywhere to send you.
-   *
-   * The list itself is built where it is drawn, below: this runs on every
-   * render of the whole console and the sheet is closed for nearly all of them,
-   * so the cheap `.some()` is the one that belongs up here.
-   */
-  const somewhereToGo = hasSomewhereToGo(history, data.files.selectedPath);
-
   const { nav: layoutNav, closeTab } = useConsoleCommands({ tabs, step, history, data, setClosingTab });
   const nav = useNavWithTags(layoutNav, data, phone, router);
 
@@ -661,8 +618,6 @@ export function ConsoleFrame({
           paletteOpen={
             paletteOpen ||
             treeOverlay ||
-            recentOpen ||
-            treeSheetOpen ||
             syncOpen ||
             actionsOpen ||
             openSettingsSection !== null ||
@@ -691,14 +646,6 @@ export function ConsoleFrame({
             {children}
           </EditorRegion>
         </NavBandProvider>
-
-        {consoleRecentSheet({
-          recentOpen, phone, somewhereToGo, history, data, setRecentOpen,
-        })}
-
-        {consoleTreeSheet({
-          treeSheetOpen, phone, browsing, data, contextLabel, setTreeSheetOpen,
-        })}
 
         {consoleSyncSheet({
           syncOpen, browsing, data, setSyncOpen, closeSync,
