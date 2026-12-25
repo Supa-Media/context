@@ -21,6 +21,16 @@ appId: lc.context.mobile
 - tapOn: { text: "Add|Done|Add \\(.*" }
 - extendedWaitUntil: { visible: "Uploading", timeout: 10000 }
 - takeScreenshot: states-3-uploading
+# Removed while it goes up: it leaves at once, and the store below says the sender gave up.
+- tapOn: { id: "agent-mail-attached-out", index: 0 }
+- extendedWaitUntil: { notVisible: { id: "agent-mail-attached" }, timeout: 5000 }
+- takeScreenshot: states-3b-removed
+- tapOn: { id: "agent-mail-attach" }
+- tapOn: "Photos"
+- waitForAnimationToEnd: { timeout: 8000 }
+- tapOn: { id: "PXGGridLayout-Info", index: 0 }
+- tapOn: { text: "Add|Done|Add \\(.*" }
+- extendedWaitUntil: { visible: "Uploading", timeout: 10000 }
 - extendedWaitUntil: { notVisible: "Uploading", timeout: 60000 }
 - runScript: { file: mode.js, env: { MODE: "drop" } }
 - tapOn: { id: "agent-mail-attach" }

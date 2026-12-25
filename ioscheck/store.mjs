@@ -14,6 +14,7 @@ createServer((ask, answer) => {
   const from = Date.now(), n = (asks += 1), ping = ask.url === "/ping";
   if (!ping) log(`#${n} begins, says ${ask.headers["content-length"] ?? "?"} bytes`);
   ask.on("aborted", () => log(`#${n} given up by the sender after ${Date.now() - from} ms`));
+  answer.on("close", () => { if (!answer.writableEnded && mode === "slow") log(`#${n} given up while it waited for its answer`); });
   const parts = [];
   ask.on("data", (part) => parts.push(part));
   ask.on("end", () => {
