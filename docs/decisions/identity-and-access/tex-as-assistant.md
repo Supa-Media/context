@@ -51,7 +51,8 @@ simply the person's: every bot stood twice in their Mail, once for each position
   answers a colleague only from what the whole workspace can read, and takes a read that does not say so as private.
 - **What stays as it was.** Asks from before the switch, comments that ask the position, and what the person writes there
   themselves.
-- **`CONTEXT_TEX_INBOX`**, "on" or a list of workspaces, off in production until Tex's own half is on: alone, it would only
+- **`CONTEXT_TEX_INBOX`**, "on" or a list of workspaces, in production only the scratch workspace
+  tex-do-check, until a test there passes with the real Tex. Without Tex's own half, it would only
   make mail wait two hours. Turned off, everything open is on the person's page again at once.
 
 **What replacing it costs.** Making the position the person's again brings back the second row for every bot. Dropping the
