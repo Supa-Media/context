@@ -9,12 +9,13 @@
  * the Electron app to this shell. `--runs N` sets how many
  * launches are timed, and `--beside another.app` times that one in turn with it.
  * `--sound` says a meeting can be recorded here, as under
- * `linux-desk.sh` or after `mac-desk.sh`. `--name` is what the app calls itself to the page: the
+ * `linux-desk.sh` or after `mac-desk.sh`. `--messages off|on` says whether
+ * this Mac app is meant to read Messages, and checks that. `--name` is what the app calls itself to the page: the
  * released Electron app says "@context/desktop", its replacement "context-desktop".
  */
 
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +23,7 @@ import { newMeetingId } from "@context/meetings";
 import * as judge from "./judge.mjs";
 import { channelsOf, Gateway, kindsOf } from "./gateway.mjs";
 import { Origin, probeBundle } from "./server.mjs";
-import { launch, memoryOf, openApp, shellFrom, sizeOf, smokeReport, webkitHelpers, within } from "./shell.mjs";
+import { identifierOf, launch, memoryOf, openApp, shellFrom, sizeOf, smokeReport, webkitHelpers, within } from "./shell.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -188,6 +189,34 @@ const checks = {
     for (let waited = 0; waited < 90 && !kindsOf(gateway, meeting).includes("finalize"); waited += 1) await new Promise((resolve) => setTimeout(resolve, 1_000));
     note(judge.judgeOfflineMeeting({ ended: ended?.body ?? null, early, sent: kindsOf(gateway, meeting), heard: channelsOf(gateway, meeting) }));
     await running.stop();
+    await gateway.stop();
+  },
+  /**
+   * `--messages off` for the released app and `on` for Context Preview. The
+   * setting is on in both, as somebody coming from the Electron app has it.
+   * Only on a throwaway Mac: it starts the app as a person's own copy.
+   */
+  async messages({ home, page, note, say }) {
+    if (option("--messages") === null) return;
+    if (!process.env.CI || process.platform !== "darwin" || !shell.bundle) throw new Error("--messages checks a Mac bundle, in CI only");
+    const texts = join(homedir(), "Library/Messages");
+    mkdirSync(texts, { recursive: true });
+    if (!existsSync(join(texts, "chat.db"))) writeFileSync(join(texts, "chat.db"), "");
+    const gateway = await new Gateway(home.url).start();
+    const on = profile();
+    writeFileSync(join(on, "settings.json"), JSON.stringify({ version: 1, gatewayEndpoint: gateway.endpoint, transcription: "cloud", messagesBackup: true }));
+    const watching = spawn("log", ["stream", "--level", "debug", "--style", "compact", "--predicate", 'process == "tccd"'], { stdio: ["ignore", "pipe", "ignore"] });
+    let log = "";
+    watching.stdout.on("data", (chunk) => (log += chunk));
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    const running = openApp(shell, { profile: on, url: page("messages", { gateway: gateway.url }) });
+    const seen = await home.report("messages", 90_000);
+    if (seen === null) say.push(`      no report; the shell said: ${running.output.trim().slice(-600) || "nothing"}`);
+    await running.stop();
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    watching.kill();
+    const asks = judge.fullDiskAsks(log, identifierOf(shell.bundle));
+    note(judge.judgeMessages({ on: option("--messages") === "on", body: seen?.body ?? null, gateway: gateway.endpoint, paths: gateway.paths, logged: log.split("\n").filter((each) => each.includes("msgID=")).length, asks }));
     await gateway.stop();
   },
   /** Where the shell keeps its files when nobody tells it. Only on a throwaway machine. */

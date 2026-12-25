@@ -182,6 +182,13 @@ jobs:
       - name: Verify
         working-directory: apps/desktop
         run: node verify/src/run.mjs --app "$INSTALLED" --runs 0 --out "$RUNNER_TEMP/signed.json"
+      - name: Messages is off in the released app, and on in Context Preview
+        if: always()
+        working-directory: apps/desktop
+        run: |
+          xattr -dr com.apple.quarantine "$INSTALLED"
+          case "$INSTALLED" in *Preview*) reads=on ;; *) reads=off ;; esac
+          node verify/src/run.mjs --app "$INSTALLED" --runs 0 --only messages --messages "$reads" --out "$RUNNER_TEMP/messages.json"
       - name: Record an offline meeting
         if: always()
         working-directory: apps/desktop

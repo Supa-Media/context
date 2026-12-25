@@ -38,6 +38,8 @@ export class Gateway {
   authorize = null;
   /** What arrived, in order: `{ path, body, authorized }`. */
   received = [];
+  /** Every path anything asked for, WebSockets included. */
+  paths = [];
 
   /** `consoleUrl` is where a parked approval is sent to be answered. */
   constructor(consoleUrl) {
@@ -73,6 +75,7 @@ export class Gateway {
 
   #answer(request, text, response) {
     const url = new URL(request.url, this.url);
+    this.paths.push(url.pathname);
     const json = (status, body) =>
       response.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": "*" }).end(JSON.stringify(body));
 

@@ -197,6 +197,33 @@ export function judgeOfflineMeeting({ ended, early, sent, heard }) {
   ];
 }
 
+/** Which requests in macOS's privacy log were this app asking for Full Disk Access. Its lines about one request share an id. */
+export function fullDiskAsks(log, id) {
+  const requests = new Map();
+  for (const text of log.split("\n")) {
+    const request = /msgID=([\d.]+)/.exec(text)?.[1];
+    if (request !== undefined) requests.set(request, `${requests.get(request) ?? ""}\n${text}`);
+  }
+  const named = new RegExp(`(?<![\\w.])${id.replaceAll(".", "\\.")}(?![\\w.])`);
+  return [...requests.values()].filter((about) => about.includes("kTCCServiceSystemPolicyAllFiles") && named.test(about)).length;
+}
+
+/** `on` is whether this build is meant to read Messages. The released app is not, and Context Preview shows that each row can fail. */
+export function judgeMessages({ on, body, gateway, paths, logged, asks }) {
+  const status = valueOf(body?.status);
+  const dials = paths.filter((path) => path === "/messages/mac/socket").length;
+  const extras = ["backup", "live", "sending"].filter((name) => status?.[name] !== undefined);
+  return [
+    row("Messages: the app connected to the stand-in gateway", body?.gateway === gateway, show(body)),
+    row("Messages: macOS's privacy log was read", logged > 0, `${logged} lines`),
+    on
+      ? row("Messages: status says it reads them", status?.live !== undefined, show(status))
+      : row("Messages: status says it is off, with no backup", status?.enabled === false && extras.length === 0, show(status)),
+    row(`Messages: ${on ? "it opens" : "it opens no"} line to the gateway for them`, dials > 0 === on, `${dials} opened`),
+    row(`Messages: ${on ? "it asks" : "it never asks"} for Full Disk Access`, asks > 0 === on, `${asks} asked`),
+  ];
+}
+
 export function judgeUpgrade({ before, after, mark }) {
   const was = before?.outbox?.value?.pending;
   const now = after?.outbox?.value?.pending;
