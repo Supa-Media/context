@@ -153,6 +153,7 @@ pub fn open(plumbing: &Plumbing) -> Result<Arc<Meetings>, String> {
         tokens: plumbing.tokens.clone(),
         events: plumbing.events.clone(),
         queue: Arc::new(Queue(outbox)),
+        audio_key: plumbing.audio_key.clone(),
         computer: gethostname::gethostname().to_string_lossy().into_owned(),
         app_version: env!("CARGO_PKG_VERSION").into(),
     })
@@ -170,6 +171,7 @@ fn counts(status: Status) -> OutboxStatus {
 mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
 
     use async_trait::async_trait;
@@ -206,15 +208,37 @@ mod tests {
 
     type Asked = Arc<Mutex<Vec<(String, Value)>>>;
 
+    /// A keychain, as far as the recorder can tell.
+    #[derive(Default)]
+    struct Keychain(context_connection::MemoryStore);
+
+    impl context_connection::SecretStore for Keychain {
+        fn encrypted(&self) -> bool {
+            true
+        }
+        fn read(&self) -> Option<String> {
+            self.0.read()
+        }
+        fn write(&self, value: &str) -> Result<(), String> {
+            self.0.write(value)
+        }
+        fn clear(&self) {
+            self.0.clear();
+        }
+    }
+
     /// Enough of the gateway to take one meeting. It knows no meeting until its
-    /// row arrives, as the real one does.
-    fn gateway() -> (String, Asked) {
+    /// row arrives, as the real one does. While `away` it hangs up on everyone.
+    fn gateway(away: Arc<AtomicBool>) -> (String, Asked) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         let asked: Asked = Arc::default();
         let kept = asked.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming() {
+                if away.load(Ordering::SeqCst) {
+                    continue;
+                }
                 let kept = kept.clone();
                 std::thread::spawn(move || {
                     let mut stream = stream.unwrap();
@@ -272,13 +296,30 @@ mod tests {
         (address, asked)
     }
 
+    fn assert_both_sides_then_the_note(asked: &[(String, Value)]) {
+        let mut sides: Vec<_> = asked
+            .iter()
+            .filter(|(path, _)| path.ends_with("/segments"))
+            .flat_map(|(_, body)| body["segments"].as_array().unwrap())
+            .map(|segment| segment["channel"].as_str().unwrap())
+            .collect();
+        sides.sort_unstable();
+        sides.dedup();
+        assert_eq!(sides, ["mic", "system"]);
+        let paths: Vec<_> = asked.iter().map(|(path, _)| path).collect();
+        let notes = paths.iter().filter(|path| path.ends_with("/finalize"));
+        assert_eq!(notes.count(), 1, "{paths:?}");
+        assert!(paths.last().unwrap().ends_with("/finalize"), "{paths:?}");
+    }
+
     /// The whole path on real devices: menu bar to note. Needs a microphone and
     /// something playing, so it is run by hand or by a job that has both.
     #[test]
     #[ignore = "records from this computer's real devices"]
     fn a_meeting_goes_from_the_menu_bar_to_a_note() {
         let folder = tempfile::tempdir().unwrap();
-        let (address, asked) = gateway();
+        let away = Arc::new(AtomicBool::new(false));
+        let (address, asked) = gateway(away.clone());
         let settings = Arc::new(SettingsStore::open(folder.path()));
         settings
             .update(|settings| {
@@ -293,6 +334,7 @@ mod tests {
             settings,
             tokens: Arc::new(Connected(address)),
             machine_grant: Arc::<context_connection::MemoryStore>::default(),
+            audio_key: Arc::<Keychain>::default(),
             events: page.clone(),
         })
         .unwrap();
@@ -311,21 +353,39 @@ mod tests {
             assert!(began.elapsed() < Duration::from_secs(20), "never sent");
             std::thread::sleep(Duration::from_millis(50));
         }
-        let asked = asked.lock().unwrap();
-        let of = |end: &str| asked.iter().filter(|(path, _)| path.ends_with(end)).count();
-        assert_eq!(
-            asked[0].0, "/meetings/sessions",
-            "the row goes before the sound"
-        );
-        assert_eq!(
-            (of("/transcribe"), of("/finalize")),
-            (2, 1),
-            "{:?}",
-            asked.iter().map(|a| &a.0).collect::<Vec<_>>()
-        );
-        let last = &asked.last().unwrap();
-        assert!(last.0.ends_with("/finalize"));
-        assert_eq!(last.1["segmentCount"], 2);
+        {
+            let asked = asked.lock().unwrap();
+            assert_eq!(
+                asked[0].0, "/meetings/sessions",
+                "the row goes before the sound"
+            );
+            assert_both_sides_then_the_note(&asked);
+            assert_eq!(asked.last().unwrap().1["segmentCount"], 2);
+        }
+
+        // The same again, with nobody answering until after the meeting.
+        asked.lock().unwrap().clear();
+        away.store(true, Ordering::SeqCst);
+        tauri::async_runtime::block_on(meetings.record_from_tray(None)).unwrap();
+        std::thread::sleep(Duration::from_secs(4));
+        tauri::async_runtime::block_on(meetings.end_from_tray()).unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(asked.lock().unwrap().is_empty());
+        away.store(false, Ordering::SeqCst);
+        let began = Instant::now();
+        let filed = || {
+            let asked = asked.lock().unwrap();
+            asked.iter().any(|(path, _)| path.ends_with("/finalize"))
+        };
+        while !filed() {
+            assert!(began.elapsed() < Duration::from_secs(90), "never filed");
+            context_desktop_bridge::services::MeetingsService::drain(&*meetings);
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        assert_both_sides_then_the_note(&asked.lock().unwrap());
+        let left = std::fs::read_dir(folder.path().join("meeting-audio"));
+        assert_eq!(left.unwrap().count(), 0, "sent audio stays on the computer");
+
         let told = page.0.lock().unwrap();
         for channel in [
             "context:on-level",

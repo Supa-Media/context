@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, Weak};
 
 use async_trait::async_trait;
-use context_connection::TokenSource;
+use base64::prelude::{Engine, BASE64_STANDARD};
+use context_connection::{SecretStore, TokenSource};
 use context_desktop_bridge::calendar::Meeting;
 use context_desktop_bridge::services::{
     Answer, CapturePhase, CaptureService, CaptureTray, MeetingsService,
@@ -35,6 +36,8 @@ pub struct Parts {
     pub tokens: Arc<dyn TokenSource>,
     pub events: Arc<dyn EventSink>,
     pub queue: Arc<dyn MeetingQueue>,
+    /// Where the key that seals waiting audio is kept.
+    pub audio_key: Arc<dyn SecretStore>,
     /// This computer's name, for the note, when the person has not set one.
     pub computer: String,
     pub app_version: String,
@@ -165,6 +168,7 @@ impl Meetings {
                 }),
                 queue: parts.queue.clone(),
                 device,
+                audio_key: Arc::new(move || audio_key(&*parts.audio_key)),
                 data_dir: parts.data_dir,
                 events: Arc::new(tell),
                 timing: audio::Timing::default(),
@@ -197,6 +201,25 @@ impl Meetings {
             .await
             .map_err(|_| crate::notices::CAPTURE_FAILED.to_owned())
     }
+}
+
+/// The key waiting audio is sealed with, made the first time. `None` with no
+/// keychain: a key that is gone at the next launch would leave audio nobody can
+/// open.
+fn audio_key(store: &dyn SecretStore) -> Option<[u8; 32]> {
+    if !store.encrypted() {
+        return None;
+    }
+    let saved = store.read().and_then(|text| {
+        let bytes = BASE64_STANDARD.decode(text).ok()?;
+        bytes.try_into().ok()
+    });
+    saved.or_else(|| {
+        let mut key = [0; 32];
+        getrandom::fill(&mut key).ok()?;
+        store.write(&BASE64_STANDARD.encode(key)).ok()?;
+        Some(key)
+    })
 }
 
 fn tell(event: Event, events: &dyn EventSink, service: Option<Arc<Service>>) {
@@ -416,5 +439,6 @@ impl MeetingsService for Meetings {
 
     fn drain(&self) {
         self.queue.request_drain();
+        self.service.catch_up();
     }
 }

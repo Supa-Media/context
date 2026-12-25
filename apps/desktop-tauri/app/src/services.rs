@@ -31,6 +31,8 @@ pub struct Plumbing {
     pub machine_grant: Arc<dyn SecretStore>,
     /// The app runs on made-up data (`--fake`).
     pub fake: bool,
+    /// Where the key is kept that seals meeting audio still to be sent.
+    pub audio_key: Arc<dyn SecretStore>,
     /// Tell the page, and the menu bar, what changed.
     pub events: Arc<dyn EventSink>,
 }

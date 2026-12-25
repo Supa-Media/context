@@ -169,8 +169,14 @@ pub fn path_segment(id: &str) -> String {
     out
 }
 
-pub fn transcribe_route(session_id: &str) -> String {
-    format!("/meetings/sessions/{}/transcribe", path_segment(session_id))
+/// `context` is the workspace the meeting is filed in, `None` for the person's
+/// own. The outbox addresses its writes the same way.
+pub fn transcribe_route(session_id: &str, context: Option<&str>) -> String {
+    let route = format!("/meetings/sessions/{}/transcribe", path_segment(session_id));
+    match context {
+        Some(slug) => format!("/@{}{route}", path_segment(slug)),
+        None => route,
+    }
 }
 
 /// Milliseconds since the epoch as JavaScript's `toISOString()` writes them.
@@ -218,13 +224,16 @@ mod tests {
     #[test]
     fn an_id_cannot_walk_the_route() {
         assert_eq!(
-            transcribe_route("../x"),
+            transcribe_route("../x", None),
             "/meetings/sessions/..%2Fx/transcribe"
         );
-        assert_eq!(transcribe_route(".."), "/meetings/sessions//transcribe");
         assert_eq!(
-            transcribe_route("a?b#c"),
-            "/meetings/sessions/a%3Fb%23c/transcribe"
+            transcribe_route("..", None),
+            "/meetings/sessions//transcribe"
+        );
+        assert_eq!(
+            transcribe_route("a?b#c", Some("a-team")),
+            "/@a-team/meetings/sessions/a%3Fb%23c/transcribe"
         );
     }
 

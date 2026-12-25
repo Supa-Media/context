@@ -199,8 +199,14 @@ impl Service {
     /// Call once at launch: file what the last run left open, then watch.
     pub fn launch(&self) -> Option<String> {
         let recovered = self.controller.recover();
+        self.catch_up();
         self.settings_changed();
         recovered
+    }
+
+    /// Send the audio an earlier moment, or an earlier run, could not.
+    pub fn catch_up(&self) {
+        self.controller.catch_up();
     }
 
     pub fn view(&self) -> Option<SessionView> {
@@ -547,7 +553,8 @@ impl Service {
     }
 
     /// One write from the page. On disk before this answers; a finalize also
-    /// waits for the gateway, because its answer is where the note landed.
+    /// waits for the gateway, because its answer is where the note landed. One
+    /// whose audio is still here waits for that instead.
     pub fn write_from_console(
         &self,
         session_id: &str,
@@ -555,6 +562,15 @@ impl Service {
         body: Value,
         context: Option<&str>,
     ) -> Result<WriteAck, String> {
+        self.controller.address(session_id, context);
+        if kind == WriteKind::Finalize && self.controller.hold_ending(session_id, &body, context) {
+            return Ok(WriteAck {
+                session_id: session_id.to_owned(),
+                queued: true,
+                note_path: None,
+                rejected: None,
+            });
+        }
         self.queue.queue(session_id, kind, body, context)?;
         match kind {
             WriteKind::Finalize => self.queue.drain(),
@@ -611,7 +627,7 @@ impl Service {
         let summary = Summary {
             pending: self.queue.standing(&finished.id).waiting,
             session_id: finished.id,
-            ended_at_ms: now_ms(),
+            ended_at_ms: finished.ended_at_ms.unwrap_or_else(now_ms),
             duration_ms: finished.recorded_ms,
             segments: finished.segments,
             frames: finished.frames,

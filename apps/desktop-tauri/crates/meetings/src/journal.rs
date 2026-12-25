@@ -3,10 +3,9 @@
 //! Words already transcribed are safe in the outbox. What a crash leaves
 //! undone is the ending: nothing would ever ask the gateway to write the note.
 //! So a meeting this app started keeps one small file until it has been filed,
-//! and the next launch files whatever it finds. No audio, ever.
+//! and the next launch files whatever it finds. Audio waits in `spool` instead.
 
 use std::fs::{self, File};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -52,6 +51,11 @@ impl Journal {
         }
     }
 
+    /// Whether what is in the folder is this copy's to touch.
+    pub fn ours(&self) -> bool {
+        self._lock.is_some()
+    }
+
     /// The meeting a previous run never finished.
     pub fn left_behind(&self) -> Option<OpenMeeting> {
         self._lock.as_ref()?;
@@ -70,21 +74,12 @@ impl Journal {
         if self._lock.is_none() {
             return;
         }
-        if let Err(error) = self.replace(meeting) {
+        if let Err(error) = serde_json::to_vec(meeting)
+            .map_err(Into::into)
+            .and_then(|text| crate::spool::replace(&self.path, &text))
+        {
             log::warn!("meeting_journal_not_written {error}");
         }
-    }
-
-    fn replace(&self, meeting: &OpenMeeting) -> std::io::Result<()> {
-        let temporary = self.path.with_extension("tmp");
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&temporary)?;
-        file.write_all(&serde_json::to_vec(meeting)?)?;
-        file.sync_all()?;
-        fs::rename(&temporary, &self.path)
     }
 
     pub fn clear(&self) {

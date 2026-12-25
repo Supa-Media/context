@@ -9,7 +9,7 @@
 //! Three rules hold everywhere here:
 //!
 //! - Nothing records without a yes for that meeting, and detection only asks.
-//! - Audio is never written to disk.
+//! - Audio is on disk only until its words are safe, and only sealed.
 //! - Logs carry ids and counts, never a word from a meeting.
 
 pub mod audio;
@@ -18,12 +18,14 @@ pub mod consent;
 pub mod controller;
 pub mod desktop;
 pub mod detect;
+mod evidence;
 pub mod gateway;
 pub mod journal;
 pub mod notices;
 pub mod permissions;
 pub mod protocol;
 pub mod service;
+pub mod spool;
 pub mod transcribe;
 
 use std::sync::Arc;

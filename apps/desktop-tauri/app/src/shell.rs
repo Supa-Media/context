@@ -75,6 +75,7 @@ impl Shell {
             }
         };
         let (store, machine_grant) = (secret("connection"), secret("machine-connection"));
+        let audio_key = secret("meeting-audio");
         let revoked = app.clone();
         let connection = Arc::new(GatewayConnection::new(store, Connector::new(), move || {
             if let Some(shell) = Shell::of(&revoked) {
@@ -111,6 +112,7 @@ impl Shell {
             tokens: connection.clone(),
             machine_grant,
             fake: shell.flags.fake,
+            audio_key,
             events: Arc::new(Events(shell.clone())),
         });
         let _ = shell.host.set(Host::new(Services {

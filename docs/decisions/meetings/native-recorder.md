@@ -40,17 +40,60 @@ goes away when sound arrives.
 
 Test: `a_silent_tap_is_rebuilt_then_named_then_forgotten_when_sound_comes`.
 
-## A crash costs the last few seconds, not the note
+## Audio that could not be sent waits on the computer
 
-Audio is never written to disk, so a piece that had not been transcribed when
-the app died is gone: at most the open 20 seconds and what was on its way.
-Everything already transcribed is in the outbox. For a meeting this app started,
-one small file holds its id, title and counts. The next launch files the ending
-from it. A lock stops a second copy of the app from ending the first one's
-meeting. A meeting the page started is the page's to recover, as it was.
+2026-12-24. The recorder dropped a piece it could not send, as the Electron app
+did, so words spoken offline were lost. It now follows the owner's rule for the
+phone ([capture-plumbing](./capture-plumbing.md), *Audio nobody has transcribed
+yet is kept on the device*). `src/spool.rs` keeps the files and
+`src/transcribe.rs` sends them.
+
+- Each piece is written down before it is sent, and removed once its words are
+  in the meeting queue. There is no limit on how much or how long.
+- **The note waits for its audio.** The gateway takes no more words once a note
+  is written, so the ending is held until no piece is waiting. This covers a
+  meeting the page started, whose late words the recorder files itself.
+- Waiting audio goes at launch, when the connection changes, every 30 seconds,
+  and after any piece gets through. One at a time, the oldest meeting first.
+- A piece the gateway refuses is set aside: kept, not sent again, and no longer
+  holding the note. So is one that fails three times while others get through.
+  An outage never counts against a piece.
+- When transcription is off for the account, or the gateway has none, the
+  meeting's waiting audio is deleted. Nobody would ever turn it into words.
+
+The files are sealed with AES-256-GCM, each bound to its meeting and its place in
+it, under a key in the system's keychain. The phone does not seal its own. A
+computer's disk is easier to read from another program or a backup. With no
+keychain, nothing is kept and the person is told that audio was lost.
+
+Not done yet: nothing deletes waiting audio when somebody signs out, because the
+app has no sign-out that reaches the recorder. "Disconnect this machine" keeps
+it, as it keeps the meeting queue.
+
+Tests: `tests/offline.rs`, above all
+`words_spoken_offline_reach_the_note_once_the_network_is_back`,
+`the_pages_note_waits_too_and_its_late_words_go_to_its_workspace`,
+`one_bad_piece_does_not_hold_the_note_for_ever` and
+`an_outage_is_not_the_audios_fault`.
+
+## A meeting ends when it is ended
+
+The end time was taken after the last pieces had been answered, up to 45 seconds
+late. It is taken when the microphone closes.
+
+Test: `a_meeting_ends_when_it_was_ended_and_not_when_the_last_words_came_back`.
+
+## A crash costs the open piece, not the note
+
+What the app was recording when it died is gone: at most 20 seconds. Everything
+cut before that is in the queue or waiting on disk. For a meeting this app
+started, one small file holds its id, title and counts. The next launch files the
+ending from it. A lock stops a second copy of the app from ending the first one's
+meeting or sending its audio. A meeting the page started is the page's to
+recover, as it was.
 
 Tests: `a_meeting_cut_off_by_a_kill_is_filed_at_the_next_launch`,
-`audio_and_words_never_reach_this_crates_own_files`,
+`an_app_killed_offline_sends_the_audio_at_its_next_launch`,
 `a_second_copy_of_the_app_leaves_an_open_meeting_alone`.
 
 ## What changed on purpose
@@ -62,8 +105,10 @@ Tests: `a_meeting_cut_off_by_a_kill_is_filed_at_the_next_launch`,
 - Notes from the menu bar say `transcription: cloud`. They said `none`.
 - "Is the microphone in use" comes from Core Audio and leaves out this app's own
   recording on macOS 14 and later.
-- A renewal that cannot get through costs the pieces sent meanwhile. It ended
-  transcription for the whole meeting.
+- A renewal that cannot get through costs nothing. It ended transcription for
+  the whole meeting.
+- Audio goes to the workspace the page files the meeting in. It always went to
+  the person's own, which does not know a meeting filed elsewhere.
 - A start that fails is not retried every five seconds for the rest of the call.
 
 ## How it is checked
@@ -76,5 +121,6 @@ system's own question appears. That needs a person: `mac/build-test-app.sh`
 builds a small app for it.
 
 `a_meeting_goes_from_the_menu_bar_to_a_note` in `app/src/meetings.rs` takes real
-sound through the queue to a pretend gateway. It is ignored by default because it
+sound through the queue to a pretend gateway, once online and once with nobody
+answering until the meeting is over. It is ignored by default because it
 records from the computer it runs on.

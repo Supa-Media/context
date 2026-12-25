@@ -10,6 +10,7 @@ description = "Meeting recording for the Context desktop app: detection, microph
 
 [dependencies]
 async-trait.workspace = true
+aws-lc-rs = "1"
 base64.workspace = true
 context-connection.workspace = true
 context-desktop-bridge.workspace = true
