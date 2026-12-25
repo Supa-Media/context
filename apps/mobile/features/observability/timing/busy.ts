@@ -7,7 +7,7 @@ import { Platform } from "react-native";
  *
  * It imports nothing of the app's, so `Loading` can use it anywhere.
  */
-export interface BusyPart {
+export interface BusyState {
   /** Its test id, or none. */
   id: string | null;
   /** What a screen reader says of it, or none. */
@@ -17,10 +17,10 @@ export interface BusyPart {
 /** What the app's gates say while they wait for sign-in to be restored and draw nothing. */
 export const STARTING = "app-starting";
 
-const parts = new Set<BusyPart>();
+const parts = new Set<BusyState>();
 let changed: () => void = () => {};
 
-export const busyParts = (): readonly BusyPart[] => [...parts];
+export const busyParts = (): readonly BusyState[] => [...parts];
 /** Hears each loading state come and go. One listener: the page timer. */
 export function onBusyChange(listener: () => void): void {
   changed = listener;
