@@ -184,6 +184,7 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
             if reason == protocol::GoodbyeReason::Revoked {
                 // The grant is dead: delete it so nothing tries it again.
                 let _ = std::fs::remove_file(state.dir.join("grant"));
+                logins::sessions::forget(&state.dir);
             }
             Err(goodbye_error(reason))
         }),

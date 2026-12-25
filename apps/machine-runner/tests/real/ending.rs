@@ -55,6 +55,8 @@ async fn the_runner_and_its_job_end_with_the_app() {
 async fn a_revoked_grant_exits_3_and_no_other_goodbye_does() {
     for (reason, code, grant_kept) in [("revoked", 3, false), ("replaced", 5, true)] {
         let r = rig();
+        let kept = r.state.join("codex-sessions/one");
+        std::fs::create_dir_all(&kept).unwrap();
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut runner = start_runner(&r, l.local_addr().unwrap().port());
         let (mut ws, _) = accept(&r, &l, &[]).await;
@@ -65,5 +67,6 @@ async fn a_revoked_grant_exits_3_and_no_other_goodbye_does() {
             .unwrap();
         assert_eq!(status.code(), Some(code), "{reason}");
         assert_eq!(r.state.join("grant").exists(), grant_kept, "{reason}");
+        assert_eq!(kept.exists(), grant_kept, "{reason}");
     }
 }
