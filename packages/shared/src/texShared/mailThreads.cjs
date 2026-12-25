@@ -63,15 +63,28 @@ function botNoteToPerson(sides, event) {
 
 /**
  * A bot's plain note to a named reader in a thread already answered or closed: nobody owes it an answer, and nobody is
- * woken for it (SUPA-459). Not so for a writer's first line in a thread whose opener named several positions
- * (`also`): the first answer settles the thread here, and theirs is still to come.
+ * woken for it (SUPA-459). Not so where an answer is still to come from its writer, though the thread reads answered:
+ * an ask to them they have not written since (a question back), or their first line in a thread whose opener named
+ * several positions (`also`).
  */
-function settledNote(thread, event, sides, shared) {
+function settledNote(thread, event, sides, open) {
   if (thread.state !== "answered" && thread.state !== "closed") return false;
   if ((event.mailKind ?? "note") !== "note" || !isName(event.to)) return false;
   if (typeof event.from !== "string" || event.from.startsWith("@") || botNoteToPerson(sides, event)) return false;
-  const writers = shared.get(thread);
-  return writers === undefined || writers.has(event.from);
+  const { asked, writers } = open.get(thread);
+  if (asked.some((name) => sameName(sides, name, event.from))) return false;
+  return writers === null || writers.has(event.from);
+}
+
+const sameName = (sides, a, b) => (sides === null ? a === b : sides.same(a, b));
+
+/** Keeps who was asked and has not written since, and, for a thread with `also`, who has written. */
+function noteOpen(open, thread, event, sides) {
+  if (SILENT_KINDS.includes(event.mailKind)) return;
+  const entry = open.get(thread);
+  entry.writers?.add(event.from);
+  entry.asked = entry.asked.filter((name) => !sameName(sides, name, event.from));
+  if (["ask", "interrupt"].includes(event.mailKind) && isName(event.to)) entry.asked.push(event.to);
 }
 
 /** Whether `line`, one of `events` (`parseMail(...).events`), is such a note where it stands (`settledNote`). */
@@ -79,9 +92,9 @@ function isSettledNote(events, line, place = null) {
   const index = Array.isArray(events) ? events.indexOf(line) : -1;
   if (index < 0 || typeof line.thread !== "string") return false;
   // No time passes here (`NaN`): only what the lines before it say, as `threadsOf` reads them one by one.
-  const shared = new WeakMap();
-  const thread = threadsOf(events.slice(0, index), Number.NaN, place, shared).find((each) => each.id === line.thread);
-  return thread !== undefined && settledNote(thread, line, conversationSides(events, place), shared);
+  const open = new WeakMap();
+  const thread = threadsOf(events.slice(0, index), Number.NaN, place, open).find((each) => each.id === line.thread);
+  return thread !== undefined && settledNote(thread, line, conversationSides(events, place), open);
 }
 
 /**
@@ -92,8 +105,8 @@ function isSettledNote(events, line, place = null) {
  * topics. `now` is a time in milliseconds, for the auto-close.
  */
 /** `place`: the note's path or chat, so a position conversation knows which side each sender is (`mailConversation.cjs`). */
-function threadsOf(events, now = Date.now(), place = null, shared = new WeakMap()) {
-  // `shared`: for each thread whose opener named several positions, who has written in it.
+function threadsOf(events, now = Date.now(), place = null, open = new WeakMap()) {
+  // `open`: per thread, the answers still to come that its state alone does not say (`settledNote`).
   const sides = conversationSides(events, place);
   const threads = new Map();
   for (const event of Array.isArray(events) ? events : []) {
@@ -130,13 +143,14 @@ function threadsOf(events, now = Date.now(), place = null, shared = new WeakMap(
         answeredAt: null,
       };
       threads.set(event.thread, thread);
-      if (event.also?.length) shared.set(thread, new Set([event.from]));
+      open.set(thread, { asked: [], writers: event.also?.length ? new Set() : null });
+      noteOpen(open, thread, event, sides);
       // A silent line that opens a thread of its own (its opener edited away) is listed, closed, and changes nothing.
       if (SILENT_KINDS.includes(event.mailKind)) Object.assign(thread, { state: "closed", waitingOn: null, closedBy: event.from });
       continue;
     }
-    step(thread, event, sides, shared);
-    if (!SILENT_KINDS.includes(event.mailKind)) shared.get(thread)?.add(event.from);
+    step(thread, event, sides, open);
+    noteOpen(open, thread, event, sides);
   }
   const list = [...threads.values()];
   for (const thread of list) autoClose(thread, now);
@@ -145,7 +159,7 @@ function threadsOf(events, now = Date.now(), place = null, shared = new WeakMap(
 }
 
 /** One reply moves its thread. */
-function step(thread, event, sides, shared) {
+function step(thread, event, sides, open) {
   thread.lastAt = later(thread.lastAt, event.at);
   if (event.mailKind === "ack") return;
   if (event.mailKind === "topic") {
@@ -170,7 +184,7 @@ function step(thread, event, sides, shared) {
     }
   }
   const reopened = thread.state === "closed";
-  if (settledNote(thread, event, sides, shared)) {
+  if (settledNote(thread, event, sides, open)) {
     // Kept in the note and nobody's turn. A closed thread reads answered again, so the next note stays one too.
     if (reopened) Object.assign(thread, { state: "answered", waitingOn: null, since: event.at, closedBy: null, reason: null, auto: false });
     return;
@@ -185,8 +199,7 @@ function step(thread, event, sides, shared) {
   // A bot's plain reply in a position conversation that names the other side reads as a reply to everyone: it answers
   // when the thread waited on the bot, and otherwise leaves the thread as it stood (Seyi, 2026-12-23, t_iih2).
   if (isName(event.to) && !botNoteToPerson(sides, event)) {
-    // A question back answers nothing: the asker owes it, so its plain answer is no settled note.
-    if (fromAwaited && event.to === thread.from && !["ask", "interrupt"].includes(event.mailKind)) return set("answered", null);
+    if (fromAwaited && event.to === thread.from) return set("answered", null);
     if (event.to !== event.from) return set("waiting", event.to);
   } else if (fromAwaited) {
     // In a position conversation a reply to everyone that is an ask asks the other side, so the thread waits on them

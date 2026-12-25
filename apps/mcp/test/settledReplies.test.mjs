@@ -66,12 +66,12 @@ test("an ask, an interrupt and a person's line still ask again", () => {
   assert.deepEqual(stateOf(asked, answer, { at: at(2), from: "@nora", to: "grok-bot", replyTo: at(0), text: "And the docs?" }), ["waiting", "grok-bot"]);
 });
 
-test("a question back keeps the thread waiting, so the plain answer to it is delivered", () => {
+test("the plain answer to a question back is not a settled note", () => {
   const back = { ...answer, mailKind: "ask", text: "Which one?" };
-  assert.deepEqual(stateOf(asked, back), ["waiting", "muse"]);
   const reply = { at: at(2), from: "muse", to: "grok-bot", replyTo: at(0), text: "The second." };
   const events = eventsOf(asked, back, reply);
   assert.equal(threads.isSettledNote(events, events[2]), false);
+  assert.deepEqual(stateOf(asked, back, reply), ["waiting", "grok-bot"]);
 });
 
 test("the second position an ask named can still send its first answer", () => {
