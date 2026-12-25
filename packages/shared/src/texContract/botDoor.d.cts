@@ -19,6 +19,8 @@ export interface BotSettings {
   problems: string[];
   environment: string | null;
   paused: boolean;
+  /** The Claude model the card has it think with on our own models, such as `claude-opus-5-6`; null for a person's lines. */
+  model: string | null;
 }
 export interface BotRunGrant {
   accessToken: string;
