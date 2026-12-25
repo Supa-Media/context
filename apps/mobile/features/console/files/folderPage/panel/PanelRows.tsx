@@ -6,8 +6,10 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { groupLabel } from "../../listBlock/words";
 import { Icon } from "../../../../design/components/Icon";
+import { CrossOut } from "../../../../design/components/CrossOut";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
+import { motion } from "../../../../design/tokens/motion";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
 import { OwnerFace, StatusDot } from "../Glyphs";
@@ -67,9 +69,11 @@ export function Subtask({
         </Pressable>
       )}
       <Pressable onPress={() => onShow(item.path)} role="link" style={styles.shrink} testID="task-panel-subtask-open">
-        <Text variant="tree" numberOfLines={1} style={done ? styles.finished : styles.text}>
-          {item.label}
-        </Text>
+        <CrossOut on={done} ms={motion.layoutMs} after={motion.quickMs}>
+          <Text variant="tree" numberOfLines={1} style={done ? styles.finished : styles.text}>
+            {item.label}
+          </Text>
+        </CrossOut>
       </Pressable>
       <View style={styles.push} />
       <OwnerFace face={faceFor(actions, owner)} size={20} />
@@ -109,6 +113,6 @@ const makeStyles = (colors: Colors) =>
     muted: { color: colors.chromeMuted },
     text: { color: colors.text },
     text2: { color: colors.text2 },
-    finished: { color: colors.chromeMuted, textDecorationLine: "line-through" },
+    finished: { color: colors.chromeMuted },
     add: { alignSelf: "flex-start", paddingVertical: space.x2, paddingRight: space.x2 },
   });

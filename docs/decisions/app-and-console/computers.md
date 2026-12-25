@@ -11,8 +11,8 @@ the same pull request.
 
 ## Who has it
 
-Behind `bots.own-computers`, on for staff and nobody else (Seyi, 2026-12-24: "behind on flags though", and "straight
-to prod, behind a flag for staff only"). Off, the rail has no Computers panel, a bot's card and Add a bot offer no
+Behind `bots.own-computers`, off for everyone, staff too (Seyi, 2026-12-24: "Merge off now, QA before on"). It goes on
+for staff once QA passes the folder a colleague's bot is held in and the screens score 85 or more. Off, the rail has no Computers panel, a bot's card and Add a bot offer no
 computer, and the gateway starts no bot on one (`notOn`), so a card written by hand gets nowhere either.
 
 ## What a person sees
@@ -93,7 +93,7 @@ runner refuses again, and the gateway can never widen what the runner's owner na
 `computer: <machine id>` or `computer: any`. `any` takes the first online machine that
 admits the bot **among its owner's own** (Torvalds, 2026-12-24). A colleague's machine, even one
 set to every bot here, runs somebody else's bot only when the card names it: "any" is not
-a yes to run on another person's computer.
+a yes to run on another person's computer. With `only_my_computers: on` a name is not enough either.
 
 The wire: `Assign` gains an optional `kind: "job" | "bot"` (absent means `job`), sent only
 to a runner whose facts carry `botRuns: true`. A bot run is otherwise an ordinary

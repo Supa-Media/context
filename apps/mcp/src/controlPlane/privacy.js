@@ -36,6 +36,8 @@ export function createPrivacyMethods({ post }) {
           if (typeof change.expectedVersion === "number") body.expectedVersion = change.expectedVersion;
           // The fingerprint of the row the caller read: when sent, the row alone is judged (`accessRowFingerprint.cjs`).
           if (typeof change.expectedRow === "string") body.expectedRow = change.expectedRow;
+          // The tier the caller read the path at (`store/privacyAuthority.js` `sawTeam`).
+          if (change.saw === "team") body.saw = "team";
           // The whole tier asked for, which decides the list too (`accessWrite.js` `tierChange`).
           if (typeof change.tier === "string") body.tier = change.tier;
           // Said only for a folder: a path with no row takes its pending access as the row it is for (`pendingAccess.ts`).

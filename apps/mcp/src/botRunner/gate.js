@@ -16,6 +16,7 @@ import { flagOn } from "../flags.js";
  *   mailed once a day, by the bot, in its own mail. The run's `secrets` (header values for the runner's outbound
  *   intercept, such as the bots' GitHub App token, `github.js`) and its non-secret `gitIdentity` come with it; a
  *   secret is never in `env`.
+ *   `helper: true` asks for the box of a bot that runs on Tex, for the helpers Tex starts in it, and nothing else does.
  * - `POST /runner/end` `{workspaceId, bot, owner, grants?}` → `{ok}`: the run's grants expire now. `grants` are the
  *   `run.grant` of its start and of each refresh: the token's SHA-256, which names it and opens nothing. The control
  *   plane decides whether each run has its own (`bots.grant-per-run`); if not, or with no `grants`, all the bot's end.
@@ -56,7 +57,9 @@ import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
+import { cardOnTex, flagOnTex, heldForTex } from "./onTex.js";
 import { chooseSignIn } from "./signInSteps.js";
+import { boxPropsOf } from "./texBotCard.js";
 
 const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
 const { modelClassesOf } = modelClasses;
@@ -174,7 +177,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     const end = await controlPlane.botRunEnd(body.workspaceId, { ...where, ...(grants === undefined ? {} : { grants }) }).catch(() => null);
     // How many grants the run named (0: it named none, so all the bot's end), and what the control plane did. No hash.
     log({ event: "end", workspaceId: body.workspaceId, bot: body.bot, grants: grants?.length ?? 0, ended: end?.status ?? "failed", ...(body.rateLimited === true ? { rateLimited: true, rested } : {}) });
-    return json({ ok: true, ...(body.rateLimited === true ? { rested } : {}) });
+    // `failed`: the control plane didn't answer, so the grants may still be live and the runner can ask again.
+    return json({ ok: true, ...(end === null ? { failed: true } : {}), ...(body.rateLimited === true ? { rested } : {}) });
   }
   if (path !== RUNNER_START_PATH && path !== RUNNER_TRANSCRIPT_PATH && path !== RUNNER_ALERT_PATH) return json({ error: "not_found" }, 404);
   if (path === RUNNER_ALERT_PATH && !alertShaped(body)) return json({ error: "invalid_request" }, 400);
@@ -182,10 +186,20 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
 
   const opened = await openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach });
   if (opened.skipped) return opened.skipped;
-  const { grant, mine, store, session, card, end } = opened;
+  const { grant, mine, store, session, end } = opened;
+  let { card } = opened;
   if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, mine, owner, log }));
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end });
 
+  if (body.helper === true) {
+    // A box for the helpers Tex starts (`infra/bot-runner/src/texHelpers.js`): only of a bot that runs on Tex.
+    if (!cardOnTex(card) || !flagOnTex(session) || !flagOn(session, "bots.grant-per-run")) return end("not on tex");
+    card = { ...card, props: boxPropsOf(card.props) };
+  } else {
+    // A bot on Tex's system is answered there, so the box starts nothing for it (`onTex.js`).
+    const held = await heldForTex(card, session, env);
+    if (held !== null) return end(held);
+  }
   const primary = runSettings(card.props);
   const primaryAdapter = harnessOf(primary.harness);
   if (!primaryAdapter) return end("self-hosted");

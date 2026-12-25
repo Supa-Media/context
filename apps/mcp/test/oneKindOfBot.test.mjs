@@ -2,6 +2,9 @@
 // choose, who owns a turn, a bot's own store, and that none of it changes what runs today.
 import "./gatewayConnected.mjs";
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
@@ -11,6 +14,7 @@ import texKeys from "../../../packages/shared/src/texContract/texKeys.cjs";
 import turnOwner from "../../../packages/shared/src/texContract/turnOwner.cjs";
 import wire from "../../../packages/shared/src/texContract/texStoreWire.cjs";
 import workList from "../../../packages/shared/src/texContract/workList.cjs";
+import { threadBoard } from "../../../infra/bot-runner/src/threads.mjs";
 import { applySteps, MAX_STEPS, MAX_STEP_TEXT } from "../../../infra/bot-runner/src/threadSteps.mjs";
 import { noteProperties } from "../src/lists/properties.js";
 import { isPlumbing } from "../src/privacy/engine.js";
@@ -22,13 +26,16 @@ const card = (...lines) => noteProperties(["---", ...lines, "---", "# Worker"].j
 const read = (...lines) => engineLinesOf(card(...lines), "bot");
 
 test("the flags are on for staff only, and nobody gets one by default", () => {
-  const mine = ["bots.engine-choice", "bots.own-computers", "bots.one-home", "bots.on-tex", "bots.work-list", "tex.no-group-lending"];
+  const mine = ["bots.engine-choice", "bots.one-home", "bots.on-tex", "bots.work-list", "tex.no-group-lending"];
   // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
   for (const id of mine.filter(flags.isFlagId)) {
     assert.equal(flags.FLAGS[id].staff, true, id);
     assert.equal(flags.FLAGS[id].defaultOn, undefined, id);
     assert.equal(flags.FLAGS[id].longLived, undefined, id);
   }
+  // Off for staff too until QA passes it (Seyi, 2026-12-24).
+  const { staff, defaultOn } = flags.FLAGS["bots.own-computers"] ?? {};
+  assert.deepEqual([staff, defaultOn], [undefined, undefined]);
 });
 
 test("a card's lines choose an engine, a place and a computer", () => {
@@ -147,7 +154,7 @@ test("a bot's store is an object of its own, never a person's, a chat's or a wor
   assert.deepEqual(seen, [["bot", "enam:bot:w1:b1", "bot:w1:b1"]]);
 });
 
-test("a bot's key is hidden plumbing, and no workspace's store opens it, its own included", async () => {
+test("a bot's key is hidden plumbing, and no store opens it, its own workspace's included", async () => {
   assert.deepEqual(texKeys.splitTexKey(BOT_KEY), { owner: "bot:w1:b1", key: `notes/${NOTE}.md` });
   assert.equal(texKeys.texKeyFor("bot:w1:b1", `notes/${NOTE}.md`), BOT_KEY);
   assert.equal(isPlumbing(BOT_KEY), true);
@@ -158,12 +165,20 @@ test("a bot's key is hidden plumbing, and no workspace's store opens it, its own
   const reached = [];
   const bucket = Object.fromEntries(["get", "head", "put", "delete", "list"].map((name) => [name, async () => (reached.push(name), null)]));
   const opened = [];
-  for (const workspaceId of ["w1", "w2"]) {
-    const store = withTexRouting(bucket, { workspaceId, homeChat: async () => true, texStore: (owner) => (opened.push(owner), bucket) });
-    for (const name of ["get", "head", "put", "delete"]) await assert.rejects(store[name](BOT_KEY, "x"), TexStoreUnavailable, `${workspaceId} ${name}`);
-    await assert.rejects(store.list({ prefix: "tex/bot:w1:b1/" }), TexStoreUnavailable, `${workspaceId} list`);
+  const over = (options) => withTexRouting(bucket, { homeChat: async () => true, texStore: (owner) => (opened.push(owner), { ...bucket, ledger: owner }), ...options });
+  // Its own workspace's, another workspace's store, a workspace whose id only begins the same, one with no id, and a group chat's own turn.
+  for (const options of [{ workspaceId: "w1" }, { workspaceId: "w2" }, { workspaceId: "w" }, { workspaceId: "w1:b1" }, { workspaceId: "" }, {}, { workspaceId: "w1", chats: ["c1"] }]) {
+    const store = over(options);
+    for (const name of ["get", "head", "put", "delete"]) await assert.rejects(store[name](BOT_KEY, "x"), TexStoreUnavailable, `${JSON.stringify(options)} ${name}`);
+    await assert.rejects(store.list({ prefix: "tex/bot:w1:b1/" }), TexStoreUnavailable, `${JSON.stringify(options)} list`);
+    if (options.workspaceId !== "w1" || options.chats) assert.notEqual(store.botLedger("b1"), "bot:w1:b1", `${JSON.stringify(options)} ledger`);
   }
-  assert.deepEqual([reached, opened], [[], []]);
+  for (const id of ["", "b1:c1", "../b1", "w1:b1", undefined]) assert.equal(over({ workspaceId: "w1" }).botLedger(id === undefined ? "b/1" : id), null, String(id));
+  assert.deepEqual([reached, opened.filter((owner) => owner.startsWith("bot:w1:"))], [[], []]);
+
+  // The one way in: its ledger, from its own workspace's store.
+  assert.equal(over({ workspaceId: "w1" }).botLedger("b1"), "bot:w1:b1");
+  assert.deepEqual([reached, opened.at(-1)], [[], "bot:w1:b1"]);
 });
 
 test("the store's outside door refuses a bot's owner, whatever the ticket says", async () => {
@@ -191,4 +206,27 @@ test("the work list keeps the ids, states and limits of the runner's threads", (
   assert.deepEqual(list.threads.map((each) => [each.id, each.state, each.steps.length]), [["t-3", "review", 2], ["t-5", "working", MAX_STEPS]]);
   assert.equal(list.threads[1].steps[0].text, "a b");
   assert.deepEqual(workList.workListOf(null), { threads: [] });
+});
+
+test("every state the runner writes in threads.json is one the work list reads, and there is no other", () => {
+  const dir = mkdtempSync(join(tmpdir(), "threads-"));
+  try {
+    const board = threadBoard(dir, () => 5);
+    const start = (group) => board.add({ group, model: "claude-opus-5-6", tasks: [{ name: `Thread ${group}`, note: "projects/card/about.md" }] });
+    start(1);
+    start(2).report({ steps: [], state: "waiting" });
+    const third = start(3);
+    third.opened("ada/repo#12");
+    third.finish({ status: "done" });
+    start(4).finish({ status: "done" });
+    start(5).finish({ status: "failed", reason: "error" });
+    board.flush();
+    const written = JSON.parse(readFileSync(join(dir, "threads.json"), "utf8"));
+    const read = workList.workListOf(written).threads;
+    assert.deepEqual(read.map((each) => each.state), workList.THREAD_STATES);
+    // Nothing the runner wrote is lost on the way.
+    for (const [i, row] of written.threads.entries()) for (const [key, value] of Object.entries(row)) assert.deepEqual(read[i][key], value, `${row.id} ${key}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

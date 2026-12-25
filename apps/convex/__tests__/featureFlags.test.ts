@@ -171,7 +171,6 @@ describe("a flag on for staff in code", () => {
       "bots.grant-per-run",
       "bots.on-tex",
       "bots.one-home",
-      "bots.own-computers",
       "bots.work-list",
       "files.privacy-from-object",
       "files.share-cards-in-objects",

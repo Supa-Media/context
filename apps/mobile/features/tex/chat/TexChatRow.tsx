@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Image, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Easing, Image, Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { radii, space, texChatType } from "../../design/tokens";
+import { motion } from "../../design/tokens/motion";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { useReducedMotion } from "../../design/useReducedMotion";
 import { isPending, type AnswerChoice, type AppChatRow, type AskChoice, type ChatLine, type ReactionEmoji } from "./appChatGateway";
@@ -414,13 +415,13 @@ function Reactions({ reactions, mine, styles, reduced }: { reactions: NonNullabl
   );
 }
 
-/** One tapback badge. It springs in from a fifth of its size, and not at all under reduced motion. */
+/** One tapback badge. It grows into place with no bounce (UI guide, section 6), and is simply there under reduced motion. */
 function ReactionBadge({ reaction, styles, reduced }: { reaction: NonNullable<AppChatRow["reactions"]>[number]; styles: Styles; reduced: boolean }) {
-  const pop = useRef(new Animated.Value(reduced ? 1 : 0.2)).current;
+  const pop = useRef(new Animated.Value(reduced ? 1 : 0.6)).current;
 
   useEffect(() => {
     if (reduced) return;
-    Animated.spring(pop, { toValue: 1, friction: 5, tension: 180, useNativeDriver: true }).start();
+    Animated.timing(pop, { toValue: 1, duration: motion.layoutMs, easing: Easing.bezier(...motion.easeBezier), useNativeDriver: true }).start();
   }, [pop, reduced]);
 
   return (

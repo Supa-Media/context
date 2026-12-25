@@ -67,7 +67,8 @@ function mount({
   draft = "",
   path = "projects/cafe/untitled-2026-10-14.md",
   folderLists,
-}: { width?: number; canEdit?: boolean; draft?: string; path?: string; folderLists?: FolderListSource } = {}) {
+  madeHere = false,
+}: { madeHere?: boolean; width?: number; canEdit?: boolean; draft?: string; path?: string; folderLists?: FolderListSource } = {}) {
   const changes: string[] = [];
   Object.defineProperty(document.documentElement, "clientWidth", { value: width, configurable: true });
   Object.defineProperty(document.documentElement, "clientHeight", { value: 956, configurable: true });
@@ -80,7 +81,7 @@ function mount({
     act(() => root.unmount());
     container.remove();
   });
-  let state: EditorState = { ...emptyEditor, status: "clean", path, baseline: draft, draft };
+  let state: EditorState = { ...emptyEditor, status: "clean", path, baseline: draft, draft, ...(madeHere ? { madeHere: true as const } : {}) };
   const render = () =>
     root.render(
       createElement(NoteEditor, {
@@ -170,6 +171,33 @@ describe("a new note", () => {
     await app.press(app.chip("note-chip-more"));
     await app.press(app.anywhere("menu-item-other"));
     expect(app.anywhere("note-properties-adding")).not.toBeNull();
+  });
+});
+
+/*
+  M10 (SUPA-343): on a phone the line has nothing on it in a new note, and its
+  height was a hole between the title and the first line.
+
+  SABOTAGE: `keepsRoom` always true fails the first test; always false on a
+  phone fails the second.
+*/
+describe("the line's room when it is empty, on a phone", () => {
+  test("none on a note just made, until it has something to say", async () => {
+    const app = mount({ width: 390, madeHere: true, draft: "# \n\n" });
+    expect(app.host()).not.toBeNull();
+    // What the editor's own sheet looks for to take the box's padding away.
+    expect(app.host()!.matches(":empty")).toBe(true);
+    act(() => askAddProperty());
+    expect(app.anywhere("note-properties-adding")).not.toBeNull();
+  });
+
+  test("kept on any other note, where who changed it last can still arrive", () => {
+    const app = mount({ width: 390, draft: "# Plan\n\nTwo quotes.\n" });
+    expect(app.host()!.matches(":empty")).toBe(false);
+  });
+
+  test("and a new note on a wide screen still offers Add a property", () => {
+    expect(mount({ madeHere: true, draft: "# \n\n" }).chip("note-chip-more")).not.toBeNull();
   });
 });
 

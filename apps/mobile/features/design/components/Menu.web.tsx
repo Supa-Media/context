@@ -22,6 +22,7 @@ import {
 } from "./menuGeometry";
 import { useThemedStyles, type Colors, type Shadows } from "../theme";
 import { ItemRow, MenuHeading, Row, Separator } from "./MenuRow";
+import { focusedControl, giveFocusBack, isOnAnchor, mayTake, takePress } from "./menuPress";
 import { Icon } from "./Icon";
 import { useSharedReducedMotion } from "./Reveal";
 import { arriveAlone, leaveBehind } from "../leaving";
@@ -139,6 +140,9 @@ function fadeIn(reduced: boolean): StyleProp<ViewStyle> {
  * Either way a phone's page steps forward again at the quick speed rather
  * than snapping bright. And a menu arrives alone: one still fading from a
  * moment ago goes at once, so two menus are never drawn over each other.
+ *
+ * The control the menu was opened from has the focus again once it is gone: a
+ * press on a row takes the focus into the menu, and it would go with the row.
  */
 function useLeaving(parts: () => { menus: readonly (HTMLElement | null)[]; veil?: HTMLElement | null }): () => void {
   const chosen = useRef(false);
@@ -147,8 +151,10 @@ function useLeaving(parts: () => { menus: readonly (HTMLElement | null)[]; veil?
   useLayoutEffect(() => {
     // A menu does not dim the page: a question still leaving loses its card and keeps fading its dimming.
     arriveAlone("popup", true);
+    const control = focusedControl();
     return () => {
       const { menus, veil } = latest.current();
+      giveFocusBack(control, menus);
       leaveBehind(veil ?? null, { layer: "veil" });
       if (chosen.current) return;
       for (const menu of menus) {
@@ -230,6 +236,8 @@ function Popover<Id extends string = MenuActionId>({
   const rootNode = useRef<HTMLElement | null>(null);
   const subNode = useRef<HTMLElement | null>(null);
   const chose = useLeaving(() => ({ menus: [rootNode.current, subNode.current] }));
+  const latestAnchor = useRef(anchor);
+  latestAnchor.current = anchor;
 
   /** The submenu's parent, by id, and whether the keyboard is inside it. */
   const [openId, setOpenId] = useState<Id | null>(null);
@@ -282,6 +290,8 @@ function Popover<Id extends string = MenuActionId>({
       const target = event.target as Node | null;
       if (target !== null && rootNode.current?.contains(target) === true) return;
       if (target !== null && subNode.current?.contains(target) === true) return;
+      // The control that opened the menu closes it; any other press outside does its own work too.
+      if (mayTake(event) && isOnAnchor(event, latestAnchor.current)) takePress(event, false);
       onDismiss();
     };
     const onScroll = (event: Event) => {
@@ -478,8 +488,9 @@ function Popover<Id extends string = MenuActionId>({
  * row, so the way out of it is a row of its own, in the same place every time.
  *
  * It arrives as every menu does (`arrival`), with the page behind it stepped
- * back. Dismissal is the wide popover's: an outside press, Escape, a scroll
- * of the page under it, or the window losing focus. A scroll of its own list
+ * back. Dismissal is the wide popover's: an outside press (which here closes
+ * the menu and nothing more), Escape, a scroll of the page under it, or the
+ * window losing focus. A scroll of its own list
  * does not dismiss it, so a long menu scrolls inside itself.
  */
 function Compact<Id extends string = MenuActionId>({
@@ -522,6 +533,8 @@ function Compact<Id extends string = MenuActionId>({
     const onPointerDown = (event: Event) => {
       const target = event.target as Node | null;
       if (target !== null && rootNode.current?.contains(target) === true) return;
+      // Under a thumb the page is stepped back and the press only closes the menu, as on iOS and Android.
+      if (mayTake(event)) takePress(event, true);
       onDismiss();
     };
     const onScroll = (event: Event) => {

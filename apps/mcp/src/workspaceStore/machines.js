@@ -31,10 +31,11 @@
  *   machinesForBot(machines, online, bot, want?) → [{ id, name, ownerId, tool }]
  *     `machines` is this store, `online(id)` whether a runner is connected,
  *     `bot` is `{ ownerId, name? }`, `want` is `{ machineId?: "any" | <id>,
- *     tool?: "claude" | "codex", folder?: string }` (any machine, the first of
+ *     tool?: "claude" | "codex", folder?: string, onlyOwn?: boolean }` (any machine, the first of
  *     its tools that admits, the `@work` folder). The machines that would
  *     admit the bot now, by id; empty when none would. Any means any the
- *     bot's owner owns: a colleague's is picked only when it is named. Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
+ *     bot's owner owns: a colleague's is picked only when it is named,
+ *     and never with `onlyOwn` (the card's `only_my_computers`). Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
  *
  *   botMachineOrder(rows, botOwnerId) → rows, the bot owner's own first (pure).
  */
@@ -194,7 +195,8 @@ export function machinesForBot(machines, online, rawBot, want = {}) {
   const named = want.machineId === undefined || want.machineId === null || want.machineId === "any" ? null : want.machineId;
   const picked = [];
   for (const machine of botMachineOrder(machines.list(), bot.ownerId)) {
-    if (named === null ? machine.ownerId !== bot.ownerId : machine.id !== named) continue;
+    if (named !== null && machine.id !== named) continue;
+    if ((named === null || want.onlyOwn === true) && machine.ownerId !== bot.ownerId) continue;
     const tools = want.tool === undefined || want.tool === null ? machine.tools : [want.tool];
     const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER }, online(machine.id) === true) === null);
     if (tool !== undefined) picked.push({ id: machine.id, name: machine.name, ownerId: machine.ownerId, tool });

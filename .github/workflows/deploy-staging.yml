@@ -344,7 +344,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/workspace-store-worker.mjs config apps/mcp/wrangler.toml staging
-          node scripts/workspace-store-worker.mjs deploy staging GATEWAY_SECRET CONTROL_PLANE_URL
+          node scripts/workspace-store-worker.mjs deploy staging --before-gateway GATEWAY_SECRET CONTROL_PLANE_URL
           node scripts/workspace-store-worker.mjs gateway apps/mcp/wrangler.toml staging
       # The email Worker binds the same objects; it names the store Worker too while the switch is on.
       - name: Bind the email Worker's workspace objects where they live
@@ -376,6 +376,10 @@ jobs:
             args+=(--var "TEX_CODE_VERSION:${GITHUB_SHA}" --var "TEX_CONTRACT_VERSION:$(node -p "require('./scripts/tex-contract/package.json').version")")
           fi
           pnpm --dir "$WORKER_DIR" exec wrangler deploy "${args[@]}"
+      # The gateway's new classes, left out of the objects' Worker before it (deploy-mcp.yml, the same step).
+      - name: Give the workspace objects the gateway's new classes
+        if: ${{ matrix.worker.name == 'mcp' && vars.WORKSPACE_STORE_WORKER == 'on' }}
+        run: node scripts/workspace-store-worker.mjs deploy staging GATEWAY_SECRET CONTROL_PLANE_URL
       - name: Sync staging Worker secrets
         run: |
           set -euo pipefail
@@ -464,6 +468,8 @@ jobs:
       - name: Export staging web
         working-directory: apps/mobile
         run: pnpm exec expo export --platform web --clear
+      - name: Name what the page may frame
+        run: node scripts/web-frame-policy.mjs apps/mobile/dist
       - uses: actions/upload-artifact@v4
         with:
           name: staging-web

@@ -7,6 +7,7 @@ const stub = (name) => ({ url: new URL(`./stubs/${name}`, import.meta.url).href,
 
 export async function resolve(specifier, context, next) {
   if (specifier === "cloudflare:workers") return { url: new URL("../test/stubs/cloudflare-workers.mjs", import.meta.url).href, shortCircuit: true };
+  if (specifier === "cloudflare:workflows") return stub("cloudflareWorkflows.mjs");
   if (context.parentURL?.includes(RUNNER)) {
     if (specifier === "node:child_process") return stub("childProcess.mjs");
     if (specifier === "node:timers/promises") return stub("timersPromises.mjs");

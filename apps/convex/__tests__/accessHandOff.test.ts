@@ -208,7 +208,7 @@ function fakeDoor() {
 }
 
 describe("through a real mutation", () => {
-  test("revoking a connection in the app is queued on dual and refused on object", async () => {
+  test("revoking a connection in the app is queued on dual, and on object queued for the object first", async () => {
     const { t, ownerPersonal, owner } = await world();
     const first = await grant(t, ownerPersonal, owner);
     await setHomes(t, ownerPersonal, { personAccess: "dual" });
@@ -217,8 +217,7 @@ describe("through a real mutation", () => {
 
     const second = await grant(t, ownerPersonal, owner);
     await setHomes(t, ownerPersonal, { personAccess: "object" });
-    const refused = await asUser(t, owner).mutation(api.functions.grants.revokeGrant, { grantId: second }).catch((error) => error);
-    expect(errorCode(refused)).toBe(WORKSPACE_SWITCHED);
+    expect(await asUser(t, owner).mutation(api.functions.grants.revokeGrant, { grantId: second })).toEqual({ revoked: false, pending: true });
     expect((await t.run((ctx) => ctx.db.get(second)))?.status).toBe("active");
   });
 });
