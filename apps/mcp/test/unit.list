@@ -840,6 +840,7 @@ test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
 test/hasTable.test.mjs
+test/texAwayComputer.test.mjs
 test/texBotBox.test.mjs
 test/mailSearchNames.test.mjs
 test/texSeatAnswerDelivery.test.mjs
