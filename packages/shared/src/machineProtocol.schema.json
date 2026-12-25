@@ -786,7 +786,11 @@
                                                         "pattern": "^[A-Za-z0-9_-]{43}$"
                                                       },
                                           "name": {"type": "string", "minLength": 1, "maxLength": 100},
-                                          "facts": {"$ref": "#/$defs/MachineFacts"}
+                                          "facts": {"$ref": "#/$defs/MachineFacts"},
+                                          "service": {
+                                                      "description": "Sent only when the runner's own system service pairs. Read once, as it is paired: a computer paired without it gets no bot's run, turn or helper and no login.",
+                                                      "const": true
+                                                    }
                                         }
                         },
             "PairStarted": {

@@ -6,6 +6,7 @@ import {
   asUser,
   createUser,
   createWorkspace,
+  drainScheduled,
   seedAppSecret,
   setupTest,
   type TestConvex,
@@ -134,10 +135,19 @@ describe("nothing here gates the exit", () => {
  *   `portalReturnPath` swapped for the old literal                         1
  */
 describe("the return from Stripe", () => {
+  /*
+    `startCheckout` and `startPortal` queue the call to Stripe themselves, so
+    these tests drain the queue and never start the action beside it: two runs
+    of one attempt can both find it `pending`, and Stripe is then called twice
+    by the test, not by the product. Draining also leaves no late run to reach
+    the next test's stub. A test that needs a second run puts the row back to
+    this first.
+  */
+  const UNSENT = { status: "pending" as const, url: undefined };
+
   /** What Stripe was asked for, as the form parameters it received. */
   function captureStripe(): {
     params: () => URLSearchParams;
-    all: () => URLSearchParams[];
     calls: () => number;
   } {
     const seen: URLSearchParams[] = [];
@@ -149,7 +159,7 @@ describe("the return from Stripe", () => {
         text: async () => JSON.stringify({ url: "https://checkout.invalid/session" }),
       };
     });
-    return { params: () => seen[seen.length - 1], all: () => seen, calls: () => seen.length };
+    return { params: () => seen[seen.length - 1], calls: () => seen.length };
   }
 
   async function sellingContext(t: TestConvex, slug: string) {
@@ -165,11 +175,11 @@ describe("the return from Stripe", () => {
     try {
       const { owner, workspaceId } = await sellingContext(t, "return-settings");
       await chooseBoth(t, owner, workspaceId);
-      const { sessionId } = await asUser(t, owner).mutation(
+      await asUser(t, owner).mutation(
         api.functions.billing.startCheckout,
         { workspaceId },
       );
-      await t.action(internal.functions.billingStripe.createCheckoutSession, { sessionId });
+      await drainScheduled(t);
 
       expect(stripe.calls()).toBe(1);
       expect(stripe.params().get("success_url")).toBe(
@@ -198,12 +208,13 @@ describe("the return from Stripe", () => {
     try {
       const { owner, workspaceId } = await sellingContext(t, "return-firstrun");
       await chooseBoth(t, owner, workspaceId);
-      const { sessionId } = await asUser(t, owner).mutation(
+      await asUser(t, owner).mutation(
         api.functions.billing.startCheckout,
         { workspaceId, origin: "onboarding" },
       );
-      await t.action(internal.functions.billingStripe.createCheckoutSession, { sessionId });
+      await drainScheduled(t);
 
+      expect(stripe.calls()).toBe(1);
       expect(stripe.params().get("success_url")).toBe(
         "https://app.example.invalid/welcome?checkout=done",
       );
@@ -228,9 +239,11 @@ describe("the return from Stripe", () => {
         api.functions.billing.startCheckout,
         { workspaceId, origin: "onboarding" },
       );
-      await t.run((ctx) => ctx.db.patch(sessionId, { origin: undefined }));
+      await drainScheduled(t);
+      await t.run((ctx) => ctx.db.patch(sessionId, { ...UNSENT, origin: undefined }));
       await t.action(internal.functions.billingStripe.createCheckoutSession, { sessionId });
 
+      expect(stripe.calls()).toBe(2);
       expect(stripe.params().get("success_url")).toContain("/console/@return-legacy?settings=premium");
     } finally {
       vi.unstubAllEnvs();
@@ -255,22 +268,19 @@ describe("the return from Stripe", () => {
         api.functions.billing.startCheckout,
         { workspaceId },
       );
-      await t.run((ctx) => ctx.db.delete(workspaceId));
+      await drainScheduled(t);
+      await t.run(async (ctx) => {
+        await ctx.db.patch(sessionId, UNSENT);
+        await ctx.db.delete(workspaceId);
+      });
       const result = await t.action(
         internal.functions.billingStripe.createCheckoutSession,
         { sessionId },
       );
 
       expect(result.status).toBe("skipped");
-      /*
-        Every call, not a count: `startCheckout` also schedules this action, and
-        the scheduled run happens with the workspace still present. What must
-        never happen is a URL naming no context reaching Stripe at all.
-      */
-      for (const params of stripe.all()) {
-        expect(params.get("success_url")).not.toContain("/@?");
-        expect(params.get("cancel_url")).not.toContain("/@?");
-      }
+      // Only the queued run, made while the context was still there.
+      expect(stripe.calls()).toBe(1);
     } finally {
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();
@@ -293,12 +303,13 @@ describe("the return from Stripe", () => {
           updatedAt: Date.now(),
         });
       });
-      const { sessionId } = await asUser(t, owner).mutation(
+      await asUser(t, owner).mutation(
         api.functions.billing.startPortal,
         { workspaceId },
       );
-      await t.action(internal.functions.billingStripe.createPortalSession, { sessionId });
+      await drainScheduled(t);
 
+      expect(stripe.calls()).toBe(1);
       expect(stripe.params().get("return_url")).toBe(
         "https://app.example.invalid/console/@return-portal?settings=premium",
       );
