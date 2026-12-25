@@ -6,6 +6,7 @@
 //! job resumes rather than restarts. The `welcome` that answers the hello says
 //! which runs the workspace object still wants; the runner cancels the rest.
 
+use crate::boxes::{self, room::Room, Size};
 use crate::limits::{utc_offset_minutes, Ledger};
 use crate::protocol::*;
 use crate::rules::{self, Refused, Snapshot};
@@ -27,6 +28,8 @@ pub struct Inner {
     pub running: HashMap<String, mpsc::Sender<RunInput>>,
     /// The turns and helpers among them, by run id: the `jobId` a newer part of which replaces them.
     pub nodes: HashMap<String, String>,
+    /// On a server, the size of each run's box, by run id.
+    pub sizes: HashMap<String, Size>,
     pub facts: MachineFacts,
     pub slots: SlotCounts,
     pub utc_offset_minutes: i32,
@@ -44,6 +47,8 @@ pub struct Machine {
     pub key_apart: bool,
     /// This process talks to a keeper, which signs for it.
     pub by_keeper: bool,
+    /// This computer is a server that runs everything in boxes (`boxes.rs`), and what fits.
+    pub room: Option<Room>,
     sign_ins: Arc<Mutex<SignIns>>,
     /// One `auth status` at a time: several at once can race the tool's own token refresh.
     probe: Arc<Mutex<()>>,
@@ -85,6 +90,7 @@ impl Machine {
                 ledger,
                 running: HashMap::new(),
                 nodes: HashMap::new(),
+                sizes: HashMap::new(),
                 facts,
                 slots,
                 utc_offset_minutes: utc,
@@ -95,6 +101,7 @@ impl Machine {
             name,
             key_apart: false,
             by_keeper: false,
+            room: None,
             sign_ins: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(Mutex::new(())),
             installs: Arc::new(Mutex::new(std::collections::HashSet::new())),
@@ -124,7 +131,7 @@ impl Machine {
             }
         }
         held.sort_by_key(|h| !h.alive);
-        held.truncate(8);
+        held.truncate(MOST_RUNS);
         held
     }
 
@@ -134,6 +141,7 @@ impl Machine {
         facts.repos = Some(crate::facts::repos_in(&inner.rules.folders)).filter(|r| !r.is_empty());
         let takes = Some(self.key_apart).filter(|apart| *apart);
         (facts.bot_runs, facts.turn_runs, facts.helper_runs) = (takes, takes, takes);
+        facts.sized_runs = self.room.map(|_| true);
         Ok(RunnerMsg::Hello(Box::new(Hello {
             protocol: PROTOCOL_VERSION,
             machine_id: machine_id.to_string(),
@@ -167,9 +175,11 @@ impl Machine {
             .cloned()
             .collect();
         let any_installed = tools.iter().any(|t| t.installed);
-        let any_ready = [Tool::Claude, Tool::Codex]
-            .iter()
-            .any(|t| inner.rules.tools.contains(t) && crate::facts::ready(&inner.facts, *t));
+        // A server has no login of its own to be without: each run brings its environment's.
+        let any_ready = self.room.is_some()
+            || [Tool::Claude, Tool::Codex]
+                .iter()
+                .any(|t| inner.rules.tools.contains(t) && crate::facts::ready(&inner.facts, *t));
         let paused_until = [Tool::Claude, Tool::Codex]
             .iter()
             .filter_map(|t| inner.ledger.paused_until_ms(*t))
@@ -264,6 +274,16 @@ impl Machine {
                 error: Some(why.to_string()),
             })
         };
+        if self.room.is_some() {
+            // It would be a login on the server, which no run could use.
+            let _ = self
+                .out
+                .send(refuse(
+                    "This server uses the logins saved in the bot's environment.",
+                ))
+                .await;
+            return;
+        }
         let mut held = self.sign_ins.lock().await;
         if let Some(code) = s.code.clone() {
             match held.remove(&s.tool) {
@@ -324,7 +344,13 @@ impl Machine {
     /// The owner installing a tool from the app (`install.rs`). A second ask
     /// while one runs is refused; the first one reports.
     async fn install(&self, i: Install) {
-        if !self.installs.lock().await.insert(i.tool) {
+        let boxed = self.room.is_some();
+        if boxed || !self.installs.lock().await.insert(i.tool) {
+            let why = if boxed {
+                "This server's tools are in its boxes already."
+            } else {
+                "It's already being installed."
+            };
             let _ = self
                 .out
                 .send(RunnerMsg::InstallState(InstallState {
@@ -334,7 +360,7 @@ impl Machine {
                     step: None,
                     percent: None,
                     version: None,
-                    error: Some("It's already being installed.".into()),
+                    error: Some(why.into()),
                 }))
                 .await;
             return;
@@ -357,6 +383,9 @@ impl Machine {
 
     /// Asks a tool again whether it is signed in, one ask at a time, and keeps the answer.
     pub async fn recheck(&self, tool: Tool) {
+        if self.room.is_some() {
+            return;
+        }
         let _one = self.probe.lock().await;
         let state = crate::facts::cli_state(tool.name()).await;
         let mut inner = self.inner.lock().await;
@@ -429,6 +458,15 @@ impl Machine {
         Some(crate::idle::standing(&crate::idle::presence().await))
     }
 
+    /// Whether the server's disk takes one more run.
+    fn disk_has_room(&self) -> bool {
+        let enough = boxes::disk::of(&self.state.dir) == boxes::disk::Left::Enough;
+        if !enough {
+            eprintln!("the disk is nearly full: no new run starts until there is room");
+        }
+        enough
+    }
+
     async fn assign(&self, a: Assign) {
         let replaced = !a.is_node() || self.replace(&a.job_id).await;
         let presence = self.presence_for_assign().await;
@@ -462,6 +500,17 @@ impl Machine {
                 utc_offset_minutes: inner.utc_offset_minutes,
                 work: work.as_deref(),
                 presence,
+                box_fits: self.room.map(|room| {
+                    let sizes: Vec<Size> = inner.sizes.values().copied().collect();
+                    let most = self
+                        .state
+                        .local()
+                        .max_slots
+                        .map_or(MOST_RUNS, |n| n as usize);
+                    sizes.len() < most.min(MOST_RUNS)
+                        && self.disk_has_room()
+                        && room.fits(&sizes, Size::of(&a), crate::facts::memory().available_mb)
+                }),
             },
         );
         let checked = checked.and_then(|root| {
@@ -482,7 +531,9 @@ impl Machine {
                 });
             }
             let refused = |code| Refused { code, until: None };
-            if crate::logins::refused(&a, logins.as_ref()) {
+            if crate::logins::refused(&a, logins.as_ref())
+                || (self.room.is_some() && boxes::refused(&a))
+            {
                 return Err(refused(RefusalCode::NotReady));
             }
             if !crate::confine::needed(&a) {
@@ -538,7 +589,11 @@ impl Machine {
                 .chain([self.state.dir.clone()])
                 .collect(),
             logins,
+            boxes: self.room.is_some(),
         };
+        if self.room.is_some() {
+            inner.sizes.insert(a.run_id.clone(), Size::of(&a));
+        }
         drop(inner);
         let _ = self
             .out
@@ -592,6 +647,7 @@ impl Machine {
             let mut inner = self.inner.lock().await;
             inner.running.remove(&run_id);
             inner.nodes.remove(&run_id);
+            inner.sizes.remove(&run_id);
         }
         eprintln!("run {run_id}: ended {:?}", result.outcome);
         let failed = result.outcome == Outcome::Failed;
@@ -626,6 +682,9 @@ impl Machine {
 /// Why bots are refused without a keeper.
 pub const KEY_IN_REACH: &str =
     "they need the system service (`install.sh --service=system`, with sudo)";
+
+/// What a hello and a welcome can name (`machineProtocol.schema.json`), so a server holds no more than Context knows of.
+const MOST_RUNS: usize = 64;
 
 /// How used a plan window must be before the machine stops taking work.
 /// Claude Code warns from 75%; pausing there would idle a machine for days on

@@ -476,7 +476,7 @@
                                         "keepRuns": {
                                                       "description": "Runs the runner reported in its hello that the workspace object still wants. Any other run the runner holds it cancels.",
                                                       "type": "array",
-                                                      "maxItems": 8,
+                                                      "maxItems": 64,
                                                       "items": {"$ref": "#/$defs/Id"}
                                                     }
                                       }
@@ -537,7 +537,7 @@
                                       "runner": {"description": "The runner's version.", "type": "string", "maxLength": 32},
                                       "facts": {"$ref": "#/$defs/MachineFacts"},
                                       "slots": {"$ref": "#/$defs/SlotCounts"},
-                                      "runs": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/HeldRun"}}
+                                      "runs": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/HeldRun"}}
                                     }
                     },
             "Accept": {
@@ -694,7 +694,7 @@
                                         "type": {"const": "status"},
                                         "ready": {"description": "False when neither tool is installed and signed in.", "type": "boolean"},
                                         "notReady": {"enum": ["no_tool", "signed_out", "memory", "paused"]},
-                                        "busy": {"type": "integer", "minimum": 0, "maximum": 8},
+                                        "busy": {"type": "integer", "minimum": 0, "maximum": 64},
                                         "freeMemoryMb": {"type": "integer", "minimum": 0},
                                         "pausedUntil": {"$ref": "#/$defs/Timestamp"},
                                         "tools": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/ToolFact"}}

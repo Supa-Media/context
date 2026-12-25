@@ -108,10 +108,11 @@ fn as_account(exe: &Path, who: &Account, dir: Option<&Path>, args: &[&str]) -> C
 }
 
 /// `--as NAME`, before anything else this process does: root becomes that account and stays it.
-pub fn leave_root(name: &str) -> Result<()> {
+/// `boxes`: see `account::become_account`.
+pub fn leave_root(name: &str, boxes: bool) -> Result<()> {
     need_root("--as")?;
     let who = account::named(name)?.with_context(|| format!("there is no account {name}"))?;
-    account::become_account(&who)
+    account::become_account(&who, boxes)
 }
 
 /// The PATH the person's own shell has, so Claude Code, Codex and what they start are found. Run in their account.
@@ -231,7 +232,16 @@ fn start(
         .stdin(Stdio::from(OwnedFd::from(a)))
         .spawn()
         .context("start the keeper")?;
-    let mut work = as_account(exe, person, None, &["work"]);
+    let mut work = as_account(
+        exe,
+        person,
+        None,
+        if server {
+            &["work", "--server"]
+        } else {
+            &["work"]
+        },
+    );
     if let Some(why) = account::reaches_root(person) {
         eprintln!(
             "bots are off on this computer: {} can reach the runner's key, because {why}",
@@ -246,7 +256,7 @@ fn start(
     Ok((keep, work))
 }
 
-/// What the keeper is told: whether this computer is a server comes from root's own service file, never from the worker.
+/// What the keeper is told (the worker is told the same, and then runs everything in a box): whether this computer is a server comes from root's own service file, never from the worker.
 fn keep_args(server: bool) -> &'static [&'static str] {
     if server {
         &["keep", "--server"]
@@ -328,6 +338,9 @@ pub async fn install(
         person.name
     );
     println!("This computer's key goes in a separate system account, where no bot can read it. That is what the administrator password is for, and it is asked for only now.");
+    if server && platform == Platform::Mac {
+        bail!("only a Linux computer can be a server");
+    }
     // Installing again never turns a server back into somebody's own computer by leaving a word out.
     let server = if !server && service::system_is_server()? {
         println!("This computer stays a server, as it was set up. To change that, run `service uninstall --system` first.");

@@ -78,6 +78,24 @@ computer, nobody logged in. Why it asks: the runner becomes three processes
   install prints the line for this computer.
 - The Mac app's own runner keeps its key in your account, so it takes no bots.
 
+### A server for your bots
+
+A server kept for one person's bots runs everything in a box of its own, with no
+network but the run's forwarder and no login on the server
+([server-boxes](../../docs/decisions/app-and-console/server-boxes.md)). On a new
+Ubuntu 24.04 server, as root:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Supa-Media/context/main/apps/machine-runner/box/server-setup.sh -o setup.sh
+sudo bash setup.sh
+```
+
+It installs podman, makes the account the runs are started in, closes everything
+but ssh by key, and sets up the system service with `--server`. The boxes' image
+is built after that; the server shows as offline until it is there. The tests
+that try the walls from inside a real box need the image and
+`CONTEXT_TEST_BOXES=1` (`src/forwarder/tests/boxes.rs`).
+
 ### Updates
 
 A runner put in place by `install.sh` keeps itself up to date: five minutes

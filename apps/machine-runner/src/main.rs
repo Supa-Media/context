@@ -3,6 +3,7 @@
 
 mod account;
 mod awake;
+mod boxes;
 mod busy;
 mod claude;
 mod cli;
@@ -91,7 +92,20 @@ enum Command {
     },
     /// The part that starts runs, in the person's account.
     #[command(hide = true)]
-    Work,
+    Work {
+        #[arg(long)]
+        server: bool,
+    },
+    /// A box's first program (`boxes/door.rs`): its way out, then the run's tool.
+    #[command(hide = true)]
+    BoxDoor {
+        #[arg(long)]
+        port: u16,
+        #[arg(long)]
+        socket: PathBuf,
+        #[arg(last = true)]
+        tool: Vec<String>,
+    },
     /// Give up the per-user pairing and service, once the system service has taken over.
     #[command(hide = true)]
     Retire,
@@ -119,6 +133,9 @@ enum Command {
         no_keep_awake: bool,
         #[arg(long)]
         name: Option<String>,
+        /// Run everything in boxes, as a server does (`boxes.rs`).
+        #[arg(long)]
+        boxes: bool,
     },
     /// What this runner knows: pairing, tools, slots, today's use.
     Status {
@@ -201,8 +218,8 @@ enum ServiceAction {
         /// With --system: what Tex calls this computer.
         #[arg(long, requires = "system")]
         name: Option<String>,
-        /// With --system: this computer is a server for bots, not somebody's own. A run on a saved login then
-        /// reaches no private address.
+        /// With --system, on Linux: this computer is a server for its owner's bots, not somebody's own. Every run is in
+        /// a box of its own (`boxes.rs`), and reaches no private address.
         #[arg(long, requires = "system")]
         server: bool,
     },
@@ -269,11 +286,13 @@ fn main() {
 /// Leaves root when told to, and keeps the two halves of the system service closed to other programs.
 fn settle_in(args: &Args) -> Result<()> {
     if let Some(name) = &args.account {
-        guard::leave_root(name)?;
+        // What the worker of a server starts is a box, never a run beside it.
+        let boxes = matches!(args.command, Command::Work { server: true, .. });
+        guard::leave_root(name, boxes)?;
     }
     match args.command {
         Command::Keep { .. } => account::seal_process(),
-        Command::Work => {
+        Command::Work { .. } => {
             std::env::set_var("PATH", guard::person_path());
             account::seal_process();
         }
@@ -310,6 +329,9 @@ async fn real_main(args: Args) -> Result<()> {
     // As root, and with no folder of its own.
     if let Command::Guard { person, server } = &args.command {
         return guard::guard(person, *server).await;
+    }
+    if let Command::BoxDoor { port, socket, tool } = args.command {
+        std::process::exit(boxes::door::inside(port, socket, &tool).await?);
     }
     if let Command::Service {
         action:
@@ -358,8 +380,9 @@ async fn real_main(args: Args) -> Result<()> {
             pair::pair(&state, &endpoint, &name, for_service).await
         }
         Command::Keep { server } => keep(&state, server).await,
-        Command::Work => {
+        Command::Work { server } => {
             let opts = RunOpts {
+                boxes: server,
                 keeper: Some(keeper::Pair::inherited()?),
                 ..Default::default()
             };
@@ -382,6 +405,7 @@ async fn real_main(args: Args) -> Result<()> {
             status_json,
             no_keep_awake,
             name,
+            boxes,
         } => {
             let opts = RunOpts {
                 endpoint,
@@ -391,6 +415,7 @@ async fn real_main(args: Args) -> Result<()> {
                 status_json,
                 no_keep_awake,
                 name,
+                boxes,
                 keeper: None,
             };
             let result = run(state, opts).await;
@@ -490,7 +515,10 @@ async fn real_main(args: Args) -> Result<()> {
         Command::Mail {
             action: MailAction::Wait { timeout },
         } => mail_wait(&state, timeout).await,
-        Command::McpProxy { .. } | Command::Guard { .. } | Command::Update => unreachable!(),
+        Command::McpProxy { .. }
+        | Command::Guard { .. }
+        | Command::BoxDoor { .. }
+        | Command::Update => unreachable!(),
     }
 }
 
