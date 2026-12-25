@@ -21,11 +21,8 @@ jest.mock("@convex-dev/auth/react", () => {
 });
 jest.mock("convex/react", () => ({ useConvex: () => ({ url: "https://example.convex.cloud" }) }));
 jest.mock("convex/browser", () => ({
-  ConvexHttpClient: class {
-    constructor(private url: string, private options: { auth: string }) {}
-    query() {
-      return mockAsk(this.url, this.options.auth);
-    }
+  ConvexHttpClient: function (url: string, options: { auth: string }) {
+    return { query: () => mockAsk(url, options.auth) };
   },
 }));
 
