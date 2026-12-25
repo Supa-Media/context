@@ -138,7 +138,7 @@ export function PaletteResultRow({
     >
       <View style={styles.top}>
         <View style={styles.titleBox}>
-          <PickedName on={selected && !touch} seed={testID}>
+          <PickedName cursor on={selected && !touch} seed={testID}>
             <Text variant={label} numberOfLines={1} style={[styles.title, selected && !touch && styles.mark]}>
               {title.map((run, index) =>
                 run.matched ? (

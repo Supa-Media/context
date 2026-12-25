@@ -27,7 +27,7 @@ const texts = (over = {}) => sessionOf({ flags: ON, workspaces: [{ workspaceId: 
 beforeEach(forgetPlaces);
 
 /** Nora's Mac, lent to her own bots, and Kim's, lent to nobody unless `kim` says otherwise. */
-async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NODE_FACTS, tools } = {}) {
+async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NODE_FACTS, given = null } = {}) {
   const notesWorld = await world({ notes: { "bots/nora/ledger/about.md": onComputer(), "bots/nora/scout/about.md": onComputer({ name: "scout", holder: "Scout" }), "bots/kim/money/about.md": onComputer({ owner: "kim", name: "money", holder: "Money" }), ...notes } });
   const w = machineWorld({ workspaceId: WS });
   const servers = {};
@@ -42,6 +42,7 @@ async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NOD
       get: () => ({
         fetch: async (request) => {
           ops.push(opOf(request));
+          if (given !== null && opOf(request) === "ws.machine.given") return Response.json(given);
           return await serveMachineCall({ machines: w.machines, machineSockets: w.sockets }, opOf(request), JSON.parse(await request.text()));
         },
       }),
@@ -149,6 +150,31 @@ test("another person's bot, another workspace's bot and a helper's grant are eac
   assert.ok(!ops.includes("ws.machine.claim") && !ops.includes("ws.machine.assign"));
 });
 
+test("a helper's own grant, which looks like its bot's, opens none of the routes, while it runs or after", async () => {
+  const { w, servers, ask, helper, sent, calls, deps } = await setup();
+  const said = await ask("assign", helper());
+  const run = { workspaceId: WS, runId: said.runId };
+  // The session its token really resolves to: the same client, person and scopes as the bot's own run.
+  const taken = await deps.resolve(sent()[0].grant.token);
+  assert.equal(taken.actorClientId, bot().actorClientId);
+  const before = calls.length;
+  for (const state of ["live", "ended"]) {
+    if (state === "ended") await w.frame(servers.mac_nora, { type: "result", runId: said.runId, outcome: "finished", answer: "ok", wallMs: 5 });
+    for (const [path, body] of [["assign", helper({ jobId: "thread_2" })], ["run", run], ["status", run], ["cancel", run], ["deliver", { ...run, messageId: "m1", text: "Go on." }]]) {
+      assert.deepEqual(await ask(path, body, taken), { error: "forbidden" }, `${path}, ${state}`);
+    }
+  }
+  assert.deepEqual([sent().length, calls.length], [1, before]);
+  // The bot itself still may.
+  assert.equal((await ask("run", run)).ok, true);
+});
+
+test("when the object can't say whose grant it is, nothing opens", async () => {
+  const { ask, helper, sent, calls } = await setup({ given: { ok: false } });
+  assert.deepEqual(await ask("assign", helper()), { ok: false, code: "server_error" });
+  assert.deepEqual([sent(), calls], [[], []]);
+});
+
 test("a computer is only one lent to bots: its owner's own, or everybody's here, and then held to a stranger's rules", async () => {
   // Not lent to any bot, its own person's included.
   const none = await setup({ mac: {} });
@@ -203,7 +229,8 @@ test("with any of its flags off nothing starts, and a texting grant's own start 
   for (const flag of ["bots.own-computers", "bots.on-tex", "bots.grant-per-run"]) {
     const s = await setup();
     assert.deepEqual(await s.ask("assign", s.helper(), bot("ledger", { flags: ON.filter((each) => each !== flag) })), { ok: false, code: "notOn" });
-    assert.deepEqual([s.sent(), s.calls, s.ops], [[], [], []], flag);
+    // Only whose grant it is was asked: no card, no computer.
+    assert.deepEqual([s.sent(), s.calls, s.ops], [[], [], ["ws.machine.given"]], flag);
   }
   const s = await setup();
   s.controlPlane.texMachineRunGrant = async ({ expiresAt }) => ({ accessToken: "cat_person_run_000000000000", expiresAt });

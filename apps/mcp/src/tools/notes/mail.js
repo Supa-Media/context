@@ -390,7 +390,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       joined = answer.mailbox;
       // Joined and not left since: a name that left and joins again gets a new joined line.
       const already = members(events).includes(name);
-      if (already) return signedAs(toolText(joinedText(path, joined, events, true, store.mailTurn?.job, device)), name);
+      if (already) return signedAs(toolText(joinedText(path, joined, events, true, store.mailTurn?.job, device, store.explicitToolContract?.next)), name);
       const joinedBot = bots.find((each) => each.bot === name);
       if (joinedBot !== undefined) app = botAppFor(joinedBot, store.actor);
       entry = { kind: "joined", from: name, app };
@@ -591,7 +591,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;
     if (ledger !== null) await recordFiled(store, { path, from: entry.from, outcome: ledger, ...flags });
-    if (joined) return signedAs(toolText(`${written.content[0].text}\n${joinedText(path, joined, events, false, store.mailTurn?.job, device)}`), entry.from);
+    if (joined) return signedAs(toolText(`${written.content[0].text}\n${joinedText(path, joined, events, false, store.mailTurn?.job, device, store.explicitToolContract?.next)}`), entry.from);
     // A person's own Tex that sends here without joining keeps a mailbox all the same, so a reply to it wakes their Tex
     // in mail (`mail/deliver.js`). Nothing is written to the note for it; a name another connection holds stays theirs.
     if (!joined && !sentFrom && entry.from === "tex" && store.actor?.clientId === TEXTS_CLIENT_ID && !store.mailTurn?.job && typeof store.mail?.join === "function") {

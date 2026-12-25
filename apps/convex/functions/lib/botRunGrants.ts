@@ -41,6 +41,8 @@ export const MAX_BOT_NAME_LENGTH = 64;
 export const MAX_ENDED_GRANTS = 8;
 /** On for the bot's person: a grant row for each run. */
 const GRANT_PER_RUN_FLAG = "bots.grant-per-run";
+/** On for the bot's person: their bots may run on Tex's system (SUPA-367). */
+const BOTS_ON_TEX_FLAG = "bots.on-tex";
 
 /** A normal connector's scopes (`apps/mcp/src/oauth/policy.js` `DEFAULT_REQUESTED_SCOPE`), before the role's clamp. */
 const RUN_SCOPES = [SCOPE_READ, SCOPE_WRITE];
@@ -111,14 +113,21 @@ async function ensureRunnerClient(ctx: MutationCtx, clientId: string, clientName
   });
 }
 
+/**
+ * `onTex` asks for a run on Tex's system, and answers `{ off: true }` with nothing written unless `bots.on-tex` and
+ * `bots.grant-per-run` are both on for the person. Asked before minting: with one row for a bot, a grant minted only to
+ * read the flag off its session would replace the token of a run the box has going.
+ */
 export async function mintBotRunGrantHandler(
   ctx: MutationCtx,
-  args: { workspaceId: string; owner: string; bot: string; botName: string; token: MintedToken },
+  args: { workspaceId: string; owner: string; bot: string; botName: string; token: MintedToken; onTex?: boolean },
   options: { behind?: boolean } = {},
-): Promise<{ grantId: Id<"oauthGrants">; expiresAt: number; workspaceId: Id<"workspaces"> } | null> {
+): Promise<{ grantId: Id<"oauthGrants">; expiresAt: number; workspaceId: Id<"workspaces"> } | { off: true } | null> {
   const seat = await runSeat(ctx, args);
   if (seat === null) return null;
   if (options.behind === true) await requireSwitched(ctx, seat.userId);
+  const perRun = await flagOnFor(ctx, seat.userId, GRANT_PER_RUN_FLAG);
+  if (args.onTex === true && !(perRun && (await flagOnFor(ctx, seat.userId, BOTS_ON_TEX_FLAG)))) return { off: true };
   const clientId = botRunnerClientId(args.bot);
   const scopes = clampScopes(RUN_SCOPES, seat.role);
   const now = Date.now();
@@ -131,7 +140,6 @@ export async function mintBotRunGrantHandler(
     accessTokenExpiresAt: expiresAt,
   };
   // Only ever this bot's own rows; a live one is another run's when each run has its own.
-  const perRun = await flagOnFor(ctx, seat.userId, GRANT_PER_RUN_FLAG);
   const grants = await ctx.db
     .query("oauthGrants")
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", seat.workspaceId).eq("userId", seat.userId))

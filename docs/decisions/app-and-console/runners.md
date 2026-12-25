@@ -36,6 +36,9 @@ Tex states its own Worker and box. `tex_bot { op: "runners" }` answers for the r
 (`apps/mcp/src/botRunner/botRunners.js`), behind `bots.on-tex`, with computers only behind `bots.own-computers`.
 
 - **Only computers the card lets the bot use are listed.** One nobody lent to it is left out, as one that doesn't exist is.
+- **A bot's own box is `off` to Tex unless its card says `system: tex` with our own models** (`cardOnTex`) and
+  `bots.grant-per-run` is on, the gate [`tex_bot_box`](./bot-box-helpers.md) holds a start to. Any other card's box still
+  belongs to the runner, and two systems must not work one bot. The box names only the tools its card gives it.
 - **What couldn't be read is an error, never a shorter list.** A vault that is briefly out of reach must not read as a bot
   with nowhere to run.
 - **It is a description, not a permission.** `admit` and the environment's gate still decide as each run starts.

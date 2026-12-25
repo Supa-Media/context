@@ -1,6 +1,8 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { cardOnTex } from "../botRunner/onTex.js";
 import { callRunner, runnerBound } from "../botRunner/runnerClient.js";
+import { giveToTex } from "../botRunner/texBots.js";
 import { unifiedInbox } from "../botRunner/unified.js";
 import { callComputers, computersOn } from "../botRunner/machineRun.js";
 import { botCards } from "../tools/notes/botCards.js";
@@ -22,7 +24,8 @@ export async function deliverResume({ store, session, resume, env = store?.env, 
   const cards = await botCards(store, { name: resume.owner });
   const card = findBotCard(cards, resume.owner)?.card;
   const onComputer = Boolean(card) && computersOn(env) && runsOnComputer(card.props);
-  if (!card || !(onComputer || (cloud && runsOnCloudflare(card.props))) || !cardOwner(card) || mailNameTaken(cards, card)) {
+  const onTex = Boolean(card) && cloud && cardOnTex(card);
+  if (!card || !(onTex || onComputer || (cloud && runsOnCloudflare(card.props))) || !cardOwner(card) || mailNameTaken(cards, card)) {
     throw new Error("Resume owner has no managed inbox");
   }
   const bot = cardMailName(card);
@@ -36,6 +39,11 @@ export async function deliverResume({ store, session, resume, env = store?.env, 
     const woken = await computers(env, workspaceId, { action: "wake", bot, owner: cardOwner(card) });
     if (woken?.ok !== true) throw new Error("Resume delivery was not confirmed");
     return { ok: true, bot, version };
+  }
+  if (onTex) {
+    const said = await giveToTex({ workspaceId, bot, owner: cardOwner(card), botName: cardName(card) || bot, message: { type: "wake", urgent: true } }, env);
+    if (said === "taken") return { ok: true, bot, version };
+    if (said !== "today" || !runsOnCloudflare(card.props)) throw new Error("Resume delivery was not confirmed");
   }
   // The lifecycle supplies the work through Context. The wake carries only
   // its version so the runner can deduplicate lost acknowledgements.

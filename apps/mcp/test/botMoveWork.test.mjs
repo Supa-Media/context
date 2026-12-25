@@ -33,11 +33,18 @@ test("a move writes the card's system line and nothing else, and comes back", as
   const w = await world({ notes: { [PATH]: before } });
   const over = await mcp(w, own(), { op: "move", bot: "ledger", to: "tex" });
   assert.deepEqual([over.changed, over.system, over.choice.place], [true, "tex", "box"]);
-  assert.match(over.next, /takes it back/);
+  assert.match(over.next, /Tex runs only bots on our own models so far/, "a bot on Claude Code stays with the runner, and is told so");
   assert.equal((await w.read(PATH)).trim(), before.replace("\n---\n\n", "\nsystem: tex\n---\n\n").trim());
   assert.equal((await mcp(w, own(), { op: "move", bot: "ledger", to: "tex" })).changed, false, "asked twice, written once");
   assert.equal((await mcp(w, own(), { op: "move", bot: "ledger", to: "runner" })).system, "runner");
   assert.equal((await w.read(PATH)).trim(), before.replace("\n---\n\n", "\nsystem: runner\n---\n\n").trim());
+});
+
+test("a bot on our own models is on Tex from its next run", async () => {
+  const w = await world({ notes: { [PATH]: card({ system: "runner", harness: "pi" }) } });
+  const over = await mcp(w, own(), { op: "move", bot: "ledger", to: "tex" });
+  assert.equal(over.choice.place, "worker");
+  assert.match(over.next, /takes it back/);
 });
 
 test("the way back is open with the flag off; the way over is not", async () => {

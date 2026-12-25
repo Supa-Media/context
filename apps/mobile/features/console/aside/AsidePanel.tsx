@@ -19,6 +19,7 @@ import { SideBody } from "./SideBody";
 import { AsideStrip } from "./AsideStrip";
 import { changedSinceSeen, leaveArea, rememberBeforeArea, useAsideChoice } from "./asideChoice";
 import { useFrame } from "../../app/AppFrame";
+import { useSideClosing } from "../../app/appFrame/SideRoom";
 import type { CalendarEvent } from "../../meetings/protocol";
 import { asideTabFor, visibleAsideTabs, type AsideTab } from "./tabs";
 import { openPanelApp } from "./openPanel";
@@ -211,7 +212,10 @@ export function AsidePanel({
   }, [areaShown, setChosen, frame]);
   // Folded, or shut where the frame keeps a column for it (`regionsFor`), the
   // panel is its rail alone. Drawn outside a frame it is whole.
-  const strip = frame.state.asideFolded || (!frame.state.asideOpen && frame.regions?.aside === "column");
+  const shut = frame.state.asideFolded || (!frame.state.asideOpen && frame.regions?.aside === "column");
+  // Closing, it stays drawn until its room has gone (`SideRoom`).
+  const closing = useSideClosing();
+  const strip = shut && !closing;
   const texWarm = useWarmAfterLoad(tex !== null && showing === "tex" && (warmTex || !strip), warmTex);
   // The warm chat is drawn only in the open panel: folded, it stays mounted and hidden behind the rail.
   const texShowing = showing === "tex" && tex !== null && !strip;

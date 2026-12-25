@@ -48,7 +48,7 @@ import { personHubUrl } from "../../../../packages/shared/src/texContract/person
 import { backgroundedBrief } from "./jobBackground.js";
 import { botOfRun } from "../botRunner/texBotCard.js";
 import { assignBotHelper } from "./botHelpers.js";
-import { bodyOf, call, callerWorkspace, grantFrame, ID, invalid, mintRunId, ownRun, partDeadline, refused, runGrantEnded, RUN_ID } from "./jobCalls.js";
+import { bodyOf, call, callerWorkspace, grantFrame, ID, invalid, isHelpersGrant, mintRunId, ownRun, partDeadline, refused, runGrantEnded, RUN_ID } from "./jobCalls.js";
 import { assignNode, isNode, nodeFacts, statusRoute } from "./nodeRoutes.js";
 import { MAX_RUN_WAIT_MS } from "../workspaceStore/runWait.js";
 
@@ -280,6 +280,10 @@ export async function handleMachineJob(request, env, session, { path, controlPla
   const texts = (session.actorClientId === TEXTS_CLIENT_ID || session.actorClientId === TEXTS_GROUP_CLIENT_ID) && jobChatOf(session) !== null;
   if ((!texts && botOfRun(session) === null) || !hasScope(session, SCOPE_WRITE)) return forbidden();
   if (!env.WORKSPACE_STORE) return json({ error: "machines_unavailable" }, 501);
+  if (!texts) {
+    const helper = await isHelpersGrant(env, session);
+    if (helper !== false) return helper === null ? refused("server_error") : forbidden();
+  }
   if (path === "/agent/machine/assign") return await assign(request, env, session, controlPlane, origin, now, store, deps);
   if (path === "/agent/machine/run") return await readRun(request, env, session, controlPlane, store);
   if (path === "/agent/machine/cancel") return await cancel(request, env, session, controlPlane);

@@ -37,6 +37,8 @@ import { texInNote } from "../comments/tex/runner";
 import { texInNoteExtension } from "../comments/tex/noteRun";
 import { texRelaySend } from "../comments/tex/peerRuns";
 import { commentSheet } from "../comments/sheet";
+import { offerReach } from "../editorReach";
+import { reachOf } from "./reach";
 import { DIAGRAM_FRAME_PATH } from "../livePreview/diagram";
 import { parseOpening } from "../livePreview/parseOpening";
 import { configuredSandboxOrigin, readMockFile, type MockHost } from "../mockFrame/host";
@@ -378,8 +380,10 @@ export function mountEditor({
     selectTitle: () => selectTitle(created),
   };
   handlers.current.controls?.(api);
+  const withdrawReach = offerReach(reachOf(created));
 
   return () => {
+    withdrawReach();
     handlers.current.controls?.(null);
     created.dom.removeEventListener("focusin", reportFocus);
     created.dom.removeEventListener("focusout", reportBlur);

@@ -1,6 +1,7 @@
 /** What every `/agent/machine/*` route shares (`jobRoutes.js`, `nodeRoutes.js`): its answers, its call to the workspace object, and whose run a run is. */
 
 import { botOfRun } from "../botRunner/texBotCard.js";
+import { sha256Hex } from "../controlPlane.js";
 import { json } from "../http/responses.js";
 import { callTexStore } from "../texStore/wire.js";
 import { workspaceStub } from "../workspaceStore/api.js";
@@ -36,10 +37,20 @@ export async function call(env, workspaceId, op, fields) {
   return await response.json();
 }
 
-/** The workspace a call names, when its grant reaches runs there: a bot's own run stays in its own, whatever else its person is in. */
+/** The workspace a call names, when its grant reaches the runs already there, which a computer no longer lent still finishes: a bot's own run stays in its own, whatever else its person is in. */
 export async function callerWorkspace(session, controlPlane, workspaceId) {
-  if (botOfRun(session) === null) return await reachedWorkspace(session, controlPlane, workspaceId);
+  if (botOfRun(session) === null) return await reachedWorkspace(session, controlPlane, workspaceId, null, { started: true });
   return typeof workspaceId === "string" && workspaceId === session.workspaceId ? { workspaceId } : null;
+}
+
+/**
+ * Whether a bot's grant is one a run on a computer was handed, so the caller is a helper and not the bot; null when the
+ * object did not say. The two grants look alike, and each start makes a fresh one: a helper let in here could go on
+ * for ever, each starting the next before its own hour is up.
+ */
+export async function isHelpersGrant(env, session) {
+  const answer = await call(env, session.workspaceId, "ws.machine.given", { grantHash: await sha256Hex(session.accessToken) }).catch(() => null);
+  return typeof answer?.given === "boolean" ? answer.given : null;
 }
 
 /** Whether a run is this caller's: a bot reaches the helpers it started and nothing else of its person's, and a person's own texts reach no bot's helper, whose grant they could not end. */

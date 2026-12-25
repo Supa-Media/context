@@ -5,14 +5,14 @@
  * Every value is synthetic.
  *
  * Sabotage record (Dec 24 2026): with the unlent check, "any means my own", the only-my-computers filter, the unread
- * error or the least-busy order taken out, one test each here fails.
+ * error, the least-busy order, the box's closed gate or its card's tools taken out, one test each here fails.
  */
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import nodeRunner from "../../../packages/shared/src/texContract/nodeRunner.cjs";
 import { forgetPlaces } from "../src/botRunner/texBotCard.js";
-import { saveEnvironmentClaude, restEnvironmentAccount } from "../src/botRunner/environmentSignIns.js";
+import { restEnvironmentAccount, saveEnvironmentClaude, saveEnvironmentCodex } from "../src/botRunner/environmentSignIns.js";
 import { texBotAction } from "../src/tools/texBot.js";
 import { machinesForBot } from "../src/workspaceStore/machines.js";
 import { FACTS, machineWorld } from "./machineWorld.mjs";
@@ -21,13 +21,18 @@ import { card, FLAGS, KIM, logged, NORA, runOf, sessionOf, world, WS } from "./t
 const NODE_FACTS = { ...FACTS, whenRule: true, botRuns: true, turnRuns: true, helperRuns: true, messageAcks: true, runChecks: true };
 const ON = [...FLAGS, "bots.own-computers"];
 const TOKEN = `synthetic-${"x".repeat(40)}`;
+function jwt(label) {
+  const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${part({ alg: "none" })}.${part({ exp: Math.floor(Date.now() / 1000) + 86400, label })}.synthetic-signature`;
+}
+const CODEX = ({ access_token: jwt("codex"), refresh_token: "rt-codex-" + "f".repeat(30), account_id: "acct-codex" });
 const ENV = { WORKSPACE_STORE: {}, BOT_RUNNER: { fetch: async () => new Response(null, { status: 404 }) } };
 const environmentNote = (lines = "network: allowlist\nrepos: [acme/site]") => `---\n${lines}\n---\n\n`;
 beforeEach(forgetPlaces);
 
 /** Nora's bot, its environment, and the workspace's computers, each `{ ownerId, patch, facts, online }`. */
 async function setup({ lines = {}, environment = null, computers = {}, signedIn = false } = {}) {
-  const w = await world({ notes: { "bots/nora/ledger/about.md": card({ ...(environment ? { environment: "web" } : {}), ...lines }), ...(environment ? { "bots/nora/environments/web.md": environment } : {}) } });
+  const w = await world({ notes: { "bots/nora/ledger/about.md": card({ ...(lines.runs_on === "computer" ? {} : { harness: "pi" }), ...(environment ? { environment: "web" } : {}), ...lines }), ...(environment ? { "bots/nora/environments/web.md": environment } : {}) } });
   const m = machineWorld({ workspaceId: WS });
   for (const [id, { ownerId = NORA, patch = { bots: "mine" }, facts = NODE_FACTS, online = true }] of Object.entries(computers)) {
     const machine = await m.add(id, { ownerId });
@@ -69,6 +74,23 @@ test("an environment with no sign-in has no tool, one resting is closed for now,
   // No environment: the whole internet, and repositories that are GitHub's to say, not none.
   const [open] = await (await setup()).runners();
   assert.deepEqual([open.internet, open.repos], ["full", null]);
+});
+
+test("a bot's box is closed to Tex for any card but one on Tex with our own models, and names only the tools its card gives it", async () => {
+  const box = async (lines, flags = ON) => byId(await (await setup({ lines, environment: environmentNote(), signedIn: true })).runners(runOf("ledger", { flags }))).environment;
+  assert.equal((await box({})).closed, null);
+  for (const lines of [{ harness: "claude-code" }, { harness: "codex", billing: "subscription" }, COMPUTER, { only_my_computers: "on" }]) assert.equal((await box(lines)).closed, "off", JSON.stringify(lines));
+  // Without a grant for each run, one helper's would end another's.
+  assert.equal((await box({}, ["bots.on-tex"])).closed, "off");
+  // Codex signed in beside Claude Code: named only where the card falls back to it.
+  const both = async (lines) => {
+    const s = await setup({ lines, environment: environmentNote(), signedIn: true });
+    const facts = s.w.as(sessionOf());
+    assert.equal((await saveEnvironmentCodex(facts, "web", CODEX)).ok, true);
+    return (await s.runners())[0].engines;
+  };
+  assert.deepEqual(await both({}), ["claude-code"]);
+  assert.deepEqual(await both({ fallbacks: "[codex]" }), ["claude-code", "codex"]);
 });
 
 test("a computer says what its runner reported: tools signed in, memory, room, and whether it is there", async () => {

@@ -1,4 +1,3 @@
-import { View } from "react-native";
 import { PropertyChips } from "./PropertyChips";
 import type { ChipsPlacementProps } from "./placement";
 
@@ -11,8 +10,11 @@ import type { ChipsPlacementProps } from "./placement";
  */
 export function ChipsPlacement({ gutter, ...chips }: ChipsPlacementProps) {
   return (
-    <View style={{ paddingHorizontal: gutter, paddingTop: 8, paddingBottom: 16 }}>
-      <PropertyChips {...chips} touch revealed={false} />
-    </View>
+    <PropertyChips
+      {...chips}
+      touch
+      revealed={false}
+      room={{ paddingHorizontal: gutter, paddingTop: 8, paddingBottom: 16 }}
+    />
   );
 }

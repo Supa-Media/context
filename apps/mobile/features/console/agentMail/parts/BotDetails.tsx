@@ -143,7 +143,8 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
   const words = { fontSize: look.compact ? look.row : look.sub };
   return (
     <>
-      <BotNow sign={sign} known={known} where={bot.status?.first === true ? known : null} trouble={bot.trouble}>
+      {/* What the runner last knew of a bot on Tex's system is not how it is doing now. */}
+      <BotNow sign={bot.settings === undefined ? sign : undefined} known={known} where={bot.status?.first === true ? known : null} tone={bot.settings !== undefined && bot.status?.tone === "waiting" ? "waiting" : undefined} trouble={bot.trouble}>
         {bot.onChat === undefined && bot.onPause === undefined && (bot.onWake === undefined || bot.paused) ? null : (
           <View style={styles.acts}>
             {bot.onChat === undefined ? null : <StandingButton size={size} label="Chat" accessibilityLabel={name === null ? "Chat" : `Chat with ${name}`} onPress={bot.onChat} testID="bot-panel-chat" />}
@@ -153,6 +154,7 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
         )}
         {problem === null ? null : <Text role="alert" style={[styles.problem, { fontSize: look.sub }]}>{problem}</Text>}
       </BotNow>
+      {bot.work}
       {bot.helpers === undefined || bot.helpers.length === 0 ? null : (
         <Section head="Helpers" testID="bot-panel-helpers">
           <BotHelpers helpers={bot.helpers} now={Date.now()} open={(helper) => (onHelper === undefined ? onFile({ who: helper.task, label: "Helper", path: helper.path }) : onHelper(helper.path))} selected={file} />
@@ -175,6 +177,7 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
           )}
         </Section>
       ))}
+      {bot.settings}
       {run === undefined ? null : (
         <>
           <Section head="Settings">

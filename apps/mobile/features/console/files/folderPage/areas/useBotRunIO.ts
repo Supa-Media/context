@@ -15,6 +15,7 @@ import { runPlaceOf, type RunComputer } from "./botComputers";
 import { computersReader } from "./botComputersIO";
 import { OWN_COMPUTERS_FLAG } from "../../../computers/ownComputersFlag";
 import { useFlagWhereConnected } from "../../../../flags/useFlag";
+import { workItemsOf, type WorkAct, type WorkItem } from "./botWork";
 import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup";
 
 export type Refused = { readonly error: string };
@@ -51,12 +52,17 @@ export interface BotRunIO {
   /** In-memory mail when the bot panel has no live workspace. */
   readonly mail?: { read(path: string): Promise<{ text: string; etag?: string }>; write(path: string, text: string, expectedEtag?: string): Promise<unknown> };
   /**
-   * The computers of the bot's workspace the reader can see, for a bot that runs on one (`runs_on: computer`); null
+   * The computers of the bot's workspace the reader can see, for a bot that runs on one (`runs_on: computer`) or that
+   * Tex answers for; null
    * where they couldn't be read. Absent where there are none to ask for, and the card then offers no computer.
    */
   computers?: () => Promise<readonly RunComputer[] | null>;
   /** The bot's run and its sealed key, `{ on: false }` while the runner is off, or null when it couldn't be read. */
   status(bot: string): Promise<RunStatus | null>;
+  /** The bot's work list (SUPA-367), or null from a gateway that has none to give. Absent with no gateway to ask. */
+  work?: (bot: string) => Promise<{ items: readonly WorkItem[] } | Refused | null>;
+  /** Answers, approves, stops or restarts one item. */
+  workAct?: (bot: string, id: string, act: WorkAct) => Promise<{ ok: true } | Refused>;
   /** Drops the bot's kept workspace, so its next run starts from a fresh container. */
   wake(bot: string): Promise<{ ok: true } | Refused>;
   urgent(bot: string): Promise<{ sender: string; at: string; path: string } | Refused>;
@@ -178,6 +184,17 @@ export function botRunIOOver(ask: Ask): BotRunIO {
     status: async (bot) => {
       const answer = await call({ op: "status", bot });
       return answer?.status === 200 ? runStatusOf(answer.body) : null;
+    },
+    work: async (bot) => {
+      const answer = await call({ op: "work", bot });
+      // A gateway that doesn't know the ask refuses its shape: that is no work list, not a list that failed.
+      if (answer?.status === 400 || answer?.status === 404 || ok(answer)?.on === false) return null;
+      const items = workItemsOf(ok(answer));
+      return items === null ? refusalOf(answer, "Its work couldn't be read. Try again.") : { items };
+    },
+    workAct: async (bot, id, act) => {
+      const answer = await call({ op: "work-act", bot, id, do: act.do, ...(act.do === "answer" ? { text: act.text } : {}) });
+      return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "That didn't go through. Try again.");
     },
     raise: async (bot) => {
       const answer = await call({ op: "raise", bot });

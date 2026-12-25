@@ -63,7 +63,7 @@ export function toFollow(requests, took) {
 }
 const AROUND = 2 * 60_000;
 /** The step names `metricsRoute.js` logs; any other word is dropped unread. */
-export const STEPS = Object.freeze(["session", "props", "inputs", "sheet", "worked"]);
+export const STEPS = Object.freeze(["session", "props", "inputs", "found", "room", "sheet", "worked"]);
 /** How Cloudflare names a request's end. */
 const OUTCOMES = Object.freeze(["ok", "success", "exception", "scriptThrewException", "exceededCpu", "exceededMemory", "exceededResources", "exceededWallTime", "canceled", "clientDisconnected", "responseStreamDisconnected", "internalError", "loadShed", "unknown"]);
 /** Cloudflare's own words for a request it stopped, looked for in a line's message and printed as the name beside them. */

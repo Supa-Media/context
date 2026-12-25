@@ -145,7 +145,7 @@ export function botComputers(sql, deps) {
    */
   async function place({ bot, want = {}, assign = {} }) {
     sockets.prune?.();
-    const picked = machinesForBot(machines, online, bot, { machineId: want.machineId, tool: want.tool, folder: WORK_FOLDER });
+    const picked = machinesForBot(machines, online, bot, { machineId: want.machineId, tool: want.tool, onlyOwn: want.onlyOwn, folder: WORK_FOLDER });
     if (picked.length === 0) return { ok: false, code: whyNone(bot, want) };
     let code = "noComputer";
     for (const machine of picked) {
@@ -192,7 +192,7 @@ export function botComputers(sql, deps) {
     if (!COMPUTER_HARNESSES.includes(settings.harness)) return held(row, "harness");
     if (settings.computer === null) return held(row, "noComputer");
     const tool = settings.harness === "codex" ? "codex" : "claude";
-    const want = { machineId: settings.computer, tool };
+    const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers };
     sockets.prune?.();
     if (row.owner_id) {
       const identity = { ownerId: row.owner_id, name: bot };

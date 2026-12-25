@@ -264,7 +264,12 @@ ours to leave stuck. `queue: max` keeps up to 100 runs waiting in order; the
 default keeps one and cancels the rest. `scripts/preview-room.mjs` decides who
 takes it: a new, recreated or half-made preview, one adding Tex, one leaving the
 shared host, and any it cannot answer for. A push to a finished preview does not
-wait. If a run would add namespaces without the place, `namespaces.mjs check`
+wait. That includes one made before `BotStore` (#1780) with a namespace per
+class or four classes in one: it comes out two short of the budget, not one, so
+`headroomFor` allows an existing preview in those layouts a slack of two. It may
+then add that one namespace, once, without the place, and still only while the
+20 stay free on its count. A preview with every class in one keeps a slack of
+one, since two short there is half made. If a run would add namespaces without the place, `namespaces.mjs check`
 stops it. A cancelled, failed or pending run also stops the Tex deploy it
 started, which would otherwise go on adding namespaces after the next run had
 counted. While GitHub's rate limit is spent that stop cannot get through either,
@@ -331,9 +336,9 @@ and the host is deliberately built with no access to workspace storage. Their co
 merges this checkout could see, 15 touched WorkspaceStore's import graph, 14 DataSync's, 15 SearchBench's and 1
 TexStore's (18 touched at least one), and each such pull request would fall back to dedicated namespaces anyway.
 
-**What was built instead.** The preview's own Worker exports one class, `PreviewAllObjects`, that holds all ten kinds
+**What was built instead.** The preview's own Worker exports one class, `PreviewAllObjects`, that holds all eleven kinds (`BotStore` joined on 2026-12-24)
 (`packages/sandbox/src/pool/objects.mjs`, the mechanism Tex's preview Worker uses for its own classes). An object's
-name carries its kind, and the object runs that kind's class unchanged. Ten namespaces become one per preview, and
+name carries its kind, and the object runs that kind's class unchanged. Eleven namespaces become one per preview, and
 nothing crosses a preview: the namespace, its environment, its alarms and its code are that Worker's. The branch's
 own object code runs inside it, so no classifier is involved, and teardown is unchanged: deleting the Worker deletes
 the namespace.

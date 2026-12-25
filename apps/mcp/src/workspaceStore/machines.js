@@ -31,10 +31,11 @@
  *   machinesForBot(machines, online, bot, want?) → [{ id, name, ownerId, tool }]
  *     `machines` is this store, `online(id)` whether a runner is connected,
  *     `bot` is `{ ownerId, name? }`, `want` is `{ machineId?: "any" | <id>,
- *     tool?: "claude" | "codex", folder?: string }` (any machine, the first of
+ *     tool?: "claude" | "codex", folder?: string, onlyOwn?: boolean }` (any machine, the first of
  *     its tools that admits, the `@work` folder). The machines that would
  *     admit the bot now, by id; empty when none would. Any means any the
- *     bot's owner owns: a colleague's is picked only when it is named. Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
+ *     bot's owner owns: a colleague's is picked only when it is named,
+ *     and never with `onlyOwn` (the card's `only_my_computers`). Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
  *
  *   botMachineOrder(rows, botOwnerId, busy?) → rows, the bot owner's own first, then the least busy (pure).
  */
@@ -49,6 +50,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS ws_machine_runs_live ON ws_machine_runs (machine, state)`,
   // A turn's or a helper's runs, found by its job (`nodeRuns.js`).
   `CREATE INDEX IF NOT EXISTS ws_machine_runs_job ON ws_machine_runs (job)`,
+  // Whose grant a caller holds is asked on every call a bot makes to the machine routes (`grantGiven`).
+  `CREATE INDEX IF NOT EXISTS ws_machine_runs_grant ON ws_machine_runs (json_extract(row, '$.grantHash'))`,
   // "Ask me first": one ask per job, chat and asker on a machine, waiting for its owner's answer.
   `CREATE TABLE IF NOT EXISTS ws_machine_asks (id TEXT PRIMARY KEY, machine TEXT NOT NULL, chat TEXT NOT NULL, asker TEXT NOT NULL, job TEXT NOT NULL, state TEXT NOT NULL, row TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_machine_asks_for ON ws_machine_asks (machine, chat, asker, job)`,
@@ -197,7 +200,8 @@ export function machinesForBot(machines, online, rawBot, want = {}) {
   const named = want.machineId === undefined || want.machineId === null || want.machineId === "any" ? null : want.machineId;
   const picked = [];
   for (const machine of botMachineOrder(machines.list(), bot.ownerId, (id) => machines.liveRuns(id).length)) {
-    if (named === null ? machine.ownerId !== bot.ownerId : machine.id !== named) continue;
+    if (named !== null && machine.id !== named) continue;
+    if ((named === null || want.onlyOwn === true) && machine.ownerId !== bot.ownerId) continue;
     const tools = want.tool === undefined || want.tool === null ? machine.tools : [want.tool];
     const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER }, online(machine.id) === true) === null);
     if (tool !== undefined) picked.push({ id: machine.id, name: machine.name, ownerId: machine.ownerId, tool });
@@ -366,6 +370,8 @@ export function workspaceMachines(sql, deps = {}) {
     run,
     liveRuns,
     /** Every run kept for a job, whoever asked for it and on whichever computer. */
+    /** Whether a run here, live or ended, was handed the grant with this hash: written before the runner is sent it. */
+    grantGiven: (hash) => all(sql.exec("SELECT 1 AS yes FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? LIMIT 1", hash)).length > 0,
     runsOfJob: (jobId) => (typeof jobId === "string" && ID.test(jobId) ? all(sql.exec("SELECT row, state FROM ws_machine_runs WHERE job = ?", jobId)).map(runOf) : []),
     list: () => all(sql.exec("SELECT row FROM ws_machines WHERE gone = 0 ORDER BY id")).map((row) => rowOf(JSON.parse(row.row))),
 

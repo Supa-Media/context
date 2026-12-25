@@ -18,8 +18,9 @@
  * from the control plane and each computer's own owner, never from the arguments.
  */
 
-import { COMPUTER_TOOL, MACHINE_THUMB_TOOL, MACHINE_TOOL, TEX_FACTS, TEX_MACHINE_TOOLS } from "../../../../packages/shared/src/texContract/computerTool.cjs";
+import { COMPUTER_TOOL, MACHINE_THUMB_TOOL, MACHINE_TOOL, NO_GROUP_LENDING_FLAG, TEX_FACTS, TEX_MACHINE_TOOLS } from "../../../../packages/shared/src/texContract/computerTool.cjs";
 import { toolError } from "../../../../packages/shared/src/texContract/toolContract.cjs";
+import { flagOn } from "../flags.js";
 import { machinesFor, pickMachine } from "./forJobs.js";
 import { computersLine, delegatedToComputer } from "./forTurn.js";
 import { machineThumb, machineThumbLine } from "./groupAsk.js";
@@ -65,7 +66,7 @@ export async function texMachineCall(name, args, store, session, sandbox = null)
 
   if (name === MACHINE_TOOL) {
     if (a.do === "words") return answer({ line: computersLine(machinesOf(a.machines), { planning: a.planning === true, own: a.own === true }) });
-    if (a.do === "pick") return answer(pickMachine(machinesOf(a.machines), a.ask && typeof a.ask === "object" ? a.ask : {}));
+    if (a.do === "pick") return answer(pickMachine(machinesOf(a.machines), a.ask && typeof a.ask === "object" ? a.ask : {}, { lending: !flagOn(session, NO_GROUP_LENDING_FLAG) }));
     if (a.do === "list") {
       const machines = door === null ? [] : await door.machinesFor(session).catch(() => []);
       return answer({ machines, delegated: delegatedToComputer(machines) });

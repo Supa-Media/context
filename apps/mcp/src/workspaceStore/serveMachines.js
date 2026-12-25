@@ -27,6 +27,7 @@ export const MACHINE_OPS = Object.freeze({
   SET: "ws.machine.set",
   REMOVE: "ws.machine.remove",
   CLAIM: "ws.machine.claim",
+  GIVEN: "ws.machine.given",
   ASSIGN: "ws.machine.assign",
   DELIVER: "ws.machine.deliver",
   INTERRUPT: "ws.machine.interrupt",
@@ -242,6 +243,8 @@ export async function serveMachineCall(store, op, fields) {
     switch (op) {
       case MACHINE_OPS.ADD:
         return Response.json({ ok: true, machine: shown(store, store.machines.add(fields.machine)) });
+      case MACHINE_OPS.GIVEN:
+        return Response.json({ ok: true, given: store.machines.grantGiven(String(fields.grantHash ?? "")) });
       case MACHINE_OPS.LIST:
         store.machineSockets.prune?.();
         return Response.json({ ok: true, machines: store.machines.list().map((machine) => shown(store, machine)) });

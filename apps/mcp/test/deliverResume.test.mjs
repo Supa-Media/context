@@ -5,7 +5,7 @@ import { enqueue } from "../../../infra/bot-runner/src/ledger.js";
 import { deliverResume } from "../src/projects/deliverResume.js";
 
 const card = "bots/alex/builder/about.md";
-function fixture() {
+function fixture(lines = {}) {
   let queue = [];
   const calls = [];
   const session = { workspaceId: "workspace", workspaceSlug: "team" };
@@ -30,7 +30,7 @@ function fixture() {
     treeFacts: async ({ ask }) => ask === "jobs"
       ? { served: true, jobs: { areas: "areas" }, roots: [] }
       : { served: true, props: [{ path: card, props: JSON.stringify({
-        properties: { kind: "agent", name: "Builder", mail_name: "builder", belongs_to: "@alex", runs_on: "cloudflare" },
+        properties: { kind: "agent", name: "Builder", mail_name: "builder", belongs_to: "@alex", runs_on: "cloudflare", ...lines },
       }) }] },
   };
   const resume = { owner: "Builder", project: "launch", step: "ship", key: "revision:1" };
@@ -70,4 +70,20 @@ test("a workspace outside the unified rollout sends no wake", async () => {
   f.store.env.CONTEXT_UNIFIED_INBOX = "different";
   await assert.rejects(deliverResume(f), /unavailable/);
   assert.equal(f.calls.length, 0);
+});
+
+test("a bot on Tex's system: a Tex that can't be asked leaves the resume retryable and the box untold; one on another engine is the box's", async () => {
+  const lost = fixture({ system: "tex", harness: "pi" });
+  lost.store.env.TEXTING = { botRun: async () => ({}), runWired: async () => { throw new Error("lost"); } };
+  await assert.rejects(deliverResume(lost), /not confirmed/);
+  assert.equal(lost.calls.length, 0);
+  const off = fixture({ system: "tex", harness: "pi" });
+  off.store.env.TEXTING = { runWired: async () => ({ on: false }) };
+  // Our own models have no box, so with Tex off there is nobody to tell, as before.
+  await assert.rejects(deliverResume(off), /not confirmed/);
+  assert.equal(off.calls.length, 0);
+  const box = fixture({ system: "tex", harness: "claude-code" });
+  box.store.env.TEXTING = lost.store.env.TEXTING;
+  assert.equal((await deliverResume(box)).ok, true);
+  assert.equal(box.calls.length, 1);
 });
