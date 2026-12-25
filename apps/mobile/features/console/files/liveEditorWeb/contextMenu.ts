@@ -20,7 +20,7 @@ import type { EditorHandlers, MenuOpen, MenuPoint } from "./contract";
 import { applySpellingFix, desktopSpeller, hasFinePointer, wordUnder, type SpellingFix } from "./spelling";
 import { canComment, startComment } from "../comments/extension";
 import { noteUxOn } from "../noteUx";
-import { linkWords, toggleCheckbox, toggleHeading } from "../noteShortcuts";
+import { linkWords, onTitle, toggleCheckbox, toggleHeading } from "../noteShortcuts";
 import { noteShortcutsOn } from "../noteShortcutsFlag";
 import { checkerRunning, ignoreInNote, misspellingAt } from "../spelling/extension";
 import { learnWord } from "../spelling/store";
@@ -327,6 +327,9 @@ export function runEditorMenuAction(
     runCommand(current, { name: "insertLink" });
     return;
   }
+
+  // The title keeps its `# ` (`titleLock.ts`), so a box there only piled up behind it.
+  if (id === "task" && onTitle(current)) return current.focus();
 
   const prefix = LINE_PREFIXES[id];
   if (prefix !== undefined) {

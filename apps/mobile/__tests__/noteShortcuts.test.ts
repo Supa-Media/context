@@ -8,7 +8,9 @@
  *
  * SABOTAGE: `return false` for `return true` in `key` fails the read-only
  * cases; dropping `Prec.high` fails the link (the line is deleted); dropping
- * the flag check fails "off"; dropping `inWidget` fails the table's cell.
+ * the flag check fails "off"; dropping `inWidget` fails the table's cell;
+ * dropping `onTitle` fails the title, `inProperties` the properties, and
+ * `HEADING_MARK` the headings.
  */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
@@ -22,6 +24,7 @@ import { LiveEditor } from "../features/console/files/LiveEditor.web";
 import { editorExtensions } from "../features/console/files/editorSetup";
 import { editorMenuItems } from "../features/console/files/editorMenu";
 import { applyLink, cancelLink } from "../features/console/files/linkSelection";
+import { runEditorMenuAction } from "../features/console/files/liveEditorWeb/contextMenu";
 import { linkWords, noteShortcuts, toggleCheckbox, toggleHeading } from "../features/console/files/noteShortcuts";
 import { NOTE_SHORTCUTS_FLAG, setNoteShortcuts } from "../features/console/files/noteShortcutsFlag";
 
@@ -111,6 +114,12 @@ describe("the checkbox key", () => {
     ["  * item", "  * [ ] item", "  item"],
     ["2. item", "2. [ ] item", "2. item"],
     ["", "- [ ] ", ""],
+    ["## Plans", "- [ ] Plans", "Plans"],
+    ["  ###### Plans", "  - [ ] Plans", "  Plans"],
+    ["## ", "- [ ] ", ""],
+    ["[x] done", "- [x] done", "done"],
+    ["[ ] to do", "- [ ] to do", "to do"],
+    ["#plans", "- [ ] #plans", "#plans"],
   ])("%j becomes %j, then %j", (start, once, twice) => {
     setNoteShortcuts(true);
     const { view, doc } = mount(start, start.length);
@@ -119,6 +128,22 @@ describe("the checkbox key", () => {
     expect(view.state.selection.main.head).toBe(once.length);
     press(view.contentDOM, CHECKBOX);
     expect(doc()).toBe(twice);
+  });
+
+  test.each([
+    ["the first line", "# Trip\n\n# Plans", 3],
+    ["the line under properties", "---\nstatus: open\n---\n\n# Trip\n\n# Plans", 28],
+  ])("leaves the note's title alone when it is %s, and takes the key", (_where, start, at) => {
+    setNoteShortcuts(true);
+    const { view, doc } = mount(start, at);
+    expect(view.state.doc.lineAt(at).text).toBe("# Trip");
+    // Twice: the second press used to add another box instead of undoing the first.
+    for (const _press of [1, 2]) expect(press(view.contentDOM, CHECKBOX)).toBe(true);
+    expect(doc()).toBe(start);
+    // A later heading of the same size is an ordinary one.
+    view.dispatch({ selection: { anchor: start.length } });
+    press(view.contentDOM, CHECKBOX);
+    expect(doc()).toBe(start.replace("# Plans", "- [ ] Plans"));
   });
 
   test("takes a ticked box off too, rather than putting a second in front", () => {
@@ -182,6 +207,16 @@ describe("where the keys do nothing new", () => {
     expect(asked).toEqual([]);
   });
 
+  test("the note's properties keep every line", () => {
+    setNoteShortcuts(true);
+    const start = "---\nstatus: open\n---\n\n# Trip\n\nwords";
+    for (const at of [0, 8, 18]) {
+      const { view, doc } = mount(start, at);
+      for (const chord of [HEADING[1], HEADING[2], CHECKBOX]) expect(press(view.contentDOM, chord)).toBe(true);
+      expect(doc()).toBe(start);
+    }
+  });
+
   test("a table's cell keeps its source", () => {
     setNoteShortcuts(true);
     const table = "| a | b |\n| - | - |\n| c | d |";
@@ -216,6 +251,50 @@ describe("the right-click menu", () => {
     expect(printed(id, true, true)).toBe(mac);
     expect(printed(id, true, false)).toBe(other);
     expect(printed(id, false, true)).toBeUndefined();
+  });
+});
+
+describe("the menu's checkbox row", () => {
+  const choose = (view: EditorView) =>
+    runEditorMenuAction("task", {
+      view: { current: view },
+      menuAt: null,
+      setTableAt: () => {},
+      handlers: {
+        current: {
+          onChange: () => {},
+          onSave: () => {},
+          controls: undefined,
+          onFocus: undefined,
+          onBlur: undefined,
+          onTitleCaret: undefined,
+          onDictate: undefined,
+        },
+      },
+    });
+
+  test.each([
+    ["# Trip\n\n## Plans", "# Trip\n\n- [ ] Plans"],
+    ["# Trip", "# Trip"],
+    ["[x] done", "- [x] done"],
+  ])("does what the key does while the keys are on: %j", (start, after) => {
+    setNoteShortcuts(true);
+    const { view, doc } = mount(start, start.length);
+    choose(view);
+    expect(doc()).toBe(after);
+  });
+
+  test("is as it was while they are off", () => {
+    const { view, doc } = mount("## Plans", 4);
+    choose(view);
+    expect(doc()).toBe("- [ ] ## Plans");
+  });
+
+  test("leaves the title alone while they are off too, however often it is chosen", () => {
+    const { view, doc } = mount("# Trip\n\nwords", 3);
+    choose(view);
+    choose(view);
+    expect(doc()).toBe("# Trip\n\nwords");
   });
 });
 
@@ -258,9 +337,9 @@ describe("the web editor", () => {
   });
 });
 
-test("the flag is a real one, and off for everyone until QA passes", () => {
+test("the flag is a real one, on for staff and not yet for everyone", () => {
   const flag = (FLAGS as Record<string, { defaultOn?: boolean; staff?: boolean }>)[NOTE_SHORTCUTS_FLAG];
   expect(flag).toBeDefined();
   expect(flag.defaultOn).not.toBe(true);
-  expect(flag.staff).not.toBe(true);
+  expect(flag.staff).toBe(true);
 });

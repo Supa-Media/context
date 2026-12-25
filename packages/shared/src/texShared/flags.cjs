@@ -292,9 +292,10 @@ const FLAGS = Object.freeze({
   },
   "notes.format-shortcuts": {
     label: "Heading, checkbox and link shortcuts",
-    description: "In a note on the web and in the desktop app, Cmd+Option+1 to 3 make a heading, Cmd+Shift+9 a checkbox and Cmd+Shift+K a link (Ctrl and Alt on Windows and Linux), and the right-click menu shows them (SUPA-344). Off for everyone until QA passes.",
+    description: "In a note on the web and in the desktop app, Cmd+Option+1 to 3 make a heading, Cmd+Shift+9 a checkbox and Cmd+Shift+K a link (Ctrl and Alt on Windows and Linux), and the right-click menu shows them (SUPA-344). On for staff first.",
     added: "2026-12-24",
     expires: "2026-12-31",
+    staff: true,
   },
   "app.instant-pages": {
     label: "Instant pages",
