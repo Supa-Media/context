@@ -12,6 +12,10 @@ on:
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
+    inputs:
+      signed_run:
+        description: "Only let the last Electron release update itself to the signed app this run of Deploy Desktop made (its id)"
+        type: string
 
 permissions:
   contents: read
@@ -21,8 +25,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Real apps on both sides: the Electron one people have, and the signed one they
+  # would be given.
+  signed:
+    name: The released app updates to the signed one
+    if: inputs.signed_run != ''
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: context-rust-release-arm64
+          run-id: ${{ inputs.signed_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - name: Let it update
+        run: |
+          ditto -x -k "$RUNNER_TEMP"/signed/*-mac.zip "$RUNNER_TEMP/new"
+          bash apps/desktop-tauri/packaging/move-from-old.sh 0.2.4 "$RUNNER_TEMP/new/Context.app" update
+
   changes:
     name: Detect Tauri app changes
+    if: inputs.signed_run == '' || inputs.signed_run == null
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:

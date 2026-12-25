@@ -2,16 +2,21 @@
 # Put the signed new app where the last Electron release was, as its updater
 # would, and check that macOS and the person's things both accept it.
 #
-#   bash packaging/move-from-old.sh 0.2.4 "out/Context.app"
+#   bash packaging/move-from-old.sh 0.2.4 "out/Context.app" [update]
+#
+# With `update` the old release puts it there itself, with its own updater, from
+# a feed on this Mac. Only the address it reads is changed.
 #
 # Needs both apps really signed by Apple's certificate, so only the signing
 # workflow can run it. Two questions no other test can answer: does the new app
 # meet the rule the installed one checks an update against, and does macOS hand
 # it the old app's keychain entry without asking.
 set -euo pipefail
-version="$1" new="$2"
+version="$1" new="$2" how="${3:-replace}"
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
+# shellcheck source=update-lib.sh
+source "$(dirname "$0")/update-lib.sh"
 [ "${CI:-}" = "true" ] || { echo "This replaces /Applications/Context.app; it only runs in CI." >&2; exit 1; }
 work="$(mktemp -d)"
 installed="/Applications/Context.app"
@@ -36,13 +41,25 @@ rule="$(codesign -d -r- "$new" 2> /dev/null | sed -n 's/^#* *designated => //p')
 quietly codesign --verify --deep --strict "-R=$rule" "$installed"
 echo "The new app would accept v$version's signature as its update."
 
+if [ "$how" = update ]; then
+  electron="$work/electron/Context.app"
+  mkdir "$work/electron"
+  ditto "$installed" "$electron"
+  read_our_feed
+  serve_feed
+  update_to "$new"
+  quietly spctl --assess --type execute "$installed"
+fi
+
 echo '{"version":1,"blocklist":["a made-up app"]}' > "$old/settings.json"
 echo '{"version":1,"entries":[{"id":"made-up:notes","body":{}}]}' > "$old/outbox.json"
 # Encrypted with some other key. Being unreadable is the right answer, and it is
 # only given after the keychain has handed over the old app's.
 printf 'v10................' > "$old/connection.enc"
-rm -rf "$installed"
-ditto "$new" "$installed"
+if [ "$how" = replace ]; then
+  rm -rf "$installed"
+  ditto "$new" "$installed"
+fi
 "$installed/Contents/MacOS/Context" > "$work/said" 2>&1 &
 pid=$!
 for _ in $(seq 60); do
