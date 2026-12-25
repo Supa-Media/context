@@ -5,7 +5,7 @@
  * The run acts as the bot's person, in one workspace where that person is still an owner or editor, through a
  * first-party client of the bot's own (`context_bot_runner_<bot>`), so two of one person's bots running at once never
  * rotate each other's token. The grant carries a normal connector's scopes (read and write, clamped to the person's
- * role there; never private notes) and lives an hour at most.
+ * role there; never private notes) and lives an hour at most, or two on a computer kept for the person's bots (`long`).
  *
  * With `bots.grant-per-run` on for the bot's person, one run is one row, as a Tex job's is (`applyTexJobGrant`, SB-105):
  * a row whose token is still live belongs to a run still going, so only an expired row is used again, and an end that
@@ -39,6 +39,11 @@ export const BOT_RUNNER_CLIENT_PREFIX = "context_bot_runner_";
 const BOT_HELPER_SUFFIX = ".helper";
 /** How long one run's grant lives at most. */
 export const BOT_RUN_GRANT_TTL_MS = 60 * 60 * 1000;
+/**
+ * The same for a run on a computer its person keeps for their own bots, which nothing renews there: as long as a cloud
+ * run lasts, its refreshes included (docs/decisions/app-and-console/computers.md, "A server only for your bots").
+ */
+export const LONG_BOT_RUN_GRANT_TTL_MS = 2 * 60 * 60 * 1000;
 /** A bot's mail name, as the gateway names it. */
 export const BOT_MAIL_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const MAX_BOT_NAME_LENGTH = 64;
@@ -46,6 +51,8 @@ export const MAX_BOT_NAME_LENGTH = 64;
 export const MAX_ENDED_GRANTS = 8;
 /** On for the bot's person: a grant row for each run. */
 const GRANT_PER_RUN_FLAG = "bots.grant-per-run";
+/** Both on for the bot's person: they may keep a computer for their own bots. */
+const DEDICATED_FLAGS = ["bots.own-computers", "bots.dedicated-computers"];
 /** On for the bot's person: their bots may run on Tex's system (SUPA-367). */
 const BOTS_ON_TEX_FLAG = "bots.on-tex";
 
@@ -129,10 +136,13 @@ async function ensureRunnerClient(ctx: MutationCtx, clientId: string, clientName
  * read the flag off its session would replace the token of a run the box has going.
  *
  * `helper` mints for a helper of the bot's, under a client of its own, so the mark is the grant's and no call can drop it.
+ *
+ * `long` asks for two hours. Given only to a run of the bot's own, with a grant of its own and `bots.dedicated-computers`
+ * on for the person; any other ask gets the hour.
  */
 export async function mintBotRunGrantHandler(
   ctx: MutationCtx,
-  args: { workspaceId: string; owner: string; bot: string; botName: string; token: MintedToken; onTex?: boolean; helper?: boolean },
+  args: { workspaceId: string; owner: string; bot: string; botName: string; token: MintedToken; onTex?: boolean; helper?: boolean; long?: boolean },
   options: { behind?: boolean } = {},
 ): Promise<{ grantId: Id<"oauthGrants">; expiresAt: number; workspaceId: Id<"workspaces"> } | { off: true } | null> {
   const seat = await runSeat(ctx, args);
@@ -144,7 +154,9 @@ export async function mintBotRunGrantHandler(
   const clientId = botRunnerClientId(args.bot, helper);
   const scopes = clampScopes(RUN_SCOPES, seat.role);
   const now = Date.now();
-  const expiresAt = now + BOT_RUN_GRANT_TTL_MS;
+  let long = args.long === true && !helper && perRun;
+  for (const flag of DEDICATED_FLAGS) long = long && (await flagOnFor(ctx, seat.userId, flag));
+  const expiresAt = now + (long ? LONG_BOT_RUN_GRANT_TTL_MS : BOT_RUN_GRANT_TTL_MS);
   await ensureRunnerClient(ctx, clientId, helper ? `${args.botName}'s helper` : `${args.botName} on Cloudflare`);
   const fields = {
     scopes,
