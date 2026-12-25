@@ -24,6 +24,13 @@ export const POLL_MS = 2 * 60_000;
 /** Notes whose chat is remembered. */
 const PLACES = 50;
 
+/**
+ * How long a list read for a live frame rests before another frame may have it read again. Where bots work, mail changes
+ * every few seconds, and a page in front read its lists again for each change: 3,704 requests in 137 minutes from one to
+ * three pages at a time (production, 2026-12-24). The first change after a rest is still read at once.
+ */
+export const LIVE_REST_MS = 10_000;
+
 /** Lists held from earlier in the session are drawn as they are, and say so only when the current ones take this long. */
 export const SLOW_MS = 1_000;
 
@@ -61,8 +68,12 @@ export class MailStore {
   private behind = false;
   /** Each read's latest ask: an older answer landing late is dropped. */
   private readonly turn = new Map<string, number>();
-  /** The reads a live frame has started and not had back, and whether another frame has come since (`joined`). */
-  private readonly running = new Map<string, boolean>();
+  /** The reads a live frame has started that are not back and rested, and what has come since (`joined`). */
+  private readonly running = new Map<string, "nothing" | "more" | "now">();
+  /** The reads resting before their next (`LIVE_REST_MS`), each with what ends its rest. */
+  private readonly rests = new Map<string, () => void>();
+  /** Goes up as the page closes, so a read resting then does not go on in a later opening. */
+  private closes = 0;
   /** First pages on their way for an opening, asked ahead or by the press itself: the second takes the first's answer. */
   private readonly opening = new Map<string, Promise<void>>();
   private readonly ahead = new ReadAhead();
@@ -149,6 +160,8 @@ export class MailStore {
       this.stopLive?.();
       this.stopLive = null;
       this.stopPoll();
+      this.closes += 1;
+      for (const end of [...this.rests.values()]) end();
       this.running.clear();
       // Reads still on their way land nowhere.
       for (const [name, turn] of this.turn) this.turn.set(name, turn + 1);
@@ -262,18 +275,42 @@ export class MailStore {
 
   /**
    * A read a live frame asks for: at once, and once more after it if any more came meanwhile. Messages often arrive
-   * together, and one read each would be a dozen of the same list, all but the last thrown away.
+   * together, and one read each would be a dozen of the same list, all but the last thrown away. A list rests before
+   * that next read; `now` is a new line in the thread on screen, or the
+   * reader's own act, which wait for no rest.
    */
-  private async joined(name: string, read: () => Promise<void>): Promise<void> {
+  private async joined(name: string, read: () => Promise<void>, now = false): Promise<void> {
     if (this.running.has(name)) {
-      this.running.set(name, true);
+      if (now || this.running.get(name) === "nothing") this.running.set(name, now ? "now" : "more");
+      if (now) this.rests.get(name)?.();
       return;
     }
+    const { closes } = this;
     do {
-      this.running.set(name, false);
+      this.running.set(name, "nothing");
       await read();
-    } while (this.running.get(name) === true);
+      if (this.closes !== closes) return;
+      if (this.running.get(name) !== "now") await this.rest(name);
+      // Closed meanwhile: what runs under this name now is a later opening's.
+      if (this.closes !== closes) return;
+      // Out of sight meanwhile: read with everything else when the page is in front again.
+      if (this.isAway && this.running.get(name) !== "nothing") {
+        this.missedAway = true;
+        break;
+      }
+    } while (this.running.get(name) !== "nothing");
     this.running.delete(name);
+  }
+  private rest(name: string): Promise<void> {
+    return new Promise((done) => {
+      const end = () => {
+        clearTimeout(timer);
+        this.rests.delete(name);
+        done();
+      };
+      const timer = setTimeout(end, LIVE_REST_MS);
+      this.rests.set(name, end);
+    });
   }
 
   hear(frame: MailFrame): void {
@@ -300,7 +337,7 @@ export class MailStore {
       // Team off screen is read again when it is turned to.
       if (this.view === "team") void this.joined("team", () => this.readChats("team", { live: true }));
       if (this.state.threads[chat] !== undefined) void this.joined(`threads:${chat}`, () => this.readThreads(chat));
-      if (thread === this.watching) void this.joined(`thread:${thread}`, () => this.readThread(thread, true));
+      if (thread === this.watching) void this.joined(`thread:${thread}`, () => this.readThread(thread, true), frame.what !== "seen");
       // One read earlier takes what is new now, so opening it again has nothing to wait for.
       else if (frame.what !== "seen" && this.state.mail[thread] !== undefined) void this.joined(`thread:${thread}`, () => this.readThread(thread, false));
     }
@@ -633,7 +670,7 @@ export class MailStore {
   private changed(rows: readonly AskRow[]): void {
     for (const { thread } of rows) {
       if (thread === null || this.state.mail[thread] === undefined) continue;
-      void this.joined(`thread:${thread}`, () => this.readThread(thread, thread === this.watching));
+      void this.joined(`thread:${thread}`, () => this.readThread(thread, thread === this.watching), true);
     }
     void this.readAsks();
     void this.readChats("inbox", { live: true });

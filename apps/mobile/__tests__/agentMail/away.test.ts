@@ -9,13 +9,14 @@
  *  - drop the `isAway` checks in `hear` and "reads nothing" fails;
  *  - drop the one in `refresh` and "a poll" fails;
  *  - drop the refresh in `away` and "read once" fails;
- *  - drop `missedAway` and "nothing arrived" fails.
+ *  - drop `missedAway` and "nothing arrived" fails;
+ *  - drop the `isAway` check in `joined` and "a list resting" fails.
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { POLL_MS, type MailStore } from "../../features/console/agentMail/data/store";
+import { LIVE_REST_MS, POLL_MS, type MailStore } from "../../features/console/agentMail/data/store";
 import { useMailStore } from "../../features/console/agentMail/data/useMailStore";
 import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
 import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
@@ -86,6 +87,18 @@ test("a poll and a socket that is back wait too", async () => {
   await hear({ t: "not_served" });
   await act(async () => void jest.advanceTimersByTime(POLL_MS * 3));
   await hear({ t: "back" });
+  expect(reads).toEqual([]);
+  await tab("visible");
+  expect(reads.sort()).toEqual(["asks", "inbox"]);
+});
+
+test("a list resting as the tab goes behind another is not read there, and is read once in front again", async () => {
+  await hear(NEWS);
+  await hear(NEWS);
+  reads.length = 0;
+  await tab("hidden");
+  await act(async () => void jest.advanceTimersByTime(LIVE_REST_MS * 2));
+  await settle();
   expect(reads).toEqual([]);
   await tab("visible");
   expect(reads.sort()).toEqual(["asks", "inbox"]);
