@@ -26,7 +26,9 @@ export async function routineScheduleLine(store, path) {
   }
   if (!Array.isArray(taken)) return "scheduled: unknown (the scheduler could not be asked, so this may not run)";
   const row = taken.find((entry) => entry?.path === path);
-  if (row === undefined) return "scheduled: no (the scheduler has not taken this note yet, so nothing is set to run from it)";
+  // Not taken yet: its row lands behind the save, and the scheduler keeps its writer and looks again from 15 seconds on
+  // (`lib/routines/sync.ts`). Unconfirmed, not a no: read as a no, it pushed Tex to redo a reminder that would run.
+  if (row === undefined) return "scheduled: pending (not taken yet; checking again in 15 seconds)";
   if (typeof row.nextRunAt !== "number") return "scheduled: no (as written it has no time left to run: check its at: line, its folder and whether it is paused)";
   try {
     return `scheduled: yes, next at ${localTime(row.nextRunAt, row.timeZone)}`;

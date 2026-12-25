@@ -48,7 +48,7 @@ test("a home routine's save says what the scheduler says of it", async () => {
   const path = `${HOME}/routines/once/photo.md`;
   const line = (answer) => routineScheduleLine({ actor: { userId: "user_ada" }, confirmRoutine: async () => answer() }, path);
   assert.equal(await line(() => ({ ok: true, taken: [{ path, nextRunAt: Date.UTC(2099, 0, 5, 17, 30), timeZone: "America/New_York" }] })), "scheduled: yes, next at Monday, January 5, 2099 at 12:30 PM EST");
-  assert.match(await line(() => ({ ok: true, taken: [] })), /^scheduled: no \(the scheduler has not taken/);
+  assert.match(await line(() => ({ ok: true, taken: [] })), /^scheduled: pending \(not taken yet/);
   assert.match(await line(() => ({ ok: true, taken: [{ path, nextRunAt: null, timeZone: "America/New_York" }] })), /^scheduled: no \(as written/);
   assert.match(await line(() => { throw new Error("down"); }), /^scheduled: unknown/);
   // An older control plane answers with no `taken`.

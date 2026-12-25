@@ -195,8 +195,21 @@ describe("a home routine whose note the tree does not have yet", () => {
     await w.t.run(async (ctx) =>
       (await ctx.db.system.query("_scheduled_functions").collect())
         .filter((job) => job.state.kind === "pending" && job.name.includes("reconcileRoutines"))
-        .map((job) => job.args[0] as { attempt?: number }),
+        .map((job) => job.args[0] as { workspaceId: Id<"workspaces"> }),
     );
+  const cancelScans = async (w: World) =>
+    await w.t.run(async (ctx) => {
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect()) {
+        if (job.state.kind === "pending" && job.name.includes("reconcileRoutines")) await ctx.scheduler.cancel(job._id);
+      }
+    });
+  /** The writer held for `path` has had every retry it gets, as a chain still retrying for a note that never came. */
+  const spendTries = async (w: World, path: string) =>
+    await w.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("routineReconciles").collect()) {
+        await ctx.db.patch(row._id, { writers: row.writers.map((entry) => (entry.path === path ? { ...entry, tries: RECONCILE_RETRY_MS.length } : entry)) });
+      }
+    });
   const writersHeld = async (w: World) => await w.t.run(async (ctx) => (await ctx.db.query("routineReconciles").collect()).flatMap((row) => row.writers));
 
   test("keeps its writer, scans again, and is scheduled for them", async () => {
@@ -206,11 +219,11 @@ describe("a home routine whose note the tree does not have yet", () => {
     await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.ada, paths: [path] });
     await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned });
     expect(await rowAt(w.t, w.pinned, path)).toBeNull();
-    expect(await writersHeld(w)).toEqual([{ path, userId: w.ada }]);
-    expect((await scans(w)).map((scan) => scan.attempt)).toContain(1);
+    expect(await writersHeld(w)).toEqual([{ path, userId: w.ada, tries: 1 }]);
+    expect((await scans(w)).length).toBeGreaterThan(0);
 
     await noteLands(w, path, chatId);
-    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned, attempt: 1 });
+    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned });
     const row = await rowAt(w.t, w.pinned, path);
     expect(row).toMatchObject({ writerUserId: w.ada, writerSource: "signal" });
     expect(row!.lastOutcome).toBeUndefined();
@@ -222,9 +235,37 @@ describe("a home routine whose note the tree does not have yet", () => {
     const path = `${w.folder}/routines/once/${PHOTO}.md`;
     await fileChat(w);
     await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.ada, paths: [path] });
-    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned, attempt: RECONCILE_RETRY_MS.length });
+    await cancelScans(w);
+    await spendTries(w, path);
+    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned });
     expect(await writersHeld(w)).toEqual([]);
-    expect((await scans(w)).filter((scan) => scan.attempt !== undefined)).toEqual([]);
+    expect(await scans(w)).toEqual([]);
+  });
+
+  test("a new save keeps its own retries while another's chain is on its last (Bug Basher, 2026-12-25)", async () => {
+    // A retry scan takes every pending writer. With the count kept on the scan, a save that came in while another
+    // routine's chain was on its last retry got no retry at all, and was left `writer_unknown` once its note landed.
+    const w = await world();
+    const gone = `${w.folder}/routines/once/deleted.md`;
+    const path = `${w.folder}/routines/once/${PHOTO}.md`;
+    const chatId = await fileChat(w);
+    await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.bo, paths: [gone] });
+    await cancelScans(w);
+    await spendTries(w, gone);
+    // The new save's signal, before its note's row lands, and the old chain's last retry, which takes both.
+    await w.t.mutation(internal.functions.routines.recordRoutineSignal, { workspaceId: w.pinned, userId: w.ada, paths: [path] });
+    await cancelScans(w);
+    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned });
+    expect(await writersHeld(w)).toEqual([{ path, userId: w.ada, tries: 1 }]);
+    expect((await scans(w)).length).toBe(1);
+
+    await noteLands(w, path, chatId);
+    await cancelScans(w);
+    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned });
+    const row = await rowAt(w.t, w.pinned, path);
+    expect(row).toMatchObject({ writerUserId: w.ada, writerSource: "signal" });
+    expect(row!.lastOutcome).toBeUndefined();
+    expect(row!.nextRunAt).toBe(Date.UTC(2099, 0, 5, 17, 30));
   });
 
   test("a save that asks hears when it runs, and hears nothing taken when it isn't scheduled", async () => {
@@ -234,7 +275,8 @@ describe("a home routine whose note the tree does not have yet", () => {
     const ask = async (body: object = {}) =>
       (await (await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.ada, paths: [path], confirm: true, ...body })).json()) as unknown;
     expect(await ask()).toEqual({ ok: true, taken: [] });
-    expect(await writersHeld(w)).toEqual([{ path, userId: w.ada }]);
+    // The save's quick looks spend no tries; only its last, which starts the retries, spends one.
+    expect(await writersHeld(w)).toEqual([{ path, userId: w.ada, tries: 1 }]);
     await noteLands(w, path, chatId);
     expect(await ask()).toEqual({ ok: true, taken: [{ path, nextRunAt: Date.UTC(2099, 0, 5, 17, 30), timeZone: "America/New_York" }] });
     expect(await rowAt(w.t, w.pinned, path)).toMatchObject({ writerUserId: w.ada });

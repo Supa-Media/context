@@ -325,13 +325,17 @@ to drop that writer, and a chat's own routine with no writer never runs. Now:
 
 - **A scan keeps the writer of every path it could not settle yet** (the note's
   row or facts have not landed, or the scan failed) and looks again after 15
-  seconds, 1, 5 and 20 minutes (`RECONCILE_RETRY_MS`). After the last look the
-  path is let go: it is a note that was deleted, or never saved.
+  seconds, 1, 5 and 20 minutes (`RECONCILE_RETRY_MS`). Each writer counts its
+  own looks (`tries`): a retry scan takes every pending writer, so a count on
+  the scan gave a save made during another's retries only the looks left. After
+  its last look the path is let go: it is a note that was deleted, or never saved.
 - **The save's signal is held by the request that made it**, on every door that
   opens a chat's home (`http/pinnedDoors.js`).
 - **A save in a chat's home says whether it is scheduled.** The gateway asks for
   a scan at once and adds one line to the write's answer: `scheduled: yes, next
-  at …`, `scheduled: no (…)` or `scheduled: unknown (…)`
+  at …`, `scheduled: pending (…)` (not taken yet, still being retried: unconfirmed,
+  never a no), `scheduled: no (…)` (it has no time left to run) or
+  `scheduled: unknown (…)`
   (`notes/routineConfirm.js`). It never fails the write, and it names only paths
   in the caller's own home.
 
