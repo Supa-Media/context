@@ -208,10 +208,12 @@ test/sitePublishElsewhere.test.mjs
 test/collaborationByNoteId.test.mjs
 test/keyedCollabRename.test.mjs
 test/relatedNotes.test.mjs
+test/macLink.test.mjs
 test/messagesBackup.test.mjs
 test/messagesBackupFiles.test.mjs
 test/messagesBackupRead.test.mjs
 test/texts.test.mjs
+test/textsLive.test.mjs
 test/pages.test.mjs
 test/pagesFormat.test.mjs
 test/pagesToNote.test.mjs
@@ -830,5 +832,7 @@ test/texBotBox.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
+test/loginRuns.test.mjs
+test/loginOut.test.mjs
 test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs
