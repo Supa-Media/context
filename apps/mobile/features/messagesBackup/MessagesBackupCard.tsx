@@ -6,7 +6,7 @@ import { Text } from "../design/components/Text";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { useMessageSlot } from "../messages/useInAppMessage";
 import { useBackupStatus } from "./useBackupStatus";
-import { waitingForFullDiskAccess } from "./view";
+import { waitingForFullDiskAccess } from "./waiting";
 
 /**
  * "Your texts, ready for Tex": the first time the Mac app opens (board 1 of
