@@ -33,9 +33,10 @@ const PLAN_SIGN_IN_BETA = "oauth-2025-04-20";
 /**
  * off: not on for this person or deployment. no environment: nothing names one here, or it is not there for them.
  * bad environment: its note can't be read. no sign-in: it has none of theirs. resting: each of theirs is at its limit.
- * not a sign-in request: the coding tool was not in its sign-in mode.
+ * not a sign-in request: the coding tool was not in its sign-in mode. bot limit: the running bot reached the
+ * `daily_limit` on its card, whoever's plan pays (`botDoor.cjs` `BOT_OVER_OWN_LIMIT`).
  */
-const PLAN_WHYS = Object.freeze(["off", "no environment", "bad environment", "no sign-in", "resting", "not a sign-in request"]);
+const PLAN_WHYS = Object.freeze(["off", "no environment", "bad environment", "no sign-in", "resting", "not a sign-in request", "bot limit"]);
 
 module.exports = {
   PLAN_MODEL_PATH,

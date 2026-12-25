@@ -323,6 +323,20 @@ function sharesAccounts(props) {
   return listWords(props?.fallbacks).some((said) => said !== "none");
 }
 
+/**
+ * The Claude model a bot thinks with on our own models (`harness: pi`), from its card (Dev2, 2026-12-25: "it should run
+ * whatever model is specified on the bots card"). A listed Claude model is run as named. A model of another provider,
+ * which our road can't run, has the Claude model of its size, so no bot gets a smaller one than its card names. No
+ * `model:` line, or one nobody lists, has the default every bot has.
+ */
+function ourModelOf(props) {
+  const named = modelOf(props?.model);
+  if (named === null) return DEFAULT_MODEL.anthropic;
+  if (named.provider === "anthropic") return named.id;
+  const tier = tierOf(named.id, modelOf);
+  return CLASS_DEFAULTS.anthropic[tier === "ultra" ? "large" : tier];
+}
+
 /** Dollars, estimated at list price, for tokens in and out on `model`. Zero for a model not on the list. */
 function costOf(model, tokensIn, tokensOut) {
   const found = modelOf(model);
@@ -392,6 +406,7 @@ module.exports = {
   BILLING_LABEL,
   PLAN_LABEL,
   modelOf,
+  ourModelOf,
   providerOf,
   dollars,
   batchMinutesOf,

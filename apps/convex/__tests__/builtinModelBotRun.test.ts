@@ -32,8 +32,8 @@ async function world({ on = true } = {}) {
   if (!on) await t.run((ctx) => ctx.db.insert("featureFlags", { flagId: "bots.on-tex", mode: "off", updatedAt: 0, updatedBy: nora }));
   return { t, nora, noraHome, supa };
 }
-async function runOf(t: TestConvex, workspaceId: string, owner = "@nora") {
-  const response = await gatewayPost(t, "/gateway/bots/run-grant", { workspaceId, owner, bot: "finance", botName: "Finance" });
+async function runOf(t: TestConvex, workspaceId: string, owner = "@nora", extra: Record<string, unknown> = {}) {
+  const response = await gatewayPost(t, "/gateway/bots/run-grant", { workspaceId, owner, bot: "finance", botName: "Finance", ...extra });
   return (JSON.parse(await response.text()) as { grant: { accessToken: string } }).grant.accessToken;
 }
 async function start(t: TestConvex, accessToken: string, expectedWorkspaceId: string | null, extra: Record<string, unknown> = {}) {
@@ -77,6 +77,15 @@ describe("a bot's run on Tex", () => {
     expect(await start(t, run, supa), "its other run goes on").toMatchObject({ allowed: true });
     vi.useFakeTimers({ now: Date.now() + BOT_RUN_GRANT_TTL_MS + 1000, toFake: ["Date"] });
     expect(await start(t, run, supa, { round: true })).toBeNull();
+  });
+
+  test("a helper of the bot's starts nothing and counts nothing, asked any way", async () => {
+    const { t, noraHome, supa } = await world();
+    const helper = await runOf(t, supa, "@nora", { helper: true });
+    for (const extra of [{}, { round: true }, { background: true }, { tryIt: true }, { noteRun: true }]) {
+      expect(await start(t, helper, supa, extra)).toEqual({ allowed: false, reason: "not_texts" });
+    }
+    expect([await calls(t, noraHome), await calls(t, supa)]).toEqual([0, 0]);
   });
 
   test("off, a bot's run is refused as it was before", async () => {

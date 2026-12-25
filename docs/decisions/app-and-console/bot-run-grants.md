@@ -15,5 +15,9 @@ any of them could cut a running run off from Context, and two runs of one bot co
 - **Behind `bots.grant-per-run`,** judged in the control plane for the bot's person, on for staff only. Off, a bot has
   one row, its next grant replaces the last, and any end ends it, whatever it names.
 
+- **A grant lives an hour.** One asked for with `long` lives two, for a run on a computer its person keeps for their own
+  bots, where nothing renews it ([computers](./computers.md#a-server-only-for-your-bots)). The control plane gives it only
+  with that person's switches on, and never to a helper.
+
 Tests: `apps/convex/__tests__/botRunGrants.test.ts`, `apps/mcp/test/botRunnerGrants.test.mjs` and
 `infra/bot-runner/test/runnerGrants.test.mjs`.

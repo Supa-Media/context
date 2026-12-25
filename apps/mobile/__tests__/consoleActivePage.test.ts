@@ -16,11 +16,12 @@ const answer = {
   to: "2026-12-09",
   days: 7,
   truncated: false,
+  wholeFrom: "2026-12-03",
   people: [
-    { handle: "maya", lastAt: ago(0), activeDays: 7, staff: false },
-    { handle: "crew", lastAt: ago(1), activeDays: 5, staff: true },
-    { handle: "<b>x</b>", lastAt: ago(2), activeDays: 2, staff: false },
-    { handle: null, lastAt: ago(5), activeDays: 1, staff: false },
+    { userId: "u1" as never, handle: "maya", lastAt: ago(0), activeDays: 7, staff: false },
+    { userId: "u2" as never, handle: "crew", lastAt: ago(1), activeDays: 5, staff: true },
+    { userId: "u3" as never, handle: "<b>x</b>", lastAt: ago(2), activeDays: 2, staff: false },
+    { userId: "u4" as never, handle: null, lastAt: ago(5), activeDays: 1, staff: false },
   ],
 };
 const data = (over: Partial<ActiveData> = {}): ActiveData => ({ answer, notesError: null, failed: false, asked: 7, ...over });

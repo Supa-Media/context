@@ -45,7 +45,7 @@ import { isArchivedPath } from "../../mail/archive.js";
 import { boardSendRefusal, isBoardCall, makeBoardNote, withBoardPruned } from "./mailBoard.js";
 import { AGENT_MAIL_NOTE, fileLine, rootOf, threadLineRequest } from "./mailThread.js";
 import { readersLine, unboundSendVerdict, unnamedAskVerdict } from "./mailReaders.js";
-import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
+import { HEARTBEAT_CLIENT_ID, MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
 import { waitForAnswer } from "./mailWait.js";
 import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
@@ -87,8 +87,10 @@ export function botAppFor(bot, actor) {
 /**
  * A sender name for a connection that has not joined and is bound as no bot: its app, as a name. The app's name is
  * what the client asserted, so a roster name (`tex`, `advisor`) is only Tex's own clients'; any other is "agent".
+ * A check-in answers what a position Tex holds was sent (`workspaceStore/texInbox.js`), as the Tex its person texts.
  */
 function unjoinedName(actor) {
+  if (actor?.clientId === HEARTBEAT_CLIENT_ID) return "tex";
   const name = mailName(actor?.client);
   if (name === null || name === undefined) return "agent";
   return MAIL_ROSTER_NAMES.includes(name) && !isTexOwnClient(actor?.clientId) ? "agent" : name;

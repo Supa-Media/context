@@ -7,6 +7,7 @@
  *   - `settings`: the engine lines of a bot's card, read now, or with no `bot` the person's own in `tex/about.md`.
  *   - `grant`: one more run's grant for a bot Tex runs, minted as the runner's gate mints one (`gate.js` `openForBot`).
  *     The grant the call came with stays live: a slow run ends when it says so, not when the next one starts.
+ *   - `runners`: where the bot can run its threads, and what each place can do (`botRunner/botRunners.js`).
  *   - `end`: a run's grants end, by name. An end that names none would end every run of the bot's, so it is refused.
  *
  * WHO MAY ASK. The person's own texting grant, for any bot of theirs in a workspace they reach; or a bot's own run grant,
@@ -14,9 +15,11 @@
  * token stands for, and one that turned out to be anybody else's is ended and refused.
  */
 
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { cardEnvironment } from "../../../../packages/shared/src/botEnvironment.cjs";
 import { BOT_ACTION, MAX_ENDED_GRANTS } from "../../../../packages/shared/src/texContract/botDoor.cjs";
 import { engineLinesOf } from "../../../../packages/shared/src/texContract/engineChoice.cjs";
+import { botRunners } from "../botRunner/botRunners.js";
 import { bindRetried, openForBot } from "../botRunner/gate.js";
 import { runnerCard } from "../botRunner/cards.js";
 import { asPerson, BOT_NAME, botOfRun, inOwnPersonalWorkspace, ownBotCard, readNoteText, texBotCard } from "../botRunner/texBotCard.js";
@@ -31,8 +34,8 @@ import { toolError } from "./results.js";
 
 const PERSON_NOTE = "tex/about.md";
 const TOKEN_HASH = /^[0-9a-f]{64}$/;
-const KEYS = { settings: ["op", "bot", "context"], grant: ["op", "bot", "context"], end: ["op", "bot", "context", "grants"] };
-const SHAPE = `${BOT_ACTION} takes { op: "settings" | "grant", bot, context? } or { op: "end", bot, grants: [<sha256>], context? }. Pass one of those, then try again.`;
+const KEYS = { settings: ["op", "bot", "context"], runners: ["op", "bot", "context"], grant: ["op", "bot", "context"], end: ["op", "bot", "context", "grants"] };
+const SHAPE = `${BOT_ACTION} takes { op: "settings" | "grant" | "runners", bot, context? } or { op: "end", bot, grants: [<sha256>], context? }. Pass one of those, then try again.`;
 
 const REFUSED = {
   off: "Bots on Tex are not on for this person.",
@@ -86,6 +89,7 @@ export async function texBotAction(store, session, args, door = {}, deps = {}) {
     }
   }
   if (ask.op === "settings") return botSettings(at, ask.bot, deps);
+  if (ask.op === "runners") return runners(at, ask.bot, door, deps);
   if (!hasScope(at.session, SCOPE_WRITE)) return toolError(`${BOT_ACTION} ${ask.op} needs a grant that writes.`);
   return ask.op === "grant" ? runGrant(at, ask.bot, door, deps) : endRun(at, ask, door);
 }
@@ -110,6 +114,21 @@ async function botSettings({ store, session }, bot, deps) {
   return found.card === undefined ? no(found.why) : ok(settingsOf({ ...found.card, source: "bot", bot }));
 }
 
+/** Where a bot on Tex can run its threads. One that couldn't all be read is an error, never a shorter list. */
+async function runners({ store, session }, bot, { env = null } = {}, deps) {
+  if (env === null) return toolError("No environment here. Call it over the TexMcp binding instead.");
+  const found = await texBotCard(store, session, bot, { ...deps, on: flagOn(session, "bots.on-tex") });
+  if (found.card === undefined) return no(found.why);
+  try {
+    const listed = await botRunners({ store: await asPerson(store, session, bot), session, env, bot, card: found.card }, deps);
+    log("tex_bot_runners", { workspaceId: session.workspaceId, bot, runners: listed.map(({ id, online, room, closed }) => ({ id, online, room, closed })) });
+    return ok({ runners: listed });
+  } catch {
+    log("tex_bot_runners", { workspaceId: session.workspaceId, bot, why: "unread" });
+    return no("unread");
+  }
+}
+
 function settingsOf({ props, source, bot = null, botId = null, name = null, owner = null, path = null }) {
   const { system, choice, onlyMine, problems } = engineLinesOf(props, source);
   const environment = cardEnvironment(props);
@@ -125,6 +144,7 @@ function settingsOf({ props, source, bot = null, botId = null, name = null, owne
     problems,
     environment: typeof environment === "string" ? environment : null,
     paused: source === "bot" && props.paused === "true",
+    model: source === "bot" ? botRunner.ourModelOf(props) : null,
   };
 }
 

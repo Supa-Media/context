@@ -31,8 +31,8 @@ they took a person's texting grant alone. `bots.own-computers`, `bots.on-tex` an
 for the bot's person; otherwise `notOn` (the last because, without a grant for each run, making the helper's would end
 the run that asks).
 
-- **Whose bot** is the grant's word, never the body's. The card is read again at each start: it must say `system: tex`
-  and `runs_on: computer`, not be paused, and pick no environment that needs a secret.
+- **Whose bot** is the grant's word, never the body's. The card is read again at each start: it must say `system: tex`,
+  and either `runs_on: computer` or, for a bot on our own models, a `computer:` line; not be paused; and pick no environment that needs a secret.
 - **Which computer:** one in the bot's own workspace whose owner lent it, to their own bots or to every bot there. On
   somebody else's, the locked folder of [computer-runs](./computer-runs.md) holds it as it holds any bot. Every other
   computer answers `unknown_machine`, the same as one that isn't there. With none named, or `any`, the card's
@@ -51,6 +51,26 @@ the run that asks).
 
 The grant can live up to an hour, and the helper at most 30 minutes. If whatever started a helper dies without ever
 reading or cancelling it, that grant runs out by itself.
+
+## A bot's own turn
+
+A bot on Tex whose card says `runs_on: computer` has its messages read by the coding tool there, and our own models are
+its backup (Dev2, 2026-12-25). Tex starts it on the same route with the bot's run grant and `kind: "turn"`, behind
+`bots.turns-on-computers` (staff). The tool answers on that computer's own sign-in, as a run the bot runner starts there
+does, and a card moves only by asking for a computer itself. It is a bot's helper in
+every way above, its marked grant included, so it starts, messages and ends nothing itself. It is held closer in three:
+
+- the card itself must say `runs_on: computer`, and the tool is the card's `harness:`;
+- the computer is one the bot's own person owns, never a lent one, since the turn carries the bot's chat; the body can't
+  name another than the card does;
+- the bot's thread tools come with the start (`workTools`) and are kept on that run. Its MCP connection is shown them
+  beside Context's own, and a call to one goes to Tex by the turn's id. Whose turn it is comes from the grant, asked of
+  the workspace object on every list and call: a helper, an ended run and any other client have none
+  (`machines/turnTools.js`). A tool with the name of one of Context's is refused at the start.
+
+To the runner it is a helper, so no new runner is needed. `onTex.js` `onTexFor` is the one place that says whose bot it
+is: with the switch on, the old start on a computer refuses it (`onTex`); with any switch off, the gate answers "today"
+and the runner starts it as before. A message that comes while an old run of the bot is still going waits for its end.
 
 ## One attempt is one run
 

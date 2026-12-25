@@ -4,6 +4,7 @@
  * toolArguments.test.mjs and crossContext.test.mjs (see test/gatewaySource.mjs).
  */
 
+import { helperOfClient } from "../botRunner/runClient.js";
 import { formWatchedStore } from "../forms/wakeFeed.js";
 import { withAppLink } from "../notes/appLink.js";
 import { flagOn } from "../flags.js";
@@ -325,11 +326,14 @@ function groupTurn(session, sandbox) {
  * The Tex service's door: an action only Tex's own code makes (`tex_asks`, `vault_type`), never a model's: through
  * `callToolForSession`, every model's way in, each is an unknown tool. A released held call replays through that.
  * `door` is what the `TexMcp` binding hands over (`http/texMcpDoor.js`: the env and control plane), for `tex_model`.
+ * A bot's helper has none of them, so an action that tells a bot's run from a person's never takes it for either. It may
+ * open a turn, which only narrows what its calls may share (`texTurn.js`).
  */
 export async function callTexAction(params, store, session, door = {}) {
   // A seat run's bounded token makes no action of Tex's but a model call (`seatRun.js`).
   const seatRefused = seatRunActionRefusal(session, params?.name);
   if (seatRefused !== null) return toolError(seatRefused);
+  if (helperOfClient(session?.actorClientId) !== null && params?.name !== "tex_turn") return toolError("A bot's helper can't do this. Leave it to the bot.");
   if (params?.name === "tex_state") return (await import("./texState.js")).toolTexState(store, params.arguments, session);
   if (params?.name === "vault_type") return (await import("./vaultType.js")).toolVaultType(store, params.arguments, { session });
   if (params?.name === "tex_turn") return (await import("./texTurn.js")).texTurnAction(store, session, params.arguments, { ...door, callTool: callToolForSession });
@@ -341,7 +345,7 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_setup") return (await import("./texSetup.js")).texSetup(params.arguments, store, session);
   if (params?.name === "tex_desk") return (await import("./texDesk.js")).texDesk(params.arguments, store, session);
   if (params?.name === "tex_notes") return (await import("./texNotes.js")).texNotes(params.arguments, store, session);
-  if (params?.name === "tex_model") return (await import("./texModel.js")).texModelAction(params.arguments, session, door);
+  if (params?.name === "tex_model") return (await import("./texModel.js")).texModelAction(params.arguments, session, { ...door, store });
   if (params?.name === "tex_review") return (await import("./texReview.js")).texReviewAction(params.arguments, store, session, door);
   if (params?.name === "tex_forward_tools") return (await import("./forwardRule.js")).forwardToolsAction(store, session, params.arguments);
   if (params?.name === "tex_session") return (await import("./texSession.js")).texSessionAction(store, session, params.arguments, door);

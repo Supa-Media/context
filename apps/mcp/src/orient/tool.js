@@ -171,7 +171,7 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
   if (template) return pageTemplateAnswer(template[1]);
   // The bot setup guide, and one app's part of it (`botGuide.js`).
   const bots = botGuideAnswer(about);
-  if (bots !== null) return toolText(bots);
+  if (bots !== null) return store.explicitToolContract ? store.explicitToolContract.botSetup() : toolText(bots);
   if (store.explicitToolContract) {
     const answer = await store.explicitToolContract.manual(about);
     if (answer) return answer;

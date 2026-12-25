@@ -6,7 +6,7 @@
  */
 
 import { BOT_STATE_OP, serveBotState, serveTexBots } from "./botStates.js";
-import { isBotStoreOp, serveBotStores } from "./botStores.js";
+import { isBotRowsOp, isOwnSpend, serveBotRows } from "./botSpend.js";
 import { serveMachineCall } from "./serveMachines.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { canSee } from "../privacy/engine.js";
@@ -46,7 +46,7 @@ import { SearchAskRefused } from "./searchIndex.js";
 import { MeaningAskRefused } from "./meaningIndex.js";
 import { OpensRefused } from "./opens.js";
 import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listing.js";
-import { withLookupBody, withLookupSheets } from "./lookupBody.js";
+import { pathLookup } from "./metricsLookup.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
 import { serveBotCheck, withArrival } from "./serveBotCheck.js";
@@ -57,6 +57,7 @@ import { serveOwed } from "./owedList.js";
 import { servePositionMail } from "./positionConversations.js";
 import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "./orgLive.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
+import { rememberedSees } from "./rememberedSees.js";
 import { changed } from "./treeChanged.js";
 
 export { parsedRules };
@@ -83,9 +84,8 @@ function opOf(request) {
 }
 
 /**
- * Notes by id, with the permission check in the same place as the text. A
- * refused note and a missing one answer alike, after the same storage read.
- * No rules held means nothing is shown: the object fails closed.
+ * Notes by id, with the permission check in the same place as the text. A refused note and a missing one answer alike,
+ * after the same storage read. No rules held means nothing is shown: the object fails closed.
  */
 export async function readNotes({ rows, objects, members = null }, { ids, scope, groups, audience = "member", userId = null, chatNames = null }) {
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_READ_IDS) throw new WorkspaceRowRefused(`a read names 1 to ${MAX_READ_IDS} notes`);
@@ -119,9 +119,8 @@ export async function readNotes({ rows, objects, members = null }, { ids, scope,
 const READERS = new Set([...AUDIENCES, "chat"]);
 
 /**
- * The check every answer about a note goes through: the audience's rules (fail closed when none are held) and
- * `canSee` over the row's path, with the grant's scope and row tokens. A chat reads by the guest rules as its own
- * names render them (`chatRules.js`); a chat with no names given sees nothing.
+ * The check every answer about a note goes through: the audience's rules (fail closed when none are held) and `canSee` over the row's path, with
+ * the grant's scope and row tokens. A chat reads by the guest rules as its own names render them (`chatRules.js`); a chat with no names given sees nothing.
  */
 export function judgeFor(rows, { scope, groups, audience = "member", userId = null, chatNames = null, setupRead = false, seatRun = false }, members = null, access = null) {
   if (!SCOPES.has(scope)) throw new WorkspaceRowRefused("a read needs its scope");
@@ -157,7 +156,7 @@ export function judgeFor(rows, { scope, groups, audience = "member", userId = nu
     /** The reader's scope and row tokens, and the rules as `canSee` takes them; `null` where nothing may be seen. */
     clearance: parsed === null ? null : { scope: reader.scope, names: reader.tokens },
     parsed,
-    sees: (row) => row !== null && parsed !== null && canSee(row.path, reader.scope, parsed.rules, parsed.overrides, reader.tokens),
+    sees: parsed === null ? () => false : rememberedSees(parsed, reader),
   };
 }
 
@@ -371,7 +370,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // How a bot is doing, from its runner (`botStates.js`): checked against the bot's card there, and no reader's call.
     if (op === BOT_STATE_OP) return Response.json(rows.home() === HOMES.OBJECT ? serveBotState(store, fields) : { ok: true, kept: false });
     if (op?.startsWith("ws.bots.tex")) return Response.json(await serveTexBots(store, op, fields));
-    if (isBotStoreOp(op)) return Response.json(await settledAnswer(store, () => serveBotStores(store, op, fields, judgeFor(rows, fields, store.members ?? null)))); // `botStores.js`
+    if (isBotRowsOp(op)) return Response.json(await settledAnswer(store, () => serveBotRows(store, op, fields, judgeFor(rows, fields, isOwnSpend(op, fields) ? null : store.members ?? null)))); // `botStores.js`, `botSpend.js`
     // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -535,8 +534,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(answer);
       }
       case "ws.rows.lookup":
-        // An edit's lookup carries its note's Markdown, a metrics ask's its sheets' sizes (`lookupBody.js`): this reader's found rows only.
-        return Response.json(await settledAnswer(store, () => withLookupSheets(store, withLookupBody(store, lookUp(rows, fields, "path", store.members ?? null, store.access ?? null), fields), fields)));
+        // An edit's lookup carries its note's Markdown, a metrics ask's its sheets and their notes (`metricsLookup.js`): this reader's only.
+        return Response.json(await settledAnswer(store, () => pathLookup(store, fields, { judgeFor, answerFacts, lookUp })));
       case "ws.rows.resolve":
         return Response.json(await settledAnswer(store, () => lookUp(rows, fields, "noteId", store.members ?? null)));
       case "ws.rows.names":

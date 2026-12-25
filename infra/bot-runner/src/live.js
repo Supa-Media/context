@@ -7,6 +7,7 @@
  * credentials and auth tokens on both the container and DO sides.
  */
 
+import { boxOf } from "./box.js";
 import { RUN_DIR } from "./container.js";
 import { EVENT_READERS } from "./transcript.js";
 import { within } from "./within.js";
@@ -178,12 +179,12 @@ export async function liveOf(runner) {
   const lastRunAt = await runner.read("lastRunAt");
   const queue = await runner.read("queue", []);
   const queueLength = Array.isArray(queue) ? queue.length : 0;
-  if (!runner.ctx.container.running || (state !== "running" && state !== "finishing")) {
+  if (!boxOf(runner.ctx).running || (state !== "running" && state !== "finishing")) {
     return { running: false, state, lastRunAt, elapsedMs: null, queueLength, active: null };
   }
   const now = Date.now();
   try {
-    const out = await within(runner.ctx.container.exec(liveCommand(run?.harness), { stderr: "ignore" }).then((p) => p.output()), LIVE_MS, "live");
+    const out = await within(boxOf(runner.ctx).exec(liveCommand(run?.harness), { stderr: "ignore" }).then((p) => p.output()), LIVE_MS, "live");
     const snapshot = parseLive(new TextDecoder().decode(out.stdout), { state, run, queueLength, now: Date.now() });
     if (!snapshot.error) await runner.storage.put("liveSnapshot", { startedAt: run?.startedAt ?? null, snapshot });
     return snapshot;
