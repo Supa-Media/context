@@ -25,7 +25,7 @@ import { isDrawingPath, parseDrawing } from "../../../../../packages/drawings/sr
 import { isEncryptedNote } from "../../encryption.js";
 import { isPersonalCommunicationsPath, normalizePath } from "../../notes/paths.js";
 import { parseFormBlocks } from "../../forms.js";
-import { websiteSaveLine } from "./websiteSaveLine.js";
+import { placeSaveLine } from "./placeSaveLine.js";
 import { isPagePath, pageProblems, pageSkillMissing, repairPage, repairedLine } from "../../pages.js";
 import { persistExactVisibility, PRIVACY_CONCURRENT_ERROR, UNWRITABLE_PATH_REFUSAL, writesOneRule } from "../../privacy/state.js";
 import { HOME_PRIVATE_REFUSAL, inChatHome } from "../../notes/chatHomeSeal.js";
@@ -668,8 +668,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   const statusLine = isDrawingPath(path)
     ? null
     : await phase(store, "write_status", () => statusAdvice(store, scope, rules, overrides, path, body, statusList).catch(() => null));
-  // A save under website/ says which address or part of the site it is, and that it waits for Publish.
-  const siteLine = websiteSaveLine([args?.path, path], body);
+  // A save under website/ says which address or part of the site it is, and that it waits for Publish; a chat's reminder, whether it is scheduled.
+  const placeLine = await phase(store, "write_place", () => placeSaveLine(store, args?.path, path, body));
   // Whether this created the note, for the live map's "pops in" (`live/activityHint.js`).
   return withActivityHint(toolText(
     `written: ${path} (etag ${put.etag})\nvisibility: ${desiredVisibility}` +
@@ -694,7 +694,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (shareLines.length ? `\n${shareLines.join("\n")}` : "") +
       (projectLines.length ? `\n${projectLines.join("\n")}` : "") +
       (statusLine === null ? "" : `\n${statusLine}`) +
-      (siteLine === null ? "" : `\n${siteLine}`) +
+      (placeLine === null ? "" : `\n${placeLine}`) +
       repairedLine(repaired.fixed)
   ), { created: !existing });
 }

@@ -1,7 +1,7 @@
 /**
  * A coordinator run's main process (SUPA-325, the box only). The bot's card says `coordinator: on`, so its main session
  * does no task work: this loop sleeps until someone writes, a thread ends or the runner sends a signal, then gives the
- * bot's own model one turn of at most 3 minutes and sleeps again. It ends when nothing is left to do and no thread
+ * bot's small model one turn of at most 90 seconds and sleeps again. It ends when nothing is left to do and no thread
  * runs, so a person who writes while threads work is always answered here; no reply slot stands in for it.
  *
  * - **What a turn may use** is set by its command (`coordinatorModels.mjs`, Claude Code or Codex): the harness's own

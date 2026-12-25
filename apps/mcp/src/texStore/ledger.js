@@ -54,7 +54,16 @@ const SCHEMA = [
     count INTEGER NOT NULL,
     bytes INTEGER NOT NULL
   )`,
+  // A read of one kind walks only that kind, newest first, and never the whole log to find a rare one (2026-12-25: an
+  // open Tex page read the whole log several times a load, and the person's object ran out of memory and restarted).
+  "CREATE INDEX IF NOT EXISTS ledger_by_kind ON ledger (chat, kind, seq)",
+  // And a read of one step's lines (a chat's `members` steps, read before every page view) only those lines.
+  "CREATE INDEX IF NOT EXISTS ledger_by_step ON ledger (chat, json_extract(entry, '$.step'), seq) WHERE kind = 'step'",
 ];
+
+/** What a slim read leaves out of every entry, and of a reply beside. */
+const SLIM_LEAVES = ["args", "result", "timing", "version"];
+const without = (names) => `json_remove(entry, ${names.map((name) => `'$.${name}'`).join(", ")})`;
 
 const rows = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const encoder = new TextEncoder();
@@ -200,13 +209,18 @@ export function texLedger(sql, { now = Date.now, guard = () => {} } = {}) {
      * arguments and result and a reply's words (what a turn's prompt reads);
      * `since` / `until` keep entries in that span of time. `ids` keeps only those entries (`read_back` opens one), and
      * `keepArgs` keeps a slim read's arguments for tool calls of those names (the reads index, `agent/readsIndex.js`,
-     * lists where each page or note came from without loading what it said). `steps` keeps only `step` entries of those names.
+     * lists where each page or note came from without loading what it said). `replyWords` keeps a slim read's reply words
+     * (the Tex page's turns). `steps` keeps only `step` entries of those names.
+     *
+     * What a slim read leaves out is left out by SQLite, one row at a time: 2,000 entries with their tool results are
+     * tens of megabytes, too much to hold at once in an object that has 128 for everything.
      */
-    read(chat, { after = null, before = null, kinds = null, limit = MAX_READ, slim = false, since = null, until = null, job = null, jobs = true, ids = null, keepArgs = null, steps = null } = {}) {
+    read(chat, { after = null, before = null, kinds = null, limit = MAX_READ, slim = false, since = null, until = null, job = null, jobs = true, ids = null, keepArgs = null, replyWords = false, steps = null } = {}) {
       checkChat(chat);
       const size = Math.min(MAX_READ, Number.isSafeInteger(limit) && limit > 0 ? limit : MAX_READ);
       const wanted = Array.isArray(kinds) ? kinds.filter((kind) => LEDGER_KINDS.has(kind)) : null;
-      const kindClause = wanted === null ? "" : wanted.length === 0 ? " AND 0" : ` AND kind IN (${wanted.map(() => "?").join(",")})`;
+      // One kind is read from its own index. Several are not (`+`): SQLite would gather every entry of each kind to sort them.
+      const kindClause = wanted === null ? "" : wanted.length === 0 ? " AND 0" : wanted.length === 1 ? " AND kind = ?" : ` AND +kind IN (${wanted.map(() => "?").join(",")})`;
       // `since` / `until`: only entries at or after, and before, those times (a day in the viewer).
       const from = Number.isSafeInteger(since) ? since : null;
       const to = Number.isSafeInteger(until) ? until : null;
@@ -219,25 +233,26 @@ export function texLedger(sql, { now = Date.now, guard = () => {} } = {}) {
       const idClause = picked === null ? "" : picked.length === 0 ? " AND 0" : ` AND json_extract(entry, '$.id') IN (${picked.map(() => "?").join(",")})`;
       // `steps`: only `step` entries of those names (a turn's `failed` line, `agent/ledger.js` `STEP_NAMES`), other kinds as `kinds` says.
       const stepNames = Array.isArray(steps) ? steps.filter((name) => typeof name === "string" && /^[a-z_]{1,32}$/.test(name)).slice(0, 20) : null;
-      const stepClause = stepNames === null ? "" : stepNames.length === 0 ? " AND kind != 'step'" : ` AND (kind != 'step' OR json_extract(entry, '$.step') IN (${stepNames.map(() => "?").join(",")}))`;
+      // One step's name alone is read from its own index, which holds only `step` entries. Named, since SQLite picks
+      // `ledger_by_kind` otherwise and walks every step of the chat.
+      const oneStep = wanted?.length === 1 && wanted[0] === "step" && stepNames?.length === 1;
+      const stepClause = oneStep ? " AND kind = 'step' AND json_extract(entry, '$.step') = ?" : stepNames === null ? "" : stepNames.length === 0 ? " AND kind != 'step'" : ` AND (kind != 'step' OR json_extract(entry, '$.step') IN (${stepNames.map(() => "?").join(",")}))`;
       const binds = [...(wanted ?? []), ...(from === null ? [] : [from]), ...(to === null ? [] : [to]), ...(oneJob !== null ? [oneJob, oneJob] : []), ...(picked ?? []), ...(stepNames ?? [])];
       const argsKept = new Set(Array.isArray(keepArgs) ? keepArgs.filter((name) => typeof name === "string") : []);
+      const keptNames = slim === true ? [...argsKept] : [];
+      const column =
+        slim !== true
+          ? "entry"
+          : `CASE ${replyWords === true ? "" : `WHEN kind = 'reply' THEN ${without([...SLIM_LEAVES, "text"])} `}${
+              keptNames.length === 0 ? "" : `WHEN kind = 'tool' AND json_extract(entry, '$.name') IN (${keptNames.map(() => "?").join(",")}) THEN ${without(SLIM_LEAVES.filter((name) => name !== "args"))} `
+            }WHEN 1 THEN ${without(SLIM_LEAVES)} END AS entry`;
+      const table = oneStep ? "ledger INDEXED BY ledger_by_step" : "ledger";
       const newest = Number.isSafeInteger(before);
       const found = newest
-        ? rows(sql.exec(`SELECT seq, entry FROM ledger WHERE chat = ? AND seq < ?${kindClause}${timeClause}${jobClause}${idClause}${stepClause} ORDER BY seq DESC LIMIT ?`, chat, before, ...binds, size + 1))
-        : rows(sql.exec(`SELECT seq, entry FROM ledger WHERE chat = ? AND seq > ?${kindClause}${timeClause}${jobClause}${idClause}${stepClause} ORDER BY seq LIMIT ?`, chat, Number.isSafeInteger(after) ? after : -Number.MAX_SAFE_INTEGER, ...binds, size + 1));
+        ? rows(sql.exec(`SELECT seq, ${column} FROM ${table} WHERE chat = ? AND seq < ?${kindClause}${timeClause}${jobClause}${idClause}${stepClause} ORDER BY seq DESC LIMIT ?`, ...keptNames, chat, before, ...binds, size + 1))
+        : rows(sql.exec(`SELECT seq, ${column} FROM ${table} WHERE chat = ? AND seq > ?${kindClause}${timeClause}${jobClause}${idClause}${stepClause} ORDER BY seq LIMIT ?`, ...keptNames, chat, Number.isSafeInteger(after) ? after : -Number.MAX_SAFE_INTEGER, ...binds, size + 1));
       const more = found.length > size;
-      const entries = found.slice(0, size).map((row) => {
-        const entry = { ...JSON.parse(row.entry), seq: Number(row.seq) };
-        if (slim === true) {
-          if (!(entry.kind === "tool" && argsKept.has(entry.name))) delete entry.args;
-          delete entry.result;
-          if (entry.kind === "reply") delete entry.text; // its words are the chat's text events; a reader wants its turn and `clean`
-          delete entry.timing; // where a reply's time went is for the history view, never a turn's reads
-          delete entry.version; // which Tex answered (`agent/texVersion.js`) is for the history view and the Lab, never a turn's reads
-        }
-        return entry;
-      });
+      const entries = found.slice(0, size).map((row) => ({ ...JSON.parse(row.entry), seq: Number(row.seq) }));
       const last = entries.at(-1)?.seq;
       return { manifest: manifestOf(chat), entries, ...(more ? (newest ? { before: last } : { next: last }) : {}) };
     },

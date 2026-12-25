@@ -447,9 +447,11 @@ fn a_meeting_whose_row_is_still_queued_is_not_given_up() {
         .whisper
         .answers(|_| (404, json!({ "error": "meeting_forbidden" })));
     speak(&world);
+    eventually("every piece on the disk", || waiting(folder.path()) >= 3);
     // Three times the grace it would get once its row had gone.
     std::thread::sleep(Duration::from_millis(300));
-    assert!(waiting(folder.path()) >= 3 && set_aside(folder.path()) == 0);
+    assert_eq!(set_aside(folder.path()), 0);
+    assert!(waiting(folder.path()) >= 3);
     world.whisper.answers(|body| {
         let at: &Value = &body["offsetMs"];
         (

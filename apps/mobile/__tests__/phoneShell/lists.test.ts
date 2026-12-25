@@ -53,8 +53,12 @@ describe("the phone's Mail list", () => {
     expect(drawn.filter((line) => line.startsWith("ask:"))).toHaveLength(4);
     expect(drawn).toContain("all");
   });
-  test("pinned chats keep their order, ahead of the rest", () => {
-    expect(draws(phoneMailLines({ asks: [], waiting: 0, tex: false, pins: [rows[0]!], rows }))).toEqual(["Chats", "chat:old", "chat:new"]);
+  test("pinned chats and the reader's sections come before the rest, each under its name", () => {
+    const pins = [rows[0]!, { ...chat("b", "2026-12-23T10:00:00Z"), filed: "Boats" }, { ...chat("a", ""), filed: "Ads" }];
+    expect(draws(phoneMailLines({ asks: [], waiting: 0, tex: false, pins, rows }))).toEqual(["Pinned", "chat:old", "Ads", "chat:a", "Boats", "chat:b", "Chats", "chat:new"]);
+  });
+  test("a section whose only chat an ask names has no heading over nothing", () => {
+    expect(draws(phoneMailLines({ asks: [ask("a", "b")], waiting: 1, tex: false, pins: [{ ...chat("b", "2026-12-23T10:00:00Z"), filed: "Boats" }], rows: [] }))).toEqual(["Waiting on you", "ask:a", "Chats"]);
   });
 });
 
