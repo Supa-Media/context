@@ -77,7 +77,7 @@ const claude = {
   }),
   probe: 'timeout 50 claude -p "Reply only OK" --model "$MODEL" --tools "" --max-turns 1',
   // HELPER_SESSION names or reopens a coordinator thread's session (`threadRecords.mjs`); unset, as before.
-  helper: 'claude -p ${HELPER_SESSION:-} --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task ${HELPER_SETTINGS:+--settings "$HELPER_SETTINGS"}',
+  helper: 'claude -p ${HELPER_SESSION:-} --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task ScheduleWakeup CronCreate ${HELPER_SETTINGS:+--settings "$HELPER_SETTINGS"}',
   // A coordinator (SUPA-325) is a loop that wakes the model for one short turn at a time and sleeps between them, so
   // it answers people itself for as long as a thread runs, and has no reply slot beside it.
   command: seconds => [

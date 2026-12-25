@@ -89,6 +89,8 @@ pub async fn gather() -> MachineFacts {
         run_checks: Some(true),
         // `Machine::hello` says it, only where boxes work.
         sized_runs: None,
+        // The same.
+        environments: None,
         login_forwarder: crate::logins::source().map(|_| true),
         install: crate::install::tools_dir()
             .and(crate::install::platform_here())

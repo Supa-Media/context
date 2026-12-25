@@ -9,6 +9,7 @@ const threadHints = new Map([
   ["Helper limit", "Every thread slot is busy. The work stays on your list; you are woken when a thread ends."],
   ["Build limit", "As many threads are on code as this box allows. The work stays on your list; you are woken when one ends."],
   ["Late", "This run is nearly over and starts no more threads. The work stays on your list for the next run, which starts by itself."],
+  ["Late large", "Too late in this run to start a large task: the 2-hour stop would cut it off. It stays on your list for the next run."],
   ["Evidence required", "Say in a few words what proves it: a link, a run, a reply."],
   ["Blocker required", "A blocker needs who it waits on, what would clear it, a deadline (YYYY-MM-DD) and what was tried."],
   ["Thread name", "Give the thread a short name and a brief that says what to do."],
@@ -17,6 +18,9 @@ const threadHints = new Map([
   ["Can't stop", "Threads on this harness can't be stopped from here."],
 ]);
 const coordinatorHint = (message) => threadHints.get(message) ?? "Context didn't answer. Try once more, or leave it for your next wake.";
+
+/** A large task started later than this is mostly cut off at the 2-hour stop, so it waits for the next run. Urgent work doesn't. */
+export const LAST_LARGE_DISPATCH_MS = 75 * 60_000;
 
 /** The rows a timed wake named (`wakePrompt.js`), by task id, from RUN_WOKEN; none in any other run. */
 export const wokenIds = (value = process.env.RUN_WOKEN) => String(value ?? "").split(",").filter((id) => /^[0-9a-f]{1,24}$/.test(id));
@@ -44,6 +48,7 @@ const hints = new Map([
   ["Fast path", "This run answers a person's messages only, with no helpers: claim each row, reply in its thread yourself, then record it. Hand longer digging on with work retry KEY 'what remains'; the follow-up run takes it."],
   ["Short run", "This run is past 15 minutes and takes only people's messages now. Finish what you have claimed, record every outcome, save MEMORY.md and end your turn; the next run starts right away and takes this row."],
   ["Late", "No new helper groups this late in the run. Keep waiting with work helpers until it says wrap up, record every finished outcome, save MEMORY.md and end your turn; the next run picks up the rest."],
+  ["Late large", "Too late in this run for a large group: the 2-hour stop would cut it off. Leave it for the next run; small and medium work can still start."],
   ["Lock files", "heavy-lock: cannot open the lock files; the dispatch did not run. Keep working on what you hold and try again in a minute."],
   ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
   ["Unknown command", "Use work overview, budget, list, dispatch, thread, nudge, stop, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],

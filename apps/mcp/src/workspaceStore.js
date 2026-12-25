@@ -77,6 +77,7 @@ import { countNoteWrite, countObjectCall, countHeavyStatements, countObjectCost,
 import { heldObject } from "./observability/heldObject.js";
 import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
+import { dropSearchOutbox, searchOutbox, searchOutboxMode } from "./workspaceStore/searchOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
 import { dropGrepIndex, grepBuildSql, grepIndexBuilder, grepIndexMode, indexBuilder } from "./workspaceStore/indexBuild.js";
 import { workspaceGrepIndex } from "./workspaceStore/grepIndex.js";
@@ -178,7 +179,7 @@ export class WorkspaceStore {
       const store = this.ready();
       // Every other job's next time, from the one list (`workspaceStore/dueTimes.js`): the earliest of them.
       const otherWake = () => store.due.next();
-      this.texSide = texHost(this.state, this.env, { otherWake });
+      this.texSide = texHost(this.state, this.env, { otherWake, sql: this.sql(), onTablesReady: () => store.searchOutbox?.ensure() });
     }
     return this.texSide;
   }
@@ -343,6 +344,19 @@ export class WorkspaceStore {
       const open = () => workspaceGrepIndex(meter.sql, { rows });
       store.grepIndex = open();
       store.grepBuild = grepIndexBuilder(store, { sql, meter, open, owed: () => store.mirror.count() + store.members.pending().length });
+    }
+    // Ordered SQLite trigger outbox for SearchStore (SUPA-461, `CONTEXT_SEARCH_OUTBOX`, default off).
+    const outboxMode = searchOutboxMode(this.env);
+    store.searchOutbox = null;
+    if (outboxMode === "off") {
+      try {
+        if (dropSearchOutbox(sql)) log("search_outbox_dropped", {});
+      } catch (error) {
+        log("search_outbox_drop_failed", { reason: String(error?.name ?? "Error") });
+      }
+    } else {
+      store.searchOutbox = searchOutbox(sql);
+      store.searchOutbox.ensure();
     }
     const retry = sendBackoff();
     store.retry = retry;
@@ -696,8 +710,15 @@ export class WorkspaceStore {
     // A call naming its person is their Tex's, sockets included, and nothing of the workspace's.
     if (tex) {
       const call = callOf(request);
-      const answer = await this.tex().fetch(request);
-      if (answer.ok && TEX_SAVES.has(call?.op)) this.store?.grepBuild?.saved(call.op === "wipe" ? null : [call.keys ?? call.key].flat().map((key) => `tex ${key}`));
+      const texSide = this.tex();
+      // Ensure Tex table triggers exist before the first Tex write lands.
+      this.store?.searchOutbox?.ensure();
+      const answer = await texSide.fetch(request);
+      if (answer.ok && TEX_SAVES.has(call?.op)) {
+        this.store?.grepBuild?.saved(call.op === "wipe" ? null : [call.keys ?? call.key].flat().map((key) => `tex ${key}`));
+        this.store?.searchOutbox?.ensure();
+        if (call.op === "wipe") this.store?.searchOutbox?.recordWipe();
+      }
       return answer;
     }
     // An old refresh token's index object holds two rows and is never a workspace, so none of a workspace's tables are

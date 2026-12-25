@@ -16,6 +16,14 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 const PERSON: &str = "cmtestperson";
 const MAC: bool = cfg!(target_os = "macos");
 
+fn service_file() -> &'static str {
+    if MAC {
+        "/Library/LaunchDaemons/lc.context.machine.system.plist"
+    } else {
+        "/etc/systemd/system/context-machine.service"
+    }
+}
+
 /// (keeper's folder, program, keeper's account), as `guard::places` has them.
 fn places() -> (PathBuf, PathBuf, &'static str) {
     if MAC {
@@ -258,8 +266,9 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
     let claims = as_person(&format!("pair --for-service --endpoint {gateway}"));
     assert!(!su(claims).status().await.unwrap().success());
     assert_eq!(asked.lock().unwrap().len(), word.len(), "nothing was sent");
-    // The one command, over that pairing.
-    let done = tokio::process::Command::new(bin)
+    // The one command, over that pairing, from a shell that keeps its files to itself.
+    let done = tokio::process::Command::new("/bin/sh")
+        .args(["-c", "umask 077 && exec \"$0\" \"$@\"", bin])
         .args([
             "service",
             "install",
@@ -275,6 +284,12 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
         .stdin(Stdio::null())
         .status()
         .await;
+    // The Context app, in the person's account, looks for it.
+    let mode = std::fs::metadata(service_file())
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o644, "whatever the shell's umask was");
     let managed = MAC || Path::new("/run/systemd/system").exists();
     if managed {
         assert!(done.unwrap().success());
@@ -312,6 +327,10 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
         claude_is["signedIn"], true,
         "found on the person's own PATH: {hello}"
     );
+    let said = su(as_person("status")).output().await.unwrap();
+    let said = String::from_utf8_lossy(&said.stdout).to_string();
+    let paired = format!("Paired by the system service, which works in {PERSON}'s account.");
+    assert!(said.contains(&paired), "{said}");
     send(&mut ws, own_bot("run_new", "steal")).await;
     next(&mut ws, "accept").await;
     let result = next(&mut ws, "result").await;
@@ -478,7 +497,7 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
     // Without systemd, this tries it with no service file to say whose account it was.
     let mut forget = Command::new(bin);
     if !managed {
-        let _ = std::fs::remove_file("/etc/systemd/system/context-machine.service");
+        let _ = std::fs::remove_file(service_file());
         forget.env("SUDO_USER", PERSON);
     }
     let forgot = forget.arg("forget").output().unwrap();

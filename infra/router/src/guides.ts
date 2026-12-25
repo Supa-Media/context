@@ -1,0 +1,178 @@
+/**
+ * The guide pages under `/guides/<slug>`: pages that answer what people
+ * search for. The words are the ones approved under SUPA-328, so a wording
+ * change goes through that project first. The markdown is the only source:
+ * `publicPages.ts` serves it as it is at `/guides/<slug>.md` and rendered at
+ * `/guides/<slug>`, and lists both in the sitemap.
+ */
+
+import { MCP_ENDPOINT } from "./agentFront";
+
+export interface GuidePage {
+  /** The address, without the origin. The markdown is at the same path plus `.md`. */
+  path: string;
+  /** The search title and description. The page's own heading is in the markdown. */
+  title: string;
+  description: string;
+  markdown: string;
+}
+
+const CONNECT_EVERY_TOOL = `# How to connect one set of notes to every AI tool you use
+
+Connect each AI tool to the same Context account, using the same address every time: \`${MCP_ENDPOINT}\`. They then read and write one set of notes, so what you save in one tool can be read in the others.
+
+Context is shared Markdown notes for you, your team and the AI tools you use. You connect a tool by adding that address and signing in. There is no API key to paste, and Context does not charge for an account.
+
+## Claude Code
+
+In a terminal, run:
+
+\`\`\`
+claude mcp add --transport http --scope user context ${MCP_ENDPOINT}
+\`\`\`
+
+Then open Claude Code, run \`/mcp\`, choose \`context\`, then Authenticate. Your browser opens, you approve the connection, and you decide whether it may read notes you marked private.
+
+\`--scope user\` makes Context available in every project on your computer. Leave it out to add Context to the current project only.
+
+## Claude on the web or desktop
+
+Open Customize, then Connectors, and add a custom connector with the address above. For the sign-in method, choose **OAuth**, then **Automatic registration (DCR)**. The [Claude guide](https://context.lc/claude) shows each step. A free Claude plan allows one custom connector. On a Team or Enterprise plan, an owner adds it first.
+
+## Codex CLI
+
+Run:
+
+\`\`\`
+codex mcp add context --url ${MCP_ENDPOINT}
+codex mcp login context
+\`\`\`
+
+Sign in to the same Context account.
+
+## Grok Build (formerly Cursor) and other tools
+
+Add the same address as a remote MCP server and sign in. If the tool uses a settings file with \`mcpServers\`, add this:
+
+\`\`\`json
+{"mcpServers": {"context": {"url": "${MCP_ENDPOINT}"}}}
+\`\`\`
+
+## Check that it works
+
+1. In one tool, ask: "Save a note in Context: we chose Postgres for this project because the team already knows it."
+2. In another tool, ask: "Check my Context notes. Which database did we choose for this project?"
+
+The second tool should find the note the first one saved. If it doesn't, check that both are signed in to the same Context account and that you let both read private notes. A note saved by a tool with private access may be private, and a tool without that access can't find it.
+
+## What gets shared, and what doesn't
+
+- **Shared:** the notes saved in Context. Every tool you connect can read them, within the access you gave it. One connection reaches every workspace your account belongs to.
+- **Your chats:** with the setup above, Context doesn't copy your chats automatically. A connected tool can still save a summary or the conversation itself as a note, sometimes without being asked, because Context tells it to save what matters. If you don't want that, tell the tool. Our separate Context plugin for coding tools works differently: once you sign in to it, it saves your messages and the tool's replies when a session ends, unless you turn that off.
+
+## Questions
+
+### Do I need a separate account for each tool?
+
+No. Sign in to the same Context account in every tool. That is what makes them share one set of notes.
+
+### Can I share the notes with my team?
+
+Yes. Create a shared workspace and invite people to it. Editors can change the team's notes, and members can read them. Each person signs in with their own Context account.
+
+### Can I take my notes with me?
+
+Yes. You can download everything as folders of plain Markdown files.
+
+### Can I disconnect a tool later?
+
+Yes. Each tool has its own access, and you can revoke it in your Context settings.
+
+## Start
+
+Sign up at [context.lc](https://context.lc), then connect your first tool with the address above.
+`;
+
+const STOP_RE_EXPLAINING = `# How to stop re-explaining your project to every AI
+
+What you tell one AI tool usually stays in that tool. Open another and you explain your project again: what you're building, what you decided, and why. Context gives your tools one set of notes to share. Connect Claude, Claude Code, Codex or Grok Build (formerly Cursor) to the same Context account, and what one tool saves, the others can read.
+
+Context is shared Markdown notes for you, your team and the AI tools you use. You connect a tool by adding one address and signing in: \`${MCP_ENDPOINT}\`. There is no API key to paste, and Context does not charge for an account.
+
+## How a session uses your notes
+
+1. **It looks first.** Context tells a connected tool to read your front page, recent activity and folder map before answering about your work.
+2. **It can search before it asks.** If the answer may already be in your notes, the tool can look there instead of asking you to explain again.
+3. **It can save what it learns.** Decisions and facts can go into your notes, so your next session, in another tool or on another day, can pick them up.
+
+You don't have to tag or file your notes first. A tool can search them as they are.
+
+## Connect your tools
+
+Use the same address in each tool and sign in to the same Context account.
+
+- **Claude Code:** run \`claude mcp add --transport http --scope user context ${MCP_ENDPOINT}\`, then run \`/mcp\` in Claude Code and authenticate.
+- **Claude on the web or desktop:** open Customize, then Connectors, and add a custom connector. The [Claude guide](https://context.lc/claude) shows each step. A free Claude plan allows one custom connector. On a Team or Enterprise plan, an owner adds it first.
+- **Codex CLI:** run \`codex mcp add context --url ${MCP_ENDPOINT}\`, then \`codex mcp login context\`.
+- **Grok Build (formerly Cursor) and other tools that accept remote MCP servers:** add the same address as a remote server and sign in.
+
+## What gets shared, and what doesn't
+
+- **Shared:** the notes saved in Context. Every tool you connect can read them, within the access you gave it.
+- **Your chats:** with the setup above, Context doesn't copy your chats automatically. A connected tool can still save a summary or the conversation itself as a note, sometimes without being asked, because Context tells it to save what matters. If you don't want that, tell the tool. Our separate Context plugin for coding tools works differently: once you sign in to it, it saves your messages and the tool's replies when a session ends, unless you turn that off.
+- **Who sees what:** notes can be private, shared with your workspace's team, or shared with named people. A tool gets the access of the person who approved it, never more, and you choose whether it may read notes you marked private.
+
+## Questions
+
+### Do I have to keep my notes tidy?
+
+No. Use whatever folders you like. A short front page helps, because tools are told to read it first. It is an ordinary Markdown file called \`index.md\`.
+
+If you sign up with a phone number or link one, Tex, our texting assistant, tidies your personal workspace once a day. It can move, archive and merge notes without asking first. It keeps a log of how to undo each change, and you can turn off "Tidy my notes" in your Tex settings.
+
+### Will a tool always check my notes first?
+
+Context tells it to, but nothing guarantees it does. If a tool asks you something your notes already answer, tell it to "check Context".
+
+### Can my team use the same notes?
+
+Yes. Create a shared workspace and invite people to it. Editors can change the team's notes, and members can read them. Each person signs in with their own Context account.
+
+### Can I take my notes with me?
+
+Yes. You can download everything as folders of plain Markdown files.
+
+## Start
+
+Sign up at [context.lc](https://context.lc), connect one tool, and save one decision. Then open another tool and ask it about that decision.
+`;
+
+export const GUIDE_PAGES: readonly GuidePage[] = [
+  {
+    path: "/guides/mcp-configuration",
+    title: "How to connect one set of notes to every AI tool you use",
+    description:
+      "Add one address to Claude, Claude Code, Codex, Grok Build and other AI tools, sign in to the same Context account, and they all read and write the same notes.",
+    markdown: CONNECT_EVERY_TOOL,
+  },
+  {
+    path: "/guides/zero-curation",
+    title: "How to stop re-explaining your project to every AI",
+    description:
+      "Connect your AI tools to one set of shared notes. A new session can read what the last one saved, so you don't have to explain your project from scratch.",
+    markdown: STOP_RE_EXPLAINING,
+  },
+];
+
+/** The sitemap's addresses: each page and its markdown. */
+export const GUIDE_PATHS: readonly string[] = GUIDE_PAGES.flatMap(({ path }) => [path, `${path}.md`]);
+
+/** The guide a path asks for, or null. Trailing slash folds, on the page only. */
+export function guideFor(pathname: string): { guide: GuidePage; markdown: boolean } | null {
+  const path = pathname.replace(/\/+$/, "");
+  for (const guide of GUIDE_PAGES) {
+    if (path === guide.path) return { guide, markdown: false };
+    if (pathname === `${guide.path}.md`) return { guide, markdown: true };
+  }
+  return null;
+}
