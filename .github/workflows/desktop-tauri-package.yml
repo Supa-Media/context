@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.signed_run }}-${{ inputs.public }}
   cancel-in-progress: true
 
 jobs:
@@ -85,13 +85,16 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@v4
         with:
-          name: context-rust-release-arm64
+          pattern: context-rust-release-*
+          merge-multiple: true
           run-id: ${{ inputs.signed_run }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/signed
+      # As publishing will, so that it finds nothing new.
+      - run: bash apps/desktop-tauri/packaging/check-signed.sh "$RUNNER_TEMP/signed" "$RUNNER_TEMP/mac.sha256"
       - name: Let it update
         run: |
-          ditto -x -k "$RUNNER_TEMP"/signed/*-mac.zip "$RUNNER_TEMP/new"
+          ditto -x -k "$RUNNER_TEMP"/signed/*-arm64-mac.zip "$RUNNER_TEMP/new"
           bash apps/desktop-tauri/packaging/move-from-old.sh 0.2.4 "$RUNNER_TEMP/new/Context.app" update
       - uses: dtolnay/rust-toolchain@stable
       - name: Then go back to the released app

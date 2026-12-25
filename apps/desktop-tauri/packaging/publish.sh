@@ -6,7 +6,7 @@
 #
 # Everybody's app takes what this publishes, so each thing that could make it the
 # wrong files is checked first. With DRY_RUN set it stops before publishing.
-# Reads GITHUB_REPOSITORY and GH_TOKEN.
+# Reads GITHUB_REPOSITORY, GH_TOKEN and MAC_SUMS, the file `check-signed.sh` wrote.
 set -euo pipefail
 run="$1"
 # shellcheck source=lib.sh
@@ -18,7 +18,13 @@ about() { gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq "$1"; }
 [ "$(about .path | cut -d@ -f1)" = .github/workflows/deploy-desktop.yml ] || fail "Run $run is not Deploy Desktop."
 [ "$(about .event)" = workflow_dispatch ] || fail "Run $run was not started by hand."
 [ "$(about .conclusion)" = success ] || fail "Run $run did not succeed."
+# A branch can change the workflow that signs, so only main's own runs count.
+[ "$(about .head_branch)" = main ] || fail "Run $run was not made from main."
 commit="$(about .head_sha)"
+case "$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$commit" --jq .status)" in
+  identical | behind) ;;
+  *) fail "Run $run built a commit that is not on main." ;;
+esac
 
 files="$(mktemp -d)"
 gh run download "$run" --repo "$GITHUB_REPOSITORY" --dir "$files/parts" --pattern 'context-rust-release-*'
@@ -34,6 +40,10 @@ version="${version%-arm64-mac.zip}"
 wanted="Context-$version-arm64-mac.zip Context-$version-mac.zip Context-linux-amd64.deb Context-linux-arm64.AppImage
 Context-linux-arm64.deb Context-linux-x86_64.AppImage Context-mac-arm64.dmg Context-mac-x64.dmg"
 [ "$(find . -type f | sed 's#^./##' | sort)" = "$(tr ' ' '\n' <<< "$wanted" | sort)" ] || { ls -l; fail "Run $run did not make the eight files."; }
+if [ -z "${DRY_RUN:-}" ] || [ -n "${MAC_SUMS:-}" ]; then
+  [ "$(wc -l < "${MAC_SUMS:?check-signed.sh writes it}")" -eq 4 ] && sha256sum --check --quiet "$MAC_SUMS" ||
+    fail "These are not the Mac files whose signature was checked."
+fi
 for deb in *.deb; do
   [ "$(dpkg-deb -f "$deb" Version)" = "$version" ] || fail "$deb is not $version."
 done
@@ -45,9 +55,9 @@ node "$tauri_folder/packaging/write-feed.mjs" "$version" .
 sha256sum ./*
 [ -z "${DRY_RUN:-}" ] || { echo "Would publish v$version from $commit."; exit 0; }
 
-# The release appears only once every file is in it. The tag goes on main, like the
-# Electron app's: a workflow's token may not tag a commit whose workflow files
-# differ from main's, so the notes name the commit instead.
+# The release appears only once every file is in it. The tag goes on main's
+# newest commit, like the Electron app's: a workflow's token may not tag one whose
+# workflow files differ from that. The notes name the commit it was built from.
 gh release create "v$version" ./* --repo "$GITHUB_REPOSITORY" --latest --title "v$version" \
   --notes "Context for Mac and Linux, rebuilt in Rust: a much smaller download that starts and stays lighter. Installed Mac apps update by themselves. Built from https://github.com/$GITHUB_REPOSITORY/tree/$commit."
 

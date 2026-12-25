@@ -124,7 +124,7 @@ jobs:
       - name: Typecheck and test
         run: |
           pnpm --filter @context/desktop exec tsc --noEmit -p ../desktop-tauri
-          node --test apps/desktop-tauri/preload/*.test.mjs
+          node --test apps/desktop-tauri/preload/*.test.mjs apps/desktop-tauri/packaging/*.test.mjs
 
   # The required gate (scripts/ci-required-gate.mjs): always runs, needs every
   # job above, and fails on a failure, a cancel, or a skip it does not name.
