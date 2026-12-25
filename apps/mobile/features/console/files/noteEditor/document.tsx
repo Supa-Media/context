@@ -410,6 +410,7 @@ export function noteDocument(view: NoteView) {
             edit={wholeEdit}
             source={folderLists}
             offers={chipsFit(state.path!)}
+            keepsRoom={!(compact && state.madeHere === true)}
             rows={rows}
             addAsked={adding ? addAsked : 0}
             onSet={
