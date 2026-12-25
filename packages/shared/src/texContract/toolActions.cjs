@@ -233,12 +233,12 @@ const ACTIONS = {
     },
     asks: {
       tool: "asks",
-      summary: "List the asks waiting on you, or on someone else (for), with what tells a stale one from a live one; leave the ones they must decide, close settled ones, reopen one still needed, and teach a standing rule for a kind of ask.",
+      summary: "List the asks waiting on you, or on someone else (for), with what tells a stale one from a live one; leave the ones they must decide, close settled ones, reopen one still needed, put theirs off until a time, and teach a standing rule for a kind of ask.",
       take: plain,
     },
     mail_pins: {
       tool: "mail_pins",
-      summary: "List the chats this person pinned to the top of Agent Mail, or pin or unpin one (chat: a position, a @handle, a bot or a mail note).",
+      summary: "List the chats this person pinned to the top of Agent Mail, or pin or unpin one (chat: a position, a @handle, a bot or a mail note; section puts it under a heading of their own instead), or mark a thread unread.",
       take: plain,
     },
     data_sync: {
