@@ -132,7 +132,7 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     },
     async add(id, ownerId, settings = {}, held = null) {
       const keys = held ?? (await keyPair());
-      await serveMachineCall(store, "ws.machine.add", { machine: { id, name: `${id} name`, os: "linux", ownerId, publicKey: keys.publicKey, folders: ["/srv/code"] } });
+      await serveMachineCall(store, "ws.machine.add", { machine: { id, name: `${id} name`, os: "linux", ownerId, publicKey: keys.publicKey, folders: ["/srv/code"], service: true } });
       machines.set(id, { bots: "mine", ...settings });
       return { id, keys };
     },

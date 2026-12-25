@@ -22,12 +22,13 @@ import {
   workspaceTags,
 } from "../../home/folderTags";
 import { densityFor } from "../../../app/frame";
+import { focusFollowsRow } from "../../../design/components/FocusReturn";
 import { useWindowDimensions } from "react-native";
 import { LiveShareDialog } from "../shareDialog/LiveShareDialog";
 import type { AudienceContext } from "../../privacy/audience";
 import { consoleOrigin } from "../shareOrigin";
 import { sharesBreakingWarning, sharesBreakingWarningMany } from "../shares";
-import { baseName, displayName, folderLabel, isMarkdown, parentPath } from "../paths";
+import { baseName, displayName, folderLabel, isMarkdown, parentPath, renamedPath } from "../paths";
 import { findEntry } from "../tree";
 import type { AccessMember, AccessRow, RemovalRoute } from "../access";
 import type { RecipientGroup } from "../recipients";
@@ -273,6 +274,7 @@ export function ExplorerDialogs({
           onCancel={onClose}
           onConfirm={(name) => {
             onClose();
+            focusFollowsRow(dialog.path, renamedPath(dialog.path, name));
             files.rename(dialog.path, name);
           }}
         />

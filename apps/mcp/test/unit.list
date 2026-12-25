@@ -112,6 +112,7 @@ test/chatMailReply.test.mjs
 test/noteMailDelivery.test.mjs
 test/toolTitles.test.mjs
 test/treeFacts.test.mjs
+test/treeHeadAccess.test.mjs
 test/treeLinks.test.mjs
 test/treeRecord.test.mjs
 test/treeReferenceInventory.test.mjs
@@ -366,6 +367,7 @@ test/machineInstall.test.mjs
 test/machineSignIn.test.mjs
 test/machineSockets.test.mjs
 test/machineRoutes.test.mjs
+test/machineService.test.mjs
 test/machineJobs.test.mjs
 test/machineReachAsker.test.mjs
 test/machineRunSettings.test.mjs
@@ -392,6 +394,7 @@ test/inFlight.test.mjs
 test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
+test/heldObject.test.mjs
 test/errorCapture.test.mjs
 test/incidentInboxRepeat.test.mjs
 test/dueTimes.test.mjs
@@ -644,6 +647,7 @@ test/mailBoardPost.test.mjs
 test/mailBotReads.test.mjs
 test/mailLater.test.mjs
 test/projectStalls.test.mjs
+test/projectSteps.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
 test/mailFooterMarkdown.test.mjs
