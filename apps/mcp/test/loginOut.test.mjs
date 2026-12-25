@@ -6,6 +6,7 @@
  * every request here.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 
 import { holds, spellingsOf, withoutLogins } from "../src/http/loginScan.js";
@@ -141,7 +142,6 @@ test("another run, bot, person or workspace gets the same answer as no run at al
 test("each helper has its own run: ending one leaves the other its logins", async () => {
   const { w, assign } = await started();
   const kept = w.machines.run(assign.runId).logins;
-  const { createHash } = await import("node:crypto");
   const helper = { runId: "run_helper", grant: { token: `${TOKEN}nora.helper` } };
   w.machines.start({ runId: helper.runId, machineId: "mch_nora", jobId: "t1", kind: "helper", bot: "ledger", chat: "bot", fromOwner: true, askerId: "user_nora", part: 1, tool: "claude", deadline: w.clock.at + MINUTE, environment: "prod", logins: { ...kept, grantHash: createHash("sha256").update(helper.grant.token).digest("hex") } });
   assert.equal((await w.out(helper)).state, "used");
@@ -305,6 +305,20 @@ test("an answer still streaming is cut when its run ends, its computer is unmark
   w.clock.at = assign.deadline - 30;
   const out = await w.out(assign, {}, { site: (_url, init) => silent(init.signal) });
   assert.equal(out.code, "unreachable");
+});
+
+test("a helper of two hours uses its logins past the first half hour and hour, and not from its end", async () => {
+  const { w, assign } = await started();
+  const from = w.clock.at;
+  const helper = { ...assign, runId: "run_twohours", grant: { token: `${TOKEN}nora.twohours` } };
+  w.machines.start({ runId: helper.runId, machineId: "mch_nora", jobId: "t2", kind: "helper", bot: "ledger", chat: "bot", fromOwner: true, askerId: "user_nora", part: 1, tool: "claude", deadline: from + 120 * MINUTE, environment: "prod", logins: { ...w.machines.run(assign.runId).logins, grantHash: createHash("sha256").update(helper.grant.token).digest("hex") } });
+  const at = async (minutes) => {
+    w.clock.at = from + minutes * MINUTE;
+    const out = await w.out(helper);
+    return [out.code ?? out.state, out.tries.length];
+  };
+  for (const minutes of [31, 61, 119]) assert.deepEqual(await at(minutes), ["used", 1], `${minutes} minutes in`);
+  for (const minutes of [120, 121]) assert.deepEqual(await at(minutes), ["unknown_run", 0], `${minutes} minutes in`);
 });
 
 test("a runner that goes away ends the request to the website", async () => {
