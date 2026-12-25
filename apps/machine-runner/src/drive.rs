@@ -10,6 +10,7 @@
 use crate::busy::Watch;
 use crate::cli::CliEvent;
 use crate::failures::{Calls, Failures};
+use crate::logins::RunEnv;
 use crate::protocol::{
     Assign, Delivered, DeliveredState, Outcome, RunPhase, RunState, RunnerMsg, Said, SaidKind,
     Session, Step, TokenUsage, Tool, Usage,
@@ -46,6 +47,12 @@ pub enum Driver {
     },
 }
 
+/// What to start, and the environment's logins it starts with (`logins.rs`). The run's forwarder closes when this goes.
+pub struct Start {
+    pub driver: Driver,
+    pub logins: Option<RunEnv>,
+}
+
 #[derive(Debug)]
 pub struct DriveOutcome {
     pub outcome: Outcome,
@@ -72,7 +79,7 @@ fn after_answer(a: &Assign) -> Duration {
 }
 
 pub async fn drive(
-    d: Driver,
+    start: Start,
     a: &Assign,
     inputs: &mut mpsc::Receiver<RunInput>,
     out: &mpsc::Sender<RunnerMsg>,
@@ -100,7 +107,7 @@ pub async fn drive(
         messages: HashMap::new(),
         calls: Calls::default(),
     };
-    let mut outcome = match d {
+    let mut outcome = match start.driver {
         Driver::Claude {
             exe,
             args,
@@ -108,7 +115,7 @@ pub async fn drive(
             env,
             first,
         } => {
-            let started = spawn(&exe, &args, &cwd, true, false, env);
+            let started = spawn(&exe, &args, &cwd, true, false, env, start.logins.as_ref());
             claude(started, first, inputs, deadline, &mut sink).await
         }
         Driver::Codex {
@@ -130,6 +137,7 @@ pub async fn drive(
                 endpoint,
                 network,
                 read_only,
+                logins: start.logins.as_ref(),
             };
             codex(spec, thread, first, inputs, deadline, &mut sink).await
         }
@@ -391,6 +399,7 @@ fn spawn(
     // Its complaints too, beside its events: Codex says there, and nowhere else, that a thread is gone.
     stderr: bool,
     env: Option<Vec<(String, String)>>,
+    logins: Option<&RunEnv>,
 ) -> std::io::Result<(Child, mpsc::Receiver<String>)> {
     let mut cmd = Command::new(exe);
     cmd.args(args)
@@ -405,6 +414,9 @@ fn spawn(
         .kill_on_drop(true);
     if let Some(env) = env {
         cmd.env_clear().envs(env);
+    }
+    if let Some(logins) = logins {
+        logins.apply(&mut cmd);
     }
     #[cfg(unix)]
     cmd.process_group(0);
@@ -553,7 +565,7 @@ fn words(held: &[Held]) -> String {
         .join("\n\n")
 }
 
-struct CodexSpec {
+struct CodexSpec<'a> {
     exe: PathBuf,
     cwd: PathBuf,
     runner_exe: PathBuf,
@@ -561,10 +573,11 @@ struct CodexSpec {
     endpoint: String,
     network: bool,
     read_only: bool,
+    logins: Option<&'a RunEnv>,
 }
 
 async fn codex(
-    spec: CodexSpec,
+    spec: CodexSpec<'_>,
     mut thread: Option<String>,
     first: String,
     inputs: &mut mpsc::Receiver<RunInput>,
@@ -594,9 +607,15 @@ async fn codex(
         });
         let on_stdin = sink.a.is_node();
         let resumed = on_stdin && thread.is_some();
-        let Ok((mut child, mut lines)) =
-            spawn(&spec.exe, &args, &spec.cwd, on_stdin, resumed, None)
-        else {
+        let Ok((mut child, mut lines)) = spawn(
+            &spec.exe,
+            &args,
+            &spec.cwd,
+            on_stdin,
+            resumed,
+            None,
+            spec.logins,
+        ) else {
             return ended(Outcome::Failed, "the tool did not start");
         };
         sink.tool = child.id();

@@ -188,6 +188,9 @@ pub struct MachineFacts {
     /// This runner answers `checkRun` with `runState`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_checks: Option<bool>,
+    /// This runner takes an assignment's `logins`: it has a forwarder that never holds one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_forwarder: Option<bool>,
 }
 
 /// How a run's tool runs, from the gateway's production note, so it changes
@@ -317,6 +320,29 @@ pub struct Assign {
     /// Only on a turn or a helper: the whole system prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<String>,
+    /// The environment's logins this run may use, through its forwarder (`forwarder.rs`). Never a login itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logins: Option<Logins>,
+}
+
+/// Which of the environment's logins a run may use, and where Context adds them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Logins {
+    pub url: String,
+    /// The websites whose requests go to Context.
+    pub hosts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude: Option<LoginKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex: Option<LoginKind>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LoginKind {
+    SignIn,
+    Key,
 }
 
 impl Assign {

@@ -78,6 +78,7 @@ fn assign(folder: &Path, from_owner: bool) -> Assign {
         kind: None,
         for_bot: None,
         system: None,
+        logins: None,
     }
 }
 

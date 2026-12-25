@@ -1,0 +1,170 @@
+//! What a run is started with to use the logins saved in its environment.
+//!
+//! The run never gets a login. It gets a made-up one, and the address of its
+//! own forwarder (`forwarder.rs`), which Context adds the real one behind. This
+//! computer's own keys for the same tool are taken out of what the run is
+//! started with, so a run on the environment's login never spends the
+//! computer's instead.
+
+use crate::forwarder::{Opened, USER};
+use crate::protocol::{Assign, LoginKind, Logins, Tool};
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::Arc;
+
+/// Asks the process that holds the machine's key to open one run's forwarder, by the run's id alone.
+pub type Source = Arc<dyn Fn(String) -> Opening + Send + Sync>;
+pub type Opening = Pin<Box<dyn Future<Output = anyhow::Result<Held>> + Send>>;
+
+/// An open forwarder. Dropping `closes` closes it, wherever it runs.
+pub struct Held {
+    pub opened: Opened,
+    pub closes: Box<dyn Send + Sync>,
+}
+
+/// None: the process that opens forwarders comes in a change of its own, reviewed first. Until then the runner never
+/// says `loginForwarder`, and refuses an assignment with logins.
+pub fn source() -> Option<Source> {
+    None
+}
+
+/// Whether this computer must not take a run because of the logins it names. Context checks who may use a login on
+/// every request; this is the computer's own half: never for a bot that is not its owner's.
+pub fn refused(a: &Assign, source: Option<&Source>) -> bool {
+    a.logins.is_some() && (source.is_none() || !a.from_owner || crate::confine::needed(a))
+}
+
+/// Whether the environment brings this tool's login, so this computer need not be signed in to it.
+pub fn brings(a: &Assign, tool: Tool) -> bool {
+    a.logins.as_ref().is_some_and(|l| match tool {
+        Tool::Claude => l.claude.is_some(),
+        Tool::Codex => l.codex.is_some(),
+        _ => false,
+    })
+}
+
+/// What stands where a login would be. It opens nothing.
+const MADE_UP: &str = "context-adds-this";
+
+/// Each is one of the ways Claude Code is given a login or sent to another address.
+const CLAUDES: &[&str] = &[
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_CUSTOM_HEADERS",
+    "ANTHROPIC_UNIX_SOCKET",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+    "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_VERTEX",
+];
+const CODEXS: &[&str] = &[
+    "CODEX_ACCESS_TOKEN",
+    "CODEX_API_KEY",
+    "OPENAI_API_KEY",
+    "OPENAI_BASE_URL",
+];
+/// Proxy settings that would send the tool round the forwarder.
+const PROXIES: &[&str] = &["ALL_PROXY", "all_proxy"];
+/// Where programs look for the certificates they trust. All but Node's replace the usual ones, so the file has both.
+const CERTIFICATES: &[&str] = &[
+    "NODE_EXTRA_CA_CERTS",
+    "SSL_CERT_FILE",
+    "GIT_SSL_CAINFO",
+    "CURL_CA_BUNDLE",
+    "CODEX_CA_CERTIFICATE",
+];
+
+/// What to change in the environment a run starts with.
+pub struct RunEnv {
+    pub unset: Vec<&'static str>,
+    pub set: Vec<(&'static str, String)>,
+    certificates: PathBuf,
+    /// The forwarder, open for as long as this is kept.
+    _closes: Box<dyn Send + Sync>,
+}
+
+impl RunEnv {
+    /// Writes the certificates the run trusts into its folder: this computer's own, and the forwarder's.
+    pub fn new(held: Held, logins: &Logins, run_dir: &Path) -> anyhow::Result<RunEnv> {
+        let certificates = run_dir.join("certificates.pem");
+        crate::state::write_private(&certificates, trusted(&held.opened.ca_pem).as_bytes())?;
+        Ok(run_env(held, logins, certificates))
+    }
+
+    pub fn apply(&self, cmd: &mut tokio::process::Command) {
+        for name in &self.unset {
+            cmd.env_remove(name);
+        }
+        for (name, value) in &self.set {
+            cmd.env(name, value);
+        }
+    }
+}
+
+impl Drop for RunEnv {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.certificates);
+    }
+}
+
+fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
+    let opened = &held.opened;
+    let proxy = format!(
+        "http://{USER}:{}@127.0.0.1:{}",
+        opened.password, opened.port
+    );
+    let here = "localhost,127.0.0.1,::1";
+    let mut unset = PROXIES.to_vec();
+    let mut set: Vec<(&'static str, String)> = vec![
+        ("HTTPS_PROXY", proxy.clone()),
+        ("https_proxy", proxy),
+        ("NO_PROXY", here.into()),
+        ("no_proxy", here.into()),
+    ];
+    let file = certificates.display().to_string();
+    set.extend(CERTIFICATES.iter().map(|name| (*name, file.clone())));
+    if let Some(kind) = logins.claude {
+        unset.extend(CLAUDES);
+        let name = match kind {
+            LoginKind::SignIn => "CLAUDE_CODE_OAUTH_TOKEN",
+            LoginKind::Key => "ANTHROPIC_API_KEY",
+        };
+        set.push((name, MADE_UP.into()));
+    }
+    if logins.codex.is_some() {
+        unset.extend(CODEXS);
+        // `codex exec` reads the first; the second is what other programs of OpenAI's read.
+        set.push(("CODEX_API_KEY", MADE_UP.into()));
+        set.push(("OPENAI_API_KEY", MADE_UP.into()));
+    }
+    RunEnv {
+        unset,
+        set,
+        certificates,
+        _closes: held.closes,
+    }
+}
+
+/// This computer's own trusted certificates with the run's added, as PEM.
+fn trusted(ca_pem: &str) -> String {
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+    let mut out = String::from(ca_pem);
+    for cert in rustls_native_certs::load_native_certs().certs {
+        out.push_str("-----BEGIN CERTIFICATE-----\n");
+        for line in STANDARD.encode(&cert).as_bytes().chunks(64) {
+            out.push_str(&String::from_utf8_lossy(line));
+            out.push('\n');
+        }
+        out.push_str("-----END CERTIFICATE-----\n");
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;

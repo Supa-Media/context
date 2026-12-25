@@ -1,0 +1,34 @@
+# A run uses a login its computer never holds
+
+Decided by the owner, 2026-12-25 (SUPA-316): the environment keeps its owner's logins, and they are used on the
+computer that owner connects. This is the computer's half. Context's half, which decides who may use which login, adds
+it and checks again on every request, is a change of its own.
+
+- **The run gets a made-up login.** `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` or `CODEX_API_KEY` holds the words
+  `context-adds-this`. The computer's own keys for that tool are taken out of what the run starts with, so it never
+  spends them instead (`src/logins.rs`).
+- **Its requests go through a forwarder of its own**, on `127.0.0.1` only, at a random port, with a password made for
+  the run. Requests for the websites the assignment names are opened there, signed with the machine's key and sent to
+  Context, which adds the login. Every other website passes through unopened (`src/forwarder.rs`).
+- **The certificate authority that opens them is made for the run.** Its key stays in the forwarder's memory, it is
+  limited to the run's websites, and it ends a day after the run does. The run trusts it through a file that also holds
+  the computer's own certificates, because `SSL_CERT_FILE` and its like replace the usual ones.
+- **The forwarder is not in the run's hands.** The part that starts runs asks for one by the run's id and gets back a
+  port, a password and a certificate. The websites, the address of Context and the end time come from the assignment.
+- **It closes when the run does**, however that happens: finished, failed, cancelled, out of time. Open answers are cut.
+- **Nothing that passes is logged**, not an address nor an error's words.
+- **The machine's grant goes to its own Context only.** An assignment naming another address opens nothing.
+- **It never reaches this computer's own ports** for the run, because it may run as another account.
+- **A refused request is not sent again.** The answer carries `x-should-retry: false`, which Claude Code follows: after
+  `unreachable`, the website may already have had the first one.
+- **Only the owner's own run may have logins**, and the runner refuses any other itself.
+
+What it does not do: on a personal computer a run is not in a box, so the password limits which programs can use the
+forwarder but is not a wall against the owner's other programs.
+
+**Not switched on.** `logins::source` returns nothing until the process that opens forwarders is in place, so the runner
+does not say `loginForwarder` and refuses an assignment with logins. `no_login_can_be_used_until_something_opens_forwarders`
+fails when that changes, on purpose: the reviews come first.
+
+Reversing any of this fails a test in `src/forwarder/tests.rs` or `src/logins/tests.rs`; each names the threat it
+stands for. `src/forwarder/tests/real.rs` tries the real Claude Code, Codex, curl and git against a stand-in Context.

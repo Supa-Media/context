@@ -7,7 +7,8 @@
 //! restart resumes the same session instead of starting over.
 
 use crate::confine::{self, Room};
-use crate::drive::{self, DriveOutcome, Driver};
+use crate::drive::{self, DriveOutcome, Driver, Start};
+use crate::logins::RunEnv;
 use crate::protocol::{
     Assign, Deliver, Interrupt, MessageKind, Outcome, PermissionMode, RunResult, RunnerMsg,
     Session, Tool,
@@ -77,6 +78,8 @@ pub struct RunContext {
     pub out: mpsc::Sender<RunnerMsg>,
     /// The owner's folders and the runner's own, hidden by name from a run held to its folder.
     pub hidden: Vec<PathBuf>,
+    /// Opens the run's forwarder, for a run on its environment's logins.
+    pub logins: Option<crate::logins::Source>,
 }
 
 /// Where a run starts, and whether it is held there.
@@ -177,8 +180,20 @@ pub async fn run(
         Ok(d) => d,
         Err(code) => return fail(code, &record),
     };
+    let logins = match (&a.logins, &ctx.logins) {
+        (None, _) => None,
+        // Never on this computer's own login instead: the run is for the environment's.
+        (Some(_), None) => return fail("logins", &record),
+        (Some(logins), Some(open)) => {
+            let held = open(a.run_id.clone()).await;
+            match held.and_then(|held| RunEnv::new(held, logins, &run_dir)) {
+                Ok(env) => Some(env),
+                Err(_) => return fail("logins", &record),
+            }
+        }
+    };
     let outcome: DriveOutcome = drive::drive(
-        driver,
+        Start { driver, logins },
         &a,
         &mut inputs,
         &ctx.out,
