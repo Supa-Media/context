@@ -25,6 +25,7 @@ pub mod notices;
 pub mod permissions;
 pub mod protocol;
 mod refusal;
+mod request;
 pub mod service;
 pub mod spool;
 pub mod transcribe;

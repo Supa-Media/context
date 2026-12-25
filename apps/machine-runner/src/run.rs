@@ -186,7 +186,11 @@ pub async fn run(
         (Some(_), None) => return fail("logins", &record),
         (Some(logins), Some(open)) => {
             let env = match open(a.run_id.clone()).await {
-                Ok(held) => RunEnv::new(held, logins, &run_dir).await,
+                Ok(held) => {
+                    let kept = crate::logins::sessions::root(&ctx.state.dir);
+                    let resume = a.resume_session.as_deref();
+                    RunEnv::new(held, logins, &run_dir, &kept, resume).await
+                }
                 Err(e) => Err(e),
             };
             match env {

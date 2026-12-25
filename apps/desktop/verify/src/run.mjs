@@ -8,7 +8,8 @@
  * `--from-electron`, on Linux with a release build, also moves a person from
  * the Electron app to this shell. `--runs N` sets how many
  * launches are timed, and `--beside another.app` times that one in turn with it.
- * `--sound` says a meeting can be recorded here, as under `linux-desk.sh`. `--name` is what the app calls itself to the page: the
+ * `--sound` says a meeting can be recorded here, as under
+ * `linux-desk.sh` or after `mac-desk.sh`. `--name` is what the app calls itself to the page: the
  * released Electron app says "@context/desktop", its replacement "context-desktop".
  */
 
@@ -19,9 +20,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { newMeetingId } from "@context/meetings";
 import * as judge from "./judge.mjs";
-import { Gateway, kindsOf } from "./gateway.mjs";
+import { channelsOf, Gateway, kindsOf } from "./gateway.mjs";
 import { Origin, probeBundle } from "./server.mjs";
-import { launch, memoryOf, shellFrom, sizeOf, smokeReport, webkitHelpers, within } from "./shell.mjs";
+import { launch, memoryOf, openApp, shellFrom, sizeOf, smokeReport, webkitHelpers, within } from "./shell.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -167,8 +168,8 @@ const checks = {
   },
   /**
    * Words spoken offline must still reach the note, so the page has to hear
-   * that they are waiting. `--sound` says this machine's default output
-   * is playing something and it has a keyring, as under `linux-desk.sh`.
+   * that they are waiting. `--sound` says this machine plays something
+   * into its own microphone, and may record: `linux-desk.sh` or `mac-desk.sh`.
    */
   async offlineMeeting({ home, page, note, say }) {
     if (!flag("--sound")) return;
@@ -177,14 +178,15 @@ const checks = {
     const on = profile();
     writeFileSync(join(on, "settings.json"), JSON.stringify({ version: 1, gatewayEndpoint: gateway.endpoint, transcription: "cloud", messagesBackup: false }));
     // Not `--fake-signals`, which keeps secrets in memory: audio is only kept where it can be sealed.
-    const running = launch(shell, { profile: on, url: page("offline-meeting", { gateway: gateway.url, meeting }), installed: true });
+    const start = shell.bundle ? openApp : launch;
+    const running = start(shell, { profile: on, url: page("offline-meeting", { gateway: gateway.url, meeting }), installed: true });
     const ended = await home.report("offline-ended", 90_000);
     if (ended === null) say.push(`      no report; the shell said: ${running.output.trim().slice(-600) || "nothing"}`);
     const early = kindsOf(gateway, meeting);
     gateway.deaf = false;
     // What waits is tried again every thirty seconds.
     for (let waited = 0; waited < 90 && !kindsOf(gateway, meeting).includes("finalize"); waited += 1) await new Promise((resolve) => setTimeout(resolve, 1_000));
-    note(judge.judgeOfflineMeeting({ ended: ended?.body ?? null, early, sent: kindsOf(gateway, meeting) }));
+    note(judge.judgeOfflineMeeting({ ended: ended?.body ?? null, early, sent: kindsOf(gateway, meeting), heard: channelsOf(gateway, meeting) }));
     await running.stop();
     await gateway.stop();
   },

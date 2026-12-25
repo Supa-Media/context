@@ -7,6 +7,7 @@
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use context_connection::Owner;
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -16,7 +17,8 @@ use crate::journal::{Journal, OpenMeeting};
 use crate::notices;
 use crate::permissions::{ensure_microphone, Permissions};
 use crate::protocol::{
-    iso, now_ms, Attendee, Channel, MeetingDevice, MeetingSource, MeetingState, PROTOCOL_VERSION,
+    iso, now_ms, parse_iso, Attendee, Channel, MeetingDevice, MeetingSource, MeetingState,
+    PROTOCOL_VERSION,
 };
 use crate::spool::{AudioKey, Spool};
 use crate::transcribe::{Courier, Heard, Patience};
@@ -225,20 +227,21 @@ impl Controller {
 
     /// Put a write in the outbox, unless the page files this meeting itself.
     fn file(&self, kind: WriteKind, body: Value) -> bool {
-        let Some((id, queues)) = self
+        let Some((meeting, queues)) = self
             .live
             .lock()
             .unwrap()
             .as_ref()
-            .map(|live| (live.meeting.id.clone(), live.queues))
+            .map(|live| (live.meeting.clone(), live.queues))
         else {
             return false;
         };
-        !queues || self.queue(&id, kind, body)
+        !queues || self.queue(&meeting, kind, body)
     }
 
-    fn queue(&self, id: &str, kind: WriteKind, body: Value) -> bool {
-        match self.deps.queue.queue(id, kind, body, None) {
+    fn queue(&self, meeting: &OpenMeeting, kind: WriteKind, body: Value) -> bool {
+        let (id, owner) = (&meeting.id, meeting.owner.as_ref());
+        match self.deps.queue.queue(id, kind, body, None, owner) {
             Ok(()) => true,
             Err(error) => {
                 log::error!("meeting_write_not_queued session={id} kind={kind:?} {error}");
@@ -259,6 +262,10 @@ impl Controller {
             };
             live.meeting.recorded_ms = live.recorded_ms();
             live.meeting.last_seen_at = iso(live.ended_ms.unwrap_or_else(now_ms));
+            let owner = live.meeting.owner.as_ref();
+            if let Some(owner) = owner.and_then(|o| o.learned(&self.deps.gateway.owner()?)) {
+                live.meeting.owner = Some(owner);
+            }
             live.meeting.clone()
         };
         journal.write(&meeting);
@@ -283,7 +290,12 @@ impl Controller {
         let id = input.id.unwrap_or_else(crate::protocol::new_meeting_id);
         let started_ms = now_ms();
         let started_at = iso(started_ms);
-        self.courier.open(&id, !input.queue_writes);
+        // The person this meeting belongs to, whoever is connected when it is sent.
+        let owner = self.deps.gateway.owner();
+        self.courier.open(&id, !input.queue_writes, owner.clone());
+        if let Err(error) = self.deps.queue.belongs(&id, owner.as_ref()) {
+            log::error!("meeting_owner_not_kept session={id} {error}");
+        }
         *self.live.lock().unwrap() = Some(Live {
             meeting: OpenMeeting {
                 id: id.clone(),
@@ -294,6 +306,7 @@ impl Controller {
                 recorded_ms: 0,
                 segment_count: 0,
                 last_seen_at: started_at,
+                owner,
             },
             state: MeetingState::Idle,
             started_ms,
@@ -528,9 +541,9 @@ impl Controller {
             "recordedMs": meeting.recorded_ms,
             "segmentCount": meeting.segment_count,
         });
-        let filed = self.queue(&meeting.id, WriteKind::Session, session)
+        let filed = self.queue(meeting, WriteKind::Session, session)
             && (self.courier.hold(&meeting.id, &finalize, None)
-                || self.queue(&meeting.id, WriteKind::Finalize, finalize));
+                || self.queue(meeting, WriteKind::Finalize, finalize));
         self.deps.queue.request_drain();
         filed
     }
@@ -563,6 +576,21 @@ impl Controller {
     /// How many pieces of a meeting's audio are still here to be sent.
     pub fn audio_waiting(&self, session: &str) -> usize {
         self.courier.waiting(session)
+    }
+
+    /// Whose meeting this is, for a write to it: who it was recorded by. The
+    /// queue goes by its own answer first, if it has one.
+    ///
+    /// One neither has heard of was typed and not recorded, and begins with its
+    /// row. The page sends the row again when a meeting ends, so it only counts
+    /// for a meeting that started since owners are kept. Anything else is the
+    /// rest of an earlier one, and nobody can say whose that is.
+    pub fn owner_of(&self, session: &str, kind: WriteKind, body: &Value) -> Option<Owner> {
+        let began = || parse_iso(body["startedAt"].as_str()?);
+        let is_new = || began().is_some_and(|at| self.deps.queue.would_know(at));
+        let begins = || (kind == WriteKind::Session && is_new()).then(|| self.deps.gateway.owner());
+        let known = self.courier.owner_of(session);
+        known.or_else(begins).flatten()
     }
 
     /// The page is filing a meeting in this workspace.

@@ -1,8 +1,12 @@
 //! The rules of the queue, with no clock, disk or network of their own.
 
 use crate::entry::{retryable, Entry, Kind, Outcome, Parked, State};
+use crate::owners::Owners;
 use crate::segments;
+use context_connection::Owner;
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 
 pub const FINALIZE_TIMEOUT_MS: i64 = 10 * 60 * 1000;
 const MAX_BACKOFF_MS: i64 = 60_000;
@@ -11,6 +15,9 @@ const VERSION: u64 = 1;
 #[derive(Debug, Clone, Default)]
 pub struct Queue {
     entries: Vec<Entry>,
+    owners: Owners,
+    /// Since when every meeting that starts is in `owners`. One that started earlier and is not there may be anybody's.
+    owners_since: Option<i64>,
     revision: u64,
 }
 
@@ -56,10 +63,23 @@ impl Queue {
             return (Self::default(), true);
         };
         let entries: Vec<_> = rows.iter().filter_map(Entry::from_disk).collect();
-        let lost = entries.len() < rows.len();
+        let mut lost = entries.len() < rows.len();
+        // Not there in a file from before owners were kept, or from the Electron app.
+        let mut owners = Owners::default();
+        let mut owners_since = value.get("ownersSince").and_then(Value::as_i64);
+        match value.get("owners").map(Owners::deserialize) {
+            Some(Ok(kept)) => owners = kept,
+            Some(Err(_)) => (lost, owners_since) = (true, None),
+            None => owners_since = None,
+        }
+        for entry in &entries {
+            owners.keep(&entry.session_id, entry.owner.as_ref());
+        }
         (
             Self {
                 entries,
+                owners,
+                owners_since,
                 revision: 0,
             },
             lost,
@@ -67,11 +87,43 @@ impl Queue {
     }
 
     pub(crate) fn to_disk(&self) -> Value {
-        json!({ "version": VERSION, "entries": self.entries })
+        json!({
+            "version": VERSION,
+            "entries": self.entries,
+            "owners": self.owners,
+            "ownersSince": self.owners_since,
+        })
     }
 
     fn entry(&mut self, id: &str) -> Option<&mut Entry> {
         self.entries.iter_mut().find(|e| e.id == id)
+    }
+
+    /// Whose a meeting is: what was said first, or `owner` for one this queue has not heard of. Kept from here on.
+    pub(crate) fn owner_of(&mut self, session_id: &str, owner: Option<&Owner>) -> Option<Owner> {
+        let waiting = self.of(session_id).next().map(|e| e.owner.clone());
+        let kept = || self.owners.of(session_id).map(Option::<&Owner>::cloned);
+        let owner = waiting.or_else(kept).unwrap_or_else(|| owner.cloned());
+        self.owners.keep(session_id, owner.as_ref());
+        owner
+    }
+
+    /// The queue has just been read, and it is now. A time still to come was written by a clock that has since been put
+    /// right, and says nothing.
+    pub(crate) fn keeps_owners_from(&mut self, now: i64) {
+        self.owners_since = Some(
+            self.owners_since
+                .filter(|since| *since <= now)
+                .unwrap_or(now),
+        );
+    }
+
+    pub(crate) fn owners_since(&self) -> Option<i64> {
+        self.owners_since
+    }
+
+    pub(crate) fn has_heard_of(&self, session_id: &str) -> bool {
+        self.owners.of(session_id).is_some()
     }
 
     /// Adds a write, or folds it into the one already waiting: the newest content wins, and transcript rows add up.
@@ -82,8 +134,12 @@ impl Queue {
         kind: Kind,
         mut body: Map<String, Value>,
         context: Option<&str>,
+        owner: Option<&Owner>,
         now: i64,
     ) -> usize {
+        // A meeting has one owner. What is here already says who, or that nobody knows, and whoever is connected when
+        // more is written does not change that. It says so after everything has gone, too.
+        let owner = self.owner_of(session_id, owner);
         let mut foreign = 0;
         if kind == Kind::Segments {
             foreign = segments::keep_own(session_id, &mut body);
@@ -102,6 +158,7 @@ impl Queue {
                 kind,
                 context,
                 body,
+                owner,
                 queued_at: now,
                 updated_at: now,
                 attempts: 0,
@@ -143,8 +200,9 @@ impl Queue {
         foreign
     }
 
-    /// What to send next. Only the first entry of a meeting may go, and one that cannot holds up its own meeting only.
-    pub fn next(&self, now: i64) -> Option<&Entry> {
+    /// What to send next on this person's connection. Only the first entry of a meeting may go, and one that cannot holds
+    /// up its own meeting only.
+    pub fn next(&self, who: &Owner, now: i64) -> Option<&Entry> {
         let is_head = |e: &Entry| self.of(&e.session_id).all(|other| other.kind >= e.kind);
         // A time further off than any wait is a clock that has since been put right.
         let due = |e: &Entry| {
@@ -152,8 +210,26 @@ impl Queue {
         };
         self.entries
             .iter()
-            .filter(|e| e.state == State::Pending && due(e) && is_head(e))
+            .filter(|e| e.state == State::Pending && e.belongs_to(who) && due(e) && is_head(e))
             .min_by_key(|e| (e.kind.waits_for_others(), e.queued_at, &e.id))
+    }
+
+    /// How many meetings wait for somebody other than this person.
+    pub(crate) fn held_from(&self, who: &Owner) -> usize {
+        let held = self.entries.iter().filter(|e| !e.belongs_to(who));
+        held.map(|e| &e.session_id).collect::<HashSet<_>>().len()
+    }
+
+    /// Writes down the account of this connection's meetings, for when the same person is back on another one.
+    pub(crate) fn learn(&mut self, who: &Owner) -> bool {
+        let mut learned = self.owners.learn(who);
+        for entry in &mut self.entries {
+            if let Some(owner) = entry.owner.as_ref().and_then(|owner| owner.learned(who)) {
+                entry.owner = Some(owner);
+                learned = true;
+            }
+        }
+        learned
     }
 
     /// Records the answer to `sent`, which is the entry as it was when it went out. If it was written to since, what is
@@ -195,16 +271,18 @@ impl Queue {
         }
     }
 
-    pub(crate) fn needs_recovery(&self, now: i64) -> bool {
-        self.entries.iter().any(|e| stale(e, now).is_some())
+    pub(crate) fn needs_recovery(&self, who: &Owner, now: i64) -> bool {
+        let mut own = self.entries.iter().filter(|e| e.belongs_to(who));
+        own.any(|e| stale(e, now).is_some())
     }
 
     /// A finalize the gateway keeps refusing gets one more try, and then the meeting is marked failed so a person can
     /// press Retry, instead of reading "Finalizing" for ever.
-    pub fn recover_stale_finalize(&mut self, now: i64) {
+    pub fn recover_stale_finalize(&mut self, who: &Owner, now: i64) {
         let due: Vec<_> = self
             .entries
             .iter()
+            .filter(|e| e.belongs_to(who))
             .filter_map(|e| Some((e.id.clone(), stale(e, now)?)))
             .collect();
         for (id, action) in due {
@@ -238,7 +316,8 @@ impl Queue {
                         }],
                     });
                     let Value::Object(body) = body else { continue };
-                    self.write(&session_id, Kind::Session, body, None, now);
+                    let owner = finalize.owner.as_ref();
+                    self.write(&session_id, Kind::Session, body, None, owner, now);
                     let failed = Entry::id_of(&session_id, Kind::Session);
                     if let Some(entry) = self.entry(&failed) {
                         entry.context = finalize.context;
@@ -266,9 +345,11 @@ impl Queue {
 
     /// Takes in another queue. What is here is newer: only transcript rows, which add up, are taken for a write both have.
     pub(crate) fn adopt(&mut self, other: Self) {
+        self.owners.adopt(other.owners);
         for mut entry in other.entries {
             self.revision += 1;
             let revision = self.revision;
+            entry.owner = self.owner_of(&entry.session_id, entry.owner.as_ref());
             let Some(ours) = self.entry(&entry.id) else {
                 entry.revision = revision;
                 self.entries.push(entry);
@@ -284,6 +365,7 @@ impl Queue {
         }
     }
 
+    /// Whose it was is kept: the page may still be writing to it.
     pub fn forget(&mut self, session_id: &str) {
         self.entries.retain(|e| e.session_id != session_id);
     }

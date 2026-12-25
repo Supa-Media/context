@@ -5,7 +5,12 @@ pub trait SecretStore: Send + Sync + 'static {
     /// False when nothing is written down: the credential then lives in memory
     /// until the app quits, and Settings says so.
     fn encrypted(&self) -> bool;
-    fn read(&self) -> Option<String>;
+    /// What is saved, `None` when nothing is, and an error when the keychain
+    /// would not say. Only the second means that something new may be written.
+    fn load(&self) -> Result<Option<String>, String>;
+    fn read(&self) -> Option<String> {
+        self.load().ok().flatten()
+    }
     fn write(&self, value: &str) -> Result<(), String>;
     fn clear(&self);
 }
@@ -66,10 +71,16 @@ impl SecretStore for KeychainStore {
     fn encrypted(&self) -> bool {
         self.entry().is_some()
     }
-    fn read(&self) -> Option<String> {
-        match self.entry() {
-            Some(entry) => String::from_utf8(apart(|| entry.get_secret())?.ok()?).ok(),
-            None => self.memory.read(),
+    fn load(&self) -> Result<Option<String>, String> {
+        let Some(entry) = self.entry() else {
+            return self.memory.load();
+        };
+        match apart(|| entry.get_secret()) {
+            Some(Ok(saved)) => String::from_utf8(saved)
+                .map(Some)
+                .map_err(|_| "What the keychain holds is not ours.".to_owned()),
+            Some(Err(keyring::Error::NoEntry)) => Ok(None),
+            _ => Err("The keychain did not answer.".to_owned()),
         }
     }
     fn write(&self, value: &str) -> Result<(), String> {
@@ -99,8 +110,8 @@ impl SecretStore for MemoryStore {
     fn encrypted(&self) -> bool {
         false
     }
-    fn read(&self) -> Option<String> {
-        self.0.lock().unwrap().clone()
+    fn load(&self) -> Result<Option<String>, String> {
+        Ok(self.0.lock().unwrap().clone())
     }
     fn write(&self, value: &str) -> Result<(), String> {
         *self.0.lock().unwrap() = Some(value.to_owned());

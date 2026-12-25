@@ -20,21 +20,22 @@ import { computerLoginsOn } from "../machines/ownComputers.js";
 import { actorFor } from "../context/identity.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { allowedAddress, CLAUDE_HOST, OPENAI_HOST } from "../botRunner/computerLogins.js";
-import { environmentSignInFacts } from "../botRunner/environmentSignIns.js";
+import { environmentSignInFacts, environmentSignInsOn } from "../botRunner/environmentSignIns.js";
 import { openNetworkSecrets } from "../botRunner/networkSecrets.js";
 import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
 import { botSpentHere, countBotSpend, spendMicroUsd } from "../botRunner/spend.js";
 import { call } from "../machines/jobCalls.js";
 import { resolveSession, SessionRefusal, storeForSession } from "../session.js";
 import { claudeHeaders, withClaudeSignIn } from "./claudeSignIn.js";
+import { accountsAnswer, CHATGPT_HOST, codexWayOut, withCodexSignIn } from "./codexSignIn.js";
 import { holds, spellingsOf, withoutLogins } from "./loginScan.js";
 import { countedBody } from "./planUsage.js";
 
 export const LOGIN_OUT_PATH = "/machines/out";
 const STATE = "x-context-out";
 const MAX_ADDRESS = 8192;
-/** Claude's is held while its sign-ins are tried in turn, at Anthropic's own ceiling; any other body is streamed through. */
-const MAX_CLAUDE_BYTES = 32 * 1024 * 1024;
+/** A sign-in's request is held, since it may be sent on a second one, at Anthropic's own ceiling; any other body is streamed through. */
+const MAX_HELD_BYTES = 32 * 1024 * 1024;
 /** While an answer is on its way, whether the run may still have it is asked this often. */
 const LOOK_AGAIN_MS = 15_000;
 /** Looks in a row that could not be answered before the answer is cut all the same. */
@@ -104,7 +105,7 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
 }
 
 /** One request with its login: `{response, secrets, kind}`, or null when none could be used. */
-async function sent({ url, run, store, headers, body, request, signal, fetcher, now }) {
+async function sent({ env, url, run, store, headers, body, request, signal, fetcher, renew, out, now }) {
   const environment = run.environment;
   const send = (base) => async (header, value) => {
     const all = new Headers(base);
@@ -113,12 +114,20 @@ async function sent({ url, run, store, headers, body, request, signal, fetcher, 
     return await fetcher(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body, ...(body instanceof ReadableStream ? { duplex: "half" } : {}) }) });
   };
   if (url.hostname === CLAUDE_HOST) {
-    const signIns = (await environmentSignInFacts(store, environment, { now: now() })).find((each) => each.harness === "claude-code");
+    const signIns = environmentSignInsOn(env) ? (await environmentSignInFacts(store, environment, { now: now() })).find((each) => each.harness === "claude-code") : null;
     // Someone signed in with a plan is never moved to a key that costs money because the plan rests.
     if (signIns?.connected) {
       const answer = await withClaudeSignIn(store, environment, { bot: run.bot, now, send: send(claudeHeaders(headers, { signIn: true })) });
       return answer === null ? null : { ...answer, kind: "claude" };
     }
+  }
+  if (url.hostname === CHATGPT_HOST) {
+    if (!environmentSignInsOn(env)) return null;
+    const known = accountsAnswer(url);
+    if (known !== null) return { response: known, secrets: [], kind: "codex" };
+    if (out === null) return null;
+    const answer = await withCodexSignIn(store, environment, { env, bot: run.bot, now, given: headers, fetcher: renew, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
+    return answer === null ? null : { ...answer, kind: "codex" };
   }
   const [secret] = await openNetworkSecrets(store, environment, { host: url.hostname });
   if (secret === undefined) return null;
@@ -134,7 +143,7 @@ const spendHere = (env, workspaceId, { owner, bot }) => ({
 
 /** `/machines/out`, any method. */
 export async function handleLoginOut(request, env, deps = {}) {
-  const { fetcher = (...args) => fetch(...args), resolve = resolveSession, openStore = storeForSession, callWorkspace = call, spendOf = spendHere, now = Date.now, lookAgainMs = LOOK_AGAIN_MS } = deps;
+  const { fetcher = (...args) => fetch(...args), resolve = resolveSession, codexOut = codexWayOut(env), openStore = storeForSession, callWorkspace = call, spendOf = spendHere, now = Date.now, lookAgainMs = LOOK_AGAIN_MS } = deps;
   const ask = askOf(request);
   if (ask === null) return refused("unauthorized");
   const controlPlane = deps.controlPlane ?? createControlPlane(env);
@@ -164,10 +173,10 @@ export async function handleLoginOut(request, env, deps = {}) {
       return refused("unknown_run");
     }
     // A model's use is held to the bot's own limit for the day, whoever pays, as in the cloud.
-    const model = url.hostname === CLAUDE_HOST || url.hostname === OPENAI_HOST;
+    const model = [CLAUDE_HOST, OPENAI_HOST, CHATGPT_HOST].includes(url.hostname);
     const spend = model ? spendOf(env, workspaceId, run) : null;
     if (spend !== null && (await spend.over())) return refused("over_limit");
-    return await passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, now, lookAgainMs });
+    return await passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, now, lookAgainMs });
   } catch {
     // What went wrong could quote the request or a login.
     log({ ...where, outcome: "failed" });
@@ -204,23 +213,24 @@ function watching({ env, where, run, callWorkspace, now, lookAgainMs, request })
   return { signal: controller.signal, stop, cut };
 }
 
-/** The request's body: none, Claude's whole within the ceiling, or the stream as it is; false when it is too long. */
+/** The request's body: none, a sign-in's whole within the ceiling, or the stream as it is; false when it is too long. */
 async function bodyOf(request, url) {
   if (request.body === null || request.method === "GET" || request.method === "HEAD") return null;
-  if (url.hostname !== CLAUDE_HOST) return request.body;
-  if (Number(request.headers.get("content-length")) > MAX_CLAUDE_BYTES) return false;
+  if (![CLAUDE_HOST, CHATGPT_HOST].includes(url.hostname)) return request.body;
+  if (Number(request.headers.get("content-length")) > MAX_HELD_BYTES) return false;
   const bytes = await request.arrayBuffer();
-  return bytes.byteLength > MAX_CLAUDE_BYTES ? false : bytes;
+  return bytes.byteLength > MAX_HELD_BYTES ? false : bytes;
 }
 
-async function passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, now, lookAgainMs }) {
+async function passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, now, lookAgainMs }) {
   const body = await bodyOf(request, url);
   if (body === false) return refused("not_allowed");
   const watch = watching({ env, where, run, callWorkspace, now, lookAgainMs, request });
   let answer;
   let reached = false;
+  const noted = (send) => send && ((...args) => ((reached = true), send(...args)));
   try {
-    answer = await sent({ url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, fetcher: (...args) => ((reached = true), fetcher(...args)) });
+    answer = await sent({ env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
   } catch {
     watch.stop();
     log({ ...where, outcome: reached ? "unreachable" : "vault_unread" });

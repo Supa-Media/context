@@ -3,6 +3,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::connection::now_ms;
+
 /// What the keychain holds. The same JSON the Electron app wrote, so its record
 /// can be carried over as it is.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +24,9 @@ pub struct ConnectionRecord {
     pub expires_at: i64,
     #[serde(default)]
     pub scope: String,
+    /// The gateway's own name for the account, once it has said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
 }
 
 impl fmt::Debug for ConnectionRecord {
@@ -46,6 +51,12 @@ impl ConnectionRecord {
             && credential_url(&record.gateway_base_url).is_some()
             && (record.access_token.is_some() || record.refresh_token.is_some());
         usable.then_some(record)
+    }
+
+    /// The access token, while it is good.
+    pub(crate) fn good_token(&self) -> Option<&str> {
+        let good = self.expires_at > now_ms();
+        self.access_token.as_deref().filter(|_| good)
     }
 }
 
