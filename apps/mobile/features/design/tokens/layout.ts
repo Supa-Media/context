@@ -448,22 +448,29 @@ export const layout = {
   readingMargin: 25,
 
   /**
-   * The phone note page's own side margin (Quiet, 2026-12-22): the text in the editor, and every band drawn around
+   * The phone note page's own side margin (Quiet, 2026-12-22; 16 since the four-tab mock of 2026-12-24, one edge with the lists): the text in the editor, and every band drawn around
    * it by React (a title from the file's name, the details line, the status row). Home, Inbox and folder pages keep
    * `readingMargin`.
    */
-  noteMargin: 20,
+  noteMargin: 16,
 
-  /** The phone shell's floating bar of tabs, and the round New key beside it (the mock approved 2026-12-24). */
+  /** The phone shell's glass bar of tabs, and the round New key beside it (the four-tab mock approved 2026-12-24). */
   phoneTabBar: 60,
-  phoneTabKeyWidth: 76,
-  phoneTabKeyHeight: 48,
+  phoneNewKey: 56,
+  phoneTabKeyHeight: 52,
+  /** The words under a tab's drawing, and in the count on it. */
+  phoneTabWord: 11,
   /** The band the phone shell's top keys sit in on every screen: a 44 key with 6 above and below, as the frame's own bar has it. */
   phoneTopBar: 56,
-  /** The name over one of the phone shell's three lists (the guide: page titles are 34 on touch). */
+  /** The name over one of the phone shell's lists (the guide: page titles are 34 on touch). */
   phonePageTitle: 34,
   /** A row in the phone shell's lists. */
-  phoneRow: 52,
+  phoneRow: 56,
+  /** The smaller words of those rows: the line under a name, and a time or a section's name. */
+  phoneRowSub: 14,
+  phoneRowMeta: 13,
+  /** The words in a chip that asks Tex something. */
+  phoneChip: 15,
   /** A face on You. */
   phoneFace: 64,
 } as const;

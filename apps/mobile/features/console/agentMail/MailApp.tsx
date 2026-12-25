@@ -293,8 +293,11 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
 
   const openMode = (next: "find" | "new") => (setWords(""), setMaking(NO_GROUP), setMode(next));
   const closeMode = () => setMode(null);
-  // In the phone's three tabs this list is one of them, drawn as they are; its New key is the bar's.
-  const inShell = usePhoneShell() !== null && stacked;
+  // In the phone's tabs this list is one of them, drawn as they are; its New key is the bar's.
+  const shell = usePhoneShell();
+  const inShell = shell !== null && stacked;
+  // Tex has a tab of its own there, so Mail is mail alone.
+  const texHere = ports.Tex !== null && !(inShell && shell.texTab);
   usePhoneMailList(inShell && place === null && mode === null && follow.finding === null, (kind) => {
     openMode("new");
     if (kind === "group") setMode("group");
@@ -393,7 +396,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         now={now}
         asks={state.asks.sections?.you ?? null}
         waiting={asksNow}
-        tex={ports.Tex === null ? null : ports.tex}
+        tex={texHere ? ports.tex : null}
         status={status}
         onAsk={(ask) => {
           // Back returns to this list, wherever the thread is kept; one asked on a page returns to the asks.

@@ -76,8 +76,9 @@ export function PhoneTools({
         <View style={shown === "tex" ? styles.pane : styles.away}>
           <TexChatTab
             {...tex}
+            page
             active={open && shown === "tex"}
-            placeholder="Ask Tex about this note"
+            placeholder="Ask about this note"
             empty={
               <View style={styles.empty} testID="phone-tex-empty">
                 <Icon name="sparkle" size={layout.minTouchTarget / 2} color={styles.emptyMark.color} />
@@ -118,10 +119,10 @@ const makeStyles = (colors: Colors) =>
     pane: { flex: 1, minHeight: 0 },
     away: { display: "none" },
     asks: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, paddingHorizontal: space.x4, paddingVertical: space.x2 },
-    ask: { minHeight: layout.minTouchTarget, justifyContent: "center", paddingHorizontal: space.x3, borderRadius: radii.control, borderWidth: 1, borderColor: colors.lineStrong },
+    ask: { minHeight: layout.minTouchTarget, justifyContent: "center", paddingHorizontal: space.x4, borderRadius: radii.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surface },
     pressed: { backgroundColor: colors.chipFill },
     empty: { alignItems: "center", gap: space.x2 },
     emptyMark: { color: colors.accentText },
     emptyWords: { fontFamily: fonts.reading, fontSize: touchType.h3, color: colors.text },
-    askWords: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text },
+    askWords: { fontFamily: fonts.body, fontSize: layout.phoneChip, color: colors.text },
   });

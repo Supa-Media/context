@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import type { ConsoleData, selectedContext } from "../../types";
 import type { FileBrowser } from "../../files/browser";
 import { contextFootLine, footNeedsSaying } from "../../files/contextFoot";
@@ -72,8 +72,10 @@ export function PhoneTopPage({
   // How much of this workspace is on the device, under the Notes title (2026-10-18).
   const downloadRows = useDownloadRows(data.contexts);
   const downloadRow = useSteadyDownloadRow(downloadRows.find((row) => row.workspaceId === data.selectedContextId));
+  const entryOf = useCallback((path: string) => findEntry(files.listings, path), [files.listings]);
+  const { bulk } = useMemo(() => folderMenuFor(""), [folderMenuFor]);
   const inShell = usePhoneShell() !== null;
-  // The phone's three tabs have their own Notes: names and times, by day.
+  // The phone's tabs have their own Notes: names and times, by day.
   if (inShell && data.visitor === undefined) {
     return (
       <PhoneNotes
@@ -87,6 +89,8 @@ export function PhoneTopPage({
         opening={holding ? files.selectedPath : null}
         onOpen={files.select}
         onShownNotes={files.prefetchShown}
+        entryOf={entryOf}
+        bulk={bulk}
       />
     );
   }

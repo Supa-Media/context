@@ -24,6 +24,8 @@ import type { PickedFile } from "./appChatFiles";
 import { chatTimeline } from "./approvalTimeline";
 import { TexApprovalCard } from "./TexApprovalCard";
 import type { SeenBody } from "./appChatSeen";
+import { ChatOnPage, useTalkLines, type Talk } from "./chatPage";
+import { TexSays } from "./TexSays";
 
 /** How long a row stays lit after the log jumps to it. */
 const FLASH_MS = 1500;
@@ -84,11 +86,17 @@ export function TexChatTab({
 /** What a chat drawn somewhere of its own says there: beside a note on a phone, it is about that note. */
 export interface ChatPlace {
   /** Drawn over the box, and given the box's own send. */
-  aboveBox?: (send: (text: string) => void) => ReactNode;
+  aboveBox?: (send: (text: string) => void, nothingSaid: boolean) => ReactNode;
   /** The box's empty words. */
   placeholder?: string;
   /** What stands in the middle while nothing has been said, in place of "Say hi to Tex". */
   empty?: ReactNode;
+  /** It is a page of the phone's, not a panel (`chatPage.ts`). */
+  page?: boolean;
+  /** Only this part of the chat is drawn; all of it when absent. */
+  talk?: Talk;
+  /** Room over the first line, for keys that float there. */
+  headRoom?: number;
 }
 
 /** The tab's face: a header with Tex, the log, the line while Tex works, the approval, the box. */
@@ -101,6 +109,9 @@ export function TexChatView({
   aboveBox,
   placeholder,
   empty,
+  page = false,
+  talk,
+  headRoom = 0,
 }: {
   view: AppChatView;
   approvals?: ApprovalsView;
@@ -135,7 +146,7 @@ export function TexChatView({
   // The rows the first load showed. A Tex text that arrives after it types in; these never do.
   const firstLoad = useRef<Set<string> | null>(null);
 
-  const lines = view.lines;
+  const lines = useTalkLines(view.lines, talk, view.phase === "listed");
   const timeline = chatTimeline(lines, approvals);
   rows.current = timeline.length;
   if (firstLoad.current === null && view.phase === "listed") {
@@ -143,6 +154,8 @@ export function TexChatView({
   }
   // "Yesterday" / "Today" above the first line of each day.
   const days = dayLabels(lines, new Date());
+  // One talk, all of it today, needs no day over it.
+  if (talk?.whole === false && days.size === 1 && [...days.values()][0] === "Today") days.clear();
   // The approval Tex is waiting on, if any: its buttons show under that row only.
   const askId = openAskRow(lines)?.id ?? null;
   // Rows from one person share a time under the last of them, read off the lines alone.
@@ -205,11 +218,12 @@ export function TexChatView({
   const react = (rowId: string, emoji: ReactionEmoji) => view.react(rowId, emoji);
 
   return (
+    <ChatOnPage.Provider value={page}>
     <View style={styles.root} testID="tex-chat">
       <ScrollView
         ref={log}
         style={styles.log}
-        contentContainerStyle={styles.logBody}
+        contentContainerStyle={[styles.logBody, page && [styles.logPage, { paddingTop: space.x3 + headRoom }]]}
         onScroll={(event) => {
           const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
           stuck.current = contentSize.height - (contentOffset.y + layoutMeasurement.height) < STICK_PX;
@@ -260,9 +274,11 @@ export function TexChatView({
           const key = isPending(line) ? line.localId : line.id;
           // A person's own text with a delivery state says its time in that line, so the group's time is not said twice.
           const ownState = !isPending(line) && line.who === "me" && line.state !== undefined;
-          const timeLabel = ownState ? null : timeLabels.get(line) ?? null;
+          // On the phone's page the talk going on now says no times; they are over what was said before.
+          const timeLabel = ownState || (page && talk?.whole !== true) ? null : timeLabels.get(line) ?? null;
           const reveal = !isPending(line) && line.who === "tex" && isNewArrival(firstLoad.current, line.id);
           const day = days.get(line);
+          const spoke = lines[lines.indexOf(line) - 1];
           return (
             <View
               key={key}
@@ -275,6 +291,8 @@ export function TexChatView({
                   {day}
                 </Text>
               ) : null}
+              {!page || spoke === undefined || spoke.who === line.who ? null : <View style={styles.turn} />}
+              {page && line.who === "tex" && spoke?.who !== "tex" ? <TexSays /> : null}
               <RevealingRow
                 line={line}
                 reveal={reveal}
@@ -350,7 +368,7 @@ export function TexChatView({
         </Text>
       ) : null}
 
-      {view.available && !view.busy ? aboveBox?.((text) => send(text, [], [])) : null}
+      {view.available && !view.busy ? aboveBox?.((text) => send(text, [], []), timeline.length === 0) : null}
 
       <TexChatComposer
         {...(placeholder === undefined ? {} : { placeholder })}
@@ -378,6 +396,7 @@ export function TexChatView({
         </Pressable>
       ) : null}
     </View>
+    </ChatOnPage.Provider>
   );
 }
 
@@ -419,6 +438,10 @@ const makeStyles = (colors: Colors) =>
       gap: 6,
       justifyContent: "flex-end",
     },
+    /** On a phone's page a talk is read from the top. */
+    logPage: { paddingHorizontal: space.x4, paddingBottom: space.x4, gap: space.x2, justifyContent: "flex-start" },
+    /** Between what one said and what the other did. */
+    turn: { height: space.x2 },
     empty: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 120 },
     error: { color: colors.critText, paddingHorizontal: space.x4 },
     toast: { color: colors.muted, fontSize: texChatType.small, alignSelf: "center", paddingHorizontal: space.x4, paddingBottom: space.x1 },

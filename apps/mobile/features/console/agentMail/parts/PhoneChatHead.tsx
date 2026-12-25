@@ -1,4 +1,4 @@
-/** The head of a chat in the phone's three tabs: Back, who it is with, and one capsule for what can be done to it. */
+/** The head of a chat in the phone's tabs: Back, who it is with, and one capsule for what can be done to it. */
 
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";

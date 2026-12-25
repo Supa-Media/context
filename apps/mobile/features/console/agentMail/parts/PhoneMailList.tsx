@@ -1,11 +1,13 @@
-/** Mail as one of the phone's three tabs: what waits on the reader, then their chats, Tex first (the mock approved on 2026-12-24). */
+/** Mail as one of the phone's tabs: what waits on the reader, then their chats (the mocks approved on 2026-12-24). Tex is a tab of its own; only where it is not does it lead the chats. */
 
 import { useMemo, type ReactNode } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../../design/components/Icon";
 import { Loading } from "../../../design/components/Loading";
 import { layout, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { barRoomFor } from "../../phoneShell/barRoom";
 import { PhoneKey } from "../../phoneShell/PhoneKeys";
 import { PhoneRow, PhoneSection, PhoneTitle } from "../../phoneShell/PhoneRow";
 import { useBotStates } from "../data/botState";
@@ -83,6 +85,7 @@ export function PhoneMailList({
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   useBotCards();
   useBotStates();
   const lines = useMemo(() => phoneMailLines({ asks: asks ?? [], waiting, tex: tex !== null, pins, rows: list.rows ?? [] }), [asks, waiting, tex, pins, list.rows]);
@@ -90,7 +93,7 @@ export function PhoneMailList({
 
   const draw = (line: Line) => {
     if (line.draw === "head") return <PhoneSection>{line.words}</PhoneSection>;
-    if (line.draw === "all") return <PhoneRow mark={<View style={styles.mark}><Icon name="clock" size={20} /></View>} title={`See all ${waiting}`} end={<Icon name="chevronRight" size={16} />} onPress={onAsks} testID="phone-mail-asks" />;
+    if (line.draw === "all") return <PhoneRow mark={<View style={styles.mark}><Icon name="clock" size={20} color={colors.muted} /></View>} title={`See all ${waiting}`} end={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={onAsks} testID="phone-mail-asks" />;
     if (line.draw === "tex") return <PhoneRow mark={<TexFace size={FACE} />} title="Tex" sub={tex?.waiting ? "Tex needs your yes" : tex?.working ? "Working on it" : "Ask anything"} waits={tex?.waiting === true} onPress={onTex} testID="phone-mail-tex" />;
     if (line.draw === "ask") {
       const from: MailParty = people[line.ask.from] ?? { id: line.ask.from, name: nameOf(line.ask.from, people), seat: "", kind: "person" };
@@ -121,7 +124,7 @@ export function PhoneMailList({
         renderItem={({ item }) => draw(item)}
         initialNumToRender={14}
         onEndReached={onMore}
-        contentContainerStyle={{ paddingTop: layout.phoneTopBar, paddingBottom: layout.phoneTabBar + layout.floatingGap + space.x6 }}
+        contentContainerStyle={{ paddingTop: layout.phoneTopBar, paddingBottom: barRoomFor(insets.bottom) }}
         ListHeaderComponent={
           <PhoneTitle>Mail</PhoneTitle>
         }
