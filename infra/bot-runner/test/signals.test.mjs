@@ -112,7 +112,12 @@ test("the switches: a coordinator run needs the card, a unified run on a harness
   assert.deepEqual([undefined, "1", "0", "off"].map(signalsOn), [true, true, false, false]);
 });
 
-const found = (head, nodes = [], more = false, extra = {}) => ({ pullRequest: { merged: false, state: "OPEN", headRefOid: head, commits: { nodes: [{ commit: { oid: head, statusCheckRollup: { contexts: { pageInfo: { hasNextPage: more }, nodes } } } }] }, ...extra } });
+// Each conclusion is one check suite's run; a { state } is the commit's status.
+const found = (head, nodes = [], more = false, extra = {}) => {
+  const status = nodes.find((node) => node.state) ?? null;
+  const suites = nodes.filter((node) => !node.state).map((node) => ({ checkRuns: { nodes: [node] } }));
+  return { pullRequest: { merged: false, state: "OPEN", headRefOid: head, commits: { nodes: [{ commit: { oid: head, status, checkSuites: { pageInfo: { hasNextPage: more }, nodes: suites } } }] }, ...extra } };
+};
 const github = (body, ok = true) => {
   const calls = [];
   return { calls, request: async (url, options) => (calls.push({ url, ...options }), { ok, json: async () => body }) };
@@ -141,6 +146,22 @@ test("GitHub: one question; merged, closed, red from a check, a timeout or a sta
     { pull: "acme/app#5", merged: false, red: "c".repeat(40) },
     { pull: "acme/app#6", merged: false, red: null },
   ]);
+});
+
+// What GitHub gave for this repository's commit 3abaf724: its rollup left out the failed manual `Full checks` run, which
+// only its check suite shows. The stand-in answers each field only when the question asks for it.
+test("GitHub: a failed manual run, which the rollup leaves out, is red", async () => {
+  const request = async (url, { body }) => {
+    const { query } = JSON.parse(body);
+    const commit = { oid: SHA };
+    if (query.includes("statusCheckRollup")) commit.statusCheckRollup = { contexts: { pageInfo: { hasNextPage: false }, nodes: [{ conclusion: "SUCCESS" }] } };
+    if (query.includes("checkSuites(")) {
+      assert.match(query, /checkRuns\(first: 1, filterBy: \{ checkType: LATEST, conclusions: \[FAILURE, TIMED_OUT\] \}\)/);
+      commit.checkSuites = { pageInfo: { hasNextPage: false }, nodes: [{ checkRuns: { nodes: [] } }, { checkRuns: { nodes: [{ conclusion: "FAILURE" }] } }] };
+    }
+    return { ok: true, json: async () => ({ data: { p0: { pullRequest: { merged: false, state: "OPEN", headRefOid: SHA, commits: { nodes: [{ commit }] } } } } }) };
+  };
+  assert.deepEqual((await readPulls(pullsUpTo(1), "gh://", request)).rows, [{ pull: "acme/app#1", merged: false, red: SHA }]);
 });
 
 test("GitHub: what can't be read is unknown, never not red, and one bad pull request keeps the others", async () => {

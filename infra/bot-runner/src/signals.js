@@ -84,7 +84,8 @@ export function readCommand(dir = RUN_DIR) {
 /**
  * Runs in the box: what GitHub says of each pull request in PULLS, all asked in one GraphQL question (SUPA-432: three
  * REST calls each, every `PULLS_MS`, was a large share of the bots' allowance). Missing is unknown, never "not red":
- * a pull request GitHub refused, errored on, or listed only part of the checks of (none red) is left out of this round.
+ * a pull request GitHub refused, errored on, or listed only part of the check suites of (none red) is left out of this
+ * round. It reads the head's check suites, not its rollup: the rollup leaves out manual runs (`Full checks`).
  * `limit` is what the question cost and what is left, for the log.
  */
 export async function readPulls(pulls, api, request) {
@@ -93,7 +94,9 @@ export async function readPulls(pulls, api, request) {
     const [repo, number] = pull.split("#");
     const [owner, name] = repo.split("/");
     return `p${i}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${Number(number)}) { merged state headRefOid ` +
-      "commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage } nodes { ... on CheckRun { conclusion } ... on StatusContext { state } } } } } } } } }";
+      // 20 suites (16 was the most on 120 recent heads): the question's cost grows with this number.
+      "commits(last: 1) { nodes { commit { oid status { state } checkSuites(first: 20) { pageInfo { hasNextPage } nodes { " +
+      "checkRuns(first: 1, filterBy: { checkType: LATEST, conclusions: [FAILURE, TIMED_OUT] }) { nodes { conclusion } } } } } } } } }";
   });
   let body;
   try {
@@ -120,9 +123,10 @@ export async function readPulls(pulls, api, request) {
     const commit = found.commits?.nodes?.[0]?.commit;
     // The last listed commit can lag a push; its checks say nothing about the new head.
     if (!commit || commit.oid !== found.headRefOid) return null;
-    const contexts = commit.statusCheckRollup?.contexts;
-    const red = (contexts?.nodes ?? []).some((node) => ["FAILURE", "TIMED_OUT"].includes(node?.conclusion) || ["FAILURE", "ERROR"].includes(node?.state));
-    if (!red && contexts?.pageInfo?.hasNextPage) return null;
+    const suites = commit.checkSuites;
+    const red = ["FAILURE", "ERROR"].includes(commit.status?.state) ||
+      (suites?.nodes ?? []).some((suite) => (suite?.checkRuns?.nodes ?? []).some((run) => ["FAILURE", "TIMED_OUT"].includes(run?.conclusion)));
+    if (!red && (!suites || suites.pageInfo?.hasNextPage)) return null;
     return { pull, merged: false, red: red ? found.headRefOid : null };
   });
   return { rows: rows.filter(Boolean), limit };
