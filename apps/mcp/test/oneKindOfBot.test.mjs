@@ -25,10 +25,12 @@ const { DEFAULT_ENGINE_CHOICE, engineLinesOf, isEngineChoice } = engineChoice;
 const card = (...lines) => noteProperties(["---", ...lines, "---", "# Worker"].join("\n"));
 const read = (...lines) => engineLinesOf(card(...lines), "bot");
 
-test("the flags are on for staff only, and nobody gets one by default", () => {
-  const mine = ["bots.engine-choice", "bots.one-home", "bots.on-tex", "bots.own-computers", "bots.work-list", "tex.no-group-lending"];
+test("what only bots see is on for everyone, and what a person texting Tex could notice is on for staff", () => {
+  const everyone = ["bots.grant-per-run", "bots.on-tex", "bots.one-home"];
+  for (const id of everyone.filter(flags.isFlagId)) assert.equal(flags.FLAGS[id].defaultOn, true, id);
+  const staff = ["bots.engine-choice", "bots.own-computers", "bots.turns-on-computers", "bots.work-list", "tex.no-group-lending"];
   // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
-  for (const id of mine.filter(flags.isFlagId)) {
+  for (const id of staff.filter(flags.isFlagId)) {
     assert.equal(flags.FLAGS[id].staff, true, id);
     assert.equal(flags.FLAGS[id].defaultOn, undefined, id);
     assert.equal(flags.FLAGS[id].longLived, undefined, id);

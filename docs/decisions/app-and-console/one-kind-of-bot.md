@@ -2,7 +2,7 @@
 
 Tex and the bots a person makes were two systems with two sets of settings. Seyi asked on 2026-12-24 to merge them, and
 answered the open questions that afternoon. This note holds what he decided and the shapes both repositories share.
-Every part ships behind a flag, on for staff alone.
+Every part ships behind a flag; [who has each](#flags) is below.
 
 ## What was decided
 
@@ -22,7 +22,7 @@ Every part ships behind a flag, on for staff alone.
 - **No new spending cap.** Limits stay what they are today.
 - **All bots move together, after a throwaway test bot works,** and each keeps its own way back: `system: runner`.
 
-Turning a flag on beyond staff, and removing the old system, each need the owner's own yes.
+Removing the old system needs the owner's own yes. Turning a flag on beyond staff follows the rule under [Flags](#flags).
 
 ## The card is the one source of truth
 
@@ -212,9 +212,14 @@ The tests are `apps/convex/__tests__/noGroupLending.test.ts`, `apps/mcp/test/mac
 
 ## Flags
 
-`bots.engine-choice`, `bots.own-computers`, `bots.one-home`, `bots.on-tex`, `bots.work-list` and `tex.no-group-lending`,
-on for staff and nobody else ([what `bots.own-computers` opens](./computers.md#who-has-it)). A Durable Object can't read a flag, so the gateway passes the answer in with
-the call.
+Seyi, 2026-12-25: what only a workspace's bots see is on for everyone, because nobody outside the company has such a bot
+yet. What a person texting Tex could notice is on for staff, and goes on for everyone once it has worked for real once.
+
+- **On for everyone:** `bots.on-tex`, `bots.grant-per-run` and `bots.one-home`.
+- **On for staff:** `bots.engine-choice`, `bots.own-computers` ([what it opens](./computers.md#who-has-it)),
+  `bots.turns-on-computers`, `bots.work-list` and `tex.no-group-lending`.
+
+A Durable Object can't read a flag, so the gateway passes the answer in with the call.
 
 **What replacing it costs.** Two sets of settings and two histories for what a person sees as one thing. Reading a bad
 line as a default would send work to a computer or a cloud nobody chose.
