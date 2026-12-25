@@ -34,6 +34,9 @@ jest.mock("../features/feedback/queue", () => ({
   },
 }));
 
+let mockAccount: string | null = "ada";
+jest.mock("../features/feedback/transport", () => ({ feedbackAccount: () => mockAccount }));
+
 jest.mock("../features/feedback/screenshot", () => ({
   screenshotSupported: true,
   captureScreen: async ({ showText }: { showText: boolean }) => ({
@@ -56,6 +59,7 @@ afterEach(() => {
   while (live.length > 0) live.pop()!();
   mockSubmits.length = 0;
   mockDeleted.length = 0;
+  mockAccount = "ada";
   mockOutcome.next = { kind: "sent", code: "FB-7F2C9A" };
   activity.resetActivityForTests();
 });
@@ -198,6 +202,28 @@ describe("the report screen", () => {
     expect(mockSubmits).toHaveLength(2);
     expect(mockSubmits[1]!.draft).toEqual(mockSubmits[0]!.draft);
     expect(ui.find("feedback-sent")).not.toBeNull();
+  });
+
+  test("a report keeps the account it was opened in, Try again included", async () => {
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    mockAccount = "grace";
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    await ui.press("feedback-retry");
+    expect(mockSubmits.map((sent) => sent.draft.account)).toEqual(["ada", "ada"]);
+  });
+
+  test("an account not known as it opens is taken at the first send, and kept", async () => {
+    mockAccount = null;
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    ui.type("Hi");
+    mockAccount = "ada";
+    await ui.press("feedback-send");
+    mockAccount = "grace";
+    await ui.press("feedback-retry");
+    expect(mockSubmits.map((sent) => sent.draft.account)).toEqual(["ada", "ada"]);
   });
 
   test("a failed report can be deleted from the same dialog", async () => {

@@ -26,6 +26,8 @@ export interface FeedbackRequest {
 /** A report as it is kept until it goes: on screen, or queued on the device. */
 export interface FeedbackDraft {
   clientReportId: string;
+  /** The account it was written in. Stays on the device. Absent only on one saved before this was kept. */
+  account?: string;
   message: string;
   source: FeedbackSource;
   screen: string;

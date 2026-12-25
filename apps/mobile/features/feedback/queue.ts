@@ -1,6 +1,6 @@
 import { openStore } from "../offline/store";
 import { base64ToBytes, reportCode, type FeedbackDraft } from "./model";
-import { sendFeedbackReport, type SendResult } from "./transport";
+import { feedbackAccount, sendFeedbackReport, type SendResult } from "./transport";
 
 /**
  * Sending a report, and keeping it on this device when it cannot go yet.
@@ -16,6 +16,9 @@ import { sendFeedbackReport, type SendResult } from "./transport";
  *
  * A retry carries the report's own id, and the server files one id once, so a
  * send whose answer was lost and then retried is still one report.
+ *
+ * A report keeps the account it was written in and goes only while that account
+ * is signed in, looked at just before each send. Until then it waits here.
  *
  * The limit is the server's (`functions/feedback.ts`): it counts across every
  * device, and this only keeps a report until the time the server named.
@@ -107,29 +110,41 @@ function holdUntil(clientReportId: string, notBefore: number): Promise<void> {
   return change((queue) => queue.map((item) => (item.clientReportId === clientReportId ? { ...item, notBefore } : item)));
 }
 
+/** Whether this report may go now. One saved before accounts were kept has none, and goes as it always did. */
+function canGoNow(draft: FeedbackDraft): boolean {
+  return draft.account === undefined || draft.account === feedbackAccount();
+}
+
+/** Save a report from the screen. One whose account is not known is not saved, and the screen says so. */
+async function keep(draft: FeedbackDraft): Promise<void> {
+  if (draft.account === undefined) throw new Error("a report needs its account to be saved");
+  await enqueue(draft);
+}
+
 /** Send now if it can go now; otherwise keep it on this device and say why. */
 export async function submit(
   draft: FeedbackDraft,
   { online, now = Date.now() }: { online: boolean; now?: number },
 ): Promise<SubmitOutcome> {
   if (!online) {
-    await enqueue(draft);
+    await keep(draft);
     return { kind: "offline" };
   }
-  const result = await deliver(draft);
+  const result: SendResult =
+    draft.account !== undefined && canGoNow(draft) ? await deliver(draft) : { kind: "failed" };
   switch (result.kind) {
     case "sent":
       // It went. A copy that could not be removed is retried under the same id, which files nothing new.
       await discard(draft.clientReportId).catch(() => {});
       return { kind: "sent", code: reportCode(result.eventId) };
     case "limited":
-      await enqueue({ ...draft, notBefore: now + result.retryAfterMs });
+      await keep({ ...draft, notBefore: now + result.retryAfterMs });
       return { kind: "limited" };
     case "rejected":
       await discard(draft.clientReportId).catch(() => {});
       return { kind: "rejected" };
     case "failed":
-      return { kind: "failed", saved: await enqueue(draft).then(() => true, () => false) };
+      return { kind: "failed", saved: await keep(draft).then(() => true, () => false) };
   }
 }
 
@@ -139,7 +154,8 @@ let draining: Promise<void> | null = null;
  * Send what is waiting and due, oldest first. One that fails waits for the next
  * chance and does not hold up the rest; the day's limit holds the report that
  * hit it until the time the server named, and stops the run. Each is looked up
- * again just before it goes, so one deleted during the run is not sent.
+ * again just before it goes, so one deleted during the run is not sent, and
+ * neither is one whose account is no longer signed in.
  */
 export function drainQueue(now = Date.now()): Promise<void> {
   if (draining !== null) return draining;
@@ -147,7 +163,7 @@ export function drainQueue(now = Date.now()): Promise<void> {
     await openStore().remove(LEGACY_SENT_KEY).catch(() => {});
     for (const { clientReportId } of await readQueue()) {
       const draft = (await readQueue()).find((item) => item.clientReportId === clientReportId);
-      if (draft === undefined) continue;
+      if (draft === undefined || !canGoNow(draft)) continue;
       if (draft.notBefore !== undefined && draft.notBefore > now) continue;
       const result = await deliver(draft);
       if (result.kind === "failed") continue;

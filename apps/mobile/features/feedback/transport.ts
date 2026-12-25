@@ -1,7 +1,10 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { useAuthToken } from "@convex-dev/auth/react";
 import { useConvex, useQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { FEEDBACK_LIMITS } from "@context/shared";
+import { accountOfToken } from "../auth/sessionOfToken";
+import { observedUserId } from "../observability/client";
 import { reportDevice } from "./device";
 import type { FeedbackSource } from "./model";
 
@@ -57,6 +60,23 @@ export function setFeedbackSubmitter(next: FeedbackSubmitter | null): void {
   submitter = next;
 }
 
+let account: string | null = null;
+
+export function setFeedbackAccount(next: string | null): void {
+  account = next;
+}
+
+/**
+ * The account a report sent now would be filed under, or null while that is not
+ * certain. It is the one the session's token names, which is there offline and
+ * before any workspace has loaded; where the server has said who this is
+ * (`observedUserId`) the two must agree.
+ */
+export function feedbackAccount(): string | null {
+  const confirmed = observedUserId();
+  return confirmed === null || confirmed === account ? account : null;
+}
+
 let available = false;
 const availabilityListeners = new Set<() => void>();
 
@@ -82,16 +102,24 @@ export function useCanSendFeedback(): boolean {
 }
 
 /**
- * Hand this module the Convex client. Not undone on unmount: the broken page
- * unmounts the host and still sends. The broken page mounts this one alone —
+ * Hand this module the Convex client and the account it is signed in as, which
+ * is also returned. The client is not taken back on unmount: the broken page
+ * unmounts the host and still sends. The account is, and the broken page, which
+ * mounts this too, sets it again at once. The broken page mounts this one alone —
  * never `useQuery`, which re-throws a failed query during render and would
  * throw again inside the page that exists to catch it.
  */
-export function useFeedbackSubmitter(): void {
+export function useFeedbackSubmitter(): string | null {
   const convex = useConvex();
+  const signedInAs = accountOfToken(useAuthToken());
+  useEffect(() => {
+    setFeedbackAccount(signedInAs);
+    return () => setFeedbackAccount(null);
+  }, [signedInAs]);
   useEffect(() => {
     setFeedbackSubmitter((args) => convex.action(api.functions.feedback.submitFeedback, args));
   }, [convex]);
+  return signedInAs;
 }
 
 const AVAILABILITY_QUERY = { available: { query: api.functions.feedback.feedbackAvailable, args: {} } };
@@ -100,15 +128,16 @@ const AVAILABILITY_QUERY = { available: { query: api.functions.feedback.feedback
  * The signed-in host: the client, and whether the server takes reports. Read
  * with `useQueries`, which hands back a failure as a value: a backend a
  * deploy behind, without the function yet, hides the report button rather
- * than taking the app down.
+ * than taking the app down. Returns the account, as `useFeedbackSubmitter` does.
  */
-export function useFeedbackTransport(): void {
-  useFeedbackSubmitter();
+export function useFeedbackTransport(): string | null {
+  const signedInAs = useFeedbackSubmitter();
   const serverSays: unknown = useQueries(AVAILABILITY_QUERY).available;
   useEffect(() => {
     if (serverSays === undefined) return;
     setFeedbackAvailable(serverSays === true);
   }, [serverSays]);
+  return signedInAs;
 }
 
 /** The ConvexError payload, when the server refused on purpose. */

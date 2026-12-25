@@ -10,6 +10,7 @@ import { FeedbackForm, type ShotState } from "./FeedbackForm";
 import { bytesToBase64, newClientReportId, type FeedbackDraft } from "./model";
 import { discard, submit, type SubmitOutcome } from "./queue";
 import { captureScreen } from "./screenshot";
+import { feedbackAccount } from "./transport";
 import type { OpenReport } from "./request";
 
 /**
@@ -39,6 +40,8 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
   const online = useReachability() !== "offline";
 
   const [clientReportId] = useState(newClientReportId);
+  // The account the report was opened in, kept with it wherever it waits.
+  const [account, setAccount] = useState(feedbackAccount);
   // The log as it stood when the report opened: what "See it" shows is what goes.
   const [activity] = useState(() => formatActivity(recentActivity()));
   const [message, setMessage] = useState("");
@@ -69,10 +72,11 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
     });
   };
 
-  const draft = (): FeedbackDraft => {
+  const draft = (writtenIn: string | null): FeedbackDraft => {
     const picture = shot.kind === "ready" && includeShot ? (shot.showingText && shot.shown ? shot.shown : shot.masked) : null;
     return {
       clientReportId,
+      account: writtenIn ?? undefined,
       message: message.trim(),
       source: report.source,
       screen: report.screen,
@@ -85,7 +89,10 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
 
   const send = () => {
     setPhase({ kind: "sending" });
-    void submit(draft(), { online }).then(setPhase, () => setPhase({ kind: "failed", saved: false }));
+    // Not known yet as it opened: the first send settles it, and Try again keeps it.
+    const writtenIn = account ?? feedbackAccount();
+    setAccount(writtenIn);
+    void submit(draft(writtenIn), { online }).then(setPhase, () => setPhase({ kind: "failed", saved: false }));
   };
 
   const editing = phase.kind === "editing" || phase.kind === "sending";

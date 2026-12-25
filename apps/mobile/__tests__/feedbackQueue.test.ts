@@ -26,6 +26,11 @@ import { beforeEach, describe, expect, jest, test } from "@jest/globals";
  *   a held report comes back after it was deleted                          1
  *   two changes at once overwrite each other                               3
  *   one failing report holds up the rest                                   1
+ *   a waiting report goes whichever account is signed in                   6
+ *   a waiting report goes while the account is not known                   2
+ *   the account is looked at once per run, not before each send            1
+ *   a report saved without an account is held                              1
+ *   a report whose account is not known is saved anyway                    1
  */
 
 type MockResult =
@@ -35,9 +40,11 @@ type MockResult =
   | { kind: "rejected" };
 
 const mockSent: Array<{ clientReportId: string; activity?: string; screenshot?: unknown }> = [];
+let mockAccount: string | null = "ada";
 let mockAnswer: (id: string) => MockResult = () => ({ kind: "sent", eventId: "7f2c9a1b00112233445566778899aabb" });
 
 jest.mock("../features/feedback/transport", () => ({
+  feedbackAccount: () => mockAccount,
   sendFeedbackReport: async (report: { clientReportId: string; activity?: string; screenshot?: unknown }) => {
     const answer = mockAnswer(report.clientReportId);
     if (answer.kind === "sent") mockSent.push(report);
@@ -58,7 +65,7 @@ const model = require("../features/feedback/model") as typeof import("../feature
 const storeModule = require("../features/offline/store") as { __store: import("../features/offline/memory").KeyValueStore };
 
 function draft(id: string, over: Partial<import("../features/feedback/model").FeedbackDraft> = {}) {
-  return { clientReportId: id, message: "It jumped back", source: "menu" as const, screen: "/console/:context", ...over };
+  return { clientReportId: id, account: "ada", message: "It jumped back", source: "menu" as const, screen: "/console/:context", ...over };
 }
 
 const NOON = new Date(2026, 8, 29, 12, 0, 0).getTime();
@@ -68,6 +75,7 @@ const SENT = () => ({ kind: "sent" as const, eventId: "7f2c9a1b00112233445566778
 beforeEach(async () => {
   mockSent.length = 0;
   mockAnswer = SENT;
+  mockAccount = "ada";
   for (const key of await storeModule.__store.keys()) await storeModule.__store.remove(key);
 });
 
@@ -264,6 +272,91 @@ describe("sending, and keeping what cannot go", () => {
     } finally {
       full.mockRestore();
     }
+  });
+
+  test("a saved report waits for the account it was written in, then goes once", async () => {
+    mockAnswer = () => ({ kind: "failed" });
+    expect(await queue.submit(draft("s"), { online: true, now: NOON })).toEqual({ kind: "failed", saved: true });
+    mockAnswer = SENT;
+
+    mockAccount = "grace";
+    await queue.drainQueue(NOON);
+    expect(mockSent).toEqual([]);
+    expect(await queue.queuedCount()).toBe(1);
+
+    mockAccount = "ada";
+    await queue.drainQueue(NOON);
+    await queue.drainQueue(NOON);
+    expect(mockSent.map((r) => r.clientReportId)).toEqual(["s"]);
+    expect(await queue.queuedCount()).toBe(0);
+  });
+
+  test("one saved offline, and one over the limit, wait for their account too", async () => {
+    await queue.submit(draft("t"), { online: false, now: NOON });
+    mockAnswer = () => ({ kind: "limited", retryAfterMs: 1_000 });
+    await queue.submit(draft("u"), { online: true, now: NOON });
+    mockAnswer = SENT;
+
+    mockAccount = "grace";
+    await queue.drainQueue(NOON + 2_000);
+    expect(mockSent).toEqual([]);
+    expect(await queue.queuedCount()).toBe(2);
+    mockAccount = "ada";
+    await queue.drainQueue(NOON + 2_000);
+    expect(mockSent.map((r) => r.clientReportId)).toEqual(["t", "u"]);
+  });
+
+  test("while the account is not known yet, a saved report is neither sent nor deleted", async () => {
+    await queue.enqueue(draft("v"));
+    mockAccount = null;
+    await queue.drainQueue(NOON);
+    expect(mockSent).toEqual([]);
+    expect(await queue.queuedCount()).toBe(1);
+  });
+
+  test("the account is looked at again before each send in a run", async () => {
+    await queue.enqueue(draft("w"));
+    await queue.enqueue(draft("x"));
+    mockAnswer = () => {
+      mockAccount = null;
+      return SENT();
+    };
+    await queue.drainQueue(NOON);
+    expect(mockSent.map((r) => r.clientReportId)).toEqual(["w"]);
+    expect(await queue.queuedCount()).toBe(1);
+  });
+
+  test("a waiting report does not hold up one written in the account that is signed in", async () => {
+    await queue.enqueue(draft("y"));
+    await queue.enqueue(draft("z", { account: "grace" }));
+    mockAccount = "grace";
+    await queue.drainQueue(NOON);
+    expect(mockSent.map((r) => r.clientReportId)).toEqual(["z"]);
+    expect(await queue.queuedCount()).toBe(1);
+  });
+
+  test("from the screen too, it goes only in its own account, and is saved otherwise", async () => {
+    mockAccount = "grace";
+    expect(await queue.submit(draft("aa"), { online: true, now: NOON })).toEqual({ kind: "failed", saved: true });
+    expect(mockSent).toEqual([]);
+    expect(await queue.queuedCount()).toBe(1);
+  });
+
+  test("a report saved before accounts were kept still goes", async () => {
+    await queue.enqueue(draft("old", { account: undefined }));
+    mockAccount = "grace";
+    await queue.drainQueue(NOON);
+    expect(mockSent.map((r) => r.clientReportId)).toEqual(["old"]);
+    expect(await queue.queuedCount()).toBe(0);
+  });
+
+  test("a new report whose account is not known is never saved without one", async () => {
+    mockAccount = null;
+    const unknown = draft("bb", { account: undefined });
+    expect(await queue.submit(unknown, { online: true, now: NOON })).toEqual({ kind: "failed", saved: false });
+    await expect(queue.submit(unknown, { online: false, now: NOON })).rejects.toThrow();
+    expect(mockSent).toEqual([]);
+    expect(await queue.queuedCount()).toBe(0);
   });
 
   test("the old per-device count is removed", async () => {
