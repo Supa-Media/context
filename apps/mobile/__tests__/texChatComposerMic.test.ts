@@ -93,10 +93,10 @@ function mount(engine: DictationEngine) {
         field.dispatchEvent(new Event("input", { bubbles: true }));
       });
     },
-    enter: () => {
+    enter: (init: KeyboardEventInit & { keyCode?: number } = {}) => {
       const field = find("tex-input")!;
       act(() => {
-        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...init }));
         field.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", bubbles: true }));
       });
     },
@@ -133,6 +133,18 @@ describe("the microphone key", () => {
     box.enter();
     expect(box.sent).toEqual(["book the table"]);
     expect(box.find("tex-dictation-line")).toBeNull();
+  });
+
+  test("the Enter that picks a Japanese or Chinese word sends nothing, in Chromium's shape or WebKit's", () => {
+    const engine = fakeEngine();
+    const box = mount(engine);
+    box.press();
+    act(() => engine.handlers?.final("にほん"));
+    box.enter({ isComposing: true });
+    box.enter({ keyCode: 229 });
+    expect(box.sent).toEqual([]);
+    box.enter();
+    expect(box.sent).toEqual(["にほん"]);
   });
 
   test("on a computer the key stays a microphone with words in the box", () => {

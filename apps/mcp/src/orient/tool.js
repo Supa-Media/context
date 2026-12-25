@@ -38,6 +38,7 @@ import { invitationsSection, readInvitations } from "./invitations.js";
 import { areaAnswer, areaSeatsSection, holderAnswer, rosterAnswer, visibleEntries } from "./area.js";
 import { POLICIES_ROOTS } from "../projects/policyPaths.js";
 import { withOneTreeListing } from "./treeOnce.js";
+import { texSeatLine } from "./texSeat.js";
 import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";
 import { botCheckAnswer, recordCheckInSince, withHandovers } from "./botCheck.js";
 import { commentsOrientSection } from "../tools/commentsList.js";
@@ -170,7 +171,7 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
   if (template) return pageTemplateAnswer(template[1]);
   // The bot setup guide, and one app's part of it (`botGuide.js`).
   const bots = botGuideAnswer(about);
-  if (bots !== null) return toolText(bots);
+  if (bots !== null) return store.explicitToolContract ? store.explicitToolContract.botSetup() : toolText(bots);
   if (store.explicitToolContract) {
     const answer = await store.explicitToolContract.manual(about);
     if (answer) return answer;
@@ -193,7 +194,7 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
   }
   if (about === "pages") return toolText(PAGE_GUIDE);
   // The org section alone (`orgGuide.js`): what a bot runner reads first on every run, cheaper than the whole overview.
-  if (about === "org") return toolText(await orgAboutAnswer(store, { scope, entries: () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS), sees: (path) => canSee(path, scope, rules, overrides) }));
+  if (about === "org") return toolText(await orgAboutAnswer(store, { tex: await texSeatLine(store, scope, rules, overrides), scope, entries: () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS), sees: (path) => canSee(path, scope, rules, overrides) }));
   if (about === "health") return toolText(await healthAnswer(store, scope, rules, overrides));
   if (about === "roster") return await rosterAnswer(store, scope, rules, overrides);
   // Each bot's obligations opened and fulfilled over 24h and 7d (`obligationsAnswer.js`, SUPA-255).
@@ -386,6 +387,7 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
 
 export async function toolScopeInfo(store, scope, rules, overrides, pathArg, listWorkspaces = false) {
   let text = scopeInfoText(scope, rules, currentReach(store));
+  if (store.explicitToolContract) text = store.explicitToolContract.access(text);
   if (listWorkspaces) {
     // Data rather than prose, for a CLI choosing a workspace by name. It is the
     // same covered set `orient` already describes to this connection, so it

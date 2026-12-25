@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { DialogActions } from "../../design/components/Dialog";
-import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
 import { densityFor } from "../../app/frame";
 import { Button } from "../../design/components/Button";
+import { FieldBox } from "../../design/components/FieldBox";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { fonts, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { useFieldFont } from "../../design/fieldFont";
 import { Shell } from "./DialogShell";
 import { cleanTag, tagSuggestions } from "../home/folderTags";
 import { SketchBox } from "../../design/components/sketch/SketchBox";
@@ -42,7 +42,6 @@ export function TagsSheet({
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const [tags, setTags] = useState<readonly string[]>(initial);
   const [typed, setTyped] = useState("");
   const [saving, setSaving] = useState(false);
@@ -63,37 +62,35 @@ export function TagsSheet({
 
   return (
     <Shell title={`Tag ${name}`} onClose={onCancel} sheet={sheet}>
-      <View style={styles.field}>
-        {tags.map((tag) => (
+      <FieldBox
+        label="Add a tag"
+        wraps
+        before={tags.map((tag) => (
           <Pressable
             key={tag}
             accessibilityRole="button"
             accessibilityLabel={`Remove ${tag}`}
+            hitSlop={6}
             onPress={() => setTags((current) => current.filter((one) => one !== tag))}
             testID="tag-chip"
           >
-            <SketchBox look="tape" color={colors.text} seed={`tags-sheet:${tag}`} style={styles.chip}>
+            <SketchBox look="tape" color={colors.text} seed={`tags-sheet:${tag}`} style={sheet ? styles.chipTouch : styles.chip}>
               <Text style={styles.chipText}>{tag}</Text>
               <Icon name="close" size={14} />
             </SketchBox>
           </Pressable>
         ))}
-        <TextInput
-          value={typed}
-          onChangeText={setTyped}
-          autoFocus
-          autoCapitalize="none"
-          autoCorrect={false}
-          style={[styles.input, fieldFont]}
-          placeholder={tags.length === 0 ? "Add a tag" : ""}
-          placeholderTextColor={colors.muted}
-          accessibilityLabel="Add a tag"
-          onSubmitEditing={() => {
-            if (best !== null) take(best);
-          }}
-          blurOnSubmit={false}
-        />
-      </View>
+        value={typed}
+        onChangeText={setTyped}
+        autoFocus
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder={tags.length === 0 ? "Add a tag" : ""}
+        onSubmitEditing={() => {
+          if (best !== null) take(best);
+        }}
+        blurOnSubmit={false}
+      />
       {shown.length > 0 || add !== null ? (
         <>
           <Text variant="meta">{`Tags already in ${workspaceLabel}`}</Text>
@@ -157,39 +154,10 @@ export function TagsSheet({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    field: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      alignItems: "center",
-      gap: space.x2,
-      minHeight: 50,
-      paddingHorizontal: space.x2 + 2,
-      paddingVertical: space.x2 - 1,
-      borderWidth: 1,
-      borderColor: colors.accent,
-      borderRadius: radii.lg,
-      backgroundColor: colors.well,
-    },
-    chip: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x1,
-      minHeight: 32,
-      paddingHorizontal: space.x3,
-    },
+    chip: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 24, paddingHorizontal: space.x3 },
+    chipTouch: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 28, paddingHorizontal: space.x3 },
     // A tag is a strip of paper tape (owner, 2026-11-04, `design/components/sketch`).
     chipText: { fontFamily: fonts.body, fontSize: touchType.meta + 1, color: colors.text, fontWeight: "500" },
-    input: {
-      flexGrow: 1,
-      minWidth: 90,
-      fontFamily: fonts.body,
-      fontSize: touchType.ui,
-      color: colors.text,
-      paddingVertical: 6,
-      outlineWidth: 0,
-      // Safari draws its focus ring whatever the width; only `none` stops it.
-      outlineStyle: "none" as never,
-    },
     list: {
       maxHeight: 280,
       borderRadius: radii.lg,

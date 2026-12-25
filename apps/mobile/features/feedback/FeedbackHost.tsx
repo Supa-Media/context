@@ -6,6 +6,7 @@ import { useCanSendFeedback, useFeedbackTransport } from "./transport";
 import { closeFeedback, useOpenFeedback } from "./request";
 import { useAccountTelemetrySync } from "./useAccountTelemetrySync";
 import { useAppVitals } from "../observability/useAppVitals";
+import { useSendTimings } from "../observability/timing/useSendTimings";
 
 /**
  * The one place the report dialog is drawn, mounted by the signed-in app
@@ -14,7 +15,8 @@ import { useAppVitals } from "../observability/useAppVitals";
  * It also sends what is waiting on this device: once when the app opens, and
  * again whenever the device comes back online — and keeps the Privacy &
  * feedback switches following the account, and the app's own vitals
- * (start time, load time, clean sessions) reaching the control plane. A new
+ * (start time, load time, clean sessions) reaching the control plane and its
+ * load times the gateway. A new
  * account's first touch is sent by the layout itself, above its gates.
  *
  * It no longer opens the "Context is in early beta" dialog on a first visit
@@ -25,6 +27,7 @@ import { useAppVitals } from "../observability/useAppVitals";
 export function FeedbackHost() {
   useAccountTelemetrySync();
   useAppVitals();
+  useSendTimings();
   useFeedbackTransport();
   const canReport = useCanSendFeedback();
   const report = useOpenFeedback();

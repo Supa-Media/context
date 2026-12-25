@@ -7,6 +7,7 @@ import { SupaConvexProvider } from "@supa-media/core/providers";
 import { ErrorBoundary } from "../features/app/ErrorBoundary";
 import { Observability } from "../features/observability/Observability";
 import { noteNobodySignedIn } from "../features/observability/client";
+import { timeConvex } from "../features/observability/timing/requests";
 import { RootShellTitleBand } from "../features/app/ShellTitleBandView";
 import { holdSplash, releaseSplash } from "../features/app/splash";
 import { shouldHandleCodeHere } from "../features/auth/handleCode";
@@ -16,15 +17,17 @@ import "../features/auth/firstTouch";
 // Before the router first draws, which is when it starts its record of steps.
 import "../features/app/browserSteps";
 import { ensureFontsLoaded } from "../features/design/fonts";
+import { listenForLinkKeys } from "../features/design/linkKeys";
 import { keepAppShellOffline } from "../features/offline/appShell";
 import { useColors, useScheme } from "../features/design/theme";
-import { useConvexAuth } from "convex/react";
+import { useConvex, useConvexAuth } from "convex/react";
 import { useEffect, useState } from "react";
 import { appearanceLoaded } from "../features/design/appearance";
 import { useAccountAppearanceSync } from "../features/design/useAccountAppearanceSync";
 import { useSpellingSync } from "../features/console/files/spelling/useSpellingSync";
 import { SiteRoot } from "../features/site/SiteRoot";
 import { EmailProofHost } from "../features/account/EmailProofDialog";
+import { AlertTaps } from "../features/notifications/alerts/AlertTaps";
 import { RenderLanding } from "../features/renderPage/RenderPassScreen";
 import { siteHostname } from "../features/site/host";
 
@@ -56,6 +59,7 @@ const SITE_HOSTNAME = siteHostname();
  * message and no way back. See `features/app/ErrorBoundary.tsx`.
  */
 ensureFontsLoaded();
+listenForLinkKeys();
 
 /*
   Before anything renders, and beside the fonts for the same reason: what both
@@ -121,6 +125,9 @@ export default function RootLayout() {
 function AppGround() {
   const colors = useColors();
   const scheme = useScheme();
+  const client = useConvex();
+  // Before any route draws, so its first calls are timed; a client is only ever timed once.
+  useState(() => timeConvex(client));
   useAccountAppearanceSync();
   useSignInDevice(); // which device this session signed in from (sign-in alerts, SUPA-5)
   // The note editor's spelling settings and added words, from the account.
@@ -206,6 +213,8 @@ function AppGround() {
                 <Slot />
                 {/* "Check it's you" for big changes, from any screen. See `features/account/emailProofGate.ts`. */}
                 <EmailProofHost />
+                {/* A tapped phone alert opens its thread, signed in or not. Nothing in a browser. */}
+                <AlertTaps />
                 {/* The page-picture browser's landing page says it is drawn. See `features/renderPage/renderPass.ts`. */}
                 <RenderLanding />
               </>

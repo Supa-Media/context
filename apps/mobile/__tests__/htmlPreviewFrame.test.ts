@@ -12,11 +12,9 @@
  * threat was never HTML or CSS. It is script execution inside that session.
  *
  * The mitigation is a `sandbox` attribute with an empty value, which denies
- * everything the frame could otherwise do. Not a sanitizer: filtering tags and
- * attributes ourselves is a list to maintain against everybody who has ever got
- * past one, and it buys nothing the browser is not already giving for free. So
- * this file asserts on the attribute, because the attribute *is* the security
- * model.
+ * everything the frame could otherwise do, so this file asserts on the
+ * attribute. The markup is also cleared of what can reach an address
+ * (`stillMarkup.ts`, `stillMarkup.test.ts`), which the sandbox does not cover.
  *
  * ## What a green run here does and does not prove
  *
@@ -104,12 +102,11 @@ describe("the preview frame", () => {
     expect(frame.getAttribute("srcdoc") ?? "").toContain('<div class="box">drawn</div>');
   });
 
-  test("the markup reaches the frame unaltered — nothing sanitizes it", () => {
-    // Stated as an assertion because it is the design: the browser is the
-    // boundary, and a filter of ours would be a second mechanism nobody tests.
-    const hostile = '<script>window.PWNED = 1</script><img src=x onerror="alert(1)">';
-    const doc = ["```html-preview", hostile, "```", "", "after"].join("\n");
-    expect(frameFor(doc).getAttribute("srcdoc") ?? "").toContain(hostile);
+  test("what draws reaches the frame as written", () => {
+    const html = '<style>.cmap{color:red}</style><div class="cmap" style="--x:1">a &amp; b</div>';
+    const built = frameFor(["```html-preview", html, "```", "", "after"].join("\n")).getAttribute("srcdoc") ?? "";
+    expect(built).toContain("<style>.cmap{color:red}</style>");
+    expect(built).toContain('<div class="cmap" style="--x:1">a &amp; b</div>');
   });
 
   test("and the document it is fed forbids every fetch a stylesheet could make", () => {

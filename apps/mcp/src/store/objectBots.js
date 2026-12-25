@@ -26,6 +26,13 @@ function checkAnswerOf(answer) {
 }
 
 /**
+ * `{trip: {waited, worked}}` in ms for a check-in sent at `sentAt`: until the object began the call, and from then to its
+ * answer here. The way on the wire is in each. The two are across two machines' clocks, so a skew moves time between
+ * them, never their sum. Nothing from an object that does not say when it began.
+ */
+const tripOf = (answer, sentAt) => (Number.isFinite(answer?.arrived) ? { trip: { waited: answer.arrived - sentAt, worked: Date.now() - answer.arrived } } : {});
+
+/**
  * @param {Parameters<typeof objectReader>[0]} options
  * @returns {{state: () => Promise<{week: string, routines: object[], usage: object[]}|null>} | null}
  */
@@ -48,15 +55,19 @@ export function objectFirstBots(options) {
     /**
      * A bot's check-in (`workspaceStore/botInbox.js`): `{items, previousAt, cursor, missed?}` it may read, or null where
      * unserved. `waitMs` holds it until something new is owed; `after` is an earlier answer's cursor
-     * (`workspaceStore/serveBotCheck.js`).
+     * (`workspaceStore/serveBotCheck.js`). `id` is the check-in's own: asked again with the same one, because the
+     * first answer was lost, it says what the first did (`workspaceStore/checkTries.js`). `once`: the object looks
+     * each thing up once (`workspaceStore/readOnce.js`). `trip` is where the time went (`tripOf`).
      */
-    async check(bot, { after = null, waitMs = 0, fullAfterMs = null, work = false, block = null } = {}) {
+    async check(bot, { after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, id = null, once = false } = {}) {
       if (typeof client.botsCheck !== "function") return null;
       try {
-        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}), ...(work && block ? { block } : {}) });
+        const sentAt = Date.now();
+        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(id !== null ? { id } : {}), ...(once ? { once } : {}) });
+        const trip = waitMs > 0 ? {} : tripOf(answer, sentAt);
         if (work && !Array.isArray(answer?.items)) return null;
         if (answer?.served !== true) return null;
-        return checkAnswerOf(answer);
+        return { ...trip, ...checkAnswerOf(answer) };
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;
@@ -67,14 +78,16 @@ export function objectFirstBots(options) {
      * on `actor`'s own grant: `{bot, answer}`, `{bot, stale}` with the lifecycle sheets to hand over before the check,
      * `{refused: true}` where it would not say yes, or null where unserved. Only the first records a check-in.
      */
-    async checkIn(asked, { actor, after = null, fullAfterMs = null, work = false }) {
+    async checkIn(asked, { actor, after = null, fullAfterMs = null, work = false, id = null, once = false }) {
       if (typeof client.botsCheckIn !== "function" || typeof actor?.grantId !== "string" || actor.grantId === "") return null;
       try {
-        const answer = await client.botsCheckIn({ ...judged, asked, grantId: actor.grantId, clientId: actor.clientId ?? null, names: speakersOf({ actor }), after, fullAfterMs, ...(work ? { work } : {}) });
+        const sentAt = Date.now();
+        const answer = await client.botsCheckIn({ ...judged, asked, grantId: actor.grantId, clientId: actor.clientId ?? null, names: speakersOf({ actor }), after, fullAfterMs, ...(work ? { work } : {}), ...(id !== null ? { id } : {}), ...(once ? { once } : {}) });
+        const trip = tripOf(answer, sentAt);
         if (answer?.served !== true) return null;
         if (typeof answer.bot !== "string" || answer.bot === "") return { refused: true };
         if (Array.isArray(answer.stale)) return { bot: answer.bot, stale: answer.stale.filter((path) => typeof path === "string") };
-        return Array.isArray(answer.check?.items) ? { bot: answer.bot, answer: checkAnswerOf(answer.check) } : null;
+        return Array.isArray(answer.check?.items) ? { bot: answer.bot, answer: { ...trip, ...checkAnswerOf(answer.check) } } : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

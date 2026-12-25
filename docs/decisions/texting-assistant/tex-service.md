@@ -51,7 +51,7 @@ The door enforces Context's rules, whatever Tex asks:
 
 ## Tex's own jobs (2026-11-30, 2026-12-01)
 
-Tex keeps when its own jobs are due (the dream, housekeeping, and the check-in with its attention pings), in its own schedule, because the job code is Tex's and this repository is public. Context keeps who may be acted for and the grant: Tex asks `/agent-texts/jobs/grant` when a job is due and `/agent-texts/jobs/end` after it, behind the texting Worker's secret, and Context audits each run. The end of a check-in says whether it texted, so the mailbox states it raised count as told (`texCheckInState`, `lib/texJobGrant.ts`).
+Tex keeps when its own jobs are due (the dream, housekeeping, and the check-in with its attention pings), in its own schedule, because the job code is Tex's and this repository is public. Context keeps who may be acted for and the grant: Tex asks `/agent-texts/jobs/grant` when a job is due and `/agent-texts/jobs/end` after it, behind the texting Worker's secret, and Context audits each run. Each run has a grant of its own, and its end names it, so two runs of one job for one person never end each other's. The end of a check-in says whether it texted, so the mailbox states it raised count as told (`texCheckInState`, `lib/texJobGrant.ts`).
 
 The grant and the end name the person by a users id or by their personal workspace id, which stands for that workspace's one owner (Tex's routines know a person by their personal workspace; architect, 2026-12-05). A shared workspace id never names anyone: it gets the same empty answer as an unknown id, so the answer does not say which it was, and the grant's own checks (a live link, not paused) still run on the owner (`resolveGrantUserId`, `functions/texJobGrants.ts`).
 
@@ -65,7 +65,21 @@ Context's own copies of the schedule (`texDreams`, `texHeartbeats`, `texHousekee
 
 The shapes Tex and Context share live in `packages/shared/src/texContract`, published as `@supa-media/tex-contract`. Context's gateway imports the workspace source. Tex's repository pins a version.
 
-A change to the door changes the contract in the same pull request and publishes a new version. A contract change must work with the previous release, since the two Workers deploy on their own clocks. `scripts/tex-contract.mjs` in the fast guards fails a change to the contract until its version is bumped.
+A change to the door changes the contract in the same pull request, and publishing it makes a new version. A contract change must work with the previous release, since the two Workers deploy on their own clocks.
+
+### The contract's version is counted, never carried (2026-12-24)
+
+Decided by Dev2. A pull request that changes the contract saves no version number and no fingerprint. Both used to sit in two small files that every contract change rewrote, so two unrelated changes always conflicted and had to merge one at a time.
+
+`scripts/tex-contract.mjs --version` works it out from git: a fixed starting commit and version, plus one for every commit since that touched `texContract` or `texShared`. Publishing and the gateway's deploy run it on the commit they ship. So one version still means one set of files, `/health` still says which one production serves, and Tex still pins an exact one.
+
+- The version in `scripts/tex-contract/package.json` stays `0.0.0`. The packed copy gets the real one.
+- It needs the whole history, so those jobs check out with `fetch-depth: 0`. A shallow clone, or a history without the starting commit, is refused rather than guessed at.
+- A revert counts up like any other change, so the gateway's deploy also refuses a live Tex on a version the commit has gone back from ([deploy order](../../deploy-order.md)).
+- Only main is published, because a branch can count to a number main also reaches.
+- What a contract file holds is written at the top of that file, never in a list by version in the package's README, which conflicted the same way.
+
+Reversing it brings the conflicts back. `scripts/tex-contract/version.test.mjs` fails if a number is saved again, if two branches from one commit cannot merge, if a later commit could get a lower version, or if a revert could deploy under a Tex that uses what it took away.
 
 Each side's `/health` names the contract version it was built with, and never a setting's value. A deploy that needs a version the other side does not yet run waits for that side's `/health` to report it. If the wait times out, the deploy fails and the old version keeps running. It never deploys anyway.
 

@@ -1,7 +1,8 @@
 import { errorWords } from "../browser/errorWords";
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Button, PressRow } from "../../../design/components/Button";
+import { FieldBox } from "../../../design/components/FieldBox";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { radii } from "../../../design/tokens";
@@ -70,7 +71,6 @@ export function RecipientPicker({
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const [focused, setFocused] = useState(false);
   const [picked, setPicked] = useState<Recipient | null>(null);
   const [role, setRole] = useState<GrantRole>("view");
   const canMakeGroup = onCreateGroup !== undefined && groupSlug !== undefined;
@@ -110,34 +110,30 @@ export function RecipientPicker({
 
   return (
     <View style={{ gap: 22 }}>
-      <View style={[styles.field, compact && styles.fieldCompact, (focused || picked !== null) && styles.fieldFocused]}>
-        {picked === null ? (
-          <TextInput
-            value={recipient}
-            onChangeText={setRecipient}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={[styles.input, compact && styles.inputCompact]}
-            placeholder="Add people, groups or emails"
-            placeholderTextColor={colors.muted}
-            accessibilityLabel="Share with"
-            testID="share-field"
-            onSubmitEditing={pickFirst}
-          />
-        ) : (
-          <View style={styles.chip} testID="share-picked">
-            <Avatar label={picked.label} group={picked.kind === "group"} size="chip" />
-            <Text style={styles.chipText} numberOfLines={1}>
-              {picked.label}
-            </Text>
-            <Pressable accessibilityLabel={`Remove ${picked.label}`} hitSlop={8} onPress={() => setPicked(null)}>
-              <Icon name="close" size={14} />
-            </Pressable>
-          </View>
-        )}
-      </View>
+      <FieldBox
+        label="Share with"
+        answered={picked !== null}
+        before={
+          picked === null ? null : (
+            <View style={styles.chip} testID="share-picked">
+              <Avatar label={picked.label} group={picked.kind === "group"} size="chip" />
+              <Text style={styles.chipText} numberOfLines={1}>
+                {picked.label}
+              </Text>
+              <Pressable role="button" accessibilityLabel={`Remove ${picked.label}`} hitSlop={8} onPress={() => setPicked(null)}>
+                <Icon name="close" size={14} />
+              </Pressable>
+            </View>
+          )
+        }
+        value={recipient}
+        onChangeText={setRecipient}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder="Add people, groups or emails"
+        testID="share-field"
+        onSubmitEditing={pickFirst}
+      />
 
       {picked === null || grant === undefined || picked.kind === "domain" ? null : (
         <View role="radiogroup" aria-label={`What ${picked.label} can do`} style={styles.roleChoice} testID="share-role">

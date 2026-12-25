@@ -2,8 +2,8 @@
 
 This Worker turns each newly created Sentry issue (`/sentry`) or PostHog error
 issue (`/posthog`) into one short, team-visible
-note at a fixed path in Context. Repeated deliveries for the same Sentry issue
-replace that generated note instead of flooding the folder.
+note at a fixed path in Context. Repeated deliveries for the same issue
+leave that note as it is instead of flooding the folder.
 
 The adapter verifies Sentry's HMAC signature before parsing the body, accepts
 only the configured Sentry project, and never stores vendor-supplied error
@@ -56,6 +56,10 @@ values are synchronized to the Worker after deployment.
 
 Invalid signatures are rejected without a write. Foreign projects are quietly
 ignored. If token refresh or the Context write fails, the Worker returns `503`
-so Sentry retries instead of losing the issue.
+so the sender retries instead of losing the issue, and logs Context's own code for
+the refusal (`context_write_refused_FORBIDDEN`).
+
+A second delivery of an alert whose note is already there is accepted and
+changes nothing. An issue PostHog reopened rewrites its note.
 
 Run `pnpm --filter @context/sentry-worker test` from the repository root.

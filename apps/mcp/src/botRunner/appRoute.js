@@ -25,6 +25,15 @@
  * - `environment-status`, `environment-login-start`, `environment-login-finish`, `environment-disconnect`: the
  *   environment's own Claude, ChatGPT and Antigravity sign-ins, which its person's bots run on when they have none of their own
  *   (SUPA-300, `environmentSignInAct.js`).
+ * - `move`, `work`, `work-act`: which system runs the bot, and its work list on Tex (SUPA-367, `texSide.js`).
+ *
+ * In a person's own personal workspace, `bot: "tex"` names their own Tex for the environment sign-in ops alone
+ * (`texBotCard.js` `personPlace`), so a person with no bot can sign an environment in.
+ *
+ * A bot whose card says `runs_on: computer` (docs/decisions/app-and-console/computers.md) answers `status`, `wake` and
+ * `stop` from its workspace object instead of the runner (`computerAct` below): `status` adds `computer: {id, name} |
+ * null` (the computer its run is on), `chosen: {id, name | null} | null` (the one its card names, `any` with no name) and `waiting: {since, reason?} | null` ("Waiting for a computer"), and `stop`
+ * cancels the run on that computer. It has no spend to raise and no kept workspace to reset.
  *
  * Only the bot's own person: a bot whose card names somebody else is refused. A bot with no card yet may have its
  * credential saved (Add a bot signs in before it creates the card), and only its own person's entry is ever opened.
@@ -49,7 +58,13 @@ import { humanMailUrgentOn } from "../tools/notes/urgentMail.js";
 import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
+import { cardOnTex, flagOnTex } from "./onTex.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
+import { callComputers, computersOn } from "./machineRun.js";
+import { giveToTex } from "./texBots.js";
+import { personPlace } from "./texBotCard.js";
+import { isTexSideAsk, texSideAct, validTexSideAsk } from "./texSide.js";
+import { workspaceClient } from "../workspaceStore/api.js";
 
 const { BILLINGS, CLAUDE_SIGN_IN, RAISE_STEP } = botRunner;
 
@@ -89,6 +104,7 @@ export function askOfBody(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
   // Before a harness switch's check: these carry `harness` too.
   if (isEnvironmentSignInAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validEnvironmentSignInAsk(body) ? body : null;
+  if (isTexSideAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validTexSideAsk(body) ? body : null;
   if (isSwitchAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validSwitchAsk(body) ? body : null;
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
@@ -118,6 +134,10 @@ function workspaceOf(value) {
   if (value === null || typeof value !== "object" || value.kept !== true) return NOTHING_KEPT;
   return { kept: true, at: Number.isFinite(value.at) ? value.at : null };
 }
+
+const BUSY_LIMIT = "Today's limit couldn't be raised. Try again in a minute.";
+/** The day of a bot on Tex's system, which the box does not count (`workspaceStore/texLimits.js`). */
+const texRunOf = (run, day) => ({ ...run, spentUsd: day.spentUsd, raisedUsd: day.raisedUsd, ...(day.over ? { state: "paused" } : {}) });
 
 function runOf(answer) {
   if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return idle;
@@ -226,16 +246,19 @@ export async function assistantMaySwitch(ask, store, session, card) {
  * One ask, for the app's route and the MCP door alike (agent-first: what the panel does, an agent does): `[body,
  * status]`. `store.actor` is the session's person.
  */
-export async function runAct(ask, store, session, env, { consoleDoor = false } = {}) {
+export async function runAct(ask, store, session, env, { consoleDoor = false, computers = callComputers, openWorkspace = workspaceClient } = {}) {
   const person = consoleDoor && session?.actorClientId === "context_console";
   if ((ask.op === "urgent" || ask.op === "chat" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
   if (ask.op === "chat") return chatTicket(ask, store, session, env);
-  if (!runnerOn(env)) return ok({ on: false });
+  if (isTexSideAsk(ask)) return texSideAct(ask, store, session, env, { busy: BUSY, asker: async (mine) => (person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, mine)) });
+  const cloudOn = runnerOn(env);
+  if (!cloudOn && !computersOn(env)) return ok({ on: false });
   if (WRITES.has(ask.op) && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
   const workspaceId = store?.actor?.workspaceId;
   // The one ownership check, for every op. A card that could not be read is neither "no such bot" nor "not yours".
-  const card = await runnerCard(store, ask.bot).catch(() => undefined);
+  let card = await runnerCard(store, ask.bot).catch(() => undefined);
+  if (card === null && ask.bot === "tex" && isEnvironmentSignInAsk(ask)) card = await personPlace(store, session).catch(() => undefined);
   if (card === undefined) {
     log({ op: ask.op, workspaceId, bot: ask.bot, refused: "card_unread" });
     return refused(BUSY);
@@ -244,6 +267,11 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
+  // A bot on a lent computer: its run is in its workspace object, not the runner Worker.
+  if (card !== null && botRunner.runsOnComputer(card.props) && computersOn(env) && COMPUTER_OPS.has(ask.op)) {
+    return computerAct(ask, store, session, card, { person, consoleDoor, workspaceId, computers: (fields) => computers(env, workspaceId, fields) });
+  }
+  if (!cloudOn) return ok({ on: false });
 
   if (ask.op==="create" && ask.harness==="antigravity") {
     if (card || !validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,{mine:true})))) return refused("Use an unbound owner connection and a new bot name.");
@@ -268,7 +296,8 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   }
 
   // Past ownership, a wake asks two more things: the bot is one Context runs, and the owner's own connection asks, never a bot's.
-  const managed = card !== null && botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug);
+  const boxed = card !== null && botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug);
+  const managed = boxed || (card !== null && cardOnTex(card) && flagOnTex(session));
   const asker = !managed || !(MANUAL_OPS.has(ask.op) || ask.op === "status") || !hasScope(session, SCOPE_WRITE) ? "other"
     : person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, card);
   const manual = asker === "owner";
@@ -290,6 +319,12 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
       const result = await store.objectMail?.urgent?.(path, { sender, to: ask.bot, at, human: true });
       return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Urgent mail is unavailable. Try again.");
     }
+    if (cardOnTex(card)) {
+      const { answer: said } = await giveToTex({ ...where, owner: card.owner, botName: name, message: { type: "wake", urgent: true } }, env);
+      if (said === "taken") return ok({ ok: true });
+      if (said === "held") return refused("The bot reached its limit for today. Raise it for today, then wake it.");
+      if (said !== "today" || !boxed) return refused("The bot couldn't be reached. Try again.");
+    }
     const answer = await callRunner(env, "/deliver", {
       ...where, owner: card.owner, botName: name, batchMinutes: botRunner.runSettings(card.props).batchMinutes,
       urgent: true, item: { type: "wake", unified: "1", urgency: "urgent", version: crypto.randomUUID() },
@@ -305,10 +340,15 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   if (ask.op === "status") {
     if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
     const [run, key] = await Promise.all([callRunner(env, "/status", where), credentialFacts(store, ask.bot)]);
-    return ok({ on: true, run: runOf(run), key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
+    const day = cardOnTex(card) && flagOnTex(session) ? await openWorkspace(env, workspaceId)?.texLimit({ act: "today", bot: ask.bot }).catch(() => null) : null;
+    return ok({ on: true, run: day?.ok === true ? texRunOf(runOf(run), day) : runOf(run), key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
   }
   if (ask.op === "raise") {
     if (card === null) return refused("Add the bot first.");
+    if (cardOnTex(card) && flagOnTex(session)) {
+      const raised = await openWorkspace(env, workspaceId)?.texLimit({ act: "raise", bot: ask.bot, usd: RAISE_STEP }).catch(() => null);
+      return raised?.ok === true ? ok({ ok: true, raisedUsd: raised.raisedUsd }) : refused(BUSY_LIMIT);
+    }
     const answer = await callRunner(env, "/raise", { ...where, usd: RAISE_STEP });
     if (answer === null || !Number.isFinite(answer.raisedUsd)) return refused("The runner couldn't be reached. Try again in a minute.");
     return ok({ ok: true, raisedUsd: answer.raisedUsd });
@@ -356,6 +396,56 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   if (saved.error) return refused(saved.error);
   await tellSignedIn(env, where);
   return ok({ ok: true, ends: saved.ends });
+}
+
+/** What a computer bot's panel asks of its workspace object; every other op is the cloud runner's or the vault's. */
+const COMPUTER_OPS = new Set(["status", "live", "wake", "stop", "raise", "reset"]);
+
+/** A computer bot's reason code, bounded to a word. */
+const reasonOf = (value) => (typeof value === "string" && /^[A-Za-z0-9_]{1,32}$/.test(value) ? value : null);
+const placeOf = (value) => (value !== null && typeof value === "object" && typeof value.id === "string" ? { id: value.id.slice(0, 64), name: typeof value.name === "string" && value.name.trim() !== "" ? value.name.slice(0, 100) : "a computer" } : null);
+
+/**
+ * `status`, `wake` and `stop` for a bot whose card says `runs_on: computer`, answered by its workspace object
+ * (`machineRun.js` `serve`). `status` is the cloud answer's shape, so the panel draws it unchanged, plus `computer`
+ * and `waiting`. A wake is the owner's own connection's, as for a bot Context runs in its cloud.
+ */
+async function computerAct(ask, store, session, card, { person, consoleDoor, workspaceId, computers }) {
+  const where = { bot: ask.bot, owner: card.owner };
+  if (ask.op === "status") {
+    const [answer, key] = await Promise.all([computers({ action: "status", ...where }), credentialFacts(store, ask.bot).catch(() => ({ saved: false, billing: null, ends: null }))]);
+    if (answer?.ok !== true) return refused(BUSY);
+    const status = answer.status ?? {};
+    const computer = placeOf(status.computer);
+    const reason = reasonOf(status.waiting?.reason);
+    const waiting = status.waiting !== null && typeof status.waiting === "object" ? { since: Number.isFinite(status.waiting.since) ? status.waiting.since : 0, ...(reason ? { reason } : {}), long: status.waiting.long === true } : null;
+    const last = status.last !== null && typeof status.last === "object" ? status.last : null;
+    const run = {
+      ...idle,
+      state: status.state === "running" ? "running" : status.state === "waiting" ? "waiting" : "idle",
+      lastRunAt: Number.isFinite(last?.at) ? last.at : null,
+      lastError: typeof last?.outcome === "string" && last.outcome !== "finished" ? `Its last run on a computer ended ${last.outcome.slice(0, 32)}.` : null,
+    };
+    // Which computer the card names, so an idle bot's panel can say it.
+    const wants = answer.chosen !== null && typeof answer.chosen === "object" && typeof answer.chosen.id === "string" ? { id: answer.chosen.id.slice(0, 64), name: typeof answer.chosen.name === "string" && answer.chosen.name.trim() !== "" ? answer.chosen.name.slice(0, 100) : null } : null;
+    return ok({ on: true, run, key, computer, waiting, chosen: wants, place: { wants: typeof answer.wants === "string" ? answer.wants : null, items: Number.isFinite(status.items) ? status.items : 0, dueAt: Number.isFinite(status.dueAt) ? status.dueAt : null, since: Number.isFinite(status.since) ? status.since : null, last: last === null ? null : { at: run.lastRunAt, outcome: typeof last.outcome === "string" ? last.outcome.slice(0, 32) : null, computer: placeOf(last.computer) } }, current: botRunner.runSettings(card.props) });
+  }
+  if (ask.op === "live") return ok({ on: true, live: { running: false, state: "idle", lastRunAt: null, elapsedMs: null, queueLength: 0, active: null } });
+  if (ask.op === "raise" || ask.op === "reset") return refused("This bot runs on a computer: it has no daily limit to raise and nothing kept here to reset.");
+  if (!hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
+  if (ask.op === "wake") {
+    const asker = person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, card);
+    if (asker === "unread") return refused(BUSY);
+    if (asker === "bot") return refused("This connection is signed in as a bot, and only the owner's own connection can wake one.");
+    if (asker !== "owner") return refused("Only the owner's own connection can wake a bot.");
+    const answer = await computers({ action: "wake", ...where });
+    return answer?.ok === true ? ok({ ok: true }) : refused("Its workspace couldn't be reached. Try again.");
+  }
+  // stop
+  const answer = await computers({ action: "stop", ...where });
+  if (answer?.ok !== true) return refused("Its workspace couldn't be reached. Try again in a minute.");
+  log({ op: "stop", workspaceId, bot: ask.bot, computer: true, stopped: answer.stopped === true });
+  return ok({ ok: true, stopped: answer.stopped === true, state: typeof answer.state === "string" ? answer.state.slice(0, 20) : null });
 }
 
 /** The bot's runner drops an old "no sign-in" now rather than at its next run. The key is saved whether it hears or not. */

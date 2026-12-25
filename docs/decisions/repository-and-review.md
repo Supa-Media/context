@@ -266,6 +266,11 @@ commit whose CI succeeded. `Deploy to Production` no longer requires a
 staging run, on the automatic path or the manual press. `Deploy Staging`
 keeps running on its own. A red CI run still does not deploy.
 
+**Amended 2026-12-24 (Dev2): "CI" above is now the full set.** `Promote to
+Production` and `Deploy to Production` read `full-checks.yml`, which runs every
+suite on main, where they used to read `ci.yml` alone. A pull request waits for
+one check ([one check](./testing/ci-pipelines.md#one-check-before-a-merge)).
+
 A queued deploy of an older commit is cancelled when a newer one is green.
 `concurrency: deploy-production` already drops a pending run, and
 `promote-production.mjs` cancels one too, so the replacement does not depend
@@ -420,12 +425,53 @@ It enables auto-merge with `GH_ADMIN_TOKEN`, because a merge made by
 must never reach branch code (`packages/sandbox/src/trust.mjs`), so the
 sweep runs only main's copy: on `workflow_run` after the secretless
 `ready-signal.yml` (opened, pushed, marked ready, unlabelled), and on a
-15-minute schedule as a backstop. It checks nothing out, and each run sweeps
+once-a-day schedule as a backstop. It checks nothing out, and each run sweeps
 every open pull request into main. A draft is
-never marked ready for its author: a draft means "not finished", even when it
-is green.
+never marked ready by the workflow: it can't tell a finished draft from an
+unfinished one, even when it is green. The person or agent who gives the last
+approval can, so that step is theirs (next section).
+
+## The last approval marks it ready
+
+Approved pull requests sat green in draft because nobody owned the last step:
+on 2026-12-24 two had waited over two hours, and finished drafts were 15% of
+the time in the slowest tenth of pull requests that week.
+
+- **Asking for approval says the work is finished** at the commit named in the
+  ask. An author who still has something to do first says so in the ask.
+- **Whoever gives the last required approval marks the pull request ready**
+  within 15 minutes. Last means every yes it needs is in, a person's or
+  product's included, and each one names the commit that is the head now. An
+  approval of an older commit doesn't count. Read the head, the description
+  and the thread again just before, because marking it ready can merge it
+  within seconds. Then run
+  `gh pr merge <n> --auto --squash --match-head-commit <sha>`: the workflow
+  won't turn auto-merge on if it was ever switched off without a hold label.
+  Required checks still running are fine, because auto-merge waits for them.
+- **Leave it a draft, and tell the author why,** when there is a hold (a label,
+  HOLD in the title, or words in the description or thread), auto-merge
+  switched off by anyone other than the author for a new push, an open
+  objection, a condition on an approval not yet met, something the author said
+  is still to do, a failed required check or one that never started, a required
+  review, QA pass, preview check, live test or real run not recorded for this
+  commit, another pull request that has to merge or go live first, or a path
+  whose owner has not said yes.
+- **If you can't mark it ready,** tell the author within the same 15 minutes.
+  The author does it, under the same list.
+- **With no approval needed,** the author marks it ready within 15 minutes of
+  finishing.
+- **Auto-merge does not stay on one commit.** An author who pushes again first
+  turns auto-merge off, makes it a draft and says so in the thread. The new
+  commit needs every approval again.
+
+This adds no approval: which changes need one is decided elsewhere
+([lanes](#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
 
 ## Required checks fail closed on a skip
+
+_Superseded 2026-12-24 for all but `browser.yml`: one job is required, `Merge
+check`, which cannot skip, and the full set's last job does the gates' work on
+main ([one check](./testing/ci-pipelines.md#one-check-before-a-merge))._
 
 Patrick, 2026-11-30. GitHub counts a skipped required check as passing, and
 neither branch protection nor a ruleset can change that. So each workflow that

@@ -1,4 +1,5 @@
 import { radii } from "../../../../design/tokens/radii";
+import { motion } from "../../../../design/tokens/motion";
 import { pointerType as typeScale } from "../../../../design/tokens/typeScale";
 /**
  * A pipe table as the page draws it (Quiet, approved by the owner 2026-12-22):
@@ -66,7 +67,7 @@ export const plainTableStyles = `
   font-size: ${typeScale.meta}px;
   line-height: 16px;
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity ${motion.quickMs}ms ${motion.ease};
 }
 .cm-lp-grid-plain .cm-lp-grid-cap { padding: 0; }
 .cm-lp-grid-plain .cm-lp-grid-cap > :not(button) { display: none; }

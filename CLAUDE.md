@@ -239,7 +239,7 @@ its *plumbing* freely; changing its *semantics* is a decision for
 **The right rail: full pages above the rule, side panels below** (Dev,
 2026-11-26, a standing rule). An app above the rail's divider opens a full page
 where the note is (search, the map, Agent Mail); one below it opens in the side
-panel (Calendar, Tex, the vault, an area's bot). Which is which is one list,
+panel (Calendar, Tex, the vault, Computers, an area's bot). Which is which is one list,
 `apps/mobile/features/console/aside/railApps.ts`, held by
 `__tests__/railApps.test.ts`
 ([rail-pages-and-panels](./docs/decisions/app-and-console/rail-pages-and-panels.md)).
@@ -253,7 +253,7 @@ What stays here is Context's side: the door Tex calls (`texMcpDoor` and the
 grants and holds in the control plane, and the app's Tex panel as a client.
 Every shape the two share is in `packages/shared/src/texContract`, published
 as `@supa-media/tex-contract`; a change to the door changes the contract in
-the same pull request and publishes a new version. `tex_dev` stays in the MCP
+the same pull request, which carries no version: publishing counts it. `tex_dev` stays in the MCP
 catalogue and forwards to Tex's Worker.
 
 **Try changes in a sandbox, merge what won**: a code change is tried on its
@@ -350,13 +350,21 @@ change that would break a non-negotiable, or work framed as a spike — each a
 statement of what is blocking, not a request for permission. Longer form:
 [repository-and-review](./docs/decisions/repository-and-review.md).
 
-**Merging skips staging, and production follows a green main CI.** `Deploy
+**One check before a merge, every suite after it** (Dev2, 2026-12-24). A pull
+request waits only for `Merge check`, one job that runs `pnpm check` (`pnpm precheck` is the same command, kept as an alias).
+`full-checks.yml` runs everything else on main, one run for each group of
+merges. It is sometimes red: undo the merge that broke it, since nothing
+deploys until it is green. When one merge is to blame, `revert-red-main.yml`
+opens its revert as a draft; marking it ready undoes the merge. For a risky change, run it on the branch first:
+`gh workflow run full-checks.yml --ref <branch>`
+([one check](./docs/decisions/testing/ci-pipelines.md#one-check-before-a-merge)).
+
+**Merging skips staging, and production follows the full checks.** `Deploy
 Staging` is kept but manual-only (`workflow_dispatch`); merges to `main` do
 not run it (Seyi, Dec 17 2026). `Promote to Production`
-(`promote-production.yml`) starts `Deploy to Production` when that CI run
-succeeds, for the newest commit on main whose CI succeeded, and not before
-(decided by the owner, 2026-11-17). Staging does not gate it. A red main CI
-does not deploy.
+(`promote-production.yml`) starts `Deploy to Production` when that run
+succeeds, for the newest commit on main it succeeded on, and not before
+(decided by the owner, 2026-11-17). Staging does not gate it.
 Check that production finished; do not dispatch it a second time. Set
 `AUTO_DEPLOY_PRODUCTION` to `off` to leave production to the manual press.
 Desktop releases, native builds, store submissions and secret rotation remain
@@ -393,10 +401,10 @@ checked is not a guard.**
 - **Test-first.** Write the failing test, then the code. Tenant isolation,
   authorization scopes, etag conflicts, storage failures, ingestion idempotency
   and revocation all need real coverage.
-- **Before every push, run `pnpm precheck`.** It runs the fast guards
+- **Before every push, run `pnpm check`** (`pnpm precheck` still works; it is an alias). It runs the fast guards
   the app
-  typecheck, and the architecture check, and runs the gateway, mobile and Convex test files the change
-  reaches (capped; a suite no change reaches is skipped). Do not push a red precheck. A follow-up's
+  typecheck, and the architecture check, and runs the gateway's integration suite when the gateway changed and the
+  gateway, mobile and Convex test files the change reaches (capped; a suite no change reaches is skipped). Do not push a red precheck. A follow-up's
   `Ran for real:` link can only exist after the first push, so precheck only notes it when the line is missing
   (`scripts/pr-follows.mjs`); push the draft, run the fix, then add the line before merge. CI still requires it. It needs
   `pnpm install` and stays within a couple of minutes.
@@ -413,9 +421,12 @@ checked is not a guard.**
      ([lanes](./docs/decisions/repository-and-review.md#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
   1. To iterate on code, open the pull request early as a draft, with auto-merge
      off, and push as often as you need: each push redeploys its preview
-     sandbox. Mark it ready only when the work is finished: `pnpm precheck`
+     sandbox. Mark it ready only when the work is finished: `pnpm check`
      passes, and the branch was rebased on main once. After that, a follow-up
      is a new pull request, not another push.
+     Where approvals are needed, whoever gives the last one marks it ready
+     for that exact commit, within 15 minutes, unless something still holds it
+     ([last approval](./docs/decisions/repository-and-review.md#the-last-approval-marks-it-ready)).
   2. Right after it is ready (opened finished, or marked ready), run `gh pr merge <n> --auto --squash` with your own
      credentials. Auto-merge is approved for agent pull requests. Never merge
      with `GITHUB_TOKEN`; that merge does not start the deploy. Skip a pull

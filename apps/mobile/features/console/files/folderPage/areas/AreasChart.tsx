@@ -227,6 +227,7 @@ function PhoneTree({ tree, rootTitle, ctx }: { tree: AreaNode; rootTitle: string
 function More({ seat, ctx, shown, onHover, style }: { seat: Seat; ctx: Ctx; shown: boolean; onHover: () => void; style: object }) {
   return (
     <Pressable
+      role="button"
       onPress={(event: GestureResponderEvent) => ctx.onMenu(seat, pointOf(event))}
       onHoverIn={onHover}
       accessibilityLabel={`Options for ${seat.name}`}
@@ -352,6 +353,7 @@ function AreaBox({ node, level, ctx, fold }: { node: AreaNode; level: number; ct
       <More seat={seat} ctx={ctx} shown={hovered} onHover={() => setHovered(true)} style={styles.more} />
       {ctx.onAdd === null || ctx.compact ? null : (
         <Pressable
+          role="button"
           onPress={() => ctx.onAdd?.(seat)}
           onHoverIn={() => setHovered(true)}
           accessibilityLabel={`Add a sub-area under ${title}`}

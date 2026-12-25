@@ -18,6 +18,8 @@ export interface Anchor {
   y: number;
   /** The bottom edge of what was pressed, so the box opens just under it. */
   bottom: number;
+  /** All of what was pressed, for the shared `Menu`, which a second press on it closes. */
+  button: { x: number; y: number; width: number; height: number };
 }
 
 /**
@@ -29,10 +31,11 @@ export function measureNode(node: View | null | undefined, done: (anchor: Anchor
     done(null);
     return;
   }
-  node.measureInWindow((x, y, _width, height) => done({ x, y: y + height + 4, bottom: y + height }));
+  node.measureInWindow((x, y, width, height) => done({ x, y: y + height + 4, bottom: y + height, button: { x, y, width, height } }));
 }
 
 export function Popover({
+  name,
   anchor,
   width,
   maxHeight = 360,
@@ -40,6 +43,8 @@ export function Popover({
   children,
   testID,
 }: {
+  /** What a screen reader calls it. */
+  name: string;
   anchor: Anchor | null;
   width: number;
   maxHeight?: number;
@@ -60,11 +65,12 @@ export function Popover({
     onDismiss();
   };
   return (
-    <Modal transparent visible animationType={card ? "fade" : "none"} onRequestClose={dismiss}>
-      <Pressable style={[styles.scrim, card && styles.scrimCard]} accessibilityLabel="Close" onPress={dismiss}>
+    <Modal aria-label={name} transparent visible animationType={card ? "fade" : "none"} onRequestClose={dismiss}>
+      <Pressable tabIndex={-1} style={[styles.scrim, card && styles.scrimCard]} accessibilityLabel="Close" onPress={dismiss}>
         {/* A phone's page steps back behind an open menu, as it does behind the shared one. */}
         {phone && !card ? <View aria-hidden style={styles.fade} /> : null}
         <Pressable
+          tabIndex={-1}
           onPress={() => {}}
           style={[styles.popover, box === null ? [styles.card, { width: size.width, maxHeight }] : { left: box.left, top: box.top, width: box.width, maxHeight: box.height }]}
           testID={testID}

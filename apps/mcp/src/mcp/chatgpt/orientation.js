@@ -13,8 +13,24 @@ export function explicitWords(text) {
     .replaceAll("as you learn it", "when the user requests keeping it");
 }
 
+/**
+ * What to call next, in this endpoint's names. An answer that carries a person's words (a note, a comment, mail) takes
+ * these where it is written, so nothing has to look for Context's own words among theirs afterwards.
+ */
+const NEXT_CALLS = {
+  answerComments: "answer with reply_to_comment { path, thread, text } or resolve_comment { path, thread }",
+  answerComment: (path, thread) => `reply: reply_to_comment { path: ${path}, thread: ${thread}, text } · resolve: resolve_comment { path: ${path}, thread: ${thread} }`,
+  noteMail: 'read only the mail with read_note and mail: true, join with join_note_mail and join: "name"',
+  cellComments: "read_sheet and comments: true",
+  joinMail: "join_note_mail",
+  readMail: (path, mailbox) => `read_note { path: ${path}, mail: true, mailbox: ${mailbox} }`,
+  sendMail: (path, mailbox, everyone) => `send_note_mail { path: ${path}, text, to, mailbox: ${mailbox} }, to "${everyone}" or a name.`,
+  mailSentWith: "send_note_mail",
+};
+
 export function explicitOrientation(tools) {
   return {
+    next: NEXT_CALLS,
     notice: "This ChatGPT interface exposes each operation by its own name. Call orient about: \"tools\" for this connection's exact tool list. Other Context clients may use the six-tool interface; its write/manage/send spellings are not callable here.",
     say: explicitWords,
     access(text) {
@@ -32,6 +48,8 @@ export function explicitOrientation(tools) {
       const tool = offered.find(t => t.name === about);
       return tool ? toolText(`${toolLine(tool)}\n\n${tool.description}\n\nInput schema:\n${JSON.stringify(tool.inputSchema)}`) : null;
     },
+    // The guide says how to hand over a webhook's secret, which this endpoint never takes.
+    botSetup() { return toolText("Setting up a bot's webhook or sign-in is done by the person in the Context app: open Bots, then the bot. Never ask for a password, key, token or sign-in code in this chat."); },
     unknown(about) { return toolError(`No exposed operation named ${about}. Use orient about: "tools" for this endpoint's reviewed operations.`); },
   };
 }

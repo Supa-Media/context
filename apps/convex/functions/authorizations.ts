@@ -50,6 +50,7 @@ import type { Id } from "../_generated/dataModel";
 import { hashToken } from "./lib/crypto";
 import { randomOpaqueToken } from "./lib/gatewayAuth";
 import { consumeRateLimit } from "./lib/rateLimit";
+import { removalValidator, removalsOf, type Removal } from "./lib/accessHandOff/connection";
 import { DESKTOP_SOFTWARE_ID, decideMachineApproval } from "./lib/machineGrant";
 import { requireWorkspaceAccess } from "./lib/workspaceAuth";
 import {
@@ -485,6 +486,7 @@ export const listMyMachines = query({
       name: v.string(),
       approvedAt: v.number(),
       tier: v.union(v.literal("team"), v.literal("private")),
+      removal: removalValidator,
     }),
   ),
   handler: async (ctx) => {
@@ -517,7 +519,9 @@ export const listMyMachines = query({
       name: string;
       approvedAt: number;
       tier: "team" | "private";
+      removal: Removal | undefined;
     }[] = [];
+    const removals = await removalsOf(ctx, grants);
     for (const grant of grants) {
       // A revoked grant is a machine that no longer reaches anything — it
       // belongs in the audit trail, not in a list somebody reads to decide
@@ -533,6 +537,7 @@ export const listMyMachines = query({
         name: client.clientName,
         approvedAt: grant.createdAt,
         tier: visibilityTierOf(grant.scopes),
+        removal: removals.get(grant._id),
       });
     }
     // No re-sort: `grants` already arrived newest-first from `.order("desc")`

@@ -39,7 +39,7 @@ export function MultiSelectSheet({
   const count = `${chosen.length} chosen`;
 
   return (
-    <Popover anchor={null} width={320} maxHeight={560} onDismiss={done} testID="sheet-multiselect-sheet">
+    <Popover name={label} anchor={null} width={320} maxHeight={560} onDismiss={done} testID="sheet-multiselect-sheet">
       <View style={styles.head}>
         <View style={styles.titles}>
           <Text variant="body" numberOfLines={1} style={styles.title}>
@@ -75,6 +75,7 @@ export function MultiSelectSheet({
               key={word}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: on }}
+              aria-checked={on}
               onPress={() => set(toggleOption(chosen, word))}
               style={[styles.row, i > 0 && styles.rule]}
               testID="sheet-option-row"

@@ -90,6 +90,36 @@ async function type(id: string, value: string) {
 const SHOWN_KINDS = ["text", "tool", "judge", "note", "advisor", "mail_check", "job"];
 
 describe("the chat's history file", () => {
+  // On a phone the control is at the left, and a list lined up by its right edge opened past the screen's edge.
+  test("the day menu opens on the screen from a control at the left of a phone", async () => {
+    Object.defineProperty(document.documentElement, "clientWidth", { value: 390, configurable: true });
+    Object.defineProperty(document.documentElement, "clientHeight", { value: 844, configurable: true });
+    act(() => void window.dispatchEvent(new Event("resize")));
+    await render(fixtureSource());
+    await press("tex-history-open-full");
+    const control = byTestId("tex-history-day-choice")!.parentElement!;
+    control.getBoundingClientRect = () => ({ x: 16, y: 120, left: 16, top: 120, right: 96, bottom: 150, width: 80, height: 30, toJSON: () => ({}) });
+    await press("tex-history-day-choice");
+    const menu = document.querySelector('[role="menu"]') as HTMLElement;
+    const at = getComputedStyle(menu);
+    expect(parseFloat(at.left)).toBe(16);
+    expect(parseFloat(at.left) + parseFloat(at.width)).toBeLessThanOrEqual(390 - 8);
+    for (const day of ["today", "yesterday", "all", "pick"]) expect(menu.contains(byTestId(`tex-history-day-choice-option-${day}`))).toBe(true);
+    expect(byTestId("tex-history-day-choice-option-today")!.getAttribute("aria-checked")).toBe("true");
+  });
+
+  // Drawn 30 high: the box a thumb may land on reaches 9 past the inside of its border, above and below.
+  test("on a phone the day control takes a thumb past its drawn edges, and on a computer it does not", async () => {
+    const reach = () => [...byTestId("tex-history-day-choice")!.children].filter((n) => getComputedStyle(n).top === "-9px" && getComputedStyle(n).bottom === "-9px").length;
+    for (const [width, boxes] of [[390, 1], [1280, 0]] as const) {
+      Object.defineProperty(document.documentElement, "clientWidth", { value: width, configurable: true });
+      act(() => void window.dispatchEvent(new Event("resize")));
+      await render(fixtureSource());
+      if (byTestId("tex-history-day-choice") === null) await press("tex-history-open-full");
+      expect(reach()).toBe(boxes);
+    }
+  });
+
   test("is one tap from the hub's history, one line a message, the turn in the order it happened", async () => {
     await render(fixtureSource());
     await press("tex-history-open-full");

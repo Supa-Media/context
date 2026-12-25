@@ -82,7 +82,7 @@ export function SecretsSection({
 
       {saved ? (
         <Notice tone="ok" testID="admin-secret-saved">
-          <NoticeLine mark="✓" tone="ok">
+          <NoticeLine tone="ok">
             <Text style={styles.savedName}>{saved.name}</Text> set — fingerprint{" "}
             <Text style={styles.fingerprint}>{saved.fingerprint}</Text>
           </NoticeLine>

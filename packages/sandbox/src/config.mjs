@@ -395,7 +395,7 @@ export function denyList(env = process.env) {
  * keys, escaped strings, multiline values, and inline tables.
  */
 function gatewayTomlProblems(text) {
-  if (text.split(/\r?\n/).some(line => !line.trimStart().startsWith("#") && /\b(?:POOL_AUTH|POOL_CONVERTED|PREVIEW_POOL|PREVIEW_PRESENCE)\b/.test(line))) {
+  if (text.split(/\r?\n/).some(line => !line.trimStart().startsWith("#") && /\b(?:POOL_AUTH|POOL_CONVERTED|PREVIEW_POOL|PREVIEW_PRESENCE|PREVIEW_OBJECTS|PreviewObjects|PreviewAllObjects)\b/.test(line))) {
     return ["preview pool markers are reserved for the trusted deploy"];
   }
   const header = /^\[(?:[\w-]+(?:\.[\w-]+)*|\[[\w-]+(?:\.[\w-]+)*\])\]$/;
@@ -410,6 +410,19 @@ function gatewayTomlProblems(text) {
 /** Remove only the legacy gateway binding still carried by existing pull requests. */
 export function stripLegacySiteShots(text) {
   const binding = /^\[\[env\.preview\.services\]\]\r?\nbinding = "SITE_SHOTS"\r?\nservice = "context-site-shots-staging"\r?\n(?=(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?:\[|(?![\s\S])))/m;
+  return text.replace(binding, "");
+}
+
+/**
+ * A preview's gateway config without its two bindings into the Tex Worker's own objects (`TEX_CHAT` and `TEX_JOB`),
+ * which pull requests opened before 2026-12-24 still carry. No code in the gateway reads either: Tex's Worker reaches
+ * its chats and jobs itself. A binding names a class, and Cloudflare refuses one whose class is gone, so while a
+ * gateway bound these two a preview's Tex had to keep a Durable Object namespace for each. Without them it can run
+ * every class in one (Supa-Media/tex, docs/decisions/testing/preview-environments.md). Only the preview's exact
+ * blocks go; staging's and production's stay.
+ */
+export function stripTexObjects(text) {
+  const binding = /^\[\[env\.preview\.durable_objects\.bindings\]\]\r?\nname = "(?:TEX_CHAT"\r?\nclass_name = "TexChat|TEX_JOB"\r?\nclass_name = "TexJob)"\r?\nscript_name = "context-agent-__PREVIEW__"\r?\n(?=(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?:\[|(?![\s\S])))/gm;
   return text.replace(binding, "");
 }
 
@@ -518,7 +531,7 @@ function main(argv) {
         problems.push(`${source.source} is missing`);
       } else {
         const raw = readFileSync(sourcePath, "utf8");
-        const rendered = renderConfig(source.id === "mcp" ? stripLegacySiteShots(raw) : raw, { pr: options.pr, subdomain: options.subdomain });
+        const rendered = renderConfig(source.id === "mcp" ? stripTexObjects(stripLegacySiteShots(raw)) : raw, { pr: options.pr, subdomain: options.subdomain });
         problems.push(...renderedProblems(rendered, source.kind, { pr: options.pr, deny }));
         problems.push(...deployKeyProblems(rendered, source.kind));
         if (problems.length === 0) {

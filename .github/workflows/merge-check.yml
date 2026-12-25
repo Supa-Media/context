@@ -1,0 +1,109 @@
+# The one check a pull request waits for (Dev2, 2026-12-24;
+# docs/decisions/testing/ci-pipelines.md, "One check before a merge").
+#
+# One job on one machine runs `pnpm check`, the command everyone runs before a
+# push: every guard in fast-guards.yml (leaked secrets, public values, who may see
+# what a workflow holds), the app typecheck, the architecture check, and the
+# gateway, mobile and Convex tests the change reaches, up to precheck's caps.
+#
+# "Merge check" is the only name main's branch protection requires. The job has no
+# `if:` and no `needs:`, so it can't be skipped: GitHub counts a skipped required
+# check as a pass. What precheck leaves out runs on main in full-checks.yml, and a
+# failure there stops the production deploy.
+#
+# `edited`, `labeled` and `unlabeled` start it again: the guards read the title,
+# the description and labels (a trivial or hotfix label lets the project-link
+# check through, and a `hold` label fails the check), so any of them can change
+# the result. The new run shares the concurrency group below, so
+# `cancel-in-progress` drops the run for the old words or labels.
+name: Merge check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  merge_group:
+    types: [checks_requested]
+
+# Read only, and no secret: this job runs the branch's own code.
+permissions:
+  contents: read
+  pull-requests: read
+  # pr-follows.mjs reads the run a "Ran for real:" line links, and this branch's
+  # earlier refusals.
+  actions: read
+  checks: read
+
+# A newer push cancels the run for the older commit.
+concurrency:
+  group: merge-check-${{ github.event.pull_request.number || github.event.merge_group.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  merge-check:
+    name: Merge check
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      # The trial merge and its parents. The first parent is main as this change
+      # would land on it, which is what precheck compares against.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # First after checkout, before dependencies are installed: a pull request
+      # with a label starting with `hold` fails here. The labels are read live
+      # from the API; on merge_group, for the pull request the group was built
+      # for and every one ahead of it (scripts/check-hold-label.mjs).
+      - name: No hold label is on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: node scripts/check-hold-label.mjs
+
+      - name: Name the commit this change lands on
+        run: git update-ref refs/remotes/origin/main "$(git rev-parse HEAD^1)"
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Saved by `The app typechecks` in ci.yml on main. tsc checks content hashes,
+      # so an old copy can't let a wrong file pass.
+      - name: Restore the app typecheck
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/mobile/.tsbuildinfo
+          key: app-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            app-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/tsconfig.json') }}-
+
+      # The same for `The Convex deploy typecheck passes`.
+      - name: Restore the Convex typecheck
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/convex/.tsbuildinfo
+          key: convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-
+
+      # The names below are the ones fast-guards.yml's steps read.
+      # `node scripts/precheck.mjs --self-test` fails when one is missing.
+      - name: pnpm check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
+          EVENT_BODY: ${{ github.event.pull_request.body }}
+        run: pnpm check

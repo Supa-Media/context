@@ -102,9 +102,10 @@ function rowOut(row) {
 
 /**
  * The tree's file operations over `sql`. `mintId()` names a row the object creates (a folder a move or a new
- * folder stands up); it defaults to the object's own id shape (`objectRowId`).
+ * folder stands up); it defaults to the object's own id shape (`objectRowId`). `keepsFolder(row)` names a folder that
+ * stays when a move empties it.
  */
-export function treeOps(sql, { mintId = objectRowId } = {}) {
+export function treeOps(sql, { mintId = objectRowId, keepsFolder = () => false } = {}) {
   const liveAt = (path) => all(sql.exec("SELECT * FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY at DESC LIMIT 1", path))[0] ?? null;
   const goneFolderAt = (path) =>
     all(sql.exec("SELECT * FROM ws_rows WHERE path = ? AND gone = 1 AND kind = 'folder' ORDER BY at DESC LIMIT 1", path))[0] ?? null;
@@ -203,7 +204,7 @@ export function treeOps(sql, { mintId = objectRowId } = {}) {
       const folder = liveAt(path);
       if (folder === null || folder.kind !== "folder" || folder.role !== null) break;
       if (!path.includes("/") && jobOfName(path) !== null) break;
-      if (anyLiveChild(path)) break;
+      if (anyLiveChild(path) || keepsFolder(folder)) break;
       const at = stamp(folder, now);
       sql.exec("UPDATE ws_rows SET gone = 1, at = ? WHERE id = ?", at, folder.id);
       claim(folder.id, ["gone"], at);

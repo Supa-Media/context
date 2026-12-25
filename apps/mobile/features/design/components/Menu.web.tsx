@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import type { MenuActionId, MenuItem } from "../../console/files/menu";
@@ -20,10 +20,12 @@ import {
   fixedAt,
   scrollDismisses,
 } from "./menuGeometry";
-import { useThemedStyles, type Colors, type Shadows } from "../theme";
+import { useColors, useThemedStyles, type Colors, type Shadows } from "../theme";
 import { ItemRow, MenuHeading, Row, Separator } from "./MenuRow";
+import { focusedControl, giveFocusBack, isOnAnchor, mayTake, takePress } from "./menuPress";
 import { Icon } from "./Icon";
 import { useSharedReducedMotion } from "./Reveal";
+import { arriveAlone, leaveBehind } from "../leaving";
 import { densityFor } from "../../app/frame";
 
 /**
@@ -129,6 +131,42 @@ function fadeIn(reduced: boolean): StyleProp<ViewStyle> {
   return reduced ? null : arriving.fade;
 }
 
+/**
+ * How a menu comes and goes around the others (UI guide, section 6).
+ *
+ * Dismissed, it leaves at the quick speed, shrinking back toward where it grew
+ * from (`leaveBehind`). One whose item was chosen leaves at once, so what the
+ * choice opens arrives alone: `chose()` says so before the menu is taken away.
+ * Either way a phone's page steps forward again at the quick speed rather
+ * than snapping bright. And a menu arrives alone: one still fading from a
+ * moment ago goes at once, so two menus are never drawn over each other.
+ *
+ * The control the menu was opened from has the focus again once it is gone: a
+ * press on a row takes the focus into the menu, and it would go with the row.
+ */
+function useLeaving(parts: () => { menus: readonly (HTMLElement | null)[]; veil?: HTMLElement | null }): () => void {
+  const chosen = useRef(false);
+  const latest = useRef(parts);
+  latest.current = parts;
+  useLayoutEffect(() => {
+    // A menu does not dim the page: a question still leaving loses its card and keeps fading its dimming.
+    arriveAlone("popup", true);
+    const control = focusedControl();
+    return () => {
+      const { menus, veil } = latest.current();
+      giveFocusBack(control, menus);
+      leaveBehind(veil ?? null, { layer: "veil" });
+      if (chosen.current) return;
+      for (const menu of menus) {
+        if (menu !== null) leaveBehind(menu, { to: `scale(.94) translateY(${menu.style.transformOrigin.includes("bottom") ? 6 : -6}px)` });
+      }
+    };
+  }, []);
+  return () => {
+    chosen.current = true;
+  };
+}
+
 /* -------------------------------------------------------------------------- */
 /*                                 the popover                                */
 /* -------------------------------------------------------------------------- */
@@ -163,7 +201,7 @@ function Panel({
   const height = pointerRowHeight(items);
   return (
     <View ref={nodeRef} role="menu" testID={testID} style={[styles.panel, fixedAt(box), arrive]}>
-      {title === undefined ? null : <MenuHeading title={title} detail={titleDetail} />}
+      {title === undefined ? null : <MenuHeading title={title} detail={titleDetail} touch={false} />}
       {header ?? null}
       {items.map((item, index) => (
         <View key={item.id}>
@@ -197,6 +235,9 @@ function Popover<Id extends string = MenuActionId>({
   const view = useWindowDimensions();
   const rootNode = useRef<HTMLElement | null>(null);
   const subNode = useRef<HTMLElement | null>(null);
+  const chose = useLeaving(() => ({ menus: [rootNode.current, subNode.current] }));
+  const latestAnchor = useRef(anchor);
+  latestAnchor.current = anchor;
 
   /** The submenu's parent, by id, and whether the keyboard is inside it. */
   const [openId, setOpenId] = useState<Id | null>(null);
@@ -228,6 +269,7 @@ function Popover<Id extends string = MenuActionId>({
         );
 
   const close = (id: Id) => {
+    chose();
     onSelect(id);
     onDismiss();
   };
@@ -248,6 +290,8 @@ function Popover<Id extends string = MenuActionId>({
       const target = event.target as Node | null;
       if (target !== null && rootNode.current?.contains(target) === true) return;
       if (target !== null && subNode.current?.contains(target) === true) return;
+      // The control that opened the menu closes it; any other press outside does its own work too.
+      if (mayTake(event) && isOnAnchor(event, latestAnchor.current)) takePress(event, false);
       onDismiss();
     };
     const onScroll = (event: Event) => {
@@ -394,7 +438,8 @@ function Popover<Id extends string = MenuActionId>({
           */
           const id = item.id as Id;
           if (item.items !== undefined) {
-            setOpenId(openId === id ? null : id);
+            // Pointing at the row has opened its submenu already, so a press keeps it rather than shutting it.
+            setOpenId(id);
             setInSub(false);
             setFocus(index);
             return;
@@ -444,8 +489,9 @@ function Popover<Id extends string = MenuActionId>({
  * row, so the way out of it is a row of its own, in the same place every time.
  *
  * It arrives as every menu does (`arrival`), with the page behind it stepped
- * back. Dismissal is the wide popover's: an outside press, Escape, a scroll
- * of the page under it, or the window losing focus. A scroll of its own list
+ * back. Dismissal is the wide popover's: an outside press (which here closes
+ * the menu and nothing more), Escape, a scroll of the page under it, or the
+ * window losing focus. A scroll of its own list
  * does not dismiss it, so a long menu scrolls inside itself.
  */
 function Compact<Id extends string = MenuActionId>({
@@ -460,8 +506,11 @@ function Compact<Id extends string = MenuActionId>({
 }: MenuProps<Id>) {
   const view = useWindowDimensions();
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const reduced = useSharedReducedMotion();
   const rootNode = useRef<HTMLElement | null>(null);
+  const fadeNode = useRef<HTMLElement | null>(null);
+  const chose = useLeaving(() => ({ menus: [rootNode.current], veil: fadeNode.current }));
   const items = sheet?.items ?? pointerItems;
   /** The submenu's parent, by id, so a re-render with new items cannot leave a stale page on screen. */
   const [openId, setOpenId] = useState<Id | null>(null);
@@ -486,6 +535,8 @@ function Compact<Id extends string = MenuActionId>({
     const onPointerDown = (event: Event) => {
       const target = event.target as Node | null;
       if (target !== null && rootNode.current?.contains(target) === true) return;
+      // Under a thumb the page is stepped back and the press only closes the menu, as on iOS and Android.
+      if (mayTake(event)) takePress(event, true);
       onDismiss();
     };
     const onScroll = (event: Event) => {
@@ -516,7 +567,14 @@ function Compact<Id extends string = MenuActionId>({
   // stacking context would otherwise bound this box's z-order.
   return createPortal(
     <>
-    <View aria-hidden style={[styles.fade, fadeFrom(anchor), fadeIn(reduced)]} testID="menu-fade" />
+    <View
+      ref={(node) => {
+        fadeNode.current = node as HTMLElement | null;
+      }}
+      aria-hidden
+      style={[styles.fade, fadeFrom(anchor), fadeIn(reduced)]}
+      testID="menu-fade"
+    />
     <View
       ref={(node) => {
         rootNode.current = node as HTMLElement | null;
@@ -525,7 +583,7 @@ function Compact<Id extends string = MenuActionId>({
       testID="menu-root"
       style={[styles.panel, fixedAt(roomFor(box, parent === null && (sheet?.header ?? header) !== undefined, view)), arrival(box, anchor, reduced)]}
     >
-      {parent === null && title !== undefined ? <MenuHeading title={title} detail={titleDetail} /> : null}
+      {parent === null && title !== undefined ? <MenuHeading title={title} detail={titleDetail} touch /> : null}
       {parent === null ? (sheet?.header ?? header ?? null) : null}
       {parent === null ? null : (
         <>
@@ -535,7 +593,7 @@ function Compact<Id extends string = MenuActionId>({
             testID="menu-back"
             label={parent.label}
             accessibilityLabel={`Back to ${parent.label}`}
-            leading={<Icon name="chevronLeft" size={20} />}
+            leading={<Icon name="chevronLeft" size={20} color={colors.muted} />}
             touch
             onActivate={() => setOpenId(null)}
           />
@@ -556,6 +614,7 @@ function Compact<Id extends string = MenuActionId>({
                 setOpenId(item.id);
                 return;
               }
+              chose();
               onSelect(item.id);
               onDismiss();
             }}

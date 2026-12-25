@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { APP_WAITS_MS, metricLineOf, metricTable, startOf, unfinished } from "./metric-read-timings.mjs";
+import { APP_WAITS_MS, STEPS, endings, followedOf, followedText, metricLineOf, metricTable, startOf, toFollow, unfinished } from "./metric-read-timings.mjs";
 
 const from = Date.parse("2026-12-24T03:30:00Z");
 const event = (more = {}, at = from) => ({ timestamp: at, source: { event: "metric_readings", status: 200, asked: 33, ms: 1_200, ...more } });
@@ -32,6 +32,37 @@ test("a read that started and logged no answer is counted", () => {
   assert.equal(startOf({ ...start, source: JSON.stringify(start.source) }), from);
   assert.equal(startOf(event()), null);
   assert.equal(unfinished([from, from + 1], [metricLineOf(event())]), 1);
+});
+
+test("a read is followed to its end in numbers and known words only", () => {
+  const line = (source, more = {}) => followedOf({ timestamp: from, source, ...more });
+  const lines = [
+    line({ event: "metric_readings_step", step: "sheet", n: 2, chars: 4_000_000, ms: 900 }),
+    line({ event: "metric_readings_step", step: "data/secret.csv", ms: 950 }),
+    line("Worker exceeded memory limit. @someone/private.md", { $workers: { outcome: "exceededMemory", cpuTimeMs: 1_500, wallTimeMs: 2_000 } }),
+    line({ message: "private words" }, { $workers: { outcome: "private" } }),
+  ];
+  const text = followedText(lines);
+  assert.equal(text, "4 lines; steps: sheet 2 (4000000 chars) at 900 ms; ended: exceededMemory; stopped by: memory limit; CPU 1500 ms; wall 2000 ms");
+  assert.equal(followedText([]), "0 lines; steps: none; ended: not said; stopped by: not said; CPU not said ms; wall not said ms");
+});
+
+test("the unfinished are followed first, then the slowest", () => {
+  const requests = Array.from({ length: 12 }, (_, n) => ({ at: from + n, id: `r${n}` }));
+  const took = new Map(requests.slice(2).map(({ id }, n) => [id, n * 100]));
+  assert.deepEqual(toFollow(requests, took).map(({ id }) => id), ["r1", "r0", "r11", "r10", "r9", "r8", "r7", "r6", "r5", "r4"]);
+});
+
+test("how the gateway's requests ended is added up by Cloudflare's own names, and a refusal says nothing", async () => {
+  const groups = [{ sum: { requests: 2 }, dimensions: { status: "exceededMemory" } }, { sum: { requests: 3 }, dimensions: { status: "exceededMemory" } }, { sum: { requests: 1 }, dimensions: { status: "words" } }];
+  const fetchImpl = async () => Response.json({ data: { viewer: { accounts: [{ workersInvocationsAdaptive: groups }] } } });
+  assert.deepEqual(await endings({ from, to: from + 1, fetchImpl }), { exceededMemory: 5, other: 1 });
+  assert.equal(await endings({ from, to: from + 1, fetchImpl: async () => Response.json({ errors: [{}] }, { status: 403 }) }), null);
+});
+
+test("the steps followed are the ones the gateway logs", () => {
+  const route = readFileSync(new URL("../apps/mcp/src/live/metricsRoute.js", import.meta.url), "utf8");
+  assert.deepEqual([...route.matchAll(/\bstep\("(\w+)"/g)].map(([, name]) => name).sort(), [...STEPS].sort());
 });
 
 test("late means later than the app waits", () => {

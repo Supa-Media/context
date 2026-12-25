@@ -1,0 +1,105 @@
+# So a server's unhandled error reads back in PostHog as our own source line (scripts/server-source-map.mjs): build the
+# Worker once more, upload that bundle's map, and answer the setting its deploy hands the Worker.
+#
+# A job of its own, because `posthog-cli` is not covered by our lockfile and its install script downloads a program. No
+# deploy or Worker secret is here: only PostHog's key, and only in the step that uploads. The deploy does not trust the
+# answer either; it builds the bundle itself and takes the setting only when both agree.
+#
+# PostHog being down, slow or turned off costs a deploy its frames, never the deploy: every step has a time limit, a
+# failure here is not a failed run, and the callers deploy whatever this job's result was.
+name: Upload a server's source map
+
+on:
+  workflow_call:
+    inputs:
+      folder:
+        description: The Worker's folder, from the repository's root.
+        type: string
+        required: true
+      bundle:
+        description: The file name Wrangler bundles it into.
+        type: string
+        required: true
+      release:
+        description: Its release name in PostHog.
+        type: string
+        required: true
+    outputs:
+      setting:
+        description: The Worker's ERROR_SOURCE_MAP. Empty unless the upload worked.
+        value: ${{ jobs.upload.outputs.setting }}
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    name: Upload source map
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
+    environment: production
+    continue-on-error: true
+    # Above the steps' own limits together, so a slow step fails by itself instead of the job being cancelled.
+    timeout-minutes: 10
+    outputs:
+      setting: ${{ steps.upload.outputs.setting }}
+    steps:
+      # The way back: repository variable SERVER_SOURCE_MAPS=0. It is read in the shell, not in an `if:`: an unset
+      # variable is null, and GitHub compares null equal to '0', so `vars.X != '0'` skipped this job in production
+      # while the variable was unset (run 51637623894; deploy-router.yml).
+      - name: Is this turned on
+        id: switch
+        timeout-minutes: 1
+        env:
+          SERVER_SOURCE_MAPS: ${{ vars.SERVER_SOURCE_MAPS }}
+        run: |
+          if [ "${SERVER_SOURCE_MAPS:-}" = "0" ]; then
+            echo "Server source maps are off (SERVER_SOURCE_MAPS=0)."
+          else
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.switch.outputs.on == 'true'
+        timeout-minutes: 1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        if: steps.switch.outputs.on == 'true'
+        timeout-minutes: 1
+      # No shared cache: a deploy job installs from it.
+      - uses: actions/setup-node@v5
+        if: steps.switch.outputs.on == 'true'
+        timeout-minutes: 1
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Build the bundle
+        if: steps.switch.outputs.on == 'true'
+        timeout-minutes: 3
+        env:
+          FOLDER: ${{ inputs.folder }}
+        run: |
+          set -euo pipefail
+          # The braces matter: `./apps/mcp...` is the gateway alone, without the workspace packages it bundles.
+          pnpm install --filter "{$FOLDER}..." --frozen-lockfile
+          cd "$FOLDER"
+          pnpm exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bundle" > /dev/null
+
+      - name: Install posthog-cli
+        if: steps.switch.outputs.on == 'true'
+        timeout-minutes: 1
+        run: npm install --prefix "$RUNNER_TEMP/posthog-tools" --no-save --no-audit --no-fund @posthog/cli@0.20.3
+
+      - name: Upload the map
+        if: steps.switch.outputs.on == 'true'
+        id: upload
+        timeout-minutes: 2
+        env:
+          BUNDLE: ${{ inputs.bundle }}
+          RELEASE: ${{ inputs.release }}
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+          EXPO_PUBLIC_POSTHOG_HOST: ${{ vars.EXPO_PUBLIC_POSTHOG_HOST || secrets.EXPO_PUBLIC_POSTHOG_HOST }}
+        run: |
+          set -euo pipefail
+          POSTHOG_CLI="$RUNNER_TEMP/posthog-tools/node_modules/.bin/posthog-cli" node scripts/server-source-map.mjs upload "$RUNNER_TEMP/bundle/$BUNDLE" "$RELEASE" >> "$GITHUB_OUTPUT"

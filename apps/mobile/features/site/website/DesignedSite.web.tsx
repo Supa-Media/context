@@ -22,6 +22,7 @@ import { SITE_BASE_CSS, SITE_SCOPE_CLASS, googleFontsUrl, type ResolvedWebsitePa
 import { emojiPictures } from "../../share/emojiPictures";
 import { publishedImages } from "../../share/publishedImages";
 import { PREFETCH_LIMIT } from "../siteAnswers";
+import { stopRecordingForVisit } from "../../observability/client";
 import { designedPageHtml, sitePathOf } from "./designHtml";
 import { loadTurnstile, SITE_KEY } from "../../share/HumanCheck.web";
 import { wireSiteForms, type SiteFormCheck, type SiteFormSubmit } from "./siteForms";
@@ -100,6 +101,8 @@ export function DesignedSite({
   // The sheet is adopted, not written into a <style>, so a style policy cannot
   // refuse it (`siteSheet.ts`); a browser that cannot adopt keeps the element.
   const [inlineStyle, setInlineStyle] = useState(() => !canAdoptSheets());
+  // Before the sheet below: a session recording keeps stylesheets as written, and this one is the site's own.
+  useLayoutEffect(stopRecordingForVisit, []);
   useLayoutEffect(() => {
     if (inlineStyle) return;
     const release = adoptSiteSheet(css);

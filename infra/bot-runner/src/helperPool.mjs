@@ -15,6 +15,7 @@ import { messagesPrompt } from "./threadMessages.mjs";
 import { peoplePrompt } from "./peopleNote.mjs";
 import { STDERR_TAIL, stderrTail } from "./scrub.mjs";
 import { threadRecords } from "./threadRecords.mjs";
+import { noteVictims, oomWatch } from "./oomVictims.mjs";
 export { STDERR_TAIL, stderrTail };
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -240,6 +241,9 @@ async function execute(command, input, children, usage, stats, save, model, deta
   }
 }
 
+/** What marks every process of a helper, in its environment, so one left behind can be found (`texPool.mjs` `reap`). */
+export const helperTag = (dir, group) => `${dir}:${group}`;
+
 /** Kills every running helper and records why, so its failure says it was stopped rather than that it crashed. */
 function stopAll(children, why) {
   for (const child of children) {
@@ -289,7 +293,11 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     said.steps = said.steps.map((step) => ({ ...step, text: stderrTail(step.text, 80) })).filter((step) => step.text);
     reports.get(group)?.(said);
   };
+  const oom = oomWatch();
+  const nameKills = () => { try { if (noteVictims(stats, oom, children)) save(); } catch { /* the note still counts the kill */ } };
   const sampler = setInterval(() => {
+    // First, while a helper the kernel ended a moment ago is the only thing that changed.
+    nameKills();
     try { sampleHelpers(stats, children, limitMiB); } catch { /* the next reading tries again */ }
     for (const group of reports.keys()) report(group);
     board.flush();
@@ -357,7 +365,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         const noted = Promise.resolve(notes?.start({ group, model, tasks })).catch(() => null);
         const job = noted.then((note) => { shown = note; return execute(command, input + stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
           ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
-          : ""), children, usage, stats, save, model, detail, thread, { ...messageEnv(dir, note, group), ...record.env }, idleMs); })
+          : ""), children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ...messageEnv(dir, note, group), ...record.env }, idleMs); })
           .catch(() => ({ status: "failed", reason: "supervisor" }))
           .then(async (result) => {
             detail.status = result.status;
@@ -400,6 +408,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     }
   } finally {
     clearInterval(sampler);
+    nameKills();
     stopAll(children, "shutdown");
     await Promise.allSettled(active.values());
     save();

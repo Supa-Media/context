@@ -7,12 +7,16 @@
 //! Both start in their own process group so a cancel or a deadline stops
 //! everything the agent started, not only the tool.
 
+use crate::busy::Watch;
 use crate::cli::CliEvent;
+use crate::failures::{Calls, Failures};
 use crate::protocol::{
-    Assign, Outcome, RunnerMsg, Said, SaidKind, Session, Step, TokenUsage, Tool, Usage,
+    Assign, Delivered, DeliveredState, Outcome, RunPhase, RunState, RunnerMsg, Said, SaidKind,
+    Session, Step, TokenUsage, Tool, Usage,
 };
 use crate::run::{deliver_text, interrupt_text, save_record, RunInput, RunRecord, Spent};
 use crate::state::State;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -25,6 +29,8 @@ pub enum Driver {
         exe: PathBuf,
         args: Vec<String>,
         cwd: PathBuf,
+        /// The whole environment, for a run held to its folder (`confine.rs`); the runner's own when None.
+        env: Option<Vec<(String, String)>>,
         first: String,
     },
     Codex {
@@ -45,6 +51,7 @@ pub struct DriveOutcome {
     pub outcome: Outcome,
     pub answer: String,
     pub error: Option<String>,
+    pub failures: Failures,
 }
 
 /// How often spent time is handed to the ledger while a run goes.
@@ -67,7 +74,7 @@ fn after_answer(a: &Assign) -> Duration {
 pub async fn drive(
     d: Driver,
     a: &Assign,
-    mut inputs: mpsc::Receiver<RunInput>,
+    inputs: &mut mpsc::Receiver<RunInput>,
     out: &mpsc::Sender<RunnerMsg>,
     record: &mut RunRecord,
     state: &State,
@@ -87,14 +94,23 @@ pub async fn drive(
         tokens: TokenUsage::default(),
         codex_prev: (0, 0),
         unreported_tokens: 0,
+        last_word: Instant::now(),
+        tool: None,
+        watch: Watch::default(),
+        messages: HashMap::new(),
+        calls: Calls::default(),
     };
-    let outcome = match d {
+    let mut outcome = match d {
         Driver::Claude {
             exe,
             args,
             cwd,
+            env,
             first,
-        } => claude(exe, args, cwd, first, &mut inputs, deadline, &mut sink).await,
+        } => {
+            let started = spawn(&exe, &args, &cwd, true, false, env);
+            claude(started, first, inputs, deadline, &mut sink).await
+        }
         Driver::Codex {
             exe,
             cwd,
@@ -115,10 +131,14 @@ pub async fn drive(
                 network,
                 read_only,
             };
-            codex(spec, thread, first, &mut inputs, deadline, &mut sink).await
+            codex(spec, thread, first, inputs, deadline, &mut sink).await
         }
     };
     sink.tick(true).await;
+    sink.over(inputs).await;
+    if a.is_node() {
+        outcome.failures = sink.calls.failures();
+    }
     outcome
 }
 
@@ -134,9 +154,97 @@ struct Sink<'a> {
     tokens: TokenUsage,
     codex_prev: (u64, u64),
     unreported_tokens: u64,
+    /// When the tool last said anything or its processes were last seen at work, for `checkRun`.
+    last_word: Instant,
+    /// The tool's own process, once started.
+    tool: Option<u32>,
+    watch: Watch,
+    /// Each message that asked for an `ack`, and what became of it: a repeat is answered again and never taken twice.
+    messages: HashMap<String, DeliveredState>,
+    calls: Calls,
 }
 
 impl Sink<'_> {
+    /// Whether to take this message. A repeat of one that asked for an `ack` is answered as before instead.
+    async fn takes(&mut self, id: &str, ack: Option<bool>) -> bool {
+        match self.messages.get(id) {
+            Some(state) if ack == Some(true) => {
+                let state = *state;
+                self.became(id, ack, state).await;
+                false
+            }
+            _ => true,
+        }
+    }
+
+    /// Says what became of a message, when its sender asked.
+    async fn became(&mut self, id: &str, ack: Option<bool>, state: DeliveredState) {
+        if ack != Some(true) {
+            return;
+        }
+        self.messages.insert(id.into(), state);
+        let _ = self
+            .out
+            .send(RunnerMsg::Delivered(Delivered {
+                run_id: self.a.run_id.clone(),
+                message_id: id.into(),
+                state,
+            }))
+            .await;
+    }
+
+    /// A turn or a helper at work in silence (a long build, a test run) is said to be at work, so nobody takes it for
+    /// stuck and stops it.
+    async fn look(&mut self) {
+        let Some(tool) = self.tool.filter(|_| self.a.is_node()) else {
+            return;
+        };
+        if self.watch.busy(tool).await {
+            self.last_word = Instant::now();
+            let usage = Usage {
+                busy: Some(true),
+                ..self.usage()
+            };
+            let _ = self.out.try_send(RunnerMsg::Usage(usage));
+        }
+    }
+
+    async fn check(&mut self, ask_id: String) {
+        self.look().await;
+        let _ = self
+            .out
+            .send(RunnerMsg::RunState(RunState {
+                ask_id,
+                run_id: self.a.run_id.clone(),
+                state: RunPhase::Running,
+                idle_ms: Some(self.last_word.elapsed().as_millis() as u64),
+            }))
+            .await;
+    }
+
+    /// The tool is over: whatever was held for it, or is still on its way in, was read by nobody.
+    async fn over(&mut self, inputs: &mut mpsc::Receiver<RunInput>) {
+        let held: Vec<String> = self
+            .messages
+            .iter()
+            .filter(|(_, s)| **s == DeliveredState::Queued)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in held {
+            self.became(&id, Some(true), DeliveredState::Gone).await;
+        }
+        while let Ok(input) = inputs.try_recv() {
+            let (id, ack) = match input {
+                RunInput::Mail(m) => (m.message_id, m.ack),
+                RunInput::Interrupt(i) => (i.message_id, i.ack),
+                _ => continue,
+            };
+            if self.takes(&id, ack).await {
+                self.became(&id, ack, DeliveredState::Gone).await;
+            }
+        }
+    }
+
     fn usage(&self) -> Usage {
         Usage {
             run_id: self.a.run_id.clone(),
@@ -166,6 +274,7 @@ impl Sink<'_> {
 
     /// Handles one event; returns the turn's end when it is one.
     async fn event(&mut self, ev: CliEvent) -> Option<(bool, Option<String>)> {
+        self.last_word = Instant::now();
         match ev {
             CliEvent::Session(id) => {
                 if !id.is_empty() && id != self.record.session {
@@ -182,6 +291,7 @@ impl Sink<'_> {
             }
             CliEvent::Step(s) => {
                 self.record.last_step += 1;
+                self.calls.began(&s, self.record.last_step);
                 save_record(self.state, self.record);
                 let some = |v: String| Some(v).filter(|v| !v.is_empty());
                 // Steps are best effort: a full queue (offline) drops them.
@@ -194,6 +304,7 @@ impl Sink<'_> {
                     at: now_ms(),
                 }));
             }
+            CliEvent::CallFailed(id) => self.calls.failed(&id),
             CliEvent::Text(t) => {
                 self.said(SaidKind::Text, &t);
                 self.answer = t;
@@ -260,6 +371,7 @@ impl Sink<'_> {
             outcome,
             answer: std::mem::take(&mut self.answer),
             error,
+            failures: Failures::default(),
         }
     }
 }
@@ -276,27 +388,33 @@ fn spawn(
     args: &[String],
     cwd: &PathBuf,
     stdin: bool,
+    // Its complaints too, beside its events: Codex says there, and nowhere else, that a thread is gone.
+    stderr: bool,
+    env: Option<Vec<(String, String)>>,
 ) -> std::io::Result<(Child, mpsc::Receiver<String>)> {
     let mut cmd = Command::new(exe);
     cmd.args(args)
         .current_dir(cwd)
         .stdin(if stdin { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(if stderr {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .kill_on_drop(true);
+    if let Some(env) = env {
+        cmd.env_clear().envs(env);
+    }
     #[cfg(unix)]
     cmd.process_group(0);
     let mut child = cmd.spawn()?;
     let stdout = child.stdout.take().expect("piped stdout");
     let (tx, rx) = mpsc::channel(256);
-    tokio::spawn(async move {
-        let mut lines = BufReader::new(stdout).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            if tx.send(line).await.is_err() {
-                break;
-            }
-        }
-    });
+    if let Some(stderr) = child.stderr.take() {
+        tokio::spawn(forward(stderr, tx.clone()));
+    }
+    tokio::spawn(forward(stdout, tx));
     Ok((child, rx))
 }
 
@@ -323,11 +441,30 @@ fn sigint(child: &Child) {
     }
 }
 
-async fn write_line(stdin: &mut Option<ChildStdin>, line: String) {
+async fn forward(from: impl tokio::io::AsyncRead + Unpin, to: mpsc::Sender<String>) {
+    let mut lines = BufReader::new(from).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        if to.send(line).await.is_err() {
+            break;
+        }
+    }
+}
+
+/// False when the tool no longer reads.
+async fn write_line(stdin: &mut Option<ChildStdin>, line: String) -> bool {
     if let Some(s) = stdin.as_mut() {
         if s.write_all(format!("{line}\n").as_bytes()).await.is_err() || s.flush().await.is_err() {
             *stdin = None;
         }
+    }
+    stdin.is_some()
+}
+
+fn written(took: bool) -> DeliveredState {
+    if took {
+        DeliveredState::Written
+    } else {
+        DeliveredState::Gone
     }
 }
 
@@ -336,25 +473,25 @@ fn ended(outcome: Outcome, error: &str) -> DriveOutcome {
         outcome,
         answer: String::new(),
         error: Some(error.into()),
+        failures: Failures::default(),
     }
 }
 
 async fn claude(
-    exe: PathBuf,
-    args: Vec<String>,
-    cwd: PathBuf,
+    started: std::io::Result<(Child, mpsc::Receiver<String>)>,
     first: String,
     inputs: &mut mpsc::Receiver<RunInput>,
     deadline: tokio::time::Instant,
     sink: &mut Sink<'_>,
 ) -> DriveOutcome {
-    let Ok((mut child, mut lines)) = spawn(&exe, &args, &cwd, true) else {
+    let Ok((mut child, mut lines)) = started else {
         return ended(Outcome::Failed, "the tool did not start");
     };
+    sink.tool = child.id();
     let mut stdin = child.stdin.take();
     write_line(&mut stdin, crate::claude::user_line(&first)).await;
-    let mut pending: Vec<String> = vec![];
-    let mut after_interrupt: Option<String> = None;
+    // What to read once the interrupted step stops: (message id, whether it asked for an ack, words).
+    let mut after_interrupt: Vec<Held> = vec![];
     let mut last: Option<(bool, Option<String>)> = None;
     let mut answered: Option<tokio::time::Instant> = None;
     let mut tick = tokio::time::interval(TICK);
@@ -364,12 +501,11 @@ async fn claude(
                 let Some(line) = line else { break };
                 for ev in crate::claude::parse(&line) {
                     if let Some(done) = sink.event(ev).await {
-                        if let Some(text) = after_interrupt.take() {
+                        if !after_interrupt.is_empty() {
                             // The interrupted turn ended; the same session reads the message next.
-                            write_line(&mut stdin, crate::claude::user_line(&text)).await;
-                        } else if !pending.is_empty() {
-                            write_line(&mut stdin, crate::claude::user_line(&pending.join("\n\n"))).await;
-                            pending.clear();
+                            let next = std::mem::take(&mut after_interrupt);
+                            let took = write_line(&mut stdin, crate::claude::user_line(&words(&next))).await;
+                            for (id, ack, _) in next { sink.became(&id, ack, written(took)).await; }
                         } else {
                             last = Some(done);
                             stdin = None; // EOF: the tool exits after its turn.
@@ -380,19 +516,24 @@ async fn claude(
             }
             input = inputs.recv() => match input {
                 Some(RunInput::Mail(m)) => {
-                    if stdin.is_some() { write_line(&mut stdin, crate::claude::user_line(&deliver_text(&m))).await } else { pending.push(deliver_text(&m)) }
-                }
-                Some(RunInput::Interrupt(i)) => {
-                    if stdin.is_some() {
-                        write_line(&mut stdin, crate::claude::interrupt_line(&i.message_id)).await;
-                        after_interrupt = Some(interrupt_text(&i));
+                    if sink.takes(&m.message_id, m.ack).await {
+                        let took = write_line(&mut stdin, crate::claude::user_line(&deliver_text(&m))).await;
+                        sink.became(&m.message_id, m.ack, written(took)).await;
                     }
                 }
+                Some(RunInput::Interrupt(i)) => {
+                    if sink.takes(&i.message_id, i.ack).await {
+                        let took = write_line(&mut stdin, crate::claude::interrupt_line(&i.message_id)).await;
+                        sink.became(&i.message_id, i.ack, if took { DeliveredState::Queued } else { DeliveredState::Gone }).await;
+                        if took { after_interrupt.push((i.message_id.clone(), i.ack, interrupt_text(&i))); }
+                    }
+                }
+                Some(RunInput::Check(ask)) => sink.check(ask).await,
                 Some(RunInput::Cancel) | None => { kill_group(&mut child).await; return ended(Outcome::Cancelled, "cancelled"); }
             },
             _ = tokio::time::sleep_until(answered.unwrap_or(deadline)), if answered.is_some() => { kill_group(&mut child).await; break; }
             _ = tokio::time::sleep_until(deadline) => { kill_group(&mut child).await; return ended(Outcome::Limit, "the run reached its deadline"); }
-            _ = tick.tick() => sink.tick(false).await,
+            _ = tick.tick() => { sink.look().await; sink.tick(false).await }
         }
     }
     let _ = child.wait().await;
@@ -400,6 +541,16 @@ async fn claude(
         Some((ok, error)) => sink.finish(ok, error),
         None => ended(Outcome::Failed, "the tool exited without an answer"),
     }
+}
+
+/// A message held for the tool: its id, whether it asked for an ack, its words.
+type Held = (String, Option<bool>, String);
+
+fn words(held: &[Held]) -> String {
+    held.iter()
+        .map(|(_, _, text)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 struct CodexSpec {
@@ -421,6 +572,8 @@ async fn codex(
     sink: &mut Sink<'_>,
 ) -> DriveOutcome {
     let mut prompt = first;
+    // Waiting for the turn to end, then the next turn's prompt.
+    let mut held: Vec<Held> = vec![];
     let mut tick = tokio::time::interval(TICK);
     loop {
         let args = crate::codex::args(&crate::codex::CodexPlan {
@@ -432,23 +585,41 @@ async fn codex(
             network: spec.network,
             read_only: spec.read_only,
             prompt: &prompt,
+            prompt_on_stdin: sink.a.is_node(),
             model: sink
                 .a
                 .settings
                 .as_ref()
                 .and_then(|s| s.codex_model.as_deref()),
         });
-        let Ok((mut child, mut lines)) = spawn(&spec.exe, &args, &spec.cwd, false) else {
+        let on_stdin = sink.a.is_node();
+        let resumed = on_stdin && thread.is_some();
+        let Ok((mut child, mut lines)) =
+            spawn(&spec.exe, &args, &spec.cwd, on_stdin, resumed, None)
+        else {
             return ended(Outcome::Failed, "the tool did not start");
         };
-        let mut pending: Vec<String> = vec![];
-        let mut interrupted: Option<String> = None;
+        sink.tool = child.id();
+        if let Some(mut stdin) = child.stdin.take() {
+            // Written beside the loop, so a tool slow to read never holds up a cancel; dropped, it ends the prompt.
+            let prompt = prompt.clone();
+            tokio::spawn(async move {
+                let _ = stdin.write_all(prompt.as_bytes()).await;
+            });
+        }
+        for (id, ack, _) in std::mem::take(&mut held) {
+            sink.became(&id, ack, DeliveredState::Written).await;
+        }
+        let mut interrupted = false;
         let mut done: Option<(bool, Option<String>)> = None;
         let mut answered: Option<tokio::time::Instant> = None;
         loop {
             tokio::select! {
                 line = lines.recv() => {
                     let Some(line) = line else { break };
+                    if resumed && crate::codex::thread_gone(&line) {
+                        done = Some((false, Some("sessionGone".into())));
+                    }
                     for ev in crate::codex::parse(&line) {
                         if let CliEvent::Session(id) = &ev { thread = Some(id.clone()); }
                         if let Some(d) = sink.event(ev).await {
@@ -458,25 +629,35 @@ async fn codex(
                     }
                 }
                 input = inputs.recv() => match input {
-                    Some(RunInput::Mail(m)) => pending.push(deliver_text(&m)),
-                    Some(RunInput::Interrupt(i)) => { interrupted = Some(interrupt_text(&i)); sigint(&child); }
+                    Some(RunInput::Mail(m)) => if sink.takes(&m.message_id, m.ack).await {
+                        sink.became(&m.message_id, m.ack, DeliveredState::Queued).await;
+                        held.push((m.message_id.clone(), m.ack, deliver_text(&m)));
+                    },
+                    Some(RunInput::Interrupt(i)) => if sink.takes(&i.message_id, i.ack).await {
+                        sink.became(&i.message_id, i.ack, DeliveredState::Queued).await;
+                        held.push((i.message_id.clone(), i.ack, interrupt_text(&i)));
+                        interrupted = true;
+                        sigint(&child);
+                    },
+                    Some(RunInput::Check(ask)) => sink.check(ask).await,
                     Some(RunInput::Cancel) | None => { kill_group(&mut child).await; return ended(Outcome::Cancelled, "cancelled"); }
                 },
                 _ = tokio::time::sleep_until(answered.unwrap_or(deadline)), if answered.is_some() => { kill_group(&mut child).await; break; }
                 _ = tokio::time::sleep_until(deadline) => { kill_group(&mut child).await; return ended(Outcome::Limit, "the run reached its deadline"); }
-                _ = tick.tick() => sink.tick(false).await,
+                _ = tick.tick() => { sink.look().await; sink.tick(false).await }
             }
         }
         let _ = child.wait().await;
         if thread.is_none() {
             return ended(Outcome::Failed, "the tool exited before starting a session");
         }
-        if let Some(text) = interrupted {
-            prompt = text;
+        // An interrupt goes in with whatever was already waiting for the turn to end.
+        if interrupted {
+            prompt = words(&held);
             continue;
         }
         match done {
-            Some((true, _)) if !pending.is_empty() => prompt = pending.join("\n\n"),
+            Some((true, _)) if !held.is_empty() => prompt = words(&held),
             Some((ok, error)) => return sink.finish(ok, error),
             None => return ended(Outcome::Failed, "the tool exited without an answer"),
         }

@@ -130,10 +130,11 @@ export function RecentSheet({
   }, [paths.length, onDismiss]);
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onDismiss}>
-      <Pressable style={styles.scrim} accessibilityLabel="Close recent" onPress={onDismiss}>
+    <Modal aria-label="Recent" transparent animationType="slide" visible onRequestClose={onDismiss}>
+      <Pressable tabIndex={-1} style={styles.scrim} accessibilityLabel="Close recent" onPress={onDismiss}>
         {/* Swallow presses inside the sheet so only the scrim dismisses it. */}
         <Pressable
+          tabIndex={-1}
           style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
           accessibilityLabel="Recent"

@@ -70,12 +70,14 @@ export const keyOf = (thread, event) => `${thread}|${event.author}|${event.at}`;
  *
  * `roles` (`commentRoles.js`) is who works each position; without it a comment asks none.
  *
+ * `alert` hears of each person told, and whether they had written in the thread (`phoneAlertWatch.js`).
+ *
  * @param {any} sql
  * `makers` (`mockMakers.js`) says who made a mock, so a comment pinned on one reaches its maker too.
  *
  * @param {{rows: any, objects: any, bots: () => any, pings: any, roles?: any, makers?: {of: (noteId: string, embed: string) => string | null} | null, reach?: {sees: (who: string, path: string) => boolean | null, owner: (path: string, botOf: (tag: string) => string | null) => string[] | string | null, delegateOf: (who: string) => string | null} | null, tell: (message: {type: "comment", bot: string, area: string, note: string, from: string, thread: string, comment: string}) => void, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null, makers = null, reach = null, tell, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null, makers = null, reach = null, tell, alert = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const pending = new Set();
   let scheduled = false;
@@ -108,12 +110,12 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null,
     );
 
   /** One item kept for `who`; a bot is also told of a mention by its webhook, unless `called` has it for this comment. */
-  function deliver(who, { reason, via }, { noteId, path, thread, key, event, called }) {
+  function deliver(who, { reason, via }, { noteId, path, thread, key, event, called, writers = [] }) {
     const parsed = Date.parse(event.at);
     const at = Number.isFinite(parsed) ? parsed : now();
     const wrote = String(event.author ?? "");
     pings.ping({ who, noteId, thread, commentKey: key, from: wrote.slice(0, 80), at, reason, via });
-    if (isPerson(who)) return;
+    if (isPerson(who)) return void alert({ who, noteId, thread, at, reason, wrote: writers.includes(who) });
     if (isRole(who) && reason === "mention") roles.asked(who, { noteId, thread, at: Math.min(at, now()), due: dueOf(event.text, now()) });
     if (reason !== "mention") return;
     const bot = isRole(who) ? roles.botFor(who) : who;
@@ -268,7 +270,7 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null,
       const owner = (first || tags.length === 0) && reach !== null ? reach.owner(row.path, botOfTag) : null;
       // A comment pinned on a mock reaches who made it, on the owner's terms (projects/mock-comments-in-mail).
       const maker = (first || tags.length === 0) && pinned.has(thread.id) ? makerOf(noteId, row.path, pinned.get(thread.id)) : null;
-      if (!send(route({ author: event.author, first, tags, earlier, holders: pings.holders(noteId, thread.id), owner, maker, thread: thread.id }), where)) return;
+      if (!send(route({ author: event.author, first, tags, earlier, holders: pings.holders(noteId, thread.id), owner, maker, thread: thread.id }), { ...where, writers: earlier })) return;
     }
   }
 

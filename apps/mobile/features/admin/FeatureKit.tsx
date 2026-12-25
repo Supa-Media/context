@@ -9,6 +9,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { Button, TextField, leading, radii, space, useThemedStyles, Text, type Colors } from "../design";
+import { FieldButton } from "../design/components/FieldButton";
 import { pointerType } from "../design/tokens";
 import { TextLink } from "../design/components/TextLink";
 import { ViewSwitch } from "../design/components/ViewSwitch";
@@ -62,12 +63,12 @@ export function Row({ children, testID }: { children: ReactNode; testID?: string
   );
 }
 
-/** A blue word that does something, such as "+ New group". */
+/** A blue word that does something, such as "New group". */
 export function LinkButton({ label, onPress, disabled = false, style, testID }: { label: string; onPress: () => void; disabled?: boolean; style?: ViewStyle; testID?: string }) {
   return <Button label={label} kind="quiet" size="sm" disabled={disabled} onPress={onPress} style={style} testID={testID} />;
 }
 
-/** Off, Testers, Everyone: the shared view switch, the one that is on underlined in pencil (UI guide 3-components). */
+/** Off, Testers, Everyone: the shared view switch, the one that is on behind the highlighter (UI guide 3-components). */
 export function ModeSwitch<T extends string>({
   label,
   options,
@@ -113,6 +114,7 @@ function Chip({ chip, act, busy, testID }: { chip: ChipSpec; act: Act; busy: boo
       <TextLink
         label="Remove"
         tone="quiet"
+        style={styles.remove}
         accessibilityLabel={`Remove ${chip.name}`}
         disabled={busy}
         onPress={() => void act(chip.onRemove, "That was not removed. Try again.")}
@@ -125,7 +127,7 @@ function Chip({ chip, act, busy, testID }: { chip: ChipSpec; act: Act; busy: boo
 export type Suggestion = { key: string; name: string; note: string; onPick: () => Promise<unknown> };
 
 /**
- * A line of chips ending in "+ Add", which turns into a small field in place. Typing narrows `suggestions` (groups),
+ * A line of chips ending in "Add", which turns into a small field in place. Typing narrows `suggestions` (groups),
  * a tap on one adds it; Enter adds what was typed, as the matching suggestion when the words are its name.
  */
 export function ChipLine({
@@ -193,8 +195,10 @@ export function ChipLine({
               containerStyle={styles.field}
               testID={`${testID}-field`}
             />
-            <LinkButton label="Add" disabled={busy || words === ""} style={{ alignSelf: "center" }} onPress={() => void submit()} testID={`${testID}-button`} />
-            <LinkButton label="Cancel" style={{ alignSelf: "center" }} onPress={close} testID={`${testID}-cancel`} />
+            <View style={styles.addButtons}>
+              <FieldButton label="Add" kind="quiet" size="sm" disabled={busy || words === ""} onPress={() => void submit()} testID={`${testID}-button`} />
+              <FieldButton label="Cancel" kind="quiet" size="sm" onPress={close} testID={`${testID}-cancel`} />
+            </View>
           </View>
           {shown.length === 0 ? null : (
             <View style={styles.suggestions}>
@@ -238,10 +242,14 @@ const makeStyles = (colors: Colors) =>
     chipLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x5, minWidth: 0 },
     lineLabel: { color: colors.muted },
     item: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: CHIP, maxWidth: "100%" },
+    // The name's own size and weight, so the list reads as names.
+    remove: { fontSize: pointerType.meta, lineHeight: leading(pointerType.meta, 1.5), fontWeight: "400" },
     chipText: { color: colors.text, flexShrink: 1 },
     addWrap: { position: "relative", zIndex: 5, flexShrink: 1, minWidth: 0 },
-    addRow: { flexDirection: "row", alignItems: "center", gap: space.x1, height: CHIP },
-    field: { width: 220, maxWidth: "100%", flexShrink: 1 },
+    // On a phone the buttons go under the field, which then has room for its whole hint.
+    addRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x1, minHeight: CHIP },
+    addButtons: { flexDirection: "row", gap: space.x1 },
+    field: { width: 220, maxWidth: "100%", minWidth: 0, flexGrow: 1, flexShrink: 1 },
     suggestions: {
       marginTop: 4,
       width: 220,
