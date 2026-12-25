@@ -13,6 +13,7 @@ import { phoneEngine } from "./engine";
 import { phoneRecorder } from "./recorder";
 import type { PhoneNotice, PhoneNow } from "./speech";
 import { SpeechContext } from "./speechPort";
+import { untilTurnedOff } from "./turnedOff";
 
 export interface PhoneSpeech {
   engine: DictationEngine;
@@ -84,9 +85,12 @@ export function usePhoneSpeech(): PhoneSpeech | null {
     ask: (go) => {
       setUnread(false);
       setStands((was) => ({ ...was, notice: null }));
-      port.allowed().then(
+      // A yes read before this was turned off is not one any more.
+      let off = false;
+      const settled = untilTurnedOff(() => void (off = true));
+      port.allowed().finally(settled).then(
         (yes) => {
-          if (!here.current) return;
+          if (!here.current || off) return;
           if (yes) go();
           else setAsking({ go });
         },

@@ -8,7 +8,7 @@
  * ## Sabotage record
  *
  * Each was applied, run, seen to fail the named case, and reverted:
- *  1. `stopSpeaking()` dropped from `turnOff` → "turning it off stops a recording still waiting to be sent, before the account hears";
+ *  1. `stopSpeaking()` dropped from `turnOff` → "turning it off stops a recording still waiting to be sent, before the account hears" and "turning it off closes a microphone that is still open";
  *  2. the switch allowing without asking → "turning it on asks first".
  */
 
@@ -37,7 +37,9 @@ jest.mock("convex/react", () => {
 import { DICTATION_CONSENT_COPY, DICTATION_CONSENT_VERSION } from "@context/shared";
 import { DictationSettings } from "../../features/console/settings/panels/DictationSettings";
 import { ThemeProvider } from "../../features/design/theme";
+import { phoneEngine } from "../../features/voice/phone/engine";
 import { liveSpeech } from "../../features/voice/phone/liveSpeech";
+import type { SpeechPort } from "../../features/voice/phone/speech";
 
 let root: Root;
 let host: HTMLElement;
@@ -47,6 +49,13 @@ const show = () => act(async () => root.render(createElement(ThemeProvider, null
 async function press(id: string) {
   await act(async () => void find(id)!.click());
   await settle();
+}
+
+function speak(toText: SpeechPort["toText"]) {
+  const said: string[] = [];
+  const engine = phoneEngine({ start: async () => null, finish: async () => ({ base64: "U0FJRA==", mimeType: "audio/mp4", durationMs: 900 }), drop: async () => void mockDone.push("microphone closed") }, toText);
+  engine.open({ interim: () => {}, final: (words) => said.push(words), error: (why) => said.push(why), ended: () => said.push("ended") });
+  return { engine, said };
 }
 
 beforeEach(() => {
@@ -67,13 +76,25 @@ test("turning it off stops a recording still waiting to be sent, before the acco
   const fetchImpl = ((_url: string, init: { signal: AbortSignal }) =>
     new Promise((_done, drop) => init.signal.addEventListener("abort", () => (mockDone.push("recording stopped"), drop(new Error("aborted")))))) as unknown as typeof fetch;
   const port = liveSpeech({} as never, { url: "https://made-up.convex.cloud", token: () => "mine", fetchImpl });
-  const typed = port.toText({ base64: "U0FJRA==", mimeType: "audio/mp4", durationMs: 900 }, new AbortController().signal).catch(() => "nothing");
+  const heard = speak(port.toText);
+  heard.engine.finalize();
+  await settle();
   await show();
   await press("dictation-consent-switch");
   expect(mockDone).toEqual(["recording stopped", "withdrawTranscription dictation"]);
-  expect(await typed).toBe("nothing");
+  expect(heard.said).toEqual(["ended"]);
   // The account was not told, and the row says so.
   expect(find("dictation-consent-unsaved")).not.toBeNull();
+});
+
+test("turning it off closes a microphone that is still open", async () => {
+  const heard = speak(async () => (mockDone.push("sent"), "The winch is in."));
+  await show();
+  await press("dictation-consent-switch");
+  heard.engine.finalize();
+  await settle();
+  expect([...mockDone].sort()).toEqual(["microphone closed", "withdrawTranscription dictation"]);
+  expect(heard.said).toEqual(["ended"]);
 });
 
 test("turning it on asks first", async () => {

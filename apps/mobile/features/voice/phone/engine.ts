@@ -6,6 +6,7 @@
 
 import type { DictationEngine, DictationHandlers } from "../engine";
 import type { PhoneNotice, PhoneNow, PhoneRecorder, SpeechPort } from "./speech";
+import { untilTurnedOff } from "./turnedOff";
 
 /** The longest one press records. Past it the recording is typed as if Stop was pressed. */
 export const MOST_MS = 3 * 60_000;
@@ -19,10 +20,11 @@ export interface PhoneEngine extends DictationEngine {
 
 export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"], tell: (now: PhoneNow | null, notice?: PhoneNotice) => void = () => {}): PhoneEngine {
   /** The press being heard. A callback from any other one is dropped, which is what makes Discard deaf. */
-  let press: { handlers: DictationHandlers; ready: Promise<boolean>; ending: boolean; gone: AbortController; timer?: ReturnType<typeof setTimeout> } | null = null;
+  let press: { handlers: DictationHandlers; ready: Promise<boolean>; ending: boolean; gone: AbortController; settled: () => void; timer?: ReturnType<typeof setTimeout> } | null = null;
 
   const over = (mine: NonNullable<typeof press>, notice?: PhoneNotice) => {
     clearTimeout(mine.timer);
+    mine.settled();
     // Given up on or put away: a recording still waiting to be sent must not go later.
     mine.gone.abort();
     if (press !== mine) return;
@@ -33,6 +35,11 @@ export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"
     const heard = press === mine;
     over(mine);
     if (heard) mine.handlers.error(why);
+  };
+  /** Closed with nothing typed or sent: deleted here, or by `finish` where it had already begun. */
+  const putAway = (mine: NonNullable<typeof press>) => {
+    over(mine);
+    void mine.ready.then((on) => (on && !mine.ending ? recorder.drop() : undefined));
   };
   const finish = (atLimit = false) => {
     const mine = press;
@@ -62,8 +69,12 @@ export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"
     available: true,
     unavailable: "",
     open(handlers) {
-      const mine: NonNullable<typeof press> = { handlers, ending: false, gone: new AbortController(), ready: Promise.resolve(false) };
+      const mine: NonNullable<typeof press> = { handlers, ending: false, gone: new AbortController(), settled: () => {}, ready: Promise.resolve(false) };
       press = mine;
+      mine.settled = untilTurnedOff(() => {
+        putAway(mine);
+        handlers.ended();
+      });
       tell("opening");
       mine.ready = recorder
         .start(() => {
@@ -96,10 +107,7 @@ export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"
     },
     finalize: () => finish(),
     abandon() {
-      const mine = press;
-      if (mine === null) return;
-      over(mine);
-      void mine.ready.then((on) => (on && !mine.ending ? recorder.drop() : undefined));
+      if (press !== null) putAway(press);
     },
     leave: () => finish(),
   };

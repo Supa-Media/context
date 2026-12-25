@@ -20,7 +20,9 @@
  * 10. `now` ignored in `MicKey` → "the key is filled only while the microphone is open";
  * 11. the announcement dropped from `Composer` → "a screen reader is told why nothing was typed, and not while it listens";
  * 12. `gone.abort()` dropped from `over` in `engine.ts` → "never goes once the app has given up" and "never goes once the message is put away";
- * 13. `stopSpeaking` emptied → "never goes once this is turned off".
+ * 13. `stopSpeaking` emptied → "never goes once this is turned off";
+ * 14. `putAway` dropped from the turn-off in `engine.ts`, leaving `mine.gone.abort()` → "turned off while the microphone opens", "… it listens" and "… the finished file is read";
+ * 15. `off` ignored in `usePhoneSpeech` → "turned off while the account is asked".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -63,6 +65,7 @@ jest.mock("expo-audio", () => ({
   setAudioModeAsync: async (mode: unknown) => void mockMic.modes.push(mode),
 }));
 const mockDeleted: string[] = [];
+const mockReading: { held: null | Promise<void> } = { held: null };
 jest.mock("expo-file-system", () => ({
   Paths: { cache: "file:///cache" },
   Directory: class {
@@ -73,7 +76,7 @@ jest.mock("expo-file-system", () => ({
     constructor(uri: string) {
       this.uri = uri;
     }
-    base64 = async () => "U0FJRA==";
+    base64 = async () => (await mockReading.held, "U0FJRA==");
     delete() {
       mockDeleted.push(this.uri);
     }
@@ -90,8 +93,9 @@ import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 import { MOST_MS, phoneEngine, TYPING_MS } from "../../features/voice/phone/engine";
-import { liveSpeech, stopSpeaking } from "../../features/voice/phone/liveSpeech";
+import { liveSpeech } from "../../features/voice/phone/liveSpeech";
 import type { SpeechPort, Spoken } from "../../features/voice/phone/speech";
+import { stopSpeaking } from "../../features/voice/phone/turnedOff";
 
 let root: Root;
 let host: HTMLElement;
@@ -129,6 +133,7 @@ beforeEach(() => {
   toText = async () => "The winch is in.";
   mockDeleted.length = 0;
   mockMeeting.live = null;
+  mockReading.held = null;
   Object.assign(mockMic, { granted: true, canAskAgain: true, opened: 0, on: false, refuses: false, status: null, modes: [], options: null, asking: null });
   host = document.createElement("div");
   document.body.append(host);
@@ -277,6 +282,61 @@ describe("the microphone in the phone app", () => {
     expect(mockMic.on).toBe(false);
     expect(mockDeleted).toEqual(["file:///cache/said.m4a"]);
     expect(sent).toEqual([]);
+  });
+
+  /** Turned off in Settings with the message still on screen, as on an iPad: at each point of a press, nothing is sent. */
+  describe("turned off while", () => {
+    const off = () => act(async () => stopSpeaking());
+    async function nothingWent(deleted: string[]) {
+      await settle();
+      expect(mockMic.on).toBe(false);
+      expect(sent).toEqual([]);
+      expect(mockDeleted).toEqual(deleted);
+      expect(says()).toBeNull();
+      expect(words()).toBe("");
+      expect(find("agent-mail-mic")!.getAttribute("aria-label")).toBe("Dictate");
+      // Nothing is left behind: the next press is heard.
+      await press(find("agent-mail-mic"));
+      expect(mockMic.on).toBe(true);
+    }
+    test("the account is asked", async () => {
+      let answer: (yes: boolean) => void = () => {};
+      let first = true;
+      await open({ ...speech, allowed: () => (first ? ((first = false), new Promise((done) => (answer = done))) : Promise.resolve(true)) });
+      await press(find("agent-mail-mic"));
+      await off();
+      answer(true);
+      await settle();
+      expect(mockMic.opened).toBe(0);
+      await nothingWent([]);
+    });
+    test("the microphone opens", async () => {
+      let allow: () => void = () => {};
+      mockMic.asking = new Promise<void>((done) => (allow = done));
+      await open();
+      await press(find("agent-mail-mic"));
+      await off();
+      allow();
+      await nothingWent(["file:///cache/said.m4a"]);
+    });
+    test("it listens", async () => {
+      await open();
+      await press(find("agent-mail-mic"));
+      expect(mockMic.on).toBe(true);
+      await off();
+      await nothingWent(["file:///cache/said.m4a"]);
+    });
+    test("the finished file is read", async () => {
+      let read: () => void = () => {};
+      mockReading.held = new Promise<void>((done) => (read = done));
+      await open();
+      await press(find("agent-mail-mic"));
+      await press(find("agent-mail-mic"));
+      expect(says()).toBe("Typing what you said…");
+      await off();
+      read();
+      await nothingWent(["file:///cache/said.m4a"]);
+    });
   });
 
   test("a meeting keeps its microphone", async () => {
@@ -444,6 +504,6 @@ describe("a recording that couldn't be sent", () => {
     reconnect();
     await jest.advanceTimersByTimeAsync(10);
     expect(arrived).toEqual([]);
-    expect(said).toEqual(["unreachable"]);
+    expect(said).toEqual(["ended"]);
   });
 });
