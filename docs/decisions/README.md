@@ -777,6 +777,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The band's other two payers, and the shell half finally wired
 - The band moves into the bar
 - The desktop app never shows the phone layout
+- The Mac app draws the console in WebKit
 
 ## [Updating the Mac without shipping a Mac](./desktop-updates.md)
 

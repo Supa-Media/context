@@ -87,6 +87,7 @@ import {
   type SheetFilter,
   type SheetViewState,
 } from "./sheetModel";
+import { isComposing } from "../../../engine/composing";
 
 export type SheetViewProps = {
   path: string;
@@ -249,6 +250,7 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
   };
 
   const onKey = (e: KeyboardEvent) => {
+    if (isComposing(e)) return;
     const open = editRef.current;
     if (open) {
       // A suggestion list takes its arrows, and Enter on a highlighted choice, first.
