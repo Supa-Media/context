@@ -75,7 +75,7 @@ export function helperOutcome({ code = null, signal = null, killed = null, sawRe
     reason,
     exit: Number.isInteger(code) ? code : null,
     signal: typeof signal === "string" && /^SIG[A-Z0-9]{1,12}$/.test(signal) ? signal : null,
-    killed: killed === "deadline" || killed === "shutdown" || killed === "idle" || killed === "memory" || killed === "stopped" ? killed : null,
+    killed: killed === "deadline" || killed === "shutdown" || killed === "idle" || killed === "memory" || killed === "stopped" || killed === "done-grace" ? killed : null,
     reported: sawResult,
     reportChars: text.length,
     subtype: typeof subtype === "string" && /^[a-z0-9_]{1,40}$/.test(subtype) ? subtype : null,
@@ -245,9 +245,10 @@ async function execute(command, input, children, usage, stats, save, model, deta
         sawResult = true;
         isError = event.is_error === true;
         subtype = typeof event.subtype === "string" ? event.subtype : null;
-        answered = !isError;
         if (event.type === "result")
           report = event.result?.response ?? event.result;
+        // The answer's own words: an empty one is no answer, whatever was said before it.
+        answered = !isError && typeof report === "string" && report.trim().length > 0;
         for (const field of Object.keys(usage)) {
           const count = event.usage?.[field];
           if (!Number.isSafeInteger(count) || count <= 0) continue;

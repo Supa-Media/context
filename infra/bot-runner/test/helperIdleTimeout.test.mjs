@@ -65,6 +65,8 @@ const emit = value => console.log(JSON.stringify(value));
   if (mode === "lingers") { background([{task_id:"a",task_type:"local_bash"}]); background([]); answer(); await sleep(60000); return; }
   // Answered "I'm waiting" with a command of its own still running.
   if (mode === "waits") { background([{task_id:"a",task_type:"local_bash"}]); answer(); await sleep(60000); return; }
+  // Said something, answered with nothing, and stayed alive.
+  if (mode === "empty") { emit({type:"result",subtype:"success",result:""}); await sleep(60000); return; }
   // Said more after its answer, then hung.
   if (mode === "goes-on") { answer(); emit({type:"assistant",message:{content:[{type:"text",text:"one more step"}]}}); await sleep(60000); return; }
   if (mode === "busy") { for (let i = 0; i < 12; i++) { await sleep(500); emit({type:"assistant",message:{content:[{type:"text",text:"still working "+i}]}}); } emit({type:"result",result:"busy done "+group}); return; }
@@ -182,3 +184,24 @@ test("only a success with text, left quiet, counts as done when ended",
     assert.equal(helperDoneGraceMs({}), 120000);
     assert.equal(helperDoneGraceMs({ HELPER_DONE_GRACE_SECONDS: "0" }), 0);
   });
+
+test("an empty answer that lingers is not done, though something was said before it",
+  { skip: process.platform !== "linux", timeout: 60000 }, async (t) => {
+    const { stats, helper } = await runPool(t, "empty", 40, { HELPER_DONE_GRACE_SECONDS: "1", HELPER_IDLE_TIMEOUT_SECONDS: "3" });
+    for (const group of [1, 2]) {
+      assert.equal(helper(group).status, "failed");
+      assert.equal(helper(group).reason, "killed-idle");
+    }
+    assert.equal(stats.lingered, undefined);
+  });
+
+test("the run's log keeps a helper stopped after its answer", () => {
+  const stats = { limit: 2, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "killed-done-grace", killed: "done-grace" }] };
+  assert.deepEqual(helperCounts(stats).failures, [{ reason: "killed-done-grace", killed: "done-grace" }]);
+});
+
+test("a helper is given no way to schedule a later turn it will not get", () => {
+  const command = harnesses["claude-code"].command(40);
+  const denied = /node \/usr\/local\/lib\/helperPool\.mjs[^\n]*--disallowedTools ([A-Za-z ]+)/.exec(command)?.[1].split(" ");
+  for (const tool of ["ScheduleWakeup", "CronCreate"]) assert.ok(denied?.includes(tool), tool);
+});
