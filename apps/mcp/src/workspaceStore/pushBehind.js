@@ -64,7 +64,7 @@ function closingSet(held, access) {
       }
       return "private";
     });
-  const out = { rows, pending: held.pending, granters: held.granters, skipped: false, changed: false, leftOut: [] };
+  const out = { rows, pending: held.pending, granters: held.granters, dated: held.dated, skipped: false, changed: false, leftOut: [] };
   const rowAt = (token, kind, path) => rows.get(`${kind}:${token}`) ?? { token, kind, path, base: null, grantees: [] };
   /** `row` with `base` and `grantees`, or the nearest to it that shows it to nobody `row` does not. */
   const close = (row, { base = row.base, grantees = row.grantees }) => {
@@ -87,7 +87,7 @@ function closingSet(held, access) {
 
 /**
  * The object's last word on each row in `changes`, oldest first: `rows` (`kind:token` to `{token, kind, path, base?,
- * list}`, `list` each person changed to `{role, by}`, `by` who gave it, or null), `dropped` people, and `waiting` bases by path. An
+ * list}`, `list` each person changed to `{role, by, at}`, `by` who gave it and `at` when, or null), `dropped` people, and `waiting` bases by path. An
  * earlier word it has since taken back says nothing.
  */
 function lastWords(changes, pending, rowOf) {
@@ -105,7 +105,7 @@ function lastWords(changes, pending, rowOf) {
       if (record.baseChanged) word.base = record.base;
       if (!record.listChanged) continue;
       for (const grantee of record.removed) word.list.set(keyOf(grantee), null);
-      for (const grantee of record.added) word.list.set(keyOf(grantee), { role: grantee.role, by: writerOf(grantee, record.actorUserId) });
+      for (const grantee of record.added) word.list.set(keyOf(grantee), { role: grantee.role, by: writerOf(grantee, grantee.grantedAt === undefined ? record.actorUserId : grantee.grantedBy), at: grantee.grantedAt });
     } else if (op === "accessPending") {
       waiting.set(record.path, { path: record.path, kind: record.kind, base: record.base, at: record.version });
     } else if (op === "adopt") {
@@ -126,6 +126,10 @@ function lastWords(changes, pending, rowOf) {
   return { rows, dropped, waiting };
 }
 
+/** Whether `grant` is held as given by somebody else, or at another time, than this object last `given` it. A change queued before dates were kept says no time. */
+const givenOtherwise = (state, grant, given) =>
+  (state.granters && writerOf(grant, grant.grantedBy) !== given.by) || (state.dated && given.at !== undefined && grant.grantedAt !== given.at);
+
 /** Lay `words` over the set, as far as they take access away. */
 function lay({ state, rowAt, close }, { rows, dropped, waiting }) {
   for (const word of rows.values()) {
@@ -140,15 +144,17 @@ function lay({ state, rowAt, close }, { rows, dropped, waiting }) {
         state.leftOut.push({ token: word.token, kind: person.slice(0, at), id: person.slice(at + 1), role: given.role });
       }
       // The same role given again by somebody else is another grant: whose it is decides who it opens the row to.
-      else if (state.granters && writerOf(grant, grant.grantedBy) !== given.by) state.skipped = true;
+      else if (givenOtherwise(state, grant, given)) state.skipped = true;
     }
     const grantees = row.grantees.flatMap((grantee) => {
       const given = word.list.get(keyOf(grantee));
       if (given === null) return [];
       const kept = given?.role === "view" && grantee.role === "edit" ? { ...grantee, role: "view" } : grantee;
       // Kept, and named as given by whoever gave it last here; the fresh push has the control plane's own answer.
-      if (given === undefined || !state.granters || writerOf(kept, kept.grantedBy) === given.by) return [kept];
-      return [given.by === null ? bareGrantee(kept) : { ...kept, grantedBy: given.by }];
+      if (given === undefined || !givenOtherwise(state, kept, given)) return [kept];
+      const by = state.granters ? given.by : (kept.grantedBy ?? null);
+      const at = state.dated && given.at !== undefined ? given.at : kept.grantedAt;
+      return [{ ...bareGrantee(kept), ...(by !== null ? { grantedBy: by } : {}), ...(at !== undefined ? { grantedAt: at } : {}) }];
     });
     // A wait the note took with it closes the path no longer; the note's own row does.
     if (word.waited !== undefined && word.base === "private") {

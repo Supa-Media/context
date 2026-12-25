@@ -281,7 +281,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
 
   const environmentAccount = signIn === "environment" && typeof credential.account === "string" ? credential.account : null;
   const environmentHealthyPeers = signIn === "environment" && credential.hasOtherHealthy === true;
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
+  // What its person calls that sign-in (`accounts:` in the environment's note), for the runner's log and its kept days.
+  const accountLabel = environment?.accounts?.[step] ?? null;
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
@@ -296,6 +298,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       // The one sign-in this run is on, which the runner rests by itself, and whether another one is ready after it.
       step,
       more,
+      ...(accountLabel ? { accountLabel } : {}),
       ...adapter.auth?.(credential),
       helperLimit: settings.helperLimit,
       // Each helper keeps a note the bot's panel shows, unless the card says `helper_notes: off`.

@@ -8,6 +8,7 @@ import { askStates, LOOP_LIMIT_MS, withAskStates } from "../src/workspaceStore/a
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { sweepLifecycles } from "../src/orient/lifecycleSweep.js";
 import { pinnedWords } from "../src/tools/notes/mailClose.js";
+import { noCard } from "./cardRead.mjs";
 
 let DatabaseSync = null;
 try {
@@ -102,7 +103,7 @@ test("a step waiting on someone leaves its owner and approvers, shows for who it
   assert.deepEqual(grok[0].lifecycle.roles, ["waiting"]);
   assert.deepEqual(grok[0].lifecycle.via, ["Ada"]);
   tick(60 * 60 * 1000);
-  const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
+  const store = { treeFacts: noCard, objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
   const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
   assert.match(text, /lifecycle step "Live" \(live\) of inbox-steps: waiting on you for Ada \(you are their executive assistant\)/);
   assert.match(text, /the step's owner is blocked on you: do what it needs, then clear waiting_on/);

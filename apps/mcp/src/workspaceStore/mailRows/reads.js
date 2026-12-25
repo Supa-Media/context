@@ -36,6 +36,7 @@ import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
 import { pin, sectionName, unpin } from "./pins.js";
 import { progressOf } from "./progress.js";
+import { mutedBy, setMuted } from "./mute.js";
 import { keptUnread } from "./seen.js";
 import { seatOf } from "../positionMail.js";
 import { passedTo } from "./texMail.js";
@@ -102,6 +103,9 @@ function contextOf(whole, fields, judge, now) {
       return unreadOf(this, row);
     },
   };
+  let muted;
+  /** What the reader muted (`mute.js`), read once and only where it is asked. */
+  ctx.muted = () => (muted ??= mutedBy(ctx));
   /** A chat's notes, and a note's sides, as `chatSides.js` finds them. */
   ctx.notesOf = once((chat) => readNotes(ctx, chat));
   ctx.passedTo = once((noteId) => passedTo(ctx, noteId));
@@ -128,7 +132,9 @@ function unreadOf(ctx, row) {
   if (ctx.seen.everything !== null && row.last_at <= ctx.seen.everything) return false;
   if (ctx.reader.isMe(row.last_from)) return false;
   const seen = ctx.seen(row.id);
-  return seen !== null && row.last_at > seen;
+  if (seen === null || row.last_at <= seen) return false;
+  const { threads, chats } = ctx.muted();
+  return !threads.has(row.id) && !(chats.size > 0 && chats.has(ctx.reader.chats.of(row.note_id, row.chat)));
 }
 
 /** How a thread stands now: a quiet one is closed from `closes_at` on, though its row still says how it was left. */
@@ -197,6 +203,7 @@ function threadOf(ctx, row) {
     excerpt: row.excerpt,
     count: row.count,
     unread: ctx.unread(row),
+    ...(ctx.muted().threads.has(row.id) ? { muted: true } : {}),
   };
 }
 
@@ -315,6 +322,32 @@ export function askCounts(store, judge, who = {}, { now = Date.now() } = {}) {
   const ctx = contextOf(store, who, judge, now);
   ctx.page = true;
   return withCloses(ctx, countAsks(ctx));
+}
+
+/**
+ * `ws.mailrows.mute { thread | chat, on }`: one topic or one chat muted for this person, or heard again (`mute.js`).
+ * `{ served, ok: true }`, or `{ served, ok: false }` for one that is missing or that they may not see, alike.
+ */
+export function serveMailMute(store, fields, judge, { now = Date.now() } = {}) {
+  if (!store?.mailRows || !store.sql) return { served: false };
+  const { thread, chat, on, userId, audience, handles } = fields;
+  const refused = { served: true, ok: false };
+  if (audience !== "member" || (judge?.clearance ?? null) === null || typeof on !== "boolean") return refused;
+  if ((thread === undefined) === (chat === undefined) || !text(thread ?? chat)) return refused;
+  const ctx = contextOf(store, { userId, handles }, judge, now);
+  const { person } = ctx.reader;
+  if (person === null) return refused;
+  if (thread !== undefined) {
+    const row = all(ctx.sql.exec(`SELECT note_id, chat, archived FROM ${T.threads} WHERE id = ?`, thread))[0];
+    if (row === undefined || !ctx.sees(row)) return refused;
+    if (setMuted(ctx, { thread }, on, now)) store.mailRows.changes.changed({ note_id: row.note_id, chat: row.chat, threads: [thread], at: now, what: "seen", person });
+    return { served: true, ok: true };
+  }
+  const meant = chatMeant(ctx, chat);
+  // One they can no longer open can still be heard again, by the key it was muted by.
+  if (meant === null && on) return refused;
+  if (setMuted(ctx, { chat: meant ?? chat }, on, now)) store.mailRows.changes.changed({ what: "pins", person });
+  return { served: true, ok: true };
 }
 
 /** `ws.mailrows.later`: a person's own asks put off, or brought back (`later.js`). */
