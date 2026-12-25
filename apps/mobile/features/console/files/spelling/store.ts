@@ -29,6 +29,7 @@
  * the browser's own checker, which is what it had before. Nothing goes silent.
  */
 
+import { whenIdle } from "../../../app/whenIdle";
 import { createSpeller, type Speller } from "./engine";
 
 export const SPELLING_LANGUAGES = [
@@ -151,6 +152,7 @@ export function setSpellingLanguage(language: SpellingLanguage): void {
 export function resetSpellingForTests(loader?: (language: SpellingLanguage) => Promise<{ aff: string; dic: string }>): void {
   fetchDictionary = loader ?? defaultFetch;
   spellers.clear();
+  afterNote = false;
   saver = null;
   prefs = { enabled: true, language: "en-US", words: [], showMarkdown: false };
   snapshot = derive(prefs, null, "loading");
@@ -164,7 +166,11 @@ export function ensureDictionary(): void {
   if (snapshot.speller !== null && snapshot.language === language) return;
   let pending = spellers.get(language);
   if (pending === undefined) {
-    pending = fetchDictionary(language).then(({ aff, dic }) => createSpeller(aff, dic));
+    pending = fetchDictionary(language).then(async ({ aff, dic }) => {
+      // Building it holds the browser for about a tenth of a second, so the note that asked for it is drawn first.
+      if (afterNote) await afterDrawing();
+      return createSpeller(aff, dic);
+    });
     spellers.set(language, pending);
     // A failed fetch is forgotten, so the next note opened tries again.
     pending.catch(() => spellers.delete(language));
@@ -200,6 +206,21 @@ function publish(next: SpellingSnapshot): void {
 
 function derive(from: SpellingPrefs, speller: Speller | null, status: SpellingStatus): SpellingSnapshot {
   return { ...from, speller, status, known: new Set(from.words.map((word) => word.toLowerCase())) };
+}
+
+/** The longest a busy page puts off the dictionary. */
+const DICTIONARY_WAIT_MS = 2_000;
+
+/** `notes.dictionary-after-note`, as `useSpellingSync` hears it. */
+export const DICTIONARY_AFTER_NOTE_FLAG = "notes.dictionary-after-note";
+let afterNote = false;
+export function buildDictionaryAfterNote(on: boolean): void {
+  afterNote = on;
+}
+
+function afterDrawing(): Promise<void> {
+  if (typeof requestIdleCallback !== "function" && typeof requestAnimationFrame !== "function") return Promise.resolve();
+  return new Promise((done) => void whenIdle(done, DICTIONARY_WAIT_MS));
 }
 
 async function defaultFetch(language: SpellingLanguage): Promise<{ aff: string; dic: string }> {
