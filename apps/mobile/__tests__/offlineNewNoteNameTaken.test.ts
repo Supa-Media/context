@@ -51,7 +51,7 @@ const { openStore } =
   require("../features/offline/store") as typeof import("../features/offline/store");
 const { currentEpoch } =
   require("../features/offline/epoch") as typeof import("../features/offline/epoch");
-const { putOutbox } =
+const { putOutbox, getOutbox } =
   require("../features/offline/cache") as typeof import("../features/offline/cache");
 const { restoreFor } =
   require("../features/offline/restore") as typeof import("../features/offline/restore");
@@ -461,5 +461,107 @@ describe("an existing note edited with no signal while somebody else changed it"
       [NEXT, MINE, null],
       [TAKEN, "# edited\n", "o1"],
     ]);
+  });
+});
+
+describe("typing on a new note as it becomes shared", () => {
+  test("is based on the shared version that holds what was sent, so the editor stays writable", async () => {
+    await settle();
+    setOnline(false);
+    await settle();
+    await act(async () => { browser.createUntitled("0-inbox", "note"); });
+    await settle();
+    await act(async () => { browser.setDraft(MINE); });
+    await act(async () => { browser.save(); });
+    await settle();
+    // The read after the create answers with a shared version, after more typing.
+    const read = actions[fn("readNote")]!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    actions[fn("readNote")] = async (args: never) => {
+      const found = (await read(args)) as OpenNote;
+      await held;
+      return { ...found, etag: "c2.doc-1.r0" };
+    };
+    setOnline(true);
+    await settle(200);
+    await act(async () => { browser.setDraft(`${MINE}more\n`); });
+    await act(async () => { release(); });
+    await settle();
+    expect(legacyDraftFor(browser.editor)).toEqual({ baseline: MINE, desired: `${MINE}more\n`, baseEtag: "c2.doc-1.r0" });
+  });
+});
+
+describe("a new note open on screen when the signal comes back", () => {
+  test("stays open while the folder has not been read again", async () => {
+    await settle();
+    browser.toggleFolder("0-inbox");
+    await settle();
+    setOnline(false);
+    await settle();
+    await act(async () => { browser.createUntitled("0-inbox", "note"); });
+    await settle();
+    await act(async () => { browser.setDraft(MINE); });
+    await act(async () => { browser.save(); });
+    await settle();
+    // No read of the folder answers: the queue leaving is all that happens.
+    actions[fn("listFiles")] = async () => new Promise(() => {});
+    setOnline(true);
+    await settle(200);
+    expect(browser.editor.path).toBe(TAKEN);
+    expect(names("0-inbox")).toContain(TAKEN);
+  });
+
+  test("stays listed when a read of the folder from before it landed answers afterwards", async () => {
+    await settle();
+    browser.toggleFolder("0-inbox");
+    await settle();
+    setOnline(false);
+    await settle();
+    await act(async () => { browser.createUntitled("0-inbox", "note"); });
+    await settle();
+    await act(async () => { browser.setDraft(MINE); });
+    await act(async () => { browser.save(); });
+    await settle();
+    // Asked before the create, answered after it.
+    const list = actions[fn("listFiles")]!;
+    const write = actions[fn("writeNote")]!;
+    let answer = () => {};
+    let land = () => {};
+    const listed = new Promise<void>((resolve) => { answer = resolve; });
+    const written = new Promise<void>((resolve) => { land = resolve; });
+    actions[fn("writeNote")] = async (args: never) => { await written; return write(args); };
+    actions[fn("listFiles")] = async (args: never) => { const before = await list(args); await listed; return before; };
+    setOnline(true);
+    await settle(60);
+    await act(async () => { browser.ensureListing!("0-inbox", true); });
+    await settle();
+    await act(async () => { land(); });
+    await settle(200);
+    await act(async () => { answer(); });
+    await settle(60);
+    expect(names("0-inbox")).toContain(TAKEN);
+  });
+});
+
+describe("the shared document taking over typing that is also queued", () => {
+  test("drops the queued copy of the same words, whichever version it was based on", async () => {
+    bucket.set(TAKEN, noteAt(TAKEN, OLD, "o1"));
+    await onTheTrain();
+    await act(async () => { browser.select(TAKEN); });
+    await settle();
+    await act(async () => { browser.setDraft(MINE); });
+    await act(async () => { browser.save(); });
+    await settle(60);
+    await act(async () => {
+      browser.setCollaborationState!({
+        text: MINE, etag: "c2.doc-1.r1", status: "saved", pending: 0,
+        legacyAdopted: { path: TAKEN, text: MINE, baseEtag: "c2.doc-1.r0" },
+      });
+    });
+    calls.length = 0;
+    setOnline(true);
+    await settle(200);
+    expect(calls.filter((call) => call.startsWith("write "))).toEqual([]);
   });
 });

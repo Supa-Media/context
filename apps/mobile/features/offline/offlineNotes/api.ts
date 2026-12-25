@@ -357,7 +357,8 @@ export function buildOfflineNotesApi({
       if (workspaceId === null) return;
       const path = serverPathOf(outboxRef.current, adoption.path);
       const queued = find(outboxRef.current, path);
-      if (queued !== undefined && queued.text === adoption.text && queued.baseEtag === adoption.baseEtag) {
+      // The same words are on the server now, whichever version the queue based them on.
+      if (queued !== undefined && queued.baseEtag !== null && queued.text === adoption.text) {
         commit(discard(outboxRef.current, path), true);
       }
       void (async () => {

@@ -24,7 +24,7 @@ export interface DrainInputs {
   /** A new note took another name: its draft and the open editor follow it. */
   onMoved: (from: string, to: string) => void;
   onWrittenRef: {
-    readonly current: ((result: { path: string; etag: string; shownAt?: string }) => void) | undefined;
+    readonly current: ((result: { path: string; etag: string; shownAt?: string; created: boolean; text?: string }) => void) | undefined;
   };
   onOpDoneRef: { readonly current: ((done: OpSent) => void) | undefined };
   folderDefaultRef: { readonly current: ((path: string) => Visibility) | undefined };
@@ -110,7 +110,8 @@ export function drainLiveQueue({
       // queued while this request was in flight before it marks a create
       // settled or upgrades it to a canonical collaboration generation.
       for (const sent of report.sent) {
-        onWrittenRef.current?.({ path: sent.path, etag: sent.etag, shownAt: shownPaths.get(sent.path) });
+        const created = sent.sentBaseEtag === null;
+        onWrittenRef.current?.({ path: sent.path, etag: sent.etag, shownAt: shownPaths.get(sent.path), created, text: sent.text });
       }
       // Writes land before moves. Deliver their acknowledgements in that
       // order so a move can advance the version the write just established.

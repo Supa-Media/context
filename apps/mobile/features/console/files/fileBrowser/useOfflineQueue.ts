@@ -20,6 +20,7 @@ import { holdAncestors, releaseAncestors } from "../../../offline/mirrorHolds";
 import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { useMirrorStatus } from "../../../offline/mirrorStatus";
 import type { OpOutcome, OpSent } from "../../../offline/sync";
+import { applyNoteCreate } from "../optimistic";
 import { queuedOpSender, storedNoteReader } from "../queuedWrite";
 import type { PendingOp } from "../../../offline/outbox";
 import { overlayKey, overlayListings } from "../../../offline/overlay";
@@ -47,6 +48,8 @@ type OfflineQueueDeps =
     | "editor"
     | "editorRef"
     | "setSelectedPath"
+    | "drawLocally"
+    | "noteRenamed"
     | "openRun"
     | "overlayOnlineMoves"
   >
@@ -54,8 +57,8 @@ type OfflineQueueDeps =
 
 export function useOfflineQueue(deps: OfflineQueueDeps) {
   const {
-    options, archiveEntry, bucketListings, collaborationPaths, createDirectory, dispatch, editor,
-    editorRef, moveEntry, openRun, overlayOnlineMoves, readNote, sendQueued, setSelectedPath, trashEntry, workspaceId,
+    options, archiveEntry, bucketListings, collaborationPaths, createDirectory, dispatch, drawLocally, editor,
+    editorRef, moveEntry, noteRenamed, openRun, overlayOnlineMoves, readNote, sendQueued, setSelectedPath, trashEntry, workspaceId,
   } = deps;
 
   /*
@@ -78,6 +81,8 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     if (!open) return;
     // At once: a keystroke before the next render is this note's, at its new name.
     editorRef.current = { ...shown, path: to };
+    // The tab, and live sync, follow it as a rename rather than opening another note.
+    noteRenamed(from, to);
     dispatch({ type: "renamed", from, to });
     setSelectedPath(to);
   }, []);
@@ -89,7 +94,15 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
    * queued draft was typed against — which the drain has just superseded — and
    * your very next Save conflicts you against your own write of a moment ago.
    */
-  const onDrained = useCallback((result: { path: string; etag: string; shownAt?: string }) => {
+  const onDrained = useCallback((result: { path: string; etag: string; shownAt?: string; created?: boolean; text?: string }) => {
+    /*
+      A new note has left the queue, which was all that listed it. It is listed
+      here before the next read of the folder, or the open note would be taken
+      for a deleted one and closed under the person typing in it.
+    */
+    if (result.created === true) {
+      drawLocally((listed) => applyNoteCreate(listed, result.path));
+    }
     const current = editorRef.current;
     const generation = openRun.current;
     /*
@@ -116,14 +129,17 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
           // must not relabel that newer text or move its etag backwards.
           if (open.etag !== result.etag) return;
           const canonicalGeneration = canonical.etag.startsWith("c2.");
+          // The read holds what was sent and nothing else: it is the ancestor
+          // of later typing, and the shared document can take that at once.
+          const asSent = canonicalGeneration && canonical.text === result.text;
           dispatch({
             type: "queueCanonicalized",
             etag: canonical.etag,
             text: canonical.text,
-            // Keep the raw ACK as the historical ancestor whenever local text
-            // changed during the reread. Replacing against current c2 directly
-            // could overwrite peer edits already included in this response.
-            ...(canonicalGeneration ? { baseEtag: result.etag } : {}),
+            // Otherwise keep the raw ACK as the historical ancestor whenever
+            // local text changed during the reread. Replacing against current
+            // c2 directly could overwrite peer edits already included in it.
+            ...(canonicalGeneration ? { baseEtag: asSent ? canonical.etag : result.etag } : {}),
           });
           if (!canonicalGeneration && attempt < 2) {
             const delay = [500, 1500][attempt] ?? 1500;

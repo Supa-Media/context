@@ -197,6 +197,8 @@ export interface Sent {
    * but only an op asked about the same version, which this is how to tell.
    */
   sentBaseEtag: string | null;
+  /** What was written. */
+  text?: string;
 }
 
 /** One op that reached the bucket. */
@@ -343,6 +345,7 @@ export async function drainOutbox(
             conflictCheck: outcome.conflictCheck,
             sentUpdatedAt: write.updatedAt,
             sentBaseEtag: write.baseEtag,
+            text: write.text,
           });
           deps.onWritten?.({
             path: write.path,
