@@ -23,6 +23,7 @@ import { useMailLook } from "./look";
 import { MailRow } from "./MailRow";
 import { TopicHead } from "./TopicHead";
 import { TopicRow } from "./TopicRow";
+import type { DoneFind } from "../data/useDoneFind";
 import type { TopicPicks } from "./useTopicPicks";
 import { TABS, type AskActs } from "./useAskActs";
 
@@ -42,6 +43,7 @@ export function TopicRows({
   closedShown,
   narrow,
   picks,
+  find,
   onThread,
   onExpect,
   onClosed,
@@ -65,6 +67,8 @@ export function TopicRows({
   /** The Done tab is the one showing. */
   closedShown: boolean;
   picks: TopicPicks;
+  /** Finding one that is done by its words. */
+  find: DoneFind;
   onThread: (row: ThreadRow) => void;
   /** A pointer rests on this thread, or a finger is on it. */
   onExpect?: (thread: string) => void;
@@ -123,7 +127,7 @@ export function TopicRows({
   const line = (row: ThreadRow) => {
     const turn = turns.get(row.thread);
     const back = row.state === "closed" ? null : (turn?.back_at ?? null);
-    const said = threadLine(row, me, people, two);
+    const said = threadLine(row, me, { ...people, ...find.people }, two);
     const { words, waiting } = back === null ? said : { words: backWords(back, now), waiting: false };
     const time = rowTime(row.last_at, now);
     // A closed one needs nothing from the reader, so it is never drawn as new.
@@ -185,11 +189,12 @@ export function TopicRows({
         onUnread={threads.some((each) => picks.picked.has(each.thread) && !each.unread) ? () => void unread([...picks.picked]) : undefined}
         later={picks.picked.size > 0 && [...picks.picked].every((each) => turns.has(each)) ? laterOf([...picks.picked], true) : undefined}
         problem={problem}
+        find={closedShown && count > 0 ? find : null}
       />
       {when?.bar === true && when.threads.some((each) => picks.picked.has(each)) ? whenBox([...picks.picked]) : null}
       {closedShown ? (
         <>
-          {count === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-done">Nothing done yet</Text> : (chat?.closed.rows ?? []).map((row, at, rows) => {
+          {count === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-done">Nothing done yet</Text> : (find.rows ?? chat?.closed.rows ?? []).map((row, at, rows) => {
             const group = doneGroup(row.last_at, now);
             const led = at === 0 || doneGroup(rows[at - 1]!.last_at, now) !== group;
             return (
@@ -199,7 +204,8 @@ export function TopicRows({
               </Fragment>
             );
           })}
-          {chat?.closed.failed ? <DidNotLoad what="Done topics" retry={onRetry} /> : chat?.closed.loading ? <Loading style={listInset} words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}
+          {find.rows?.length === 0 && !find.loading && !find.failed ? <Text role="status" style={[styles.muted, styles.nothing, narrow ? styles.nothingNarrow : styles.inset, { fontSize: look.sub }]} testID="agent-mail-done-none-found">{`Nothing done here says “${find.q.trim()}”`}</Text> : null}
+          {find.failed ? <DidNotLoad what="The search" retry={find.retry} /> : find.rows !== null || find.loading ? (find.loading ? <Loading style={listInset} words="Searching" /> : null) : chat?.closed.failed ? <DidNotLoad what="Done topics" retry={onRetry} /> : chat?.closed.loading ? <Loading style={listInset} words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}
         </>
       ) : (
         <>

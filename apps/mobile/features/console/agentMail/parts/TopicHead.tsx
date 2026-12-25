@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { CheckBox } from "../../../design/components/CheckBox";
+import { TextField } from "../../../design/components/Input";
 import { FocusRing } from "../../../design/components/FocusRing";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
@@ -14,6 +15,8 @@ import { TextLink } from "../../../design/components/TextLink";
 import { ViewSwitch } from "../../../design/components/ViewSwitch";
 import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
+import type { DoneFind } from "../data/useDoneFind";
+import { Key } from "./Bits";
 import { LaterKey, type LaterKeyProps } from "./LaterKey";
 import { useMailLook } from "./look";
 import { BOX } from "./TopicRow";
@@ -41,9 +44,11 @@ export interface TopicHeadProps {
   later?: Pick<LaterKeyProps, "off" | "now" | "onPut" | "onWhen">;
   /** Why the last ones were not, or null. */
   problem: string | null;
+  /** The field that finds a done topic; null on Open, and where nothing is done. */
+  find: Pick<DoneFind, "on" | "q" | "type" | "toggle"> | null;
 }
 
-export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, onClear, onDone, onUnread, later, problem }: TopicHeadProps) {
+export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, onClear, onDone, onUnread, later, problem, find }: TopicHeadProps) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [focused, setFocused] = useState(false);
@@ -77,7 +82,28 @@ export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, 
             testID="agent-mail-topics-tab"
           />
         )}
+        {find === null ? null : (
+          <View style={styles.find}>
+            <Key icon="search" label={find.on ? "Close the search" : "Search done topics"} expanded={find.on} onPress={find.toggle} testID="agent-mail-done-find" />
+          </View>
+        )}
       </View>
+      {find === null || !find.on ? null : (
+        <TextField
+          label="Search done topics"
+          labelHidden
+          size={look.compact ? "lg" : "md"}
+          leading={<Icon name="search" size={16} />}
+          value={find.q}
+          onChangeText={find.type}
+          // The field keeps its keys from the page, so the page's own Escape never hears this one.
+          onKeyPress={(event) => event.nativeEvent.key === "Escape" && find.toggle()}
+          autoFocus
+          autoCorrect={false}
+          placeholder="Search done topics"
+          testID="agent-mail-done-q"
+        />
+      )}
       {problem === null ? null : <Text variant="error" role="alert" style={[styles.problem, { fontSize: look.sub }]} testID="agent-mail-topics-problem">{problem}</Text>}
     </View>
   );
@@ -91,5 +117,6 @@ const makeStyles = (colors: Colors) =>
     room: { width: BOX },
     key: { alignSelf: "center" },
     count: { color: colors.text, fontWeight: "600", marginRight: space.x1 },
+    find: { marginLeft: "auto" },
     problem: { paddingHorizontal: space.x3, paddingBottom: space.x2 },
   });

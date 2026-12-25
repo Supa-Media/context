@@ -25,6 +25,7 @@ import { waitingId } from "./data/outgoing";
 import type { Prompt } from "./data/prompts";
 import { pageName } from "./data/words";
 import { useDoublePress } from "./data/useDoublePress";
+import { useDoneFind } from "./data/useDoneFind";
 import { useDrafts } from "./data/useDrafts";
 import { useEscape } from "./data/useEscape";
 import { useMailAddress } from "./data/useMailAddress";
@@ -144,6 +145,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const parties = group !== undefined ? groupRow!.with : place?.kind === "chat" ? place.parties : (open?.parties ?? []);
   const threads = chat === null ? undefined : state.threads[chat];
   const [closedShown, setClosedShown] = useClosedShown(store, chat, threads);
+  const doneFind = useDoneFind(ports.api, chat !== null && closedShown[chat] === true ? chat : null);
   /** The chat whose box for a new topic was asked for with New topic. */
   const [writing, setWriting] = useState<string | null>(null);
   const topicPicks = useTopicPicks(chat, threads?.open.rows);
@@ -457,6 +459,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         closedShown={closedShown[place.chat] === true || (open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread) === true)}
         narrow={stacked}
         picks={topicPicks}
+        find={doneFind}
         {...topicActs(store, acts, topicPicks, place.chat, turns)}
         wanted={acts.next?.ask ?? null}
         onArrived={acts.arrived}
@@ -497,6 +500,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         if (place?.kind === "asks") void store.readAsks(true);
         else if (place?.kind === "closed") void readClosed(true);
         else if (chat !== null && threads?.open.next != null) void store.readThreads(chat, { more: true });
+        else if (doneFind.rows !== null) doneFind.more();
         else if (chat !== null && threads?.closed.rows != null) void store.readClosed(chat, { more: true });
       }}>
         {wideChat && place?.kind === "chat" ? <ChatHead parties={parties} title={titleOf(place.chat)} count={inIt} info={info} onInfo={toggleInfo} onNew={writes ? null : () => setWriting(place.chat)} /> : null}
