@@ -1,0 +1,62 @@
+# A red main comes out fast (Seyi, 2026-12-24; docs/decisions/testing/ci-pipelines.md,
+# "One check before a merge").
+#
+# A pull request waits only for Merge check, so a merge can break a suite that runs
+# only on main (full-checks.yml), and nothing deploys until main is green again.
+# After a failed full run on main, scripts/revert-red-main.mjs finds the merges
+# between the last green run and the first red one. One merge: it opens that
+# merge's revert as a DRAFT pull request, on its own branch (`revert-main-<sha>`).
+# Several: it opens nothing, and this run's summary lists them with the command that
+# reverts one:
+#
+#   gh workflow run revert-red-main.yml --ref main -f target=<#PR or merge commit>
+#
+# It never merges and never pushes to main. Marking the draft ready is the press
+# that undoes the merge: the auto-merge sweep then merges it on a green Merge check.
+#
+# It holds GH_ADMIN_TOKEN, because a pull request opened with GITHUB_TOKEN starts no
+# checks and could never merge. So it never runs branch code
+# (packages/sandbox/src/trust.mjs): workflow_run runs main's copy of this file, a
+# dispatch on any ref but main does nothing, and the checkout is main's, with no
+# credential kept. The script hands git the token in git's own environment only.
+name: Revert a red main
+
+on:
+  workflow_run:
+    workflows: ["Full checks"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Merge to revert: #PR or commit. Empty: read main's latest full run."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: revert-red-main
+  cancel-in-progress: false
+
+jobs:
+  revert:
+    name: Open the revert of the merge that turned main red
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Open the revert, or list the suspects
+        env:
+          GH_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
+          TARGET: ${{ inputs.target }}
+        run: node scripts/revert-red-main.mjs

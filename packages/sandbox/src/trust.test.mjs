@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { allProblems, NEVER_ON_PREVIEW, previewSecretProblems, productionOnlyNames, workflowProblems } from "./trust.mjs";
+import { allProblems, fullCheckFiles, NEVER_ON_PREVIEW, previewSecretProblems, productionOnlyNames, workflowProblems } from "./trust.mjs";
 import { PREVIEW_WORKER_SECRET_NAMES } from "./guards.mjs";
 
 const read = (name) => readFileSync(new URL(`../../../.github/workflows/${name}`, import.meta.url), "utf8");
@@ -80,4 +80,15 @@ test("no preview Worker secret comes from a production-only name or one a previe
   // A production-only source under an allowed name is still refused.
   assert.notDeepEqual(previewSecretProblems(sabotage(DEPLOY, call, `${call} 'GATEWAY_SECRET=RESEND_API_KEY'`), secretsOptions), []);
   for (const name of NEVER_ON_PREVIEW) assert.ok(!PREVIEW_WORKER_SECRET_NAMES.includes(name), name);
+});
+
+test("the full set of checks, which can be run by hand on a branch, holds no secret", () => {
+  const caller = "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\njobs:\n  mcp:\n    uses: ./.github/workflows/mcp.yml\n";
+  const byHand = fullCheckFiles(caller);
+  assert.deepEqual([...byHand], ["full-checks.yml", "mcp.yml"]);
+  const suite = "on:\n  workflow_call:\njobs:\n  t:\n    steps:\n      - env:\n          K: ${{ secrets.SOME_KEY }}\n        run: pnpm test\n";
+  assert.notDeepEqual(workflowProblems("mcp.yml", suite, byHand), []);
+  assert.deepEqual(workflowProblems("deploy-x.yml", suite, byHand), []);
+  assert.deepEqual(workflowProblems("full-checks.yml", caller, byHand), []);
+  assert.notDeepEqual(workflowProblems("full-checks.yml", `${caller}    secrets: inherit\n`, byHand), []);
 });

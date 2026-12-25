@@ -10,6 +10,7 @@
  * and the tools do, exactly as before.
  */
 
+import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
 import { askReadAhead, dropReadAhead } from "../store/readAhead.js";
 import { appOriginOf } from "../notes/appLink.js";
 import { forbiddenResponse, unauthorizedResponse } from "../oauth.js";
@@ -88,10 +89,10 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   // MCP ENTRY POINT: end
 }
 
-/** `{bot}` for a managed bot's run, from the client id its grant was minted with, else `{}`: which bot a busy object's calls are. */
+/** `{bot}` for a managed bot's run or its helper's, from the client id its grant was minted with, else `{}`: which bot a busy object's calls are. */
 export function runnerBotOf(session) {
-  const bot = /^context_bot_runner_([a-z0-9][a-z0-9-]{0,39})$/.exec(session?.actorClientId ?? "")?.[1];
-  return bot === undefined ? {} : { bot };
+  const bot = botOfClient(session?.actorClientId) ?? helperOfClient(session?.actorClientId);
+  return bot === null ? {} : { bot };
 }
 
 /** One JSON-RPC message that reads nothing from the workspace: a notification (no id), or a ping. */

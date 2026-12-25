@@ -25,6 +25,7 @@ import { changeLog, PERSON_TEX_KEY } from "./changeLog.js";
 import { parsedRules } from "./parsedRules.js";
 import { APART, decoder, encoder, ENCRYPTED, FIELDS, formOf, PARTS_PER_NOTE, partsOf, slotsOf, TABLES, viewOf, WHOLE, withoutMarkers } from "./grepIndexParts.js";
 import { grepIndexSearch, rulesStamp } from "./grepIndexSearch.js";
+import { hasTable } from "./hasTable.js";
 
 export { partsOf } from "./grepIndexParts.js";
 export { FRESH_BYTES, FRESH_NOTES } from "./grepIndexSearch.js";
@@ -259,7 +260,7 @@ export function workspaceGrepIndex(sql, { rows }) {
     /** Every match for one reader, or `null` where the index cannot answer (`grepIndexSearch.js`). */
     grep(ask) {
       // Its first tables are made by `catchUp`, on the alarm: making them marks every note, too much for one search.
-      if (!ready && (all(sql.exec("SELECT 1 AS made FROM sqlite_master WHERE type = 'table' AND name = 'ws_grep_meta'")).length === 0 || meta("layout") !== LAYOUT)) return null;
+      if (!ready && (!hasTable(sql, "ws_grep_meta") || meta("layout") !== LAYOUT)) return null;
       schema();
       return search.grep(ask);
     },

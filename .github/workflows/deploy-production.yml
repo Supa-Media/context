@@ -1,11 +1,11 @@
 name: Deploy to Production
 
-# Promote one commit after CI on main has passed it. Staging is not a gate.
+# Promote one commit after the full checks (full-checks.yml) have passed it on main. Staging is not a gate.
 #
 # A manual run deploys the tip of main. Promote to Production dispatches
 # `prod-deploy/<sha>`, a branch at one commit, so the run's SHA is that
 # commit rather than whatever main is when a branch dispatch starts.
-# `validate` refuses a run whose commit is not on main, or whose newest CI
+# `validate` refuses a run whose commit is not on main, or whose newest full checks
 # run did not succeed.
 #
 # Only the components that changed since production's last successful run are
@@ -47,7 +47,7 @@ on:
 # Promote also cancels a queued run of any other commit, so a burst keeps
 # the in-progress rollout and at most the newest green SHA. A run that has
 # started is not cancelled. Its first step refuses to deploy when a newer
-# commit on main already has green CI, before any component changes.
+# commit on main already passed the full checks, before any component changes.
 # That step cancels its own run. POST /actions/runs/{id}/cancel needs
 # actions: write, and write includes read. The token below is actions: read,
 # which returns 403, so the run fails instead of ending cancelled. validate
@@ -66,7 +66,7 @@ permissions:
 
 jobs:
   validate:
-    name: Require a green CI run on main
+    name: Require the full checks to be green on main
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read

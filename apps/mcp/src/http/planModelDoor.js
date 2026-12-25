@@ -26,12 +26,14 @@ import {
 } from "../../../../packages/shared/src/texContract/planModel.cjs";
 import { environmentOf } from "../botRunner/environment.js";
 import { environmentSignInFacts, environmentSignInsOn, openEnvironmentClaude, restEnvironmentAccount } from "../botRunner/environmentSignIns.js";
+import { botSpendOf } from "../botRunner/spend.js";
 import { botOfRun, inOwnPersonalWorkspace, personPlace, readNoteText, texBotCard } from "../botRunner/texBotCard.js";
 import { flagOn } from "../flags.js";
 import { noteProperties } from "../lists/properties.js";
 import { TEXTS_CLIENT_ID } from "../machines/reach.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
+import { countedBody } from "./planUsage.js";
 
 const API = "https://api.anthropic.com";
 const PERSON_NOTE = "tex/about.md";
@@ -136,7 +138,7 @@ async function bodyOf(request) {
  * One request on `session`'s plan. `texMcpDoor.js` resolved the token first; `openStore` opens the session's store, asked
  * only once everything the request itself shows allows it, and answers a `Response` when it can't.
  */
-export async function servePlanModel(request, { session, env, staging = false, openStore, fetcher = (...args) => fetch(...args), readNote = readNoteForGateway, findCard, now = Date.now } = {}) {
+export async function servePlanModel(request, { session, env, staging = false, openStore, fetcher = (...args) => fetch(...args), readNote = readNoteForGateway, findCard, spendOf = botSpendOf, now = Date.now } = {}) {
   if (!mayAsk(session)) return Response.json({ error: "forbidden" }, { status: 403 });
   if (staging || !flagOn(session, "bots.engine-choice") || !environmentSignInsOn(env)) return none("off");
   const path = new URL(request.url).searchParams.get("path");
@@ -158,7 +160,23 @@ export async function servePlanModel(request, { session, env, staging = false, o
   }
   if (found.why) return none(found.why);
   const { environment, bot } = found;
+  // A bot's own run is held to its card's limit whoever's plan pays, at list price, as the box counts it.
+  const spend = botOfRun(session) === null ? null : spendOf(store, session);
+  if (spend !== null) {
+    let over;
+    try {
+      ({ over } = await spend.check());
+    } catch {
+      log({ ...where, bot, outcome: "spend_unread" });
+      return Response.json({ error: "busy" }, { status: 503 });
+    }
+    if (over) return none("bot limit");
+  }
 
+  // The answer is on its way by the time its cost is known, so a count that can't be written is said in the log.
+  const counts = async (model, usage) => {
+    if (model !== null) await spend.add(model, usage).catch(() => log({ ...where, bot, outcome: "spend_unwritten" }));
+  };
   const tried = [];
   let refused = null;
   while (tried.length < MAX_TRIES) {
@@ -180,7 +198,7 @@ export async function servePlanModel(request, { session, env, staging = false, o
       return unreachable();
     }
     log({ ...where, bot, account: opened.account, outcome: response.ok ? "used" : "refused", status: response.status });
-    if (response.ok) return new Response(response.body, { status: response.status, headers: answerHeaders(response, "used") });
+    if (response.ok) return new Response(spend === null || response.body === null ? response.body : countedBody(response.body, counts), { status: response.status, headers: answerHeaders(response, "used") });
     refused = await refusalOf(response, opened.token);
     // Another of their sign-ins is tried only where this one, not the request, is what was refused.
     if (![401, 403, 429].includes(response.status)) return refused;
