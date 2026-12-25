@@ -112,6 +112,31 @@ export function mailTurn(noteText, readThrough) {
 const toPosition = (event) => (typeof event.to === "string" && event.to.startsWith("role:")) || (Array.isArray(event.also) && event.also.some((name) => typeof name === "string" && name.startsWith("role:")));
 
 /**
+ * Which asks a seat answer answered (Torvalds's review of #1796, f6dba025). The stored re names only the thread's first
+ * line, so the answer carries the asks its run had read, as invisible Unicode tag characters at the end of its text:
+ * each ask's time and signer. An ask that arrived in the thread after the run read it is not among them.
+ */
+const ANSWERED_MARK = String.fromCodePoint(0xe0001);
+const toTags = (text) => [...text].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join("");
+const fromTags = (text) => [...text].map((c) => (c.codePointAt(0) >= 0xe0000 && c.codePointAt(0) <= 0xe007e ? String.fromCharCode(c.codePointAt(0) - 0xe0000) : "")).join("");
+const stripTags = (text) => String(text ?? "").replace(/[\u{e0000}-\u{e007f}]/gu, "");
+
+/** The answer's text with the asks it answers recorded invisibly. */
+export function withAnsweredAsks(text, asks) {
+  const list = (Array.isArray(asks) ? asks : []).map((ask) => ask.at + "|" + String(ask.from).toLowerCase()).join(",");
+  return stripTags(text) + ANSWERED_MARK + toTags("seat-answered:" + list);
+}
+
+/** The asks a seat answer recorded, as a set of "at|from", or null when it recorded none (an answer from before). */
+export function answeredAsksOf(text) {
+  const at = String(text ?? "").indexOf(ANSWERED_MARK);
+  if (at < 0) return null;
+  const decoded = fromTags(String(text).slice(at + ANSWERED_MARK.length));
+  if (!decoded.startsWith("seat-answered:")) return null;
+  return new Set(decoded.slice("seat-answered:".length).split(",").filter(Boolean));
+}
+
+/**
  * A seat run's turns (SUPA-254): only the lines its token names (`asks`, each a line's time and signer, checked when
  * the run was woken and claimed: an ask to a Tex-held seat from a live member or a member's bot), and each still an ask
  * or interrupt to a position that Tex did not write. A plain note, an ack, a
@@ -151,21 +176,26 @@ export function seatTurns(noteText, _readThrough, asks) {
       )
     )
       return false;
-    // An ask Tex already answered (its ack reply to that line) is never answered again.
+    // An ask Tex already answered (its ack reply in its thread, to its asker) is never answered again.
     // By thread, not by line: the writer stores the answer's `re` as the thread's first line (`mailThread.js` `rootOf`),
     // which is not the ask's own time when the ask is a reply in an existing thread (Torvalds's review of #1796, 886f353f).
-    if (
-      lines.some(
-        (each) =>
-          String(each.from).toLowerCase() === TEX &&
-          each.mailKind === "ack" &&
-          (each.thread === event.thread ||
-            (typeof each.replyTo === "string" && each.replyTo !== "" && each.replyTo === (typeof event.replyTo === "string" && event.replyTo !== "" ? event.replyTo : event.at))) &&
-          String(each.to ?? "").toLowerCase() === String(event.from).toLowerCase() &&
-          Date.parse(each.at) > Date.parse(event.at),
+    // Only for the asks that answer's run had read: an answer that records them counts for those asks alone, so a later
+    // ask from the same bot that arrived while the run worked is still answered (Torvalds's review of #1796, f6dba025).
+    // An answer from before the record keeps the thread match.
+    const root = typeof event.replyTo === "string" && event.replyTo !== "" ? event.replyTo : event.at;
+    const answeredByTex = lines.some((each) => {
+      if (
+        String(each.from).toLowerCase() !== TEX ||
+        each.mailKind !== "ack" ||
+        !(each.thread === event.thread || (typeof each.replyTo === "string" && each.replyTo !== "" && each.replyTo === root)) ||
+        String(each.to ?? "").toLowerCase() !== String(event.from).toLowerCase() ||
+        !(Date.parse(each.at) > Date.parse(event.at))
       )
-    )
-      return false;
+        return false;
+      const recorded = answeredAsksOf(each.text);
+      return recorded === null || recorded.has(event.at + "|" + String(event.from).toLowerCase());
+    });
+    if (answeredByTex) return false;
     return true;
   });
   const groups = new Map();
@@ -290,7 +320,7 @@ async function serveRun(request, store, session, env, deps) {
     // From the mailbox's own grant, unjoined, so the line is signed "tex"; `used` is what a line in a mail folder must say.
     // A seat run's answer is a reply in its asker's own thread (`reply_to`), the one write its token may make.
     // A seat run's answer is an ack, so the ask stays waiting on the person until they have seen it (`tools/seatRun.js` `asSeatAck`).
-    const mailLine = { text: answer, to: turn.to, used: 0, ...(seat !== null ? { kind: "ack" } : {}), ...(turn.replyTo !== undefined ? { reply_to: turn.replyTo } : {}) };
+    const mailLine = { text: seat !== null ? withAnsweredAsks(answer, turn.asks) : answer, to: turn.to, used: 0, ...(seat !== null ? { kind: "ack" } : {}), ...(turn.replyTo !== undefined ? { reply_to: turn.replyTo } : {}) };
     const written = await dispatch("write_note", { path, mail: mailLine, ...(target.context ? { context: target.context } : {}) }).catch(() => null);
     if (written !== null && written?.isError !== true) {
       sent = true;

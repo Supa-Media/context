@@ -26,6 +26,7 @@ import { callTexAction, callToolForSession } from "../src/tools/session.js";
 import { SEAT_RUN_REFUSAL, seatRunActionRefusal, seatRunRefusal } from "../src/tools/seatRun.js";
 import { handleMailRun, seatTurns } from "../src/http/mailRunDoor.js";
 import { rootOf } from "../src/tools/notes/mailThread.js";
+import { answeredAsksOf, withAnsweredAsks } from "../src/http/mailRunDoor.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
 import { texWorkerFor } from "./noteRunWorkerStub.mjs";
@@ -272,7 +273,7 @@ test("lines from a non-member, an ownerless bot, a former member, plain notes, a
 });
 
 /** The door's session, store and dispatch for one run, as `texMail.test.mjs` drives it. */
-function doorWorld({ session = seatSession(), box = {}, note = noteWith(NOISY), answers = ["Yes, approved.", "Yes, signed."], controlPlane = undefined, byAsk = undefined, onWrite = undefined, outcome = undefined } = {}) {
+function doorWorld({ session = seatSession(), box = {}, note = noteWith(NOISY), noteNow = undefined, duringRun = undefined, answers = ["Yes, approved.", "Yes, signed."], controlPlane = undefined, byAsk = undefined, onWrite = undefined, outcome = undefined } = {}) {
   const calls = [];
   const runs = [];
   const read = [];
@@ -284,11 +285,11 @@ function doorWorld({ session = seatSession(), box = {}, note = noteWith(NOISY), 
     texts: {},
   };
   let n = 0;
-  const texting = texWorkerFor({ node: { id: "mailRun", on: true }, runNoteRun: async (input) => (runs.push(input), outcome !== undefined ? { outcome } : { outcome: "answered", answer: byAsk !== undefined ? byAsk(input.ask) : answers[n++ % answers.length] }) });
+  const texting = texWorkerFor({ node: { id: "mailRun", on: true }, runNoteRun: async (input) => (runs.push(input), duringRun?.(), outcome !== undefined ? { outcome } : { outcome: "answered", answer: byAsk !== undefined ? byAsk(input.ask) : answers[n++ % answers.length] }) });
   const deps = {
     dispatchFor: () => async (name, args) => {
       calls.push([name, args]);
-      if (name === "read_note") return { content: [{ type: "text", text: `etag: e1\npath: ${PATH}\nvisibility: team\n\n${note}` }] };
+      if (name === "read_note") return { content: [{ type: "text", text: `etag: e1\npath: ${PATH}\nvisibility: team\n\n${noteNow !== undefined ? noteNow() : note}` }] };
       if (name === "write_note" && onWrite !== undefined) onWrite(args.mail);
       return { content: [{ type: "text", text: "ok" }] };
     },
@@ -308,8 +309,8 @@ test("two asks from two bots get two answers, each a reply in its own thread, an
   assert.match(world.runs[1].ask, /budget signed off/);
   const writes = world.calls.filter(([name]) => name === "write_note");
   assert.deepEqual(writes, [
-    ["write_note", { path: PATH, mail: { text: "Yes, approved.", to: "steve-jobs", used: 0, kind: "ack", reply_to: AT } }],
-    ["write_note", { path: PATH, mail: { text: "Yes, signed.", to: "grok-bot", used: 0, kind: "ack", reply_to: AT2 } }],
+    ["write_note", { path: PATH, mail: { text: withAnsweredAsks("Yes, approved.", [{ at: AT, from: "steve-jobs" }]), to: "steve-jobs", used: 0, kind: "ack", reply_to: AT } }],
+    ["write_note", { path: PATH, mail: { text: withAnsweredAsks("Yes, signed.", [{ at: AT2, from: "grok-bot" }]), to: "grok-bot", used: 0, kind: "ack", reply_to: AT2 } }],
   ]);
   // Each is the one write the seat gate lets through, and the run reaches no texts of the person's.
   for (const [name, args] of writes) assert.equal(seatRunRefusal(world.session, { name, arguments: args }), null);
@@ -615,5 +616,53 @@ for (const [who, opener] of [
     });
     assert.deepEqual(await (await again.run()).json(), { outcome: "nothing", sent: false });
     assert.equal(again.calls.filter(([name]) => name === "write_note").length, 0, "no second answer");
+  });
+}
+
+// Ask 2 from the same bot in the same thread arrives while Tex is still answering ask 1 (Torvalds's review of #1796,
+// f6dba025). Tex's answer to ask 1 is written after ask 2, and answers only the asks its run had read.
+for (const [who, opener] of [
+  ["ask 1 itself", null],
+  ["the person", { from: "mira", to: "steve-jobs" }],
+]) {
+  test("ask 2 from the same bot arrives in the same thread during ask 1's run (thread opened by " + who + "): each is answered once", async () => {
+    const OPEN = "2026-12-24T20:05:00.000Z";
+    const ASK2 = "2026-12-24T20:06:30.000Z";
+    const lines = [
+      ...(opener === null ? [] : [{ at: OPEN, from: opener.from, to: opener.to, text: "[topic: Post] Here is the draft." }]),
+      { at: AT, from: "steve-jobs", to: "role:pos-12", text: opener === null ? "[topic: Post] Can you approve the post?" : "Can you approve the post?", kind: "ask", ...(opener === null ? {} : { re: OPEN }) },
+    ];
+    const root = opener === null ? AT : OPEN;
+    let minute = 30;
+    const arrives = () => {
+      if (!lines.some((each) => each.at === ASK2)) lines.push({ at: ASK2, from: "steve-jobs", to: "role:pos-12", text: "And is the budget signed off?", kind: "ask", re: root });
+    };
+    const write = (m) => lines.push({ at: "2026-12-24T21:" + minute++ + ":00.000Z", from: "tex", to: m.to, text: m.text, kind: m.kind, re: storedRe(lines, m.reply_to) });
+    const runWith = async (asks, duringRun) => {
+      const world = doorWorld({
+        session: seatSession({ seatRun: { ...payload().seatRun, asks } }),
+        noteNow: () => mailNote(lines),
+        duringRun,
+        byAsk: (ask) => (/budget/.test(ask) ? "Yes, the budget is signed." : "Yes, approved."),
+        onWrite: write,
+        controlPlane: { askTexSeatMail: async () => ({ owner: "ws_mira", mailboxId: BOX }) },
+      });
+      const result = await (await world.run()).json();
+      return { result, modelCalls: world.runs.length, writes: world.calls.filter(([name]) => name === "write_note").length };
+    };
+    const ask1 = [{ at: AT, from: "steve-jobs", writer: "user_jon" }];
+    const ask2 = [{ at: ASK2, from: "steve-jobs", writer: "user_jon" }];
+    const first = await runWith(ask1, arrives);
+    assert.equal(first.result.answered, 1, "ask 1 is answered");
+    assert.ok(lines.some((each) => each.at === ASK2 && Date.parse(each.at) < Date.parse(lines.at(-1).at)), "ask 2 is in the thread before the answer to ask 1");
+    const second = await runWith(ask2);
+    assert.equal(second.modelCalls, 1, "ask 2 is sent to the model");
+    assert.equal(second.result.answered, 1, "ask 2 is answered");
+    const answers = () => lines.filter((each) => each.from === "tex");
+    assert.equal(answers().length, 2, "two answers, one for each ask");
+    const again1 = await runWith(ask1);
+    const again2 = await runWith(ask2);
+    assert.equal(again1.writes + again2.writes, 0, "neither ask is answered again");
+    assert.equal(answers().length, 2);
   });
 }
