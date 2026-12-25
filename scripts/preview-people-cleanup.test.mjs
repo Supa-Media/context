@@ -207,7 +207,16 @@ test("keeps someone in every other shape of those refusals", () => {
     ["not the owner of exactly one workspace", (w) => w.t.workspaceMembers.push({ ...w.t.workspaceMembers[0], _id: id("member", 9), workspaceId: id("ws", 9) })],
     ["a deletion is already queued", (w) => w.t.accessTakeAways.push({ _id: id("queue", 1), kind: "leave", workspaceIds: [id("ws", 1)] })],
     ["a deletion is already queued", (w) => w.t.managedErasures.push({ _id: id("erase", 1), workspaceId: id("ws", 1), status: "pending" })],
+    ["number and account don't match one to one", (w) => (w.t.phoneLinks[0].phone = "+13995550142")],
+    ["storage isn't this preview's own", (w) => w.t.storageBindings.push({ ...w.t.storageBindings[0], _id: id("binding", 9) })],
     ["key isn't on Cloudflare's list under its exact name", (w) => (w.keys[1].id = "someone-elses")],
+    ["key isn't on Cloudflare's list under its exact name", (w) => (delete w.keys[1].id, delete w.t.storageBindings[0].accessKeyId)],
+    ["an id has an unexpected shape", (w) => {
+      const odd = "WS 1";
+      w.t.workspaceMembers[0].workspaceId = w.t.storageBindings[0].workspaceId = odd;
+      w.t.storageBindings[0].bucket = `pr1570-ctx-${odd}`;
+      w.keys[1].name = keyName(odd);
+    }],
     ["key isn't on Cloudflare's list under its exact name", (w) => w.keys.push({ ...w.keys[1], id: "twin" })],
     ...KEPT_NUMBERS.map((phone) => ["a seeded, spare or reviewer number", (w) => {
       for (const table of ["users", "phoneLinks", "waitlist"]) w.t[table][0].phone = phone;
@@ -344,6 +353,7 @@ test("a queued row that doesn't read back as written is not started", async () =
     (rows) => (rows[0].userId = id("user", 2)),
     (rows) => (rows[0].workspaceId = id("ws", 1)),
     (rows) => rows.push({ ...rows[0], _id: id("queue", 9) }),
+    (rows) => (rows[0]._id = "--help"),
     (rows) => rows.pop(),
   ]) {
     const w = world(2);
@@ -362,6 +372,7 @@ const AFTER = [
   [/Another account went missing/, (w, row) => (takeAway(w, row), w.t.users.shift())],
   [/still connected/, (w, row) => (takeAway(w, row), w.t.storageBindings.push({ _id: "b", workspaceId: id("ws", 1) }))],
   [/not queued for deletion/, (w, row) => (takeAway(w, row), (w.t.managedErasures = []))],
+  [/not queued for deletion/, (w, row) => (takeAway(w, row), (w.t.managedErasures[0].bucket = "another"))],
   [/without revoking the key/, (w, row) => (takeAway(w, row), (w.t.managedErasures[0].token = "not_for_bucket"))],
   [/without revoking the key/, (w, row) => (takeAway(w, row), (w.t.managedErasures[0].status = "refused"))],
   [/did not finish in time/, (w, row) => (takeAway(w, row), (w.t.managedErasures[0].status = "pending"))],
