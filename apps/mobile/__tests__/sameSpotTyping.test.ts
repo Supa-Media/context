@@ -13,6 +13,7 @@ import { UnseenWords } from "../features/console/collaboration/unseenWords";
 import { fromBase64, toBase64 } from "../features/console/presence/sharedDoc";
 
 const PATH = "a.md";
+const realImmediate = setImmediate;
 type Refusal = "503" | "limit" | "answers lost" | "none";
 
 /** The server's storage: the few calls its merge code makes. */
@@ -104,6 +105,14 @@ async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) =>
     peer: (change: (text: Y.Text) => void, own = new Y.Doc()) => write(own, change),
     shown: () => shown,
     sync: () => controller.repairForHook(),
+    /** Until the server holds `text`: its hashing runs in real time, which a busy machine stretches past any set wait. */
+    landed: async (text: string) => {
+      for (let tries = 0; tries < 2_000 && (await readDocument(server, PATH)).text !== text; tries += 1) {
+        await wait(10);
+        await new Promise((done) => realImmediate(done));
+      }
+      expect((await readDocument(server, PATH)).text).toBe(text);
+    },
     settle: async () => { await wait(70_000); controller.stop(); return { saved: (await readDocument(server, PATH)).text as string, shown }; },
   };
 }
@@ -233,9 +242,8 @@ test.each([["\nCall", "\nCall Ann"], [" Call Bob today.", " Call Ann today, or c
     note.refuse("answers lost");
     await note.open();
     await note.type(HEAD, mine, true);
-    await wait(1_500);
+    await note.landed(HEAD + mine);
     await note.peer((text) => {
-      expect(text.toString()).toBe(HEAD + mine);
       // The two in either order: what is new can be put in before or after what goes.
       if (round % 2 === 0) { text.delete(HEAD.length, mine.length); text.insert(HEAD.length, theirs); }
       else { text.insert(HEAD.length + mine.length, theirs); text.delete(HEAD.length, mine.length); }
