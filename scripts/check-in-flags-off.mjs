@@ -6,9 +6,9 @@
  * row and the code. `clear` removes it; a console row set to `off` still holds. Neither can turn on a flag the code
  * and the console leave off, and no other flag is accepted.
  *
- * On production `clear` needs a review on the pull request that turns the flags on, made after the `off`, with a line
- * of its own that says "Approved to clear <flag>". Bots share one GitHub login, so that can't prove who approved: it is
- * a record, not a lock.
+ * On production `clear` needs a review on the pull request that turns the flags on, made after the `off`, on its newest
+ * commit, whose whole text is "Approved to clear <flag>", with no later review that may object. Bots share one GitHub
+ * login, so that can't prove who approved: it is a record, not a lock. It sees reviews only, not comments or mail.
  *
  * Then it writes every person's set, page after page, until one whole walk has written everybody and failed nobody.
  * What Convex recorded about earlier writes is not trusted: a write whose answer was lost is in the person's object
@@ -58,20 +58,34 @@ export function offSince(listed, setting) {
   return line?.slice(setting.length + 1).replace(/["']/g, "").trim() || null;
 }
 
-/** The line a review must hold, alone, to approve restarting one flag. An objection that says "approve" never fits it. */
-export const approvalLine = (flag) => `Approved to clear ${flag}`;
+/** The whole text of a review that approves restarting one flag. Nothing beside it, so nothing can say otherwise. */
+export const approvalText = (flag) => `Approved to clear ${flag}`;
 
-/** Refuses a review that is not on the trial's pull request, does not approve this, or came before the off. */
-export function checkReview(review, since, flag) {
+/** Our bots' login, or somebody with a place in the repository. It is public, so anybody at all can post a review. */
+const ours = (review) => review?.user?.login === "context-bots[bot]" || ["OWNER", "MEMBER", "COLLABORATOR"].includes(review?.author_association);
+const says = (review) => String(review?.body ?? "").trim();
+
+/**
+ * Refuses the linked review unless it is ours, says only that it approves this flag, is on the trial's newest commit,
+ * was made after the off, and nothing of ours but another approval has followed it. `trial` is the pull request's
+ * newest commit and all its reviews.
+ */
+export function checkReview(id, trial, since, flag) {
+  const review = trial?.reviews?.find((each) => String(each?.id) === id);
   const [made, off] = [Date.parse(review?.submitted_at ?? ""), Date.parse(since)];
-  if (review?.pull_request_url !== `https://api.github.com/repos/${REPO}/pulls/${TRIAL_PR}` || Number.isNaN(made)) {
-    throw new Error("that approval could not be read");
-  }
+  if (!trial?.head || Number.isNaN(made)) throw new Error("that approval could not be read");
+  if (!ours(review)) throw new Error("that review isn't from our bots or somebody with a place in the repository");
   if (Number.isNaN(off) || made <= off) throw new Error("that approval is older than the off it would clear; it needs a new one");
   // Bots' reviews all arrive as COMMENTED, so the words decide; one that asks for changes or was dismissed never counts.
   if (review.state !== "COMMENTED" && review.state !== "APPROVED") throw new Error("that review asks for changes or was dismissed");
-  const lines = String(review.body ?? "").split("\n").map((line) => line.replace(/[*`]/g, "").trim().replace(/\.$/, ""));
-  if (!lines.includes(approvalLine(flag))) throw new Error(`that review doesn't approve it; it needs the line "${approvalLine(flag)}"`);
+  if (says(review) !== approvalText(flag)) throw new Error(`that review doesn't approve it; its whole text must be "${approvalText(flag)}"`);
+  if (review.commit_id !== trial.head) throw new Error(`that approval is on an older commit of pull request ${TRIAL_PR}; it needs a new one`);
+  // Every bot posts from one login, so who objected can't be told: anything later that isn't an approval stops it.
+  const approvals = Object.keys(SETTINGS).map(approvalText);
+  const later = trial.reviews.filter((each) => each !== review && ours(each) && each.state !== "DISMISSED" && !(Date.parse(each.submitted_at ?? "") < made));
+  if (later.some((each) => each.state === "CHANGES_REQUESTED" || !approvals.includes(says(each)))) {
+    throw new Error("a later review may object to it; once that is settled, it needs a new approval");
+  }
 }
 
 /** One walk that writes every person's set, page after page: how many were written, and how many could not be. */
@@ -96,7 +110,7 @@ export function walk(run) {
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** Make the change, then walk until one whole walk writes everybody and fails nobody, or the deadline passes. */
-export async function switchFlag(inputs, { run = npx, readReview = githubReview, now = Date.now, wait = pause, log = console.log } = {}) {
+export async function switchFlag(inputs, { run = npx, readTrial = githubTrial, now = Date.now, wait = pause, log = console.log } = {}) {
   const { flag, action, setting, review } = checkInputs(inputs);
   const started = now();
   /** Tries again until the deadline. The error is `why`, never the CLI's, which could quote a setting. */
@@ -115,7 +129,7 @@ export async function switchFlag(inputs, { run = npx, readReview = githubReview,
   // An off reads nothing first, so a failed read can't stop it.
   if (action === "clear" && review !== undefined) {
     const since = await keepTrying(read, "the deployment's settings could not be read; nothing was changed, run it again");
-    if (since !== null) checkReview(await keepTrying(() => readReview(review), "the approval could not be read; nothing was changed, run it again"), since, flag);
+    if (since !== null) checkReview(review, await keepTrying(() => readTrial(), "the approval could not be read; nothing was changed, run it again"), since, flag);
   }
   const want = action === "off" ? new Date(started).toISOString() : null;
   const change = want === null ? ["convex", "env", "remove", setting] : ["convex", "env", "set", setting, want];
@@ -146,13 +160,25 @@ export async function switchFlag(inputs, { run = npx, readReview = githubReview,
   throw new Error(`the setting is saved, but not everybody has it after ${DEADLINE_MS / 60000} minutes (${last}). Run it again; the hourly reconcile can miss somebody`);
 }
 
-/** One review, read with the run's own read-only token; null when there is no such review. */
-async function githubReview(id) {
-  const answer = await fetch(`https://api.github.com/repos/${REPO}/pulls/${TRIAL_PR}/reviews/${id}`, {
+/** The trial's newest commit and every review on it, read with the run's own read-only token. */
+export async function githubTrial(get = githubGet) {
+  const pull = `pulls/${TRIAL_PR}`;
+  const reviews = [];
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const some = await get(`${pull}/reviews?per_page=100&page=${page}`);
+    if (!Array.isArray(some)) throw new Error("not read");
+    reviews.push(...some);
+    // The commit is read last, so a push meanwhile makes an approval old, never new.
+    if (some.length < 100) return { head: (await get(pull))?.head?.sha, reviews };
+  }
+  throw new Error("too many pages");
+}
+
+async function githubGet(path) {
+  const answer = await fetch(`https://api.github.com/repos/${REPO}/${path}`, {
     headers: { accept: "application/vnd.github+json", authorization: `Bearer ${process.env.GITHUB_TOKEN}` },
     signal: AbortSignal.timeout(20_000),
   });
-  if (answer.status === 404) return null;
   if (!answer.ok) throw new Error("not read");
   return await answer.json();
 }
