@@ -24,6 +24,9 @@
  * refuses it (code 10061), and this Worker deploys first, so a new class stopped every deploy (context#1780,
  * 2026-12-24). The workflow deploys again without the flag once the gateway is out, which adds the binding, and
  * deploys nothing when none was left out.
+ * In production `deploy` first deploys the receiver of the objects' call records (infra/workspace-store/heavy-calls),
+ * because Cloudflare refuses a config that names a receiver which does not exist. It holds nothing, so it goes out on
+ * every run and restarts no object.
  * Only the tag is printed, never a value. Each SECRET is read from the environment, as in scripts/worker-secrets.mjs.
  *
  * The switch (GitHub environment variable `WORKSPACE_STORE_WORKER`, off unless "on"): while off the deploy
@@ -55,6 +58,9 @@ export const BINDING = "WORKSPACE_STORE";
 export const GATE_BINDING = "TEX_BOT_GATE";
 /** The first and only migration of this Worker: taking the class, with its data, from the gateway. */
 export const TRANSFER_TAG = "v1-workspace-store-transfer";
+/** The Worker that logs the objects' heavy calls, from Cloudflare's record of each (heavy-calls/index.js). */
+export const RECEIVER = "context-heavy-calls";
+const RECEIVER_CONFIG = "heavy-calls/wrangler.toml";
 
 /** This Worker's script name for a gateway script name: `context-mcp` → `context-workspace-store`. */
 export function storeName(gatewayName) {
@@ -99,6 +105,8 @@ export function storeConfig(gateway) {
   for (const key of ["vectorize", "r2_buckets", "d1_databases", "kv_namespaces", "hyperdrive", "secrets_store_secrets", "ratelimits", "worker_loaders"]) {
     if (Array.isArray(gateway[key]) && gateway[key].length > 0) config[key] = gateway[key];
   }
+  // Production's objects only: staging's and a preview's calls are nobody's to read.
+  if (name === storeName("context-mcp")) config.tail_consumers = [{ service: RECEIVER }];
   if (gateway.queues?.producers?.length) config.queues = { producers: gateway.queues.producers };
   for (const key of Object.keys(config)) if (config[key] === undefined) delete config[key];
   return config;
@@ -298,6 +306,7 @@ async function main() {
       }
     }
     const secrets = secretsFrom(specs, process.env);
+    if (config.tail_consumers) execFileSync("pnpm", ["exec", "wrangler", "deploy", "--config", RECEIVER_CONFIG], { cwd: STORE_DIR, stdio: "inherit" });
     const outdir = mkdtempSync(join(tmpdir(), "workspace-store-"));
     const secretsFile = join(outdir, "secrets.json");
     try {
