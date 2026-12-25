@@ -43,6 +43,7 @@ import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { actorFor } from "../context/identity.js";
 import { json } from "../http/responses.js";
 import { attachLinkCalls } from "../http/routing.js";
+import { ownFoldersOf } from "../privacy/engine.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
 import { callToolForSession } from "../tools/session.js";
@@ -371,6 +372,16 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
     log({ event: "not_their_bot", workspaceId: body.workspaceId, bot: body.bot, why: threw ? "threw" : card === null ? "no_card" : !card.mine ? "not_mine" : "owner", ...counts(trace) });
     // A card that could not be read (a busy workspace object) is not another person's: the run waits and tries again.
     return { skipped: end(threw ? "workspace busy" : "not their bot") };
+  }
+  // This run reads the private notes in its bot's own folder (`session.js` `ownFolderNames`), so the card that sets its
+  // work must be the one in that folder: one an editor wrote elsewhere under the same mail name never starts it.
+  for (const folder of ownFoldersOf(session.grantedGroups)) {
+    const own = `${folder}/about.md`;
+    if (card.path === own) continue;
+    const there = await Promise.resolve().then(() => store.head(own)).then((found) => found !== null && found !== undefined, () => null);
+    if (there === false) continue;
+    log({ event: "not_their_bot", workspaceId: body.workspaceId, bot: body.bot, why: there === null ? "own_unread" : "other_card" });
+    return { skipped: end(there === null ? "workspace busy" : "not their bot") };
   }
   return { grant, mine, store, session, card, end };
 }

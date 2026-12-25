@@ -194,6 +194,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [In the pinned workspace, `team` means its members, and All Context users is its own grant](./privacy-and-sharing/all-context-users.md) (2026-10-19, superseding the morning's "`team` is shown as All Context users")
 - [A linked page's card is its cover, for team links too](./privacy-and-sharing/page-covers.md) (2026-10-27)
 - [A note link Tex texts carries the note's name and a key, and unfurls as that note](./privacy-and-sharing/note-link-previews.md) (2026-11-23)
+- [A bot reads its own private folder in its person's personal workspace](./privacy-and-sharing/bots-own-folder.md) (2026-12-25)
 - [A new note in a shared workspace takes its folder's default](./privacy-and-sharing/shared-folder-default.md) (2026-11-17)
 - [An AI connection reads what was shared with its person, as the app does](./privacy-and-sharing/ai-connection-names.md) (2026-11-03)
 

@@ -49,7 +49,9 @@ import { ControlPlaneError } from "./controlPlane.js";
 import { RESERVED_FIRST_SEGMENTS, SLUG_PATTERN } from "./workspacePath.js";
 import { ROW_NAME_PATTERN } from "./privacy/rowAccess.js";
 import { SessionRefusal, normalizeSession } from "./sessionPayload.js";
-import { READS_AS_CHAT, READS_AS_GUEST } from "./privacy/engine.js";
+import { ownFolderName, READS_AS_CHAT, READS_AS_GUEST } from "./privacy/engine.js";
+import { botOfClient, helperOfClient } from "./botRunner/runClient.js";
+import { flagOn } from "./flags.js";
 import { PINNED_CONTEXT_NAME } from "./orient/globalNote.js";
 import { SCOPE_READ, SCOPE_WRITE, SCOPE_CAPTURE, SCOPE_PRIVATE, hasScope } from "../../../packages/shared/src/texContract/scopes.cjs";
 import { effectiveScopes, reachForRole, visibilityTierForGrant } from "../../../packages/shared/src/texContract/scopeClamp.cjs";
@@ -189,6 +191,8 @@ export function sessionFromPayload(resolved, slug, token) {
   const room = roomReading(workspace, session.actorUserId, session.scopes);
   const scopes = room?.scopes ?? effectiveScopes(session.scopes, workspace.role);
   const grantedGroups = room?.grantedGroups ?? (workspace.askerOwn === true ? askerOwnNames() : grantedGroupsOf(workspace.grantedNames));
+  // A bot's own run reads its own folder where it is private, in its person's personal workspace alone.
+  if (room === null || room === undefined) for (const name of ownFolderNames(session, workspace)) grantedGroups.add(name);
   const resolvedSession = {
     grantId: session.grantId,
     workspaceId: workspace.workspaceId,
@@ -520,6 +524,21 @@ export function grantedGroupsOf(names) {
   const all = (names || []).map((name) => `@${name}`);
   if (!all.includes(READS_AS_CHAT)) return new Set(all);
   return new Set(all.filter((name) => name === READS_AS_CHAT || !name.startsWith("@#")));
+}
+
+/**
+ * The name that opens a bot's own private folder to its own run or its helper's (`privacy/engine.js` `ownFolderName`;
+ * `docs/decisions/privacy-and-sharing/bots-own-folder.md`): only on a run's grant, only in the workspace the grant was
+ * minted for, only where that is its person's own personal workspace, and only `bots/<person>/<bot>`. The bot is the
+ * grant's own client id, which the control plane wrote as it minted, never anything a call says. A run addressing
+ * another workspace gets none (`sessionForContext` does not ask), so a bot of the same name elsewhere opens nothing.
+ */
+export function ownFolderNames(session, workspace) {
+  if (workspace.workspaceId !== session.defaultWorkspaceId || workspace.kind !== "personal" || workspace.role !== "owner") return [];
+  if (workspace.askerOwn === true || !flagOn(session, "bots.own-folder")) return [];
+  const bot = botOfClient(session.clientId) ?? helperOfClient(session.clientId);
+  if (bot === null) return [];
+  return [workspace.slug, ...(workspace.aliases ?? [])].map((person) => ownFolderName(`bots/${person}/${bot}`)).filter((name) => name !== null);
 }
 
 /**

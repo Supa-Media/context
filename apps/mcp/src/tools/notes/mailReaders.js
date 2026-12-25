@@ -122,14 +122,16 @@ function readerWords(reader, now) {
  * The line a send ends with: who it reaches. `to` is the named reader or everyone; `root` the thread it answers (null
  * for a new line). `readersOf(names)` answers the workspace object's `ws.mail.readers`, or null where it can't say.
  */
-export async function readersLine({ to, root, events, from, readersOf, now = Date.now() }) {
+export async function readersLine({ to, root, events, from, readersOf, personal = false, now = Date.now() }) {
   const names = to !== EVERYONE ? [to] : root !== null && root !== undefined ? threadPeople(events, root, from) : [];
   if (names.length === 0) {
     return root !== null && root !== undefined
       ? "told: nobody by name; nobody else is in this thread yet. Name a reader with to"
       : "told: nobody by name (a line to everyone owes no answer). To ask someone, name them with to";
   }
-  const found = typeof readersOf === "function" ? await readersOf(names).catch(() => null) : null;
+  const asked = typeof readersOf === "function" ? await readersOf(names).catch(() => null) : null;
+  // In a person's own workspace a bot's runs read its own folder though it is private, so that card stops nothing.
+  const found = personal && Array.isArray(asked) ? asked.map((reader) => (reader?.ownFolder === true ? { ...reader, cardPrivate: false } : reader)) : asked;
   const shown = Array.isArray(found) && found.length > 0 ? found.map((reader) => readerWords(reader, now)) : names;
   const blind = Array.isArray(found) ? found.filter((reader) => reader.sees === false).length : 0;
   const asleep = Array.isArray(found) ? found.filter((reader) => reader.sees !== false && unwakeable(reader) !== null).length : 0;
