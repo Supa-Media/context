@@ -566,6 +566,8 @@ async fn live_claude() {
 
 #[path = "real/confined.rs"]
 mod confined;
+#[path = "fake/nodes.rs"]
+mod nodes;
 
 /// A bot's assignment (`kind: "bot"`): the work folder, someone else's bot.
 fn bot_assignment(run: &str, bot: &str, brief: &str) -> Value {

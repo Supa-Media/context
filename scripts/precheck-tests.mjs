@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * The test files a branch's change reaches, run by `pnpm precheck`
+ * The test files a branch's change reaches, run by `pnpm check`
  * (scripts/precheck.mjs), so a red suite shows before the push and not after
  * CI has been waited on.
  *
  * Three suites, each selected by its own rule and run only when a changed file
- * can reach it. Nothing here runs a full suite; a suite whose tests a change
+ * can reach it. Nothing here runs a full suite but the
+ * gateway's short integration file; a suite whose tests a change
  * does not reach is skipped, and the whole run is quick when nothing reaches any.
  *
  *  - gateway (apps/mcp): one import graph built from `test/unit.list`, read
@@ -13,17 +14,17 @@
  *    when a changed file is in its import closure; the distance is the number
  *    of import hops, and the nearest tests run first.
  *  - mobile (apps/mobile): the change must touch a path in the mobile change
- *    filter in .github/workflows/ci.yml (the list that decides whether CI runs
- *    the mobile job at all); then jest asks which tests relate to the changed
+ *    list in .github/change-filters.yml; then jest asks which tests relate to the changed
  *    source files.
- *  - convex (apps/convex): the same filter for the convex job, then
+ *  - convex (apps/convex): the same for the convex list, then
  *    `vitest list --changed` for the tests that import a changed module,
  *    plus the structure tests that read function modules by path
  *    (`CONVEX_STRUCTURE_TESTS`) whenever a function module changed.
  *
  * Caps: a change that reaches more tests than a suite's cap runs the nearest
- * ones here and leaves the rest to CI. The caps keep the local time bounded:
- * CI runs every test selected here, and it is the place that proves the rest.
+ * ones here and leaves the rest to the full checks. The caps keep the time
+ * bounded: this is also the one check a pull request waits for (merge-check.yml),
+ * and full-checks.yml runs every suite whole on main before a deploy.
  *
  * Changed files are the working tree against the merge-base (which includes
  * uncommitted edits) plus untracked files, so a test is selected before its
@@ -40,14 +41,14 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { changeFilter, matches, workspacePaths } from "./check-ci-path-gates.mjs";
+import { CHANGE_FILTERS, changeFilter, matches, workspacePaths } from "./check-ci-path-gates.mjs";
 import { appPackages, importsOf } from "./import-reach.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GATEWAY = "apps/mcp";
+const GATEWAY_SUITE = "apps/mcp/test/test.mjs";
 const MOBILE = "apps/mobile";
 const CONVEX = "apps/convex";
-const CI_WORKFLOW = ".github/workflows/ci.yml";
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 
 /**
@@ -154,10 +155,21 @@ export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
   return { tests, total: graph.tests.length };
 }
 
-/** Does any changed file fall under this suite's path list in ci.yml's change-filters? */
+/**
+ * Does the change touch the gateway or anything it is built from? Then its
+ * integration suite (test/test.mjs, where most of the privacy and tenant
+ * isolation checks are) runs whole: it is one file of about ten seconds, and
+ * it is the one no merge should skip.
+ */
+export function reachesGatewaySuite(root, changed) {
+  const watched = [...workspacePaths(["@context/mcp"], root), "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc", "patches/**"];
+  return changed.filter((file) => watched.some((pattern) => matches(file, pattern)));
+}
+
+/** Does any changed file fall under this suite's list in .github/change-filters.yml? */
 function reachesSuite(root, suite, changed) {
-  const yamlPath = join(root, CI_WORKFLOW);
-  if (!existsSync(yamlPath)) throw new Error(`${CI_WORKFLOW} is missing, so the ${suite} change filter cannot be read`);
+  const yamlPath = join(root, CHANGE_FILTERS);
+  if (!existsSync(yamlPath)) throw new Error(`${CHANGE_FILTERS} is missing, so the ${suite} change filter cannot be read`);
   const filter = changeFilter(readFileSync(yamlPath, "utf8"), suite);
   return changed.filter((file) => [...filter].some((pattern) => matches(file, pattern)));
 }
@@ -320,7 +332,7 @@ function runInherit(command, args, cwd) {
 }
 
 /**
- * Runs the three suites one after another (each runner already uses every
+ * Runs the suites one after another (each runner already uses every
  * core, and precheck runs this beside its typecheck). Prints one line per suite
  * saying what it reached and ran, and returns 1 when a suite that ran failed or
  * could not select its tests, else 0.
@@ -336,7 +348,7 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
       return false;
     }
     const of = total === undefined ? `${reached.length} test files reached` : `${reached.length} of ${total} test files reached`;
-    const more = left > 0 ? `, ${left} more reached are left to CI` : "";
+    const more = left > 0 ? `, ${left} more reached are left to the full checks` : "";
     log(`precheck tests: ${name} — ${of}, running ${run.length}${more}`);
     if (dryRun) {
       for (const file of run) {
@@ -348,6 +360,15 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
   };
 
   const suites = [
+    {
+      name: "gateway integration",
+      whole: true,
+      select() {
+        if (!existsSync(join(root, GATEWAY_SUITE))) return { skipped: `${GATEWAY_SUITE} is not in this checkout` };
+        return { reached: reachesGatewaySuite(root, changed) };
+      },
+      runner: () => runInherit(process.execPath, ["test/run.mjs", "integration"], join(root, GATEWAY)),
+    },
     {
       name: "gateway",
       cap: CAPS.gateway,
@@ -380,6 +401,13 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
     },
   ];
 
+  const timed = async (suite, files) => {
+    const started = Date.now();
+    const code = await suite.runner(files);
+    log(`precheck tests: ${suite.name} ${code === 0 ? "passed" : "failed"} in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    return code === 0;
+  };
+
   for (const suite of suites) {
     let picked;
     try {
@@ -395,16 +423,17 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
       report(suite.name, { skipped: picked.skipped ?? "no changed file reaches it" });
       continue;
     }
+    if (suite.whole) {
+      log(`precheck tests: ${suite.name} — ${picked.reached.length} changed file(s) reach it, running it whole`);
+      if (!dryRun && !(await timed(suite, []))) failed.push(suite.name);
+      continue;
+    }
     // The reached list is what the reach rules returned; the cap decides what runs here.
     const { run, left } = rankAndCap(picked.reached, changed, suite.cap);
     const distances = new Map(picked.reached.filter((test) => typeof test !== "string").map((test) => [test.file, test.distance]));
     const shown = report(suite.name, { reached: picked.reached, total: picked.total, run, left, distances });
     if (!shown || dryRun) continue;
-    const started = Date.now();
-    const code = await suite.runner(run);
-    const seconds = ((Date.now() - started) / 1000).toFixed(1);
-    log(`precheck tests: ${suite.name} ${code === 0 ? "passed" : "failed"} in ${seconds}s`);
-    if (code !== 0) failed.push(suite.name);
+    if (!(await timed(suite, run))) failed.push(suite.name);
   }
 
   if (failed.length) {

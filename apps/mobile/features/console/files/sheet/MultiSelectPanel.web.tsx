@@ -22,6 +22,7 @@ import { CHOICE_BLUR_MS } from "./CellEditor";
 import { addOption, chosenOf, draftOf, optionFor, pickerList } from "./multiSelect";
 import { useFieldFont } from "../../../design/fieldFont";
 import { OptionChip, type MultiSelectEditorProps } from "./multiSelectParts";
+import { isComposing } from "../../../engine/composing";
 
 const PANEL_MIN = 300;
 const LIST_MAX = 248;
@@ -95,6 +96,7 @@ export function MultiSelectPanel({ label, draft, options, anchor, initialTyped =
 
   const rowCount = list.rows.length + (list.create === null ? 0 : 1);
   const onKeyDown = (event: KeyboardEvent) => {
+    if (isComposing(event)) return;
     const k = event.key;
     if (k === "ArrowDown" || k === "ArrowUp") {
       event.preventDefault();

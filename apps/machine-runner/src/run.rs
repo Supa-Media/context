@@ -25,6 +25,8 @@ pub enum RunInput {
     Mail(Deliver),
     Interrupt(Interrupt),
     Cancel,
+    /// `checkRun`: its ask id, answered by the loop that drives the tool.
+    Check(String),
 }
 
 /// Kept in `runs/<runId>/state.json` while the runner holds a run.
@@ -95,7 +97,7 @@ pub async fn run(
     ctx: RunContext,
     a: Assign,
     root: PathBuf,
-    inputs: mpsc::Receiver<RunInput>,
+    mut inputs: mpsc::Receiver<RunInput>,
     spent: mpsc::Sender<Spent>,
 ) -> RunResult {
     let started = Instant::now();
@@ -120,6 +122,8 @@ pub async fn run(
         wall_ms: started.elapsed().as_millis() as u64,
         error: Some(error.into()),
         branch: None,
+        failed_steps: None,
+        failed_calls: None,
     };
     if make_private_dir(&run_dir).is_err() {
         return fail("workdir", &record);
@@ -173,8 +177,16 @@ pub async fn run(
         Ok(d) => d,
         Err(code) => return fail(code, &record),
     };
-    let outcome: DriveOutcome =
-        drive::drive(driver, &a, inputs, &ctx.out, &mut record, &ctx.state, spent).await;
+    let outcome: DriveOutcome = drive::drive(
+        driver,
+        &a,
+        &mut inputs,
+        &ctx.out,
+        &mut record,
+        &ctx.state,
+        spent,
+    )
+    .await;
     record.alive = false;
     save_record(&ctx.state, &record);
     RunResult {
@@ -188,6 +200,8 @@ pub async fn run(
         wall_ms: started.elapsed().as_millis() as u64,
         error: outcome.error,
         branch: None,
+        failed_steps: outcome.failures.steps,
+        failed_calls: outcome.failures.calls,
     }
 }
 
@@ -206,7 +220,8 @@ fn prepare_driver(
     let exe = crate::facts::tool_path(a.tool.name()).ok_or("tool missing")?;
     let system = system_prompt(&ctx.machine_name, a);
     let network = a.network;
-    let first = if resume {
+    // A turn or a helper resumed is told what is new; a job's later part gets the advisor's words.
+    let first = if resume && !a.is_node() {
         a.advice
             .clone()
             .unwrap_or_else(|| "Carry on where you left off.".into())
@@ -228,21 +243,25 @@ fn prepare_driver(
                     .as_bytes(),
             )
             .map_err(|_| "secret write")?;
+            let long = a.system.as_ref().map(|_| run_dir.join("system.md"));
             if let Some(room) = &place.room {
                 let settings = run_dir.join("settings.json");
                 write_private(&settings, room.settings(&ctx.hidden).to_string().as_bytes())
                     .map_err(|_| "secret write")?;
                 return Ok(Driver::Claude {
                     exe,
-                    args: confine::args(&confine::ConfinedPlan {
-                        session_id: session,
-                        resume,
-                        mcp_config: &mcp,
-                        settings_file: &settings,
-                        network,
-                        system_prompt: &system,
-                        model,
-                    }),
+                    args: system_in_file(
+                        confine::args(&confine::ConfinedPlan {
+                            session_id: session,
+                            resume,
+                            mcp_config: &mcp,
+                            settings_file: &settings,
+                            network,
+                            system_prompt: &system,
+                            model,
+                        }),
+                        long.as_deref(),
+                    )?,
                     cwd: room.folder.clone(),
                     env: Some(room.env()),
                     first,
@@ -271,13 +290,14 @@ fn prepare_driver(
             });
             Ok(Driver::Claude {
                 exe,
-                args,
+                args: system_in_file(args, long.as_deref())?,
                 cwd: place.dir.clone(),
                 env: None,
                 first,
             })
         }
         // Codex's sandbox reads the whole disk, so it never runs somebody else's bot (`rules::check` refuses it first).
+        Tool::Antigravity | Tool::Pi => Err("this tool can't run here"),
         Tool::Codex if place.room.is_some() => Err("this tool can't be held to a folder"),
         Tool::Codex => {
             let grant = run_dir.join("grant");
@@ -302,6 +322,19 @@ fn prepare_driver(
     }
 }
 
+/// Moves Claude Code's system prompt out of its arguments into a 0600 file, deleted with the run: a turn's holds what
+/// Tex knows about the person, which `ps` would show, and it can be longer than one argument may be.
+fn system_in_file(mut args: Vec<String>, file: Option<&Path>) -> Result<Vec<String>, &'static str> {
+    const FLAG: &str = "--append-system-prompt";
+    let Some(file) = file else { return Ok(args) };
+    let at = args.iter().position(|a| a == FLAG).ok_or("system prompt")?;
+    let words = args.get(at + 1).ok_or("system prompt")?;
+    write_private(file, words.as_bytes()).map_err(|_| "secret write")?;
+    args[at] = format!("{FLAG}-file");
+    args[at + 1] = file.display().to_string();
+    Ok(args)
+}
+
 pub fn first_message(a: &Assign, found: bool) -> String {
     let mut m = a.brief.clone();
     // A repo they named that isn't under the folder yet: the tool gets it, as it would in their own terminal.
@@ -323,6 +356,9 @@ pub fn first_message(a: &Assign, found: bool) -> String {
 /// the gateway opens with who the job is for and where it was started from (the
 /// owner, 2026-11-05: "tell claude code the context in which it's running").
 pub fn system_prompt(machine: &str, a: &Assign) -> String {
+    if let Some(words) = &a.system {
+        return words.clone();
+    }
     // The production note's words, when the gateway sent them (`RunSettings`).
     if let Some(words) = a.settings.as_ref().and_then(|s| s.system_prompt.as_deref()) {
         return words
@@ -373,6 +409,11 @@ pub fn mail_text(from: &str, path: Option<&str>, kind: &str, text: &str) -> Stri
 }
 
 pub fn deliver_text(d: &Deliver) -> String {
+    // In a turn or a helper the person's own later text is theirs, not another agent's. Only the gateway can say
+    // "the person", and it refuses the name from anyone else (`machines/jobRoutes.js` `mailFrom`).
+    if d.ack == Some(true) && d.from == "the person" {
+        return format!("[From the person] {}", d.text);
+    }
     let kind = match d.kind {
         MessageKind::Note => "note",
         MessageKind::Ask => "ask, reply on the note's mail",
@@ -469,6 +510,7 @@ mod tests {
             app: None,
             path: Some("projects/a.md".into()),
             at: None,
+            ack: None,
         };
         let t = deliver_text(&d);
         assert!(t.starts_with("[Mail from vm-1 on projects/a.md, ask"));

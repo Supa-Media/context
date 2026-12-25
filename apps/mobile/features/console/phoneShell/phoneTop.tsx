@@ -10,7 +10,7 @@ import type { HomeView } from "../home/homeView";
 import { goToLevel, pageTarget } from "../home/phoneBack";
 import type { ConsoleData } from "../types";
 import { CapsuleKey, PhoneCapsule, PhoneKey } from "./PhoneKeys";
-import { useOpenComments } from "./PhoneTools";
+import { useOpenComments } from "./useOpenComments";
 import { usePhoneShell } from "./PhoneShellContext";
 
 /** The phone shell's top left: the files over Notes, and Back everywhere else. */
