@@ -15,7 +15,10 @@
 # the description and labels (a trivial or hotfix label lets the project-link
 # check through, and a `hold` label fails the check), so any of them can change
 # the result. The new run shares the concurrency group below, so
-# `cancel-in-progress` drops the run for the old words or labels.
+# `cancel-in-progress` drops the run for the old words or labels. GitHub takes up to
+# 18 seconds to do that, so the first and last steps also compare the live title,
+# description and labels, and a run that finishes in that time fails
+# (scripts/check-pr-unchanged.mjs).
 name: Merge check
 
 on:
@@ -51,7 +54,15 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      # First after checkout, before dependencies are installed: a pull request
+      # What this run is about, before any guard reads it. The last step reads it again.
+      - name: Note the title, description and labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/check-pr-unchanged.mjs --note "$RUNNER_TEMP/pr-note.json"
+
+      # Then, before dependencies are installed: a pull request
       # with a label starting with `hold` fails here. The labels are read live
       # from the API; on merge_group, for the pull request the group was built
       # for and every one ahead of it (scripts/check-hold-label.mjs).
@@ -87,6 +98,15 @@ jobs:
           restore-keys: |
             app-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/tsconfig.json') }}-
 
+      # The same for `The Convex deploy typecheck passes`.
+      - name: Restore the Convex typecheck
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/convex/.tsbuildinfo
+          key: convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-
+
       # The names below are the ones fast-guards.yml's steps read.
       # `node scripts/precheck.mjs --self-test` fails when one is missing.
       - name: pnpm check
@@ -98,3 +118,12 @@ jobs:
           MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
           EVENT_BODY: ${{ github.event.pull_request.body }}
         run: pnpm check
+
+      # Last, so nothing slow comes after it: a result about words or labels that have
+      # since changed must not let auto-merge through.
+      - name: The title, description and labels did not change during this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/check-pr-unchanged.mjs --compare "$RUNNER_TEMP/pr-note.json"

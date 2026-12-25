@@ -21,7 +21,7 @@ export function operationSchema(op) {
   if (op.custom === "profile" || op.custom === "workspaces") return { type: "object", properties: {}, additionalProperties: false };
   const original = base.get(op.target).inputSchema;
   let source = op.nested ? original.properties[op.nested] : original;
-  let fields = op.fields ?? Object.keys(source.properties ?? {}).filter(k => !Object.hasOwn(op.fixed ?? {}, k));
+  let fields = op.fields ?? Object.keys(source.properties ?? {}).filter(k => !Object.hasOwn(op.fixed ?? {}, k) && !op.omit?.includes(k));
   let required = op.required ?? (source.required ?? []).filter(k => fields.includes(k));
   let properties = Object.fromEntries([...new Set([...fields, ...address])].filter(k => source.properties?.[k] || original.properties?.[k]).map(k => [k, source.properties?.[k] ?? original.properties[k]]));
   if (op.nested && op.nested !== "site") properties.path = original.properties.path;

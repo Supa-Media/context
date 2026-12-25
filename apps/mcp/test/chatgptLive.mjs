@@ -99,6 +99,17 @@ try {
     const words = result?.content?.map((part) => part.text ?? "").join("\n") ?? "";
     check(`${name} answers without naming a missing tool`, status === 200 && words.length > 0 && !stale(words).length, stale(words).join(", ") || words.split("\n")[0].slice(0, 110));
   }
+  // `set_area` once took a webhook's Authorization value, its signing key and a sign-in code. The value here is made up.
+  const fields = Object.keys(tools.find((t) => t.name === "set_area")?.inputSchema.properties ?? {});
+  check("set_area takes no webhook or bot_run", fields.includes("bind_bot") && !fields.includes("webhook") && !fields.includes("bot_run"));
+  const MADE_UP = "made-up-value-5d1c7e";
+  for (const [field, value] of [["webhook", { bot: "sample", address: "https://example.com/hook", header: `Authorization: Bearer ${MADE_UP}` }], ["bot_run", { op: "login-finish", bot: "sample", code: MADE_UP }]]) {
+    const { result } = await rpc("tools/call", { name: "set_area", arguments: { [field]: value } });
+    const words = JSON.stringify(result ?? "");
+    check(`set_area refuses ${field} without repeating its value`, result?.isError === true && words.includes("unknown argument") && !words.includes(MADE_UP));
+  }
+  await new Promise((r) => setTimeout(r, 1_000));
+  check("the gateway's own log has the calls and not the value", log.includes("mcp_call_start") && !log.includes(MADE_UP));
 } catch (error) {
   check("the run finished", false, error.message);
 } finally {

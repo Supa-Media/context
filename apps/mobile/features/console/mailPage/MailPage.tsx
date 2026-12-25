@@ -16,13 +16,12 @@
 
 import { Icon } from "../../design/components/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
-import { useFieldFont } from "../../design/fieldFont";
+import { Pressable, ScrollView, View } from "react-native";
+import { FieldBox } from "../../design/components/FieldBox";
 import { CloseButton } from "../../design/components/CloseButton";
 import { Text } from "../../design/components/Text";
 import { PageTitle } from "../../design/components/PageTitle";
-import { pointerType } from "../../design/tokens";
-import { useColors, useThemedStyles } from "../../design/theme";
+import { useThemedStyles } from "../../design/theme";
 import { SINCE, groupsFor, waitingCount, type Conversation, type MailView } from "./model";
 import { conversationShown, emptyFilterWords, type AskFilter } from "./askFilters";
 import { AskFilterRow } from "./AskFilterRow";
@@ -80,8 +79,6 @@ export function MailPage({
   fixture?: MailPageFixtureProps;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont(compact ? 16 : pointerType.ui);
   const { state, conversations: everyConversation, refresh, markSeen, seen } = useConversations(route, fixture?.load);
   // The mock's filters under All and Mail (SUPA-234, `askFilters.ts`): Unread, Needs action, Waiting on others.
   const [askFilter, setAskFilter] = useState<AskFilter | null>(null);
@@ -412,25 +409,24 @@ export function MailPage({
     <CloseButton onPress={onClose} label="Close Agent Mail" testID="mail-close" />
   );
   const search = (
-    <View style={[styles.search, !compact && styles.searchWide]}>
-      <TextInput
-        value={query}
-        onChangeText={(next) => {
-          setQuery(next);
-          setFocus(null);
-        }}
-        placeholder={compact ? "Search mail and comments" : "Search mail and comments, or from:name"}
-        placeholderTextColor={colors.muted}
-        accessibilityLabel="Search Agent Mail"
-        style={[styles.searchInput, fieldFont]}
-        testID="mail-search"
-      />
-      {query !== "" ? (
-        <Pressable onPress={() => setQuery("")} accessibilityRole="button" accessibilityLabel="Clear the search" style={styles.searchClear} testID="mail-search-clear">
-          <Icon name="close" size={12} />
-        </Pressable>
-      ) : null}
-    </View>
+    <FieldBox
+      label="Search Agent Mail"
+      boxStyle={styles.search}
+      after={
+        query === "" ? null : (
+          <Pressable onPress={() => setQuery("")} accessibilityRole="button" accessibilityLabel="Clear the search" style={[styles.searchClear, compact && styles.searchClearTouch]} testID="mail-search-clear">
+            <Icon name="close" size={12} />
+          </Pressable>
+        )
+      }
+      value={query}
+      onChangeText={(next) => {
+        setQuery(next);
+        setFocus(null);
+      }}
+      placeholder={compact ? "Search mail and comments" : "Search mail and comments, or from:name"}
+      testID="mail-search"
+    />
   );
   const views = (
     <InboxTabs

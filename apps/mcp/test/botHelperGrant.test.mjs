@@ -105,10 +105,7 @@ test("each of the bot's own doors refuses a helper by itself too, and answers th
 
 test("a helper can't spend its person's plan", async () => {
   const session = helperOf("ledger");
-  let opened = 0;
-  const request = new Request("https://tex-mcp/tex-mcp/plan-model/v1/messages", { method: "POST", body: "{}" });
-  const { answer } = await logged(() => servePlanModel(request, { session, env: {}, openStore: async () => (opened += 1) }));
-  assert.deepEqual([answer.status, opened], [403, 0]);
+  assert.equal(servePlanModel(session).status, 403);
 });
 
 test("a helper still reads and writes notes as its bot does", async () => {

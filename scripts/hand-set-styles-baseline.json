@@ -149,7 +149,7 @@
   "apps/mobile/features/console/map/live/ui/MapSettings.tsx": {"pill":3},
   "apps/mobile/features/console/map/live/ui/NotePeek.tsx": {"colour":1,"radius":6,"shadow":1},
   "apps/mobile/features/console/map/live/ui/PhoneMap.tsx": {"colour":1,"radius":4,"shadow":1,"icon":2},
-  "apps/mobile/features/console/map/live/ui/RangePicker.tsx": {"radius":2,"modal":1},
+  "apps/mobile/features/console/map/live/ui/RangePicker.tsx": {"radius":2},
   "apps/mobile/features/console/map/live/ui/ReplayBar.tsx": {"radius":4},
   "apps/mobile/features/console/panes/browsePane/RedoSummary.tsx": {"modal":1},
   "apps/mobile/features/console/panes/MapPane.tsx": {"pill":1},

@@ -88,8 +88,9 @@ function runnersOf(value) {
  *
  * Our own models are the last backup, and they hold no machine, so only a thread that needs none ever goes there.
  * `onlyMine` leaves the person's own computers alone. No choice is no place: today's path, never a guess.
+ * A bot on our own models has its helpers on `helperComputer` first, when its card names one, and then in its box.
  */
-function runnerOrder({ choice = null, onlyMine = false } = {}, { cloud = "environment" } = {}) {
+function runnerOrder({ choice = null, onlyMine = false, helperComputer = null } = {}, { cloud = "environment" } = {}) {
   if (!isObject(choice)) return [];
   const mine = onlyMine === true || choice.onlyMine === true;
   const worker = { place: "worker", computer: null, engine: "pi" };
@@ -99,7 +100,7 @@ function runnerOrder({ choice = null, onlyMine = false } = {}, { cloud = "enviro
     return mine ? [computer] : [computer, box, worker];
   }
   if (mine) return [];
-  if (choice.place === "worker") return [worker, box];
+  if (choice.place === "worker") return helperComputer ? [worker, { place: "computer", computer: helperComputer, engine: DEFAULT_HELPER_ENGINE }, box] : [worker, box];
   return choice.place === "box" ? [box, worker] : [];
 }
 

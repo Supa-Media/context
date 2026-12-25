@@ -176,11 +176,12 @@ test("over the door, tex_session and tex_bot answer the grant that came with the
   await assert.rejects(call(FLAGS, `cat_nobody_${"9".repeat(30)}`, "tex_bot", { op: "settings" }), (error) => error instanceof DoorError && error.status === 401);
 });
 
-test("over the door, a plan request opens the person's own store and says there is no plan", async () => {
+test("over the door, a plan request is always told there is no plan", async () => {
   const ask = (token, flags) =>
     doorWith(flags).fetch(new Request(`https://context-mcp.binding${PLAN_MODEL_PATH}?path=/v1/messages`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "x-context-plan-harness": "claude-code", "anthropic-beta": "oauth-2025-04-20" }, body: "{}" }));
-  const on = await ask(TEXTS);
-  assert.deepEqual([on.status, on.headers.get("x-context-plan"), await on.json()], [409, "none", { error: "no_plan", why: "no environment" }]);
-  assert.equal((await (await ask(TEXTS, [])).json()).why, "off");
+  for (const [token, flags] of [[TEXTS], [TEXTS, []], [RUN]]) {
+    const answer = await ask(token, flags);
+    assert.deepEqual([answer.status, answer.headers.get("x-context-plan"), await answer.json()], [409, "none", { error: "no_plan", why: "off" }]);
+  }
   assert.equal((await ask(`cat_nobody_${"9".repeat(30)}`)).status, 401);
 });

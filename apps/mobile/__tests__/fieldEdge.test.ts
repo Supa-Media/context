@@ -5,12 +5,12 @@
 /**
  * A field that turns the browser's outline off says it has the caret some
  * other way: the box round it takes the accent edge, `TextField`'s own mark
- * (SUPA-344). Seven boxes hold more than a field, so they draw their own box,
- * and each showed only a caret. The meeting note's is in
+ * (SUPA-344). A box that holds more than a field is `FieldBox`, or `TextField`
+ * with a glyph in it (SUPA-337). The meeting note's is in
  * `asidePanelRender.test.ts`, which mounts a live meeting.
  *
- * SABOTAGE: `edge: null` in `design/fieldEdge.ts` fails every case; dropping
- * `edge` from one box, or `{...marks}` from its field, fails that one.
+ * SABOTAGE: `edge: null` in `design/fieldEdge.ts` fails every
+ * `FieldBox` case.
  */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
