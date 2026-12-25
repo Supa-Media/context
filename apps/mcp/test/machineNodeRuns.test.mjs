@@ -9,6 +9,7 @@ import { sha256Hex } from "../src/controlPlane.js";
 import { routeMachineEvent } from "../src/botRunner/machineRun.js";
 import { handleMachineJob, MACHINE_JOB_PATHS } from "../src/machines/jobRoutes.js";
 import { opOf } from "../src/texStore/move.js";
+import { failures } from "../src/workspaceStore/nodeRuns.js";
 import { MACHINE_OPS, serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import { FACTS, machineWorld, protocol } from "./machineWorld.mjs";
 
@@ -346,6 +347,27 @@ test("a read says every different step it took, and never hides that one was mis
   assert.equal((await ask("/agent/machine/run", { workspaceId: "ws_a", runId: second.runId })).run.stepsMissed, true);
 });
 
+test("a call that failed is said once the run ends, on its step and on what it ran", async () => {
+  const { w, server, ask, turn } = await setup();
+  const { runId } = await ask("/agent/machine/assign", turn());
+  const calls = [["context", "write"], ["context", "fetch"], ["web", undefined], ["context", "fetch"]];
+  for (const [at, [tool, action]] of calls.entries()) await w.frame(server, { type: "step", runId, seq: at + 1, tool, ...(action ? { action } : {}), at: w.clock.at });
+  const read = async () => (await ask("/agent/machine/run", { workspaceId: "ws_a", runId })).run;
+  assert.equal(JSON.stringify(await read()).includes("failed"), false);
+  // A tool it never ran here is not added, whatever the runner says; neither is a step.
+  await w.frame(server, { type: "result", runId, outcome: "finished", answer: "Saved it.", lastStep: 4, wallMs: 5, failedSteps: [1, 2, 3, 9], failedCalls: [{ tool: "context", action: "write" }, { tool: "web" }, { tool: "mail", action: "send" }, { tool: "context" }] });
+  const run = await read();
+  assert.deepEqual(run.ran, [{ tool: "context", action: "write", failed: true }, { tool: "context", action: "fetch" }, { tool: "web", action: null, failed: true }]);
+  assert.deepEqual(run.steps.map((step) => [step.seq, step.failed]), [[1, true], [2, true], [3, true], [4, undefined]]);
+  assert.equal(run.stepsMissed, false);
+  // Said again after a reconnect, it changes nothing.
+  await w.frame(server, { type: "result", runId, outcome: "finished", answer: "Saved it.", lastStep: 4, wallMs: 5 });
+  assert.deepEqual((await read()).ran, run.ran);
+  // An ordinary job's row is as it was.
+  const row = { steps: [{ seq: 1 }], ran: [{ tool: "web", action: null }] };
+  assert.deepEqual(failures({ ...row, kind: "job" }, { failedSteps: [1], failedCalls: [{ tool: "web" }] }), {});
+});
+
 test("a stop names its own grant, is done when the run already ended, and says when the grant would not go", async () => {
   const { w, server, controlPlane, ask, turn } = await setup();
   const { runId } = await ask("/agent/machine/assign", turn());
@@ -379,4 +401,21 @@ test("Tex's job objects hear of jobs only: a turn's or a helper's events stay he
   const told = [];
   for (const runId of [...ids, `run_${"1".repeat(24)}`]) await routeMachineEvent({ kind: "result", runId }, { machines: w.machines, computers: null, tex: async (event) => told.push(event.runId) });
   assert.deepEqual(told, [`run_${"1".repeat(24)}`]);
+});
+
+test("a helper at work in silence reads as moving, and one only spending does not", async () => {
+  const { w, server, ask, helper } = await setup();
+  const { runId } = await ask("/agent/machine/assign", helper());
+  await w.frame(server, { type: "accept", runId });
+  const moved = async () => (await ask("/agent/machine/run", { workspaceId: "ws_a", runId })).run.lastProgressAt;
+  const began = await moved();
+  w.clock.at += 60_000;
+  await w.frame(server, { type: "usage", runId, wallMs: 60_000 });
+  assert.equal(await moved(), began);
+  await w.frame(server, { type: "usage", runId, wallMs: 60_000, busy: true });
+  assert.equal(await moved(), began + 60_000);
+  // A job's row gains nothing by it.
+  const job = await ask("/agent/machine/assign", { workspaceId: "ws_a", machineId: "mch_1", jobId: "job_1", part: 1, tool: "claude", folder: "/srv/code", permission: "edits", brief: "x", doneWhen: "" });
+  await w.frame(server, { type: "usage", runId: job.runId, wallMs: 5, busy: true });
+  assert.equal("progressAt" in w.machines.run(job.runId), false);
 });

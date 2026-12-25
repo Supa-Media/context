@@ -21,6 +21,7 @@ import mail from "../../../../../packages/shared/src/mail.cjs";
 import { ASK_POLICY_PATHS } from "../../asks/askPolicy.js";
 import { lastReopens, signerOf } from "../asks/reopens.js";
 import { obligations, OBLIGATIONS_KEPT_MS } from "../obligations.js";
+import { TEX } from "../texInbox.js";
 import { placeOf, seatOfRow } from "../owedList.js";
 import { askOf, rowOfWait } from "./asks.js";
 import { noteTitle } from "./chatSides.js";
@@ -163,8 +164,8 @@ export function readClosed(ctx, { next }) {
   return { closed, next: more ? nextOf(last.at, last.id) : null };
 }
 
-/** How many of them the reader has not seen: closed, or opened again by somebody else, since they last looked. None are new to someone who has never looked at any mail. */
+/** How many of them the reader has not seen, less what Tex finished in its own inbox: closed, or opened again by somebody else, since they last looked. None are new to someone who has never looked at any mail. */
 export function newCloses(ctx) {
   const seen = ctx.seen(CLOSED_SEEN);
-  return seen === null ? 0 : closes(ctx, Math.max(seen, ctx.now - KEPT_MS)).filter((each) => each.at > seen).length;
+  return seen === null ? 0 : closes(ctx, Math.max(seen, ctx.now - KEPT_MS)).filter((each) => each.at > seen && !(each.row.handled_by === TEX && ctx.reader.texSeats.size > 0)).length;
 }

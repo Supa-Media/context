@@ -205,6 +205,31 @@ test("deleting a workspace empties its bots' stores, and is asked again until ev
   assert.equal(await count("wsOther", noteId(9)), 1, "another workspace's bot is untouched");
 });
 
+test("deleting a workspace has Tex forget its person's own work list, asked again until Tex says so", async () => {
+  const w = await world();
+  await run(w).value({ op: "append", chat: "texts", entries: [said("t1", "x")] });
+  const sql = w.team.store.sql;
+  arrivedSql(sql);
+  sql.exec("CREATE TABLE IF NOT EXISTS tex_place (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
+  sql.exec("INSERT INTO tex_place (k, v) VALUES ('arrivedAt', '1')");
+  const told = [];
+  let answer = async () => { throw new Error("not up"); };
+  const TEXTING = { botForget: async (asked) => (told.push(asked), asked.person === undefined ? { ok: true } : await answer()) };
+  const host = texHost({ id: { name: "workspace:wsTeam" }, storage: { sql, setAlarm() {}, deleteAlarm() {} }, blockConcurrencyWhile: oneAtATime(), getWebSockets: () => [] }, { ...w.env, TEXTING }, { dispatch: async () => ({ next: null }) });
+  const ask = async (op, owner = "person:wsTeam") => (await host.fetch(new Request(`https://tex-store.internal/${op}`, { method: "POST", headers: { "x-tex-owner": owner, "x-tex-call": encodeURIComponent(JSON.stringify({ op })) } }))).status;
+  await ask("list");
+  assert.equal(await ask("wipe", "person:wsOther"), 400);
+  assert.deepEqual(told, [], "only this person's own deletion");
+  for (const failing of [answer, async () => null, async () => ({ ok: false, left: 0 })]) {
+    answer = failing;
+    assert.equal(await ask("wipe"), 503);
+  }
+  assert.deepEqual(told.splice(0), [{ workspaceId: "wsTeam", botId: LEDGER_BOT }, ...Array(3).fill({ person: { workspaceId: "wsTeam" } })], "the bot never waits for the person");
+  answer = async () => ({ ok: true, left: 2 });
+  assert.equal(await ask("wipe"), 200, "runs Tex goes on stopping by itself are not waited for");
+  assert.deepEqual(told, [{ person: { workspaceId: "wsTeam" } }]);
+});
+
 /** The workspace's real object with its alarm, holding Ada's bot, whose store has one line. */
 async function withAlarm(t) {
   const real = globalThis.fetch;

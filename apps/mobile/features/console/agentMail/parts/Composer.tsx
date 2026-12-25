@@ -30,6 +30,7 @@ import { Shelf } from "./Shelf";
 import { PictureShrinker } from "./PictureShrinker";
 import { CAN_PICK, PICK_FROM, pickFiles, type PickSource } from "./pickFiles";
 import { useTakesFiles } from "./useTakesFiles";
+import { isComposing } from "../../../engine/composing";
 
 export { NO_DRAFT, type Draft };
 
@@ -192,13 +193,13 @@ export function Composer({
             placeholderTextColor={colors.muted}
             onContentSizeChange={(event) => setGrown(Math.ceil(event.nativeEvent.contentSize.height))}
             onKeyPress={(event) => {
-              const key = event.nativeEvent as typeof event.nativeEvent & { shiftKey?: boolean; isComposing?: boolean; keyCode?: number };
-              if (key.key === "Escape" && onEscape !== undefined) {
+              const key = event.nativeEvent as typeof event.nativeEvent & { shiftKey?: boolean };
+              if (key.key === "Escape" && onEscape !== undefined && !isComposing(key)) {
                 event.preventDefault();
                 return onEscape();
               }
-              // Enter that picks a word in an input method (229) is not a send.
-              if (look.compact || key.key !== "Enter" || key.shiftKey === true || key.isComposing === true || key.keyCode === 229) return;
+              // Enter that picks a word in an input method is not a send.
+              if (look.compact || key.key !== "Enter" || key.shiftKey === true || isComposing(key)) return;
               event.preventDefault();
               void send();
             }}

@@ -170,7 +170,7 @@ const STATUS = (): Record<string, RunStatus> => ({
   pipeline: run("idle", 3.1, 2_100_000, 150_000, "k2Lm", param("needs") === "off" ? { ok: true } : HEALTH.stuck),
   finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
   socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
-  ...(param("computer") === "idle" ? { capabilities: noWake(run("idle", 0, 0, 0, null)) } : {}),
+  ...(param("computer") === "idle" ? { capabilities: { ...noWake(run("idle", 0, 0, 0, null)), place: { computer: null, waiting: null, chosen: param("computers") === "studio" ? { id: "m-studio", name: "Studio Mac" } : { id: "any", name: null } } } as RunStatus } : {}),
   ...(param("computer") === "waiting" ? { capabilities: { ...noWake(run("idle", 0, 0, 0, null)), place: { computer: null, waiting: { since: Date.now() - 12 * 60_000 } } } as RunStatus } : {}),
   ...(param("computer") === "running" ? { capabilities: { ...noWake(run("running", 0, 0, 0, null)), place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } } as RunStatus } : {}),
 });

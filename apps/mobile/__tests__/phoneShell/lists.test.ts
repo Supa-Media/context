@@ -72,9 +72,9 @@ describe("where the phone shell is drawn", () => {
   test("with it off the shell draws the console as it was, and nothing of its own", () => {
     expect(source("phoneShell/PhoneShell.tsx")).toContain("if (!shell.on) return <>{children}</>;");
   });
-  test("the bar is on the three lists only", () => {
+  test("the bar is on the four tabs only, and gives its place to what can be done with the notes picked", () => {
     const shell = source("phoneShell/PhoneShell.tsx");
-    expect(shell).toContain('const list = shell.you || (mailOpen ? shell.mailNew !== null : page === "list");');
-    expect(shell).toMatch(/\{list \? \(\s*mail === undefined/);
+    expect(shell).toContain('const list = over !== null || (mailOpen ? shell.mailNew !== null : page === "list");');
+    expect(shell).toMatch(/\) : !list \|\| selecting \? null : mail === undefined \? \(\s*<PhoneTabBar/);
   });
 });

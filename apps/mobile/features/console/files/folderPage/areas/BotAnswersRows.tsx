@@ -13,7 +13,7 @@ import { Text } from "../../../../design/components/Text";
 import { layout, radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { PropertyChanges } from "../useFolderPage";
-import { CLOUD, OWN_PLAN, PLANS, PLAN_WORDS, TEX_MODELS, answersEdit, answersOf, answersWords, backupWords, onComputer, ownComputers, placeChoices, notInCloudYet, placeWords, problemWords, type AnswersPatch, type OwnComputer, type Plan } from "./botAnswers";
+import { CLOUD, OWN_PLAN, PLANS, PLAN_WORDS, STILL_IN_CLOUD, TEX_MODELS, answersEdit, answersOf, answersWords, backupWords, onComputer, ownComputers, placeChoices, notInCloudYet, placeWords, problemWords, type AnswersPatch, type OwnComputer, type Plan } from "./botAnswers";
 import { RowText } from "./RowText";
 import { EditFoot, Note, Ways } from "./RunParts";
 
@@ -95,6 +95,8 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write }: BotAn
     const words = place === CLOUD ? notInCloudYet(plan ?? null) : null;
     return words === null ? null : <Note testID="bot-answers-not-in-cloud">{words}</Note>;
   };
+  // Also drawn when its card asks for it but names no computer, so it can always be turned off.
+  const onlyRow = onComputer(answers) || (own && answers.onlyMine);
   const next = readOnly ? null : backupWords(answers, bot, computers);
   const broken = readOnly ? null : problemWords(answers.problems);
   return (
@@ -127,13 +129,13 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write }: BotAn
             () => ({ place: draft }),
           )
         : null}
-      {/* Also drawn when its card asks for it but names no computer, so it can always be turned off. */}
-      {onComputer(answers) || (own && answers.onlyMine) ? (
+      {onlyRow ? (
         <View style={[styles.row, touch && styles.touch]} testID="bot-answers-only">
           <RowText label style={styles.label}>{readOnly ? "Only run on their computers" : "Only run on my computers"}</RowText>
           {readOnly ? <RowText style={styles.value}>{answers.onlyMine ? "On" : "Off"}</RowText> : <View><Switch label="Only run on my computers" value={answers.onlyMine} disabled={busy} onValueChange={(onlyMine) => void save({ onlyMine })} testID="bot-answers-only-switch" /></View>}
         </View>
       ) : null}
+      {onlyRow && answers.onlyMine ? <View style={styles.next}><Note testID="bot-answers-cloud">{STILL_IN_CLOUD}</Note></View> : null}
       {next === null ? null : <View style={styles.next}><Note testID="bot-answers-next">{next}</Note></View>}
       {broken === null ? null : <View style={styles.next}><Note warn testID="bot-answers-broken">{broken}</Note></View>}
       {problem !== null && open === null ? <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text> : null}

@@ -15,7 +15,8 @@
  *  5. `makeSmaller` dropped from `Upload.send` → "a big photo is made smaller, and the smaller one is sent";
  *  6. `putBack` dropped from `PictureShrinker` → "a box put away hands its picture to the next one";
  *  7. the one-line hold put back on the failed words, and the plain link on Try again → "words for a failed upload are read whole, over a Try again a thumb can press";
- *  8. every file sent at once, and a finished one keeping its place, in `liveFiles` → "goes two at a time, so ten on a weak signal don't all run out of time together".
+ *  8. every file sent at once, and a finished one keeping its place, in `liveFiles` → "goes two at a time, so ten on a weak signal don't all run out of time together";
+ *  9. `keyboardShouldPersistTaps` dropped from `Shelf` → "the first press on Try again or Remove counts with the keyboard up".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -69,6 +70,7 @@ import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { liveFiles } from "../../features/console/agentMail/live/liveFiles";
 import { drawable } from "../../features/console/agentMail/parts/drawable";
 import { MENU_GONE_MS, PICKERS } from "../../features/console/agentMail/parts/pickFiles.ts";
+import { Shelf } from "../../features/console/agentMail/parts/Shelf";
 import { ThemeProvider } from "../../features/design/theme";
 
 const SHOT = { uri: "file:///cache/shot.png", fileName: "IMG_0042.PNG", mimeType: "image/png", fileSize: 1_200_000 };
@@ -270,4 +272,10 @@ describe("a photo over what the store takes", () => {
     await settle();
     expect(stored).toHaveLength(1);
   });
+});
+
+// An iPhone's keyboard, which no browser has: seen on the simulator, where the press only put the keyboard away.
+test("the first press on Try again or Remove counts with the keyboard up", () => {
+  const shelf = Shelf({ quotes: [], files: [], onDropQuote: () => {}, onDropFile: () => {}, locked: false });
+  expect((shelf.props as { keyboardShouldPersistTaps?: string }).keyboardShouldPersistTaps).toBe("handled");
 });

@@ -108,24 +108,31 @@ pub fn parse(line: &str) -> Vec<CliEvent> {
                 return vec![];
             };
             let completed = v["type"] == "item.completed";
+            let id = s(item, "id");
+            let failed = matches!(s(item, "status").as_str(), "failed" | "declined");
             match item.get("type").and_then(|t| t.as_str()) {
                 Some("agent_message") if completed => vec![CliEvent::Text(s(item, "text"))],
                 Some("reasoning") if completed && !s(item, "text").trim().is_empty() => {
                     vec![CliEvent::Thinking(s(item, "text"))]
                 }
                 Some("command_execution") if !completed => {
-                    vec![CliEvent::Step(StepLine::new(
-                        "shell",
-                        "run",
-                        crate::cli::program_of(&s(item, "command")),
-                    ))]
+                    let command = s(item, "command");
+                    let step = StepLine::new("shell", "run", crate::cli::program_of(&command));
+                    vec![CliEvent::Step(step.called(&id))]
+                }
+                Some("command_execution" | "mcp_tool_call") if failed => {
+                    vec![CliEvent::CallFailed(id)]
                 }
                 Some("file_change") if completed => item
                     .get("changes")
                     .and_then(|c| c.as_array())
                     .into_iter()
                     .flatten()
-                    .map(|c| CliEvent::Step(StepLine::new("files", &s(c, "kind"), &s(c, "path"))))
+                    .flat_map(|c| {
+                        let step = StepLine::new("files", &s(c, "kind"), &s(c, "path"));
+                        let over = failed.then(|| CliEvent::CallFailed(id.clone()));
+                        std::iter::once(CliEvent::Step(step.called(&id))).chain(over)
+                    })
                     .collect(),
                 Some("mcp_tool_call") if !completed => {
                     let target = item
@@ -137,11 +144,8 @@ pub fn parse(line: &str) -> Vec<CliEvent> {
                         })
                         .unwrap_or("")
                         .to_string();
-                    vec![CliEvent::Step(StepLine::new(
-                        &s(item, "server"),
-                        &s(item, "tool"),
-                        &target,
-                    ))]
+                    let step = StepLine::new(&s(item, "server"), &s(item, "tool"), &target);
+                    vec![CliEvent::Step(step.called(&id))]
                 }
                 Some("web_search") if !completed => {
                     vec![CliEvent::Step(StepLine::new("web", "search", ""))]
@@ -219,14 +223,18 @@ mod tests {
         );
         assert_eq!(
             ev,
-            vec![CliEvent::Step(StepLine::new("shell", "run", "cargo"))]
+            vec![CliEvent::Step(
+                StepLine::new("shell", "run", "cargo").called("item_3")
+            )]
         );
         let ev = parse(
             r#"{"type":"item.completed","item":{"id":"item_4","type":"file_change","changes":[{"path":"src/a.rs","kind":"update"}],"status":"completed"}}"#,
         );
         assert_eq!(
             ev,
-            vec![CliEvent::Step(StepLine::new("files", "update", "src/a.rs"))]
+            vec![CliEvent::Step(
+                StepLine::new("files", "update", "src/a.rs").called("item_4")
+            )]
         );
         let ev = parse(
             r#"{"type":"item.completed","item":{"id":"item_5","type":"agent_message","text":"Done."}}"#,
@@ -339,5 +347,39 @@ mod tests {
     fn usage_is_reported_per_turn() {
         assert_eq!(usage_delta((100, 10), (150, 12)), (50, 2));
         assert_eq!(usage_delta((100, 10), (40, 3)), (40, 3));
+    }
+
+    #[test]
+    fn says_which_call_failed() {
+        let done = |item: &str| parse(&format!(r#"{{"type":"item.completed","item":{item}}}"#));
+        let failed = |id: &str| CliEvent::CallFailed(id.into());
+        for (item, id) in [
+            (
+                r#"{"id":"item_1","type":"command_execution","command":"false","exit_code":1,"status":"failed"}"#,
+                "item_1",
+            ),
+            (
+                r#"{"id":"item_2","type":"command_execution","command":"rm x","exit_code":null,"status":"declined"}"#,
+                "item_2",
+            ),
+            (
+                r#"{"id":"item_3","type":"mcp_tool_call","server":"context","tool":"write","status":"failed"}"#,
+                "item_3",
+            ),
+        ] {
+            assert_eq!(done(item), vec![failed(id)]);
+            let fine = item
+                .replace("failed", "completed")
+                .replace("declined", "completed");
+            assert_eq!(done(&fine), vec![]);
+        }
+        // Its steps come with the end, so each is followed by its own failure.
+        let two = r#"{"id":"item_4","type":"file_change","changes":[{"path":"a","kind":"add"},{"path":"b","kind":"add"}],"status":"failed"}"#;
+        let step =
+            |path: &str| CliEvent::Step(StepLine::new("files", "add", path).called("item_4"));
+        assert_eq!(
+            done(two),
+            vec![step("a"), failed("item_4"), step("b"), failed("item_4")]
+        );
     }
 }

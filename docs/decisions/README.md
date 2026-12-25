@@ -476,6 +476,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Light helpers and heavy slots](./app-and-console/bot-runner.md#light-helpers-and-heavy-slots-supa-317-seyi-2026-12-23) (2026-12-23)
 - [A bot run on a lent computer](./app-and-console/computer-runs.md) (2026-12-24)
 - [A chat turn or a helper on a person's own computer](./app-and-console/node-runs.md) (2026-12-24)
+- [Runners say what they can do, and threads go where they fit](./app-and-console/runners.md) (2026-12-24)
 - [Computers people lend, and when bots may use them](./app-and-console/computers.md) (2026-12-24)
 - [Each helper is a thread with a state](./app-and-console/bot-threads.md) (2026-12-23)
 - [An idle bot with work it can move is started again](./app-and-console/idle-bots.md) (2026-12-24)
@@ -520,6 +521,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The offline mirror is fed by a privacy-filtered manifest, a batched read, and a create that cannot clobber
 - Every note on the device: the mirror
 - The file tree is drawn from the mirror's metadata, so a folder opens without a request
+- The offline list is read once, and an unchanged one is put down unread
 - Somebody else's change reaches an open tree as a hint per audience, never as the change
 - A front matter change is a hint too, and an open project page fetches what moved
 - A workspace's tree is a table in its own database, and the bucket stays the truth
@@ -635,7 +637,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Several rows are one operation, and a pick is what the keyboard acts on
 - No UI ships without a design audit first
 - Every unasked message goes through one path, one at a time, answered per account
-- [The phone as three tabs and two drawers](./app-and-console/phone-shell.md) (2026-12-24)
+- [The phone as four tabs and two drawers](./app-and-console/phone-shell.md) (2026-12-24)
 - [Pins and "You open most" live on the account, and follow a move for whoever may see it](./app-and-console/phone-home-places.md)
 - [The phone's Home is Apple Notes', and so is its bottom bar](./app-and-console/phone-home-places.md#the-phones-home-and-a-bottom-bar-that-is-apple-notes-2026-09-30)
 - [The map is drawn on paper and a blackboard; its words are not](./app-and-console/live-map-board.md)
@@ -776,6 +778,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The band's other two payers, and the shell half finally wired
 - The band moves into the bar
 - The desktop app never shows the phone layout
+- The Mac app draws the console in WebKit
 
 ## [Updating the Mac without shipping a Mac](./desktop-updates.md)
 
@@ -857,6 +860,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The socket is proven by hand, and CI does not cover it
 - One thing an agent writes to a canvas still reaches one screen
 - [Bench worlds: Tex's replay on a deployed gateway (2026-11-29)](./testing/bench-worlds.md)
+- [One check before a merge](./testing/ci-pipelines.md)
 - [Pull-request checks report broadly and work narrowly](./testing/ci-pipelines.md)
 - [The Convex suite watches the gateway files Convex reaches](./testing/ci-pipelines.md)
 - [The gateway suite runs as two jobs, and its slow file in shards](./testing/ci-pipelines.md)

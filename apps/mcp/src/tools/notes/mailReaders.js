@@ -80,11 +80,12 @@ const cadence = (minutes) => (minutes % 60 === 0 ? `${minutes / 60} h` : `${minu
 /**
  * Whether nothing will wake a bot reader (change 7, from its card: `botPresence.cjs`): a webhook bot is called, so it
  * always can be; a loop or runner bot that is paused, offline (three missed checks) or has never checked in has no
- * way to be woken. Null for a reader the object said nothing about (an older object, or not a bot).
+ * way to be woken. A bot on Tex's system is handed its messages, so only a pause stops one. Null for a reader the object said nothing about (an older object, or not a bot).
  */
 export function unwakeable(reader) {
   if (reader?.kind !== "bot" || typeof reader.presence !== "string" || reader.runtime === "webhook") return null;
   if (reader.presence === "paused") return "it is paused";
+  if (reader.runtime === "tex") return null;
   if (reader.presence === "offline") return "it is offline (three checks missed)";
   if (reader.presence === "never") return "it has never checked in";
   return null;
@@ -93,6 +94,7 @@ export function unwakeable(reader) {
 /** How a bot reader wakes, when the object said: "Context calls its webhook", "checks every 15 min". */
 function wakeWords(reader) {
   if (reader.runtime === "webhook") return "Context calls its webhook";
+  if (reader.runtime === "tex") return "Context wakes it";
   return typeof reader.checksEvery === "number" ? `checks every ${cadence(reader.checksEvery)}` : null;
 }
 
@@ -109,7 +111,7 @@ function readerWords(reader, now) {
       const wakes = wakeWords(reader);
       if (wakes !== null) parts.push(wakes);
     }
-    if (reader.presence !== "never") parts.push(typeof reader.lastCheck === "number" && Number.isFinite(reader.lastCheck) ? `last checked in ${ago(reader.lastCheck, now)}` : "has never checked in");
+    if (reader.presence !== "never" && reader.runtime !== "tex") parts.push(typeof reader.lastCheck === "number" && Number.isFinite(reader.lastCheck) ? `last checked in ${ago(reader.lastCheck, now)}` : "has never checked in");
   }
   return parts.length === 0 ? name : `${name} (${parts.join(", ")})`;
 }

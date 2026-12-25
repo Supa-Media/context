@@ -46,7 +46,8 @@ test("on a phone, a note with no heading has its name on the same edge as its wo
     return node.getBoundingClientRect().left + Number.parseFloat(style.paddingLeft);
   };
   const words = await page.locator('.cm-line:has-text("Small teams")').first().evaluate(ink);
-  expect(words).toBe(20);
+  // `layout.noteMargin`, the phone's one margin.
+  expect(words).toBe(16);
   expect(await page.getByTestId("note-inline-title").first().evaluate(ink)).toBe(words);
 });
 

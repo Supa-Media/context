@@ -4,7 +4,7 @@ import { StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { PressRow } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
-import { useThemedStyles, type Colors } from "../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { fonts, layout, radii, space, touchType } from "../design/tokens";
 import { useChaosView } from "../chaos/ChaosContext";
 import { chaosWord, scoreShown, shownScore } from "../chaos/chaosModel";
@@ -184,6 +184,7 @@ export function SwitcherMenu({
   phoneFoot?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const trash = useTrashRoute();
   const mail = useMailRoute();
   const vault = useVaultRoute();
@@ -525,7 +526,7 @@ export function SwitcherMenu({
                 </Text>
                 {phoneFoot === "" ? null : <Text variant="meta" numberOfLines={1}>{phoneFoot}</Text>}
               </View>
-              <Icon name="chevronDown" size={16} />
+              <Icon name="chevronDown" size={16} color={colors.muted} />
             </>
           ) : !signedOut && named ? (
             <>
