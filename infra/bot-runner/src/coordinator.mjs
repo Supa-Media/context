@@ -11,11 +11,12 @@
  * - **Every wake starts from a fresh snapshot** (`work snapshot`): who waits for an answer, the threads, the work.
  * - **Context is asked little**: one connection serves every turn (`coordinatorRelay.mjs`), and the work list is read again
  *   only after new mail or a turn that may have changed it.
+ * - **A person who writes mid-turn** is told to that turn (`midTurnPeople.mjs`), and to the next one if still waiting.
  * - Turns' output goes to stdout as it came, then one result line with the whole run's tokens (`scripts.js` `resultCommand`).
  */
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -24,6 +25,7 @@ import { humanReplyModel } from "./humanReplyPlan.mjs";
 import { coordinatorEnds } from "./replyEnds.mjs";
 import { COORDINATOR_MODELS } from "./coordinatorModels.mjs";
 import { startRelay } from "./coordinatorRelay.mjs";
+import { KNOWN_FILE, TOLD_DIR, toldNames } from "./midTurnPeople.mjs";
 import { readPeople, savePeople } from "./peopleNote.mjs";
 import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, leftOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
 
@@ -116,7 +118,8 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const people = await readNote(near?.url ?? own?.context?.url, env.INBOX_CARD_PATH);
   savePeople(dir, people);
   const prompt = [readFileSync(join(dir, "prompt.txt"), "utf8"), people].filter(Boolean).join("\n\n");
-  const prepared = models.prepare({ dir, home, env, servers, prompt });
+  const prepared = models.prepare({ dir, home, env, lib, servers, prompt });
+  for (const name of [KNOWN_FILE, TOLD_DIR]) rmSync(join(dir, name), { recursive: true, force: true });
 
   const startedAt = Date.now();
   const deadline = Number(env.POOL_DEADLINE_MS) > 0 ? Number(env.POOL_DEADLINE_MS) : Infinity;
@@ -149,6 +152,8 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const program = (command, args, options) => runProgram(command, args, { env, killMs: times.kill, onChild, ...options });
   const personFile = (name) => { const item = readJson(join(dir, "inbox", name)); return item !== null && fromPerson(item); };
   const freshPerson = (known) => names(join(dir, "inbox"), /\.json$/).some((name) => !shown.has(name) && !known.has(name) && personFile(name));
+  const cameAt = (name) => { try { return statSync(join(dir, "inbox", name)).mtimeMs; } catch { return Date.now(); } };
+  const isFor = (item, row) => row.note === item.note && (!item.thread || !row.thread || row.thread === item.thread);
   const refresh = async (timeoutMs, known = null) => {
     const result = await program(join(dir, "work"), ["refresh"], { timeoutMs, ...(known ? { until: () => freshPerson(known), poll: times.poll } : {}) });
     return result.code === 0 && !result.cut;
@@ -247,7 +252,11 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // New mail means the list is old. `work start` read it a moment ago for the first turn.
     if (again !== "start" && events.some((e) => e.item.type !== "signal")) await refresh(person ? times.refreshForPerson : times.refresh);
     const before = await look();
-    for (const p of before.people) if (!waitingSince.has(p.key)) waitingSince.set(p.key, Date.now());
+    for (const p of before.people) if (!waitingSince.has(p.key)) {
+      // From when their message reached the box, so the wait for the turn before is counted.
+      const came = events.filter((e) => fromPerson(e.item) && isFor(e.item, p)).map((e) => cameAt(e.name));
+      waitingSince.set(p.key, Math.min(Date.now(), ...came));
+    }
     // A thread stopped and restarted in one turn ends after that turn's snapshot and is settled before the next: there is
     // nothing to tell, and its result file must not wake the model again and again (2026-12-23, one bot every 15 seconds).
     if (fresh) for (const name of finished) if (!before.threads.some((t) => name === `helper-${t.id.slice(2)}.json`)) ends.add(name);
@@ -257,6 +266,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     const focus = cut && before.people.some((p) => (asked.get(p.key) ?? 0) < 4);
     const messages = focus ? [] : (before.messages ?? []).filter((m) => !told.has(m.id)).slice(0, 20);
     const turnAt = Date.now();
+    try { writeJson(join(dir, KNOWN_FILE), [...shown, ...events.map((e) => e.name)]); } catch { /* then nobody is told mid-turn */ }
     const outcome = await turn((recaps) => wakeText({ snapshot: before, messages, events: events.map((e) => e.item), recaps, steers, cut, focus, retry: again === "people" }), focus ? Math.max(times.turn, Math.min(times.turnForPerson, deadline + times.last - Date.now())) : times.turn);
     lastTurnAt = Date.now();
     last = outcome;
@@ -281,11 +291,22 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
       continue;
     }
     fails = 0;
-    if (outcome.changed) await refresh(times.refresh, new Set(events.map((e) => e.name)));
+    const heardOf = toldNames(dir).filter((name) => !shown.has(name));
+    const read = outcome.changed && await refresh(times.refresh, new Set([...events.map((e) => e.name), ...heardOf]));
     const after = await look();
+    // Who was told mid-turn and is on no list read since has their answer: their message starts no turn of its own. An
+    // ack leaves its row on the list, and a list that was cut or not read again proves nothing, so the next turn has those.
+    const answered = [];
+    if (read && fresh && !after.moreWork) for (const name of heardOf) {
+      const item = readJson(join(dir, "inbox", name));
+      if (item === null || [...after.people, ...after.work].some((row) => isFor(item, row))) continue;
+      waitingSince.set(name, cameAt(name));
+      shown.add(name);
+      answered.push({ key: name });
+    }
     // For the runner's log (`replyEndLog.js`): who this turn answered, how long they had waited and in which turn.
     if (fresh) try {
-      const stats = coordinatorEnds({ stats: readJson(join(dir, "human-stats.json")), before, after, first: waitingSince, asked, at: Date.now(), durationMs: Date.now() - turnAt });
+      const stats = coordinatorEnds({ stats: readJson(join(dir, "human-stats.json")), before: { people: [...before.people, ...answered] }, after, first: waitingSince, asked, at: Date.now(), durationMs: Date.now() - turnAt });
       if (stats) writeJson(join(dir, "human-stats.json"), stats);
     } catch { /* a log only */ }
     again = focus ? "rest" : againOf({ snapshot: after, before, asked, idle, left });

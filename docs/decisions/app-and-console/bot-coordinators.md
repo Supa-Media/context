@@ -46,6 +46,15 @@ turning that off with the shell took away Context and the threads as well. The f
 (2026-12-24, 12:22 AM ET) said it could not reach its tools, did nothing and still ended clean. Code mode gives no shell:
 its scripts can call only the tools the run has. `test/coordinator.test.mjs` fails if it is turned off again.
 
+**A person who writes mid-turn is told to that turn (SUPA-430, 2026-12-25).** The loop reads the inbox between turns, so
+a message sent during one waited for the whole of it: of 12 replies slower than a minute that could be placed, 9 had a
+bot that was up and in a turn. Claude Code now runs `midTurnPeople.mjs` after each tool call. It says who wrote and
+where, never the words, and the turn answers before it goes on. The message is still shown to the next turn unless the
+work list, read again after this one, no longer has it, so an ack without a thread is not lost. The turn is not stopped
+instead: a stop in the middle of a call leaves nobody sure what was done. A second answerer beside it was ruled out
+above. Codex has no hooks here and works as before. Off switch: `MID_TURN_PEOPLE` on the runner Worker.
+`test/midTurnPeople.test.mjs` fails if this is reversed.
+
 **A coordinator that reaches no tool has failed.** That first Codex run ended clean, so nothing tried again. A run in
 which no tool call was ever answered, and which failed or left work it was shown, now ends as `error_no_tools`: a failure
 with words of its own, its session dropped so the next one doesn't start by believing it has no tools, and the next runs
