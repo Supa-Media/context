@@ -54,6 +54,7 @@ What does not go back by itself:
 
 The Rust app reads Messages on request instead of backing them up, and that has
 not been tried on a real Mac yet. Only Context Preview has it on
-(`reads_messages` in `app/src/services.rs`): in the released app no line is
-opened and nothing is copied. What the Electron app backed up stays in
+(`reads_messages` in `app/src/services.rs`), and only as installed: with its own
+folder, Context's page and a connection to Context's server. In the released app
+no line is opened and nothing is copied. What the Electron app backed up stays in
 the workspace, where it can still be read and deleted.
