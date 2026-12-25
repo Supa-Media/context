@@ -8,6 +8,7 @@
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
+use context_connection::Owner;
 use serde::{Deserialize, Serialize};
 
 use crate::protocol::{Attendee, MeetingSource};
@@ -25,6 +26,9 @@ pub struct OpenMeeting {
     /// The last moment this file was written, which is when the meeting ends
     /// if nothing else ever says so.
     pub last_seen_at: String,
+    /// Whose meeting it is: who was connected when it began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<Owner>,
 }
 
 pub struct Journal {

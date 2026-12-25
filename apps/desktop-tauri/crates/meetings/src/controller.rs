@@ -7,6 +7,7 @@
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use context_connection::Owner;
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -225,20 +226,21 @@ impl Controller {
 
     /// Put a write in the outbox, unless the page files this meeting itself.
     fn file(&self, kind: WriteKind, body: Value) -> bool {
-        let Some((id, queues)) = self
+        let Some((meeting, queues)) = self
             .live
             .lock()
             .unwrap()
             .as_ref()
-            .map(|live| (live.meeting.id.clone(), live.queues))
+            .map(|live| (live.meeting.clone(), live.queues))
         else {
             return false;
         };
-        !queues || self.queue(&id, kind, body)
+        !queues || self.queue(&meeting, kind, body)
     }
 
-    fn queue(&self, id: &str, kind: WriteKind, body: Value) -> bool {
-        match self.deps.queue.queue(id, kind, body, None) {
+    fn queue(&self, meeting: &OpenMeeting, kind: WriteKind, body: Value) -> bool {
+        let (id, owner) = (&meeting.id, meeting.owner.as_ref());
+        match self.deps.queue.queue(id, kind, body, None, owner) {
             Ok(()) => true,
             Err(error) => {
                 log::error!("meeting_write_not_queued session={id} kind={kind:?} {error}");
@@ -259,6 +261,10 @@ impl Controller {
             };
             live.meeting.recorded_ms = live.recorded_ms();
             live.meeting.last_seen_at = iso(live.ended_ms.unwrap_or_else(now_ms));
+            let owner = live.meeting.owner.as_ref();
+            if let Some(owner) = owner.and_then(|o| o.learned(&self.deps.gateway.owner()?)) {
+                live.meeting.owner = Some(owner);
+            }
             live.meeting.clone()
         };
         journal.write(&meeting);
@@ -283,7 +289,9 @@ impl Controller {
         let id = input.id.unwrap_or_else(crate::protocol::new_meeting_id);
         let started_ms = now_ms();
         let started_at = iso(started_ms);
-        self.courier.open(&id, !input.queue_writes);
+        // The person this meeting belongs to, whoever is connected when it is sent.
+        let owner = self.deps.gateway.owner();
+        self.courier.open(&id, !input.queue_writes, owner.clone());
         *self.live.lock().unwrap() = Some(Live {
             meeting: OpenMeeting {
                 id: id.clone(),
@@ -294,6 +302,7 @@ impl Controller {
                 recorded_ms: 0,
                 segment_count: 0,
                 last_seen_at: started_at,
+                owner,
             },
             state: MeetingState::Idle,
             started_ms,
@@ -528,9 +537,9 @@ impl Controller {
             "recordedMs": meeting.recorded_ms,
             "segmentCount": meeting.segment_count,
         });
-        let filed = self.queue(&meeting.id, WriteKind::Session, session)
+        let filed = self.queue(meeting, WriteKind::Session, session)
             && (self.courier.hold(&meeting.id, &finalize, None)
-                || self.queue(&meeting.id, WriteKind::Finalize, finalize));
+                || self.queue(meeting, WriteKind::Finalize, finalize));
         self.deps.queue.request_drain();
         filed
     }
@@ -563,6 +572,13 @@ impl Controller {
     /// How many pieces of a meeting's audio are still here to be sent.
     pub fn audio_waiting(&self, session: &str) -> usize {
         self.courier.waiting(session)
+    }
+
+    /// Whose meeting this is: who it was recorded by, or for one this computer
+    /// holds nothing of, who is connected now.
+    pub fn owner_of(&self, session: &str) -> Option<Owner> {
+        let known = self.courier.owner_of(session);
+        known.unwrap_or_else(|| self.deps.gateway.owner())
     }
 
     /// The page is filing a meeting in this workspace.

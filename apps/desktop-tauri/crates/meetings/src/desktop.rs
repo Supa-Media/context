@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock, Weak};
 
 use async_trait::async_trait;
 use base64::prelude::{Engine, BASE64_STANDARD};
-use context_connection::{SecretStore, TokenSource};
+use context_connection::{Credential, Owner, SecretStore, TokenSource};
 use context_desktop_bridge::calendar::Meeting;
 use context_desktop_bridge::services::{
     Answer, CapturePhase, CaptureService, CaptureTray, MeetingsService,
@@ -61,12 +61,12 @@ impl Gateway for Connected {
         self.tokens.base_url().is_some()
     }
 
-    fn base_url(&self) -> Option<String> {
-        self.tokens.base_url()
+    fn owner(&self) -> Option<Owner> {
+        self.tokens.owner()
     }
 
-    fn token(&self) -> Option<String> {
-        self.runtime.block_on(self.tokens.token())
+    fn credential(&self) -> Option<Credential> {
+        self.runtime.block_on(self.tokens.credential())
     }
 
     fn refused(&self, token: &str) {
@@ -201,21 +201,19 @@ impl Meetings {
 
 /// The key waiting audio is sealed with, made the first time. `None` with no
 /// keychain: a key that is gone at the next launch would leave audio nobody can
-/// open.
+/// open. A key is only made when the keychain says there is none: writing over
+/// one it merely could not read would do the same to audio already waiting.
 fn audio_key(store: &dyn SecretStore) -> Option<[u8; 32]> {
     if !store.encrypted() {
         return None;
     }
-    let saved = store.read().and_then(|text| {
-        let bytes = BASE64_STANDARD.decode(text).ok()?;
-        bytes.try_into().ok()
-    });
-    saved.or_else(|| {
-        let mut key = [0; 32];
-        getrandom::fill(&mut key).ok()?;
-        store.write(&BASE64_STANDARD.encode(key)).ok()?;
-        Some(key)
-    })
+    if let Some(saved) = store.load().ok()? {
+        return BASE64_STANDARD.decode(saved).ok()?.try_into().ok();
+    }
+    let mut key = [0; 32];
+    getrandom::fill(&mut key).ok()?;
+    store.write(&BASE64_STANDARD.encode(key)).ok()?;
+    Some(key)
 }
 
 fn tell(event: Event, events: &dyn EventSink, service: Option<Arc<Service>>) {
@@ -438,5 +436,64 @@ impl MeetingsService for Meetings {
     fn drain(&self) {
         self.queue.request_drain();
         self.service.catch_up();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    /// A keychain that can be locked, or not be there at all.
+    #[derive(Default)]
+    struct Keychain {
+        saved: Mutex<Option<String>>,
+        silent: Mutex<bool>,
+        missing: bool,
+    }
+
+    impl SecretStore for Keychain {
+        fn encrypted(&self) -> bool {
+            !self.missing
+        }
+        fn load(&self) -> Result<Option<String>, String> {
+            if *self.silent.lock().unwrap() {
+                return Err("locked".into());
+            }
+            Ok(self.saved.lock().unwrap().clone())
+        }
+        fn write(&self, value: &str) -> Result<(), String> {
+            *self.saved.lock().unwrap() = Some(value.to_owned());
+            Ok(())
+        }
+        fn clear(&self) {}
+    }
+
+    #[test]
+    fn a_key_that_cannot_be_read_is_left_alone() {
+        let keychain = Keychain::default();
+        let key = audio_key(&keychain).unwrap();
+        *keychain.silent.lock().unwrap() = true;
+        assert_eq!(audio_key(&keychain), None);
+        *keychain.silent.lock().unwrap() = false;
+        assert_eq!(audio_key(&keychain), Some(key));
+    }
+
+    #[test]
+    fn something_else_under_the_name_is_left_alone() {
+        let keychain = Keychain::default();
+        keychain.write("not a key").unwrap();
+        assert_eq!(audio_key(&keychain), None);
+        assert_eq!(keychain.read().as_deref(), Some("not a key"));
+    }
+
+    #[test]
+    fn with_no_keychain_there_is_no_key() {
+        let keychain = Keychain {
+            missing: true,
+            ..Keychain::default()
+        };
+        assert_eq!(audio_key(&keychain), None);
+        assert_eq!(keychain.read(), None);
     }
 }

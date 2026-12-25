@@ -1,6 +1,7 @@
 //! The rules, with a clock the test turns by hand.
 
-use context_outbox::{backoff_ms, Entry, Event, Kind, Outcome, Queue, Shelf, State};
+use context_connection::Owner;
+use context_outbox::{backoff_ms, Entry, Event, Grant, Kind, Outcome, Queue, Shelf, State};
 use serde_json::{json, Map, Value};
 use std::cell::{Cell, RefCell};
 use std::fs;
@@ -10,6 +11,15 @@ use tempfile::{tempdir, TempDir};
 const A: &str = "mtg_aaaaaaaaaaaaaaaaaaaa";
 const B: &str = "mtg_bbbbbbbbbbbbbbbbbbbb";
 const MINUTE: i64 = 60_000;
+
+/// Somebody on one of their connections. An account of `None` is one the gateway has not named yet.
+fn person(connection: &str, account: Option<&str>) -> Owner {
+    Owner::new("https://gateway.example", connection, account)
+}
+
+fn ana() -> Owner {
+    person("ana-1", Some("ana"))
+}
 
 fn object(value: Value) -> Map<String, Value> {
     value.as_object().unwrap().clone()
@@ -44,6 +54,8 @@ struct Test {
     dir: TempDir,
     shelf: Shelf,
     now: Cell<i64>,
+    /// Who this computer is connected as.
+    who: RefCell<Owner>,
     log: RefCell<Vec<String>>,
     events: Arc<Mutex<Vec<Event>>>,
 }
@@ -67,6 +79,7 @@ impl Test {
             shelf,
             events,
             now: Cell::new(1_000_000),
+            who: RefCell::new(ana()),
             log: RefCell::default(),
         }
     }
@@ -78,17 +91,45 @@ impl Test {
     fn queue(&self, session: &str, kind: Kind, body: Value) {
         let now = self.now.get();
         self.shelf
-            .queue(session, kind, object(body), None, now)
+            .queue(
+                session,
+                kind,
+                object(body),
+                None,
+                Some(&self.who.borrow()),
+                now,
+            )
             .unwrap();
+    }
+
+    fn connect(&self, who: Owner) {
+        *self.who.borrow_mut() = who;
+    }
+
+    fn held(&self) -> Vec<usize> {
+        let events = self.events.lock().unwrap();
+        let held = events.iter().filter_map(|event| match event {
+            Event::Held { meetings } => Some(*meetings),
+            _ => None,
+        });
+        held.collect()
     }
 
     /// One pass, and what was sent in it.
     fn pass(&self, answer: impl Fn(&Entry) -> Outcome) -> Vec<String> {
-        let send = |entry: &Entry| {
+        let grant = || {
+            Some(Grant {
+                base_url: "https://gateway.example".into(),
+                token: "fake-token".into(),
+                scope: None,
+                owner: self.who.borrow().clone(),
+            })
+        };
+        let send = |_: &Grant, entry: &Entry| {
             self.log.borrow_mut().push(entry.id.clone());
             answer(entry)
         };
-        self.shelf.pass(send, || self.now.get());
+        self.shelf.pass(grant, send, || self.now.get());
         self.log.take()
     }
 
@@ -328,18 +369,20 @@ fn a_finalize_the_gateway_goes_on_refusing_is_tried_once_more_and_then_said_to_h
 #[test]
 fn a_meeting_is_not_said_to_have_failed_while_its_words_are_still_here() {
     let mut queue = Queue::default();
-    queue.write(A, Kind::Finalize, Map::new(), None, 0);
-    let entry = queue.next(0).unwrap().clone();
+    let who = ana();
+    let me = Some(&who);
+    queue.write(A, Kind::Finalize, Map::new(), None, me, 0);
+    let entry = queue.next(&who, 0).unwrap().clone();
     queue.apply(&entry, &refused("meeting_invalid", true), 0);
-    queue.recover_stale_finalize(10 * MINUTE);
+    queue.recover_stale_finalize(&who, 10 * MINUTE);
     queue.apply(&entry, &refused("meeting_invalid", true), 11 * MINUTE);
-    queue.write(A, Kind::Segments, rows(&[row(A, 1)]), None, 12 * MINUTE);
-    queue.recover_stale_finalize(60 * MINUTE);
+    queue.write(A, Kind::Segments, rows(&[row(A, 1)]), None, me, 12 * MINUTE);
+    queue.recover_stale_finalize(&who, 60 * MINUTE);
     assert_eq!(queue.entries().len(), 2);
-    let words = queue.next(60 * MINUTE).unwrap().clone();
+    let words = queue.next(&who, 60 * MINUTE).unwrap().clone();
     assert_eq!(words.kind, Kind::Segments);
     queue.apply(&words, &sent(), 60 * MINUTE);
-    queue.recover_stale_finalize(60 * MINUTE);
+    queue.recover_stale_finalize(&who, 60 * MINUTE);
     let left = &queue.entries()[0];
     assert_eq!((left.kind, left.state), (Kind::Session, State::Pending));
     assert_eq!(left.body["events"][0]["type"], "fail");
@@ -347,7 +390,7 @@ fn a_meeting_is_not_said_to_have_failed_while_its_words_are_still_here() {
 }
 
 #[test]
-fn a_file_the_electron_app_wrote_is_read_and_sent() {
+fn a_file_the_electron_app_wrote_is_read_and_kept() {
     let dir = tempdir().unwrap();
     let entry = json!({
         "id": format!("{A}:notes"), "sessionId": A, "kind": "notes", "context": null,
@@ -356,19 +399,22 @@ fn a_file_the_electron_app_wrote_is_read_and_sent() {
     });
     let file = json!({ "version": 1, "entries": [entry] });
     fs::write(dir.path().join("outbox.json"), file.to_string()).unwrap();
-    let test = Test::on(dir);
+    let mut test = Test::on(dir);
     assert_eq!(
         test.shelf.session(A).last_error.unwrap(),
         "the network is unreachable"
     );
-    assert_eq!(
-        test.pass(|e| {
-            assert_eq!(e.body["notes"], "hello");
-            sent()
-        })
-        .len(),
-        1
-    );
+    // Nothing in it says whose it is, so it stays, whoever connects and whatever is added to it.
+    for who in [ana(), person("ben-1", Some("ben"))] {
+        test.connect(who);
+        test.queue(A, Kind::Segments, rows(&[row(A, 1)]).into());
+        assert!(test.wait(60 * MINUTE, |_| sent()).is_empty());
+        assert_eq!(test.held(), [1]);
+        test.restart();
+    }
+    let file = test.file();
+    assert_eq!(file["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(file["entries"][0]["body"]["notes"], "hello");
 }
 
 #[test]
@@ -410,7 +456,10 @@ fn a_write_that_did_not_reach_the_disk_is_said_to_have_failed() {
     let blocker = test.dir.path().join("outbox.json.tauri.tmp");
     fs::create_dir(&blocker).unwrap();
     let body = object(json!({ "notes": "lost" }));
-    assert!(test.shelf.queue(A, Kind::Notes, body, None, 1).is_err());
+    assert!(test
+        .shelf
+        .queue(A, Kind::Notes, body, None, Some(&ana()), 1)
+        .is_err());
     // What a person was told failed must not be sent as though it had not.
     let seen = RefCell::new(vec![]);
     test.pass(|e| {
@@ -477,4 +526,84 @@ fn meetings_left_in_the_old_apps_folder_are_brought_in_once() {
     let left: Vec<_> = fs::read_dir(old.dir.path()).unwrap().flatten().collect();
     assert_eq!(left.len(), 1);
     assert!(left[0].file_name().to_string_lossy().contains(".moved-"));
+}
+
+#[test]
+fn a_meeting_goes_out_only_on_its_owners_connection() {
+    let mut test = Test::new();
+    whole_meeting(&test, A);
+    test.connect(person("ben-1", Some("ben")));
+    whole_meeting(&test, B);
+    // Somebody else adding to a meeting does not make it theirs.
+    test.queue(A, Kind::Notes, json!({ "notes": "more" }));
+    let log = test.wait(60 * MINUTE, |_| sent());
+    assert_eq!(log.len(), 4);
+    assert!(log.iter().all(|id| id.starts_with(B)), "{log:?}");
+    assert_eq!(test.held(), [1]);
+    assert_eq!(test.shelf.status().pending, 4);
+    test.restart();
+    assert!(test.wait(60 * MINUTE, |_| sent()).is_empty());
+
+    // The same person on a new connection.
+    test.connect(person("ana-2", Some("ana")));
+    assert_eq!(test.pass(|_| sent()).len(), 4);
+    assert_eq!(test.file()["entries"], json!([]));
+}
+
+#[test]
+fn an_account_learned_late_still_brings_the_meeting_back_to_its_owner() {
+    let mut test = Test::new();
+    test.connect(person("ana-1", None));
+    whole_meeting(&test, A);
+    test.pass(|_| offline());
+    // The gateway names the account the next time a token is renewed.
+    test.connect(ana());
+    test.pass(|_| offline());
+    test.restart();
+    test.connect(person("ben-1", Some("ben")));
+    assert!(test.wait(MINUTE, |_| sent()).is_empty());
+    test.connect(person("ana-2", Some("ana")));
+    assert_eq!(test.wait(MINUTE, |_| sent()).len(), 4);
+}
+
+#[test]
+fn a_connection_that_changes_in_the_middle_of_a_pass_ends_that_meetings_turn() {
+    let test = Test::new();
+    whole_meeting(&test, A);
+    let log = test.pass(|_| {
+        test.connect(person("ben-1", Some("ben")));
+        sent()
+    });
+    assert_eq!(log, [format!("{A}:session")]);
+    assert_eq!(test.shelf.status().pending, 3);
+}
+
+#[test]
+fn a_stuck_finalize_is_given_up_on_only_by_its_owner_and_stays_theirs() {
+    let test = Test::new();
+    test.queue(A, Kind::Finalize, json!({}));
+    let answer = |_: &Entry| refused("meeting_invalid", true);
+    test.wait(12 * MINUTE, answer);
+    let before = test.file();
+    test.connect(person("ben-1", Some("ben")));
+    assert!(test.wait(60 * MINUTE, answer).is_empty());
+    assert_eq!(test.file(), before);
+    test.connect(ana());
+    test.wait(MINUTE, |_| offline());
+    let after = test.file();
+    assert_eq!(after["entries"][0]["kind"], "session");
+    assert_eq!(after["entries"][0]["owner"], before["entries"][0]["owner"]);
+}
+
+#[test]
+fn an_owner_that_cannot_be_read_holds_the_meeting_and_keeps_it() {
+    let test = Test::new();
+    test.queue(A, Kind::Notes, json!({ "notes": "kept" }));
+    let path = test.dir.path().join("outbox.json");
+    let mut file = test.file();
+    file["entries"][0]["owner"] = json!({ "connection": 4 });
+    fs::write(&path, file.to_string()).unwrap();
+    let test = Test::on(test.dir);
+    assert!(test.pass(|_| sent()).is_empty());
+    assert_eq!(test.shelf.status().pending, 1);
 }

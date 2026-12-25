@@ -1,5 +1,6 @@
 //! Over a real socket: what a request carries, and which answers count.
 
+use context_connection::Owner;
 use context_outbox::{Event, Grant, Kind, Outbox, Report, TIER_REFUSAL};
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -55,9 +56,14 @@ fn gateway(answers: Vec<(u16, &'static str)>) -> (String, Receiver<Request>) {
 fn grant(url: &str) -> Grant {
     Grant {
         base_url: url.into(),
-        token: Some("fake-token".into()),
+        token: "fake-token".into(),
         scope: Some("context:write context:private".into()),
+        owner: me(),
     }
+}
+
+fn me() -> Owner {
+    Owner::new("https://gateway.example", "one", Some("me"))
 }
 
 fn body(value: Value) -> Map<String, Value> {
@@ -81,6 +87,7 @@ fn answered(answer: (u16, &'static str)) -> (Report, Outbox) {
             Kind::Notes,
             body(json!({ "notes": "secret words" })),
             None,
+            Some(&me()),
         )
         .unwrap();
     let report = outbox.drain();
@@ -98,6 +105,7 @@ fn a_finalize_says_where_the_note_is_and_the_token_is_only_in_a_header() {
             Kind::Finalize,
             body(json!({ "endedAt": "x" })),
             Some("a-team"),
+            Some(&me()),
         )
         .unwrap();
     outbox.drain();
@@ -158,14 +166,22 @@ fn nothing_is_sent_on_a_grant_that_would_publish_it_or_to_a_workspace_with_no_su
     }));
     let read = held.clone();
     let outbox = open(dir.path(), move || Some(read.lock().unwrap().clone()));
-    outbox.queue(A, Kind::Notes, body(json!({})), None).unwrap();
+    outbox
+        .queue(A, Kind::Notes, body(json!({})), None, Some(&me()))
+        .unwrap();
     outbox.drain();
     let status = outbox.session(A);
     assert_eq!(status.last_error.unwrap(), TIER_REFUSAL);
     assert!(status.parked.is_none());
     for name in ["", "../x", "Team", "a/b", "@team"] {
         outbox
-            .queue("other", Kind::Notes, body(json!({})), Some(name))
+            .queue(
+                "other",
+                Kind::Notes,
+                body(json!({})),
+                Some(name),
+                Some(&me()),
+            )
             .unwrap();
         outbox.drain();
         assert_eq!(
@@ -178,7 +194,9 @@ fn nothing_is_sent_on_a_grant_that_would_publish_it_or_to_a_workspace_with_no_su
     assert!(heard.try_recv().is_err());
     // Connecting again is all it takes.
     *held.lock().unwrap() = grant(&url);
-    outbox.queue(A, Kind::Notes, body(json!({})), None).unwrap();
+    outbox
+        .queue(A, Kind::Notes, body(json!({})), None, Some(&me()))
+        .unwrap();
     outbox.drain();
     assert!(!outbox.session(A).pending);
 }
@@ -188,7 +206,7 @@ fn a_computer_that_is_not_connected_keeps_the_meeting_and_counts_nothing() {
     let dir = tempdir().unwrap();
     let outbox = open(dir.path(), || None);
     outbox
-        .queue(A, Kind::Session, body(json!({})), None)
+        .queue(A, Kind::Session, body(json!({})), None, Some(&me()))
         .unwrap();
     assert_eq!(outbox.drain(), Report::default());
     let status = outbox.session(A);
@@ -222,6 +240,7 @@ fn what_is_reported_has_no_address_token_or_words_in_it() {
             Kind::Notes,
             body(json!({ "notes": "secret words" })),
             None,
+            Some(&me()),
         )
         .unwrap();
     outbox.drain();

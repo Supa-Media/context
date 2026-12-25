@@ -406,8 +406,8 @@ fn a_no_that_does_not_last_costs_nothing() {
     world.whisper.answers(no);
     speak(&world);
     // Twice the time a no has to last, and never that long without a break.
-    for _ in 0..4 {
-        std::thread::sleep(Duration::from_millis(250));
+    for _ in 0..6 {
+        std::thread::sleep(Duration::from_millis(500));
         let missed = || world.whisper.missed.load(Ordering::SeqCst);
         let before = missed();
         world.whisper.offline(true);
@@ -418,7 +418,7 @@ fn a_no_that_does_not_last_costs_nothing() {
     // A sign-in page or a proxy, for as long as it likes.
     for status in [403, 501, 404] {
         world.whisper.answers(move |_| (status, json!({})));
-        std::thread::sleep(Duration::from_millis(700));
+        std::thread::sleep(Duration::from_millis(1_800));
         assert!(waiting(folder.path()) >= 3, "{status}");
     }
     world

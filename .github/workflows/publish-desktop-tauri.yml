@@ -19,8 +19,33 @@ permissions:
   contents: read
 
 jobs:
+  check:
+    name: Check Apple's signature
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.signed_run }}
+          github-token: ${{ github.token }}
+          pattern: context-rust-release-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/signed
+      - run: bash apps/desktop-tauri/packaging/check-signed.sh "$RUNNER_TEMP/signed" "$RUNNER_TEMP/mac.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checked-mac-files
+          path: ${{ runner.temp }}/mac.sha256
+          if-no-files-found: error
+
   publish:
     name: Publish it
+    needs: check
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     environment: production
@@ -32,8 +57,11 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v5
         with: { node-version: 22, package-manager-cache: false }
+      - uses: actions/download-artifact@v4
+        with: { name: checked-mac-files, path: "${{ runner.temp }}" }
       - name: Publish the files of that run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SIGNED_RUN: ${{ inputs.signed_run }}
+          MAC_SUMS: ${{ runner.temp }}/mac.sha256
         run: bash apps/desktop-tauri/packaging/publish.sh "$SIGNED_RUN"

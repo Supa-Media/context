@@ -22,16 +22,56 @@ on:
       signed_run:
         description: "Only let the last Electron release update itself to the signed app this run of Deploy Desktop made (its id)"
         type: string
+      public:
+        description: "Only take the published release as a person does: from the download link, and as the update of the last Electron release"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.signed_run }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.signed_run }}-${{ inputs.public }}
   # A newer merge replaces a waiting run, never a running one.
   cancel-in-progress: false
 
 jobs:
+  public:
+    name: What is public (${{ matrix.os }})
+    if: inputs.public == true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - if: runner.os == 'macOS'
+        run: bash apps/desktop-tauri/packaging/check-public.sh 0.2.4
+      - if: runner.os == 'Linux'
+        env:
+          # A runner's kernel refuses the sandbox WebKitGTK starts in.
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          set -euo pipefail
+          source apps/desktop-tauri/packaging/lib.sh
+          curl -fsSL -o "$RUNNER_TEMP/context.deb" https://context.lc/download/linux/deb
+          curl -fsSL -o "$RUNNER_TEMP/context.AppImage" https://context.lc/download/linux
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb "$RUNNER_TEMP/context.deb"
+          [ "$(dpkg-deb -f "$RUNNER_TEMP/context.deb" Version)" = "$(newest_release)" ]
+          xvfb-run -a context-desktop --smoke-load --fake-signals "--user-data-dir=$RUNNER_TEMP/one"
+          chmod +x "$RUNNER_TEMP/context.AppImage"
+          xvfb-run -a "$RUNNER_TEMP/context.AppImage" --smoke-load --fake-signals "--user-data-dir=$RUNNER_TEMP/two"
+
   # Real apps on both sides: the Electron one people have, and the signed one they
   # would be given.
   signed:
@@ -52,13 +92,16 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@v4
         with:
-          name: context-rust-release-arm64
+          pattern: context-rust-release-*
+          merge-multiple: true
           run-id: ${{ inputs.signed_run }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/signed
+      # As publishing will, so that it finds nothing new.
+      - run: bash apps/desktop-tauri/packaging/check-signed.sh "$RUNNER_TEMP/signed" "$RUNNER_TEMP/mac.sha256"
       - name: Let it update
         run: |
-          ditto -x -k "$RUNNER_TEMP"/signed/*-mac.zip "$RUNNER_TEMP/new"
+          ditto -x -k "$RUNNER_TEMP"/signed/*-arm64-mac.zip "$RUNNER_TEMP/new"
           bash apps/desktop-tauri/packaging/move-from-old.sh 0.2.4 "$RUNNER_TEMP/new/Context.app" update
       - uses: dtolnay/rust-toolchain@stable
       - name: Then go back to the released app
@@ -72,7 +115,7 @@ jobs:
   # signed apps.
   move:
     name: Move from Electron (Mac)
-    if: ${{ !inputs.signed_run }}
+    if: ${{ !inputs.signed_run && !inputs.public }}
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -103,7 +146,7 @@ jobs:
   # signed by Apple; `deploy-desktop.yml` does that, by hand.
   preview:
     name: Context Preview (${{ matrix.arch }})
-    if: ${{ !inputs.signed_run }}
+    if: ${{ !inputs.signed_run && !inputs.public }}
     runs-on: macos-latest
     timeout-minutes: 40
     strategy:
@@ -141,7 +184,7 @@ jobs:
   # Built on the oldest Ubuntu with this web view, so that it runs on newer ones.
   linux:
     name: Linux packages (${{ matrix.arch }})
-    if: ${{ !inputs.signed_run }}
+    if: ${{ !inputs.signed_run && !inputs.public }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
     timeout-minutes: 40
     strategy:
@@ -183,7 +226,7 @@ jobs:
   # until there is a Windows app to break.
   windows:
     name: Windows installer (x64)
-    if: ${{ !inputs.signed_run }}
+    if: ${{ !inputs.signed_run && !inputs.public }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -228,7 +271,7 @@ jobs:
   # with this one, through its own updater.
   update:
     name: Electron updates into it (Mac)
-    if: ${{ !inputs.signed_run }}
+    if: ${{ !inputs.signed_run && !inputs.public }}
     runs-on: macos-latest
     timeout-minutes: 40
     env:

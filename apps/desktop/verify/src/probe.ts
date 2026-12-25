@@ -338,7 +338,7 @@ async function offlineMeeting(bridge: DesktopBridge): Promise<void> {
     attempt(() => bridge.meetings?.write({ sessionId: meeting, kind, context: null, body }));
   await fetch(`${gateway}/__deaf?on=true`);
   await write("session", { id: meeting, title: "Verify", startedAt: at });
-  const started = await attempt(() => bridge.startCapture({ sessionId: meeting, mic: false, systemAudio: true }));
+  const started = await attempt(() => bridge.startCapture({ sessionId: meeting, mic: true, systemAudio: true }));
   // Longer than one piece of audio, so one is cut and refused while still recording.
   await pause(23_000);
   const stopped = await attempt(() => bridge.stopCapture());

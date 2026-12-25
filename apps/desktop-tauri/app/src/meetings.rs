@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
-use context_connection::TokenSource;
+use context_connection::{Owner, TokenSource};
 use context_desktop_bridge::types::OutboxStatus;
 use context_desktop_bridge::BridgeEvent;
 use context_meetings::desktop::{Meetings, Parts};
@@ -22,6 +22,7 @@ impl MeetingQueue for Queue {
         kind: WriteKind,
         body: Value,
         context: Option<&str>,
+        owner: Option<&Owner>,
     ) -> Result<(), String> {
         let kind = match kind {
             WriteKind::Session => Kind::Session,
@@ -33,7 +34,7 @@ impl MeetingQueue for Queue {
             return Err("a meeting write is an object".into());
         };
         self.0
-            .queue(session_id, kind, body, context)
+            .queue(session_id, kind, body, context, owner)
             .map_err(|error| error.to_string())
     }
 
@@ -78,12 +79,13 @@ struct Door {
 
 impl Door {
     fn grant(&self) -> Option<Grant> {
-        let token = self.runtime.block_on(self.tokens.token());
-        self.last.lock().unwrap().clone_from(&token);
+        let credential = self.runtime.block_on(self.tokens.credential())?;
+        *self.last.lock().unwrap() = Some(credential.token.clone());
         Some(Grant {
-            base_url: self.tokens.base_url()?,
-            scope: self.tokens.scope(),
-            token,
+            base_url: credential.base_url,
+            scope: Some(credential.scope),
+            token: credential.token,
+            owner: credential.owner,
         })
     }
 
@@ -113,6 +115,9 @@ fn note(event: &Event) {
         }
         Event::Misaddressed { rows } => {
             eprintln!("[desktop] left {rows} rows out of a meeting they were not minted for");
+        }
+        Event::Held { meetings } => {
+            eprintln!("[desktop] {meetings} meetings wait on this computer, not this connection's to send");
         }
         Event::NotSaved(why) => {
             eprintln!("[desktop] a sent meeting write could not be marked as sent: {why}");
@@ -175,6 +180,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use async_trait::async_trait;
+    use context_connection::Credential;
     use context_desktop_bridge::services::{CapturePhase, CaptureService};
     use context_settings::{SettingsStore, Transcription};
     use serde_json::json;
@@ -193,6 +199,17 @@ mod tests {
         }
         async fn token(&self) -> Option<String> {
             Some("fake-token".into())
+        }
+        async fn credential(&self) -> Option<Credential> {
+            Some(Credential {
+                base_url: self.0.clone(),
+                token: "fake-token".into(),
+                scope: context_connection::SCOPE.into(),
+                owner: self.owner()?,
+            })
+        }
+        fn owner(&self) -> Option<Owner> {
+            Some(Owner::new(&self.0, "one", None))
         }
         async fn refused(&self, _token: &str) {}
     }
@@ -216,8 +233,8 @@ mod tests {
         fn encrypted(&self) -> bool {
             true
         }
-        fn read(&self) -> Option<String> {
-            self.0.read()
+        fn load(&self) -> Result<Option<String>, String> {
+            self.0.load()
         }
         fn write(&self, value: &str) -> Result<(), String> {
             self.0.write(value)
@@ -330,6 +347,7 @@ mod tests {
         let page = Arc::new(Page::default());
         let meetings = open(&Plumbing {
             fake: true,
+            preview: false,
             data_dir: folder.path().into(),
             settings,
             tokens: Arc::new(Connected(address)),

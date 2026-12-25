@@ -134,7 +134,7 @@ export async function refreshAtObject({ env, controlPlane, personalWorkspaceId, 
     scopes: connection.scopes,
     at,
   });
-  return { accessToken, refreshToken, scopes: connection.scopes };
+  return { accessToken, refreshToken, scopes: connection.scopes, userId: connection.userId };
 }
 
 async function revokeIn(env, controlPlane, personalWorkspaceId, revoke) {

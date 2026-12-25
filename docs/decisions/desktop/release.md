@@ -12,8 +12,13 @@ they have been tried, `app: rust-publish` with `publish: true` and
 
 A release that builds again would ship something nobody tried. So
 `packaging/publish.sh` compiles nothing, and refuses unless the run is that
-workflow, started by hand, and succeeded, with the eight files expected, all of
-one version, above every version released before.
+workflow, started by hand on `main`, and succeeded, from a commit that is on
+`main`, with the eight files expected, all of one version, above every version
+released before. A branch could change the workflow that signs, and nobody checks
+a Linux file's signature, so an unmerged branch's run is never released. On a Mac
+first, `packaging/check-signed.sh` checks that both apps and both disk images are
+signed as the released app is and notarized, and only those exact files go out.
+`publish.test.mjs` tries each refusal.
 
 - The version is `<major>.<minor>.<run number>`, as for Electron, and from the
   same workflow. So any later release of either app has the higher number.
@@ -47,7 +52,8 @@ What does not go back by itself:
 
 ## Messages is not in the first release
 
-The Rust app reads Messages on request instead of backing them up, and the
-server's half is not in production. `MESSAGES` in `app/src/services.rs` is off:
-no line is opened and nothing is copied. What the Electron app backed up stays in
+The Rust app reads Messages on request instead of backing them up, and that has
+not been tried on a real Mac yet. Only Context Preview has it on
+(`reads_messages` in `app/src/services.rs`): in the released app no line is
+opened and nothing is copied. What the Electron app backed up stays in
 the workspace, where it can still be read and deleted.

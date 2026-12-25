@@ -22,4 +22,6 @@ libc = "0.2"
 security-framework = "3"
 
 [dev-dependencies]
+context-connection.workspace = true
+context-outbox.workspace = true
 tempfile = "3"
