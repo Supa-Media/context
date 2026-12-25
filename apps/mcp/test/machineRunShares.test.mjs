@@ -1,12 +1,13 @@
 /**
- * A job on a person's own computer never starts an area routine and never lets more people see something
+ * A job on a person's own computer never starts a routine, a sync or a dream, never becomes a bot and never lets more people see something
  * (`src/tools/machineRun.js` `machineRunHolds`), whatever words it passes, with the sharing judge on or off. Driven
  * through the MCP door on made-up workspaces (`agentEgressFixtures.mjs`), beside an ordinary AI client's same call.
  *
  * Sabotage record (applied, run, named test seen failing, reverted):
  *  1. `machineRunHolds` answering null. -> every "a job can't" test fails.
  *  2. The check left out of `move_note` between two workspaces. -> "a job can't move a note to another workspace" fails.
- *  3. `savedKey` or `elsewhereOnly` no longer let through. -> "what a job may still do" fails.
+ *  3. The `data_sync` and `dream_now` rows, or `bind_bot` or `setup_bot`, taken out. -> that call's own test fails.
+ *  4. `savedKey` or `elsewhereOnly` no longer let through. -> "what a job may still do" fails.
  */
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
@@ -70,6 +71,28 @@ test("a job can't start an area routine, by either name or beside another change
 test("a job can't send a bot's mail to an outside address", async () => {
   await heldBothWays("set_area", { webhook: { bot: "Finance", address: "https://hooks.example.test/x" } }, /can't change a bot's webhook/);
   await heldBothWays("set_area", { test_webhook: "Finance" }, /can't test a bot's webhook/);
+});
+
+test("a job can't start a data source's sync, and can still read one", async () => {
+  const about = "data/prices/about.md";
+  await heldBothWays("data_sync", { op: "arm", about }, /can't start a data source's sync/);
+  await heldBothWays("manage", { action: "data_sync", args: { op: "arm", about } }, /can't start a data source's sync/);
+  assert.doesNotMatch(textOf(await call(world.env, TOKEN_JOB, "data_sync", { op: "status", about })), /work running on a person's computer/);
+  assert.doesNotMatch(textOf(await call(world.env, TOKEN_MCP, "data_sync", { op: "arm", about })), /work running on a person's computer/);
+});
+
+test("a job can't become one of the person's bots, alone or beside another change", async () => {
+  await heldBothWays("set_area", { bind_bot: "Finance" }, /can't become one of their bots/);
+  await heldBothWays("set_area", { setup_bot: "Finance" }, /can't become one of their bots/);
+  await heldBothWays("set_area", { bind_bot: "Finance", area: "areas/finance", modes: ["improve"] }, /can't become one of their bots/);
+  await heldBothWays("manage", { action: "area", args: { bind_bot: "Finance" } }, /can't become one of their bots/);
+  assert.doesNotMatch(textOf(await call(world.env, TOKEN_MCP, "set_area", { bind_bot: "Finance" })), /work running on a person's computer/);
+});
+
+test("a job can't start Tex's dream", async () => {
+  await heldBothWays("dream_now", {}, /can't start Tex's dream/);
+  await heldBothWays("manage", { action: "dream_now", args: {} }, /can't start Tex's dream/);
+  assert.doesNotMatch(textOf(await call(world.env, TOKEN_MCP, "dream_now", {})), /work running on a person's computer/);
 });
 
 test("a job can't make a note or a folder visible to more people", async () => {

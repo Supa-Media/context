@@ -176,8 +176,10 @@ header.
 A job Tex runs on somebody's computer (`context_tex_machine_run`) could already not send, invite or mint a link. The
 same now holds for every call `privacy/widening.js` names (a visibility change, people named on a note, a share, the
 website, an image or logo fetched from an address, a move to another workspace), for joining a workspace, and for
-`manage area` with `run_routine`, `webhook` or `test_webhook`. The refusal names what was stopped, says nothing changed,
-and gives the next step: Run now in the app for a routine, otherwise mail to Tex on the job's note, or its answer when
+`manage area` with `run_routine`, `webhook`, `test_webhook`, `bind_bot` or `setup_bot`. So does what would outlast the
+job: starting a data source's sync (`data_sync` with `arm`) and Tex's dream (`dream_now`). A bot's binding is kept on the
+person's own connection, so it would outlast the job too. The refusal names what was stopped, says nothing changed,
+and gives the next step: the place in the app where there is one (Run now, Sync now, the Bots page), otherwise mail to Tex on the job's note, or its answer when
 it has none (a helper, or a chat's turn there, uses the same connection).
 
 **No words settle it, and the judge is not asked.** The judge reads what the person wrote. Words passed from a computer are
