@@ -190,7 +190,7 @@ impl State {
 }
 
 /// Files in a run folder that hold a credential.
-pub const SECRET_FILES: &[&str] = &["grant", "mcp.json"];
+pub const SECRET_FILES: &[&str] = &["grant", "mcp.json", "system.md"];
 
 pub fn make_private_dir(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;

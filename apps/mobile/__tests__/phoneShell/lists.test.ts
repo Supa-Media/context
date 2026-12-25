@@ -61,10 +61,9 @@ describe("the phone's Mail list", () => {
 const source = (path: string) => readFileSync(join(__dirname, "../../features/console", path), "utf8");
 
 describe("where the phone shell is drawn", () => {
-  test("in a phone's browser, for anybody signed in: no flag (Dev2, 2026-12-24: only staff use Context on a phone)", () => {
+  test("on any phone, the app and a browser, for anybody signed in: no flag (Dev2, 2026-12-24: only staff use Context on a phone)", () => {
     const state = source("phoneShell/usePhoneShellState.ts");
-    expect(state).toContain('const HERE = Platform.OS === "web";');
-    expect(state).toContain("const on = HERE && phone && (forced || (signedIn && !HELD));");
+    expect(state).toContain("const on = phone && (forced || (signedIn && !HELD));");
     expect(state).not.toContain("useFlag");
   });
   test("a fixture build and a test run keep it to its own screen, so what drives the phone before it still does", () => {
