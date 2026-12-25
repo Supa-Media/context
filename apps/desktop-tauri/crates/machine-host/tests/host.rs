@@ -426,11 +426,14 @@ fn a_retry_after_the_system_service_is_set_up_starts_nothing() {
 fn a_running_runner_stops_once_its_job_is_done_and_the_system_service_is_there() {
     let rig = Rig::registering();
     let host = rig.open(&format!(
-        "{ONLINE}\nwhile [ ! -f $T/done ]; do sleep 0.02; done\necho '{{\"state\":\"online\",\"busy\":0}}'\n{STAY}"
+        "{ONLINE}\nwhile [ ! -f $T/more ]; do sleep 0.02; done\necho '{{\"state\":\"online\",\"busy\":2}}'\nwhile [ ! -f $T/done ]; do sleep 0.02; done\necho '{{\"state\":\"online\",\"busy\":0}}'\n{STAY}"
     ));
     host.set_enabled(true);
     until("busy", || host.status().busy == 1);
     rig.service.store(true, SeqCst);
+    // It looks for the service at each line the runner says, so one that says it is busy has to come after it.
+    fs::write(rig.dir.path().join("more"), "").unwrap();
+    until("busier", || host.status().busy == 2);
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(host.status().state, RunState::Online, "a job is let finish");
     fs::write(rig.dir.path().join("done"), "").unwrap();
