@@ -100,6 +100,18 @@ test("only a runner that keeps runs to a size is told one, and memory alone hold
   assert.deepEqual([(await own.start()).ok, (await own.start()).ok, (await own.start()).code], [true, true, "busy"]);
 });
 
+test("the usual day of run time doesn't stop a server held by memory, and one its owner set does", async () => {
+  const worked = async (facts, limits = {}) => {
+    const { w, start } = await paired({ memoryMb: 64 * GB, ...facts }, { bots: "mine", dedicated: true, limits: { slots: 8, ...limits } });
+    const { runId } = await start();
+    w.machines.end(runId, { outcome: "finished", wallMs: 21 * 3_600_000 });
+    return (await start()).code ?? "started";
+  };
+  assert.deepEqual([await worked({ sizedRuns: true }), await worked({})], ["started", "limit_day"]);
+  assert.equal(await worked({ sizedRuns: true }, { dayMs: 6 * 3_600_000 }), "limit_day");
+  assert.equal(await worked({ sizedRuns: true }, { weekMs: 10 * 3_600_000 }), "limit_week");
+});
+
 test("a thread goes where its bot already works while there is room, and to another server when there isn't", () => {
   const { pickRunner, runnerOf } = nodeRunner;
   const on = (id, freeMb, more = {}) => runnerOf({ place: "computer", computer: id, engines: ["claude-code"], machine: true, internet: "full", repos: null, pays: "computer", memoryMb: 65_536, resumes: true, online: true, room: null, freeMb, ...more });

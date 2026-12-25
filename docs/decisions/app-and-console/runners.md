@@ -64,7 +64,8 @@ A computer its owner marked as kept for their own bots (`dedicated`) is counted 
 - **A start that doesn't fit is refused as `busy`,** which means "wait", never "failed". `admit` decides as the run starts.
 - **A thread goes to a server before a person's own computer,** first to one that already has the bot's threads.
 - **A runner that says `sizedRuns` is told the size** (`Assign.memoryMb`) and is held by memory alone. No released runner
-  says so yet, so until one does its slots, eight at most, hold too.
+  says so yet, so until one does its slots, eight at most, hold too. The usual limits on a day's and a week's run time are
+  left out there, because they add up every run going at once. One its owner changed still holds.
 
 **What replacing it costs.** Counting only what is free now lets five builds start together on room for one. Counting bots
 instead of tasks gives one busy bot a whole server's limit. Without the room kept for turns, long work stops people's bots

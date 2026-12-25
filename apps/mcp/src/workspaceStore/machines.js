@@ -543,16 +543,19 @@ export function workspaceMachines(sql, deps = {}) {
       if (ask.folder !== WORK_FOLDER && !machine.folders.includes(ask.folder)) return { code: "folder" };
       const live = liveRuns(id);
       const { limits } = machine;
-      if (!heldByMemoryAlone(machine) && live.length >= limits.slots) return { code: "busy" };
+      const byMemory = heldByMemoryAlone(machine);
+      if (!byMemory && live.length >= limits.slots) return { code: "busy" };
       if (!fitsMemory(machine, live, ask)) return { code: "busy" };
       if (!own) {
         if (limits.keepOneForOwner && live.length >= limits.slots - 1) return { code: "busy" };
         if (!isBot && live.filter((held) => held.chat === ask.chat && !held.fromOwner).length >= rule.slots) return { code: "busy" };
       }
+      // Run time adds up over every run at once, so 25 of them would use the usual day in ten minutes. A limit its owner set holds.
+      const unlimited = (key) => byMemory && limits[key] === DEFAULT_LIMITS[key];
       const today = usage(id, [dayOf(now(), limits.timeZone)]);
-      if (today.ownerMs + today.othersMs >= dayLimitOf(machine, now())) return { code: "limit_day" };
+      if (!unlimited("dayMs") && today.ownerMs + today.othersMs >= dayLimitOf(machine, now())) return { code: "limit_day" };
       const week = usage(id, weekOf(now(), limits.timeZone));
-      if (week.ownerMs + week.othersMs >= limits.weekMs) return { code: "limit_week" };
+      if (!unlimited("weekMs") && week.ownerMs + week.othersMs >= limits.weekMs) return { code: "limit_week" };
       if (!own && (today.othersMs >= limits.othersDayMs || today.othersRuns >= limits.othersRunsPerDay)) return { code: "limit_others" };
       return null;
     },
