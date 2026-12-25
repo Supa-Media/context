@@ -60,7 +60,7 @@ async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NOD
     async botRunGrant(workspaceId, body) {
       const accessToken = `cat_helper_${live.size + 1}_0000000000000000`;
       calls.push(["grant", workspaceId, body]);
-      live.set(await sha256Hex(accessToken), { accessToken, bot: body.bot });
+      live.set(await sha256Hex(accessToken), { accessToken, bot: body.bot, helper: body.helper === true });
       return { grant: { accessToken, grantId: "g", expiresAt: w.clock.at + 60 * 60_000, ...this.grantSays } };
     },
     async botRunEnd(workspaceId, body) {
@@ -81,7 +81,11 @@ async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NOD
   const bound = [];
   const deps = {
     openStore: async () => notesWorld.store,
-    resolve: async (accessToken) => bot([...live.values()].find((grant) => grant.accessToken === accessToken).bot, { accessToken, ...controlPlane.minted }),
+    resolve: async (accessToken) => {
+      const grant = [...live.values()].find((each) => each.accessToken === accessToken);
+      const run = bot(grant.bot, { accessToken });
+      return { ...run, ...(grant.helper ? { actorClientId: `${run.actorClientId}.helper` } : {}), ...controlPlane.minted };
+    },
     attach: () => {},
     bind: async (_store, as) => (bound.push(as), { ok: true }),
     listVault: async () => [],
@@ -117,7 +121,7 @@ test("a bot starts a helper on its person's computer, on a grant that is the bot
   assert.match(frame.brief, /^You are a helper of Ledger \(ledger\).*bots\/nora\/ledger\/about\.md/);
   assert.ok(frame.brief.endsWith("\n\nCount the receipts."));
   // A bot's grant of the bot's own person, bound as the bot; never the person's own, and never the asking run's.
-  assert.deepEqual(calls, [["grant", WS, { owner: "@nora", bot: "ledger", botName: "Ledger" }]]);
+  assert.deepEqual(calls, [["grant", WS, { owner: "@nora", bot: "ledger", helper: true, botName: "Ledger" }]]);
   assert.deepEqual(bound, [{ bot: "ledger", name: "Ledger" }]);
   assert.equal(said.grant, await sha256Hex(frame.grant.token));
   assert.equal(live.get(said.grant).accessToken, frame.grant.token);
@@ -150,13 +154,13 @@ test("another person's bot, another workspace's bot and a helper's grant are eac
   assert.ok(!ops.includes("ws.machine.claim") && !ops.includes("ws.machine.assign"));
 });
 
-test("a helper's own grant, which looks like its bot's, opens none of the routes, while it runs or after", async () => {
+test("a helper's own grant, marked as a helper's, opens none of the routes, while it runs or after", async () => {
   const { w, servers, ask, helper, sent, calls, deps } = await setup();
   const said = await ask("assign", helper());
   const run = { workspaceId: WS, runId: said.runId };
-  // The session its token really resolves to: the same client, person and scopes as the bot's own run.
+  // The session its token really resolves to: the bot's person and scopes, under the helper's own mark.
   const taken = await deps.resolve(sent()[0].grant.token);
-  assert.equal(taken.actorClientId, bot().actorClientId);
+  assert.equal(taken.actorClientId, `${bot().actorClientId}.helper`);
   const before = calls.length;
   for (const state of ["live", "ended"]) {
     if (state === "ended") await w.frame(servers.mac_nora, { type: "result", runId: said.runId, outcome: "finished", answer: "ok", wallMs: 5 });

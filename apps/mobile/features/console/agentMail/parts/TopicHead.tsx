@@ -39,13 +39,11 @@ export interface TopicHeadProps {
   onUnread?: () => void;
   /** Putting them off, where each is the reader's turn. */
   later?: Pick<LaterKeyProps, "off" | "now" | "onPut" | "onWhen">;
-  /** They are being marked done. */
-  busy: boolean;
   /** Why the last ones were not, or null. */
   problem: string | null;
 }
 
-export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, onClear, onDone, onUnread, later, busy, problem }: TopicHeadProps) {
+export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, onClear, onDone, onUnread, later, problem }: TopicHeadProps) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [focused, setFocused] = useState(false);
@@ -62,9 +60,9 @@ export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, 
         {picked > 0 ? (
           <>
             <Text role="status" style={[styles.count, { fontSize: look.row }]}>{`${picked} selected`}</Text>
-            <Button kind="quiet" size="sm" label="Mark done" disabled={busy} onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-done" />
+            <Button kind="quiet" size="sm" label="Mark done" onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-done" />
             {later === undefined ? null : <LaterKey {...later} subject={null} testID="agent-mail-topics-later" />}
-            {onUnread === undefined ? null : <Button kind="quiet" size="sm" label="Mark as unread" disabled={busy} onPress={onUnread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-unread" />}
+            {onUnread === undefined ? null : <Button kind="quiet" size="sm" label="Mark as unread" onPress={onUnread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-unread" />}
             <TextLink label="Clear" onPress={onClear} testID="agent-mail-topics-clear" />
           </>
         ) : (
