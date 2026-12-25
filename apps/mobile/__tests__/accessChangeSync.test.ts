@@ -27,6 +27,7 @@ import type { ManifestPage } from "../features/offline/mirrorSync";
  * - dropping `owed`, or an offline listing answering "nothing", fails "asked while offline";
  * - `leavingOwed` returning its listing unchanged fails "saved again by the next pass" and all "an edit is not lost";
  *   without it in `mirrorFolder.ts` "another folder's listing" fails;
+ * - keeping `said` in `putMirroredNotes` fails "a note opened here before any listing named it";
  * - an overtaken listing always answering "listed" fails "a listing that a newer one overtook".
  */
 
@@ -44,7 +45,7 @@ const { FEED_PASS_FLOOR_MS, PROMPT_FLOOR_MS } = require("../features/offline/fee
 const { openMirrorStore, freshStore } = require("../features/offline/mirrorStore") as typeof import("../features/offline/mirrorStore") & { freshStore: () => void };
 const { requestMirrorFolder, requestMirrorRefresh } = require("../features/offline/mirrorEvents") as typeof import("../features/offline/mirrorEvents");
 const { useMirrorSync } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
-const { mirroredNote, readIndex, updateIndex } = require("../features/offline/mirror") as typeof import("../features/offline/mirror");
+const { mirroredNote, putMirroredNotes, readIndex, updateIndex } = require("../features/offline/mirror") as typeof import("../features/offline/mirror");
 const { refreshMetadata } = require("../features/offline/mirrorSync") as typeof import("../features/offline/mirrorSync");
 const { currentEpoch } = require("../features/offline/epoch") as typeof import("../features/offline/epoch");
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -116,6 +117,7 @@ beforeEach(() => {
   ruled = 1;
   mockReach = "online";
   delete actions.syncTreeChanges;
+  delete actions.gatewayTree;
   walks = [];
   freshStore();
   jest.useFakeTimers({ doNotFake: ["queueMicrotask", "nextTick", "setImmediate"] });
@@ -342,6 +344,25 @@ describe("with the server updated", () => {
       await app.close();
     });
   }
+
+  test("a note opened here before any listing named it leaves too, though the list reads as it did before", async () => {
+    // The gateway's road: a list word for word the last one is put down unread (`mirrorListing.ts` `markToAsk`).
+    const NEW = "projects/new.md";
+    actions.syncTreeChanges = syncTreeChanges;
+    actions.gatewayTree = async ({ known }: { known?: string }) =>
+      known === "m1"
+        ? { entries: [], folders: [], cursor: null, truncated: false, manifestUsable: true, same: true }
+        : { entries: [entry()], folders: [{ path: "", visibility: "private" }], cursor: null, truncated: false, manifestUsable: true, mark: "m1" };
+    const app = await openApp(head(1, 1), "w1");
+    const store = (await openMirrorStore())!;
+    expect((await readIndex(store, "team", "w1"))?.said?.mark).toBe("m1");
+    const note = { path: NEW, text: "new", etag: "n1", ...SHOWN } as never;
+    await putMirroredNotes(store, currentEpoch(), "team", "w1", [note], () => new Set<string>(), Date.now());
+    expect(await store.readBody("team", "w1", "current", NEW)).not.toBeNull();
+    await app.hears(head(2, 2));
+    expect(await store.readBody("team", "w1", "current", NEW)).toBeNull();
+    await app.close();
+  });
 
   test("a project folder's own download does not save it again either", async () => {
     actions.syncTreeChanges = syncTreeChanges;
