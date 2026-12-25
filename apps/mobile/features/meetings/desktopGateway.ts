@@ -88,6 +88,9 @@ import type {
 export const DESKTOP_WRITE_SENTENCES = {
   /** The shell has it; the bucket does not yet. */
   queued: QUEUED_ON_THIS_MACHINE,
+  /** The shell holds the note until the audio it kept has its words. */
+  audioWaiting:
+    "Not in your bucket yet. Some of this meeting was recorded offline, and this machine is still transcribing it.",
   /** A destination the gateway's own selector would not read as a context. */
   unroutable:
     "This meeting is addressed to a context this app cannot reach, so it is being kept here.",
@@ -250,6 +253,10 @@ export function createDesktopGateway(
             `${error.message} ${DESKTOP_WRITE_SENTENCES.windowFailed} ${messageOf(windowError)}`,
           );
         }
+      }
+      if (ack.notePath === null && (ack.audioWaiting ?? 0) > 0) {
+        // The shell is still writing down what was said offline. A note filed from here would leave those words out.
+        throw new MeetingHeldByDevice(DESKTOP_WRITE_SENTENCES.audioWaiting);
       }
       if (ack.notePath === null) {
         /*

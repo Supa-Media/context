@@ -99,6 +99,8 @@ export function desktopRecorder(
    * the kind of noise that teaches somebody to ignore the one time it is true.
    */
   let ending = false;
+  /** See `MeetingRecorder.heldPieces`. */
+  let held = 0;
   /**
    * The last notice put on the glass, so it is put there once.
    *
@@ -218,6 +220,7 @@ export function desktopRecorder(
       if (!cloudTranscriptionAllowed()) throw new Error(NO_TRANSCRIPTION_CONSENT);
 
       ending = false;
+      held = 0;
       attach();
       const wanted = options?.systemAudio ?? capabilities.systemAudio;
       let started;
@@ -286,7 +289,9 @@ export function desktopRecorder(
     async stop() {
       ending = true;
       state = nextRecorderState(state, "stop");
-      await call(() => bridge.stopCapture());
+      await call(async () => {
+        held = (await bridge.stopCapture()).audioWaiting ?? 0;
+      });
       /*
         Detached *after* the stop rather than before it: the shell emits the
         last segments of a meeting while it is closing the input, and a recorder
@@ -295,6 +300,8 @@ export function desktopRecorder(
       */
       detach?.();
     },
+
+    heldPieces: () => held,
 
     onSegment(listener) {
       segmentListeners.add(listener);
