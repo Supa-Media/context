@@ -1,5 +1,6 @@
 import type { ComponentProps, ComponentType } from "react";
 import { lazyView } from "../../../app/lazyView";
+import { workspaceViewsNow } from "../workspaceViewsNow";
 
 type FolderPageComponent = typeof import("./FolderPage").FolderPage;
 
@@ -18,7 +19,7 @@ type FolderPageComponent = typeof import("./FolderPage").FolderPage;
  */
 export const FolderPage: ComponentType<ComponentProps<FolderPageComponent>> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
-    ? lazyView(() => import("../workspaceViews").then((m) => m.FolderPage))
+    ? lazyView(() => import("../workspaceViews").then((m) => m.FolderPage), undefined, () => workspaceViewsNow()?.FolderPage ?? null)
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
       require("./FolderPage").FolderPage;
 
