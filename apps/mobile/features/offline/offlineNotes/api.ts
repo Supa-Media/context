@@ -46,12 +46,16 @@ import {
   serverPathOf,
   settle,
   type Outbox,
+  type OutboxCounts,
 } from "../outbox";
 import { beforeFolderMoves } from "../outboxPaths";
 import { devicePicture, keepPicture, sendPendingPictures } from "../devicePictures";
 import type { DrainReport } from "../sync";
 import type { CacheScope } from "../keys";
 import type { Reachability } from "../copy";
+import { currentEpoch } from "../epoch";
+import { maySend } from "../filed";
+import { FILED_SCOPE, filedAncestor, filedRoot } from "../mirrorFiled";
 import { newOpId } from "./reconcile";
 import { PERSIST_DEBOUNCE_MS, type OfflineNotes } from "./contract";
 
@@ -63,10 +67,12 @@ export interface OfflineNotesInputs {
   ready: boolean;
   reachability: Reachability;
   outbox: Outbox;
+  unfiled?: number;
   lastDrain: DrainReport | null;
   /** `app.browser-copy` is on for this person, in a browser tab. */
   browserCopy?: boolean;
   mine: () => boolean;
+  typing?: () => boolean;
   commit: (next: Outbox, immediate: boolean) => void;
   drain: () => void;
   rememberSent: (body: { path: string; text: string; etag: string }) => void;
@@ -76,6 +82,10 @@ export interface OfflineNotesInputs {
   draining: { readonly current: boolean };
   draftPending: { current: Draft | null };
   draftTimer: { current: ReturnType<typeof setTimeout> | null };
+}
+
+function withUnfiled(own: OutboxCounts, unfiled: number): OutboxCounts {
+  return unfiled === 0 ? own : { ...own, pending: own.pending + unfiled };
 }
 
 /**
@@ -92,9 +102,11 @@ export function buildOfflineNotesApi({
   ready,
   reachability,
   outbox,
+  unfiled = 0,
   lastDrain,
   browserCopy = false,
   mine,
+  typing = mine,
   commit,
   drain,
   rememberSent,
@@ -131,7 +143,7 @@ export function buildOfflineNotesApi({
       draftPending.current = null;
       // The gap this closes is the most ordinary sequence in the product:
       // type a word, press sign out. Checked when the timer fires.
-      if (latest !== null && mine()) void putDraft(store, workspace, latest).catch(() => {});
+      if (latest !== null && typing()) void putDraft(store, workspace, latest).catch(() => {});
     }, PERSIST_DEBOUNCE_MS);
   };
   return {
@@ -141,7 +153,8 @@ export function buildOfflineNotesApi({
     browserCopy,
     reachability,
     outbox,
-    counts: counts(outbox),
+    counts: withUnfiled(counts(outbox), unfiled),
+    ownCounts: counts(outbox),
 
     /*
       The three `remember*` writers below each drop their write when the
@@ -236,7 +249,9 @@ export function buildOfflineNotesApi({
       if (copies === null) return null;
       const mirror = await openMirrorStore();
       if (mirror !== null) {
-        return mirroredAncestor(mirror, copies.scope, copies.workspaceId, path, baseEtag);
+        const found = await mirroredAncestor(mirror, copies.scope, copies.workspaceId, path, baseEtag);
+        if (baseEtag === null || found?.etag === baseEtag) return found;
+        return (await filedAncestor(mirror, store.filed?.account() ?? null, copies.workspaceId, path, baseEtag)) ?? found;
       }
       const cached = await getNote(store, copies.scope, copies.workspaceId, path);
       return cached === null ? null : { text: cached.value.text, etag: cached.value.etag };
@@ -449,21 +464,26 @@ export function buildOfflineNotesApi({
     devicePicture: async (leaf) => {
       if (copies === null) return null;
       const mirror = await openMirrorStore();
-      return mirror === null ? null : devicePicture(mirror, copies.scope, copies.workspaceId, leaf);
+      if (mirror === null) return null;
+      const own = filedRoot(store.filed?.account() ?? null, copies.workspaceId);
+      return (await devicePicture(mirror, copies.scope, copies.workspaceId, leaf)) ?? devicePicture(mirror, FILED_SCOPE, own, leaf);
     },
     queuePicture: async ({ leaf, src, contentType }) => {
-      if (copies === null || !mine()) return false;
-      const epoch = epochRef.current;
+      const account = store.filed?.account() ?? null;
+      if (copies === null || account === null || !typing()) return false;
+      const epoch = currentEpoch();
       const mirror = await openMirrorStore();
       if (mirror === null) return false;
-      return keepPicture(mirror, epoch, copies.scope, copies.workspaceId, { leaf, src, pending: { contentType } }, Date.now());
+      return keepPicture(mirror, epoch, FILED_SCOPE, filedRoot(account, copies.workspaceId), { leaf, src, pending: { contentType } }, Date.now());
     },
     sendPictures: async (send) => {
-      if (copies === null || !mine()) return { sent: 0, failed: false };
+      const account = store.filed?.account() ?? null;
+      const sendable = () => mine() && maySend(store);
+      if (copies === null || account === null || !sendable()) return { sent: 0, failed: false };
       const epoch = epochRef.current;
       const mirror = await openMirrorStore();
       if (mirror === null) return { sent: 0, failed: false };
-      return sendPendingPictures(mirror, epoch, copies.scope, copies.workspaceId, send, mine);
+      return sendPendingPictures(mirror, epoch, FILED_SCOPE, filedRoot(account, copies.workspaceId), send, sendable);
     },
     dropOp: (id) => commit(dropOpFrom(outboxRef.current, id), true),
     retryOp: (id) => commit(retryOpIn(outboxRef.current, id), true),

@@ -4,6 +4,8 @@ import { api } from "@context/convex/_generated/api";
 import { CodeBoxes, OTP_LENGTH } from "../../../auth/CodeBoxes";
 import { PhoneNumberField } from "../../../auth/PhoneNumberField";
 import { confirmError, sendError } from "../../../auth/phoneCheck";
+import { useSwitchAccount } from "../../../auth/useSwitchAccount";
+import { joinedMover } from "../../../offline/moveFiled";
 import { readableLine } from "../home/homeModel";
 import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsRow } from "../rows/SettingsRow";
 
@@ -18,6 +20,8 @@ export function PhoneCard() {
   const check = useQuery(api.functions.phoneCheck.myPhoneCheck, isAuthenticated ? {} : "skip");
   const sendCode = useAction(api.functions.phoneCheck.sendPhoneCode);
   const confirmCode = useAction(api.functions.phoneCheck.confirmPhoneCode);
+
+  const switchAccount = useSwitchAccount();
 
   const [changing, setChanging] = useState(false);
   const [draft, setDraft] = useState("");
@@ -61,7 +65,13 @@ export function PhoneCard() {
   const confirm = (value: string) =>
     run(async () => {
       if (sentTo === null) return;
+      const move = joinedMover();
       const result = await confirmCode({ phone: sentTo, code: value });
+      if (result.status === "joined") {
+        // This account is closed into the one that had the phone, so they sign in to that one.
+        await move(result.account);
+        return switchAccount("/login");
+      }
       if (result.status === "confirmed") return reset();
       setError(confirmError(result.status));
       setCode("");

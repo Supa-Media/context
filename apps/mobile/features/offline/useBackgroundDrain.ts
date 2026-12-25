@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { drainOtherContexts, type BackgroundDrainReport, type DrainAllDeps } from "./drainAll";
-import { currentEpoch } from "./epoch";
+import { currentEpoch, currentTypingEpoch } from "./epoch";
 import { useReachability } from "./reachability";
 import { openStore } from "./store";
 import { forgetMirroredNote } from "./mirror";
@@ -56,6 +56,7 @@ export function useBackgroundDrain(options: {
 
   const epochRef = useRef(currentEpoch());
   const mine = useCallback(() => epochRef.current === currentEpoch(), []);
+  const typingRef = useRef(currentTypingEpoch());
 
   /*
     The injected write and the notification go through refs, not the dependency
@@ -124,7 +125,7 @@ export function useBackgroundDrain(options: {
         })().catch(() => {});
       },
       now: () => Date.now(),
-      mine,
+      mine: () => typingRef.current === currentTypingEpoch(),
       onSent: (workspaceId, body) => {
         if (!mine()) return;
         const epoch = epochRef.current;
