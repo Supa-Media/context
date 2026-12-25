@@ -66,8 +66,9 @@ export class Context {
       workOf: async (bot, _card, at) => {
         const tasks = await workList.workTasks(bot, { items: this.#items(bot) });
         const moves = tasks.filter((task) => workWake.movable(task, at));
+        const open = [...moves, ...tasks.filter((task) => !moves.includes(task) && workWake.stuck(task, at))];
         const dues = moves.map((task) => task.due).filter((due) => workWake.dueWithinHour(due, at));
-        return { work: moves.map((task) => [task.id, task.version]), moves: moves.length, soonestDue: dues.length === 0 ? null : Math.min(...dues) };
+        return { work: open.map((task) => [task.id, task.version]), moves: moves.length, soonestDue: dues.length === 0 ? null : Math.min(...dues) };
       },
       recent: () => this.world.hosts.map((host) => host.bot.mail),
       tell, now: () => this.world.clock.now,

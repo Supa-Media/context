@@ -8,6 +8,7 @@
 //  4. `over` not asked, `since` or a person's line ignored in `finishedWork.js` → "mail about finished projects" fails.
 //  5. `reader` made always true, or `inbox.check` for `inbox.list` → "the bot's own list" fails.
 //  6. `APART_MS` dropped from `take` → "bots take turns" fails.
+//  7. the waiting-only one-try guard dropped → "open work that only waits" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,7 +21,7 @@ import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { planOf as runnerTakes } from "../../../infra/bot-runner/src/wakePrompt.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
-import { LOOK_MS, MAX_STILL, REST_MS, dueWithinHour, movable, notFree, openWork, stuck, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
+import { LOOK_MS, MAX_STILL, REST_MS, dueWithinHour, movable, notFree, openWork, sameRows, stuck, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-24T06:00:00Z");
 const MIN = 60_000;
@@ -229,13 +230,13 @@ test("mail about finished projects wakes nobody; an open or unknown project, a p
   assert.equal((await late.work()).length, 1, "asked after the project ended");
 });
 
-test("a row blocked on a bot or a person is not work it can move, and does not start a wake", async () => {
+test("a row blocked on a bot or a person is not work it can move, but one to unblock, once", async () => {
   const w = await office([["Tent"]]);
   assert.equal((await w.work()).length, 1);
   const [item] = w.inbox.list("builder", () => true, w.now, true);
   assert.equal(w.inbox.block("builder", { workKey: item.workKey, on: "planner", until: w.now + 60 * MIN }, w.now), true);
   const { work, moves, plan } = await w.open();
-  assert.deepEqual([work.length, moves, Object.keys(plan)], [0, 0, ["bot"]]);
+  assert.deepEqual([work.length, moves, Object.keys(plan)], [1, 0, ["bot"]]);
   assert.deepEqual(plan.bot.rows.map(({ on, note }) => [on, note]), [["planner", MAIL]]);
   assert.doesNotMatch(JSON.stringify(plan), /Tent|Please/, "never its words");
 });
@@ -250,7 +251,7 @@ test("a resting bot is not woken by settling mail, but is when the blocker lapse
   const { work: lapsed } = await openWork(w.store, "builder", w.card, w.now + 61 * MIN, { reader: () => true });
   const rested = (work) => ({ work: JSON.parse(JSON.stringify(work)), wokeAt: w.now, rested: true });
   const wakes = (now, was) => wakesFor(now, rested(was), w.now + 61 * MIN).wake;
-  assert.equal(settled.length, 0, "blocked mail is not a wake row");
+  assert.equal(settled.length, 1, "blocked mail stays a waiting row");
   assert.equal(wakes(settled, open), false, "settled");
   assert.equal(wakes(settled, settled), false, "still settled");
   assert.equal(lapsed.length, 1, "the lapse makes it movable again");
@@ -261,13 +262,21 @@ test("a resting bot is not woken by settling mail, but is when the blocker lapse
   assert.equal(wakes(answered, settled), true, "a new line");
 });
 
-test("open work that only waits never starts a run", async () => {
+test("open work that only waits is worth one try, then later hourly looks leave it alone", async () => {
+  assert.equal(sameRows([["a", "1"]], [["a", "2"]]), true, "a version change is not a new row");
+  assert.equal(sameRows([["a", "1"]], [["b", "1"]]), false);
   const w = world();
   w.moves = 0;
-  w.work = [];
   w.wake.noted("builder");
-  for (let i = 0; i < 20; i += 1) await w.next();
-  assert.equal(w.told.length, 0);
+  assert.equal((await w.next()).woke, true, "one try");
+  for (let i = 0; i < 8; i += 1) assert.equal((await w.next()).woke, false);
+  assert.equal(w.told.length, 1, "the same waiting rows do not wake it again");
+  w.tick(REST_MS);
+  assert.equal((await w.next()).woke, false, "the six-hour rest does not retry a wait that did not change");
+  assert.equal(w.told.length, 1);
+  w.work = [["a", "1"], ["b", "1"]];
+  assert.equal((await w.next()).woke, true, "a new waiting row gets its own try");
+  assert.equal(w.told.length, 2);
 });
 
 test("a movable row due within the hour is looked at then, not at the next hourly turn", async () => {

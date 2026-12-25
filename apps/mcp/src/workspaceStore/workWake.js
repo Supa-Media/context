@@ -8,10 +8,10 @@
  *      waiting, paused, signed out or out of money is left alone, and none of its work is read.
  *   2. **Has it work it can move?** Its own work list, as a run would read it (`orient/workList.js`), judged at its
  *      person's clearance and without counting as a check-in. An actionable row counts, and a step waiting on its own
- *      approval. A row waiting on somebody else, a blocked row, and a project with nothing left to close do not start a
- *      run of their own: they rode the 30-minute wait and woke idle bots for work they could not move (SUPA-459). They
- *      still go in the plan when a movable row wakes the bot. A notice, one it said it is on in the last 2 hours, and
- *      mail about finished projects (`asks/finishedWork.js`) do not count.
+ *      approval. A row that has waited `WAITED_MS` on somebody or something also counts, once: the hourly look starts
+ *      one run so the bot can try to unblock it (Seyi, 2026-12-24). Later hourly looks leave that same waiting row
+ *      alone until it is new or changes (SUPA-459). A notice, one it said it is on in the last 2 hours, and mail about
+ *      finished projects (`asks/finishedWork.js`) do not count.
  *   3. **Would another run help?** Two wakes in a row that left the same rows, and it rests `REST_MS` or until a row
  *      changes, so work it can't move never costs a run every hour (the same idea as a coordinator's `left`,
  *      `infra/bot-runner/src/coordinatorWake.mjs`). A bot whose last runs failed gets one such wake, not two: the runner
@@ -108,6 +108,13 @@ export function stuck(task, at) {
   return !(since > at - WAITED_MS);
 }
 
+/** Whether two wake lists name the same rows, ignoring versions a bot's own reply would change. */
+export function sameRows(work, was) {
+  if (!Array.isArray(work) || !Array.isArray(was) || work.length !== was.length) return false;
+  const ids = new Set(was.map(([id]) => id));
+  return work.every(([id]) => ids.has(id));
+}
+
 /** Why the runner's answer says to leave the bot alone, or null when it is free to start. */
 export function notFree(status, card) {
   if (status === null || typeof status !== "object" || typeof status.state !== "string") return "no_answer";
@@ -201,7 +208,14 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
     if (why !== null) return { bot, woke: false, why };
     const { work, plan = {}, moves = work.length, soonestDue = null } = await workOf(bot, card, at);
     const due = Number.isFinite(soonestDue) ? soonestDue : null;
-    const { wake, still: tries, rested } = wakesFor(work, before(row), at);
+    const prior = before(row);
+    let { wake, still: tries, rested } = wakesFor(work, prior, at);
+    // Waiting-only work gets one try. The six-hour rest is for work the bot can move; a wait that never changes
+    // must not start another run at the next hourly look, or after that rest.
+    if (moves === 0 && prior.wokeAt !== null && sameRows(work, prior.work)) {
+      wake = false;
+      rested = true;
+    }
     const still = wake && (moves === 0 || status.health?.why === FAILING) ? MAX_STILL - 1 : tries;
     const keep = (wokeAt) => sql.exec("UPDATE ws_work_wakes SET woke_at = ?, work = ?, still = ?, rested = ? WHERE bot = ?", wokeAt, JSON.stringify(work), still, rested ? 1 : 0, bot);
     if (!wake) {
@@ -242,15 +256,15 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
       if (dueWithinHour(seen?.soonestDue, at)) {
         sql.exec("UPDATE ws_work_wakes SET look_at = ? WHERE bot = ?", seen.soonestDue, row.bot);
       }
-      console.log(JSON.stringify({ event: "work_wake", trigger: "timer", reason: seen.woke ? "movable" : seen.why, ...seen }));
+      console.log(JSON.stringify({ event: "work_wake", trigger: "timer", reason: seen.woke ? (seen.moves === 0 ? "waiting" : "movable") : seen.why, ...seen }));
       return seen;
     },
   };
 }
 
 /**
- * `bot`'s open rows, as `workWake` takes them: the list its next run would read, at its person's clearance. Only a row
- * it can move starts a wake. One that has waited `WAITED_MS` is named in the plan of that wake, and never starts one.
+ * `bot`'s open rows, as `workWake` takes them: the list its next run would read, at its person's clearance. A row it can
+ * move, and one that has waited `WAITED_MS` on somebody or something, for one try to unblock (`wakePlan.js`).
  */
 export async function openWork(store, bot, card, at, { reader = handleReader(store, store.commentPings, cardOwner(card), at) } = {}) {
   const known = new Map();
@@ -277,12 +291,13 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
   const tasks = (await workTasks(bot, { items: left, projects, sent, forPeople })).map((task) => withTaskBlock(task, blocks));
   const moves = tasks.filter((task) => movable(task, at));
   const waits = tasks.filter((task) => !moves.includes(task) && stuck(task, at));
+  const open = [...moves, ...waits];
   const dues = moves.map((task) => task.due).filter((due) => dueWithinHour(due, at));
   // A late ask to another bot wakes its asker once: asking again is one try, so it earns no second wake.
   return {
-    work: moves.map((task) => [task.id, task.version, ...(task.kind === "mail" && task.state === "blocked" ? [WAITS] : [])]).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
+    work: open.map((task) => [task.id, task.version, ...(task.kind === "mail" && task.state === "blocked" ? [WAITS] : [])]).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
     moves: moves.filter((task) => task.kind !== "sent").length,
-    plan: planOf([...moves, ...waits]),
+    plan: planOf(open),
     soonestDue: dues.length === 0 ? null : Math.min(...dues),
   };
 }

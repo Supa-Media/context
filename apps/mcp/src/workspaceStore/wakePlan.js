@@ -16,8 +16,8 @@
  *
  * It holds task ids, paths, names and times. Never a subject or a line of mail.
  *
- * A waiting row is planned here so a run already woken for movable work can unblock it. The timed look
- * (`workWake.js`) does not start a run for waiting or blocked rows alone (SUPA-459).
+ * A waiting row is planned here so a run woken for it can unblock it. The hourly look starts one such run, then
+ * leaves the same waiting rows alone until one is new or changes (SUPA-459).
  */
 
 import { foldStatus } from "../lists/statuses.js";

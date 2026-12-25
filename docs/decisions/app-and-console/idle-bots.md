@@ -13,10 +13,10 @@ except when a movable row is due within that hour (SUPA-459).
   its work is not read. The runner drops the wake if the bot got busy in between, so it never adds a second run.
 - **Only work the bot can move counts:** a row to act on, or its own approval. A row waiting on someone else, one it said
   it is on in the last 2 hours, and a notice do not.
-- **A row that has waited 30 minutes does not start a run of its own** (SUPA-459). Waiting and blocked rows woke idle
-  bots for work they could not move. They still go in the plan when a movable row wakes the bot, so that run is told
-  why and how to unblock (`wakePlan.js`). Seyi, 2026-12-24, 1:38 AM ET: "lets be sure to tell them why they were woken
-  up, and prompt them how to unblock things".
+- **A row that has waited 30 minutes gets one try** at the hourly look, so the bot is told how to unblock it. The same
+  waiting rows do not start another run on later hourly looks, or after the six-hour rest, until one is new or changes
+  (SUPA-459). Seyi, 2026-12-24, 1:38 AM ET: "lets be sure to tell them why they were woken up, and prompt them how to
+  unblock things".
 - **That run is given the waiting rows it was woken for** (`RUN_WOKEN`, `infra/bot-runner/src/workHints.mjs`). A run
   whose list has nothing to act on ends before its model starts, so until 5 AM ET that night a bot whose rows all waited
   was woken and did nothing. They count in that run only, and none is left over to start a follow-up run.
