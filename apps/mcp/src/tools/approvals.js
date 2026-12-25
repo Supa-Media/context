@@ -356,12 +356,14 @@ export async function takeDone(store, { name, args, userId, clientId = null, now
  * Settle one pending approval for this person: `approve` runs it through
  * `run(record)` and keeps the result for the asking client; `deny` drops it.
  */
-export async function settlePending(store, id, { userId, action, run, actorScope = "private", now = Date.now() }) {
+export async function settlePending(store, id, { userId, action, run, actorScope = "private", inApp = false, now = Date.now() }) {
   if (action !== "approve" && action !== "deny") return { status: "invalid" };
   const live = await listPending(store, { userId, now });
   const found = live.find(({ record }) => record.id === id);
   if (!found) return { status: "not_found" };
   const { key, etag, record } = found;
+  // `inApp`: an answer given in the app. Checked on the version claimed below, so a question texted meanwhile stays the text's.
+  if (inApp && askedByText(record)) return { status: "not_found" };
   // The first answer has it: claimed by a write on condition of the version read, before anything else happens. A claim
   // also reads as expired and unarmed, so a release that does not know `claimed` treats it as closed too. A write that
   // throws answers nothing, and nothing runs.

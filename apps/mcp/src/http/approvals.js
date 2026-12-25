@@ -175,6 +175,7 @@ export async function handleApprovals(request, store, session) {
     userId: session.actorUserId,
     action: action === "deny" ? "deny" : "approve",
     actorScope: session.scope,
+    inApp: true,
     run: async (record) => {
       if (record.kind === VAULT_PAY) {
         const granted = await grantPay(store, record, { userId: session.actorUserId });
