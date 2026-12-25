@@ -295,6 +295,11 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
         .contains(&"/machines/leave".to_string()));
     let by_service = "/machines/pair by the service".to_string();
     assert!(asked.lock().unwrap().contains(&by_service));
+    // Nor can it now that the keeper's account is there.
+    let before = asked.lock().unwrap().len();
+    let claims = as_person(&format!("pair --for-service --endpoint {gateway}"));
+    assert!(!su(claims).status().await.unwrap().success());
+    assert_eq!(asked.lock().unwrap().len(), before, "nothing was sent");
     assert!(!old.join("key").exists() && !old.join("grant").exists());
 
     // `accept` checks the hello's signature against the key in the keeper's folder.
