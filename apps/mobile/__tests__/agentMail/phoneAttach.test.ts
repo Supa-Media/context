@@ -14,7 +14,8 @@
  *  4. `attach` dropped from the new mail's box in `MailApp` → "a new mail and a reply both offer Photos and Files";
  *  5. `makeSmaller` dropped from `Upload.send` → "a big photo is made smaller, and the smaller one is sent";
  *  6. `putBack` dropped from `PictureShrinker` → "a box put away hands its picture to the next one";
- *  7. the one-line hold put back on the failed words, and the plain link on Try again → "words for a failed upload are read whole, over a Try again a thumb can press".
+ *  7. the one-line hold put back on the failed words, and the plain link on Try again → "words for a failed upload are read whole, over a Try again a thumb can press";
+ *  8. every file sent at once, and a finished one keeping its place, in `liveFiles` → "goes two at a time, so ten on a weak signal don't all run out of time together".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -191,6 +192,24 @@ describe("the phone's own copy", () => {
     await taken[0]!.settled;
     expect(asked).toEqual([{ body: { uri: SHOT.uri }, type: "image/png" }]);
     expect(taken[0]!.preview).toBe(SHOT.uri);
+  });
+  test("goes two at a time, so ten on a weak signal don't all run out of time together", async () => {
+    const line: { uri: string; end: (went: boolean) => void }[] = [];
+    const fetchImpl = ((_url: string, init: { body: { uri: string } }) =>
+      new Promise((done, drop) => line.push({ uri: init.body.uri, end: (went) => (went ? done({ status: 200, json: async () => ({ ok: true, leaf: init.body.uri }) }) : drop(new Error("dropped"))) }))) as unknown as typeof fetch;
+    const files = liveFiles({ url: "https://gateway.test/files/attachment", token: async () => "t", fetchImpl });
+    const sent = ["a", "b", "c", "d"].map((uri) => files.store({ uri, name: uri, type: "image/jpeg", size: 1 }, "image/jpeg"));
+    await settle();
+    expect(line.map(({ uri }) => uri)).toEqual(["a", "b"]);
+    // One that drops gives up its place like one that went.
+    line[0]!.end(false);
+    await settle();
+    expect(line.map(({ uri }) => uri)).toEqual(["a", "b", "c"]);
+    line[1]!.end(true);
+    await settle();
+    line[2]!.end(true);
+    line[3]!.end(true);
+    expect((await Promise.all(sent)).map(({ ok }) => ok)).toEqual([false, true, true, true]);
   });
   test("a picture too big to hold is named, and the rest join", () => {
     const taken = takeFiles([picture({ size: 40_000_001 }), picture({ name: "" })], 0, fakeFiles());

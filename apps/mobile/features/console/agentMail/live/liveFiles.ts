@@ -4,6 +4,8 @@ import { onPhone, type FilesPort } from "../data/attachments";
 
 /** A big file on a slow line takes a while; past this it has stopped. */
 const TIMEOUT_MS = 90_000;
+/** Files going up at once. Ten photos sharing a weak signal would all run out of time together. */
+const AT_ONCE = 2;
 const NO_ANSWER = "Didn’t upload. Check your connection.";
 
 export function liveFiles({ url, token, fetchImpl = (...asked) => globalThis.fetch(...asked) }: { url: string; token: (refresh: false | { rejected: string }) => Promise<string>; fetchImpl?: typeof fetch }): FilesPort {
@@ -26,14 +28,31 @@ export function liveFiles({ url, token, fetchImpl = (...asked) => globalThis.fet
       return null;
     }
   };
+  let going = 0;
+  const waiting: (() => void)[] = [];
+  /** Runs `job` when one of the places is free, so a file's time starts when it does. */
+  const inTurn = async <T>(job: () => Promise<T>): Promise<T> => {
+    if (going < AT_ONCE) going += 1;
+    else await new Promise<void>((go) => waiting.push(go));
+    try {
+      return await job();
+    } finally {
+      // The place goes straight to the next in line, or is given back.
+      const next = waiting.shift();
+      if (next === undefined) going -= 1;
+      else next();
+    }
+  };
   /** What was opened, for as long as the page is: a file's name is made from its bytes, so it never changes. */
   const opened = new Map<string, Promise<Blob | null>>();
   return {
     store: async (file, type) => {
       // React Native sends the file at `uri` itself, so a photo is never read into the app to be sent.
-      const answer = await send(type, onPhone(file) ? ({ uri: file.uri } as unknown as Blob) : file);
-      const said = (await answer?.json().catch(() => null)) as { leaf?: unknown; problem?: unknown } | null | undefined;
-      if (answer?.status === 200 && typeof said?.leaf === "string") return { ok: true, leaf: said.leaf };
+      const { status, said } = await inTurn(async () => {
+        const answer = await send(type, onPhone(file) ? ({ uri: file.uri } as unknown as Blob) : file);
+        return { status: answer?.status, said: (await answer?.json().catch(() => null)) as { leaf?: unknown; problem?: unknown } | null | undefined };
+      });
+      if (status === 200 && typeof said?.leaf === "string") return { ok: true, leaf: said.leaf };
       return { ok: false, problem: typeof said?.problem === "string" ? said.problem : NO_ANSWER };
     },
     read: (note, leaf) => {
