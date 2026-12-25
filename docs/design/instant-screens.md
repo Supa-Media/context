@@ -46,9 +46,9 @@ const note = useSyncExternalStore(notes.subscribe, () => notes.held(path));
 useEffect(() => void notes.refresh(path), [path]);
 ```
 
-**Hold it by person, workspace and path, never by "the last one".** A held copy must not outlive a sign-out, a switch of account or workspace, or losing access. Saving anything new on the device is a privacy decision, not a speed fix: ask first.
+**Hold it by person, workspace and path, never by "the last one".** A held copy must not outlive a sign-out, a switch of account or workspace, or losing access. Saving anything new on the device is a privacy decision, not a speed fix: ask first. A saved copy is read-only until the current version arrives, and says it is a copy when it can't refresh (offline, or the read failed).
 
-In our code: `folderPage/pageCache.ts` keeps a folder's page; `apps/mobile/features/offline/savedMail.ts` keeps mail, in memory only.
+In our code: `folderPage/pageCache.ts` keeps a folder's page; `apps/mobile/features/offline/savedMail.ts` keeps an open mail page in memory, and the Inbox, Team and Asks lists in the tab's `sessionStorage` too.
 
 The same goes for something not known yet, such as a feature flag or code still loading. Keep the page that was there, not an empty one:
 
@@ -85,7 +85,7 @@ In our code: `offline/mailOutbox.ts` holds messages that are waiting. The check 
 
 ### 3. Ask once
 
-One call for the whole list beats one call each. Where there is no such call, add one; until then ask for a few at a time. Sending them all at once only moves the wait into the server: folder pages do that today, and in 24 hours the app gave up on 1,651 of those reads.
+One call for the whole list beats one call each. Where there is no such call, add one; until then ask for a few at a time. Sending them all at once only moves the wait: into the phone's connection, which they share (measured December 21), and into a busy server (December 24). Folder pages do that today, and in 24 hours the app gave up on 1,651 of those reads.
 
 ```ts
 // Wrong: ten notes at 0.3 s each is 3 seconds.
@@ -105,6 +105,8 @@ If two parts of a page want the same thing, they share one request: keep the pro
 const going = reading.get(key);
 if (going) return going;
 ```
+
+Reuse the sign-in pass a read carries too. A cold load asks for five or six, and a person may have 100 an hour.
 
 When two reads don't need each other, start both.
 

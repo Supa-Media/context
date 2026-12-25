@@ -5,8 +5,8 @@
  * instead: docs/design/instant-screens.md.
  *
  * 1. Slow patterns (scripts/lib/speed-patterns.mjs), in the app and, for the two about waiting, the gateway. No file may
- *    hold more of a kind than scripts/app-speed-limits.json allows; a file not in it may hold none. The list only
- *    shrinks: `--update` writes lower counts and refuses higher ones. One that has to stay says why on its line or the
+ *    hold more of a kind than scripts/app-speed-limits.json allows; a file not in it may hold none. `--update`
+ *    writes lower counts and refuses higher ones; a limit raised by hand passes, so a reviewer looks at that file. One that has to stay says why on its line or the
  *    line above: `// speed: in order, <why>`.
  * 2. Code loaded at launch (scripts/lib/launch-code.mjs): a limit on its size, and no library that isn't in it already.
  *    `--update` never raises either. Raising one is an edit to the file, for a reviewer to see.

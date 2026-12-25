@@ -50,6 +50,9 @@ test("a red session hook, web budget or Mac machine-runner test does not hold th
   assert.deepEqual(withJobs({ "web-budget / Web first load within budget": "failure" }), []);
   assert.deepEqual(withJobs({ "machine-runner / Test (macos-latest)": "failure" }), []);
   assert.deepEqual(withJobs({ "machine-runner / Test (macos-latest)": "timed_out" }), []);
+  // The speed check does not hold; the rest of its suite does.
+  assert.deepEqual(withJobs({ "ci / The app has not grown slower": "failure" }), []);
+  assert.deepEqual(withJobs({ "ci / The app has not grown slower": "failure", "ci / The app typechecks": "failure" }), ["ci / The app typechecks: failure"]);
   // Both jobs of a suite that does not hold, red at once.
   assert.deepEqual(withJobs({ "cli / Test Session Hook": "failure", "cli / CLI dependencies stay reviewed": "failure" }), []);
   // The called suite reading as failed is let through too, for those two suites only.
@@ -76,6 +79,7 @@ test("the workflows let exactly those jobs fail without failing the run, and the
   const wf = (file) => readFileSync(new URL("../.github/workflows/" + file, import.meta.url), "utf8");
   assert.equal((wf("cli.yml").match(/continue-on-error: true/g) ?? []).length, 2);
   assert.equal((wf("web-budget.yml").match(/continue-on-error: true/g) ?? []).length, 1);
+  assert.match(wf("ci.yml"), /name: The app has not grown slower\n    continue-on-error: true\n/);
   assert.match(wf("machine-runner.yml"), /continue-on-error: .{{ matrix.os == 'macos-latest' }}/);
   const full = wf("full-checks.yml");
   const needsLine = full.split("\n").find((line) => line.trim().startsWith("needs: [since"));

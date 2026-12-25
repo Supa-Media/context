@@ -114,7 +114,7 @@ const current = (trace, now) => trace !== null && now - trace.at < PAY_TRACE_MS;
 
 /** These questions went out in their chat. */
 export async function noteArmed(store, records, { shown, now }) {
-  for (const record of records) { // speed: in order, two questions to one person share a key and the later one is kept
+  for (const record of records) { // speed: in order, two questions to one person share a key and the last written is kept
     await store.put(traceKey(record.actor.chat, record.actor.userId), JSON.stringify({ id: record.id, entry: record.entry_id, at: now, ...(filled(shown) ? { shown } : {}) }));
   }
 }
