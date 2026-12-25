@@ -45,6 +45,9 @@ box gives it to a page nobody sees (`parts/PictureShrinker.tsx`), which makes it
 can load nothing. A picture over 40 MB is named and left out, because holding it could close the app. The pickers, the web
 view and the file system are in every build, so this needed no new one.
 
+The phone sends two files at a time, so ten photos on a weak signal do not all run out of time together. One that is
+removed leaves that line, or stops and gives up its place (`live/liveFiles.ts`). A browser sends them all at once.
+
 Tests: `apps/mobile/__tests__/agentMail/phoneAttach.test.ts` runs the phone's half, over made-up pickers.
 `apps/mcp/test/attachmentRoute.test.mjs` fails if a file opens past the gate, and
 `apps/mobile/__tests__/agentMail/carries.test.ts` fails if a message goes without its file or a quote takes in the next
