@@ -188,7 +188,7 @@ function wrongOptions(words, tools, own = null) {
   // A field named beside another: "(or new_start)", "and a revision".
   if (own) {
     const here = new Set(fieldNames(own.inputSchema));
-    wrong.push(...[...words.matchAll(/\(or ([a-z]+_[a-z_]+)\)|(?<!\w)and a (revision)(?!\w)/g)].map(m => m[1] ?? m[2]).filter(key => !here.has(key)).map(key => `${own.name}: ${key}`));
+    wrong.push(...[...words.matchAll(/\(or ([a-z]+_[a-z_]+)\)|(?<!\w)(?:and|with) a (revision)(?!\w)/g)].map(m => m[1] ?? m[2]).filter(key => !here.has(key)).map(key => `${own.name}: ${key}`));
   }
   if (own) {
     wrong.push(...unofferedOptions(words, own));
