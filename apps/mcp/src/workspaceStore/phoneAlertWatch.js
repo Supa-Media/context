@@ -10,6 +10,8 @@
  * Mail is for a person when it is:
  *   - to them by name, or to a position they hold, one of several included (`[also: …]`);
  *   - to everyone, in a two-way chat of theirs or a group they are in.
+ * Mail to a position their Tex works (`texInbox.js`) is for them only once it is theirs: an approval at once, anything
+ * else when Tex passes it on or leaves it two hours. No line lands then, so the hand-over queues the alert itself.
  * Never their own line, and never an "on it", a close or a new topic. A comment is for them when it mentions them, or
  * answers a thread they wrote in (`commentTags.js` says which).
  *
@@ -24,7 +26,9 @@ import { mailReader } from "./mailRows/reader.js";
 import { cardsOf, handlesKept, pairOf, seatsOf } from "./mailRows/sameChat.js";
 import { MAIL_ROW_TABLES as T } from "./mailRows/schema.js";
 import { mailSeen } from "./mailRows/seen.js";
+import { passedTo } from "./mailRows/texMail.js";
 import { seatOf } from "./positionMail.js";
+import { TEX } from "./texInbox.js";
 
 const { alsoOf, mailName } = mail;
 
@@ -39,6 +43,9 @@ const LEASE_MS = 60_000;
 const MAX_TRIES = 4;
 const PER_RUN = 50;
 const LOUD = Object.freeze(["ask", "reply", "note"]);
+/** The kind of an alert for mail Tex had that is now the person's; its `at` is when it became theirs. */
+const HANDED = "handed";
+const isMail = (entry) => entry.kind === "mail" || entry.kind === HANDED;
 
 const SCHEMA = [
   // `ref` is the mail row's id, or the comment's note, thread and time; `who` is an account, or '' for a mail line not judged yet.
@@ -49,7 +56,13 @@ const SCHEMA = [
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
-/** The people here one mail row is for: `[{ userId, from, ask }]`, `from` the sender's name as each may see it, `ask` whether it waits on them. */
+/** The account of the person who holds `seat`, whose `actor` may be a name kept from before accounts. */
+const holderOf = (store, seat, now) => (store.members.member(seat.actor) !== null ? seat.actor : typeof seat.handle === "string" ? userOfHandle(store, store.commentPings, seat.handle, now) : null);
+
+/**
+ * The people here one mail row is for: `[{ userId, from, ask, viaTex }]`, `from` the sender's name as each may see it, `ask`
+ * whether it waits on them, `viaTex` whether it reached them only by a position Tex holds.
+ */
 export function peopleFor(store, row, now = Date.now()) {
   const { sql, members } = store;
   const seats = seatsOf(sql);
@@ -66,7 +79,7 @@ export function peopleFor(store, row, now = Date.now()) {
     const seat = seatOf(seats, name.startsWith("role:") ? name.slice(5) : name);
     if (seat === undefined) return named(name);
     if (seat.kind !== "human") return null;
-    return members.member(seat.actor) !== null ? seat.actor : typeof seat.handle === "string" ? userOfHandle(store, store.commentPings, seat.handle, now) : null;
+    return holderOf(store, seat, now);
   };
   const accounts = (names) => new Set([...names].map(accountOf).filter((id) => id !== null && members.member(id) !== null));
 
@@ -77,6 +90,7 @@ export function peopleFor(store, row, now = Date.now()) {
   const group = groupIn([noteRow]);
   const sides = !toAll ? [row.recipient, ...alsoOf(row.text, row.recipient)] : pair !== null ? pair : group !== null ? group.members.filter(isPersonMember) : readSides({ sql }, row.note_id);
   const found = accounts(sides);
+  const direct = accounts([...sides].filter((name) => seatOf(seats, String(name).replace(/^role:/, ""))?.tex !== true));
   found.delete(accountOf(row.sender));
 
   const path = store.rows.byNoteId(row.note_id)?.path ?? null;
@@ -89,13 +103,16 @@ export function peopleFor(store, row, now = Date.now()) {
     const reader = mailReader(store, { userId, handles }, judge);
     // Their own line signed another way, such as by the position they hold.
     if (reader.isMe(row.sender)) continue;
+    // Tex has it, or has finished it: not theirs, as their Mail shows it. With Tex's inbox off, `texSeats` is empty.
+    const viaTex = !direct.has(userId);
+    if (viaTex && reader.texSeats.size > 0 && !passedTo({ sql, reader, now, sees: () => true }, row.note_id).some((each) => each.id === row.thread)) continue;
     // A line to everyone in a note many write in is nobody's in particular.
     if (toAll && group === null && withOf({ reader, sidesOf: (id) => readSides({ sql }, id) }, row.chat, [noteRow]).parties.length > 1) continue;
     const from = reader.describe(reader.idOf(row.sender) ?? row.sender);
     // A plain message leaves its thread waiting too, so an earlier line counts only where it was sent as an ask.
     const waits = all(sql.exec(`SELECT t.waiting_on FROM ${T.threads} t WHERE t.id = ? AND t.state = 'waiting' AND EXISTS (SELECT 1 FROM ${T.messages} m WHERE m.thread = t.id AND m.recipient = t.waiting_on AND m.mail_kind = 'ask')`, row.thread))[0]?.waiting_on ?? null;
     // Owed by several positions, the thread waits on the first of them and the line still asks each.
-    people.push({ userId, from: from.name, ask: reader.isMe(waits) || accountOf(waits) === userId || (!toAll && row.mail_kind === "ask") });
+    people.push({ userId, from: from.name, ask: reader.isMe(waits) || accountOf(waits) === userId || (!toAll && row.mail_kind === "ask"), viaTex });
   }
   return people;
 }
@@ -119,10 +136,20 @@ export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
 
   /** One queued row as the alerts it is now: `[{ userId, from }]`, less anyone who has read it. */
   function judged(entry) {
-    if (entry.kind === "mail") {
+    if (isMail(entry)) {
+      const handed = entry.kind === HANDED;
       const row = all(sql.exec(`SELECT * FROM ${T.messages} WHERE id = ? AND archived IS NULL`, entry.ref))[0];
       if (row === undefined || !LOUD.includes(row.kind)) return [];
-      return peopleFor(store, row, now()).filter(({ userId }) => (entry.who === "" || entry.who === userId) && mailSeen(sql).at(userId, row.thread) < row.at);
+      // Answered or closed since it was handed over: nothing is left to tell.
+      if (handed && !all(sql.exec(`SELECT 1 FROM ws_obligations WHERE source = 'mail' AND note_id = ? AND thread = ? AND via = 'returned' AND receipt IS NULL LIMIT 1`, entry.note_id, entry.thread.slice(entry.note_id.length + 1))).length) return [];
+      const handedOver = (userId) => all(sql.exec(`SELECT 1 FROM ws_phone_alerts WHERE ref = ? AND who = ? AND kind = ?`, entry.ref, userId, HANDED)).length > 0;
+      return peopleFor(store, row, now()).filter(({ userId, viaTex }) => {
+        if (entry.who !== "" && entry.who !== userId) return false;
+        // One alert, not two: a line that also named them told them when it landed, and one passed on before it was
+        // judged is told by the hand-over's own entry.
+        if (handed ? !viaTex : viaTex && handedOver(userId)) return false;
+        return mailSeen(sql).at(userId, row.thread) < (handed ? entry.at : row.at);
+      });
     }
     const [item] = store.commentPings.itemsOf([entry.who]).filter((each) => each.noteId === entry.note_id && each.thread === entry.thread);
     if (item === undefined || item.answeredAt !== null) return [];
@@ -139,11 +166,12 @@ export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
     const member = members.member(userId);
     const person = member === null ? null : store.reach(member.personalWorkspaceId);
     if (person === null) return false;
-    const seenAt = entry.kind === "mail" ? mailSeen(sql).at(userId, entry.thread) : 0;
+    const kind = ask === true ? "ask" : isMail(entry) ? "mail" : entry.kind;
+    const seenAt = isMail(entry) ? mailSeen(sql).at(userId, entry.thread) : 0;
     try {
-      const answer = await person.call("person.phones.alert", { personalWorkspaceId: member.personalWorkspaceId, workspaceId: rows.workspaceId(), noteId: entry.note_id, thread: entry.thread, kind: ask === true ? "ask" : entry.kind, from, count, seenAt });
+      const answer = await person.call("person.phones.alert", { personalWorkspaceId: member.personalWorkspaceId, workspaceId: rows.workspaceId(), noteId: entry.note_id, thread: entry.thread, kind, from, count, seenAt });
       // How long a message took to be handed over, for the 30-second goal. No name, note or person.
-      if (answer?.sent > 0) console.log(JSON.stringify({ event: "phone_alert_sent", kind: ask === true ? "ask" : entry.kind, phones: answer.sent, ms: now() - entry.at }));
+      if (answer?.sent > 0) console.log(JSON.stringify({ event: "phone_alert_sent", kind, phones: answer.sent, ms: now() - entry.at }));
       return answer?.retry === true;
     } catch (error) {
       return error?.refused !== true;
@@ -158,6 +186,21 @@ export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
       for (const thread of threads) {
         const fresh = all(sql.exec(`SELECT id, at, kind FROM ${T.messages} WHERE thread = ? AND archived IS NULL AND at > ? ORDER BY seq DESC LIMIT ?`, thread, now() - FRESH_MS, PER_RUN));
         for (const row of fresh) if (LOUD.includes(row.kind)) queued = queue({ ref: row.id, who: "", kind: "mail", noteId, thread, at: Number(row.at) }) || queued;
+      }
+      if (queued) arm();
+    },
+
+    /** Obligations, as they were before, whose handler left them to the person who owes them (`texInbox.js` `tellHandedBack`). Only Tex's alert: a bot assistant's told the person when it landed. */
+    handedOver(rowsBefore) {
+      if (!enabled()) return;
+      let queued = false;
+      for (const row of rowsBefore) {
+        if (row.source !== "mail" || row.handled_by !== TEX) continue;
+        const thread = `${row.note_id}:${row.thread}`;
+        const line = all(sql.exec(`SELECT id FROM ${T.messages} WHERE thread = ? AND archived IS NULL AND at = ? ORDER BY mail_kind = 'ask' DESC, seq DESC LIMIT 1`, thread, row.opened_at))[0];
+        const seat = seatOf(seatsOf(sql), row.position);
+        const who = members.member(row.owed_by) !== null ? row.owed_by : seat?.kind === "human" ? holderOf(store, seat, now()) : null;
+        if (line !== undefined && who !== null) queued = queue({ ref: line.id, who, kind: HANDED, noteId: row.note_id, thread, at: now() }) || queued;
       }
       if (queued) arm();
     },
@@ -216,7 +259,7 @@ export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
         }
         sql.exec(
           `INSERT INTO ws_phone_alerts (ref, who, kind, note_id, thread, at, due, tries, count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(ref, who) DO UPDATE SET due = excluded.due, tries = excluded.tries, count = excluded.count`,
-          entry.ref, entry.kind === "mail" ? person.userId : entry.who, entry.kind, entry.note_id, entry.thread, entry.at, now() + WAIT_MS * 3 ** tries, tries, count,
+          entry.ref, isMail(entry) ? person.userId : entry.who, entry.kind, entry.note_id, entry.thread, entry.at, now() + WAIT_MS * 3 ** tries, tries, count,
         );
       }
     },

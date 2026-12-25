@@ -11,6 +11,7 @@ import { toolError, toolText } from "./results.js";
 import { reportCountedSearch } from "../search/quality.js";
 import { runSearch } from "../search/config/nodes.js";
 import { phaseSpent } from "../mcp/phase.js";
+import { isCodeResult, markedSearch, UNTRUSTED_LINE } from "../privacy/strangerNotes.js";
 
 export { BOOST_FACTOR, fuseEverywhere } from "../search/fuse.js";
 export { AS_ONE_OF_SEVERAL, searchOne } from "../search/config/nodes.js";
@@ -184,8 +185,14 @@ export async function toolSearchNotes(store, scope, rules, overrides, query, pre
     out += `\n\nSearched: ${found.searched.join(", ")}.`;
     if (found.unreached.length > 0) out += ` Not reachable just now, so not searched: ${found.unreached.join(", ")}.`;
   }
-  return found.unreached.length > 0 ? { ...toolText(out), searched: found.searched, unreached: found.unreached } : { ...toolText(out), searched: found.searched };
+  // A hit out of a saved code result shows a stranger's words (`privacy/strangerNotes.js`).
+  const stranger = strangerAmong(found.hits);
+  const text = toolText(stranger ? `${UNTRUSTED_LINE}\n\n${out}` : out);
+  return markedSearch(found.unreached.length > 0 ? { ...text, searched: found.searched, unreached: found.unreached } : { ...text, searched: found.searched }, stranger);
 }
+
+/** Whether any hit is a saved code result: its text said so where it was read, else its path does. */
+export const strangerAmong = (hits) => hits.some((hit) => hit.untrusted === true || isCodeResult(hit.key));
 
 /** The first heading if the note has one, else its filename. */
 export async function toolOpenAiSearch(store, scope, rules, overrides, query, prefixArg) {
@@ -218,5 +225,6 @@ export async function toolOpenAiSearch(store, scope, rules, overrides, query, pr
     text: (snippets.length ? snippets.join(" … ") : title).slice(0, 400),
     url: noteUrl(key),
   }));
-  return toolText(JSON.stringify({ results }));
+  // The answer is JSON a client parses, so the mark is the flag alone, never a line in it.
+  return markedSearch(toolText(JSON.stringify({ results })), strangerAmong(hits));
 }

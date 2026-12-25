@@ -59,7 +59,10 @@ export function nice(mx: number) {
 export const xLab = (n: number) => (S.d === "1" ? ["24h ago", "12h", "now"] : [`${n}d ago`, `${Math.round(n / 2)}d`, "today"]);
 
 type Fmt = (v: number) => string | number;
-export function bars(vals: number[], { h = 120, color = "c1", stack = null, fmt = (v) => v }: { h?: number; color?: string; stack?: Array<{ v: number[]; c: string }> | null; fmt?: Fmt } = {}) {
+type BarOpts = { h?: number; color?: string; stack?: Array<{ v: number[]; c: string }> | null; fmt?: Fmt; labels?: string[] | null; hot?: number; name?: string };
+/** With `labels`, each bar has its number above and its label below, `hot` is the one picked out, and `name` is read aloud. */
+export function bars(vals: number[], { h = 120, color = "c1", stack = null, fmt = (v) => v, labels = null, hot = -1, name = "" }: BarOpts = {}) {
+  if (labels) return namedBars(vals, labels, h, hot, name, fmt);
   const W = 640,
     P = 34,
     n = (stack ? stack[0].v : vals).length,
@@ -78,6 +81,23 @@ export function bars(vals: number[], { h = 120, color = "c1", stack = null, fmt 
   const L = xLab(n);
   g += `<text x="${P}" y="${h + 18}">${L[0]}</text><text x="${P + (W - P) / 2}" y="${h + 18}" text-anchor="middle">${L[1]}</text><text x="${W}" y="${h + 18}" text-anchor="end">${L[2]}</text>`;
   return `<svg class="chart" viewBox="0 0 ${W} ${h + 24}" role="img">${g}</svg>`;
+}
+
+function namedBars(vals: number[], labels: string[], h: number, hot: number, name: string, fmt: Fmt) {
+  const W = 640,
+    bw = W / Math.max(1, vals.length),
+    mx = Math.max(...vals, 1);
+  const g = vals
+    .map((v, i) => {
+      const bh = (v / mx) * h;
+      const on = i === hot ? " hot" : "";
+      // Counted back from the picked one, every other label goes on a phone, so its own always stays.
+      const spare = Math.abs(hot - i) % 2 ? " hp" : "";
+      const mid = (i + 0.5) * bw;
+      return `<rect class="nb${on}" x="${mid - bw * 0.18}" y="${h - bh}" width="${bw * 0.36}" height="${bh}" rx="3"/><text class="nv${on}" x="${mid}" y="${h - bh - 8}" text-anchor="middle">${fmt(v)}</text><text class="nl${on}${spare}" x="${mid}" y="${h + 24}" text-anchor="middle">${esc(labels[i])}</text>`;
+    })
+    .join("");
+  return `<svg class="chart" viewBox="0 -30 ${W} ${h + 64}" role="img" aria-label="${esc(name)}">${g}<line class="grid" x1="0" x2="${W}" y1="${h}" y2="${h}"/></svg>`;
 }
 
 export function lines(ls: Array<{ v: number[]; c: string; area?: boolean }>, { h = 120, fmt = (v) => v, lo = 0, xl = null }: { h?: number; fmt?: Fmt; lo?: number; xl?: string[] | null } = {}) {

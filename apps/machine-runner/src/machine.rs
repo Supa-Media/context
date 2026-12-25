@@ -424,6 +424,7 @@ impl Machine {
         } else {
             None
         };
+        let logins = crate::logins::source();
         let mut inner = self.inner.lock().await;
         let ids: Vec<String> = inner.running.keys().cloned().collect();
         let now = now_ms();
@@ -439,8 +440,10 @@ impl Machine {
                 running: inner.running.len() as u32,
                 running_runs: &ids,
                 available_mb: crate::facts::memory().available_mb,
-                claude_ready: crate::facts::ready(&inner.facts, Tool::Claude),
-                codex_ready: crate::facts::ready(&inner.facts, Tool::Codex),
+                claude_ready: crate::facts::ready(&inner.facts, Tool::Claude)
+                    || crate::logins::brings(&a, Tool::Claude),
+                codex_ready: crate::facts::ready(&inner.facts, Tool::Codex)
+                    || crate::logins::brings(&a, Tool::Codex),
                 ledger: &inner.ledger,
                 utc_offset_minutes: inner.utc_offset_minutes,
                 work: work.as_deref(),
@@ -454,10 +457,13 @@ impl Machine {
                     until: None,
                 });
             }
+            let refused = |code| Refused { code, until: None };
+            if crate::logins::refused(&a, logins.as_ref()) {
+                return Err(refused(RefusalCode::NotReady));
+            }
             if !crate::confine::needed(&a) {
                 return Ok(root);
             }
-            let refused = |code| Refused { code, until: None };
             if let Some(why) = &unheld {
                 eprintln!(
                     "run {}: somebody else's bot can't run here: {why}",
@@ -507,6 +513,7 @@ impl Machine {
                 .map(PathBuf::from)
                 .chain([self.state.dir.clone()])
                 .collect(),
+            logins,
         };
         drop(inner);
         let _ = self

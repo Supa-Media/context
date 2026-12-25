@@ -7,7 +7,7 @@ import { botKey } from "../../faces/botIdentity";
 import type { Bot } from "../../files/folderPage/areas/bots";
 import type { BotHealth } from "../../files/folderPage/areas/botHealth";
 import { agoWords, healthLine } from "../../files/folderPage/areas/runHealth";
-import { placeStatus, type RunPlace } from "../../files/folderPage/areas/botComputers";
+import { idlePlace, placeStatus, type RunPlace } from "../../files/folderPage/areas/botComputers";
 import { harnessWords, type RunNow } from "../../files/folderPage/areas/runSetup";
 import type { ListNote } from "../../files/listBlock/model";
 import { baseName } from "../../files/paths";
@@ -92,8 +92,8 @@ export function statusOf(run: RunNow | null, health: BotHealth | null, paused: b
     // On a computer: that it waits for one and why, or the one its run is on (`botComputers.ts`).
     const where = placeStatus(place, run.state === "running");
     if (where !== null) return { ...where, first: true };
-    const last = run.lastRunAt === null ? undefined : `last ran ${agoWords(run.lastRunAt)}`;
-    return { tone: "ok", words: run.state === "running" ? "Running now" : "Answering", ...(last === undefined ? {} : { more: last }) };
+    const more = [run.state === "running" ? null : idlePlace(place), run.lastRunAt === null ? null : `last ran ${agoWords(run.lastRunAt)}`].filter((each) => each !== null).join(", ");
+    return { tone: "ok", words: run.state === "running" ? "Running now" : "Answering", ...(more === "" ? {} : { more }) };
   }
   if (health === null) return null;
   return { tone: health.tone === "ok" ? "ok" : health.bad ? "blocked" : "waiting", words: health.word };
