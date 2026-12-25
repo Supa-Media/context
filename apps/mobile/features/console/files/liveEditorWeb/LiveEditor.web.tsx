@@ -55,6 +55,7 @@ import { densityFor } from "../../../app/frame";
 import type { SharedDoc } from "../../presence/sharedDoc";
 import { editability } from "../editorSetup";
 import { refreshNote } from "./sameNote";
+import { withLateWords } from "./lateWords";
 import { refreshNoteLinks, type NoteLinkContext } from "../noteLinks";
 import type { FormHostRef, FormResponseRetract, FormResponseUpdate, FormVote } from "../formBlock";
 import { listHost, type ListHostRef } from "../listBlock/model";
@@ -82,6 +83,7 @@ import { useOpenUrl } from "./openUrl";
 
 export function LiveEditor({
   value,
+  savedText,
   editable, typingSoon,
   onChange,
   presence,
@@ -346,6 +348,8 @@ export function LiveEditor({
   const latestValue = useRef(value);
   // The text the app last drew here, and those handed to `onChange` since — see `followNote`.
   const reported = useRef<string[]>([value]);
+  const saved = useRef(savedText);
+  saved.current = savedText;
 
   useEffect(() => {
     return mountEditor({
@@ -444,7 +448,7 @@ export function LiveEditor({
 
   // The shared document, into the editor — see `bindSharedDocument`.
   useEffect(() => {
-    return bindSharedDocument({ view, collab, bound, bindIfWaiting, latestValue, settledRef, presence });
+    return bindSharedDocument({ view, collab, bound, bindIfWaiting, latestValue, settledRef, reported, savedText: saved, presence });
     // `presence?.settled` is read through `bindIfWaiting` by the effect below
     // rather than listed here: naming it would tear down and rebuild a live
     // binding every time the room settles.
@@ -541,7 +545,8 @@ export function LiveEditor({
   // what the comparison is for, and without it the caret jumps to the end of
   // the document on every keystroke.
   useEffect(() => {
-    reported.current = reportedSince(reported.current, value);
+    const own = reported.current;
+    reported.current = reportedSince(own, value);
     const current = view.current;
     if (current === null) return;
     if (value === latestValue.current) return;
@@ -574,7 +579,20 @@ export function LiveEditor({
     // Not an edit — a different note, a discarded draft, a resolved conflict —
     // and not an entry in the undo history either, or the bar's undo key steps
     // back into the note before this one. A caret in the note stays on its line: see `refreshNote`.
-    refreshNote(current, value, presence?.shared);
+    // Typed since the app drew this, it is kept: see `lateWords.ts`.
+    const late = notePath == null || current.state.readOnly ? null : withLateWords({
+      shown: current.state.doc.toString(),
+      incoming: value,
+      own,
+      agreed: presence?.shared?.heldFor?.(value) ?? own[0],
+    });
+    if (late === null) return refreshNote(current, value, presence?.shared);
+    if (late.text !== current.state.doc.toString()) refreshNote(current, late.text, { placeOf: (_shown, _next, at) => late.place(at) });
+    latestValue.current = late.text;
+    if (reported.current.includes(late.text)) return;
+    // The app holds the words typed or the text that arrived, not yet both. Live sync puts the two together itself.
+    reported.current = [...reported.current, ...own.slice(1), late.text];
+    if (presence?.collaboration === undefined) handlers.current.onChange(late.text);
   }, [value]);
 
   const threadAsks = useThreadAsks();

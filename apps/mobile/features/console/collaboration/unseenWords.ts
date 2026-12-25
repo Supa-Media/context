@@ -44,11 +44,16 @@ export function mergeTyping(from: string, kept: string | TextEdit[], typed: stri
   }
 }
 
+/** A kept draft with what was typed since the editor's own text put in; what was sent of it stays as it went. */
+export function goOnFrom<D extends { desired: string }>(kept: D, typed: { from: string; text: string }): D {
+  return { ...kept, desired: mergeTyping(typed.from, kept.desired, typed.text, true).text };
+}
+
 /**
  * Where a caret at `at` is once `edits` are made. Words put in right at it go
  * after it, unless `passes`: then they are its own person's, and it follows them.
  */
-function moved(at: number, edits: readonly TextEdit[], passes = false): number {
+export function movedPlace(at: number, edits: readonly TextEdit[], passes = false): number {
   let place = at;
   for (const edit of edits) {
     if (edit.kind === "insert") place += edit.at < place || (passes && edit.at === place) ? edit.text.length : 0;
@@ -57,7 +62,7 @@ function moved(at: number, edits: readonly TextEdit[], passes = false): number {
   return place;
 }
 
-/** The place `moved` took to `at`. */
+/** The place `movedPlace` took to `at`. */
 function movedBack(at: number, edits: readonly TextEdit[]): number {
   let place = at;
   for (const edit of [...edits].reverse()) {
@@ -116,7 +121,7 @@ export class UnseenWords {
     const drawn = newestFirst.find((merge) => merge.text === shown);
     const held = drawn === undefined ? shown : drawn.held;
     const own = drawn === undefined ? at : movedBack(at, drawn.gained);
-    return moved(moved(own, textEdits(held, to.held), true), to.gained);
+    return movedPlace(movedPlace(own, textEdits(held, to.held), true), to.gained);
   };
 
   /** The editor holds this text: typed there, or handed over by it. */
@@ -125,6 +130,18 @@ export class UnseenWords {
     this.behind = null;
     this.merged = [];
   }
+
+  /** The note is `kept` from now on, and the editor goes on showing `screen` until it next draws. */
+  leaves(screen: string, kept: string): void {
+    if (this.behind !== null || screen === kept) return;
+    this.mine = kept;
+    this.behind = screen;
+    this.lacksTheirs = true;
+    this.remember(screen, kept, textEdits(screen, kept));
+  }
+
+  /** What the editor held when `text` was put together from it, or `undefined` when it was no merge. */
+  readonly heldFor = (text: string): string | undefined => this.merged.findLast((merge) => merge.text === text)?.held;
 
   /** What to keep, now that the editor holding `screen` has become `typed` over the words `kept`. */
   over(kept: string, screen: string | undefined, typed: string): string {

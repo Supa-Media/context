@@ -13,9 +13,11 @@ import type { EditorView } from "@codemirror/view";
 import { yCollab } from "y-codemirror.next";
 import { setCaretDocument } from "../../presence/remoteCarets";
 import type { SharedDoc } from "../../presence/sharedDoc";
+import { applyTextDiff } from "../../collaboration/textEdits";
 import { replaceDocument } from "../editorSetup";
 import type { LiveEditorProps } from "./contract";
 import { refreshNote } from "./sameNote";
+import { withLateWords } from "./lateWords";
 
 /**
  * Take the collaborative binding out, in a transaction that changes nothing
@@ -177,6 +179,8 @@ export function bindSharedDocument({
   bindIfWaiting,
   latestValue,
   settledRef,
+  reported,
+  savedText,
   presence,
 }: {
   view: { current: EditorView | null };
@@ -185,6 +189,10 @@ export function bindSharedDocument({
   bindIfWaiting: { current: (() => void) | null };
   latestValue: { current: string };
   settledRef: { current: boolean };
+  /** As in `followNote`. */
+  reported?: { current: string[] };
+  /** The note as last known on the server. */
+  savedText?: { current: string | undefined };
   presence: LiveEditorProps["presence"];
 }): (() => void) | undefined {
   const current = view.current;
@@ -216,10 +224,23 @@ export function bindSharedDocument({
     waiting = false;
     stopWatching();
     bound.current = room;
+    /*
+      What was typed since the text this editor and the room both had goes into
+      the room as this person's edit, before the editor is made to match it
+      (SUPA-455). The room was filled with the text the app last drew, and a
+      key pressed since was taken off the screen here. A durable note's own
+      controller has had every key already, so there only a room holding an
+      earlier text of this editor's is behind.
+    */
+    const shown = live.state.doc.toString();
+    const own = [...(reported?.current ?? []), latestValue.current];
+    const held = room.text.toString();
+    const late = live.state.readOnly ? null : withLateWords({ shown, incoming: held, own, agreed: durable ? shown : savedText?.current });
+    if (late !== null) applyTextDiff(room.text, held, late.text);
     const roomText = room.text.toString();
-    if (roomText !== live.state.doc.toString()) {
+    if (roomText !== shown) {
       latestValue.current = roomText;
-      refreshNote(live, roomText, room);
+      refreshNote(live, roomText, late === null ? room : { placeOf: (_shown, _next, at) => late.place(at) });
     }
     live.dispatch({
       // No cast: `SharedDoc.text` is a `Y.Text`, which is exactly what the

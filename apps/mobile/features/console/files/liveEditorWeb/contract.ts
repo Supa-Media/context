@@ -134,6 +134,8 @@ export interface LiveEditorProps {
   onDictate?: (at: number) => void;
   /** The authoritative text. Written into the editor only when it differs. */
   value: string;
+  /** The note as last known on the server, drawn as `value` is: what typing is told from when a live room holds other words. */
+  savedText?: string;
   editable: boolean;
   /** Not editable yet, and about to be: drawn in its typing shape already (`livePreview/typingSoon.ts`). */
   typingSoon?: boolean;

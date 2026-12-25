@@ -148,6 +148,26 @@ export function textEdits(from: string, to: string): TextEdit[] {
   return edits;
 }
 
+/** The words only `other` has, as inserts into `text`, and none taken out: for two texts with no known common one. By whole words, so one word is never read as part of another. */
+export function keepBoth(text: string, other: string): TextEdit[] {
+  const words = (of: string) => of.match(/\s|[^\s]+/g) ?? [];
+  const script = shortestScript(words(text), words(other), CHAR_EDIT_LIMIT) ?? [{ kind: "insert" as const, text: other }];
+  const edits: TextEdit[] = [];
+  let at = 0;
+  for (const part of script) {
+    if (part.kind === "insert") edits.push({ kind: "insert", at, text: part.text });
+    at += part.text.length;
+  }
+  return edits;
+}
+
+/** Whether every word of `text` is in `other`, in the same order. */
+export function hasEveryWord(text: string, other: string): boolean {
+  let length = text.length;
+  for (const edit of keepBoth(text, other)) length += edit.kind === "insert" ? edit.text.length : 0;
+  return length === other.length;
+}
+
 export function applyTextDiff(target: Y.Text, from: string, to: string): void {
   applyTextEdits(target, textEdits(from, to));
 }
