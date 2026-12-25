@@ -153,6 +153,8 @@ export const groupAnswerValidator = v.union(
      */
     guests: v.optional(v.array(v.object({ phone: v.string(), label: v.string() }))),
     guestTagger: v.optional(v.string()),
+    /** The sender has no account and may be told they can text Tex on their own (`lib/ownChatLine.ts`). */
+    ownChatLine: v.optional(v.literal(true)),
     /** When Tex speaks up here, absent until someone in it chose (`engagementChosen` false); the chat's own instructions and updates. */
     engagement: v.optional(engagementValidator),
     engagementChosen: v.boolean(),
@@ -193,6 +195,7 @@ export type GroupAnswer =
       names: { phone: string; handle: string; name?: string }[];
       guests?: { phone: string; label: string }[];
       guestTagger?: string;
+      ownChatLine?: true;
       devPeople?: { userId: Id<"users">; name: string; team: boolean }[];
     } & ChatSettings);
 
