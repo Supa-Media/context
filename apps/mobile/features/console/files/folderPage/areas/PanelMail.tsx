@@ -11,7 +11,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Button } from "../../../../design/components/Button";
+import { FieldButton } from "../../../../design/components/FieldButton";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
@@ -45,6 +45,11 @@ export interface PanelMailTools {
   open: (path: string) => void;
   /** A sender's face, for a bot (its logo, where its card names one); null draws the mail mark. */
   faceOf?: (sender: string) => Face | null;
+}
+
+/** Why a message can't be mail, for the person writing it: the mail format's own reasons are written for bots. */
+function refusal(reason: string): string {
+  return /too long/.test(reason) ? "That's too long. Keep it under 4,000 characters." : "That can't be sent the way it is written. Change the first words and try again.";
 }
 
 /** Each conversation's count and newest message, read once per path and text change. */
@@ -82,8 +87,9 @@ export function PanelMail({ area, holder, label, tools }: { area: string; holder
 
   const start = async () => {
     if (!canStart || holder === null || mine === null || tools.me === undefined || tools.create === undefined) return;
+    if (text.trim() === "") return setProblem("Write a message first.");
     const note = firstMailNote(label(holder), tools.me, text);
-    if ("error" in note) return setProblem(note.error);
+    if ("error" in note) return setProblem(refusal(note.error));
     try {
       await tools.create(mine, note.text);
       setText("");
@@ -146,12 +152,12 @@ export function PanelMail({ area, holder, label, tools }: { area: string; holder
             onSubmitEditing={() => void start()}
             placeholder={`Write to ${label(holder)}…`}
             containerStyle={styles.input}
+            {...(problem === null ? {} : { error: problem })}
             testID="area-panel-mail-input"
           />
-          <Button label="Send" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void start()} testID="area-panel-mail-send" />
+          <FieldButton label="Send" kind="primary" size="sm" onPress={() => void start()} testID="area-panel-mail-send" />
         </View>
       ) : null}
-      {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text>}
       {sent === null ? null : <Text variant="treeMeta" style={styles.muted} testID="area-panel-mail-sent">Sent. Open the conversation to read the answer and reply.</Text>}
     </View>
   );
@@ -165,7 +171,6 @@ const makeStyles = (colors: Colors) =>
     thread: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 34, paddingHorizontal: space.x1, marginHorizontal: -space.x1, borderRadius: radii.sm },
     hover: { backgroundColor: colors.chipFill },
     threadText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    write: { flexDirection: "row", alignItems: "center", gap: space.x2, marginTop: space.x1 },
+    write: { flexDirection: "row", alignItems: "flex-start", gap: space.x2, marginTop: space.x1 },
     input: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    problem: { color: colors.critText },
   });

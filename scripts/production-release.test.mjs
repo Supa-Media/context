@@ -30,9 +30,9 @@ test('a commit whose CI on main failed, is pending or never ran cannot be promot
   for (const runs of [[], [{ ...ci, conclusion: 'failure' }], [{ ...ci, status: 'in_progress' }], [{ ...ci, head_sha: 'b'.repeat(40) }], [{ ...ci, conclusion: 'skipped' }], [{ ...ci, event: 'pull_request' }], [{ ...ci, conclusion: 'failure' }, ci]]) {
     const request = async (url) => {
       if (String(url.pathname).includes('/compare/')) return { ok: true, json: async () => ({ status: 'identical' }) };
-      return { ok: true, json: async () => ({ workflow_runs: url.pathname.endsWith('/ci.yml/runs') ? runs : [good] }) };
+      return { ok: true, json: async () => ({ workflow_runs: url.pathname.endsWith('/full-checks.yml/runs') ? runs : [good] }) };
     };
-    await assert.rejects(requireStagingRelease(env, request), /CI has not passed/);
+    await assert.rejects(requireStagingRelease(env, request), /full checks have not passed/);
   }
   // A green conclusion is enough. A skipped job listed beside it is not consulted.
   const asked = [];
@@ -48,7 +48,7 @@ test('a commit whose CI on main failed, is pending or never ran cannot be promot
       : { ...good, jobs: [{ name: 'ci / Test Shared Package', conclusion: 'skipped' }] };
     return { ok: true, json: async () => ({ workflow_runs: [run] }) };
   });
-  assert.deepEqual(asked, ['compare', 'ci.yml', 'ci.yml']);
+  assert.deepEqual(asked, ['compare', 'full-checks.yml', 'full-checks.yml']);
   assert.ok(!asked.includes('deploy-staging.yml'));
 });
 
@@ -110,7 +110,7 @@ test('a merge no longer starts production before CI, and nothing can skip the ch
   assert.doesNotMatch(production, /alongside_staging|ALONGSIDE_STAGING/);
   assert.doesNotMatch(production, /^ {2}deployment:/m);
   const promote = readFileSync(new URL('promote-production.yml', dir), 'utf8');
-  assert.match(promote, /workflows: \["CI"\]/);
+  assert.match(promote, /workflows: \["Full checks"\]/);
   assert.doesNotMatch(promote, /Deploy Staging/);
   assert.match(promote, /vars\.AUTO_DEPLOY_PRODUCTION != 'off'/);
   assert.doesNotMatch(promote, /gh workflow run deploy-/);
@@ -267,13 +267,13 @@ test('web is one artifact and a failed router release restores its exact prior v
   assert.match(rollback, /wrangler rollback "\$VERSION_ID" --yes/);
 });
 
-test('production decides what to deploy only after proving CI passed', () => {
+test('production decides what to deploy only after proving the full checks passed', () => {
   const production = readFileSync(new URL('../.github/workflows/deploy-production.yml', import.meta.url), 'utf8');
   const proof = production.indexOf('run: node scripts/production-release.mjs');
   const plan = production.indexOf('run: node scripts/deploy-plan.mjs --target production');
-  assert.match(production, /name: Require a green CI run on main/);
+  assert.match(production, /name: Require the full checks to be green on main/);
   assert.doesNotMatch(production, /Require a successful staging deployment/);
-  assert.ok(proof !== -1 && plan > proof, 'the CI proof must run before the plan, in the same job');
+  assert.ok(proof !== -1 && plan > proof, 'the proof must run before the plan, in the same job');
 });
 
 // POST /actions/runs/{id}/cancel needs actions: write. The workflow token is

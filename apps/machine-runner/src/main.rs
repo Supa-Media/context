@@ -2,6 +2,7 @@
 //! Claude Code and Codex, inside the folders and limits they set.
 
 mod awake;
+mod busy;
 mod claude;
 mod cli;
 mod codex;
@@ -9,6 +10,7 @@ mod confine;
 mod conn;
 mod drive;
 mod facts;
+mod failures;
 mod hook;
 mod idle;
 mod install;

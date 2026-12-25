@@ -67,12 +67,12 @@ export const TEMPORARY_SESSION = "temporary-session-token-obviously-fake";
 export const OPERATOR_TOKEN_ID = "operator-token-id-obviously-fake";
 
 export function stubCloudflare(
-  options: { bucketTaken?: boolean; mintFails?: boolean; temporaryFails?: boolean } = {},
+  options: { bucketTaken?: boolean; mintFails?: boolean; temporaryFails?: boolean; tokenName?: string } = {},
 ) {
-  const calls: Array<{ url: string; method: string }> = [];
-  vi.stubGlobal("fetch", async (url: string, init?: { method?: string }) => {
+  const calls: Array<{ url: string; method: string; body?: string }> = [];
+  vi.stubGlobal("fetch", async (url: string, init?: { method?: string; body?: string }) => {
     const method = init?.method ?? "GET";
-    calls.push({ url, method });
+    calls.push({ url, method, body: init?.body });
     const ok = (result: unknown) => ({
       ok: true,
       status: 200,
@@ -128,6 +128,9 @@ export function stubCloudflare(
         };
       }
       return ok({ id: MINTED_ID, value: MINTED_TOKEN });
+    }
+    if (options.tokenName !== undefined && url.endsWith(`/tokens/${MINTED_ID}`) && method === "GET") {
+      return ok({ id: MINTED_ID, name: options.tokenName });
     }
     return ok({});
   });
