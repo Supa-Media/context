@@ -390,6 +390,7 @@ impl Boxed {
             format!("--memory-swap={memory}"),
             format!("--pids-limit={}", self.size.processes()),
             format!("--cpu-shares={}", self.size.cpu_shares()),
+            format!("--oom-score-adj={}", self.size.first_to_go()),
             format!("--timeout={}", self.ends_in_s),
             format!("--workdir={WORK}"),
             mount(self.folder.join("home"), HOME, "nosuid,nodev"),

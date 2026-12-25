@@ -16,9 +16,13 @@ bots; what differs is `service install --system --server`, which root writes in 
 - **The kernel holds the size.** 2 GB for a quick turn, 6 GB for a long thread or a helper. From 590 real runs: nine in
   ten quick turns stayed under 1.8 GB, and nine in ten of the largest helpers under 4.9. A run that grows ends itself.
 - **A server is filled by memory, not by a count of slots** (`boxes/room.rs`). Some room is kept for quick turns, 2 GB
-  for each 16 GB of the server up to eight, so long work never makes a person wait for an answer. A computer's usual
+  for each 16 GB of the server up to eight, so long work never makes a person wait for an answer. Each run counts as 2 GB
+  whatever its size, because over a day of ten bots 41 tasks at once used 45 GB between them, and 67 used 61. A long run
+  starts only while its whole 6 GB is free and the system's 8 GB too. A computer's usual
   limits of 4 hours a day and 20 a week don't count here, because many runs at once would use them up in minutes. A limit
   the owner chose does.
+- **If the server itself runs out, a long run goes first,** then a quick turn, and the runner last (`oom-score-adj`). That
+  can happen, because the sizes together are more than the server has: many builds would have to grow at the same moment.
 - **The disk is watched, not walled.** Podman without root can't hold a folder to a size. So no run starts when less than
   40 GB is free, and a run is ended when its own files pass its share (10 GB for a quick turn, 60 GB for a long one), or
   when the disk is nearly full and it has more than a little (`boxes/disk.rs`). A run can pass its share for a moment,
