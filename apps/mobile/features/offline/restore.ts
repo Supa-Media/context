@@ -2,6 +2,7 @@ import type { Draft } from "./cache";
 import type { PendingWrite } from "./outbox";
 import type { RestoredDraft } from "../console/files/editor";
 import type { OpenNote } from "../console/files/types";
+import { isUntitled } from "../console/files/untitled";
 
 /**
  * What to put in the editor when a note is opened and there is work waiting.
@@ -41,6 +42,21 @@ export function restoreFor(input: {
   const { note, pending, draft } = input;
 
   if (pending !== undefined) {
+    /*
+      Typed as a new note, and a note is stored under its name: two different
+      notes. These words are never put into that one as its next version. A
+      generated name moves on in the drain, so the stored note is shown as it
+      is; a typed one is the person's to decide, and nothing is written first.
+    */
+    if (pending.baseEtag === null && note.etag !== "") {
+      if (isUntitled(note.path)) return undefined;
+      return {
+        text: pending.text,
+        status: "conflict",
+        message: pending.conflict?.message ?? "A note with this name already exists. Nothing has been overwritten.",
+        conflictEtag: note.etag,
+      };
+    }
     if (pending.state === "conflicted") {
       return {
         text: pending.text,
@@ -63,6 +79,9 @@ export function restoreFor(input: {
     return {
       text: pending.text,
       status: "queued",
+      // The version these words were typed on, not the one just read: live sync
+      // replaces against this, and against the newer one would undo it.
+      ...(pending.baseEtag === null ? {} : { baseEtag: pending.baseEtag }),
       message: "Waiting for a connection. Not in your bucket yet.",
     };
   }

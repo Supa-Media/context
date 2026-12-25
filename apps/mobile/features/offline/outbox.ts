@@ -36,6 +36,7 @@
  * `__tests__/offlineSync.test.ts`, not an assumption made here.
  */
 
+import { isUntitled, nextUntitledPath } from "../console/files/untitled";
 import { claimedPaths, claimsWithin, folderOpBlocked, isFolderOp, serverPathOf } from "./outboxPaths";
 
 /** What a queued write is waiting on. */
@@ -70,6 +71,12 @@ export interface PendingWrite {
   rejection?: { code: string; message: string; noticedAt: number };
   /** The last transient failure, for the person who asks why it is still here. */
   lastError?: string;
+  /**
+   * A new note's texts as sent with no answer heard (`lostSend.ts`). If its
+   * name then turns out taken by one of them, that create landed and this is
+   * that note.
+   */
+  tried?: string[];
 }
 
 /**
@@ -178,6 +185,36 @@ export function find(outbox: Outbox, path: string): PendingWrite | undefined {
   return outbox.writes.find((write) => write.path === path);
 }
 
+/** A queued note that did not exist when typed, under a name nobody chose. */
+export function isUntitledCreate(write: PendingWrite): boolean {
+  return write.baseEtag === null && isUntitled(write.path);
+}
+
+/** The next generated name nothing in the queue is using. */
+export function freeUntitledPath(outbox: Outbox, path: string): string {
+  const claimed = claimedPaths(outbox);
+  let next = nextUntitledPath(path);
+  while (claimed.has(next)) next = nextUntitledPath(next);
+  return next;
+}
+
+/**
+ * Give a queued new note another name: its create, and whatever was asked of
+ * the note before it was sent. An op carrying a version is about the note
+ * already stored at `from`, and stays.
+ */
+export function retargetCreate(outbox: Outbox, from: string, to: string): Outbox {
+  return {
+    ...outbox,
+    writes: outbox.writes.map((write) =>
+      write.path === from && write.baseEtag === null
+        ? { ...write, path: to, state: "pending" as const, conflict: undefined, rejection: undefined, tried: undefined }
+        : write,
+    ),
+    ops: opsOf(outbox).map((op) => (op.path === from && op.baseEtag === null ? { ...op, path: to } : op)),
+  };
+}
+
 /**
  * Queue a save, or fold it into the one already waiting for this note.
  *
@@ -196,6 +233,11 @@ export function enqueue(
   save: { path: string; text: string; baseEtag: string | null; now: number },
 ): Outbox {
   const existing = find(outbox, save.path);
+  // An edit of the stored note must not fold into a new note waiting under its
+  // name: that would replace the new note's words. The new one moves aside.
+  if (existing !== undefined && save.baseEtag !== null && isUntitledCreate(existing)) {
+    return enqueue(retargetCreate(outbox, save.path, freeUntitledPath(outbox, save.path)), save);
+  }
   if (existing === undefined) {
     return {
       ...outbox,

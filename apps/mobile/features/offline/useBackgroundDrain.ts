@@ -45,6 +45,8 @@ export function useBackgroundDrain(options: {
   write: DrainAllDeps["write"];
   /** Sends one queued op, in the workspace its queue is filed under. */
   op?: DrainAllDeps["op"];
+  /** What is stored at a path, for a new note whose name is taken. */
+  stored?: DrainAllDeps["stored"];
   /** For a caller that wants to say something about what a pass did. */
   onDrained?: (reports: BackgroundDrainReport[]) => void;
 }): void {
@@ -70,6 +72,8 @@ export function useBackgroundDrain(options: {
   writeRef.current = options.write;
   const opRef = useRef(options.op);
   opRef.current = options.op;
+  const storedRef = useRef(options.stored);
+  storedRef.current = options.stored;
   /*
     The open context goes through a ref too, and that is a behavioural decision
     rather than a tidy-up.
@@ -103,6 +107,9 @@ export function useBackgroundDrain(options: {
 
     void drainOtherContexts(store, openRef.current, {
       write: (workspaceId, write) => writeRef.current(workspaceId, write),
+      ...(storedRef.current === undefined
+        ? {}
+        : { stored: (workspaceId: string, path: string) => storedRef.current!(workspaceId, path) }),
       // No sender means the ops stay exactly where they are: never a drop,
       // and never an attempt charged against them.
       ...(opRef.current === undefined

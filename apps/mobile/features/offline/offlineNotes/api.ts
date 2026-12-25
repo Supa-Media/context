@@ -31,6 +31,7 @@ import {
   dropOp as dropOpFrom,
   enqueue,
   find,
+  isUntitledCreate,
   forceMine,
   opsOf,
   overrideOp as overrideOpIn,
@@ -356,7 +357,8 @@ export function buildOfflineNotesApi({
       if (workspaceId === null) return;
       const path = serverPathOf(outboxRef.current, adoption.path);
       const queued = find(outboxRef.current, path);
-      if (queued !== undefined && queued.text === adoption.text && queued.baseEtag === adoption.baseEtag) {
+      // The same words are on the server now, whichever version the queue based them on.
+      if (queued !== undefined && queued.baseEtag !== null && queued.text === adoption.text) {
         commit(discard(outboxRef.current, path), true);
       }
       void (async () => {
@@ -373,10 +375,12 @@ export function buildOfflineNotesApi({
 
     serverPathOf: (path) => serverPathOf(outboxRef.current, path),
     localPathOf: (path) => localPathOf(outboxRef.current, path),
-    landedQueued: (path, etag) => {
+    landedQueued: (path, etag, created) => {
       const current = outboxRef.current;
       const server = serverPathOf(current, path);
       const write = find(current, server);
+      // A save of the stored note says nothing about a new one waiting under its name.
+      if (!created && write !== undefined && isUntitledCreate(write)) return;
       let next = settle(current, server);
       const op = opsOf(next).find((one) => one.path === server);
       if (write !== undefined && op !== undefined && (op.baseEtag === null || op.baseEtag === write.baseEtag)) {

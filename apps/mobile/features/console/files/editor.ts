@@ -538,6 +538,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           ...state,
           ...(clean ? { draft: action.text, baseline: action.text } : {}),
           ...(clean || action.baseEtag === undefined ? {} : { draftBase: action.baseEtag }),
+          // Based on this very version, so it is what the draft differs from.
+          ...(!clean && action.baseEtag === action.etag && action.text !== undefined ? { baseline: action.text } : {}),
           etag: action.etag,
         };
       }

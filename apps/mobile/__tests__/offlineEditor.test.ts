@@ -167,6 +167,18 @@ describe("a save that was written down instead of written", () => {
     expect(canonical.draftBase).toBeUndefined();
   });
 
+  test("canonicalizing onto the version that holds what was sent bases later typing on it", () => {
+    const queued = editorReducer(
+      editorReducer(opened(), { type: "edited", text: "created then more" }),
+      { type: "saveQueued", message: "queued" },
+    );
+    const canonical = editorReducer(queued, { type: "queueCanonicalized", etag: "c2-created", text: "created", baseEtag: "c2-created" });
+
+    expect(canonical.draft).toBe("created then more");
+    expect(canonical.baseline).toBe("created");
+    expect(canonical.draftBase).toBe("c2-created");
+  });
+
   test("canonicalizing after typing keeps the raw create ancestor", () => {
     const settled = editorReducer(
       editorReducer(

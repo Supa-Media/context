@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
-import { isEmpty, localPathOf, type Outbox, type PendingOp, type PendingWrite } from "../outbox";
-import { drainOutbox, type DrainReport, type OpOutcome, type OpSent, type WriteOutcome } from "../sync";
+import { isEmpty, localPathOf, retargetCreate, type Outbox, type PendingOp, type PendingWrite } from "../outbox";
+import { drainOutbox, type DrainDeps, type DrainReport, type OpOutcome, type OpSent, type WriteOutcome } from "../sync";
 import type { OpenNote, Visibility } from "../../console/files/types";
 import { newOpId, reconcile } from "./reconcile";
 
@@ -20,8 +20,11 @@ export interface DrainInputs {
   writeRef: { readonly current: (write: PendingWrite) => Promise<WriteOutcome> };
   shouldWriteRef: { readonly current: ((write: PendingWrite) => boolean) | undefined };
   opRef: { readonly current: ((op: PendingOp) => Promise<OpOutcome>) | undefined };
+  storedRef: { readonly current: DrainDeps["stored"] };
+  /** A new note took another name: its draft and the open editor follow it. */
+  onMoved: (from: string, to: string) => void;
   onWrittenRef: {
-    readonly current: ((result: { path: string; etag: string; shownAt?: string }) => void) | undefined;
+    readonly current: ((result: { path: string; etag: string; shownAt?: string; created: boolean; text?: string }) => void) | undefined;
   };
   onOpDoneRef: { readonly current: ((done: OpSent) => void) | undefined };
   folderDefaultRef: { readonly current: ((path: string) => Visibility) | undefined };
@@ -47,6 +50,8 @@ export function drainLiveQueue({
   writeRef,
   shouldWriteRef,
   opRef,
+  storedRef,
+  onMoved,
   onWrittenRef,
   onOpDoneRef,
   folderDefaultRef,
@@ -70,7 +75,10 @@ export function drainLiveQueue({
   const send = opRef.current;
   void drainOutbox(current, {
     write: (write) => writeRef.current(write),
-    shouldWrite: (write) => !collaborationOwnedRef.current.has(write.path) && (shouldWriteRef.current?.(write) ?? true),
+    // A create is never another protocol's: a path it holds is the note already stored there.
+    shouldWrite: (write) =>
+      write.baseEtag === null || (!collaborationOwnedRef.current.has(write.path) && (shouldWriteRef.current?.(write) ?? true)),
+    ...(storedRef.current === undefined ? {} : { stored: storedRef.current }),
     ...(send === undefined ? {} : { op: (op: PendingOp) => send(op) }),
     now: () => Date.now(),
     maySend,
@@ -88,9 +96,12 @@ export function drainLiveQueue({
       */
       // Keep aliases before completed moves leave the queue. The editor may
       // already show the destination while this write used the source name.
+      const live = report.moved.reduce((outbox, { from, to }) => retargetCreate(outbox, from, to), outboxRef.current);
       const shownPaths = new Map(report.sent.map((sent) => [
-        sent.path, localPathOf(outboxRef.current, sent.path),
+        sent.path, localPathOf(live, sent.path),
       ]));
+      // Before the commit, so nothing draws the old name with no note behind it.
+      for (const { from, to } of report.moved) onMoved(from, to);
       commit(
         reconcile(outboxRef.current, next, report, { id: newOpId, now: Date.now() }),
         true,
@@ -99,7 +110,8 @@ export function drainLiveQueue({
       // queued while this request was in flight before it marks a create
       // settled or upgrades it to a canonical collaboration generation.
       for (const sent of report.sent) {
-        onWrittenRef.current?.({ path: sent.path, etag: sent.etag, shownAt: shownPaths.get(sent.path) });
+        const created = sent.sentBaseEtag === null;
+        onWrittenRef.current?.({ path: sent.path, etag: sent.etag, shownAt: shownPaths.get(sent.path), created, text: sent.text });
       }
       // Writes land before moves. Deliver their acknowledgements in that
       // order so a move can advance the version the write just established.
@@ -112,7 +124,8 @@ export function drainLiveQueue({
         reads back offline as the version it replaced until the next sync.
       */
       for (const sent of report.sent) {
-        const entry = current.writes.find((write) => write.path === sent.path);
+        const from = report.moved.find((one) => one.to === sent.path)?.from ?? sent.path;
+        const entry = current.writes.find((write) => write.path === from);
         if (entry === undefined) continue;
         if (sent.sentBaseEtag === null) {
           /*
