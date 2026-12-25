@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import creditRest from "../../shared/src/models/creditRest.cjs";
+import texStoreWire from "../../shared/src/texContract/texStoreWire.cjs";
 import {
-  MAX_NAME_BYTES, OBJECTS_VERSIONS, WHOLE_NAMES, bundleExports, objectsEnv, parseSharedName, previewObjectsClass, sharedName,
+  MAX_NAME_BYTES, OBJECTS_VERSIONS, WHOLE_NAMES, bundleExports, objectsEnv, ownState, parseSharedName, previewObjectsClass, sharedName,
 } from "./pool/objects.mjs";
 
 /** A namespace as the runtime hands it: ids by name, and a stub that says which name it was asked for. */
@@ -199,6 +200,40 @@ test("an object with no kind in its name runs nothing and is dropped", async () 
     assert.equal(st.aborted.length, 3, "dropped from memory each time");
   }
   assert.equal(made.length, 0, "no kind's code ran");
+});
+
+test("a kind's own class sees its own name, and the runtime's state otherwise", async () => {
+  // As the bot's store does it: a call is answered only when the object is named for its owner.
+  const { BotStore } = await import("../../../apps/mcp/src/botStore.js");
+  class Runtime {
+    #stored = "kept";
+    id = { name: "BotStore\u001fbot:w1:b1", toString: () => "id-text", equals: (other) => other === "same" };
+    get storage() {
+      return this.#stored;
+    }
+    waitUntil(work) {
+      return [this.#stored, work];
+    }
+  }
+  const given = ownState(new Runtime(), "bot:w1:b1");
+  assert.equal(given.id.name, "bot:w1:b1");
+  assert.equal(`${given.id}`, "id-text");
+  assert.ok(given.id.equals(given.id) && given.id.equals("same") && !given.id.equals("other"));
+  // The runtime's getters and methods refuse any receiver but the real state, as a private field does.
+  assert.equal(given.storage, "kept");
+  assert.deepEqual(given.waitUntil("x"), ["kept", "x"]);
+
+  let seen = null;
+  const Objects = previewObjectsClass({ BotStore: class extends BotStore {
+    constructor(st, env) {
+      super(st, env);
+      seen = this;
+    }
+  } });
+  const sql = { exec: () => ({ toArray: () => [] }) };
+  new Objects({ id: { name: sharedName("BotStore", texStoreWire.placedName("bot:w1:b1")) }, storage: { sql } }, {});
+  assert.equal(seen.belongsTo("bot:w1:b1"), true, "its own bot");
+  assert.equal(seen.belongsTo("bot:w1:b2"), false, "another bot's");
 });
 
 test("the class is made only from kinds a name can carry", () => {
