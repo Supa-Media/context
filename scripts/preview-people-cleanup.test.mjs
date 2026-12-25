@@ -86,6 +86,8 @@ async function play(w, env = ENV) {
     }
     if (pathname.endsWith("/pulls/1570")) return json(w.pull);
     assert.ok(pathname.endsWith("/actions/runs"));
+    w.hooks.asked?.(w, searchParams.get("status"));
+    if (w.hooks.githubDown) return json({}, 503);
     if (w.hooks.runs) return json(w.hooks.runs);
     const runs = Object.entries(w.runs).flatMap(([file, list]) => list.map((run) => ({ path: `.github/workflows/${file}`, ...run })));
     const unfinished = runs.filter((run) => run.status === searchParams.get("status"));
@@ -323,6 +325,30 @@ test("GitHub's list and total may disagree for a while on a busy night; if they 
   await stopsFirst(late, /day-two-preview.yml is waiting or running/);
 });
 
+test("a test shown in a list that is still short stops the run at once, without waiting for the total to agree", async () => {
+  const w = world(1);
+  w.hooks.runs = { total_count: 2, workflow_runs: [{ status: "queued", path: ".github/workflows/day-two-preview.yml" }] };
+  w.hooks.wait = () => assert.fail("nothing to wait for");
+  await stopsFirst(w, /day-two-preview.yml is waiting or running/);
+});
+
+test("GitHub not answering about running tests stops the run with nobody queued", async () => {
+  const w = world(1);
+  w.hooks.githubDown = true;
+  await stopsFirst(w, /could not check/);
+});
+
+test("a test that joins the queue after queued runs were asked for, and is still queued at the end, stops the run", async () => {
+  const w = world(1);
+  let queuedAsked = false;
+  w.hooks.asked = (_, status) => {
+    if (status === "in_progress" && queuedAsked) w.runs["text-signup-preview.yml"] = [{ status: "queued" }];
+    queuedAsked ||= status === "queued";
+  };
+  await stopsFirst(w, /text-signup-preview.yml is waiting or running/);
+  assert.equal(w.commands.length, 0, "caught by the first check, before a table is read");
+});
+
 test("stops while #1570 itself is being built or deployed; another branch's build doesn't matter", async () => {
   for (const [file, run] of [
     ["preview-build.yml", { head_branch: BRANCH }],
@@ -460,7 +486,7 @@ test("running tests are asked for first and last, so one that starts or goes bac
   const w = world(1);
   await play(w);
   const asked = w.requests.map(({ url }) => new URL(url).searchParams.get("status")).filter(Boolean);
-  assert.deepEqual(asked, ["in_progress", "requested", "pending", "waiting", "queued", "in_progress"]);
+  assert.deepEqual(asked, ["in_progress", "requested", "pending", "waiting", "queued", "in_progress", "queued"]);
 });
 
 test("waits for the storage deletion, then checks the key", async () => {

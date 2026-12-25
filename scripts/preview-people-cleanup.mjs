@@ -55,8 +55,9 @@ export const TEST_WORKFLOWS = [
 /** Building and deploying #1570 itself: found by its branch, in the run's own field or its title (`run-name`). */
 const DEPLOY_WORKFLOWS = ["preview-build.yml", "deploy-preview.yml"];
 /** Every way a run can be unfinished. Asked for by status, since a re-run of an old run keeps its old place in
- *  the list; and running first and last, so one that starts, or goes back to waiting between two jobs, meanwhile is seen. */
-export const UNFINISHED = ["in_progress", "requested", "pending", "waiting", "queued", "in_progress"];
+ *  the list; and running first and last, so one that starts, or goes back to waiting between two jobs, meanwhile is seen.
+ *  Queued ones are asked for once more at the very end: each answer can take a minute, and a new test joins there. */
+export const UNFINISHED = ["in_progress", "requested", "pending", "waiting", "queued", "in_progress", "queued"];
 
 export const TABLES = [
   "users",
@@ -133,19 +134,20 @@ export async function checkGitHub(env, { fetchImpl = fetch, wait = pause } = {})
   if (pull.state !== "open") stop(`#${PR} is not open.`);
   if (pull.head?.sha !== HEAD) stop(`#${PR} is not on the commit this was written for.`);
   for (const status of UNFINISHED) {
-    let runs = null;
+    let agreed = false;
     // The list and its total disagree for a moment while runs start and end, and past one page they always do.
-    for (let look = 1; runs === null; look += 1) {
-      const answer = await get(`actions/runs?status=${status}&per_page=100`);
-      if (Array.isArray(answer.workflow_runs) && answer.total_count === answer.workflow_runs.length) runs = answer.workflow_runs;
-      else if (look >= RUN_LOOKS) stop("GitHub: could not check the pull request and the running tests.");
-      else await wait(RUN_POLL_MS);
-    }
-    for (const run of runs) {
-      const uses = (file) => String(run?.path).split("@")[0] === `.github/workflows/${file}`;
-      const ours = run?.head_branch === BRANCH || String(run?.display_title).includes(` ${BRANCH} `);
-      const file = TEST_WORKFLOWS.find(uses) ?? (ours ? DEPLOY_WORKFLOWS.find(uses) : undefined);
-      if (file) stop(`${file} is waiting or running; try again when it is done.`);
+    for (let look = 1; !agreed; look += 1) {
+      const { workflow_runs: runs, total_count: total } = await get(`actions/runs?status=${status}&per_page=100`);
+      // A test it does show counts at once, even in a list that is still short.
+      for (const run of Array.isArray(runs) ? runs : []) {
+        const uses = (file) => String(run?.path).split("@")[0] === `.github/workflows/${file}`;
+        const ours = run?.head_branch === BRANCH || String(run?.display_title).includes(` ${BRANCH} `);
+        const file = TEST_WORKFLOWS.find(uses) ?? (ours ? DEPLOY_WORKFLOWS.find(uses) : undefined);
+        if (file) stop(`${file} is waiting or running; try again when it is done.`);
+      }
+      agreed = Array.isArray(runs) && total === runs.length;
+      if (!agreed && look >= RUN_LOOKS) stop("GitHub: could not check the pull request and the running tests.");
+      if (!agreed) await wait(RUN_POLL_MS);
     }
   }
 }
