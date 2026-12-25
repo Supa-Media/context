@@ -10,9 +10,10 @@
  *  - **Only a person's own AI app counts.** The token must be the connection's own (`resolveLiveGrant`): a helper's or
  *    a computer run's pass is refused though it acts for the same grant, and so is every client of Context's own: Tex,
  *    a bot's run, that run's helpers, the app.
- *  - **Only flags in the code's list**, and only their mode. Never who is on a list, never a group.
- *  - **Tex's flag path** (`tex_dev flags`): more people getting a flag needs a read, everyone needs staff to have had
- *    it two hours, `override` says who skipped that and why, and turning off or going back to the default is free.
+ *  - **Only flags in the code's list**, and only their mode. Never who is on a list, never a group, and never a flag
+ *    marked `guarded` there: one that changes who can reach something is a person's to set, in the console.
+ *  - **Tex's flag path** (`tex_dev flags`): more people getting a flag needs a read, everyone needs a staff member to
+ *    have had it two hours, `override` says who skipped that and why, and fewer people is free.
  *  - **Every change is in the staff trail** with the person, the connection and the reason, and the console undoes it.
  */
 
@@ -49,10 +50,7 @@ export interface FlagAsk {
   override?: string;
 }
 
-/**
- * What stops this change by a connection, as one sentence, or null. `since` is when the flag's present setting was
- * saved; null (no row, so the code's default) can't say how long staff have had it.
- */
+/** What stops this change by a connection, as one sentence, or null. `since` is `staffSince`'s answer. */
 export function pathProblem(
   flagId: string,
   from: FlagSetting,
@@ -61,19 +59,53 @@ export function pathProblem(
 ): string | null {
   const was = modeOf(flagId, from);
   const will = modeOf(flagId, to);
-  // Back to what the code says passed review already, and fewer people is a rollback: neither waits.
-  if (to === "default" || RANK[will] < RANK[was]) return null;
+  // Fewer people is a rollback and never waits.
+  if (RANK[will] < RANK[was]) return null;
   // The code's staff default and a saved `people` differ by the testers on the flag's list.
-  if (RANK[will] === RANK[was] && !(will === "people" && from === "default")) return null;
+  if (RANK[will] === RANK[was] && !(to === "people" && from === "default")) return null;
   if (OVERRIDE.test(override)) return null;
   if (!READ_LINK.test(read) && !READ_RUN.test(read)) {
     return 'More people getting a flag needs read: a link to a note in @supa or an Actions run that shows it works, or override: "<who>: <why>".';
   }
-  if (will !== "everyone") return null;
+  // The code's own default passed review, so it needs no hours; the read is for whoever turned the flag down.
+  if (will !== "everyone" || to === "default") return null;
   if (was !== "people") return `Staff first: set it to testers and leave it ${STAFF_HOURS} hours before everyone, or pass override: "<who>: <why>".`;
-  if (since === null) return 'Staff have it from the code, so how long is not known here. Pass override: "<who>: <why>".';
+  if (from === "default") return 'Staff have it from the code, so how long is not known here. Pass override: "<who>: <why>".';
+  if (since === null) return 'No staff member is known to have had it on: add one to its testers in the console, or pass override: "<who>: <why>".';
   const minutes = Math.floor((now - since) / 60_000);
   return now - since >= STAFF_HOURS * HOUR_MS ? null : `Staff have had it for ${minutes} min; everyone may after ${STAFF_HOURS * 60} min, or pass override: "<who>: <why>".`;
+}
+
+/**
+ * Since when some staff member has had a flag that is saved as `people`, or null: from the save, for a flag staff have
+ * in code, and otherwise from when they were listed too, by name or through a group.
+ */
+async function staffSince(ctx: QueryCtx, flagId: string, savedAt: number | null): Promise<number | null> {
+  if (savedAt === null || switchedOff(flagId)) return null;
+  if (FLAGS[flagId]?.staff === true) return savedAt;
+  const listed: number[] = [];
+  for (const userId of await staffIds(ctx)) {
+    const named = await ctx.db.query("featureFlagPeople").withIndex("by_flag_user", (q) => q.eq("flagId", flagId).eq("userId", userId)).first();
+    if (named !== null) listed.push(named.addedAt);
+    for (const member of await ctx.db.query("testerGroupPeople").withIndex("by_user", (q) => q.eq("userId", userId)).take(GROUPS_MAX)) {
+      const link = await ctx.db.query("featureFlagGroups").withIndex("by_flag_group", (q) => q.eq("flagId", flagId).eq("groupId", member.groupId)).first();
+      if (link !== null) listed.push(Math.max(link.addedAt, member.addedAt));
+    }
+  }
+  return listed.length === 0 ? null : Math.max(savedAt, Math.min(...listed));
+}
+
+const GROUPS_MAX = 100;
+
+/** Everyone who is staff now. */
+async function staffIds(ctx: QueryCtx): Promise<Set<Id<"users">>> {
+  const ids = new Set<Id<"users">>();
+  for (const email of parseAdminEmails(process.env[ADMIN_EMAILS_ENV_VAR])) {
+    for (const user of await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).take(5)) {
+      if (user.emailVerificationTime !== undefined && isAdminEmail(user.email)) ids.add(user._id);
+    }
+  }
+  return ids;
 }
 
 async function clientOf(ctx: QueryCtx, clientId: string): Promise<Doc<"oauthClients"> | null> {
@@ -91,6 +123,7 @@ async function flagView(ctx: QueryCtx, flagId: string) {
     onFor: switchedOff(flagId) ? ("off" as const) : modeOf(flagId, setting),
     default: modeOf(flagId, "default"),
     expires: flag.expires,
+    guarded: flag.guarded === true,
     changedAt: at,
   };
 }
@@ -99,6 +132,7 @@ export type FlagAnswer =
   | { status: "ok"; allowed: boolean; flags: Awaited<ReturnType<typeof flagView>>[] }
   | { status: "set" | "unchanged"; flag: Awaited<ReturnType<typeof flagView>>; was?: FlagSetting }
   | { status: "not_allowed" }
+  | { status: "guarded" }
   | { status: "refused"; message: string };
 
 /**
@@ -114,12 +148,17 @@ export async function flagsFromConnectionHandler(
   const { grant } = live;
   const client = await clientOf(ctx, grant.clientId);
   if (client === null || !isOutsideClient(grant.clientId, client)) return null;
-  if (!(await userIsStaff(ctx, grant.userId))) return null;
+  if (!(await userIsStaff(ctx, grant.userId))) {
+    // Somebody who left staff and comes back allows it again.
+    if (grant.maySetFlags !== undefined) await ctx.db.patch(grant._id, { maySetFlags: undefined });
+    return null;
+  }
 
   const allowed = grant.maySetFlags !== undefined;
   if (set === undefined) return { status: "ok", allowed, flags: await Promise.all(flagIds().map((id) => flagView(ctx, id))) };
   if (!allowed) return { status: "not_allowed" };
   if (!isFlagId(set.flagId)) return { status: "refused", message: "There is no such flag." };
+  if (FLAGS[set.flagId]?.guarded === true) return { status: "guarded" };
   const to = SETTINGS.find((setting) => setting === set.to);
   if (to === undefined) return { status: "refused", message: "A flag is set to off, testers, everyone or default." };
 
@@ -129,7 +168,7 @@ export async function flagsFromConnectionHandler(
   if (why === "") return { status: "refused", message: "why is needed: one line on why the flag changes." };
   const read = oneLine(set.read, 500);
   const override = typeof set.override === "string" ? set.override.trim() : "";
-  const problem = pathProblem(set.flagId, from, to, { since: at, now: Date.now(), read, override });
+  const problem = pathProblem(set.flagId, from, to, { since: await staffSince(ctx, set.flagId, at), now: Date.now(), read, override });
   if (problem !== null) return { status: "refused", message: problem };
 
   const user = await ctx.db.get(grant.userId);
@@ -153,6 +192,7 @@ export async function markConnection(ctx: MutationCtx, actor: AdminActor, grantI
   const client = await clientOf(ctx, grant.clientId);
   if (allow && (client === null || !isOutsideClient(grant.clientId, client))) return false;
   if (allow === (grant.maySetFlags !== undefined)) return true;
+  if (allow && (await allowedGrants(ctx)).length >= ALLOWED_MAX) return false;
   await ctx.db.patch(grantId, { maySetFlags: allow ? { at: Date.now() } : undefined });
   await recordAdminAudit(ctx, actor, allow ? "flag.connection_allowed" : "flag.connection_stopped", oneLine(client?.clientName, NAME_MAX) || "an AI app", { grantId });
   return true;
@@ -161,48 +201,56 @@ export async function markConnection(ctx: MutationCtx, actor: AdminActor, grantI
 /** Workspaces one staff member's connections are looked for in. */
 const MEMBERSHIPS_MAX = 100;
 
-/** A person's live AI apps. The index is read on either side of Context's own clients, so theirs are never met. */
-async function outsideGrantsOf(ctx: QueryCtx, userId: Id<"users">): Promise<{ grant: Doc<"oauthGrants">; client: Doc<"oauthClients"> }[]> {
+type Connected = { grant: Doc<"oauthGrants">; client: Doc<"oauthClients"> };
+
+/** One person's live AI apps. The index is read on either side of Context's own clients, so theirs are never met. */
+async function outsideGrantsOf(ctx: QueryCtx, userId: Id<"users">): Promise<Connected[]> {
   const memberships = await ctx.db.query("workspaceMembers").withIndex("by_user", (q) => q.eq("userId", userId)).take(MEMBERSHIPS_MAX);
   const out = [];
   for (const { workspaceId } of memberships) {
     const mine = () => ctx.db.query("oauthGrants");
-    const before = await mine().withIndex("by_workspace_user_client_status", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId).lt("clientId", OWN_PREFIX)).take(100);
-    const after = await mine().withIndex("by_workspace_user_client_status", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId).gte("clientId", AFTER_OWN)).take(100);
+    // Live ones only are counted, so old disconnected ones never crowd one out.
+    const before = await mine()
+      .withIndex("by_workspace_user_client_status", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId).lt("clientId", OWN_PREFIX))
+      .filter((q) => q.eq(q.field("status"), "active"))
+      .take(LIVE_MAX);
+    const after = await mine()
+      .withIndex("by_workspace_user_client_status", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId).gte("clientId", AFTER_OWN))
+      .filter((q) => q.eq(q.field("status"), "active"))
+      .take(LIVE_MAX);
     for (const grant of [...before, ...after]) {
-      if (grant.status !== "active") continue;
       const client = await clientOf(ctx, grant.clientId);
       if (client !== null && isOutsideClient(grant.clientId, client)) out.push({ grant, client });
     }
   }
   return out;
 }
+const LIVE_MAX = 100;
 
-/** The console's list: the caller's own AI connections, and every other staff member's that may set flags. */
+/** Every live connection that may set flags, whoever's it is: read by the yes itself, so none can be missing. */
+async function allowedGrants(ctx: QueryCtx): Promise<Doc<"oauthGrants">[]> {
+  const marked = ctx.db.query("oauthGrants").withIndex("by_may_set_flags", (q) => q.gt("maySetFlags.at", 0));
+  return await marked.filter((q) => q.eq(q.field("status"), "active")).take(ALLOWED_MAX);
+}
+/** Far more than staff could press Allow for; `markConnection` refuses the next one. */
+export const ALLOWED_MAX = 200;
+
+/** The console's list: every connection that may set flags, and the caller's own that may not yet. */
 export async function flagConnections(ctx: QueryCtx, actor: AdminActor) {
-  const people = new Set<Id<"users">>([actor.userId]);
-  for (const email of parseAdminEmails(process.env[ADMIN_EMAILS_ENV_VAR])) {
-    for (const user of await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).take(5)) {
-      if (user.emailVerificationTime !== undefined && isAdminEmail(user.email)) people.add(user._id);
-    }
-  }
+  const shown = new Map<Id<"oauthGrants">, { grant: Doc<"oauthGrants">; name: string }>();
+  for (const grant of await allowedGrants(ctx)) shown.set(grant._id, { grant, name: (await clientOf(ctx, grant.clientId))?.clientName ?? "" });
+  for (const { grant, client } of await outsideGrantsOf(ctx, actor.userId)) shown.set(grant._id, { grant, name: client.clientName });
   const out = [];
-  for (const userId of people) {
-    const mine = userId === actor.userId;
-    const { name: who } = await describePerson(ctx, userId);
-    for (const { grant, client } of await outsideGrantsOf(ctx, userId)) {
-      const allowed = grant.maySetFlags !== undefined;
-      if (!mine && !allowed) continue;
-      out.push({
-        grantId: grant._id,
-        name: oneLine(client.clientName, NAME_MAX) || "an AI app",
-        who,
-        mine,
-        allowed,
-        connectedAt: grant.createdAt,
-        lastUsedAt: grant.lastUsedAt ?? null,
-      });
-    }
+  for (const { grant, name } of shown.values()) {
+    out.push({
+      grantId: grant._id,
+      name: oneLine(name, NAME_MAX) || "an AI app",
+      who: (await describePerson(ctx, grant.userId)).name,
+      mine: grant.userId === actor.userId,
+      allowed: grant.maySetFlags !== undefined,
+      connectedAt: grant.createdAt,
+      lastUsedAt: grant.lastUsedAt ?? null,
+    });
   }
   return out.sort((a, b) => Number(b.allowed) - Number(a.allowed) || (b.lastUsedAt ?? b.connectedAt) - (a.lastUsedAt ?? a.connectedAt));
 }
@@ -210,33 +258,53 @@ export async function flagConnections(ctx: QueryCtx, actor: AdminActor) {
 const TRAIL_SCAN = 300;
 const CHANGES_SHOWN = 20;
 
-/** The newest flag changes, and what each can be put back to: only a flag's newest, while the flag still reads it. */
+const settingIn = (value: unknown): FlagSetting | null => SETTINGS.find((s) => s === value) ?? null;
+
+/**
+ * What one change can be put back to, or null: only while it is its flag's newest change and the flag still reads it.
+ * Asked again in the mutation that undoes it, so a page that is behind never overwrites somebody else's newer change.
+ */
+export async function undoOf(ctx: QueryCtx, changeId: Id<"adminAuditEvents">, trail?: Doc<"adminAuditEvents">[]): Promise<{ flagId: string; to: FlagSetting } | null> {
+  const newest = trail ?? (await newestTrail(ctx));
+  const change = newest.find((row) => row._id === changeId);
+  if (change === undefined || change.action !== "flag.mode_set" || change.subject === undefined || !isFlagId(change.subject)) return null;
+  const from = settingIn(change.details?.from);
+  const to = settingIn(change.details?.mode);
+  if (from === null || to === null || from === to) return null;
+  if (newest.find((row) => row.action === "flag.mode_set" && row.subject === change.subject) !== change) return null;
+  return (await settingOf(ctx, change.subject)).setting === to ? { flagId: change.subject, to: from } : null;
+}
+
+async function newestTrail(ctx: QueryCtx): Promise<Doc<"adminAuditEvents">[]> {
+  return await ctx.db.query("adminAuditEvents").withIndex("by_at").order("desc").take(TRAIL_SCAN);
+}
+
+/** The newest flag changes, and what each can be put back to. */
 export async function flagChanges(ctx: QueryCtx) {
   const seen = new Set<string>();
   const out = [];
-  for (const row of await ctx.db.query("adminAuditEvents").withIndex("by_at").order("desc").take(TRAIL_SCAN)) {
+  const trail = await newestTrail(ctx);
+  for (const row of trail) {
     if (row.action !== "flag.mode_set" || row.subject === undefined) continue;
     const flagId = row.subject;
-    const newest = !seen.has(flagId);
+    const to = settingIn(row.details?.mode);
+    if (to === null) continue;
+    const undo = seen.has(flagId) ? null : await undoOf(ctx, row._id, trail);
     seen.add(flagId);
-    const to = SETTINGS.find((s) => s === row.details?.mode);
-    const from = SETTINGS.find((s) => s === row.details?.from) ?? null;
-    if (to === undefined) continue;
     const text = (key: string) => (typeof row.details?.[key] === "string" ? (row.details[key] as string) : null);
-    const undoable = newest && from !== null && from !== to && isFlagId(flagId) && (await settingOf(ctx, flagId)).setting === to;
     out.push({
       id: row._id,
       at: row.at,
       flagId,
       label: FLAGS[flagId]?.label ?? flagId,
-      from,
+      from: settingIn(row.details?.from),
       to,
       who: (await describePerson(ctx, row.actorUserId)).name,
       connection: text("connection"),
       why: text("why"),
       override: text("override"),
-      undo: undoable ? from : null,
-      undoEveryone: undoable && modeOf(flagId, from) === "everyone",
+      undo: undo?.to ?? null,
+      undoEveryone: undo !== null && modeOf(flagId, undo.to) === "everyone",
     });
     if (out.length >= CHANGES_SHOWN) break;
   }

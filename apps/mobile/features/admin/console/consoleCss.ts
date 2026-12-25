@@ -328,6 +328,7 @@ ${ROOT_VARS}
   .sc .graphs{grid-template-columns:minmax(0,1fr)}
   .sc .seg button,.sc .ib,.sc .thm button{min-width:44px;min-height:44px;justify-content:center}
   .sc .rowi,.sc td .ghost,.sc td .primary,.sc .listed .ghost,.sc .listed .primary{min-height:44px}
+  .sc .listed .confirm{flex-basis:100%}.sc .listed .ask{flex-basis:100%}
   .sc .phead h1{flex-basis:100%}.sc .phead .seg{margin-left:-14px}
   .sc .pph{align-items:center}
   .sc .kpis>*:last-child:nth-child(odd){grid-column:span 2}

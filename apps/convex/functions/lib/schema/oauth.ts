@@ -353,7 +353,8 @@ export const oauthTables = {
     .index("by_refresh_token", ["hashedRefreshToken"])
     .index("by_access_token", ["hashedAccessToken"])
     .index("by_previous_refresh_token", ["previousHashedRefreshToken"])
-    .index("by_path_token_seen", ["pathTokenSeenAt"]),
+    .index("by_path_token_seen", ["pathTokenSeenAt"])
+    .index("by_may_set_flags", ["maySetFlags.at"]),
 
   /**
    * A texting grant's access tokens that a newer mint replaced but that have

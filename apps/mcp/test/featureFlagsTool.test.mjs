@@ -41,6 +41,7 @@ test("each refusal is an error in words, and a bad call never reaches the contro
   const notAllowed = await said({ status: "not_allowed" });
   assert.ok(notAllowed.includes(FLAGS_ALLOW_AT));
   assert.match(notAllowed, /Only the person can allow it/);
+  assert.match(await said({ status: "guarded" }), /only a person sets it, at https:/);
   assert.match(await said({ status: "refused", message: "Staff first." }), /Not set: Staff first\./);
   const before = asked.length;
   assert.match(await said({ status: "set" }, { flag: "bots.on-tex", to: "everyone" }), /why is needed/);

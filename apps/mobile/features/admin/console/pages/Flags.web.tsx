@@ -136,13 +136,16 @@ const settingWord = (s: string | null) => (s === null ? "" : (SETTING_WORDS[s] ?
 /** A row's name over its facts. */
 const words = (name: string, facts: string, status = "") => `<span style="flex:1 1 150px;min-width:0"><span class="nm">${esc(name)}</span>${status ? ` ${status}` : ""}<div class="sub">${esc(facts)}</div></span>`;
 
+/** A row's question, on its own line on a phone so its two buttons stay side by side. */
+const asks = (question: string) => `<span class="ask">${esc(question)}</span>`;
+
 function connectionRow(c: Connection, confirming: boolean) {
   const facts = [c.mine ? "" : c.who, `connected ${ago(c.connectedAt)}`, c.lastUsedAt === null ? "never used" : `used ${ago(c.lastUsedAt)}`].filter(Boolean).join(" · ");
   const id = esc(c.grantId);
   const act = c.allowed
     ? `<button class="ghost" data-act="aistop" data-id="${id}" aria-label="Stop ${esc(c.name)}">Stop</button>`
     : confirming
-      ? confirmBox(`Let ${esc(c.name)} change any flag?`, "Allow", "aiallow", c.grantId)
+      ? confirmBox(asks(`Let ${c.name}, and bots using it, change flags?`), "Allow", "aiallow", c.grantId)
       : `<button class="ghost" data-act="aiask" data-id="${id}" aria-label="Allow ${esc(c.name)}">Allow</button>`;
   return `<div class="row listed">${words(c.name, facts, c.allowed ? pill("Can change flags", "ok") : "")}${act}</div>`;
 }
@@ -163,7 +166,7 @@ function changeRow(c: Change, confirming: boolean) {
     c.undo === null
       ? ""
       : confirming
-        ? confirmBox(`Turn ${esc(c.label)} on for everyone?`, "Turn on", "flagundoall", c.id)
+        ? confirmBox(asks(`Turn ${c.label} on for everyone?`), "Turn on", "flagundoall", c.id)
         : `<button class="ghost" data-act="flagundo" data-id="${esc(c.id)}" aria-label="Undo ${esc(c.label)}: back to ${back}">Back to ${back}</button>`;
   return `<div class="row listed">${words(`${c.label}: ${moved}`, line)}${undo}</div>`;
 }
@@ -185,7 +188,7 @@ function changeOf(d: FlagsData | undefined, id: string | undefined): Change | un
 async function undoChange(d: FlagsData | undefined, change: Change | undefined) {
   if (!d || !change || change.undo === null) return;
   try {
-    await d.setMode({ flagId: change.flagId, mode: change.undo });
+    await d.setMode({ flagId: change.flagId, mode: change.undo, undoes: change.id });
     toast(`${change.label} is back to ${settingWord(change.undo).toLowerCase()}`);
   } catch (error) {
     toast(errText(error));

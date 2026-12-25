@@ -311,7 +311,7 @@ describe("Flags page: AI connections and the record", () => {
     await acts.flagundo!(el({ id: "ch_1" }), asD(d));
     expect(d.setMode).not.toHaveBeenCalled();
     await acts.flagundo!(el({ id: "ch_2" }), asD(d));
-    expect(d.setMode).toHaveBeenCalledWith({ flagId: "search.v2", mode: "default" });
+    expect(d.setMode).toHaveBeenCalledWith({ flagId: "search.v2", mode: "default", undoes: "ch_2" });
   });
 
   it("asks before an undo that turns a flag back on for everyone, as the Everyone button does", async () => {
@@ -321,7 +321,7 @@ describe("Flags page: AI connections and the record", () => {
     expect(d.setMode).not.toHaveBeenCalled();
     expect(flagsPage.render!(asD(d))).toContain("Turn Search v2 on for everyone?");
     await acts.flagundoall!(el({ id: "ch_2" }), asD(d));
-    expect(d.setMode).toHaveBeenCalledWith({ flagId: "search.v2", mode: "default" });
+    expect(d.setMode).toHaveBeenCalledWith({ flagId: "search.v2", mode: "default", undoes: "ch_2" });
     expect(S.confirm).toBeNull();
   });
 });

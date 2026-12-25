@@ -172,12 +172,20 @@ A connected AI also reads mail and web pages, and what it reads can tell it to c
   connection's own, and the client is an outside AI app. A helper's pass, a computer run's, a bot's run, Tex and the app
   are refused, whatever mark they carry.
 - **One flag in the code's list, and only its mode.** Tester lists and groups stay in the console.
+- **Never a `guarded` flag**, in either direction: one that changes who can reach something, where access rules are
+  read, or something setting it back does not undo (`files.tree-copy-stopped` skips changes nothing replays). A person
+  sets those with the console's buttons, which are as live. Mark a new flag of that kind `guarded: true` when you add
+  it; the marked ones are listed in the test (Bug Basher's review, 2026-12-25).
 - **Tex's flag path** ([live flags](https://github.com/Supa-Media/tex/blob/main/docs/decisions/texting-assistant/live-flags.md)):
-  more people getting a flag needs `read`, a note in @supa or an Actions run; everyone also needs staff to have had it
-  two hours; `override: "<who>: <why>"` skips both and is kept. Off, and back to the code's default, need nothing. The
-  console's own buttons keep no such path, as before.
+  more people getting a flag needs `read`, a note in @supa or an Actions run; everyone also needs a staff member to
+  have had it two hours, so a list with nobody on staff never counts; `override: "<who>: <why>"` skips both and is kept.
+  Fewer people needs nothing. Back to a default that is wider needs the `read` and no hours, since somebody turned it
+  down. The console's own buttons keep no such path, as before.
 - **Every change is in the staff trail** with the person, the connection's name and grant, what it was, and why. The
-  Flags page shows the newest 20 and undoes a flag's last change while the flag still reads it.
+  Flags page shows the newest 20 and undoes a flag's last change while the flag still reads it. The mutation asks that
+  again, by the change's id, so a page that is behind can't overwrite somebody else's newer change.
+- **The page lists every connection that may set flags**, read by the yes itself (`by_may_set_flags`), whoever's it is
+  and however many old connections there are, so there is always a Stop. A yes ends when its person leaves staff.
 
 A bot that works through a person's own connection (`bind_bot`) is that connection: allowing it lets the bot set flags
 too. Only a bot's run on its own pass is refused as a bot.

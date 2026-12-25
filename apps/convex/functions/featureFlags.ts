@@ -18,7 +18,7 @@ import { getAuthUserId } from "./lib/signedIn";
 import { FLAGS, FLAG_DUE_DAYS, daysLeft, isFlagId, todayOf } from "@context/shared/src/flags.cjs";
 import { flagIds, flagsFor, switchedOff } from "./lib/featureFlags";
 import { applyFlagSetting, membersOf, pushTo } from "./lib/featureFlagModes";
-import { flagChanges, flagConnections, flagsFromConnectionHandler, markConnection } from "./lib/flagConnections";
+import { flagChanges, flagConnections, flagsFromConnectionHandler, markConnection, undoOf } from "./lib/flagConnections";
 import { describePerson, personNamed } from "./lib/featureFlagPeople";
 
 const modeValidator = v.union(v.literal("off"), v.literal("people"), v.literal("everyone"));
@@ -135,13 +135,17 @@ export const listFlags = query({
   },
 });
 
-/** Set one flag's mode, or drop it (`default`), which is also how the console undoes a change. */
+/** Set one flag's mode, or drop it (`default`). With `undoes`, only to undo that change, while it is still the newest. */
 export const setFlagMode = mutation({
-  args: { flagId: v.string(), mode: settingValidator },
+  args: { flagId: v.string(), mode: settingValidator, undoes: v.optional(v.id("adminAuditEvents")) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const actor = await staff(ctx);
     knownFlag(args.flagId);
+    if (args.undoes !== undefined) {
+      const undo = await undoOf(ctx, args.undoes);
+      if (undo?.flagId !== args.flagId || undo.to !== args.mode) refuse("The flag has changed since. Look at it again.");
+    }
     await applyFlagSetting(ctx, actor, args.flagId, args.mode);
     return null;
   },

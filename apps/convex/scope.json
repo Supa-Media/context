@@ -109,7 +109,7 @@
     "noteShares": ["by_entryNoteId","by_recipient","by_token","by_workspace_entry_recipient","by_workspace_slug","by_workspace_status"],
     "oauthAuthorizations": ["by_expiresAt","by_hashedCode","by_requestId"],
     "oauthClients": ["by_clientId"],
-    "oauthGrants": ["by_access_token","by_path_token_seen","by_previous_refresh_token","by_refresh_token","by_status_client","by_user","by_workspace","by_workspace_status","by_workspace_user","by_workspace_user_client_status","by_workspace_user_status"],
+    "oauthGrants": ["by_access_token","by_may_set_flags","by_path_token_seen","by_previous_refresh_token","by_refresh_token","by_status_client","by_user","by_workspace","by_workspace_status","by_workspace_user","by_workspace_user_client_status","by_workspace_user_status"],
     "obsidianPluginGrants": ["by_workspace","by_workspace_plugin"],
     "obsidianPluginLifecycles": ["by_workspace_plugin"],
     "obsidianPluginRuntimeRequests": ["by_session_request"],

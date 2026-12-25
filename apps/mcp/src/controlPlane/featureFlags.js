@@ -4,7 +4,7 @@
  * and the connection from it.
  */
 
-const STATUSES = new Set(["ok", "set", "unchanged", "not_allowed", "refused"]);
+const STATUSES = new Set(["ok", "set", "unchanged", "not_allowed", "guarded", "refused"]);
 
 export function createFeatureFlagMethods({ post }) {
   return {

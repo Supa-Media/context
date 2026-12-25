@@ -10,6 +10,11 @@
  * 4. `resolveGrantByAccessTokenHandler` used instead of `resolveLiveGrant`: "a helper's pass".
  * 5. `grant.userId !== actor.userId` dropped from `markConnection`: "only its own person allows a connection".
  * 6. `pathProblem` always null: "more people need a read".
+ * 7. The `guarded` refusal dropped: "a guarded flag".
+ * 8. `filter(status active)` dropped from `allowedGrants` or `outsideGrantsOf`: "old disconnected connections".
+ * 9. In `undoOf`, the newest-change check dropped, then the still-reads-it check dropped: "undo".
+ * 10. `grant.status !== "active"` dropped from `markConnection`: "a disconnected connection cannot be allowed".
+ * 11. `staffSince` answering `savedAt` whenever there is one: "two hours with nobody on staff".
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -21,6 +26,7 @@ vi.mock("@context/shared/src/flags.cjs", async (importOriginal) => {
     "tex.sample": { label: "Sample", ...day },
     "app.staff-first": { label: "Staff first", ...day, staff: true },
     "app.default-on": { label: "Default on", ...day, defaultOn: true },
+    "app.guarded": { label: "Guarded", ...day, guarded: true },
   };
   return { ...real, FLAGS, isFlagId: (value: unknown) => typeof value === "string" && Object.hasOwn(FLAGS, value) };
 });
@@ -105,7 +111,7 @@ describe("who may set a flag from an AI connection", () => {
     const { token } = await connect(t, space, staff);
     const listed = await call(t, token);
     expect(listed).toMatchObject({ status: "ok", allowed: false });
-    expect(listed!.flags.map((f: { id: string }) => f.id)).toEqual(["tex.sample", "app.staff-first", "app.default-on"]);
+    expect(listed!.flags.map((f: { id: string }) => f.id)).toEqual(["tex.sample", "app.staff-first", "app.default-on", "app.guarded"]);
     expect(await call(t, token, up)).toEqual({ status: "not_allowed" });
     expect(await row(t, "tex.sample")).toBeNull();
   });
@@ -186,6 +192,39 @@ describe("allowing a connection", () => {
   });
 });
 
+describe("the console's hold on connections", () => {
+  test("old disconnected connections never hide one that may set flags, and its Stop works", async () => {
+    const { t, staff, space, console } = await world();
+    for (let i = 0; i < 205; i += 1) {
+      const { grantId } = await connect(t, space, staff, { clientId: `mcp_a_${String(i).padStart(4, "0")}`, mark: true });
+      await t.run((ctx) => ctx.db.patch(grantId, { status: "revoked" }));
+    }
+    const live = await connect(t, space, staff, { clientId: "mcp_z_live", clientName: "Live", mark: true });
+    const waiting = await connect(t, space, staff, { clientId: "mcp_z_waiting", clientName: "Waiting" });
+    const { connections } = await console.query(api.functions.featureFlags.listFlags, {});
+    expect(connections.map((c) => [c.grantId, c.allowed])).toEqual([[live.grantId, true], [waiting.grantId, false]]);
+    await console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId: live.grantId, allow: false });
+    expect(await call(t, live.token, up)).toEqual({ status: "not_allowed" });
+  });
+
+  test("a disconnected connection cannot be allowed", async () => {
+    const { t, staff, space, console } = await world();
+    const { grantId } = await connect(t, space, staff);
+    await t.run((ctx) => ctx.db.patch(grantId, { status: "revoked" }));
+    await expect(console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId, allow: true })).rejects.toThrow(/not a live AI connection/);
+    expect((await t.run((ctx) => ctx.db.get(grantId)))!.maySetFlags).toBeUndefined();
+  });
+
+  test("a yes given before somebody left staff is gone when they come back", async () => {
+    const { t, staff, space } = await world();
+    const { token } = await connect(t, space, staff, { mark: true });
+    process.env[ADMIN_EMAILS_ENV_VAR] = OTHER_STAFF;
+    expect(await call(t, token)).toBeNull();
+    process.env[ADMIN_EMAILS_ENV_VAR] = STAFF;
+    expect(await call(t, token, up)).toEqual({ status: "not_allowed" });
+  });
+});
+
 describe("what an allowed connection can do", () => {
   test("it sets a known flag's mode and nothing else, and the person object is told at once", async () => {
     const { t, staff, space } = await world();
@@ -202,8 +241,49 @@ describe("what an allowed connection can do", () => {
     const pushes = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
     expect(pushes.some((p) => /reconcile/.test(p.name))).toBe(true);
     expect(await call(t, token, { flag: "app.default-on", to: "off", why: "again" })).toMatchObject({ status: "unchanged" });
-    expect(await call(t, token, { flag: "app.default-on", to: "default", why: "fixed" })).toMatchObject({ status: "set", was: "off" });
+    // Back on for everyone, after somebody turned it off, is more people: it needs a read, and no hours.
+    expect(await call(t, token, { flag: "app.default-on", to: "default", why: "fixed" })).toMatchObject({ status: "refused", message: expect.stringMatching(/needs read/) });
+    expect(await call(t, token, { flag: "app.default-on", to: "default", why: "fixed", read: READ })).toMatchObject({ status: "set", was: "off" });
     expect(await row(t, "app.default-on")).toBeNull();
+  });
+
+  test("a guarded flag is a person's to set: refused in both directions, whatever is passed", async () => {
+    const { t, staff, space, console } = await world();
+    const { token } = await connect(t, space, staff, { mark: true });
+    const ask = { ...up, flag: "app.guarded", override: "Ada: we checked it" };
+    for (const to of ["people", "everyone", "default"]) expect(await call(t, token, { ...ask, to }), to).toEqual({ status: "guarded" });
+    await console.mutation(api.functions.featureFlags.setFlagMode, { flagId: "app.guarded", mode: "everyone" });
+    expect(await call(t, token, { ...ask, to: "off" })).toEqual({ status: "guarded" });
+    expect((await row(t, "app.guarded"))!.mode).toBe("everyone");
+  });
+
+  test("the real flags that change who can reach something are guarded", async () => {
+    const { FLAGS } = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
+    // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
+    for (const id of ["bots.dedicated-computers", "bots.own-computers", "bots.on-tex", "bots.grant-per-run", "tex.no-group-lending", "tex.group-rule-a", "files.tree-copy-stopped", "files.privacy-from-object", "files.share-cards-in-objects", "shares.grants-from-object", "shares.shared-with-me-in-objects", "notes.app-visibility-in-objects", "mail.in-notes"]) {
+      if (FLAGS[id] !== undefined) expect(FLAGS[id]!.guarded, id).toBe(true);
+    }
+  });
+
+  test("two hours with nobody on staff listed is not two hours with staff", async () => {
+    const { t, staff, space, ada } = await world();
+    const { token } = await connect(t, space, staff, { mark: true });
+    const add = (userId: Id<"users">, ago: number) => t.run((ctx) => ctx.db.insert("featureFlagPeople", { flagId: "tex.sample", userId, addedAt: Date.now() - ago, addedBy: staff }));
+    await t.run((ctx) => ctx.db.insert("featureFlags", { flagId: "tex.sample", mode: "people", updatedAt: Date.now() - 5 * HOUR, updatedBy: staff }));
+    const wide = { ...up, to: "everyone" };
+    expect(await call(t, token, wide)).toMatchObject({ status: "refused", message: expect.stringMatching(/No staff member/) });
+    await add(ada, 5 * HOUR);
+    expect(await call(t, token, wide)).toMatchObject({ status: "refused", message: expect.stringMatching(/No staff member/) });
+    const groupId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("testerGroups", { name: "Team", createdAt: 0, createdBy: staff });
+      await ctx.db.insert("featureFlagGroups", { flagId: "tex.sample", groupId: id, addedAt: Date.now() - 5 * HOUR, addedBy: staff });
+      return id;
+    });
+    // In the group for one hour, though the group has had the flag for five.
+    const member = await t.run((ctx) => ctx.db.insert("testerGroupPeople", { groupId, userId: staff, addedAt: Date.now() - HOUR, addedBy: staff }));
+    expect(await call(t, token, wide)).toMatchObject({ status: "refused", message: expect.stringMatching(/for 60 min/) });
+    await t.run((ctx) => ctx.db.patch(member, { addedAt: Date.now() - 3 * HOUR }));
+    expect(await call(t, token, wide)).toMatchObject({ status: "set" });
   });
 
   test("a list too long to name one by one is pushed to everyone switched, so nobody on it is missed", async () => {
@@ -227,6 +307,7 @@ describe("what an allowed connection can do", () => {
     expect(await call(t, token, { ...up, read: "" })).toMatchObject({ status: "refused", message: expect.stringMatching(/needs read/) });
     expect(await call(t, token, { ...up, read: "https://context.lc.evil.example/note/@supa/x" })).toMatchObject({ status: "refused" });
     expect(await call(t, token, { ...up, to: "everyone" })).toMatchObject({ status: "refused", message: expect.stringMatching(/Staff first/) });
+    await t.run((ctx) => ctx.db.insert("featureFlagPeople", { flagId: "tex.sample", userId: staff, addedAt: 0, addedBy: staff }));
     expect(await call(t, token, up)).toMatchObject({ status: "set" });
     expect(await call(t, token, { ...up, to: "everyone" })).toMatchObject({ status: "refused", message: expect.stringMatching(/for 0 min/) });
     const held = await row(t, "tex.sample");
@@ -237,11 +318,13 @@ describe("what an allowed connection can do", () => {
     expect(await call(t, token, { flag: "app.staff-first", to: "everyone", why: "launch", override: "Dev: launching tonight" })).toMatchObject({ status: "set" });
   });
 
-  test("the rule on its own: down and back to default are free, sideways to the testers list is not", () => {
+  test("the rule on its own: down is free, back to a wider default needs a read, sideways to the testers list is not", () => {
     const at = { since: null, now: 0, read: "", override: "" };
     expect(pathProblem("tex.sample", "everyone", "people", at)).toBeNull();
     expect(pathProblem("tex.sample", "people", "off", at)).toBeNull();
-    expect(pathProblem("app.default-on", "off", "default", at)).toBeNull();
+    expect(pathProblem("app.default-on", "off", "default", at)).toMatch(/needs read/);
+    expect(pathProblem("app.default-on", "off", "default", { ...at, read: READ })).toBeNull();
+    expect(pathProblem("app.default-on", "everyone", "default", at)).toBeNull();
     expect(pathProblem("app.staff-first", "default", "people", at)).toMatch(/needs read/);
     expect(pathProblem("app.default-on", "off", "everyone", at)).toMatch(/needs read/);
     expect(pathProblem("tex.sample", "off", "everyone", { ...at, override: "just do it" })).toMatch(/needs read/);
@@ -259,7 +342,7 @@ describe("the record and the undo", () => {
 
     const [change] = (await console.query(api.functions.featureFlags.listFlags, {})).changes;
     expect(change).toMatchObject({ flagId: "tex.sample", from: "default", to: "people", who: "@staffer", connection: "Claude for work", why: up.why, undo: "default", undoEveryone: false });
-    await console.mutation(api.functions.featureFlags.setFlagMode, { flagId: "tex.sample", mode: change!.undo! });
+    await console.mutation(api.functions.featureFlags.setFlagMode, { flagId: "tex.sample", mode: change!.undo!, undoes: change!.id });
     expect(await row(t, "tex.sample")).toBeNull();
     const after = (await console.query(api.functions.featureFlags.listFlags, {})).changes;
     expect(after.map((c) => [c.connection, c.undo])).toEqual([[null, "people"], ["Claude for work", null]]);
@@ -267,5 +350,32 @@ describe("the record and the undo", () => {
     // Undoing back to a default that is on for everyone says so, so the console asks first.
     await call(t, token, { flag: "app.default-on", to: "off", why: "it breaks sign-up" });
     expect((await console.query(api.functions.featureFlags.listFlags, {})).changes[0]).toMatchObject({ undo: "default", undoEveryone: true });
+  });
+
+  test("a page that is behind can't undo over somebody else's newer change, even one that reads the same", async () => {
+    const { t, staff, space, console } = await world();
+    const { token } = await connect(t, space, staff, { mark: true });
+    const flagId = "app.default-on";
+    const set = (mode: "off" | "people", undoes?: Id<"adminAuditEvents">) => console.mutation(api.functions.featureFlags.setFlagMode, { flagId, mode, ...(undoes ? { undoes } : {}) });
+    const listed = async () => (await console.query(api.functions.featureFlags.listFlags, {})).changes;
+    await call(t, token, { flag: flagId, to: "off", why: "it breaks sign-up" });
+    const [stale] = await listed();
+    const undo = () => console.mutation(api.functions.featureFlags.setFlagMode, { flagId, mode: stale!.undo!, undoes: stale!.id });
+    await set("people");
+    await expect(undo()).rejects.toThrow(/has changed since/);
+    expect((await row(t, flagId))!.mode).toBe("people");
+    // Off again reads as the page shows it, and is still a newer change.
+    await set("off");
+    await expect(undo()).rejects.toThrow(/has changed since/);
+    expect((await listed()).map((c) => c.undo)).toEqual(["people", null, null]);
+
+    // The newest change, on a flag that no longer reads it (a row changed outside this path), can't be undone either.
+    const [newest] = await listed();
+    await t.run(async (ctx) => ctx.db.patch((await ctx.db.query("featureFlags").withIndex("by_flag", (q) => q.eq("flagId", flagId)).first())!._id, { mode: "everyone" }));
+    await expect(set("people", newest!.id)).rejects.toThrow(/has changed since/);
+    expect((await listed()).map((c) => c.undo)).toEqual([null, null, null]);
+    // Nor to anything but what the change came from.
+    await set("off");
+    await expect(set("people", (await listed())[0]!.id)).rejects.toThrow(/has changed since/);
   });
 });
