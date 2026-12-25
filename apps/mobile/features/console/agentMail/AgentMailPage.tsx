@@ -6,6 +6,7 @@
 import type { ComponentType } from "react";
 import { lazyView } from "../../app/lazyView";
 import type { FolderListSource } from "../files/listBlock/model";
+import { workspaceViewsNow } from "../files/workspaceViewsNow";
 import type { MailRoute } from "../mailPage/MailRouteContext";
 import type { Presence } from "../presence/usePresence";
 
@@ -31,6 +32,6 @@ export type AgentMailPageProps = {
  */
 export const AgentMailPage: ComponentType<AgentMailPageProps> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
-    ? lazyView(() => import("../files/workspaceViews").then((m) => m.LiveAgentMail))
+    ? lazyView(() => import("../files/workspaceViews").then((m) => m.LiveAgentMail), undefined, () => workspaceViewsNow()?.LiveAgentMail ?? null)
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
       lazyView(async () => (require("./live/LiveAgentMail") as typeof import("./live/LiveAgentMail")).LiveAgentMail);
