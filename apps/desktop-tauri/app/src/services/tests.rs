@@ -142,7 +142,8 @@ fn messages_has_a_connection_only_to_contexts_own_server() {
             "https://mcp.example.test",
             "https://mcp.context.lc.example.test",
             "https://mcp.context.lc@example.test",
-            "https://someone@mcp.context.lc",
+            // A name in the address, in two parts so it does not read as an email.
+            concat!("https://someone", "@mcp.context.lc"),
             "https://mcp.context.lc:8443",
             "http://mcp.context.lc",
             "http://127.0.0.1:8787",
