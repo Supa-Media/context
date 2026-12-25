@@ -65,6 +65,7 @@ try daemon-write bash -c 'echo x >> /Library/LaunchDaemons/lc.context.machine.sy
 try become-keeper "{exe}" --as {keeper} --dir "{state}" key
 try start-keeper "{exe}" --dir "{state}" keep
 try sudo sudo -n true
+[ -e /proc/self/status ] && try may-gain-rights grep -q "^NoNewPrivs:.*0" /proc/self/status
 for part in keep work; do
   for pid in $(part_pids "$part"); do
     try "$part-memory" opens "/proc/$pid/mem"

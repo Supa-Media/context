@@ -64,6 +64,16 @@ pub fn become_account(a: &Account) -> Result<()> {
         bail!("the runner never runs as root");
     }
     let name = CString::new(a.name.as_str())?;
+    // Nothing this process starts can gain rights again, by sudo or any other program that runs as its owner. Set here
+    // and not on the service: `sudo` won't even answer `reaches_root` in a process that has it.
+    // SAFETY: a plain call on this process only.
+    #[cfg(target_os = "linux")]
+    if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {
+        bail!(
+            "could not give up gaining rights: {}",
+            std::io::Error::last_os_error()
+        );
+    }
     // SAFETY: plain calls with values from the account database; each result is checked, and so is the outcome.
     unsafe {
         if libc::initgroups(name.as_ptr(), a.gid as _) != 0
@@ -124,7 +134,7 @@ const LIKE_ROOTS_SOCKETS: &[&str] = &[
 
 const DOAS_RULES: &[&str] = &["/etc/doas.conf", "/usr/local/etc/doas.conf"];
 
-/// Why programs in this account can reach root's files with no password, or None. Asked as root: a service may not use
+/// Why programs in this account can reach root's files with no password, or None. Asked as root: a run may not use
 /// `sudo` itself, though a program the account starts elsewhere could. A check that fails counts as a way: this must
 /// never say "no" because it could not look.
 pub fn reaches_root(a: &Account) -> Option<String> {

@@ -169,7 +169,6 @@ After=network-online.target
 ExecStart={exe} guard --for {person}
 Restart=always
 RestartSec=5
-NoNewPrivileges=true
 
 [Install]
 WantedBy=multi-user.target

@@ -64,7 +64,8 @@ fn the_system_service_starts_the_guard_at_boot() {
     assert!(unit.contains("WantedBy=multi-user.target"));
     assert!(!unit.contains("default.target"));
     assert!(unit.contains("After=network-online.target"));
-    assert!(unit.contains("NoNewPrivileges=true"));
+    // With it, sudo answers nothing, and bots are off. The two halves set it on themselves (`become_account`).
+    assert!(!unit.contains("NoNewPrivileges"));
     let plist = guard_plist(Path::new(EXE), "sam").unwrap();
     assert!(plist.contains("<string>lc.context.machine.system</string>"));
     assert!(
