@@ -392,6 +392,7 @@ test/inFlight.test.mjs
 test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
+test/heldObject.test.mjs
 test/errorCapture.test.mjs
 test/incidentInboxRepeat.test.mjs
 test/dueTimes.test.mjs
