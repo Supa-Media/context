@@ -104,6 +104,16 @@ function makesLogins(part) {
   return [...pieces, ...words, ...pieces.slice(1).map((piece, at) => `${pieces[at]}-${piece}`), ...words.slice(1).map((word, at) => `${words[at]}-${word}`)].some((word) => MAKES_LOGINS.test(word.toLowerCase()));
 }
 
+/**
+ * Where a package registry keeps an account, on npm's own or one that copies its addresses under any folder: its sign-in
+ * answers with a new token, and its profile takes a new password. Neither path has a word that says so.
+ */
+function registryAccount(parts, method) {
+  const names = parts.filter((part) => part !== "").map((part) => part.toLowerCase());
+  const profile = names.some((name, at) => name === "user" && names[at - 1] === "v1" && names[at - 2] === "npm");
+  return names.some((name) => name.startsWith("org.couchdb.user")) || (profile && method !== "GET" && method !== "HEAD");
+}
+
 /** The address as it is sent on, when a login for `hosts` may be sent to it with `method`; null otherwise. */
 export function allowedAddress(address, method, hosts) {
   let url;
@@ -119,5 +129,5 @@ export function allowedAddress(address, method, hosts) {
   if (url.hostname === CLAUDE_HOST) return method === "POST" && PLAN_MODEL_API_PATHS.includes(url.pathname) && ["", "?beta=true"].includes(url.search) ? url : null;
   if (url.hostname === OPENAI_HOST) return OPENAI.get(url.pathname) === method && /^(\?client_version=[0-9A-Za-z.-]{1,40})?$/.test(url.search) ? url : null;
   const parts = partsOf(url.pathname);
-  return parts === null || parts.some((part) => makesLogins(part) || /[\u0000-\u001f]/.test(part)) ? null : url;
+  return parts === null || parts.some((part) => makesLogins(part) || /[\u0000-\u001f]/.test(part)) || registryAccount(parts, method) ? null : url;
 }
