@@ -88,7 +88,7 @@ test("refresh: a failed one is tried again in 1, 2, 4, 8 and 15 minutes, then on
 
 test("refresh: what may pass is tried again; a decided refusal is not", () => {
   const none = { swapped: 0, failed: null };
-  for (const each of [null, { skip: "not bound" }, { skip: "no grant" }, { skip: "repository unavailable" }, answer()]) assert.equal(refreshFailed(each, none), true, JSON.stringify(each?.skip));
+  for (const each of [null, { skip: "not bound" }, { skip: "no grant" }, { skip: "repository unavailable" }, { skip: "workspace busy" }, { skip: "no environment" }, answer()]) assert.equal(refreshFailed(each, none), true, JSON.stringify(each?.skip));
   for (const skip of ["limit", "paused", "off", "flag off", "self-hosted", "not found"]) assert.equal(refreshFailed({ skip }, none), false, skip);
   assert.equal(refreshFailed(answer(), { swapped: 3, failed: null }), false);
 });

@@ -438,7 +438,8 @@ function Popover<Id extends string = MenuActionId>({
           */
           const id = item.id as Id;
           if (item.items !== undefined) {
-            setOpenId(openId === id ? null : id);
+            // Pointing at the row has opened its submenu already, so a press keeps it rather than shutting it.
+            setOpenId(id);
             setInSub(false);
             setFocus(index);
             return;
