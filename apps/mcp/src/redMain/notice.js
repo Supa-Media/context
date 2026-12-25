@@ -25,7 +25,10 @@ export const BRANCH_POSITIONS = Object.freeze({
   "bug-basher": "pos-6",
   closer: "pos-25",
   forge: "pos-24",
+  "grok-bot": "pos-9",
   linus: "pos-26",
+  "mr-beast": "pos-13",
+  mrbeast: "pos-13",
   steve: "pos-20",
   "steve-jobs": "pos-20",
   "tex-worker": "pos-19",
@@ -65,7 +68,7 @@ export function readNotice(body) {
 const web = `https://github.com/${REPOSITORY}`;
 const runLink = (id, words) => `[${words}](${web}/actions/runs/${id})`;
 const mergeLink = ({ sha, pr }) => (pr === null ? `[${sha.slice(0, 7)}](${web}/commit/${sha})` : `[context#${pr}](${web}/pull/${pr})`);
-const listed = (merges) => merges.map(mergeLink).join(", ");
+const mergeName = ({ sha, pr }) => (pr === null ? sha.slice(0, 7) : `context#${pr}`);
 
 /** How every line of a notice opens. No other line holds it, so a mailbox that does has this notice already. */
 export const noticeTopic = ({ kind, run }) => `[topic: ${KINDS[kind].drill ? "Test: " : ""}${KINDS[kind].late ? "Main is still red" : "Main is red"}, run ${run}]`;
@@ -80,6 +83,10 @@ export function noticeText({ kind, run, green, merges, position, missed = [] }) 
   const mine = merges.filter((merge) => merge.position === position);
   const unknown = merges.filter((merge) => merge.position === null);
   const unreached = merges.filter((merge) => missed.includes(merge.position));
+  // A merge is a link the first time it is named and plain after that: with `MAX_SUSPECTS` of them linked twice, the
+  // notice was longer than a mail may be, and could never be sent.
+  const linked = new Set();
+  const listed = (some) => some.map((merge) => (linked.has(merge.sha) ? mergeName(merge) : linked.add(merge.sha) && mergeLink(merge))).join(", ");
   const lines = [];
   if (drill) lines.push("**This is a test of the red-main mail. Main is not red.** Please reply here that it arrived, and do nothing else. A real one would say:", "");
   lines.push(late ? `**Main is still red, 30 minutes after ${runLink(run, "this full run")} failed.** Nothing new deploys until a full run passes.` : `**Main is red: ${runLink(run, "this full run")} failed.** Nothing new deploys until a full run passes.`);

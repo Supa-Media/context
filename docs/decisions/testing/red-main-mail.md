@@ -32,7 +32,8 @@ asks only whether a full run has passed since, so later red, cancelled or timed-
 - **Each run and kind is sent once**, kept in one small object (`workspaceStore/redMainIndex.js`). It counts as
   sent only when everyone who must hear has. Until then the gateway answers 503, the script tries five times over 3
   minutes 45 seconds, and each try skips a mailbox that has the notice already. A try that died is taken over after two
-  minutes. If someone still can't be told, the job fails, where it shows.
+  minutes. If someone still can't be told, the job fails, where it shows. A read of GitHub that fails is
+  tried again the same way, four more times.
 - **Off without a merge:** put `mail: off` in the front matter of `organization/policies/devops/red-main-mail.md` in the
   workspace. The gateway reads it on every call. If it can't be read, nothing is sent and the job fails, where it shows.
 - **Only production has the address** (`CONTEXT_RED_MAIN_MAIL`).

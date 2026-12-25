@@ -15,7 +15,7 @@ const RED = run(2, sha("c"), "failure");
 
 /** GitHub and the gateway, faked. `runs` is read afresh on every call, so a test can turn main green while it waits. */
 function world({ runs = [RED, GREEN], answers = [{ status: 200, body: { sent: 1 } }], env = {} } = {}) {
-  const w = { runs, now: START + 60_000, slept: [], sent: [], tokens: [], logs: [], pages: [] };
+  const w = { runs, now: START + 60_000, slept: [], sent: [], tokens: [], logs: [], pages: [], reads: 0, faults: {} };
   w.env = { GITHUB_REPOSITORY: "o/r", GH_TOKEN: "t", NOTICE: "red", ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.test/?v=1", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "bearer", ...env };
   const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
   w.request = async (url, init = {}) => {
@@ -29,6 +29,10 @@ function world({ runs = [RED, GREEN], answers = [{ status: 200, body: { sent: 1 
       return reply(body, status);
     }
     const path = new URL(url).pathname.replace("/repos/o/r", "");
+    w.reads += 1;
+    const fault = w.faults[w.reads];
+    if (fault === "dropped") throw new TypeError("fetch failed");
+    if (fault) return reply({ message: "bad" }, fault);
     if (path.startsWith("/actions/workflows/full-checks.yml/runs")) {
       const page = Number(new URL(url).searchParams.get("page") ?? 1);
       w.pages.push(page);
@@ -131,6 +135,34 @@ test("older runs are read until a green one, so the first red run is found past 
   const near = world();
   await near.go();
   assert.deepEqual(near.pages, [1]);
+});
+
+test("one bad answer from GitHub, on any read, does not cost the notice", async () => {
+  for (const fault of [502, "dropped"]) {
+    for (const NOTICE of ["red", "still-red"]) {
+      const clean = world({ env: { NOTICE } });
+      await clean.go();
+      assert.equal(clean.reads, NOTICE === "red" ? 2 : 3, "the runs, main's commits, and for the reminder the runs again");
+      for (let read = 1; read <= clean.reads; read += 1) {
+        const w = world({ env: { NOTICE } });
+        w.faults = { [read]: fault };
+        assert.deepEqual(await w.go(), { sent: 1 }, `${NOTICE}, read ${read}, ${fault}`);
+        assert.deepEqual(w.sent[0].body, clean.sent[0].body);
+      }
+    }
+  }
+});
+
+test("GitHub down for good fails the job after five tries, after the wait too; a refusal fails at once", async () => {
+  const down = world({ env: { NOTICE: "still-red" } });
+  down.faults = Object.fromEntries([3, 4, 5, 6, 7].map((read) => [read, 502]));
+  await assert.rejects(down.go(), /HTTP 502/);
+  assert.equal(down.reads, 7);
+  assert.equal(down.sent.length, 0);
+  const refusal = world();
+  refusal.faults = { 1: 404 };
+  await assert.rejects(refusal.go(), /HTTP 404/);
+  assert.equal(refusal.reads, 1);
 });
 
 test("a busy gateway is tried again, each time with a new run token; a refusal is not", async () => {

@@ -196,6 +196,7 @@ export function api(env, request = fetch, { now = Date.now, sleep, log = console
         const body = await response.text().catch(() => "");
         const words = refusalWords(body);
         const error = new Error(`GitHub ${init.method ?? "GET"} ${path.split("?")[0]} failed (HTTP ${response.status})${words ? `: ${words}` : ""}`);
+        error.status = response.status;
         error.waitMs = responseWaitMs({ status: response.status, headers: response.headers, body, now: now(), attempt });
         attempt += 1;
         throw error;

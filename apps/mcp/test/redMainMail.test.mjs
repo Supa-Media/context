@@ -20,7 +20,7 @@ import { memoryBucket } from "./store/fixtures.mjs";
 import { R2Store } from "../src/store/r2.js";
 import { route } from "../src/http/route.js";
 import { handleRedMain, RED_MAIN_AUDIENCE, RED_MAIN_PATH, RED_MAIN_WORKFLOW, SWITCH_NOTE } from "../src/redMain/door.js";
-import { BRANCH_POSITIONS, noticeText, positionOfBranch, readNotice } from "../src/redMain/notice.js";
+import { BRANCH_POSITIONS, DEVOPS_LEAD, KINDS, MAX_SUSPECTS, noticeText, positionOfBranch, readNotice } from "../src/redMain/notice.js";
 import { CLAIM_MS, redMainIndex } from "../src/workspaceStore/redMainIndex.js";
 import { githubKeys, KeysUnread, WORKFLOWS } from "../src/search/testSet/oidc.js";
 
@@ -208,6 +208,16 @@ test("refused: a person as recipient, whether the caller names one or a person h
   assert.match(line.text, /couldn't write to the bot that merged \[context#101\]/);
 });
 
+test("a card as the org chart really writes one, position and bot link and all, reaches the same mailbox", async () => {
+  // Production's two settings for reading them.
+  const w = await world({ settings: { CONTEXT_ORG_CORE: "on", CONTEXT_POSITION_ACTOR_LINKS: "on" } });
+  const real = (pos, title, bot) => `---\nid: x-${pos}\npos: pos-${pos}\ntitle: ${title}\nkind: bot\nholder: "${title}"\nactor: "[[bots/nora/${bot}/about]]"\nreports_to: company-lead\n---\n\n# ${title}\n`;
+  for (const [folder, pos, bot] of [["devops", 6, "basher"], ["tex", 19, "worker"]]) await w.team.objects.put(`notes/${w.idAt(`organization/positions/${folder}/about.md`)}.md`, real(pos, folder, bot));
+  assert.deepEqual(await w.post({ ...RED, suspects: [A, B] }, await w.token()), { status: 200, sent: 2 });
+  assert.deepEqual([w.lines(TEX_BOX)[0].to, w.lines(LEAD_BOX)[0].to], ["worker", "basher"]);
+  assert.equal(w.team.areaRoutines.inbox.list("worker", () => true).length, 1);
+});
+
 test("an empty position goes to the DevOps lead too", async () => {
   const w = await world();
   assert.equal((await w.post({ ...RED, suspects: [C] }, await w.token())).sent, 1);
@@ -239,6 +249,19 @@ test("the off switch is a line in a team note, read on every call: no merge, no 
   const key = `notes/${w.idAt(SWITCH_NOTE)}.md`;
   await w.team.objects.put(key, "---\nmail: on\n---\n\n# Mail about a red main\n");
   assert.equal((await w.post(RED, await w.token())).sent, 1);
+});
+
+test("the most suspects a notice may have fits in a mail, for every kind, placed or not", async () => {
+  const many = Array.from({ length: MAX_SUSPECTS }, (_, i) => (i + 1).toString(16).padStart(40, "f"));
+  for (const [kind, { event }] of Object.entries(KINDS)) {
+    const w = await world();
+    assert.deepEqual(await w.post({ kind, run: "9".repeat(20), green: "9".repeat(20), suspects: many }, await w.token({ event_name: event })), { status: 200, sent: 1 }, kind);
+    const [{ text }] = w.lines(LEAD_BOX);
+    for (const sha of many) assert.ok(text.includes(`/commit/${sha})`), `${kind} links every merge`);
+  }
+  // A missed bot's merges beside unplaced ones, with long pull request numbers.
+  const merges = many.map((sha, i) => ({ sha, pr: i % 2 ? 1_000_000 + i : null, position: i % 2 ? "pos-26" : null }));
+  for (const kind of Object.keys(KINDS)) assert.ok(noticeText({ kind, run: "9".repeat(20), green: "9".repeat(20), merges, position: DEVOPS_LEAD, missed: ["pos-26"] }).length < 3_800, kind);
 });
 
 test("no title, branch or other words from GitHub reach a note", async () => {

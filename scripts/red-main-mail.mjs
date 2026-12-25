@@ -35,7 +35,27 @@ export const MAX_SUSPECTS = 20;
 const PAGES = 10;
 const TRIES = 5;
 const ID = /^[1-9]\d{0,19}$/;
+/** How long before GitHub is read again after a 5xx, a dropped connection or a broken answer. */
+const READ_WAITS = [5_000, 15_000, 45_000, 90_000];
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * GitHub's reads, each tried again a few times when GitHub or the connection failed: one bad answer must not cost the
+ * notice. Its refusals (4xx) fail at once; `api` has waited out a rate limit already.
+ */
+export function steady(get, { sleep = pause, log = console.log } = {}) {
+  return async (path) => {
+    for (let failed = 0; ; failed += 1) {
+      try {
+        return await get(path);
+      } catch (error) {
+        if (failed === READ_WAITS.length || (error.status !== undefined && error.status < 500)) throw error;
+        log(`GitHub could not be read, trying again: ${error.message}`);
+        await sleep(READ_WAITS[failed]);
+      }
+    }
+  };
+}
 
 /** Main's full runs, newest first, back to the last page with a green one: without it, the first red run is unknown. */
 async function fullRuns(get) {
@@ -120,7 +140,7 @@ export async function main(env, { request = fetch, sleep = pause, now = Date.now
   const late = env.NOTICE === "still-red";
   if (!late && env.NOTICE !== "red") throw new Error("NOTICE is red or still-red");
   const drill = String(env.DRILL ?? "").trim();
-  const get = api(env, request, { now, sleep, log });
+  const get = steady(api(env, request, { now, sleep, log }), { sleep, log });
   let spell = drill ? await drillSpell(get, drill) : await redSpell(await fullRuns(get), async (sha) => get(`/commits?sha=${sha}&per_page=100`));
   if (spell && late) {
     const left = Math.min(WAIT_MS, spell.failedAt + WAIT_MS - now());
