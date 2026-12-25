@@ -37,6 +37,8 @@ export interface Recovery {
    * taken by its exact text, and a longer one would put the same words in twice.
    */
   sent?: string;
+  /** This is going once more because the server had not put it in: never a third time, or it could be added without end. */
+  again?: true;
   /** Typed here before the shared document arrived; see this file. Absent on an older legacy draft. */
   offline?: true;
   /**

@@ -375,7 +375,10 @@ When sync comes back, a send can go out mid-sentence, and somebody else may have
 added words at the same spot. The texts alone cannot say whose are whose ("Call
 OlaCall"), so `answerEdits.ts` reads it from the shared document, which knows who
 put in each piece: what was typed since goes on from this person's own words,
-and a send the server took for one it already had is put in after all.
+and a send the server took for one it already had is put in after all. That is
+said only when no way of reading the pieces has the words there; a search that
+gives up says nothing, and such a send goes again once, never twice, because
+words wrongly called missing are put in a second time.
 `sameSpotTyping.test.ts` runs that against the server's real merge code and
 fails if either person's sentence is cut.
 

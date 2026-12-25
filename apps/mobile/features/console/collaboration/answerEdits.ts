@@ -11,104 +11,145 @@ import { textEdits, type TextEdit } from "./textEdits";
  * pieces are left whole.
  */
 
-/** A search of the pieces gives up here: past it the texts alone decide. */
-const MOST_STEPS = 50_000;
+/** A piece of the document, as it was put in; one taken out since keeps only its length. */
+type Piece = { text: string } | { gone: number };
 
-/** The document's visible text, in the pieces it was put in by. */
-function pieces(text: Y.Text): string[] {
-  const found: string[] = [];
+function pieces(text: Y.Text): Piece[] {
+  const found: Piece[] = [];
   for (let item = text._start; item !== null; item = item.right) {
-    if (!item.deleted && item.content instanceof Y.ContentString) found.push(item.content.str);
+    if (item.deleted) found.push({ gone: item.length });
+    else if (item.content instanceof Y.ContentString) found.push({ text: item.content.str });
   }
   return found;
 }
 
+const sizeOf = (piece: Piece): number => ("gone" in piece ? piece.gone : piece.text.length);
+
 /**
- * How much of each piece, from its start, makes up `sent`; `null` when no
- * choice does. A whole piece is tried first, then none of it, then its start
- * alone (somebody going on from words of theirs that were there before), unless `wholeOnly`.
+ * One piece, read: how much of it, from its start, was there before (somebody
+ * can go on from words of theirs, and the two are one piece), and whether the
+ * rest is this person's.
  */
-function heldOf(parts: string[], sent: string, wholeOnly = false): number[] | null {
+interface Reading { before: number; mine: boolean }
+
+/** The steps a search may take: past them it says so, which is not the same as finding nothing. */
+const mostSteps = (parts: Piece[]): number => 50_000 + 4 * parts.length;
+
+/**
+ * A reading of every piece in which what was there before is `baseline`, and
+ * that with this person's own whole pieces is `sent`: `sent` was put in.
+ * With `sent` undefined, only `baseline` has to be there. Every way of
+ * reading the pieces is tried, so "none" means there is none; "gave up" means
+ * nothing at all.
+ */
+function read(parts: Piece[], baseline: string, sent?: string): Reading[] | "none" | "gave up" {
   const failed = new Set<string>();
-  const held: number[] = [];
-  const at: number[] = [0];
-  // What is still to try for each piece, most likely last.
-  const choices: number[][] = [];
+  const chosen: Reading[] = [];
+  // Where in `baseline` and `sent` each piece starts, and what is still to try for it, most likely last.
+  const at: [number, number][] = [[0, 0]];
+  const choices: Reading[][] = [];
   let steps = 0;
   while (true) {
-    const index = held.length;
-    const from = at[index]!;
-    if (index === parts.length && from === sent.length) return held;
+    const index = chosen.length;
+    const [inBase, inSent] = at[index]!;
+    if (index === parts.length && inBase === baseline.length && (sent === undefined || inSent === sent.length)) return chosen;
+    const key = `${index}:${inBase}:${inSent}`;
     if (choices.length === index) {
       steps += 1;
-      if (steps > MOST_STEPS) return null;
-      choices.push(index === parts.length || failed.has(`${index}:${from}`) ? [] : choicesFor(parts[index]!, sent, from, wholeOnly));
+      if (steps > mostSteps(parts)) return "gave up";
+      choices.push(index === parts.length || failed.has(key) ? [] : readings(parts[index]!, baseline, inBase, sent, inSent));
     }
     const next = choices[index]!.pop();
     if (next !== undefined) {
-      held.push(next);
-      at.push(from + next);
+      chosen.push(next);
+      const held = next.mine ? sizeOf(parts[index]!) : next.before;
+      at.push([inBase + next.before, sent === undefined ? 0 : inSent + held]);
       continue;
     }
-    failed.add(`${index}:${from}`);
+    failed.add(key);
     choices.pop();
-    if (index === 0) return null;
-    held.pop();
+    if (index === 0) return "none";
+    chosen.pop();
     at.pop();
   }
 }
 
-function choicesFor(part: string, sent: string, from: number, wholeOnly: boolean): number[] {
+/** The ways to read one piece: all of it there before, then all of it new, then only its start there before. */
+function readings(piece: Piece, baseline: string, inBase: number, sent: string | undefined, inSent: number): Reading[] {
+  if ("gone" in piece) {
+    // Taken out before this person saw the note, or else by somebody since: then it is in both texts.
+    const { gone } = piece;
+    const there = inBase + gone <= baseline.length && (sent === undefined || baseline.slice(inBase, inBase + gone) === sent.slice(inSent, inSent + gone));
+    return there ? [{ before: gone, mine: false }, { before: 0, mine: false }] : [{ before: 0, mine: false }];
+  }
+  const part = piece.text;
   let same = 0;
-  while (same < part.length && from + same < sent.length && part[same] === sent[from + same]) same += 1;
-  const some: number[] = [];
-  for (let count = 1; !wholeOnly && count < part.length && count <= same; count += 1) some.push(count);
-  return same === part.length ? [...some, 0, part.length] : [...some, 0];
+  while (same < part.length && part[same] === baseline[inBase + same] && (sent === undefined || part[same] === sent[inSent + same])) same += 1;
+  const mayBeMine = sent !== undefined && sent.startsWith(part, inSent);
+  const found: Reading[] = [];
+  const add = (before: number) => {
+    found.push({ before, mine: false });
+    if (mayBeMine && before < part.length) found.push({ before, mine: true });
+  };
+  for (let before = 1; before <= same && before < part.length; before += 1) add(before);
+  add(0);
+  if (same === part.length) add(part.length);
+  return found;
 }
 
-/** What is left of each piece once `held` of it is taken, as edits of the text the held parts make up. */
-function restOf(parts: string[], held: number[]): TextEdit[] {
+/** What a reading leaves to somebody else, as edits of the text the rest makes up, and where that text has this person's pieces end. */
+function theirsIn(parts: Piece[], reading: Reading[]): { edits: TextEdit[]; after: Set<number> } {
   const edits: TextEdit[] = [];
+  const after = new Set<number>();
   let at = 0;
-  parts.forEach((part, index) => {
-    const rest = part.slice(held[index]!);
-    if (rest !== "") edits.push({ kind: "insert", at: at + held[index]!, text: rest });
-    at += part.length;
+  let held = 0;
+  parts.forEach((piece, index) => {
+    const { before, mine } = reading[index]!;
+    if ("gone" in piece) {
+      held += before;
+      if (before > 0) edits.push({ kind: "delete", at, count: before });
+      return;
+    }
+    const { text } = piece;
+    const kept = mine ? text.length : before;
+    held += kept;
+    if (mine) after.add(held);
+    if (kept < text.length) edits.push({ kind: "insert", at: at + kept, text: text.slice(kept) });
+    at += text.length;
   });
-  return edits;
+  return { edits, after };
 }
 
-/** Where in the text the held parts make up a new one of them ends: every second part is new. */
-function endsOf(parts: string[], held: number[]): Set<number> {
-  const ends = new Set<number>();
-  let at = 0;
-  parts.forEach((part, index) => {
-    at += held[index]!;
-    if (index % 2 === 1 && part !== "" && held[index] === part.length) ends.add(at);
-  });
-  return ends;
-}
+const onlyAdds = (from: string, to: string): boolean => textEdits(from, to).every((edit) => edit.kind === "insert");
 
 /**
  * What the answer holds that this person's words lack, as edits of `from`:
  * `sent`, or `baseline` (the version `sent` was typed on) when `sent` was
- * never put in. The server takes a text the note already holds every letter of
- * for one that landed before, so "Call" sent beside somebody's "Call Ann" is
- * answered as saved with only theirs there. `after` is where in `sent` theirs
- * follow words of this person's.
+ * never put in (`missing`). The server takes a text the note already holds
+ * every letter of for one that landed before, so "Call" sent beside somebody's
+ * "Call Ann" is answered as saved with only theirs there. `after` is where in
+ * `sent` theirs can follow words of this person's.
+ *
+ * Words wrongly called missing are put in twice, so that is said only when no
+ * reading of the pieces has them there, and never of a send that already went
+ * again for it (`again`).
  */
-export function answerEdits(baseline: string, sent: string, answer: Y.Text): { from: string; edits: TextEdit[]; after: Set<number> } {
-  const whole = pieces(answer);
-  const before = heldOf(whole, baseline);
-  if (before !== null) {
-    // Nobody's new words are cut: a piece is what was there before, or new, and new ones are this person's or not.
-    const parts = whole.flatMap((part, index) => [part.slice(0, before[index]!), part.slice(before[index]!)]);
-    const held = heldOf(parts, sent, true);
-    if (held !== null) return { from: sent, edits: restOf(parts, held), after: endsOf(parts, held) };
-    if (textEdits(sent, answer.toString()).every((edit) => edit.kind === "insert")) return { from: baseline, edits: restOf(whole, before), after: new Set() };
+export function answerEdits(baseline: string, sent: string, answer: Y.Text, again: boolean): { from: string; edits: TextEdit[]; after: Set<number>; missing: boolean } {
+  const all = pieces(answer);
+  const shown = all.filter((piece) => !("gone" in piece));
+  // What was taken out is looked at only when the words still there don't settle it.
+  const seen = read(shown, baseline, sent);
+  if (typeof seen !== "string") return { from: sent, ...theirsIn(shown, seen), missing: false };
+  const landed = read(all, baseline, sent);
+  if (typeof landed !== "string") return { from: sent, ...theirsIn(all, landed), missing: false };
+  const text = answer.toString();
+  if (seen === "none" && landed === "none" && !again && sent !== baseline && onlyAdds(baseline, sent) && onlyAdds(sent, text)) {
+    const before = read(shown, baseline);
+    if (typeof before !== "string") return { from: baseline, edits: theirsIn(shown, before).edits, after: new Set(), missing: true };
   }
-  const held = heldOf(whole, sent);
-  return { from: sent, edits: held === null ? textEdits(sent, answer.toString()) : restOf(whole, held), after: new Set() };
+  // This person took something out too: the pieces of `sent` alone, or else the texts.
+  const held = read(shown, sent);
+  return { from: sent, edits: typeof held === "string" ? textEdits(sent, text) : theirsIn(shown, held).edits, after: new Set(), missing: false };
 }
 
 /**

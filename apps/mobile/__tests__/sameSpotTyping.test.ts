@@ -37,10 +37,20 @@ function bucket() {
   };
 }
 
-async function noteWith(base: string) {
+/** A note, and what `writer` had already put in it before this person opened it. */
+async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) => void) {
   const server = bucket() as any;
-  await server.put(PATH, base);
+  await server.put(PATH, start);
+  const write = async (own: Y.Doc, change: (text: Y.Text) => void) => {
+    const now = await readDocument(server, PATH);
+    Y.applyUpdate(own, fromBase64(now.update));
+    const seen = Y.encodeStateVector(own);
+    change(own.getText("note"));
+    await commitUpdate(server, PATH, { documentId: now.documentId, update: toBase64(Y.encodeStateAsUpdate(own, seen)) });
+  };
+  if (writer !== undefined && begin !== undefined) await write(writer, begin);
   const first = await readDocument(server, PATH);
+  const base = first.text as string;
   const device = new Map<string, string>();
   let refusal: Refusal = "none";
   let shown = base;
@@ -90,15 +100,9 @@ async function noteWith(base: string) {
         await wait(40);
       }
     },
-    /** Somebody else's words, saved from an editor of their own. */
-    peer: async (change: (text: Y.Text) => void) => {
-      const now = await readDocument(server, PATH);
-      const doc = new Y.Doc();
-      Y.applyUpdate(doc, fromBase64(now.update));
-      const seen = Y.encodeStateVector(doc);
-      change(doc.getText("note"));
-      await commitUpdate(server, PATH, { documentId: now.documentId, update: toBase64(Y.encodeStateAsUpdate(doc, seen)) });
-    },
+    /** Somebody else's words, saved from an editor of their own: `own` when they were in the note already. */
+    peer: (change: (text: Y.Text) => void, own = new Y.Doc()) => write(own, change),
+    shown: () => shown,
     sync: () => controller.repairForHook(),
     settle: async () => { await wait(70_000); controller.stop(); return { saved: (await readDocument(server, PATH)).text as string, shown }; },
   };
@@ -158,6 +162,70 @@ test.each(PAIRS)("%j is put in once when the server took it and its answer was l
   }
 }, 30_000);
 
+test.each(["stopped", "typing on", "after a reload"])("%s: somebody's next line, the same as the line below it, leaves this person's line whole and once", async (then) => {
+  const [head, above, below] = ["# List\n\n", "- [ ] Print song sheets\n", "- [ ] Book the hall\n"];
+  for (let round = 0; round < 4; round += 1) {
+    const writer = new Y.Doc();
+    const note = await noteWith(head + below, writer, (text) => text.insert(head.length, above));
+    note.refuse("503");
+    await note.open();
+    let mine = "- [ ] Ask Tunde about parking on Friday";
+    await note.type(head + above, `${mine}\n`);
+    await wait(800);
+    await note.peer((text) => text.insert((head + above).length, below), writer);
+    if (then === "after a reload") await note.reload();
+    note.refuse("none");
+    note.sync();
+    if (then === "typing on") { await note.type(mine, " at noon"); mine += " at noon"; }
+    const { saved } = await note.settle();
+    expect(bothWhole(head + above, `${mine}\n`, below, below)).toContain(saved);
+  }
+}, 30_000);
+
+test("both sentences stay whole when the other person also took a line out", async () => {
+  const [mine, theirs] = [" Monday works for me.", " Can Ola bring chairs?"];
+  for (let round = 0; round < 6; round += 1) {
+    const note = await noteWith("# T\n\nOld line.\n\nSome text here.");
+    note.refuse("503");
+    await note.open();
+    await note.type("# T\n\nOld line.\n\nSome text here.", mine);
+    await wait(800);
+    await note.peer((text) => { text.insert(text.length, theirs); text.delete(5, 11); });
+    note.refuse("none");
+    const { saved } = await note.settle();
+    expect(bothWhole(HEAD, mine, theirs)).toContain(saved);
+  }
+}, 30_000);
+
+test("half a sentence taken for one the note already had is still put in when the other person was writing there before", async () => {
+  const [mine, theirs] = [" Call Bob today.", " Call Ann today."];
+  for (let round = 0; round < 4; round += 1) {
+    const writer = new Y.Doc();
+    const note = await noteWith("# T\n\n", writer, (text) => text.insert(text.length, "Some text here."));
+    note.refuse("503");
+    await note.open();
+    await note.type(HEAD, mine);
+    await wait(800);
+    await note.peer((text) => text.insert(HEAD.length, theirs), writer);
+    note.refuse("none");
+    const { saved } = await note.settle();
+    expect(bothWhole(HEAD, mine, theirs)).toContain(saved);
+  }
+}, 30_000);
+
+test("a sentence typed in a note of 26,000 pieces is put in once", async () => {
+  const note = await noteWith("", new Y.Doc(), (text) => { for (let i = 0; i < 26_000; i += 1) text.insert(0, "abc \n"[i % 5]!); });
+  note.refuse("503");
+  await note.open();
+  const before = note.shown();
+  const at = before.slice(0, 13_000);
+  await note.type(at, "One sentence.", true);
+  await wait(800);
+  note.refuse("none");
+  const { saved } = await note.settle();
+  expect(saved === `${at}One sentence.${before.slice(13_000)}`).toBe(true);
+}, 60_000);
+
 /** What a page makes of the answer to `sent`, with `now` on screen, when somebody else made `change` to `base`. */
 function answered(base: string, sent: string, now: string, change: (text: Y.Text) => void, landed = true): string {
   const start = new Y.Doc();
@@ -170,7 +238,7 @@ function answered(base: string, sent: string, now: string, change: (text: Y.Text
     Y.applyUpdate(answer, Y.encodeStateAsUpdate(own));
   }
   const shared = answer.getText("note");
-  return new UnseenWords().answered({ baseline: base, sent, answer: shared.toString(), now, shared });
+  return new UnseenWords().answered({ baseline: base, sent, answer: shared.toString(), now, shared }).all;
 }
 
 test("wherever two people add at one spot, and however much was sent, neither's words are cut", () => {
@@ -197,5 +265,22 @@ test("words somebody else then cut from are not put back", () => {
   const shared = new Y.Doc().getText("note");
   shared.insert(0, "a FIRST ");
   shared.delete(2, 1);
-  expect(new UnseenWords().answered({ baseline: "a ", sent: "a FIRST ", answer: "a IRST ", now: "a FIRST more", shared })).toBe("a IRST more");
+  expect(new UnseenWords().answered({ baseline: "a ", sent: "a FIRST ", answer: "a IRST ", now: "a FIRST more", shared }).all).toBe("a IRST more");
+});
+
+test("a search that gives up never says words are missing, and a send that went again for it never does twice", () => {
+  // The pieces can be read in more ways than are tried, and "b" is only ever the start of one.
+  const missing = (letters: number) => {
+    const shared = new Y.Doc().getText("note");
+    shared.insert(0, "bc");
+    for (let i = 0; i < letters; i += 1) shared.insert(0, "a");
+    const baseline = "a".repeat(letters / 2);
+    return new UnseenWords().answered({ baseline, sent: `${baseline}b`, answer: shared.toString(), now: `${baseline}b`, shared }).missing;
+  };
+  expect([missing(10), missing(2_000)]).toEqual([true, false]);
+
+  const twice = new Y.Doc().getText("note");
+  twice.insert(0, "a Call Ann");
+  const said = (again: boolean) => new UnseenWords().answered({ baseline: "a", sent: "a Call", answer: "a Call Ann", now: "a Call", shared: twice, again }).missing;
+  expect([said(false), said(true)]).toEqual([true, false]);
 });

@@ -92,17 +92,21 @@ export class UnseenWords {
    * saved meanwhile, while the words kept here had become `now`. What to keep:
    * all of it, what was typed since next to the words it goes on from.
    * `shared` is the document the answer came with, once it has been applied,
-   * and `baseline` the version `sent` was typed on.
+   * and `baseline` the version `sent` was typed on. `missing`: the server had not
+   * put `sent` in, so it has to go again, once (`again`).
    */
-  answered({ baseline, sent, answer, now, shared }: { baseline: string; sent: string; answer: string; now: string; shared: Y.Text }): string {
-    const theirs = shared.toString() === answer ? answerEdits(baseline, sent, shared) : { from: sent, edits: textEdits(sent, answer), after: new Set<number>() };
+  answered({ baseline, sent, answer, now, shared, again = false }: {
+    baseline: string; sent: string; answer: string; now: string; shared: Y.Text; again?: boolean;
+  }): { all: string; missing: boolean } {
+    const theirs = shared.toString() === answer ? answerEdits(baseline, sent, shared, again)
+      : { from: sent, edits: textEdits(sent, answer), after: new Set<number>(), missing: false };
     const all = mergeTyping(theirs.from, theirs.edits, typedEdits(theirs.from, now, theirs.after), true);
     if (all !== now && this.behind === null) {
       this.behind = now;
       this.lacksTheirs = true;
     }
     this.mine = all;
-    return all;
+    return { all, missing: theirs.missing };
   }
 
   private catchUp(kept: string, asked: boolean, typed: string): string {
