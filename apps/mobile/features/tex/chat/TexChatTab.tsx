@@ -24,7 +24,7 @@ import type { PickedFile } from "./appChatFiles";
 import { chatTimeline } from "./approvalTimeline";
 import { TexApprovalCard } from "./TexApprovalCard";
 import type { SeenBody } from "./appChatSeen";
-import { ChatOnPage, useTalkLines, type Talk } from "./chatPage";
+import { useChatOnPage, useTalk, type Talk } from "./chatPage";
 import { TexSays } from "./TexSays";
 
 /** How long a row stays lit after the log jumps to it. */
@@ -91,8 +91,6 @@ export interface ChatPlace {
   placeholder?: string;
   /** What stands in the middle while nothing has been said, in place of "Say hi to Tex". */
   empty?: ReactNode;
-  /** It is a page of the phone's, not a panel (`chatPage.ts`). */
-  page?: boolean;
   /** Only this part of the chat is drawn; all of it when absent. */
   talk?: Talk;
   /** Room over the first line, for keys that float there. */
@@ -109,7 +107,6 @@ export function TexChatView({
   aboveBox,
   placeholder,
   empty,
-  page = false,
   talk,
   headRoom = 0,
 }: {
@@ -122,6 +119,7 @@ export function TexChatView({
   active?: boolean;
 } & ChatPlace) {
   const styles = useThemedStyles(makeStyles);
+  const page = useChatOnPage();
   const [reply, setReply] = useState<ReplyTarget | null>(null);
   const [edit, setEdit] = useState<EditTarget | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
@@ -145,12 +143,17 @@ export function TexChatView({
   const ys = useRef(new Map<string, number>());
   // The rows the first load showed. A Tex text that arrives after it types in; these never do.
   const firstLoad = useRef<Set<string> | null>(null);
+  const drawnPart = useRef("");
 
-  const lines = useTalkLines(view.lines, talk, view.phase === "listed");
-  const timeline = chatTimeline(lines, approvals);
+  const shown = useTalk({ lines: view.lines, approvals, talk, listed: view.phase === "listed", busy: view.busy, active });
+  const { lines } = shown;
+  const timeline = chatTimeline(lines, shown.approvals);
   rows.current = timeline.length;
-  if (firstLoad.current === null && view.phase === "listed") {
-    firstLoad.current = new Set(lines.flatMap((line) => (isPending(line) ? [] : [line.id])));
+  // Showing what was said before draws old rows anew; they are no arrivals either.
+  const part = talk === undefined ? "" : `${talk.begun} ${talk.whole}`;
+  if ((firstLoad.current === null || drawnPart.current !== part) && view.phase === "listed") {
+    drawnPart.current = part;
+    firstLoad.current = new Set(view.lines.flatMap((line) => (isPending(line) ? [] : [line.id])));
   }
   // "Yesterday" / "Today" above the first line of each day.
   const days = dayLabels(lines, new Date());
@@ -218,7 +221,6 @@ export function TexChatView({
   const react = (rowId: string, emoji: ReactionEmoji) => view.react(rowId, emoji);
 
   return (
-    <ChatOnPage.Provider value={page}>
     <View style={styles.root} testID="tex-chat">
       <ScrollView
         ref={log}
@@ -396,7 +398,6 @@ export function TexChatView({
         </Pressable>
       ) : null}
     </View>
-    </ChatOnPage.Provider>
   );
 }
 

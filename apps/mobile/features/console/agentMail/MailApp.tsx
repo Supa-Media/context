@@ -383,7 +383,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         return null;
       }} />
     ) : mode !== null ? (
-      <FindList mode={mode} q={words} onQ={setWords} api={ports.api} held={(q) => foundHeld(state, ports.api, q)} recent={(state.chats.inbox.rows ?? []).slice(0, 4)} people={people} now={now} sides={ports.sides} onClose={closeMode} onTex={ports.Tex === null ? null : () => { closeMode(); go({ kind: "tex" }); }} onGroup={() => {
+      <FindList mode={mode} q={words} onQ={setWords} api={ports.api} held={(q) => foundHeld(state, ports.api, q)} recent={(state.chats.inbox.rows ?? []).slice(0, 4)} people={people} now={now} sides={ports.sides} onClose={closeMode} onTex={!texHere ? null : () => { closeMode(); go({ kind: "tex" }); }} onGroup={() => {
         // A name is checked against every group the page knows.
         if (state.chats.team.rows === null) void store.readChats("team");
         setMode("group");

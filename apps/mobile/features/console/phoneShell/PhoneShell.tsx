@@ -13,8 +13,9 @@ import { useNewMail } from "../mailPage/useNewMail";
 import type { ConsoleData } from "../types";
 import { entryAt } from "../files/tree";
 import { barGapFor } from "./barRoom";
+import { Covered } from "./Covered";
 import { DragTrack } from "./DragTrack";
-import { FootFade } from "./FootFade";
+import { FootFade } from "./PageFades";
 import { InkIcon, makeIds, makeItem, runMake, type MakeId, type Makes } from "./makeMenu";
 import { NoteLineProvider, noteLine } from "./noteLine";
 import { PhoneFiles } from "./PhoneFiles";
@@ -161,7 +162,9 @@ function Drawn({ shell, data, page, mail, files, tools, you, makes, children }: 
           }
           right={note ? <PhoneTools data={data} open={shell.side === "right"} pane={shell.pane} onPane={shell.setPane} wanted={wanted} {...tools} /> : null}
         >
-          <NoteLineProvider value={line}>{children}</NoteLineProvider>
+          <NoteLineProvider value={line}>
+            <Covered covered={over !== null}>{children}</Covered>
+          </NoteLineProvider>
           {met && tools.tex !== null ? (
             <TabFade shown={over === "tex"}>
               <PhoneTex tex={tools.tex} open={over === "tex"} name={data.viewer.name} talk={talk} />

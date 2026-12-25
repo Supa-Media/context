@@ -8,6 +8,7 @@ import { useKeyboardRoom } from "../../design/keyboardRoom";
 import { fonts, layout, radii, space, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { TexChatTab } from "../../tex/chat/TexChatTabEntry";
+import { ChatOnPage } from "../../tex/chat/chatPage";
 import { useEditorReach } from "../files/editorReach";
 import { noteWriter } from "../files/noteWriter";
 import { useNoteBarPresence } from "../presence/noteBarPresence";
@@ -74,37 +75,38 @@ export function PhoneTools({
       <ViewSwitch options={options} value={shown} onChange={onPane} label="Beside this note" minOptionHeight={layout.minTouchTarget} minOptionWidth={layout.minTouchTarget} labelSize={touchType.ui} style={styles.head} testID="phone-tools-pane" />
       {tex === null || !met ? null : (
         <View style={shown === "tex" ? styles.pane : styles.away}>
-          <TexChatTab
-            {...tex}
-            page
-            active={open && shown === "tex"}
-            placeholder="Ask about this note"
-            empty={
-              <View style={styles.empty} testID="phone-tex-empty">
-                <Icon name="sparkle" size={layout.minTouchTarget / 2} color={styles.emptyMark.color} />
-                <Text style={styles.emptyWords}>Ask about this note</Text>
-              </View>
-            }
-            aboveBox={(send) =>
-              askedOn === path ? null : (
-                <View style={styles.asks}>
-                  {ASKS.map(({ label, ask }) => (
-                    <Pressable
-                      key={label}
-                      onPress={() => {
-                        setAskedOn(path);
-                        send(ask);
-                      }}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [styles.ask, pressed && styles.pressed]}
-                    >
-                      <Text style={styles.askWords}>{label}</Text>
-                    </Pressable>
-                  ))}
+          <ChatOnPage.Provider value>
+            <TexChatTab
+              {...tex}
+              active={open && shown === "tex"}
+              placeholder="Ask about this note"
+              empty={
+                <View style={styles.empty} testID="phone-tex-empty">
+                  <Icon name="sparkle" size={layout.minTouchTarget / 2} color={styles.emptyMark.color} />
+                  <Text style={styles.emptyWords}>Ask about this note</Text>
                 </View>
-              )
-            }
-          />
+              }
+              aboveBox={(send) =>
+                askedOn === path ? null : (
+                  <View style={styles.asks}>
+                    {ASKS.map(({ label, ask }) => (
+                      <Pressable
+                        key={label}
+                        onPress={() => {
+                          setAskedOn(path);
+                          send(ask);
+                        }}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [styles.ask, pressed && styles.pressed]}
+                      >
+                        <Text style={styles.askWords}>{label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )
+              }
+            />
+          </ChatOnPage.Provider>
         </View>
       )}
       {shown === "comments" ? <PhoneComments threads={threads} wanted={wanted} onReply={reply} onResolve={resolve} /> : null}

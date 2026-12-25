@@ -3,12 +3,13 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
-import { gradient } from "../../design/css";
 import { useKeyboardRoom } from "../../design/keyboardRoom";
 import { fonts, layout, radii, space, touchType, tracking } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { TexChatTab } from "../../tex/chat/TexChatTabEntry";
+import { ChatOnPage } from "../../tex/chat/chatPage";
 import { barGapFor } from "./barRoom";
+import { HeadFade } from "./PageFades";
 import { PhoneKey } from "./PhoneKeys";
 
 /** Things to ask with nothing typed yet. */
@@ -26,7 +27,6 @@ export function firstName(name: string): string {
  */
 export function PhoneTex({ tex, open, name, talk }: { tex: Omit<ComponentProps<typeof TexChatTab>, "active" | "aboveBox" | "placeholder" | "empty">; open: boolean; name: string; /** How many times New has been pressed here. */ talk: number }) {
   const styles = useThemedStyles(makeStyles);
-  const { ground } = useColors();
   const insets = useSafeAreaInsets();
   const root = useRef<View>(null);
   const keyboard = useKeyboardRoom(root);
@@ -37,35 +37,36 @@ export function PhoneTex({ tex, open, name, talk }: { tex: Omit<ComponentProps<t
   const hello = firstName(name);
   return (
     <View ref={root} style={[styles.root, { paddingBottom: Math.max(bar, keyboard + space.x2) }]} testID="phone-tex">
-      <TexChatTab
-        {...tex}
-        page
-        active={open}
-        headRoom={top}
-        talk={{ begun: talk, whole }}
-        placeholder="Ask Tex anything"
-        empty={
-          <View style={styles.empty} testID="phone-tex-hello">
-            <Icon name="sparkle" size={30} />
-            <Text style={styles.hello} accessibilityRole="header">
-              {hello === "" ? "How can I help?" : `How can I help, ${hello}?`}
-            </Text>
-          </View>
-        }
-        aboveBox={(send, nothingSaid) =>
-          !nothingSaid ? null : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.asks} contentContainerStyle={styles.asksIn} testID="phone-tex-asks">
-              {ASKS.map((ask) => (
-                <Pressable key={ask} onPress={() => send(ask)} accessibilityRole="button" style={({ pressed }) => [styles.ask, pressed && styles.pressed]}>
-                  <Text style={styles.askWords}>{ask}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          )
-        }
-      />
+      <ChatOnPage.Provider value>
+        <TexChatTab
+          {...tex}
+          active={open}
+          headRoom={top}
+          talk={{ begun: talk, whole }}
+          placeholder="Ask Tex anything"
+          empty={
+            <View style={styles.empty} testID="phone-tex-hello">
+              <Icon name="sparkle" size={30} />
+              <Text style={styles.hello} accessibilityRole="header">
+                {hello === "" ? "How can I help?" : `How can I help, ${hello}?`}
+              </Text>
+            </View>
+          }
+          aboveBox={(send, nothingSaid) =>
+            !nothingSaid ? null : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.asks} contentContainerStyle={styles.asksIn} testID="phone-tex-asks">
+                {ASKS.map((ask) => (
+                  <Pressable key={ask} onPress={() => send(ask)} accessibilityRole="button" style={({ pressed }) => [styles.ask, pressed && styles.pressed]}>
+                    <Text style={styles.askWords}>{ask}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )
+          }
+        />
+      </ChatOnPage.Provider>
       {/* The words pass under the keys and fade there, as they do over the bar. */}
-      <View aria-hidden pointerEvents="none" style={[styles.head, { height: top + space.x2 }, gradient(`linear-gradient(to bottom, ${ground} ${top - space.x1}px, ${ground}00 ${top + space.x2}px)`)]} />
+      <HeadFade />
       <View style={[styles.keys, { top: insets.top }]} pointerEvents="box-none">
         <PhoneKey icon="clock" label={whole ? "Back to this chat" : "Earlier messages"} onPress={() => setWhole((was) => !was)} testID="phone-tex-earlier" />
       </View>
@@ -79,7 +80,6 @@ const OVER_BAR = 10;
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.ground },
-    head: { position: "absolute", top: 0, left: 0, right: 0 },
     keys: { position: "absolute", left: 0, right: 0, height: layout.phoneTopBar, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingHorizontal: space.x4 },
     empty: { alignItems: "center", gap: 14, paddingHorizontal: space.x8, paddingBottom: space.x8 + space.x2 },
     hello: { fontFamily: fonts.reading, fontSize: touchType.title, lineHeight: 34, fontWeight: "600", letterSpacing: tracking(touchType.title, -0.01), textAlign: "center", color: colors.text },

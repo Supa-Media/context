@@ -74,8 +74,9 @@ lists only. Dev2 then approved four (9:14 PM ET). Section 5 says so, and that it
 
 **What a simplification would cost.**
 
-- *Forgetting where a talk began, or cutting it by the clock* either opens the tab on weeks of texts or hides a line
-  that arrived while a phone's clock was wrong: the cut is kept as the last line before the talk.
+- *Cutting the talk by the clock, or at a text still on its way* hides a line that arrived while a phone's clock was
+  wrong, or brings weeks of texts back when that text gets its real id. The cut is the last answered line before the
+  talk (`chatPage.ts`), and New never clears a text Tex has yet to answer.
 - *Drawing glass on Android* costs frames there, so its bar is the same paper, solid (`Glass.tsx`).
 - *The bar on every screen* takes 76 points from the foot of a note for a control nobody uses while reading.
 - *Moving the drawers through React state* drops frames on a long note, which is the one thing the swipe is for.

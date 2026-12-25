@@ -10,6 +10,7 @@ import type { HomeView } from "../home/homeView";
 import { goToLevel, pageTarget } from "../home/phoneBack";
 import type { ConsoleData } from "../types";
 import { CapsuleKey, PhoneCapsule, PhoneKey } from "./PhoneKeys";
+import { HeadFadeFromKey } from "./PageFades";
 import { useOpenComments } from "./useOpenComments";
 import { usePhoneShell } from "./PhoneShellContext";
 
@@ -19,8 +20,8 @@ const EDGE = { marginLeft: space.x4 - space.x3 };
 /** The phone shell's top left: the files over Notes, and Back everywhere else. */
 export function PhoneTopLead({ data, list, previous }: { data: ConsoleData; list: boolean; /** The page before this one, as `usePreviousPage` keeps it. */ previous: string | null }) {
   const shell = usePhoneShell();
-  if (list && shell?.selecting === true) return <View style={EDGE}><PhoneKey icon="close" label="Stop selecting" onPress={() => shell.setSelecting(false)} testID="phone-select-done" /></View>;
-  if (list) return <View style={EDGE}><PhoneKey icon="panelLeft" label="Files" onPress={() => shell?.openFiles()} testID="phone-files-key" /></View>;
+  if (list && shell?.selecting === true) return <View style={EDGE}><HeadFadeFromKey /><PhoneKey icon="close" label="Stop selecting" onPress={() => shell.setSelecting(false)} testID="phone-select-done" /></View>;
+  if (list) return <View style={EDGE}><HeadFadeFromKey /><PhoneKey icon="panelLeft" label="Files" onPress={() => shell?.openFiles()} testID="phone-files-key" /></View>;
   // The page before this one, wherever it was; a note opened by its link has none, and goes to Notes.
   const back = () => goToLevel(previous === null ? { folder: null, label: "Notes", view: "inbox" satisfies HomeView } : pageTarget(previous), data.files);
   return (

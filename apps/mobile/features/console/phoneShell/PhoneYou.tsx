@@ -12,6 +12,7 @@ import { selectedContext, type ConsoleData } from "../types";
 import { useWorkspaceIcons } from "../useWorkspaceIcons";
 import { WorkspaceMark } from "../WorkspaceMark";
 import { barRoomFor } from "./barRoom";
+import { HeadFade } from "./PageFades";
 import { PhoneRow, PhoneSection, PhoneTitle } from "./PhoneRow";
 
 /** You: whose phone this is, the workspaces to move between, Settings, and a way to say something is wrong. */
@@ -35,47 +36,50 @@ export function PhoneYou({
   const current = selectedContext(data);
   const next = <Icon name="chevronRight" size={16} color={colors.muted} />;
   return (
-    <ScrollView
-      style={styles.root}
-      contentContainerStyle={{ paddingTop: insets.top + layout.phoneTopBar, paddingBottom: barRoomFor(insets.bottom) }}
-      testID="phone-you"
-    >
-      <PhoneTitle>You</PhoneTitle>
-      <View style={styles.me}>
-        <PersonFace name={data.viewer.name} size={layout.phoneFace} />
-        <Text style={styles.name} numberOfLines={1}>
-          {data.viewer.name}
-        </Text>
-      </View>
-      <PhoneSection>Workspaces</PhoneSection>
-      <View style={styles.card}>
-        {data.contexts.map((context, at) => (
-          <View key={context.id} style={at === 0 ? null : styles.next}>
-            <PhoneRow
-              mark={<WorkspaceMark label={atName(context.slug)} tone={context.status} icon={iconFor(context)} size={28} />}
-              title={context.displayName ?? atName(context.slug)}
-              end={context.id === current?.id ? <Icon name="check" size={20} color={colors.text} /> : undefined}
-              label={`${atName(context.slug)}${context.id === current?.id ? ", open now" : ""}`}
-              onPress={() => onWorkspace(context.slug)}
-              testID={`phone-workspace-${context.slug}`}
-            />
-          </View>
-        ))}
-        {shared === undefined ? null : (
-          <View style={styles.next}>
-            <PhoneRow mark={<View style={styles.mark}><Icon name="people" size={20} color={colors.muted} /></View>} title="Shared with me" end={shared.unseen === 0 ? undefined : String(shared.unseen)} label={shared.unseen === 0 ? "Shared with me" : `Shared with me, ${shared.unseen} new`} onPress={shared.onOpen} testID="phone-shared" />
-          </View>
-        )}
-      </View>
-      <View style={[styles.card, styles.apart]}>
-        <PhoneRow mark={<View style={styles.mark}><Icon name="gear" size={20} color={colors.muted} /></View>} title="Settings" end={next} onPress={onSettings} testID="phone-settings" />
-        {canReport ? (
-          <View style={styles.next}>
-            <PhoneRow mark={<View style={styles.mark}><Icon name="chat" size={20} color={colors.muted} /></View>} title="Help and feedback" end={next} onPress={() => openFeedback("menu")} testID="phone-help" />
-          </View>
-        ) : null}
-      </View>
-    </ScrollView>
+    <View style={styles.root}>
+      <ScrollView
+        style={styles.root}
+        contentContainerStyle={{ paddingTop: insets.top + layout.phoneTopBar, paddingBottom: barRoomFor(insets.bottom) }}
+        testID="phone-you"
+      >
+        <PhoneTitle>You</PhoneTitle>
+        <View style={styles.me}>
+          <PersonFace name={data.viewer.name} size={layout.phoneFace} />
+          <Text style={styles.name} numberOfLines={1}>
+            {data.viewer.name}
+          </Text>
+        </View>
+        <PhoneSection>Workspaces</PhoneSection>
+        <View style={styles.card}>
+          {data.contexts.map((context, at) => (
+            <View key={context.id} style={at === 0 ? null : styles.next}>
+              <PhoneRow
+                mark={<WorkspaceMark label={atName(context.slug)} tone={context.status} icon={iconFor(context)} size={28} />}
+                title={context.displayName ?? atName(context.slug)}
+                end={context.id === current?.id ? <Icon name="check" size={20} color={colors.text} /> : undefined}
+                label={`${atName(context.slug)}${context.id === current?.id ? ", open now" : ""}`}
+                onPress={() => onWorkspace(context.slug)}
+                testID={`phone-workspace-${context.slug}`}
+              />
+            </View>
+          ))}
+          {shared === undefined ? null : (
+            <View style={styles.next}>
+              <PhoneRow mark={<View style={styles.mark}><Icon name="people" size={20} color={colors.muted} /></View>} title="Shared with me" end={shared.unseen === 0 ? undefined : String(shared.unseen)} label={shared.unseen === 0 ? "Shared with me" : `Shared with me, ${shared.unseen} new`} onPress={shared.onOpen} testID="phone-shared" />
+            </View>
+          )}
+        </View>
+        <View style={[styles.card, styles.apart]}>
+          <PhoneRow mark={<View style={styles.mark}><Icon name="gear" size={20} color={colors.muted} /></View>} title="Settings" end={next} onPress={onSettings} testID="phone-settings" />
+          {canReport ? (
+            <View style={styles.next}>
+              <PhoneRow mark={<View style={styles.mark}><Icon name="chat" size={20} color={colors.muted} /></View>} title="Help and feedback" end={next} onPress={() => openFeedback("menu")} testID="phone-help" />
+            </View>
+          ) : null}
+        </View>
+      </ScrollView>
+      <HeadFade keys={false} />
+    </View>
   );
 }
 

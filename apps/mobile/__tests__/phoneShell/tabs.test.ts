@@ -1,6 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
 import type { AppChatRow, ChatLine } from "../../features/tex/chat/appChatGateway";
-import { TALK_GAP_MS, lineBeforeTalk } from "../../features/tex/chat/chatPage";
+import { TALK_GAP_MS, beingAnswered, linesOf, talkFrom } from "../../features/tex/chat/chatPage";
 import { byName } from "../../features/console/phoneShell/PhoneNotes";
 import { makeIds } from "../../features/console/phoneShell/makeMenu";
 import { notesMenuItems, syncWords } from "../../features/console/phoneShell/PhoneNotesKeys";
@@ -52,18 +52,30 @@ describe("Notes by name", () => {
 describe("which talk the Tex tab opens on", () => {
   const NOW = Date.parse("2026-12-24T12:00:00Z");
   const line = (id: string, minutesAgo: number, more: Partial<AppChatRow> = {}): ChatLine => ({ id, who: "tex", kind: "text", text: id, at: NOW - minutesAgo * 60_000, ...more });
+  const mine = (id: string, minutesAgo: number) => line(id, minutesAgo, { who: "me" });
+  const sending = (localId: string): ChatLine => ({ pending: true, localId, who: "me", text: localId, at: NOW, state: "sending" });
+  const names = (lines: readonly ChatLine[]) => lines.map((each) => ("localId" in each ? each.localId : each.id));
   test("the one going on, from its first line", () => {
-    expect(lineBeforeTalk([line("old", 600), line("a", 70), line("b", 20), line("c", 1)], NOW)).toBe("old");
+    expect(talkFrom([line("old", 600), line("a", 70), line("b", 20), line("c", 1)], NOW, false)).toBe(1);
   });
   test("a greeting, when nothing has been said for an hour", () => {
-    expect(lineBeforeTalk([line("old", 600), line("last", TALK_GAP_MS / 60_000)], NOW)).toBe("last");
+    expect(talkFrom([line("old", 600), line("last", TALK_GAP_MS / 60_000)], NOW, false)).toBe(2);
   });
   test("all of it, when it has only just begun or there is none", () => {
-    expect(lineBeforeTalk([line("a", 4), line("b", 1)], NOW)).toBeNull();
-    expect(lineBeforeTalk([], NOW)).toBeNull();
+    expect(talkFrom([line("a", 4), line("b", 1)], NOW, false)).toBe(0);
+    expect(talkFrom([], NOW, false)).toBe(0);
   });
-  test("never hides a question that still waits on the reader", () => {
-    expect(lineBeforeTalk([line("old", 900), line("ask", 600, { ask: { id: "q", open: true } }), line("after", 590)], NOW)).toBe("old");
+  test("a new talk leaves everything behind but what Tex has yet to answer, whose id is still to change", () => {
+    const said = [line("old", 5), mine("ask", 2)];
+    expect(beingAnswered(said, false)).toBe(2);
+    expect(beingAnswered(said, true)).toBe(1);
+    expect(beingAnswered([line("old", 5), sending("new")], false)).toBe(1);
+  });
+  test("a question from before that still waits stays, with its keys, over the new talk", () => {
+    const lines = [line("old", 900), line("ask", 600, { ask: { id: "q", open: true } }), line("after", 590), mine("hi", 0)];
+    expect(names(linesOf(lines, { before: "after", ask: "ask" }))).toEqual(["ask", "hi"]);
+    expect(names(linesOf(lines, { before: "after", ask: null }))).toEqual(["hi"]);
+    expect(names(linesOf(lines, { before: null, ask: null }))).toHaveLength(4);
   });
 });
 

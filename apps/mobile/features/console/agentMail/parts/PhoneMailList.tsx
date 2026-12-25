@@ -8,6 +8,7 @@ import { Loading } from "../../../design/components/Loading";
 import { layout, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { barRoomFor } from "../../phoneShell/barRoom";
+import { HeadFade } from "../../phoneShell/PageFades";
 import { PhoneKey } from "../../phoneShell/PhoneKeys";
 import { PhoneRow, PhoneSection, PhoneTitle } from "../../phoneShell/PhoneRow";
 import { useBotStates } from "../data/botState";
@@ -133,6 +134,7 @@ export function PhoneMailList({
         }
         testID="agent-mail-rows"
       />
+      <HeadFade />
       <View style={styles.top} pointerEvents="box-none">
         <View style={styles.grow} pointerEvents="none" />
         {status}
