@@ -18,7 +18,10 @@
  *  8. every file sent at once, and a finished one keeping its place, in `liveFiles` → "goes two at a time, so ten on a weak signal don't all run out of time together";
  *  9. `keyboardShouldPersistTaps` dropped from `Shelf` → "the first press on Try again or Remove counts with the keyboard up";
  * 10. the menu given no anchor, and the keyboard not waited for, in `AttachKey` → "the menu opens from the key, once the keyboard is out of the way";
- * 11. `preferredAssetRepresentationMode` dropped from `pickFiles` → "a photo is asked for as a JPEG, which every reader can draw".
+ * 11. `preferredAssetRepresentationMode` dropped from `pickFiles` → "a photo is asked for as a JPEG, which every reader can draw";
+ * 12. a removed file not refused when its turn comes, in `liveFiles` → "one removed while it waits is never sent";
+ * 13. a started one left running on removal, in `liveFiles` → "one removed while it goes up is stopped, and the next takes its place";
+ * 14. the line applied to a browser's files → "a browser's files all go at once, as they did".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -241,6 +244,51 @@ describe("the phone's own copy", () => {
     line[2]!.end(true);
     line[3]!.end(true);
     expect((await Promise.all(sent)).map(({ ok }) => ok)).toEqual([false, true, true, true]);
+  });
+  /** Uploads held open until `end`, the way `fetch` holds them: aborting one rejects it. */
+  function heldOpen() {
+    const line: { name: string; stopped: boolean; end: () => void }[] = [];
+    const fetchImpl = ((_url: string, init: { body: { uri?: string; name?: string }; signal: AbortSignal }) =>
+      new Promise((done, drop) => {
+        const one = { name: (init.body.uri ?? init.body.name)!, stopped: false, end: () => done({ status: 200, json: async () => ({ ok: true, leaf: "upload-0a1b2c3d4e5f6071.jpg" }) }) };
+        init.signal.addEventListener("abort", () => ((one.stopped = true), drop(new Error("aborted"))));
+        line.push(one);
+      })) as unknown as typeof fetch;
+    return { line, port: liveFiles({ url: "https://gateway.test/files/attachment", token: async () => "t", fetchImpl }) };
+  }
+  const four = ["a", "b", "c", "d"].map((uri) => picture({ uri, name: `${uri}.png` }));
+  test("one removed while it waits is never sent", async () => {
+    const { line, port } = heldOpen();
+    const { files } = takeFiles(four, 0, port);
+    await settle();
+    files[2]!.release();
+    files[3]!.release();
+    line[0]!.end();
+    line[1]!.end();
+    await settle();
+    expect(line.map(({ name }) => name)).toEqual(["a", "b"]);
+    // And the places are free again.
+    takeFiles(four.slice(2), 0, port);
+    await settle();
+    expect(line.map(({ name }) => name)).toEqual(["a", "b", "c", "d"]);
+  });
+  test("one removed while it goes up is stopped, and the next takes its place", async () => {
+    const { line, port } = heldOpen();
+    const { files } = takeFiles(four.slice(0, 2), 0, port);
+    await settle();
+    files.forEach((each) => each.release());
+    const next = takeFiles(four.slice(2, 3), 0, port).files[0]!;
+    await settle();
+    expect(line.map(({ name, stopped }) => [name, stopped])).toEqual([["a", true], ["b", true], ["c", false]]);
+    line[2]!.end();
+    await next.settled;
+    expect(next.state.is).toBe("stored");
+  });
+  test("a browser's files all go at once, as they did", async () => {
+    const { line, port } = heldOpen();
+    ["a.csv", "b.csv", "c.csv"].forEach((name) => void port.store(new File(["x"], name, { type: "text/csv" }), "text/csv"));
+    await settle();
+    expect(line.map(({ name }) => name)).toEqual(["a.csv", "b.csv", "c.csv"]);
   });
   test("a picture too big to hold is named, and the rest join", () => {
     const taken = takeFiles([picture({ size: 40_000_001 }), picture({ name: "" })], 0, fakeFiles());
