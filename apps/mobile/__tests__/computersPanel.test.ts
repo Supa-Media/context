@@ -256,7 +256,7 @@ describe("one question per computer", () => {
     expect(text("computer-when-update-m1")).toBe("When I'm away: Needs an update first.");
     expect(text("computer-bots-line-m1")).toBe("Not set up for bots yet.");
     // How, said once for both.
-    expect(text("computer-update-how-m1")).toBe("To set it up, run the command from Add a computer there. A Mac that only has the app needs it too.");
+    expect(text("computer-update-how-m1")).toBe("To set it up, open Add a computer and run its command there. A Mac that only has the app needs it too.");
     press("computer-when-m1-away");
     press("computer-bots-m1-mine");
     press("computer-bots-m1-workspace");

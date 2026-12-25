@@ -71,7 +71,7 @@ export const UPDATE_LINE = "Needs an update first.";
 /** The same for bots: only the runner's system service makes a computer one of these, and no update does. */
 export const NOT_FOR_BOTS_LINE = "Not set up for bots yet.";
 /** How, once under the questions. The command replaces an older runner; the Mac app's own never takes bots. */
-export const UPDATE_HOW = "To set it up, run the command from Add a computer there. A Mac that only has the app needs it too.";
+export const UPDATE_HOW = "To set it up, open Add a computer and run its command there. A Mac that only has the app needs it too.";
 
 /** The one sentence under the answer in force. */
 export function whenLine(when: MachineWhen): string {
