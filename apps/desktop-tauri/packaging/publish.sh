@@ -45,9 +45,11 @@ node "$tauri_folder/packaging/write-feed.mjs" "$version" .
 sha256sum ./*
 [ -z "${DRY_RUN:-}" ] || { echo "Would publish v$version from $commit."; exit 0; }
 
-# The release appears only once every file is in it.
-gh release create "v$version" ./* --repo "$GITHUB_REPOSITORY" --target "$commit" --latest --title "v$version" \
-  --notes "Context for Mac and Linux, rebuilt in Rust: a much smaller download that starts and stays lighter. Installed Mac apps update by themselves. Built from $commit."
+# The release appears only once every file is in it. The tag goes on main, like the
+# Electron app's: a workflow's token may not tag a commit whose workflow files
+# differ from main's, so the notes name the commit instead.
+gh release create "v$version" ./* --repo "$GITHUB_REPOSITORY" --latest --title "v$version" \
+  --notes "Context for Mac and Linux, rebuilt in Rust: a much smaller download that starts and stays lighter. Installed Mac apps update by themselves. Built from https://github.com/$GITHUB_REPOSITORY/tree/$commit."
 
 # What an installed app reads next.
 for _ in $(seq 12); do
