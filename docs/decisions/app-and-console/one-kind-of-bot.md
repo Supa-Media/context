@@ -183,6 +183,10 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
   Raise asks what a wake asks: the app, or the owner's own connection that no bot is bound to. A save by a bot, its
   helper or a connection bound as it that would bring its own card's limit up is refused, by the workspace's object as
   well as the gateway; lowering it is not. What dropping either costs: dollars are the one thing that stops a bot.
+- **A bot's own card is its person's to move, remake or re-point** (Torvalds, 2026-12-25). Its bot, its helper or a
+  connection bound as it can't change the card's `system:` (the box and Tex each keep a day's count) or `mail_name` (what
+  makes the card its own), can't make a card of its own, and can't move or archive its card or folder or move a note
+  into its place: a card made again is a new note, with a new day's count. Another bot's card is not covered yet.
 - **Context alone tells the person a limit was met**, once a day for a bot's own limit and once a day for the person's own
   cap, which Tex meets and reports by name (`daily_cap`). The mark is the workspace's, so a person with bots in two
   workspaces can hear of their cap in each. Since 2026-12-25 no count of turns is a limit on a bot
