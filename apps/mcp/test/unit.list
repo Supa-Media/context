@@ -394,6 +394,7 @@ test/inFlight.test.mjs
 test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
+test/heldObject.test.mjs
 test/errorCapture.test.mjs
 test/incidentInboxRepeat.test.mjs
 test/dueTimes.test.mjs
@@ -560,6 +561,7 @@ test/vaultTypeGroup.test.mjs
 test/texRoutineDoor.test.mjs
 test/texLabCounts.test.mjs
 test/texLabLedger.test.mjs
+test/texGroupRead.test.mjs
 test/texLedger.test.mjs
 test/texSessionCheck.test.mjs
 test/texState.test.mjs
@@ -611,6 +613,7 @@ test/texLineRoutesDoor.test.mjs
 test/writeSafety.test.mjs
 test/noteVersions.test.mjs
 test/answerReport.test.mjs
+test/featureFlagsTool.test.mjs
 test/botMailRules.test.mjs
 test/activitySplicedHeal.test.mjs
 test/activityConcurrentWrite.test.mjs
@@ -644,6 +647,7 @@ test/mailBoardPost.test.mjs
 test/mailBotReads.test.mjs
 test/mailLater.test.mjs
 test/projectStalls.test.mjs
+test/projectSteps.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
 test/mailFooterMarkdown.test.mjs
@@ -834,5 +838,7 @@ test/texBotBox.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
+test/loginRuns.test.mjs
+test/loginOut.test.mjs
 test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs

@@ -16,6 +16,7 @@ import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { botOf, MachineRefused, machinesForBot, WORK_FOLDER } from "./machines.js";
 import { memoryOf } from "./machineRoom.js";
 import { machineRunners } from "./machineRunners.js";
+import { serveLogins } from "./loginRuns.js";
 import { serveMacCall } from "./macSockets.js";
 import { claim, isNode, notNew, runnerJobId, status, takesNode, tell } from "./nodeRuns.js";
 import { heldRun, runVersion } from "./runWait.js";
@@ -45,6 +46,7 @@ export const MACHINE_OPS = Object.freeze({
   FOR_BOT: "ws.machine.forBot",
   RUNNERS: "ws.machine.runners",
   NOTES: "ws.machine.notes",
+  LOGINS: "ws.machine.logins",
 });
 const OPS = new Set(Object.values(MACHINE_OPS));
 
@@ -72,6 +74,17 @@ function runSettings(settings) {
   return Object.keys(kept).length > 0 ? kept : null;
 }
 
+/**
+ * The websites whose login a bot's run may have Context add, as the gateway worked them out, or null. `whose` is what
+ * each request is checked against (`loginRuns.js`): names, hashes and hosts, never a login.
+ */
+function loginsOf(fields, bot) {
+  const asked = fields.logins;
+  if (bot === null || asked === null || typeof asked !== "object") return null;
+  const { whose, ...sent } = asked;
+  return { sent, kept: { environment: fields.environment, version: fields.version, ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts } };
+}
+
 function assign(store, fields) {
   const { machines, machineSockets } = store;
   const machineId = fields.machineId;
@@ -88,12 +101,13 @@ function assign(store, fields) {
   // Asked again here, at the moment it would start: two starts of one part make one run.
   const there = node ? notNew(machines, fields) : null;
   if (there !== null) return there;
+  const logins = loginsOf(fields, bot);
   const asked = bot !== null
     ? { chat: "bot", askerId: bot.ownerId, jobId: String(fields.jobId ?? "") }
     : { chat: String(fields.chat ?? ""), askerId: String(fields.askerId ?? ""), jobId: String(fields.jobId ?? "") };
   // "Ask me first" is the owner's own yes, kept here: never a caller's word that it was given.
   const ask = bot !== null
-    ? { ...asked, bot, fromOwner: bot.ownerId === machine.ownerId, tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, dedicated: fields.dedicated === true, computerUse: false }
+    ? { ...asked, bot, fromOwner: bot.ownerId === machine.ownerId, tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, dedicated: fields.dedicated === true, computerUse: false, environment: fields.environment ?? null, ...(fields.version !== undefined ? { version: fields.version } : {}), logins: logins !== null }
     : node
       ? { ...asked, fromOwner: true, tool: fields.tool, folder: fields.kind === "turn" ? WORK_FOLDER : (fields.folder ?? WORK_FOLDER), computerUse: false }
       : { ...asked, fromOwner: fields.fromOwner === true, tool: fields.tool, folder: fields.folder, approved: machines.approved(machineId, asked), computerUse: fields.computerUse === true };
@@ -138,6 +152,8 @@ function assign(store, fields) {
     computerUse: powers.computerUse,
     // Only to a runner that says it takes them: an older one refuses a field it does not know.
     ...(machine.facts?.runSettings === true && runSettings(fields.settings) ? { settings: runSettings(fields.settings) } : {}),
+    // Only where `admit` said yes: a computer kept for this person's bots, whose runner says it takes them.
+    ...(logins !== null ? { logins: logins.sent } : {}),
     // Only to a runner that keeps a run to its size: any other refuses the field.
     ...(machine.facts?.sizedRuns === true ? { memoryMb: memoryOf(size) } : {}),
     // Only to a runner that says it takes bot runs (`admit` refused the others): an older one refuses the field.
@@ -149,7 +165,7 @@ function assign(store, fields) {
   const why = invalid("Assign", frame);
   if (why !== null) return refused("bad_assign", { why });
   if (node && new TextEncoder().encode(JSON.stringify(frame)).length > MAX_SERVER_FRAME_BYTES) return refused("too_large");
-  machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null, memoryMb: memoryOf(size), ...(node ? { kind: fields.kind, powers, grantHash: fields.grantHash ?? null, ...(bot !== null ? { bot: bot.name, grantOwner: fields.grantOwner ?? null, ...(fields.turn ? { turn: fields.turn } : {}) } : {}) } : {}) });
+  machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null, memoryMb: memoryOf(size), ...(bot !== null ? { environment: ask.environment } : {}), ...(logins !== null ? { logins: logins.kept } : {}), ...(node ? { kind: fields.kind, powers, grantHash: fields.grantHash ?? null, ...(bot !== null ? { bot: bot.name, grantOwner: fields.grantOwner ?? null, ...(fields.turn ? { turn: fields.turn } : {}) } : {}) } : {}) });
   if (!machineSockets.send(machineId, frame)) {
     machines.end(runId, { outcome: "lost", error: "offline", wallMs: 0, ...(node ? { unsent: true } : {}) });
     return refused("offline");
@@ -293,6 +309,8 @@ export async function serveMachineCall(store, op, fields) {
         // Only Tex or the person may interrupt; the caller checked who, and this frame carries no authority of its own.
         return await toRun(store, fields.runId, { type: "interrupt", messageId: fields.messageId, from: fields.from, text: fields.text, ...(fields.path ? { path: fields.path } : {}) });
       case MACHINE_OPS.CANCEL: {
+        // Its logins end here, whatever the computer does with the word it is sent (`loginRuns.js`).
+        store.machines.update(fields.runId, { stoppedAt: store.machines.now() });
         const answer = toRun(store, fields.runId, { type: "cancel", reason: fields.reason ?? "stopped" });
         const sent = (await answer.clone().json()).ok === true;
         // An offline machine's run ends here; an online one ends with the runner's result.
@@ -323,16 +341,18 @@ export async function serveMachineCall(store, op, fields) {
       case MACHINE_OPS.FOR_BOT:
         // The machines a bot's run could start on now: its owner's own, or the one named (`machines.js` `machinesForBot`).
         store.machineSockets.prune?.();
-        return Response.json({ ok: true, machines: machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder, dedicated: fields.dedicated === true, kind: fields.kind, weight: fields.weight }) });
+        return Response.json({ ok: true, machines: machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder, dedicated: fields.dedicated === true, kind: fields.kind, weight: fields.weight, environment: fields.environment, version: fields.version, logins: fields.logins === true }) });
       case MACHINE_OPS.RUNNERS:
         // The computers a bot's card lets it use, each with what it can do (`machineRunners.js`).
         store.machineSockets.prune?.();
-        return Response.json({ ok: true, runners: machineRunners(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId }) });
+        return Response.json({ ok: true, runners: machineRunners(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, environment: fields.environment, version: fields.version, logins: fields.logins === true, loginTools: fields.loginTools }) });
       case MACHINE_OPS.NOTES:
         // Where each computer's generated note now is, as the gateway just wrote it (`machines/machineNotes.js`), and
         // the disconnected ones whose note is still to be put away.
         for (const entry of Array.isArray(fields.record) ? fields.record.slice(0, 200) : []) store.machines.noted(entry?.id, entry?.note ?? null);
         return Response.json({ ok: true, gone: store.machines.goneNotes() });
+      case MACHINE_OPS.LOGINS:
+        return Response.json(await serveLogins(store.machines, fields));
       case MACHINE_OPS.SIGN_IN:
         return signIn(store, fields);
       case MACHINE_OPS.INSTALL:

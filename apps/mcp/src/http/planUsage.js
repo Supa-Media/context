@@ -15,7 +15,8 @@ function take(seen, text) {
   } catch {
     return;
   }
-  const message = said?.message ?? said;
+  // Anthropic names it `message`, OpenAI `response`.
+  const message = said?.message ?? said?.response ?? said;
   if (typeof message?.model === "string") seen.model = message.model;
   const usage = message?.usage ?? said?.usage;
   if (usage === null || typeof usage !== "object") return;

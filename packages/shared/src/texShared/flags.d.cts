@@ -15,6 +15,8 @@ export interface FlagInfo {
   staff?: boolean;
   /** Only when Seyi explicitly asked to keep the flag past `MAX_FLAG_DAYS`. */
   longLived?: boolean;
+  /** Changes who can reach something, or can't be undone by setting it back: only a person sets it, in the console. */
+  guarded?: boolean;
 }
 
 export declare const FLAGS: Readonly<Record<string, FlagInfo>>;

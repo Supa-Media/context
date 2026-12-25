@@ -198,6 +198,8 @@ convex:
   - 'apps/mcp/src/workspaceStore/**'
   - 'apps/mcp/test/attachmentsCore.test.mjs'
   - 'apps/mcp/test/durableSqlite.mjs'
+  - 'apps/mcp/test/helpers/chatSeal.mjs'
+  - 'apps/mcp/test/pushedObject.mjs'
   - 'packages/**'
   - 'infra/**'
   - 'plugins/context/**'
