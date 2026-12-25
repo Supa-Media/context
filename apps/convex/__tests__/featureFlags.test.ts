@@ -168,6 +168,7 @@ describe("a flag on for staff in code", () => {
     expect(staffFirst).toEqual([
       "app.browser-copy",
       "bots.engine-choice",
+      "bots.helpers-box",
       "bots.own-computers",
       "bots.turns-on-computers",
       "bots.work-list",

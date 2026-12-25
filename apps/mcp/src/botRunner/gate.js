@@ -59,7 +59,7 @@ import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
-import { cardOnOurModels, flagOnTex, heldForTex } from "./onTex.js";
+import { cardOnOurModels, heldForTex, helpersBoxOn } from "./onTex.js";
 import { helperOfClient } from "./runClient.js";
 import { chooseSignIn } from "./signInSteps.js";
 import { botSpentHere, countBotSpend } from "./spend.js";
@@ -205,7 +205,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   let onTex = { usd: 0, limitUsd: 0 };
   if (body.helper === true) {
     // A box for the helpers Tex starts (`infra/bot-runner/src/texHelpers.js`): only of a bot that runs on Tex.
-    if (!cardOnOurModels(card) || !flagOnTex(session) || !flagOn(session, "bots.grant-per-run")) return end("not on tex");
+    if (!cardOnOurModels(card) || !helpersBoxOn(session)) return end("not on tex");
     card = { ...card, props: boxPropsOf(card.props) };
     // One day's limit for its helpers and what it spends on Tex. A count that can't be read is never nothing spent.
     const counted = await botSpent(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => null);

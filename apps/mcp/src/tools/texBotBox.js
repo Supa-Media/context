@@ -7,7 +7,8 @@
  * An action of the Tex service's door (`session.js` `callTexAction`), never a tool and with no public route: a helper in
  * the box works on a grant of the same bot, and must not be able to start, message or stop the ones beside it.
  *
- *   - `assign` starts one part of a job, `deliver` hands it a message: for a bot that runs on Tex, both flags on.
+ *   - `assign` starts one part of a job, `deliver` hands it a message: for a bot that runs on Tex, whose person
+ *     has the box (`helpersBoxOn`).
  *   - `status` says how it is, with its pull request read from GitHub. `cancel` is ok once nothing of it runs. Neither
  *     asks for the card or a flag: a bot paused or moved mid-job, or a flag turned off, must not leave one nobody can stop.
  *
@@ -17,11 +18,10 @@
 
 import { runnerCard } from "../botRunner/cards.js";
 import { environmentOf } from "../botRunner/environment.js";
-import { cardOnOurModels } from "../botRunner/onTex.js";
+import { cardOnOurModels, helpersBoxOn } from "../botRunner/onTex.js";
 import { pullState } from "../botRunner/pullState.js";
 import { callRunner, runnerBound } from "../botRunner/runnerClient.js";
 import { botOfRun, ownBotCard, texBotCard } from "../botRunner/texBotCard.js";
-import { flagOn } from "../flags.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { readNoteForGateway } from "./dispatch.js";
 import { toolError } from "./results.js";
@@ -59,9 +59,8 @@ export async function texBotBoxAction(store, session, args, { env = null } = {},
   const who = { workspaceId: session.workspaceId, bot };
   let card = null;
   if (op === "assign" || op === "deliver") {
-    // Without a grant for each run, the box's own would end the one this call came with.
     // A card on Tex with an engine of its own has its box to itself, so Tex starts nothing in it (`cardOnOurModels`).
-    const found = await texBotCard(store, session, bot, { readNote, findCard, on: flagOn(session, "bots.on-tex") && flagOn(session, "bots.grant-per-run") });
+    const found = await texBotCard(store, session, bot, { readNote, findCard, on: helpersBoxOn(session) });
     if (found.card === undefined || !cardOnOurModels(found.card)) {
       const why = found.why ?? "not on tex";
       log({ op, ...who, refused: why });
