@@ -35,7 +35,7 @@ function sqlite() {
 }
 
 /** One workspace object's machine side and its bots' queue, with the gate's outside world faked. */
-export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, flags = ["bots.own-computers"], clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
+export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, flags = ["bots.own-computers"], deps = {}, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
   const now = () => clock.at;
   const sql = sqlite();
   const accepted = [];
@@ -103,6 +103,7 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
   };
   computers = botComputers(sql, {
     now,
+    ...deps,
     machines,
     sockets,
     cardOf: (bot) => cards[bot] ?? null,

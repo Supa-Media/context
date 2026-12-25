@@ -128,7 +128,11 @@ exits 1.
 Release assets: `context-machine-<target>.tar.gz` with a `.sha256`, for
 `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`,
 `x86_64-apple-darwin` and `aarch64-apple-darwin`, from the
-`Release machine runner` workflow (tag `machine-runner-v<version>`).
+`Release machine runner` workflow (tag `machine-runner-v<version>`). It
+publishes only with `publish` ticked; without it, it tests, builds, signs and
+notarises the same and leaves the files on the run. The tag must name the
+version in `Cargo.toml`, and the release's words are
+`release-notes/<version>.md`.
 
 ## What the machine enforces itself
 

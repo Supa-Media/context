@@ -133,7 +133,8 @@ there are narrower than this page first said, each for a reason:
 The reasons a waiting bot's status can carry: `needsSecrets`, `botsNotAllowed`, `offline`, `off`, `inUse`, `busy`,
 `not_ready`, `runnerTooOld`, `tool`, `noComputer` (none paired, or the card names one that is gone), `paused`,
 `harness` (not Claude Code or Codex), `environment` (the card's environment is missing or invalid), `vaultUnread`,
-`notTheirBot`, `noGrant`, `cloudRun` (its cloud run is still going), `cloudUnread` (the cloud runner could not be asked), and the usage limits (`limit_day`, `limit_week`, `limit_others`, `plan_limit`).
+`notTheirBot`, `cardPrivate` (the card is open to the workspace's owners alone, and a bot's run reads at a normal
+connection's scope, so it can't read its own card), `noGrant`, `cloudRun` (its cloud run is still going), `cloudUnread` (the cloud runner could not be asked), and the usage limits (`limit_day`, `limit_week`, `limit_others`, `plan_limit`).
 
 ### Somebody else's bot is held to a folder of its own
 

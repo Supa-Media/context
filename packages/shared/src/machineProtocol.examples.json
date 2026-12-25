@@ -133,6 +133,7 @@
                 "part": 1,
                 "kind": "helper",
                 "forBot": true,
+                "memoryMb": 6144,
                 "tool": "codex",
                 "folder": "@work",
                 "permission": "full",
@@ -177,7 +178,8 @@
                           "turnRuns": true,
                           "helperRuns": true,
                           "messageAcks": true,
-                          "runChecks": true
+                          "runChecks": true,
+                          "sizedRuns": true
                         },
                 "slots": {"recommended": 2, "most": 4},
                 "runs": [{"runId": "run_1", "alive": false, "session": "8f0c0d7e-claude-session", "lastStep": 12}]

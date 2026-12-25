@@ -3,6 +3,7 @@ import { internal } from "../../_generated/api";
 import { getAuthSessionId } from "@convex-dev/auth/server";
 import type { Doc } from "../../_generated/dataModel";
 import { type MutationCtx } from "../../_generated/server";
+import { addressesHeld } from "./accessHandOff/flush";
 import { endSessionGrants } from "./accessHandOff/signedOut";
 import { internalMutation } from "./rowWatch/mutations";
 import { tryConsumeRateLimit, windowEndsAt, type RateLimitPolicy } from "./rateLimit";
@@ -125,6 +126,8 @@ export function limitEmailCodeSends() {
       // The library ends the caller's session when they sign out, and when they sign in again over it, and a
       // session whose renewal it refuses, as when its 30 days are over. It has no hook for any of them, so the row is looked for after (`lib/accessHandOff/signedOut.ts`).
       if (session !== null && (await ctx.db.get(session._id)) === null) await endSessionGrants(ctx, session.userId, session._id);
+      const signedIn = call?.type === "verifyCodeAndSignIn" ? ctx.db.normalizeId("users", String((result as { userId?: unknown } | null)?.userId ?? "")) : null;
+      if (signedIn !== null) await addressesHeld(ctx, signedIn);
       // An issued code's own attempt limit (`lib/issuedSignInCodes.ts`).
       await afterVerification(ctx, args as never, result);
       return result;
