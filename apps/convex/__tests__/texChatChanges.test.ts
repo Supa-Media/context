@@ -11,19 +11,22 @@
  *   a share by a chat's Tex counted as an older folder        -> "anything else is counted apart" fails
  *   a row that can't be read passed over                      -> "stops at the first row it can't read" fails
  *   `withOlder` not asking what the chat keeps                -> "a chat that still has an older folder" fails
- *   the folder a chat moved on from not read                  -> one test fails
+ *   the folder a chat moved on from not known as one          -> one test fails
+ *   only the workspaces the chats are in now read             -> "a workspace the chat has left" fails
+ *   no cap on the audit rows one piece reads                  -> "past the most rows" fails
+ *   a folder changed in two pieces counted twice, or a piece missed -> "a piece at a time" fails
  *   no cap on changes, or on the hours asked for              -> one test fails each
  *   `other` not counted                                       -> one test fails
  */
 
 import { describe, expect, test, vi } from "vitest";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { CHAT_HOMES_CLIENT_ID } from "../functions/lib/nodes/sealedChats";
 import { setAccessRow, type GranteeInput } from "../functions/lib/nodes/setAccess";
-import { count, heldIn, MAX_CHANGES, MAX_SPAN_MS } from "../functions/texChatChanges";
-import { TEXTS_GROUP_CLIENT_ID } from "../functions/textGroups";
-import { createUser, createWorkspace, seedTreeRows } from "./fixtures.helpers";
+import { count, heldIn, MAX_CHANGES, MAX_ROWS, MAX_SPAN_MS, PIECE_MS } from "../functions/texChatChanges";
+import { groupKeyOf, TEXTS_GROUP_CLIENT_ID } from "../functions/textGroups";
+import { asUser, createUser, createWorkspace, seedTreeRows } from "./fixtures.helpers";
 import { migrate, pinnedWorld } from "./pinnedReaders.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -139,6 +142,66 @@ describe("how much the chats' lists changed", () => {
     expect(await totals(w)).toEqual({ status: "changes", ok: false, why: "too_many_changes" });
   });
 
+  test("a workspace the chat has left is read: the real command that moves a chat takes its people off the old folder", async () => {
+    const w = await world();
+    const [line, groupId, phone] = ["+15555550001", "8F2C3D1A-A5B7-4E9F-8C1D-2A3B4C5D6E7F", "+15555550100"];
+    const post = async (path: string, body: unknown) => {
+      const response = await w.t.fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${SECRET}` }, body: JSON.stringify(body) });
+      return (await response.json()) as Record<string, unknown>;
+    };
+    await createWorkspace(w.t, w.ada, "ada-changes", { kind: "personal" });
+    const { code } = await asUser(w.t, w.ada).action(api.functions.textLinks.startPhoneLink, { phone });
+    expect(await post("/agent-texts/link", { phone, code })).toMatchObject({ status: "linked" });
+    await createWorkspace(w.t, w.ada, "acme-next", { kind: "shared" });
+    const groupKey = await groupKeyOf(line, groupId);
+    // Bo is on the chat's older folder, which is shared with the chat's group.
+    const guestGroupId = await w.t.run(async (ctx) => await ctx.db.insert("workspaceGroups", { workspaceId: w.own, name: "blue fox tide", createdBy: w.ada, createdAt: 1 }));
+    await set(w, w.own, OLD, [{ kind: "group", groupId: guestGroupId, role: "edit" }, ...people([w.bo, "edit"])], TEXTS_GROUP_CLIENT_ID);
+    await w.t.run(async (ctx) => await ctx.db.patch(w.chatId, { groupKey, boundBy: w.ada, guestGroupId, guestFolderGranted: true, guestFolderUsers: [w.bo] }));
+    await settle(w);
+
+    const answer = await post("/agent-texts/group", { line, groupId, sender: phone, participants: [phone, "+15555550111", line], mint: true, command: { kind: "invite", slug: "acme-next" } });
+    expect(answer).toMatchObject({ status: "invited", slug: "acme-next" });
+    const chat = (await w.t.run(async (ctx) => await ctx.db.get(w.chatId)))!;
+    expect([chat.workspaceId === w.own, chat.guestFolder, chat.guestLeft]).toEqual([false, undefined, undefined]);
+    expect(await totals(w)).toMatchObject({ ok: true, chats: 1, withOlder: 1, older: { ...none, folders: 1, removed: 1 }, other: 0 });
+  });
+
+  test("the hours are read a piece at a time, each change once and a folder once however often it changed", async () => {
+    const w = await world();
+    await settle(w);
+    const nodeId = await w.t.run(async (ctx) => String((await ctx.db.query("nodes").collect()).find((row) => row.kind === "folder" && row.workspaceId === w.own)!._id));
+    // Still to come, since the test database never dates a row before the last one.
+    const from = Date.now() + PIECE_MS;
+    const to = from + 3 * PIECE_MS;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // Either side of each piece's edge, and of the whole stretch's.
+      for (const at of [from - 1, from, from + PIECE_MS - 1, from + PIECE_MS, from + 2 * PIECE_MS, to - 1, to]) {
+        vi.setSystemTime(at);
+        await w.t.run(async (ctx) => await ctx.db.insert("auditEvents", { workspaceId: w.own, actorClientId: TEXTS_GROUP_CLIENT_ID, action: "access.list", paths: [], at, details: { nodeId, added: "", removed: `user:${w.bo}:edit` } }));
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await totals(w, { from, to })).toMatchObject({ ok: true, chats: 1, older: { ...none, folders: 1, removed: 5 } });
+  });
+
+  test("past the most rows one piece may read, it says so and gives no totals", async () => {
+    const w = await world();
+    await settle(w);
+    const held = await w.t.run(async (ctx) => (await ctx.db.query("auditEvents").collect()).length);
+    const add = (n: number) =>
+      w.t.run(async (ctx) => {
+        for (let i = 0; i < n; i++) await ctx.db.insert("auditEvents", { workspaceId: w.own, action: "file.read", paths: [], at: Date.now() });
+      });
+    const asked = { from: Date.now() - 60_000, to: Date.now() + PIECE_MS - 120_000 };
+    await add(MAX_ROWS - held);
+    expect(await totals(w, asked)).toMatchObject({ ok: true, chats: 0 });
+    await add(1);
+    expect(await totals(w, asked)).toEqual({ status: "changes", ok: false, why: "too_many_rows" });
+  });
+
   test("it changes nothing, and answers nobody without the Worker's secret", async () => {
     const w = await world();
     await set(w, w.own, OLD, people([w.bo, "edit"]), TEXTS_GROUP_CLIENT_ID);
@@ -149,7 +212,7 @@ describe("how much the chats' lists changed", () => {
     const refused = await ask(w, undefined, "someone-else");
     expect(refused.status).toBeGreaterThanOrEqual(400);
     expect(refused.body).not.toContain("older");
-    await expect(w.t.query(internal.functions.texChatChanges.totals, { from: 1, to: 2 })).resolves.toMatchObject({ ok: true, chats: 0 });
+    await expect(w.t.query(internal.functions.texChatChanges.totals, { from: 1, to: 2 })).resolves.toEqual({ ok: true, changes: [] });
   });
 
   test("a list's change is read by who holds it", () => {

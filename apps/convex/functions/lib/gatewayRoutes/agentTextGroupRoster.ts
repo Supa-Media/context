@@ -18,6 +18,7 @@ import { MAX_ROSTER, type Gone } from "../chatRoster";
 import { badRequest, json, stringField } from "../gatewayAuth";
 import { GATEWAY_SETTLE } from "../rowWatch/drain";
 import { objectFirst } from "../rowWatch/objectFirst";
+import { changesIn } from "../../texChatChanges";
 import { groupKeyOf, type GroupAnswer } from "../../textGroups";
 
 const MAX_GROUP_ID = 200;
@@ -53,7 +54,7 @@ export async function agentTextsRosterHandler(ctx: ActionCtx, body: Record<strin
   if (form.changes !== undefined) {
     const { from, to } = (form.changes ?? {}) as { from?: unknown; to?: unknown };
     if (!isTime(from) || !isTime(to)) return badRequest();
-    return json({ status: "changes", ...(await ctx.runQuery(internal.functions.texChatChanges.totals, { from, to })) });
+    return json({ status: "changes", ...(await changesIn(ctx, { from, to })) });
   }
   if (form.chats === true) {
     const answer = await ctx.runQuery(internal.functions.texChatHomeCensus.census, { keys: true });
