@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import creditRest from "../../shared/src/models/creditRest.cjs";
 import {
@@ -210,4 +211,14 @@ test("a bundle's exports are read from its closing export list", () => {
   assert.deepEqual([...bundleExports(text)].sort(), ["DataSync", "PreviewObjects", "default"]);
   assert.ok(!bundleExports('const s = `\n  export { PreviewObjects }`;\nexport {\n  PreviewObjects2 as Other\n};\n').has("PreviewObjects"));
   assert.equal(bundleExports(undefined).size, 0);
+});
+
+test("the preview's entry has every door and class the gateway's own has", () => {
+  // Written out one by one there, so a new one is easily left out: the preview then misses it while production has it.
+  // `TexBotGate` was, and no message reached a bot on Tex in any preview (SUPA-367).
+  const named = (path) => [...readFileSync(new URL(path, import.meta.url), "utf8").matchAll(/^export const ([A-Z][A-Za-z0-9]*) =/gm)].map((match) => match[1]);
+  const gateway = named("../../../apps/mcp/src/index.js");
+  assert.ok(gateway.includes("TexBotGate") && gateway.includes("WorkspaceStore"), "the gateway's exports were read");
+  const preview = new Set(named("./pool/index.js"));
+  assert.deepEqual(gateway.filter((name) => !preview.has(name)), []);
 });
