@@ -17,6 +17,7 @@ import { botOf, MachineRefused, machinesForBot, WORK_FOLDER } from "./machines.j
 import { memoryOf } from "./machineRoom.js";
 import { machineRunners } from "./machineRunners.js";
 import { serveLogins } from "./loginRuns.js";
+import { serveMacCall } from "./macSockets.js";
 import { claim, isNode, notNew, runnerJobId, status, takesNode, tell } from "./nodeRuns.js";
 import { heldRun, runVersion } from "./runWait.js";
 
@@ -257,9 +258,9 @@ function install(store, fields) {
   return Response.json({ ok: true, machine: shown(store, machines.install(machine.id, { id: frame.installId, tool: frame.tool, state: "starting" })) });
 }
 
-/** A `ws.machine.*` call, or null when `op` is not one. */
+/** A `ws.machine.*` call, or one for the person's own Mac (`ws.mac.*`, `macSockets.js`), or null when `op` is neither. */
 export async function serveMachineCall(store, op, fields) {
-  if (!OPS.has(op)) return null;
+  if (!OPS.has(op)) return await serveMacCall(store, op, fields);
   if (!store.machines || !store.machineSockets) return refused("not_served");
   try {
     switch (op) {

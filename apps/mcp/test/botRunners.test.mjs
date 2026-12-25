@@ -82,6 +82,8 @@ test("a bot's box is closed to Tex for any card but one on Tex with our own mode
   for (const lines of [{ harness: "claude-code" }, { harness: "codex", billing: "subscription" }, COMPUTER, { only_my_computers: "on" }]) assert.equal((await box(lines)).closed, "off", JSON.stringify(lines));
   // Without a grant for each run, one helper's would end another's.
   assert.equal((await box({}, ["bots.on-tex"])).closed, "off");
+  // Our cloud's box is for our own bots: anyone else's helpers run on a computer of their own.
+  assert.equal((await box({}, ON.filter((flag) => flag !== "bots.helpers-box"))).closed, "off");
   // Codex signed in beside Claude Code: named only where the card falls back to it.
   const both = async (lines) => {
     const s = await setup({ lines, environment: environmentNote(), signedIn: true });

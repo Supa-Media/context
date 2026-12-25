@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { RESERVED_FIRST_SEGMENTS, splitWorkspacePath } from "../src/workspacePath.js";
 import { MACHINE_PATHS } from "../src/machines/routes.js";
 import { LOGIN_OUT_PATH } from "../src/http/loginOut.js";
+import { MAC_SOCKET_PATH } from "../src/communications/macLink.js";
 import { MACHINE_JOB_PATHS } from "../src/machines/jobRoutes.js";
 import { MACHINE_APP_PATHS } from "../src/machines/appRoutes.js";
 import { APP_ROUTES } from "../src/http/appRoutes.js";
@@ -59,6 +60,7 @@ import { PHONES_PATH } from "../src/live/phonesRoute.js";
 const ROUTE_SETS = {
   MACHINE_PATHS,
   LOGIN_OUT_PATH: [LOGIN_OUT_PATH],
+  MAC_SOCKET_PATH: [MAC_SOCKET_PATH],
   MACHINE_JOB_PATHS,
   MACHINE_APP_PATHS,
   APP_ROUTES: [...APP_ROUTES.keys()],

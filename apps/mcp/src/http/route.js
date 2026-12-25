@@ -9,6 +9,7 @@ import { BOT_HOOK_PATH, handleBotHookUpload } from "./botHookUpload.js";
 import { BOT_HELPER_PATH, handleBotHelperClaim } from "./botHelperClaim.js";
 import { MACHINE_PATHS, handleMachines } from "../machines/routes.js";
 import { handleLoginOut, LOGIN_OUT_PATH } from "./loginOut.js";
+import { MAC_SOCKET_PATH, handleMacSocket } from "../communications/macLink.js";
 import { MACHINE_JOB_PATHS, handleMachineJob } from "../machines/jobRoutes.js";
 import { MACHINE_APP_PATHS, handleMachineApp } from "../machines/appRoutes.js";
 import { openaiAppsChallengeResponse } from "./openaiAppsChallenge.js";
@@ -191,7 +192,7 @@ export async function route(request, env, ctx) {
     // `isTransportPath`'s reasoning about `/inbox` — and the list itself lives
     // in `origin.js`, so this asks the question here rather than editing
     // another module's idea of what speaks the MCP transport.
-    if (isTransportPath(path) || isMeetingPath(path) || path === MEETING_SUMMARY_PATH || isMessagesBackupPath(path) || MACHINE_PATHS.has(path) || path === LOGIN_OUT_PATH) {
+    if (isTransportPath(path) || isMeetingPath(path) || path === MEETING_SUMMARY_PATH || isMessagesBackupPath(path) || path === MAC_SOCKET_PATH || MACHINE_PATHS.has(path) || path === LOGIN_OUT_PATH) {
       const refusal = enforceOrigin(request, env);
       if (refusal) return refusal;
     }
@@ -285,6 +286,8 @@ export async function route(request, env, ctx) {
 
     // A person's own computers: pairing and the runner's socket (`machines/routes.js`). Their own grant, not a session.
     if (MACHINE_PATHS.has(path)) return await handleMachines(request, env, { path, origin });
+    // The person's Mac, asked for its Messages while it is online (`communications/macLink.js`).
+    if (path === MAC_SOCKET_PATH) return await handleMacSocket(request, env, { slug, origin });
 
     // The MCP transport: every step timed by the MCP entry point (`mcpRoute.js`).
     if (path === "/mcp" || path === "/mcp/chatgpt" || path === "/mcp/chatgpt/v2") return await serveMcp(request, env, ctx, { slug, origin });
