@@ -115,7 +115,6 @@ fn victim() {
     std::thread::sleep(Duration::from_secs(60));
 }
 
-#[cfg(unix)]
 #[test]
 fn a_meeting_cut_off_by_a_kill_is_filed_at_the_next_launch() {
     let folder = tempfile::tempdir().unwrap();
@@ -131,7 +130,7 @@ fn a_meeting_cut_off_by_a_kill_is_filed_at_the_next_launch() {
     eventually("a recording with words in it", || {
         read().is_some_and(|open| open["segmentCount"] == 1)
     });
-    child.kill().unwrap(); // SIGKILL: nothing of its own runs after this.
+    child.kill().unwrap(); // Nothing of its own runs after this.
     child.wait().unwrap();
     let open = read().unwrap();
 

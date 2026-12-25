@@ -10,7 +10,8 @@ pub trait SecretStore: Send + Sync + 'static {
     fn clear(&self);
 }
 
-/// The system keychain: Keychain on a Mac, the Secret Service on Linux.
+/// The system keychain: Keychain on a Mac, the Secret Service on Linux,
+/// Credential Manager on Windows.
 ///
 /// Falls back to memory when there is none, and never to a plain file.
 ///

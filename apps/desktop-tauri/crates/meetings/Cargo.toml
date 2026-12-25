@@ -40,5 +40,8 @@ objc2-foundation = "0.3"
 objc2-screen-capture-kit = "0.3"
 dispatch2 = "0.3"
 
+[target.'cfg(windows)'.dependencies]
+wasapi = "0.28"
+
 [dev-dependencies]
 tempfile = "3"

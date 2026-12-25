@@ -139,12 +139,8 @@ impl Meetings {
             audio: audio::supported(),
         };
         let device = MeetingDevice {
-            platform: if cfg!(target_os = "macos") {
-                "macos"
-            } else {
-                "linux"
-            }
-            .into(),
+            // "macos", "linux" or "windows".
+            platform: std::env::consts::OS.into(),
             name: parts.settings.get().device_name.unwrap_or(parts.computer),
             app_version: parts.app_version,
         };
