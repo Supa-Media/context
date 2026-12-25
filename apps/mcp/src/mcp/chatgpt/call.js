@@ -1,4 +1,5 @@
 import { chatgptTools } from "./tools.js";
+import { answerInChatgptNames } from "./names.js";
 import { chatgptOperations } from "./operations.js";
 import { callToolForSession } from "../../tools/session.js";
 import { contextsFor, personalNameFor } from "../../context/identity.js";
@@ -18,8 +19,17 @@ const urlFor = (workspace, path, cleanUrls = false) =>
     : `https://context.lc/console/${encodeURIComponent(workspace?.startsWith("@") ? workspace : `@${workspace ?? "context"}`)}?note=${encodeURIComponent(path)}`;
 const addressKeys = ["context", "mailbox", "person_said"];
 
-/** One fixed, advertised operation, through the existing routing/permission/approval gates. */
+const OFFERED = new Set(chatgptOperations().map(op => op.name));
+
+/** One fixed, advertised operation, its answer in the names this endpoint offers (`names.js`). */
 export async function chatgptCall(params, store, session) {
+  const op = chatgptOperations().find(t => t.name === params?.name);
+  const answer = await runOperation(params, store, session);
+  return op ? answerInChatgptNames(op, answer, OFFERED) : answer;
+}
+
+/** The operation itself, through the existing routing/permission/approval gates. */
+async function runOperation(params, store, session) {
   const tools = await chatgptTools(session, store);
   const tool = tools.find(t => t.name === params?.name);
   if (!tool) return toolError("Tool unavailable on this endpoint or connection. orient describes the exposed operations.");

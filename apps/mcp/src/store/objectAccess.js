@@ -44,6 +44,7 @@ export function objectFirstSetAccess(controlSetAccess, { client = null, home = n
         ...(change.kind !== undefined ? { kind: change.kind } : {}),
         ...(typeof change.expectedVersion === "number" ? { expectedVersion: change.expectedVersion } : {}),
         ...(typeof change.expectedRow === "string" ? { expectedRow: change.expectedRow } : {}),
+        ...(change.saw === "team" ? { saw: "team" } : {}),
         actor,
       });
     } catch (error) {

@@ -51,6 +51,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
 - [A question about one level reads one level](./storage-and-credentials/one-level-listings.md) (2026-12-24)
+- [An open app is sent the files that changed, not the whole list](./storage-and-credentials/tree-changes.md) (2026-12-24)
 - [A busy workspace object says busy; nothing about a note falls back to Convex](./storage-and-credentials/no-convex-for-notes.md) (2026-11-06)
 - [A workspace object's background jobs run from one list of due times](./storage-and-credentials/one-alarm-scheduler.md) (2026-12-16)
 - [The forwarding ledger is read from the workspace object](./storage-and-credentials/forwarding-in-objects.md) (2026-11-06)
@@ -466,8 +467,16 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A bot has as many backups as there are accounts](./app-and-console/bot-backup-accounts.md) (2026-12-23)
 - [A mid-run reply forks the live run, and hands its directive back](./app-and-console/bot-runner.md#a-mid-run-reply-forks-the-live-run-and-hands-its-directive-back-2026-12-23) (2026-12-23)
 - [A bot can be a coordinator of its own threads](./app-and-console/bot-coordinators.md) (2026-12-23)
+- [The door between Context and Tex for a bot](./app-and-console/bot-door.md) (2026-12-24)
+- [A bot's helpers on Tex run in the bot's own box](./app-and-console/bot-box-helpers.md) (2026-12-24)
+- [Each run of a bot has its own grant](./app-and-console/bot-run-grants.md) (2026-12-24)
+- [One kind of bot](./app-and-console/one-kind-of-bot.md) (2026-12-24)
+- [Each run of a bot has its own grant](./app-and-console/bot-run-grants.md) (2026-12-24)
 - [The runner signals a bot's coordinator](./app-and-console/coordinator-signals.md) (2026-12-23)
 - [Light helpers and heavy slots](./app-and-console/bot-runner.md#light-helpers-and-heavy-slots-supa-317-seyi-2026-12-23) (2026-12-23)
+- [A bot run on a lent computer](./app-and-console/computer-runs.md) (2026-12-24)
+- [A chat turn or a helper on a person's own computer](./app-and-console/node-runs.md) (2026-12-24)
+- [Computers people lend, and when bots may use them](./app-and-console/computers.md) (2026-12-24)
 - [Each helper is a thread with a state](./app-and-console/bot-threads.md) (2026-12-23)
 - [An idle bot with work it can move is started again](./app-and-console/idle-bots.md) (2026-12-24)
 - [A notice that a bot stopped is sent by the mail's own rules](./app-and-console/bot-stop-notices.md) (2026-12-23)
@@ -481,6 +490,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Agent Mail is at `/mail/<workspace>/<note path>`](./app-and-console/mail-address.md) (2026-12-22)
 - [Agent Mail asks only about the workspace it shows](./app-and-console/approvals-in-tex-chat.md#agent-mail-asks-only-about-the-workspace-it-shows-supa-292-2026-12-23) (2026-12-23)
 - [Permission prompts are in Agent Mail's Asks too](./app-and-console/approvals-in-tex-chat.md#permission-prompts-are-in-agent-mails-asks-too-supa-292-2026-12-23) (2026-12-23)
+- [A bot has one panel, wherever it opens](./app-and-console/one-bot-panel.md) (2026-12-24)
 - [A bot with a problem shows one dot, and only then](./app-and-console/bot-signs.md) (2026-12-24)
 - [What an Agent Mail reply carries besides words: quotes and files](./app-and-console/agent-mail-attachments.md) (2026-12-23)
 - [Every Settings page is the home's rows, and says only its values](./app-and-console/settings-one-page.md#every-page-is-the-homes-rows-and-says-only-its-values-2026-12-22) (2026-12-22)
@@ -625,6 +635,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Several rows are one operation, and a pick is what the keyboard acts on
 - No UI ships without a design audit first
 - Every unasked message goes through one path, one at a time, answered per account
+- [The phone as three tabs and two drawers](./app-and-console/phone-shell.md) (2026-12-24)
 - [Pins and "You open most" live on the account, and follow a move for whoever may see it](./app-and-console/phone-home-places.md)
 - [The phone's Home is Apple Notes', and so is its bottom bar](./app-and-console/phone-home-places.md#the-phones-home-and-a-bottom-bar-that-is-apple-notes-2026-09-30)
 - [The map is drawn on paper and a blackboard; its words are not](./app-and-console/live-map-board.md)
@@ -633,6 +644,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Moves between workspaces are read from the control plane, and an agent's move now leaves a row there](./app-and-console/live-map-history.md#moves-between-workspaces-are-read-from-the-control-plane-and-an-agents-move-now-leaves-a-row-there-2026-10-07)
 - [A replay is served from a history index in the context's own database](./app-and-console/live-map-history.md#a-replay-is-served-from-a-history-index-in-the-contexts-own-database-2026-10-09)
 - [A live mock runs on a workers.dev sandbox, handed its page by postMessage](./app-and-console/live-mocks.md)
+- [The page names what it may frame](./app-and-console/live-mocks.md#the-page-names-what-it-may-frame-2026-12-24)
+- [A received note's mocks are drawn still](./app-and-console/live-mocks.md#a-received-notes-mocks-are-drawn-still-2026-12-24)
 - [Mocks look like the app, at device sizes, and full screen covers the window](./app-and-console/live-mocks.md#mocks-look-like-the-app-at-device-sizes-and-full-screen-covers-the-window-2026-12-04)
 
 ## [Meetings](./meetings.md)
@@ -873,6 +886,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Queue and checkpoint code answers "can this get stuck forever?"
 - Auto-merge waits for no sign-off
 - Auto-merge turns itself on when a pull request is ready
+- The last approval marks it ready
 - Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
 
 ## [Routines](./routines.md)

@@ -1,4 +1,4 @@
-// One namespace for a preview gateway's own four object classes (packages/sandbox/src/pool/objects.mjs), held in
+// One namespace for a preview gateway's own eleven object classes (packages/sandbox/src/pool/objects.mjs), held in
 // workerd itself with the gateway's real classes. Run with the workspace dependencies installed:
 //   node scripts/preview-objects-workerd.mjs
 import { strict as assert } from "node:assert";
@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAX_NAME_BYTES, sharedName } from "../packages/sandbox/src/pool/objects.mjs";
+import { MAX_NAME_BYTES, OBJECTS_VERSIONS, sharedName } from "../packages/sandbox/src/pool/objects.mjs";
 
 const fromMcp = createRequire(new URL("../apps/mcp/package.json", import.meta.url));
 const fromWrangler = createRequire(fromMcp.resolve("wrangler/package.json"));
@@ -17,13 +17,20 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 // The preview entry's own wiring (pool/index.js) over the real classes, plus one probe kind that reports what the
 // runtime handed it, and a Worker that reaches the objects only as the gateway does: through `env`, by name.
 const entry = `
-import { OBJECT_KINDS, objectsEnv, previewObjectsClass } from "./packages/sandbox/src/pool/objects.mjs";
+import { OBJECTS_VERSIONS, objectsEnv, previewObjectsClass } from "./packages/sandbox/src/pool/objects.mjs";
 import { WorkspaceStore } from "./apps/mcp/src/workspaceStore.js";
 import { TexStore } from "./apps/mcp/src/texStore.js";
+import { BotStore } from "./apps/mcp/src/botStore.js";
 import { BenchStore } from "./apps/mcp/src/searchBench/store.js";
 import { dataSyncClass, dataSyncStub, callDataSync } from "./apps/mcp/src/data/sync/object.js";
 import { workspaceClient, workspaceStub } from "./apps/mcp/src/workspaceStore/api.js";
-import { objectByName, objectIdOf } from "./apps/mcp/src/objectPlace.js";
+import { objectByName, objectIdOf, roomByName } from "./apps/mcp/src/objectPlace.js";
+import { PresenceRoom } from "./apps/mcp/src/presenceRoom.js";
+import { LiveTicketObject, spendNonce } from "./apps/mcp/src/live/ticket.js";
+import { SearchQualityKeyObject, fetchSearchQualityRoot } from "./apps/mcp/src/search/qualityKeyObject.js";
+import { GmailPushMailboxObject, mailboxFor } from "./apps/mcp/src/gmailPush/mailbox.js";
+import { SearchTestSetObject, SEARCH_TEST_SET_OBJECT } from "./apps/mcp/src/search/testSet/store.js";
+import creditRest from "./packages/shared/src/models/creditRest.cjs";
 
 let born = 0;
 class Probe {
@@ -51,9 +58,12 @@ class Probe {
   async webSocketMessage(ws, raw) { ws.send(JSON.stringify({ n: this.n, name: this.state.id.name ?? null, raw })); }
 }
 
-const BINDINGS = { ...OBJECT_KINDS, PROBE: "Probe" };
+const BINDINGS = { ...OBJECTS_VERSIONS.v2.kinds, PROBE: "Probe" };
 const previewEnv = (env) => objectsEnv(env, BINDINGS);
-export const PreviewObjects = previewObjectsClass({ WorkspaceStore, TexStore, DataSync: dataSyncClass(), SearchBench: BenchStore, Probe }, previewEnv);
+export const PreviewAllObjects = previewObjectsClass({
+  WorkspaceStore, TexStore, BotStore, DataSync: dataSyncClass(), SearchBench: BenchStore, PresenceRoom, LiveTicket: LiveTicketObject, Probe,
+  SearchQualityKey: SearchQualityKeyObject, CreditRest: creditRest.CreditRestObject, GmailPushMailbox: GmailPushMailboxObject, SearchTestSet: SearchTestSetObject,
+}, previewEnv);
 
 export default {
   async fetch(request, raw) {
@@ -67,6 +77,21 @@ export default {
       if (url.pathname === "/data") return Response.json(await callDataSync(dataSyncStub(env, w), "status", { workspaceId: w }).catch((error) => ({ threw: String(error?.message ?? error) })));
       if (url.pathname === "/bench") return new Response(await (await objectByName(env.SEARCH_BENCH, "workspace:" + w).fetch("https://bench.internal/bench/status")).text());
       if (url.pathname === "/tex") return new Response(await (await objectByName(env.TEX_STORE, "workspace:" + w).fetch("https://tex-store.internal/get", { method: "POST" })).text());
+      if (url.pathname === "/ticket") return Response.json({ first: await spendNonce(env, w, Date.now() + 60_000) });
+      if (url.pathname === "/root") return Response.json({ root: await fetchSearchQualityRoot(env) });
+      if (url.pathname === "/mailbox") {
+        const mailbox = mailboxFor(env, w);
+        if (url.searchParams.has("watch")) await mailbox.watched({ connectionId: url.searchParams.get("watch"), expiresAt: 5 });
+        return Response.json(await mailbox.state());
+      }
+      if (url.pathname === "/testset") return await objectByName(env.SEARCH_TEST_SET, SEARCH_TEST_SET_OBJECT).fetch(new Request("https://test-set.invalid/counts", { method: "POST" }));
+      if (url.pathname === "/credit") {
+        const store = creditRest.creditStoreOf(env, objectByName);
+        const until = Number(url.searchParams.get("until"));
+        return Response.json(until ? await store.spent("plan", until) : await store.claim("plan", Date.now()));
+      }
+      if (url.pathname === "/room") return await roomByName(env.PRESENCE_ROOM, w).fetch(new Request("https://room.invalid/activity", { method: "GET" }));
+      if (url.pathname === "/presence") return await roomByName(env.PRESENCE_ROOM, w).fetch(new Request("https://room.invalid/presence", request));
       if (url.pathname.startsWith("/probe/")) return await objectByName(env[url.searchParams.get("binding") ?? "PROBE"], url.searchParams.get("name") ?? "p1").fetch(new Request("https://probe.internal/" + url.pathname.slice(7) + url.search, request));
       if (url.pathname === "/marked") return Response.json({ marked: raw.PREVIEW_OBJECTS ?? null, same: env === raw });
     } catch (error) {
@@ -95,15 +120,29 @@ const modules = [
   ...wasm.map((path) => ({ type: "CompiledWasm", path: basename(path), contents: readFileSync(path) })),
 ];
 
-const BINDINGS = ["WORKSPACE_STORE", "TEX_STORE", "DATA_SYNC", "SEARCH_BENCH", "PROBE"];
+const BINDINGS = [...Object.keys(OBJECTS_VERSIONS.v2.kinds), "PROBE"];
 const shared = { modules, compatibilityDate: "2026-08-01", compatibilityFlags: ["nodejs_compat"] };
 const preview = (name) => ({
   ...shared, name, routes: [name + ".local.invalid/*"],
-  bindings: { PREVIEW_OBJECTS: "v1", GATEWAY_SECRET: "a".repeat(64), CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "c".repeat(40) },
-  // Five bindings, one class: one namespace in this Worker.
-  durableObjects: Object.fromEntries(BINDINGS.map((binding) => [binding, { className: "PreviewObjects", useSQLite: true }])),
+  bindings: { PREVIEW_OBJECTS: "v2", GATEWAY_SECRET: "a".repeat(64), CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "c".repeat(40) },
+  // Eleven bindings, one class: one namespace in this Worker.
+  durableObjects: Object.fromEntries(BINDINGS.map((binding) => [binding, { className: "PreviewAllObjects", useSQLite: true }])),
 });
-const mf = new Miniflare(convertV4MiniflareOptions({ workers: [preview("pr11"), preview("pr12")] }));
+// Tex's Worker on the same preview: it binds the gateway's class for the credit rest and has no stand-in of its own.
+const tex = await build({
+  stdin: { contents: `
+import creditRest from "./packages/shared/src/models/creditRest.cjs";
+import { objectByName } from "./apps/mcp/src/objectPlace.js";
+export default { async fetch(request, env) { return Response.json(await creditRest.creditStoreOf(env, objectByName).claim("plan", Date.now())); } };
+`, resolveDir: root, loader: "js" },
+  write: false, bundle: true, format: "esm", logLevel: "silent",
+});
+const texWorker = {
+  modules: [{ type: "ESModule", path: "tex.mjs", contents: tex.outputFiles[0].text }], compatibilityDate: "2026-08-01",
+  name: "tex11", routes: ["tex11.local.invalid/*"],
+  durableObjects: { CREDIT_REST: { className: "PreviewAllObjects", scriptName: "pr11", useSQLite: true } },
+};
+const mf = new Miniflare(convertV4MiniflareOptions({ workers: [preview("pr11"), preview("pr12"), texWorker] }));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 try {
   const get = async (worker, path, init) => {
@@ -111,7 +150,7 @@ try {
     const text = await response.text();
     try { return JSON.parse(text); } catch { return { status: response.status, text }; }
   };
-  assert.deepEqual(await get("pr11", "/marked"), { marked: "v1", same: false });
+  assert.deepEqual(await get("pr11", "/marked"), { marked: "v2", same: false });
 
   // 1. The real WorkspaceStore answers under its kind, and keeps what it is told.
   const before = await get("pr11", "/ws/state");
@@ -134,6 +173,26 @@ try {
   assert.deepEqual(await get("pr11", "/tex"), { error: "not_arrived" });
   assert.equal((await get("pr11", "/ws/state")).home, "dual");
   assert.equal((await get("pr11", "/ws/state?w=w2")).home, "bucket", "another workspace is another object");
+
+  // The other six kinds, each through the gateway's own caller for it.
+  assert.deepEqual([await get("pr11", "/ticket"), await get("pr11", "/ticket")], [{ first: true }, { first: false }], "a ticket is spent once");
+  const { root: rootKey } = await get("pr11", "/root");
+  assert.match(rootKey, /^[0-9a-f]{64}$/);
+  assert.equal((await get("pr11", "/root")).root, rootKey);
+  assert.notEqual((await get("pr12", "/root")).root, rootKey, "another preview has a root of its own");
+  await get("pr11", "/mailbox?watch=conn1");
+  assert.deepEqual(await get("pr11", "/mailbox"), { connectionId: "conn1", watchExpiresAt: 5 });
+  assert.deepEqual(await get("pr12", "/mailbox"), { connectionId: null, watchExpiresAt: null });
+  const counts = await get("pr11", "/testset");
+  assert.ok(counts && !("error" in counts) && !("threw" in counts), "SearchTestSet answered as itself: " + JSON.stringify(counts));
+  assert.deepEqual((await get("pr11", "/room")).events, []);
+
+  // The credit rest is one object for the gateway and for Tex's Worker, which asks for it by its bare name.
+  assert.deepEqual(await get("tex11", "/"), { try: true });
+  const until = Date.now() + 600_000;
+  assert.deepEqual(await get("pr11", "/credit?until=" + until), { until });
+  assert.deepEqual(await get("tex11", "/"), { try: false, until }, "Tex's Worker sees the payer the gateway rested");
+  assert.deepEqual(await get("pr12", "/credit"), { try: true }, "another preview's payers are its own");
 
   // 3. Another preview's Worker has a namespace of its own: the same kind and name there is empty.
   assert.equal((await get("pr12", "/ws/state")).home, "bucket");
@@ -198,7 +257,26 @@ try {
   assert.equal(second.raw, "two");
   assert.ok(second.n > first.n, "the object hibernated and was made again for the message");
   socket.close(1000, "done");
+
+  // 8. The real presence room: two members meet, and a room of the same key in another preview does not hear them.
+  const join = async (worker, name) => {
+    const member = JSON.stringify({ name, canWrite: true });
+    const response = await mf.dispatchFetch("https://" + worker + ".local.invalid/presence", { headers: { Upgrade: "websocket", "x-presence-member": member } });
+    assert.equal(response.status, 101, name);
+    const ws = response.webSocket;
+    const welcome = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(name + " was not welcomed")), 5000);
+      ws.addEventListener("message", (event) => { const frame = JSON.parse(event.data); if (frame.t === "welcome") { clearTimeout(timer); resolve(frame); } });
+    });
+    ws.accept();
+    return { ws, members: (await welcome).members.map((each) => each.name).sort() };
+  };
+  const ada = await join("pr11", "Ada");
+  const ben = await join("pr11", "Ben");
+  const cy = await join("pr12", "Cy");
+  assert.deepEqual([ada.members, ben.members, cy.members], [["Ada"], ["Ada", "Ben"], ["Cy"]]);
+  for (const { ws } of [ada, ben, cy]) ws.close(1000, "done");
 } finally {
   await mf.dispose();
 }
-console.log("workerd: four kinds in one namespace, each its own objects; no kind without a name; alarm and hibernated socket wake by name");
+console.log("workerd: eleven kinds in one namespace, each its own objects; no kind without a name; alarm and hibernated socket wake by name");

@@ -123,7 +123,7 @@ const classesMade = (config) => [...config.matchAll(/^new_sqlite_classes = (\[.*
 
 test("a fresh preview binds its own four classes to one class, in one migration", () => {
   for (const [label, base] of [["dedicated", gateway], ["pooled", poolConfig(gateway, pr, "fake-sub")], ["converted", provisionLocal(gateway, pr)]]) {
-    const config = sharedObjectsConfig(base, pr);
+    const config = sharedObjectsConfig(base, pr, "v1");
     const preview = previewSection(config, "toml");
     for (const [binding, className, tag] of ownClasses) {
       assert.equal(preview.split(`[[env.preview.durable_objects.bindings]]\nname = "${binding}"\nclass_name = "PreviewObjects"\n`).length, 2, `${label}: ${binding}`);
@@ -148,14 +148,46 @@ test("a fresh preview binds its own four classes to one class, in one migration"
     assert.ok(bootstrap.includes('tag = "preview-objects-v1"'));
     assert.ok(previewSection(bootstrap, "toml").includes('name = "WORKSPACE_STORE"\nclass_name = "PreviewObjects"'));
   }
-  const pooled = sharedObjectsConfig(poolConfig(gateway, pr, "fake-sub"), pr);
-  assert.deepEqual(classesMade(pooled).filter((name) => !["LabSandbox", "BenchStore"].includes(name)), ["PreviewObjects"], "a pooled preview makes one namespace");
+  const pooled = sharedObjectsConfig(poolConfig(gateway, pr, "fake-sub"), pr, "v1");
+  assert.deepEqual(classesMade(pooled).filter((name) => !["LabSandbox", "BenchStore"].includes(name)), ["PreviewObjects", "BotStore"], "a pooled preview makes one namespace, and one for the class added since this layout");
+});
+
+test("the second layout binds every class the gateway makes to one class, so a new gateway makes one namespace", () => {
+  const all = [...routes.map((binding, i) => [binding, migrations[i]]), ...ownClasses.map(([binding, , tag]) => [binding, tag]), ["BOT_STORE", "v18-bot-store"]];
+  const config = sharedObjectsConfig(gateway, pr, "v2");
+  const preview = previewSection(config, "toml");
+  for (const [binding, tag] of all) {
+    assert.equal(preview.split(`[[env.preview.durable_objects.bindings]]\nname = "${binding}"\nclass_name = "PreviewAllObjects"\n`).length, 2, binding);
+    assert.ok(!config.includes(`tag = "${tag}"`));
+  }
+  // A class main adds to the gateway fails here until it is in both lists, or its previews spend a namespace on it.
+  const retired = [...config.matchAll(/^deleted_classes = (\[.*\])$/gm)].flatMap(([, list]) => JSON.parse(list));
+  assert.deepEqual(classesMade(config).filter((name) => !retired.includes(name)), ["PreviewAllObjects"]);
+  assert.equal(tagsOf(config)[0], "preview-objects-v2", "the first migration, where the first class stood");
+  assert.equal(preview.split('PREVIEW_OBJECTS = "v2"').length, 2);
+  assert.equal(config.split("PreviewAllObjects").length, 13, "eleven preview bindings and one migration, and nothing of staging or production");
+  assert.ok(previewSection(gatewayBootstrap(config, { pr }), "toml").includes('name = "CREDIT_REST"\nclass_name = "PreviewAllObjects"'), "Tex's Worker binds it after the first deploy");
+  for (const pooled of [poolConfig(gateway, pr, "fake-sub"), provisionLocal(gateway, pr)]) {
+    assert.throws(() => sharedObjectsConfig(pooled, pr, "v2"), /keeps its layout/, "never a preview the shared host served");
+  }
+  for (const version of [undefined, "v3", "constructor", true]) assert.throws(() => sharedObjectsConfig(gateway, pr, version), /unknown shared object layout/);
+});
+
+test("a branch cut before main added a class still renders, and half of one is refused", () => {
+  const binding = '[[env.preview.durable_objects.bindings]]\nname = "SEARCH_BENCH"\nclass_name = "SearchBench"\n';
+  const migration = '[[migrations]]\ntag = "v16-search-bench"\nnew_sqlite_classes = ["SearchBench"]\n';
+  assert.ok(gateway.includes(binding) && gateway.includes(migration));
+  const older = sharedObjectsConfig(gateway.replace(binding, "").replace(migration, ""), pr, "v2");
+  assert.equal(older.split("PreviewAllObjects").length, 12);
+  for (const half of [gateway.replace(binding, ""), gateway.replace(migration, "")]) {
+    assert.throws(() => sharedObjectsConfig(half, pr, "v2"), /expected one binding and one migration/);
+  }
 });
 
 test("the shared object transform refuses another PR, a second run and any unexpected shape", () => {
-  assert.throws(() => sharedObjectsConfig(gateway, 802), /must match the preview PR/);
-  assert.throws(() => sharedObjectsConfig(gateway, "801\n"), /PR number/);
-  assert.throws(() => sharedObjectsConfig(sharedObjectsConfig(gateway, pr), pr), /already names/);
+  assert.throws(() => sharedObjectsConfig(gateway, 802, "v1"), /must match the preview PR/);
+  assert.throws(() => sharedObjectsConfig(gateway, "801\n", "v1"), /PR number/);
+  assert.throws(() => sharedObjectsConfig(sharedObjectsConfig(gateway, pr, "v1"), pr, "v1"), /already names/);
   for (const config of [
     gateway.replace('[[env.preview.durable_objects.bindings]]\nname = "DATA_SYNC"', '[[env.preview.durable_objects.bindings]]\nname = "WRONG"'),
     gateway.replace('[[env.preview.durable_objects.bindings]]\nname = "DATA_SYNC"\nclass_name = "DataSync"', '[[env.preview.durable_objects.bindings]]\nname = "DATA_SYNC"\nclass_name = "DataSync"\nscript_name = "context-agent-pr801"'),
@@ -166,11 +198,11 @@ test("the shared object transform refuses another PR, a second run and any unexp
     gateway + '\n[[migrations]]\ntag = "gone"\ndeleted_classes = ["SearchBench"]\n',
     gateway + '\n[[env.preview.migrations]]\ntag = "v3-workspace-store"\nnew_sqlite_classes = ["WorkspaceStore"]\n',
     gateway.replace('[env.preview.vars]\n', '[env.preview.vars]\n\n[env.preview.vars]\n'),
-  ]) assert.throws(() => sharedObjectsConfig(config, pr));
+  ]) assert.throws(() => sharedObjectsConfig(config, pr, "v1"));
 });
 
 test("a branch's own config cannot name the shared class or its marker", () => {
-  for (const line of ['PREVIEW_OBJECTS = "v1"', 'class_name = "PreviewObjects"', 'new_sqlite_classes = ["PreviewObjects"]']) {
+  for (const line of ['PREVIEW_OBJECTS = "v1"', 'class_name = "PreviewObjects"', 'class_name = "PreviewAllObjects"', 'new_sqlite_classes = ["PreviewObjects"]']) {
     assert.ok(renderedProblems(gateway + "\n" + line + "\n", "toml", { pr: String(pr) }).some((problem) => /reserved for the trusted deploy/.test(problem)), line);
   }
   assert.deepEqual(renderedProblems(gateway, "toml", { pr: String(pr) }), []);

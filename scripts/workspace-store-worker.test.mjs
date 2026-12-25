@@ -4,8 +4,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { CLASS_NAME, bundledFiles, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName } from "./workspace-store-worker.mjs";
-import { boundElsewhere } from "./wait-durable-object-home.mjs";
+import { CLASS_NAME, bundledFiles, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName, withoutNewClasses } from "./workspace-store-worker.mjs";
+import { boundElsewhere, listNamespaces } from "./wait-durable-object-home.mjs";
+import { erasedBotStores, wipeBotStores } from "../apps/mcp/src/workspaceStore/botStores.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -184,4 +185,59 @@ test("the email Worker's binding names the store Worker in the asked environment
 
   assert.equal(emailJsonc(production, "production", "context-mcp", "context-workspace-store"), production, "running it twice changes nothing");
   assert.throws(() => emailJsonc(jsonc, "preview", gatewayName("preview"), "x"), /expected one WORKSPACE_STORE/);
+});
+
+test("a gateway class that is not live yet is left out before the gateway deploys, and back in after", () => {
+  const gateway = fakeGateway();
+  gateway.durable_objects.bindings.push({ name: "BOT_STORE", class_name: "BotStore" });
+  const config = storeConfig(gateway);
+  const live = [{ script: "context-mcp-staging", class: "TexStore" }, { script: "context-agent-staging", class: "TexChat" }];
+  const names = (made) => made.config.durable_objects.bindings.map((binding) => binding.name);
+
+  const before = withoutNewClasses(config, live, "context-mcp-staging");
+  assert.deepEqual(before.leftOut, ["BotStore"]);
+  assert.deepEqual(names(before), ["TEX_STORE", "WORKSPACE_STORE", "TEX_CHAT"]);
+  // A different tag, so the deploy after the gateway puts the binding in.
+  assert.notEqual(deployTag({ files: [], config: before.config, secrets: {} }), deployTag({ files: [], config, secrets: {} }));
+
+  const after = withoutNewClasses(config, [...live, { script: "context-mcp-staging", class: "BotStore" }], "context-mcp-staging");
+  assert.deepEqual(after, { config, leftOut: [] });
+
+  // A class another Worker should hold is never dropped quietly; production's class does not count for staging.
+  assert.deepEqual(withoutNewClasses(config, [live[0], { script: "context-mcp", class: "BotStore" }], "context-mcp-staging").leftOut, ["BotStore"]);
+  assert.ok(names(withoutNewClasses(config, [live[0]], "context-mcp-staging")).includes("TEX_CHAT"));
+});
+
+test("a class list that could not be read, or shows the gateway holding nothing, stops the deploy", async () => {
+  const config = storeConfig(fakeGateway());
+  const answer = (status, body) => ({ token: "t", account: "a", fetchImpl: async () => new Response(JSON.stringify(body), { status }) });
+  await assert.rejects(listNamespaces(answer(500, {})), /answered 500/);
+  await assert.rejects(listNamespaces(answer(200, { success: false })), /namespace list/);
+  assert.throws(() => withoutNewClasses(config, [], "context-mcp-staging"), /not known; nothing deployed/);
+  assert.throws(() => withoutNewClasses(config, [{ script: "context-agent-staging", class: "TexChat" }], "context-mcp-staging"), /not known/);
+});
+
+test("while the binding is left out, the objects lose no bot's store: emptying one is owed, not dropped", async () => {
+  const stores = [{ bot: "note-1", name: "sample", erased: 1 }];
+  const deleted = [];
+  const sql = { exec: (query, ...args) => (query.startsWith("DELETE") && deleted.push(args), { toArray: () => (query.startsWith("SELECT") ? stores : []) }) };
+  const erased = erasedBotStores(sql, {}, { byNoteId: () => null, workspaceId: () => "ws_sample" });
+  await erased.run();
+  assert.ok(erased.wake() > Date.now(), "tried again later");
+  assert.equal(await wipeBotStores(sql, {}, "ws_sample"), 1, "a workspace's deletion waits");
+  assert.deepEqual(deleted, []);
+  assert.equal(await wipeBotStores({ exec: () => ({ toArray: () => [] }) }, {}, "ws_sample"), 0, "with no bot store, nothing waits");
+});
+
+test("both deploys leave new classes out before the gateway and add them after it", () => {
+  for (const [file, env, gatewayStep] of [["deploy-mcp.yml", "production", "- name: Deploy gateway\n"], ["deploy-staging.yml", "staging", "- name: Deploy staging Worker\n"]]) {
+    const workflow = readFileSync(join(ROOT, ".github/workflows", file), "utf8");
+    const before = workflow.indexOf(`workspace-store-worker.mjs deploy ${env} --before-gateway GATEWAY_SECRET`);
+    const gateway = workflow.indexOf(gatewayStep);
+    const after = workflow.indexOf(`workspace-store-worker.mjs deploy ${env} GATEWAY_SECRET`);
+    assert.ok(before !== -1 && before < gateway && gateway < after, file);
+    // Required: a binding still refused after the gateway is live fails the run.
+    const step = workflow.slice(workflow.lastIndexOf("- name:", after), workflow.indexOf("- name:", after));
+    assert.doesNotMatch(step, /continue-on-error|\|\| true/, file);
+  }
 });

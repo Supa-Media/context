@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import creditRest from "../../shared/src/models/creditRest.cjs";
 import {
-  MAX_NAME_BYTES, OBJECT_KINDS, bundleExports, objectsEnv, parseSharedName, previewObjectsClass, sharedName,
+  MAX_NAME_BYTES, OBJECTS_VERSIONS, WHOLE_NAMES, bundleExports, objectsEnv, parseSharedName, previewObjectsClass, sharedName,
 } from "./pool/objects.mjs";
 
 /** A namespace as the runtime hands it: ids by name, and a stub that says which name it was asked for. */
@@ -52,7 +53,7 @@ test("a name the runtime would not hand to the object is refused where it is mad
 test("an env the trusted deploy did not mark is left exactly as it is", () => {
   const env = { WORKSPACE_STORE: fakeNamespace("w") };
   assert.equal(objectsEnv(env), env);
-  assert.equal(objectsEnv({ ...env, PREVIEW_OBJECTS: "v2" }).WORKSPACE_STORE, env.WORKSPACE_STORE);
+  for (const marker of ["v3", "", "constructor", 1]) assert.equal(objectsEnv({ ...env, PREVIEW_OBJECTS: marker }).WORKSPACE_STORE, env.WORKSPACE_STORE);
   assert.equal(objectsEnv(null), null);
 });
 
@@ -68,7 +69,7 @@ test("each shared binding reaches only its own kind, in one namespace", () => {
   assert.equal(objectsEnv(laid), laid);
 
   const seen = new Set();
-  for (const [binding, kind] of Object.entries(OBJECT_KINDS)) {
+  for (const [binding, kind] of Object.entries(OBJECTS_VERSIONS.v1.kinds)) {
     const namespace = laid[binding];
     const id = namespace.idFromName("workspace:w1");
     assert.equal(id.name, "workspace:w1", "the caller sees the name it asked for");
@@ -77,6 +78,27 @@ test("each shared binding reaches only its own kind, in one namespace", () => {
     seen.add(String(id));
   }
   assert.equal(seen.size, 4, "the same name under four kinds is four objects");
+});
+
+test("the second layout reaches eleven kinds in one namespace, and the first leaves the seven others alone", () => {
+  const real = fakeNamespace("one");
+  const bound = Object.fromEntries(Object.keys(OBJECTS_VERSIONS.v2.kinds).map((binding) => [binding, real]));
+  const laid = objectsEnv(marked({ ...bound, PREVIEW_OBJECTS: "v2" }));
+  const ids = new Set(Object.keys(bound).map((binding) => String(laid[binding].idFromName("same"))));
+  assert.equal(ids.size, 11);
+  const first = objectsEnv(marked(bound));
+  for (const binding of Object.keys(bound)) assert.equal(first[binding] === real, !Object.hasOwn(OBJECTS_VERSIONS.v1.kinds, binding), binding);
+});
+
+test("the credit rest's one object keeps its whole name, and no other kind can reach it", () => {
+  const name = creditRest.CREDIT_REST_OBJECT;
+  assert.deepEqual(WHOLE_NAMES, { [name]: "CreditRest" }, "Tex's Worker reaches the object by this name");
+  assert.equal(sharedName("CreditRest", name), name);
+  assert.deepEqual(parseSharedName(name), { kind: "CreditRest", name });
+  assert.equal(sharedName("CreditRest", "another"), "CreditRest\u001fanother");
+  for (const kind of Object.values(OBJECTS_VERSIONS.v2.kinds).filter((each) => each !== "CreditRest")) {
+    assert.equal(parseSharedName(sharedName(kind, name)).kind, kind);
+  }
 });
 
 test("a stand-in hands out no object by id text, with no name, or by another binding's id", () => {

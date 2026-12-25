@@ -30,7 +30,7 @@ import { WriteOpRefused } from "./writeRefusal.js";
 import { handleKey } from "./handleCache.js";
 import { texFolderOf } from "./lookupMiss.js";
 import { texEditRefused, texTeamRefused } from "../../../../packages/shared/src/texFolderEdit.cjs";
-import { visibilityOf } from "../privacy/engine.js";
+import { effectiveVisibility, PrivacyOverrides, visibilityOf } from "../privacy/engine.js";
 import { accessRowFingerprint, isAccessRowFingerprint } from "../../../../packages/shared/src/accessRowFingerprint.cjs";
 
 /** The client the chat homes are kept under (`lib/nodes/sealedChats.ts` `CHAT_HOMES_CLIENT_ID`). */
@@ -116,6 +116,14 @@ function tierChange(ctx, row, heldList, tier, actor) {
   return { base: tier === inherited ? null : tier, list };
 }
 
+/** What a member reads `path` as in the access set held: its own setting, or the nearest folder's. */
+function readsAs(ctx, path) {
+  const rules = ctx.access.render("member", undefined, ctx.now);
+  const overrides = new PrivacyOverrides();
+  for (const note of rules?.notes ?? []) overrides.set(note.path, note.visibility);
+  return effectiveVisibility(path, (rules?.folders ?? []).map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides);
+}
+
 /** A grantee as the mirror and the share list take it: who it is and the role, never who wrote it. */
 export const bareGrantee = (grantee) => ({ kind: grantee.kind, id: grantee.id, role: grantee.role });
 
@@ -145,6 +153,8 @@ export function withGranters(list, heldList, actorUserId) {
  * `expectedRow` (`accessRowFingerprint.cjs`) is the fingerprint of the row the caller read: when given, the write is
  * judged against that row alone, and `expectedVersion` is not asked. A caller that sends only `expectedVersion` is
  * judged against the whole workspace's version, as before.
+ *
+ * `saw` (`team`) is the tier the caller read the path at. It is asked whether a version came or not.
  */
 export function writeAccess(ctx, body) {
   if (!text(body.path)) throw new WriteOpRefused("an access write names its path");
@@ -156,6 +166,7 @@ export function writeAccess(ctx, body) {
   if (body.expectedVersion !== undefined && !Number.isFinite(body.expectedVersion)) throw new WriteOpRefused("a version is a number");
   if (body.expectedRow !== undefined && !isAccessRowFingerprint(body.expectedRow)) throw new WriteOpRefused("not a row fingerprint");
   if (body.workspaceKind !== undefined && body.workspaceKind !== "personal" && body.workspaceKind !== "shared") throw new WriteOpRefused("a workspace is personal or shared");
+  if (body.saw !== undefined && body.saw !== "team") throw new WriteOpRefused("a caller saw team, or says nothing");
   const actor = body.actor ?? {};
   if (!ACTOR_ROLES.has(actor.role)) throw new WriteOpRefused("an access write names its actor's role");
   if (actor.userId !== undefined && !text(actor.userId, 64)) throw new WriteOpRefused("not an account id");
@@ -182,6 +193,8 @@ export function writeAccess(ctx, body) {
   // A path that differs from a live row's only by case is that row (Sayo's chat, 2026-11-16: `projects/…` for the row
   // `Projects/…` was kept as pending access, answered ok, and the note stayed private).
   const row = ctx.rows.byPath(body.path) ?? ctx.rows.byFoldedPath?.(body.path) ?? null;
+  // The caller read this path as `team`: written only while it still reads so, in the same step as the write.
+  if (body.saw === "team" && readsAs(ctx, row?.path ?? body.path) !== "team") return refusal("CONFLICT", { version: set.version });
   if (row === null) return writePending(ctx, body, set, actor, asked);
   if (body.kind !== undefined && row.kind !== body.kind) return refusal("NO_ROW");
 
@@ -279,12 +292,15 @@ function namedGrantees(ctx, body) {
 }
 
 /**
- * The access set the object may decide by, or null (`NOT_READY`): none held, a chunked move part way, or a rendering
- * never shown equal to the control plane's rules at the version held (unless the object minted that version itself).
+ * The access set the object may decide by, or null (`NOT_READY`): none held, a chunked move part way, a rendering never
+ * shown equal to the control plane's rules at the version held (unless the object minted that version itself), or rules
+ * held that are newer than it (a push in several calls sends its set last): a rendering from it would be refused, or
+ * would undo what they say.
  */
 export function judgingSet(ctx) {
   const set = ctx.access?.set() ?? null;
   if (set === null || set.moving > 0) return null;
+  if (set.version < (ctx.rows.rules("member")?.accessVersion ?? 0)) return null;
   const parity = ctx.access.parity();
   const shownEqual =
     ctx.access.minted() === set.version ||

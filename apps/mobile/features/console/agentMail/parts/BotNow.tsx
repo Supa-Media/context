@@ -1,28 +1,31 @@
-/** How the bot a chat is with is doing, in its details: what it is up to or what is wrong, and the model it runs on. */
+/** How a bot is doing, in its panel: what it is up to or what is wrong, and the model it runs on. */
 
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import type { StatusTone } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useColors } from "../../../design/theme";
-import { botStateOf, statusWords, triesAgain, useBotStates } from "../data/botState";
-import type { MailParty } from "../data/types";
+import type { BotSign } from "@context/shared/src/botSign.cjs";
+import { statusWords, triesAgain } from "../data/botState";
 import { useMailLook } from "./look";
 import { Fact, Section } from "./Section";
 
-/** `known` is what its card and check-ins say, for a bot whose state is not told here. `children` go under its status. */
-export function BotNow({ party, known, children }: { party: MailParty; known: string | null; children?: ReactNode }) {
-  useBotStates();
+/**
+ * `known` is what its card and check-ins say, for a bot whose state is not told here. `where` is which computer it runs on
+ * or waits for, said before either. `trouble` is what is wrong and
+ * its fix, in place of the status line. `children` go under its status.
+ */
+export function BotNow({ sign, known, where = null, tone, trouble, children }: { sign: BotSign | undefined; known: string | null; where?: string | null; /** The icon `known` draws. */ tone?: StatusTone; trouble?: ReactNode; children?: ReactNode }) {
   const colors = useColors();
   const look = useMailLook();
-  const sign = botStateOf(party);
-  const status = statusWords(sign) ?? known;
+  const status = where ?? statusWords(sign) ?? known;
   const again = triesAgain(sign);
   return (
     <>
-      {status === null && !children ? null : (
+      {status === null && !trouble && !children ? null : (
         <Section head="Now" testID="agent-mail-bot-now">
-          {status === null ? null : <Fact label="Status" value={status} testID="agent-mail-bot-status" />}
+          {trouble ? <View style={styles.line}>{trouble}</View> : status === null ? null : <Fact label="Status" value={status} tone={tone} testID="agent-mail-bot-status" />}
           {children}
         </Section>
       )}

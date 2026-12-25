@@ -15,6 +15,9 @@
  *     project should have 1 person its currently assigned to"). The assignee sees it as theirs to act on, even when it
  *     neither owns nor builds it; an owner or builder who isn't the assignee sees it waiting on the assignee. Whoever
  *     finishes their part passes it on by rewriting that one line. No `assignee:` line: as before.
+ *   - **Look again.** A backlog project whose page says `look_again: YYYY-MM-DD` is marked `later` until that day
+ *     starts in Eastern Time, so the work list shows it without offering it for review (`orient/workList.js`). A
+ *     missing, unreadable or past date changes nothing.
  *   - **Privacy.** Only notes the reader may already open (`sees`); paths, statuses, priorities, the next step's name
  *     and times, plus explicit blocker fields for blocked or failed projects. A blocker uses the project's own
  *     due field, since a timeline or lifecycle deadline may belong to another step.
@@ -55,6 +58,18 @@ export function assigneeOf(props) {
 
 const said = (value) => (Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : value === null || value === undefined ? "" : String(value)).trim();
 
+/** Whether a backlog project's page puts its next look after today, Eastern Time: `look_again: 2026-12-29`. */
+function lookAgainLater(props, now) {
+  if (foldStatus(said(props.status)).split(/[\s,;:(-]+/)[0] !== "backlog") return false;
+  const day = said(props.look_again);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const read = new Date(`${day}T00:00:00Z`);
+  // "2026-02-30" reads as March 2: not a date anyone wrote.
+  if (Number.isNaN(read.getTime()) || !read.toISOString().startsWith(day)) return false;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: PROJECT_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
+  return day > today;
+}
+
 /**
  * @param {{projects: () => Array<{path: string, noteId?: string, at?: number}>, propsAt: (path: string) => any,
  *   textOf: (noteId: string | undefined) => string | null, isBot: (name: string, bot: string) => boolean,
@@ -94,6 +109,7 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lif
     const priority = said(props.priority);
     const status = said(props.status);
     const item = { path: row.path, status, priority: priority === "" ? null : priority, role, due, step };
+    if (lookAgainLater(props, now)) item.later = true;
     if (assignee !== null) Object.assign(item, { assignee: shortWords(assignee, 80), holds });
     if (assignee !== null && !holds) {
       // Someone else holds it: it waits on them until they pass it back.

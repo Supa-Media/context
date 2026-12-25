@@ -160,6 +160,7 @@ const { WelcomeChrome } = require("../features/onboarding/WelcomeScreen") as typ
 const { CreateWorkspaceChrome } = require("../features/workspace/CreateWorkspaceScreen") as typeof import("../features/workspace/CreateWorkspaceScreen");
 const { InviteScreen } = require("../features/invite/InviteScreen") as typeof import("../features/invite/InviteScreen");
 const { InviteListScreen } = require("../features/invite/InviteListScreen") as typeof import("../features/invite/InviteListScreen");
+const { AlertScreen } = require("../features/notifications/alerts/AlertScreen") as typeof import("../features/notifications/alerts/AlertScreen");
 const { GmailFirstScreen } = require("../features/auth/gmailFirst/GmailFirstScreen") as typeof import("../features/auth/gmailFirst/GmailFirstScreen");
 const { ShareScreen } = require("../features/share/ShareScreen") as typeof import("../features/share/ShareScreen");
 const { WebsitePage } = require("../features/site/website/WebsitePage") as typeof import("../features/site/website/WebsitePage");
@@ -245,6 +246,8 @@ const ROUTES: Record<string, Coverage> = {
     exactly this reason — "so the chrome can be rendered, and looked at, without
     a session or a Convex deployment behind it".
   */
+  // A tapped alert, for an id that opens nothing: the page that says so.
+  "(app)/alert/[id].tsx": { kind: "screen", mount: () => createElement(AlertScreen, { id: "not-an-alert" }) },
   // The Gmail page `/add-gmail` draws once its query of the person's Gmails answers.
   "(app)/add-gmail.tsx": { kind: "screen", mount: () => createElement(GmailFirstScreen, { mode: "another", workspaceId: "ws", mainEmail: "ada@example.com" }) },
   "(app)/welcome.tsx": {
