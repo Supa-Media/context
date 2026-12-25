@@ -11,6 +11,8 @@
  * Ids, marks and accounts only. Never a line's words.
  */
 
+import { sha256 } from "../../../../../packages/shared/src/texContract/objectEtag.cjs";
+
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const ACCOUNT = /^[A-Za-z0-9_-]{1,128}$/;
 const DAY = 24 * 60 * 60 * 1000;
@@ -29,6 +31,12 @@ function init(sql) {
 export function seatLineKey(source, line) {
   const body = typeof source === "string" && Number.isFinite(line?.start) && Number.isFinite(line?.end) ? source.slice(line.start, line.end) : "";
   return String(line?.at ?? "") + "|" + String(line?.from ?? "") + "|" + body;
+}
+
+/** SHA-256 hex of a line key, so the stored mark does not keep the line's words. */
+export function seatLineHash(mark) {
+  const digest = sha256(new TextEncoder().encode(String(mark)));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export function noteIdOfKey(key) {
@@ -56,7 +64,8 @@ function stagedSaver(sql, noteId, etag) {
 
 export function seatLineSaver(sql, noteId, mark) {
   init(sql);
-  const row = sql.exec("SELECT account FROM ws_tex_seat_line_savers WHERE note_id = ? AND mark = ?", noteId, mark).toArray()[0];
+  const hashed = seatLineHash(mark);
+  const row = sql.exec("SELECT account FROM ws_tex_seat_line_savers WHERE note_id = ? AND mark = ?", noteId, hashed).toArray()[0];
   return row && typeof row.account === "string" && row.account !== "" ? row.account : null;
 }
 
@@ -77,7 +86,12 @@ export function recordSeatSave(sql, key, change, marks, saver) {
       previous = null;
     }
   }
-  const current = Array.isArray(marks) ? marks.filter((mark) => typeof mark === "string") : [];
+  const current = (Array.isArray(marks) ? marks.filter((mark) => typeof mark === "string") : []).map(seatLineHash);
+  const kept = new Set(current);
+  const stored = sql.exec("SELECT mark FROM ws_tex_seat_line_savers WHERE note_id = ?", noteId).toArray();
+  for (const row of stored) {
+    if (typeof row.mark === "string" && !kept.has(row.mark)) sql.exec("DELETE FROM ws_tex_seat_line_savers WHERE note_id = ? AND mark = ?", noteId, row.mark);
+  }
   if (account !== null) {
     for (const mark of current) {
       if (previous !== null && previous.has(mark)) continue;
@@ -91,4 +105,14 @@ export function recordSeatSave(sql, key, change, marks, saver) {
     "INSERT INTO ws_tex_seat_marks (note_id, marks) VALUES (?, ?) ON CONFLICT(note_id) DO UPDATE SET marks = excluded.marks",
     noteId, JSON.stringify(current),
   );
+}
+
+/** A deleted note keeps no saver rows. */
+export function forgetSeatNote(sql, key) {
+  const noteId = noteIdOfKey(key);
+  if (noteId === null) return;
+  init(sql);
+  sql.exec("DELETE FROM ws_tex_seat_line_savers WHERE note_id = ?", noteId);
+  sql.exec("DELETE FROM ws_tex_seat_marks WHERE note_id = ?", noteId);
+  sql.exec("DELETE FROM ws_tex_seat_staged WHERE note_id = ?", noteId);
 }

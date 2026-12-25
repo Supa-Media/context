@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { seedSeats } from "./orgSeats.mjs";
 import { at, line, note, workspace } from "./mailRowsFixture.mjs";
 import { texSeatWake, texSeatWakeOn, texSeats, writerMember } from "../src/workspaceStore/asks/texSeatWake.js";
-import { recordSeatSave, seatLineKey } from "../src/workspaceStore/asks/seatSavers.js";
+import { recordSeatSave, seatLineHash, seatLineKey } from "../src/workspaceStore/asks/seatSavers.js";
 import mail from "../../../packages/shared/src/mail.cjs";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
@@ -63,10 +63,15 @@ async function office({ texSeat = true } = {}) {
     if (flags.record !== false) {
       const text = note(lines);
       const events = mail.parseMail(text).events.filter((event) => event.kind === "mail");
+      recordSeatSave(space.sql, "notes/" + NOTE + ".md", { changed: true, etag: "saved" }, [], null);
+      const marks = [];
       for (const event of events) {
         const account = writerMember(store, event.from);
-        if (account !== null) recordSeatSave(space.sql, "notes/" + NOTE + ".md", { changed: true, etag: "saved" }, [seatLineKey(text, event)], account);
+        const mark = seatLineHash(seatLineKey(text, event));
+        marks.push(mark);
+        if (account !== null) space.sql.exec("INSERT INTO ws_tex_seat_line_savers (note_id, mark, account) VALUES (?, ?, ?) ON CONFLICT(note_id, mark) DO NOTHING", NOTE, mark, account);
       }
+      space.sql.exec("INSERT INTO ws_tex_seat_marks (note_id, marks) VALUES (?, ?) ON CONFLICT(note_id) DO UPDATE SET marks = excluded.marks", NOTE, JSON.stringify(marks));
     }
     wake.noted("notes/" + NOTE + ".md", { changed: true });
   };

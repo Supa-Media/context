@@ -107,7 +107,7 @@ import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceSto
 import { obligationsDue } from "./workspaceStore/obligations.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
-import { recordSeatSave, seatLineKey } from "./workspaceStore/asks/seatSavers.js";
+import { forgetSeatNote, recordSeatSave, seatLineKey } from "./workspaceStore/asks/seatSavers.js";
 import seatMail from "../../../packages/shared/src/mail.cjs";
 import { ownerName, texStoreStub, texTimers } from "./texStore/wire.js";
 import { TEX_MAIL_ALARM } from "./mail/deliver.js";
@@ -218,7 +218,16 @@ export class WorkspaceStore {
     const objects = texObjects(sql, {
       together: allOrNone(this.state.storage),
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
-      onDelete: (key) => (mailRows?.removed(key), this.store?.facts?.projectIndexNoted?.(key), this.store?.grepBuild?.saved([key])),
+      onDelete: (key) => {
+        mailRows?.removed(key);
+        this.store?.facts?.projectIndexNoted?.(key);
+        this.store?.grepBuild?.saved([key]);
+        try {
+          forgetSeatNote(sql, key);
+        } catch {
+          // Forgetting a deleted note's saver rows never fails the delete.
+        }
+      },
       onPut: (key, change) => {
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
         if (change?.changed === true) this.store?.facts?.projectIndexNoted?.(key);

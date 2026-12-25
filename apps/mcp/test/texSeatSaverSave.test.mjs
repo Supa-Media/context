@@ -78,3 +78,35 @@ test("a new ask reusing an earlier line's time and sender does not inherit the e
   await w.bucket.put(w.key, note([second]));
   assert.deepEqual(w.store.texSeatWake.drain(), []);
 });
+
+test("stored line marks are hashes, and removed lines and deleted notes leave no saver rows", async () => {
+  const w = await world();
+  const phrase = "distinctive-line-phrase-zq9";
+  const kept = askLine("steve-jobs", "[topic: Approval] Keep this line.");
+  const removed = askLine("@jon", "[topic: Approval] " + phrase);
+  await w.bucket.put(w.key, note([kept, removed]), { saver: "acct-jon" });
+  const dump = () => {
+    const savers = w.store.sql.exec("SELECT note_id, mark, account FROM ws_tex_seat_line_savers WHERE note_id = ?", NOTE).toArray();
+    const marks = w.store.sql.exec("SELECT note_id, marks FROM ws_tex_seat_marks WHERE note_id = ?", NOTE).toArray();
+    return { savers, marks, text: JSON.stringify({ savers, marks }) };
+  };
+  const saved = dump();
+  assert.equal(saved.savers.length, 2);
+  assert.equal(saved.text.includes(phrase), false);
+  for (const row of saved.savers) assert.match(row.mark, /^[0-9a-f]{64}$/);
+  const snapshot = JSON.parse(saved.marks[0].marks);
+  assert.equal(snapshot.length, 2);
+  for (const mark of snapshot) assert.match(mark, /^[0-9a-f]{64}$/);
+
+  await w.bucket.put(w.key, note([kept]), { saver: "acct-jon" });
+  const afterRemove = dump();
+  assert.equal(afterRemove.savers.length, 1);
+  assert.equal(afterRemove.text.includes(phrase), false);
+  assert.equal(JSON.parse(afterRemove.marks[0].marks).length, 1);
+  assert.equal(afterRemove.savers[0].mark, JSON.parse(afterRemove.marks[0].marks)[0]);
+
+  await w.bucket.delete(w.key);
+  const afterDelete = dump();
+  assert.equal(afterDelete.savers.length, 0);
+  assert.equal(afterDelete.marks.length, 0);
+});

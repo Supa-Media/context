@@ -119,7 +119,7 @@ async function chargedWorkspace(
   expectedWorkspaceId: string | null,
   tryIt = false,
   noteRun = false,
-: Promise<{ workspaceId: Id<"workspaces">; chat: boolean; seat?: boolean; feature?: typeof BOT_RUN_FEATURE; group?: { groupId: Id<"textGroups">; who: UsageWho } } | { refused: "not_texts" } | null> {
+): Promise<{ workspaceId: Id<"workspaces">; chat: boolean; seat?: boolean; feature?: typeof BOT_RUN_FEATURE; group?: { groupId: Id<"textGroups">; who: UsageWho } } | { refused: "not_texts" } | null> {
   const turn = await resolveTurn(ctx, hashedAccessToken, expectedWorkspaceId);
   if (turn === null) return null;
   if (BUILTIN_CLIENTS.has(turn.clientId)) {
