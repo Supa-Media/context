@@ -13,6 +13,7 @@
  * 3. The ledger read without its seal: "what was said while someone here now was away" fails.
  * 4. Entries passed whole, another kind let through, or a held draft kept: "only texts, day summaries ..." fails.
  * 5. An unreadable log said as none, or someone else's times left in: "a member's own times come back ..." fails.
+ * 6. `edited` or `unsent` left out of a text's fields, or `quoted` let in: "an edited and a taken back text ..." fails.
  */
 
 import "./gatewayConnected.mjs";
@@ -134,6 +135,19 @@ test("what was said while someone here now was away is left out", async () => {
   const words = JSON.stringify(await texGroupReadAction(read(), ana, door({ ledgers })));
   assert.ok(words.includes("ScreenX at 7"));
   assert.ok(!words.includes("before Cy joined"));
+});
+
+test("an edited and a taken back text come back with their marks, and without the older words they quote", async () => {
+  const changed = (at, words, mark) => text(at, words, { replyTo: `ev${JOINED + 1_000}`, quoted: "the older words", ...mark });
+  const ledgers = { [MOVIE]: chatLedger(MOVIE, [changed(JOINED + 8_000, "4 tickets", { edited: true }), changed(JOINED + 9_000, "", { unsent: true })]) };
+  const result = await texGroupReadAction(read(), ana, door({ ledgers }));
+  const marks = entriesOf(result).filter((entry) => entry.kind === "text").sort((a, b) => a.at - b.at).map(({ text: words, edited, unsent }) => ({ words, edited, unsent }));
+  assert.deepEqual(marks, [
+    { words: "ScreenX at 7, row I", edited: undefined, unsent: undefined },
+    { words: "4 tickets", edited: true, unsent: undefined },
+    { words: "", edited: undefined, unsent: true },
+  ]);
+  assert.ok(!JSON.stringify(result).includes("older words"));
 });
 
 const snapshot = (snap, at, part, of, extra = {}) => ({ id: `${snap}-${part}`, kind: "step", at, step: "members", ok: true, secret: "secret field", output: { snap, part, of, started: T0, members: { [String(part + 1).repeat(32)]: [[null, null]] }, releases: [], ...extra } });

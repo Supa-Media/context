@@ -18,6 +18,7 @@
  *   - Only what was said, each day's summary and the names given to guests (`FIELDS`), each entry by its named fields
  *     alone: never a tool call or what it returned, Tex's thinking, a step, a number, or a draft that was held back and
  *     never reached the chat, whatever kinds the call asks for. A field added to the ledger later stays out until named.
+ *     An edit and a take-back keep their marks, so neither reads as an ordinary text; the older words they quote stay out.
  *   - `members` answers one member's own times in the chat (`member`, their id in its members log) and what was released
  *     to them, never anyone else's and no word of the chat: Tex's code reads a chat by it, and shows it to no model and
  *     writes it to no log. It always says which of three it found: no log, a whole one, or one it couldn't read.
@@ -33,7 +34,7 @@ export const TEX_GROUP_READ_ACTION = "tex_group_read";
 
 /** The kinds of ledger entry this answers, and the fields of each. */
 const FIELDS = Object.freeze({
-  text: Object.freeze(["v", "id", "eid", "at", "seq", "kind", "event", "turn", "text", "cut", "replyTo", "delivered"]),
+  text: Object.freeze(["v", "id", "eid", "at", "seq", "kind", "event", "turn", "text", "cut", "replyTo", "edited", "unsent", "delivered"]),
   day: Object.freeze(["v", "id", "at", "seq", "kind", "day", "text"]),
   name: Object.freeze(["v", "id", "at", "seq", "kind", "guest", "name"]),
 });
