@@ -12,6 +12,9 @@ mod conn;
 mod drive;
 mod facts;
 mod failures;
+// Called by its tests alone until `logins::source` has something to open it.
+#[cfg_attr(not(test), allow(dead_code))]
+mod forwarder;
 mod guard;
 mod hook;
 mod idle;
@@ -19,6 +22,8 @@ mod install;
 mod join;
 mod keeper;
 mod limits;
+#[cfg_attr(not(test), allow(dead_code))]
+mod logins;
 mod machine;
 mod mailbox;
 mod mcp_proxy;

@@ -78,8 +78,10 @@ function answerOf(op, body) {
   if (op === "login-finish") return { ...body, next: "The Claude sign-in is saved for this bot. Nobody saw the token." };
   if (op === "move") {
     if (!body.changed) return { ...body, next: `It was already there: ${body.system === "tex" ? "Tex runs this bot" : "the bot runner runs this bot"}.` };
-    // Tex runs a bot on our own models alone so far (`onTex.js` `cardOnTex`): any other card stays with the runner.
-    if (body.system === "tex" && body.choice?.place !== "worker") return { ...body, next: "Its card says Tex now. Tex runs only bots on our own models so far, so the bot runner keeps running this one until its card says harness: pi." };
+    // A bot that thinks on a computer is Tex's only while its own switch is on (`onTex.js` `onTexFor`); its card can't say.
+    if (body.system === "tex" && body.choice?.place === "computer") return { ...body, next: "Its card says Tex now. Tex runs its turns on its owner's computer where that is switched on; until then the bot runner starts it there, as before." };
+    // Tex runs no box as a bot's own engine (`cardOnTex`): such a card stays with the runner.
+    if (body.system === "tex" && body.choice?.place !== "worker") return { ...body, next: "Its card says Tex now. Tex runs no bot in a cloud box, so the bot runner keeps running this one until its card says harness: pi, or runs_on: computer." };
     return { ...body, next: body.system === "tex" ? 'Its next run is on Tex. bot_run { op: "move", bot, to: "runner" } takes it back.' : "Its next run is on the bot runner, as before." };
   }
   if (op === "secrets") return { ...body, next: 'Values are never shown. To add one, call bot_run { op: "secret-link", bot, environment } and give the person the link.' };

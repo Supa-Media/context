@@ -34,6 +34,7 @@ import { listMeta } from "../vault/entries.js";
 import { runnerCard } from "./cards.js";
 import { environmentOf } from "./environment.js";
 import { openForBot, saveTranscript } from "./gate.js";
+import { heldForTex } from "./onTex.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
 const { runSettings, runsOnComputer } = botRunner;
@@ -224,6 +225,9 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   // The card is read again here, as its person: one switched back to Cloudflare, or paused, since the item waited starts nothing.
   if (!runsOnComputer(card.props)) return refuse("notComputer");
   if (botPresence.isPaused(card.props)) return refuse("paused");
+  // Tex answers this bot's messages and starts its turns here itself, so none is started the old way beside them.
+  const held = await heldForTex(card, session, env);
+  if (held !== null) return refuse(held === "on tex" ? "onTex" : "busy");
   const settings = runSettings(card.props);
   const tool = Object.hasOwn(COMPUTER_TOOLS, settings.harness) ? COMPUTER_TOOLS[settings.harness] : null;
   if (tool === null) return refuse("harness");

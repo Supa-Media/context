@@ -33,3 +33,28 @@ async fn without_the_system_service_a_runner_offers_no_bots_and_refuses_them() {
     next(&mut ws, "accept").await;
     next(&mut ws, "result").await;
 }
+
+// Threat: "an update run with sudo, where HOME is still the person's, opens a folder a bot can point elsewhere".
+#[test]
+fn an_update_opens_no_folder_of_the_persons() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    std::fs::set_permissions(elsewhere.path(), PermissionsExt::from_mode(0o755)).unwrap();
+    let state = home.path().join(".context-machine");
+    std::fs::create_dir(&state).unwrap();
+    std::fs::set_permissions(&state, PermissionsExt::from_mode(0o755)).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), state.join("runs")).unwrap();
+    // No way out, so it gets no further than asking for the newest release.
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_context-machine"))
+        .arg("update")
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", home.path())
+        .env("HTTPS_PROXY", "http://127.0.0.1:1")
+        .output()
+        .unwrap();
+    assert!(!done.status.success(), "it had no way to ask");
+    assert_eq!((mode(&state), mode(elsewhere.path())), (0o755, 0o755));
+}

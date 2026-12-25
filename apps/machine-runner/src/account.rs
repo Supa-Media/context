@@ -141,7 +141,7 @@ pub fn reaches_root(a: &Account) -> Option<String> {
     if a.uid == 0 {
         return Some("it is root".into());
     }
-    let Some(groups) = asked("id", &["-Gn", "--", &a.name]).filter(|g| !g.trim().is_empty()) else {
+    let Some(groups) = groups_of(a, "-Gn") else {
         return Some("its groups could not be read".into());
     };
     let groups: Vec<&str> = groups.split_whitespace().collect();
@@ -181,6 +181,18 @@ pub fn reaches_root(a: &Account) -> Option<String> {
         Sudo::Free => Some("it can use sudo without a password".into()),
         Sudo::Unclear => Some("what sudo lets it do could not be read".into()),
     }
+}
+
+/// What `id` says this account's groups are. Only its answer when it succeeds: what it complains of is not a group.
+fn groups_of(a: &Account, how: &str) -> Option<String> {
+    let o = Command::new("id")
+        .args([how, "--", &a.name])
+        .env("PATH", ROOT_PATH)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let said = String::from_utf8(o.stdout).ok()?;
+    (o.status.success() && !said.trim().is_empty()).then_some(said)
 }
 
 /// What a program of root's prints, both ways, or None when it can't be run.
@@ -248,7 +260,7 @@ fn doas_without_password(rules: &str, a: &Account, groups: &[&str]) -> bool {
 #[cfg(not(target_os = "macos"))]
 fn opens(a: &Account, socket: &Path) -> bool {
     use std::os::unix::process::CommandExt;
-    let Some(gids) = asked("id", &["-G", "--", &a.name]) else {
+    let Some(gids) = groups_of(a, "-G") else {
         return true;
     };
     let gids: Vec<libc::gid_t> = gids
@@ -417,6 +429,24 @@ mod tests {
     }
 
     #[test]
+    fn groups_that_could_not_be_read_are_a_way_to_root() {
+        let gone = Account {
+            name: "cm-no-such-account".into(),
+            uid: 4_000_001,
+            gid: 4_000_001,
+            home: "/".into(),
+            shell: "/bin/sh".into(),
+        };
+        // `id` fails with a message here, and the message must not be read as groups.
+        assert_eq!(groups_of(&gone, "-Gn"), None);
+        assert_eq!(groups_of(&gone, "-G"), None);
+        let why = reaches_root(&gone).unwrap();
+        assert!(why.contains("groups could not be read"), "{why}");
+        assert!(opens(&gone, Path::new("/etc/passwd")));
+        assert!(groups_of(&named("root").unwrap().unwrap(), "-Gn").is_some());
+    }
+
+    #[test]
     fn doas_with_no_password_is_noticed() {
         let dev = Account {
             name: "dev".into(),
@@ -437,7 +467,7 @@ mod tests {
     // Threat: "a Docker socket anybody can open", with nobody in the group. Asked as the account, so it needs root.
     #[cfg(target_os = "linux")]
     #[test]
-    fn a_socket_the_account_can_open_is_noticed() {
+    fn as_root_a_socket_the_account_can_open_is_noticed() {
         use std::os::unix::fs::PermissionsExt;
         if uid() != 0 {
             return;

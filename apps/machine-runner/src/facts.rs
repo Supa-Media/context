@@ -87,6 +87,9 @@ pub async fn gather() -> MachineFacts {
         helper_runs: None,
         message_acks: Some(true),
         run_checks: Some(true),
+        login_forwarder: crate::logins::source().map(|_| true),
+        // Not until a run is really held to its memory.
+        sized_runs: None,
         install: crate::install::tools_dir()
             .and(crate::install::platform_here())
             .map(|_| vec![Tool::Claude, Tool::Codex]),

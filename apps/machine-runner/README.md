@@ -137,7 +137,11 @@ exits 1.
 Release assets: `context-machine-<target>.tar.gz` with a `.sha256`, for
 `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`,
 `x86_64-apple-darwin` and `aarch64-apple-darwin`, from the
-`Release machine runner` workflow (tag `machine-runner-v<version>`).
+`Release machine runner` workflow (tag `machine-runner-v<version>`). It
+publishes only with `publish` ticked; without it, it tests, builds, signs and
+notarises the same and leaves the files on the run. The tag must name the
+version in `Cargo.toml`, and the release's words are
+`release-notes/<version>.md`.
 
 ## What the machine enforces itself
 
@@ -203,6 +207,13 @@ The gateway checks the rules too, but the runner never trusts it to: every
   A run's grant goes into a 0600 file (Claude's `--mcp-config`, or the
   `mcp-proxy` Codex starts), never argv, the environment or a log, and is
   deleted when the part ends; any left by a crash are swept at start.
+- **Logins from the environment** (`logins` on an assignment) never reach
+  this computer. The run gets a made-up login and the address of a forwarder
+  of its own (`src/forwarder.rs`), and Context adds the real one. Only the
+  owner's own run may have them. Not switched on yet: nothing opens a
+  forwarder, so the runner does not say `loginForwarder` and refuses such an
+  assignment (`not_ready`). See
+  `docs/decisions/app-and-console/login-forwarder.md`.
 
 `~/.context-machine/local.json` can only narrow what Context allows:
 

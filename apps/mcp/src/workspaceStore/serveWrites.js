@@ -33,6 +33,8 @@ export function runWriteOp(store, handler, fields, now = Date.now(), mintId = ob
         access: store.access ?? null,
         handles: store.handles ?? null,
         mirrorPending: () => store.mirror.pending(1).length > 0,
+        lastList: (token, kind) => store.mirror.lastList?.(token, kind) ?? new Map(),
+        lastPut: (kind, id) => store.mirror.lastPut?.(kind, id) === true,
         now,
         lookupLive: (path) => liveRowByPath(store.sql, path),
         mintId,

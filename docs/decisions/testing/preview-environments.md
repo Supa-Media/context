@@ -187,6 +187,17 @@ and resource names), and neither may name the staging deployment.
 the staging Workers named above, a Vectorize, D1 or R2 binding, or
 a dataset or workflow name with the wrong suffix.
 
+**The one `context.lc` address a preview's gateway accepts (2026-12-25).** The
+router also answers at `https://pr<N>.preview.context.lc`, where dev sign-in
+is, so the app there has to reach the gateway. `config.mjs render` checks the
+branch's config first, with no exception, and then adds that address to
+`ALLOWED_ORIGINS` itself, only when the list is exactly the preview's own
+workers.dev address. Code that reads the finished file (`config.mjs check` and
+the shared-host step, `pool/config.mjs`) allows that one whole line for that
+one pull request, and nothing else. The check on a branch's config must never
+get this exception: a branch can write the same line, and the text can't show
+who wrote it.
+
 ## Seed and smoke check
 
 `functions/seed.ts` exports `preview`, an internal mutation with no arguments
@@ -504,7 +515,9 @@ A bot working on a branch uses a preview like this.
 
 A bot must never set a texting-line key, mail key, SMS key or payment key on a
 preview. It must never point anything at a production or staging origin, or
-use a production deploy key, a production identifier or a `context.lc` host. A
+use a production deploy key, a production identifier or a `context.lc` host. The
+one exception is the preview's own `https://pr<N>.preview.context.lc`, which the
+deploy adds itself: a bot may open it, but never writes it in a config. A
 preview that fails a guard is reported as failed, and is not worked around by
 removing the guard.
 
