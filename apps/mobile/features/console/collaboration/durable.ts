@@ -636,11 +636,11 @@ export class DurableCollaborationController {
       // Two sends of one text can be out at once (`start` and a repair): the first answer settled it.
       if (now === undefined || now.sent !== text || now.baseEtag !== expectedBaseEtag) return;
       // The answer can hold somebody else's words, which no editor here has drawn yet.
-      const all = this.unseen.answered(text, response.text, now.desired);
+      const all = this.unseen.answered({ baseline: now.baseline, sent: text, answer: response.text, now: now.desired, shared: this.doc.text });
       this.record.documentId = response.documentId;
       this.record.etag = response.etag;
-      if (now.desired !== text) {
-        // Typed while this was on its way: sent next, before the editor binds, merged into the version that just
+      if (now.desired !== text || all !== response.text) {
+        // Typed while this was on its way, or not put in by the server: sent next, before the editor binds, merged into the version that just
         // answered. Sent as typed, it would read as deleting what that version gained (SUPA-368).
         this.record.recovery = { ...now, baseline: response.text, desired: all, baseEtag: response.etag, sent: undefined };
         this.options.onText(all);

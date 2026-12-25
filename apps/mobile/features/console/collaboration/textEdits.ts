@@ -149,7 +149,10 @@ export function textEdits(from: string, to: string): TextEdit[] {
 }
 
 export function applyTextDiff(target: Y.Text, from: string, to: string): void {
-  const edits = textEdits(from, to);
+  applyTextEdits(target, textEdits(from, to));
+}
+
+export function applyTextEdits(target: Y.Text, edits: TextEdit[]): void {
   target.doc?.transact(() => {
     // Edits are expressed in the target text's current coordinate space. The
     // script walks from left to right, so earlier inserts/deletes are already

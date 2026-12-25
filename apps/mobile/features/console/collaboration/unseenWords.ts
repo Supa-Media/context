@@ -1,21 +1,27 @@
 import * as Y from "yjs";
-import { applyTextDiff, textEdits } from "./textEdits";
+import { answerEdits } from "./answerEdits";
+import { applyTextDiff, applyTextEdits, textEdits, type TextEdit } from "./textEdits";
 
-/** Both edits of `from`, merged as two people's would be: what `kept` holds and what `typed` holds. */
-export function mergeTyping(from: string, kept: string, typed: string): string {
+/**
+ * Both edits of `from`, merged as two people's would be: what `kept` holds and
+ * what `typed` holds. Put in at one place, the kept words come first, unless
+ * `typedFirst`: then `typed` goes on from the words before it, and the kept
+ * ones are somebody else's, which would split them.
+ */
+export function mergeTyping(from: string, kept: string | TextEdit[], typed: string, typedFirst = false): string {
   const base = new Y.Doc();
   const mine = new Y.Doc();
   const theirs = new Y.Doc();
   // Fixed ids, so words put in at one place always land in the order they were typed.
   base.clientID = 1;
-  mine.clientID = 2;
-  theirs.clientID = 3;
+  mine.clientID = typedFirst ? 3 : 2;
+  theirs.clientID = typedFirst ? 2 : 3;
   try {
     base.getText("note").insert(0, from);
     const start = Y.encodeStateAsUpdate(base);
     Y.applyUpdate(mine, start);
     Y.applyUpdate(theirs, start);
-    applyTextDiff(mine.getText("note"), from, kept);
+    applyTextEdits(mine.getText("note"), typeof kept === "string" ? textEdits(from, kept) : kept);
     applyTextDiff(theirs.getText("note"), from, typed);
     Y.applyUpdate(mine, Y.encodeStateAsUpdate(theirs));
     return mine.getText("note").toString();
@@ -53,6 +59,8 @@ export class UnseenWords {
   /** What to keep, as this editor last left it. */
   private mine: string | null = null;
   private behind: string | null = null;
+  /** All it lacks is somebody else's, so typing at the same place goes on from this person's own words. */
+  private lacksTheirs = false;
 
   /** The editor holds this text: typed there, or handed over by it. */
   shows(text: string): void {
@@ -82,11 +90,17 @@ export class UnseenWords {
   /**
    * The server answered `sent` with `answer`, which holds what anybody else
    * saved meanwhile, while the words kept here had become `now`. What to keep:
-   * all of it.
+   * all of it, what was typed since next to the words it goes on from.
+   * `shared` is the document the answer came with, once it has been applied,
+   * and `baseline` the version `sent` was typed on.
    */
-  answered(sent: string, answer: string, now: string): string {
-    const all = now === sent ? answer : mergeTyping(sent, answer, now);
-    if (all !== now) this.behind ??= now;
+  answered({ baseline, sent, answer, now, shared }: { baseline: string; sent: string; answer: string; now: string; shared: Y.Text }): string {
+    const theirs = shared.toString() === answer ? answerEdits(baseline, sent, shared) : { from: sent, edits: answer };
+    const all = mergeTyping(theirs.from, theirs.edits, now, true);
+    if (all !== now && this.behind === null) {
+      this.behind = now;
+      this.lacksTheirs = true;
+    }
     this.mine = all;
     return all;
   }
@@ -102,7 +116,8 @@ export class UnseenWords {
   }
 
   private merge(from: string, kept: string, typed: string): string {
-    this.mine = mergeTyping(from, kept, typed);
+    if (this.behind === null) this.lacksTheirs = false;
+    this.mine = mergeTyping(from, kept, typed, this.lacksTheirs);
     this.behind = typed;
     return this.mine;
   }
