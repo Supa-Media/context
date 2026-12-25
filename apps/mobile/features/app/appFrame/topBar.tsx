@@ -241,7 +241,7 @@ export function frameTopBar({
         Compact draws none of this, and **the frame is where that is
         enforced** rather than only where it is described. Tabs are a
         pointer instrument (`TabStrip.tsx`: "there is no mobile half any
-        more") and a phone has `RecentSheet` over `history.ts` instead.
+        more") and a phone has search's recent list instead.
 
         `_layout.tsx` also guards with `!phone`, and that guard is worth
         keeping — it avoids building a strip nothing will draw. But a prop
