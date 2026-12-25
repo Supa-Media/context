@@ -23,7 +23,7 @@
 //! account. The same for a login a run may use: the worker asks for a run's forwarder by the run's id alone, and
 //! everything else about it is what the keeper saw Context say (`keeper/runs.rs`).
 
-use crate::conn::{self, Asked, Dial, Heard, Link, Socket};
+use crate::conn::{self, Asked, Dial, Heard, Link};
 use crate::machine::Stop;
 use crate::protocol::{hello_signing_text, GoodbyeReason, RunnerMsg, ServerMsg};
 use crate::state::State;
@@ -33,8 +33,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 mod asks;
+mod out;
 mod runs;
 
+use out::Out;
 pub use runs::Runs;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
@@ -45,9 +47,6 @@ use tokio::sync::{mpsc, Mutex};
 const LONGEST_LINE: usize = 16 * 1024 * 1024;
 /// How long the worker may take to answer a challenge.
 const HELLO_WITHIN: Duration = Duration::from_secs(60);
-
-/// How long the gateway may take to pick up one frame.
-const TAKEN_WITHIN: Duration = Duration::from_secs(20);
 
 /// What the keeper and the worker say to each other, beside the gateway's frames.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -302,8 +301,10 @@ async fn connection(
     let hello = tokio::time::timeout(HELLO_WITHIN, worker_hello(worker, runs))
         .await
         .context("the part that starts runs did not answer")??;
-    say(&mut socket, signed(state, dial, &nonce, hello)?).await?;
-    pass(&mut socket, worker, runs).await
+    let mut out = Out::default();
+    let hello = signed(state, dial, &nonce, hello)?;
+    out.during(socket.say(hello), worker, runs).await?;
+    pass(&mut socket, worker, runs, out).await
 }
 
 /// Waits for the gateway without leaving the worker unheard: a run may end, or ask, while nothing answers out there.
@@ -322,13 +323,6 @@ async fn meanwhile<T>(
             }
         }
     }
-}
-
-/// One frame out. A gateway that stopped reading ends the connection, so the worker is not left waiting behind it.
-async fn say(socket: &mut Socket, frame: String) -> Result<()> {
-    tokio::time::timeout(TAKEN_WITHIN, socket.say(frame))
-        .await
-        .context("the gateway stopped reading")?
 }
 
 const WORKER_GONE: &str = "the part that starts runs is gone";
@@ -378,7 +372,12 @@ fn signed(
     Ok(serde_json::to_string(&RunnerMsg::Hello(hello))?)
 }
 
-async fn pass(socket: &mut Socket, worker: &mut Pair, runs: &mut Runs) -> Result<Stop> {
+async fn pass(
+    socket: &mut impl Link,
+    worker: &mut Pair,
+    runs: &mut Runs,
+    mut out: Out,
+) -> Result<Stop> {
     let mut ping = tokio::time::interval(conn::PING_EVERY);
     let mut last_heard = tokio::time::Instant::now();
     loop {
@@ -397,7 +396,11 @@ async fn pass(socket: &mut Socket, worker: &mut Pair, runs: &mut Runs) -> Result
                         };
                         worker.gateway(&frame).await?;
                         if let Some(reason) = goodbye {
-                            Link::close(socket).await;
+                            let closing = async {
+                                socket.close().await;
+                                Ok(())
+                            };
+                            let _ = out.during(closing, worker, runs).await;
                             return Ok(Stop::Goodbye(reason));
                         }
                     }
@@ -405,20 +408,13 @@ async fn pass(socket: &mut Socket, worker: &mut Pair, runs: &mut Runs) -> Result
                     Heard::Closed => return Ok(Stop::No),
                 }
             }
-            line = worker.next() => {
-                let line = line.context(WORKER_GONE)?;
-                let said = from_worker(&line, worker, runs).await?;
-                if let Line::Gateway(frame) = line {
-                    match said {
-                        // Only what a runner may say, and one hello for each connection: the keeper's.
-                        Some(RunnerMsg::Hello(_)) | None => eprintln!("dropped a frame no runner sends"),
-                        Some(_) => say(socket, frame).await?,
-                    }
-                }
+            line = worker.next(), if out.idle() => {
+                out.take(line.context(WORKER_GONE)?, worker, runs).await?;
             }
+            _ = std::future::ready(()), if !out.idle() => out.next(socket, worker, runs).await?,
             _ = ping.tick() => {
                 if last_heard.elapsed() > conn::SILENCE_LIMIT { bail!("the gateway went quiet"); }
-                socket.ping().await?;
+                out.during(socket.ping(), worker, runs).await?;
             }
         }
     }
