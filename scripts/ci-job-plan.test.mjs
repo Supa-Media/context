@@ -12,6 +12,8 @@ import { KNOWN, SHARED, everythingReason } from "./ci-known-paths.mjs";
 import { plan, scopedJobs } from "./ci-job-plan.mjs";
 import { judge, parseAllow } from "./ci-required-gate.mjs";
 import { lastGreen } from "./last-green.mjs";
+import { jobBlock } from "./lib/workflow-jobs.mjs";
+import { runScripts } from "./precheck.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FILES = ["browser", "ci", "cli", "editor-bundle", "email-worker", "gateway-contracts", "mcp", "web-budget", "workers"];
@@ -196,6 +198,21 @@ test("when the plan breaks, every gate runs and fails; it never skips and never 
       for (const others of ["success", "skipped"]) assert.equal(judge({ needsJson: needs({ result, outputs: {} }, others), draft: false, allow }).ok, false, `${file} ${result} ${others}`);
     }
     if (jobs.length > 1) assert.equal(judge({ needsJson: needs({ result: "success", outputs: {} }, "skipped"), draft: false, allow }).ok, false, `${file}: skipped with no answer`);
+  }
+});
+
+test("a check that sums up other jobs passes only when they ran and passed", () => {
+  const sums = { "machine-runner.yml": ["machine-runner", ["TEST_RESULT", "E2E_RESULT"]], "mcp.yml": ["units", ["RESULT"]] };
+  for (const [file, [job, names]] of Object.entries(sums)) {
+    const [script] = runScripts(jobBlock(read(file.replace(/\.yml$/, "")), job));
+    // An answer the deciding job never gave reaches a step as an empty string.
+    const says = (env) => spawnSync("bash", ["-c", script], { env: { PATH: process.env.PATH, CHANGED: "", ...env } }).status;
+    const all = (result) => Object.fromEntries(names.map((name) => [name, result]));
+    assert.equal(says(all("success")), 0, file);
+    for (const result of ["skipped", "cancelled", "failure", ""]) {
+      assert.notEqual(says(all(result)), 0, `${file} ${result}`);
+      for (const name of names) assert.notEqual(says({ ...all("success"), [name]: result }), 0, `${file} ${name} ${result}`);
+    }
   }
 });
 

@@ -184,15 +184,12 @@ jobs:
     steps:
       - name: Report the result
         env:
-          CHANGED: ${{ needs.changes.outputs.code }}
           TEST_RESULT: ${{ needs.test.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
         run: |
           set -eu
-          if [ "$CHANGED" != "true" ]; then
-            echo "No changes under apps/machine-runner or its workflow; nothing to test."
-            exit 0
-          fi
+          # This job is left out when nothing here is needed. An answer it never got is not that answer: on 2026-12-24
+          # it passed after `changes` was cancelled.
           if [ "$TEST_RESULT" = "success" ] && [ "$E2E_RESULT" = "success" ]; then
             echo "Tests passed on every platform, and end to end."
             exit 0
