@@ -141,7 +141,7 @@ export class UnseenWords {
   }
 
   /** What the editor held when `text` was put together from it, or `undefined` when it was no merge. */
-  readonly heldFor = (text: string): string | undefined => this.merged.findLast((merge) => merge.text === text)?.held;
+  readonly heldFor = (text: string): string | undefined => [...this.merged].reverse().find((merge) => merge.text === text)?.held;
 
   /** What to keep, now that the editor holding `screen` has become `typed` over the words `kept`. */
   over(kept: string, screen: string | undefined, typed: string): string {
