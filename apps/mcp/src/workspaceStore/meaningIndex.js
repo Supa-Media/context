@@ -34,8 +34,11 @@ import { EMBED_BATCH, MEANING_DIMENSIONS } from "../search/meaning/embed.js";
 import { parsedRules } from "./parsedRules.js";
 import { TEX_TABLES, texObjects } from "../texStore/objects.js";
 import { changeLog, PERSON_TEX_KEY } from "./changeLog.js";
+import { bytesOf, popcount, quantized, signBits, unit, WORDS } from "./meaningNumbers.js";
 import { snippetFromText } from "../search/meaning/snippet.js";
 import { isArchived, searchesArchive } from "../search/priors.js";
+
+export { quantized, signBits };
 
 /** Passages one build call embeds (16 model calls of 32); the object answers other calls while it waits on them. */
 export const BUILD_PASSAGES = 512;
@@ -52,7 +55,6 @@ export const EMBED_PARALLEL = 4;
 export const QUERY_TOP_K = 50;
 /** Passages scored by their bytes after the bits' scan. */
 export const CANDIDATES = 400;
-const WORDS = MEANING_DIMENSIONS / 32;
 /**
  * The index's own layout; an index from an earlier one is emptied and built again. A new model
  * (`search/meaning/embed.js`) needs a new layout here: fingerprints of two models must never sit in one index
@@ -112,48 +114,6 @@ function textAt(row) {
   const tex = PERSON_TEX_KEY.exec(key);
   return tex ? { key: tex[1], tex: true } : null;
 }
-
-/** `values` at unit length, or `null` where it is not a whole fingerprint. */
-function unit(values) {
-  if (!Array.isArray(values) && !(values instanceof Float32Array)) return null;
-  if (values.length !== MEANING_DIMENSIONS) return null;
-  let norm = 0;
-  for (let i = 0; i < values.length; i += 1) {
-    const value = values[i];
-    if (typeof value !== "number" || !Number.isFinite(value)) return null;
-    norm += value * value;
-  }
-  if (norm === 0) return null;
-  const scale = 1 / Math.sqrt(norm);
-  const out = new Float32Array(MEANING_DIMENSIONS);
-  for (let i = 0; i < values.length; i += 1) out[i] = values[i] * scale;
-  return out;
-}
-
-/** One bit a dimension: set where the number is above zero. */
-export function signBits(vector) {
-  const bits = new Uint32Array(WORDS);
-  for (let i = 0; i < MEANING_DIMENSIONS; i += 1) if (vector[i] > 0) bits[i >>> 5] |= 1 << (i & 31);
-  return bits;
-}
-
-/** One byte a dimension, and the scale that turns a byte back into the number. */
-export function quantized(vector) {
-  let max = 0;
-  for (let i = 0; i < vector.length; i += 1) max = Math.max(max, Math.abs(vector[i]));
-  const scale = max === 0 ? 0 : max / 127;
-  const q = new Int8Array(vector.length);
-  if (scale > 0) for (let i = 0; i < vector.length; i += 1) q[i] = Math.round(vector[i] / scale);
-  return { q, scale };
-}
-
-function popcount(x) {
-  let v = x - ((x >>> 1) & 0x55555555);
-  v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
-  return (Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24);
-}
-
-const bytesOf = (blob) => (blob instanceof Uint8Array ? blob : blob instanceof ArrayBuffer ? new Uint8Array(blob) : new Uint8Array(blob ?? []));
 
 /**
  * The meaning index over `sql`, beside `rows` (`rows.js`) and `objects` (the notes' text).
