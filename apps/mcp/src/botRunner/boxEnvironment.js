@@ -47,7 +47,7 @@ function wordsOf(sent, { repos, logins, github }) {
     `No login is in the box. For these websites Context adds your environment's login to your requests as they leave: ${some(logins.hosts)}. Call them as usual, with the made-up value you were given or none. Requests that would make, show or change a login are refused.`,
     REACH[sent.network](sent.hosts ?? []),
     ...(beside.length > 0 ? [`As you start, ${beside.join(", then ")}. Wait for that only before work that needs it: once /tmp/prepared exists it is over, and that file says ok or what failed. /tmp/prepare.log has what was printed.`] : []),
-    ...(github !== "" ? [github.trim()] : []),
+    ...(github !== "" ? [`${github.trim()} Other public repositories can only be read.`] : []),
     ...(github === "" && sent.repos ? ["Context has no GitHub access for this box, so a private repository can't be cloned or changed from it."] : []),
     ...(github === "" && !sent.repos && repos.length > 0 ? [`Your repositories are not in this box: ${repos.join(", ")}.`] : []),
     "If work needs an access you do not have, say plainly which one. Never ask a person to paste a credential into mail, and never print, copy or save one.",
