@@ -3,7 +3,7 @@
  * joined by the pane inside it, so the room travels through this small store rather than up through the frame, the way
  * `texWriting.ts` carries Tex's run to the pile.
  */
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useFlagWhereConnected } from "../../flags/useFlag";
 import type { Presence } from "./presenceContract";
 
@@ -42,4 +42,17 @@ const now = () => shown;
 
 export function useNoteBarPresence(): Presence | null {
   return useSyncExternalStore(subscribe, now, now);
+}
+
+const never = () => null;
+
+/**
+ * The same room for the console's frame, which only needs it at the moment it writes into a note: subscribing there
+ * redraws the whole screen each time somebody arrives or the room connects. Off, it subscribes, as it did.
+ */
+export function useNoteBarPresenceWhenAsked(): () => Presence | null {
+  const quiet = useFlagWhereConnected("app.quiet-note-bar");
+  const seen = useSyncExternalStore(subscribe, quiet ? never : now, quiet ? never : now);
+  const then = useCallback(() => seen, [seen]);
+  return quiet ? now : then;
 }

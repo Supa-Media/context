@@ -323,7 +323,7 @@ const FLAGS = Object.freeze({
   },
   "app.quiet-note-bar": {
     label: "The phone's bars redraw only on a change",
-    description: "Over an open note on a phone, the top and bottom bars are redrawn when somebody arrives, leaves or the note's shared state changes, and no longer each time the page behind them redraws. Off: they redraw every time (SUPA-430).",
+    description: "Over an open note on a phone, the top and bottom bars are redrawn when somebody arrives, leaves or the note's shared state changes, and no longer each time the page behind them redraws. The rest of the screen stops redrawing when the room changes. Off: they redraw every time (SUPA-430).",
     added: "2026-12-25",
     expires: "2027-01-01",
   },
