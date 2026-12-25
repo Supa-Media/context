@@ -12,6 +12,7 @@ import { OwnerPicker } from "../../folderPage/OwnerPicker";
 import { groupOfStatus, statusMenu, type StatusList } from "../../folderPage/statuses";
 import { ESTIMATES, ESTIMATE_HINTS, priorityWord, type Priority } from "../../folderPage/taskProps";
 import { DuePanel, TagPanel } from "../../folderPage/tasks/QuickAddParts";
+import { useFocusBack } from "../../folderPage/tasks/usePanelBox";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../../folderPage/tasks/taskWords";
 import { PROPERTY_CHIP_STYLE, PropertyChip, type Anchor } from "./PropertyChip";
 import { GAP } from "../../../../design/components/popoverPlacement";
@@ -36,6 +37,9 @@ import { useStatusList } from "./useStatusList";
 import { useNoteLine } from "../../../phoneShell/noteLine";
 
 const NO_CHIPS: NoteChips = { set: [], unset: [], more: [] };
+
+/** The value each box is for, or what else opened it: that has the focus again when the box closes. */
+const OPENERS = { tags: ["note-chip-tags", "note-chip-more", "note-properties"], due: ["note-chip-due", "note-chip-more", "note-properties"] };
 
 /** The whole note changed by `change`; why not, or null once it is in the draft. */
 export type ChipEdit = (change: (current: string) => { text: string } | { error: string }) => string | null;
@@ -117,6 +121,7 @@ export function PropertyChips({
   const statuses = useStatusList(path, source);
   const look = PROPERTY_CHIP_STYLE;
   const [open, setOpen] = useState<Open | null>(null);
+  useFocusBack(open?.kind === "tags" || open?.kind === "due" ? open.kind : null, OPENERS);
   const [problem, setProblem] = useState<string | null>(null);
   const [asks, setAsks] = useState(0);
   const [expanded, setExpanded] = useState(addAsked > 0);

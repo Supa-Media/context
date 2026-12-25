@@ -58,7 +58,7 @@ Since 0.16.231 (the door between a bot and Tex, SUPA-367), each with its types:
 - `texContract/botDoor.cjs` names the `tex_bot` action (a bot's settings, one more run's grant, ending a run's own grants) and the `botWork` method Tex answers a bot's work list with.
 - `texContract/planModel.cjs` names the path that sends one of Claude Code's model requests on a person's own plan, with the sign-in added by the gateway: its headers, its answers and why there is no plan.
 
-Since 0.16.233 (runners say what they can do, SUPA-367), with its types:
+Since 0.16.235 (runners say what they can do, SUPA-367), with its types:
 
 - `texContract/nodeRunner.cjs` is what a place a thread can run on says about itself (`runnersOf`), the places a card allows in order (`runnerOrder`), and which one takes a thread now, with why each other did not (`pickRunner`). `tex_bot { op: "runners" }` answers a bot's.
 

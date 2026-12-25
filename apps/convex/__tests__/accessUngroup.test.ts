@@ -56,6 +56,7 @@ function fakeObjects() {
     invites: { remove: async (ids) => answer(workspaceId, "invites.remove", ids, { removed: ids.length }) },
     access: {
       connections: { revoke: async (grantId) => answer(workspaceId, "connections.revoke", [grantId], { revoked: true }) },
+      phones: { signedOut: async () => ({ removed: true }) },
     },
   });
   return { calls, puts, open, setMode: (next: Mode) => (mode = next) };

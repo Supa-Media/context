@@ -545,6 +545,7 @@ export class LifecycleMixin {
     config: ConfigureInput,
     activityMeetingId: string | null,
   ): Promise<void> {
+    const endedAt = this.nowIso(); // The press, not when the last audio was back.
     await config.recorder.stop().catch(() => {
       // A recorder that will not stop is not a reason to refuse to end a
       // meeting. It is reported through `onError`, which is already wired.
@@ -570,7 +571,6 @@ export class LifecycleMixin {
 
     const live = this.snapshot.live;
     if (live === null) return;
-    const endedAt = this.nowIso();
     this.apply(live.session.id, { type: "end", at: endedAt });
     releaseRecordingLease(live.session.id);
 
@@ -587,7 +587,7 @@ export class LifecycleMixin {
     if (
       ended &&
       hasNothingCaptured(ended.session) &&
-      (this.snapshot.audio[live.session.id]?.kept ?? 0) === 0
+      (this.snapshot.audio[live.session.id]?.kept ?? 0) + (config.recorder.heldPieces?.() ?? 0) === 0
     ) {
       this.apply(live.session.id, {
         type: "empty",
