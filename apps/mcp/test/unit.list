@@ -906,3 +906,4 @@ test/serverForAllTurns.test.mjs
 test/workspaceEnvironments.test.mjs
 test/askedOnce.test.mjs
 test/namesOnce.test.mjs
+test/cardLimitInObject.test.mjs
