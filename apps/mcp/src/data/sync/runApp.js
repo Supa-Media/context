@@ -105,6 +105,8 @@ export async function runAppSource(deps) {
   for (const place of places) {
     const read = await readSheet(store, place.row.key, place.sheetPath);
     if (read.result) return read.result;
+    // A set that thins its rows does so here, before the run copies them.
+    if (place.set.thin) read.sheet.rows = place.set.thin(read.sheet.rows);
     Object.assign(place, read, { hasColumns: read.sheet.columns.length > 0 });
     spans[place.set.dataset] = place.hasColumns ? spanOf(read.sheet, place.set.date) : { newestMs: Number.NaN, oldestMs: Number.NaN };
     sheets[place.set.dataset] = place.hasColumns ? read.sheet.rows : [];
@@ -121,6 +123,9 @@ export async function runAppSource(deps) {
     const { set, sheetPath, sheet, hasColumns } = place;
     place.merged = mergeSynced({ path: sheetPath, sheet: hasColumns ? sheet : null, columns: [...set.columns], incoming: incoming[set.dataset]?.rows ?? [], key: set.key, dateColumn: set.date, now, ...(set.keepDays ? { keepDays: set.keepDays } : {}), ...(set.added ? { addedColumns: [...set.added] } : {}) });
     if (!place.merged.ok) return failed(`Nothing was written: ${place.merged.refused}.`);
+    // Its rows are in the merged text now: let go before the next sheet's are copied.
+    place.sheet = null;
+    sheets[set.dataset] = null;
   }
   let rows = 0;
   let added = 0;

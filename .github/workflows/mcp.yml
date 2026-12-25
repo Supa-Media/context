@@ -12,79 +12,14 @@
 # dependency policies.
 name: MCP Gateway
 
-# No `paths:` filter on pull_request, deliberately.
-#
-# These jobs are meant to be required status checks. A required check that is
-# filtered out never reports at all — GitHub leaves it pending as "Expected"
-# and the pull request can never merge. That is not hypothetical: it blocked
-# every PR that did not touch apps/mcp. The jobs take seconds, so running them
-# on every PR is far cheaper than the footgun.
-#
-# And no `branches:` filter on pull_request either — the same failure one level
-# up. `pull_request: branches: [main]` reads as "check pull requests" and means
-# "check pull requests INTO main", so a pull request based on any other branch
-# ran no checks at all. Measured: one pull request, based on `offline/notes-cache`, had zero
-# check runs across its whole life and was merged on local test runs alone.
-# Stacked pull requests are the normal shape here — basing a fix on the pull
-# request it fixes is what keeps its diff reviewable — so "merge only on green
-# CI" silently did not apply to exactly those, because there was no green to be
-# had.
-#
-# The key is absent rather than `branches: ['**']`. The two are equivalent to
-# GitHub, and only one of them has a footgun: a later tidy-up of `'**'` to `'*'`
-# stops matching any branch with a slash in it, which is every branch this repo
-# uses (`claude/…`, `offline/…`), and would restore this bug without touching
-# the word `main`. `scripts/check-workflow-triggers.mjs` enforces the rule on
-# every workflow.
-#
-# The `push:` filter below stays on `main` and must: a push run is the deploy
-# lane's neighbour, not a pull request's check.
+# Part of the full set of checks: full-checks.yml calls this on main after merges
+# (and by hand on a branch). A pull request runs only merge-check.yml
+# (docs/decisions/testing/ci-pipelines.md, "One check before a merge").
 on:
-  pull_request:
-  # The merge queue asks for the required checks on its trial commit. No path
-  # filter exists for this event, so every job reports; ci-scope decides what
-  # runs from the merge group's own diff.
-  merge_group:
-    types: [checks_requested]
-  push:
-    branches: [main]
-    paths:
-      - "apps/mcp/**"
-      - "packages/collaboration/**"
-      - "pnpm-lock.yaml"
-      # The meetings core, because `Test Meetings Core` below is its only CI
-      # anywhere and a push run that skipped it would leave the package with
-      # none on `main`. The pull-request trigger has no filter and covers the
-      # normal path; this closes the direct-push one rather than leaving an
-      # asterisk on the sentence above.
-      - "packages/meetings/**"
-      # And the communications core, for the same reason one line up: `Test
-      # Communications Core` below is its only CI anywhere.
-      - "packages/communications/**"
-      # And the desktop app, for exactly the same reason: `Test Desktop` below
-      # is its only CI anywhere, so a direct push that skipped it would leave
-      # the app with none on `main`.
-      - "apps/desktop/**"
-      # And the offline decryptor, same reason again: `Test Offline Decryptor`
-      # below is its only CI anywhere.
-      - "packages/encryption-decryptor/**"
-      # And the drawings core, same reason again: `Test Drawings Core` below is
-      # its only CI anywhere.
-      - "packages/drawings/**"
-      - "packages/obsidian-runtime/**"
-      - "infra/sentry-worker/**"
-      - "infra/embed-sandbox/**"
-      - ".github/workflows/mcp.yml"
+  workflow_call:
 
 permissions:
   contents: read
-
-# A newer push to a pull request supersedes the run for the older commit, so
-# that run is cancelled rather than holding runners (a free account gets 20
-# at once). Pushes to main are each kept: the group is the commit there.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -228,25 +163,6 @@ jobs:
         if: steps.scope.outputs.affected == 'true'
         working-directory: apps/mcp
         run: pnpm test:unit ${{ matrix.shard }}/3
-
-  # The name the slices used to share, kept as one check: red unless every
-  # slice passed or skipped as out of scope.
-  units:
-    name: Test Gateway units
-    needs: unit
-    if: ${{ always() }}
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 5
-    steps:
-      - name: Every slice passed
-        env:
-          RESULT: ${{ needs.unit.result }}
-        run: |
-          if [ "$RESULT" != "success" ] && [ "$RESULT" != "skipped" ]; then
-            echo "::error::A gateway unit slice did not pass ($RESULT)."
-            exit 1
-          fi
-          echo "Every gateway unit slice passed."
 
   packages:
     # Six suites that need no install, in one job (2026-10-07). Each was its
@@ -766,24 +682,3 @@ jobs:
           # sample noticing.
           sys.exit(exit_code(failed, unearned))
           PY
-
-  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
-  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
-  # passing, so this is the check branch protection requires. Nothing here may skip. A job added here joins `needs:`.
-  required-gate:
-    name: required gate (mcp)
-    if: ${{ always() }}
-    needs: [test, unit, units, packages, desktop, no-nul-bytes]
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          sparse-checkout: scripts/ci-required-gate.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Every needed job passed, or skipped for an allowed reason
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: node scripts/ci-required-gate.mjs

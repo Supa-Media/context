@@ -17,6 +17,7 @@
 import { HOMES } from "./api.js";
 import { doneQuery, dropChangeLog } from "./changeLog.js";
 import { meteredSql } from "../observability/sqlMeter.js";
+import { hasTable } from "./hasTable.js";
 
 /** The wait between one alarm build and the next while changes are waiting. */
 export const GAP_MS = 1_000;
@@ -193,7 +194,7 @@ export function grepIndexBuilder(store, { sql, meter, open, owed = () => 0, now 
   let heldUntil = 0;
   const saves = new Set();
 
-  const isStarted = () => (started ??= cells(sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ws_grep_meta'")).length > 0);
+  const isStarted = () => (started ??= hasTable(sql, "ws_grep_meta"));
   const wakeBy = (at) => {
     const next = Math.max(at, heldUntil);
     if (wakeAt !== null && wakeAt <= next) return;
@@ -215,7 +216,7 @@ export function grepIndexBuilder(store, { sql, meter, open, owed = () => 0, now 
     wake() {
       if (!looked) {
         looked = true;
-        const logged = () => cells(sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", `${GREP_LOG}_dirty_keys`)).length > 0;
+        const logged = () => hasTable(sql, `${GREP_LOG}_dirty_keys`);
         // Tables with no log are a drop that stopped halfway: built again from scratch.
         const left = isStarted() && (!logged() || cells(sql.exec(`SELECT 1 FROM ${GREP_LOG}_dirty_rows UNION ALL SELECT 1 FROM ${GREP_LOG}_dirty_keys LIMIT 1`)).length > 0);
         if (left) wakeBy(now());

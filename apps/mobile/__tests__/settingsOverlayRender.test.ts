@@ -316,7 +316,7 @@ describe("the list is the context switcher too", () => {
   test("every context this person can reach is a row", () => {
     const host = list(() => {});
     for (const slug of ["ada", "kim", "town-choir"]) {
-      expect(host.querySelector(`[data-testid="settings-context-${slug}"]`)).not.toBeNull();
+      expect(document.querySelector(`[data-testid="settings-context-${slug}"]`)).not.toBeNull();
     }
   });
 
@@ -325,7 +325,7 @@ describe("the list is the context switcher too", () => {
     const host = list((slug) => asked.push(slug));
     act(() => {
       (
-        host.querySelector('[data-testid="settings-context-town-choir"]') as HTMLElement
+        document.querySelector('[data-testid="settings-context-town-choir"]') as HTMLElement
       ).click();
     });
     expect(asked).toEqual(["town-choir"]);
@@ -335,7 +335,7 @@ describe("the list is the context switcher too", () => {
     const asked: string[] = [];
     const host = list((slug) => asked.push(slug));
     act(() => {
-      (host.querySelector('[data-testid="settings-context-ada"]') as HTMLElement).click();
+      (document.querySelector('[data-testid="settings-context-ada"]') as HTMLElement).click();
     });
     expect(asked).toEqual([]);
   });
@@ -436,7 +436,7 @@ describe("the workspace is one switcher, under This workspace", () => {
     act(() => {
       (host.querySelector('[data-testid="settings-workspace-switcher"]') as HTMLElement).click();
     });
-    const chips = host.querySelectorAll('[data-testid^="settings-context-"][aria-current="true"]');
+    const chips = document.querySelectorAll('[data-testid^="settings-context-"][aria-checked="true"]');
     expect(chips).toHaveLength(1);
   });
 });

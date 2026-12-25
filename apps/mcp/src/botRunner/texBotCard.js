@@ -14,12 +14,12 @@ import { noteProperties } from "../lists/properties.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { areasRootOf, botCards, isBotProps, speakerOf, speakersOf } from "../tools/notes/botCards.js";
 import { listingStore, runnerCard } from "./cards.js";
+import { botOfClient } from "./runClient.js";
 
 const { botsHome } = areaRoutines;
 const { botCardsOf, cardMailName, cardName, cardOwner } = botFolders;
 
 export const BOT_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const RUN_CLIENT = /^context_bot_runner_([a-z0-9][a-z0-9-]{0,39})$/;
 
 /**
  * The bot whose own run `session` is (`apps/convex/functions/lib/botRunGrants.ts`), or null: any other client, a helper
@@ -27,7 +27,7 @@ const RUN_CLIENT = /^context_bot_runner_([a-z0-9][a-z0-9-]{0,39})$/;
  */
 export function botOfRun(session) {
   if (session === null || typeof session !== "object" || session.helper || session.texChatId) return null;
-  return RUN_CLIENT.exec(session.actorClientId ?? "")?.[1] ?? null;
+  return botOfClient(session.actorClientId);
 }
 
 const HELD_MS = 10 * 60_000;

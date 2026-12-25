@@ -37,6 +37,7 @@ import { noteAt, readNew } from "./fresh.js";
 import { pin, sectionName, unpin } from "./pins.js";
 import { keptUnread } from "./seen.js";
 import { seatOf } from "../positionMail.js";
+import { passedTo } from "./texMail.js";
 import { spoken } from "./words.js";
 
 const { AUTO_CLOSE_MS } = mailThreads;
@@ -102,6 +103,7 @@ function contextOf(whole, fields, judge, now) {
   };
   /** A chat's notes, and a note's sides, as `chatSides.js` finds them. */
   ctx.notesOf = once((chat) => readNotes(ctx, chat));
+  ctx.passedTo = once((noteId) => passedTo(ctx, noteId));
   ctx.sidesOf = once((noteId) => readSides(ctx, noteId));
   return ctx;
 }
@@ -162,6 +164,7 @@ function threadWalks(ctx, noteId, closed, from, batch) {
 
 /** How many of a note's threads are closed now, as this reader may see them. */
 function closedCount(ctx, note) {
+  if (note.only !== undefined) return all(ctx.sql.exec(`SELECT ${THREAD} FROM ${T.threads} WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify([...note.only]))).filter((row) => ctx.sees(row) && standing(row, ctx.now).state === "closed").length;
   const day = ctx.now - AUTO_CLOSE_MS;
   const count = (where, ...binds) => all(ctx.sql.exec(`SELECT COUNT(*) AS n FROM ${T.threads} WHERE note_id = ? AND ${where}`, note.note_id, ...binds))[0].n;
   const open = count("state = 'waiting' AND (closes_at IS NULL OR closes_at > ?)", ctx.now) + count("state = 'answered' AND last_at > ?", day) + count("state = 'open' AND last_at > ?", day);
@@ -218,7 +221,8 @@ function readThreads(ctx, { chat, chats, closed, next }) {
   if (notes.length === 0) return NOT_FOUND;
   const batch = shareOf(notes.length * (closed ? 4 : 3));
   const rows = merged(notes.flatMap((note) => threadWalks(ctx, note.note_id, closed === true, from, batch)));
-  const { items, last, more } = pageOf(rows, (row) => (ctx.sees(row) ? row : null));
+  const only = new Map(notes.filter((note) => note.only !== undefined).map((note) => [note.note_id, note.only]));
+  const { items, last, more } = pageOf(rows, (row) => (ctx.sees(row) && only.get(row.note_id)?.has(row.id) !== false ? row : null));
   for (const note of notes) ctx.uses(note.note_id);
   return {
     threads: items.map((row) => threadOf(ctx, row)),
@@ -281,11 +285,12 @@ function readChat(ctx, { at }) {
 const READS = { chats: readChats, threads: readThreads, thread: readThread, asks: readAsksCounted, closed: readClosed, search: readSearch, chat: readChat, new: readNew };
 
 /** One ask, for the reader `judge` was made for. `fields` carries who they are from the session (`reader.js`). */
-export function serveMailRowAsk(store, fields, judge, { now = Date.now(), leftFirst = false } = {}) {
+export function serveMailRowAsk(store, fields, judge, { now = Date.now(), leftFirst = false, withTex = false } = {}) {
   if (!store?.mailRows || !store.sql || !judge || !MAIL_ROW_ASKS.includes(fields?.ask)) return { served: false };
   const ctx = contextOf(store, fields, judge, now);
   ctx.leftFirst = leftFirst;
   ctx.page = leftFirst;
+  ctx.withTex = withTex;
   // A read of one note by its path is a bot's, and has the note itself to fall back on: it is answered only from rows
   // made from the note as it is now. A note that is not there and one held back both fall back, and are refused there.
   if (fields.path !== undefined) {

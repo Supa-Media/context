@@ -15,7 +15,8 @@ import { useMailLook } from "./look";
 
 export function Shelf({ quotes, files, onDropQuote, onDropFile, locked }: { quotes: readonly Quote[]; files: readonly Upload[]; onDropQuote: (id: string) => void; onDropFile: (id: string) => void; locked: boolean }) {
   return (
-    <ScrollView style={FIXED.room} contentContainerStyle={FIXED.shelf} role="list" accessibilityLabel="Going with this message" testID="agent-mail-shelf">
+    // Handled: with the keyboard up, the first press on Try again or Remove would only put the keyboard away.
+    <ScrollView keyboardShouldPersistTaps="handled" style={FIXED.room} contentContainerStyle={FIXED.shelf} role="list" accessibilityLabel="Going with this message" testID="agent-mail-shelf">
       {quotes.map((quote) => (
         <Chip key={quote.id} label={quote.note === "" ? `Quote: ${quote.words}` : `${quote.note}, on: ${quote.words}`} out="Remove this quote" onOut={locked ? null : () => onDropQuote(quote.id)} testID="agent-mail-quote">
           {quote.note === "" ? null : <Line words={quote.note} />}

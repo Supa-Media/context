@@ -20,6 +20,8 @@ import { flagOn } from "../flags.js";
  * - `POST /runner/end` `{workspaceId, bot, owner, grants?}` → `{ok}`: the run's grants expire now. `grants` are the
  *   `run.grant` of its start and of each refresh: the token's SHA-256, which names it and opens nothing. The control
  *   plane decides whether each run has its own (`bots.grant-per-run`); if not, or with no `grants`, all the bot's end.
+ * - `POST /runner/spend` `{workspaceId, bot, owner, usd, key}` → `{ok}`: what a helper's box spent since its last report,
+ *   counted with what the bot spends on Tex (`spend.js`). `ok: false` was not counted; the same `key` counts once.
  * - `POST /runner/transcript` `{workspaceId, bot, owner, botName, harness, model, startedAt, endedAt, exit, asks,
  *   events}` → `{ok, path}` or `{skip}`: the run's visible transcript, scrubbed again here and saved as the bot at
  *   `bots/<owner>/<bot>/sessions/<UTC timestamp>.md` beside its card (`botTranscript.cjs`). A grant is minted for the
@@ -58,7 +60,9 @@ import { openNetworkSecrets } from "./networkSecrets.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
 import { cardOnTex, flagOnTex, heldForTex } from "./onTex.js";
+import { helperOfClient } from "./runClient.js";
 import { chooseSignIn } from "./signInSteps.js";
+import { botSpentHere, countBotSpend } from "./spend.js";
 import { boxPropsOf } from "./texBotCard.js";
 
 const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
@@ -67,6 +71,7 @@ const { sessionPathOf, transcriptMarkdown } = botTranscript;
 
 export const RUNNER_START_PATH = "/runner/start";
 export const RUNNER_END_PATH = "/runner/end";
+export const RUNNER_SPEND_PATH = "/runner/spend";
 export const RUNNER_TRANSCRIPT_PATH = "/runner/transcript";
 export const RUNNER_ALERT_PATH = "/runner/alert";
 
@@ -150,14 +155,20 @@ export async function bindRetried(once, wait = sleep) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, wait = sleep } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, wait = sleep } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : path === RUNNER_STATE_PATH ? MAX_STATE_BODY_BYTES : MAX_BODY_BYTES);
   if (body === null) return json({ error: "invalid_request" }, 400);
   if (path === RUNNER_STATE_PATH) return keepState(body, env, { openWorkspace });
   const owner = body.owner.replace(/^@/, "").toLowerCase();
-  const where = { owner: `@${owner}`, bot: body.bot };
+  // What runs in a helpers' box holds a grant marked a helper's, never the bot's own (`runClient.js`).
+  const where = { owner: `@${owner}`, bot: body.bot, ...(path === RUNNER_START_PATH && body.helper === true ? { helper: true } : {}) };
+  if (path === RUNNER_SPEND_PATH) {
+    const counted = await countSpend(env, body.workspaceId, { owner: where.owner, bot: body.bot, usd: body.usd, key: body.key }).then(() => true, () => false);
+    log({ event: "helper_spend", workspaceId: body.workspaceId, bot: body.bot, counted });
+    return json({ ok: counted });
+  }
   if (path === RUNNER_END_PATH) {
     const grants = namedGrants(body);
     if (grants === null) return json({ error: "invalid_request" }, 400);
@@ -191,10 +202,15 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, mine, owner, log }));
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end });
 
+  let onTex = { usd: 0, limitUsd: 0 };
   if (body.helper === true) {
     // A box for the helpers Tex starts (`infra/bot-runner/src/texHelpers.js`): only of a bot that runs on Tex.
     if (!cardOnTex(card) || !flagOnTex(session) || !flagOn(session, "bots.grant-per-run")) return end("not on tex");
     card = { ...card, props: boxPropsOf(card.props) };
+    // One day's limit for its helpers and what it spends on Tex. A count that can't be read is never nothing spent.
+    const counted = await botSpent(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => null);
+    if (counted === null) return end("workspace busy");
+    onTex = counted;
   } else {
     // A bot on Tex's system is answered there, so the box starts nothing for it (`onTex.js`).
     const held = await heldForTex(card, session, env);
@@ -217,9 +233,11 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     ? primaryAdapter.unavailable ?? "self-hosted" : "self-hosted");
   // A runner from before injection would put the credentials in the container's environment: it starts nothing.
   if (body.inject !== true) return end("old runner");
-  const spent = Number.isFinite(body.spentUsd) ? body.spentUsd : 0;
+  // The larger, not the sum: what the box spent is in both counts, and the runner's also has its runs from before a move.
+  const spent = Math.max(Number.isFinite(body.spentUsd) ? body.spentUsd : 0, onTex.usd);
   const raised = Number.isFinite(body.raisedUsd) ? body.raisedUsd : 0;
-  const limitUsd = primary.dailyLimit + raised;
+  // A Raise is kept by the runner, or for a bot on Tex in the count's own limit: whichever has it.
+  const limitUsd = Math.max(primary.dailyLimit + raised, onTex.limitUsd);
   // SUPA-267 decision 1 (Seyi, 2026-12-20): a run started for a person's urgent line goes past the daily cap, at most
   // URGENT_EXTRA_RUNS times a day per bot. The runner counts those runs in its own ledger; a refresh of one counts once.
   const exempt = spent >= limitUsd && urgentExempt(body);
@@ -307,7 +325,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
 /**
  * A grant for the bot's person, bound to this bot, the session and store it opens, and the bot's card, checked as
  * theirs; or `{skipped}`, the answer to give. Every refusal after the grant is minted ends it. `mine` names this one
- * grant to `botRunEnd`, so ending it leaves the bot's other runs alone.
+ * grant to `botRunEnd`, so ending it leaves the bot's other runs alone. `where.helper` asks for a helper's grant, and one
+ * that comes back without the mark (a control plane from before it) is ended, never handed out.
  */
 export async function openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach }) {
   const botName = typeof body.botName === "string" && body.botName.trim() !== "" ? body.botName.trim().slice(0, 64) : body.bot;
@@ -326,6 +345,7 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
   try {
     session = await resolve(grant.accessToken, null, controlPlane);
     if (session.workspaceId !== (typeof grant.workspaceId === "string" ? grant.workspaceId : body.workspaceId)) return { skipped: end("wrong workspace") };
+    if (where.helper === true && helperOfClient(session.actorClientId) !== body.bot) return { skipped: end("not marked") };
     store = await openStore(session, env, controlPlane);
     // The tree's facts and listing, as a tool call's store has them (`http/requestStore.js`): without them no card's
     // front matter can be read, and every bot reads as no one's.
@@ -412,7 +432,7 @@ export function cardsWithoutLimit(cards) {
  * day; best effort. One failed notice never stops the other, and each is logged with the mail step's own reason.
  * Answers whether the person's own was written: the runner tries again when it was not.
  */
-async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
+export async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
   await bind(store, { bot, name: card.name }).catch(() => null);
   const to = { store, session, callTool };
   const topic = "Paused at my daily limit";
