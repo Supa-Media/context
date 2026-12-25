@@ -17,6 +17,8 @@ import { pageOnComputer } from "../../app/density";
 import { densityFor } from "../../app/frame";
 import { useComposerDictation } from "./useComposerDictation";
 import type { DictationEngine } from "../../voice/engine";
+import { isComposing } from "../../engine/composing";
+import { chooseFiles } from "../../engine/chooseFiles";
 
 /** What the reply bar names: who the row is from, and its first line of words. */
 export interface ReplyTarget {
@@ -69,23 +71,6 @@ const PICK_ACCEPT = "image/*,application/pdf,.pdf,.txt,.md,.csv,.tsv,.json,.docx
  * file it would refuse fails the whole send, so anything else is left out here.
  */
 const KEPT_FILE = /\.(?:pdf|txt|md|csv|tsv|json|docx)$/i;
-
-/**
- * Asks the browser for pictures and files. A hidden file input, opened from the
- * attach button; nothing here runs on a surface with no document.
- */
-function chooseFiles(onChosen: (files: PickedFile[]) => void, accept: string = PICK_ACCEPT): void {
-  if (typeof document === "undefined") return;
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = accept;
-  input.multiple = true;
-  input.onchange = () => {
-    const picked = [...(input.files ?? [])];
-    if (picked.length > 0) onChosen(picked);
-  };
-  input.click();
-}
 
 /**
  * The box at the foot of the chat: words, up to `MAX_ATTACHMENTS` pictures and
@@ -337,7 +322,7 @@ export function TexChatComposer({
         {editing || !clips ? null : (
           <Pressable
             ref={attachRef}
-            onPress={() => chooseFiles(addPicked, picturesOnly ? "image/*" : PICK_ACCEPT)}
+            onPress={() => chooseFiles({ accept: picturesOnly ? "image/*" : PICK_ACCEPT, multiple: true }, addPicked)}
             onHoverIn={() => setAttachHover(true)}
             onHoverOut={() => setAttachHover(false)}
             disabled={room === 0 || disabled}
@@ -368,7 +353,7 @@ export function TexChatComposer({
           editable={!disabled}
           onKeyPress={(event) => {
             const native = event.nativeEvent as { key?: string; shiftKey?: boolean; preventDefault?: () => void };
-            if (native.key === "Enter" && native.shiftKey !== true) {
+            if (native.key === "Enter" && native.shiftKey !== true && !isComposing(native)) {
               native.preventDefault?.();
               submit();
             }
