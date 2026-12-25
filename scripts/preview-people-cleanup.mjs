@@ -40,6 +40,9 @@ const ERASE_POLLS = 30;
 const POLL_MS = 10_000;
 /** How often a list that shifts while it is read is read again before it counts. */
 const LOOKS = 3;
+/** GitHub's list of runs and its total disagree in about half of reads on a busy night, so that one is asked for longer. */
+export const RUN_LOOKS = 12;
+const RUN_POLL_MS = 5_000;
 
 /** Workflows that text or sign up made-up people on a preview. GitHub doesn't say which preview a run is on, so any counts. */
 export const TEST_WORKFLOWS = [
@@ -135,8 +138,8 @@ export async function checkGitHub(env, { fetchImpl = fetch, wait = pause } = {})
     for (let look = 1; runs === null; look += 1) {
       const answer = await get(`actions/runs?status=${status}&per_page=100`);
       if (Array.isArray(answer.workflow_runs) && answer.total_count === answer.workflow_runs.length) runs = answer.workflow_runs;
-      else if (look >= LOOKS) stop("GitHub: could not check the pull request and the running tests.");
-      else await wait(POLL_MS);
+      else if (look >= RUN_LOOKS) stop("GitHub: could not check the pull request and the running tests.");
+      else await wait(RUN_POLL_MS);
     }
     for (const run of runs) {
       const uses = (file) => String(run?.path).split("@")[0] === `.github/workflows/${file}`;

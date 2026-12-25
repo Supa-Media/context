@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { cloudflareApi } from "../packages/sandbox/src/cleanup.mjs";
-import { BRANCH, CUTOFF, HEAD, KEPT_NUMBERS, ROW_LIMIT, TABLES, TEST_WORKFLOWS, UNFINISHED, failureLine, keyListFetch, keyReader, main, parseTable, pick, settings } from "./preview-people-cleanup.mjs";
+import { BRANCH, CUTOFF, HEAD, KEPT_NUMBERS, ROW_LIMIT, RUN_LOOKS, TABLES, TEST_WORKFLOWS, UNFINISHED, failureLine, keyListFetch, keyReader, main, parseTable, pick, settings } from "./preview-people-cleanup.mjs";
 
 const OLD = CUTOFF - 60 * 60 * 1000;
 const ACCOUNT = "acct0secret";
@@ -297,6 +297,30 @@ test("stops while any preview test is waiting or running, dry run included", asy
   w.hooks.runs = { total_count: 1, workflow_runs: [] };
   w.hooks.wait = () => delete w.hooks.runs;
   assert.equal((await play(w)).error, null);
+});
+
+test("GitHub's list and total may disagree for a while on a busy night; if they never agree, the run stops", async () => {
+  const reads = (w) => w.requests.filter(({ url }) => url.includes("status=in_progress")).length;
+  const busy = world(1);
+  let waits = 0;
+  busy.hooks.runs = { total_count: 1, workflow_runs: [] };
+  busy.hooks.wait = () => (waits += 1) === RUN_LOOKS - 1 && delete busy.hooks.runs;
+  assert.equal((await play(busy)).error, null, "agreeing on the last look is enough");
+  assert.equal(waits, RUN_LOOKS - 1);
+
+  const never = world(1);
+  never.hooks.runs = { total_count: 1, workflow_runs: [] };
+  await stopsFirst(never, /could not check/);
+  assert.equal(reads(never), RUN_LOOKS);
+
+  // A test that shows up once they agree still stops it.
+  const late = world(1);
+  late.hooks.runs = { total_count: 1, workflow_runs: [] };
+  late.hooks.wait = () => {
+    delete late.hooks.runs;
+    late.runs["day-two-preview.yml"] = [{ status: "in_progress" }];
+  };
+  await stopsFirst(late, /day-two-preview.yml is waiting or running/);
 });
 
 test("stops while #1570 itself is being built or deployed; another branch's build doesn't matter", async () => {
