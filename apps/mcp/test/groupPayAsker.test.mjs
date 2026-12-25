@@ -305,6 +305,21 @@ test("a yes refused after a fill never says nothing was paid", async () => {
   }
 });
 
+// The settle step refuses these before `grantPay` is reached, so its own check is called directly.
+// Sabotage: `grantPay`'s `namedOwn` check dropped -> this fails.
+test("grantPay writes no yes for a group question that isn't its account's own", async () => {
+  const { grantPay } = await import("../src/vault/pay.js");
+  const w = await world("text", CARDS["shared with the workspace"].meta);
+  await w.ask(ANN);
+  const [{ record }] = await listPending(w.vault, { userId: "user_ann" });
+  w.vault.actor = actorFor(ANN);
+  for (const actor of [{ ...record.actor, taggerId: "user_ben" }, { ...record.actor, taggerId: undefined }, { ...record.actor, chat: undefined }]) {
+    assert.equal((await grantPay(w.vault, { ...record, actor }, { userId: "user_ann" })).ok, false);
+    assert.deepEqual(await w.yeses(), []);
+  }
+  assert.equal((await grantPay(w.vault, record, { userId: "user_ann" })).ok, true, "her own");
+});
+
 test("a group turn whose grant names no chat is not asked", async () => {
   const w = await world("text", CARDS["shared with the workspace"].meta);
   const asked = await w.fill(turn("user_ann", { chat: null }));
