@@ -159,6 +159,7 @@ pub fn service_path(home: &Path, exe: &Path, tools: Option<&Path>, found: &[Path
 /// The unit of the system service (`guard.rs`). root starts it; it runs nothing of its own as root.
 pub fn guard_unit(exe: &Path, person: &str, server: bool) -> Result<String> {
     check_guard(exe, person)?;
+    let flag = if server { " --server" } else { "" };
     Ok(format!(
         r#"[Unit]
 Description=Context machine runner
@@ -166,7 +167,7 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-ExecStart={exe} guard --for {person}{server}
+ExecStart={exe} guard --for {person}{flag}
 Restart=always
 RestartSec=5
 
@@ -174,7 +175,6 @@ RestartSec=5
 WantedBy=multi-user.target
 "#,
         exe = systemd_arg(&exe.to_string_lossy()),
-        server = if server { " --server" } else { "" },
     ))
 }
 

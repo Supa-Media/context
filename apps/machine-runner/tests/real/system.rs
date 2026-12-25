@@ -437,13 +437,19 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
 
     // Disconnected in Context: the grant goes, and the conversations kept for bots in the person's account.
     let kept = old.join("codex-sessions");
+    // A server's boxes keep theirs beside them.
+    let boxed = old.join("boxes");
     let keeps = || {
-        let line = format!("mkdir -p {}/one", kept.display());
+        let line = format!(
+            "mkdir -p {}/one {}/one/home",
+            kept.display(),
+            boxed.display()
+        );
         assert!(sh(&format!("su {PERSON} -c '{line}'")));
     };
     let gone = || async {
         for _ in 0..200 {
-            if !state.join("grant").exists() && !kept.exists() {
+            if !state.join("grant").exists() && !kept.exists() && !boxed.exists() {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -485,7 +491,10 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
     // An account that was only guessed is not taken as the right one.
     let said = String::from_utf8_lossy(&forgot.stdout);
     assert_eq!(said.contains("may be left in"), !managed, "{said}");
-    assert!(!kept.exists(), "the conversations outlived the service");
+    assert!(
+        !kept.exists() && !boxed.exists(),
+        "the conversations outlived the service"
+    );
     assert!(
         !state.exists() && !exe.exists(),
         "something was left behind"

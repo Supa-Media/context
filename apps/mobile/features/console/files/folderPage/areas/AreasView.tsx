@@ -60,7 +60,6 @@ import {
 } from "./seat";
 import { mailNotesOf } from "./areaMail";
 import { BotsPage } from "./BotsPage";
-import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { BotLookupsScope, botLookups, type BotLookups } from "./botHealth";
@@ -72,6 +71,7 @@ import { useAreaRoutineTools } from "./useAreaRoutineTools";
 import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
 import { noteAvatar, themedCardKey } from "../../../faces/botPictures";
 import { botIdentityFor, shownAgentName } from "../../../faces/botIdentity";
+import { useQueryWhileSignedIn } from "../../../useQueryWhileSignedIn";
 
 export type AreasPageView = "list" | "chart" | "bots";
 
@@ -562,7 +562,7 @@ function panelSlot() {
 
 /** Reads the workspace's saved webhooks and hands them up; drawn only where the page names its workspace. */
 function HookRows({ workspaceId, onRows }: { workspaceId: string; onRows: (rows: readonly HookRow[] | undefined) => void }) {
-  const rows = useQuery(api.functions.botHooks.botHookList, { workspaceId: workspaceId as Id<"workspaces"> });
+  const rows = useQueryWhileSignedIn(api.functions.botHooks.botHookList, { workspaceId: workspaceId as Id<"workspaces"> });
   // Handed up only when what they say changes: a new array with the same rows would draw the page again for nothing.
   const said = rows === undefined ? "" : JSON.stringify(rows);
   // eslint-disable-next-line react-hooks/exhaustive-deps
