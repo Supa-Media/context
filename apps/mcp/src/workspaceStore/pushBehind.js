@@ -16,10 +16,13 @@
  * - Where rules came without a set this object kept, only the rows it moved or closed are treated so, by every path they
  *   had since the rules were read: one renamed and renamed back stands where the set has it, and may have been elsewhere
  *   then. A row in the trash that those rules do not name is treated so too.
+ * - A row the control plane has at another path, and a path two rows share, take the narrowest of what each place says
+ *   under every push (`apartRows.js`).
  */
 
 import { narrowerVisibility, SEALED } from "../privacy/engine.js";
 import { renderAccess } from "../privacy/rowAccess.js";
+import { foldersElsewhere, settledRules } from "./apartRows.js";
 import { bareGrantee, keepRules, rulesEtag } from "./accessWrite.js";
 import { TRASH_ROOT } from "./treeOps.js";
 
@@ -61,7 +64,7 @@ function closingSet(held, access) {
       }
       return "private";
     });
-  const out = { rows, pending: held.pending, granters: held.granters, skipped: false, changed: false, leftOut: [] };
+  const out = { rows, pending: held.pending, granters: held.granters, dated: held.dated, skipped: false, changed: false, leftOut: [] };
   const rowAt = (token, kind, path) => rows.get(`${kind}:${token}`) ?? { token, kind, path, base: null, grantees: [] };
   /** `row` with `base` and `grantees`, or the nearest to it that shows it to nobody `row` does not. */
   const close = (row, { base = row.base, grantees = row.grantees }) => {
@@ -84,7 +87,7 @@ function closingSet(held, access) {
 
 /**
  * The object's last word on each row in `changes`, oldest first: `rows` (`kind:token` to `{token, kind, path, base?,
- * list}`, `list` each person changed to `{role, by}`, `by` who gave it, or null), `dropped` people, and `waiting` bases by path. An
+ * list}`, `list` each person changed to `{role, by, at}`, `by` who gave it and `at` when, or null), `dropped` people, and `waiting` bases by path. An
  * earlier word it has since taken back says nothing.
  */
 function lastWords(changes, pending, rowOf) {
@@ -102,7 +105,7 @@ function lastWords(changes, pending, rowOf) {
       if (record.baseChanged) word.base = record.base;
       if (!record.listChanged) continue;
       for (const grantee of record.removed) word.list.set(keyOf(grantee), null);
-      for (const grantee of record.added) word.list.set(keyOf(grantee), { role: grantee.role, by: writerOf(grantee, record.actorUserId) });
+      for (const grantee of record.added) word.list.set(keyOf(grantee), { role: grantee.role, by: writerOf(grantee, grantee.grantedAt === undefined ? record.actorUserId : grantee.grantedBy), at: grantee.grantedAt });
     } else if (op === "accessPending") {
       waiting.set(record.path, { path: record.path, kind: record.kind, base: record.base, at: record.version });
     } else if (op === "adopt") {
@@ -123,6 +126,10 @@ function lastWords(changes, pending, rowOf) {
   return { rows, dropped, waiting };
 }
 
+/** Whether `grant` is held as given by somebody else, or at another time, than this object last `given` it. A change queued before dates were kept says no time. */
+const givenOtherwise = (state, grant, given) =>
+  (state.granters && writerOf(grant, grant.grantedBy) !== given.by) || (state.dated && given.at !== undefined && grant.grantedAt !== given.at);
+
 /** Lay `words` over the set, as far as they take access away. */
 function lay({ state, rowAt, close }, { rows, dropped, waiting }) {
   for (const word of rows.values()) {
@@ -137,15 +144,17 @@ function lay({ state, rowAt, close }, { rows, dropped, waiting }) {
         state.leftOut.push({ token: word.token, kind: person.slice(0, at), id: person.slice(at + 1), role: given.role });
       }
       // The same role given again by somebody else is another grant: whose it is decides who it opens the row to.
-      else if (state.granters && writerOf(grant, grant.grantedBy) !== given.by) state.skipped = true;
+      else if (givenOtherwise(state, grant, given)) state.skipped = true;
     }
     const grantees = row.grantees.flatMap((grantee) => {
       const given = word.list.get(keyOf(grantee));
       if (given === null) return [];
       const kept = given?.role === "view" && grantee.role === "edit" ? { ...grantee, role: "view" } : grantee;
       // Kept, and named as given by whoever gave it last here; the fresh push has the control plane's own answer.
-      if (given === undefined || !state.granters || writerOf(kept, kept.grantedBy) === given.by) return [kept];
-      return [given.by === null ? bareGrantee(kept) : { ...kept, grantedBy: given.by }];
+      if (given === undefined || !givenOtherwise(state, kept, given)) return [kept];
+      const by = state.granters ? given.by : (kept.grantedBy ?? null);
+      const at = state.dated && given.at !== undefined ? given.at : kept.grantedAt;
+      return [{ ...bareGrantee(kept), ...(by !== null ? { grantedBy: by } : {}), ...(at !== undefined ? { grantedAt: at } : {}) }];
     });
     // A wait the note took with it closes the path no longer; the note's own row does.
     if (word.waited !== undefined && word.base === "private") {
@@ -169,16 +178,17 @@ function lay({ state, rowAt, close }, { rows, dropped, waiting }) {
 
 /**
  * Every path `sent` or `own` names, at the narrower of what the two say of it. A row that `moved` has the rule sent
- * for it at its path now too. With `only`, the other paths are left as sent.
+ * for it at its path now too, as has one at a path two rows have (`shared`, `kind:path`). With `only`, the other paths
+ * are left as sent.
  */
-function narrowerOf(sent, own, moved, only = null) {
+function narrowerOf(sent, own, moved, only = null, shared = new Set()) {
   const byPath = (rules) => ({ folder: new Map(rules.folders.map((entry) => [entry.prefix, entry.visibility])), file: new Map(rules.notes.map((entry) => [entry.path, entry.visibility])) });
   const theirs = byPath(sent);
   const ours = byPath(own);
   const named = moved.map((row) => [row, theirs[row.kind].get(row.sent)]);
   const sentAt = { folder: new Set(theirs.folder.keys()), file: new Set(theirs.file.keys()) };
   for (const [row, visibility] of named) {
-    if (visibility === undefined || sentAt[row.kind].has(row.live)) continue;
+    if (visibility === undefined || (sentAt[row.kind].has(row.live) && !shared.has(`${row.kind}:${row.live}`))) continue;
     // A row that had several paths may be named at more than one of them.
     const other = theirs[row.kind].get(row.live);
     theirs[row.kind].set(row.live, other === undefined ? visibility : narrower(other, visibility));
@@ -194,12 +204,14 @@ function narrowerOf(sent, own, moved, only = null) {
   return { ...sent, folders: list("folder", "prefix"), notes: list("file", "path") };
 }
 
-function keepNarrower(store, moved, only, now) {
+function keepNarrower(store, moved, only, now, { apart, shared }) {
   let etag = null;
+  const sharedKeys = new Set(shared.map((row) => `${row.kind}:${row.path}`));
   for (const audience of RULE_AUDIENCES) {
     const sent = store.rows.rules(audience);
     if (sent === null) continue;
-    const rules = narrowerOf(sent, store.access.render(audience, undefined, now), moved, only);
+    const settled = apart.length === 0 && shared.length === 0 ? sent : settledRules(sent, { apart, shared, narrower });
+    const rules = narrowerOf(settled, store.access.render(audience, undefined, now), moved, only, sharedKeys);
     // One etag for both, the member rules' own (`accessWrite.js` `keepRules`).
     etag ??= rulesEtag(rules, sent.accessVersion);
     store.rows.putRules({ ...rules, etag }, audience);
@@ -223,6 +235,30 @@ function movedSince(store, held, moves) {
     had.delete(live);
     return [...had].map((sent) => ({ kind: row.kind, sent, live }));
   });
+}
+
+/** The paths `path` had before each of `moves` (oldest first), the latest first. */
+function pathsBefore(path, moves) {
+  const had = new Set();
+  let at = path;
+  for (const { from, to } of [...moves].reverse()) if (under(at, to)) had.add((at = `${from}${at.slice(to.length)}`));
+  had.delete(path);
+  return [...had];
+}
+
+/**
+ * What stands in more than one place under a push read at `readAt` (`apartRows.js`). `alone`: its rules came without a
+ * set, so the rows left to this object count too, and so does a shared path that only those rules name.
+ */
+function standingUnder(store, held, readAt, alone) {
+  const { shared } = store.access.standing(held.rows);
+  const taken = store.mirror?.unseenMoves?.(readAt, { queue: false }) ?? [];
+  const apart = store.access.apart.held().filter((row) => alone || !row.stopped).map((row) => ({ ...row, theres: [row.there, ...pathsBefore(row.there, taken)] }));
+  if (!alone) return { apart, shared };
+  const sent = store.rows.rules("member");
+  const keys = new Set(shared.map((row) => `${row.kind}:${row.path}`));
+  const named = [...(sent?.folders ?? []).map((entry) => entry.prefix), ...(sent?.notes ?? []).map((entry) => entry.path)];
+  return { apart, shared: [...shared, ...store.access.twoAt(named).filter((row) => !keys.has(`${row.kind}:${row.path}`))] };
 }
 
 /** The paths of the rows this object moved or closed, for rules whose own set was refused: `kind:path`. */
@@ -261,11 +297,17 @@ export function catchUpPush(store, parity, readAt, now) {
   if (parity === null) {
     // The set held has these changes already. No push is asked for: the set is still to come, or would be refused again.
     const since = [...moved, ...movedSince(store, held, store.mirror?.unseenMoves?.(readAt) ?? [])];
+    const standing = standingUnder(store, held, readAt, true);
     const only = pathsHeld(store, held, since, unseen);
-    if (only.size > 0) keepNarrower(store, since, only, now);
+    for (const { kind, path } of standing.shared) only.add(`${kind}:${path}`);
+    for (const { kind, live } of standing.apart) only.add(`${kind}:${live}`);
+    for (const { path } of foldersElsewhere(held.rows, standing.apart, store.access.liveOf())) only.add(`folder:${path}`);
+    if (only.size > 0) keepNarrower(store, since, only, now, standing);
     return false;
   }
-  if (moved.length === 0 && unseen.length === 0) return false;
+  const standing = standingUnder(store, held, readAt, false);
+  const behind = moved.length > 0 || unseen.length > 0;
+  if (!behind && standing.apart.length === 0 && standing.shared.length === 0) return false;
   const set = closingSet(held, store.access);
   lay(set, lastWords(unseen, held.pending, store.access.rowOf));
   const { rows, pending, changed, skipped, leftOut } = set.state;
@@ -275,6 +317,6 @@ export function catchUpPush(store, parity, readAt, now) {
     keepRules({ access: store.access, rows: store.rows, now }, held.version);
     return changed || skipped;
   }
-  keepNarrower(store, moved, null, now);
-  return true;
+  keepNarrower(store, moved, null, now, standing);
+  return behind;
 }

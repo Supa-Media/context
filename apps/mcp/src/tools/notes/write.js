@@ -645,7 +645,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   if (collaborationResult) {
     await announceCommittedToPresence(store, path, collaborationResult, byConsole ? null : caretActor);
   } else {
-    await announceWriteToPresence(store, { path, content: body, etag: put.etag, actor: caretActor });
+    await announceWriteToPresence(store, { path, noteId: put.noteId, content: body, etag: put.etag, actor: caretActor });
   }
   if (tierRefused) {
     return toolError(`saved: ${path} (etag ${put.etag}), but its visibility was not changed: who can see it was changed while this save was in progress. Read it again before asking for team.`);

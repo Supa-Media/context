@@ -19,6 +19,7 @@ export interface SpooledChunk {
   mimeType: string;
   /** Where the spool can find it again. Opaque to everybody else. */
   key: string;
+  account: string | null;
 }
 
 /** What is being kept: bytes already in memory, or a finished file to move in. */
@@ -31,6 +32,8 @@ export interface ChunkPlacement {
   index: number;
   offsetMs: number;
   durationMs: number;
+  /** The account that was signed in when the recording started. */
+  account?: string | null;
 }
 
 export interface AudioSpool {
@@ -48,8 +51,10 @@ export interface AudioSpool {
   confirm(chunk: SpooledChunk): void;
   /** The person discarded the meeting. */
   forgetMeeting(meetingId: string): void;
+  /** One account was closed into another: its recordings are the second's now. */
+  moveAccount(from: string, into: string): void;
   /** Sign-out. Answers how many chunks were still there afterwards. */
-  forgetAll(): { left: number };
+  forgetAll(account: string | null): { left: number };
 }
 
 /* ----------------------------- change events ----------------------------- */

@@ -51,6 +51,8 @@ export interface ChatRow {
   /** Who a late chat waits on, by id. */
   waiting_on?: string | null;
   unread: boolean;
+  /** The reader muted it: nothing in it shows as new. */
+  muted?: true;
   /** How many of its open threads hold something not read; absent from a server that does not count. */
   unread_count?: number;
   /** Something the reader wrote in it was refused. */
@@ -83,6 +85,8 @@ export interface ThreadRow {
   excerpt: string;
   count: number;
   unread: boolean;
+  /** The reader muted this one. */
+  muted?: true;
   closed_by: string | null;
   reason: string | null;
   /** Something the reader wrote in it was refused. */
@@ -230,6 +234,15 @@ export interface ChatAt {
 /** What a send answers: the thread it landed in, or why it did not go. */
 export type Sent = { ok: true; thread: string; chat: string; at: string; people?: PeopleMap } | { ok: false; problem: string; /** No answer came, so it may have gone. */ lost?: true };
 
+/** What handing a thread over answers: the chat it is in now, null where it went and the server can't say which. `open`: the old one would not close. */
+export type Handed = { ok: true; chat: string | null; open?: true; people?: PeopleMap } | { ok: false; problem: string };
+
+/** What is muted: a chat, or with `thread` that one alone. */
+export interface Muted {
+  chat: string;
+  thread?: string;
+}
+
 /** What one ask came to. */
 export interface AskResult {
   ask: string;
@@ -257,6 +270,8 @@ export interface MailApi {
   seen(thread: string, at: string): Promise<void>;
   /** Put these asks of the reader's off until then, in milliseconds, or with null bring them back. Answers why not, or null. */
   later(asks: readonly string[], until: number | null): Promise<string | null>;
+  /** Mute a chat, or one thread of it, for this reader, or end that. Answers why it was not, or null. */
+  mute(what: Muted, on: boolean): Promise<string | null>;
   /** Mark a thread unread for this reader until they open it. Answers why it was not, or null. */
   unread(thread: string): Promise<string | null>;
   /** Pin a chat to the top for this reader, or put it in a section of theirs, or take it out of either. Answers why it did not, or null. */
@@ -269,6 +284,8 @@ export interface MailApi {
   /** Rename a group, or change who is in it; answers the problem in words, or null when it is done. */
   group(chat: string, change: GroupChange): Promise<string | null>;
   close(thread: string): Promise<string | null>;
+  /** Hand a thread to whoever `chat` is with: a new thread there that links to this one, which then closes. */
+  hand(to: { thread: string; chat: string; name: string }): Promise<Handed>;
   /** What others closed for the reader. */
   closed(next?: string | null): Promise<ClosedPage>;
   /** Opens these again, at most 50, each answered for itself. */

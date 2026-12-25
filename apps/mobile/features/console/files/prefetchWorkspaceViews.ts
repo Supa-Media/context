@@ -31,12 +31,13 @@ import { whenIdle } from "../../app/whenIdle";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { FLAGS } from "@context/shared/src/flags.cjs";
+import { drawArrivedViewsAtOnce, NO_EMPTY_FRAME_FLAG, workspaceViewsArrived } from "./workspaceViewsNow";
 
 /** The longest the idle prefetch waits for an idle moment. Later than telemetry's 4 s. */
 export const WORKSPACE_PREFETCH_TIMEOUT_MS = 10_000;
 
 export const loadWorkspaceViews: (() => Promise<unknown>) | null =
-  process.env.EXPO_PUBLIC_CODE_SPLIT === "1" ? () => import("./workspaceViews") : null;
+  process.env.EXPO_PUBLIC_CODE_SPLIT === "1" ? () => import("./workspaceViews").then(workspaceViewsArrived) : null;
 
 /** The rollback switch for starting the download at boot (SUPA-272). */
 export const INSTANT_PAGES_FLAG = "app.instant-pages";
@@ -80,6 +81,9 @@ export function useInstantPages(authed: boolean): boolean {
 export function usePrefetchWorkspaceViews(authed: boolean): void {
   const atBoot = useInstantPages(authed);
   const enabled = atBoot || authed;
+  const flags = useQuery(api.functions.featureFlags.myFlags, authed ? {} : "skip");
+  const noEmptyFrame = authed && flags?.includes(NO_EMPTY_FRAME_FLAG) === true;
+  useEffect(() => drawArrivedViewsAtOnce(noEmptyFrame), [noEmptyFrame]);
   useEffect(() => {
     if (!enabled) return;
     return scheduleWorkspacePrefetch(loadWorkspaceViews, undefined, atBoot);

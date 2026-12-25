@@ -193,9 +193,9 @@ export function pageViews(ledgerOf) {
 
   const thinking = (chat, { limit, cursor, since }) => {
     const before = cursorOf(cursor);
-    const entries = read(chat, { before, kinds: TURN_KINDS, limit: VIEW_READ, slim: true });
-    // A reply's words are left out of a slim read; read them alone.
-    const replies = new Map(read(chat, { before, kinds: ["reply"], limit: VIEW_READ }).map((entry) => [entry.turn, entry]));
+    // Slim, with each reply's words kept: a second read for them walked the log back to its 2,000th reply (2026-12-25).
+    const entries = read(chat, { before, kinds: TURN_KINDS, limit: VIEW_READ, slim: true, replyWords: true });
+    const replies = new Map(entries.filter((entry) => entry.kind === "reply").map((entry) => [entry.turn, entry]));
     const turns = turnsOf(entries, replies, chat);
     const size = sizeOf(limit);
     const page = turns.slice(0, size);
@@ -241,7 +241,7 @@ export function pageViews(ledgerOf) {
     /** How many emails wait for the person's yes, from the last day. */
     waiting: once((chat = "texts", { now = Date.now() } = {}) => {
       const day = now - 24 * 3_600_000;
-      return latestChecks(read(chat, { before: Number.MAX_SAFE_INTEGER, kinds: ["mail_check"], limit: VIEW_READ })).filter((entry) => entry.at >= day && verdictOf(entry.verdict) === "waiting").length;
+      return latestChecks(read(chat, { before: Number.MAX_SAFE_INTEGER, kinds: ["mail_check"], limit: VIEW_READ, slim: true, since: day })).filter((entry) => verdictOf(entry.verdict) === "waiting").length;
     }),
   };
 }

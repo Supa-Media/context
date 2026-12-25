@@ -13,6 +13,7 @@
 //  9. The due time kept on a hand-back → "leaves two hours" fails; Tex's rows counted by `overdueIn` → "passes on" fails.
 // 10. Tex's rows left in `owedList.js` → "leaves two hours" fails.
 // 11. Any routed ask waking in `positionMail.js` (`handler === TEX` dropped), or an approval → "wakes nobody" fails.
+// 12. The `human` side dropped from `visible` in `positionMail.js` → "a bot of its person's began" fails; its handle not compared → "attack: a thread somebody else's bot began" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -260,4 +261,30 @@ test("the wake carries an account id, and a Tex that is away or refuses never fa
   texWake({}, (work) => works.push(work))(ME);
   await Promise.all(works);
   assert.deepEqual([calls, works.length], [[{ userId: ME }], 2]);
+});
+
+/** `w`, with an answered ask to pos-9 from when a bot of `owner`'s held it; Tex holds it now. */
+async function afterBot(owner) {
+  const w = office();
+  w.bots.cardOfMail = () => ({ props: { belongs_to: owner } });
+  seedSeats(w.space.sql, SEATS.map((each) => (each.id === "pos-9" ? { ...each, actor: "courier" } : each)));
+  assert.deepEqual(await w.send(TEXS, ask(1, "Tent")), ["courier"]);
+  await w.send(TEXS, line(at(2, 21), "courier", "planner", "The blue one.", { re: at(1, 21) }));
+  seedSeats(w.space.sql, SEATS);
+  await w.send(TEXS, ask(3, null, { re: at(1, 21), text: "And the poles?" }));
+  return w;
+}
+
+test("a new ask in a thread a bot of its person's began, before Tex held the position, is Tex's", async () => {
+  const w = await afterBot("@ada");
+  assert.deepEqual(w.woken, [ME]);
+  assert.deepEqual([w.row().owed_by, w.row().handled_by, w.needsYou()], [ME, "tex", []]);
+  assert.deepEqual(w.texList().map((each) => [each.topic, each.with_tex]), [["Tent", true]]);
+  await w.send(TEXS, line(at(4, 21), "tex", "planner", "Steel.", { re: at(1, 21) }));
+  assert.equal(w.owed.get(w.row().id).receipt.by, "tex");
+});
+
+test("attack: a thread somebody else's bot began in that position does not become Tex's", async () => {
+  const w = await afterBot("@eve");
+  assert.deepEqual([w.woken, w.space.all("SELECT handled_by FROM ws_obligations").map((each) => each.handled_by)], [[], ["courier"]]);
 });

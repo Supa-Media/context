@@ -12,6 +12,7 @@ import { commentTagWatch, FIRST_SEEN_FRESH_MS } from "../src/workspaceStore/comm
 import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
+import { noCard } from "./cardRead.mjs";
 
 let DatabaseSync = null;
 try {
@@ -163,6 +164,7 @@ test("a person, Tex, an email address, the bot itself and an old thread tell nob
 
 test("the check-in shows a tag's words and how to answer in its thread", async () => {
   const store = {
+    treeFacts: noCard,
     objectBots: {
       check: async () => ({
         previousAt: NOW - 60_000,
@@ -179,6 +181,7 @@ test("the check-in shows a tag's words and how to answer in its thread", async (
 
 test("a delegate's check-in says whose mention it holds, and when it is overdue", async () => {
   const store = {
+    treeFacts: noCard,
     objectBots: {
       check: async () => ({
         previousAt: NOW - 60_000,

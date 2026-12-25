@@ -1,51 +1,39 @@
 name: Deploy Desktop (build the Mac and Linux apps)
 
-# A `.dmg` of the meeting recorder, built on a Mac runner — signed and notarised
-# when the credentials exist, and honestly unsigned when they do not. Linux is
-# the `linux` and `publish-linux` jobs at the end (`deploy-desktop-linux.yml`).
-# Desktop builds and releases are manual. Use the publish input to release a
-# signed, notarised build; a merge to main only deploys staging.
+# A `.dmg` built on a Mac runner, signed and notarised when the credentials exist.
+# Linux is the last two jobs (`deploy-desktop-linux.yml`). Always run by hand;
+# only the publish input makes a release.
 #
 # ## Signed or not, and what the difference costs
 #
-# Everything in this file works with no signing credentials at all, and that is
-# deliberate: the certificate and the App Store Connect key do not exist yet, and
-# a workflow that cannot run until they do is a workflow nobody tests. So the
-# unsigned path produces a real `.dmg` you can install on the machine that built
-# it — enough to prove the app opens, the tray appears, and the microphone path
-# works.
+# Everything in this file works with no signing credentials: a fork gets a real
+# `.dmg` that installs on the machine that built it.
+# Gatekeeper refuses an unsigned build on any other Mac, and macOS gives it no
+# system audio: the app records the microphone only, and says so.
+# With `CSC_LINK`, `CSC_KEY_PASSWORD`, `ASC_API_KEY_P8`, `ASC_KEY_ID` and
+# `ASC_ISSUER_ID` in the `production` environment it signs, notarises and
+# staples. `app` picks the Rust app instead: signed by one run
+# (`sign-desktop-tauri.yml`) and released, those same files, by another.
 #
-# What an unsigned build does **not** get, and this is the whole reason the
-# signed path matters:
-#  - Gatekeeper refuses it on any other Mac.
-#  - macOS does not grant a hardened-runtime app TCC permissions it has not
-#    verified, so **system audio does not work** — the app degrades to mic-only
-#    and says so, which is the honest behaviour and not the intended one.
-#
-# The moment `CSC_LINK`, `CSC_KEY_PASSWORD`, `ASC_API_KEY_P8`, `ASC_KEY_ID` and
-# `ASC_ISSUER_ID` are in the `production` environment, the same dispatch signs,
-# notarises and staples with no change here: electron-builder reads the first
-# two itself, and `build/notarize.cjs` reads the other three and skips cleanly
-# without them.
-#
-# ## What this cannot check
-# That the signature is trusted on somebody else's Mac, that notarisation
-# actually granted TCC, or that ScreenCaptureKit hands over system audio. All
-# three need a person, a Mac and a meeting. The artifact is what they need to do
-# that with.
+# This cannot check that system audio arrives: that needs a person, a Mac and a
+# meeting, and the artifact is what they need to do it with.
 
 on:
   workflow_dispatch:
     inputs:
-      reason:
-        description: "Why this build exists — it goes in the run's title"
-        required: false
-        default: "a build to try on a Mac"
+      reason: { description: "Why this build exists — it goes in the run's title", default: "a build to try on a Mac" }
       publish:
         description: "Publish a GitHub Release (needs a signed, notarised build; a version already released is refused)"
         required: false
         type: boolean
         default: false
+      app:
+        description: "electron, or the Rust app: rust-preview installs beside it, rust-release replaces it, rust-publish releases a signed_run"
+        type: choice
+        options: [electron, rust-preview, rust-release, rust-publish]
+        default: electron
+      signed_run: { description: "rust-publish: the id of the rust-release run to publish", type: string }
+      seal_to: { description: "rust-preview: the public key the app is sealed to, or it stops", type: string }
 
 permissions:
   contents: read
@@ -55,8 +43,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  rust: # the replacement for the Electron app
+    if: inputs.app == 'rust-release'
+    uses: ./.github/workflows/sign-desktop-tauri.yml
+    secrets: inherit
+  rust-preview: # for one person, sealed to their key
+    if: inputs.app == 'rust-preview'
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/sign-desktop-tauri-preview.yml
+    with: { seal_to: "${{ inputs.seal_to }}" }
+    secrets: inherit
+  publish-rust: # files that run already signed, never a new build
+    if: inputs.app == 'rust-publish' && inputs.publish == true
+    permissions: { contents: write, actions: read }
+    uses: ./.github/workflows/publish-desktop-tauri.yml
+    with: { signed_run: "${{ inputs.signed_run }}" }
+
   build:
     name: Build the Mac app
+    if: inputs.app == 'electron'
     outputs: # read by `publish-linux`, to attach Linux to this very release
       version: ${{ steps.version.outputs.value }}
       published: ${{ steps.publish.outputs.published }}
@@ -969,6 +974,7 @@ jobs:
   # Linux, built beside the Mac job: `deploy-desktop-linux.yml` says the rest.
   linux:
     uses: ./.github/workflows/deploy-desktop-linux.yml
+    if: inputs.app == 'electron'
     with:
       publish: ${{ inputs.publish == true }}
 
