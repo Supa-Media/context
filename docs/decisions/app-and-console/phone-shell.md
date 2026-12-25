@@ -69,13 +69,15 @@ lists only. Section 5 now says so, and that it has no flag.
 **The apps.** They were held back at first until their half of the swipes had been tried on a device. Dev2 asked for them
 the same evening (6:17 PM ET), so they went out over the air with that half run in a
 browser and not yet on a phone; putting them back is one line (`on` in `usePhoneShellState.ts`) and one more update over
-the air. Three things only the app has:
+the air. Four things only the app has:
 
 - *The track is as wide as the page and both drawers* (`DragTrack.tsx`). Android gives a view no touch that lands
   outside its bounds, so a drawer hung off the page's edge would draw and not scroll.
 - *The editor says when a drag is its own.* It is in a web view, which the swipe cannot see into: `sidewaysTouch.ts`
   tells the app when the finger is on a wide table or a selection, and the page keeps still (`swipeHold.ts`).
 - *Android's Back closes what is open* over the page: a drawer, You, or a chat (`useHardwareBack.ts`).
+- *Hiding Android's keys lets go of the note* (`LiveEditor.tsx`). Back leaves the caret where it was, and a note being
+  written keeps every sideways swipe.
 
 **Not yet:** Find in note, Outline and opening a comment from its highlighted words are in the browser only, for the
 same web view. Project pages and the org chart are drawn in the mock and not built.
