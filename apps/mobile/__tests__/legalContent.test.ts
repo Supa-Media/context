@@ -4,7 +4,7 @@ import { privacyContent, supportContent, termsContent } from "../features/legal/
 
 describe("the privacy policy describes connected AI assistants", () => {
   test("names their access, workspace boundary, third-party terms, and training", () => {
-    expect(privacyContent.updated).toBe("December 24, 2026");
+    expect(privacyContent.updated).toBe("December 25, 2026");
     expect(privacyContent.intro).toContain(
       "what an AI assistant you connect can see and do",
     );
@@ -246,9 +246,18 @@ describe("the policy describes Google data as the code uses it", () => {
   });
 
   test("names the processors the assistant sends content to", () => {
-    for (const name of ["Browserbase", "Brave Search", "Sendblue", "Linq", "Whapi", "Gemini", "Anthropic", "Cloudflare Workers AI"]) {
+    for (const name of ["Browserbase", "Brave Search", "Photon", "Sendblue", "Linq", "Whapi", "Gemini", "Anthropic", "Cloudflare Workers AI"]) {
       expect(privacy).toContain(name);
     }
+  });
+
+  test("says how the companies that carry texts may use what they receive", () => {
+    const sharing = privacyContent.sections.find((section) => section.title === "Sharing")?.body.join("\n") ?? "";
+    expect(sharing).toContain("Photon, Sendblue, Linq and Whapi (carrying your texts with Tex over iMessage, SMS and WhatsApp)");
+    expect(sharing).toContain("Some of them may also use data for their own purposes under their own terms");
+    expect(sharing).toContain("once it no longer reasonably identifies you.");
+    expect(privacy).not.toContain("permitted to process data only for the service we provide");
+    expect(googleUse).toContain("the company that carries the text receives it. That company handles it under its own terms");
   });
 
   test("contact names: looked up on the phone, only names sent, off until turned on", () => {
@@ -275,7 +284,7 @@ describe("the policy describes Google data as the code uses it", () => {
   });
 
   test("both pages carry the date of their last change", () => {
-    expect(privacyContent.updated).toBe("December 24, 2026");
+    expect(privacyContent.updated).toBe("December 25, 2026");
     expect(termsContent.updated).toBe("November 29, 2026");
   });
 });
