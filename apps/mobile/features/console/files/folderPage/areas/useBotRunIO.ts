@@ -103,6 +103,8 @@ export interface BotLogins {
   readonly environment: string | null;
   /** The websites the person saved a login for there. */
   readonly hosts: readonly string[];
+  /** The environment's GitHub repositories, as `owner/name`. */
+  readonly repos: readonly string[];
 }
 
 /** A network secret as the gateway lists it: Cloudflare adds `header` to the bot's requests to `host`. */
@@ -133,6 +135,7 @@ export function botRunUrl(mcpEndpoint: string): string | null {
 
 const STATES: readonly RunState[] = ["idle", "waiting", "running", "paused", "off"];
 const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const textsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((each): each is string => typeof each === "string") : []);
 const textOr = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null);
 
@@ -264,7 +267,7 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       // Off, or a gateway that doesn't know the ask: there is no row to draw.
       if (body?.on === false || answer?.status === 400) return null;
       if (body === null || typeof body.version !== "string") return refusalOf(answer, "Check your connection, then try again.");
-      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), hosts: Array.isArray(body.hosts) ? body.hosts.filter((each): each is string => typeof each === "string") : [] };
+      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), hosts: textsOf(body.hosts), repos: textsOf(body.repos) };
     },
     loginsApprove: async (bot, version) => {
       const answer = await call({ op: "logins-approve", bot, version });

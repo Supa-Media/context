@@ -28,7 +28,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
   },
 }));
 
-import { loginsGiven, loginsLets, loginsStand, loginsWords } from "../features/console/files/folderPage/areas/BotLogins";
+import { loginsGithub, loginsGiven, loginsLets, loginsStand, loginsWords } from "../features/console/files/folderPage/areas/BotLogins";
 import { COMPUTER_NOTE, placeStatus, waitingReason } from "../features/console/files/folderPage/areas/botComputers";
 import type { RunStatus } from "../features/console/files/folderPage/areas/runSetup";
 import { botRunIOOver, type BotLogins, type BotRunIO, type Refused } from "../features/console/files/folderPage/areas/useBotRunIO";
@@ -36,7 +36,7 @@ import { CARD, fakeIO, panel, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
 
 const ON_COMPUTER = { ...CARD, runs_on: "computer", environment: "prod" };
-const LOGINS: BotLogins = { version: "a".repeat(64), approved: false, changed: null, approvedAt: null, environment: "prod", hosts: ["api.anthropic.com", "api.example.org"] };
+const LOGINS: BotLogins = { version: "a".repeat(64), approved: false, changed: null, approvedAt: null, environment: "prod", hosts: ["api.anthropic.com", "api.example.org"], repos: [] };
 const WAITING = { ...status("idle", 0), place: { computer: null, waiting: { since: 1, reason: "loginApproval" } } } as RunStatus;
 
 /** A gateway that keeps one approval; `now` is what its notes are at. */
@@ -222,6 +222,17 @@ test("the words for what it waits for, and for what it may use", () => {
   expect(loginsGiven({ hosts: ["api.anthropic.com", "a.example", "b.example", "c.example"], environment: "prod" })).toBe("It can use your saved logins for Claude, a.example, b.example and c.example, and any you save for this environment later, and do anything there that those logins allow. The logins stay in Context and are never sent to the computer.");
 });
 
+test("GitHub is said apart from the saved logins, with every repository by name", () => {
+  const repos = ["acme/site", "acme/app"];
+  const may = "can read and change the code, issues, pull requests and releases of acme/site and acme/app, and start their workflows";
+  expect(loginsGithub({ hosts: ["github.com", "api.github.com", "a.example"], repos })).toBe(`On GitHub it uses Context's access, not a login of yours. It ${may}.`);
+  // The approval is of the environment's words, so access that comes later is covered by it too.
+  expect(loginsGithub({ hosts: ["a.example"], repos })).toBe(`Context can't reach GitHub for it yet. Once it can, the bot ${may}, without asking you again.`);
+  expect(loginsGithub({ hosts: [], repos: [] })).toBeNull();
+  expect(loginsGiven({ hosts: ["github.com", "api.github.com", "a.example"], environment: "prod" })).toContain("your saved logins for a.example, and any");
+  expect(loginsGiven({ hosts: ["github.com", "api.github.com"], environment: "prod" })).toContain("No logins are saved");
+});
+
 test("where the approval stands names the note that changed and when the yes was given", () => {
   const approvedAt = Date.UTC(2026, 11, 25, 19, 15);
   const stand = (approved: boolean, changed: BotLogins["changed"], at: number | null = approvedAt, environment: string | null = "prod") => loginsStand({ approved, changed, approvedAt: at, environment }, "America/New_York");
@@ -238,7 +249,7 @@ test("the gateway's answers: off is no row, and anything unclear is a problem an
   expect(await over({ status: 200, body: { on: false } }).logins!("b")).toBeNull();
   expect(await over({ status: 400, body: {} }).logins!("b")).toBeNull();
   for (const answer of [null, { status: 500, body: {} }, { status: 200, body: { on: true } }]) expect(await over(answer).logins!("b")).toHaveProperty("error");
-  expect(await over({ status: 200, body: { on: true, version: "v", approved: "yes" } }).logins!("b")).toEqual({ version: "v", approved: false, changed: null, approvedAt: null, environment: null, hosts: [] });
+  expect(await over({ status: 200, body: { on: true, version: "v", approved: "yes" } }).logins!("b")).toEqual({ version: "v", approved: false, changed: null, approvedAt: null, environment: null, hosts: [], repos: [] });
   expect(await over({ status: 409, body: { message: "Look at it again." } }).loginsApprove!("b", "v")).toEqual({ error: "Look at it again." });
   expect(await over({ status: 200, body: {} }).loginsWithdraw!("b")).toHaveProperty("error");
 });

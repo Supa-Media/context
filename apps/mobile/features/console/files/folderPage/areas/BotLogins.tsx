@@ -103,8 +103,18 @@ export const loginsLets = (bot: string, environment: string | null): string =>
     ? `Lets ${bot} run on your computer with its card as it is now.`
     : `Lets ${bot} run on your computer with its card and the ${titleOf(environment)} environment as they are now, setup script included.`;
 
+const onGithub = (host: string) => /(^|\.)github\.com$/.test(host);
+
+/** What it may do on GitHub, every repository by name: access of Context's own, so not one of the saved logins. */
+export function loginsGithub({ hosts, repos }: Pick<BotLogins, "hosts" | "repos">): string | null {
+  if (repos.length === 0) return null;
+  const may = `can read and change the code, issues, pull requests and releases of ${listed(repos)}, and start their workflows`;
+  return hosts.some(onGithub) ? `On GitHub it uses Context's access, not a login of yours. It ${may}.` : `Context can't reach GitHub for it yet. Once it can, the bot ${may}, without asking you again.`;
+}
+
 /** Which logins its runs may use, every website by name. One saved later counts too: the approval is of the two notes. */
-export function loginsGiven({ hosts, environment }: Pick<BotLogins, "hosts" | "environment">): string {
+export function loginsGiven({ hosts: all, environment }: Pick<BotLogins, "hosts" | "environment">): string {
+  const hosts = all.filter((host) => !onGithub(host));
   if (hosts.length > 0) return `It can use your saved logins for ${listed(hosts.map((host) => NAMES[host] ?? host))}, and any you save for this environment later, and do anything there that those logins allow. The logins stay in Context and are never sent to the computer.`;
   return environment === null ? "No logins are saved for it yet." : "No logins are saved for this environment yet. It can use any you save later, without asking you again.";
 }
@@ -155,6 +165,7 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
     if (!("error" in answer)) onDone?.();
   };
   const said = problem ?? control.problem;
+  const github = status === null || status === undefined ? null : loginsGithub(status);
   const shut = () => {
     readingFor.slug = null;
     close();
@@ -169,6 +180,7 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
         <>
           <RowText style={styles.words} testID="bot-run-logins-lets">{loginsLets(name, status.environment)}</RowText>
           <RowText style={styles.words} testID="bot-run-logins-given">{loginsGiven(status)}</RowText>
+          {github === null ? null : <RowText style={styles.words} testID="bot-run-logins-github">{github}</RowText>}
           <RowText style={styles.words} testID="bot-run-logins-not-covered">{LOGINS_NOT_COVERED}</RowText>
           <RowText style={styles.words} testID="bot-run-logins-stand">{loginsStand(status)}</RowText>
           <View style={styles.links}>

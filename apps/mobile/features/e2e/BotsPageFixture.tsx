@@ -76,7 +76,7 @@ const computerRun = (): Record<string, Record<string, string>> =>
 /** Ada's approval of Capabilities' logins, kept in memory. */
 function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdraw"> {
   const which = param("logins");
-  const HOSTS = ["api.anthropic.com", "registry.npmjs.org"];
+  const HOSTS = ["github.com", "api.github.com", "api.anthropic.com", "registry.npmjs.org"];
   const many = [...HOSTS, "api.openai.com", "api.cloudflare.com", "sentry.example", "docs.example", "calendar.example", "warehouse.internal.example"];
   const at = new Date(2026, 11, 25, 14, 15).getTime();
   let given: number | null = which === "approved" || which === "changed" ? at : null;
@@ -95,7 +95,7 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
     logins: async () => {
       if (which === "checking") return new Promise(() => undefined);
       if (which === "unread") return { error: "Check your connection, then try again." };
-      return { version: "a".repeat(64), approved, changed, approvedAt: given, environment: which === "bare" ? null : "web-app", hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS };
+      return { version: "a".repeat(64), approved, changed, approvedAt: given, environment: which === "bare" ? null : "web-app", hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS, repos: which === "bare" ? [] : ["example-org/web", "example-org/shared"] };
     },
     loginsApprove: set(true),
     loginsWithdraw: set(false),

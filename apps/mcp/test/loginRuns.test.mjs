@@ -88,7 +88,11 @@ test("the words that were approved are the words that run, whatever a listing sa
 test("only the person approves, in the app, and only what they were shown", async () => {
   const w = await loginWorld({ approved: false });
   const [status] = await w.app({ op: "logins-status" });
-  assert.deepEqual(status, { on: true, version: status.version, approved: false, changed: null, approvedAt: null, environment: "prod", hosts: ["api.anthropic.com", "api.example.org"] });
+  assert.deepEqual(status, { on: true, version: status.version, approved: false, changed: null, approvedAt: null, environment: "prod", hosts: ["api.anthropic.com", "api.example.org"], repos: [] });
+  // Every repository of the environment is named, whether or not Context can reach GitHub yet.
+  const other = await loginWorld({ approved: false });
+  other.notes[PROD] = other.notes[PROD].replace("---\n\n", 'repos: ["acme/site", "acme/app"]\n---\n\n');
+  assert.deepEqual((await other.app({ op: "logins-status" }))[0].repos, ["acme/site", "acme/app"]);
   const refused = async (options, over = {}) => assert.equal((await w.app({ op: "logins-approve", version: status.version, ...over }, options))[1], 409);
   await refused({ person: false });
   await refused({}, { version: "0".repeat(64) });
