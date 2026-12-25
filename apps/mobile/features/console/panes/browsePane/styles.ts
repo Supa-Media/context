@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 import { layout, space } from "../../../design/tokens";
-import { noteColumnWidth } from "../../../app/frame";
+import { noteColumnWidth, pageColumnWidth } from "../../../app/frame";
 import type { Colors } from "../../../design/theme";
 
 /** Shared by every part of the Browse pane, so they all draw from one sheet of styles. */
@@ -113,11 +113,15 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
    * would collapse a folder listing to nothing.
    */
   bodyCompact: { padding: 0 },
+  /** The phone's Notes, in a scroller whose content is at least the screen tall, so `PhoneNotes` can fill it. */
+  bodyGrows: { flexGrow: 1 },
 
   notices: { paddingHorizontal: space.x4, paddingTop: space.x3, gap: space.x2 },
   noticesCompact: { paddingHorizontal: layout.readingMargin, paddingTop: space.x2 },
   /** Over a written note: down the note's own column, so a line about it starts where its words do. */
   noticesNote: { alignSelf: "center", width: "100%", maxWidth: noteColumnWidth + layout.notePadX * 2, paddingHorizontal: layout.notePadX },
+  /** Over a folder's page: down that page's column (`documentMargin.column` in `pageContent`), which is wider. */
+  noticesFolder: { alignSelf: "center", width: "100%", maxWidth: pageColumnWidth + layout.pagePadX * 2, paddingHorizontal: layout.pagePadX },
   notice: {
     gap: 10,
   },

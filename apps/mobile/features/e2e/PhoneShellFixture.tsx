@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { MailApp } from "../console/agentMail/MailApp";
-import { fakeMail } from "../console/agentMail/fake/api";
+import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
 import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
 import { fakePorts } from "../console/agentMail/fake/ports";
 import { ConsoleGrantSessionContext } from "../agent/useConsoleGrant";
@@ -25,23 +25,28 @@ import { NO_GATEWAY, standInForTex } from "./phoneShellTex";
 /**
  * The phone shell with made-up notes, mail and Tex (`?screen=phone-shell`), for comparing with the two mocks approved on
  * 2026-12-24. `at=mail` is its Mail tab over the made-up mail; anything else is the real `ConsoleFrame` on Notes, or on
- * the note `note` names. `talk=now` has a talk with Tex going on.
+ * the note `note` names. `talk=now` has a talk with Tex going on. `notes=8` is how many notes there are.
+ * `mail=none` is Mail with nothing in it, `mail=slow` one still loading and `mail=failed` one that did not load.
  */
 const WORKSPACE = "harbor-crew";
 
-const client = {
+/** How many notes `notes=` asks for; nothing for the mock's own. */
+const counted = (notes: string | undefined): number | undefined => (/^\d+$/.test(notes ?? "") ? Number(notes) : undefined);
+
+const clientFor = (count: number | undefined) => ({
   watchQuery: (query: FunctionReference<"query">) => ({
     onUpdate: () => () => {},
-    localQueryResult: () => harborPlaces()[getFunctionName(query).split(":").at(-1)!],
+    localQueryResult: () => harborPlaces(count)[getFunctionName(query).split(":").at(-1)!],
   }),
   action: async (action: FunctionReference<"action">) =>
     getFunctionName(action).endsWith(":mintConsoleGrant") ? { accessToken: "made-up", expiresAt: Date.now() + 3_600_000, scopes: [] } : { results: [], sources: [] },
   query: async () => null,
   mutation: async () => null,
-} as unknown as ConvexReactClient;
+}) as unknown as ConvexReactClient;
 
 export function PhoneShellFixture() {
-  const { at, talk } = useLocalSearchParams<{ at?: string; talk?: string }>();
+  const { at, talk, notes } = useLocalSearchParams<{ at?: string; talk?: string; notes?: string }>();
+  const [client] = useState(() => clientFor(counted(notes)));
   useState(() => standInForTex(talk === "now"));
   return (
     <ConvexProvider client={client}>
@@ -54,7 +59,8 @@ export function PhoneShellFixture() {
 
 function useHarbor(note: string | null): ConsoleData {
   const demo = useE2EFixtureConsoleData();
-  const tree = useMemo(() => harborTree(note), [note]);
+  const count = counted(useLocalSearchParams<{ notes?: string }>().notes);
+  const tree = useMemo(() => harborTree(note, count), [note, count]);
   const browser = useStaticFileBrowser(tree, WORKSPACE);
   const [draft, edit] = useDraft(browser.editor);
   return {
@@ -101,15 +107,24 @@ function InNotes() {
   );
 }
 
+/** The made-up mail, or a list with nothing in it, still loading or not loaded. */
+function mailIn(state: string | undefined): FakeMail {
+  if (state === undefined) return fakeMail();
+  const mail = fakeMail({ threads: [] });
+  const chats = state === "slow" ? () => new Promise<never>(() => {}) : state === "failed" ? () => Promise.reject(new Error("made up")) : null;
+  return chats === null ? mail : { ...mail, api: { ...mail.api, chats } };
+}
+
 function InMail() {
   const data = useHarbor(null);
   const shell = usePhoneShellState({ phone: true, signedIn: true, page: "mail" });
   const [open, setOpen] = useState(true);
   const mail: MailRoute = { open, workspaceId: WORKSPACE, slug: WORKSPACE, me: "@ada", openMail: () => setOpen(true), openThread: () => {}, closeMail: () => setOpen(false), toggle: () => {} };
+  const { mail: state } = useLocalSearchParams<{ mail?: string }>();
   const ports = useMemo(() => {
     learnFakeBots(fakeBots());
-    return fakePorts(fakeMail(), { Tex: FakeTex });
-  }, []);
+    return fakePorts(mailIn(state), { Tex: FakeTex });
+  }, [state]);
   const none = () => {};
   return (
     <PhoneShell

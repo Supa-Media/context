@@ -327,6 +327,11 @@ export function BrowsePane({
     quiet: notFoundOnScreen(files.notFound, files.selectedPath, pendingNote),
   });
 
+  // The live map draws where the document would, filling the slot (`?map=1`).
+  const mapPage = useMapRoute()?.open === true && current != null;
+  // The Mail page fills the slot too (`?mail=1`, `mailPage/MailPage.tsx`).
+  const mailPage = useMailRoute()?.open === true;
+
   /**
    * What this pane has to say about the note, above it.
    *
@@ -357,6 +362,7 @@ export function BrowsePane({
       storageMigration={storageMigration}
       missingFolders={missingFolders}
       onNote={selected?.kind === "file"}
+      onFolder={selected?.kind === "folder" && !mapPage && !mailPage}
     />
     )}
     </Reveal>
@@ -382,10 +388,6 @@ export function BrowsePane({
    * each other by construction.
    */
   const commsRoute = selected === null ? null : classifyCommsPath(selected.path);
-  // The live map draws where the document would, filling the slot (`?map=1`).
-  const mapPage = useMapRoute()?.open === true && current != null;
-  // The Mail page fills the slot too (`?mail=1`, `mailPage/MailPage.tsx`).
-  const mailPage = useMailRoute()?.open === true;
   /*
     An Excalidraw note open in the editor fills the region the way the map
     does: no reading margin around the canvas (owner, 2026-10-30). Only once

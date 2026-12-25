@@ -217,6 +217,7 @@ export function DocumentSurface({
                   scrollEventThrottle={64}
                   style={styles.scroll}
                   contentContainerStyle={{
+                    flexGrow: 1,
                     paddingTop: padding.content.top,
                     paddingBottom: padding.content.bottom,
                   }}
@@ -227,7 +228,8 @@ export function DocumentSurface({
                   testID="browse-scroll"
                 >
                   {notices}
-                  <View style={styles.bodyCompact}>{openDocument}</View>
+                  {/* Notes has a ground of its own, which a short list brings down to the bottom of the screen; a folder's page stays as long as its rows. */}
+                  <View style={[styles.bodyCompact, pageKey === "" && styles.bodyGrows]}>{openDocument}</View>
                 </ScrollView>
               </ScreenViewport>
             )}

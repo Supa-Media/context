@@ -175,6 +175,12 @@ function emptyFolder(data: ConsoleData, owner: boolean): ConsoleData {
   return { ...data, files: { ...data.files, listings, selectedPath: path, canSetVisibility: owner } };
 }
 
+/** The visual frame as a member with no AI connected yet, so the welcome card is up. */
+function justJoined(data: ConsoleData, folder: boolean): ConsoleData {
+  const contexts = data.contexts.map((each) => (each.id === data.selectedContextId ? { ...each, role: "member", kind: "shared" as const } : each));
+  return { ...data, demo: false, clients: [], contexts, files: { ...data.files, ...(folder ? { selectedPath: "1-projects" } : {}) } };
+}
+
 /** The visual frame on a note the server never got to; `note-trying` is after Try again was pressed, `note-long-name` one with no space to break at. */
 function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
   const path = at === "note-long-name" ? "1-projects/2026_Q4_board_budget_final_version_reviewed.md" : (data.files.selectedPath ?? "");
@@ -317,6 +323,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
               // A folder nothing in is shared with the reader; `at=empty-folder` is its owner's, with nothing in it.
               : first(params.at) === "note-didnt-open" || first(params.at) === "note-long-name" || first(params.at) === "note-trying"
                 ? { data: (d: ConsoleData) => noteDidntOpen(d, first(params.at) ?? "") }
+              // Somebody who has just joined, over a folder's page or a note (`BrowseNotices`).
+              : first(params.at) === "welcome-folder" || first(params.at) === "welcome-note"
+                ? { data: (d: ConsoleData) => justJoined(d, first(params.at) === "welcome-folder") }
               : first(params.at) === "working-now"
                 ? { data: workingNow }
               : first(params.at) === "empty-folder" || first(params.at) === "unshared-folder"

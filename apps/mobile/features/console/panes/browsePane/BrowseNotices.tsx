@@ -42,9 +42,12 @@ export function BrowseNotices({
   storageMigration,
   missingFolders,
   onNote = false,
+  onFolder = false,
 }: {
   /** Over a written note, whose column these keep to. */
   onNote?: boolean;
+  /** Over a folder's page, likewise. */
+  onFolder?: boolean;
   data: ConsoleData;
   files: FileBrowser;
   current: ReturnType<typeof selectedContext>;
@@ -75,7 +78,7 @@ export function BrowseNotices({
       })
     : null;
   return (
-    <View style={[styles.notices, compact && styles.noticesCompact, onNote && !compact && styles.noticesNote]}>
+    <View style={[styles.notices, compact && styles.noticesCompact, onNote && !compact && styles.noticesNote, onFolder && !compact && styles.noticesFolder]}>
       {/*
         First in the band, and above the privacy warning it is the answer to.
 
