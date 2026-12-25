@@ -5,7 +5,6 @@
 //! never copied, and closed after each answer so that Messages is never held up.
 
 use std::io::ErrorKind;
-#[cfg(test)]
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -58,7 +57,7 @@ impl Library {
             .map(|home| Self { home })
     }
 
-    #[cfg(test)]
+    /// Another home folder's, which is how the tests bring made-up Messages.
     pub fn at(home: &Path) -> Self {
         Self {
             home: home.to_owned(),

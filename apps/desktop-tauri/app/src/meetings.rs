@@ -195,6 +195,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::flags::Flags;
 
     struct Connected(String);
 
@@ -355,8 +356,12 @@ mod tests {
             .unwrap();
         let page = Arc::new(Page::default());
         let meetings = open(&Plumbing {
-            fake: true,
-            preview: false,
+            flags: Flags::read(
+                ["--fake-signals".to_owned()].into_iter(),
+                |_| None,
+                "lc.context.desktop",
+            )
+            .unwrap(),
             data_dir: folder.path().into(),
             settings,
             tokens: Arc::new(Connected(address)),

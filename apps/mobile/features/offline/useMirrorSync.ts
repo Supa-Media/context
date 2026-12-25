@@ -9,7 +9,9 @@ import {
   publishMirrorStatus,
   statusFromIndex,
 } from "./mirrorStatus";
-import { mirrorSupported, openMirrorStore } from "./mirrorStore";
+import { deviceFirst } from "./deviceFirst";
+import { mirrorSupported } from "./mirrorStore";
+import { openSavedCopies } from "./savedCopies";
 import {
   onMirrorFolderRequest,
   onMirrorRefreshRequest,
@@ -229,7 +231,7 @@ export function useMirrorSync(options: {
 
   /** The engine's dependencies for one session, shared by a pass and a refresh. */
   const engine = useCallback(
-    (store: NonNullable<Awaited<ReturnType<typeof openMirrorStore>>>): MirrorSyncDeps => {
+    (store: NonNullable<Awaited<ReturnType<typeof openSavedCopies>>>): MirrorSyncDeps => {
       const epoch = epochRef.current;
       const mine = () => epoch === currentEpoch();
       const kv = kvRef.current!;
@@ -319,7 +321,7 @@ export function useMirrorSync(options: {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const store = await openMirrorStore();
+      const store = await openSavedCopies();
       for (const target of targets) {
         if (cancelled || epochRef.current !== currentEpoch()) return;
         if (store === null) {
@@ -360,7 +362,7 @@ export function useMirrorSync(options: {
     }
 
     void (async () => {
-      const store = await openMirrorStore();
+      const store = await openSavedCopies();
       if (store === null) return;
       // Which workspaces are online only, before the first body is asked for.
       await loadDownloadChoices(kvRef.current!);
@@ -413,7 +415,7 @@ export function useMirrorSync(options: {
           targetsRef.current.some((each) => each.workspaceId === workspaceId),
         run: async (workspaceId, folder) => {
           const target = targetsRef.current.find((each) => each.workspaceId === workspaceId);
-          const store = await openMirrorStore();
+          const store = await openSavedCopies();
           if (target === undefined || store === null) return;
           await loadDownloadChoices(kvRef.current!);
           await freshenFolder(engine(store), target, folder);
@@ -456,7 +458,7 @@ export function useMirrorSync(options: {
     (workspaceId: string) =>
       runRefresh(workspaceId, async () => {
         const target = targetsRef.current.find((each) => each.workspaceId === workspaceId);
-        const store = await openMirrorStore();
+        const store = await openSavedCopies();
         if (target === undefined || store === null || epochRef.current !== currentEpoch()) return;
         const online = reachabilityRef.current === "online";
         const listed = online ? await refreshMetadata(engine(store), target).catch(() => "failed") : "failed";
@@ -502,7 +504,7 @@ export function useMirrorSync(options: {
   useEffect(
     () =>
       onMirrorRefreshRequest((workspaceId, request) => {
-        if (request.own === true && !mirrorSupported()) return;
+        if (request.own === true && !deviceFirst()) return;
         focused.current = workspaceId;
         // A request somebody is waiting on wakes a tab walk held back for the tree signal's floor.
         if (request.background !== true) {
@@ -519,7 +521,7 @@ export function useMirrorSync(options: {
           this request — the tree signal's, or opening the context — is how
           it stays live.
         */
-        if (!mirrorSupported()) {
+        if (!deviceFirst()) {
           if (target.tier === "unknown") return;
           const scope = target.tier;
           runRefresh(workspaceId, async () => {
@@ -592,7 +594,7 @@ export function useMirrorSync(options: {
     // before the connection is known or the context list has landed — and the
     // request is dropped. Ask again now that both are here.
     const wanted = focused.current ?? lastMirrorRefreshRequest();
-    if (!mirrorSupported() && wanted !== null) requestMirrorRefresh(wanted);
+    if (!deviceFirst() && wanted !== null) requestMirrorRefresh(wanted);
   }, [reachability, sync, targets, freshener]);
 
   /*

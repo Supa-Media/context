@@ -59,6 +59,9 @@ export async function fetchRoom(request) {
     if (named && (typeof to !== "string" || !to.endsWith(".md") || to.length > 1024 || to.startsWith("/") || to.includes("\0"))) {
       return new Response(null, { status: 400 });
     }
+    // A move is for its own note's room too. A notice that names no note, or a room that recorded none, is taken as this room's.
+    const recorded = (await this.state.storage.get("note")) !== undefined;
+    if (recorded && typeof notice.noteId === "string" && !(await this.holds(notice.noteId))) return json({ moved: 0 });
     const sockets = this.openSockets();
     this.broadcast({ t: "moved", ...(to === null ? {} : { to }) });
     for (const ws of sockets) this.dropSocket(ws, CLOSE_REAUTHORIZE, "moved");
@@ -143,6 +146,8 @@ export async function fetchRoom(request) {
     if (!notice || typeof notice.text !== "string") {
       return new Response(null, { status: 400 });
     }
+    // A save is for its own note's room.
+    if (!(await this.holds(notice.noteId))) return json({ delivered: false });
     const etag = typeof notice.etag === "string" ? notice.etag : null;
     const merger = this.mergerSocket();
 
