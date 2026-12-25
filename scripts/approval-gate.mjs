@@ -168,8 +168,7 @@ export function verdictOf(pull, rules) {
   const missing = NEEDS[size] - names.length;
   if (missing <= 0) return { ok: true, lines: [...lines, `Approved at ${head} by ${names.join(" and ")}.`] };
   lines.push(
-    `Held: it needs ${missing} more approval${missing === 1 ? "" : "s"}${names.length ? ` (has ${names.join(", ")})` : ""}. An approver other than the builder posts this line in a new comment:`,
-    `Approved: ${head} by <${rules.approvers.join(" | ")}>`,
+    `Held: it needs ${missing} more approval${missing === 1 ? "" : "s"}${names.length ? ` (has ${names.join(", ")})` : ""}. An approver who didn't build it posts this in a new comment, alone on its line: "Approved: ${head} by <${rules.approvers.join(" | ")}>"`,
   );
   return { ok: false, lines };
 }
