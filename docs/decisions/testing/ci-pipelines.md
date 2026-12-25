@@ -13,9 +13,17 @@ repository uses the same `pnpm check` name): every fast
 guard (leaked secrets, public values, keys near branch code), the app
 typecheck, the architecture check, the gateway's integration suite when the
 gateway or what it is built from changed (most of the privacy and tenant
-isolation tests, about ten seconds), and the gateway, mobile and Convex tests
-the change reaches, up to precheck's caps. It is the only name branch protection
+isolation tests, about ten seconds), the Convex deploy typecheck when a change
+touches the convex list in `.github/change-filters.yml`, and the gateway,
+mobile and Convex tests the change reaches, up to precheck's caps. It is the only name branch protection
 requires.
+
+A change to the title, the description or a label starts a new Merge check and
+cancels the one under way, which takes GitHub up to 18 seconds. An old run that
+finished green in that time could let auto-merge through, so the check notes the
+three before any guard reads them and compares them in its last step
+(`scripts/check-pr-unchanged.mjs`, 2026-12-25). Dropping either step, or putting
+anything slow after the last one, opens that gap again; its self-test fails.
 
 Everything else runs on main, in `full-checks.yml`. One run goes at a time, and
 merges that land meanwhile wait as one group and are tested once, on the
@@ -31,11 +39,17 @@ before a deploy:
 
 - tests past precheck's caps (100 gateway, 150 mobile, 60 Convex files), and
   tests that depend on a file by a computed path;
-- the Convex deploy typecheck, lint, and the size of the web app's first load;
+- lint, and the size of the web app's first load;
 - the iPhone and Android bundles, the Mac app starting, the Messages extension,
   and the editor and plugin sandbox in Safari's engine;
 - the edge and email Workers, the desktop app, the CLI, the machine runner and
   the smaller packages.
+
+The Convex typecheck was on this list for the first two hours. Vitest strips
+types, so a wrong type in a Convex test (#1887) passed the merge check, turned
+main red and held every deploy after it. It adds no wait to a check that has
+main's saved result, because the tests beside it take longer
+(`scripts/precheck-convex.mjs`; `precheck-tests.test.mjs` fails if it is dropped).
 
 So main is sometimes red, and the answer is to undo the merge. The red run lists
 the merges since the last green one. Nothing deploys until main is green again.
