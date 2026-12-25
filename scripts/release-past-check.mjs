@@ -25,7 +25,16 @@
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-/** GitHub logins that belong to Bug Basher or Torvalds alone. Neither has one yet. */
+/**
+ * GitHub logins that belong to Bug Basher or Torvalds alone. Neither has one yet.
+ *
+ * The pull request that adds the first login needs its own yes from Torvalds
+ * (2026-12-24). It must also deal with the two ways a waiting release can still
+ * be replaced, since GitHub keeps one waiting run per concurrency group: Promote
+ * starting a deploy within about a second of it, and another deploy started by
+ * hand. Close both, or make a replaced release show clearly as not released, so
+ * that it can be run again.
+ */
 export const MAY_RELEASE = [];
 
 /** The checks that may be passed over, and the deploy-plan parts each one tests. */

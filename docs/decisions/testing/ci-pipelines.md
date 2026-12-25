@@ -74,7 +74,10 @@ repository guards, a check of a part being released, a check that has not
 finished, a second red check, a re-run and an empty reason. Only a login that is
 Bug Basher's or Torvalds's alone may use it. Neither has one, since every bot
 starts workflows as the same GitHub App, so it refuses everybody until
-`MAY_RELEASE` names one. While such a release waits, Promote starts nothing: the
+`MAY_RELEASE` names one. The pull request that adds the first login needs its own
+yes from Torvalds, and must close the two ways a waiting release can still be
+replaced (named beside that list) or make a replaced one show clearly as not
+released. While such a release waits, Promote starts nothing: the
 next check to finish on main wakes it again.
 
 The CLI's suite and the web first-load budget run there too and hold nothing:
