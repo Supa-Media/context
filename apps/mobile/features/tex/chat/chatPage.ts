@@ -32,6 +32,8 @@ export function talkFrom(lines: readonly ChatLine[], now: number, busy: boolean)
 export function beingAnswered(lines: readonly ChatLine[], busy: boolean): number {
   const waits = lines.findIndex(isPending);
   let from = waits === -1 ? lines.length : waits;
+  // Tex can say half of an answer and go on working on the rest, so what it answers is over that.
+  if (busy && waits === -1 && lines.some((line) => line.who === "me")) while (lines[from - 1]!.who === "tex") from -= 1;
   if (busy || waits !== -1) while (from > 0 && lines[from - 1]!.who === "me") from -= 1;
   return from;
 }
@@ -74,8 +76,8 @@ export function useTalk<A extends TimelineApprovals>({ lines, approvals, talk, l
     const fresh = cut !== null && cut.begun !== talk.begun;
     const now = Date.now();
     const from = fresh ? beingAnswered(lines, busy) : talkFrom(lines, now, busy);
-    // Come back to in time, it is the talk that was left, however it was begun.
-    if (cut !== null && !fresh && (from < lines.length || lines.length === 0)) setCut({ ...cut, opened });
+    // Come back to in time, it is the talk that was left, however it was begun; later, only what has been said lately.
+    if (cut !== null && !fresh && (lines.length === 0 || from <= cutAt(lines, cut.before))) setCut({ ...cut, opened });
     else {
       const ask = openAskRow(lines);
       setCut({
@@ -92,11 +94,14 @@ export function useTalk<A extends TimelineApprovals>({ lines, approvals, talk, l
   return { lines: linesOf(lines, cut), approvals: approvals && { items: approvals.items, busyId: approvals.busyId, decided: approvals.decided.filter((each) => !cut.decided.has(each.approval.id)) } };
 }
 
+/** The first line after the cut. */
+export const cutAt = (lines: readonly ChatLine[], before: string | null): number => (before === null ? 0 : lines.findIndex((line) => lineKey(line) === before) + 1);
+
 /** The lines after the cut, with the question that still waited over them. */
 export function linesOf(lines: readonly ChatLine[], { before, ask }: Pick<Cut, "before" | "ask">): readonly ChatLine[] {
-  const at = before === null ? -1 : lines.findIndex((line) => lineKey(line) === before);
-  const kept = ask === null ? undefined : lines.slice(0, at + 1).find((line) => lineKey(line) === ask);
-  const after = at === -1 ? lines : lines.slice(at + 1);
+  const from = cutAt(lines, before);
+  const kept = ask === null ? undefined : lines.slice(0, from).find((line) => lineKey(line) === ask);
+  const after = from === 0 ? lines : lines.slice(from);
   return kept === undefined ? after : [kept, ...after];
 }
 

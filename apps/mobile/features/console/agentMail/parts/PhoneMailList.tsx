@@ -134,7 +134,7 @@ export function PhoneMailList({
         }
         testID="agent-mail-rows"
       />
-      <HeadFade />
+      <HeadFade padded />
       <View style={styles.top} pointerEvents="box-none">
         <View style={styles.grow} pointerEvents="none" />
         {status}

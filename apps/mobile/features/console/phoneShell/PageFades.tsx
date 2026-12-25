@@ -20,9 +20,10 @@ export function FootFade() {
 }
 
 /** Under a page's top keys, or under the phone's own clock where the page has none. */
-export function HeadFade({ keys = true, style }: { keys?: boolean; style?: ViewStyle }) {
+export function HeadFade({ keys = true, padded = false, style }: { keys?: boolean; /** The page already starts under the phone's own clock. */ padded?: boolean; style?: ViewStyle }) {
   const { ground } = useColors();
-  const solid = useSafeAreaInsets().top + (keys ? layout.phoneTopBar - space.x1 : 0);
+  const { top } = useSafeAreaInsets();
+  const solid = (padded ? 0 : top) + (keys ? layout.phoneTopBar - space.x1 : 0);
   const height = solid + space.x3;
   return <View aria-hidden pointerEvents="none" style={[styles.head, { height }, gradient(`linear-gradient(to bottom, ${ground} ${solid}px, ${ground}00 ${height}px)`), style]} testID="phone-head-fade" />;
 }

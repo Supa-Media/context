@@ -70,6 +70,9 @@ describe("which talk the Tex tab opens on", () => {
     expect(beingAnswered(said, false)).toBe(2);
     expect(beingAnswered(said, true)).toBe(1);
     expect(beingAnswered([line("old", 5), sending("new")], false)).toBe(1);
+    // Half an answer is in and the rest is coming.
+    expect(beingAnswered([line("old", 5), mine("ask", 2), line("half", 1)], true)).toBe(1);
+    expect(beingAnswered([line("old", 5)], true)).toBe(1);
   });
   test("a question from before that still waits stays, with its keys, over the new talk", () => {
     const lines = [line("old", 900), line("ask", 600, { ask: { id: "q", open: true } }), line("after", 590), mine("hi", 0)];
