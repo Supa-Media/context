@@ -276,6 +276,8 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           path: .preview-branch
           persist-credentials: false
+          # The branch's contract version is counted from its history (scripts/tex-contract.mjs).
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v4
 
@@ -309,7 +311,8 @@ jobs:
           find . -type f \( -name .npmrc -o -name .pnpmfile.cjs -o -name '.env*' \) -print -delete
           cp "$GITHUB_WORKSPACE/.npmrc" .npmrc
           pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile --config.manage-package-manager-versions=false
-          echo "TEX_CONTRACT_VERSION=$(node "$GITHUB_WORKSPACE/packages/sandbox/src/build-artifact.mjs" tex-contract .)" >> "$GITHUB_ENV"
+          contract="$(node "$GITHUB_WORKSPACE/packages/sandbox/src/build-artifact.mjs" tex-contract .)"
+          echo "TEX_CONTRACT_VERSION=${contract}" >> "$GITHUB_ENV"
 
       # The subdomain names the account, so it is masked before anything logs it.
       - name: Read the workers.dev subdomain
@@ -370,6 +373,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # "off" leaves a fresh preview's gateway classes a namespace each (docs/preview-sandbox.md).
+          SHARED_OBJECTS_SWITCH: ${{ vars.PREVIEW_SHARED_OBJECTS }}
         run: |
           set -euo pipefail
           git fetch --no-tags --quiet origin "$HEAD_SHA"
@@ -478,8 +483,8 @@ jobs:
       # The gateway and the texting assistant bind each other, and Cloudflare
       # refuses a binding to a Worker, or to a Durable Object class in one, that
       # does not exist. So on a preview whose texting assistant does not exist
-      # yet, the gateway goes up first without its TEXTING binding and its
-      # bindings to Tex's objects in the texting assistant, Tex's repository
+      # yet, the gateway goes up first without its TEXTING binding and
+      # any binding to an object in the texting assistant, Tex's repository
       # then deploys the texting assistant (its own bootstrap included), and
       # the gateway goes up again in full (packages/sandbox/src/bootstrap.mjs).
       - name: Verify gateway credentials before uploading branch code

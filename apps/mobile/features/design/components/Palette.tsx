@@ -20,7 +20,7 @@ import { useColors, useThemedStyles } from "../theme";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 import { makeStyles } from "./PaletteStyles";
-import { PaletteSheet, type PaletteLookIn } from "./PaletteSheet";
+import { CreateRow, PaletteSheet, type PaletteLookIn } from "./PaletteSheet";
 import { usePaletteKeys } from "./usePaletteKeys";
 import { FilterTokens, type PaletteFilters } from "./PaletteFilterTokens";
 
@@ -194,6 +194,11 @@ export interface PaletteProps {
    * the tree's own filter field did before search became one bar (board A3).
    */
   onNarrowTree?: (query: string) => void;
+  /**
+   * A phone in its tabs: the field over the results, "Look in" left out, and a last row that makes a note called
+   * what was typed (`onCreate`, absent for somebody who cannot write here).
+   */
+  findOrCreate?: { onCreate?: (name: string) => void };
 }
 
 export { SEE_ALL_ID, seeAllItem } from "./paletteHandoffs";
@@ -221,6 +226,7 @@ export function Palette({
   filters,
   preview,
   onNarrowTree,
+  findOrCreate,
 }: PaletteProps) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
@@ -508,6 +514,8 @@ export function Palette({
   const looked = touch && lookIn ? lookIn.render({ query, found, look, setLook: lookAt }) : null;
   const notes = looked?.notes !== false;
 
+  const creates = query.trim() === "" ? undefined : findOrCreate?.onCreate;
+
   const typedWords = useMemo(() => words.split(/[^\p{L}\p{N}]+/u), [words]);
   const list = (
     <ScrollView
@@ -579,6 +587,7 @@ export function Palette({
           <Text variant="rowSub">{search.searchingText ?? "Searching the rest of this workspace…"}</Text>
         </View>
       ) : null}
+      {creates === undefined ? null : <CreateRow name={query.trim()} onPress={() => creates(query.trim())} />}
     </ScrollView>
   );
 
@@ -589,10 +598,10 @@ export function Palette({
 
   if (touch) {
     return (
-      <PaletteSheet field={<><FilterTokens filters={filters} />{field}</>} onDismiss={onDismiss}>
+      <PaletteSheet field={<><FilterTokens filters={filters} />{field}</>} onDismiss={onDismiss} top={findOrCreate !== undefined}>
         {fieldAccessory}
         {scopeBar}
-        {looked?.chips}
+        {findOrCreate === undefined ? looked?.chips : null}
         {heading}
         {sourceNotice}
         {reducedRecallNotice}

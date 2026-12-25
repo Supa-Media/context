@@ -6,6 +6,7 @@ import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { useCopy } from "../design/useCopy";
+import { CopiedTick } from "../design/components/CopiedTick";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { fonts, leading, pointerType as t, radii, space } from "../design/tokens";
 import { RowButton, RowDetail, RowNote, SettingsRow, useCompactSettings } from "../console/settings/rows/SettingsRow";
@@ -133,8 +134,8 @@ function Code({ lines }: { lines: readonly string[] }) {
 }
 
 function CopyButton({ text, name, testID }: { text: string; name: string; testID?: string }) {
-  const { label, copy } = useCopy(text);
-  return <RowButton label={label} accessibilityLabel={name} onPress={copy} testID={testID} />;
+  const { label, copied, copy } = useCopy(text);
+  return <RowButton label={label} leading={<CopiedTick on={copied} />} accessibilityLabel={name} onPress={copy} testID={testID} />;
 }
 
 function DownloadButton({ link }: { link: InstallLink }) {

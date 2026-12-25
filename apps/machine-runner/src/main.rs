@@ -2,13 +2,17 @@
 //! Claude Code and Codex, inside the folders and limits they set.
 
 mod awake;
+mod busy;
 mod claude;
 mod cli;
 mod codex;
+mod confine;
 mod conn;
 mod drive;
 mod facts;
+mod failures;
 mod hook;
+mod idle;
 mod install;
 mod join;
 mod limits;
@@ -23,6 +27,7 @@ mod service;
 mod sign_in;
 mod slots;
 mod state;
+mod status_cmd;
 mod update;
 mod workdir;
 
@@ -146,8 +151,56 @@ enum MailAction {
 
 #[derive(Subcommand)]
 enum ServiceAction {
-    Install,
-    Uninstall,
+    Install {
+        /// A system unit that starts at boot with nobody logged in, for a server (Linux). Needs root to put in
+        /// place: without it, prints the one `sudo` command to run.
+        #[arg(long)]
+        system: bool,
+    },
+    Uninstall {
+        /// Remove the system unit instead of the per-user service.
+        #[arg(long)]
+        system: bool,
+    },
+}
+
+/// The machine grant is dead: the owner disconnected this computer in Context,
+/// or the gateway no longer knows it. `run` exits with `EXIT_GRANT_REFUSED`,
+/// which is how the Mac app knows to forget its stored grant and pair again.
+#[derive(Debug)]
+pub(crate) struct GrantRefused;
+
+impl std::fmt::Display for GrantRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("this machine was disconnected in Context; run `context-machine pair` to connect it again")
+    }
+}
+
+impl std::error::Error for GrantRefused {}
+
+/// `EXIT_GRANT_REFUSED` in the Mac app's `machineRunner.ts`.
+pub(crate) const EXIT_GRANT_REFUSED: i32 = 3;
+
+/// The exit code for an error: 3 for a refused grant, 1 for anything else.
+fn exit_code(e: &anyhow::Error) -> i32 {
+    if e.downcast_ref::<GrantRefused>().is_some() {
+        EXIT_GRANT_REFUSED
+    } else {
+        1
+    }
+}
+
+/// What a goodbye ends `run` with.
+fn goodbye_error(reason: protocol::GoodbyeReason) -> anyhow::Error {
+    use protocol::GoodbyeReason::*;
+    match reason {
+        Revoked => anyhow::Error::new(GrantRefused),
+        Replaced => anyhow::anyhow!("another runner connected as this machine"),
+        BadSignature => anyhow::anyhow!(
+            "the gateway did not accept this machine's key; run `context-machine pair` again"
+        ),
+        Protocol => anyhow::anyhow!("the gateway did not understand this runner; update it"),
+    }
 }
 
 #[tokio::main]
@@ -155,7 +208,7 @@ async fn main() {
     let args = Args::parse();
     if let Err(e) = real_main(args).await {
         eprintln!("context-machine: {e:#}");
-        std::process::exit(1);
+        std::process::exit(exit_code(&e));
     }
 }
 
@@ -201,21 +254,32 @@ async fn real_main(args: Args) -> Result<()> {
             }
             result
         }
-        Command::Status { json } => status(&state, &home, json).await,
+        Command::Status { json } => status_cmd::status(&state, &home, json).await,
         Command::Service {
-            action: ServiceAction::Install,
+            action: ServiceAction::Install { system },
         } => {
             if state.grant(None).is_err() {
                 bail!("pair first: `context-machine pair`");
             }
             let exe = std::env::current_exe()?;
+            if system {
+                println!("{}", service::install_system(&exe, &home, &state.dir)?);
+                return Ok(());
+            }
+            if service::system_installed() {
+                bail!("the system service is installed and would run a second runner: run `context-machine service uninstall --system` first");
+            }
             println!("{}", service::install(&exe, &home, &state.dir)?);
             Ok(())
         }
         Command::Service {
-            action: ServiceAction::Uninstall,
+            action: ServiceAction::Uninstall { system },
         } => {
-            println!("{}", service::uninstall(&home)?);
+            if system {
+                println!("{}", service::uninstall_system()?);
+            } else {
+                println!("{}", service::uninstall(&home)?);
+            }
             Ok(())
         }
         Command::Update => {
@@ -239,6 +303,9 @@ async fn real_main(args: Args) -> Result<()> {
         Command::Forget => {
             if service::is_installed(&home) {
                 println!("{}", service::uninstall(&home)?);
+            }
+            if service::system_installed() {
+                println!("{}", service::uninstall_system()?);
             }
             state.forget()?;
             println!("Forgot this machine's key and grant. Remove it in Context too if it is still listed.");
@@ -443,6 +510,21 @@ pub(crate) async fn run(state: State, opts: &RunOpts) -> Result<()> {
             refresh.inner.lock().await.facts = f;
         }
     });
+    // Under `when: away`, say so when the owner steps away: the workspace
+    // object tries its waiting bots again when a machine reports.
+    let watch = m.clone();
+    tokio::spawn(async move {
+        let mut was_away: Option<bool> = None;
+        loop {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            let away = watch.away_standing().await.map(|s| s.away());
+            if away == Some(true) && was_away == Some(false) {
+                let status = watch.status().await;
+                let _ = watch.out.send(protocol::RunnerMsg::Status(status)).await;
+            }
+            was_away = away;
+        }
+    });
     // One status line per change: online, offline, paused or notReady.
     let (conn_tx, conn_rx) = tokio::sync::watch::channel("offline".to_string());
     // Stopped before `run` returns, so a closing "failed" line is always the
@@ -456,17 +538,11 @@ pub(crate) async fn run(state: State, opts: &RunOpts) -> Result<()> {
     };
     let ended: Result<()> = tokio::select! {
         reason = conn::run_forever(m.clone(), dial, out_rx, on_state) => {
-            use protocol::GoodbyeReason::*;
-            match reason {
-                Revoked => {
-                    // The grant is dead: delete it so nothing tries it again.
-                    let _ = std::fs::remove_file(state.dir.join("grant"));
-                    Err(anyhow::anyhow!("this machine was disconnected in Context; run `context-machine pair` to connect it again"))
-                }
-                Replaced => Err(anyhow::anyhow!("another runner connected as this machine")),
-                BadSignature => Err(anyhow::anyhow!("the gateway did not accept this machine's key; run `context-machine pair` again")),
-                Protocol => Err(anyhow::anyhow!("the gateway did not understand this runner; update it")),
+            if reason == protocol::GoodbyeReason::Revoked {
+                // The grant is dead: delete it so nothing tries it again.
+                let _ = std::fs::remove_file(state.dir.join("grant"));
             }
+            Err(goodbye_error(reason))
         }
         _ = shutdown() => { eprintln!("stopping"); Ok(()) }
     };
@@ -552,83 +628,49 @@ async fn shutdown() {
     let _ = tokio::signal::ctrl_c().await;
 }
 
-async fn status(state: &State, home: &std::path::Path, json: bool) -> Result<()> {
-    let facts = facts::gather().await;
-    let advice = slots::advise(facts.memory_mb, facts.cores);
-    let rules = rules::effective(&state.rules(), &state.local(), advice.most);
-    let offset = limits::utc_offset_minutes(rules.limits.time_zone.as_deref());
-    let ledger = state.ledger();
-    let day = ledger.day_of(machine::now_ms(), offset);
-    let m = state.machine();
-    let paired = state.grant(None).is_ok();
-    let today = ledger.day(day).total_ms() / 60_000;
-    let week = ledger.week_ms(day) / 60_000;
-    let (day_limit, week_limit) = (rules.limits.day_ms / 60_000, rules.limits.week_ms / 60_000);
-    if json {
-        println!(
-            "{}",
-            serde_json::json!({
-                "paired": paired, "machineId": m.machine_id, "name": m.name, "endpoint": m.endpoint, "service": service::is_installed(home),
-                "facts": facts, "slots": rules.limits.slots, "recommended": advice.recommended, "most": advice.most,
-                "usedTodayMinutes": today, "dayMinutes": day_limit, "usedWeekMinutes": week, "weekMinutes": week_limit,
-                "folders": rules.folders,
-            })
-        );
-        return Ok(());
-    }
-    println!(
-        "{}",
-        if paired {
-            format!("Paired as {} with {}", m.name, m.endpoint)
-        } else {
-            "Not paired. Run `context-machine pair`.".into()
-        }
-    );
-    println!(
-        "Service: {}",
-        if service::is_installed(home) {
-            "installed"
-        } else {
-            "not installed"
-        }
-    );
-    let tool = |name: &str| match facts.tools.iter().find(|t| t.name == name) {
-        Some(t) if t.signed_in => "signed in",
-        Some(t) if t.installed => "installed, not signed in",
-        _ => "not installed",
-    };
-    println!("Claude Code: {}. Codex: {}.", tool("claude"), tool("codex"));
-    if !facts::ready(&facts, protocol::Tool::Claude) && !facts::ready(&facts, protocol::Tool::Codex)
-    {
-        println!("Not ready: sign in to Claude Code or Codex on this machine.");
-    }
-    println!(
-        "Slots: {} (recommended {}, most {})",
-        rules.limits.slots, advice.recommended, advice.most
-    );
-    println!(
-        "Used today: {} of {}. This week: {} of {}.",
-        hm(today),
-        hm(day_limit),
-        hm(week),
-        hm(week_limit)
-    );
-    if rules.folders.is_empty() {
-        match crate::rules::work_dir() {
-            Some(work) => println!(
-                "Folder: none chosen, so jobs run in {} (add your own on this machine's page in Context).",
-                work.display()
-            ),
-            None => println!("No folders allowed yet: set them on this machine's page in Context."),
-        }
-    } else {
-        for f in &rules.folders {
-            println!("Folder: {f}");
-        }
-    }
-    Ok(())
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn hm(minutes: u64) -> String {
-    format!("{}h {:02}m", minutes / 60, minutes % 60)
+    /// The Mac app clears its stored grant only on exit code 3
+    /// (`EXIT_GRANT_REFUSED` in `machineRunner.ts`). `run` used to exit 1 for
+    /// every error, so a disconnected Mac kept trying a dead grant.
+    #[test]
+    fn a_revoked_grant_exits_3_and_nothing_else_does() {
+        use protocol::GoodbyeReason::*;
+        assert_eq!(exit_code(&goodbye_error(Revoked)), 3);
+        for reason in [Replaced, BadSignature, Protocol] {
+            assert_eq!(exit_code(&goodbye_error(reason)), 1, "{reason:?}");
+        }
+        assert_eq!(exit_code(&anyhow::anyhow!("pair first")), 1);
+        // Context added on the way up does not hide it.
+        let wrapped = goodbye_error(Revoked).context("run");
+        assert_eq!(exit_code(&wrapped), 3);
+        assert!(format!("{:#}", goodbye_error(Revoked)).contains("context-machine pair"));
+    }
+
+    #[test]
+    fn status_says_the_when_rule_and_why_it_counts_as_away_or_not() {
+        use idle::Standing;
+        use protocol::When;
+        assert_eq!(status_cmd::when_lines(When::Always, None).len(), 1);
+        assert!(status_cmd::when_lines(When::Always, None)[0].starts_with("When: always."));
+        assert!(status_cmd::when_lines(When::Never, None)[0].starts_with("When: never."));
+        let lines = status_cmd::when_lines(When::Away, Some(Standing::Idle(420)));
+        assert!(lines[0].starts_with("When: away."));
+        assert_eq!(lines[1], "Right now: away: no input for 420 seconds.");
+        let cases = [
+            (Standing::NoScreen, "away: no screen session"),
+            (Standing::InUse(12), "in use: last input 12 seconds ago"),
+            (Standing::OnBattery, "on battery"),
+            (
+                Standing::Unknown,
+                "in use: there is a screen session and no way to read",
+            ),
+        ];
+        for (standing, words) in cases {
+            let lines = status_cmd::when_lines(When::Away, Some(standing));
+            assert!(lines[1].contains(words), "{lines:?}");
+        }
+    }
 }

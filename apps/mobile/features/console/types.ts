@@ -187,7 +187,9 @@ export interface ConsoleClient {
   app?: boolean;
   status: StatusTone;
   /** Absent in the demo — a demo console must not offer a Revoke that lies. */
-  revoke?: () => void;
+  revoke?: () => Promise<unknown>;
+  /** Being removed and not gone yet: it may still work. `failing` when a try has failed. */
+  removal?: "removing" | "failing";
 }
 
 export interface ConsoleStorage {

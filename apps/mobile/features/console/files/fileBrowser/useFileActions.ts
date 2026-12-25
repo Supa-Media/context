@@ -27,6 +27,8 @@ import { appSearchUrl, searchThroughGateway } from "../../search/gatewaySearch";
 import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
 import { useReadNotes } from "../useReadNotes";
 import { setMockReader } from "../mockFrame/host";
+import { collectBotStores } from "../botStoresDownload";
+import { gatewayOriginFrom } from "../../../meetings/gateway";
 
 type FileActionsDeps = { options: FileBrowserOptions; folderIcons: FolderIconsValues };
 
@@ -139,6 +141,12 @@ export function useFileActions(deps: FileActionsDeps) {
   const readMessagesLogAction = useAction(api.functions.messagesExport.readLogForExport);
   const readChatLedgerAction = useAction(api.functions.texLedgerExport.readChatLedgerForExport);
   const listChatLedgersAction = useAction(api.functions.texLedgerExport.listChatLedgersForExport);
+  // The bots' own chats, for the whole workspace's download, from the gateway (`botStoresDownload.ts`).
+  const readBotStores = useCallback(
+    (id: Id<"workspaces">) =>
+      collectBotStores({ origin: gatewayOriginFrom(MCP_ENDPOINT), slug: id === workspaceId ? slug : null, mint: async (refresh) => (await mintGrant({ workspaceId: id }, refresh)).accessToken }),
+    [mintGrant, slug, workspaceId],
+  );
   const writeNote = useWriteNote();
   const submitFormAction = useAction(api.functions.forms.submitForm);
   const storeNoteImageAction = useAction(api.functions.files.storeNoteImage);
@@ -270,7 +278,7 @@ export function useFileActions(deps: FileActionsDeps) {
   return {
     workspaceId, workspaceGenerationRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
     writeNote, submitFormAction, storeNoteImageAction, readNoteImageAction, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
-    listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction,
+    listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,
     startContextMoveAction, resumeContextMoveAction, dismissContextMoveMutation,
     copyEntry, duplicateEntry, archiveEntry, trashEntry, restoreTrashEntry, setNoteVisibility,

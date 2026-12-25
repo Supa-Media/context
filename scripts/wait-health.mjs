@@ -8,10 +8,11 @@
  *     router, the OTA update, Tex's preview deploy) runs against the old version;
  *   - before the gateway deploys, the live Tex Worker's `/health` names the contract version Tex was built against,
  *     and the gateway about to go out must serve at least that version (`--max-contract`), so a rollback here never
- *     strands Tex on doors the gateway no longer has.
+ *     strands Tex on doors the gateway no longer has. A revert here still counts up to a newer version, so the
+ *     versions it went back from are named too (`--not-contract`, `scripts/tex-contract.mjs --taken-back`).
  *
  *   node scripts/wait-health.mjs <url | workers.dev:SCRIPT> [--name LABEL] [--commit SHA] [--min-contract V] [--max-contract V]
- *                                [--timeout-ms N] [--interval-ms N] [--soft]
+ *                                [--not-contract V,V] [--timeout-ms N] [--interval-ms N] [--soft]
  *
  * `workers.dev:SCRIPT` asks Cloudflare for the account's workers.dev subdomain (CLOUDFLARE_API_TOKEN and
  * CLOUDFLARE_ACCOUNT_ID) and waits on https://SCRIPT.<subdomain>.workers.dev/health, for a Worker with no hostname of
@@ -44,10 +45,11 @@ export function judge(status, body, want = {}) {
   if (status !== 200) return `answered ${status}`;
   if (body === null || typeof body !== "object" || body.ok !== true) return "answered 200 without ok: true";
   if (want.commit && body.commit !== want.commit) return `serves commit ${String(body.commit ?? "none").slice(0, 12)}, not ${want.commit.slice(0, 12)}`;
-  if (want.minContract || want.maxContract) {
+  if (want.minContract || want.maxContract || want.notContract?.length) {
     if (typeof body.contract !== "string" || !VERSION.test(body.contract)) return "names no tex-contract version";
     if (want.minContract && compareVersions(body.contract, want.minContract) < 0) return `serves tex-contract ${body.contract}, older than ${want.minContract}`;
     if (want.maxContract && compareVersions(body.contract, want.maxContract) > 0) return `was built against tex-contract ${body.contract}, newer than ${want.maxContract}`;
+    if (want.notContract?.includes(body.contract)) return `was built against tex-contract ${body.contract}, which this commit takes back`;
   }
   return null;
 }
@@ -63,11 +65,12 @@ export function parseArgs(argv) {
     else if (flag === "--commit") (opts.commit = value), (i += 1);
     else if (flag === "--min-contract") (opts.minContract = value), (i += 1);
     else if (flag === "--max-contract") (opts.maxContract = value), (i += 1);
+    else if (flag === "--not-contract") (opts.notContract = String(value).split(",").filter(Boolean)), (i += 1);
     else if (flag === "--timeout-ms") (opts.timeoutMs = Number(value)), (i += 1);
     else if (flag === "--interval-ms") (opts.intervalMs = Number(value)), (i += 1);
     else throw new Error(`unknown flag ${flag}`);
   }
-  if (!url || !/^(https?:\/\/|workers\.dev:[a-z0-9-]+$)/.test(url)) throw new Error("usage: wait-health.mjs <url> [--name LABEL] [--commit SHA] [--min-contract V] [--max-contract V] [--timeout-ms N] [--interval-ms N] [--soft]");
+  if (!url || !/^(https?:\/\/|workers\.dev:[a-z0-9-]+$)/.test(url)) throw new Error("usage: wait-health.mjs <url> [--name LABEL] [--commit SHA] [--min-contract V] [--max-contract V] [--not-contract V,V] [--timeout-ms N] [--interval-ms N] [--soft]");
   return opts;
 }
 

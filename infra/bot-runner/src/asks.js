@@ -3,6 +3,7 @@
  * refused, so a wrong id can never name another workspace's object by accident.
  */
 
+import { TEX_KEYS, MAX_ASSIGN_BYTES, texAskOf } from "./texAsks.js";
 import { planOf } from "./wakePrompt.js";
 
 const WORKSPACE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -30,6 +31,7 @@ const KEYS = {
   "/raise": ["workspaceId", "bot", "usd"],
   "/login/start": ["workspaceId", "bot"],
   "/login/finish": ["workspaceId", "bot", "loginId", "code"],
+  ...TEX_KEYS,
 };
 
 function itemOf(value) {
@@ -50,7 +52,7 @@ function itemOf(value) {
 /** The ask for `path`, or null. */
 export function askOf(path, text) {
   const keys = KEYS[path];
-  if (!keys || typeof text !== "string" || text.length === 0 || text.length > (path === "/antigravity" ? 100000 : path === "/probe" ? 24576 : path === "/deliver" ? MAX_DELIVER_BYTES : MAX_BYTES)) return null;
+  if (!keys || typeof text !== "string" || text.length === 0 || text.length > (path === "/antigravity" ? 100000 : path === "/probe" ? 24576 : path === "/deliver" ? MAX_DELIVER_BYTES : path === "/tex/assign" ? MAX_ASSIGN_BYTES : path === "/tex/deliver" ? MAX_DELIVER_BYTES : MAX_BYTES)) return null;
   let body;
   try {
     body = JSON.parse(text);
@@ -62,6 +64,7 @@ export function askOf(path, text) {
   if (typeof body.workspaceId !== "string" || !WORKSPACE.test(body.workspaceId)) return null;
   if (typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
   const ask = { workspaceId: body.workspaceId, bot: body.bot };
+  if (path.startsWith("/tex/")) return texAskOf(path, body, ask);
   if (path === "/antigravity") {
     if (typeof body.owner!=="string" || !WORKSPACE.test(body.owner)) return null;
     const {op,key,data,loginId,model,code}=body;

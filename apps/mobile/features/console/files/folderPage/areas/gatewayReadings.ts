@@ -17,6 +17,8 @@ export const METRICS_VERSION = 1;
 export const MAX_METRICS = 40;
 /** How long one ask may take before the page works the metrics out itself. */
 export const METRICS_TIMEOUT_MS = 8_000;
+/** How long a workspace that said it is busy (503) is left before it is asked the second and last time. */
+export const BUSY_WAIT_MS = 1_500;
 
 /** `POST /files/metrics` beside the MCP endpoint, or null for one this build cannot reach. */
 export function metricsUrl(mcpEndpoint: string): string | null {
@@ -79,12 +81,13 @@ export function workedOf(metric: MetricNote, reading: GatewayReading | null): Wo
   return { latest: reading.latest, now: reading.now, periods: reading.periods, shown: shownValue(reading.latest, metric.format) };
 }
 
-/** One ask of the gateway with the console grant: the readings, `"not_served"`, or null where none came. Refused once, re-minted once. */
+/** One ask of the gateway with the console grant: the readings, `"not_served"`, or null where none came. Refused once, re-minted once; busy once, asked again once. */
 export async function askReadings(options: {
   url: string;
   paths: readonly string[];
   token: (refresh: false | { rejected: string }) => Promise<string>;
   fetchImpl?: typeof fetch;
+  busyWaitMs?: number;
 }): Promise<Map<string, GatewayReading | null> | "not_served" | null> {
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   if (typeof doFetch !== "function" || options.paths.length === 0 || options.paths.length > MAX_METRICS) return null;
@@ -118,6 +121,11 @@ export async function askReadings(options: {
     } catch {
       return null;
     }
+    answer = await send(token);
+  }
+  if (answer?.status === 503) {
+    // Reading every sheet here instead would ask far more of a workspace that is already busy.
+    await new Promise((done) => setTimeout(done, options.busyWaitMs ?? BUSY_WAIT_MS));
     answer = await send(token);
   }
   if (answer?.status === 409) return "not_served";

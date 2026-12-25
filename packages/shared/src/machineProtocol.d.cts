@@ -5,6 +5,7 @@ import type { Limits, RunnerMessage, ServerMessage, SlotCounts } from "./machine
 export declare const schema: { $defs: Record<string, unknown>; "x-protocol-version": number };
 export declare const PROTOCOL_VERSION: 1;
 export declare const MAX_FRAME_BYTES: number;
+export declare const MAX_SERVER_FRAME_BYTES: number;
 export declare const DEFAULT_LIMITS: Readonly<Limits>;
 export declare const MAX_LONGEST_RUN_MS: number;
 export declare const MAX_SLOTS: number;

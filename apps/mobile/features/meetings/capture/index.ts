@@ -188,6 +188,11 @@ export interface MeetingRecorder {
    */
   drain?(): Promise<void>;
   /**
+   * Pieces of the meeting just stopped that the shell holds, or wrote down
+   * itself. More than zero means the meeting is not empty.
+   */
+  heldPieces?(): number;
+  /**
    * Ask for the call's own audio again, mid-meeting, and mix it in from here.
    *
    * Only a recorder whose share costs a picker has it (the browser's), and it

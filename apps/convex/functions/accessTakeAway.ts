@@ -4,7 +4,8 @@
  * revokes the connections in each object the deletion touches, then deletes
  * Convex's rows behind them in one transaction (`finish`). An object that does
  * not answer is retried with backoff; the deletion stays queued, and is never
- * finished in Convex before the objects took it.
+ * finished in Convex before the objects took it. `retried` books each next try,
+ * also for a try that threw or never ran (`lib/accessHandOff/tries.ts`).
  */
 
 import { v } from "convex/values";
@@ -16,24 +17,22 @@ import { takeAwaySteps, type TakeAwayStep, type TakeAwayTarget } from "./lib/acc
 import { foldSteps } from "./lib/accessHandOff/fold";
 import { finishUngroup, ungroupSteps } from "./lib/accessHandOff/ungroup";
 import { renameSteps } from "./lib/accessHandOff/rename";
+import { connectionSteps, finishConnection } from "./lib/accessHandOff/connection";
 import { finishSignedOut, signedOutSteps } from "./lib/accessHandOff/signedOut";
+import { backoffMs, bookTry, MAX_ATTEMPTS } from "./lib/accessHandOff/tries";
 import { finishRole, roleSteps } from "./lib/workspaces/coOwners";
 import { leaveDroppedDomains } from "./lib/domainMembership";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
 import { deleteAccountFor, deleteWorkspaceCascade } from "./account";
 
-/** Tries before it stops and says so in the logs: about a day with the backoff below. */
-const MAX_ATTEMPTS = 12;
 /** Keys per object call, under the contract's `MAX_ROWS_PER_CALL`. */
 const PER_CALL = 1000;
-
-const backoffMs = (attempt: number) => Math.min(30_000 * 2 ** attempt, 6 * 60 * 60 * 1000);
 
 /** The calls a take-away makes on one object: the gateway's own client (`apps/mcp/src/workspaceStore/api.js`). */
 export interface TakeAwayObject {
   members: { remove(userIds: string[], at: number): Promise<unknown>; put(rows: unknown[], extra: { workspace: { slug: string; kind: string; aliases?: string[] } }): Promise<unknown> };
   invites: { remove(ids: string[], at: number): Promise<unknown> };
-  access: { connections: { revoke(grantId: string, at: number): Promise<unknown> } };
+  access: { connections: { revoke(grantId: string, at: number): Promise<unknown> }; phones: { signedOut(which: { signIn: string } | { all: true }): Promise<unknown> } };
 }
 export type OpenObject = (workspaceId: Id<"workspaces">) => TakeAwayObject | null;
 
@@ -48,6 +47,7 @@ export const planOf = internalQuery({
     if (job.kind === "ungroup") return { at: job.at, attempt: job.attempt, steps: await ungroupSteps(ctx, job) };
     if (job.kind === "rename") return { at: job.at, attempt: job.attempt, steps: await renameSteps(ctx, job) };
     if (job.kind === "signout") return { at: job.at, attempt: job.attempt, steps: await signedOutSteps(ctx, job) };
+    if (job.kind === "connection") return { at: job.at, attempt: job.attempt, steps: await connectionSteps(ctx, job) };
     if (job.kind === "role") return { at: job.at, attempt: job.attempt, steps: await roleSteps(ctx, job) };
     const target: TakeAwayTarget =
       job.kind === "account"
@@ -77,52 +77,81 @@ async function applyStep(open: OpenObject, step: TakeAwayStep, at: number): Prom
     for (const ids of chunks(step.inviteIds)) if (failed(await object.invites.remove(ids, at))) throw new Error("take-away: invites refused");
     return;
   }
-  for (const grantId of step.grantIds) {
-    const answer = await object.access.connections.revoke(grantId, at);
-    if (failed(answer) || (step.mustHold === true && (answer as { revoked?: unknown }).revoked !== true)) throw new Error("take-away: revoke refused");
+  // Both halves are tried before either's failure is told: a token the object never held must not keep a phone on.
+  const problems: unknown[] = [];
+  try {
+    for (const grantId of step.grantIds) {
+      const answer = await object.access.connections.revoke(grantId, at);
+      if (failed(answer) || (step.mustHold === true && (answer as { revoked?: unknown }).revoked !== true)) throw new Error("take-away: revoke refused");
+    }
+  } catch (error) {
+    problems.push(error);
   }
+  if (step.phones !== undefined) {
+    try {
+      if (failed(await object.access.phones.signedOut(step.phones))) throw new Error("take-away: phones refused");
+    } catch (error) {
+      problems.push(error);
+    }
+  }
+  if (problems.length > 0) throw problems[0];
 }
 
-/** One pass over a queued deletion: `"done"`, `"gone"` (nothing queued) or `"failed"` (left queued). */
-export async function runTakeAway(ctx: ActionCtx, id: Id<"accessTakeAways">, open: OpenObject, passes = 3): Promise<"done" | "gone" | "failed"> {
-  const plan = (await ctx.runQuery(internal.functions.accessTakeAway.planOf, { id })) as { at: number; attempt: number; steps: TakeAwayStep[] } | null;
-  if (plan === null) return "gone";
+/**
+ * One pass over a queued deletion: `"done"`, `"gone"` (nothing queued, or `attempt` is not the one it is on: a try
+ * something newer replaced) or `"failed"` (left queued).
+ */
+export async function runTakeAway(ctx: ActionCtx, id: Id<"accessTakeAways">, open: OpenObject, passes = 3, attempt?: number): Promise<"done" | "gone" | "failed"> {
+  let plan: { at: number; attempt: number; steps: TakeAwayStep[] } | null;
+  try {
+    plan = await ctx.runQuery(internal.functions.accessTakeAway.planOf, { id });
+  } catch {
+    console.error(JSON.stringify({ event: "access_take_away_plan_failed", takeAwayId: id }));
+    return "failed";
+  }
+  if (plan === null || (attempt !== undefined && plan.attempt !== attempt)) return "gone";
   try {
     for (const step of plan.steps) await applyStep(open, step, plan.at);
   } catch {
     return "failed";
   }
+  let finished: boolean;
+  try {
+    finished = await ctx.runMutation(internal.functions.accessTakeAway.finish, { id });
+  } catch {
+    // The objects took it and Convex did not: tried again like any other failure, or the entry would wait for ever.
+    console.error(JSON.stringify({ event: "access_take_away_finish_failed", takeAwayId: id }));
+    return "failed";
+  }
   // A whole group that gained a member meanwhile is planned again and run again (`ungroup.ts`).
-  if (!(await ctx.runMutation(internal.functions.accessTakeAway.finish, { id }))) return passes > 1 ? await runTakeAway(ctx, id, open, passes - 1) : "failed";
+  if (!finished) return passes > 1 ? await runTakeAway(ctx, id, open, passes - 1) : "failed";
   return "done";
 }
 
 export const run = internalAction({
-  args: { id: v.id("accessTakeAways") },
+  args: { id: v.id("accessTakeAways"), attempt: v.optional(v.number()) },
   returns: v.null(),
-  handler: async (ctx, { id }) => {
+  handler: async (ctx, { id, attempt: on }) => {
     const open: OpenObject = (workspaceId) => consoleWorkspaceClient(ctx, workspaceId, { caller: "accessTakeAway" }) as unknown as TakeAwayObject | null;
-    if ((await runTakeAway(ctx, id, open)) !== "failed") return null;
-    const attempt = await ctx.runMutation(internal.functions.accessTakeAway.retried, { id });
-    if (attempt === null) return null;
-    if (attempt >= MAX_ATTEMPTS) {
-      // Ids and counts only. The deletion stays queued and is named here for someone to look at.
-      console.error(JSON.stringify({ event: "access_take_away_stuck", takeAwayId: id, attempts: attempt }));
-      return null;
-    }
-    await ctx.scheduler.runAfter(backoffMs(attempt), internal.functions.accessTakeAway.run, { id });
+    // Should this write fail too, the look back booked with this try makes it later.
+    if ((await runTakeAway(ctx, id, open, 3, on)) === "failed") await ctx.runMutation(internal.functions.accessTakeAway.retried, { id, attempt: on });
     return null;
   },
 });
 
+/** The try for `attempt` failed, or was never heard from: count it and book the next. Nothing when the entry is gone or past it. */
 export const retried = internalMutationAfterTakeAway({
-  args: { id: v.id("accessTakeAways") },
+  args: { id: v.id("accessTakeAways"), attempt: v.optional(v.number()) },
   returns: v.union(v.null(), v.number()),
-  handler: async (ctx, { id }) => {
+  handler: async (ctx, { id, attempt: on }) => {
     const job = await ctx.db.get(id);
-    if (job === null) return null;
-    await ctx.db.patch(id, { attempt: job.attempt + 1 });
-    return job.attempt + 1;
+    if (job === null || (on !== undefined && job.attempt !== on)) return null;
+    const attempt = job.attempt + 1;
+    await ctx.db.patch(id, { attempt });
+    if (attempt < MAX_ATTEMPTS) await bookTry(ctx, id, job.kind, attempt, backoffMs(attempt));
+    // Ids and counts only. The deletion stays queued and is named here for someone to look at.
+    else console.error(JSON.stringify({ event: "access_take_away_stuck", takeAwayId: id, attempts: attempt }));
+    return attempt;
   },
 });
 
@@ -148,6 +177,10 @@ export const finish = internalMutationAfterTakeAway({
     if (job.kind === "fold" || job.kind === "rename") return true;
     if (job.kind === "signout") {
       await finishSignedOut(ctx, job);
+      return true;
+    }
+    if (job.kind === "connection") {
+      await finishConnection(ctx, job);
       return true;
     }
     // A role change touching the owner role: the object took it, Convex follows (`lib/workspaces/coOwners.ts`).
