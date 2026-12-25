@@ -128,7 +128,7 @@ export function TopicRows({
     const time = rowTime(row.last_at, now);
     // A closed one needs nothing from the reader, so it is never drawn as new.
     const fresh = row.unread && row.state !== "closed";
-    const label = [row.topic, words, time, fresh ? "New mail" : null].filter(Boolean).join(". ");
+    const label = [row.topic, words, time, fresh ? "New mail" : null, row.muted === true ? "Muted" : null].filter(Boolean).join(". ");
     if (!lines) return <MailRow key={row.thread} title={row.topic} line={words} waiting={waiting} time={time} on={open === row.thread} quiet={row.state === "closed"} read={!fresh} narrow={narrow} label={label} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
     const mine = back === null && row.waiting_on === me && row.state !== "closed" && row.refused !== true;
     const drawn = (
@@ -142,6 +142,7 @@ export function TopicRows({
         on={open === row.thread}
         fresh={fresh}
         mine={mine}
+        muted={row.muted === true}
         done={row.state === "closed" || waitingId(row.thread) !== null}
         picked={picks.picked.has(row.thread)}
         picking={picks.picked.size > 0}

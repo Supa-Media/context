@@ -15,6 +15,9 @@
  *   close     a project with nothing left open that nobody closed
  *
  * It holds task ids, paths, names and times. Never a subject or a line of mail.
+ *
+ * A waiting row is planned here so a run woken for it can unblock it. The hourly look starts one such run, then
+ * leaves the same waiting rows alone until one is new or changes (SUPA-459).
  */
 
 import { foldStatus } from "../lists/statuses.js";

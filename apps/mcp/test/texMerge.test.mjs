@@ -157,6 +157,22 @@ test("after the switch, every Tex call for the person goes to the workspace obje
   assert.equal(new TextDecoder().decode(workspace.tex().engine.objects.get(NOTE).body), "# About me\n\nlikes coffee\n");
 });
 
+// 2026-12-25: Tex ran its statements on the state's own SQL, so a page load reading a whole chat log was counted as
+// reading no rows. Sabotage: drop `sql` from `workspaceStore.js`'s `texHost(...)` call and this fails.
+test("what Tex reads in the workspace object is counted as that object's reads", { skip }, async () => {
+  const w = world();
+  await seedPerson(w, "w1");
+  const store = gatewayTexStore(w.env)("person:w1");
+  await store.get(NOTE);
+  const workspace = w.workspaces.get("workspace:w1");
+  const seen = [];
+  const counted = workspace.sql();
+  workspace.texSide = null;
+  workspace.sql = () => ({ exec: (query, ...binds) => (seen.push(query), counted.exec(query, ...binds)) });
+  await store.ledger.read("texts");
+  assert.ok(seen.some((query) => /FROM ledger WHERE/.test(query)), "the log's read went through the counted SQL");
+});
+
 test("a gateway still on the old code writes to the old store, which passes it on to the workspace object", { skip }, async () => {
   const w = world();
   const old = await seedPerson(w, "w1");

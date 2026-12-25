@@ -13,17 +13,18 @@ import { savepoints } from "./durableSqlite.mjs";
 function fakeLedger(chats) {
   return {
     reads: 0,
-    read(chat, { after = 0, before = null, kinds = null, limit = 5000, slim = false } = {}) {
+    read(chat, { after = 0, before = null, kinds = null, limit = 5000, slim = false, replyWords = false, since = null } = {}) {
       this.reads += 1;
       let entries = (chats[chat] ?? []).map((entry, index) => ({ ...entry, seq: index + 1 }));
       if (kinds) entries = entries.filter((entry) => kinds.includes(entry.kind));
+      if (since !== null) entries = entries.filter((entry) => entry.at >= since);
       entries = before ? entries.filter((entry) => entry.seq < before).reverse() : entries.filter((entry) => entry.seq > after);
       entries = entries.slice(0, limit).map((entry) => {
         const copy = structuredClone(entry);
         if (slim) {
           delete copy.args;
           delete copy.result;
-          if (copy.kind === "reply") delete copy.text;
+          if (copy.kind === "reply" && !replyWords) delete copy.text;
         }
         return copy;
       });

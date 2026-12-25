@@ -30,6 +30,8 @@ export interface TopicRowProps {
   fresh: boolean;
   /** It waits on the reader. */
   mine: boolean;
+  /** The reader muted it. */
+  muted: boolean;
   /** Marked done already: nothing to pick, and drawn quietly. */
   done: boolean;
   picked: boolean;
@@ -46,7 +48,7 @@ export interface TopicRowProps {
   later: Pick<LaterKeyProps, "off" | "now" | "onPut" | "onWhen"> | null;
 }
 
-export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, picked, picking, label, onPress, onIntent, onPick, onDone, onUnread, later }: TopicRowProps) {
+export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted, done, picked, picking, label, onPress, onIntent, onPick, onDone, onUnread, later }: TopicRowProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -72,6 +74,7 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, 
         <View style={styles.turn}>{mine ? <Icon name="reply" size={16} color={colors.text} /> : null}</View>
         <Text numberOfLines={1} style={[styles.subject, fresh || mine ? styles.ink : styles.read, fresh && styles.bold, { fontSize: look.row }]}>{subject}</Text>
         <Text numberOfLines={1} style={[styles.words, { fontSize: look.row }]}>{words}</Text>
+        {muted ? <Icon name="bellOff" size={16} color={colors.muted} /> : null}
         <Text style={[styles.time, fresh && styles.ink, fresh && styles.bold, shown && styles.away, shown && styles.three, { fontSize: look.meta }]}>{time}</Text>
       </PressRow>
       {done ? null : (
@@ -83,11 +86,11 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, 
       {done || picking ? null : (
         // Always there for the keyboard, which shows it by reaching it. A menu that closes under a pointer leaves the focus here too.
         <View style={[styles.keys, shown ? null : styles.away]} onFocus={() => setFocused(focusFromKeyboard())} onBlur={() => setFocused(false)}>
-          <Button kind="icon" size="sm" label={`Mark done: ${subject}`} onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-done-${thread}`} />
+          <Button kind="icon" size="sm" label={`Mark done: ${subject}`} tip="Mark done" onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-done-${thread}`} />
           {/* Every row keeps this place, so Mark done is in one spot down the list. */}
           {later === null ? <View style={styles.none} /> : <LaterKey {...later} subject={subject} onOpen={chose} testID={`agent-mail-later-${thread}`} />}
           {/* Its place is kept, or Mark done would slide under a second press. */}
-          {fresh ? <View style={styles.none} /> : <Button kind="icon" size="sm" label={`Mark as unread: ${subject}`} onPress={unread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-unread-${thread}`} />}
+          {fresh ? <View style={styles.none} /> : <Button kind="icon" size="sm" label={`Mark as unread: ${subject}`} tip="Mark as unread" onPress={unread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-unread-${thread}`} />}
         </View>
       )}
     </View>

@@ -31,6 +31,7 @@
 // 28. `UNREAD_MOST` rows not limited, or `ctx.sees` dropped from the count → "more threads than" and "a chat is unread" fail.
 // 30. the `OPEN` range dropped from the count → "closed threads are never counted" fails.
 // 29. `seatOfBot` answering null for a bot with two seats → "a bot that takes a second position" fails.
+// 31. `isWith` answering true → "a bot with two of the positions" fails; the holders left out of `otherPeople` → the same case fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedSeats } from "./orgSeats.mjs";
@@ -379,6 +380,20 @@ test("everyone who reports to the reader is listed once, with old mail or none, 
   assert.notEqual(first.next, null);
   assert.ok(first.chats.find((chat) => chat.chat === "pos-1--pos-4").last_at > 0);
   assert.deepEqual(first.chats.filter((chat) => chat.section === "directs").map((chat) => chat.chat).sort(), ["pos-1--pos-2", "pos-1--pos-4"]);
+});
+
+test("a bot with two of the positions that report to the reader is one row, and never someone else's chat again", async () => {
+  // The bug hunter works a second position nobody has written to, and has signed lines in the reader's chat with the planner.
+  const seats = [SEATS[0], SEATS[1], seat("pos-3", "bot", "bug-basher", "pos-1", "Bugs"), seat("pos-8", "bot", "bug-basher", "pos-1", "Tests")];
+  const listed = async (more) => {
+    const w = await office({ [PAIR_NOTE]: note([line(at(4), "planner", "role:pos-1", "[topic: Week] Ready?", { kind: "ask" }), line(at(5), "bug-basher", "role:pos-1", "[topic: Bugs] Two left.")]), ...more }, seats);
+    return w.ask({ ask: "chats", view: "inbox" }).chats.map((chat) => [chat.chat, ids(chat), chat.last_at]);
+  };
+  const planner = ["pos-1--pos-2", ["pos-2"], Date.parse(at(5))];
+  const theirs = (pos, minute) => ({ [`inbox/mail/direct/pos-1--${pos}.md`]: note([line(at(minute), "bug-basher", "role:pos-1", "[topic: Own] Hello.")]) });
+  assert.deepEqual(await listed({}), [planner, ["pos-1--pos-3", ["pos-3"], null]], "no mail with either position: the first");
+  assert.deepEqual(await listed(theirs("pos-3", 3)), [planner, ["pos-1--pos-3", ["pos-3"], Date.parse(at(3))]]);
+  assert.deepEqual(await listed(theirs("pos-8", 3)), [planner, ["pos-1--pos-8", ["pos-8"], Date.parse(at(3))]]);
 });
 
 /** Threads waiting on the reader, a direct and someone below, by position, by name and by slug; and two that wait on nobody now. */

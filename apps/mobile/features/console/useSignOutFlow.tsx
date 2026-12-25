@@ -68,7 +68,7 @@ export function useSignOutFlow(data: ConsoleData): {
     const elsewhere = await unsentOnDevice(
       live?.ready === true ? selectedContextId : null,
     );
-    const here = live?.counts ?? NO_QUEUE;
+    const here = live?.ownCounts ?? live?.counts ?? NO_QUEUE;
     return signOutWarning(
       {
         pending: here.pending + elsewhere.pending,

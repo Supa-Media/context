@@ -22,6 +22,7 @@ import { useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
 import { Loading } from "../../../design/components/Loading";
 import { BackKey, Bar, DidNotLoad, Head, Key, listInset, Named, Waiting } from "./Bits";
+import { mayQuiet, type QuietActs } from "../data/quiet";
 import { ChatActs, NOT_HELD, type Holds } from "./ChatActs";
 import { ChatFace, TexFace } from "./Faces";
 import { AsksRing, asksWords, FACE, FaceKeys, FacePins, FaceTile, StripKey, Tile, TileRow, texWords } from "./FaceStrip";
@@ -64,6 +65,7 @@ export function MailList({
   onChat,
   onExpect,
   onPin,
+  quiet,
   onMore,
   onRetry,
   onHold,
@@ -97,6 +99,8 @@ export function MailList({
   onExpect?: (row: ChatRow) => void;
   /** Pinned, put in a section, or taken out of either; answers why not, where the server would not. */
   onPin: (row: ChatRow, on: boolean, section?: string) => Promise<string | null>;
+  /** Muted, or marked unread. */
+  quiet: QuietActs;
   onMore: () => void;
   onRetry: () => void;
   onHold: (held: boolean) => void;
@@ -137,11 +141,21 @@ export function MailList({
   };
   const pin = useSteady((each: ChatRow, byKey: boolean) => place(each, !pinned.some((row) => row.chat === each.chat), byKey));
   const move = useSteady((each: ChatRow, to: string | null, byKey: boolean) => place(each, to !== null, byKey, to ?? undefined));
+  const mute = useSteady((each: ChatRow, byKey: boolean) => {
+    const on = each.muted !== true;
+    const tell = (words: string) => setSaid({ words, undo: () => {
+      setSaid(null);
+      void quiet.mute({ chat: each.chat }, !on).then((problem) => problem !== null && setSaid({ words: problem }));
+    } });
+    void quiet.mute({ chat: each.chat }, on).then((problem) => (problem !== null ? setSaid({ words: problem }) : tell(`${rowSays(each, people, false).name} is ${on ? "muted" : "no longer muted"}.`)));
+    if (byKey) focusChat(each.chat);
+  });
+  const unread = useSteady((each: ChatRow) => void quiet.unread(each).then((problem) => setSaid(problem === null ? null : { words: problem })));
   const name = useSteady((each: ChatRow, byKey: boolean) => setNaming({ row: each, byKey }));
   const row = (each: ChatRow, at: number, seat = shared.has(each.chat)) =>
-    at >= drawn ? null : <ChatLine key={each.chat} faces={faces} row={each} people={people} known={known} seat={seat} now={now} on={open === each.chat} onChat={press} onExpect={expect} onPin={pin} names={names} onMove={move} onNew={name} />;
+    at >= drawn ? null : <ChatLine key={each.chat} faces={faces} row={each} people={people} known={known} seat={seat} now={now} on={open === each.chat} onChat={press} onExpect={expect} onPin={pin} names={names} onMove={move} onNew={name} onMute={mute} onUnread={unread} />;
   /** One the reader put where it is, in either view. */
-  const placed = (each: ChatRow) => <ChatLine key={each.chat} placed row={each} people={people} known={known} seat now={now} on={open === each.chat} onChat={press} onExpect={expect} onPin={pin} names={names} onMove={move} onNew={name} />;
+  const placed = (each: ChatRow) => <ChatLine key={each.chat} placed row={each} people={people} known={known} seat now={now} on={open === each.chat} onChat={press} onExpect={expect} onPin={pin} names={names} onMove={move} onNew={name} onMute={mute} onUnread={unread} />;
   const yours = yourPeople(rows);
   const others = rows.filter((each) => !isYours(each));
   return (
@@ -316,13 +330,15 @@ interface ChatLineProps {
   names?: readonly string[];
   onMove?: (row: ChatRow, to: string | null, byKey: boolean) => void;
   onNew?: (row: ChatRow, byKey: boolean) => void;
+  onMute?: (row: ChatRow, byKey: boolean) => void;
+  onUnread?: (row: ChatRow) => void;
 }
 
 /**
  * One chat: a face and a name, marked when it waits and heavier when it holds something unread. Drawn again only when
  * what it is given changes: pressing one chat draws that row and the one left, not the list.
  */
-export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onChat, onExpect, onPin, names = NO_NAMES, onMove, onNew, placed = false, faces = false }: ChatLineProps) {
+export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onChat, onExpect, onPin, names = NO_NAMES, onMove, onNew, onMute, onUnread, placed = false, faces = false }: ChatLineProps) {
   useBotCards();
   const onPress = () => onChat(row);
   const styles = useThemedStyles(makeStyles);
@@ -333,6 +349,7 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
   const label = placed ? `${says}. ${placeWords(row)}` : says;
   const pinned = placed && row.filed === undefined;
   const sections = onMove === undefined || onNew === undefined ? undefined : { names, mine: placed ? row.filed : undefined, onMove: (to: string | null, byKey: boolean) => onMove(row, to, byKey), onNew: (byKey: boolean) => onNew(row, byKey) };
+  const quiet = onMute === undefined || onUnread === undefined || !mayQuiet(row) ? undefined : { muted: row.muted === true, onMute: (byKey: boolean) => onMute(row, byKey), onUnread: row.unread ? null : () => onUnread(row) };
   /** It waits on the reader: a reply arrow says so, in place of the clock. */
   const mine = mark === "yours";
   const fresh = row.unread || unread !== null;
@@ -342,7 +359,7 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
   const box = useRef<View>(null);
   useHoverTitle(box, trouble === null ? null : `${name}. ${trouble}`);
   const acting = (dots: typeof DOTS | null, draw: (holds: Holds) => ReactNode) =>
-    onPin === undefined ? draw(NOT_HELD) : <ChatActs chat={row.chat} name={name} pinned={pinned} onPin={(byKey) => onPin(row, byKey)} sections={sections} dots={dots}>{draw}</ChatActs>;
+    onPin === undefined ? draw(NOT_HELD) : <ChatActs chat={row.chat} name={name} pinned={pinned} onPin={(byKey) => onPin(row, byKey)} sections={sections} quiet={quiet} dots={dots}>{draw}</ChatActs>;
   const ground = (lit: boolean) => (lit ? colors.rowSelected : shell ? colors.ground : look.compact ? colors.noteSheet : colors.chromeSurface);
   if (faces) {
     return acting(null, () => (
@@ -385,6 +402,7 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
         {/* The three dots take their place, and the row's words keep theirs. */}
         <View style={[styles.end, holds.dots && styles.under]}>
           {mine ? <Icon name="reply" size={16} color={colors.text} /> : null}
+          {row.muted === true ? <Icon name="bellOff" size={16} color={colors.muted} /> : null}
           {time === "" ? null : <Text style={[fresh ? styles.ink : styles.muted, fresh && styles.bold, styles.unread, { fontSize: look.seat, lineHeight: 20 }]}>{time}</Text>}
         </View>
       </PressRow>
