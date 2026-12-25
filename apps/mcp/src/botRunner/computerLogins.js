@@ -14,7 +14,9 @@ import { PLAN_MODEL_API_PATHS } from "../../../../packages/shared/src/texContrac
 import { sha256Hex } from "../controlPlane/client.js";
 import { noteProperties } from "../lists/properties.js";
 import { listMeta } from "../vault/entries.js";
+import { CHATGPT_HOST, codexAddress, codexWayOut } from "../http/codexSignIn.js";
 import { contextHostOf } from "./environment.js";
+import { environmentSignInsOn } from "./environmentSignIns.js";
 import { readNoteText } from "./texBotCard.js";
 
 const { cardEnvironment, environmentPathOf, hostOf, parseEnvironment } = botEnvironment;
@@ -53,7 +55,7 @@ export async function readForLogins(card, { store, session, readNote }) {
 function hostAllowed(host, env) {
   const own = contextHostOf(env);
   if (typeof host !== "string" || hostOf(host) !== host || host.startsWith("*.") || !host.includes(".") || /^[0-9.]+$/.test(host)) return false;
-  return host !== own && !under(host, "context.lc") && !LATER.some((each) => under(host, each));
+  return host !== own && !under(host, "context.lc") && !under(host, CHATGPT_HOST) && !LATER.some((each) => under(host, each));
 }
 
 /** `{hosts, claude?, codex?}` for this person's `environment`, as an assignment says it, or null when there is none. */
@@ -62,11 +64,13 @@ export async function loginsFor(store, environment, env, { list = listMeta } = {
   if (environment === null || typeof user !== "string" || user === "") return null;
   const mine = (await list(store, store.encryptionKey, store.actor.workspaceId)).map(({ meta }) => meta).filter((meta) => meta?.createdBy === user);
   const saved = mine.flatMap(({ runnerNetwork: each }) => (each?.environment === environment.name && hostAllowed(each.host, env) ? [each] : []));
-  const signIn = mine.some(({ madeBy, runnerEnvironment: each }) => madeBy === "bot-runner" && each?.environment === environment.name && each.harness === "claude-code" && each.off !== true);
+  const signedIn = (harness) => environmentSignInsOn(env) && mine.some(({ madeBy, runnerEnvironment: each }) => madeBy === "bot-runner" && each?.environment === environment.name && each.harness === harness && each.off !== true);
   const keyFor = (host, header) => saved.some((each) => each.host === host && each.header.toLowerCase() === header);
-  const claude = signIn ? "sign-in" : keyFor(CLAUDE_HOST, "x-api-key") ? "key" : null;
-  const codex = keyFor(OPENAI_HOST, "authorization") ? "key" : null;
-  const hosts = [...new Set([...(claude ? [CLAUDE_HOST] : []), ...(codex ? [OPENAI_HOST] : []), ...saved.map(({ host }) => host).filter((host) => host !== CLAUDE_HOST && host !== OPENAI_HOST)])].slice(0, 40);
+  const claude = signedIn("claude-code") ? "sign-in" : keyFor(CLAUDE_HOST, "x-api-key") ? "key" : null;
+  const key = keyFor(OPENAI_HOST, "authorization");
+  // A plan before a key that costs money, as for Claude; the key is still there for the bot's other programs.
+  const codex = signedIn("codex") && codexWayOut(env) !== null ? "sign-in" : key ? "key" : null;
+  const hosts = [...new Set([...(claude ? [CLAUDE_HOST] : []), ...(codex === "sign-in" ? [CHATGPT_HOST] : []), ...(key ? [OPENAI_HOST] : []), ...saved.map(({ host }) => host).filter((host) => host !== CLAUDE_HOST && host !== OPENAI_HOST)])].slice(0, 40);
   return hosts.length === 0 ? null : { hosts, ...(claude ? { claude } : {}), ...(codex ? { codex } : {}) };
 }
 
@@ -128,6 +132,7 @@ export function allowedAddress(address, method, hosts) {
   if (!METHODS.has(method) || !hosts.includes(url.hostname)) return null;
   if (url.hostname === CLAUDE_HOST) return method === "POST" && PLAN_MODEL_API_PATHS.includes(url.pathname) && ["", "?beta=true"].includes(url.search) ? url : null;
   if (url.hostname === OPENAI_HOST) return OPENAI.get(url.pathname) === method && /^(\?client_version=[0-9A-Za-z.-]{1,40})?$/.test(url.search) ? url : null;
+  if (url.hostname === CHATGPT_HOST) return codexAddress(url, method) ? url : null;
   const parts = partsOf(url.pathname);
   return parts === null || parts.some((part) => makesLogins(part) || /[\u0000-\u001f]/.test(part)) || registryAccount(parts, method) ? null : url;
 }

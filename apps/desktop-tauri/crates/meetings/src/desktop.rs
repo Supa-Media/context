@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock, Weak};
 
 use async_trait::async_trait;
 use base64::prelude::{Engine, BASE64_STANDARD};
-use context_connection::{SecretStore, TokenSource};
+use context_connection::{Credential, Owner, SecretStore, TokenSource};
 use context_desktop_bridge::calendar::Meeting;
 use context_desktop_bridge::services::{
     Answer, CapturePhase, CaptureService, CaptureTray, MeetingsService,
@@ -61,12 +61,12 @@ impl Gateway for Connected {
         self.tokens.base_url().is_some()
     }
 
-    fn base_url(&self) -> Option<String> {
-        self.tokens.base_url()
+    fn owner(&self) -> Option<Owner> {
+        self.tokens.owner()
     }
 
-    fn token(&self) -> Option<String> {
-        self.runtime.block_on(self.tokens.token())
+    fn credential(&self) -> Option<Credential> {
+        self.runtime.block_on(self.tokens.credential())
     }
 
     fn refused(&self, token: &str) {

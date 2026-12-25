@@ -229,6 +229,30 @@ async fn ten_callers_spend_one_refresh_token_once() {
 }
 
 #[tokio::test]
+async fn the_account_is_learned_from_a_token_answer_and_kept() {
+    let gateway = Arc::new(Gateway::default());
+    let (status, mut body) = granted("new");
+    body["account"] = "ana".into();
+    *gateway.token.lock().unwrap() = (status, body);
+    let connection = expired(gateway.clone(), Default::default()).await;
+    let before = connection.owner().unwrap();
+    let now = connection.credential().await.unwrap();
+    assert_eq!(now.token, "new");
+    assert_eq!(before.learned(&now.owner), Some(now.owner.clone()));
+    assert_eq!(connection.owner(), Some(now.owner.clone()));
+
+    // An answer that does not say leaves it known.
+    *gateway.token.lock().unwrap() = granted("newer");
+    connection.refused("new").await;
+    let later = connection.credential().await.unwrap();
+    assert_eq!((later.token.as_str(), &later.owner), ("newer", &now.owner));
+
+    connection.disconnect().await;
+    assert_eq!(connection.owner(), None);
+    assert!(connection.credential().await.is_none());
+}
+
+#[tokio::test]
 async fn only_a_dead_grant_is_thrown_away() {
     let gateway = Arc::new(Gateway::default());
     let changed = Arc::new(AtomicUsize::new(0));

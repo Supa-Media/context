@@ -49,13 +49,26 @@ logins itself:** from that moment the run gets no login, whether or not its comp
 ## Where a login may go, and what comes back
 
 - The exact website it was saved for, over https, and nowhere a redirect points: redirects are handed back.
-- For Claude and OpenAI, only the paths the coding tools need to ask a model. For any other website, no path that makes, shows
+- For Claude, OpenAI and ChatGPT, only the paths the coding tools need to ask a model. For any other website, no path that makes, shows
   or changes logins (`allowedAddress`). Each part of a path is read word by word, so `/keys/1` and `/createToken` are both
   refused. That also refuses a few harmless addresses with "key", "token" or "secret" as a word: better than a run that
   makes itself a login that outlives it. Headers that make a website act on another address or method are left out.
 - An answer that repeats the login is refused, or cut if it is already streaming (`http/loginScan.js`). Only an ending that
   could be the start of a login waits for the next piece, so a stream is not held up. A website that wanted to give a login
   away could still disguise it; it is one the person saved the login for, and it has it already.
+
+**Codex on a ChatGPT sign-in** (`apps/mcp/src/http/codexSignIn.js`). ChatGPT turns away requests that come straight from a
+Worker, so Context hands the finished request to the bot runner's Worker, over the private binding it already has, and that
+sends it from the small ChatGPT container cloud bots use. No new service: `codexWayOut` is the one place that names it, and the
+container has to outlive the bots' own boxes or be replaced there first. Codex asks which account it is on before it asks a
+model; Context answers that itself, with a made-up name. Any other answer that names the real account's id is stopped like one
+that repeats the sign-in; to be tried on the real ChatGPT before this is switched on, since an answer that names it as a matter
+of course would never arrive. A user's id or email in an answer isn't looked for, and would reach the computer. A bot stays on one
+sign-in until OpenAI says its plan is used up, because a conversation holds parts only its own account can read. The rest of the
+account (its conversations, settings, apps and plugins) is refused.
+
+**Turning sign-ins off reaches computers too.** With `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off`, no new run is offered an
+environment's Claude or ChatGPT sign-in and a run already going gets none for its next request. Saved keys go on working.
 
 **Nothing that passes is kept.** No address, header, body or answer is written or logged: only ids, which kind of login, how it
 ended and the website's status. The gateway's own request logging is off (`invocation_logs = false`), and the address travels in
@@ -67,8 +80,7 @@ a header with "token" in its name, which Cloudflare leaves out of its logs.
   the bot may use what the run uses. It can't take the login away with it. Accepted for the owner's own bots alone.
 - **It does not judge what a bot reads.** Notes beside the card, such as its MEMORY.md, are not part of the approval. A bot that is
   talked into something can use its logins for it until its run ends, as it can in the cloud.
-- **Not in the first version:** GitHub, Codex on a ChatGPT sign-in (its requests leave through a container of their own), and
-  Antigravity. Codex on an API key works.
+- **Not in the first version:** GitHub and Antigravity.
 
-Reversing any of this fails `loginRuns.test.mjs` or `loginOut.test.mjs`; each check there was broken on purpose and seen to
+Reversing any of this fails `loginRuns.test.mjs`, `loginOut.test.mjs` or `loginCodex.test.mjs`; each check there was broken on purpose and seen to
 fail.
