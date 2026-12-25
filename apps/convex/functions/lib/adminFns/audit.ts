@@ -32,6 +32,8 @@ export const ADMIN_ACTIONS = [
   "rows.source_set",
   "feature.switched",
   "flag.mode_set",
+  "flag.connection_allowed",
+  "flag.connection_stopped",
   "tex.old_line_set",
   "tex.chat_move_asked",
   "flag.person_added",

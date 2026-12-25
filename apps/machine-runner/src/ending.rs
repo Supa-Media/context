@@ -1,4 +1,4 @@
-//! How `run` ends: what the gateway's goodbye becomes, and what is heard when the app or the system wants it stopped.
+//! How `run` ends: what the gateway's goodbye becomes, and what is heard when the app is gone.
 
 use crate::protocol;
 use std::time::Duration;
@@ -47,6 +47,11 @@ impl std::fmt::Display for Ended {
 
 impl std::error::Error for Ended {}
 
+/// What a goodbye ends `run` with.
+pub(crate) fn goodbye_error(reason: protocol::GoodbyeReason) -> anyhow::Error {
+    Ended(reason).into()
+}
+
 /// How long a runner whose app is gone has to stop on its own.
 const LAST_WAIT: Duration = Duration::from_secs(10);
 
@@ -72,20 +77,6 @@ pub(crate) async fn app_gone(app: Option<tokio::sync::oneshot::Receiver<()>>) {
     }
 }
 
-pub(crate) async fn shutdown() {
-    #[cfg(unix)]
-    {
-        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("signal handler");
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            _ = term.recv() => {}
-        }
-    }
-    #[cfg(not(unix))]
-    let _ = tokio::signal::ctrl_c().await;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,7 +88,7 @@ mod tests {
     #[test]
     fn a_revoked_grant_exits_3_and_nothing_else_does() {
         use protocol::GoodbyeReason::*;
-        let ended = |reason| anyhow::Error::from(Ended(reason));
+        let ended = goodbye_error;
         for (reason, code) in [
             (Revoked, 3),
             (BadSignature, 4),

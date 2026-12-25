@@ -104,6 +104,9 @@ the rows, the hits or their order.
   a known gap to close by asking those objects beside it.
 - Meaning search (embedding the query and asking the vector index) is not changed here.
 
+Each note's rows, and its place on the log, change in one transaction (2026-12-25), so a build that fails leaves the
+note as it was and still waiting. `apps/mcp/test/wordIndexKeepsChunks.test.mjs` stops a build at every write in turn.
+
 Reversing this means deleting `searchIndex.js` and `objectSearch.js`, or setting `SEARCH_FROM_OBJECT=off`;
 `apps/mcp/test/workspaceSearchIndex.test.mjs` fails if the tiers, the text triggers, the text budget, the refusals or
 the live `canSee` filter go.

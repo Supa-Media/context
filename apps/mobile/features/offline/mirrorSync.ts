@@ -13,7 +13,7 @@ import { CONFIRMED_AGAIN_MS } from "./mirrorHeld";
 import type { MirrorStore } from "./mirrorStoreCore";
 import type { OpenNote, Visibility } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
-import { listForSync, type ContextListing } from "./mirrorListing";
+import { isStale, leavingOwed, listForSync, stillStands, type ContextListing } from "./mirrorListing";
 
 export { MAX_MANIFEST_PAGES, listContext, listForSync, type ContextListing } from "./mirrorListing";
 
@@ -179,7 +179,6 @@ export const COMMIT_BYTES = 4 * 1024 * 1024;
 /** Batches in flight within one context. */
 export const MIRROR_CONCURRENCY = 2;
 
-
 /**
  * Commit a listing's metadata to the index, before any body is fetched.
  *
@@ -264,20 +263,23 @@ export async function commitListing(
 }
 
 /**
- * Walk one context's manifest and commit its metadata — no bodies. What the
- * console asks for when a person opens a context, so the tree is current
- * before any download starts. `false` when nothing was committed.
+ * Walk one context's manifest and commit its metadata — no bodies. What the console asks for when a person opens a
+ * context, so the tree is current before any download starts. `failed`: no whole walk landed, so the device may still hold notes this person lost.
  */
 export async function refreshMetadata(
   deps: MirrorSyncDeps,
   target: { workspaceId: string; tier: VisibilityTier },
-): Promise<boolean> {
+): Promise<"listed" | "failed" | "nothing"> {
   const listing = await listForSync(deps, target);
-  if (listing === null || listing === "aborted" || listing.pagesListed === 0) return false;
-  if (listing.unchanged === true) return false;
-  const committed = await commitListing(deps, listing);
+  if (listing === null || listing === "aborted" || (listing.unchanged && (await stillStands(deps, listing)))) return "nothing";
+  if (listing.unchanged === true || listing.pagesListed === 0) return "failed";
+  // It downloads nothing, so what it names stays the next pass's to fetch.
+  const committed = await commitListing(deps, await leavingOwed(deps, listing));
   if (committed !== null && deps.mine()) deps.onListed?.(listing.workspaceId);
-  return committed !== null;
+  if (listing.incomplete === "interrupted") return "failed";
+  if (committed !== null) return "listed";
+  // A newer listing stands, and takes a lost note off the device only if it was whole.
+  return (await readIndex(deps.store, listing.scope, listing.workspaceId))?.listedComplete === true ? "listed" : "failed";
 }
 
 /** Whether this device keeps the note's body and does not have it at this version. */
@@ -288,7 +290,7 @@ function wants(
   local: MirrorEntry | undefined,
 ): boolean {
   if (!isNotePath(entry.path) || deps.keepsBody?.(workspaceId, entry.path) === false) return false;
-  return local === undefined || !local.body || entry.etag === undefined || (local.rawEtag ?? local.etag) !== entry.etag;
+  return isStale(local, entry);
 }
 
 /** Sync one context. `null` when there is nothing this run may do for it. */
@@ -474,7 +476,7 @@ async function fetchContext(
         sessionEnded = true;
         return;
       }
-      const written = await putMirroredNotes(store, epoch, scope, workspaceId, notes, needed, deps.now());
+      const written = await putMirroredNotes(store, epoch, scope, workspaceId, notes, needed, deps.now(), { listedOnly: true });
       if (!written) {
         sessionEnded = true;
         return;
@@ -533,7 +535,7 @@ async function fetchContext(
       if (gone.has(entry.path)) continue;
       const local = index.entries.get(entry.path);
       if (superseded) {
-        if (kept(entry.path) && (local === undefined || !local.body)) remaining += 1;
+        if (kept(entry.path) && local?.body === false) remaining += 1; // not in the index: the newer walk lost it
         continue;
       }
       if (!isNotePath(entry.path)) {

@@ -479,6 +479,27 @@ test("an object too busy to answer is 503, never 409 or a hidden metric", { skip
   assert.deepEqual([answer.status, answer.body], [503, { error: "workspace_busy" }]);
 });
 
+// An access change may still be on its way to the object, so an answer it gave meanwhile is not used, however whole it is.
+// SABOTAGE: delete the `settledBehind` line in `openMetrics` → the reading is served, and this fails.
+test("an object still behind on an access change is 503, and its answer is not used", { skip }, async () => {
+  const w = await world();
+  let behind = true;
+  let lookups = 0;
+  onObject(w, async (op, call) => {
+    const answer = await call();
+    if (op !== "ws.rows.lookup") return answer;
+    lookups += 1;
+    return behind ? Response.json({ ...(await answer.json()), behind: true }) : answer;
+  });
+  const during = await ask(w, w.alice.token, metrics("merged"));
+  assert.deepEqual([during.status, during.body], [503, { error: "workspace_busy" }]);
+  assert.equal(lookups, 1, "not asked again another way");
+  behind = false;
+  const after = await ask(w, w.alice.token, metrics("merged"));
+  assert.equal(after.status, 200);
+  assert.equal(byPath(after.body).get("merged").found, true);
+});
+
 // SABOTAGE: return null for every error in `sheetAt` → the metric is hidden, and this fails.
 test("a sheet that could not be read is an error that says so, and the other metrics keep their values", { skip }, async () => {
   const w = await world({ ...NOTES, "data/github/pull-requests.csv": bigSheet(200_000) });

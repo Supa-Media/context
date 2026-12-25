@@ -225,9 +225,12 @@ export function writeAccess(ctx, body) {
   if (nextList.length > MAX_GRANTEES) return refusal("INVALID");
 
   // Who this write says is on the row or off it, whoever a push left out (`pushBehind.js`): everybody where a list is
-  // given, only the built-in grants where an owner sets a whole `tier`, which keeps the people named.
-  const says = (grantee) =>
-    mode === "set" && (body.tier === undefined ? listChanges : actor.role === "owner" && (grantee.kind === "members" || grantee.kind === "accounts"));
+  // given, those named where some are added, and only the built-in grants where an owner sets a whole `tier`, which
+  // keeps the people named.
+  const says = (grantee) => {
+    if (mode === "add") return asked.some((named) => keyOf(named) === keyOf(grantee));
+    return body.tier === undefined ? listChanges : actor.role === "owner" && (grantee.kind === "members" || grantee.kind === "accounts");
+  };
   ctx.access.forgetLeftOut((entry) => entry.token === token && says(entry));
 
   // Who this object last put on the row, where the set held says otherwise: the control plane is told of them too.

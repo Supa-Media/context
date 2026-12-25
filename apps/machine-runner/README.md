@@ -212,9 +212,9 @@ The gateway checks the rules too, but the runner never trusts it to: every
 - **Logins from the environment** (`logins` on an assignment) never reach
   this computer. The run gets a made-up login and the address of a forwarder
   of its own (`src/forwarder.rs`), and Context adds the real one. Only the
-  owner's own run may have them. Not switched on yet: nothing opens a
-  forwarder, so the runner does not say `loginForwarder` and refuses such an
-  assignment (`not_ready`). See
+  owner's own run may have them, and only with the system service: the keeper
+  opens the forwarder (`src/keeper/runs.rs`). On a server, install it with
+  `--server` too, so such a run reaches no private address. See
   `docs/decisions/app-and-console/login-forwarder.md`.
 
 `~/.context-machine/local.json` can only narrow what Context allows:

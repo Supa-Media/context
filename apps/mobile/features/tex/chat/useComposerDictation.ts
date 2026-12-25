@@ -71,6 +71,9 @@ export function useComposerDictation(input: {
     interim: live ? interim : "",
     available: dictation.available,
     unavailable: dictation.unavailable,
+    /** Stop was pressed and the last words are still coming. */
+    settling: dictation.state.name === "stopping",
+    failure: dictation.state.name === "failed" ? dictation.state.reason : null,
     error: dictation.state.name === "failed" ? chatDictationError(dictation.state.reason, dictation.unavailable) : null,
     /** The mic key: open the microphone, or settle and close it. */
     toggle: () => {
