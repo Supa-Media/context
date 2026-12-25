@@ -330,6 +330,20 @@ describe("the list", () => {
     expect(seen.opened).toEqual(["activity.md"]);
   });
 
+  test("the way on to the whole history is a row of the same list, its mark first", () => {
+    const seen: Seen = { marked: 0, opened: [] };
+    const container = mount(view([entry()], Date.now() - 600_000, seen));
+    press(container.querySelector('[data-testid="explorer-activity"]')!);
+    const more = container.querySelector('[aria-label="Open the whole history as a note"]')!;
+    expect(more.getAttribute("role")).toBe("button");
+    // A shared row leads with its icon, hidden from a screen reader, then the name; the old foot put words first.
+    const parts = [...more.children];
+    const mark = parts.findIndex((part) => part.getAttribute("aria-hidden") === "true");
+    const words = parts.findIndex((part) => (part.textContent ?? "").includes("Open the whole history"));
+    expect(mark).toBeGreaterThanOrEqual(0);
+    expect(mark).toBeLessThan(words);
+  });
+
   test("an empty list says what would fill it", () => {
     const seen: Seen = { marked: 0, opened: [] };
     // Unseen is forced, because the line only exists when something is new —
