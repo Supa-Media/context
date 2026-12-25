@@ -574,8 +574,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
         ...(typeof entry.legacyEtag === "string" ? { legacyEtag: entry.legacyEtag, rowEtag: entry.etag } : {}),
         expectedEtag,
         text,
-        ...(onlyCurrent === false ? { onlyCurrent: false } : {}),
-        ...(unseen === true ? { unseen: true } : {}),
+        ...(onlyCurrent === false ? { onlyCurrent: false } : {}), ...(unseen === true ? { unseen: true } : {}),
         // The version report would go to the object anyway (`objectLookup.js` `wrote`): it is recorded in this call.
         ...(wrote.inObject === true ? { record: { at: now() } } : {}),
       });
