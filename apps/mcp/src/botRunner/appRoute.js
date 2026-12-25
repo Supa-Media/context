@@ -32,7 +32,7 @@
  *
  * A bot whose card says `runs_on: computer` (docs/decisions/app-and-console/computers.md) answers `status`, `wake` and
  * `stop` from its workspace object instead of the runner (`computerAct` below): `status` adds `computer: {id, name} |
- * null` (the computer its run is on) and `waiting: {since, reason?} | null` ("Waiting for a computer"), and `stop`
+ * null` (the computer its run is on), `chosen: {id, name | null} | null` (the one its card names, `any` with no name) and `waiting: {since, reason?} | null` ("Waiting for a computer"), and `stop`
  * cancels the run on that computer. It has no spend to raise and no kept workspace to reset.
  *
  * Only the bot's own person: a bot whose card names somebody else is refused. A bot with no card yet may have its
@@ -415,7 +415,9 @@ async function computerAct(ask, store, session, card, { person, consoleDoor, wor
       lastRunAt: Number.isFinite(last?.at) ? last.at : null,
       lastError: typeof last?.outcome === "string" && last.outcome !== "finished" ? `Its last run on a computer ended ${last.outcome.slice(0, 32)}.` : null,
     };
-    return ok({ on: true, run, key, computer, waiting, place: { wants: typeof answer.wants === "string" ? answer.wants : null, items: Number.isFinite(status.items) ? status.items : 0, dueAt: Number.isFinite(status.dueAt) ? status.dueAt : null, since: Number.isFinite(status.since) ? status.since : null, last: last === null ? null : { at: run.lastRunAt, outcome: typeof last.outcome === "string" ? last.outcome.slice(0, 32) : null, computer: placeOf(last.computer) } }, current: botRunner.runSettings(card.props) });
+    // Which computer the card names, so an idle bot's panel can say it.
+    const wants = answer.chosen !== null && typeof answer.chosen === "object" && typeof answer.chosen.id === "string" ? { id: answer.chosen.id.slice(0, 64), name: typeof answer.chosen.name === "string" && answer.chosen.name.trim() !== "" ? answer.chosen.name.slice(0, 100) : null } : null;
+    return ok({ on: true, run, key, computer, waiting, chosen: wants, place: { wants: typeof answer.wants === "string" ? answer.wants : null, items: Number.isFinite(status.items) ? status.items : 0, dueAt: Number.isFinite(status.dueAt) ? status.dueAt : null, since: Number.isFinite(status.since) ? status.since : null, last: last === null ? null : { at: run.lastRunAt, outcome: typeof last.outcome === "string" ? last.outcome.slice(0, 32) : null, computer: placeOf(last.computer) } }, current: botRunner.runSettings(card.props) });
   }
   if (ask.op === "live") return ok({ on: true, live: { running: false, state: "idle", lastRunAt: null, elapsedMs: null, queueLength: 0, active: null } });
   if (ask.op === "raise" || ask.op === "reset") return refused("This bot runs on a computer: it has no daily limit to raise and nothing kept here to reset.");

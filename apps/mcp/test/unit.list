@@ -365,6 +365,7 @@ test/machineApp.test.mjs
 test/machineWhen.test.mjs
 test/machineBots.test.mjs
 test/botOnMachine.test.mjs
+test/botOnMachineLost.test.mjs
 test/botOnMachineStart.test.mjs
 test/machineNotes.test.mjs
 test/machineNodeRuns.test.mjs
