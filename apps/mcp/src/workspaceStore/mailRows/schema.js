@@ -16,10 +16,12 @@
  * the rows are behind.
  */
 
-export const MAIL_ROW_TABLES = Object.freeze({ messages: "ws_mail_messages", threads: "ws_mail_threads", notes: "ws_mail_notes", sides: "ws_mail_sides", seen: "ws_mail_seen", botReads: "ws_mail_bot_reads", pins: "ws_mail_pins", words: "ws_mail_words", sources: "ws_mail_sources", fill: "ws_mail_fill" });
+export const MAIL_ROW_TABLES = Object.freeze({ messages: "ws_mail_messages", threads: "ws_mail_threads", notes: "ws_mail_notes", sides: "ws_mail_sides", seen: "ws_mail_seen", botReads: "ws_mail_bot_reads", pins: "ws_mail_pins", later: "ws_mail_later", words: "ws_mail_words", sources: "ws_mail_sources", fill: "ws_mail_fill" });
 
 /** The `thread` of the seen row that means "everything up to here is read". */
 export const SEEN_ALL = "";
+/** What starts the `thread` of a seen row that means "marked unread by the person" (`seen.js`). No thread id starts so. */
+export const UNREAD = "unread:";
 
 /** A message's `seq` from its sent time: `seqOf(at)` first, then the next free number where that one is taken. */
 export const seqOf = (at) => at * 1000;
@@ -85,9 +87,13 @@ const STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS ws_mail_seen (
      who TEXT NOT NULL, thread TEXT NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (who, thread)
    ) WITHOUT ROWID`,
-  // The chats each person pinned, in the order they did (`pins.js`).
+  // The chats each person pinned or put in a section of their own (`section`, null for a pin), in the order they did (`pins.js`).
   `CREATE TABLE IF NOT EXISTS ws_mail_pins (
-     who TEXT NOT NULL, chat TEXT NOT NULL, place INTEGER NOT NULL, PRIMARY KEY (who, chat)
+     who TEXT NOT NULL, chat TEXT NOT NULL, place INTEGER NOT NULL, section TEXT, PRIMARY KEY (who, chat)
+   ) WITHOUT ROWID`,
+  // The asks each person put off, and when each comes back (`later.js`).
+  `CREATE TABLE IF NOT EXISTS ws_mail_later (
+     who TEXT NOT NULL, ask TEXT NOT NULL, until INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (who, ask)
    ) WITHOUT ROWID`,
   // How far each bot has read each thread, and when it got there (`botReads.js`).
   `CREATE TABLE IF NOT EXISTS ws_mail_bot_reads (
@@ -115,9 +121,11 @@ const made = new WeakSet();
 export function ensureMailRows(sql) {
   if (made.has(sql)) return;
   for (const statement of STATEMENTS) sql.exec(statement);
-  const columns = sql.exec("SELECT name FROM pragma_table_info('ws_mail_notes')").toArray().map((column) => column.name);
+  const columnsOf = (table) => sql.exec(`SELECT name FROM pragma_table_info('${table}')`).toArray().map((column) => column.name);
+  const columns = columnsOf("ws_mail_notes");
   if (!columns.includes("gone")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN gone TEXT");
   if (!columns.includes("grouped")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN grouped TEXT");
+  if (!columnsOf("ws_mail_pins").includes("section")) sql.exec("ALTER TABLE ws_mail_pins ADD COLUMN section TEXT");
   sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_notes_gone ON ws_mail_notes (note_id) WHERE gone IS NULL");
   sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_notes_grouped ON ws_mail_notes (note_id) WHERE grouped IS NOT NULL");
   made.add(sql);
@@ -125,13 +133,13 @@ export function ensureMailRows(sql) {
 
 /**
  * With the switch off, everything the rows hold goes: no save or delete would reach them, and a note erased while they
- * are off must not leave its words here. All of it is made again from the notes. What people have seen and pinned and bots
+ * are off must not leave its words here. All of it is made again from the notes. What people have seen, pinned and put off and bots
  * have read is not, so it stays. Never throws: this runs as the object starts.
  */
 export function dropMailRows(sql) {
   made.delete(sql);
   for (const [name, table] of Object.entries(MAIL_ROW_TABLES)) {
-    if (name === "seen" || name === "botReads" || name === "pins") continue;
+    if (name === "seen" || name === "botReads" || name === "pins" || name === "later") continue;
     try {
       sql.exec(`DROP TABLE IF EXISTS ${table}`);
     } catch (error) {
