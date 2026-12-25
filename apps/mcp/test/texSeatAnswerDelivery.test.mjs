@@ -97,3 +97,17 @@ test("a seat run's answer reaches the asker and wakes it, the ask stays on the p
   const closed = w.personList();
   assert.equal((closed.you ?? []).length, 0, "the person's own reply closes the ask: " + JSON.stringify(closed));
 });
+
+test("a Tex ack that is not a seat answer wakes nobody: a reply to a line not addressed to a position, or to someone else", async () => {
+  const w = await office();
+  const ASK = at(5, DAY);
+  // An ask to a bot by name, not to a position.
+  await w.send(line(ASK, "steve-jobs", "mira", "[topic: Notes] Can you look?", { kind: "ask" }));
+  await w.send(line(at(6, DAY), "tex", "steve-jobs", "Looked.", { kind: "ack", re: ASK }));
+  assert.deepEqual(w.told.filter((m) => m.bot === "steve-jobs"), [], "a Tex ack to an ask not addressed to a position wakes nobody");
+  const OTHER = at(7, DAY);
+  await w.send(line(OTHER, "steve-jobs", "role:pos-12", "[topic: Post] Approve?", { kind: "ask" }));
+  // Tex's ack replies to the position ask, but is addressed to somebody other than that ask's writer.
+  await w.send(line(at(8, DAY), "tex", "mira", "Noted.", { kind: "ack", re: OTHER }));
+  assert.deepEqual(w.told.filter((m) => m.bot === "mira"), [], "a Tex ack not addressed back to the ask's writer wakes nobody");
+});

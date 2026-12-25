@@ -85,7 +85,7 @@ async function world({ texts = true, miraRole = "editor" as "editor" | "owner" |
 
 describe("an ask to a Tex-held executive assistant seat", () => {
   test("gives the owner's Tex a seat mailbox of its own, reading from before the ask, and keeps one run", async () => {
-    const { t, mira, miraWs, team, asks } = await world();
+    const { t, mira, miraWs, jon, team, asks } = await world();
     const first = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() });
     expect(first.body.owner).toBe(miraWs);
     expect(first.body.mailboxId).toMatch(/^mb_[a-z0-9]{8,32}$/);
@@ -100,20 +100,20 @@ describe("an ask to a Tex-held executive assistant seat", () => {
     expect(Date.parse(box.mailbox?.readThrough ?? "")).toBe(SINCE - 1);
     // Both asks waiting together are the one run's.
     expect((await sessionOf(t, runs[0]!.accessToken))?.seatRun?.asks).toEqual([
-      { at: AT, from: "steve-jobs" },
-      { at: "2026-12-24T20:06:01.000Z", from: "grok-bot" },
+      { at: AT, from: "steve-jobs", writer: jon },
+      { at: "2026-12-24T20:06:01.000Z", from: "grok-bot", writer: jon },
     ]);
   });
 
   test("the run is claimed with a bounded token: the shared workspace alone, at the team tier, never private", async () => {
-    const { t, mira, miraWs, team, asks } = await world();
+    const { t, mira, miraWs, jon, team, asks } = await world();
     const woke = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() });
     const [run] = await claim(t, miraWs);
     const session = await sessionOf(t, run!.accessToken);
     expect(session).toMatchObject({ clientId: TEXTS_CLIENT_ID, defaultWorkspaceId: team });
     expect(session?.scopes).not.toContain("context:private");
     expect(session?.workspaces).toEqual([{ workspaceId: team, slug: "supa", role: "editor", kind: "shared", grantedNames: [] }]);
-    expect(session?.seatRun).toEqual({ workspaceId: team, path: PATH, mailboxId: woke.body.mailboxId, asks: [{ at: AT, from: "steve-jobs" }] });
+    expect(session?.seatRun).toEqual({ workspaceId: team, path: PATH, mailboxId: woke.body.mailboxId, asks: [{ at: AT, from: "steve-jobs", writer: jon }] });
     // Reads: the team tier in the shared workspace, nothing at all in the personal one.
     expect(await readClearance(t, run!.accessToken, team)).toMatchObject({ scope: "team", names: [] });
     expect(await readClearance(t, run!.accessToken, miraWs)).toBeNull();
@@ -125,7 +125,7 @@ describe("an ask to a Tex-held executive assistant seat", () => {
   });
 
   test("claiming a seat run writes an audit row naming who asked and the note", async () => {
-    const { t, mira, miraWs, team, asks } = await world();
+    const { t, mira, miraWs, jon, team, asks } = await world();
     await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() });
     const before = await t.run(async (ctx) => (await ctx.db.query("auditEvents").collect()).filter((row) => row.action === "tex.seat_run.claimed").length);
     expect(before).toBe(0);
@@ -146,7 +146,7 @@ describe("an ask to a Tex-held executive assistant seat", () => {
   });
 
   test("the seat token is never a live grant: no join, no leave, no wake, no other mailbox", async () => {
-    const { t, mira, miraWs, team, asks } = await world();
+    const { t, mira, miraWs, jon, team, asks } = await world();
     const woke = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() });
     const [run] = await claim(t, miraWs);
     const seat = run!.accessToken;
@@ -161,7 +161,7 @@ describe("an ask to a Tex-held executive assistant seat", () => {
 
   test("a seat ask while a by-name run waits keeps a bounded run of its own, and so does the reverse order", async () => {
     for (const order of ["by-name first", "seat first"] as const) {
-      const { t, mira, miraWs, team, asks } = await world();
+      const { t, mira, miraWs, jon, team, asks } = await world();
       const joined = (await bodyOf(await gatewayPost(t, "/gateway/mail/join", { accessToken: TEX, workspaceId: team, path: PATH, name: "tex" }))) as { mailbox: { mailboxId: string } };
       const byName = async () => ((await bodyOf(await gatewayPost(t, "/gateway/mail/tex", { accessToken: CLAUDE, workspaceId: team, path: PATH, mailboxId: joined.mailbox.mailboxId }))) as { owner: string | null }).owner;
       const seat = async () => (await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.mailboxId;
@@ -203,7 +203,7 @@ describe("an ask to a Tex-held executive assistant seat", () => {
     expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: both })).body.owner).toBe(miraWs);
     await removeMembership(t, team, lefty);
     const [run] = await claim(t, miraWs);
-    expect((await sessionOf(t, run!.accessToken))?.seatRun?.asks).toEqual([{ at: AT, from: "@stays" }]);
+    expect((await sessionOf(t, run!.accessToken))?.seatRun?.asks).toEqual([{ at: AT, from: "@stays", writer: stays }]);
     // And when every writer has left, the run gets no token at all.
     await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks(stays, "2026-12-24T20:08:00.000Z", "@stays") });
     await removeMembership(t, team, stays);
@@ -211,7 +211,7 @@ describe("an ask to a Tex-held executive assistant seat", () => {
   });
 
   test("the person leaving the shared workspace ends the token on its next call", async () => {
-    const { t, mira, miraWs, team, asks } = await world();
+    const { t, mira, miraWs, jon, team, asks } = await world();
     await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() });
     const [run] = await claim(t, miraWs);
     expect(await sessionOf(t, run!.accessToken)).not.toBeNull();
@@ -221,7 +221,7 @@ describe("an ask to a Tex-held executive assistant seat", () => {
   });
 
   test("an outsider's seat, a person with no Tex, a personal workspace, a call without the secret, or no ask wake nothing", async () => {
-    const { t, mira, miraWs, team, asks } = await world();
+    const { t, mira, miraWs, jon, team, asks } = await world();
     const outsider = await createUser(t, "outsider@example.invalid");
     await createWorkspace(t, outsider, "outside", { kind: "personal" });
     expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: outsider, since: SINCE, asks: asks() })).body.owner).toBeNull();
@@ -237,5 +237,44 @@ describe("an ask to a Tex-held executive assistant seat", () => {
     expect(noTex.status).toBe(200);
     expect(noTex.body.owner).toBeNull();
     expect(await claim(none.t, none.miraWs)).toEqual([]);
+  });
+});
+
+describe("a seat run's follow-up (Torvalds's review of #1796, cde43f98)", () => {
+  test("carries each ask's original writer and follow-up count to the next run's token", async () => {
+    const { t, mira, miraWs, jon, team } = await world();
+    const followUp = [{ at: AT, from: "steve-jobs", writer: jon, attempt: 1 }];
+    expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: followUp })).body.owner).toBe(miraWs);
+    const [run] = await claim(t, miraWs);
+    expect((await sessionOf(t, run!.accessToken))?.seatRun?.asks).toEqual([{ at: AT, from: "steve-jobs", writer: jon, attempt: 1 }]);
+  });
+
+  test("is refused when the original asker left the workspace, while the same ask under the seat owner would be kept", async () => {
+    const { t, mira, miraWs, jon, team } = await world();
+    const stays = await createUser(t, "stays@example.invalid");
+    await addMember(t, team, stays, "member", jon);
+    await removeMembership(t, team, stays);
+    // The follow-up names the original asker: refused.
+    expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: [{ at: AT, from: "@stays", writer: stays, attempt: 1 }] })).body.owner).toBeNull();
+    expect(await claim(t, miraWs)).toHaveLength(0);
+    // Under the seat owner, as the old follow-up did, it would be kept: the check is the writer's.
+    expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: [{ at: AT, from: "@stays", writer: mira, attempt: 1 }] })).body.owner).toBe(miraWs);
+  });
+
+  test("an asker who leaves after the follow-up is kept is refused at the claim", async () => {
+    const { t, mira, miraWs, jon, team } = await world();
+    const stays = await createUser(t, "stays@example.invalid");
+    await addMember(t, team, stays, "member", jon);
+    expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: [{ at: AT, from: "@stays", writer: stays, attempt: 1 }] })).body.owner).toBe(miraWs);
+    await removeMembership(t, team, stays);
+    expect(await claim(t, miraWs)).toHaveLength(0);
+  });
+
+  test("a follow-up merging into a waiting run never lowers an ask's follow-up count", async () => {
+    const { t, mira, miraWs, jon, team } = await world();
+    await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: [{ at: AT, from: "steve-jobs", writer: jon, attempt: 2 }] });
+    await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: [{ at: AT, from: "steve-jobs", writer: jon }] });
+    const [run] = await claim(t, miraWs);
+    expect((await sessionOf(t, run!.accessToken))?.seatRun?.asks).toEqual([{ at: AT, from: "steve-jobs", writer: jon, attempt: 2 }]);
   });
 });

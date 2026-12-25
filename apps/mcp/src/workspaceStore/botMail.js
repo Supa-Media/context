@@ -323,7 +323,18 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     // An ack, a close or a new topic wakes nobody and is nobody's to answer (draft 3 §1): it only cleared the writer's.
     // A seat run's answer is an ack, so the ask stays waiting on the person (SUPA-254). It is still Tex's answer to the
     // bot that asked, so it reaches that bot and wakes it, as a plain reply would (Torvalds's review of #1796, 25d5a567).
-    const seatAnswer = line.mailKind === "ack" && writer === "tex" && typeof line.replyTo === "string" && line.replyTo !== "";
+    // Only a seat answer: Tex's ack replies to an ask (or interrupt) addressed to a position, back to that ask's writer.
+    const answeredAsk =
+      typeof line.replyTo === "string" && line.replyTo !== ""
+        ? lines.find((each) => each.at === line.replyTo && String(each.from).toLowerCase() === String(line.to ?? "").toLowerCase())
+        : undefined;
+    const seatAnswer =
+      line.mailKind === "ack" &&
+      writer === "tex" &&
+      answeredAsk !== undefined &&
+      deliveredKind(answeredAsk.mailKind) === "ask" &&
+      ((typeof answeredAsk.to === "string" && answeredAsk.to.startsWith("role:")) ||
+        (Array.isArray(answeredAsk.also) && answeredAsk.also.some((name) => typeof name === "string" && name.startsWith("role:"))));
     if (SILENT_KINDS.includes(line.mailKind) && !seatAnswer) return;
     // The seat this line was written from, kept so a reply later reaches whoever holds it then (`mailRoute.js`). A
     // bot's own folder is mail to that bot, not a seat: only its correspondents' seats are kept there.

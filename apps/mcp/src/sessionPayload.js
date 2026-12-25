@@ -56,7 +56,10 @@ function seatRunField(seatRun, { clientId, scopes, reach, setup, defaultWorkspac
   const kept = asks.map((ask) => {
     if (ask === null || typeof ask !== "object" || typeof ask.at !== "string" || typeof ask.from !== "string") throw fail();
     if (ask.at === "" || ask.at.length > 40 || ask.from === "" || ask.from.length > 64) throw fail();
-    return Object.freeze({ at: ask.at, from: ask.from });
+    // The member whose line it is, and how many follow-ups it has had, so a follow-up checks and counts the same ask.
+    const writer = typeof ask.writer === "string" && ask.writer !== "" && ask.writer.length <= 64 ? { writer: ask.writer } : {};
+    const attempt = Number.isInteger(ask.attempt) && ask.attempt > 0 ? { attempt: Math.min(ask.attempt, 3) } : {};
+    return Object.freeze({ at: ask.at, from: ask.from, ...writer, ...attempt });
   });
   if (scopes.some((scope) => !SEAT_RUN_SCOPES.has(scope))) throw fail();
   if (setup !== undefined || reach.length !== 1 || defaultWorkspaceId !== workspaceId) throw fail();

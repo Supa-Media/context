@@ -41,6 +41,14 @@ export const MAX_SEAT_ASKS = 20;
 const MAX_AT = 40;
 const MAX_FROM = 64;
 
+/** The most follow-up runs one seat ask gets (Torvalds's review of #1796, cde43f98). */
+export const MAX_SEAT_RETRIES = 2;
+
+/** An ask's follow-up count, 0 when absent or malformed. */
+export function seatAttempt(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? Math.min(value, MAX_SEAT_RETRIES + 1) : 0;
+}
+
 export interface SeatAsk {
   at: string;
   from: string;
@@ -57,6 +65,8 @@ export interface SeatRunInfo {
 /** A run's ask as the control plane keeps it: the line, and the member whose line it is (their own, or their bot's). */
 export interface SeatRunAsk extends SeatAsk {
   writer: Id<"users">;
+  /** Follow-ups so far for this ask: a seat run retries an unanswered ask at most twice. */
+  attempt?: number;
 }
 
 /** Whether `ask` is a well-formed line reference: an ISO time and a mail name, both short. */
@@ -90,7 +100,7 @@ export function seatRunRole(role: string): "editor" | "member" {
 export async function liveSeatAsks(
   ctx: QueryCtx,
   workspaceId: Id<"workspaces">,
-  asks: ReadonlyArray<{ at: string; from: string; writer: string }>,
+  asks: ReadonlyArray<{ at: string; from: string; writer: string; attempt?: number }>,
 ): Promise<SeatRunAsk[]> {
   const out: SeatRunAsk[] = [];
   const live = new Map<string, Id<"users"> | null>();
@@ -103,7 +113,7 @@ export async function liveSeatAsks(
     const writer = live.get(ask.writer);
     if (writer === null || writer === undefined) continue;
     if (out.some((each) => each.at === ask.at && each.from === ask.from)) continue;
-    out.push({ at: ask.at, from: ask.from, writer });
+    out.push({ at: ask.at, from: ask.from, writer, ...(seatAttempt(ask.attempt) > 0 ? { attempt: seatAttempt(ask.attempt) } : {}) });
   }
   return out;
 }
@@ -152,7 +162,7 @@ export async function mintSeatRunToken(
       workspaceId: run.workspaceId,
       path: run.path,
       mailboxId: run.mailboxId,
-      asks: asks.map(({ at, from }) => ({ at, from })),
+      asks: asks.map(({ at, from, writer, attempt }) => ({ at, from, writer, ...(attempt !== undefined ? { attempt } : {}) })),
     },
   });
   return "linked";

@@ -78,7 +78,19 @@ export const noteMailTables = {
      * claimed with a bounded token (`lib/controlPlane/seatRunGrants.ts`), and it answers only these asks, each a line
      * by its time and signer, written by `writer`, a member checked live when the run is woken and again when claimed.
      */
-    seat: v.optional(v.object({ asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.id("users") })) })),
+    seat: v.optional(
+      v.object({
+        asks: v.array(
+          v.object({
+            at: v.string(),
+            from: v.string(),
+            writer: v.id("users"),
+            /** Follow-ups so far for this ask (a seat run's retries, at most 2). */
+            attempt: v.optional(v.number()),
+          }),
+        ),
+      }),
+    ),
     createdAt: v.number(),
   })
     .index("by_owner_status", ["ownerWorkspaceId", "status"])

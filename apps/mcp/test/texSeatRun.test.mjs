@@ -231,6 +231,7 @@ function noteWith(entries) {
   return words;
 }
 
+const mailNote = (entries) => `# Mail\n\n\`\`\`mail\n${entries.map((e) => `- ${e.at} ${e.from} to ${e.to}${e.kind ? ` [${e.kind}]` : ""}${e.re ? ` [re ${e.re}]` : ""}: ${e.text}`).join("\n")}\n\`\`\`\n`;
 const say = (at, from, to, words, mailKind = "ask", more = {}) => ({ kind: "mail", from, app: from, to, text: words, mailKind, at, used: 0, ...more });
 
 // Every line Torvalds got into the run, on one note with two valid asks from two bots in two threads.
@@ -266,7 +267,7 @@ test("lines from a non-member, an ownerless bot, a former member, plain notes, a
 });
 
 /** The door's session, store and dispatch for one run, as `texMail.test.mjs` drives it. */
-function doorWorld({ session = seatSession(), box = {}, note = noteWith(NOISY), answers = ["Yes, approved.", "Yes, signed."], controlPlane = undefined } = {}) {
+function doorWorld({ session = seatSession(), box = {}, note = noteWith(NOISY), answers = ["Yes, approved.", "Yes, signed."], controlPlane = undefined, byAsk = undefined, onWrite = undefined, outcome = undefined } = {}) {
   const calls = [];
   const runs = [];
   const read = [];
@@ -278,11 +279,12 @@ function doorWorld({ session = seatSession(), box = {}, note = noteWith(NOISY), 
     texts: {},
   };
   let n = 0;
-  const texting = texWorkerFor({ node: { id: "mailRun", on: true }, runNoteRun: async (input) => (runs.push(input), { outcome: "answered", answer: answers[n++ % answers.length] }) });
+  const texting = texWorkerFor({ node: { id: "mailRun", on: true }, runNoteRun: async (input) => (runs.push(input), outcome !== undefined ? { outcome } : { outcome: "answered", answer: byAsk !== undefined ? byAsk(input.ask) : answers[n++ % answers.length] }) });
   const deps = {
     dispatchFor: () => async (name, args) => {
       calls.push([name, args]);
       if (name === "read_note") return { content: [{ type: "text", text: `etag: e1\npath: ${PATH}\nvisibility: team\n\n${note}` }] };
+      if (name === "write_note" && onWrite !== undefined) onWrite(args.mail);
       return { content: [{ type: "text", text: "ok" }] };
     },
     texting,
@@ -363,7 +365,7 @@ test("twelve asks in twelve threads: one run answers the oldest five, marks only
   for (let i = 0; i < 12; i++) {
     const at = `2026-12-24T20:${String(21 - i).padStart(2, "0")}:00.000Z`;
     lines.push(say(at, "steve-jobs", "role:pos-12", `Question ${i}?`));
-    asks.push({ at, from: "steve-jobs" });
+    asks.push({ at, from: "steve-jobs", writer: "user_jon" });
   }
   const turns = seatTurns(noteWith(lines), "2026-12-24T19:00:00.000Z", asks);
   assert.equal(turns.length, 12);
@@ -381,19 +383,92 @@ test("twelve asks in twelve threads: one run answers the oldest five, marks only
   // The read mark moves after each answer, through the fifth oldest ask, never past an unanswered one.
   assert.deepEqual(world.read.map(([, at]) => at), [10, 11, 12, 13, 14].map((m) => `2026-12-24T20:${m}:00.000Z`));
   assert.equal(kept.length, 1, "a follow-up run is kept for the seven left");
-  // Kept before the first answer, naming every ask: the ones this run answers are read by then, so the follow-up takes the rest.
-  assert.deepEqual(kept[0][4].map((ask) => ask.at), [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map((m) => `2026-12-24T20:${m}:00.000Z`));
+  // Kept after the batch, naming only the seven not answered, each with its original writer and its first follow-up.
+  assert.deepEqual(kept[0][4], [15, 16, 17, 18, 19, 20, 21].map((m) => ({ at: `2026-12-24T20:${m}:00.000Z`, from: "steve-jobs", writer: "user_jon", attempt: 1 })));
 });
 
 test("a seat ask a run did not answer stays unread, and another run is kept for it", async () => {
   const kept = [];
   const world = doorWorld({
-    session: seatSession({ seatRun: { ...payload().seatRun, asks: NAMED } }),
+    session: seatSession({ seatRun: { ...payload().seatRun, asks: NAMED.map((ask) => ({ ...ask, writer: "user_jon" })) } }),
     answers: ["", "Yes, signed."],
     controlPlane: { askTexSeatMail: async (...args) => (kept.push(args), null) },
   });
   await world.run();
   assert.deepEqual(world.read, [], "the unanswered first ask is not marked read, nor the one after it");
   assert.equal(kept.length, 1);
-  assert.deepEqual(kept[0][4].map((ask) => ask.at), [AT, AT2]);
+  assert.deepEqual(kept[0][4].map((ask) => ask.at), [AT], "only the unanswered ask, never the answered second one");
+});
+
+// Several runs in a row (Torvalds's review of #1796, cde43f98): the note keeps what each run wrote, the read mark moves,
+// and each follow-up's asks become the next run's token, as the control plane would hand them on.
+test("ask 1 unanswered and ask 2 answered: every follow-up names only ask 1, ask 2 is never answered twice, and retries stop at 2", async () => {
+  let lines = [{ at: AT, from: "steve-jobs", to: "role:pos-12", text: "[topic: Post] Can you approve the post?", kind: "ask" }, { at: AT2, from: "grok-bot", to: "role:pos-12", text: "[topic: Budget] Is the budget signed off?", kind: "ask" }];
+  let readThrough = "2026-12-24T19:00:00.000Z";
+  let asks = [{ at: AT, from: "steve-jobs", writer: "user_jon" }, { at: AT2, from: "grok-bot", writer: "user_jon" }];
+  const followUps = [];
+  let runsTotal = 0;
+  let minute = 10;
+  for (let run = 0; run < 8 && asks !== null; run++) {
+    const kept = [];
+    const world = doorWorld({
+      session: seatSession({ seatRun: { ...payload().seatRun, asks } }),
+      box: { readThrough },
+      note: mailNote(lines),
+      // Ask 1 never gets an answer; ask 2 always does.
+      byAsk: (ask) => (/approve the post/.test(ask) ? "" : "Yes, signed."),
+      onWrite: (m) => lines.push({ at: `2026-12-24T20:${minute++}:00.000Z`, from: "tex", to: m.to, text: m.text, kind: m.kind, re: m.reply_to }),
+      controlPlane: { askTexSeatMail: async (...args) => (kept.push(args), { owner: "ws_mira", mailboxId: BOX }) },
+    });
+    await world.run();
+    runsTotal += 1;
+    for (const [, at] of world.read) if (Date.parse(at) > Date.parse(readThrough)) readThrough = at;
+    if (kept.length > 0) followUps.push(kept[0][4]);
+    asks = kept.length > 0 ? kept[0][4] : null;
+  }
+  const answersTo2 = lines.filter((each) => each.from === "tex" && each.re === AT2);
+  assert.equal(answersTo2.length, 1, "ask 2 is answered once");
+  assert.equal(followUps.length, 2, "two follow-ups at most");
+  for (const asks of followUps) assert.deepEqual(asks.map((ask) => ask.at), [AT], "a follow-up names only the unanswered ask");
+  assert.deepEqual(followUps.map((asks) => asks[0].attempt), [1, 2]);
+  assert.equal(runsTotal, 3, "the first run and two retries, then it stops");
+});
+
+test("a daily limit refusal keeps no follow-up, over several runs", async () => {
+  for (let run = 0; run < 5; run++) {
+    const kept = [];
+    const world = doorWorld({
+      session: seatSession({ seatRun: { ...payload().seatRun, asks: NAMED.map((ask) => ({ ...ask, writer: "user_jon" })) } }),
+      outcome: "daily_limit",
+      controlPlane: { askTexSeatMail: async (...args) => (kept.push(args), { owner: "ws_mira", mailboxId: BOX }) },
+    });
+    await world.run();
+    assert.equal(kept.length, 0, `run ${run}: no follow-up after the daily limit`);
+    assert.deepEqual(world.read, []);
+  }
+});
+
+test("an ask the person already closed or answered is not sent to the model", async () => {
+  const base = [{ at: AT, from: "steve-jobs", to: "role:pos-12", text: "[topic: Post] Can you approve the post?", kind: "ask" }, { at: AT2, from: "grok-bot", to: "role:pos-12", text: "[topic: Budget] Is the budget signed off?", kind: "ask" }];
+  const closed = mailNote([...base, { at: "2026-12-24T20:08:00.000Z", from: "mira", to: "steve-jobs", text: "Closing this.", kind: "close", re: AT }]);
+  assert.deepEqual(seatTurns(closed, "2026-12-24T19:00:00.000Z", NAMED).map((turn) => turn.replyTo), [AT2]);
+  const answered = mailNote([...base, { at: "2026-12-24T20:08:00.000Z", from: "mira", to: "grok-bot", text: "Signed." }].map((e, i) => (i === 2 ? { ...e, re: AT2 } : e)));
+  assert.deepEqual(seatTurns(answered, "2026-12-24T19:00:00.000Z", NAMED).map((turn) => turn.replyTo), [AT]);
+  const texAnswered = mailNote([...base, { at: "2026-12-24T20:08:00.000Z", from: "tex", to: "steve-jobs", text: "Approved.", kind: "ack", re: AT }]);
+  assert.deepEqual(seatTurns(texAnswered, "2026-12-24T19:00:00.000Z", NAMED).map((turn) => turn.replyTo), [AT2]);
+});
+
+test("a thread with two unanswered asks keeps both in the follow-up", async () => {
+  const AT3 = "2026-12-24T20:09:00.000Z";
+  const lines = [{ at: AT, from: "steve-jobs", to: "role:pos-12", text: "[topic: Post] Can you approve?", kind: "ask" }, { at: AT3, from: "steve-jobs", to: "role:pos-12", text: "Any news?", kind: "ask", re: AT }];
+  const kept = [];
+  const world = doorWorld({
+    session: seatSession({ seatRun: { ...payload().seatRun, asks: [{ at: AT, from: "steve-jobs", writer: "user_jon" }, { at: AT3, from: "steve-jobs", writer: "user_jon" }] } }),
+    note: mailNote(lines),
+    answers: [""],
+    controlPlane: { askTexSeatMail: async (...args) => (kept.push(args), null) },
+  });
+  await world.run();
+  assert.equal(kept.length, 1);
+  assert.deepEqual(kept[0][4].map((ask) => ask.at), [AT, AT3]);
 });

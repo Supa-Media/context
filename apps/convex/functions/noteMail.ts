@@ -16,7 +16,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { addressable, contextsForGrant, resolveLiveGrant, resolveRunGrant } from "./lib/controlPlane/liveGrants";
 import { resolveHelperGrant } from "./lib/controlPlane/helperGrants";
-import { liveSeatAsks, MAX_SEAT_ASKS, resolveSeatRunGrant, type SeatRunAsk, type SeatRunInfo } from "./lib/controlPlane/seatRunGrants";
+import { liveSeatAsks, seatAttempt, MAX_SEAT_ASKS, resolveSeatRunGrant, type SeatRunAsk, type SeatRunInfo } from "./lib/controlPlane/seatRunGrants";
 import { getMembership } from "./lib/workspaceAuth";
 import { deviceStillLive } from "./texMachineDevices";
 import { personalWorkspaceOf, TEXTS_CLIENT_ID } from "./textLinks";
@@ -559,7 +559,12 @@ async function seatAsk(
 /** A waiting run's asks with the new ones added, each once, the newest `MAX_SEAT_ASKS` kept. */
 function mergedAsks(held: SeatRunAsk[], more: SeatRunAsk[]): SeatRunAsk[] {
   const out = [...held];
-  for (const ask of more) if (!out.some((each) => each.at === ask.at && each.from === ask.from)) out.push(ask);
+  for (const ask of more) {
+    const at = out.findIndex((each) => each.at === ask.at && each.from === ask.from);
+    // The same ask again keeps the higher follow-up count, so a merge never resets its retries.
+    if (at >= 0) out[at] = { ...out[at]!, ...(seatAttempt(ask.attempt) > seatAttempt(out[at]!.attempt) ? { attempt: seatAttempt(ask.attempt) } : {}) };
+    else out.push(ask);
+  }
   return out.slice(-MAX_SEAT_ASKS);
 }
 
@@ -587,7 +592,7 @@ export const askTexMail = internalMutation({
       v.object({
         owner: v.string(),
         since: v.number(),
-        asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.string() })),
+        asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.string(), attempt: v.optional(v.number()) })),
       }),
     ),
   },

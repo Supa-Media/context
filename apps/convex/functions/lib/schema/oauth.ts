@@ -375,7 +375,7 @@ export const oauthTables = {
         workspaceId: v.id("workspaces"),
         path: v.string(),
         mailboxId: v.string(),
-        asks: v.array(v.object({ at: v.string(), from: v.string() })),
+        asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.optional(v.id("users")), attempt: v.optional(v.number()) })),
       }),
     ),
   })

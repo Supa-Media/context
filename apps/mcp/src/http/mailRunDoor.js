@@ -28,6 +28,8 @@
  */
 
 import mail from "../../../../packages/shared/src/mail.cjs";
+const { SILENT_KINDS } = mail;
+import threads from "../../../../packages/shared/src/texShared/mailThreads.cjs";
 import { newLedger } from "../../../../packages/shared/src/texContract/egressLedger.cjs";
 import { readNoteAs, targetOf } from "../../../../packages/shared/src/texContract/noteRunFacts.cjs";
 import { readsAs, runWired, sessionFacts, texWorker } from "./noteRunDoor.js";
@@ -57,6 +59,8 @@ const MAILBOX = /^mb_[a-z0-9]{8,32}$/;
 const MAX_SEAT_ANSWERS = 5;
 /** When a follow-up run for the asks left over is due: after this request's 120 seconds are over. */
 const SEAT_FOLLOW_UP_MS = 130_000;
+/** Follow-up runs one seat ask gets at most (`seatRunGrants.ts` `MAX_SEAT_RETRIES`). */
+const MAX_SEAT_RETRIES = 2;
 
 const json = (body, status = 200) => Response.json(body, { status });
 const text = (value, max, min = 1) => typeof value === "string" && value.length >= min && value.length <= max;
@@ -117,25 +121,45 @@ const toPosition = (event) => (typeof event.to === "string" && event.to.startsWi
 export function seatTurns(noteText, readThrough, asks) {
   const { events } = mail.parseMail(typeof noteText === "string" ? noteText : "");
   const lines = events.filter((event) => event.kind === "mail");
-  const named = new Set((Array.isArray(asks) ? asks : []).map((ask) => `${ask.at}|${ask.from}`));
+  const byKey = new Map((Array.isArray(asks) ? asks : []).map((ask) => [`${ask.at}|${ask.from}`, ask]));
   const after = Number.isFinite(Date.parse(readThrough)) ? Date.parse(readThrough) : -Infinity;
-  const fresh = lines.filter(
-    (event) =>
-      named.has(`${event.at}|${event.from}`) &&
-      Date.parse(event.at) > after &&
-      String(event.from).toLowerCase() !== TEX &&
-      event.to !== TEX &&
-      deliveredKind(event.mailKind) === "ask" &&
-      toPosition(event),
-  );
-  const threads = new Map();
+  const states = threads.threadsOf(events);
+  const fresh = lines.filter((event) => {
+    if (
+      !byKey.has(`${event.at}|${event.from}`) ||
+      Date.parse(event.at) <= after ||
+      String(event.from).toLowerCase() === TEX ||
+      event.to === TEX ||
+      deliveredKind(event.mailKind) !== "ask" ||
+      !toPosition(event)
+    )
+      return false;
+    // An ask the person already closed or answered is not sent to the model (Torvalds's review of #1796, cde43f98).
+    const thread = states.find((each) => each.id === event.thread || (typeof each.id === "string" && each.id.endsWith(`:${event.thread}`)));
+    if (thread !== undefined && (thread.state === "closed" || thread.state === "answered")) return false;
+    // A later line in its thread by someone other than its asker, not an ack, is the person (or their seat) answering it.
+    if (
+      lines.some(
+        (each) =>
+          each.thread === event.thread &&
+          Date.parse(each.at) > Date.parse(event.at) &&
+          String(each.from).toLowerCase() !== String(event.from).toLowerCase() &&
+          !SILENT_KINDS.includes(each.mailKind),
+      )
+    )
+      return false;
+    // An ask Tex already answered (its ack reply to that line) is never answered again.
+    if (lines.some((each) => String(each.from).toLowerCase() === TEX && each.replyTo === event.at && Date.parse(each.at) > Date.parse(event.at))) return false;
+    return true;
+  });
+  const groups = new Map();
   // Every named ask, not only the newest lines: the token names at most MAX_SEAT_ASKS.
   for (const event of fresh) {
     const root = typeof event.replyTo === "string" && event.replyTo !== "" ? event.replyTo : event.at;
-    threads.set(root, [...(threads.get(root) ?? []), event]);
+    groups.set(root, [...(groups.get(root) ?? []), event]);
   }
   // Oldest thread first, so a seat run's read mark moves forward one answered thread at a time.
-  return [...threads.values()].sort((a, b) => Date.parse(a[a.length - 1].at) - Date.parse(b[b.length - 1].at)).map((group) => {
+  return [...groups.values()].sort((a, b) => Date.parse(a[a.length - 1].at) - Date.parse(b[b.length - 1].at)).map((group) => {
     const first = lines.indexOf(group[0]);
     const history = lines
       .slice(0, first)
@@ -143,7 +167,12 @@ export function seatTurns(noteText, readThrough, asks) {
       .map((event) => ({ who: who(event).slice(0, 200), body: String(event.text).slice(0, MAX_LINE) }));
     const ask = group.map((event) => `${who(event)}: ${event.text}`).join("\n").slice(0, MAX_ASK);
     const last = group[group.length - 1];
-    return { ask, history, to: last.from, newest: last.at, replyTo: last.at };
+    // Every ask in the thread, each with the member whose line it is and its follow-up count, for a follow-up run.
+    const named = group.map((event) => {
+      const held = byKey.get(`${event.at}|${event.from}`) ?? {};
+      return { at: event.at, from: event.from, ...(typeof held.writer === "string" ? { writer: held.writer } : {}), attempt: Number.isInteger(held.attempt) ? held.attempt : 0 };
+    });
+    return { ask, history, to: last.from, newest: last.at, replyTo: last.at, asks: named };
   });
 }
 
@@ -207,10 +236,9 @@ async function serveRun(request, store, session, env, deps) {
   // A seat run moves its read mark after each answer instead, so asks left when time runs out are not marked read.
   const newest = turns.map((turn) => turn.newest).reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
   if (seat === null) await store.mail.read(mailboxId, newest).catch(() => {});
-  // Scheduled before the first answer, so a request cut off at its time limit still leaves a run for what stays unread.
-  if (leftOver.length > 0) await followUpSeatRun(env, session, seat, allTurns, deps).catch(() => {});
   let seatMarkStuck = false;
-  let seatMarked = 0;
+  const seatDone = new Set();
+  let seatCapped = false;
 
   let outcome = "failed";
   let sent = false;
@@ -235,6 +263,8 @@ async function serveRun(request, store, session, env, deps) {
       result = { outcome: "failed", error: String(error?.name ?? "Error") };
     }
     const each = typeof result?.outcome === "string" ? result.outcome : "failed";
+    // The day's seat runs are used up: no answer will come today, so nothing is followed up (Torvalds's review, cde43f98).
+    if (seat !== null && (each === "daily_limit" || each === "daily_cap" || result?.reason === "daily_cap")) seatCapped = true;
     if (outcome !== "answered") outcome = each;
     const answer = each === "answered" && typeof result.answer === "string" ? result.answer.trim() : "";
     if (answer === "") {
@@ -249,21 +279,25 @@ async function serveRun(request, store, session, env, deps) {
     if (written !== null && written?.isError !== true) {
       sent = true;
       answered += 1;
+      seatDone.add(turn);
       if (seat !== null && !seatMarkStuck) {
         await store.mail.read(mailboxId, turn.newest).catch(() => {});
-        seatMarked = turns.indexOf(turn) + 1;
       }
     } else if (seat !== null) {
       // Not answered: leave this ask and every later one unread, for the follow-up run.
       seatMarkStuck = true;
     }
   }
-  // An ask this run did not answer stays unread: another run takes it once this request's time is over.
-  // Asks past the batch, and asks this run did not answer, get another run. If time ran out, the run scheduled before
-  // the first answer (below) still brings them back.
-  if (seat !== null && seatMarkStuck && leftOver.length === 0) {
-    const again = turns.slice(seatMarked);
-    if (again.length > 0) await followUpSeatRun(env, session, seat, again, deps).catch(() => {});
+  // After the batch, a follow-up names only the asks still unanswered: asks this run tried and did not answer, and asks
+  // past the batch. Never an ask answered in this run, never after the daily limit, and at most MAX_SEAT_RETRIES times.
+  if (seat !== null && !seatCapped) {
+    const again = [...turns.filter((turn) => !seatDone.has(turn)), ...leftOver]
+      .flatMap((turn) => turn.asks)
+      .filter((ask) => ask.attempt < MAX_SEAT_RETRIES)
+      .map((ask) => ({ ...ask, attempt: ask.attempt + 1 }));
+    if (again.length > 0 && (leftOver.length > 0 || turns.some((turn) => !seatDone.has(turn)))) {
+      await followUpSeatRun(env, session, seat, again, deps).catch(() => {});
+    }
   }
   console.log(JSON.stringify({ event: "mail_run", outcome, sent, answered, seat: seat !== null, ms: (deps.now ?? Date.now)() - started }));
   return json({ outcome, sent, ...(seat !== null ? { answered } : {}) });
@@ -273,12 +307,15 @@ async function serveRun(request, store, session, env, deps) {
  * Asks a seat run did not take this time get another run (Torvalds's review of #1796, 25d5a567): a new seat run is kept
  * for them, and the person's Tex store is woken for after this request's time limit, so it reads what is still unread.
  */
-async function followUpSeatRun(env, session, seat, leftOver, deps) {
+async function followUpSeatRun(env, session, seat, asks, deps) {
   const owner = session.actorUserId;
   if (typeof owner !== "string" || owner === "") return;
-  const asks = leftOver.map((turn) => ({ at: turn.replyTo, from: turn.to, writer: owner }));
-  const since = Math.min(...asks.map((ask) => Date.parse(ask.at)));
-  const kept = await (deps.controlPlane ?? createControlPlane(env)).askTexSeatMail(seat.workspaceId, seat.path, owner, since, asks);
+  // Each ask keeps the member whose line it is, so the control plane checks that asker is still a member, at the
+  // follow-up and again when it is claimed. An ask with no writer (a token minted before writers rode along) is dropped.
+  const kept_asks = asks.filter((ask) => typeof ask.writer === "string" && ask.writer !== "").map(({ at, from, writer, attempt }) => ({ at, from, writer, attempt }));
+  if (kept_asks.length === 0) return;
+  const since = Math.min(...kept_asks.map((ask) => Date.parse(ask.at)));
+  const kept = await (deps.controlPlane ?? createControlPlane(env)).askTexSeatMail(seat.workspaceId, seat.path, owner, since, kept_asks);
   if (kept === null) return;
   const stub = texStoreStub(env, { person: kept.owner });
   if (stub === null) return;

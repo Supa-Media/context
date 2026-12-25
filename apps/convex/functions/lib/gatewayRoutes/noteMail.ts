@@ -132,7 +132,7 @@ export async function gatewayMailJobsHandler(ctx: ActionCtx, body: Record<string
  * `askTexMail`). The token is the sender's; `null` answers every refusal alike.
  */
 /** A seat wake's asks, `[{ at, from, writer }]`, 1 to 20 of short strings; null for anything else. */
-function seatAsksField(value: unknown): Array<{ at: string; from: string; writer: string }> | null {
+function seatAsksField(value: unknown): Array<{ at: string; from: string; writer: string; attempt?: number }> | null {
   if (!Array.isArray(value) || value.length === 0 || value.length > 20) return null;
   const out: Array<{ at: string; from: string; writer: string }> = [];
   for (const each of value) {
@@ -140,7 +140,9 @@ function seatAsksField(value: unknown): Array<{ at: string; from: string; writer
     const { at, from, writer } = each as Record<string, unknown>;
     if (typeof at !== "string" || typeof from !== "string" || typeof writer !== "string") return null;
     if (at.length > 40 || from.length > 64 || writer.length > 64) return null;
-    out.push({ at, from, writer });
+    const { attempt } = each as Record<string, unknown>;
+    if (attempt !== undefined && (typeof attempt !== "number" || !Number.isInteger(attempt) || attempt < 0 || attempt > 3)) return null;
+    out.push({ at, from, writer, ...(typeof attempt === "number" && attempt > 0 ? { attempt } : {}) });
   }
   return out;
 }

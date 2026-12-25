@@ -237,10 +237,15 @@ The rule:
   each still an ask or interrupt to a position and not Tex's own (`mailRunDoor.js` `seatTurns`), so an ownerless bot's
   ask, a plain note, an ack, a close or another member's line to `tex` in the same note never enters it. Each asker's
   thread gets its own answer, a reply in that thread, at most five a run, oldest first. The read mark moves after each
-  answer, never before, so asks left when the request's 120 seconds run out stay unread; asks past the five, and asks a
-  run did not answer, get another seat run, woken 130 seconds later. The answer is an ack, so the ask stays open on the
+  answer, never before, so asks left when the request's 120 seconds run out stay unread. After the batch, asks past the
+  five and asks the run did not answer get another seat run, woken 130 seconds later. That follow-up names only asks
+  still unanswered, never one answered in this run, and every ask in a thread, not only its newest. Each ask carries its
+  follow-up count and the member whose line it is, so the follow-up checks that original asker is still a member, and an
+  ask gets at most two follow-ups. A refusal for the daily limit keeps no follow-up. An ask the person already closed or
+  answered, or that Tex already answered, is not sent to the model. The answer is an ack, so the ask stays open on the
   person's list until they answer or close it, but it is delivered to the bot that asked and wakes it
-  (`workspaceStore/botMail.js` `noticeLine`).
+  (`workspaceStore/botMail.js` `noticeLine`): only Tex's ack that replies to an ask addressed to a position, back to
+  that ask's writer.
 - **Record and cost.** Claiming a seat run writes one audit row, `tex.seat_run.claimed`, naming who asked, the note and
   the number of asks, never a word of the mail. The run's model calls are charged to the person's personal workspace,
   where their texting grant lives, and recorded there; they count on a separate limit of 50 seat runs per person per
