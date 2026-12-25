@@ -189,7 +189,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/files/noteName.ts": "72e0b31ba98b2293e04a0722a7eb88775a90993c1c2461bb3c3ff741fd48efd7",
   "apps/mobile/features/console/files/noteUx.ts": "14f25bd0505d776dd29663b1c9a549b8c9ef8c071a09bf01e204d4ba83448dd5",
   "apps/mobile/features/console/files/owners.ts": "44bff83e5712fbdfb07e77ee28a3404629268d24108906a7e8819e216548455b",
-  "apps/mobile/features/console/files/paths.ts": "2ae852ca1500fcee0b1a4963e8c273867405f08ce444c255c33d3ce8829e4f6f",
+  "apps/mobile/features/console/files/paths.ts": "bd00082b7c89eef7c991609af903bd71efdc4adfa09225233605c2a269d532f3",
   "apps/mobile/features/console/files/pluginSuggest.ts": "e731dd410d034747d6e7c420c38e43f0da1b88d53fe19fbe4b7f15729da4db20",
   "apps/mobile/features/console/files/sheet/cellNotes.ts": "c6b45692770f9e096a445f721a8d2e16cea216a45642b16389d0798dd0613ace",
   "apps/mobile/features/console/files/sheet/cellSheetDom.ts": "485edf94b4bb698f0a82c9fab49c8d0743d7d4f46d34d7b0125369b7eb130d72",
