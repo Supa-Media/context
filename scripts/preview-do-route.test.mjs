@@ -225,15 +225,17 @@ function runDeleteStep(state, closedFlag) {
   const dir = mkdtempSync(join(tmpdir(), "preview-delete-step-"));
   try {
     const calls = join(dir, "calls");
+    const envFile = join(dir, "github_env");
     writeFileSync(calls, "");
+    writeFileSync(envFile, "");
     writeFileSync(join(dir, "gh"), state === null ? "#!/bin/sh\nexit 1\n" : `#!/bin/sh\necho ${state}\n`);
     writeFileSync(join(dir, "node"), `#!/bin/sh\necho "$@" >> "${calls}"\n`);
     for (const name of ["gh", "node"]) chmodSync(join(dir, name), 0o755);
     const run = spawnSync("bash", ["-c", script], {
       encoding: "utf8",
-      env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: repository, PR: "801", ...(closedFlag ? { PREVIEW_PR_CLOSED: "true" } : {}) },
+      env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_ENV: envFile, GITHUB_REPOSITORY: repository, PR: "801", ...(closedFlag ? { PREVIEW_PR_CLOSED: "true" } : {}) },
     });
-    return { status: run.status, output: run.stdout + run.stderr, calls: readFileSync(calls, "utf8") };
+    return { status: run.status, output: run.stdout + run.stderr, calls: readFileSync(calls, "utf8"), env: readFileSync(envFile, "utf8") };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -245,6 +247,11 @@ test("a pull request reopened after its deploy stopped ends red, so the next pla
   assert.match(reopened.output, /reopened/);
   assert.match(reopened.output, /push/i);
   assert.equal(reopened.calls, "");
+  // The report reads this, so it does not say the kept preview was deleted.
+  assert.equal(reopened.env, "PREVIEW_PR_REOPENED=true\n");
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  const report = workflow.split("      - name: Write the preview report\n")[1];
+  assert.match(report, /if \[ "\$\{PREVIEW_PR_REOPENED:-\}" = "true" \]; then\n.*was then reopened.*\n\s+elif \[ "\$\{PREVIEW_PR_CLOSED:-\}" = "true" \]/);
 });
 
 test("the cleanup step keeps an open pull request's preview and deletes a closed one's", () => {
