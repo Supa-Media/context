@@ -501,7 +501,6 @@ async fn this_computer_is_not_reached_by_its_network_address() {
     }
 }
 
-// Threat: "a box on a server reaches another box, or the provider's own machines, through the forwarder".
 // Threat: "a bot sends what it read to a website its environment does not name".
 #[tokio::test]
 async fn a_network_rule_lets_only_its_websites_through() {
@@ -548,6 +547,7 @@ async fn a_network_rule_lets_only_its_websites_through() {
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
 }
 
+// Threat: "a box on a server reaches another box, or the provider's own machines, through the forwarder".
 #[tokio::test]
 async fn a_server_reaches_no_private_address() {
     for ip in [
@@ -652,7 +652,7 @@ async fn any_other_website_passes_through_unopened() {
     let (stream, _) = near.accept().await.unwrap();
     let out = TcpStream::connect(to).await.unwrap();
     let (mut there, _) = website.accept().await.unwrap();
-    let going = tokio::spawn(through(stream, out));
+    let going = tokio::spawn(through(stream, out, None));
     let head = read_head(&mut s).await.unwrap();
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
     s.write_all(b"not opened").await.unwrap();

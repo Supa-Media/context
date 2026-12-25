@@ -29,6 +29,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio_rustls::TlsAcceptor;
 
+mod name;
+
 /// Signs with the machine's key. Only the text built in `signing_text` ever reaches it.
 pub type Sign = Arc<dyn Fn(&[u8]) -> [u8; 64] + Send + Sync>;
 
@@ -294,14 +296,24 @@ async fn connection(mut stream: TcpStream, shared: Arc<Shared>) {
         return say(&mut stream, "403 Forbidden").await;
     }
     match reach(&host, port, shared.spec.server).await {
-        Some(website) if !came_back(&website) => through(stream, website).await,
+        Some(website) if !came_back(&website) => {
+            let name = shared.spec.only.is_some().then_some(host.as_str());
+            through(stream, website, name).await
+        }
         _ => say(&mut stream, "502 Bad Gateway").await,
     }
 }
 
-/// A website that is not one of the run's: what it and the program say to each other, as it is.
-async fn through(mut stream: TcpStream, mut website: TcpStream) {
+/// A website that is not one of the run's: what it and the program say to each other, as it is. With a `name`, only
+/// once the connection itself is for that website (`name.rs`).
+async fn through(mut stream: TcpStream, mut website: TcpStream, name: Option<&str>) {
     say(&mut stream, "200 Connection established").await;
+    if let Some(name) = name {
+        let named = name::is(&mut stream, &mut website, name);
+        if !matches!(tokio::time::timeout(PATIENCE, named).await, Ok(Some(()))) {
+            return;
+        }
+    }
     let _ = tokio::io::copy_bidirectional(&mut stream, &mut website).await;
 }
 

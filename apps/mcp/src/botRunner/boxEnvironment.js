@@ -34,7 +34,7 @@ export function some(names) {
 
 const REACH = {
   none: () => "Your environment closes every other website, so a request to one is refused.",
-  allowlist: (hosts) => `Your environment lets you reach ${hosts.length > 0 ? `these other websites and no more, over https only: ${some(hosts)}` : "no other website"}. A request to any other is refused.`,
+  allowlist: (hosts) => `Your environment lets you reach ${hosts.length > 0 ? `these other websites and no more, over https only: ${some(hosts)}` : "no other website"}. A request to any other is refused.${hosts.length > 0 ? " To open one in Playwright, launch it with channel: \"chromium\": its headless shell is refused." : ""}`,
   full: () => "Every other website is open to you.",
 };
 
