@@ -180,7 +180,7 @@ export function reachesGatewaySuite(root, changed) {
 }
 
 /** Does any changed file fall under this suite's list in .github/change-filters.yml? */
-function reachesSuite(root, suite, changed) {
+export function reachesSuite(root, suite, changed) {
   const yamlPath = join(root, CHANGE_FILTERS);
   if (!existsSync(yamlPath)) throw new Error(`${CHANGE_FILTERS} is missing, so the ${suite} change filter cannot be read`);
   const filter = changeFilter(readFileSync(yamlPath, "utf8"), suite);
@@ -494,7 +494,7 @@ function parseArgs(argv) {
 }
 
 // Node realpaths `argv[1]` for a symlinked launch, so compare realpaths, not strings.
-function isDirectRun(moduleUrl, argvPath) {
+export function isDirectRun(moduleUrl, argvPath) {
   if (!argvPath) return false;
   try {
     return fileURLToPath(moduleUrl) === realpathSync(argvPath);

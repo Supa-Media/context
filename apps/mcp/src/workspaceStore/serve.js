@@ -46,7 +46,7 @@ import { SearchAskRefused } from "./searchIndex.js";
 import { MeaningAskRefused } from "./meaningIndex.js";
 import { OpensRefused } from "./opens.js";
 import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listing.js";
-import { withLookupBody, withLookupSheets } from "./lookupBody.js";
+import { pathLookup } from "./metricsLookup.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
 import { serveBotCheck, withArrival } from "./serveBotCheck.js";
@@ -535,8 +535,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(answer);
       }
       case "ws.rows.lookup":
-        // An edit's lookup carries its note's Markdown, a metrics ask's its sheets' sizes (`lookupBody.js`): this reader's found rows only.
-        return Response.json(await settledAnswer(store, () => withLookupSheets(store, withLookupBody(store, lookUp(rows, fields, "path", store.members ?? null, store.access ?? null), fields), fields)));
+        // An edit's lookup carries its note's Markdown, a metrics ask's its sheets and their notes (`metricsLookup.js`): this reader's only.
+        return Response.json(await settledAnswer(store, () => pathLookup(store, fields, { judgeFor, answerFacts, lookUp })));
       case "ws.rows.resolve":
         return Response.json(await settledAnswer(store, () => lookUp(rows, fields, "noteId", store.members ?? null)));
       case "ws.rows.names":

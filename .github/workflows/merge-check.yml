@@ -87,6 +87,15 @@ jobs:
           restore-keys: |
             app-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/tsconfig.json') }}-
 
+      # The same for `The Convex deploy typecheck passes`.
+      - name: Restore the Convex typecheck
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/convex/.tsbuildinfo
+          key: convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-
+
       # The names below are the ones fast-guards.yml's steps read.
       # `node scripts/precheck.mjs --self-test` fails when one is missing.
       - name: pnpm check

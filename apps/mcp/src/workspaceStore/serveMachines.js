@@ -90,7 +90,7 @@ function assign(store, fields) {
     : { chat: String(fields.chat ?? ""), askerId: String(fields.askerId ?? ""), jobId: String(fields.jobId ?? "") };
   // "Ask me first" is the owner's own yes, kept here: never a caller's word that it was given.
   const ask = bot !== null
-    ? { ...asked, bot, fromOwner: bot.ownerId === machine.ownerId, tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, computerUse: false }
+    ? { ...asked, bot, fromOwner: bot.ownerId === machine.ownerId, tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, dedicated: fields.dedicated === true, computerUse: false }
     : node
       ? { ...asked, fromOwner: true, tool: fields.tool, folder: fields.kind === "turn" ? WORK_FOLDER : (fields.folder ?? WORK_FOLDER), computerUse: false }
       : { ...asked, fromOwner: fields.fromOwner === true, tool: fields.tool, folder: fields.folder, approved: machines.approved(machineId, asked), computerUse: fields.computerUse === true };
@@ -257,8 +257,9 @@ export async function serveMachineCall(store, op, fields) {
       }
       case MACHINE_OPS.SET: {
         // Whose bots may run on a computer is its own owner's choice, the workspace's owner's never: the caller
-        // names who is acting (`by`), and a change to `bots` by anyone else, or by nobody named, is refused.
-        if (fields.patch && Object.hasOwn(fields.patch, "bots") && (typeof fields.by !== "string" || store.machines.get(fields.id)?.ownerId !== fields.by)) {
+        // names who is acting (`by`), and a change to `bots` by anyone else, or by nobody named, is refused. So is
+        // `dedicated`, which lets their bots use the computer's own sign-ins.
+        if (fields.patch && (Object.hasOwn(fields.patch, "bots") || Object.hasOwn(fields.patch, "dedicated")) && (typeof fields.by !== "string" || store.machines.get(fields.id)?.ownerId !== fields.by)) {
           return refused(store.machines.get(fields.id) ? "not_allowed" : "unknown_machine");
         }
         const machine = store.machines.set(fields.id, fields.patch);
@@ -312,7 +313,7 @@ export async function serveMachineCall(store, op, fields) {
       case MACHINE_OPS.FOR_BOT:
         // The machines a bot's run could start on now: its owner's own, or the one named (`machines.js` `machinesForBot`).
         store.machineSockets.prune?.();
-        return Response.json({ ok: true, machines: machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder }) });
+        return Response.json({ ok: true, machines: machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder, dedicated: fields.dedicated === true }) });
       case MACHINE_OPS.RUNNERS:
         // The computers a bot's card lets it use, each with what it can do (`machineRunners.js`).
         store.machineSockets.prune?.();

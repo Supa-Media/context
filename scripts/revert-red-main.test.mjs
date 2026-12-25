@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { analyse, branchFor, gitRunner, isRevertSubject, main, prFromSubject, readTarget, revertText, runsByCommit, summary } from "./revert-red-main.mjs";
+import { analyse, branchFor, RATE_LIMIT_WAIT_MS, gitRunner, isRevertSubject, main, prFromSubject, readTarget, revertText, runsByCommit, summary } from "./revert-red-main.mjs";
 
 const sha = (c) => c.repeat(40);
 const run = (head_sha, conclusion, over = {}) => ({ id: Math.random(), head_sha, event: "push", head_branch: "main", status: "completed", conclusion, ...over });
@@ -101,7 +101,7 @@ function fakeGitHub({ runs = [], commits = main5, pulls = {}, fromBranch = [], o
     const query = new URL(url).searchParams;
     const method = init.method ?? "GET";
     asked.push(`${method} ${path}${query.get("head") ? `?head=${query.get("head")}` : ""}`);
-    const reply = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+    const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
     if (method === "POST" && path === "/pulls") return reply({ number: 900, html_url: "https://github.com/o/r/pull/900", sent: JSON.parse(init.body) });
     if (method === "POST") return reply({});
     if (path.startsWith("/actions/workflows/full-checks.yml/runs")) return reply({ workflow_runs: runs });
@@ -197,6 +197,47 @@ test("by hand with a target: that merge, checked to be on main", async () => {
 test("no token: nothing is read or opened, and the run says why", async () => {
   const result = await main({ GITHUB_REPOSITORY: "o/r", GH_TOKEN: "" }, { request: () => assert.fail("no call"), git: () => assert.fail("no git"), log: () => {} });
   assert.match(result.text, /no GH_ADMIN_TOKEN/i);
+});
+
+// A clock that moves only when the script sleeps, and GitHub refusing the first `times` calls.
+function refusing(gh, { times, status = 403, message, headers = {} }) {
+  let clock = 1_800_000_000_000;
+  const slept = [];
+  let left = times;
+  const request = async (url, init) => {
+    if (left-- <= 0) return gh.request(url, init);
+    const body = JSON.stringify({ message });
+    return { ok: false, status, headers: new Headers(typeof headers === "function" ? headers(clock) : headers), json: async () => JSON.parse(body), text: async () => body };
+  };
+  return { slept, options: { request, git: fakeGit().git, log: () => {}, now: () => clock, sleep: async (ms) => { slept.push(ms); clock += ms; } } };
+}
+const LIMIT = "API rate limit exceeded for user ID 1.";
+const redMain = () => fakeGitHub({ runs: [run(sha("b"), "failure"), run(sha("a"), "success")], pulls: { 98: { title: "Change b", body: "Project: SUPA-1" } } });
+
+test("GitHub's hourly limit is waited out, and the revert is still opened (2026-12-24, 11:34 PM ET)", async () => {
+  const reset = (clock) => ({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(clock / 1000 + 1800) });
+  const { slept, options } = refusing(redMain(), { times: 1, message: LIMIT, headers: reset });
+  const result = await main(env, options);
+  assert.equal(result.url, "https://github.com/o/r/pull/900");
+  assert.deepEqual(slept, [1_801_000]);
+});
+
+test("a limit that never lifts ends the run by its deadline, in GitHub's words", async () => {
+  const { slept, options } = refusing(redMain(), { times: Infinity, message: LIMIT });
+  await assert.rejects(main(env, options), /full-checks\.yml\/runs failed \(HTTP 403\): API rate limit exceeded/);
+  assert.equal(slept.reduce((sum, ms) => sum + ms, 0), RATE_LIMIT_WAIT_MS);
+});
+
+test("a 403 that is not the limit, a missing permission say, fails at once and names itself", async () => {
+  const { slept, options } = refusing(redMain(), { times: Infinity, message: "Resource not accessible by\n::personal access token" });
+  await assert.rejects(main(env, options), /\(HTTP 403\): Resource not accessible by ::personal access token$/);
+  assert.deepEqual(slept, []);
+});
+
+test("the job outlasts the wait, and a wait does not hold up a revert asked for by hand", () => {
+  const text = readFileSync(new URL("../.github/workflows/revert-red-main.yml", import.meta.url), "utf8");
+  assert.ok(Number(/timeout-minutes: (\d+)/.exec(text)[1]) * 60_000 >= RATE_LIMIT_WAIT_MS + 5 * 60_000);
+  assert.match(text, /group: revert-red-main-\$\{\{ inputs\.target \|\| 'auto' \}\}\n/);
 });
 
 test("git gets the token in its environment only, never in its arguments", () => {

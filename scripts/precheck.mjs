@@ -679,13 +679,14 @@ if (process.argv.includes("--self-test")) {
   if (skipTypes) console.log("precheck: no changed file reaches the app, so this bot machine skips the app typecheck. The merge check runs it.");
   const typed = skipTypes ? Promise.resolve(null) : runShell("typecheck", TYPECHECK, { ...env, NODE_OPTIONS: TYPECHECK_HEAP }).then(stamp("app typecheck"));
   if (testsWait() && !skipTypes) console.log("precheck: this machine is short on memory, so the tests start after the typecheck.");
-  const [guards, typecheck, architecture, tests] = await Promise.all([
+  const [guards, typecheck, convex, architecture, tests] = await Promise.all([
     runGuards(env).then(stamp("fast guards")),
     typed,
+    typed.then(() => runShell("convex", "node scripts/precheck-convex.mjs", env)).then(stamp("Convex typecheck")),
     runShell("architecture", architectureCommand(ref), env).then(stamp("architecture check")),
     (testsWait() ? typed : Promise.resolve()).then(() => runShell("tests", "node scripts/precheck-tests.mjs", env)).then(stamp("reached tests")),
   ]);
-  const groups = [guards, typecheck, architecture, tests].filter(Boolean);
+  const groups = [guards, typecheck, convex, architecture, tests].filter(Boolean);
   for (const group of groups) {
     console.log(`precheck: ${group.name} ${group.code === 0 ? "passed" : "failed"} in ${(group.ms / 1000).toFixed(1)}s`);
   }
