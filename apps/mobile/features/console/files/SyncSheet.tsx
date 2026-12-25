@@ -124,8 +124,7 @@ export function SyncSheet({
 
   /*
     A sheet about nothing closes itself — the queue draining while it is open
-    is the ordinary way that happens, and it is good news. `RecentSheet` makes
-    the same rule for the same reason: a sheet with nothing in it is a dead end
+    is the ordinary way that happens, and it is good news. A sheet with nothing in it is a dead end
     whose only way out is a scrim somebody has to guess at.
   */
   useEffect(() => {
@@ -355,7 +354,6 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
   warnText: { color: colors.warnText },
   critText: { color: colors.critText },
 
-  /* The sheet: `RecentSheet`'s geometry, because it is the same kind of object. */
   scrim: {
     flexGrow: 1,
     justifyContent: "flex-end",

@@ -49,7 +49,7 @@ export function consoleSyncSlot({
     that opens a sheet naming the notes. `SyncPill` renders nothing when
     there is nothing to say, which is almost always.
 
-    `browsing`, as the Recent sheet is: the sheet's rows open notes, and
+    `browsing`, because the sheet's rows open notes, and
     Browse is where a note is opened. `AppFrame` refuses the slot at a
     pointer density on its own, where the strip and `SaveMark` say it.
   */

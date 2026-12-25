@@ -309,3 +309,14 @@ describe("the privacy policy describes Tex in texts and group chats", () => {
     expect(termsContent.sections.some((entry) => entry.title === "Tex in group chats")).toBe(true);
   });
 });
+
+/** Steve Jobs' condition for phone alerts beyond staff (SUPA-376): the policy names Expo and Apple and what they get. */
+describe("the privacy policy describes alerts on an iPhone", () => {
+  test("names who carries them, everything they are given, and how to stop them", () => {
+    const text = privacyContent.sections.flatMap((section) => section.body).find((body) => body.startsWith("If you turn on alerts for new messages")) ?? "";
+    for (const said of ["the app gives Expo your phone's Apple alert address", "when you open the app, until you turn alerts off or sign out", "the sender's name or @handle", "and a random id to Expo, which passes the alert to Apple", "never send them what the message says", "Alerts are off until you turn them on", "signing out or deleting your account deletes the address", "we delete it within 30 days", "a one-way code made from the address, with an id for the account last using that phone", "We keep it after you turn alerts off or sign out, and delete it when that account is deleted"]) {
+      expect(text).toContain(said);
+    }
+    expect(privacyContent.sections.find((section) => section.title === "Sharing")?.body.join("\n")).toContain("Expo and Apple (alerts on your iPhone)");
+  });
+});
