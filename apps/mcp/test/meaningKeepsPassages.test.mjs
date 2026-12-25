@@ -358,8 +358,8 @@ test("a build that stops at any write leaves the note as it was or whole, in mem
   }
 });
 
-// Sabotage: write a note outside `whole`, and its passages keep the change its own row never had.
-test("a change that stops partway and is then undone leaves nothing of itself", { skip }, async () => {
+// Sabotage: write a note outside `whole`.
+test("the tables and the answers agree, whichever write stopped", { skip }, async () => {
   const text = long(60);
   const asks = [...meaningPassages("plans/a.md", text).slice(0, 2), "lantern"];
   const right = await fresh("plans/a.md", SHARED, text);
@@ -374,7 +374,6 @@ test("a change that stops partway and is then undone leaves nothing of itself", 
       more = await kept.stopped(n);
       if (!more) assert.ok(n > 2, `${name}: every write was stopped in turn (${n})`);
       undo(kept);
-      // The query settles it, with no build first.
       assert.deepEqual(answers(kept.meaning, asks), answers(right.meaning, asks), `${name}, write ${n}: the answers`);
       assert.deepEqual(kept.held(), right.held(), `${name}, write ${n}: the tables`);
     }

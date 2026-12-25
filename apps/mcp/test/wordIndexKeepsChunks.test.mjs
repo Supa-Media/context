@@ -205,7 +205,6 @@ test("a build that stops at any write leaves the note as it was or whole, and th
         const [{ waiting }] = kept.query("SELECT (SELECT COUNT(*) FROM ws_search_dirty_rows) + (SELECT COUNT(*) FROM ws_search_dirty_keys) AS waiting");
         assert.ok(waiting > 0, `${name}, write ${n}: still on the log`);
       }
-      // Moved and re-tiered before the next build: nothing of the old place is left in either table.
       kept.place("own/c.md");
       kept.catchUp();
       assert.deepEqual(kept.held(), (await fresh("own/c.md", SHARED, name === "cut and renamed" ? "# Plan\n\nshort\n" : after)).held(), `${name}, write ${n}: the next build`);
