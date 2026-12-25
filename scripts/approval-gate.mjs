@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Merge check holds a medium or large pull request until its approvals name the exact commit
- * (Torvalds and Bug Basher, 2026-12-25; docs/decisions/repository-and-review.md, "Medium and large changes wait for
- * their approvals"). Three Size L changes had merged with none that morning (context#2014, #1537, #2020).
+ * Merge check holds a large pull request until its approvals name the exact commit
+ * (Torvalds and Bug Basher, 2026-12-25; docs/decisions/repository-and-review.md, "Large changes wait for their
+ * approvals"). Three Size L changes had merged with none that morning (context#2014, #1537, #2020).
  *
  * One line, alone, in a comment or a review on the pull request:
  *
@@ -10,9 +10,10 @@
  *   Blocked: <commit> by <name>                      holds it until that name approves
  *   Urgent: <40-character commit> by <name>, because <reason>    one approver is enough
  *
- * L needs two names, M one, S none. A name counts when `.github/approvers.json` lists it and it wrote none of the
+ * L needs two names. M and S need none here: M's approval is on its brief. A name counts when `.github/approvers.json` lists it and it wrote none of the
  * pull request's commits. The size is the largest of: what the files say (`pr-size.mjs`), what the description says,
- * and what it ever said. A missing line is held. An exact undo of a commit main took in the last 24 hours passes.
+ * and what it ever said. A missing line is held. An exact undo of a commit main took in the last 24 hours
+ * passes, unless that commit was itself a revert.
  *
  * WHAT THIS CANNOT PROVE: who wrote a line. The bots post from shared GitHub accounts, so a bot can type another's
  * name. It stops accidents and leaves a record. Everything it can't read fails.
@@ -28,10 +29,11 @@ import { pathToFileURL } from "node:url";
 
 import { mergeGroupPulls } from "./check-hold-label.mjs";
 import { changed, noteOf } from "./check-pr-unchanged.mjs";
+import { isRevertSubject } from "./revert-red-main.mjs";
 import { laneOf, readSize, trippedItems } from "./pr-size.mjs";
 
 const RANK = { S: 0, M: 1, L: 2 };
-const NEEDS = { S: 0, M: 1, L: 2 };
+const NEEDS = { S: 0, M: 0, L: 2 };
 const UNDO_HOURS = 24;
 export const GATE_STEP = "Approvals name this commit";
 export const TESTS_STEP = "pnpm check";
@@ -41,36 +43,66 @@ const MAX_ATTEMPTS = 20;
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const bigger = (a, b) => (RANK[a] >= RANK[b] ? a : b);
 
-/** The Approved, Blocked and Urgent lines in one comment. Quotes, code blocks and hidden text say nothing. */
-export function readLines(body) {
+/** A line without its list marker, heading marks, bold or code marks. */
+const plain = (raw) => raw.trim().replace(/^(?:[-*+]|\d+[.)])\s+/, "").replace(/^#+\s+/, "").replace(/[*`]/g, "").trim();
+const OBJECTS = /^blocked\s*:/i;
+
+/**
+ * The Approved, Blocked and Urgent lines in one comment. Quotes, code blocks and hidden text say nothing.
+ * An approval has to be exact. An objection only has to name one of `approvers`, however it goes on, because one
+ * that is missed lets the change through; one that names nobody listed comes back with no name.
+ */
+export function readLines(body, approvers) {
   const shown = String(body ?? "")
     .replace(/<!--[\s\S]*?(-->|$)/g, "")
     .replace(/^ {0,3}(```|~~~)[\s\S]*?(^ {0,3}\1.*$|(?![\s\S]))/gm, "");
+  const names = approvers.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")).join("|");
   const found = [];
   for (const raw of shown.split(/\r?\n/)) {
-    const line = raw.trim().replace(/^[-*]\s+/, "").replace(/[*`]/g, "").trim();
-    const match = /^(approved|blocked|urgent):\s*([0-9a-f]{7,40})\s+by\s+([a-z][a-z0-9 -]*?)\s*(?:,\s*(.*)|\.)?$/i.exec(line);
+    const line = plain(raw);
+    if (OBJECTS.test(line)) {
+      const by = new RegExp(`\\bby\\s+(${names})(?![\\w-])`, "i").exec(line) ?? new RegExp(`(?<![\\w-])(${names})(?![\\w-])`, "i").exec(line);
+      found.push({ kind: "blocked", name: by ? by[1].replace(/\s+/g, " ") : "" });
+      continue;
+    }
+    // Only a full commit can approve.
+    const match = /^(approved|urgent):\s*([0-9a-f]{40})\s+by\s+([a-z][a-z0-9 -]*?)\s*(?:,\s*(.*)|\.)?$/i.exec(line);
     if (!match) continue;
     const kind = match[1].toLowerCase();
-    const sha = match[2].toLowerCase();
     const why = /^because\s+(\S.*)$/i.exec(match[4] ?? "")?.[1] ?? "";
-    // Only a full commit can approve; an objection holds however it names one.
-    if (kind !== "blocked" && sha.length !== 40) continue;
     if (kind === "approved" && match[4]) continue; // "Approved: … by X, once Y is done" is a condition, not a yes.
     if (kind === "urgent" && !why) continue;
-    found.push({ kind, sha, name: match[3], why });
+    found.push({ kind, sha: match[2].toLowerCase(), name: match[3], why });
+  }
+  // An objection inside a quote or a code block is most often a copy of an older one, so it is only mentioned.
+  const all = String(body ?? "").split(/\r?\n/).filter((raw) => OBJECTS.test(plain(raw.replace(/^[\s>]+/, "")))).length;
+  const unread = all - found.filter(({ kind }) => kind === "blocked").length;
+  if (unread > 0) found.push({ kind: "unread" });
+  return found;
+}
+
+/** One file's patch as hunks: where each starts, and its lines before and after. */
+function hunks(patch) {
+  const found = [];
+  let last = [];
+  for (const line of String(patch).split("\n")) {
+    const at = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (at) found.push({ was: { at: at[1], lines: [] }, now: { at: at[2], lines: [] } });
+    else if (found.length === 0) return [];
+    else {
+      const { was, now } = found.at(-1);
+      // "\ No newline at end of file" belongs to the line above it.
+      if (!line.startsWith("\\")) last = line.startsWith("-") ? [was] : line.startsWith("+") ? [now] : [was, now];
+      for (const side of last) side.lines.push(line.startsWith("\\") ? line : line.slice(1));
+    }
   }
   return found;
 }
 
-/** Added and removed lines of one file's patch, in order. */
-function sides(patch) {
-  const lines = String(patch).split("\n");
-  const take = (sign) => lines.filter((line) => line.startsWith(sign)).map((line) => line.slice(1)).join("\n");
-  return { added: take("+"), removed: take("-") };
-}
-
-/** Whether `files` puts back exactly what `undone` changed: the same files, each with its lines the other way round. */
+/**
+ * Whether `files` puts back exactly what `undone` changed: the same files, each with the
+ * same lines in the same places, the other way round. If main has since moved those lines, it is not exact.
+ */
 export function isExactUndo(files, undone) {
   if (files.length === 0 || files.length !== undone.length) return false;
   const swap = { added: "removed", removed: "added", modified: "modified" };
@@ -79,9 +111,9 @@ export function isExactUndo(files, undone) {
     const was = byPath.get(file.filename);
     if (!was || !swap[was.status] || file.status !== swap[was.status]) return false;
     if (typeof file.patch !== "string" || typeof was.patch !== "string") return false; // binary or too big to show
-    const now = sides(file.patch);
-    const then = sides(was.patch);
-    return now.added === then.removed && now.removed === then.added;
+    const now = hunks(file.patch);
+    const then = hunks(was.patch).map((hunk) => ({ was: hunk.now, now: hunk.was }));
+    return now.length > 0 && JSON.stringify(now) === JSON.stringify(then);
   });
 }
 
@@ -119,10 +151,15 @@ export function verdictOf(pull, rules) {
   const notes = [...pull.notes].sort((a, b) => a.at.localeCompare(b.at));
   for (const note of notes) {
     if (!rules.accounts.some((login) => same(login, note.author))) continue; // anyone may comment on a public repository
-    for (const said of readLines(note.body)) {
+    for (const said of readLines(note.body, rules.approvers)) {
+      if (said.kind === "unread") {
+        lines.push('A "Blocked:" line in a quote, a code block or hidden text doesn\'t count. To object, post it on a plain line.');
+        continue;
+      }
       const name = listed(said.name);
       if (!name) {
-        if (said.kind !== "blocked") lines.push(`"${said.name}" is not in .github/approvers.json, so that line doesn't count.`);
+        if (said.kind === "blocked") lines.push('A "Blocked:" line names nobody in .github/approvers.json, so it doesn\'t count.');
+        else lines.push(`"${said.name}" is not in .github/approvers.json, so that line doesn't count.`);
         continue;
       }
       if (said.kind !== "blocked") {
@@ -157,7 +194,12 @@ export function verdictOf(pull, rules) {
   const { size, why, problem } = sizeOf(pull);
   if (problem) return { ok: false, lines: [...lines, `Held: ${problem}`] };
   lines.push(`Size ${size}: ${why}.`);
+  if (size === "M") lines.push("No approval is needed on the commit: M's approval is on its brief.");
   if (NEEDS[size] === 0) return { ok: true, lines };
+  const known = [...rules.approvers, ...rules.bots];
+  if (!pull.builders.some((builder) => known.some((name) => same(name, builder)))) {
+    lines.push("Builder not named: no commit here names a bot, so this can't tell if an approver built it.");
+  }
 
   const names = all.map(([name]) => name);
   const urgent = all.find(([, said]) => said.kind === "urgent");
@@ -204,16 +246,31 @@ function connection(run, owner, name, number, field) {
   return found;
 }
 
-/** The commit this pull request exactly undoes, if main took it in the last day; else null. */
+/** What a description or commit message says it reverts: `{ sha, number }`, either or both undefined. */
+function revertOf(text) {
+  return {
+    sha: /\breverts commit ([0-9a-f]{40})\b/i.exec(text ?? "")?.[1],
+    number: /^\s*(?:[-*]\s+)?reverts\s+(?:[\w.-]+\/[\w.-]+)?#([1-9]\d*)\b/im.exec(text ?? "")?.[1],
+  };
+}
+
+/** Whether a merge was itself a revert, by its message or its pull request. Undoing one puts a taken-out change back. */
+function wasRevert(run, repo, sha, message) {
+  const says = (title, text) => isRevertSubject(title) || Object.values(revertOf(text)).some(Boolean);
+  if (says(message, message)) return true;
+  return rest(run, `repos/${repo}/commits/${sha}/pulls`).some((pull) => says(pull.title, pull.body));
+}
+
+/** The commit this pull request exactly undoes, if main took it in the last day and it was no revert; else null. */
 function undoneCommit(run, repo, body, files, now) {
-  let sha = /\breverts commit ([0-9a-f]{40})\b/i.exec(body ?? "")?.[1];
-  const number = /^\s*(?:[-*]\s+)?reverts\s+(?:[\w.-]+\/[\w.-]+)?#([1-9]\d*)\b/im.exec(body ?? "")?.[1];
-  if (!sha && number) sha = rest(run, `repos/${repo}/pulls/${number}`).merge_commit_sha;
+  const named = revertOf(body);
+  const sha = named.sha ?? (named.number && rest(run, `repos/${repo}/pulls/${named.number}`).merge_commit_sha);
   if (!sha) return null;
   const commit = rest(run, `repos/${repo}/commits/${sha}`);
   const age = now - Date.parse(commit.commit?.committer?.date ?? "");
   if (!(age >= 0 && age < UNDO_HOURS * 3_600_000)) return null;
   if (!Array.isArray(commit.files) || commit.files.length >= 300 || !isExactUndo(files, commit.files)) return null;
+  if (wasRevert(run, repo, sha, commit.commit.message)) return null;
   const { status } = rest(run, `repos/${repo}/compare/${sha}...main?per_page=1`);
   return status === "ahead" || status === "identical" ? sha : null;
 }

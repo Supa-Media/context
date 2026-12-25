@@ -332,7 +332,7 @@ are deliberately **not** built — do not foreclose them.
   mode without a control plane (decided by the owner, 2026-10-15).
 
 Work goes through pull requests; do not push to `main`. **Review is self-review,
-and merging is yours to do,** once a medium or large change has its approvals. For a small one nobody is waiting to approve, so a branch parked
+and merging is yours to do,** once a large change has its approvals. For any other nobody is waiting to approve, so a branch parked
 green and unmerged is not delivered, it is abandoned — a change is finished when
 it is *merged*, on green CI and never on red. Read your own diff as an adversary
 would and say what you found; a self-review that finds nothing on a non-trivial
@@ -419,8 +419,8 @@ checked is not a guard.**
      `BASE_SHA=$(git merge-base origin/main HEAD) node scripts/pr-size.mjs` prints yours. S needs no brief or
      approval, M a half-page brief and one approval, L the usual rules
      ([lanes](./docs/decisions/repository-and-review.md#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
-     `Merge check` holds M until one approver, and L until two, post `Approved: <full commit> by <name>` on the pull request
-     ([approvals](./docs/decisions/repository-and-review.md#medium-and-large-changes-wait-for-their-approvals)).
+     `Merge check` holds L until two approvers post `Approved: <full commit> by <name>` on the pull request; M's is on its brief
+     ([approvals](./docs/decisions/repository-and-review.md#large-changes-wait-for-their-approvals)).
   1. To iterate on code, open the pull request early as a draft, with auto-merge
      off, and push as often as you need: each push redeploys its preview
      sandbox. Mark it ready only when the work is finished: `pnpm check`
@@ -434,7 +434,7 @@ checked is not a guard.**
      with `GITHUB_TOKEN`; that merge does not start the deploy. Skip a pull
      request Seyi said to hold, and skip jewunetie's.
      Nothing else waits for a sign-off: a pull request merges on the
-     required checks, approvals for M and L included (Dev, 2026-11-30;
+     required checks, approvals for L included (Dev, 2026-11-30;
      [repository-and-review](./docs/decisions/repository-and-review.md#auto-merge-waits-for-no-sign-off)).
   3. After opening, do not merge or rebase main into the branch unless GitHub
      reports a merge conflict (`mergeable_state` `dirty`). Main does not

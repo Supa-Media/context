@@ -377,8 +377,8 @@ and the test that proves it moves on.
 
 ## Auto-merge waits for no sign-off
 
-_Superseded 2026-12-25 for medium and large changes, which wait for their approvals
-([below](#medium-and-large-changes-wait-for-their-approvals)). Small ones still merge on their checks alone._
+_Superseded 2026-12-25 for large changes, which wait for their approvals
+([below](#large-changes-wait-for-their-approvals)). Small and medium ones still merge on their checks alone._
 
 Every pull request merges on its required checks; no path waits for a
 person's yes (Dev, 2026-11-30: "ignore everything patrick told you").
@@ -418,7 +418,7 @@ It leaves a pull request alone when it is a draft, from a fork, jewunetie's,
 labelled `hold…` (written `hold:<bot>:<YYYY-MM-DD>`: who clears it, and when
 it lapses), or when anyone switched auto-merge off on it before. That last
 event is how a person says "not yet", and the workflow never overrides it.
-Removing the hold label turns auto-merge on. It also leaves a medium or large
+Removing the hold label turns auto-merge on. It also leaves a large
 one alone until its approvals name the head commit.
 
 **When a hold must be certain, turn the pull request back into a draft as well;
@@ -484,7 +484,7 @@ the time in the slowest tenth of pull requests that week.
 This adds no approval: which changes need one is decided elsewhere
 ([lanes](#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
 
-## Medium and large changes wait for their approvals
+## Large changes wait for their approvals
 
 Asked for by Torvalds as CTO and built by Bug Basher, 2026-12-25. Three Size L
 changes had merged that morning with no approval (context#2014, #1537, #2020):
@@ -499,18 +499,24 @@ Blocked: <commit> by Torvalds
 Urgent: <40-character commit> by Torvalds, because <reason>
 ```
 
-- **How many.** L needs two different names, M one, S none. The names are in
+- **How many.** L needs two different names. M needs none on the commit, because the
+  lanes put its approval on the brief; S needs none. The names are in
   `.github/approvers.json`: the bots that hold the engineering positions. Change
   it when a position changes hands. A name that wrote a commit on the pull
-  request doesn't count, and neither does an edited comment.
+  request doesn't count, and neither does an edited comment. When no commit names a bot,
+  the check prints "Builder not named", because it can't tell.
 - **Which size.** The largest of what the files say (`scripts/pr-size.mjs`), what
   the description says and what it ever said. No readable `Size:` line is held.
   Only Seyi's or Sayo's linked words lower a size, and the check prints that.
 - **A new commit** needs new approvals. So does a rebase.
-- **`Blocked:`** holds any size until the same name approves.
+- **`Blocked:`** holds any size until the same name approves. Any such line that
+  names an approver holds, whatever else it says. The check prints the ones it
+  didn't count.
 - **Undoing a merge.** A description that says `Reverts #N`, or names the commit,
   passes with no approval when it puts back exactly what main took in the last
-  24 hours. A revert that differs by a line needs approvals.
+  24 hours, in the same places. A revert that differs by a line, or whose lines
+  main has since moved, needs approvals or an `Urgent:` line. So does undoing a
+  revert, because that puts the broken change back.
 - **An urgent production fix** needs one `Urgent:` line, from an approver who
   didn't build it. That comment is the record, and the second review is still
   owed after the merge.
@@ -534,7 +540,9 @@ accounts, so one can type another's name, and a branch can edit
 Context to record the approval under the bot's own login, and this check to ask
 Context for it.
 
-**What would break if "simplified".** Moving the approvals to a second job that
+**What would break if "simplified".** Moving `concurrency` in
+`approval-recheck.yml` or `auto-merge-on-ready.yml` from the job to the workflow
+lets a run that does nothing cancel one that is waiting. Moving the approvals to a second job that
 `needs:` the first leaves the last green `Merge check` counting until that job
 starts, so an edit or a new hold label would not stop a merge for minutes.
 Reading the gate from the branch lets a pull request loosen its own.

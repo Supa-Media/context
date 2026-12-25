@@ -20,7 +20,7 @@
 # description and labels, and a run that finishes in that time fails
 # (scripts/check-pr-unchanged.mjs).
 #
-# A medium or large change also needs its approvals, each naming the head commit (scripts/approval-gate.mjs,
+# A large change also needs its approvals, each naming the head commit (scripts/approval-gate.mjs,
 # docs/decisions/repository-and-review.md). That step comes after `pnpm check`, so a red "Approvals name this commit"
 # means everything before it passed. approval-recheck.yml runs this job again when an approval arrives; the re-run
 # has the same trial merge, so it doesn't repeat a `pnpm check` that passed.

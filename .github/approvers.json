@@ -1,5 +1,6 @@
 {
   "approvers": ["Torvalds", "Workhorse", "Bug Basher", "Tex Worker"],
+  "bots": ["Anvil", "Closer", "Forge", "Grok Bot", "Linus", "Steve Jobs", "Urkel"],
   "accounts": ["context-bots", "lilseyi"],
   "people": ["jewunetie"]
 }

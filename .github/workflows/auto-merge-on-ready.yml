@@ -18,7 +18,7 @@
 # minutes or more. Held, fork and jewunetie's pull requests are left alone here too, and a required check that is
 # missing, still running or not green leaves it alone.
 #
-# A medium or large pull request whose approvals don't name its head commit is left alone in both places
+# A large pull request whose approvals don't name its head commit is left alone in both places
 # (scripts/approval-gate.mjs, main's copy). Merge check holds it too; asking here as well means a green Merge check
 # from before approvals were read can't let one through.
 #
@@ -43,14 +43,15 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: auto-merge-on-ready
-  cancel-in-progress: false
-
 jobs:
   sweep:
     name: Turn on auto-merge where it is missing
     if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.name == 'Approval recheck' && github.event.workflow_run.conclusion == 'success')
+    # On the job, not the workflow: GitHub keeps one waiting run for a group, so a wake-up that skips this job must not
+    # take the place of a sweep that is waiting.
+    concurrency:
+      group: auto-merge-on-ready
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

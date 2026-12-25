@@ -14,7 +14,7 @@ const HEAD = "a".repeat(40);
 const OLD = "b".repeat(40);
 const MERGED = "c".repeat(40);
 const NOW = Date.parse("2026-12-25T13:00:00Z");
-const rules = { approvers: ["Torvalds", "Workhorse", "Bug Basher", "Tex Worker"], accounts: ["context-bots", "lilseyi"], people: ["jewunetie"] };
+const rules = { approvers: ["Torvalds", "Workhorse", "Bug Basher", "Tex Worker"], accounts: ["context-bots", "lilseyi"], people: ["jewunetie"], bots: ["Anvil", "Closer", "Forge", "Grok Bot", "Linus", "Steve Jobs", "Urkel"] };
 
 const file = (filename, patch = "@@ -1 +1 @@\n-old\n+new", more = {}) => ({ filename, status: "modified", changes: 2, patch, ...more });
 const SMALL = [file("apps/mcp/src/search/rank.js"), file("apps/mcp/test/rank.test.mjs")];
@@ -65,14 +65,23 @@ const holds = (options, words = /./) => {
   assert.match(lines.join("\n"), words);
 };
 
-test("L waits for two different approvers, M for one, S for none", () => {
+test("L waits for two different approvers, S for none", () => {
   holds({}, /needs 2 more approvals/);
   holds({ comments: [yes("Torvalds")] }, /needs 1 more approval \(has Torvalds\)/);
   holds({ comments: [yes("Torvalds"), yes("torvalds")] }, /needs 1 more/);
   passes({ comments: [yes("Torvalds"), yes("Workhorse")] }, /Approved at a{40} by Torvalds and Workhorse/);
-  holds({ body: "Size: M (8)", files: MEDIUM }, /needs 1 more/);
-  passes({ body: "Size: M (8)", files: MEDIUM, reviews: [yes("Bug Basher")] });
   passes({ body: "Size: S", files: SMALL }, /Size S/);
+});
+
+test("M needs no approval on the commit, and the check says where its approval is", () => {
+  passes({ body: "Size: M (8)", files: MEDIUM }, /M's approval is on its brief/);
+  holds({ body: "Size: M (8)", files: MEDIUM, comments: [note(`Blocked: ${HEAD} by Workhorse`)] }, /Workhorse has blocked it/);
+  holds({ body: "Size: M (7)", files: LARGE }, /says M, but the files make it L[\s\S]*needs 2 more/);
+});
+
+test("the check says so when the commits name no bot", () => {
+  holds({ builders: ["Claude", "lilseyi"] }, /Builder not named/);
+  for (const name of ["Forge", "Workhorse"]) assert.doesNotMatch(judge({ builders: ["Claude", name] }).lines.join("\n"), /Builder not named/);
 });
 
 test("a review counts like a comment, and every page is read", () => {
@@ -103,7 +112,7 @@ test("an edited comment approves nothing", () => {
 });
 
 test("only the exact line is an approval", () => {
-  const kinds = (body) => readLines(body).map(({ kind }) => kind);
+  const kinds = (body) => readLines(body, rules.approvers).map(({ kind }) => kind);
   assert.deepEqual(kinds(`**Approved:** \`${HEAD}\` by Tex Worker.`), ["approved"]);
   for (const body of [
     `Approved: ${HEAD.slice(0, 12)} by Torvalds`,
@@ -128,7 +137,7 @@ test("a missing or unreadable size is held, even with approvals", () => {
 
 test("a size lower than the files say is held to the files", () => {
   holds({ body: "Size: S" }, /says S, but the files make it L/);
-  holds({ body: "Size: S", files: MEDIUM }, /says S, but the files make it M/);
+  passes({ body: "Size: S", files: MEDIUM }, /says S, but the files make it M/);
   holds({ body: "Size: S", files: [file("docs/x.md", undefined, { status: "renamed", previous_filename: ".github/workflows/ci.yml" })] }, /make it L/);
 });
 
@@ -152,6 +161,24 @@ test("an objection holds it, whatever the approvals, until the same name approve
   holds({ comments: [note(`Blocked: ${OLD} by Bug Basher`), yes("Torvalds"), yes("Workhorse")] }, /has blocked it/);
 });
 
+test("an objection holds however its line goes on", () => {
+  const both = [yes("Torvalds"), yes("Workhorse")];
+  for (const rest of ["", ", the test is missing", " because it breaks", " - it breaks", ": it breaks", " (it breaks)", ". It breaks", "; it breaks", "!", " — it breaks", " and Torvalds"]) {
+    holds({ comments: [...both, note(`Blocked: ${HEAD} by Bug Basher${rest}`)] }, /Bug Basher has blocked it/);
+  }
+  for (const line of ["Blocked: by Bug Basher", "**Blocked:** Bug Basher, no tests", "- blocked : `abc` by bug  basher", "## Blocked: by Bug Basher", "1. Blocked: this commit by Bug Basher"]) {
+    holds({ comments: [...both, note(line)] }, /Bug Basher has blocked it/);
+  }
+});
+
+test("a Blocked line that doesn't count is printed", () => {
+  const both = [yes("Torvalds"), yes("Workhorse")];
+  passes({ comments: [...both, note(`Blocked: ${HEAD} by Forge`)] }, /names nobody in/);
+  passes({ comments: [...both, note(`Blocked: ${HEAD} by Torvaldson`)] }, /names nobody in/);
+  passes({ comments: [...both, note(`> Blocked: ${HEAD} by Bug Basher\n\nFixed.`)] }, /in a quote, a code block/);
+  passes({ comments: [...both, note(`\`\`\`\nBlocked: ${HEAD} by Bug Basher\n\`\`\``)] }, /in a quote, a code block/);
+});
+
 test("an urgent fix passes with one approver who didn't build it, and says so", () => {
   const urgent = (name, sha = HEAD) => note(`Urgent: ${sha} by ${name}, because sign-in is down`);
   passes({ comments: [urgent("Torvalds")] }, /URGENT, passed by Torvalds alone: sign-in is down.*still owed/);
@@ -159,16 +186,17 @@ test("an urgent fix passes with one approver who didn't build it, and says so", 
   holds({ comments: [urgent("Torvalds")], builders: ["Torvalds"] }, /wrote part/);
 });
 
-const flip = (each) => ({ ...each, status: { added: "removed", removed: "added", modified: "modified" }[each.status], patch: each.patch.replace(/^[+-]/gm, (sign) => (sign === "+" ? "-" : "+")) });
+const flip = (each) => ({ ...each, status: { added: "removed", removed: "added", modified: "modified" }[each.status], patch: each.patch.replace(/^[+-]/gm, (sign) => (sign === "+" ? "-" : "+")).replace(/^@@ -(\S+) \+(\S+) @@/gm, "@@ -$2 +$1 @@") });
 
 test("an exact undo of a commit main took in the last day needs no approval", () => {
   const merged = [file(".github/workflows/ci.yml", "@@ -1,2 +1,3 @@\n keep\n-one\n+two\n+three"), file("scripts/x.mjs", "@@ -0,0 +1 @@\n+x", { status: "added" })];
-  const undo = ({ files = merged.map(flip), hours = 2, status = "ahead", body = "Reverts #5\nSize: L" } = {}) => ({
+  const undo = ({ files = merged.map(flip), hours = 2, status = "ahead", body = "Reverts #5\nSize: L", message = "Fix x (#5)", pulls = [{ title: "Fix x", body: "Size: L" }] } = {}) => ({
     body,
     files,
     over: (path) => {
       if (path.endsWith("/pulls/5")) return { merge_commit_sha: MERGED };
-      if (path.endsWith(`/commits/${MERGED}`)) return { files: merged, commit: { committer: { date: new Date(NOW - hours * 3_600_000).toISOString() } } };
+      if (path.endsWith(`/commits/${MERGED}/pulls`)) return pulls;
+      if (path.endsWith(`/commits/${MERGED}`)) return { files: merged, commit: { message, committer: { date: new Date(NOW - hours * 3_600_000).toISOString() } } };
       if (path.includes("/compare/")) return { status };
       return undefined;
     },
@@ -183,6 +211,12 @@ test("an exact undo of a commit main took in the last day needs no approval", ()
   holds(undo({ files: [{ ...flip(merged[0]), patch: "@@ -1,3 +1,3 @@\n keep\n+one\n+extra\n-two\n-three" }, flip(merged[1])] }), /needs 2/);
   assert.equal(isExactUndo([{ ...flip(merged[0]), patch: undefined }], [merged[0]]), false, "a file too big to show proves nothing");
   assert.equal(isExactUndo([], []), false);
+  // Undoing a revert puts the broken change back, whichever way the revert is named.
+  holds(undo({ message: 'Revert "Fix x" (#5)' }), /needs 2/);
+  holds(undo({ message: "Take x out (#5)\n\nReverts #4" }), /needs 2/);
+  holds(undo({ message: `Take x out (#5)\n\nThis reverts commit ${OLD}.` }), /needs 2/);
+  holds(undo({ pulls: [{ title: "Take x out", body: "Reverts o/r#4" }] }), /needs 2/);
+  holds(undo({ pulls: [{ title: 'Revert "Fix x"', body: "" }] }), /needs 2/);
   holds({ ...undo(), comments: [note(`Blocked: ${HEAD} by Torvalds`)] }, /has blocked it/);
 });
 
@@ -209,6 +243,16 @@ test("a merge group is judged on every pull request it would land", () => {
 });
 
 // ── An approval after the checks ran ──
+
+test("lines put back in another place are not an exact undo", () => {
+  const was = file("a.js", "@@ -10,3 +10,2 @@ function one()\n {\n-  check();\n }");
+  assert.equal(isExactUndo([file("a.js", "@@ -10,2 +10,3 @@ function one()\n {\n+  check();\n }")], [was]), true);
+  assert.equal(isExactUndo([file("a.js", "@@ -40,2 +40,3 @@ function two()\n {\n+  check();\n }")], [was]), false, "another function");
+  assert.equal(isExactUndo([file("a.js", "@@ -10,2 +10,3 @@ function one()\n {\n }\n+  check();")], [was]), false, "after the brace");
+  const end = file("a.js", "@@ -1 +1 @@\n-a\n+a\n\\ No newline at end of file");
+  assert.equal(isExactUndo([file("a.js", "@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+a")], [end]), true);
+  assert.equal(isExactUndo([file("a.js", "@@ -1 +1 @@\n-a\n+a")], [end]), false);
+});
 
 const step = (name, conclusion) => ({ name, conclusion });
 const job = (gate, more = {}) => ({ id: 9, run_id: 3, run_attempt: 1, steps: [step(TESTS_STEP, "success"), step(GATE_STEP, gate)], ...more });
@@ -276,6 +320,24 @@ test("the recheck runs main's copy and holds no secret; the review signal holds 
   const signal = workflow("approval-signal.yml");
   assert.match(signal, /^permissions: \{\}$/m);
   assert.doesNotMatch(signal, /secrets\.|checkout/);
+});
+
+test("a comment that says nothing about approvals can't cancel a waiting recheck", () => {
+  const text = workflow("approval-recheck.yml");
+  assert.doesNotMatch(text, /^concurrency:/m);
+  assert.match(text, /^    concurrency:\n      group: approval-recheck-.*\n      cancel-in-progress: true$/m);
+});
+
+test("every way of writing a line that counts also wakes the recheck", () => {
+  const words = [...workflow("approval-recheck.yml").matchAll(/contains\(github\.event\.(comment\.body|changes\.body\.from), '([^']+)'\)/g)];
+  for (const from of ["comment.body", "changes.body.from"]) {
+    const wakes = (body) => words.some(([, field, word]) => field === from && body.toLowerCase().includes(word));
+    for (const body of [`**Approved**: ${HEAD} by Torvalds`, "**Blocked**: by Torvalds", "Blocked : by Torvalds", `**Urgent**: ${HEAD} by Torvalds, because x`]) {
+      assert.equal(readLines(body, rules.approvers).length, 1, body);
+      assert.equal(wakes(body), true, body);
+    }
+    assert.equal(wakes("Thanks, looks good."), false);
+  }
 });
 
 test("the approver list names the engineering positions, and both of the bots' accounts", () => {

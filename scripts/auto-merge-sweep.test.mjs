@@ -261,3 +261,9 @@ test("the sweep reads main's copy of the gate, and wakes when an approval has be
   assert.match(text, /workflows: \["Ready signal", "Approval recheck"\]/);
   assert.match(text, /workflow_run\.name == 'Approval recheck'/);
 });
+
+test("a wake-up that skips the job can't take the place of a sweep that is waiting", () => {
+  const text = read(WORKFLOW);
+  assert.doesNotMatch(text, /^concurrency:/m);
+  assert.match(text, /^    concurrency:\n      group: auto-merge-on-ready\n      cancel-in-progress: false$/m);
+});
