@@ -213,6 +213,11 @@ export async function callTool(name, args, store, scope, options = {}) {
       oriented = Object.create(oriented);
       oriented.orientCardAnswerOff = true;
     }
+    // On for everyone too: off, a check-in marks a handover notice told as it reads it, shown or not (SUPA-380).
+    if (name === "orient" && !flagOn(options.session, "mcp.handover-told-after")) {
+      oriented = Object.create(oriented);
+      oriented.orientToldOnRead = true;
+    }
     const result = await runTool(name, args, oriented, scope, options);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);

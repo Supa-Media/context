@@ -264,6 +264,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [An agent reads part of a long note, and never saves that part as the whole note](./gateway-protocol/section-reads.md)
 - [A field left blank is not given](./gateway-protocol/blank-fields.md)
 - [A bot's check-in looks each thing up once](./gateway-protocol/check-in-reads-once.md)
+- [A handover notice is told only once an answer shows it](./gateway-protocol/handover-told-after.md)
 
 ## [Markdown forms](./forms.md)
 

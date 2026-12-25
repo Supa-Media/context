@@ -381,6 +381,12 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
       return Response.json(withArrival(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }), timing));
     }
+    // Handover notices an answer has now shown, marked told for that bot alone (`botHandover.js` `told`, SUPA-380).
+    if (op === "ws.bots.told") {
+      if (store.areaRoutines?.handover === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      store.areaRoutines.handover.told(typeof fields.bot === "string" ? fields.bot : "", fields.ids);
+      return Response.json({ served: true });
+    }
     // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
     if (op === "ws.bots.position") {
       if (store.areaRoutines?.bots === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
