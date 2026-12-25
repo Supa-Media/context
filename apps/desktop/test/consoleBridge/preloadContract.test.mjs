@@ -327,6 +327,25 @@ export async function runPreloadContractChecks(check) {
     );
   }
   {
+    // The page files the note itself after ten minutes unless it hears this, and that note leaves the waiting words out.
+    const answers = (more) =>
+      installed({
+        replies: {
+          [BRIDGE_CHANNELS.stopCapture]: { ok: true, value: { sessionId: "m_1", segments: 0, frames: 7, ...more } },
+          [BRIDGE_CHANNELS.meetingsWrite]: { ok: true, value: { sessionId: "m_1", queued: true, notePath: null, rejected: null, ...more } },
+        },
+      }).bridge;
+    const write = { sessionId: "m_1", kind: "finalize", context: null, body: {} };
+    const keeps = answers({ audioWaiting: 3 });
+    check("a stopped meeting says how much audio still waits for its words", (await keeps.stopCapture()).audioWaiting === 3);
+    check("...and so does the answer to filing it", (await keeps.meetings.write(write)).audioWaiting === 3);
+    const older = answers({});
+    check(
+      "a shell that keeps no audio says nothing about it",
+      !("audioWaiting" in (await older.stopCapture())) && !("audioWaiting" in (await older.meetings.write(write))),
+    );
+  }
+  {
     const shell = installed();
     check(
       "the version-2 member is on the surface the shell exposes",

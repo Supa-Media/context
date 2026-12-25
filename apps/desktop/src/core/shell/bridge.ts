@@ -174,6 +174,11 @@ function count(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
+/** Audio still waiting for its words. Absent from a shell that keeps none, and the page reads that as "nothing waits". */
+function waiting(source: Record<string, unknown>): { audioWaiting?: number } {
+  return source.audioWaiting === undefined ? {} : { audioWaiting: count(source.audioWaiting) };
+}
+
 function sentence(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
@@ -358,6 +363,7 @@ function writeAckFrom(payload: unknown, sessionId: string): MeetingWriteAck {
       source.rejected === null || source.rejected === undefined
         ? null
         : { code: text(rejected.code), message: text(rejected.message) },
+    ...waiting(source),
   };
 }
 
@@ -374,6 +380,7 @@ function summaryFrom(payload: unknown): CaptureSummary {
     // which is exactly what it knew.
     frames: count(source.frames),
     pending: count(source.pending),
+    ...waiting(source),
   };
 }
 
