@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("../src/heavy-lock.sh", import.meta.url));
@@ -484,4 +484,21 @@ test("with helper classes off, tsc, vitest, jest and expo by name run straight t
     assert.doesNotMatch(r.stderr, /waiting/);
   }
   holder.kill();
+});
+
+test("a repository can leave a heavy command to GitHub: exit 3 stops it before it takes a slot, and anything else runs it", async (t) => {
+  const b = box(t);
+  mkdirSync(join(b.repo, "scripts"));
+  const rule = (body) => writeFileSync(join(b.repo, "scripts", "bot-machine.mjs"), body);
+  const cwd = join(b.repo, "src", "deep");
+  const env = { PATH: `${b.env.PATH}:${dirname(process.execPath)}` };
+  rule('if (process.argv.slice(2).join(" ") === "refuse jest --ci") { console.error("GitHub runs it"); process.exit(3); }');
+  const refused = await b.run(["jest", "--ci"], { ...env, FAKE_ID: "refused" }, cwd).done;
+  assert.deepEqual([refused.code, refused.stderr.trim()], [3, "GitHub runs it"]);
+  assert.equal(b.started("refused"), false);
+  assert.equal((await b.run(["jest"], { ...env, FAKE_ID: "allowed" }, cwd).done).code, 0);
+  assert.equal((await b.run(["jest", "--ci"], { ...env, HEAVY_LOCK_HELD: "1", FAKE_ID: "nested" }, cwd).done).code, 0, "a precheck's own runs are never asked");
+  rule("throw new Error('broken')");
+  assert.equal((await b.run(["jest", "--ci"], { ...env, FAKE_ID: "broken" }, cwd).done).code, 0, "a broken rule never blocks");
+  for (const id of ["allowed", "nested", "broken"]) assert.ok(b.started(id), id);
 });

@@ -42,6 +42,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { fileURLToPath } from "node:url";
 import { changeFilter, matches, workspacePaths } from "./check-ci-path-gates.mjs";
 import { appPackages, importsOf } from "./import-reach.mjs";
+import { fullRunReason, onBotMachine } from "./bot-machine.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GATEWAY = "apps/mcp";
@@ -59,6 +60,18 @@ const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
  * are left to CI, which runs the full suites and proves them there.
  */
 export const CAPS = { gateway: 100, mobile: 150, convex: 60 };
+
+/**
+ * The caps on a bot's machine, which is billed by the processor second (SUPA-403). 14 of the 30 changes merged before
+ * 2026-12-25 reached at least 100 gateway files, so the cap above is what nearly every gateway change ran. The
+ * branch's own changed tests still always run, then the ten nearest; CI runs the rest, as it does past any cap.
+ */
+export const BOT_CAPS = { gateway: 10, mobile: 10, convex: 10 };
+
+/** The caps for this machine: a person's computer, and a bot that gave a reason for a full run, keep the larger ones. */
+export function capsFor(env = process.env, bot = onBotMachine(env)) {
+  return bot && !fullRunReason(env) ? BOT_CAPS : CAPS;
+}
 
 const byPath = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const compare = (a, b) => (a === b ? 0 : a < b ? -1 : 1);
@@ -329,6 +342,7 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
   const diffBase = base ?? defaultBase(root);
   const changed = changedFiles(root, diffBase);
   const failed = [];
+  const caps = capsFor();
 
   const report = (name, { reached, total, run, left, skipped, distances = new Map() }) => {
     if (skipped) {
@@ -350,7 +364,7 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
   const suites = [
     {
       name: "gateway",
-      cap: CAPS.gateway,
+      cap: caps.gateway,
       select() {
         if (!existsSync(join(root, GATEWAY))) return { skipped: `${GATEWAY} is not in this checkout` };
         const { tests, total } = selectGateway({ root, changed });
@@ -361,7 +375,7 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
     },
     {
       name: "mobile",
-      cap: CAPS.mobile,
+      cap: caps.mobile,
       select() {
         const { tests, skipped } = selectMobile({ root, changed });
         return skipped ? { skipped } : { reached: tests };
@@ -370,7 +384,7 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
     },
     {
       name: "convex",
-      cap: CAPS.convex,
+      cap: caps.convex,
       select() {
         const { tests, skipped } = selectConvex({ root, base: diffBase, changed });
         return skipped ? { skipped } : { reached: tests };

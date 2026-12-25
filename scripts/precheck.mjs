@@ -39,6 +39,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { fullRunReason, onBotMachine } from "./bot-machine.mjs";
+import { matches } from "./check-ci-path-gates.mjs";
+import { changedFiles } from "./precheck-tests.mjs";
 import { assertChainedBaseFetchRefused } from "./precheck-fetch.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -59,6 +62,26 @@ export const TYPECHECK_HEAP = "--max-old-space-size=6144";
  */
 export function testsWait(total = totalmem(), limit = process.constrainedMemory?.() ?? 0) {
   return Math.min(total, limit > 0 ? limit : Infinity) < 10 * 1024 ** 3;
+}
+/**
+ * The paths CI's `mobile-typecheck` job typechecks the app for: its own `mobile: [...]` filter in ci.yml.
+ * @param {string} yaml
+ * @returns {string[]}
+ */
+export function typecheckPaths(yaml) {
+  const list = jobSource(yaml, "mobile-typecheck")?.match(/^ +mobile: (\[.*\])$/m)?.[1];
+  if (!list) throw new Error("ci.yml's mobile-typecheck job has no mobile path filter to read");
+  return JSON.parse(list);
+}
+/**
+ * Whether a bot's machine skips the app typecheck (SUPA-403): only when CI's own job would skip it too, because no
+ * changed file is on that job's list. A cold typecheck is 122 processor seconds (measured 2026-12-24), and a bot's new
+ * worktree is always cold.
+ */
+export function skipsTypecheck(changed, { bot = onBotMachine() && !fullRunReason() } = {}) {
+  if (!bot) return false;
+  const paths = typecheckPaths(readFileSync(CI, "utf8"));
+  return !changed.some((file) => paths.some((pattern) => matches(file, pattern)));
 }
 /**
  * Local run of the architecture check CI turns on with `architecture-check: true`.
@@ -283,6 +306,11 @@ function editBeyondFetch(original, executed) {
 }
 
 function selfTest() {
+  if (!skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: true })) throw new Error("a bot machine typechecks the app for a change that can't reach it");
+  for (const file of ["apps/mobile/app/index.tsx", "packages/collaboration/src/index.js", "pnpm-lock.yaml"]) {
+    if (skipsTypecheck([file], { bot: true })) throw new Error(`a bot machine skipped the typecheck for ${file}, which CI typechecks`);
+  }
+  if (skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: false })) throw new Error("a person's precheck skipped the typecheck");
   const gib = 1024 ** 3;
   if (!testsWait(8 * gib, 0) || !testsWait(16 * gib, 8 * gib) || testsWait(16 * gib, 0)) throw new Error("precheck runs its tests beside the typecheck on a machine that can't hold both");
   const fixture = [
@@ -651,15 +679,17 @@ if (process.argv.includes("--self-test")) {
   const stamp = (name) => (code) => ({ name, code, ms: Date.now() - started });
   // The tests group runs the gateway, mobile and Convex test files this branch reaches (scripts/precheck-tests.mjs).
   // It starts beside the others, and its suites run one after another inside it.
-  const typed = runShell("typecheck", TYPECHECK, { ...env, NODE_OPTIONS: TYPECHECK_HEAP }).then(stamp("app typecheck"));
-  if (testsWait()) console.log("precheck: this machine is short on memory, so the tests start after the typecheck.");
+  const skipTypes = skipsTypecheck(changedFiles(ROOT, base));
+  if (skipTypes) console.log("precheck: no changed file reaches the app, so this bot machine skips the app typecheck, as CI does.");
+  const typed = skipTypes ? Promise.resolve(null) : runShell("typecheck", TYPECHECK, { ...env, NODE_OPTIONS: TYPECHECK_HEAP }).then(stamp("app typecheck"));
+  if (testsWait() && !skipTypes) console.log("precheck: this machine is short on memory, so the tests start after the typecheck.");
   const [guards, typecheck, architecture, tests] = await Promise.all([
     runGuards(env).then(stamp("fast guards")),
     typed,
     runShell("architecture", architectureCommand(ref), env).then(stamp("architecture check")),
     (testsWait() ? typed : Promise.resolve()).then(() => runShell("tests", "node scripts/precheck-tests.mjs", env)).then(stamp("reached tests")),
   ]);
-  const groups = [guards, typecheck, architecture, tests];
+  const groups = [guards, typecheck, architecture, tests].filter(Boolean);
   for (const group of groups) {
     console.log(`precheck: ${group.name} ${group.code === 0 ? "passed" : "failed"} in ${(group.ms / 1000).toFixed(1)}s`);
   }

@@ -370,6 +370,20 @@ esac
 big=""
 case "$name $heavy" in *" typecheck"|*" typecheck:"*|*" tsc"|*" precheck"|*" precheck:"*) big=1 ;; esac
 
+# A repository may leave a heavy command to GitHub (SUPA-403): its scripts/bot-machine.mjs, found from here up, exits 3
+# with the reason. Any other end, a crash included, never blocks the command.
+if [ -n "$heavy" ] && [ -z "${HEAVY_LOCK_HELD:-}" ]; then
+  dir=$PWD
+  while [ -n "$dir" ]; do
+    if [ -f "$dir/scripts/bot-machine.mjs" ]; then
+      node "$dir/scripts/bot-machine.mjs" refuse "$name" "$@"
+      [ $? -eq 3 ] && exit 3
+      break
+    fi
+    dir=${dir%/*}
+  done
+fi
+
 # With helper classes off, tsc, vitest, jest and expo by name run straight through, as before they were wrapped.
 [ "$classes" = 0 ] && case "$name" in tsc|vitest|jest|expo) heavy="" ;; esac
 # Not heavy, switched off, or already inside a heavy command (a script that runs pnpm again): run it now.

@@ -69,6 +69,13 @@ if (onlyFiles) {
   const unlisted = onlyFiles.filter((file) => !listed.has(file));
   if (unlisted.length) throw new Error(`--only names files that test/unit.list does not: ${unlisted.join(", ")}`);
 }
+// A bot's machine is billed by the processor second and GitHub runs these for a pull request (SUPA-403). The rule is
+// scripts/bot-machine.mjs; it is repeated here because this file also runs copied into a fixture without that one.
+if (!onlyFiles && process.env.INBOX_BOT && !process.env.CI && !process.env.BOT_FULL_RUN?.trim() && existsSync("/tmp/botrun")) {
+  console.error("Not started: this would run a whole gateway suite on a bot's machine, and GitHub runs it for a pull request.\n" +
+    'Name files with `node test/run.mjs unit --only <file...>`, or put BOT_FULL_RUN="<why>" in front.');
+  process.exit(3);
+}
 const shard = onlyFiles ? undefined : process.argv[3];
 if (shard !== undefined) {
   const [index, total] = shard.split("/").map(Number);

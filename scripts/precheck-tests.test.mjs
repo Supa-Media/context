@@ -20,7 +20,8 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONVEX_STRUCTURE_TESTS, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, selectGateway } from "./precheck-tests.mjs";
+import { fullRun, onBotMachine } from "./bot-machine.mjs";
+import { BOT_CAPS, CAPS, CONVEX_STRUCTURE_TESTS, capsFor, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, selectGateway } from "./precheck-tests.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO, "scripts/precheck-tests.mjs");
@@ -283,4 +284,33 @@ test("convexStructureTests: a change to a Convex function module runs the creden
   assert.deepEqual(convexStructureTests(["apps/convex/functions/stagingStorage.ts"]), CONVEX_STRUCTURE_TESTS);
   assert.deepEqual(convexStructureTests(["apps/convex/__tests__/stagingStorage.test.ts", "docs/staging.md"]), []);
   for (const file of CONVEX_STRUCTURE_TESTS) assert.ok(existsSync(join(dirname(fileURLToPath(import.meta.url)), "..", file)), `${file} exists`);
+});
+
+test("capsFor: only a bot's machine runs fewer tests, and a reason for a full run gives the larger caps back", () => {
+  assert.deepEqual(capsFor({}, false), CAPS);
+  assert.deepEqual(capsFor({}, true), BOT_CAPS);
+  assert.deepEqual(capsFor({ BOT_FULL_RUN: "  " }, true), BOT_CAPS, "a blank reason is no reason");
+  assert.deepEqual(capsFor({ BOT_FULL_RUN: "flaky on GitHub" }, true), CAPS);
+});
+
+test("onBotMachine: needs the runner's variable and its folder, and is never true in CI", () => {
+  assert.equal(onBotMachine({ INBOX_BOT: "x" }, REPO), true);
+  assert.equal(onBotMachine({ INBOX_BOT: "x" }, join(REPO, "no-such-folder")), false);
+  assert.equal(onBotMachine({}, REPO), false);
+  assert.equal(onBotMachine({ INBOX_BOT: "x", CI: "true" }, REPO), false);
+});
+
+test("fullRun: a whole large suite or an export is one; named files, small packages and other commands are not", () => {
+  const at = (line, dir = "") => fullRun(line.split(" ")[0], line.split(" ").slice(1), join(REPO, dir), REPO);
+  for (const [line, dir] of [
+    ["pnpm test"], ["pnpm run test"], ["pnpm test", "apps/mcp"], ["pnpm test:unit", "apps/mcp"], ["npx jest", "apps/mobile"],
+    ["pnpm exec jest --maxWorkers 2", "apps/mobile"], ["vitest run", "apps/convex"], ["pnpm exec vitest run --reporter dot", "apps/convex"],
+    ["pnpm --dir apps/mobile test"], ["pnpm -C apps/convex exec vitest run"], ["pnpm --filter @context/mcp test"], ["pnpm --filter=@context/mobile exec jest"],
+    ["pnpm exec expo export --platform web", "apps/mobile"], ["expo export", "apps/mobile"],
+  ]) assert.ok(at(line, dir), `${line} in ${dir || "."} is a full run`);
+  for (const [line, dir] of [
+    ["pnpm exec jest features/auth/signIn.test.ts", "apps/mobile"], ["pnpm exec jest --findRelatedTests a.ts", "apps/mobile"], ["pnpm exec vitest run __tests__/a.test.ts", "apps/convex"],
+    ["pnpm exec vitest list --changed main", "apps/convex"], ["pnpm test", "packages/meetings"], ["pnpm --filter @context/bot-runner test"], ["pnpm install"], ["pnpm precheck"],
+    ["pnpm typecheck", "apps/mobile"], ["pnpm --dir apps/mobile lint"], ["expo start", "apps/mobile"], ["tsc --noEmit", "apps/mobile"],
+  ]) assert.equal(at(line, dir), null, `${line} in ${dir || "."} is not a full run`);
 });

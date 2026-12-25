@@ -321,6 +321,35 @@ left to CI. CI still makes its own selection on the pull request and runs every 
 whole on main; precheck never replaces it. The selection does not see a fixture read by computed path, which
 CI still catches.
 
+## Bot machines leave full runs to GitHub
+
+_Decided 2026-12-24 (SUPA-403), from the container bill._ The bots' machines used
+681,223 processor seconds in the 24 hours to 7:00 PM ET that day, $13.62 at list
+price, against 138,951 the day before. GitHub runs the same suites for a pull
+request, and this repository is public, so its standard runners cost nothing.
+
+Measured on one bot machine, in processor seconds: 100 gateway test files GATEWAY100,
+10 files 14; the app typecheck 122 in a new worktree and 18 when repeated; the
+architecture check 3. Of 30 changes merged before the decision, 16 reached a
+gateway test and 14 of those reached over 100, so the cap was the usual size.
+
+On a bot's machine, and nowhere else (`scripts/bot-machine.mjs`: the runner's
+`INBOX_BOT` and `/tmp/botrun`, never in CI):
+
+- `pnpm precheck` runs the branch's own changed tests and the ten nearest reached
+  ones per suite (`BOT_CAPS`), not 100, 150 and 60. It skips the app typecheck
+  only when CI's `mobile-typecheck` would, read from that job's own path list. The
+  fast guards and the architecture check run whole.
+- The build lock refuses a whole gateway, Convex or mobile suite, `pnpm test` at
+  the root, and `expo export`; `apps/mcp/test/run.mjs` refuses the first when it is
+  started directly. Named files, installs, typechecks and small packages' tests run.
+- `BOT_FULL_RUN="<why>"` in front runs any of them in full.
+
+No check left GitHub. A red test past the ten now shows on the draft pull request
+instead of before the push. Removing the limits brings the bill back; the tests
+are in `scripts/precheck-tests.test.mjs`, `scripts/precheck.mjs --self-test` and
+`infra/bot-runner/test/heavySlots.test.mjs`.
+
 ## The mobile suite runs in six shards
 
 _Decided 2026-11-17._ `ci / Test Mobile App` was three shards. On the pull
