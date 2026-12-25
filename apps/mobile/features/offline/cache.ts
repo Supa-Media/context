@@ -91,8 +91,7 @@ export interface Draft {
   /** The etag the draft was typed against; `null` for a note being created. */
   baseEtag: string | null;
   savedAt: number;
-  /** The text the note joined live sync with, on a draft kept past that for words the sync record lacks (`oldDraft.ts`). */
-  took?: string;
+  took?: string; // see `oldDraft.ts`
 }
 
 function decode<T>(raw: string | null): Cached<T> | null {
