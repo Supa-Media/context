@@ -70,7 +70,7 @@ export function TileRow({ children }: { children: ReactNode }) {
   return <View style={TILES.row}>{children}</View>;
 }
 
-/** One of them: a face over its name, both on one middle. */
+/** One of them: a face over its name, both on one middle, which picking it does not move (Dev, 2026-12-25). */
 export function Tile({ label, words, on, waits = false, onPress, children, testID }: { label: string; words: string; on: boolean; waits?: boolean; onPress: () => void; children: ReactNode; testID: string }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
@@ -80,9 +80,13 @@ export function Tile({ label, words, on, waits = false, onPress, children, testI
         {children}
         <Mark mark={waits ? "yours" : null} testID={testID} />
       </View>
-      <PickedName on={on} seed={`pin:${words}`} whole>
-        <Text numberOfLines={1} style={[styles.word, { fontSize: look.sub, lineHeight: 18 }, on && styles.openWord]}>{words}</Text>
-      </PickedName>
+      <View style={TILES.name}>
+        <PickedName on={on} seed={`pin:${words}`} whole centered>
+          <Text numberOfLines={1} style={[styles.word, { fontSize: look.sub, lineHeight: 18 }, on && styles.openWord]}>{words}</Text>
+        </PickedName>
+        {/* The picked name is bold and so wider: its room is always kept, or the face over it would shift. */}
+        <Text aria-hidden numberOfLines={1} style={[styles.word, styles.openWord, TILES.room, { fontSize: look.sub }]}>{words}</Text>
+      </View>
     </PressRow>
   );
 }
@@ -100,6 +104,8 @@ export function AsksRing({ asks }: { asks: number | null }) {
 const TILES = StyleSheet.create({
   // Tex's face stands on the edge the rows' faces do.
   row: { flexDirection: "row", gap: space.x2, flexShrink: 0, paddingHorizontal: space.x2, paddingBottom: space.x2 },
+  name: { alignItems: "center" },
+  room: { height: 0, opacity: 0 },
   tile: { alignItems: "center", gap: space.x2, padding: space.x2, borderRadius: radii.card },
 });
 

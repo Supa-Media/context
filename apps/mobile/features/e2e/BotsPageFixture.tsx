@@ -59,6 +59,9 @@ const param = (name: string) => (typeof window === "undefined" ? null : new URLS
  * `?computer=waiting|running|idle`: Capabilities runs on a computer its people lend (`runs_on: computer`;
  * docs/decisions/app-and-console/computers.md), waiting for one, running on the Studio Mac, or idle. Its Computer row
  * lists these: Ada's own Mac lent to her bots, a server lent to every bot and offline, and Lin's laptop lent to none.
+ * `&logins=ask|changed|approved`: its environment's logins reach that computer, and Ada's approval is asked for, asked for
+ * again, or given (docs/decisions/app-and-console/computer-logins.md); `none|many` asks with no saved login, or eight;
+ * `bare` asks for a bot with no environment; `checking|unread` never answers, or can't be read; `moved` refuses the first Approve.
  * `&computers=none`: the workspace has no computers at all, so the list is "Any with room" and one line saying so.
  */
 const COMPUTERS: RunComputer[] = [
@@ -67,7 +70,37 @@ const COMPUTERS: RunComputer[] = [
   { id: "m-laptop", name: "Lin's laptop", state: "online", bots: "none", canBots: true, mine: false },
 ];
 const computerRun = (): Record<string, Record<string, string>> =>
-  param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10" } };
+  param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10", ...(param("logins") === null || param("logins") === "bare" ? {} : { environment: "web-app" }) } };
+
+/** Ada's approval of Capabilities' logins, kept in memory. */
+function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdraw"> {
+  const which = param("logins");
+  const HOSTS = ["github.com", "api.github.com", "api.anthropic.com", "registry.npmjs.org"];
+  const REPOS = ["example-org/web", "example-org/shared", "example-org/customer-billing-and-invoices", "example-org/warehouse-inventory-synchronisation", "example-org/mobile-app-release-automation", "example-organisation-research/monthly-reporting-pipeline", "example-org/design-system", "example-org/internal-developer-documentation"];
+  const many = [...HOSTS, "api.openai.com", "api.cloudflare.com", "sentry.example", "docs.example", "calendar.example", "warehouse.internal.example"];
+  const at = new Date(2026, 11, 25, 14, 15).getTime();
+  let given: number | null = which === "approved" || which === "changed" ? at : null;
+  let approved = which === "approved";
+  let changed: "card" | null = which === "changed" ? "card" : null;
+  let moved = which !== "moved";
+  const set = (to: boolean) => async () => {
+    if (to && !moved) {
+      moved = true;
+      return { error: "Its card or environment changed since you opened this. Read it again, then approve." };
+    }
+    [approved, changed, given] = [to, null, to ? at : null];
+    return { ok: true as const };
+  };
+  return {
+    logins: async () => {
+      if (which === "checking") return new Promise(() => undefined);
+      if (which === "unread") return { error: "Check your connection, then try again." };
+      return { version: "a".repeat(64), approved, changed, approvedAt: given, environment: which === "bare" ? null : "web-app", hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS, repos: which === "bare" ? [] : which === "many" ? REPOS : REPOS.slice(0, 2) };
+    },
+    loginsApprove: set(true),
+    loginsWithdraw: set(false),
+  };
+}
 
 /**
  * `?tex=on`: Finance is on Tex's system (SUPA-367), on Ada's Claude plan and her Mac, with a work list;
@@ -170,7 +203,7 @@ const STATUS = (): Record<string, RunStatus> => ({
   finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
   socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
   ...(param("computer") === "idle" ? { capabilities: { ...noWake(run("idle", 0, 0, 0, null)), place: { computer: null, waiting: null, chosen: param("computers") === "studio" ? { id: "m-studio", name: "Studio Mac" } : { id: "any", name: null } } } as RunStatus } : {}),
-  ...(param("computer") === "waiting" ? { capabilities: { ...noWake(run("idle", 0, 0, 0, null)), place: { computer: null, waiting: { since: Date.now() - 12 * 60_000 } } } as RunStatus } : {}),
+  ...(param("computer") === "waiting" ? { capabilities: { ...noWake(run("idle", 0, 0, 0, null)), place: { computer: null, waiting: { since: Date.now() - 12 * 60_000, ...(param("logins") === null ? {} : { reason: "loginApproval" }) } } } as RunStatus } : {}),
   ...(param("computer") === "running" ? { capabilities: { ...noWake(run("running", 0, 0, 0, null)), place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } } as RunStatus } : {}),
 });
 
@@ -223,6 +256,7 @@ function fakeRunIO(mail: Map<string, string>): BotRunIO {
   return {
     ...(param("screen")==="managed-setup"?{managed:setupFixture()}:{}),
     ...(TEX === null ? {} : fakeWork()),
+    ...(param("logins") === null ? {} : fakeLogins()),
     mail: {
       read: async (path) => ({ text: mail.get(path) ?? "# Mail\n", etag: "fixture" }),
       write: async (path, text) => { mail.set(path, text); },

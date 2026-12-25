@@ -9,7 +9,8 @@ it and checks again on every request, is a change of its own.
   spends them instead (`src/logins.rs`).
 - **Its requests go through a forwarder of its own**, on `127.0.0.1` only, at a random port, with a password made for
   the run. Requests for the websites the assignment names are opened there, signed with the machine's key and sent to
-  Context, which adds the login. Every other website passes through unopened (`src/forwarder.rs`).
+  Context, which adds the login. Every other website passes through unopened (`src/forwarder.rs`),
+  except under a server's network rule (server-boxes.md).
 - **The certificate authority that opens them is made for the run.** Its key stays in the forwarder's memory, it is
   limited to the run's websites, and it ends a day after the run does. The run trusts it through a file that also holds
   the computer's own certificates, because `SSL_CERT_FILE` and its like replace the usual ones.
