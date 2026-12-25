@@ -48,3 +48,30 @@ test("typed after everything was sent, on the version the record is at: the newe
 test("a record with words to send goes before the draft's", () => {
   expect(draftOnOpen(draft, record("# Trip\none two four "), { text: "# Trip\n", etag: "c2.doc-1.r2" })).toBe("wait");
 });
+
+// No `took`: a draft an older app left, corrected after it was written.
+const settledOn = (text: string) => [record(text, { unsent: false }), { text, etag: "c2.doc-1.r3" }] as const;
+const left = (text: string) => ({ ...draft, text });
+
+test.each([
+  ["a typo fixed", "Meet at teh park. Bring", "Meet at the park. Bring food and water for everyone."],
+  ["punctuation and case", "we go at six Then we", "We go at six. Then we eat."],
+  ["a letter put in", "see you tomorow at noon", "see you tomorrow at noon then"],
+])("a draft corrected since, with no word on what the note joined with, is cleared: %s", (_, typed, now) => {
+  expect(draftOnOpen(left(typed), ...settledOn(now))).toBe("clear");
+  expect(handOver(left(typed), record(now))).toBe("clear");
+});
+
+test.each([
+  ["a letter the record lost", "see you tomorrow at noon", "see you tomorow at noon"],
+  ["another number", "we have 100 chairs here", "we have 1000 chairs here"],
+  ["another word", "bring the red bag today", "bring the old bag today"],
+  ["a word typed between", "one two three four", "one two 3 more four"],
+])("the draft is kept: %s", (_, typed, now) => {
+  expect(draftOnOpen(left(typed), ...settledOn(now))).not.toBe("clear");
+});
+
+test("a sentence only the draft has is still offered, without doubling the word beside it", () => {
+  const offered = draftOnOpen(left("One two three. Delete me now please. Four five six."), ...settledOn("One two three. Four five six seven."));
+  expect(offered).toMatchObject({ text: "One two three. Delete me now please. Four five six seven." });
+});

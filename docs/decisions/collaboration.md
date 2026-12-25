@@ -412,7 +412,11 @@ Now the record is what this device typed (`apps/mobile/features/offline/oldDraft
 - **On opening**, a draft whose words are all in the record, in the stored note or
   in `took` is dropped. A word that was in `took` and is gone from the record was
   deleted by its person, and does not come back. Without `took` nothing says so,
-  and the draft is kept.
+  and the draft is kept. A correction that loses no letter (case, punctuation,
+  two letters swapped, one put in) still counts as held, so a typo fixed after
+  the draft was written does not bring the page back; a sentence deleted before
+  `took` was recorded is still offered, because nothing tells it from the only
+  copy of one.
 - **A draft with a word of its own** waits while the record has words to send, and
   is then offered on the two-version page, with everything else typed on this
   device in it, so "Keep mine" loses none of it.

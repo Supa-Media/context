@@ -19,6 +19,10 @@ import { alignLines } from "./merge";
  * the note as stored, and not in the text the note joined live sync with
  * (`took`). A word that was in `took` and is gone from the record was deleted
  * by the person, and must not come back.
+ *
+ * Without `took` (a draft an older app left, or a hand-over that never ran),
+ * a word the person corrected afterwards looks like a word found nowhere else.
+ * The corrections that lose no letter are recognised by themselves.
  */
 
 /** What a note's sync record says was typed on this device. */
@@ -85,15 +89,48 @@ function placesIn(draft: string[], text: string[]): number[] {
   return at.map((j, i) => (j !== -1 && ((i > 0 && at[i - 1] === j - 1) || (i + 1 < at.length && at[i + 1] === j + 1)) ? j : -1));
 }
 
+/**
+ * Whether `now` is `typed` corrected: another case or other punctuation, two
+ * neighbouring letters swapped, or one letter put in. Never a letter taken
+ * out: that is also what typing lost as live sync took over looks like
+ * (SUPA-455), and the draft may hold the only whole copy. Numbers must match.
+ */
+function corrects(now: string, typed: string): boolean {
+  const bare = (word: string) => word.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+  const a = bare(typed);
+  const b = bare(now);
+  if (a === "" || b === "") return false;
+  if (a === b) return true;
+  if (/\p{N}/u.test(a + b)) return false;
+  let same = 0;
+  while (same < a.length && a[same] === b[same]) same += 1;
+  if (a.length === b.length) return a[same] === b[same + 1] && a[same + 1] === b[same] && a.slice(same + 2) === b.slice(same + 2);
+  return b.length === a.length + 1 && a.slice(same) === b.slice(same + 1);
+}
+
+/** `places`, with each word that was corrected where it stood, between the same neighbours. */
+function correctedIn(draft: string[], text: string[], places: number[]): number[] {
+  return places.map((at, i) => {
+    if (at !== -1 || draft.length < 2) return at;
+    const before = i === 0 ? null : places[i - 1];
+    const after = i + 1 === places.length ? null : places[i + 1];
+    if (before === -1 || after === -1) return -1;
+    const j = before !== null ? before + 1 : after! - 1;
+    if (after !== null && after !== j + 1) return -1;
+    return text[j] !== undefined && corrects(text[j].trimEnd(), draft[i].trimEnd()) ? j : -1;
+  });
+}
+
 /** `text` with the words of `draft` that none of `held` has put in where they were typed, or `null` when there are none. */
-export function withOnlyCopies(text: string, draft: string, held: readonly string[]): string | null {
+export function withOnlyCopies(text: string, draft: string, held: readonly string[], corrections = false): string | null {
   const typed = wordsOf(draft);
-  const found = held.map((one) => placesIn(typed, wordsOf(one)));
+  const placed = (one: string[]) => (corrections ? correctedIn(typed, one, placesIn(typed, one)) : placesIn(typed, one));
+  const found = held.map((one) => placed(wordsOf(one)));
   const only = typed.map((_, i) => found.every((places) => places[i] === -1));
   if (!only.includes(true)) return null;
 
   const into = wordsOf(text);
-  const places = placesIn(typed, into);
+  const places = placed(into);
   const after = new Map<number, string[]>();
   let last = -1;
   typed.forEach((word, i) => {
@@ -128,7 +165,7 @@ const textsHeld = (draft: Draft, record: RecordWords, took: string | undefined):
  */
 export function handOver(draft: Draft, record: RecordWords | null, took?: string): "clear" | Draft {
   if (record === null || !sameNote(draft, record)) return draft;
-  if (withOnlyCopies(record.text, draft.text, textsHeld(draft, record, took)) === null) return "clear";
+  if (withOnlyCopies(record.text, draft.text, textsHeld(draft, record, took), (draft.took ?? record.took ?? took) === undefined) === null) return "clear";
   const joined = record.took ?? took;
   return draft.took !== undefined || joined === undefined ? draft : { ...draft, took: joined };
 }
@@ -144,7 +181,7 @@ export function draftOnOpen(draft: Draft, record: RecordWords | null, note: { te
   if (record === null || !sameNote(draft, record) || (documentId !== null && record.documentId !== null && documentId !== record.documentId)) return draft;
   // Typed on the very version the record is settled at, so after it: the newest there is.
   if (!record.unsent && draft.baseEtag === note.etag && draft.baseEtag === record.etag) return draft;
-  const all = withOnlyCopies(record.text, draft.text, [...textsHeld(draft, record, undefined), note.text]);
+  const all = withOnlyCopies(record.text, draft.text, [...textsHeld(draft, record, undefined), note.text], (draft.took ?? record.took) === undefined);
   if (all === null) return "clear";
   if (record.unsent) return "wait";
   // Never on the version now stored: as plain typing on that, live sync would draw the record over it. It is a choice to make.
