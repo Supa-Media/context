@@ -237,7 +237,7 @@ export function Composer({
       <PictureShrinker />
       {phone?.sheet}
       {heard === null ? null : (
-        <Text role="status" numberOfLines={2} style={styles.note} testID="agent-mail-heard">
+        <Text role="status" numberOfLines={phone === null ? 2 : undefined} style={styles.note} testID="agent-mail-heard">
           {heard}
         </Text>
       )}
