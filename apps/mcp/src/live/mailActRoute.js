@@ -6,6 +6,7 @@
  *   { group: { chat, name?, add?, remove? } }   a group renamed, or members added and taken out → { ok: true, chat }
  *   { reply: { thread, text } }             a line in a thread
  *   { close: thread }                       a thread closed by its id
+ *   { hand: { thread, chat | to, name } }   a thread handed to somebody else (`mailHand.js`) → { ok: true, …, open? }
  *   { rename: { thread, topic } }           a thread renamed by its id
  *   { seen: thread | "all" | "closed", at }            read up to `at`, in milliseconds, on every device of the person's
  *   { seen: thread, unread: true }           marked unread again, until they read it
@@ -52,6 +53,7 @@ import { listed, seatHere } from "../tools/notes/mailRoleTo.js";
 import { AGENT_MAIL_NOTE } from "../tools/notes/mailThread.js";
 import { toolReadNote } from "../tools/notes/read.js";
 import { keepRead } from "../tools/notes/readAhead.js";
+import { handOver } from "./mailHand.js";
 import { MAX_TEXT, SAY, sayRefusal } from "./mailSay.js";
 import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
 import { chatOf } from "../workspaceStore/mailRows/shapes.js";
@@ -62,7 +64,7 @@ const { MAX_TOPIC, mailName, parseMail } = mail;
 export { sayRefusal };
 
 
-export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "pin", "later", "closeAsks", "answerAsk", "reopen"]);
+export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "hand", "rename", "seen", "pin", "later", "closeAsks", "answerAsk", "reopen"]);
 /** A message of `MAX_TEXT` characters, each up to six bytes as JSON may escape it, and the short fields beside it. */
 const MAX_BODY_BYTES = MAX_TEXT * 6 + 4096;
 
@@ -129,6 +131,7 @@ async function openAct(store, session, laps) {
   return {
     store: able,
     session,
+    privacy,
     reader,
     byId: async (noteId) => await rowBy("resolve", "noteIds", noteId),
     byPath: async (path) => await rowBy("lookup", "paths", path),
@@ -348,8 +351,18 @@ async function perform(store, session, act, body, laps) {
   }
   const open = await openAct(store, session, laps);
   if (act === "group") return await changeGroup(open, body.group);
+  if (act === "hand") {
+    const { taken, closed } = await handOver(open, fieldsOf(body.hand, ["thread", "chat", "to", "name"]), { threadAt, start, stop });
+    laps.lap("after");
+    return { ...(await answerOf(open, taken, laps)), ...(closed ? {} : { open: true }) };
+  }
   const line = await LINES[act](open, body[act]);
   laps.lap("after");
+  return await answerOf(open, line, laps);
+}
+
+/** Where a line landed, as the page is told it. */
+async function answerOf(open, line, laps) {
   // The line is saved by now: whatever is unknown about where it landed is left out, and never said to have failed.
   const row = line === null ? null : (line.row ?? (await open.byPath(line.path).catch(() => null)));
   if (row === null || line.thread === null) return { ok: true, thread: null, chat: null, at: line === null ? Date.now() : Date.parse(line.at) };

@@ -42,12 +42,16 @@ test("refresh: only the hosts the run already injects are replaced, and never a 
   assert.ok(!JSON.stringify(injects).includes("fake-new-host"));
 });
 
-test("refresh: a skip, no answer, another harness or another model changes nothing", () => {
+test("refresh: a skip, no answer or another harness changes nothing", () => {
   assert.deepEqual(refreshedInjects(run, null), []);
   assert.deepEqual(refreshedInjects(run, { skip: "limit", paused: true }), []);
   assert.deepEqual(refreshedInjects(run, answer({ harness: "codex" })), []);
-  assert.deepEqual(refreshedInjects(run, answer({ model: "claude-opus-5-5" })), []);
   assert.deepEqual(refreshedInjects({ ...run, injectHosts: [] }, answer()), []);
+});
+
+test("refresh: a card moved to another model mid-run still renews the running harness's sign-in", () => {
+  const injects = refreshedInjects(run, answer({ model: "claude-opus-5-5" }));
+  assert.deepEqual(injects.map((each) => each.host).sort(), ["api.anthropic.com", "api.github.com", "mcp.context.lc"]);
 });
 
 test("refresh: registering again replaces each host's handler with the fresh props", () => {

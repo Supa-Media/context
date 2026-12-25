@@ -159,13 +159,20 @@ built field by field so a caller cannot slip words in.
 
 ## What a person may do from the page
 
-`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `rename`, `seen`, `pin`, `later`, `closeAsks` or `answerAsk`
+`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `hand`, `rename`, `seen`, `pin`, `later`, `closeAsks` or `answerAsk`
 (`live/mailActRoute.js`). Each
 write goes through `write action mail`, the path a bot uses, so the note stays the record. Who is acting comes from the
 session and never from the body.
 
 - **A person renames a thread they are part of**, by its id. Every other thread, such as one between two bots, is refused.
   Closing one is open to anybody who may edit its note (below).
+- **Handing a topic over is a new topic and a close, not a move** (Dev, 2026-12-24, board 13; `live/mailHand.js`). Whoever
+  takes it gets a topic of the same name with a link to the whole of the old one, and the old one closes saying who has
+  it and where, so whoever asked there is told. Mail between two sides stays between two sides, and no line moves from
+  one note to another. The new topic goes first, so a refusal changes nothing. A topic the team can't read is not handed
+  over, since a link opens nothing, and a new one in a private bot's mail is handed over but never named in the old
+  topic, which the team reads. An assistant does the same with `write action mail`: a new topic, then a close with
+  `reason` and `where`. Reversing it fails `apps/mcp/test/mailHand.test.mjs`.
 - **A new thread needs a subject and a message, from people and bots alike.** This replaces the older rule that named a
   thread after its first words. A reply needs no subject, and Tex's own chat is exempt.
 - **A reply to a thread that has moved to the archive opens a new one** with the old subject, instead of being refused
