@@ -6,8 +6,10 @@
 #![cfg(target_os = "macos")]
 
 use context_update::bundle;
-use context_update::updater::Mac;
-use context_update::Installer;
+use context_update::feed::{Arch, RELEASES};
+use context_update::fetch::Curl;
+use context_update::updater::{Config, Mac};
+use context_update::{Found, Installer, Updater};
 use semver::Version;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -160,4 +162,40 @@ fn finds_the_app_a_program_is_in() {
         Some("/Applications/Context.app".into())
     );
     assert_eq!(find("/Users/a/target/debug/context-desktop"), None);
+}
+
+/// The way back, with nothing made up but the current version: the signed app,
+/// told it is older than it is, replaces itself with the newest release on
+/// GitHub. Run it while that is an Electron one.
+#[test]
+fn the_signed_app_takes_the_last_electron_release() {
+    let Ok(installed) = std::env::var("CONTEXT_SIGNED_APP") else {
+        eprintln!("skipped: CONTEXT_SIGNED_APP is not set");
+        return;
+    };
+    let installed = PathBuf::from(installed);
+    let rule = bundle::own_requirement(&installed).expect("signed by our team");
+    let folder = tempfile::tempdir().unwrap();
+    let config = Config {
+        current: Version::new(0, 1, 0),
+        system: bundle::system_version().unwrap(),
+        arch: Arch::current(),
+        releases: RELEASES.into(),
+        folder: folder.path().join("update"),
+    };
+    let mac = Mac::at(installed.clone(), rule);
+    let now = std::time::SystemTime::now();
+    let updater = Updater::new(
+        config,
+        Box::new(Curl),
+        Some(Box::new(mac)),
+        Box::new(|| false),
+        now,
+    );
+    let found = updater.check(now);
+    assert!(matches!(found, Found::Downloaded { .. }), "{found:?}");
+    assert!(updater.install().unwrap());
+    assert!(installed
+        .join("Contents/Frameworks/Electron Framework.framework")
+        .exists());
 }

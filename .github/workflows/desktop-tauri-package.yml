@@ -53,6 +53,12 @@ jobs:
         run: |
           ditto -x -k "$RUNNER_TEMP"/signed/*-mac.zip "$RUNNER_TEMP/new"
           bash apps/desktop-tauri/packaging/move-from-old.sh 0.2.4 "$RUNNER_TEMP/new/Context.app" update
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Then go back to the released app
+        run: |
+          CONTEXT_SIGNED_APP=/Applications/Context.app cargo test --manifest-path apps/desktop-tauri/Cargo.toml \
+            -p context-update --test mac --locked -- --nocapture the_signed_app_takes_the_last_electron_release
+          /Applications/Context.app/Contents/MacOS/Context --smoke
 
   changes:
     name: Detect Tauri app changes
