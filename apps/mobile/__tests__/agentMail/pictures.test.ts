@@ -3,35 +3,43 @@
  */
 
 /**
- * A picture in a message opens in its own shape, and the thread keeps the reader's place (Dev, 2026-12-25: "whats
- * happening here?", over empty bands round an opened picture and a page that jumped).
+ * A picture in a message opens full size over the page (Dev, 2026-12-25: "why the heck would someone just want them to
+ * get bigger"), and the thread under it stays as it was.
  *
  * Sabotage, each confirmed to fail a case here:
- *  1. the shape not read before it is drawn → "its own shape";
- *  2. `WHOLE.height` not held to → "a tall one";
- *  3. `scrollFor` always answering 0 → "stays where it was pressed".
- *  4. `PRESSED_MS` not asked in `ThreadLog` → "the thread does not go to its end";
- *  5. the scroll read after the picture shrank → "puts the thread back".
+ *  1. `fitted` not held to 1 → "never past its own size";
+ *  2. Escape not taken on the way down → "Escape closes the picture and not the thread";
+ *  3. the press on the picture let through → "a press on the picture itself".
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { Image } from "react-native";
 import { createRoot, type Root } from "react-dom/client";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+import { useEscape } from "../../features/console/agentMail/data/useEscape";
 import { FAKE_PICTURE, fakeFiles } from "../../features/console/agentMail/fake/files";
 import { AttachedFiles } from "../../features/console/agentMail/parts/AttachedFiles";
-import { ThreadLog } from "../../features/console/agentMail/parts/ThreadLog";
 import { FilesContext, NoteContext } from "../../features/console/agentMail/parts/filesPort";
-import { LogPlaceContext, scrollFor } from "../../features/console/agentMail/parts/logPlace";
+import { fitted } from "../../features/console/agentMail/parts/PictureView";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;
 let host: HTMLElement;
-const picture = () => document.querySelector<HTMLElement>('[data-testid="agent-mail-picture"]')!;
+const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 30))));
+const press = async (id: string) => {
+  await act(async () => find(id)!.click());
+  await settle();
+};
+/** Escape as a browser sends it: down, then up unless nothing is there to hear it. */
+const escape = async () => {
+  for (const name of ["keydown", "keyup"]) await act(async () => void document.body.dispatchEvent(new KeyboardEvent(name, { key: "Escape", bubbles: true, cancelable: true })));
+  await settle();
+};
 
 beforeEach(() => {
   host = document.body.appendChild(document.createElement("div"));
@@ -43,93 +51,57 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-async function show(width: number, height: number, scroller: HTMLElement | null = null) {
+async function show(width: number, height: number) {
   jest.spyOn(Image, "getSize").mockImplementation(((_: string, done: (w: number, h: number) => void) => done(width, height)) as never);
-  const held: number[] = [];
+  const page = { closed: 0 };
+  const Page = () => (useEscape(() => ((page.closed += 1), true)), createElement(AttachedFiles, { files: [{ leaf: FAKE_PICTURE, name: "Ramp.png", picture: true }] as never }));
+  const metrics = { frame: { x: 0, y: 0, width: 1400, height: 900 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
   await act(async () =>
     root.render(
-      createElement(ThemeProvider, null,
-        createElement(FilesContext.Provider, { value: fakeFiles() },
-          createElement(NoteContext.Provider, { value: "note" },
-            createElement(LogPlaceContext.Provider, { value: { hold: () => void held.push(1), box: () => scroller } },
-              createElement(AttachedFiles, { files: [{ leaf: FAKE_PICTURE, name: "Ramp.png", picture: true }] as never }))))),
+      createElement(SafeAreaProvider, { initialMetrics: metrics } as never,
+        createElement(ThemeProvider, null, createElement(FilesContext.Provider, { value: fakeFiles() }, createElement(NoteContext.Provider, { value: "note" }, createElement(Page))))),
     ),
   );
   await settle();
-  return held;
+  return page;
 }
 
-test("an opened picture is drawn in its own shape, and goes back", async () => {
-  const held = await show(1600, 800);
-  expect(picture().style.width).toBe("240px");
-  await act(async () => picture().click());
-  expect([picture().style.width, picture().style.aspectRatio]).toEqual(["640px", "2"]);
-  expect(picture().getAttribute("aria-expanded")).toBe("true");
-  // The log is told, so it does not go to its end for it.
-  expect(held).toHaveLength(1);
-  await act(async () => picture().click());
-  expect(picture().style.width).toBe("240px");
+test("a press opens it over the page, and the one in the message stays as it was", async () => {
+  await show(1600, 800);
+  const was = find("agent-mail-picture")!.getAttribute("style");
+  expect(find("agent-mail-picture")!.getAttribute("aria-label")).toBe("Ramp.png, open full size");
+  await press("agent-mail-picture");
+  expect(find("agent-mail-picture-view")!.textContent).toContain("Ramp.png");
+  expect(host.contains(find("agent-mail-picture-view"))).toBe(false);
+  expect(find("agent-mail-picture")!.getAttribute("style")).toBe(was);
+  await press("agent-mail-picture-close");
+  expect(find("agent-mail-picture-view")).toBeNull();
 });
 
-test("a tall one is held to a height that leaves words around it", async () => {
-  await show(400, 800);
-  await act(async () => picture().click());
-  expect(picture().style.width).toBe("240px");
+test("a press beside it closes it, and a press on the picture itself does not", async () => {
+  await show(1600, 800);
+  await press("agent-mail-picture");
+  // The browser says how much room there is.
+  const room = find("agent-mail-picture-beside")!.firstElementChild as unknown as { __reactLayoutHandler: (event: object) => void };
+  await act(async () => room.__reactLayoutHandler({ nativeEvent: { layout: { width: 1000, height: 700 } } }));
+  await press("agent-mail-picture-full");
+  expect(find("agent-mail-picture-view")).not.toBeNull();
+  await press("agent-mail-picture-beside");
+  expect(find("agent-mail-picture-view")).toBeNull();
 });
 
-test("it stays where it was pressed, and closing it puts the thread back", async () => {
-  const scroller = document.createElement("div");
-  scroller.getBoundingClientRect = () => ({ top: 0, bottom: 600 }) as DOMRect;
-  await show(1600, 800, scroller);
-  scroller.scrollTop = 100;
-  const open = () => picture().getAttribute("aria-expanded") === "true";
-  // It opens 40 lower than it was, as a picture beside it wraps under it.
-  picture().getBoundingClientRect = () => ({ top: open() ? 240 : 200, bottom: open() ? 560 : 380 }) as DOMRect;
-  await act(async () => picture().click());
-  expect(scroller.scrollTop).toBe(140);
-  // The thread is shorter again, so the browser has moved it by the time the picture is small.
-  let at = 140;
-  let put = false;
-  Object.defineProperty(scroller, "scrollTop", { configurable: true, get: () => (open() || put ? at : 120), set: (next: number) => { put = true; at = next; } });
-  await act(async () => picture().click());
-  expect(at).toBe(100);
+test("Escape closes the picture and not the thread, and the next one is the thread's", async () => {
+  const page = await show(1600, 800);
+  await press("agent-mail-picture");
+  await escape();
+  expect([find("agent-mail-picture-view"), page.closed]).toEqual([null, 0]);
+  await escape();
+  expect(page.closed).toBe(1);
 });
 
-test("the thread does not go to its end for a picture that opened, and still does for its own foot", async () => {
-  jest.spyOn(Image, "getSize").mockImplementation(((_: string, done: (w: number, h: number) => void) => done(1600, 800)) as never);
-  const message = { message: "m1", thread: "t", kind: "reply", from: "marlow", to: "me", at: "2026-06-15T10:00:00Z", text: `Here it is.\n\n![[${FAKE_PICTURE}|Ramp.png]]` };
-  const held = { rows: [message], next: null, loading: false, failed: false, fresh: null, thread: { thread: "t", topic: "Ramp", state: "open", waiting_on: null, unread: false } };
-  const nothing = () => {};
-  await act(async () =>
-    root.render(
-      createElement(ThemeProvider, null,
-        createElement(FilesContext.Provider, { value: fakeFiles() },
-          createElement(NoteContext.Provider, { value: "note" },
-            createElement(ThreadLog, { held: held as never, me: "me", people: {}, two: false, now: Date.parse("2026-06-15T12:00:00Z"), wide: true, offline: false, onUnsent: nothing, onOlder: nothing, onEnd: nothing, onRetry: nothing, onOpenPage: nothing })))),
-    ),
-  );
-  await settle();
-  const log = document.querySelector<HTMLElement>('[data-testid="agent-mail-log"]')!;
-  const scrolls: number[] = [];
-  log.scroll = ((to: { top: number }) => void scrolls.push(to.top)) as never;
-  /** The browser says how tall what is in the log is now. */
-  const sized = (node: Element, height: number) => act(async () => (node as unknown as { __reactLayoutHandler: (event: object) => void }).__reactLayoutHandler({ nativeEvent: { layout: { width: 640, height } } }));
-  const grow = (height: number) => sized(log.firstElementChild!, height);
-  await sized(log, 600);
-  await grow(600);
-  // What it stood at was its end, and so it is again.
-  await grow(610);
-  const before = scrolls.length;
-  expect(before).toBe(2);
-  await act(async () => picture().click());
-  await grow(900);
-  expect(scrolls).toHaveLength(before);
-});
-
-test("one that would be cut off comes up as far as its top allows", () => {
-  const view = { top: 0, bottom: 600 };
-  expect(scrollFor(200, { top: 200, bottom: 500 }, view)).toBe(0);
-  expect(scrollFor(400, { top: 400, bottom: 720 }, view)).toBe(136);
-  expect(scrollFor(100, { top: 100, bottom: 900 }, view)).toBe(84);
-  expect(scrollFor(-50, { top: -50, bottom: 300 }, view)).toBe(-66);
+test("it is as large as the window lets it, whole, and never past its own size", () => {
+  const room = { width: 1000, height: 700 };
+  expect(fitted({ width: 2000, height: 1000 }, room)).toEqual({ width: 1000, height: 500 });
+  expect(fitted({ width: 700, height: 1400 }, room)).toEqual({ width: 350, height: 700 });
+  expect(fitted({ width: 40, height: 40 }, room)).toEqual({ width: 40, height: 40 });
 });
