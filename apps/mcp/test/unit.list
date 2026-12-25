@@ -368,6 +368,7 @@ test/machineInstall.test.mjs
 test/machineSignIn.test.mjs
 test/machineSockets.test.mjs
 test/machineRoutes.test.mjs
+test/machineService.test.mjs
 test/machineJobs.test.mjs
 test/machineReachAsker.test.mjs
 test/machineRunSettings.test.mjs

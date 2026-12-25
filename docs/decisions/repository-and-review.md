@@ -314,7 +314,13 @@ locally and as `ci / Architecture check` on every pull request.
   baseline entry (including a big file renamed to a new path), a raised
   number or threshold, a new `exclude` pattern, or a new `generated` entry
   fails. Adding a generated exception is a deliberate separate change run
-  with `--allow-generated-change`, never in CI.
+  with `--allow-generated-change`, never in CI, with one exception below.
+- A new `generated` entry for a `Cargo.lock` beside its `Cargo.toml` passes
+  `pnpm check`, so a new Rust app can merge. Cargo writes that file, and the
+  required check can't be overridden, even by an admin. The tool's flag accepts
+  every new `generated` entry and `exclude` pattern at once, so
+  `scripts/precheck-architecture.mjs` passes it only when nothing else is new.
+  (Torvalds, CTO, 2026-12-25.)
 - `generated` lists machine-written files with the command that writes them:
   the lockfile, the editor bundle, the reserved-name list and the design
   snapshot HTML under `docs/design/`. Those are regenerated, so splitting them
