@@ -9,6 +9,7 @@ import { CHECKOUT_PARAM, checkoutOutcomeFrom } from "@context/shared";
 import { AppFrameFixture } from "./AppFrameFixture";
 import { ConsoleSidebarNavFixture } from "./ConsoleSidebarNavFixture";
 import { NotePageFixture } from "./NotePageFixture";
+import { PhoneShellFixture } from "./PhoneShellFixture";
 import { AiLibraryFixture } from "./AiLibraryFixture";
 import { FeaturesFixture } from "./FeaturesFixture";
 import { DomainFixture } from "./DomainFixture";
@@ -99,8 +100,10 @@ export interface FixtureParams {
   /** `screen=projects`: `member` draws the page for somebody who may only read. */
   role?: string | string[];
   /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
-  /** `screen=projects`: the name of a row or card to open at once, its side panel shown. `screen=agent-mail-page`: `sheet` or `sheet-long` opens a sheet from a comment on it. */
+  /** `screen=projects`: the name of a row or card to open at once, its side panel shown. `screen=agent-mail-page`: `sheet` or `sheet-long` opens a sheet from a comment on it. `screen=rail-frame&at=computers`: the computer whose row starts open, or `add`. */
   open?: string | string[];
+  /** `screen=rail-frame&at=computers`: the panel's state, `empty`, `failed`, `states` or `long` (`ComputersPanelFixture.tsx`). */
+  computers?: string | string[];
   /** `screen=projects`: `1` draws each project's lifecycle.csv as the panel's Status section, approved as Ada (on for everyone). */
   lifecycle?: string | string[];
   /** `screen=projects` with `lifecycle=1`: `1` has Grace reach no inbox, as the gateway would list her (SUPA-201). */
@@ -260,7 +263,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The real share dialog open over a plain page, with dense invented sharing. See its own header.
   if (first(params.screen) === "share-dialog") return <ShareDialogFixture />;
   if (first(params.screen) === "vault-panel") return <VaultPanelFixture />;
-  if (first(params.screen) === "rail-frame") return <RailFrameFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} />;
+  if (first(params.screen) === "rail-frame") return <RailFrameFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} {...(first(params.computers) === undefined ? {} : { computers: first(params.computers)! })} {...(first(params.open) === undefined ? {} : { open: first(params.open)! })} />;
   if (first(params.screen) === "history-file") return <HistoryFileFixture phone={first(params.at) === "phone"} />;
   if (first(params.screen) === "tex-page") return <TexPageFixture params={params as Record<string, string | string[] | undefined>} />;
   // The console frame with the right panel on the Tex tab, fed by a local fake chat. See its own header.
@@ -291,6 +294,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "app-frame") return <AppFrameFixture />;
   if (first(params.screen) === "console-sidebar-nav") return <ConsoleSidebarNavFixture />;
   if (first(params.screen) === "note-page") return <NotePageFixture />;
+  if (first(params.screen) === "phone-shell") return <PhoneShellFixture />;
   // The same frame with real contents, for looking at. See its own header for
   // why it is a separate screen rather than a flag on the one above.
   if (first(params.screen) === "app-frame-visual") {

@@ -39,6 +39,7 @@ test/inboxFolders.test.mjs
 test/gatewaySourceGuards.test.mjs
 test/globalOrientNote.test.mjs
 test/historyRoute.test.mjs
+test/historyMirrorWrites.test.mjs
 test/historyTable.test.mjs
 test/idCopyPage.test.mjs
 test/noteIdResolve.test.mjs
@@ -289,6 +290,7 @@ test/objectFacts.test.mjs
 test/objectForwarding.test.mjs
 test/objectManifest.test.mjs
 test/objectTree.test.mjs
+test/levelRows.test.mjs
 test/objectChildren.test.mjs
 test/objectBinding.test.mjs
 test/objectBindingSetupRead.test.mjs
@@ -315,6 +317,7 @@ test/shareTokensInObjects.test.mjs
 test/accessWrite.test.mjs
 test/noteVisibilityOp.test.mjs
 test/tierWrite.test.mjs
+test/tierSeen.test.mjs
 test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
@@ -359,6 +362,12 @@ test/machineJobs.test.mjs
 test/machineReachAsker.test.mjs
 test/machineRunSettings.test.mjs
 test/machineApp.test.mjs
+test/machineWhen.test.mjs
+test/machineBots.test.mjs
+test/botOnMachine.test.mjs
+test/botOnMachineStart.test.mjs
+test/machineNotes.test.mjs
+test/machineNodeRuns.test.mjs
 test/machineTexActions.test.mjs
 test/machineGroupAsk.test.mjs
 test/machineNoLending.test.mjs
@@ -442,6 +451,7 @@ test/sectionReads.test.mjs
 test/sectionWrites.test.mjs
 test/sectionCap.test.mjs
 test/sheetCacheBudget.test.mjs
+test/sheetRoom.test.mjs
 test/sheets.test.mjs
 test/fileKinds.test.mjs
 test/orientSheets.test.mjs
@@ -787,3 +797,8 @@ test/treeChanges.test.mjs
 test/botRunnerGrants.test.mjs
 test/texBots.test.mjs
 test/texBots.workerd.test.mjs
+test/texBotDoor.test.mjs
+test/planModelDoor.test.mjs
+test/botMoveWork.test.mjs
+test/botRunOnTex.test.mjs
+test/texBotBox.test.mjs

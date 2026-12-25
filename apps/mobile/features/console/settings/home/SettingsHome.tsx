@@ -3,7 +3,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useConvex, useQuery } from "convex/react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api } from "@context/convex/_generated/api";
+import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { useCopy } from "../../../design/useCopy";
 import { CopiedTick } from "../../../design/components/CopiedTick";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -47,6 +49,8 @@ export function SettingsHome({
   const current = selectedContext(data);
   const personal = data.contexts.find((context) => context.kind === "personal" && context.role === "owner");
   const client = useConvex();
+  // The phone shell's bar says "Settings" between its keys, as every page pushed there does.
+  const named = usePhoneShell() !== null;
   const live = !data.demo && client !== undefined;
   const [values, setValues] = useState<LiveRowValues>({});
   const onValues = useCallback((next: LiveRowValues) => setValues(next), []);
@@ -71,7 +75,7 @@ export function SettingsHome({
       {live ? <TexLineSource onLine={setTexLine} /> : null}
       {live && personal !== undefined ? <QuietHoursSource workspaceId={personal.id} handle={personal.slug} onQuietHours={setQuietHours} /> : null}
       <View style={styles.page}>
-        <SettingsPage title="Settings" titleTestID="settings-home-title">
+        <SettingsPage title={named ? null : "Settings"} titleTestID="settings-home-title">
           {home.map((section) => (
             <Section
               key={section.id}
@@ -238,6 +242,7 @@ function HomeRowView({
   onSignOut?: () => void;
 }) {
   const { action } = row;
+  const inShell = usePhoneShell() !== null;
   const base = { title: row.title, value: row.line, icon: row.icon };
   switch (action.kind) {
     case "open": {
@@ -247,7 +252,8 @@ function HomeRowView({
           {...base}
           onPress={open}
           control={
-            <RowButton label={action.label} accessibilityLabel={`${action.label} ${row.title}`} onPress={open} testID={`settings-action-${row.id}`} />
+            // In the phone's three tabs the row is the key, with the mark every row that opens a page has.
+            inShell ? <Icon name="chevronRight" size={16} /> : <RowButton label={action.label} accessibilityLabel={`${action.label} ${row.title}`} onPress={open} testID={`settings-action-${row.id}`} />
           }
           testID={`settings-section-${row.id}`}
         />

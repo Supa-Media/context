@@ -14,8 +14,17 @@ The right rail is one column of buttons split by a rule:
   2026-12-16). A click in the left sidebar leaves them
   (`layout/leaveFullPage.ts`).
 - **Below the rule**: **side-panel apps**, opened in the panel beside the page,
-  never replacing it: Calendar (Meetings), Tex, the vault, an area's bot, and
-  the map's Activity and Note tabs.
+  never replacing it: Calendar (Meetings), Tex, the vault, Computers, an area's
+  bot, and the map's Activity and Note tabs.
+
+**Computers is a side panel** (Seyi, 2026-12-24: "do option A", after rejecting
+a page in the notes and a tile in mail; [computers](./computers.md)). It sits
+before the vault, drawn with the laptop, and is offered only to the owner of a
+personal workspace, whose computers it lists (`computersTarget` in
+`layout/slots.tsx`, the same condition as the Tex tab). A computer opens under
+its own row with one question; Add takes the list's place with one row back, as
+a key does in the vault. A phone has no side panel and the tab has no phone page
+yet: there the Tex page's machine screens still list and set every computer.
 
 Search opens the ⌘K palette, not the search page, and that fits the rule: the
 palette takes over the whole page (Dev, 2026-11-26, asked whether the rail's

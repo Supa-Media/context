@@ -34,6 +34,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 
 import { act } from "react";
 import { engineLinesOf } from "@context/shared/src/texContract/engineChoice.cjs";
+import type { RunComputer } from "../features/console/files/folderPage/areas/botComputers";
 import { answeringNow, answersEdit, answersOf, backupWords, placeChoices, placeWords, waitsNow, type AnswersPatch, type OwnComputer } from "../features/console/files/folderPage/areas/botAnswers";
 import { pullLink, workFact, workItemsOf, workStatus, workSummary, type WorkAct } from "../features/console/files/folderPage/areas/botWork";
 import { botRunIOOver, type BotRunIO } from "../features/console/files/folderPage/areas/useBotRunIO";
@@ -52,7 +53,7 @@ function texIO(threads: unknown[] = THREADS, computers: OwnComputer[] | null = [
   const acts: [string, string, WorkAct][] = [];
   const io: BotRunIO = {
     ...fakeIO(status("idle", 1)),
-    computers: async () => computers,
+    computers: async () => computers as readonly RunComputer[] | null,
     work: async () => ({ items: workItemsOf({ threads })! }),
     workAct: async (bot, id, what) => (acts.push([bot, id, what]), { ok: true }),
   };
@@ -107,18 +108,34 @@ describe("its status", () => {
     const { container } = await panel({ run: texIO().io, props: { ...TEX_CARD, paused: "true" } });
     expect(strip(one("agent-mail-bot-status", container).textContent)).toBe("StatusPaused");
     expect(icons(container)).toBe(1);
+    // On the right, like every other value.
+    expect(getComputedStyle(one("agent-mail-bot-status", container).querySelector("svg")!.closest("[data-testid='agent-mail-bot-status'] > div > div")!).alignSelf).toBe("flex-end");
   });
 });
 
 describe("one solid button at a time", () => {
   test("Chat goes quiet while a row is being changed, and is solid again after", async () => {
-    const chat = (container: HTMLElement) => one("bot-panel-chat", container).getAttribute("style") + one("bot-panel-chat", container).className;
     const { container } = await panel({ run: texIO().io, props: TEX_CARD, openChat: () => undefined });
-    const solid = chat(container);
+    const fill = (id: string) => getComputedStyle(one(id, container)).backgroundColor;
+    const [solid, quiet] = [fill("bot-panel-chat"), fill("bot-panel-pause")];
+    expect(solid).not.toBe(quiet);
     await press(one("bot-answers-place", container));
-    expect(chat(container)).not.toBe(solid);
+    expect([fill("bot-panel-chat"), fill("bot-answers-place-save")]).toEqual([quiet, solid]);
     await press(one("bot-answers-place-cancel", container));
-    expect(chat(container)).toBe(solid);
+    expect(fill("bot-panel-chat")).toBe(solid);
+  });
+
+  test("work to look over takes it from Chat, and a row opened after takes it from both", async () => {
+    const { container } = await panel({ run: texIO().io, props: TEX_CARD, openChat: () => undefined });
+    const fill = (id: string) => getComputedStyle(one(id, container)).backgroundColor;
+    const [solid, quiet] = [fill("bot-panel-chat"), fill("bot-panel-pause")];
+    await press(one("bot-work-t-3", container));
+    expect([fill("bot-panel-chat"), fill("bot-work-t-3-looks-good")]).toEqual([quiet, solid]);
+    await press(one("bot-answers-place", container));
+    expect([fill("bot-panel-chat"), fill("bot-work-t-3-looks-good"), fill("bot-answers-place-save")]).toEqual([quiet, quiet, solid]);
+    await press(one("bot-answers-place-cancel", container));
+    await press(one("bot-work-t-3", container));
+    expect(fill("bot-panel-chat")).toBe(solid);
   });
 });
 
@@ -240,7 +257,9 @@ describe("Work is the work list", () => {
     expect(item.say!.length).toBe(1_000);
     expect(item.say).not.toContain("\n");
     // Too long is left out, never cut: a cut answer sent back is one nobody offered.
-    expect(item.options).toEqual(["Yes", "d".repeat(80), "e", "f"]);
+    // An answer over two lines is one line in the list itself, wherever it is read (`workList.cjs`), so a tap still sends
+    // back the words the list has.
+    expect(item.options).toEqual(["Yes", "d".repeat(80), "two lines", "e"]);
   });
 
   test("answering, approving and stopping each send one act for that item", async () => {
