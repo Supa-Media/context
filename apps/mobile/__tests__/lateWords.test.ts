@@ -36,7 +36,7 @@ describe("the text that arrives, with the words typed since", () => {
     expect(late(`${BASE} three`, front + BASE, [BASE])).toBe(`${front}${BASE} three`);
   });
   test("with no common text known, both are kept and nothing is dropped", () => {
-    expect(late("# Trip\nmine here", "# Trip\ntheirs there", ["# Trip\nmine"])).toBe("# Trip\nmine\ntheirs here there");
+    expect(late("# Trip\nmine here", "# Trip\ntheirs there", ["# Trip\nmine"])).toBe("# Trip\nmine here\ntheirs there");
   });
   test("the caret stays after the words typed", () => {
     const kept = withLateWords({ shown: `${BASE} mine`, incoming: `# Trip\ntheirs\nold line\none two theirs`, own: [BASE], agreed: BASE })!;
