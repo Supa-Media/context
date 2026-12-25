@@ -113,21 +113,24 @@ const toPosition = (event) => (typeof event.to === "string" && event.to.startsWi
 
 /**
  * A seat run's turns (SUPA-254): only the lines its token names (`asks`, each a line's time and signer, checked when
- * the run was woken and claimed: an ask to a Tex-held seat from a live member or a member's bot), newer than the
- * mailbox's read mark, and each still an ask or interrupt to a position that Tex did not write. A plain note, an ack, a
+ * the run was woken and claimed: an ask to a Tex-held seat from a live member or a member's bot), and each still an ask
+ * or interrupt to a position that Tex did not write. A plain note, an ack, a
  * close, a line to "tex" by name and anyone else's line never enters, whatever else the note holds. One turn per
  * thread, so each asker gets its own answer as a reply in its own thread (`replyTo`), at most `MAX_SEAT_ANSWERS`.
+ *
+ * The mailbox's read mark (`readThrough`) does not decide: a newer ask answered by its own run moves the mark past older
+ * asks still waiting for their follow-up, and those asks are still owed an answer (Torvalds's review of #1796,
+ * 4e980369). A named ask is left out only when it is settled: closed or answered by the person, or already answered by
+ * Tex.
  */
-export function seatTurns(noteText, readThrough, asks) {
+export function seatTurns(noteText, _readThrough, asks) {
   const { events } = mail.parseMail(typeof noteText === "string" ? noteText : "");
   const lines = events.filter((event) => event.kind === "mail");
   const byKey = new Map((Array.isArray(asks) ? asks : []).map((ask) => [`${ask.at}|${ask.from}`, ask]));
-  const after = Number.isFinite(Date.parse(readThrough)) ? Date.parse(readThrough) : -Infinity;
   const states = threads.threadsOf(events);
   const fresh = lines.filter((event) => {
     if (
       !byKey.has(`${event.at}|${event.from}`) ||
-      Date.parse(event.at) <= after ||
       String(event.from).toLowerCase() === TEX ||
       event.to === TEX ||
       deliveredKind(event.mailKind) !== "ask" ||
@@ -291,10 +294,16 @@ async function serveRun(request, store, session, env, deps) {
   // After the batch, a follow-up names only the asks still unanswered: asks this run tried and did not answer, and asks
   // past the batch. Never an ask answered in this run, never after the daily limit, and at most MAX_SEAT_RETRIES times.
   if (seat !== null && !seatCapped) {
-    const again = [...turns.filter((turn) => !seatDone.has(turn)), ...leftOver]
-      .flatMap((turn) => turn.asks)
-      .filter((ask) => ask.attempt < MAX_SEAT_RETRIES)
-      .map((ask) => ({ ...ask, attempt: ask.attempt + 1 }));
+    // Only an ask this run tried and did not answer spends a follow-up; an ask past the batch keeps its count, so asks
+    // waiting for their first turn are never starved by retries they did not use (Torvalds's review of #1796, 4e980369).
+    const again = [
+      ...turns
+        .filter((turn) => !seatDone.has(turn))
+        .flatMap((turn) => turn.asks)
+        .filter((ask) => ask.attempt < MAX_SEAT_RETRIES)
+        .map((ask) => ({ ...ask, attempt: ask.attempt + 1 })),
+      ...leftOver.flatMap((turn) => turn.asks).map((ask) => ({ ...ask, attempt: ask.attempt })),
+    ];
     if (again.length > 0 && (leftOver.length > 0 || turns.some((turn) => !seatDone.has(turn)))) {
       await followUpSeatRun(env, session, seat, again, deps).catch(() => {});
     }

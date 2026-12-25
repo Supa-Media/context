@@ -263,7 +263,8 @@ test("lines from a non-member, an ownerless bot, a former member, plain notes, a
   assert.match(asked, /budget signed off/);
   for (const word of ["OWNERLESS", "OUTSIDER", "FORMER", "PLAIN", "ACK", "BYNAME", "CLOSE"]) assert.doesNotMatch(asked, new RegExp(word), word);
   assert.deepEqual(seatTurns(noteWith(NOISY), "2026-12-24T19:00:00.000Z", []), [], "a line no token names is never an ask");
-  assert.deepEqual(seatTurns(noteWith(NOISY), AT2, NAMED), [], "nothing past the read mark");
+  // The read mark does not hide a named ask still unanswered: a newer ask's own run can move it past older leftovers.
+  assert.deepEqual(seatTurns(noteWith(NOISY), AT2, NAMED).map((turn) => turn.replyTo), [AT, AT2], "named asks behind the read mark are still answered");
 });
 
 /** The door's session, store and dispatch for one run, as `texMail.test.mjs` drives it. */
@@ -384,7 +385,8 @@ test("twelve asks in twelve threads: one run answers the oldest five, marks only
   assert.deepEqual(world.read.map(([, at]) => at), [10, 11, 12, 13, 14].map((m) => `2026-12-24T20:${m}:00.000Z`));
   assert.equal(kept.length, 1, "a follow-up run is kept for the seven left");
   // Kept after the batch, naming only the seven not answered, each with its original writer and its first follow-up.
-  assert.deepEqual(kept[0][4], [15, 16, 17, 18, 19, 20, 21].map((m) => ({ at: `2026-12-24T20:${m}:00.000Z`, from: "steve-jobs", writer: "user_jon", attempt: 1 })));
+  // The seven past the batch were not tried, so they keep their follow-up count.
+  assert.deepEqual(kept[0][4], [15, 16, 17, 18, 19, 20, 21].map((m) => ({ at: `2026-12-24T20:${m}:00.000Z`, from: "steve-jobs", writer: "user_jon", attempt: 0 })));
 });
 
 test("a seat ask a run did not answer stays unread, and another run is kept for it", async () => {
@@ -471,4 +473,105 @@ test("a thread with two unanswered asks keeps both in the follow-up", async () =
   await world.run();
   assert.equal(kept.length, 1);
   assert.deepEqual(kept[0][4].map((ask) => ask.at), [AT, AT3]);
+});
+
+// Twenty waiting asks (Torvalds's review of #1796, 4e980369): asks past the batch of five are not charged a follow-up
+// they never used, so four runs of five answer all twenty and none is starved.
+test("twenty waiting asks are all answered across four runs of five, and no overflow ask is starved", async () => {
+  const at = (i) => `2026-12-24T20:${String(i).padStart(2, "0")}:00.000Z`;
+  let lines = Array.from({ length: 20 }, (_, i) => ({ at: at(i + 1), from: "steve-jobs", to: "role:pos-12", text: `[topic: Q${i + 1}] Question ${i + 1}?`, kind: "ask" }));
+  let readThrough = "2026-12-24T19:00:00.000Z";
+  let asks = lines.map((line) => ({ at: line.at, from: line.from, writer: "user_jon" }));
+  const answeredPerRun = [];
+  const keptAttempts = [];
+  let minute = 30;
+  for (let run = 0; run < 8 && asks !== null; run++) {
+    const kept = [];
+    const world = doorWorld({
+      session: seatSession({ seatRun: { ...payload().seatRun, asks } }),
+      box: { readThrough },
+      note: mailNote(lines),
+      answers: ["Answered."],
+      onWrite: (m) => lines.push({ at: `2026-12-24T21:${minute++}:00.000Z`, from: "tex", to: m.to, text: m.text, kind: m.kind, re: m.reply_to }),
+      controlPlane: { askTexSeatMail: async (...args) => (kept.push(args), { owner: "ws_mira", mailboxId: BOX }) },
+    });
+    const result = await (await world.run()).json();
+    answeredPerRun.push(result.answered ?? 0);
+    for (const [, mark] of world.read) if (Date.parse(mark) > Date.parse(readThrough)) readThrough = mark;
+    if (kept.length > 0) keptAttempts.push(kept[0][4].map((ask) => ask.attempt));
+    asks = kept.length > 0 ? kept[0][4] : null;
+  }
+  const answered = lines.filter((each) => each.from === "tex").map((each) => each.re);
+  assert.deepEqual(answeredPerRun, [5, 5, 5, 5], "four runs of five");
+  assert.equal(new Set(answered).size, 20, "all twenty asks answered, each once");
+  for (let i = 1; i <= 20; i++) assert.ok(answered.includes(at(i)), `ask ${i} answered`);
+  // Overflow asks were never tried, so no follow-up ever raised their count.
+  for (const attempts of keptAttempts) for (const attempt of attempts) assert.equal(attempt, 0);
+  assert.equal(asks, null, "nothing left to follow up");
+});
+
+// Read-mark ordering (Torvalds's review of #1796, 4e980369): a newer ask answered by its own run, before the follow-up
+// for older leftover asks runs, moves the read mark past those leftovers. The follow-up still answers them.
+test("a newer ask answered by its own run does not hide older leftover asks from their follow-up", async () => {
+  const at = (i) => `2026-12-24T20:${String(i).padStart(2, "0")}:00.000Z`;
+  let lines = Array.from({ length: 12 }, (_, i) => ({ at: at(i + 1), from: "steve-jobs", to: "role:pos-12", text: `[topic: Q${i + 1}] Question ${i + 1}?`, kind: "ask" }));
+  const asks = lines.map((line) => ({ at: line.at, from: line.from, writer: "user_jon" }));
+  let readThrough = "2026-12-24T19:00:00.000Z";
+  const advance = (world) => {
+    for (const [, mark] of world.read) if (Date.parse(mark) > Date.parse(readThrough)) readThrough = mark;
+  };
+  let minute = 30;
+  const write = (m) => lines.push({ at: `2026-12-24T21:${minute++}:00.000Z`, from: "tex", to: m.to, text: m.text, kind: m.kind, re: m.reply_to });
+  // Run one: the oldest five of the twelve, and a follow-up kept for the seven left.
+  const kept = [];
+  const first = doorWorld({
+    session: seatSession({ seatRun: { ...payload().seatRun, asks } }),
+    box: { readThrough },
+    note: mailNote(lines),
+    answers: ["Answered."],
+    onWrite: write,
+    controlPlane: { askTexSeatMail: async (...args) => (kept.push(args), { owner: "ws_mira", mailboxId: BOX }) },
+  });
+  assert.equal((await (await first.run()).json()).answered, 5);
+  advance(first);
+  assert.equal(kept.length, 1);
+  const leftovers = kept[0][4];
+  assert.deepEqual(leftovers.map((ask) => ask.at), [6, 7, 8, 9, 10, 11, 12].map(at));
+
+  // Before that follow-up runs, a newer ask arrives and its own run answers it, moving the read mark past the leftovers.
+  const newer = { at: at(20), from: "grok-bot", to: "role:pos-12", text: "[topic: New] A newer question?", kind: "ask" };
+  lines.push(newer);
+  const own = doorWorld({
+    session: seatSession({ seatRun: { ...payload().seatRun, asks: [{ at: newer.at, from: newer.from, writer: "user_jon" }] } }),
+    box: { readThrough },
+    note: mailNote(lines),
+    answers: ["Answered."],
+    onWrite: write,
+    controlPlane: { askTexSeatMail: async () => ({ owner: "ws_mira", mailboxId: BOX }) },
+  });
+  assert.equal((await (await own.run()).json()).answered, 1, "the newer ask is answered by its own run");
+  advance(own);
+  assert.equal(readThrough, newer.at, "the read mark is now past the older leftovers");
+
+  // The follow-up runs with the mark past its asks, and still answers them, five then the last two.
+  let next = leftovers;
+  const followAnswered = [];
+  for (let run = 0; run < 4 && next !== null; run++) {
+    const again = [];
+    const world = doorWorld({
+      session: seatSession({ seatRun: { ...payload().seatRun, asks: next } }),
+      box: { readThrough },
+      note: mailNote(lines),
+      answers: ["Answered."],
+      onWrite: write,
+      controlPlane: { askTexSeatMail: async (...args) => (again.push(args), { owner: "ws_mira", mailboxId: BOX }) },
+    });
+    followAnswered.push((await (await world.run()).json()).answered ?? 0);
+    advance(world);
+    next = again.length > 0 ? again[0][4] : null;
+  }
+  assert.deepEqual(followAnswered, [5, 2]);
+  const answered = lines.filter((each) => each.from === "tex").map((each) => each.re);
+  for (let i = 1; i <= 12; i++) assert.equal(answered.filter((each) => each === at(i)).length, 1, `ask ${i} answered once`);
+  assert.equal(answered.filter((each) => each === newer.at).length, 1, "the newer ask answered once");
 });
