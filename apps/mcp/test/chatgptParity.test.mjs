@@ -484,6 +484,8 @@ for (const words of REFUSAL_WORDS) {
 const everyField = new Set(allTools.flatMap(t => fieldNames(t.inputSchema)));
 for (const words of REFUSAL_WORDS) {
   const said = inChatgptNames(words);
+  // Listed because it is reworded: one that comes back as it was has lost its rewording. A tool's own name is swapped for the operation's later.
+  if (!/calendar_event|google_chat|forward_rule/.test(words)) assert.notEqual(said, words, `listed as reworded, and is not: ${words}`);
   for (const [, key] of said.matchAll(/(?<![\w"-])([a-z_]+): (?=true\b|false\b|["[{<])/g)) assert.ok(everyField.has(key), `${key}: ${said}`);
   assert.doesNotMatch(said, /fetch calendar:|\bargs \{|\bsite: \{|with site /, said);
 }
