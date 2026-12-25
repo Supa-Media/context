@@ -23,33 +23,8 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 
-/// A stand-in `claude`: answers `auth status`, reads stream-json from stdin,
-/// prints an init with the session id it was given, a tool step, waits as the
-/// brief says, echoes any mail it was sent, then a result.
-const FAKE_CLAUDE: &str = r#"#!/bin/bash
-if [ "$1" = "auth" ]; then echo '{"loggedIn": true}'; exit 0; fi
-sid=""; prev=""
-for a in "$@"; do
-  if [ "$prev" = "--session-id" ] || [ "$prev" = "--resume" ]; then sid="$a"; fi
-  prev="$a"
-done
-pwd > "$FAKE_LOG.cwd"
-printf '%s\n' "$@" > "$FAKE_LOG.argv"
-echo "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"$sid\"}"
-IFS= read -r first
-echo "$first" > "$FAKE_LOG.first"
-echo '{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Plan the fix."},{"type":"text","text":"Running the tests."},{"type":"tool_use","name":"Bash","input":{"command":"SECRET=x cargo test"}}]}}'
-secs=$(echo "$first" | sed -n 's/.*sleep:\([0-9]*\).*/\1/p')
-[ -n "$secs" ] && sleep "$secs"
-extra=""
-while IFS= read -r -t 1 line; do extra="$line"; done
-res="all done"
-case "$extra" in *Mail*vouch*) res="got mail";; esac
-echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"$res\",\"usage\":{\"input_tokens\":5,\"output_tokens\":7}}"
-# "linger": a background command left running holds the output open after the answer, as a backgrounded
-# `gh auth login` did on 2026-11-05.
-case "$first" in *linger*) (sleep 600) & ;; esac
-"#;
+/// A stand-in `claude`; the script says what it answers.
+const FAKE_CLAUDE: &str = include_str!("fake-claude.sh");
 
 struct Rig {
     _tmp: tempfile::TempDir,
@@ -409,7 +384,8 @@ async fn pairs_runs_survives_a_drop_and_resumes_the_same_session() {
         .await
         .expect("runner stopped")
         .unwrap();
-    assert!(!status.success());
+    // The desktop app reads this code as "a person disconnected it", and does not connect it again by itself.
+    assert_eq!(status.code(), Some(3));
     assert!(!r.state.join("grant").exists());
     let mut lines = String::new();
     use tokio::io::AsyncReadExt;
@@ -512,6 +488,9 @@ async fn a_background_process_never_holds_a_finished_run_open() {
     );
     let _ = runner.kill().await;
 }
+
+#[path = "real/ending.rs"]
+mod ending;
 
 /// The model and the wait after an answer come from the run's settings, so the
 /// production note changes them without a release (the owner, 2026-11-05).
@@ -668,26 +647,4 @@ async fn a_bot_runs_in_the_work_folder_with_its_own_words_and_leaves_no_grant() 
     send(&mut ws, bot_assignment("run_n2", "bot_1", "tidy")).await;
     assert_eq!(next(&mut ws, "refuse").await["code"], "rule");
     let _ = runner.kill().await;
-}
-
-// The Mac app forgets its stored grant only when the runner exits 3
-// (`EXIT_GRANT_REFUSED`, apps/desktop/src/main/machineRunner.ts).
-#[tokio::test]
-async fn a_revoked_grant_exits_3_and_any_other_goodbye_exits_1() {
-    for (reason, code, grant_kept) in [("revoked", 3, false), ("replaced", 1, true)] {
-        let r = rig();
-        let kept = r.state.join("codex-sessions/one");
-        std::fs::create_dir_all(&kept).unwrap();
-        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let mut runner = start_runner(&r, l.local_addr().unwrap().port());
-        let (mut ws, _) = accept(&r, &l, &[]).await;
-        send(&mut ws, json!({ "type": "goodbye", "reason": reason })).await;
-        let status = tokio::time::timeout(Duration::from_secs(20), runner.wait())
-            .await
-            .expect("the runner stops on a goodbye")
-            .unwrap();
-        assert_eq!(status.code(), Some(code), "{reason}");
-        assert_eq!(r.state.join("grant").exists(), grant_kept, "{reason}");
-        assert_eq!(kept.exists(), grant_kept, "{reason}");
-    }
 }
