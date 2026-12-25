@@ -100,7 +100,6 @@ const OPEN_ROWS: Record<SettingsSectionKey, { title: string; line: string; actio
   profile: { title: "Profile", line: "", action: "Change", icon: "person" },
   tex: { title: "Voice and check-ins", line: "", action: "Change", icon: "chat" },
   messages: { title: "Messages backup", line: "", action: "Manage", icon: "phone" },
-  notifications: { title: "Notifications", line: "", action: "Change", icon: "bell" },
   invitations: { title: "Invitations", line: "", action: "View", icon: "mail" },
   feedback: { title: "Crash and usage reports", line: "", action: "Change", icon: "bug" },
   spelling: { title: "Writing", line: "Markdown, spelling", action: "Change", icon: "pencil" },
@@ -154,7 +153,7 @@ export function settingsHome({ data, sections, texLine = null, live, quietHours 
   /* Account: you, everywhere. */
   const account: HomeRow[] = pick(["profile"]).map((row) => ({ ...row, line: profileLine(data.viewer.name, personal) }));
   account.push({ id: "appearance", title: "Appearance", line: null, icon: "sun", action: { kind: "appearance" } });
-  account.push(...pick(["notifications", "invitations", "spelling"]));
+  account.push(...pick(["invitations", "spelling"]));
   out.push({ id: "account", title: "Account", scope: "everywhere", rows: account });
 
   /* Tex: his number to copy, and one page for everything he does for you. */

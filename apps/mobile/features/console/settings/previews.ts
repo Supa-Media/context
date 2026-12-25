@@ -149,8 +149,6 @@ export function settingsPreview(
     case "emoji":
     case "folders":
     case "meetings":
-    // The iPhone and the gateway say whether alerts are on, and only the page itself asks them.
-    case "notifications":
     case "spelling":
     case "tex":
       return null;
