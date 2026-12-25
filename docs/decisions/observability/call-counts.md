@@ -122,12 +122,16 @@ seconds, the calls behind it were refused, and the `cost` points, which are samp
 
 - **How it is measured.** The objects' Worker names a Tail Worker, `context-heavy-calls`
   (`infra/workspace-store/heavy-calls`). Cloudflare hands it a record of each call after the call ends, with its
-  computing time. It is deployed with the objects' Worker, before it (`scripts/workspace-store-worker.mjs`).
+  computing time. It is deployed with the objects' Worker, before it (`scripts/workspace-store-worker.mjs`). If that
+  fails, the deploy prints a warning and goes on: a logging tool never holds back production.
 - **Why the object does not time itself.** Its clock stands still while it computes. context#1989 tried a timer set as
   the call ended; in production a timer is shown the time it was due, not the time it ran, so every hold read as about
   zero. In its first nine minutes live Cloudflare counted 7 calls over a second and the line logged none. The local
   runtime's timers show real time and the tests moved the clock by hand, so neither caught it. A measurement that rests
   on the clock is tried on Cloudflare before it is reviewed.
+- **Tried on Cloudflare first (context#2008, 2026-12-25).** 69 calls on a preview computed for 1.5 to 2 seconds on
+  purpose and gave 67 lines, the two missing being the overlapping calls below. Cloudflare's own figures, which are
+  sampled, held 24 of them, each within a millisecond of its line. Two calls that only waited 1.5 seconds gave no line.
 - **What the line holds.** `type` (`fetch`, `alarm`, `socket` or `other`), `op` for a fetch, `outcome`, `cpuMs`,
   `startedAt` and `object`, Cloudflare's opaque id for the object, the one on the `cost` points.
 - **What it never reads.** A record also carries the call's headers, its whole URL, every line it logged and any error's
@@ -136,10 +140,15 @@ seconds, the calls behind it were refused, and the `cost` points, which are samp
   puts the bare operation after its path (`/door?op=`).
 - **Matching a line to its gateway request.** A record has no request id. A line is matched by its object, operation and
   start time. Two calls of one operation that start at the same moment on one object cannot be told apart.
+- **When it computed.** Between `startedAt` and the line's own time in the logs. `startedAt` is Cloudflare's and can be
+  early: on the preview it was over a second before the call's code ran for 11 of 67 lines, by up to 44 seconds.
+- **Calls that overlap.** One can be charged with the other's computing: twice on the preview two calls that started in
+  the same millisecond gave one line with both calls' time, and none for the other. The total is right; which of the two
+  was heavy is not certain.
 - **What it misses.** An alarm names no step and a socket message no kind. Computing time is the whole call's: it does
   not say which part was heavy, or how many calls waited behind it.
 - **Cost.** A Tail Worker is billed for its computing time, not its requests. It runs for every call to an object, so its
-  own per-run logs stay off (`invocation_logs = false`).
+  own per-run logs stay off (`invocation_logs = false`). On the preview half its runs took about 0.1 ms or less.
 
 To read them: `workspace_call_heavy` in the logs of `context-heavy-calls`. Tests:
 `scripts/workspace-store-worker.test.mjs`.

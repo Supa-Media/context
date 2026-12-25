@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { CLASS_NAME, GATE_BINDING, RECEIVER, bundledFiles, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName, withoutNewClasses } from "./workspace-store-worker.mjs";
+import { CLASS_NAME, GATE_BINDING, RECEIVER, bundledFiles, deployReceiver, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName, withoutNewClasses } from "./workspace-store-worker.mjs";
 import receiver, { heavyLine } from "../infra/workspace-store/heavy-calls/index.js";
 import { boundElsewhere, listNamespaces } from "./wait-durable-object-home.mjs";
 import { erasedBotStores, wipeBotStores } from "../apps/mcp/src/workspaceStore/botStores.js";
@@ -261,6 +261,21 @@ test("production's objects hand their call records to the receiver, and no other
   // It runs for every call to an object: a log line for each run would cost more than the Worker.
   assert.match(toml, /^\[observability\.logs\]\ninvocation_logs = false$/m);
   assert.match(toml, /^workers_dev = false$/m);
+});
+
+test("a receiver that fails to deploy is a warning, and the objects' deploy goes on", (t) => {
+  const logged = t.mock.method(console, "log", () => {});
+  const ran = [];
+  assert.equal(deployReceiver((command, args) => ran.push([command, ...args].join(" "))), true);
+  assert.deepEqual(ran, ["pnpm exec wrangler deploy --config heavy-calls/wrangler.toml"]);
+  assert.equal(logged.mock.calls.length, 0);
+  assert.equal(deployReceiver(() => { throw Object.assign(new Error("private words"), { status: 1 }); }), false);
+  assert.match(logged.mock.calls[0].arguments[0], /^::warning::context-heavy-calls was not deployed \(exit 1\)/);
+  assert.doesNotMatch(logged.mock.calls[0].arguments[0], /private words/);
+  // The one place it is called from, before the objects' own deploy.
+  const source = readFileSync(join(ROOT, "scripts/workspace-store-worker.mjs"), "utf8");
+  const called = source.indexOf("if (config.tail_consumers) deployReceiver();");
+  assert.ok(called !== -1 && called < source.indexOf('"--secrets-file", secretsFile'));
 });
 
 const OBJECT = "0a".repeat(32);

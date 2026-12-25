@@ -26,7 +26,7 @@
  * deploys nothing when none was left out.
  * In production `deploy` first deploys the receiver of the objects' call records (infra/workspace-store/heavy-calls),
  * because Cloudflare refuses a config that names a receiver which does not exist. It holds nothing, so it goes out on
- * every run and restarts no object.
+ * every run and restarts no object. If it fails, the deploy warns and goes on with the receiver already live.
  * Only the tag is printed, never a value. Each SECRET is read from the environment, as in scripts/worker-secrets.mjs.
  *
  * The switch (GitHub environment variable `WORKSPACE_STORE_WORKER`, off unless "on"): while off the deploy
@@ -264,6 +264,20 @@ function secretsFrom(specs, env) {
   return secrets;
 }
 
+/**
+ * Puts the receiver out. It only logs, so a failure here is a warning and never stops a production deploy; if the
+ * receiver has never been deployed, Cloudflare refuses the objects' config that names it, in the next step.
+ */
+export function deployReceiver(run = execFileSync) {
+  try {
+    run("pnpm", ["exec", "wrangler", "deploy", "--config", RECEIVER_CONFIG], { cwd: STORE_DIR, stdio: "inherit" });
+    return true;
+  } catch (error) {
+    console.log(`::warning::${RECEIVER} was not deployed (exit ${error?.status ?? "unknown"}); going on with the one already live.`);
+    return false;
+  }
+}
+
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === "config") {
@@ -306,7 +320,7 @@ async function main() {
       }
     }
     const secrets = secretsFrom(specs, process.env);
-    if (config.tail_consumers) execFileSync("pnpm", ["exec", "wrangler", "deploy", "--config", RECEIVER_CONFIG], { cwd: STORE_DIR, stdio: "inherit" });
+    if (config.tail_consumers) deployReceiver();
     const outdir = mkdtempSync(join(tmpdir(), "workspace-store-"));
     const secretsFile = join(outdir, "secrets.json");
     try {
