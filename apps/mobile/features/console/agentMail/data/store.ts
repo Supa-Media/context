@@ -602,11 +602,11 @@ export class MailStore {
   private readonly moved = (thread: string, chat: string | undefined) =>
     void Promise.all([...(chat === undefined ? [] : [this.readThreads(chat)]), this.readChats("inbox", { live: true }), this.readAsks(), this.readThread(thread, this.watching === thread)]);
   /** Whether this one can be opened again as it was. With no ask in it there is nothing to ask again: a reply opens it. */
-  readonly mayReopen = (thread: string): boolean => (this.shut.get(thread)?.asks.length ?? 0) > 0;
-  /** One just marked done, open again as it was, at once; answers why not, or null. */
+  readonly mayReopen = (thread: string) => (this.shut.get(thread)?.asks.length ?? 0) > 0;
+  /** One just marked done, open again as it was, at once; answers why not, or null. A read still on its way is dropped: it would take it out again. */
   async reopen(thread: string): Promise<string | null> {
     const left = this.shut.get(thread)!;
-    this.shut.delete(thread);
+    for (const read of ["asks", "chats:inbox", `threads:${left.chat}`]) this.asking(read);
     this.set(left.back(this.state));
     const said = await this.api.reopenAsks(left.asks).catch((): AsksDone => ({ ok: false, problem: NOT_REOPENED }));
     this.moved(thread, left.chat);

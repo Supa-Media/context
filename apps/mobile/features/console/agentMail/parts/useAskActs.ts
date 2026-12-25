@@ -203,7 +203,8 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
         const to = from !== null ? (left?.thread ?? TABS) : asked === undefined ? null : rowAfter(store, asked.ask);
         if (to !== null) setNext({ ask: to, from: null });
       }
-      setSaid({ words: threads.length === 1 ? "Marking it done." : `Marking ${threads.length} done.`, chat: from });
+      const going = { words: threads.length === 1 ? "Marking it done." : `Marking ${threads.length} done.`, chat: from };
+      setSaid(going);
       /** Those that would not are kept in sight. */
       const each = async (which: readonly string[], act: (thread: string) => Promise<string | null>, not: string, plain: string) => {
         const said = await Promise.all(which.map(async (thread) => ({ thread, problem: await act(thread) })));
@@ -212,7 +213,8 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
         return said.filter((one) => one.problem === null).map((one) => one.thread);
       };
       void each(threads, (thread) => store.close(thread, chat), "isn’t marked done", NOT_CLOSED).then((done) => {
-        if (done.length === 0) return setSaid(null);
+        // Another may have been marked done since, whose line and Undo stay.
+        if (done.length === 0) return setSaid((was) => (was === going ? null : was));
         setSaid({ words: threads.length === 1 ? "Done." : `${done.length} done.`, chat: from, back: !done.every(store.mayReopen) ? undefined : () => {
           setSaid({ words: done.length === 1 ? "Open again." : `${done.length} open again.`, chat: from });
           void each(done, store.reopen.bind(store), "didn’t open again", NOT_REOPENED).then((opened) => opened.length < done.length && setSaid(null));

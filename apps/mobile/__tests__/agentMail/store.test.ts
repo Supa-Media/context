@@ -303,6 +303,26 @@ describe("answering", () => {
     await settle();
     expect([open(), asked(), count()]).toEqual([false, false, had + 1]);
   });
+  test("a read on its way when a close is undone does not take the topic out again", async () => {
+    const { store, mail } = await opened();
+    await store.readThreads(MARLOW);
+    const { threads } = mail.api;
+    let land: () => void = () => {};
+    expect(await store.close(FIRST, MARLOW)).toBeNull();
+    await settle();
+    mail.api.threads = async (...asked) => {
+      const page = await threads(...asked);
+      await new Promise<void>((done) => (land = done));
+      return page;
+    };
+    const late = store.readThreads(MARLOW);
+    await settle();
+    mail.api.reopenAsks = () => new Promise(() => {});
+    void store.reopen(FIRST);
+    land();
+    await late;
+    expect(store.get().threads[MARLOW]!.open.rows!.map((each) => each.thread)).toContain(FIRST);
+  });
   test("a closed thread moves under the fold, and a reply opens it again", async () => {
     const { store } = await opened();
     await store.readThreads(MARLOW);
