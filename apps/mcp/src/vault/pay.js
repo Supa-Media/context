@@ -164,8 +164,8 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
       inApp: true,
       message:
         waitingFor +
-        "Nothing is paid and nothing is allowed yet. This card is saved in another workspace, so no text can approve it, a yes included. " +
-        `Tell them that, what you are buying and the total, and where to approve it: ${where}. Ask them to text you once they have. ` +
+        "This call filled nothing, and this payment is not allowed yet. This card is saved in another workspace, so no text can approve it, a yes included. " +
+        `Tell them that, what you are buying and the total, and where to approve it: ${where}. Ask them to text you once they have. If you filled a card for this purchase before, also tell them, in these words: "${CHECK_SHOP}" ` +
         "Until this tool says the card is filled, never say you are paying. When they text back, fill the card again: that is how you find out whether they approved it. No answer in 10 minutes means no.",
     };
   }
