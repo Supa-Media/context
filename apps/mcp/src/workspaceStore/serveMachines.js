@@ -14,6 +14,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { botOf, MachineRefused, machinesForBot, WORK_FOLDER } from "./machines.js";
+import { machineRunners } from "./machineRunners.js";
 import { claim, isNode, notNew, runnerJobId, status, takesNode, tell } from "./nodeRuns.js";
 import { heldRun, runVersion } from "./runWait.js";
 
@@ -26,6 +27,7 @@ export const MACHINE_OPS = Object.freeze({
   SET: "ws.machine.set",
   REMOVE: "ws.machine.remove",
   CLAIM: "ws.machine.claim",
+  GIVEN: "ws.machine.given",
   ASSIGN: "ws.machine.assign",
   DELIVER: "ws.machine.deliver",
   INTERRUPT: "ws.machine.interrupt",
@@ -38,6 +40,7 @@ export const MACHINE_OPS = Object.freeze({
   SIGN_IN: "ws.machine.signIn",
   INSTALL: "ws.machine.install",
   FOR_BOT: "ws.machine.forBot",
+  RUNNERS: "ws.machine.runners",
   NOTES: "ws.machine.notes",
 });
 const OPS = new Set(Object.values(MACHINE_OPS));
@@ -139,12 +142,12 @@ function assign(store, fields) {
   const why = invalid("Assign", frame);
   if (why !== null) return refused("bad_assign", { why });
   if (node && new TextEncoder().encode(JSON.stringify(frame)).length > MAX_SERVER_FRAME_BYTES) return refused("too_large");
-  machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null, ...(node ? { kind: fields.kind, powers, grantHash: fields.grantHash ?? null, ...(bot !== null ? { bot: bot.name } : {}) } : {}) });
+  machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null, ...(node ? { kind: fields.kind, powers, grantHash: fields.grantHash ?? null, ...(bot !== null ? { bot: bot.name, grantOwner: fields.grantOwner ?? null } : {}) } : {}) });
   if (!machineSockets.send(machineId, frame)) {
     machines.end(runId, { outcome: "lost", error: "offline", wallMs: 0, ...(node ? { unsent: true } : {}) });
     return refused("offline");
   }
-  return Response.json({ ok: true, runId, deadline, powers, ...(node ? { grant: fields.grantHash ?? null } : {}) });
+  return Response.json({ ok: true, runId, deadline, powers, ...(node ? { machineId, grant: fields.grantHash ?? null } : {}) });
 }
 
 /** A frame for one live run, sent to its machine; refused when the run is not live. */
@@ -240,6 +243,8 @@ export async function serveMachineCall(store, op, fields) {
     switch (op) {
       case MACHINE_OPS.ADD:
         return Response.json({ ok: true, machine: shown(store, store.machines.add(fields.machine)) });
+      case MACHINE_OPS.GIVEN:
+        return Response.json({ ok: true, given: store.machines.grantGiven(String(fields.grantHash ?? "")) });
       case MACHINE_OPS.LIST:
         store.machineSockets.prune?.();
         return Response.json({ ok: true, machines: store.machines.list().map((machine) => shown(store, machine)) });
@@ -308,6 +313,10 @@ export async function serveMachineCall(store, op, fields) {
         // The machines a bot's run could start on now: its owner's own, or the one named (`machines.js` `machinesForBot`).
         store.machineSockets.prune?.();
         return Response.json({ ok: true, machines: machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder }) });
+      case MACHINE_OPS.RUNNERS:
+        // The computers a bot's card lets it use, each with what it can do (`machineRunners.js`).
+        store.machineSockets.prune?.();
+        return Response.json({ ok: true, runners: machineRunners(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId }) });
       case MACHINE_OPS.NOTES:
         // Where each computer's generated note now is, as the gateway just wrote it (`machines/machineNotes.js`), and
         // the disconnected ones whose note is still to be put away.

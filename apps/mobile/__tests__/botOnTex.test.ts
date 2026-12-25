@@ -35,7 +35,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 import { act } from "react";
 import { engineLinesOf } from "@context/shared/src/texContract/engineChoice.cjs";
 import type { RunComputer } from "../features/console/files/folderPage/areas/botComputers";
-import { answeringNow, answersEdit, answersOf, backupWords, placeChoices, placeWords, waitsNow, type AnswersPatch, type OwnComputer } from "../features/console/files/folderPage/areas/botAnswers";
+import { answeringNow, answersEdit, answersOf, STILL_IN_CLOUD, backupWords, placeChoices, placeWords, waitsNow, type AnswersPatch, type OwnComputer } from "../features/console/files/folderPage/areas/botAnswers";
 import { pullLink, workFact, workItemsOf, workStatus, workSummary, type WorkAct } from "../features/console/files/folderPage/areas/botWork";
 import { botRunIOOver, type BotRunIO } from "../features/console/files/folderPage/areas/useBotRunIO";
 import { CARD, fakeIO, panel, status } from "./botRunner/fixtures";
@@ -189,15 +189,30 @@ describe("How it runs writes lines both sides can read", () => {
     await press(one("bot-answers-only-switch", container));
     expect(writes).toEqual([["bots/steve-jobs/about.md", [["only_my_computers", "on"]]]]);
     const held = answersOf({ ...TEX_CARD, only_my_computers: "on" });
-    expect(backupWords(held, "Finance", [MAC])).toBe("If Nora's Mac is offline, Finance waits and tells you. Context still stores your chats and checks replies in the cloud.");
+    expect(backupWords(held, "Finance", [MAC])).toBe("If Nora's Mac is offline, Finance waits and tells you.");
     expect(backupWords(answersOf(TEX_CARD), "Finance", [MAC])).toBe("If Nora's Mac is offline, Finance uses Context cloud with your Claude sign-in, then Tex's models.");
+  });
+
+  test("with 'only my computers' on, what stays in the cloud is always said: on a card that can't be read, and to somebody it is shared with", async () => {
+    expect(STILL_IN_CLOUD).toBe("Context's cloud still stores your chats, takes a quick first look at each message, turns voice messages into words, looks at stickers and checks replies.");
+    const held = { ...TEX_CARD, only_my_computers: "on" };
+    const said = async (props: Record<string, string>, me?: string) => {
+      const { container } = await panel({ run: texIO().io, props, ...(me === undefined ? {} : { me }) });
+      expect(all("bot-answers-only", container)).toHaveLength(1);
+      return all("bot-answers-cloud", container).map((each) => strip(each.textContent));
+    };
+    expect(await said(held)).toEqual([STILL_IN_CLOUD]);
+    expect(await said({ ...held, computer: "not an id" })).toEqual([STILL_IN_CLOUD]);
+    expect(await said({ ...held, only_my_computers: "maybe" })).toEqual([STILL_IN_CLOUD]);
+    expect(await said(held, "@lin")).toEqual([STILL_IN_CLOUD]);
+    expect(await said(TEX_CARD)).toEqual([]);
   });
 
   test("Codex and Antigravity on Context cloud: said while choosing and after, and never promised as the backup", async () => {
     const onMac = { ...TEX_CARD, harness: "codex" };
     expect(backupWords(answersOf(onMac), "Finance", [MAC])).toBe("If Nora's Mac is offline, Finance uses Tex's models. Codex isn't available on Context cloud yet.");
     expect(backupWords(answersOf({ system: "tex", harness: "antigravity", runs_on: "cloudflare" }), "Finance", [MAC])).toBe("Antigravity isn't available on Context cloud yet. Finance uses Tex's models until it is.");
-    expect(backupWords(answersOf({ ...onMac, only_my_computers: "on" }), "Finance", [MAC])).toContain("Context still stores your chats and checks replies in the cloud.");
+    expect(backupWords(answersOf({ ...onMac, only_my_computers: "on" }), "Finance", [MAC])).toBe("If Nora's Mac is offline, Finance waits and tells you.");
     const { container } = await panel({ run: texIO().io, props: onMac });
     await press(one("bot-answers-place", container));
     expect(all("bot-answers-not-in-cloud", container)).toHaveLength(0);

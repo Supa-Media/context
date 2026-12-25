@@ -31,6 +31,18 @@ test("a webhook bot is always woken", () => {
   for (const presence of ["online", "offline", "never", "paused"]) assert.equal(unwakeable({ kind: "bot", runtime: "webhook", presence }), null, presence);
 });
 
+test("a bot on Tex's system is handed its messages, so only a pause stops it", async () => {
+  const card = (props = {}) => ({ slug: "ledger", props: { holder: "Ledger", mail_name: "ledger", belongs_to: "@nora", system: "tex", harness: "pi", ...props } });
+  const told = async (props) => {
+    const store = { areaRoutines: { bots: { cardOfMail: () => card(props) }, inbox: { lastCheck: () => null } }, commentPings: { userOf: () => null }, handles: { get: () => null }, members: { getMeta: () => null } };
+    const [reader] = readersOf(store, { row: { path: "areas/x/mail/nora.md" } }, ["ledger"], NOW).readers;
+    return await readersLine({ to: "ledger", root: null, events: [], from: "nora-bot", readersOf: async () => [{ ...reader, sees: true }], now: NOW });
+  };
+  assert.equal(await told(), "told: ledger (Context wakes it)");
+  assert.match(await told({ paused: "true" }), /NOTHING WILL WAKE IT: it is paused/);
+  for (const props of [{ system: "runner" }, { harness: "claude-code" }]) assert.match(await told(props), /NOTHING WILL WAKE IT: it has never checked in/, "not Tex's to wake");
+});
+
 test("the sender is told how each reader wakes, and when nobody told can be", async () => {
   const readers = {
     tally: { name: "tally", kind: "bot", sees: true, runtime: "loop", checksEvery: 15, presence: "online", lastCheck: NOW - 4 * MIN },

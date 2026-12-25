@@ -12,7 +12,7 @@
  *   object as any save is, and an audit entry naming the data sync and the person it ran for.
  */
 
-import { parseSheet } from "../../sheets/csv.js";
+import { MAX_SHEET_BYTES, MAX_SHEET_ROWS, parseCsvRecords, parseSheet } from "../../sheets/csv.js";
 import { isEncryptedNote } from "../../encryption/format.js";
 import { openedFromObject } from "../../store/objectBinding.js";
 import { storeForOpenedBinding } from "../../sessionStore.js";
@@ -106,6 +106,40 @@ async function bodyText(object) {
   return new TextDecoder().decode(new Uint8Array(await object.arrayBuffer()));
 }
 
+/** How much of a sheet is parsed at once. */
+const PIECE = 256 * 1024;
+
+/**
+ * `parseSheet`, in a fraction of the memory. The parser builds each cell a character at a time, and a cell so built
+ * holds every step until something reads it whole: a sheet of 4.4 MB held 62 MB, and GitHub's three sheets ran the sync
+ * object out of its 128 (2026-12-24). So the text is parsed a piece at a time and each piece's cells are read whole.
+ * A piece ends at a line's end; one that ends inside a quoted cell, which the parser itself says, takes the next line
+ * end too. Lines in `errors` count from their own piece.
+ */
+export function parseSheetInPieces(text) {
+  const endOf = (from, least) => {
+    for (let at = text.indexOf("\n", from + least); at !== -1; at = text.indexOf("\n", at + 1)) if (!parseCsvRecords(text.slice(from, at + 1)).unterminated) return at + 1;
+    return text.length;
+  };
+  if (text.length <= PIECE || new TextEncoder().encode(text).byteLength > MAX_SHEET_BYTES) return parseSheet(text);
+  let from = endOf(0, 0);
+  const head = text.slice(0, from);
+  const sheet = parseSheet(head);
+  while (from < text.length) {
+    const to = endOf(from, PIECE);
+    const piece = parseSheet(head + text.slice(from, to));
+    if (piece.tooLarge) return piece;
+    for (const row of piece.rows) {
+      for (const name in row) row[name].charCodeAt(0);
+      sheet.rows.push(row);
+    }
+    sheet.errors.push(...piece.errors);
+    if (sheet.rows.length > MAX_SHEET_ROWS) return { columns: [], rows: [], errors: [], tooLarge: true };
+    from = to;
+  }
+  return sheet;
+}
+
 /** A sheet's stored text, parsed, with the object read (for its version). Or `{result}`. */
 export async function readSheet(store, key, path) {
   let current;
@@ -116,7 +150,7 @@ export async function readSheet(store, key, path) {
   }
   const text = (await bodyText(current)) ?? "";
   if (isEncryptedNote(text)) return { result: failed(`Nothing was written: ${path} is encrypted.`) };
-  const sheet = parseSheet(text);
+  const sheet = parseSheetInPieces(text);
   if (sheet.tooLarge) return { result: failed(`Nothing was written: ${path} is already past what a sheet can hold.`) };
   if (sheet.errors.some((error) => error.lossy)) return { result: failed(`Nothing was written: ${path} has a header the sync can't rewrite without losing a column; fix it by hand.`) };
   return { current, text, sheet };

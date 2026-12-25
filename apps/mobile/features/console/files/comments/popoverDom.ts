@@ -24,6 +24,7 @@ import { createDictationEngine } from "../../../voice/engine.web";
 import type { DictationEngine } from "../../../voice/engine";
 import { joinDictated } from "../../../voice/dictation";
 import { reasonFor } from "../../../voice/audience";
+import { isComposing } from "../../../engine/composing";
 
 /** The round send button's arrow. */
 function sendIcon(): SVGSVGElement {
@@ -393,7 +394,7 @@ function composer(
   input.addEventListener("input", sync);
   input.addEventListener("keydown", (event) => {
     event.stopPropagation();
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !isComposing(event)) {
       event.preventDefault();
       if (live) {
         // Esc while the microphone is open drops what it was hearing, not the comment.
@@ -402,7 +403,7 @@ function composer(
         return;
       }
       actions.close();
-    } else if (event.key === "Enter" && !event.isComposing) {
+    } else if (event.key === "Enter" && !isComposing(event)) {
       event.preventDefault();
       if (live) {
         sendWhenDone = true;
