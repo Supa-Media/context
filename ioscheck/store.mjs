@@ -14,6 +14,7 @@ createServer((ask, answer) => {
   const from = Date.now(), n = (asks += 1), ping = ask.url === "/ping";
   if (!ping) log(`#${n} begins, says ${ask.headers["content-length"] ?? "?"} bytes`);
   ask.on("aborted", () => log(`#${n} given up by the sender after ${Date.now() - from} ms`));
+  answer.on("close", () => { if (!answer.writableEnded && mode === "slow") log(`#${n} given up while it waited for its answer`); });
   const parts = [];
   ask.on("data", (part) => parts.push(part));
   ask.on("end", () => {
@@ -21,12 +22,12 @@ createServer((ask, answer) => {
     if (ping) return answer.end("ok");
     if (!(ask.headers["content-type"] ?? "").startsWith("application/json")) log(`#${n} all here after ${Date.now() - from} ms`);
     if (ask.url === "/mode") return (mode = body.toString()), log(`mode ${mode}`), answer.end("ok");
-    if (ask.url === "/speech") {
-      const { base64, mimeType, durationMs } = JSON.parse(body.toString());
+    if (ask.url === "/api/action") {
+      const { audioBase64: base64, mimeType, durationMs } = JSON.parse(body.toString()).args[0];
       const sound = Buffer.from(base64, "base64");
       log(`speech ${mimeType}, ${durationMs} ms, ${sound.length} bytes, box "${sound.subarray(4, 8)}", mode ${mode}`);
       if (mode === "drop") return ask.socket.destroy();
-      return setTimeout(() => (answer.writeHead(200, { "content-type": "application/json" }), answer.end(JSON.stringify({ text: mode === "silent" ? "" : "The slipway is clear." }))), mode === "slow" ? 6000 : 0);
+      return setTimeout(() => (answer.writeHead(200, { "content-type": "application/json" }), answer.end(JSON.stringify({ status: "success", value: { segments: mode === "silent" ? [] : [{ text: "The slipway is clear." }] }, logLines: [] }))), mode === "slow" ? 6000 : 0);
     }
     const type = ask.headers["content-type"] ?? "";
     if (type.startsWith("application/json")) {

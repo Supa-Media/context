@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { LoadingGroup } from "../design/components/LoadingGroup";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { liveSpeech } from "../voice/phone/liveSpeech";
 import { MailApp } from "../console/agentMail/MailApp";
 import { densityFor } from "../app/frame";
 import { AsideStrip } from "../console/aside/AsideStrip";
@@ -156,16 +157,8 @@ export function FakeTex() {
 
 const styles = StyleSheet.create({ page: { flex: 1 } });
 
-/** Throwaway: the account's answer held in memory, and a stand-in for the transcription service on this machine. */
+/** Throwaway: the account's answer held in memory; the recording goes by the app's own sending code to a stand-in on this machine. */
 function standInSpeech() {
   let yes = false;
-  return {
-    allowed: async () => yes,
-    allow: async () => void (yes = true),
-    toText: async (spoken: { base64: string; mimeType: string; durationMs: number }) => {
-      const answer = await fetch("http://127.0.0.1:4777/speech", { method: "POST", headers: { "content-type": "application/x-speech" }, body: JSON.stringify(spoken) });
-      if (!answer.ok) throw new Error("no answer");
-      return ((await answer.json()) as { text: string }).text;
-    },
-  };
+  return { ...liveSpeech({} as never, { url: "http://127.0.0.1:4777", token: () => "made-up" }), allowed: async () => yes, allow: async () => void (yes = true) };
 }
