@@ -5,45 +5,53 @@
  */
 
 import type { DictationEngine, DictationHandlers } from "../engine";
-import type { PhoneRecorder, SpeechPort } from "./speech";
+import type { PhoneNotice, PhoneNow, PhoneRecorder, SpeechPort } from "./speech";
 
 /** The longest one press records. Past it the recording is typed as if Stop was pressed. */
 export const MOST_MS = 3 * 60_000;
+/** The longest the words are waited for. With no connection the client would wait for ever. */
+export const TYPING_MS = 60_000;
 
 export interface PhoneEngine extends DictationEngine {
   /** Type what was said so far, where something is being said: the app is leaving the screen. */
   leave: () => void;
 }
 
-export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"]): PhoneEngine {
+export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"], tell: (now: PhoneNow | null, notice?: PhoneNotice) => void = () => {}): PhoneEngine {
   /** The press being heard. A callback from any other one is dropped, which is what makes Discard deaf. */
   let press: { handlers: DictationHandlers; ready: Promise<boolean>; ending: boolean; timer?: ReturnType<typeof setTimeout> } | null = null;
 
-  const over = (mine: NonNullable<typeof press>) => {
+  const over = (mine: NonNullable<typeof press>, notice?: PhoneNotice) => {
     clearTimeout(mine.timer);
-    if (press === mine) press = null;
+    if (press !== mine) return;
+    press = null;
+    tell(null, notice);
   };
   const fail = (mine: NonNullable<typeof press>, why: Parameters<DictationHandlers["error"]>[0]) => {
     const heard = press === mine;
     over(mine);
     if (heard) mine.handlers.error(why);
   };
-  const finish = () => {
+  const finish = (atLimit = false) => {
     const mine = press;
     if (mine === null || mine.ending) return;
     mine.ending = true;
     clearTimeout(mine.timer);
+    tell("typing");
     void (async () => {
       if (!(await mine.ready)) return;
+      mine.timer = setTimeout(() => fail(mine, "unreachable"), TYPING_MS);
       try {
         const spoken = await recorder.finish();
         const words = press === mine && spoken !== null ? await toText(spoken) : "";
         if (press !== mine) return;
-        over(mine);
+        over(mine, words === "" ? "unheard" : atLimit ? "limit" : undefined);
         if (words !== "") mine.handlers.final(words);
         mine.handlers.ended();
       } catch {
         fail(mine, "unreachable");
+      } finally {
+        clearTimeout(mine.timer);
       }
     })();
   };
@@ -54,6 +62,7 @@ export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"
     open(handlers) {
       const mine: NonNullable<typeof press> = { handlers, ending: false, ready: Promise.resolve(false) };
       press = mine;
+      tell("opening");
       mine.ready = recorder
         .start(() => {
           if (press !== mine || mine.ending) return;
@@ -71,7 +80,10 @@ export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"
               void recorder.drop();
               return false;
             }
-            if (!mine.ending) mine.timer = setTimeout(finish, MOST_MS);
+            if (!mine.ending) {
+              tell("listening");
+              mine.timer = setTimeout(() => finish(true), MOST_MS);
+            }
             return true;
           },
           () => {
@@ -80,13 +92,13 @@ export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"
           },
         );
     },
-    finalize: finish,
+    finalize: () => finish(),
     abandon() {
       const mine = press;
       if (mine === null) return;
       over(mine);
       void mine.ready.then((on) => (on && !mine.ending ? recorder.drop() : undefined));
     },
-    leave: finish,
+    leave: () => finish(),
   };
 }

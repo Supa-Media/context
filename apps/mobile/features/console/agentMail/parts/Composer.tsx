@@ -26,7 +26,7 @@ import { missing } from "../data/words";
 import { FilesContext } from "./filesPort";
 import { useMailLook } from "./look";
 import { usePhoneSpeech } from "../../../voice/phone/usePhoneSpeech";
-import { heardLine, MicKey, phoneLine } from "./MicKey";
+import { heardLine, MicKey, phoneBusyLine, phoneOverLine } from "./MicKey";
 import { Shelf } from "./Shelf";
 import { PictureShrinker } from "./PictureShrinker";
 import { CAN_PICK, PICK_FROM, pickFiles, type PickSource } from "./pickFiles";
@@ -98,7 +98,17 @@ export function Composer({
   };
   const phone = usePhoneSpeech();
   const dictation = useComposerDictation({ getText: () => latest.current.words, setText: (update) => change({ words: update(latest.current.words) }), engine: phone?.engine });
-  const heard = phone === null ? heardLine(dictation) : phoneLine(dictation, phone.unread);
+  const over = phone === null ? null : phoneOverLine(dictation, phone);
+  const heard = phone === null ? heardLine(dictation) : (phoneBusyLine(phone) ?? over);
+  // A screen reader may not read a line for appearing. Only what comes after the microphone closed: it would hear the rest.
+  useEffect(() => {
+    if (over !== null) phone?.announce(over);
+    // Once per line, however often the box is drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over]);
+  const now = phone?.now ?? null;
+  /** While the phone listens Send types what was said; while it opens or types there is nothing to press for. */
+  const idle = now === null ? empty : now !== "listening";
   const add = (picked: Picked[]) => {
     if (port === null) return;
     const had = latest.current.files ?? [];
@@ -111,7 +121,7 @@ export function Composer({
   const pick = (from: PickSource) => pickFiles(from, MOST_FILES - (latest.current.files ?? []).length, add, () => setSay(FILE_SAY.open));
   const takes = attach && port !== null && CAN_PICK && !sending;
   const box = useRef<View>(null);
-  const over = useTakesFiles(box, takes ? add : null);
+  const held = useTakesFiles(box, takes ? add : null);
   /** Sends once every file is stored: one that is not would leave the message naming nothing. */
   const go = async (): Promise<string | null> => {
     await Promise.all(files.map((file) => file.settled));
@@ -124,7 +134,7 @@ export function Composer({
   const send = async () => {
     if (sending) return;
     // In the phone app nothing said is on the page yet: it is typed first, to be read before it goes.
-    if (phone !== null && dictation.live) return dictation.settling ? undefined : dictation.toggle();
+    if (now !== null) return now === "listening" ? dictation.toggle() : undefined;
     const lacks = missing({ subject: subject ? draft.subject : null, words: carries ? "carried" : draft.words });
     if (lacks !== null) {
       setSay(lacks.say === "" ? null : lacks.say);
@@ -132,6 +142,7 @@ export function Composer({
       return;
     }
     dictation.close();
+    phone?.hush();
     setSending(true);
     setSay(null);
     const problem = await go();
@@ -147,7 +158,7 @@ export function Composer({
   const marks = { onFocus: () => setFocused(true), onBlur: () => setFocused(false) };
   return (
     <View style={styles.outer}>
-      <View ref={box} style={[styles.box, focused && styles.boxOn, over && styles.boxOver]}>
+      <View ref={box} style={[styles.box, focused && styles.boxOn, held && styles.boxOver]}>
         {subject ? (
           <TextInput
             ref={subjectField}
@@ -186,6 +197,7 @@ export function Composer({
             value={draft.words}
             onChangeText={(next) => {
               if (dictation.error !== null) dictation.dismiss();
+              phone?.hush();
               change({ words: next });
             }}
             multiline
@@ -210,19 +222,19 @@ export function Composer({
             {...marks}
             testID="agent-mail-words"
           />
-          <MicKey dictation={dictation} side={least} onPress={() => (phone === null || dictation.live ? dictation.toggle() : phone.ask(dictation.toggle))} testID="agent-mail-mic" />
+          <MicKey dictation={dictation} now={now} side={least} onPress={() => (phone === null || dictation.live ? dictation.toggle() : phone.ask(dictation.toggle))} testID="agent-mail-mic" />
           <Pressable
             onPress={() => void send()}
-            disabled={empty || sending}
+            disabled={idle || sending}
             role="button"
             accessibilityLabel={sending ? "Sending" : "Send"}
-            aria-disabled={empty || sending}
+            aria-disabled={idle || sending}
             aria-busy={sending}
             hitSlop={(layout.minTouchTarget - least) / 2}
-            style={[styles.send, { width: least, height: least }, empty && styles.sendOff]}
+            style={[styles.send, { width: least, height: least }, idle && styles.sendOff]}
             testID="agent-mail-send"
           >
-            {sending ? <Busy color={colors.primaryLabel} /> : <Icon name="arrowUp" size={20} color={empty ? colors.muted : colors.primaryLabel} />}
+            {sending ? <Busy color={colors.primaryLabel} /> : <Icon name="arrowUp" size={20} color={idle ? colors.muted : colors.primaryLabel} />}
           </Pressable>
         </View>
       </View>

@@ -12,18 +12,25 @@
  *  2. the `finally` that deletes dropped from `finish` → "what was said is typed, and the phone's copy is gone";
  *  3. the `press === mine` checks dropped from `finish` in `engine.ts` → "words that come after the message was put away are dropped";
  *  4. the early return dropped from `send` in `Composer` → "Send while speaking types it first, to be read";
- *  5. the `meetingOn` line dropped from `recorder.ts` → "a meeting keeps its microphone".
+ *  5. the `meetingOn` line dropped from `recorder.ts` → "a meeting keeps its microphone";
+ *  6. Send held by `empty` alone in `Composer` → "Send while speaking into an empty box types it first";
+ *  7. the `TYPING_MS` timer dropped from `engine.ts` → "words that never come are given up on";
+ *  8. `unheard` dropped from `finish` → "nothing heard says so, until the person types";
+ *  9. `limit` dropped from `finish` → "the limit types what was said and says it was the limit";
+ * 10. `now` ignored in `MicKey` → "the key is filled only while the microphone is open";
+ * 11. the announcement dropped from `Composer` → "a screen reader is told why nothing was typed, and not while it listens".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
+import { AccessibilityInfo } from "react-native";
 import { createRoot, type Root } from "react-dom/client";
 import { DICTATION_CONSENT_COPY } from "@context/shared";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock("../../features/voice/phone/usePhoneSpeech", () => jest.requireActual("../../features/voice/phone/usePhoneSpeech.ts"));
-const mockMic = { granted: true, canAskAgain: true, opened: 0, on: false, refuses: false, status: null as null | ((status: { hasError: boolean }) => void), modes: [] as unknown[], options: null as unknown };
+const mockMic = { granted: true, canAskAgain: true, opened: 0, on: false, refuses: false, status: null as null | ((status: { hasError: boolean }) => void), modes: [] as unknown[], options: null as unknown, asking: null as null | Promise<void> };
 jest.mock("expo-audio", () => ({
   AudioModule: {
     AudioRecorder: class {
@@ -49,7 +56,7 @@ jest.mock("expo-audio", () => ({
       release() {}
     },
   },
-  getRecordingPermissionsAsync: async () => ({ granted: mockMic.granted, canAskAgain: mockMic.canAskAgain }),
+  getRecordingPermissionsAsync: async () => (await mockMic.asking, { granted: mockMic.granted, canAskAgain: mockMic.canAskAgain }),
   requestRecordingPermissionsAsync: async () => ({ granted: mockMic.granted }),
   setAudioModeAsync: async (mode: unknown) => void mockMic.modes.push(mode),
 }));
@@ -80,7 +87,7 @@ import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/a
 import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
-import { phoneEngine } from "../../features/voice/phone/engine";
+import { MOST_MS, phoneEngine, TYPING_MS } from "../../features/voice/phone/engine";
 import { liveSpeech } from "../../features/voice/phone/liveSpeech";
 import type { SpeechPort, Spoken } from "../../features/voice/phone/speech";
 
@@ -120,7 +127,7 @@ beforeEach(() => {
   toText = async () => "The winch is in.";
   mockDeleted.length = 0;
   mockMeeting.live = null;
-  Object.assign(mockMic, { granted: true, canAskAgain: true, opened: 0, on: false, refuses: false, status: null, modes: [], options: null });
+  Object.assign(mockMic, { granted: true, canAskAgain: true, opened: 0, on: false, refuses: false, status: null, modes: [], options: null, asking: null });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -180,6 +187,76 @@ describe("the microphone in the phone app", () => {
     expect(mail.threads.flatMap((each) => each.messages.map((message) => message.text))).toContain("The winch is in. Oak next.");
   });
 
+  test("Send while speaking into an empty box types it first", async () => {
+    await open();
+    const send = () => find("agent-mail-send")!.getAttribute("aria-disabled");
+    expect(send()).toBe("true");
+    await press(find("agent-mail-mic"));
+    expect(send()).not.toBe("true");
+    await press(find("agent-mail-send"));
+    expect(mockMic.on).toBe(false);
+    expect(words()).toBe("The winch is in.");
+  });
+
+  test("the key is filled only while the microphone is open", async () => {
+    let answer: (said: string) => void = () => {};
+    toText = () => new Promise((done) => (answer = done));
+    let allow: () => void = () => {};
+    mockMic.asking = new Promise<void>((done) => (allow = done));
+    await open();
+    const key = () => find("agent-mail-mic")!;
+    const rest = key().className + key().getAttribute("style");
+    await press(key());
+    // The iPhone is still asking: nothing says it listens.
+    expect(says()).toBeNull();
+    expect(key().getAttribute("aria-label")).toBe("Dictate");
+    allow();
+    await settle();
+    expect(says()).toBe("Listening. Press again to stop.");
+    expect(key().getAttribute("aria-label")).toBe("Stop dictating");
+    const filled = key().className + key().getAttribute("style");
+    expect(filled).not.toBe(rest);
+    await press(key());
+    expect(says()).toBe("Typing what you said…");
+    expect(key().getAttribute("aria-label")).toBe("Dictate");
+    expect(key().className + key().getAttribute("style")).not.toBe(filled);
+    expect(find("agent-mail-send")!.getAttribute("aria-disabled")).toBe("true");
+    answer("The winch is in.");
+    await settle();
+    expect(key().className + key().getAttribute("style")).toBe(rest);
+    expect(words()).toBe("The winch is in.");
+  });
+
+  test("nothing heard says so, until the person types", async () => {
+    toText = async () => "";
+    await open();
+    await press(find("agent-mail-mic"));
+    await press(find("agent-mail-mic"));
+    expect(says()).toBe("No words were heard. Press the microphone and try again.");
+    expect(words()).toBe("");
+    const box = find("agent-mail-words") as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "Oak");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(says()).toBeNull();
+  });
+
+  test("a screen reader is told why nothing was typed, and not while it listens", async () => {
+    const told: string[] = [];
+    const spy = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation((line) => void told.push(line));
+    try {
+      toText = async () => Promise.reject(new Error("offline"));
+      await open();
+      await press(find("agent-mail-mic"));
+      expect(told).toEqual([]);
+      await press(find("agent-mail-mic"));
+      expect(told).toEqual(["That wasn’t typed. Check your connection and say it again."]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test("words that don't come say so, and the recording is not kept", async () => {
     toText = async () => Promise.reject(new Error("offline"));
     await open();
@@ -236,6 +313,34 @@ describe("the microphone in the phone app", () => {
   test("with nobody to ask there is no microphone", async () => {
     await open(null);
     expect(find("agent-mail-mic")).toBeNull();
+  });
+});
+
+describe("the clocks", () => {
+  const spoken = { base64: "U0FJRA==", mimeType: "audio/mp4", durationMs: 900 };
+  const recorder = { start: async () => null, finish: async () => spoken, drop: async () => {} };
+  function listen(toText: SpeechPort["toText"]) {
+    const heard: string[] = [];
+    const engine = phoneEngine(recorder, toText, (now, notice) => heard.push(`${now} ${notice ?? ""}`.trim()));
+    engine.open({ interim: () => {}, final: (said) => heard.push(said), error: (why) => heard.push(why), ended: () => heard.push("ended") });
+    return { engine, heard };
+  }
+  beforeEach(() => void jest.useFakeTimers());
+  afterEach(() => void jest.useRealTimers());
+
+  test("words that never come are given up on", async () => {
+    const { engine, heard } = listen(() => new Promise(() => {}));
+    await jest.advanceTimersByTimeAsync(0);
+    engine.finalize();
+    await jest.advanceTimersByTimeAsync(TYPING_MS - 1);
+    expect(heard).toEqual(["opening", "listening", "typing"]);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(heard).toEqual(["opening", "listening", "typing", "null", "unreachable"]);
+  });
+  test("the limit types what was said and says it was the limit", async () => {
+    const { heard } = listen(async () => "The winch is in.");
+    await jest.advanceTimersByTimeAsync(MOST_MS);
+    expect(heard).toEqual(["opening", "listening", "typing", "null limit", "The winch is in.", "ended"]);
   });
 });
 

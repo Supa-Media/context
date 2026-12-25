@@ -16,6 +16,11 @@ export interface SpeechPort {
   toText: (spoken: Spoken) => Promise<string>;
 }
 
+/** Where one press stands: the phone is still opening the microphone, it is open, or what was said is being typed. */
+export type PhoneNow = "opening" | "listening" | "typing";
+/** What there is to say once a press is over and nothing failed: no words were in it, or it ran to the limit. */
+export type PhoneNotice = "unheard" | "limit";
+
 export type RecordingProblem = "denied" | "no-microphone";
 
 /** The phone's microphone, one recording at a time. */
