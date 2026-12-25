@@ -17,11 +17,20 @@ treats as no answer about meetings. The app names what it is sending
 (`about: "dictation"`) and the server checks that answer. Settings › Meetings ›
 AI typing from your voice turns it off.
 
-**Not now wins, even late.** The yes does go over the live connection, so it can
-save after the person was told it didn't, or after they pressed Not now while it
-was saving. In both cases the app sends a no straight after it, on the same
-connection, which keeps their order. The next press doesn't read the answer until
-that no has landed, and no microphone opens for a press that was called off.
+**A no holds on this phone until the account has it**
+(`features/voice/dictationAnswer.ts`). The yes and the no go over the live
+connection, so either can land late or, if the app closes first, never. A no is
+therefore kept on the device under the account, as a meetings Turn off is, before
+it is sent. It is kept when the switch goes off, on Not now while a yes is
+saving, and when the person is told their yes didn't save. While it is kept, a
+press asks the question whatever the account says, and the no is sent again when
+the app next opens. It is cleared only when that no has landed, which the
+connection's order puts after every earlier yes, or when a new Allow has saved. A
+device that can't read what it kept opens no microphone. **Limits:** sign-out
+empties the device's store, so a no that never reached the account is lost with
+it, as for meetings. If the device refuses to store the no, it holds only until
+the app closes. A no still waiting on the connection goes out as whoever is
+signed in when it reconnects, so the next person there may be asked again.
 
 **What we claim.** We don't keep the recording: the phone's copy is read into
 memory and deleted as the recording ends, sent once, and never queued, so a

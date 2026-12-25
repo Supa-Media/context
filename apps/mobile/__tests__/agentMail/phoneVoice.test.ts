@@ -25,18 +25,14 @@
  * 15. `off` ignored in `usePhoneSpeech` → "turned off while the account is asked";
  * 16. `mine.signal.aborted` ignored in `allow` in `usePhoneSpeech` → "Not now while the yes is saving opens no microphone" and "turned off while the yes is saving";
  * 17. `saving.current?.abort()` dropped from `close` → the same two;
- * 18. `refused()` dropped from the catch in `liveSpeech` → "is taken back once the person is told it didn't save";
- * 19. the abort listener dropped from `allow` in `liveSpeech` → "is taken back after Not now";
- * 20. `owed` not waited for in `allowed` → "the account isn't read until the no has landed";
- * 21. `here.current` ignored in `ask` → "leaving a message while the account is asked opens no microphone";
- * 22. `engine?.leave()` dropped → "leaving the app types what was said".
+ * 18. `here.current` ignored in `ask` → "leaving a message while the account is asked opens no microphone";
+ * 19. `engine?.leave()` dropped → "leaving the app types what was said".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { AccessibilityInfo, AppState } from "react-native";
 import { createRoot, type Root } from "react-dom/client";
-import { getFunctionName } from "convex/server";
 import { DICTATION_CONSENT_COPY } from "@context/shared";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -504,7 +500,7 @@ test("the account's own answer about speaking is the one read, saved and sent wi
   const asked: unknown[] = [];
   let signed = "";
   const client = {
-    query: async () => ({ allowed: true, dictation: { allowed: false } }),
+    query: async () => ({ account: "ana", allowed: true, dictation: { allowed: false } }),
     mutation: async (_name: unknown, args: unknown) => void asked.push(args),
   };
   const fetchImpl = (async (url: string, init: { headers: Record<string, string>; body: string }) => {
@@ -520,64 +516,6 @@ test("the account's own answer about speaking is the one read, saved and sent wi
   expect(await port.toText({ base64: "U0FJRA==", mimeType: "audio/mp4", durationMs: 900 }, new AbortController().signal)).toBe("The winch is in.");
   expect(asked).toEqual([{ version: 1, about: "dictation" }, { audioBase64: "U0FJRA==", mimeType: "audio/mp4", chunkId: expect.stringMatching(/^spoken-[\d-]+$/), offsetMs: 0, durationMs: 900, about: "dictation" }]);
   expect(signed).toBe("https://example-deployment.convex.cloud/api/action Bearer mine");
-});
-
-/** The live connection keeps what it couldn't send and sends it later, in order, as Convex's does. */
-describe("a yes that saves late", () => {
-  function away() {
-    let account = false;
-    let online = false;
-    const line: (() => void)[] = [];
-    const flush = () => online && line.splice(0).forEach((go) => go());
-    const client = {
-      query: async () => ({ dictation: { allowed: account } }),
-      mutation: (name: never) =>
-        new Promise<null>((done) => {
-          line.push(() => {
-            account = getFunctionName(name).endsWith(":allowTranscription");
-            done(null);
-          });
-          flush();
-        }),
-    };
-    const port = liveSpeech(client as never, { url: "https://example-deployment.convex.cloud", token: () => "mine" });
-    return { port, account: () => account, line, reconnect: () => ((online = true), flush()) };
-  }
-  beforeEach(() => void jest.useFakeTimers());
-  afterEach(() => void jest.useRealTimers());
-
-  test("is taken back once the person is told it didn't save", async () => {
-    const { port, account, reconnect } = away();
-    const told = port.allow(new AbortController().signal).catch(() => "not saved");
-    await jest.advanceTimersByTimeAsync(6_000);
-    expect(await told).toBe("not saved");
-    reconnect();
-    expect(account()).toBe(false);
-    // Asked again, a yes is kept.
-    await port.allow(new AbortController().signal);
-    expect(await port.allowed()).toBe(true);
-  });
-  test("is taken back after Not now", async () => {
-    const { port, account, reconnect } = away();
-    const gone = new AbortController();
-    void port.allow(gone.signal);
-    gone.abort();
-    reconnect();
-    await jest.advanceTimersByTimeAsync(10);
-    expect(account()).toBe(false);
-    expect(await port.allowed()).toBe(false);
-  });
-  test("the account isn't read until the no has landed", async () => {
-    const { port, line } = away();
-    const gone = new AbortController();
-    void port.allow(gone.signal);
-    gone.abort();
-    // Only the yes has arrived.
-    line.shift()!();
-    const read = port.allowed().catch(() => "unread");
-    await jest.advanceTimersByTimeAsync(6_000);
-    expect(await read).toBe("unread");
-  });
 });
 
 /** Convex's own HTTP client over a network that is down: what is asked waits, and goes when it is back unless it was stopped. */
