@@ -52,6 +52,25 @@ the run that asks).
 The grant can live up to an hour, and the helper at most 30 minutes. If whatever started a helper dies without ever
 reading or cancelling it, that grant runs out by itself.
 
+## A bot's own turn
+
+A bot on Tex whose card says `runs_on: computer` has its messages read by the coding tool there, and our own models are
+its backup (Dev2, 2026-12-25). Tex starts it on the same route with the bot's run grant and `kind: "turn"`, behind
+`bots.turns-on-computers`, off for staff too until the login route has passed its reviews. It is a bot's helper in
+every way above, its marked grant included, so it starts, messages and ends nothing itself. It is held closer in three:
+
+- the card itself must say `runs_on: computer`, and the tool is the card's `harness:`;
+- the computer is one the bot's own person owns, never a lent one, since the turn carries the bot's chat; the body can't
+  name another than the card does;
+- the bot's thread tools come with the start (`workTools`) and are kept on that run. Its MCP connection is shown them
+  beside Context's own, and a call to one goes to Tex by the turn's id. Whose turn it is comes from the grant, asked of
+  the workspace object on every list and call: a helper, an ended run and any other client have none
+  (`machines/turnTools.js`). A tool with the name of one of Context's is refused at the start.
+
+To the runner it is a helper, so no new runner is needed. `onTex.js` `onTexFor` is the one place that says whose bot it
+is: with the switch on, the old start on a computer refuses it (`onTex`); with any switch off, the gate answers "today"
+and the runner starts it as before. A message that comes while an old run of the bot is still going waits for its end.
+
 ## One attempt is one run
 
 What drives a turn can be reset halfway and ask again. A run is therefore known by its person, its job (a turn's id,
