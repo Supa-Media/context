@@ -36,6 +36,9 @@
  *   POST /browse/close `{ session }` → closes that browser now.
  *   POST /browse/release `{ owner, holder }` → lets go of the browser's lease
  *                 (./lease.ts): one driver at a time per person's or chat's browser.
+ *   POST /browse/generation `{ owner }` → `{ generation, at }`: which generation the person's browser is in
+ *                 (./browserUseLedger.ts).
+ *   POST /browse/retire `{ owner }` → `{ generation, at, closed }`: "sign Tex out", which starts the next one.
  *   POST /browse/hold `{ owner }` → keeps the person's Browser Use browser up
  *                 fifteen minutes while Tex waits on them (./idle.ts HOLD_MS);
  *                 Cloudflare's browser closes with its question, so it holds nothing.
@@ -119,7 +122,7 @@ export default {
     if (request.method === "POST" && url.pathname === "/browse/log") {
       return json(await acceptBrowseLog(env, await request.json().catch(() => null)));
     }
-    if (request.method === "POST" && (url.pathname === "/browse" || url.pathname === "/browse/close" || url.pathname === "/browse/hold" || url.pathname === "/browse/release")) {
+    if (request.method === "POST" && (url.pathname === "/browse" || url.pathname === "/browse/close" || url.pathname === "/browse/hold" || url.pathname === "/browse/release" || url.pathname === "/browse/generation" || url.pathname === "/browse/retire")) {
       const body = await request.json().catch(() => null);
       const provider = (body as { provider?: unknown })?.provider;
       // Browserbase is gone (2026-12-09). An older gateway that still names it is told so, as a Worker without its key

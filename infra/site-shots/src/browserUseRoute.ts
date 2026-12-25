@@ -14,6 +14,10 @@
  * (`profileGone`) so the gateway asks for a new one. A Browserbase profile id
  * is never sent.
  *
+ * Each owner's browser has a generation (`./browserUseLedger.ts`), which "sign
+ * Tex out" raises (`/browse/retire`). A call names the one its sign-ins were
+ * read under, and runs only in that one.
+ *
  * Browserbase's upload and download storage is not used here. A download or
  * upload step runs on the page alone, and fails honestly when that is not enough.
  *
@@ -155,8 +159,29 @@ async function releaseOwned(env: BrowserUseEnv, owner: string, fetcher: typeof f
   if (!session) return true;
   const ended = await endBrowserUseSession(env, session, fetcher);
   if (!ended) return false;
-  await stub.forget(owner).catch(() => undefined);
+  await stub.forget(owner, session.id).catch(() => undefined);
   return true;
+}
+
+/** The generation a call names; one that names none is of the first. */
+function generationOf(body: unknown): number {
+  const generation = (body as { generation?: unknown })?.generation;
+  return Number.isSafeInteger(generation) && (generation as number) > 0 ? (generation as number) : 0;
+}
+
+/** Said to a call of an earlier generation. Nothing ran, or nothing of what ran is kept or handed back. */
+const retiredAnswer = () => json({ retired: true, error: "this browser was signed out" }, 409);
+
+/**
+ * "Sign Tex out": the next generation starts first, so it holds whether or not the vendor then stops the browser. `closed`
+ * is false when one may still be up; it is never driven again, and the owner's next call stops it before anything else.
+ */
+async function retireOwned(env: BrowserUseEnv, owner: string, fetcher: typeof fetch): Promise<Response> {
+  const next = await ledgerStub(env)?.retire(owner).catch(() => null);
+  if (!next) return json({ error: "the generation could not be read" }, 503);
+  const stopped = next.starting === null || (await stopBrowser(env, next.starting, fetcher).then(() => true, () => false));
+  const closed = (await releaseOwned(env, owner, fetcher).catch(() => false)) && stopped;
+  return json({ generation: next.generation, at: next.at, closed });
 }
 
 /** Idle and sign-out call this. A missing session is not an error. */
@@ -180,7 +205,7 @@ function hadCleared(session: OwnedSession | null): boolean {
  */
 export async function browserUseRunning(env: BrowserUseEnv, owner: string): Promise<boolean> {
   const session = await ledgerStub(env)?.recall(owner).catch(() => null);
-  return !!session && !session.charged && hadCleared(session);
+  return !!session && !session.charged && !session.retired && hadCleared(session);
 }
 
 /**
@@ -193,7 +218,7 @@ export async function browserUseRunning(env: BrowserUseEnv, owner: string): Prom
 export async function browserUseCdp(env: BrowserUseEnv, owner: string, fetcher: typeof fetch = fetch): Promise<string | null> {
   const session = await ledgerStub(env)?.recall(owner).catch(() => null);
   if (!session || session.charged) return null;
-  if (!hadCleared(session)) {
+  if (session.retired || !hadCleared(session)) {
     await releaseOwned(env, owner, fetcher);
     return null;
   }
@@ -214,9 +239,14 @@ export async function browseOnBrowserUse(
     await releaseOwned(env, owner, fetcher);
     return json({ closed: true });
   }
+  if (path === "/browse/retire") return await retireOwned(env, owner, fetcher);
+  if (path === "/browse/generation") {
+    const now = await ledgerStub(env)?.generation(owner).catch(() => null);
+    return now ? json({ generation: now.generation, at: now.at }) : json({ error: "the generation could not be read" }, 503);
+  }
   if (path === "/browse/hold") {
     const running = await ledgerStub(env)?.recall(owner).catch(() => null);
-    if (!running || running.charged) return json({ held: false });
+    if (!running || running.charged || running.retired) return json({ held: false });
     await touchIdle(env.BROWSER_IDLE, owner, HOLD_MS);
     return json({ held: true });
   }
@@ -294,6 +324,17 @@ async function runOnBrowserUse(
   const started = Date.now();
   const host = hostFromSteps(parsed.steps);
   const stub = ledgerStub(env);
+  const generation = generationOf(body);
+  const earlier = async () => stub !== null && generation !== (await stub.generation(owner)).generation;
+  if (stub) {
+    try {
+      if (!(await stub.admit(owner, generation))) return retiredAnswer();
+      // An earlier generation's browser that is still up is stopped before this one gets its own.
+      if ((await stub.recall(owner))?.retired && !(await releaseOwned(env, owner, fetcher))) throw new Error("still up");
+    } catch {
+      return json({ provider: "browser-use", fallbackRefused: false, error: "the browser could not do that" }, 503);
+    }
+  }
   let spent = { dayUsd: Number.NaN, monthUsd: Number.NaN };
   if (stub) {
     try {
@@ -332,6 +373,7 @@ async function runOnBrowserUse(
   const keep = (body as { keep?: unknown })?.keep !== false;
   try {
     const existing = fresh ? null : await stub?.recall(owner).catch(() => null);
+    if (existing?.retired) return retiredAnswer();
     if (existing && !existing.charged) {
       created = { id: existing.id, cdpUrl: existing.cdpUrl };
       if (existing.proxy === "direct") proxy = "direct";
@@ -346,6 +388,7 @@ async function runOnBrowserUse(
         created = await createBrowser(env, caps.jobMinutes, owner, fetcher);
       }
       createdNew = true;
+      if (stub && !(await stub.starting(owner, created.id, generation))) return retiredAnswer();
     }
     // A profile in use holds newer sign-ins than the jar, among them ones bound to that browser, which an older copy would break.
     // So a new profile is given the jar only by the call that starts its browser: in one already running, the person may
@@ -398,11 +441,16 @@ async function runOnBrowserUse(
       cleared: hadCleared(reused) || classified.outcome === "ok",
       charged: false,
       caps,
+      generation,
     };
+    // Retired while these steps ran: the browser is not kept, and what it holds is not handed back.
     if (keep && stub) {
-      await stub.remember(owner, owned);
-      remembered = true;
-    } else settled = owned;
+      remembered = await stub.remember(owner, owned);
+      if (!remembered) return retiredAnswer();
+    } else {
+      settled = owned;
+      if (await earlier()) return retiredAnswer();
+    }
     const page = result.page;
     return json({
       provider: "browser-use",
@@ -418,6 +466,8 @@ async function runOnBrowserUse(
       ...(profileGone ? { profileGone: true } : {}),
     });
   } catch (error) {
+    // Stopped under these steps by a sign-out.
+    if (await earlier().catch(() => false)) return retiredAnswer();
     // A browser that never started says why, in this Worker's own words (`createBrowser`): the vendor's status and
     // its reason code, so the gateway's log (tex `tex_browser_use_refused`) can tell a spend limit from a busy account.
     const why = !created && error instanceof Error && CREATE_FAILURE.test(error.message) ? error.message : "the browser could not do that";
@@ -426,9 +476,10 @@ async function runOnBrowserUse(
     // A session this call created is stopped unless it was kept for the next
     // step. A reused session stays up for its own idle stop.
     if (created && createdNew && !remembered) {
-      const owned: OwnedSession = settled ?? { id: created.id, cdpUrl: created.cdpUrl, host, started, outcome: "error", proxy, charged: false, caps };
+      const owned: OwnedSession = settled ?? { id: created.id, cdpUrl: created.cdpUrl, host, started, outcome: "error", proxy, charged: false, caps, generation };
       const ended = await endBrowserUseSession(env, owned, fetcher, typeof balance === "number" ? balance : null);
-      if (!ended && stub) await stub.remember(owner, owned).catch(() => undefined);
+      if (!ended && stub) await stub.keepToStop(owner, owned).catch(() => undefined);
     }
+    if (created && createdNew) await stub?.started(owner, created.id).catch(() => undefined);
   }
 }
