@@ -30,6 +30,8 @@ export function TranscriptionConsent({
   onDecline,
   busy = false,
   failed = null,
+  copy = TRANSCRIPTION_CONSENT_COPY,
+  card = false,
 }: {
   onAllow: () => void;
   onDecline: () => void;
@@ -37,14 +39,18 @@ export function TranscriptionConsent({
   busy?: boolean;
   /** Why the yes did not save, said under the buttons. */
   failed?: string | null;
+  /** The words, where it asks about something other than meetings (`features/voice/phone`). */
+  copy?: { [K in keyof typeof TRANSCRIPTION_CONSENT_COPY]: string };
+  /** A centred card on a phone too. */
+  card?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const copy = TRANSCRIPTION_CONSENT_COPY;
 
   return (
     <Dialog
       title={copy.title}
       onClose={onDecline}
+      {...(card ? { sheet: false } : {})}
       testID="transcription-consent"
       scrimProps={{ testID: "transcription-consent-scrim" }}
     >
