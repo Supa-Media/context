@@ -121,7 +121,7 @@ export function urgentExempt(body) {
 export const defaultExtraSecrets =
   (fetcher = fetch) =>
   (_store, _card, settings, env) =>
-    githubSecrets(env, { repos: settings?.repos, exact: settings?.unified === true, fetcher });
+    githubSecrets(env, { workspaceId: settings?.workspaceId, repos: settings?.repos, exact: settings?.unified === true, fetcher });
 
 const SECRET_HOST = /^[a-z0-9.-]{1,253}$/;
 
@@ -272,7 +272,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const unified = unifiedInbox(env, session.workspaceSlug);
   const hasRepos = Array.isArray(environment?.repos) && environment.repos.length > 0;
   const extra = unified && !hasRepos ? [] : secretsOf(await Promise.resolve()
-    .then(() => extraSecrets(store, card, { ...settings, unified, repos: environment?.repos }, env))
+    .then(() => extraSecrets(store, card, { ...settings, unified, repos: environment?.repos, workspaceId: session.workspaceId }, env))
     .catch(() => []));
   if (unified && hasRepos && !["github.com", "api.github.com"].every(host =>
     extra.some(s => s.host === host && s.header === "Authorization") &&
