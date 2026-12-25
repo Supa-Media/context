@@ -1,10 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { PressRow } from "../../design/components/PressRow";
+import { ListGroup, ListRow, ROW_FACE, RowFact } from "../../design/components/ListRow";
 import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
-import { TextLink } from "../../design/components/TextLink";
 import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { radii, space } from "../../design/tokens";
@@ -82,16 +81,18 @@ export function OrgPersonPanel({
           {assistant === null ? (
             <Text variant="rowSub">No assistant. Their mail and asks come to them.</Text>
           ) : (
-            known.assistants.map((a) => (
-              <PressRow key={a.id} onPress={() => onPick({ kind: "actor", id: a.id })} accessibilityLabel={`Open ${a.name}`} style={styles.row} testID={`org-panel-assistant-${a.id}`}>
-                <Mini member={memberOf(a.id)} />
-                <View style={styles.grow}>
-                  <Text variant="rowTitle">{a.name}</Text>
-                  <Text variant="rowSub">Holds assistant powers for them</Text>
-                </View>
-                <TextLink label="Powers" onPress={() => onPick({ kind: "actor", id: a.id })} />
-              </PressRow>
-            ))
+            <ListGroup>
+              {known.assistants.map((a) => (
+                <ListRow
+                  key={a.id}
+                  face={<Mini member={memberOf(a.id)} />}
+                  title={a.name}
+                  sub="Holds assistant powers for them"
+                  onPress={() => onPick({ kind: "actor", id: a.id })}
+                  testID={`org-panel-assistant-${a.id}`}
+                />
+              ))}
+            </ListGroup>
           )}
         </View>
         <View style={styles.section}>
@@ -99,17 +100,18 @@ export function OrgPersonPanel({
           {known.waiting === 0 ? (
             <Text variant="rowSub">Nothing open.</Text>
           ) : (
-            known.seats
-              .filter((s) => s.obligations.waiting > 0)
-              .map((s) => (
-                <View key={s.id} style={styles.row}>
-                  <View style={styles.grow}>
-                    <Text variant="rowTitle">{s.title ?? s.id}</Text>
-                    <Text variant="rowSub">Asks this seat sent that others owe</Text>
-                  </View>
-                  <StatusWords tone="waiting">{`${s.obligations.waiting} waiting`}</StatusWords>
-                </View>
-              ))
+            <ListGroup>
+              {known.seats
+                .filter((s) => s.obligations.waiting > 0)
+                .map((s) => (
+                  <ListRow
+                    key={s.id}
+                    title={s.title ?? s.id}
+                    sub={<RowFact wrap>Asks this seat sent that others owe</RowFact>}
+                    side={<StatusWords tone="waiting">{`${s.obligations.waiting} waiting`}</StatusWords>}
+                  />
+                ))}
+            </ListGroup>
           )}
         </View>
       </>
@@ -124,19 +126,16 @@ export function OrgPersonPanel({
           {owing.length === 0 ? (
             <Text variant="rowSub">They owe nothing right now.</Text>
           ) : (
-            owing.map((s) => (
-              <View key={s.id} style={styles.row}>
-                <View style={styles.grow}>
-                  <Text variant="rowTitle">{s.title ?? s.id}</Text>
-                  <Text variant="rowSub">{`${s.obligations.open} open · ${s.obligations.working} working · ${s.obligations.waiting} waiting`}</Text>
-                </View>
-                {s.obligations.overdue > 0 ? (
-                  <StatusWords tone="blocked">{`${s.obligations.overdue} overdue`}</StatusWords>
-                ) : (
-                  <StatusWords tone="waiting">Open</StatusWords>
-                )}
-              </View>
-            ))
+            <ListGroup>
+              {owing.map((s) => (
+                <ListRow
+                  key={s.id}
+                  title={s.title ?? s.id}
+                  sub={<RowFact wrap>{`${s.obligations.open} open · ${s.obligations.working} working · ${s.obligations.waiting} waiting`}</RowFact>}
+                  side={s.obligations.overdue > 0 ? <StatusWords tone="blocked">{`${s.obligations.overdue} overdue`}</StatusWords> : <StatusWords tone="waiting">Open</StatusWords>}
+                />
+              ))}
+            </ListGroup>
           )}
           <Text variant="rowSub">{assistant !== null ? `${assistant.name} can close routine ones with its powers.` : "Only they can close these."}</Text>
         </View>
@@ -145,19 +144,22 @@ export function OrgPersonPanel({
           {known.assistants.length === 0 ? (
             <Text variant="rowSub">No bot acts for them.</Text>
           ) : (
-            known.assistants.map((a) => {
-              const member = memberOf(a.id);
-              return (
-                <PressRow key={a.id} onPress={() => onPick({ kind: "actor", id: a.id })} accessibilityLabel={`Open ${a.name}`} style={styles.row}>
-                  <Mini member={member} />
-                  <View style={styles.grow}>
-                    <Text variant="rowTitle">{a.name}</Text>
-                    <Text variant="rowSub">Assistant</Text>
-                  </View>
-                  {member !== null ? <BotState status={member.status} /> : null}
-                </PressRow>
-              );
-            })
+            <ListGroup>
+              {known.assistants.map((a) => {
+                const member = memberOf(a.id);
+                return (
+                  <ListRow
+                    key={a.id}
+                    face={<Mini member={member} />}
+                    title={a.name}
+                    sub={member !== null ? <BotState status={member.status} /> : "Assistant"}
+                    label={member !== null ? `${a.name}, ${stateWords(member.status)}` : undefined}
+                    onPress={() => onPick({ kind: "actor", id: a.id })}
+                    testID={`org-panel-bot-${a.id}`}
+                  />
+                );
+              })}
+            </ListGroup>
           )}
         </View>
       )}
@@ -165,16 +167,22 @@ export function OrgPersonPanel({
   );
 }
 
+function stateWords(status: string): string {
+  if (status === "offline") return "Offline";
+  if (status === "paused") return "Paused";
+  if (status === "never") return "Not started";
+  return status === "idle" ? "Idle, answers its mail" : "Online";
+}
+
 export function BotState({ status }: { status: string }) {
-  if (status === "offline") return <StatusWords tone="blocked">Offline</StatusWords>;
-  if (status === "paused") return <StatusWords tone="waiting">Paused</StatusWords>;
-  if (status === "never") return <Text variant="rowSub">Not started</Text>;
-  return <StatusWords tone="ok">{status === "idle" ? "Idle, answers its mail" : "Online"}</StatusWords>;
+  const words = stateWords(status);
+  if (status === "never") return <Text variant="rowSub">{words}</Text>;
+  return <StatusWords tone={status === "offline" ? "blocked" : status === "paused" ? "waiting" : "ok"}>{words}</StatusWords>;
 }
 
 function Mini({ member }: { member: CastMember | null }) {
   const styles = useThemedStyles(makeStyles);
-  return <View style={styles.mini}>{member !== null ? <OfficeAvatar member={member} size={32} /> : null}</View>;
+  return <View style={styles.mini}>{member !== null ? <OfficeAvatar member={member} size={24} /> : null}</View>;
 }
 
 function Figure({ value, words, hot = false }: { value: number | string; words: string; hot?: boolean }) {
@@ -198,8 +206,6 @@ const makeStyles = (colors: Colors) =>
     hot: { color: colors.critText },
     acts: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
     section: { gap: space.x2 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x2 },
-    grow: { flex: 1, minWidth: 0 },
     // Office art stays light in both schemes: its tile is the art's paper.
-    mini: { width: 36, height: 36, borderRadius: radii.card, backgroundColor: officeArt.bubble, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+    mini: { width: ROW_FACE, height: ROW_FACE, borderRadius: radii.control, backgroundColor: officeArt.bubble, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   });
