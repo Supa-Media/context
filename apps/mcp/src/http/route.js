@@ -99,6 +99,7 @@ import { WORKSPACE_STORE_PATH, handleWorkspaceStoreDoor } from "../workspaceStor
 import { IMAGE_UPLOAD_PATH, handleImageUpload } from "../notes/imageUploads.js";
 import { CREDIT_REST_PATH, handleCreditRest } from "../models/creditRest.js";
 import { handleSearchTestSet, isSearchTestSetPath } from "../search/testSet/door.js";
+import { RED_MAIN_PATH, handleRedMain } from "../redMain/door.js";
 import { isTexEvalPath, passToTexEval } from "./texEvalPass.js";
 import { BENCH_PATH, handleBench } from "../searchBench/route.js";
 import { handleBenchWorld, isWorldPath } from "../benchWorld/route.js";
@@ -137,6 +138,8 @@ export async function route(request, env, ctx) {
     if (url.pathname === CREDIT_REST_PATH) return await handleCreditRest(request, env);
     // The search Test Set (`search/testSet/door.js`): main's search workflows by GitHub OIDC, the counts to anyone.
     if (isSearchTestSetPath(url.pathname)) return await handleSearchTestSet(request, env);
+    // The mail when main's full checks fail (`redMain/door.js`): main's revert workflow, by GitHub OIDC.
+    if (url.pathname === RED_MAIN_PATH) return await handleRedMain(request, env);
     if (isTexEvalPath(url.pathname)) return await passToTexEval(request, env);
     // Shopify's privacy webhooks for Context's public app: no person's token, Shopify's signature with the app's
     // secret is the whole authority (`data/connect/shopifyApp.js`). Matched before a workspace is read off the path.

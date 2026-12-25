@@ -871,6 +871,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A pull request runs the Convex tests its change reaches](./testing/convex-test-impact.md)
 - [The report-only policy is enforced against the browser specs before production](./testing/csp-candidate.md)
 - [Per-branch preview environments (2026-11-19)](./testing/preview-environments.md)
+- [A red main mails the bots that must act](./testing/red-main-mail.md)
 
 ## [Vocabulary and the workspace model](./vocabulary-and-workspaces.md)
 

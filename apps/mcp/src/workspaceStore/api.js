@@ -220,6 +220,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       failed: async (body) => await ask("ws.bugs.failed", body),
       holder: async (body) => await ask("ws.bugs.holder", body),
     },
+    // The red-main mail (`redMain/door.js`): each position's bot's mailbox, null for a person's or an empty one.
+    redMain: { boxes: async ({ positions }) => await ask("ws.redmain.boxes", { positions }) },
     // Lifecycle steps in the bots' inboxes (`lifecycleAsks.js`): the sheets whose saves the object has not read, and
     // one handed over (`orient/lifecycleSweep.js`), and the names with no inbox, each at a reader's clearance.
     lifecycle: {

@@ -37,7 +37,7 @@ async function textOf(object) {
 
 /** The line as a mail line appended to `text`, or null when it cannot be. */
 function withLine(text, line) {
-  const applied = mail.appendMail(text, { at: line.at, from: BUG_SENDER, app: MAIL_APP, to: line.to, mailKind: line.mailKind, text: line.text, replyTo: line.replyTo ?? undefined });
+  const applied = mail.appendMail(text, { at: line.at, from: line.from ?? BUG_SENDER, app: MAIL_APP, to: line.to, mailKind: line.mailKind, text: line.text, replyTo: line.replyTo ?? undefined });
   if (applied.error) return null;
   // Changes apply from the end, so each one's offsets are still the text's.
   let next = text;
@@ -71,17 +71,18 @@ async function appendInObject({ client, store, path, key, line, now }) {
 }
 
 /**
- * The mailbox note a line goes to, made if it is not there yet, then the line appended to it as a mail line. → true
- * when the line is written, false otherwise (the caller hands it back to the object).
+ * The mailbox note a line goes to, made if it is not there yet (opening with `title`), then the line appended to it as
+ * a mail line, from `line.from` or bug routing. → true when the line is written, false otherwise (the caller hands it
+ * back to the object).
  */
-export async function appendRoutedLine({ client, store, workspaceId, armedBy, reader, line, now }) {
+export async function appendRoutedLine({ client, store, workspaceId, armedBy, reader, line, now, title = NOTE_TITLE }) {
   try {
     const found = (await client.rows.lookup({ paths: [line.path], ...reader }))?.rows?.[0] ?? null;
     let key = found?.found === true && typeof found.key === "string" ? found.key : null;
     if (key === null) {
       const noteId = newNoteId(now);
       key = `notes/${noteId}.md`;
-      const answer = await client.collab.create({ workspaceId, path: line.path, noteId, key, text: NOTE_TITLE, tier: "team", at: now });
+      const answer = await client.collab.create({ workspaceId, path: line.path, noteId, key, text: title, tier: "team", at: now });
       if (answer?.served !== true || typeof answer.etag !== "string") return false;
     }
     // Through the note's editing history in the workspace object, as every mail send is (`tools/notes/mail.js`): a
@@ -93,7 +94,7 @@ export async function appendRoutedLine({ client, store, workspaceId, armedBy, re
     const current = await store.get(key);
     const next = withLine(await textOf(current), line);
     if (next === null) return false;
-    const wrote = await writeOver({ store, client, workspaceId, armedBy, path: line.path, key, current, next, now, details: { from: "bug routing" } });
+    const wrote = await writeOver({ store, client, workspaceId, armedBy, path: line.path, key, current, next, now, details: { from: line.from === undefined ? "bug routing" : line.from } });
     return wrote === null;
   } catch {
     return false;
