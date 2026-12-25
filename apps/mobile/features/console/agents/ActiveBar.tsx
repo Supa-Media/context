@@ -1,5 +1,5 @@
 import { StyleSheet, View } from "react-native";
-import { ListGroup, ListRow, ROW_FACE, RowFact } from "../../design/components/ListRow";
+import { ListGroup, ListRow, ROW_FACE, ROW_WORDS, RowFact } from "../../design/components/ListRow";
 import { Text } from "../../design/components/Text";
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -70,7 +70,7 @@ export function PeopleList({ view }: { view: AgentActivityView }) {
           />
         ))}
       </ListGroup>
-      {more > 0 ? <RowFact>{`and ${compactCount(more)} more`}</RowFact> : null}
+      {more > 0 ? <View style={styles.more}><RowFact>{`and ${compactCount(more)} more`}</RowFact></View> : null}
     </View>
   );
 }
@@ -107,4 +107,6 @@ const sheet = (colors: Colors) =>
     faceUnknown: { backgroundColor: colors.chromeMuted },
     stacked: { marginLeft: -3 },
     list: { paddingVertical: space.x1, paddingHorizontal: space.x3 },
+    // Under the names: a row's words start a face and a gap in.
+    more: { paddingLeft: ROW_WORDS, paddingBottom: space.x2 },
   });

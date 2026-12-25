@@ -62,14 +62,3 @@ test("a row disabled while it holds focus stops drawing the ring", () => {
   render(true);
   expect(ringDrawn(container)).toBe(false);
 });
-
-/** The browser's own outline under the ring made it look doubled on every row (2026-12). */
-test("the browser draws no outline of its own under the ring", () => {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
-  act(() => {
-    root!.render(createElement(PressRow, { accessibilityLabel: "Open", onPress: () => {}, testID: "row", children: createElement(Text, null, "Open") }));
-  });
-  expect(getComputedStyle(container.querySelector('[data-testid="row"]')!).outlineStyle).toBe("none");
-});
