@@ -314,7 +314,7 @@ describe("the list is the context switcher too", () => {
   }
 
   test("every context this person can reach is a row", () => {
-    const host = list(() => {});
+    list(() => {});
     for (const slug of ["ada", "kim", "town-choir"]) {
       expect(document.querySelector(`[data-testid="settings-context-${slug}"]`)).not.toBeNull();
     }
@@ -322,7 +322,7 @@ describe("the list is the context switcher too", () => {
 
   test("pressing another context asks to switch to it", () => {
     const asked: string[] = [];
-    const host = list((slug) => asked.push(slug));
+    list((slug) => asked.push(slug));
     act(() => {
       (
         document.querySelector('[data-testid="settings-context-town-choir"]') as HTMLElement
@@ -333,7 +333,7 @@ describe("the list is the context switcher too", () => {
 
   test("pressing the context you are already in is not a navigation", () => {
     const asked: string[] = [];
-    const host = list((slug) => asked.push(slug));
+    list((slug) => asked.push(slug));
     act(() => {
       (document.querySelector('[data-testid="settings-context-ada"]') as HTMLElement).click();
     });
