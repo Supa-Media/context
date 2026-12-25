@@ -281,6 +281,8 @@ test("scanTests: a change to the app's source runs every test that scans it, wha
   const picked = scanTests(REPO, [page]);
   // The case that broke main: a colour named in a page nothing tests by import.
   assert.ok(picked.includes(palette));
+  // It lists the folders inside @supa-media/testing, not in its own text: a route conflict would turn main red.
+  assert.ok(picked.includes("apps/mobile/__tests__/supa-framework.test.js"));
   assert.ok(picked.length >= 25, `${picked.length} tests scan the app`);
   assert.deepEqual(scanTests(REPO, ["apps/mobile/app/_layout.tsx"]), picked);
   assert.deepEqual(scanTests(REPO, ["apps/mcp/src/index.js", "docs/staging.md", "apps/mobile/package.json", palette]), []);

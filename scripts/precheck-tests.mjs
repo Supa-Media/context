@@ -215,7 +215,10 @@ export function bundleTests(root, changed) {
  * path, so jest never links it to a change: context#2007 named a colour in a new page, its checks passed, and main was
  * red until context#2031. Told by what the file does, so a new one is covered the day it is written.
  */
-export const listsFolders = (text) => /\breaddir(Sync)?\b|\bopendir(Sync)?\b|\bglob(Sync)?\(|\bls-files\b/.test(text);
+export const listsFolders = (text) =>
+  /\breaddir(Sync)?\b|\bopendir(Sync)?\b|\bglob(Sync)?\(|\bls-files\b/.test(text) ||
+  // The framework's guardrails list the app's folders inside the package (supa-framework.test.js).
+  /(\brequire\(|\bfrom\s)\s*["'`]@supa-media\/testing["'`/]/.test(text);
 export const scansApp = (text) => listsFolders(text) && /["'`/](features|app)["'`/]/.test(text);
 
 /** The app's own source: what its screens and routes are made of. A deleted file counts. */
