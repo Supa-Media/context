@@ -327,6 +327,10 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
         claude_is["signedIn"], true,
         "found on the person's own PATH: {hello}"
     );
+    let said = su(as_person("status")).output().await.unwrap();
+    let said = String::from_utf8_lossy(&said.stdout).to_string();
+    let paired = format!("Paired by the system service, which works in {PERSON}'s account.");
+    assert!(said.contains(&paired), "{said}");
     send(&mut ws, own_bot("run_new", "steal")).await;
     next(&mut ws, "accept").await;
     let result = next(&mut ws, "result").await;
