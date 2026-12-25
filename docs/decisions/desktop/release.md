@@ -47,7 +47,8 @@ What does not go back by itself:
 
 ## Messages is not in the first release
 
-The Rust app reads Messages on request instead of backing them up, and the
-server's half is not in production. `MESSAGES` in `app/src/services.rs` is off:
-no line is opened and nothing is copied. What the Electron app backed up stays in
+The Rust app reads Messages on request instead of backing them up, and that has
+not been tried on a real Mac yet. Only Context Preview has it on
+(`reads_messages` in `app/src/services.rs`): in the released app no line is
+opened and nothing is copied. What the Electron app backed up stays in
 the workspace, where it can still be read and deleted.

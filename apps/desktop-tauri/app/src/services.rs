@@ -31,6 +31,8 @@ pub struct Plumbing {
     pub machine_grant: Arc<dyn SecretStore>,
     /// The app runs on made-up data (`--fake`).
     pub fake: bool,
+    /// The test build that sits beside the app the person uses (`Flags::preview`).
+    pub preview: bool,
     /// Where the key is kept that seals meeting audio still to be sent.
     pub audio_key: Arc<dyn SecretStore>,
     /// Tell the page, and the menu bar, what changed.
@@ -83,15 +85,18 @@ pub fn native(plumbing: Plumbing) -> Native {
     }
 }
 
-/// Whether this app reads and sends Messages. Off until the server's half is in
-/// production: Settings then says it is not in this version, nothing dials, and
-/// what the Electron app backed up stays where it is.
-const MESSAGES: bool = false;
-
-/// Messages is only on a Mac. A copy running on made-up data never opens the
+/// Whether this app reads Messages. Only the preview does, until reading has
+/// been tried on a real Mac. In the released app Settings says it is not in this
+/// version, nothing dials, and what the Electron app backed up stays where it is.
+///
+/// Messages is only on a Mac, and a copy running on made-up data never opens the
 /// person's own.
+fn reads_messages(preview: bool, fake: bool, mac: bool) -> bool {
+    preview && mac && !fake
+}
+
 fn messages(plumbing: &Plumbing) -> Option<Arc<dyn ImessageService>> {
-    if !MESSAGES || !cfg!(target_os = "macos") || plumbing.fake {
+    if !reads_messages(plumbing.preview, plumbing.fake, cfg!(target_os = "macos")) {
         return None;
     }
     let library = Library::of_this_person()?;
@@ -114,4 +119,17 @@ fn messages(plumbing: &Plumbing) -> Option<Arc<dyn ImessageService>> {
     };
     let on = tauri::async_runtime::handle();
     Some(Arc::new(Messages::start(setup, on.inner())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reads_messages;
+
+    #[test]
+    fn only_the_preview_on_a_mac_reads_messages_and_never_on_made_up_data() {
+        assert!(reads_messages(true, false, true));
+        assert!(!reads_messages(false, false, true), "the released app");
+        assert!(!reads_messages(true, true, true), "made-up data");
+        assert!(!reads_messages(true, false, false), "not a Mac");
+    }
 }
