@@ -13,8 +13,8 @@ export function workingNow(data: ConsoleData): ConsoleData {
     agents: {
       marks: [],
       people: [
-        { id: "ada", name: "Ada", color: "#7a5cc0", self: true },
-        { id: "ana", name: "Ana", color: "#2f8f6b", self: false },
+        { id: "ada", name: "Ada", color: null, self: true },
+        { id: "ana", name: "Ana", color: null, self: false },
         { id: "max", name: "Maximiliana Featherstonehaugh-Cholmondeley", color: null, self: false },
       ],
       peopleCount: 5,
