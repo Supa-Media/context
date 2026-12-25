@@ -71,6 +71,7 @@ function helperCounts(value) {
   }).filter(Boolean) : [];
   const allFailed = started > 0 && failed === started;
   return {limit, started, running, peak, failed, ...(Object.keys(models).length ? {models} : {}),
+    ...(Number.isSafeInteger(value.lingered) && value.lingered > 0 && value.lingered <= started ? {lingered: value.lingered} : {}),
     ...(allFailed ? {allFailed: true} : {}), ...(failures.length ? {failures} : {}), ...(details.length ? {details} : {}), ...(Array.isArray(value.toolFailures) ? {toolFailures: value.toolFailures.slice(0, 32).filter(x => x && typeof x === "object").map(x => ({name: x.name, path: x.path, errorMessage: x.errorMessage}))} : {})};
 }
 
@@ -109,6 +110,7 @@ function helperFailures(value, started) {
     if (typeof item.reported === "boolean") failure.reported = item.reported;
     if (Number.isSafeInteger(item.reportChars) && item.reportChars >= 0) failure.reportChars = Math.min(item.reportChars, 8000);
     if (typeof item.subtype === "string" && /^[a-z0-9_]{1,40}$/.test(item.subtype)) failure.subtype = item.subtype;
+    if (Number.isSafeInteger(item.waiting) && item.waiting > 0 && item.waiting <= 100) failure.waiting = item.waiting;
     if (typeof item.stderr === "string" && item.stderr.trim()) failure.stderr = item.stderr.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(-500);
     out.push(failure);
   }

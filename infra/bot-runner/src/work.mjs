@@ -23,6 +23,8 @@ export const SIZES = Object.freeze(["small", "medium", "large"]);
  * group started later rarely finishes, so the stop cut it off and the run ended as a timeout (exit 124).
  */
 export const LAST_DISPATCH_MS = 100 * 60_000;
+/** A large task started later than this is mostly cut off at the 2-hour stop, so it waits for the next run. Urgent work doesn't. */
+export const LAST_LARGE_DISPATCH_MS = 75 * 60_000;
 /**
  * How long `work helpers` holds its answer while every group is still running. Orchestrators polled it about 15 times
  * in 3 minutes, decided the 2-hour limit was near, and exited, which stopped every helper (Workhorse, Dec 17, 2026:
@@ -563,6 +565,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       if (!task) throw Error("Stale");
       if (claimed.has(task.id)) throw Error("Unavailable");
       claimed.add(task.id);
+      if (action === "dispatch" && sizes.at(-1) === "large" && !isUrgent(task) && Date.now() - state.startedAt > LAST_LARGE_DISPATCH_MS) throw Error("Late large");
       groups.at(-1).push({ ...task, claim });
     }
     if (!groups.at(-1).length) throw Error("Stale");
