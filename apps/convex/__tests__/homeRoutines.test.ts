@@ -9,6 +9,7 @@ import { CHAT_HOMES_CLIENT_ID } from "../functions/lib/nodes/sealedChats";
 import { migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
 import { nodeAt } from "../functions/lib/nodes/paths";
 import { READS_AS_CHAT_NAME } from "../functions/lib/nodes/chatFolders";
+import { RECONCILE_RETRY_MS } from "../functions/lib/routines/model";
 import { due, makeDue, rowAt, runPendingScans } from "./routines.helpers";
 
 /**
@@ -163,5 +164,90 @@ describe("a chat's routine in its home", () => {
     await makeDue(w.t, w.pinned, path);
     expect(await due(w.t)).toEqual([]);
     expect((await rowAt(w.t, w.pinned, path))?.lastOutcome).toBe("no_chat");
+  });
+});
+
+describe("a home routine whose note the tree does not have yet", () => {
+  const PHOTO = "photo";
+  const once = "---\nat: 2099-01-05 12:30 pm\n---\nFamily photo.\n";
+
+  /** The chat on file, so the signal finds its people, with the note itself not in the tree. */
+  const fileChat = async (w: World) =>
+    await w.t.run(async (ctx) => await ctx.db.insert("textGroups", { groupKey: KEY, lastSeenAt: Date.now(), homeWords: WORDS, homeUsers: w.people }));
+
+  /** The note's row and facts land in the tree, as the workspace's object writes them behind the save. */
+  async function noteLands(w: World, path: string, chatId: Id<"textGroups">) {
+    await w.t.run(async (ctx) => await ctx.db.delete(chatId)); // a test's file operation can't reach a chat's own object
+    const written = await w.t.action(internal.functions.files.runFileOperation, {
+      workspaceId: w.pinned,
+      scope: "team",
+      grantedNames: [READS_AS_CHAT_NAME, w.token, `${w.token}!edit`],
+      operation: { kind: "write", path, text: once },
+    });
+    expect(written.kind).not.toBe("error");
+    await fileChat(w);
+    for (let pass = 0; pass < 4; pass += 1) {
+      await w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.pinned, scope: "private", operation: { kind: "nodesFactFill" } });
+    }
+  }
+
+  const scans = async (w: World) =>
+    await w.t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect())
+        .filter((job) => job.state.kind === "pending" && job.name.includes("reconcileRoutines"))
+        .map((job) => job.args[0] as { attempt?: number }),
+    );
+  const writersHeld = async (w: World) => await w.t.run(async (ctx) => (await ctx.db.query("routineReconciles").collect()).flatMap((row) => row.writers));
+
+  test("keeps its writer, scans again, and is scheduled for them", async () => {
+    const w = await world();
+    const path = `${w.folder}/routines/once/${PHOTO}.md`;
+    const chatId = await fileChat(w);
+    await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.ada, paths: [path] });
+    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned });
+    expect(await rowAt(w.t, w.pinned, path)).toBeNull();
+    expect(await writersHeld(w)).toEqual([{ path, userId: w.ada }]);
+    expect((await scans(w)).map((scan) => scan.attempt)).toContain(1);
+
+    await noteLands(w, path, chatId);
+    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned, attempt: 1 });
+    const row = await rowAt(w.t, w.pinned, path);
+    expect(row).toMatchObject({ writerUserId: w.ada, writerSource: "signal" });
+    expect(row!.lastOutcome).toBeUndefined();
+    expect(row!.nextRunAt).toBe(Date.UTC(2099, 0, 5, 17, 30));
+  });
+
+  test("one that never arrives is let go after its last retry", async () => {
+    const w = await world();
+    const path = `${w.folder}/routines/once/${PHOTO}.md`;
+    await fileChat(w);
+    await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.ada, paths: [path] });
+    await w.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: w.pinned, attempt: RECONCILE_RETRY_MS.length });
+    expect(await writersHeld(w)).toEqual([]);
+    expect((await scans(w)).filter((scan) => scan.attempt !== undefined)).toEqual([]);
+  });
+
+  test("a save that asks hears when it runs, and hears nothing taken when it isn't scheduled", async () => {
+    const w = await world();
+    const path = `${w.folder}/routines/once/${PHOTO}.md`;
+    const chatId = await fileChat(w);
+    const ask = async (body: object = {}) =>
+      (await (await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.ada, paths: [path], confirm: true, ...body })).json()) as unknown;
+    expect(await ask()).toEqual({ ok: true, taken: [] });
+    expect(await writersHeld(w)).toEqual([{ path, userId: w.ada }]);
+    await noteLands(w, path, chatId);
+    expect(await ask()).toEqual({ ok: true, taken: [{ path, nextRunAt: Date.UTC(2099, 0, 5, 17, 30), timeZone: "America/New_York" }] });
+    expect(await rowAt(w.t, w.pinned, path)).toMatchObject({ writerUserId: w.ada });
+    // Without `confirm`, and for a path in no home, the answer is the one it always was.
+    expect(await ask({ confirm: undefined })).toEqual({ ok: true });
+    expect(await ask({ paths: ["tex/routines/once/other.md"] })).toEqual({ ok: true });
+  });
+
+  test("somebody not in the chat is no writer, and their ask schedules nothing", async () => {
+    const w = await world();
+    const path = `${w.folder}/routines/once/${PHOTO}.md`;
+    await noteLands(w, path, await fileChat(w));
+    const answer = await (await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: w.dee, paths: [path], confirm: true })).json();
+    expect(answer).toEqual({ ok: true, taken: [{ path, nextRunAt: null, timeZone: "America/New_York" }] });
   });
 });

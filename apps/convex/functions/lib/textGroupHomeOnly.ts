@@ -30,7 +30,7 @@ import { pinnedContextWorkspace } from "./pinnedContext";
 import { READS_AS_CHAT_NAME } from "./nodes/chatFolders";
 import { accountTimeZone } from "./routines/access";
 import { effectiveTimeZone } from "./routines/model";
-import { personalWorkspaceOf } from "../textLinks";
+import { isPhoneNumber, personalWorkspaceOf } from "../textLinks";
 import { askerReach, liveReach, reachOf, type RoomPerson, type RoomRole } from "./textGroupReach";
 import { reachBlockers, type Blocker } from "./textGroupBlockers";
 import { speaksUpOf } from "./texChatRules";
@@ -176,8 +176,8 @@ export async function homeOnlyTurn(
   if (introduced) await ctx.db.patch(chat._id, { introducedAt: Date.now() });
   const timeZone = effectiveTimeZone(undefined, await accountTimeZone(ctx, senderUser ?? sponsor));
   const handle = senderUser === null ? "" : await handleOf(ctx, senderUser);
-  // Asked of the sponsor worked out above, not the row's: a guest's first ever turn runs before the row has one.
-  const ownChatLine = senderUser === null && minted && args.asked && args.routine !== true && (await ownChatLineOn(ctx, sponsor));
+  // Never an email sender: Tex answers no 1:1 text from one. Asked of the sponsor worked out above, not the row's: a guest's first ever turn runs before the row has one.
+  const ownChatLine = senderUser === null && isPhoneNumber(args.sender) && minted && args.asked && args.routine !== true && (await ownChatLineOn(ctx, sponsor));
   return {
     slug: pinned.slug,
     intro: introduced,

@@ -126,6 +126,23 @@ describe("a guest's tag in a chat with no shared workspace", () => {
     expect(grant).toMatchObject({ workspaceId: w.pinned, texGroup: { homeOnly: true, guestPhone: GUEST } });
   });
 
+  // 2026-12-25: a member whose iMessage sends from their Apple ID email was refused, so Tex never heard them.
+  test("somebody texting from an email is answered as a guest, even when the email is an account's", async () => {
+    const w = await world();
+    const email = "ada@example.invalid"; // Ada's own sign-in email: it still proves nothing in a chat
+    const answer = await turn(w.t, email, [ADA, BO, email, LINE]);
+    expect(answer).toMatchObject({ status: "ready", slug: "context-lc", minted: true, handle: "", guestTagger: expect.stringMatching(/^guest-[0-9a-f]{4}$/) });
+    // Never told to text Tex on their own: a 1:1 from an email is not one Tex answers.
+    expect(answer).not.toHaveProperty("ownChatLine");
+    const grant = await grantOf(w.t);
+    expect(grant).toMatchObject({ workspaceId: w.pinned, texGroup: { homeOnly: true, guestPhone: email } });
+    expect(grant!.texGroup).not.toHaveProperty("taggerId");
+    expect(grant!.texGroup).not.toHaveProperty("ownTagToken");
+    for (const bad of ["ada", "ada@", "@example.invalid", "a b@example.invalid", "photon:x@example.invalid"]) {
+      expect(await turn(w.t, bad, [ADA, BO, bad, LINE])).toMatchObject({ status: "refused" });
+    }
+  });
+
   test("a chat whose people share a workspace but include a guest is not a shared chat: it is answered from the home", async () => {
     const w = await world();
     const answer = await turn(w.t, ADA, [ADA, BO, GUEST, LINE]);

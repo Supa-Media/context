@@ -54,6 +54,7 @@ import { positionNumberForWrite } from "../../projects/positionNumbering.js";
 import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
 import { lifecycleOwnerProblem } from "../../projects/lifecycleOwners.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
+import { routineScheduleLine } from "../../notes/routineConfirm.js";
 import { followMovedFolder } from "./movedFolderWrite.js";
 import { SHARE_REQUESTS, mayLeaveChecks } from "./writeSpeculation.js";
 
@@ -670,6 +671,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     : await phase(store, "write_status", () => statusAdvice(store, scope, rules, overrides, path, body, statusList).catch(() => null));
   // A save under website/ says which address or part of the site it is, and that it waits for Publish.
   const siteLine = websiteSaveLine([args?.path, path], body);
+  // A chat's reminder says whether the scheduler has it (`notes/routineConfirm.js`).
+  const scheduleLine = await phase(store, "write_schedule", () => routineScheduleLine(store, path));
   // Whether this created the note, for the live map's "pops in" (`live/activityHint.js`).
   return withActivityHint(toolText(
     `written: ${path} (etag ${put.etag})\nvisibility: ${desiredVisibility}` +
@@ -695,6 +698,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (projectLines.length ? `\n${projectLines.join("\n")}` : "") +
       (statusLine === null ? "" : `\n${statusLine}`) +
       (siteLine === null ? "" : `\n${siteLine}`) +
+      (scheduleLine === null ? "" : `\n${scheduleLine}`) +
       repairedLine(repaired.fixed)
   ), { created: !existing });
 }

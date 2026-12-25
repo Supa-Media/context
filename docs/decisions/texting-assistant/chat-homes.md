@@ -32,6 +32,7 @@ Tests: `apps/convex/__tests__/chatNotesSealed.test.ts` (Sayo's CEO and staff cha
 - **Least privilege.** When anyone in the chat has no account, the reach is empty, because nothing can say what that person may read.
 - **The home is the default, and the memory.** A call with no `context` reaches the home. Reach narrows what Tex may use beyond the home. It never decides who may open the home, which names every account in it to edit.
 - **Every turn runs the same way.** A tag, a routine's run, a check-in and a job's report all get the chat's home plus its reach. An empty reach means the home alone, never a refusal. A command is never given by someone with no account.
+- **A sender may be an Apple ID email, and is then someone with no account** (2026-12-25). iMessage sends some people's group texts from their email, and those were refused, so Tex never heard them. An email is no proof of an account in a chat, even when an account signs in with it: only a number is. Its sender gets a guest's turn and nothing more. Test: "somebody texting from an email is answered as a guest" (`textGroupHomeOnly.test.ts`).
 - **Usage goes to whoever sent.** A tagger with no account is metered under their number. The sponsor's grant pays.
 
 ## Tex never holds the home

@@ -199,6 +199,14 @@ export type GroupAnswer =
       devPeople?: { userId: Id<"users">; name: string; team: boolean }[];
     } & ChatSettings);
 
+/**
+ * An Apple ID email, which iMessage sends from when somebody's texts start from one. Its sender is a guest here, whatever
+ * account that email belongs to: only a number is proof of an account in a chat (`lib/textGroupAccounts.ts` `linkedUser`).
+ */
+export function isEmailHandle(value: string): boolean {
+  return value.length <= 254 && /^[^\s@:;,<>"]{1,64}@[^\s@:;,<>"]+\.[^\s@:;,<>"]+$/.test(value);
+}
+
 /** The key a chat is filed under: its line and Sendblue id, hashed, never stored as given. */
 export async function groupKeyOf(line: string, groupId: string): Promise<string> {
   return await hashToken(`${line}:${groupId}`);
@@ -239,7 +247,7 @@ export const applyGroupTurn = internalMutation({
   returns: groupAnswerValidator,
   handler: async (ctx, args): Promise<GroupAnswer> => {
     if (args.roster !== undefined) return await rosterAnswer(ctx, args.groupKey, args.roster);
-    if (!isPhoneNumber(args.line) || !isPhoneNumber(args.sender) || !/^[0-9a-f]{64}$/.test(args.groupKey)) {
+    if (!isPhoneNumber(args.line) || !(isPhoneNumber(args.sender) || isEmailHandle(args.sender)) || !/^[0-9a-f]{64}$/.test(args.groupKey)) {
       return { status: "refused" };
     }
     if (args.participants.length === 0 || args.participants.length > MAX_GROUP_PARTICIPANTS) return { status: "refused" };

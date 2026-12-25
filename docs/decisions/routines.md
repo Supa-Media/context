@@ -316,6 +316,29 @@ never the bucket" (no GET during a scan) and "a routine whose front matter
 the tree has not read yet waits, and keeps its writer". Removing either the
 facts hook or the writer hold turns the second one red.
 
+### A saved routine is never lost between the save and the scan
+
+A chat's reminder was saved, answered "Will do.", and never came (2026-12-25).
+The signal that names a routine's writer is read once, a few seconds after the
+save. A scan that ran before the tree held the note's row, or that failed, used
+to drop that writer, and a chat's own routine with no writer never runs. Now:
+
+- **A scan keeps the writer of every path it could not settle yet** (the note's
+  row or facts have not landed, or the scan failed) and looks again after 15
+  seconds, 1, 5 and 20 minutes (`RECONCILE_RETRY_MS`). After the last look the
+  path is let go: it is a note that was deleted, or never saved.
+- **The save's signal is held by the request that made it**, on every door that
+  opens a chat's home (`http/pinnedDoors.js`).
+- **A save in a chat's home says whether it is scheduled.** The gateway asks for
+  a scan at once and adds one line to the write's answer: `scheduled: yes, next
+  at …`, `scheduled: no (…)` or `scheduled: unknown (…)`
+  (`notes/routineConfirm.js`). It never fails the write, and it names only paths
+  in the caller's own home.
+
+**What a simplification would cost:** dropping an unseen path on the first scan
+loses the reminder in silence; keeping it for ever leaves writers for notes that
+do not exist. Tests: `homeRoutines.test.ts` and `apps/mcp/test/homeRoutines.test.mjs`.
+
 ## A reminder written by text is told when it texts (a review of a chat, 2026-10-25)
 
 "Remind me to respond to elizabeth tmrw 5pm" got "Will do." after one
