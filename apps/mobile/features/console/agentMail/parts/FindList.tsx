@@ -223,7 +223,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     column: { flex: 1, minHeight: 0, backgroundColor: colors.chromeSurface },
     columnTouch: { backgroundColor: colors.noteSheet },
-    // In the phone's three tabs every page that is not a note is on the ground.
+    // In the phone's tabs every page that is not a note is on the ground.
     columnShell: { backgroundColor: colors.ground },
     grow: { flex: 1 },
     shrink: { flexShrink: 1 },

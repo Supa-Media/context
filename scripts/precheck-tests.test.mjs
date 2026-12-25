@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fullRun, onBotMachine } from "./bot-machine.mjs";
-import { BOT_CAPS, CAPS, CONVEX_STRUCTURE_READS, CONVEX_STRUCTURE_TESTS, capsFor, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, selectGateway } from "./precheck-tests.mjs";
+import { BOT_CAPS, CAPS, CONVEX_STRUCTURE_READS, CONVEX_STRUCTURE_TESTS, capsFor, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, reachesGatewaySuite, selectGateway, skipsTypecheck } from "./precheck-tests.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO, "scripts/precheck-tests.mjs");
@@ -139,8 +139,8 @@ test("a docs-only change skips every suite and runs nothing", () =>
   }));
 
 /**
- * A repository with the mobile and Convex suites present: their directories and the change-filters
- * in ci.yml, which the suites read. Their own test runners are stood in for by a fake `pnpm` (see below).
+ * A repository with the mobile and Convex suites present: their directories and
+ * .github/change-filters.yml, which the suites read. Their own test runners are stood in for by a fake `pnpm` (see below).
  */
 function suitesFixture() {
   const made = fixture();
@@ -149,19 +149,8 @@ function suitesFixture() {
   write(root, "apps/convex/functions/existing.ts", "export const existing = 1;\n");
   write(
     root,
-    ".github/workflows/ci.yml",
-    [
-      "jobs:",
-      "  changes:",
-      "    steps:",
-      "      - with:",
-      "      change-filters: |",
-      "        mobile:",
-      "          - 'apps/mobile/**'",
-      "        convex:",
-      "          - 'apps/convex/**'",
-      "",
-    ].join("\n"),
+    ".github/change-filters.yml",
+    "mobile:\n  - 'apps/mobile/**'\nconvex:\n  - 'apps/convex/**'\n",
   );
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", "suites base");
@@ -300,6 +289,14 @@ test("capsFor: only a bot's machine runs fewer tests, and a reason for a full ru
   assert.deepEqual(capsFor({ BOT_FULL_RUN: "flaky on GitHub" }, true), CAPS);
 });
 
+test("skipsTypecheck: only a bot's machine does, and only for a change that can't reach the app", () => {
+  assert.equal(skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: true }), true);
+  for (const file of ["apps/mobile/app/index.tsx", "apps/convex/http.ts", "apps/mcp/src/forms.js", "packages/collaboration/src/index.js", "pnpm-lock.yaml"]) {
+    assert.equal(skipsTypecheck([file], { bot: true }), false, file);
+  }
+  assert.equal(skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: false }), false, "a person's precheck always typechecks");
+});
+
 test("onBotMachine: needs the runner's variable and its folder, and is never true in CI", () => {
   assert.equal(onBotMachine({ INBOX_BOT: "x" }, REPO), true);
   assert.equal(onBotMachine({ INBOX_BOT: "x" }, join(REPO, "no-such-folder")), false);
@@ -322,7 +319,7 @@ test("fullRun: a whole large suite or an export is one; named files, small packa
     ["pnpm exec jest features/auth/signIn.test.ts", "apps/mobile"], ["pnpm exec jest --findRelatedTests a.ts", "apps/mobile"], ["pnpm exec vitest run __tests__/a.test.ts", "apps/convex"],
     ["pnpm exec jest --testPathPattern=signIn", "apps/mobile"], ["pnpm exec jest -o", "apps/mobile"], ["pnpm exec jest --changedSince=main", "apps/mobile"],
     ["pnpm exec jest --lastCommit", "apps/mobile"], ["pnpm run build:e2e-web", "apps/mobile"], ["pnpm turbo run test --filter=@context/meetings"],
-    ["pnpm exec vitest list --changed main", "apps/convex"], ["pnpm test", "packages/meetings"], ["pnpm --filter @context/bot-runner test"], ["pnpm install"], ["pnpm precheck"],
+    ["pnpm exec vitest list --changed main", "apps/convex"], ["pnpm test", "packages/meetings"], ["pnpm --filter @context/bot-runner test"], ["pnpm install"], ["pnpm precheck"], ["pnpm check"],
     ["pnpm typecheck", "apps/mobile"], ["pnpm --dir apps/mobile lint"], ["expo start", "apps/mobile"], ["tsc --noEmit", "apps/mobile"],
   ]) assert.equal(at(line, dir), null, `${line} in ${dir || "."} is not a full run`);
 });
@@ -345,7 +342,7 @@ test("a bot's precheck runs the ten nearest of the tests a change reaches, and a
     git(root, "commit", "-q", "-m", "thirteen tests");
     write(root, "apps/mcp/src/value.js", "export const value = 1 + 0;\n");
     const lines = (env) => spawnSync(process.execPath, [SCRIPT, "--root", root, "--base", "HEAD", "--dry-run"], { encoding: "utf8", env }).stdout;
-    assert.match(lines(machine(root, true)), /13 of 13 test files reached, running 10, 3 more reached are left to CI/);
+    assert.match(lines(machine(root, true)), /13 of 13 test files reached, running 10, 3 more reached are left to the full checks/);
     assert.match(lines(machine(root, true, { BOT_FULL_RUN: "why" })), /reached, running 13$/m);
     assert.match(lines(machine(root, false)), /reached, running 13$/m);
   }));
@@ -369,4 +366,46 @@ test("rankAndCap: a Convex source change always runs the credential reachability
     assert.ok(picked.run.includes(CONVEX_STRUCTURE_TESTS[0]), file);
     assert.deepEqual([picked.run.length, picked.left], [11, 2], file);
   }
+});
+
+/** The fixture with an integration file, and the package manifest its watched paths come from. */
+const withIntegration = (body) =>
+  withFixture((root) => {
+    write(root, "apps/mcp/package.json", JSON.stringify({ name: "@context/mcp" }));
+    write(root, "apps/mcp/test/test.mjs", 'import { value } from "../src/value.js";\nif (value !== 1) { console.log("FAIL privacy"); process.exit(1); }\nconsole.log("ALL PASS");\n');
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "integration");
+    return body(root, git(root, "rev-parse", "HEAD"));
+  });
+
+test("a gateway change runs the integration suite whole, and a break there fails", () =>
+  withIntegration((root, base) => {
+    write(root, "apps/mcp/src/value.js", "export const value = 2;\n");
+    const result = precheck(root, base);
+    const output = result.stdout + result.stderr;
+    assert.equal(result.status, 1, output);
+    assert.match(output, /gateway integration — 1 changed file\(s\) reach it, running it whole/);
+    assert.match(output, /FAIL privacy/);
+    assert.match(output, /precheck tests: gateway integration failed/);
+  }));
+
+test("a bot's machine may run the integration suite, as its own pnpm check does", () =>
+  withIntegration((root) => {
+    const result = spawnSync(process.execPath, ["test/run.mjs", "integration"], { cwd: join(root, "apps/mcp"), encoding: "utf8", env: machine(root, true) });
+    assert.notEqual(result.status, 3, result.stderr);
+    assert.match(result.stdout, /ALL PASS/);
+  }));
+
+test("a change nowhere near the gateway does not run it", () =>
+  withIntegration((root, base) => {
+    write(root, "docs/x.md", "x\n");
+    assert.match(precheck(root, base).stdout, /gateway integration — skipped/);
+  }));
+
+test("the real gateway suite is there, and what it is built from reaches it", () => {
+  assert.ok(existsSync(join(REPO, "apps/mcp/test/test.mjs")));
+  for (const file of ["apps/mcp/src/privacy/engine.js", "packages/collaboration/src/index.js", "pnpm-lock.yaml"]) {
+    assert.deepEqual(reachesGatewaySuite(REPO, [file]), [file]);
+  }
+  assert.deepEqual(reachesGatewaySuite(REPO, ["docs/x.md", "apps/mobile/App.tsx"]), []);
 });

@@ -101,6 +101,10 @@ const SET_ELSEWHERE: Record<string, string> = {
   TEX_NAME_FIRST_SETUP:
     "set by hand (`lib/textSetup/nameFirst.ts`); absent, only staging and previews answer that the about-you comes " +
     "before Gmail, so a deploy must not switch what production's ready answer says",
+  CHECK_IN_FLAGS_OFF_ONE_TRIP:
+    "an emergency brake set and removed only by check-in-flags-off.yml; absent switches nothing off, and a deploy " +
+    "must neither press it nor let it go",
+  CHECK_IN_FLAGS_OFF_CHECK_ONCE: "as CHECK_IN_FLAGS_OFF_ONE_TRIP, for the other check-in flag",
   SPLICED_SCAN_FULL:
     "set by hand only after the splice scan's full scope is signed off (`functions/splicedScan.ts`); absent, " +
     "the scan reads activity files only, so a deploy must never widen it",

@@ -36,7 +36,7 @@ export function Key({ icon, label, onPress, testID }: { icon: IconName; label: s
 /** The app's one Back, as the chevron alone: a bar here has a face and a name straight after it. */
 export function BackKey({ to, onPress, testID }: { to: string; onPress: () => void; testID?: string }) {
   const touch = useMailLook().compact;
-  // In the phone's three tabs, the round key every page opened from a list has.
+  // In the phone's tabs, the round key every page opened from a list has.
   if (usePhoneShell() !== null && touch) return <PhoneKey icon="chevronLeft" label={`Back to ${to}`} onPress={onPress} testID={testID} />;
   return <BackButton bare to={to} onPress={onPress} touch={touch} testID={testID} />;
 }
@@ -48,7 +48,7 @@ export function CloseKey({ label, onPress, testID }: { label: string; onPress: (
 
 export function Bar({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const look = useMailLook();
-  // In the phone's three tabs a page's keys sit where every other page's do.
+  // In the phone's tabs a page's keys sit where every other page's do.
   const shell = usePhoneShell() !== null && look.compact;
   return <View style={[bits.bar, look.compact ? bits.barTouch : null, shell ? bits.barShell : null, style]}>{children}</View>;
 }
@@ -77,12 +77,12 @@ export function Named({ words, more, style, rest }: { words: string; more: strin
 }
 
 /** `inset`: over rows that carry their own side padding, so it lines up with what is in them. */
-export function Head({ words, first = false, inset = 0, end = null, quiet = false }: { words: string; first?: boolean; inset?: number; end?: ReactNode; /** Over the chat list: smaller and greyer, so the chats lead (Dev, 2026-12-24). */ quiet?: boolean }) {
+export function Head({ words, count, first = false, inset = 0, end = null, quiet = false }: { words: string; /** How many are under it, said after it in grey. */ count?: number; first?: boolean; inset?: number; end?: ReactNode; /** Over the chat list: smaller and greyer, so the chats lead (Dev, 2026-12-24). */ quiet?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const head = (
-    <Text role="heading" aria-level={2} style={[styles.head, { fontSize: quiet ? look.seat : look.row, paddingHorizontal: inset }, quiet && [styles.muted, bits.quietHead], first && bits.firstHead]}>
-      {words}
+    <Text role="heading" aria-level={2} numberOfLines={1} style={[styles.head, { fontSize: quiet ? look.seat : look.row, paddingHorizontal: inset }, quiet && [styles.muted, bits.quietHead], first && bits.firstHead]}>
+      {words}{count === undefined ? null : <Text style={styles.count}>{`  ${count}`}</Text>}
     </Text>
   );
   return end === null ? head : <View>{head}<View style={[bits.headEnd, { right: inset }]}>{end}</View></View>;
@@ -131,5 +131,6 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ink: { color: colors.text },
     muted: { color: colors.muted },
+    count: { color: colors.muted, fontWeight: "400" },
     head: { color: colors.text, fontWeight: "600", lineHeight: 20, marginTop: space.x3, marginBottom: space.x1 },
   });

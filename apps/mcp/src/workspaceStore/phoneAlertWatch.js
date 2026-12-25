@@ -1,0 +1,224 @@
+/**
+ * Which people a new message is for, and telling their phones (SUPA-376,
+ * `docs/decisions/communications/phone-alerts.md`). The workspace's object knows who is in it, what they may open and
+ * what they have read, so it decides here; each person's own object holds their phones and sends (`phoneSend.js`).
+ *
+ * A message that lands is queued by its ids for `WAIT_MS`, then judged once, right before it is sent: still there, for
+ * this person, one they may open, and not read yet. Nothing is decided when it lands, so there is no older answer to go
+ * stale. Where this object can't decide (`commentReach.js` `personReader`) nobody is told.
+ *
+ * Mail is for a person when it is:
+ *   - to them by name, or to a position they hold, one of several included (`[also: …]`);
+ *   - to everyone, in a two-way chat of theirs or a group they are in.
+ * Never their own line, and never an "on it", a close or a new topic. A comment is for them when it mentions them, or
+ * answers a thread they wrote in (`commentTags.js` says which).
+ *
+ * The queue is a side effect of a save and never fails one.
+ */
+
+import mail from "../../../../packages/shared/src/mail.cjs";
+import { isPersonMember } from "../mail/botGroups.js";
+import { personReader, userOfHandle } from "./commentReach.js";
+import { groupIn, readSides, withOf } from "./mailRows/chatSides.js";
+import { mailReader } from "./mailRows/reader.js";
+import { cardsOf, handlesKept, pairOf, seatsOf } from "./mailRows/sameChat.js";
+import { MAIL_ROW_TABLES as T } from "./mailRows/schema.js";
+import { mailSeen } from "./mailRows/seen.js";
+import { seatOf } from "./positionMail.js";
+
+const { alsoOf, mailName } = mail;
+
+export const WAIT_MS = 10_000;
+/** A message older than this when it is first seen here is a moved note, an import or a repair, never news. */
+export const FRESH_MS = 10 * 60 * 1000;
+/** A message told is remembered this long, so a later save of its note never tells it again. */
+const TOLD_KEPT_MS = 24 * 60 * 60 * 1000;
+/** A message still waiting this long after it landed, as when the service was off, is no longer news. */
+const LATE_MS = 60 * 60 * 1000;
+const LEASE_MS = 60_000;
+const MAX_TRIES = 4;
+const PER_RUN = 50;
+const LOUD = Object.freeze(["ask", "reply", "note"]);
+
+const SCHEMA = [
+  // `ref` is the mail row's id, or the comment's note, thread and time; `who` is an account, or '' for a mail line not judged yet.
+  `CREATE TABLE IF NOT EXISTS ws_phone_alerts (ref TEXT NOT NULL, who TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, note_id TEXT NOT NULL, thread TEXT NOT NULL, at INTEGER NOT NULL, due INTEGER, tries INTEGER NOT NULL DEFAULT 0, count INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (ref, who))`,
+  `CREATE INDEX IF NOT EXISTS ws_phone_alerts_due ON ws_phone_alerts (due) WHERE due IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS ws_phone_alerts_at ON ws_phone_alerts (at)`,
+];
+
+const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+
+/** The people here one mail row is for: `[{ userId, from, ask }]`, `from` the sender's name as each may see it, `ask` whether it waits on them. */
+export function peopleFor(store, row, now = Date.now()) {
+  const { sql, members } = store;
+  const seats = seatsOf(sql);
+  const own = members.getMeta?.("identity");
+  const known = handlesKept(sql);
+  /** A person a line names without their `@`, as mail outside a position conversation does; a bot of that name comes first. */
+  const named = (name) => {
+    const held = new Set(known.filter((each) => mailName(each.handle) === name).map((each) => each.account));
+    return held.size === 1 && !cardsOf(store).byMail.has(name) ? [...held][0] : null;
+  };
+  const accountOf = (name) => {
+    if (typeof name !== "string") return null;
+    if (name.startsWith("@")) return userOfHandle(store, store.commentPings, name, now);
+    const seat = seatOf(seats, name.startsWith("role:") ? name.slice(5) : name);
+    if (seat === undefined) return named(name);
+    if (seat.kind !== "human") return null;
+    return members.member(seat.actor) !== null ? seat.actor : typeof seat.handle === "string" ? userOfHandle(store, store.commentPings, seat.handle, now) : null;
+  };
+  const accounts = (names) => new Set([...names].map(accountOf).filter((id) => id !== null && members.member(id) !== null));
+
+  const noteRow = all(sql.exec(`SELECT note_id, chat, gone, grouped FROM ${T.notes} WHERE note_id = ?`, row.note_id))[0];
+  if (noteRow === undefined) return [];
+  const toAll = row.recipient === null || row.recipient === "everyone";
+  const pair = pairOf(row.chat);
+  const group = groupIn([noteRow]);
+  const sides = !toAll ? [row.recipient, ...alsoOf(row.text, row.recipient)] : pair !== null ? pair : group !== null ? group.members.filter(isPersonMember) : readSides({ sql }, row.note_id);
+  const found = accounts(sides);
+  found.delete(accountOf(row.sender));
+
+  const path = store.rows.byNoteId(row.note_id)?.path ?? null;
+  const people = [];
+  for (const userId of found) {
+    const opens = personReader(store, userId, now);
+    if (path === null || opens(path) !== true) continue;
+    const judge = { sees: (each) => typeof each?.path === "string" && opens(each.path) === true };
+    const handles = own?.kind === "personal" && members.member(userId)?.role === "owner" ? [`@${own.slug}`] : [];
+    const reader = mailReader(store, { userId, handles }, judge);
+    // Their own line signed another way, such as by the position they hold.
+    if (reader.isMe(row.sender)) continue;
+    // A line to everyone in a note many write in is nobody's in particular.
+    if (toAll && group === null && withOf({ reader, sidesOf: (id) => readSides({ sql }, id) }, row.chat, [noteRow]).parties.length > 1) continue;
+    const from = reader.describe(reader.idOf(row.sender) ?? row.sender);
+    // A plain message leaves its thread waiting too, so an earlier line counts only where it was sent as an ask.
+    const waits = all(sql.exec(`SELECT t.waiting_on FROM ${T.threads} t WHERE t.id = ? AND t.state = 'waiting' AND EXISTS (SELECT 1 FROM ${T.messages} m WHERE m.thread = t.id AND m.recipient = t.waiting_on AND m.mail_kind = 'ask')`, row.thread))[0]?.waiting_on ?? null;
+    // Owed by several positions, the thread waits on the first of them and the line still asks each.
+    people.push({ userId, from: from.name, ask: reader.isMe(waits) || accountOf(waits) === userId || (!toAll && row.mail_kind === "ask") });
+  }
+  return people;
+}
+
+/**
+ * @param {any} sql the workspace object's SQL
+ * @param {{store: any, enabled: () => boolean, arm: () => void, now?: () => number}} deps
+ */
+export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
+  for (const statement of SCHEMA) sql.exec(statement);
+  const { rows, members } = store;
+
+  const queue = (entry) => {
+    const at = now();
+    if (!(entry.at > at - FRESH_MS)) return false;
+    const had = all(sql.exec(`SELECT 1 FROM ws_phone_alerts WHERE ref = ? LIMIT 1`, entry.ref)).length > 0 && entry.who === "";
+    if (had) return false;
+    sql.exec(`INSERT INTO ws_phone_alerts (ref, who, kind, note_id, thread, at, due) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(ref, who) DO NOTHING`, entry.ref, entry.who, entry.kind, entry.noteId, entry.thread, entry.at, at + WAIT_MS);
+    return true;
+  };
+
+  /** One queued row as the alerts it is now: `[{ userId, from }]`, less anyone who has read it. */
+  function judged(entry) {
+    if (entry.kind === "mail") {
+      const row = all(sql.exec(`SELECT * FROM ${T.messages} WHERE id = ? AND archived IS NULL`, entry.ref))[0];
+      if (row === undefined || !LOUD.includes(row.kind)) return [];
+      return peopleFor(store, row, now()).filter(({ userId }) => (entry.who === "" || entry.who === userId) && mailSeen(sql).at(userId, row.thread) < row.at);
+    }
+    const [item] = store.commentPings.itemsOf([entry.who]).filter((each) => each.noteId === entry.note_id && each.thread === entry.thread);
+    if (item === undefined || item.answeredAt !== null) return [];
+    const userId = userOfHandle(store, store.commentPings, entry.who, now());
+    const path = rows.byNoteId(entry.note_id)?.path ?? null;
+    if (userId === null || path === null || members.member(userId) === null) return [];
+    const opens = personReader(store, userId, now());
+    if (opens(path) !== true) return [];
+    const reader = mailReader(store, { userId, handles: [entry.who] }, { sees: (each) => typeof each?.path === "string" && opens(each.path) === true });
+    return [{ userId, from: typeof item.from === "string" ? reader.describe(reader.idOf(item.from) ?? item.from).name : null }];
+  }
+
+  async function tell({ entry, person: { userId, from, ask }, count }) {
+    const member = members.member(userId);
+    const person = member === null ? null : store.reach(member.personalWorkspaceId);
+    if (person === null) return false;
+    const seenAt = entry.kind === "mail" ? mailSeen(sql).at(userId, entry.thread) : 0;
+    try {
+      const answer = await person.call("person.phones.alert", { personalWorkspaceId: member.personalWorkspaceId, workspaceId: rows.workspaceId(), noteId: entry.note_id, thread: entry.thread, kind: ask === true ? "ask" : entry.kind, from, count, seenAt });
+      // How long a message took to be handed over, for the 30-second goal. No name, note or person.
+      if (answer?.sent > 0) console.log(JSON.stringify({ event: "phone_alert_sent", kind: ask === true ? "ask" : entry.kind, phones: answer.sent, ms: now() - entry.at }));
+      return answer?.retry === true;
+    } catch (error) {
+      return error?.refused !== true;
+    }
+  }
+
+  return {
+    /** Mail landed (`mailRows/seams.js` `changed`). */
+    mailChanged({ note_id: noteId, threads = [], what }) {
+      if (what !== "message" || !enabled()) return;
+      let queued = false;
+      for (const thread of threads) {
+        const fresh = all(sql.exec(`SELECT id, at, kind FROM ${T.messages} WHERE thread = ? AND archived IS NULL AND at > ? ORDER BY seq DESC LIMIT ?`, thread, now() - FRESH_MS, PER_RUN));
+        for (const row of fresh) if (LOUD.includes(row.kind)) queued = queue({ ref: row.id, who: "", kind: "mail", noteId, thread, at: Number(row.at) }) || queued;
+      }
+      if (queued) arm();
+    },
+
+    /** A comment reached a person (`commentTags.js`): `reason` is `mention`, or `following` for one who wrote in the thread. */
+    commented({ who, noteId, thread, at, reason, wrote }) {
+      if (!enabled() || typeof who !== "string" || !who.startsWith("@")) return;
+      const kind = reason === "mention" ? "mention" : reason === "following" && wrote === true ? "reply" : null;
+      if (kind !== null && queue({ ref: `c:${noteId}:${thread}:${at}`, who, kind, noteId, thread, at })) arm();
+    },
+
+    wake: () => (enabled() ? (all(sql.exec(`SELECT MIN(due) AS due FROM ws_phone_alerts WHERE due IS NOT NULL`))[0]?.due ?? null) : null),
+
+    async run() {
+      if (!enabled()) return;
+      const started = now();
+      sql.exec(`DELETE FROM ws_phone_alerts WHERE at < ?`, started - TOLD_KEPT_MS);
+      const due = all(sql.exec(`SELECT * FROM ws_phone_alerts WHERE due <= ? ORDER BY due LIMIT ?`, started, PER_RUN));
+      // Several messages in one thread are one alert: the newest speaks for them.
+      const alerts = new Map();
+      const unjudged = [];
+      for (const entry of due) {
+        // Held a minute while it is worked on, so an object that stops here tries again and a second run does not.
+        sql.exec(`UPDATE ws_phone_alerts SET due = ? WHERE ref = ? AND who = ?`, started + LEASE_MS, entry.ref, entry.who);
+        if (entry.at < started - LATE_MS) continue;
+        let people;
+        try {
+          people = judged(entry);
+        } catch (error) {
+          // One message that can't be judged never holds back the others.
+          console.log(JSON.stringify({ event: "phone_alert_unjudged", reason: String(error?.name ?? "Error") }));
+          unjudged.push(entry);
+          continue;
+        }
+        for (const person of people) {
+          const key = `${person.userId}|${entry.thread}`;
+          const held = alerts.get(key);
+          const count = (held?.count ?? 0) + entry.count;
+          alerts.set(key, held === undefined || held.entry.at <= entry.at ? { entry, person, count } : { ...held, count });
+        }
+      }
+      const again = await Promise.all([...alerts.values()].map(async (each) => ((await tell(each)) ? each : null)));
+      for (const entry of due) sql.exec(`UPDATE ws_phone_alerts SET due = NULL WHERE ref = ? AND who = ?`, entry.ref, entry.who);
+      for (const entry of unjudged) {
+        const tries = entry.tries + 1;
+        sql.exec(`UPDATE ws_phone_alerts SET due = ?, tries = ? WHERE ref = ? AND who = ?`, tries >= MAX_TRIES ? null : now() + WAIT_MS * 3 ** tries, tries, entry.ref, entry.who);
+        if (tries >= MAX_TRIES) console.log(JSON.stringify({ event: "phone_alert_given_up", tries }));
+      }
+      for (const each of again) {
+        if (each === null) continue;
+        const { entry, person, count } = each;
+        const tries = entry.tries + 1;
+        if (tries >= MAX_TRIES) {
+          console.log(JSON.stringify({ event: "phone_alert_given_up", tries }));
+          continue;
+        }
+        sql.exec(
+          `INSERT INTO ws_phone_alerts (ref, who, kind, note_id, thread, at, due, tries, count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(ref, who) DO UPDATE SET due = excluded.due, tries = excluded.tries, count = excluded.count`,
+          entry.ref, entry.kind === "mail" ? person.userId : entry.who, entry.kind, entry.note_id, entry.thread, entry.at, now() + WAIT_MS * 3 ** tries, tries, count,
+        );
+      }
+    },
+  };
+}

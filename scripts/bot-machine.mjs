@@ -2,8 +2,8 @@
  * What a bot runs on its own machine, and what it leaves to GitHub (SUPA-403,
  * docs/decisions/testing/ci-pipelines.md#bot-machines-leave-full-runs-to-github).
  *
- * A bot's machine is billed by the processor second, and GitHub runs every
- * suite for a pull request anyway. A person's computer is never a bot machine,
+ * A bot's machine is billed by the processor second. GitHub runs the tests a
+ * change reaches before a merge, and every suite on main before a deploy. A person's computer is never a bot machine,
  * so nothing here changes what a person runs.
  *
  * The build lock on a bot's machine (`infra/bot-runner/src/heavy-lock.sh`)
@@ -27,8 +27,8 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SUITES = { "@context/mcp": "apps/mcp", "@context/convex": "apps/convex", "@context/mobile": "apps/mobile" };
 const RUNNERS = new Set(["test", "t", "test:unit", "test:watch", "jest", "vitest"]);
 const TAKES_VALUE = new Set(["--config", "-c", "--reporter", "--reporters", "--maxWorkers", "-w", "--shard", "--project", "-t", "--testNamePattern", "--testTimeout", "--pool"]);
-/** Words after a runner that do not narrow it to some files. */
-const MODES = new Set(["run", "watch", "--", "unit", "integration", "jest", "vitest", "test"]);
+/** Words after a runner that do not narrow it. `integration` does: `pnpm check` runs that gateway suite whole. */
+const MODES = new Set(["run", "watch", "--", "unit", "jest", "vitest", "test"]);
 const NARROWS = /^(-o$|--(changed|changedSince|lastCommit|findRelatedTests|onlyChanged|testPathPatterns?|listTests|help|version|showConfig)(=|$))/;
 
 /**
@@ -83,8 +83,8 @@ export function fullRun(command, args, cwd = process.cwd(), root = ROOT) {
 
 /** The words a refused bot reads: what to do instead, then the way through. */
 export function refusal(what) {
-  return `Not started: this would run ${what} on a bot's machine. GitHub runs it for every pull request that reaches it.\n` +
-    "Name the test files you need (`pnpm exec jest <file>`, `pnpm exec vitest run <file>`, `node test/run.mjs unit --only <file>`), or push the draft and read its checks.\n" +
+  return `Not started: this would run ${what} on a bot's machine. GitHub runs the tests a change reaches before a merge, and every suite on main after it.\n` +
+    "Name the test files you need (`pnpm exec jest <file>`, `pnpm exec vitest run <file>`, `node test/run.mjs unit --only <file>`), or run every suite on GitHub for your branch: `gh workflow run full-checks.yml --ref <branch>`.\n" +
     'If GitHub cannot answer the question, run it again with BOT_FULL_RUN="<why>" in front.';
 }
 

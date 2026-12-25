@@ -20,9 +20,9 @@
  */
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { wholeLinkPath } from "../projects/positionsFromNotes.js";
+import { hasTable } from "./hasTable.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
-const hasTable = (sql, name) => all(sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
 
 /** A bot card's path, as SQL over a row called `row`. */
 const isCard = (row) => `${row}.kind = 'file' AND ${row}.path >= 'bots/' AND ${row}.path < 'bots0' AND substr(${row}.path, -9) = '/about.md'`;
