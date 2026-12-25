@@ -2,8 +2,9 @@
  * Whether a bot's run may read its own private folder (`docs/decisions/privacy-and-sharing/bots-own-folder.md`),
  * decided once, as the run starts: only a run started from the folder's own card, and only while that card is private,
  * so nobody but its person can have written what the run is told to do. The answer is kept in the workspace's object
- * by the run's grant (`workspaceStore/runFolders.js`), where the agents' door asks for it.
+ * by the run's access token, hashed (`workspaceStore/runFolders.js`), where the agents' door asks for it.
  */
+import { sha256Hex } from "../controlPlane/client.js";
 import { effectiveVisibility, ownFoldersOf } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
 
@@ -32,19 +33,19 @@ export async function ownFolderOfRun({ store, session, card, until }) {
   }
   if (!isPrivate(card.path)) return { holds: false };
   const kept = await Promise.resolve()
-    .then(() => store.objectReading.client.runFolder.keep({ grantId: session.grantId, folder: own, until }))
+    .then(async () => store.objectReading.client.runFolder.keep({ run: await sha256Hex(session.accessToken), folder: own, until }))
     .catch(() => null);
   return kept?.ok === true ? { holds: true } : { refused: "own_unread" };
 }
 
 /**
- * Whether a run of this card's may have read its private folder lately, so its shared transcript leaves out what its
- * tools answered. Unread is "yes". False for every bot that never held one.
+ * Whether a run of `bot`'s may have read its private folder lately, so its shared transcript leaves out what its tools
+ * answered. Asked by the bot's mail name, which the grant holds, and never by where its card is found: that can change
+ * while it runs. Unread is "yes". False for every bot that never held one.
  */
-export async function mayHaveReadOwnFolder({ store, session, card }) {
+export async function mayHaveReadOwnFolder({ store, session, bot }) {
   if (ownFoldersOf(session.grantedGroups).length > 0) return true;
   const client = store?.objectReading?.client;
   if (session.workspaceKind !== "personal" || typeof client?.runFolder?.recent !== "function") return false;
-  const folder = fold(card.path).replace(/\/about\.md$/, "");
-  return await client.runFolder.recent({ folder }).then((answer) => answer?.recent !== false, () => true);
+  return await client.runFolder.recent({ bot }).then((answer) => answer?.recent !== false, () => true);
 }

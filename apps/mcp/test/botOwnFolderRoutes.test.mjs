@@ -13,10 +13,11 @@ import { handleFileOp } from "../src/live/fileOpsRoute.js";
 import { handleCollaboration } from "../src/live/collaborationRoute.js";
 import { resolvePresentedSession } from "../src/http/presentedToken.js";
 import { resolveAgentSession } from "../src/http/agentSession.js";
-import { createControlPlane } from "../src/controlPlane/index.js";
+import { createControlPlane, sha256Hex } from "../src/controlPlane/index.js";
 import { storeForSession } from "../src/session.js";
 import { callTool } from "../src/tools/dispatch.js";
-import { frontDoorWorld, liveAt, post, skip, SLUG } from "./frontDoorWorld.mjs";
+import { objectToken } from "../src/workspaceStore/access.js";
+import { frontDoorWorld, giveToken, liveAt, post, skip, SLUG } from "./frontDoorWorld.mjs";
 
 const OWN = `bots/${SLUG}/ledger`;
 const NOTE = `${OWN}/MEMORY.md`;
@@ -30,7 +31,7 @@ const world = (clientId = "context_bot_runner_ledger") => frontDoorWorld({ rules
 const at = (path, w) => resolvePresentedSession(new Request(`https://gateway.test${path}`, { headers: { authorization: `Bearer ${w.token}` } }), { pathToken: null, path, slug: null, controlPlane: createControlPlane(w.env) });
 /** The session at the agents' door, and the row a run's start leaves for it. */
 const agent = (w) => resolveAgentSession(new Request("https://gateway.test/mcp", { headers: { authorization: `Bearer ${w.token}` } }), { slug: null, controlPlane: createControlPlane(w.env), env: w.env });
-const started = (w, until = Date.now() + 60_000) => w.client.runFolder.keep({ grantId: "gAlice", folder: OWN, until });
+const started = async (w, until = Date.now() + 60_000) => w.client.runFolder.keep({ run: await sha256Hex(w.token), folder: OWN, until });
 
 const ASKS = [
   ["/files/trash", { path: NOTE }],
@@ -67,11 +68,25 @@ test("a run holds its own folder at the agents' door and at no route of the app'
   assert.deepEqual([...(await agent(w)).grantedGroups], [], "a run nothing recorded, such as one started from another card");
   await started(w);
   assert.deepEqual([...(await agent(w)).grantedGroups], [ownFolderName(OWN)]);
-  await w.client.runFolder.keep({ grantId: "gAlice", folder: `bots/${SLUG}/other`, until: Date.now() + 60_000 });
+  await w.client.runFolder.keep({ run: await sha256Hex(w.token), folder: `bots/${SLUG}/other`, until: Date.now() + 60_000 });
   assert.deepEqual([...(await agent(w)).grantedGroups], [], "another folder's row");
   await started(w, Date.now() - 1);
   assert.deepEqual([...(await agent(w)).grantedGroups], [], "a row past its time");
   for (const path of ["/files/trash", "/collaboration", "/notes/read", "/presence", "/agent-activity", "/mcp"]) assert.deepEqual([...(await at(path, w)).grantedGroups], [], path);
+});
+
+test("a later run given the same grant starts with nothing, and its transcript still remembers the earlier one", { skip }, async () => {
+  const w = await world();
+  await started(w);
+  assert.equal((await agent(w)).grantedGroups.size, 1);
+  // The control plane reuses the grant's row with a new token (`apps/convex/__tests__/botRunGrants.test.ts`).
+  const next = objectToken("access", "pAlice", "b".repeat(43));
+  await giveToken(w, next);
+  const later = await agent({ ...w, token: next });
+  assert.deepEqual([later.grantId, [...later.grantedGroups]], ["gAlice", []]);
+  assert.deepEqual(await w.client.runFolder.recent({ bot: "ledger" }), { recent: true });
+  assert.deepEqual(await w.client.runFolder.recent({ bot: "edger" }), { recent: false });
+  assert.deepEqual(await w.client.runFolder.recent({ bot: "%" }), { recent: false });
 });
 
 test("the app's routes answer a run as if its private note weren't there", { skip }, async () => {

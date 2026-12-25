@@ -108,6 +108,13 @@ const ROWS = [
   { id: "f-daniel", path: "areas/daniel-2.md", kind: "file", at: 3, storageKey: "notes/f-daniel.md", noteId: "f-daniel", etag: "e-daniel" },
 ];
 
+/** Her one grant's row, holding `token`: called again, the same grant with a new token in place of the old. */
+export async function giveToken({ env, clientId }, token) {
+  await workspaceClient(env, PWID).access.connections.put([
+    { grantId: "gAlice", clientId, clientName: "Context", workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(`${token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
+  ]);
+}
+
 /** Alice's personal workspace on its object: her session, her access, a sealed binding and her notes, all there. */
 export async function frontDoorWorld({ rules: RULES = TEAM_RULES, rows = ROWS, clientId = "context-console", bodies = [], flags = [] } = {}) {
   const ns = namespace();
@@ -121,9 +128,7 @@ export async function frontDoorWorld({ rules: RULES = TEAM_RULES, rows = ROWS, c
   const access = workspaceClient(env, PWID).access;
   await access.pin(USER);
   await access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "owner", groups: [], at: 1 }]);
-  await access.connections.put([
-    { grantId: "gAlice", clientId, clientName: "Context", workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(`${token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
-  ]);
+  await giveToken({ env, clientId }, token);
   await access.setHome(ACCESS_HOMES.OBJECT);
   const client = workspaceClient(env, PWID);
   await client.setHome("object");
@@ -139,7 +144,7 @@ export async function frontDoorWorld({ rules: RULES = TEAM_RULES, rows = ROWS, c
   for (const [key, text] of bodies) await client.bodies.put(key, text);
   if (bodies.length > 0) object.store.rows.markBackfilled(1);
   if (flags.length > 0) await access.flags.put({ flags, at: 1 });
-  return { ns, env, token, object, client };
+  return { ns, env, token, clientId, object, client };
 }
 
 export const post = (w, address, body) =>

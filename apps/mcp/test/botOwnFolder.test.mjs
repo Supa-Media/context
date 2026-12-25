@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { canSee, inOwnFolder, ownFolderName, PrivacyOverrides, rulesForMoves, withoutOwnFolder } from "../src/privacy/engine.js";
+import { sha256Hex } from "../src/controlPlane/client.js";
 import { openForBot, saveTranscript } from "../src/botRunner/gate.js";
 import { sessionForContext, sessionFromPayload } from "../src/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
@@ -222,10 +223,10 @@ async function startOf(path, { cards = [path], vis = "private", kept = { ok: tru
   return { ...seen, card: run.card?.path, names: [...(run.session?.grantedGroups ?? [])], skip: run.skipped ? (await run.skipped.json()).skip : null };
 }
 
-test("a run started from the private card in its own folder holds it, recorded by its grant until that ends", async () => {
+test("a run started from the private card in its own folder holds it, recorded by its token until that ends", async () => {
   for (const path of [`${OWN}/about.md`, `${OWN}/About.md`, "bots/Nora/Ledger/about.md"]) {
     const run = await startOf(path);
-    assert.deepEqual([run.card, run.names, run.rows], [path, [NAME], [{ grantId: "grant_1", folder: OWN, until: 99 }]], path);
+    assert.deepEqual([run.card, run.names, run.rows], [path, [NAME], [{ run: await sha256Hex("cat_fake"), folder: OWN, until: 99 }]], path);
   }
   assert.equal((await startOf(`${OWN}/about.md`, { kept: { ok: false } })).skip, "workspace busy", "unrecorded, it waits");
 });
@@ -249,21 +250,28 @@ test("a card the workspace shares opens nothing private: others can write what t
 });
 
 test("a run that read its private folder leaves what its tools answered out of its transcript", async () => {
-  const card = { path: `${OWN}/about.md`, name: "Ledger" };
   const events = [{ who: "bot", text: "I looked it up." }, { who: "tool", name: "read_note", input: "MEMORY.md", result: "secret words" }];
-  const write = async (held, recent) => {
+  const diagnostics = { helpers: { limit: 2, started: 1, running: 0, peak: 1, failed: 1, failures: [{ group: 1, reason: "exit", stderr: "helper words" }] } };
+  const write = async (held, recent, path = `${OWN}/about.md`) => {
     const saved = [];
     const holder = sessionFromPayload(payload(), null, "cat_fake", { ownFolder: held });
     const store = { objectReading: { client: { runFolder: { recent } } } };
     const call = async (...args) => (saved.push(JSON.stringify(args.filter((arg) => arg !== store && arg !== holder))), { content: [] });
-    await saveTranscript({ bot: "ledger", workspaceId: "ws_nora", startedAt: 1, events }, { store, session: holder, card }, { controlPlane: { botRunEnd: async () => {} }, end: (word) => word, bind: async () => ({ ok: true }), mine: {}, callTool: call });
+    await saveTranscript({ bot: "ledger", workspaceId: "ws_nora", startedAt: 1, events, diagnostics }, { store, session: holder, card: { path, name: "Ledger" } }, { controlPlane: { botRunEnd: async () => {} }, end: (word) => word, bind: async () => ({ ok: true }), mine: {}, callTool: call });
     return saved.join("\n");
   };
   const never = async () => ({ recent: false });
-  assert.match(await write(false, never), /secret words/, "a bot that holds none is written as before");
+  const usual = await write(false, never);
+  assert.match(usual, /secret words/, "a bot that holds none is written as before");
+  assert.match(usual, /helper words/);
+  // Asked by the bot's name, so a card renamed or replaced while it ran changes nothing.
+  const asked = [];
+  assert.doesNotMatch(await write(false, async (ask) => (asked.push(ask), { recent: true }), "bots/nora/renamed/about.md"), /secret words/);
+  assert.deepEqual(asked, [{ bot: "ledger" }]);
   for (const [held, recent] of [[true, never], [false, async () => ({ recent: true })], [false, async () => { throw new Error("busy"); }]]) {
     const text = await write(held, recent);
-    assert.doesNotMatch(text, /secret words/);
+    assert.doesNotMatch(text, /secret words|helper words/);
+    assert.match(text, /1 failed/);
     assert.match(text, /read_note/);
     assert.match(text, /I looked it up/);
   }

@@ -34,20 +34,21 @@ the mail of a note it can't change.
 workspace could write a second card under that name. So `openForBot` asks `botRunner/ownFolder.js` as the run starts:
 
 - the card is the folder's own `about.md` (compared without case, as every rule is) and is private: the run holds the
-  folder, and the workspace's object records that by the run's grant until the grant ends
-  (`workspaceStore/runFolders.js`). Where that can't be recorded, the run waits;
+  folder, and the workspace's object records that by the hash of the run's own token until
+  it expires (`workspaceStore/runFolders.js`). Never by the grant's id: a later run can be given the same one. Where that can't be recorded, the run waits;
 - the folder has a private card and the run was started from another: it doesn't start;
 - anything else, a card shared with the workspace included: the run reads as any other does. Other people can write what
   that card tells it to do.
 
-**The name is held at the agents' door alone** (`/mcp`, Tex's), and there only for the folder recorded for that grant
+**The name is held at the agents' door alone** (`/mcp`, Tex's), and there only for the folder recorded for that token
 (`http/agentSession.js`); no row, or one that can't be read, is no folder. The app's routes and sockets take any grant, a
 run's included, so a session there never holds it, and the workspace object judges a trash, a restore or a move without
 it whoever asks.
 
 **Its transcript leaves out what its tools answered.** A transcript is read by everyone its folder is shared with. For a
-bot whose runs held the folder within the last day it keeps the bot's own words and which tools ran or failed, and no
-result or diagnostics (`mayHaveReadOwnFolder`).
+bot any of whose runs held the folder within the last day, wherever its card is by then, it keeps the bot's own words
+and which tools ran or failed, and no result, diagnostics or helper's error output (`mayHaveReadOwnFolder`). A private
+note the bot quotes in its own words is still in the transcript, for everyone its folder is shared with.
 
 **What this does not stop.** Anyone who may write to the bot can ask it what it knows, and it can now know what is in
 its own private folder. That is the bot's judgement, as it is for everything else it reads. Keep what the bot must not

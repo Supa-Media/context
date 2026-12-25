@@ -399,6 +399,10 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
 /** A run's events with what each tool answered left out: which tools it used, and which failed, stay. */
 const withoutResults = (events) => (Array.isArray(events) ? events.map((event) => (event?.who === "tool" ? { ...event, result: "" } : event)) : []);
 
+/** A run's diagnostics with its helpers' own error output left out: how many ran and how many failed stay. */
+const withoutHelperOutput = (diagnostics) =>
+  diagnostics?.helpers && typeof diagnostics.helpers === "object" ? { ...diagnostics, helpers: { ...diagnostics.helpers, failures: undefined, toolFailures: undefined } } : diagnostics;
+
 /**
  * The run's transcript, scrubbed (again) and written as the bot beside its card. The path comes from the card, never
  * from the runner, and the grant minted for the write ends either way. A run on a lent computer is written by the
@@ -408,9 +412,9 @@ export async function saveTranscript(body, { store, session, card }, { controlPl
   const startedAt = Number.isFinite(body.startedAt) ? body.startedAt : Date.now();
   const path = sessionPathOf(card.path, startedAt);
   if (path === null) return end("no folder");
-  // The transcript is read by everyone the card's folder is shared with, and what a tool answered, its errors in the
-  // diagnostics included, may quote a private note.
-  const quiet = await mayHaveReadOwnFolder({ store, session, card });
+  // The transcript is read by everyone the card's folder is shared with, and what a tool answered, or a helper's own
+  // error output, may quote a private note.
+  const quiet = await mayHaveReadOwnFolder({ store, session, bot: body.bot });
   const content = transcriptMarkdown({
     botName: card.name,
     harness: typeof body.harness === "string" ? body.harness : "claude-code",
@@ -418,7 +422,7 @@ export async function saveTranscript(body, { store, session, card }, { controlPl
     startedAt,
     endedAt: Number.isFinite(body.endedAt) ? body.endedAt : Date.now(),
     exit: Number.isInteger(body.exit) ? body.exit : null,
-    diagnostics: body.diagnostics,
+    diagnostics: quiet ? withoutHelperOutput(body.diagnostics) : body.diagnostics,
     sessionDiagnostics: !quiet && flagOn(session, "runner.session-diagnostics"),
     asks: Array.isArray(body.asks) ? body.asks.slice(0, 100) : [],
     events: quiet ? withoutResults(body.events) : Array.isArray(body.events) ? body.events : [],
