@@ -27,7 +27,7 @@ import { NO_GATEWAY, standInForTex } from "./phoneShellTex";
  * The phone shell with made-up notes, mail and Tex (`?screen=phone-shell`), for comparing with the two mocks approved on
  * 2026-12-24. `at=mail` is its Mail tab over the made-up mail; anything else is the real `ConsoleFrame` on Notes, or on
  * the note `note` names. `talk=now` has a talk with Tex going on. `notes=8` is how many notes there are.
- * `mail=none` is Mail with nothing in it, `mail=slow` one still loading and `mail=failed` one that did not load.
+ * `mail=none` is Mail with a bot there and no mail yet, `mail=slow` one still loading and `mail=failed` one that did not load.
  * `mail=again` is `none`, asked for again a second after it opened, with no answer to that.
  */
 const WORKSPACE = "harbor-crew";
@@ -112,7 +112,8 @@ function InNotes() {
 /** The made-up mail, or a list with nothing in it, still loading, not loaded or being read again. */
 function mailIn(state: string | undefined): FakeMail {
   if (state === undefined) return fakeMail();
-  const mail = fakeMail({ threads: [] });
+  // A bot not written to yet is somebody there; with nobody at all, the first-time screen takes the list's place.
+  const mail = fakeMail({ threads: [], bosses: ["marlow"] });
   if (state === "again") {
     let asked = 0;
     const once: FakeMail["api"]["chats"] = (view, next) => (++asked === 1 ? mail.api.chats(view, next) : new Promise<never>(() => {}));
