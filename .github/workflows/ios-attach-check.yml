@@ -64,6 +64,7 @@ jobs:
           curl -fsSL https://get.maestro.mobile.dev | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Try it
+        timeout-minutes: 40
         run: bash ioscheck/run.sh
       - if: always()
         uses: actions/upload-artifact@v4

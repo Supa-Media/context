@@ -4,12 +4,22 @@ import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 const held = new Map();
 let mode = "ok";
-const log = (line) => (console.log(line), appendFileSync("/tmp/out/store.log", `${line}\n`));
+const clock = () => new Date().toISOString().slice(11, 23);
+const log = (said, line = `${clock()} ${said}`) => (console.log(line), appendFileSync("/tmp/out/store.log", `${line}\n`));
+// A gap here is this process not being run at all: the machine, not the app.
+let beat = Date.now();
+setInterval(() => { const late = Date.now() - beat - 500; if (late > 1000) log(`server was frozen ${late} ms`); beat = Date.now(); }, 500);
+let asks = 0;
 createServer((ask, answer) => {
+  const from = Date.now(), n = (asks += 1), ping = ask.url === "/ping";
+  if (!ping) log(`#${n} begins, says ${ask.headers["content-length"] ?? "?"} bytes`);
+  ask.on("aborted", () => log(`#${n} given up by the sender after ${Date.now() - from} ms`));
   const parts = [];
   ask.on("data", (part) => parts.push(part));
   ask.on("end", () => {
     const body = Buffer.concat(parts);
+    if (ping) return answer.end("ok");
+    if (!(ask.headers["content-type"] ?? "").startsWith("application/json")) log(`#${n} all here after ${Date.now() - from} ms`);
     if (ask.url === "/mode") return (mode = body.toString()), log(`mode ${mode}`), answer.end("ok");
     const type = ask.headers["content-type"] ?? "";
     if (type.startsWith("application/json")) {

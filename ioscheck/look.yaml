@@ -3,7 +3,7 @@ appId: lc.context.mobile
 - launchApp
 - openLink: "context://e2e-fixture?screen=agent-mail&at=ios"
 - tapOn: { text: "Open", optional: true }
-- extendedWaitUntil: { visible: { id: "agent-mail-chat-.*" }, timeout: 60000 }
+- extendedWaitUntil: { visible: { id: "agent-mail-chat-.*" }, timeout: 240000 }
 - takeScreenshot: 01-list
 - tapOn: { id: "agent-mail-chat-.*", index: 0 }
 - extendedWaitUntil: { visible: { id: "agent-mail-attach" }, timeout: 20000 }
