@@ -7,7 +7,7 @@ bottom that moves between notes, mail and the account, the file tree a swipe awa
 swipe the other way. A playable mock of every screen was approved on 2026-12-24 ("simple always wins unless complexity
 is actually needed"). This is that mock, built.
 
-**What it is.** For anybody signed in, a phone's browser draws:
+**What it is.** For anybody signed in, a phone draws, in the iPhone and Android apps and in a browser:
 
 - **A floating bar** of Notes, Mail and You, with one round New key beside it. It is on the three lists only. An open
   note, a chat and Settings have nothing at their foot.
@@ -20,7 +20,7 @@ is actually needed"). This is that mock, built.
 
 **No flag.** It was built behind a staff flag, `app.phone-shell`. Dev2 took the flag out before it merged (2026-12-24,
 5:16 PM ET: "only staff use the mobile app so there is no need for the flag"). Where the shell is not drawn, the phone
-is exactly what it was, because `PhoneShell` returns its children: the iPhone and Android apps, a visitor, the demo,
+is exactly what it was, because `PhoneShell` returns its children: a visitor, the demo,
 and every screen of a fixture build but the shell's own, so the browser specs of the phone before it still drive that
 phone.
 
@@ -66,9 +66,19 @@ lists only. Section 5 now says so, and that it has no flag.
 - *A separate phone app* instead of slots in the console's frame means two note pages, two chats and two Settings to
   keep the same.
 
-**Not yet:** the shell is drawn in a phone's browser only. The iPhone and Android apps keep today's screens until their
-half of the swipes has been tried on a device (`HERE` in `usePhoneShellState.ts`). The app's editor is in a web view, so Find in note, Outline and opening a comment
-from its highlighted words are in the browser only. Project pages and the org chart are drawn in the mock and not built.
+**The apps.** They were held back at first until their half of the swipes had been tried on a device. Dev2 asked for them
+the same evening (6:17 PM ET), so they went out over the air with that half run in a
+browser and not yet on a phone; putting them back is one line (`on` in `usePhoneShellState.ts`) and one more update over
+the air. Three things only the app has:
+
+- *The track is as wide as the page and both drawers* (`DragTrack.tsx`). Android gives a view no touch that lands
+  outside its bounds, so a drawer hung off the page's edge would draw and not scroll.
+- *The editor says when a drag is its own.* It is in a web view, which the swipe cannot see into: `sidewaysTouch.ts`
+  tells the app when the finger is on a wide table or a selection, and the page keeps still (`swipeHold.ts`).
+- *Android's Back closes what is open* over the page: a drawer, You, or a chat (`useHardwareBack.ts`).
+
+**Not yet:** Find in note, Outline and opening a comment from its highlighted words are in the browser only, for the
+same web view. Project pages and the org chart are drawn in the mock and not built.
 
 **Held by:** `__tests__/phoneShell/` (the swipe's rules, the lists, the menu, where the shell is drawn and that it draws
 nothing anywhere else, in `browserHalves.test.ts` the three things the browser's halves got wrong once, and in `findPlace.test.ts`

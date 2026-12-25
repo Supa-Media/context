@@ -86,6 +86,7 @@ import {
   themeVars,
 } from "./webview/host";
 import { listSink, useExtras } from "./webview/host/useExtras";
+import { holdSwipe } from "../phoneShell/swipeHold";
 import { getSpelling, subscribeSpelling } from "./spelling/store";
 import { ACCESSORY_HEIGHT, accessoryUp } from "./accessory";
 import { inWindow, type LinkRect } from "./linkRect";
@@ -324,6 +325,7 @@ export function LiveEditor({
            * the web half does, and posts the result. Everything above this
            * file sees the same two props it saw when this was a `TextInput`.
            */
+          onSideways: holdSwipe,
           onFocus: (next) => {
             setFocused(next);
             if (next) handlers.current.onFocus?.();

@@ -216,7 +216,16 @@ pub fn parse(line: &str) -> Vec<CliEvent> {
             let subtype = s(&v, "subtype").unwrap_or_default();
             let is_error = v.get("is_error").and_then(|x| x.as_bool()).unwrap_or(false);
             let ok = subtype == "success" && !is_error;
-            let error = (!ok).then(|| classify_error(&subtype, &text));
+            let gone = v.get("startup_failure_reason").and_then(|x| x.as_str())
+                == Some("resume_target_not_found");
+            let error = (!ok).then(|| {
+                if gone {
+                    // Asked to resume a session this computer does not have.
+                    "sessionGone".into()
+                } else {
+                    classify_error(&subtype, &text)
+                }
+            });
             vec![
                 CliEvent::Usage {
                     input: n("input_tokens"),
