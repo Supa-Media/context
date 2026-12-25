@@ -309,3 +309,40 @@ for (const surface of SURFACES) test(`${surface}: two sends of the same words ou
   await tick(60_000); unmount();
   expect(server.markdown()).toBe("# Note PEER\n\nbase\nFIRST MORE");
 });
+
+// A path outlives its note: one deleted, with another made at its name, left its words to cover the new one (SUPA-368).
+const OTHER = "# Another note\n\nQuite other words.\n";
+const EARLIER = "# Note\n\nbase\nOLD NOTE WORDS\n";
+for (const surface of SURFACES) for (const copyOf of ["the new note", "the earlier note"]) {
+  // A plain tab keeps no copy, and a held one is always of the last visit.
+  if (copyOf === "the new note" ? surface.includes("browser-copy") : surface.includes("plain")) continue;
+  test(`${surface}, holding a copy of ${copyOf}: words kept for an earlier note at this path do not cover a new one there`, async () => {
+    on(surface);
+    const unmount = await typeThenReload("503", EARLIER); unmount();
+    note = { ...NOTE, text: OTHER, etag: "c2.doc-2.r1" };
+    if (mockApp) mockKept = { value: copyOf === "the new note" ? note : NOTE, cachedAt: 0 };
+    let again = mount(); await tick(1000); await open(6000);
+    const opened = files.editor.draft;
+    await act(async () => { room.onChange(`${files.editor.draft}NEW `); }); await tick(3000);
+    // And once more, still refused: the new note's own words come back.
+    again(); again = mount(); await tick(1000); await open(6000);
+    const reopened = files.editor.draft;
+    await act(async () => { room.onChange(`${files.editor.draft}TYPING`); }); await tick(3000);
+    const other = createSharedDoc({});
+    other.doc.transact(() => other.text.insert(0, OTHER), "server");
+    (globalThis as any).fetch = async (_url: any, init: any) => {
+      const body = JSON.parse(init.body ?? "{}");
+      if (body.replacement && !body.replacement.expectedEtag.startsWith("c2.doc-2")) return answer(409, {});
+      if (body.documentId && body.documentId !== "doc-2") return answer(409, {});
+      if (body.update) other.applyRemote(body.update);
+      if (body.replacement) applyTextDiff(other.text, other.markdown(), body.replacement.text);
+      return answer(200, { documentId: "doc-2", update: other.snapshot(), text: other.markdown(), etag: "c2.doc-2.r2", applied: true });
+    };
+    mockRefused = null; await tick(70_000);
+    const shown = files.editor.draft; again();
+    expect({ opened, reopened, shown, saved: other.markdown() }).toEqual({ opened: OTHER, reopened: `${OTHER}NEW `, shown: `${OTHER}NEW TYPING`, saved: `${OTHER}NEW TYPING` });
+    // The earlier note's words are still on the device, beside the new note's record.
+    const aside = Object.keys(localStorage).filter((key) => key.includes("::superseded::doc-1"));
+    expect(aside.map((key) => JSON.parse(localStorage.getItem(key)!).recovery.desired)).toEqual([EARLIER]);
+  });
+}

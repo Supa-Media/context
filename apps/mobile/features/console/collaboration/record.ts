@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import { fromBase64 } from "../presence/sharedDoc";
-import { documentIdOf, holdsDocument, type Recovery } from "./offlineDraft";
+import { documentIdOf, holdsDocument, keepsEveryWord, type Recovery } from "./offlineDraft";
 
 /** What this device keeps for one shared note: its document, the updates not confirmed yet, and any offline draft. */
 export interface Persisted {
@@ -28,6 +28,39 @@ export function validRecord(value: unknown): value is Persisted {
 
 export function emptyRecord(): Persisted {
   return { version: 1, documentId: null, etag: null, snapshot: "", pending: [] };
+}
+
+/** A note as the server has it now, at a path this device holds a record for. */
+export interface NoteNow { documentId: string; text: string; etag: string }
+
+/** Where the record of an earlier note at `key` is kept once another has its path. */
+export const supersededKey = (key: string, record: Persisted): string => `${key}::superseded::${record.documentId}`;
+
+/** Whether `record` is of another note than the one with this document. */
+export const isOfAnother = (record: Persisted, documentId: string): boolean => record.documentId !== null && record.documentId !== documentId;
+
+/**
+ * The record for the note now at this path, in place of `previous`, which was
+ * showing `shown`. Typing the bucket never confirmed, if that text still
+ * contains everything the bucket's note says below its title, is carried onto
+ * the new document through the exact-base replacement, which is how an older
+ * offline draft already reaches the bucket. The title is left out of that test
+ * on purpose: a new note is created holding nothing but a placeholder heading,
+ * and retitling it is the first thing anybody does — a guard that counted the
+ * heading set a retitled 162-word draft aside and opened the note empty
+ * (2026-09-26). A draft that would erase the new note's words is an earlier
+ * note's, and stays behind in the kept record rather than overwriting
+ * somebody's note. `typeOn`: the carried words take typing before they are sent.
+ */
+export function recordAfter(previous: Persisted, shown: string, now: NoteNow, typeOn: boolean): Persisted {
+  const unsent = previous.pending.length > 0 || previous.recovery !== undefined;
+  const carry = unsent && shown !== now.text && keepsEveryWord(shown, now.text);
+  return {
+    ...emptyRecord(),
+    documentId: now.documentId,
+    etag: now.etag,
+    ...(carry ? { recovery: { baseline: now.text, desired: shown, baseEtag: now.etag, ...(typeOn ? { offline: true as const } : {}) } } : {}),
+  };
 }
 
 /** Words a note's record holds that the server has not confirmed. */

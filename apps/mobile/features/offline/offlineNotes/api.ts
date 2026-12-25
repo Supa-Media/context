@@ -50,6 +50,7 @@ import {
 import { beforeFolderMoves } from "../outboxPaths";
 import { devicePicture, keepPicture, sendPendingPictures } from "../devicePictures";
 import { keptTypingIn } from "../../console/collaboration/record";
+import { noteAnswered } from "../../console/collaboration/replacedNote";
 import type { DrainReport } from "../sync";
 import { scopedKeyFor, type CacheScope } from "../keys";
 import type { Reachability } from "../copy";
@@ -271,6 +272,8 @@ export function buildOfflineNotesApi({
     // Filed under a clearance, as the record is; a record that cannot be read is the controller's to report.
     keptTyping: async (path) =>
       copies === null ? null : keptTypingIn(await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null)),
+    noteAnswered: async (path, note) =>
+      copies === null ? undefined : noteAnswered(store, scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path), note),
     rememberDraft: (draft) => {
       if (workspaceId === null) return;
       writeDraftDown(draft);

@@ -3,9 +3,9 @@ import { scopedKeyFor, type CacheScope } from "../../offline/keys";
 import { openStore } from "../../offline/store";
 import { createSharedDoc, fromBase64, toBase64, type SharedDoc } from "../presence/sharedDoc";
 import { applyTextDiff } from "./textEdits";
-import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, keepsEveryWord, keptOver, type Recovery } from "./offlineDraft";
-import { closeNote, openNote } from "./noteLease";
-import { emptyRecord, validRecord, type Persisted } from "./record";
+import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, keptOver, type Recovery } from "./offlineDraft";
+import { closeNote, endLive, openNote, setLive } from "./noteLease";
+import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow, type Persisted } from "./record";
 import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
 import { UnseenWords } from "./unseenWords";
 
@@ -153,6 +153,8 @@ export class DurableCollaborationController {
   private readonly liveListeners = new Set<(frame: LiveUpdate) => void>();
   /** Whether `start` has read the record this device kept; see `persist`. */
   private loaded = false;
+  private markLoaded = () => {};
+  private readonly whenLoaded = new Promise<void>((done) => (this.markLoaded = done));
   /** The record this editor holds against a background send; see `noteLease.ts`. */
   private leased: string | null = null;
   /** Whether the last answer was sync turning requests away; see `isSyncRefused`. */
@@ -268,8 +270,10 @@ export class DurableCollaborationController {
     this.key = scopedKeyFor("collaboration", this.options.scope, this.options.workspaceId, path);
     if (this.leased !== null) {
       closeNote(this.leased);
+      endLive(this.leased, this.answered);
       this.leased = this.key;
       void openNote(this.key);
+      setLive(this.key, this.answered);
     }
     void this.persist().then((saved) => {
       if (saved) return this.store.remove(from).catch(() => {});
@@ -363,6 +367,7 @@ export class DurableCollaborationController {
   async start(): Promise<void> {
     if (this.options.background !== true) {
       this.leased = this.key;
+      setLive(this.key, this.answered);
       await openNote(this.key);
     }
     let raw: string | null = null;
@@ -382,6 +387,7 @@ export class DurableCollaborationController {
       }
     }
     this.loaded = true;
+    this.markLoaded();
     if (this.record.recovery !== undefined) {
       if (this.record.recovery === held.recovery) await this.persist();
       this.readyState = false;
@@ -435,7 +441,10 @@ export class DurableCollaborationController {
 
   private halt(): void {
     this.stopped = true;
-    if (this.leased !== null) closeNote(this.leased);
+    if (this.leased !== null) {
+      closeNote(this.leased);
+      endLive(this.leased, this.answered);
+    }
     this.leased = null;
     this.liveListeners.clear();
     if (this.flushTimer !== null) clearTimeout(this.flushTimer);
@@ -896,36 +905,17 @@ export class DurableCollaborationController {
    * title it was created with (reported 2026-09-26).
    *
    * So the bucket's document wins, and nothing is thrown away. The old record
-   * is kept on the device under its own key. If it held typing the bucket
-   * never confirmed, and that text still contains everything the bucket's
-   * note says below its title, it is carried onto the new document through
-   * the exact-base replacement, which is how an older offline draft already
-   * reaches the bucket. The title is left out of that test on purpose: a new
-   * note is created holding nothing but a placeholder heading, and retitling
-   * it is the first thing anybody does — a guard that counted the heading set
-   * a retitled 162-word draft aside and opened the note empty (2026-09-26).
-   * A draft that would erase the new note's words is an earlier note's, and
-   * stays behind in the kept record rather than overwriting somebody's note.
-   * Otherwise the note opens
+   * is kept on the device under its own key, and unsent words that are the
+   * new note's too are carried onto it (`recordAfter`). Otherwise the note opens
    * as the bucket has it. Either way the controller is rebuilt with a fresh
    * Yjs document, because the old one's items cannot be merged into a
    * document they never belonged to.
    */
-  private async adoptGeneration(response: CollaborationResponse): Promise<void> {
+  private async adoptGeneration(response: NoteNow, typeOn = false): Promise<void> {
     const previous = this.record;
-    const unsent = previous.pending.length > 0 || previous.recovery !== undefined;
-    const desired = previous.recovery?.desired ?? this.doc.markdown();
-    const carry = unsent && desired !== response.text && keepsEveryWord(desired, response.text);
-    const next: Persisted = {
-      ...emptyRecord(),
-      documentId: response.documentId,
-      etag: response.etag,
-      ...(carry
-        ? { recovery: { baseline: response.text, desired, baseEtag: response.etag } }
-        : {}),
-    };
+    const next = recordAfter(previous, previous.recovery?.desired ?? this.doc.markdown(), response, typeOn);
     try {
-      await this.store.set(`${this.key}::superseded::${previous.documentId}`, JSON.stringify(previous));
+      await this.store.set(supersededKey(this.key, previous), JSON.stringify(previous));
       await this.store.set(this.key, JSON.stringify(next));
     } catch {
       this.persistFailed = true;
@@ -941,6 +931,13 @@ export class DurableCollaborationController {
     this.halt();
     this.options.onRestart?.();
   }
+
+  /** The app read the note while sync could not (`replacedNote.ts`): another note at this path is taken up at once. */
+  private readonly answered = async (note: NoteNow): Promise<void> => {
+    await this.whenLoaded;
+    // Synced, it hears of another note itself, and a read out since before then may be the older of the two.
+    if (!this.stopped && this.statusState !== "saved" && isOfAnother(this.record, note.documentId)) await this.adoptGeneration(note, true);
+  };
 
   /** Read the note once; adopt it and report true when it is another document. */
   private async adoptIfReplaced(): Promise<boolean> {

@@ -27,7 +27,7 @@ import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
 import { carriedDraft } from "./carriedDraft";
 import type { FileBrowserOptions } from "./types";
-import { withKeptWords } from "./keptWords";
+import { areOfAnother, withKeptWords } from "./keptWords";
 import { INSTANT_OPEN_MS } from "./timing";
 import { useFollowRename } from "./useFollowRename";
 import { useReadAhead, type NoteRead } from "./useReadAhead";
@@ -286,15 +286,18 @@ export function useOpenNote(deps: OpenNoteDeps) {
             cancel: (handle) => clearTimeout(handle),
           });
           let early: OpenNote | null = null;
+          let earlyText = "";
           if (quick.kind === "timeout" && openRun.current === mine) {
             const copy = await offline.instantCopy(source);
             const waiting =
               carriedFrom !== undefined ||
               offline.pendingFor(path) !== undefined ||
               (await offline.savedDraft(path)) !== null;
-            if (copy !== null && !waiting && openRun.current === mine) {
-              const shown = withKeptWords(relabel(copy.value), await keptTyping(path));
-              if (openRun.current !== mine) return;
+            const words = await keptTyping(path);
+            // A copy of one note and kept words of another: only the server can say which is there now, so it is waited for.
+            if (copy !== null && !waiting && openRun.current === mine && !areOfAnother(copy.value, words)) {
+              const shown = withKeptWords(relabel(copy.value), words);
+              earlyText = shown.restored?.text ?? shown.note.text;
               early = shown.note;
               dispatch({ type: "opened", ...shown, fromCache: true, checking: true });
               trackEvent("note_opened", { cached: true });
@@ -313,9 +316,16 @@ export function useOpenNote(deps: OpenNoteDeps) {
             } else note = relabel(read);
             if (early !== null) {
               if (openRun.current !== mine) return;
-              const kept = withKeptWords(note, await keptTyping(path));
+              const words = await keptTyping(path);
               if (openRun.current !== mine) return;
+              const kept = withKeptWords(note, words);
               const shown = editorRef.current;
+              // Another note has the path now. The earlier one's words go aside with it, unless typing goes on in them.
+              if (note.encrypted !== true && shown.path === path && areOfAnother(note, words) && (shown.heldCopy === true || shown.draft === earlyText)) {
+                dispatch({ type: "reloaded", note });
+                await offline.noteAnswered(path, note);
+                return;
+              }
               // Typing over the copy keeps it. A held copy takes none, so the current version goes in under the words it shows.
               if (shown.path === path && (shown.status === "clean" || shown.heldCopy === true || (shown.keptInSync === true && note.encrypted === true))) {
                 dispatch({ type: "arrived", note: kept.note });
@@ -398,6 +408,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         // in an editor that has moved on to another context, another note, or
         // no note at all — see the module comment at the top of this file.
         if (openRun.current !== mine) return;
+        if (!fromCache && note.encrypted !== true) await offline.noteAnswered(forwardedTo ?? path, note);
         const kept = withKeptWords(note, restored === undefined ? await keptTyping(forwardedTo ?? path) : null);
         if (openRun.current !== mine) return;
         const carried = carriedDraft(carriedFrom, note, editorRef.current, collaborationPaths.current);
@@ -545,6 +556,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
           return true;
         }
         offlineRef.current.rememberNote(written);
+        // Before it opens: words kept for an earlier note of this name are not this one's.
+        void offlineRef.current.noteAnswered(path, written);
         dispatch({ type: "opened", note: written });
         return true;
       }

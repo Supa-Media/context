@@ -3,6 +3,12 @@ import type { KeptTyping } from "../../collaboration/record";
 import type { RestoredDraft } from "../editor";
 import type { OpenNote } from "../types";
 
+/** Whether the kept words are of another note than this one, which has their path now or had it before. */
+export function areOfAnother(note: OpenNote, kept: KeptTyping | null): boolean {
+  const documentId = documentIdOf(note.etag);
+  return kept !== null && documentId !== null && documentId !== documentIdOf(kept.etag);
+}
+
 /**
  * A note about to be shown, with the words this device's sync record holds for
  * it put back (SUPA-368).

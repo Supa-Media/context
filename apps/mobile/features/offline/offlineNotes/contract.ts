@@ -98,6 +98,8 @@ export interface OfflineNotes {
    * (`collaboration/record.ts`): the third place waiting work can be, beside the queue and the draft.
    */
   keptTyping: (path: string) => Promise<KeptTyping | null>;
+  /** The server just read `note` at this path: a record there of an earlier note is set aside (`collaboration/replacedNote.ts`). */
+  noteAnswered: (path: string, note: { text: string; etag: string }) => Promise<void>;
   rememberDraft: (draft: Draft) => void;
   forgetDraft: (path: string) => void;
   /**
