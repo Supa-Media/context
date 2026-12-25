@@ -152,9 +152,9 @@ fn only_the_owners_own_run_may_use_a_login_here() {
     assert!(!refused(&assign(false, None), Some(&source)));
 }
 
-// Fails when a source is added: that needs the reviews named in the pull request first.
+// Without the system service nothing asks a keeper, so nothing opens a forwarder.
 #[test]
-fn no_login_can_be_used_until_something_opens_forwarders() {
+fn no_login_can_be_used_without_a_keeper() {
     assert!(source().is_none());
     let l = Some(logins(Some(LoginKind::SignIn), None));
     assert!(refused(&assign(true, l), source().as_ref()));
@@ -318,4 +318,25 @@ fn the_computers_own_git_settings_are_added_to() {
             "GIT_CONFIG_VALUE_2=".into()
         ]
     );
+}
+
+#[test]
+fn a_folder_whose_settings_name_a_proxy_is_told_apart() {
+    let d = tempfile::tempdir().unwrap();
+    let has = |name: &str, text: &str| {
+        let dir = d.path().join(".claude");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(name), text).unwrap();
+        names_a_proxy(d.path())
+    };
+    assert!(!names_a_proxy(d.path()));
+    assert!(has(
+        "settings.json",
+        r#"{"env":{"HTTPS_PROXY":"http://x:1"}}"#
+    ));
+    assert!(has("settings.local.json", r#"{"env":{"https_proxy":""}}"#));
+    for text in ["", "not json", "[]", r#"{"env":{"OTHER":"1"}}"#] {
+        assert!(!has("settings.json", text), "{text}");
+    }
 }

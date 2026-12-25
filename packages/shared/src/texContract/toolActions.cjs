@@ -209,6 +209,11 @@ const ACTIONS = {
     connect_google: { tool: "connect_google", summary: "Get the link where the person connects Gmail or Calendar.", take: plain },
     connect: { tool: "connect_app", summary: "Get the link where the person connects an app fetch apps: lists, through its own approval screen.", take: plain },
     dream_now: { tool: "dream_now", summary: "Start Tex's dream now: it rewrites tex/about.md (owner only).", take: plain },
+    flags: {
+      tool: "feature_flags",
+      summary: "Staff only: list Context's feature flags, or set one (flag, to, why) once the person allowed this connection in the staff console.",
+      take: plain,
+    },
     run_model: {
       tool: "run_model",
       summary: "Run one Workers AI model for the Architecture Lab (clef or glm-4.7-flash) on a JSON input; staff only, not for Tex.",
