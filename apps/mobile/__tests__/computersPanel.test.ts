@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { ComputersList } from "../features/console/computers/ComputersList";
 import { computersActionsOf, type ComputersActions } from "../features/console/computers/computersActions";
-import { addedLine, botsLine, computerSentence, computerStatus, computersCountLine, pairingCodeOf, sameCode, whenLine } from "../features/console/computers/computersFormat";
+import { addedLine, botsLine, computerSentence, computerStatus, computersCountLine, keptLine, pairingCodeOf, sameCode, whenLine } from "../features/console/computers/computersFormat";
 import { machineFixtureSource } from "../features/tex/page/texMachineFixture";
 import type { Read } from "../features/tex/page/texPageSource";
 import type { Machine, MachineAction, MachinesPage, Pairing } from "../features/tex/page/texMachineTypes";
@@ -239,6 +239,40 @@ describe("one question per computer", () => {
     await flush();
     expect(acts).toEqual([{ type: "machine.set", id: "m1", values: { bots: "workspace" } }]);
     expect(text("computer-bots-line-m1")).toBe("Other people's bots use this computer and its Claude sign-in.");
+  });
+
+  test("kept just for bots: asked with the switch, of the owner's own computer, for their bots alone; it saves at once", async () => {
+    const { actions, acts } = fakes([machine({ bots: "mine" })]);
+    await draw(actions, { startAt: { open: "m1" }, offerKept: true });
+    expect(find("computer-detail-m1")?.textContent).toContain("Kept just for bots?");
+    expect(text("computer-kept-line-m1")).toBe(keptLine(false));
+    press("computer-kept-m1-no");
+    press("computer-kept-m1-yes");
+    await flush();
+    expect(acts).toEqual([{ type: "machine.set", id: "m1", values: { dedicated: true } }]);
+    expect(find("computer-kept-m1-yes")?.getAttribute("aria-checked")).toBe("true");
+    expect(text("computer-kept-line-m1")).toBe(keptLine(true));
+  });
+
+  test("kept just for bots is not asked without the switch, of a lent computer, or of somebody else's", async () => {
+    for (const [extra, offerKept] of [
+      [{ bots: "mine" }, false],
+      [{ bots: "workspace" }, true],
+      [{ bots: "none" }, true],
+      [{ bots: "mine", mine: false }, true],
+      [{ bots: "mine", canBots: false }, true],
+    ] as const) {
+      const { actions } = fakes([machine(extra)]);
+      await draw(actions, { startAt: { open: "m1" }, offerKept });
+      expect(find("computer-kept-m1-yes")).toBeNull();
+      act(() => root.render(null));
+    }
+    // One already kept can always be taken back, the switch off too.
+    const { actions, acts } = fakes([machine({ bots: "mine", dedicated: true })]);
+    await draw(actions, { startAt: { open: "m1" } });
+    press("computer-kept-m1-no");
+    await flush();
+    expect(acts).toEqual([{ type: "machine.set", id: "m1", values: { dedicated: false } }]);
   });
 
   test("whose bots is not asked about a computer that is not the reader's own", async () => {

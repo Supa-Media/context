@@ -18,11 +18,12 @@ import { machineFixtureSource } from "../tex/page/texMachineFixture";
  *   its yes, needs a sign-in, paused, offline), and one whose runner is too old
  *   for "When I'm away" and "Whose bots?" (`m-old`).
  * - `long`: a computer with a very long name, online and waiting.
+ * - `kept`: a server only for its owner's bots (`m-vm`), and a laptop that isn't (`m-mbp`), with the question drawn.
  *
  * `&open=<id>` starts with that computer's row open (`m-mbp`, `m-new`,
  * `m-old`, `m-long`), and `&open=add` starts on Add.
  */
-export type ComputersFixtureState = "empty" | "failed" | "states" | "long";
+export type ComputersFixtureState = "empty" | "failed" | "states" | "long" | "kept";
 
 const LONG_NAME = "Juniper's very long named MacBook Pro in the upstairs studio (second desk)";
 
@@ -37,6 +38,16 @@ function actionsFor(state: string | undefined): ComputersActions {
         edit: (page) => {
           const vm = page.machines.find((m) => m.id === "m-vm");
           if (vm) page.machines.push({ ...vm, id: "m-old", name: "old-server", state: "online", since: undefined, when: "always", bots: "none", canAway: false, canBots: false });
+        },
+      }),
+    );
+  if (state === "kept")
+    return through(
+      machineFixtureSource("full", {
+        pairing: true,
+        edit: (page) => {
+          const vm = page.machines.find((m) => m.id === "m-vm");
+          if (vm) Object.assign(vm, { name: "bots-server", bots: "mine", dedicated: true });
         },
       }),
     );
@@ -65,5 +76,5 @@ function actionsFor(state: string | undefined): ComputersActions {
 
 export function ComputersPanelBody({ state, open }: { state?: string; open?: string }) {
   const actions = useMemo(() => actionsFor(state), [state]);
-  return <ComputersList actions={actions} onOpenSettings={() => {}} pollMs={0} {...(open === undefined ? {} : { startAt: open === "add" ? { add: true } : { open } })} />;
+  return <ComputersList actions={actions} onOpenSettings={() => {}} pollMs={0} offerKept={state === "kept"} {...(open === undefined ? {} : { startAt: open === "add" ? { add: true } : { open } })} />;
 }

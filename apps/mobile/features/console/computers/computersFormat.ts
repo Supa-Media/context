@@ -66,6 +66,12 @@ export const BOTS_CHOICES: readonly { value: MachineBots; label: string }[] = [
   { value: "workspace", label: "Every bot here" },
 ];
 
+export const KEPT_QUESTION = "Kept just for bots?";
+export const KEPT_CHOICES: readonly { value: boolean; label: string }[] = [
+  { value: false, label: "No" },
+  { value: true, label: "Yes" },
+];
+
 /** What a runner too old for an answer is told. */
 export const UPDATE_LINE = "Needs an update first.";
 /** How to update it, once under the questions: a runner on its own has the command, the Mac app carries its own. */
@@ -82,6 +88,13 @@ export function botsLine(bots: MachineBots): string {
   if (bots === "none") return "No bot runs here.";
   if (bots === "mine") return "Only bots you own run here.";
   return "Other people's bots use this computer and its Claude sign-in.";
+}
+
+/** Two limits lift on a computer kept for its owner's bots, and it says which (computers.md, "A server only for your bots"). */
+export function keptLine(kept: boolean): string {
+  return kept
+    ? "Your bots can bring their repositories and logins, and work for up to two hours. Keep nothing personal here."
+    : "Bots that need repositories or logins stay off this computer. Say yes only for a server used for nothing else.";
 }
 
 /**

@@ -8,7 +8,7 @@ import { TextLink } from "../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { space } from "../../design/tokens";
 import type { Machine, MachineValues } from "../../tex/page/texMachineTypes";
-import { BOTS_CHOICES, BOTS_QUESTION, PENDING_LINE, PENDING_NO, PENDING_NO_CODE, PENDING_YES, UPDATE_HOW, UPDATE_LINE, WHEN_CHOICES, WHEN_QUESTION, botsLine, pendingQuestion, whenLine } from "./computersFormat";
+import { BOTS_CHOICES, BOTS_QUESTION, KEPT_CHOICES, KEPT_QUESTION, PENDING_LINE, PENDING_NO, PENDING_NO_CODE, PENDING_YES, UPDATE_HOW, UPDATE_LINE, WHEN_CHOICES, WHEN_QUESTION, botsLine, keptLine, pendingQuestion, whenLine } from "./computersFormat";
 
 /**
  * What opens under a computer's row: one question, its three answers as words
@@ -16,7 +16,9 @@ import { BOTS_CHOICES, BOTS_QUESTION, PENDING_LINE, PENDING_NO, PENDING_NO_CODE,
  * that answer means. A press saves at once; picking the old answer is the way
  * back (guide section 7: undo beats confirm). "Whose bots?" is asked only of
  * the computer's own owner, the one person who may answer it. An answer the
- * computer's runner is too old to keep is dimmed and says why beside it.
+ * computer's runner is too old to keep is dimmed and says why beside it. With
+ * "Only mine", a person who has the switch is asked one thing more: whether it
+ * is only for their bots, which lets those bring their repositories and logins.
  *
  * A computer still waiting for its yes is asked nothing yet: its row offers
  * that yes instead, the mock's two answers, one solid and one quiet, sent as
@@ -28,6 +30,7 @@ import { BOTS_CHOICES, BOTS_QUESTION, PENDING_LINE, PENDING_NO, PENDING_NO_CODE,
 export function ComputerDetail({
   machine: m,
   busy,
+  offerKept = false,
   onSet,
   onAnswer,
   onAdd,
@@ -36,6 +39,8 @@ export function ComputerDetail({
 }: {
   machine: Machine;
   busy: boolean;
+  /** `bots.dedicated-computers` is on for the reader. A computer already kept is asked about either way, so it can be taken back. */
+  offerKept?: boolean;
   onSet: (values: MachineValues) => void;
   /** A waiting computer's yes or no. */
   onAnswer: (approve: boolean) => void;
@@ -47,6 +52,7 @@ export function ComputerDetail({
   const styles = useThemedStyles(makeStyles);
   const [leaving, setLeaving] = useState(false);
   const mine = m.mine !== false;
+  const kept = m.dedicated === true;
   if (m.state === "pending")
     return (
       <View style={styles.detail} testID={`computer-detail-${m.id}`}>
@@ -124,6 +130,28 @@ export function ComputerDetail({
           </View>
           <Text variant="rowSub" testID={`computer-bots-line-${m.id}`}>
             {m.canBots ? botsLine(m.bots) : UPDATE_LINE}
+          </Text>
+        </View>
+      ) : null}
+      {mine && m.canBots && m.bots === "mine" && (offerKept || kept) ? (
+        <View style={styles.group}>
+          <Text variant="eyebrow" nativeID={`computer-kept-${m.id}`}>
+            {KEPT_QUESTION}
+          </Text>
+          <View style={styles.choices} role="radiogroup" aria-labelledby={`computer-kept-${m.id}`}>
+            {KEPT_CHOICES.map((choice) => (
+              <SwipeChoice
+                key={choice.label}
+                radio
+                label={choice.label}
+                on={kept === choice.value}
+                onPress={() => (kept === choice.value ? undefined : onSet({ dedicated: choice.value }))}
+                testID={`computer-kept-${m.id}-${choice.value ? "yes" : "no"}`}
+              />
+            ))}
+          </View>
+          <Text variant="rowSub" testID={`computer-kept-line-${m.id}`}>
+            {keptLine(kept)}
           </Text>
         </View>
       ) : null}
