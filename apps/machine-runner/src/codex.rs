@@ -88,6 +88,10 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
         format!("mcp_servers.context.command={exe}"),
         "-c".into(),
         format!("mcp_servers.context.args=[\"mcp-proxy\", \"--grant-file\", {grant}, \"--endpoint\", {endpoint}]"),
+        // Nobody is there to say yes to a call, and `codex exec` cancels one that may write (seen on 0.180). What the
+        // run may do in Context is its grant's to say.
+        "-c".into(),
+        "mcp_servers.context.default_tools_approval_mode=\"approve\"".into(),
     ]);
     a.push(if p.prompt_on_stdin {
         "-".into()
@@ -327,6 +331,11 @@ mod tests {
             ..p
         });
         assert_eq!(&r[..3], &["exec", "resume", "t1"]);
+        for turn in [&a, &r] {
+            assert!(turn.contains(
+                &"mcp_servers.context.default_tools_approval_mode=\"approve\"".to_string()
+            ));
+        }
         assert!(!r.join(" ").contains("--cd"));
         // `codex exec resume` refuses `--sandbox`, and without the setting it would take the person's own default.
         assert!(!r.join(" ").contains("--sandbox"));
