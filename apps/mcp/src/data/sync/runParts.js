@@ -113,18 +113,21 @@ const PIECE = 256 * 1024;
  * `parseSheet`, in a fraction of the memory. The parser builds each cell a character at a time, and a cell so built
  * holds every step until something reads it whole: a sheet of 4.4 MB held 62 MB, and GitHub's three sheets ran the sync
  * object out of its 128 (2026-12-24). So the text is parsed a piece at a time and each piece's cells are read whole.
- * A piece ends at a line's end; one that ends inside a quoted cell, which the parser itself says, takes the next line
- * end too. Lines in `errors` count from their own piece.
+ * A piece ends at a line's end; one that ends inside a quoted cell, which the parser itself says, is tried again at
+ * twice the length, so a quote never closed costs a few reads of the text and not one for each line after it. Lines in
+ * `errors` count from their own piece.
  */
 export function parseSheetInPieces(text) {
   const endOf = (from, least) => {
-    for (let at = text.indexOf("\n", from + least); at !== -1; at = text.indexOf("\n", at + 1)) if (!parseCsvRecords(text.slice(from, at + 1)).unterminated) return at + 1;
+    for (let at = text.indexOf("\n", from + least); at !== -1; at = text.indexOf("\n", from + 2 * (at + 1 - from))) if (!parseCsvRecords(text.slice(from, at + 1)).unterminated) return at + 1;
     return text.length;
   };
   if (text.length <= PIECE || new TextEncoder().encode(text).byteLength > MAX_SHEET_BYTES) return parseSheet(text);
   let from = endOf(0, 0);
   const head = text.slice(0, from);
   const sheet = parseSheet(head);
+  // A blank first line is no header: the parser looks past it, so it is given the whole text.
+  if (sheet.columns.length === 0) return parseSheet(text);
   while (from < text.length) {
     const to = endOf(from, PIECE);
     const piece = parseSheet(head + text.slice(from, to));

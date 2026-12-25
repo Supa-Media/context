@@ -13,6 +13,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 
 import { RUNS_KEPT, thinRuns } from "../src/data/connect/github.js";
 import { parseSheetInPieces } from "../src/data/sync/runParts.js";
@@ -50,6 +51,18 @@ test("a full sheet of runs keeps every deploy and every quiet workflow, and the 
   assert.ok(count(kept, "Busier") < count(rows, "Busier"));
   assert.deepEqual(kept.filter((row) => row.workflow === "Busier"), rows.filter((row) => row.workflow === "Busier").slice(-count(kept, "Busier")), "the newest stay, in order");
   assert.equal(thinRuns(rows.slice(0, RUNS_KEPT)).length, RUNS_KEPT, "one with room is left alone");
+});
+
+// SABOTAGE: drop the blank first line's own branch → no columns; try each next line end in turn → over a minute.
+test("a sheet edited by hand parses in pieces too: a blank first line, and a quote never closed", () => {
+  const body = "id,words\n" + "1,some words\n".repeat(30_000);
+  for (const text of [`\n${body}`, `\r\n${body}`]) assert.ok(isDeepStrictEqual(parseSheetInPieces(text), parseSheet(text)), "the same sheet");
+  const open = `${body}2,"never closed\n${"3,more\n".repeat(200_000)}`;
+  const began = performance.now();
+  const pieced = parseSheetInPieces(open);
+  assert.ok(performance.now() - began < 10_000, "a few reads of the text");
+  assert.ok(isDeepStrictEqual(pieced.rows, parseSheet(open).rows), "the same rows");
+  assert.ok(pieced.errors.some(({ message }) => message.includes("never closed")));
 });
 
 /** Alice's workspace with its two url sources armed; a run of `state.dies` never finishes, as one out of memory. */
