@@ -819,3 +819,4 @@ test/hasTable.test.mjs
 test/texBotBox.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
+test/redMainMail.test.mjs
