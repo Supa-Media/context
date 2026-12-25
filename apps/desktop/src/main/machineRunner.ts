@@ -56,6 +56,8 @@ export interface RunnerChild {
 export interface MachineRunnerDeps {
   /** The bundled binary, or null where this build carries none. */
   binary: string | null;
+  /** Whether the runner's system service is on this Mac: it does the work then, and a second runner would do it twice. */
+  serviceHere?: () => boolean;
   /** Under `userData`: the runner's key lives here, and the per-start grant directory. */
   dataDir: string;
   /** The console's own grant (the person's connection), used once to register. */
@@ -141,6 +143,7 @@ export function createMachineRunner(deps: MachineRunnerDeps): MachineRunner {
   }
 
   async function start(mine: number): Promise<void> {
+    if (deps.serviceHere?.()) return failed("Tex already works on this Mac through the runner installed on it.");
     const binary = deps.binary;
     if (binary === null) return set({ state: "unavailable", message: "This build of the app can't run Tex's jobs." });
     set({ state: "starting", message: null });

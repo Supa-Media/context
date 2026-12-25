@@ -8,7 +8,7 @@ import { Switch } from "../../design/components/Switch";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { space } from "../../design/tokens";
-import { INSTALL_AND_PAIR_COMMAND } from "../../install/installGuide";
+import { SYSTEM_INSTALL_COMMAND } from "../../install/installGuide";
 import type { Pairing } from "../../tex/page/texMachineTypes";
 import type { ThisMac } from "../../tex/page/useThisMac";
 import { VaultBackRow, VaultSectionLabel } from "../vault/VaultBackRow";
@@ -107,15 +107,15 @@ export function ComputersAdd({
             ) : null}
             <Text variant="rowSub">
               {thisMac !== null
-                ? "Nothing to install. It shows here at once, with no code."
-                : "Nothing to install. On that Mac, open Settings, then Tex, and turn on Let Tex use this Mac."}
+                ? "Nothing to install. It shows here at once, with no code. To run bots on it, use the command below."
+                : "Nothing to install. On that Mac, open Settings, then Tex, and turn on Let Tex use this Mac. To run bots on it, use the command below."}
             </Text>
           </View>
           <View style={styles.section} testID="computers-add-other">
             <VaultSectionLabel>A server, or any other computer</VaultSectionLabel>
-            <Text variant="rowSub">Run this there. It prints a short code.</Text>
+            <Text variant="rowSub">Run this there. It asks for the administrator password once, to keep that computer's key where no bot can read it. Then it prints a short code.</Text>
             {/* The whole command, wrapped, never cut: a person reads what they are about to run. */}
-            <CopyField wrap value={INSTALL_AND_PAIR_COMMAND} label="Copy the command" testID="computers-add-command" />
+            <CopyField wrap value={SYSTEM_INSTALL_COMMAND} label="Copy the command" testID="computers-add-command" />
             <TextField
               label="The code it prints"
               value={typed}

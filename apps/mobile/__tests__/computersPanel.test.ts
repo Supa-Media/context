@@ -256,7 +256,7 @@ describe("one question per computer", () => {
     expect(text("computer-when-update-m1")).toBe("When I'm away: Needs an update first.");
     expect(text("computer-bots-line-m1")).toBe("Needs an update first.");
     // How, said once for both.
-    expect(text("computer-update-how-m1")).toBe("To update it, run context-machine update there. If it uses the Mac app, update the app.");
+    expect(text("computer-update-how-m1")).toBe("To update it, run the command from Add a computer there. A Mac that only has the app needs it too.");
     press("computer-when-m1-away");
     press("computer-bots-m1-mine");
     press("computer-bots-m1-workspace");
@@ -386,10 +386,12 @@ describe("adding a computer", () => {
     // Outside the Mac app there is no switch that could do anything.
     expect(find("computers-add-this-mac")).toBeNull();
     expect(find("computers-add-other")?.textContent).toContain("A server, or any other computer");
-    expect(find("computers-add-command")?.textContent).toContain("context-machine pair");
+    expect(find("computers-add-command")?.textContent).toContain("--service=system");
     // The whole command, never cut to one line: a person reads what they are about to run.
     const command = find("computers-add-command-value")!;
-    expect(command.textContent).toMatch(/^curl -fsSL https:\/\/\S+\/install\.sh \| sh && ~\/\.context-machine\/bin\/context-machine pair$/);
+    expect(command.textContent).toMatch(/^curl -fsSL https:\/\/\S+\/install\.sh \| sudo sh -s -- --service=system$/);
+    // Why it wants the password, before anybody types it.
+    expect(find("computers-add-other")?.textContent).toContain("asks for the administrator password once");
     expect(getComputedStyle(command).whiteSpace).not.toBe("nowrap");
     expect(find("computers-add-command-copy")).not.toBeNull();
     press("computers-add-back");
