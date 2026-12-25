@@ -17,6 +17,13 @@ isolation tests, about ten seconds), and the gateway, mobile and Convex tests
 the change reaches, up to precheck's caps. It is the only name branch protection
 requires.
 
+A change to the title, the description or a label starts a new Merge check and
+cancels the one under way, which takes GitHub up to 18 seconds. An old run that
+finished green in that time could let auto-merge through, so the check notes the
+three before any guard reads them and compares them in its last step
+(`scripts/check-pr-unchanged.mjs`, 2026-12-25). Dropping either step, or putting
+anything slow after the last one, opens that gap again; its self-test fails.
+
 Everything else runs on main, in `full-checks.yml`. One run goes at a time, and
 merges that land meanwhile wait as one group and are tested once, on the
 newest. Production deploys only a commit that run passed on.
