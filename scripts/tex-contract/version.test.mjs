@@ -6,8 +6,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -93,4 +93,48 @@ test("nothing in the repository carries the version or a fingerprint", () => {
   assert.equal(existsSync(join(ROOT, "scripts/tex-contract/contract.json")), false, "contract.json is retired: delete it");
   const newest = Math.max(...[...read("README.md").matchAll(/Since 0\.16\.(\d+)/g)].map((match) => Number(match[1])));
   assert.ok(newest <= 231, "describe a contract file at the top of that file, not by version in the README");
+});
+
+/** Runs one named step's own shell from publish-tex-contract.yml, with `node` and `npm` stubbed on the PATH. */
+function publishStep(name, { env = {}, published = [] }) {
+  const yaml = readFileSync(join(ROOT, ".github/workflows/publish-tex-contract.yml"), "utf8").split("\n");
+  const start = yaml.indexOf(`      - name: ${name}`);
+  const run = yaml.indexOf("        run: |", start);
+  assert.ok(start !== -1 && run !== -1, `publish-tex-contract.yml has a step "${name}"`);
+  const body = [];
+  for (const line of yaml.slice(run + 1)) {
+    if (line.trim() !== "" && !line.startsWith("          ")) break;
+    body.push(line.slice(10));
+  }
+  const dir = mkdtempSync(join(tmpdir(), "tex-contract-"));
+  const stub = (command, text) => {
+    writeFileSync(join(dir, command), `#!/usr/bin/env bash\n${text}\n`);
+    chmodSync(join(dir, command), 0o755);
+  };
+  stub("node", 'case "$*" in *--version*) echo 0.16.240;; -p*) echo @supa-media/tex-contract;; esac');
+  stub("npm", `case "$2" in ${[...published, "nothing"].map((version) => `*@${version}`).join("|")}) echo there;; *) exit 1;; esac`);
+  const output = join(dir, "output");
+  writeFileSync(output, "");
+  const result = spawnSync("bash", ["-e", "-c", body.join("\n")], { encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_OUTPUT: output, ...env } });
+  return { status: result.status, said: result.stdout, output: readFileSync(output, "utf8") };
+}
+
+test("the publish workflow publishes the counted version from main only; a dry run may come from any branch", () => {
+  const step = (DRY_RUN, GITHUB_REF) => publishStep("Work out the version", { env: { DRY_RUN, GITHUB_REF } });
+  const branch = step("false", "refs/heads/work");
+  assert.equal(branch.status, 1);
+  assert.match(branch.said, /published from main only/);
+  assert.equal(branch.output, "");
+  for (const allowed of [step("false", "refs/heads/main"), step("true", "refs/heads/work")]) {
+    assert.equal(allowed.status, 0);
+    assert.equal(allowed.output, "version=0.16.240\n");
+  }
+});
+
+test("the publish workflow refuses a version the registry already has", () => {
+  const step = (published) => publishStep("Refuse a version already published", { env: { VERSION: "0.16.240" }, published });
+  assert.equal(step(["0.16.239"]).status, 0);
+  const again = step(["0.16.240"]);
+  assert.equal(again.status, 1);
+  assert.match(again.said, /@supa-media\/tex-contract@0\.16\.240 is already published/);
 });
