@@ -9,8 +9,9 @@
  * last wait to the object's next reading, taken by the next call to start or end here, or by a timer set as the call
  * ended, whichever runs first. It is time the object was not free, not a CPU figure.
  *
- * Not seen: computing a call did before its last wait, which is inside `earlierMs` with the waiting itself. And where
- * a call already under way resumed first (`othersOpen` is above 0), part of `heldMs` can be that call's.
+ * Not seen: computing a call did before its last wait, or a step of the alarm between two of its waits. It is inside
+ * `earlierMs` with the waiting itself. Part of `heldMs` can also be other work that resumed first: a call under way
+ * (`othersOpen`), or work `othersOpen` does not count, left running after an answer or as a socket closed.
  *
  * The line is written from the call's own timer, so Cloudflare files it under that call's request, whose trace is the
  * gateway request that made it: no id or route is passed in. A timer that never runs writes nothing, so idle time is
@@ -24,14 +25,17 @@ const OP = /^[a-z][a-z0-9._-]{0,63}$/i;
 
 /**
  * `later` keeps a promise alive past the answer (`state.waitUntil`), and `workspaceId` is asked only for a line.
- * `began()` is called as a call starts and answers the clock; `ended(...)` as it, or one step of the alarm, ends.
+ * `began()` is called as a call starts and answers the clock, `ended(...)` as it ends, and `step(name)` as each step
+ * of the alarm starts. None of them throws.
  */
 export function heldObject({ later, workspaceId, now = Date.now, log = (line) => console.log(line) }) {
   let startedAt = null;
   let calls = 0;
   let open = 0;
-  /** The last call to end, until the object's clock is next read. */
+  /** What ran last, until the object's clock is next read. */
   let last = null;
+  /** The alarm under way: when it began, and the step it started last. */
+  let alarm = null;
 
   const read = () => {
     const at = now();
@@ -47,37 +51,55 @@ export function heldObject({ later, workspaceId, now = Date.now, log = (line) =>
     log(JSON.stringify({ event: "workspace_object_held", ...held.line, workspaceId: workspaceId(), heldMs }));
   };
 
+  /** Watch from the clock at `at` until the object can run something else. */
+  const watch = (at, line, othersOpen) => {
+    // A young object with few calls has just restarted, and is reading everything for the first time.
+    const held = { at, next: at, line: { ...line, othersOpen, objectAgeMs: at - (startedAt ?? at), objectCalls: calls } };
+    last = held;
+    later(new Promise((resolve) => setTimeout(resolve, 0)).then(() => settle(held)).catch(() => {}));
+  };
+
+  /**
+   * The alarm's steps that ran since its last wait: any of them may be what held the object. A step that starts at the
+   * clock the last one was noted at joins its list; after a wait, the list is the step that waited and the new one.
+   */
+  const stepsAt = (at, before, name) => {
+    const ran = before?.at === at && before.line.steps ? before.line.steps : alarm?.step ? [alarm.step] : [];
+    return name === null ? ran : [...ran, name];
+  };
+
   return {
-    began() {
+    began({ isAlarm = false } = {}) {
       const at = read();
       startedAt ??= at;
       calls += 1;
       open += 1;
+      if (isAlarm) alarm = { at, step: null };
       return at;
     },
-    /** Never throws. */
+    /** A step is watched from its start, so one that computes and then waits is named itself, not the step before it. */
+    step(name) {
+      try {
+        const before = last;
+        const at = read();
+        const steps = stepsAt(at, before, name);
+        // The alarm itself is open, and is no other call.
+        watch(at, { op: "alarm", caller: "alarm", steps, earlierMs: at - (alarm?.at ?? at) }, Math.max(0, open - 1));
+        if (alarm !== null) alarm.step = name;
+      } catch {
+        // Logging never fails the alarm.
+      }
+    },
     ended(op, caller, began, rowsRead) {
       try {
         const before = last;
         const at = read();
-        // The alarm's steps that ended at one clock ran with no wait between them, so any of them may be what held it.
-        const steps = caller === "alarm" ? [...(before?.at === at ? (before.line.steps ?? []) : []), ...(op === "alarm" ? [] : [op.slice(6)])] : undefined;
-        // A step of the alarm ends inside it: the alarm is still open.
-        if (!op.startsWith("alarm.")) open = Math.max(0, open - 1);
-        const line = {
-          op: OP.test(op) ? op : "other",
-          caller,
-          earlierMs: at - began,
-          rowsRead,
-          ...(steps ? { steps } : {}),
-          othersOpen: open,
-          // A young object with few calls has just restarted, and is reading everything for the first time.
-          objectAgeMs: at - (startedAt ?? at),
-          objectCalls: calls,
-        };
-        const held = { at, next: at, line };
-        last = held;
-        later(new Promise((resolve) => setTimeout(resolve, 0)).then(() => settle(held)).catch(() => {}));
+        open = Math.max(0, open - 1);
+        const line = { op: OP.test(op) ? op : "other", caller, earlierMs: at - began };
+        if (caller === "alarm") line.steps = stepsAt(at, before, null);
+        else line.rowsRead = rowsRead;
+        if (caller === "alarm") alarm = null;
+        watch(at, line, open);
       } catch {
         // Logging never fails a call.
       }

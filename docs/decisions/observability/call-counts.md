@@ -126,14 +126,17 @@ neither call.
   ended. It is how long the object was not free, not Cloudflare's CPU figure.
 - **What the line holds.** `op`, `caller`, `workspaceId`, `heldMs`, `earlierMs` (from the call's start to its last wait),
   `rowsRead`, `othersOpen` (calls under way as it ended), and `objectAgeMs` with `objectCalls`, which tell an object
-  that has just restarted from a busy one. An alarm's line also has the `steps` it ran since its last wait. Never a
-  path, a search, a note id or a person.
+  that has just restarted from a busy one. Never a path, a search, a note id or a person.
+- **The object's alarm.** Its line has `steps` in place of `rowsRead`: every step that ran between the alarm's last
+  wait and the hold, the newest last. Each step is noted as it starts, the grep index's too. With more than one name,
+  any of them may be what held the object; the clock cannot tell them apart. Each step's rows are in its own `cost` point.
 - **The request and route.** Cloudflare files the line under the call's own request id. Its trace id is shared with the
   gateway request that made the call, whose lines carry the route.
-- **What it misses.** Computing done before a call's last wait is only in `earlierMs`, mixed with waiting, and is not
-  logged. A socket frame is `frame`, without its kind. Where `othersOpen` is above 0, a call that resumed first can own
-  part of the time. A call whose timer is lost writes nothing.
-- **Load.** One zero-length timer for each call. Holds cannot overlap, so an object writes at most one line a second,
+- **What it misses.** Computing done before a call's last wait, or by an alarm step between two of its own waits, is
+  only in `earlierMs`, mixed with waiting, and is not logged. A socket frame is `frame`, without its kind. Work that
+  resumed first can own part of the time. `othersOpen` counts the calls that could, but not work left running after an
+  answer or a socket closing, so `othersOpen` 0 is not proof. A call whose timer is lost writes nothing.
+- **Load.** One zero-length timer for each call and each alarm step. Holds cannot overlap, so an object writes at most one line a second,
   and none of the calls queued behind a hold writes its own.
 
 To read them: `workspace_object_held` in the logs of `context-workspace-store`. Test: `test/heldObject.test.mjs`.

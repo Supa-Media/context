@@ -73,19 +73,53 @@ test("idle time is never taken for a held object, even where the call's timer wa
   assert.deepEqual(lost.lines, []);
 });
 
-test("a call still open is counted, and an alarm names the steps it ran without a wait", async () => {
+test("an alarm step that computes and then waits is named itself, not the step before it", async () => {
   const { held, lines, pass, settled } = bench();
   held.began(); // A call waiting on something else throughout.
-  const alarm = held.began();
-  held.ended("alarm.mirror", "alarm", alarm, 1);
+  held.began({ isAlarm: true });
+  held.step("tex");
+  await settled(); // tex waits, having computed nothing.
   pass(300);
-  held.ended("alarm.tex", "alarm", alarm, 2);
-  held.ended("alarm.stalls", "alarm", alarm, 3);
-  held.ended("alarm", "alarm", alarm, 0);
+  held.step("grepindex"); // tex resumed at this clock and ended, so it is named too.
+  pass(2_000);
+  await settled();
+  assert.deepEqual(lines.map(({ op, steps, heldMs, earlierMs, othersOpen }) => ({ op, steps, heldMs, earlierMs, othersOpen })), [{ op: "alarm", steps: ["tex", "grepindex"], heldMs: 2_000, earlierMs: 300, othersOpen: 1 }]);
+});
+
+test("steps with no wait between them are all named, and an alarm that waited names only the step that resumed", async () => {
+  const { held, lines, pass, settled } = bench();
+  const alarm = held.began({ isAlarm: true });
+  for (const name of ["mirror", "tex", "stalls"]) held.step(name);
   pass(1_200);
   await settled();
-  assert.equal(lines.length, 1);
-  assert.deepEqual([lines[0].op, lines[0].steps, lines[0].othersOpen, lines[0].heldMs], ["alarm", ["tex", "stalls"], 1, 1_200]);
+  held.ended("alarm", "alarm", alarm, 0);
+  pass(1_100);
+  await settled();
+  assert.deepEqual(lines.map(({ steps, heldMs, othersOpen }) => [steps, heldMs, othersOpen]), [[["mirror", "tex", "stalls"], 1_200, 0], [["stalls"], 1_100, 0]]);
+});
+
+test("a log, a workspace id or a timer that fails never fails the call, nor is left unhandled", async () => {
+  const unhandled = [];
+  const seen = (error) => unhandled.push(error);
+  process.on("unhandledRejection", seen);
+  try {
+    const fail = () => {
+      throw new Error("no");
+    };
+    const kept = [];
+    for (const broken of [{ log: fail }, { workspaceId: fail }, { later: fail }]) {
+      let clock = 0;
+      const held = heldObject({ later: (work) => kept.push(work), workspaceId: () => "ws_1", now: () => clock, log() {}, ...broken });
+      held.ended("ws.grep", "gateway", held.began(), 1);
+      held.step("tex");
+      clock += 5_000;
+    }
+    await Promise.all(kept);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off("unhandledRejection", seen);
+  }
 });
 
 test("a burst of heavy calls writes at most one line for each second held", async () => {
@@ -99,12 +133,13 @@ test("a burst of heavy calls writes at most one line for each second held", asyn
   assert.ok(lines.reduce((sum, line) => sum + line.heldMs, 0) <= 102_000);
 });
 
-test("the workspace object logs the op, the workspace and nothing the call carried", async (t) => {
+/** The real object, on a clock moved by hand, and the held lines it logs. */
+function realObject(t) {
   const { sql, transact } = durableSqlite();
   const work = [];
   const state = {
     id: { toString: () => "object-id-1" },
-    storage: { sql, transactionSync: transact, getAlarm: async () => null, setAlarm: async () => {} },
+    storage: { sql, transactionSync: transact, getAlarm: async () => null, setAlarm: async () => {}, deleteAlarm: async () => {} },
     getWebSockets: () => [],
     acceptWebSocket() {},
     setWebSocketAutoResponse() {},
@@ -112,18 +147,53 @@ test("the workspace object logs the op, the workspace and nothing the call carri
   };
   let clock = Date.now();
   t.mock.method(Date, "now", () => clock);
-  const lines = [];
-  t.mock.method(console, "log", (line) => lines.push(line));
+  const logged = [];
+  t.mock.method(console, "log", (line) => logged.push(String(line)));
   const object = new WorkspaceStore(state, {});
   const call = (op, body) => object.fetch(new Request(`https://tex-store.internal/${op}`, { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify({ workspaceId: "ws_1", ...body }) }));
+  const lines = () => logged.filter((line) => line.includes("workspace_object_held")).map((line) => JSON.parse(line));
+  return { object, call, lines, pass: (ms) => (clock += ms), settled: () => Promise.all(work) };
+}
+
+test("the workspace object logs the op, the workspace and nothing the call carried", async (t) => {
+  const { call, lines, pass, settled } = realObject(t);
   await call("ws.open", { userId: "user_a" });
-  await Promise.all(work);
+  await settled();
   await call("ws.rows.lookup", { paths: ["plans/secret plan.md"], scope: "team", userId: "user_a" });
-  clock += 1_500;
-  await Promise.all(work);
-  const held = lines.filter((line) => String(line).includes("workspace_object_held")).map((line) => JSON.parse(line));
-  assert.equal(held.length, 1, JSON.stringify(lines));
+  pass(1_500);
+  await settled();
+  const held = lines();
+  assert.equal(held.length, 1, JSON.stringify(held));
   assert.deepEqual([held[0].op, held[0].caller, held[0].workspaceId, held[0].heldMs, held[0].objectCalls], ["ws.rows.lookup", "gateway", "ws_1", 1_500, 2]);
   assert.doesNotMatch(JSON.stringify(held), /secret|plans|user_a/);
   assert.deepEqual(Object.keys(held[0]).sort(), ["caller", "earlierMs", "event", "heldMs", "objectAgeMs", "objectCalls", "op", "othersOpen", "rowsRead", "workspaceId"]);
+});
+
+for (const kind of ["grepindex", "index", "routines"]) {
+  test(`the object's alarm names ${kind} when that step computes and then waits`, async (t) => {
+    const { object, call, lines, pass, settled } = realObject(t);
+    await call("ws.open", { userId: "user_a" });
+    const store = object.store;
+    store.due.isDue = (each) => each === kind;
+    const heavy = async () => {
+      pass(2_000);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { read: 0, written: 0 };
+    };
+    if (kind === "grepindex") store.grepBuild = { moved: () => false, run: heavy };
+    else if (kind === "index") store.indexBuild.run = heavy;
+    else store.areaRoutines.run = heavy;
+    await object.alarm();
+    await settled();
+    assert.deepEqual(lines().map(({ op, steps, heldMs, othersOpen, objectCalls }) => [op, steps.at(-1), heldMs, othersOpen, objectCalls]), [["alarm", kind, 2_000, 0, 2]]);
+  });
+}
+
+test("a socket's message is a call of its own", async (t) => {
+  const { object, call, lines, pass, settled } = realObject(t);
+  await call("ws.open", { userId: "user_a" });
+  await object.webSocketMessage({ deserializeAttachment: () => null, serializeAttachment() {}, send() {}, close() {} }, "{}").catch(() => {});
+  pass(1_000);
+  await settled();
+  assert.deepEqual(lines().map(({ op, caller, objectCalls, othersOpen }) => [op, caller, objectCalls, othersOpen]), [["frame", "socket", 2, 0]]);
 });
