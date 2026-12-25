@@ -1,4 +1,5 @@
 import { StyleSheet, View } from "react-native";
+import { ListGroup, ListRow, ROW_FACE, RowFact } from "../../design/components/ListRow";
 import { Text } from "../../design/components/Text";
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -58,22 +59,18 @@ export function PeopleList({ view }: { view: AgentActivityView }) {
   const more = count - people.length;
   return (
     <View style={styles.list} testID="active-people-list">
-      {people.map((person) => (
-        <View key={person.id} style={styles.row} accessibilityLabel={person.self ? `${person.name}, you` : person.name}>
-          <PersonFace name={person.name} size={20} />
-          <Text variant="tree" numberOfLines={1} style={styles.name}>
-            {person.name}
-          </Text>
-          <Text variant="treeMeta" numberOfLines={1} style={styles.meta}>
-            {person.self ? "You" : "Here now"}
-          </Text>
-        </View>
-      ))}
-      {more > 0 ? (
-        <Text variant="treeMeta" style={[styles.meta, styles.more]}>
-          {`and ${compactCount(more)} more`}
-        </Text>
-      ) : null}
+      <ListGroup>
+        {people.map((person) => (
+          <ListRow
+            key={person.id}
+            title={person.name}
+            face={<PersonFace name={person.name} size={ROW_FACE} />}
+            side={person.self ? "You" : "Here now"}
+            oneLine
+          />
+        ))}
+      </ListGroup>
+      {more > 0 ? <RowFact>{`and ${compactCount(more)} more`}</RowFact> : null}
     </View>
   );
 }
@@ -109,9 +106,5 @@ const sheet = (colors: Colors) =>
     face: { width: FACE, height: FACE, borderRadius: FACE / 2 },
     faceUnknown: { backgroundColor: colors.chromeMuted },
     stacked: { marginLeft: -3 },
-    list: { paddingTop: space.x1 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x2, paddingHorizontal: space.x3 },
-    name: { color: colors.text2, flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    meta: { color: colors.frameMuted, flexShrink: 0 },
-    more: { paddingVertical: space.x2, paddingHorizontal: space.x3 },
+    list: { paddingVertical: space.x1, paddingHorizontal: space.x3 },
   });

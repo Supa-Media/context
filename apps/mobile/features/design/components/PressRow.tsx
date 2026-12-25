@@ -11,6 +11,9 @@ import { FocusRing } from "./FocusRing";
 import { useHoverIntent } from "../useHoverIntent";
 import { useQuickEase } from "../useEased";
 
+/** `FocusRing` is the ring. Without this the browser draws its own outline under it, and the ring looks doubled. */
+const NO_OUTLINE = { outlineStyle: "none" } as unknown as ViewStyle;
+
 /**
  * A pressable that is not a button shape — the rail entries, tree nodes, and
  * the workspace switcher. Handles hover/focus the same way so every
@@ -188,7 +191,7 @@ export function PressRow({
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       testID={testID}
-      style={[eased, style, hovered && !selected && hoverStyle, selected && selectedStyle]}
+      style={[NO_OUTLINE, eased, style, hovered && !selected && hoverStyle, selected && selectedStyle]}
     >
       {children}
       {/*
