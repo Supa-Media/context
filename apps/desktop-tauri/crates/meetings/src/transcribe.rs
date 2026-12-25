@@ -8,25 +8,22 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use base64::prelude::{Engine, BASE64_STANDARD};
+use context_connection::Owner;
 use serde_json::{json, Value};
 
 use crate::audio::AudioFrame;
 use crate::evidence::evidence_line;
 use crate::gateway::{Gateway, Http, MeetingQueue, WriteKind};
 use crate::notices;
-use crate::protocol::{
-    chunk_id, segment_id, transcribe_route, Channel, TranscriptSegment, MAX_INFLIGHT_CHUNKS,
-};
+use crate::protocol::{segment_id, Channel, TranscriptSegment, MAX_INFLIGHT_CHUNKS};
 pub use crate::refusal::Patience;
-use crate::refusal::{refusal_of, Refusal};
+use crate::refusal::Refusal;
+use crate::request::{id_of, transcribe};
 use crate::spool::{About, Piece, Spool};
-
-const TIMEOUT: Duration = Duration::from_secs(45);
-const MIME_TYPE: &str = "audio/wav";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Heard {
@@ -95,6 +92,8 @@ struct Shared {
     landed: Condvar,
     /// Held while an ending is put aside or let go, so none falls between.
     endings: Mutex<()>,
+    /// Meetings whose audio is not this connection's to send, when last counted.
+    held: AtomicUsize,
 }
 
 /// Every piece of every meeting on its way out.
@@ -123,6 +122,7 @@ impl Courier {
             state: Mutex::default(),
             landed: Condvar::new(),
             endings: Mutex::new(()),
+            held: AtomicUsize::new(0),
         });
         let turns = patience.not_yet / 2;
         let (wake, woken) = mpsc::channel();
@@ -166,18 +166,28 @@ impl Courier {
         let _ = self.wake.send(Wake::Now);
     }
 
-    /// A recording begins. May wait for the keychain.
-    pub fn open(&self, session: &str, page: bool) {
+    /// A recording begins, and is this person's. May wait for the keychain.
+    pub fn open(&self, session: &str, page: bool, owner: Option<Owner>) {
         self.shared.spool.ready();
         let mut state = self.shared.state.lock().unwrap();
         let meeting = state.meetings.entry(session.to_owned()).or_default();
         meeting.open = true;
         meeting.about.page = page;
+        meeting.about.owner = owner;
         meeting.closed = None;
         meeting.not_yet_since = None;
         meeting.refused_since = None;
         // This app's own meetings are filed in the person's own workspace.
         meeting.about.addressed |= !page;
+    }
+
+    /// Whose meeting it is, as far as is known here. `None` for a meeting this
+    /// computer holds nothing of, `Some(None)` for one nobody can be named for.
+    pub fn owner_of(&self, session: &str) -> Option<Option<Owner>> {
+        let state = self.shared.state.lock().unwrap();
+        let held = state.meetings.get(session).map(|m| m.about.owner.clone());
+        drop(state);
+        held.or_else(|| Some(self.shared.spool.about(session)?.owner))
     }
 
     /// Which workspace the page files a meeting in.
@@ -319,10 +329,6 @@ impl Courier {
     }
 }
 
-fn id_of(piece: &Piece) -> String {
-    chunk_id(&piece.session, piece.channel, piece.index)
-}
-
 /// Takes a piece off the list however its sending ends, or `finish` would wait
 /// for ever.
 struct Landing(Arc<Shared>, String);
@@ -341,6 +347,8 @@ enum Sent {
     Failed,
     /// The rest of this meeting has to wait, or to go.
     NotThisMeeting,
+    /// It is not this connection's to send.
+    NotTheirs,
     /// Nothing would get through now.
     NotNow,
 }
@@ -349,7 +357,7 @@ impl Shared {
     /// Everything waiting, one piece at a time, the oldest meeting first.
     /// Answers whether something still is.
     fn send_what_waits(self: &Arc<Self>) -> bool {
-        let (mut left, mut blocked) = (false, false);
+        let (mut left, mut blocked, mut held) = (false, false, 0);
         for (session, about) in self.spool.meetings() {
             // The page has not said yet where this meeting belongs.
             if about.page && !about.addressed {
@@ -390,11 +398,18 @@ impl Shared {
                     Sent::Done => failures = 0,
                     Sent::Failed => failures += 1,
                     Sent::NotThisMeeting => break,
+                    Sent::NotTheirs => {
+                        held += 1;
+                        break;
+                    }
                     // A meeting with nothing waiting can still be let go.
                     Sent::NotNow => blocked = true,
                 }
             }
             left |= !self.settle(&session);
+        }
+        if !blocked && self.held.swap(held, Ordering::Relaxed) != held {
+            log::info!("meeting_audio_held meetings={held}");
         }
         left
     }
@@ -414,6 +429,7 @@ impl Shared {
                     WriteKind::Finalize,
                     finalize,
                     about.context.as_deref(),
+                    about.owner.as_ref(),
                 );
                 if let Err(error) = queued {
                     log::error!("meeting_write_not_queued session={session} {error}");
@@ -444,8 +460,36 @@ impl Shared {
     /// `late`: the page may have stopped listening.
     fn send(&self, piece: &Piece, data: &[u8], kept: bool, late: bool) -> Sent {
         let session = &*piece.session;
-        let about = self.about(session);
-        let answer = self.post(piece, data, about.context.as_deref());
+        let mut about = self.about(session);
+        // Read once, so what is checked here is what it goes with.
+        let credential = self.gateway.credential();
+        let not_sent = if kept {
+            notices::AUDIO_KEPT
+        } else {
+            notices::CHUNK_FAILED
+        };
+        if let Some(now) = &credential {
+            if !about.owner.as_ref().is_some_and(|o| o.is(&now.owner)) {
+                (self.sink)(session, Heard::Notice(not_sent));
+                return Sent::NotTheirs;
+            }
+            if let Some(owner) = about.owner.as_ref().and_then(|o| o.learned(&now.owner)) {
+                self.learn(session, &owner);
+                about.owner = Some(owner);
+            }
+        }
+        let answer = match &credential {
+            Some(credential) => transcribe(
+                &*self.http,
+                &*self.gateway,
+                credential,
+                piece,
+                data,
+                about.context.as_deref(),
+            ),
+            // Connected with no token to hand is a network that is down.
+            None => Err(Refusal::Later),
+        };
         let for_good =
             self.refused_for_good(session, matches!(answer, Err(Refusal::NoTranscription)));
         let refusal = match answer {
@@ -459,11 +503,6 @@ impl Shared {
             }
             Err(Refusal::Failed) if self.fails_alone(piece) => Refusal::Piece,
             Err(refusal) => refusal,
-        };
-        let not_sent = if kept {
-            notices::AUDIO_KEPT
-        } else {
-            notices::CHUNK_FAILED
         };
         let (notice, sent) = match refusal {
             Refusal::Later => (Some(not_sent), Sent::NotNow),
@@ -488,6 +527,19 @@ impl Shared {
             (self.sink)(session, Heard::Notice(notice));
         }
         sent
+    }
+
+    /// The gateway has named the account. Written down, for when the same
+    /// person is back on another connection.
+    fn learn(&self, session: &str, owner: &Owner) {
+        self.meeting(session, |m| m.about.owner = Some(owner.clone()));
+        let _ending = self.endings.lock().unwrap();
+        if let Some(about) = self.spool.about(session) {
+            let owner = Some(owner.clone());
+            if let Err(error) = self.spool.describe(session, &About { owner, ..about }) {
+                log::warn!("meeting_owner_not_kept session={session} {error}");
+            }
+        }
     }
 
     fn got_through(&self, piece: &Piece) {
@@ -564,45 +616,6 @@ impl Shared {
         already.is_none().then_some(notices::TRANSCRIPTION_REFUSED)
     }
 
-    fn post(&self, piece: &Piece, data: &[u8], context: Option<&str>) -> Result<Value, Refusal> {
-        let base = self.gateway.base_url().ok_or(Refusal::Later)?;
-        // Connected with no token to hand is a network that is down.
-        let token = self.gateway.token().ok_or(Refusal::Later)?;
-        let body = json!({
-            "audioBase64": BASE64_STANDARD.encode(data),
-            "mimeType": MIME_TYPE,
-            "chunkId": id_of(piece),
-            "offsetMs": piece.at_ms,
-            "durationMs": piece.duration_ms,
-        });
-        let route = transcribe_route(&piece.session, context);
-        let reply = self
-            .http
-            .post_json(
-                &format!("{base}{route}"),
-                &token,
-                body.to_string().as_bytes(),
-                TIMEOUT,
-            )
-            .map_err(|_| Refusal::Later)?;
-        if reply.status == 401 {
-            self.gateway.refused(&token);
-        }
-        let answer = serde_json::from_slice::<Value>(&reply.body);
-        if (200..300).contains(&reply.status) {
-            // A sign-in page answers 200 to everything, and has heard nothing.
-            return answer
-                .ok()
-                .filter(|answer| answer["segments"].is_array())
-                .ok_or(Refusal::Later);
-        }
-        let answer = answer.unwrap_or_default();
-        Err(refusal_of(
-            reply.status,
-            answer["error"].as_str().unwrap_or(""),
-        ))
-    }
-
     /// Hand the words over. False when they could not be written down.
     fn deliver(&self, piece: &Piece, answer: &Value, about: &About, late: bool) -> bool {
         let id = id_of(piece);
@@ -644,11 +657,14 @@ impl Shared {
         // never hear, and filing them twice lands on the same rows.
         if !about.page || late {
             let body = json!({ "sessionId": piece.session, "segments": segments });
-            let context = about.context.as_deref();
-            if let Err(error) = self
-                .queue
-                .queue(&piece.session, WriteKind::Segments, body, context)
-            {
+            let queued = self.queue.queue(
+                &piece.session,
+                WriteKind::Segments,
+                body,
+                about.context.as_deref(),
+                about.owner.as_ref(),
+            );
+            if let Err(error) = queued {
                 log::error!("meeting_write_not_queued session={} {error}", piece.session);
                 return false;
             }

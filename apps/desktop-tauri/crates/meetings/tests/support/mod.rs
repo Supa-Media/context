@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+use context_connection::{Credential, Owner};
 use context_meetings::audio::{AudioBackend, Health, InputDevice, OpenInput, Timing};
 use context_meetings::controller::Deps;
 use context_meetings::gateway::{
@@ -174,18 +175,39 @@ impl Permissions for Allowed {
     }
 }
 
-/// Whether this machine is connected, and whether a token can be had now.
-pub struct Connected(pub Mutex<bool>, pub Mutex<bool>);
+/// Somebody's connection. The same name twice is the same person, and another
+/// number is another time they connected.
+pub fn person(name: &str, connection: u8) -> Owner {
+    let client = format!("{name}-{connection}");
+    Owner::new("https://gateway.example", &client, Some(name))
+}
+
+/// Whether this machine is connected, whether a token can be had now, and whose
+/// connection it is, with their token.
+pub struct Connected(pub Mutex<bool>, pub Mutex<bool>, pub Mutex<(Owner, String)>);
+
+impl Connected {
+    pub fn becomes(&self, owner: Owner, token: &str) {
+        *self.2.lock().unwrap() = (owner, token.into());
+    }
+}
 
 impl Gateway for Connected {
     fn connected(&self) -> bool {
         *self.0.lock().unwrap()
     }
-    fn base_url(&self) -> Option<String> {
-        self.connected().then(|| "https://gateway.example".into())
+    fn owner(&self) -> Option<Owner> {
+        self.connected().then(|| self.2.lock().unwrap().0.clone())
     }
-    fn token(&self) -> Option<String> {
-        self.1.lock().unwrap().then(|| TOKEN.into())
+    fn credential(&self) -> Option<Credential> {
+        let good = self.connected() && *self.1.lock().unwrap();
+        let (owner, token) = self.2.lock().unwrap().clone();
+        good.then(|| Credential {
+            base_url: "https://gateway.example".into(),
+            token,
+            scope: context_connection::SCOPE.into(),
+            owner,
+        })
     }
     fn refused(&self, _: &str) {}
 }
@@ -282,6 +304,8 @@ pub struct Outbox {
     pub writes: Mutex<Vec<(String, WriteKind, Value)>>,
     /// The workspace each write was for.
     pub contexts: Mutex<Vec<Option<String>>>,
+    /// Whose each write was said to be.
+    pub owners: Mutex<Vec<Option<Owner>>>,
     pub drains: Mutex<usize>,
     /// Kinds of write the disk has no room for.
     pub no_room: Mutex<Vec<WriteKind>>,
@@ -306,11 +330,13 @@ impl MeetingQueue for Outbox {
         kind: WriteKind,
         body: Value,
         context: Option<&str>,
+        owner: Option<&Owner>,
     ) -> Result<(), String> {
         if self.no_room.lock().unwrap().contains(&kind) {
             return Err("no space left on device".into());
         }
         self.contexts.lock().unwrap().push(context.map(Into::into));
+        self.owners.lock().unwrap().push(owner.cloned());
         self.writes.lock().unwrap().push((id.into(), kind, body));
         Ok(())
     }
@@ -349,7 +375,11 @@ impl World {
                 Mutex::new(PermissionStatus::Granted),
                 Mutex::default(),
             )),
-            gateway: Arc::new(Connected(Mutex::new(true), Mutex::new(true))),
+            gateway: Arc::new(Connected(
+                Mutex::new(true),
+                Mutex::new(true),
+                Mutex::new((person("ana", 1), TOKEN.into())),
+            )),
             whisper: Arc::default(),
             outbox: Arc::default(),
             events: Arc::default(),

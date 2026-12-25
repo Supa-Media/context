@@ -31,5 +31,15 @@ An empty queue written over it would delete the only copy of a meeting.
 Two changes in one millisecond had the same timestamp, so an answer could be
 taken for the older of the two. Each entry carries a revision.
 
+### Each meeting keeps its owner
+
+Every entry says whose meeting it is (`owner`), and is sent on that person's
+connection. The owner is set by a meeting's first entry and later ones do not
+change it. It is two hashes: one of the connection, one of the account the
+gateway names in a token answer (`account`). A new connection by the same person
+matches on the second. An entry with no owner, or one that cannot be read, stays
+in the queue, and the log says how many meetings are waiting that way.
+(Claude, for Dev, 2026-12-25.)
+
 Redirects are refused, so a machine's grant is never sent on to another
 address. Held by `tests/queue.rs` and `tests/sending.rs`.

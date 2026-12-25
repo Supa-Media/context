@@ -755,6 +755,7 @@ dependencies = [
  "block2",
  "context-connection",
  "context-desktop-bridge",
+ "context-outbox",
  "context-settings",
  "dispatch2",
  "getrandom 0.4.4",
@@ -865,6 +866,7 @@ dependencies = [
 name = "context-outbox"
 version = "0.1.0"
 dependencies = [
+ "context-connection",
  "reqwest",
  "serde",
  "serde_json",
