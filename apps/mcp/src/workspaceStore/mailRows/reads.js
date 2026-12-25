@@ -35,6 +35,7 @@ import { newCloses, readClosed } from "./closedAsks.js";
 import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
 import { pin, sectionName, unpin } from "./pins.js";
+import { progressOf } from "./progress.js";
 import { keptUnread } from "./seen.js";
 import { seatOf } from "../positionMail.js";
 import { passedTo } from "./texMail.js";
@@ -188,6 +189,7 @@ function threadOf(ctx, row) {
     opened_by: ctx.id(row.opened_by),
     ...stands,
     waiting_on: ctx.id(stands.waiting_on),
+    ...progressOf(ctx, row.id, stands.waiting_on),
     closed_by: ctx.id(stands.closed_by),
     last_at: row.last_at,
     last_from: ctx.id(row.last_from),
