@@ -7,6 +7,9 @@
  * the person's alone (`via: "returned"`), and a thread handed back once stays theirs, so it never comes and goes. An ask
  * for approval goes straight to the person: Tex can't answer one as them.
  *
+ * Tex is told that one arrived, by the person's account id and nothing of the ask (`asksWaiting` in Tex's own Worker), and
+ * reads it from their list as them. A call that is lost costs time only: their next check-in finds it, or it is handed back.
+ *
  * `CONTEXT_TEX_INBOX` ("on", or a list of workspace names, under `CONTEXT_ORG_CORE`) turns it on. It is read each time, so
  * turned off, everything open is on the person's page again at once.
  */
@@ -23,9 +26,23 @@ const switches = new WeakMap();
 
 /** Whether Tex works its own positions' mail in the workspace named `slug`. */
 export const texInboxOn = (env, slug) => orgCoreOn(env, slug) && orgCoreOn({ CONTEXT_ORG_CORE: env?.CONTEXT_TEX_INBOX }, slug);
-/** Says how to read the switch for one object's SQL (the workspace object, from its env; a test, by hand). */
-export const setTexInbox = (sql, read) => void switches.set(sql, read);
-export const texInboxIn = (sql) => switches.get(sql)?.() === true;
+/** Says how to read the switch for one object's SQL, and how to wake a person's Tex (the workspace object, from its env; a test, by hand). */
+export const setTexInbox = (sql, read, wake = () => {}) => void switches.set(sql, { read, wake });
+export const texInboxIn = (sql) => switches.get(sql)?.read() === true;
+/** Tells the Tex of `account` that it has mail. */
+export const wakeTexInbox = (sql, account) => void switches.get(sql)?.wake(account);
+
+/** The wake over the binding to Tex's Worker, behind the save (`defer`); logs what came of it and never throws. */
+export const texWake = (env, defer) => (userId) => {
+  const texting = env?.TEXTING;
+  if (typeof texting?.asksWaiting !== "function") return;
+  defer(
+    Promise.resolve()
+      .then(() => texting.asksWaiting({ userId }))
+      .then((answer) => (answer?.taken === true ? "taken" : "not_taken"), () => "failed")
+      .then((outcome) => console.log(JSON.stringify({ event: "tex_inbox_wake", outcome }))),
+  );
+};
 
 /** Hand the ask `ob-<row>` to the person where Tex has it. `owed` is the object's `obligations`. */
 export function passOnAsk(store, owed, ask, now) {

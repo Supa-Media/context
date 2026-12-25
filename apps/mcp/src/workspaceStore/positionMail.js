@@ -7,7 +7,7 @@ import { assistantWithPower } from "../projects/assistantPowers.js";
 import { isWorking, obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
 import { leftForPerson } from "./asks/looks.js";
 import { orgCoreOn } from "../projects/orgCore.js";
-import { TEX, TEX_MAIL_DUE_MS, texInboxIn } from "./texInbox.js";
+import { TEX, TEX_MAIL_DUE_MS, texInboxIn, wakeTexInbox } from "./texInbox.js";
 import { fromPositionOf, isConversation, issueRef } from "./positionConversations.js";
 const { cardOwner } = folders;
 const { approvalOf } = mail;
@@ -245,6 +245,7 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
       due: delivery.power === null ? due : at + (delivery.handler === TEX ? TEX_MAIL_DUE_MS : ROLE_MAIL_DUE_MS),
     });
     if (theirs && id !== null) owed.passOn(id, at);
+    else if (delivery.handler === TEX && id !== null) wakeTexInbox(sql, delivery.owedBy);
   }
   // Every ask held by a position has one reference (`positionConversations.js`) and, for a bot-held one, one
   // obligation owed by its holder: a person's or a vacancy's was opened above, when it was routed.

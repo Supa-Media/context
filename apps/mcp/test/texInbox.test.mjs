@@ -12,6 +12,7 @@
 //  8. `ownForms` made `forms` in `callsReader` → "a note many write in" fails.
 //  9. The due time kept on a hand-back → "leaves two hours" fails; Tex's rows counted by `overdueIn` → "passes on" fails.
 // 10. Tex's rows left in `owedList.js` → "leaves two hours" fails.
+// 11. Any routed ask waking in `positionMail.js` (`handler === TEX` dropped), or an approval → "wakes nobody" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -27,16 +28,17 @@ import { sameChats } from "../src/workspaceStore/mailRows/sameChat.js";
 import { obligations, obligationsDue } from "../src/workspaceStore/obligations.js";
 import { owedList } from "../src/workspaceStore/owedList.js";
 import { indexPositionLine, positionAsks, preparePositions } from "../src/workspaceStore/positionMail.js";
-import { setTexInbox, tellHandedBack, TEX_MAIL_DUE_MS, texInboxOn } from "../src/workspaceStore/texInbox.js";
+import { setTexInbox, tellHandedBack, TEX_MAIL_DUE_MS, texInboxOn, texWake } from "../src/workspaceStore/texInbox.js";
 
 const ME = "acct-reader-01";
 const seat = (id, actor, parent, more = {}) => ({ id, kind: "bot", actor, parent, title: `Job ${id}`, areas: [], path: `organization/positions/${id}.md`, ...more });
-/** Ada is pos-4; Tex holds pos-9, her assistant's position; Planner and Scribe work for her, and Rhea is above. */
+/** Ada is pos-4; Tex holds pos-9, her assistant's position; Planner and Scribe work for her, nobody holds pos-8, and Rhea is above. */
 const SEATS = [
   seat("pos-1", "acct-rhea", null, { kind: "human", handle: "@rhea" }),
   seat("pos-4", ME, "pos-1", { kind: "human", handle: "@ada" }),
   seat("pos-6", "planner", "pos-4"),
   seat("pos-7", "scribe", "pos-4"),
+  seat("pos-8", null, "pos-6"),
   seat("pos-9", "tex", "pos-4"),
 ];
 const OWN = "inbox/mail/direct/pos-4--pos-6.md";
@@ -51,7 +53,8 @@ function office({ on = true } = {}) {
   seedSeats(space.sql, SEATS);
   const flag = { on };
   preparePositions(space.sql);
-  setTexInbox(space.sql, () => flag.on);
+  const woken = [];
+  setTexInbox(space.sql, () => flag.on, (account) => woken.push(account));
   const mailRows = workspaceMailRows(space.sql, { CONTEXT_MAIL_ROWS: "on" }, { rows: space.rows, objects: space.objects, transact: space.transact, now: () => space.clock.now });
   const bots = { cards: () => [], cardOf: () => null, cardOfMail: (name) => (["planner", "scribe"].includes(name) ? { props: { belongs_to: "@ada" } } : null) };
   const store = { sql: space.sql, rows: space.rows, objects: space.objects, mailRows, facts: workspaceFacts(space.sql, space.objects), areaRoutines: { bots } };
@@ -77,7 +80,7 @@ function office({ on = true } = {}) {
   const needsYou = () => read({ ask: "asks" }).you.map((each) => each.topic);
   const texList = () => serveAsksList(store, as, ALL, { now: now() }).you;
   const leave = (id) => serveAsksLeave(store, { ...as, app: "Tex", asks: [id], seen: now(), why: "Yours to pick" }, ALL, { now: now() });
-  return { space, store, bots, flag, told, send, read, owed, row, inbox, withPlanner, threads, needsYou, texList, leave };
+  return { space, store, bots, flag, woken, told, send, read, owed, row, inbox, withPlanner, threads, needsYou, texList, leave };
 }
 
 test("an ask to a position Tex holds is Tex's, owed by its person, due in two hours, and wakes no bot", async () => {
@@ -231,4 +234,30 @@ test("what the person writes to that position is no ask on themselves, and a com
 test("the switch covers the workspaces it names, and only with positions on", () => {
   assert.equal(texInboxOn({ CONTEXT_ORG_CORE: "on", CONTEXT_TEX_INBOX: "@fair" }, "fair"), true);
   for (const env of [{ CONTEXT_ORG_CORE: "on" }, { CONTEXT_ORG_CORE: "on", CONTEXT_TEX_INBOX: "@other" }, { CONTEXT_TEX_INBOX: "on" }, { CONTEXT_ORG_CORE: "on", CONTEXT_TEX_INBOX: "off" }]) assert.equal(texInboxOn(env, "fair"), false);
+});
+
+test("a new ask to it wakes its person's Tex, by account and nothing else; what is the person's wakes nobody", async () => {
+  const w = office();
+  await w.send(TEXS, ask(1, "Tent"));
+  assert.deepEqual(w.woken, [ME]);
+  await w.send(TEXS, ask(2, "Spend", { text: "[approval] Buy the tent?" }));
+  w.leave(w.texList().find((each) => each.topic === "Tent").ask);
+  await w.send(TEXS, ask(3, null, { re: at(1, 21), text: "And the poles?" }));
+  await w.send(OWN, ask(4, "Stall", { to: "role:pos-4" }));
+  await w.send(AREA, ask(4, "Rota", { from: "scribe", to: "role:pos-8" }));
+  assert.equal(w.space.sql.exec("SELECT COUNT(*) AS n FROM ws_position_mail WHERE position = 'pos-8' AND routed = 1").toArray()[0].n, 1, "a vacancy's is routed too, and not to Tex");
+  w.flag.on = false;
+  await w.send(TEXS, ask(5, "Pegs"));
+  assert.deepEqual(w.woken, [ME]);
+});
+
+test("the wake carries an account id, and a Tex that is away or refuses never fails the save", async () => {
+  const calls = [];
+  const works = [];
+  const wake = (asksWaiting) => texWake({ TEXTING: { asksWaiting } }, (work) => works.push(work))(ME);
+  wake(async (call) => (calls.push(call), { taken: true }));
+  wake(() => { throw new Error("away"); });
+  texWake({}, (work) => works.push(work))(ME);
+  await Promise.all(works);
+  assert.deepEqual([calls, works.length], [[{ userId: ME }], 2]);
 });
