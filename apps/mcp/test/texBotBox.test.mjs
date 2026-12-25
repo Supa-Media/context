@@ -203,12 +203,13 @@ test("status carries it, from the repositories of the bot's own environment, pau
 
 // ── The box itself, as the runner asks the gate for one ──
 
-async function gate(lines, { helper = true, env = {}, flags = ["bots.runner", ...FLAGS] } = {}) {
+async function gate(lines, { helper = true, marked = helper, env = {}, flags = ["bots.runner", ...FLAGS] } = {}) {
   const ends = [];
   const tried = [];
+  const asked = [];
   const deps = {
-    controlPlane: { botRunGrant: async () => ({ grant: { accessToken: `cat_${"1".repeat(64)}`, grantId: "g1", expiresAt: 1 } }), botRunEnd: async (_workspace, { grants }) => (ends.push(grants), { status: "ended" }) },
-    resolve: async () => ({ workspaceId: WS, flags }),
+    controlPlane: { botRunGrant: async (_workspace, ask) => (asked.push(ask.helper), { grant: { accessToken: `cat_${"1".repeat(64)}`, grantId: "g1", expiresAt: 1 } }), botRunEnd: async (_workspace, { grants }) => (ends.push(grants), { status: "ended" }) },
+    resolve: async () => ({ workspaceId: WS, flags, actorClientId: `context_bot_runner_ledger${marked ? ".helper" : ""}` }),
     openStore: async () => ({}),
     attach: (store) => { store.treeFacts = async () => ({ served: true, props: [] }); },
     findCard: async () => ({ path: CARD, props: { runs_on: "cloudflare", billing: "subscription", daily_limit: "10", ...lines }, name: "Ledger", owner: "@nora", mine: true }),
@@ -220,7 +221,7 @@ async function gate(lines, { helper = true, env = {}, flags = ["bots.runner", ..
   };
   const body = { workspaceId: WS, bot: "ledger", owner: "@nora", botName: "Ledger", spentUsd: 0, raisedUsd: 0, inject: true, ...(helper ? { helper: true } : {}) };
   const response = await serveRunnerGate(new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify(body) }), { CONTEXT_BOT_RUNNER: "on", PUBLIC_ORIGIN: "https://mcp.example.invalid", ...env }, deps);
-  return { ...(await response.json()), ends, tried: tried.length };
+  return { ...(await response.json()), ends, asked, tried: tried.length };
 }
 
 test("a box for helpers opens on Claude Code for a bot on Tex, and for no other bot", async () => {
@@ -235,6 +236,14 @@ test("a box for helpers opens on Claude Code for a bot on Tex, and for no other 
     assert.deepEqual([said.skip, said.run, said.tried, said.ends.length, said.ends[0]?.length], ["not on tex", undefined, 0, 1, 1], JSON.stringify(lines));
   }
   assert.equal((await gate({ system: "tex", harness: "pi", paused: "true" })).skip, "paused");
+});
+
+test("the box holds a grant marked a helper's, and one that comes back unmarked is ended, never handed over", async () => {
+  const opened = await gate({ system: "tex", harness: "pi" });
+  assert.deepEqual([opened.asked, typeof opened.run.grant], [[true], "string"]);
+  const unmarked = await gate({ system: "tex", harness: "pi" }, { marked: false });
+  assert.deepEqual([unmarked.skip, unmarked.run, unmarked.ends.length, unmarked.ends[0].length], ["not marked", undefined, 1, 1]);
+  assert.deepEqual((await gate({ harness: "claude-code" }, { helper: false })).asked, [undefined], "a bot's own run is not marked");
 });
 
 test("where Tex answers the bot, its helpers' box still opens and any other start of the box is held", async () => {

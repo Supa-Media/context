@@ -54,7 +54,7 @@ export interface BotOverLimitRound {
 }
 
 export declare const BOT_ACTION: "tex_bot";
-export declare const BOT_ACTION_OPS: readonly ("settings" | "grant" | "end")[];
+export declare const BOT_ACTION_OPS: readonly ("settings" | "grant" | "end" | "runners")[];
 export declare const MAX_ENDED_GRANTS: number;
 export declare const BOT_WORK_METHOD: "botWork";
 export declare const BOT_WORK_OPS: readonly BotWorkOp[];

@@ -24,6 +24,13 @@ A bot that runs on Tex gets a grant for each run, as the runner's do, and the to
   leave a grant live. It ends grants of the caller's own handle only.
 - **A grant is minted for the person the call's own token stands for.** One that turns out to be anybody else's is ended
   and refused. Holding the service binding is never enough.
+- **A helper's grant is marked as a helper's.** The control plane mints it under a client of its own,
+  `context_bot_runner_<bot>.helper`, so the mark is the grant's and no call can add or drop it. A helper reads and writes
+  notes as its bot, and is not the bot anywhere a door asks: `botOfClient` (`botRunner/runClient.js`) is null for it, no
+  action of this door but opening a turn answers it, and it spends on neither Tex's models nor its person's plan. A mail
+  name has no dot, so no bot can be named to look like one. A helper's grant that comes back without the mark, as from a
+  control plane older than this, is ended and the box starts nothing. A place that mints for a helper passes
+  `helper: true` to `openForBot`.
 
 A bot's run spends the built-in model through `tex_model` with the purpose `bot-run`, and with no other purpose. It is
 counted on its person's personal workspace, whichever workspace the bot works in, so a shared workspace never pays for
@@ -91,5 +98,5 @@ Both were weighed in review and accepted for the staff stage.
 read. Ending grants without naming them would cut off the slow run that is still working. Keeping what a card says would
 let a paused or handed-over bot act for minutes more.
 
-Tests: `texBotDoor`, `planModelDoor`, `botMoveWork`, `botRunOnTex` and `botSpend` (`apps/mcp/test`), and
+Tests: `texBotDoor`, `botHelperGrant`, `planModelDoor`, `botMoveWork`, `botRunOnTex` and `botSpend` (`apps/mcp/test`), and
 `apps/convex/__tests__/builtinModelBotRun.test.ts`.

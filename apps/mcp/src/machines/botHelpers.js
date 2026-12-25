@@ -65,7 +65,7 @@ async function anyOwn(body, { env, workspaceId, bot }) {
 /** One more run grant of the bot's, checked to be its own person's here and bound as the bot; null when it could not be. */
 async function helperGrant({ env, session, controlPlane, card, owner, bot }, { openStore = storeForSession, resolve = resolveSession, attach = attachLinkCalls, findCard = runnerCard, bind = bindBot, wait } = {}) {
   const { workspaceId } = session;
-  const opened = await openForBot({ workspaceId, bot, botName: card.name }, owner, { owner: `@${owner}`, bot }, env, { controlPlane, openStore, resolve, findCard, attach }).catch(() => ({ skipped: true }));
+  const opened = await openForBot({ workspaceId, bot, botName: card.name }, owner, { owner: `@${owner}`, bot, helper: true }, env, { controlPlane, openStore, resolve, findCard, attach }).catch(() => ({ skipped: true }));
   if (opened.skipped) return null;
   const mine = opened.session.actorUserId === session.actorUserId && opened.session.workspaceId === workspaceId;
   const bound = mine ? await bindRetried(() => bind(opened.store, { bot, name: opened.card.name }), wait) : null;
