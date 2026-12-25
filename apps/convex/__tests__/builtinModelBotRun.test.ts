@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../_generated/dataModel";
-import { BUILTIN_FEATURE } from "../functions/builtinModel";
+import { BOT_RUN_FEATURE, BUILTIN_FEATURE } from "../functions/builtinModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
 import { BOT_RUN_GRANT_TTL_MS } from "../functions/lib/botRunGrants";
 import { hashToken } from "../functions/lib/crypto";
@@ -9,12 +9,13 @@ import { utcDay } from "../functions/lib/jev/meter";
 import { createUser, createWorkspace, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
 
 /**
- * A bot's run on Tex spends the built-in model on its own person (SUPA-367): their personal workspace's cap and meter,
+ * A bot's run on Tex spends the built-in model on its own person (SUPA-367): their personal workspace's meter,
  * whichever workspace the bot works in. What must not: a run whose grant ended or expired, a grant asked for as another
  * workspace's, and any bot at all while `bots.on-tex` is off for its person. Every value is fake.
  *
  * Sabotage record (2026-12-24, temporary local edits, reverted): charging `turn.workspaceId` fails "counted once on the
  * person's own workspace"; dropping the flag check fails "off, a bot's run is refused".
+ * 2026-12-25: giving `botRun` a cap of 500, or counting it as `assistant`, fails "is stopped by no count of turns".
  */
 
 afterEach(() => {
@@ -40,9 +41,9 @@ async function start(t: TestConvex, accessToken: string, expectedWorkspaceId: st
   const response = await gatewayPost(t, "/gateway/builtin-model", { accessToken, expectedWorkspaceId, ...extra });
   return (JSON.parse(await response.text()) as { verdict: unknown }).verdict;
 }
-async function calls(t: TestConvex, workspaceId: Id<"workspaces">) {
+async function calls(t: TestConvex, workspaceId: Id<"workspaces">, feature: typeof BUILTIN_FEATURE | typeof BOT_RUN_FEATURE = BOT_RUN_FEATURE) {
   const row = await t.run((ctx) =>
-    ctx.db.query("jevUsage").withIndex("by_day_feature_workspace", (q) => q.eq("day", utcDay(Date.now())).eq("feature", BUILTIN_FEATURE).eq("workspaceId", workspaceId)).unique(),
+    ctx.db.query("jevUsage").withIndex("by_day_feature_workspace", (q) => q.eq("day", utcDay(Date.now())).eq("feature", feature).eq("workspaceId", workspaceId)).unique(),
   );
   return row?.calls ?? 0;
 }
@@ -54,17 +55,30 @@ describe("a bot's run on Tex", () => {
     expect(await start(t, run, supa)).toMatchObject({ allowed: true });
     expect(await start(t, run, supa, { round: true })).toMatchObject({ allowed: true });
     expect([await calls(t, noraHome), await calls(t, supa)]).toEqual([1, 0]);
-    // Said to be a background job, it is on the cap all the same: only a chat's grant is believed.
+    // Said to be a background job, it is counted all the same: only a chat's grant is believed.
     expect(await start(t, await runOf(t, supa), supa, { background: true })).toMatchObject({ allowed: true });
     expect(await calls(t, noraHome)).toBe(2);
   });
 
-  test("is held to the person's daily cap", async () => {
+  test("is stopped by no count of turns, and none of them counts as one of the person's texts", async () => {
     const { t, noraHome, supa } = await world();
-    await t.run((ctx) =>
-      ctx.db.insert("jevUsage", { day: utcDay(Date.now()), feature: BUILTIN_FEATURE, workspaceId: noraHome, calls: JEV_FEATURES.assistant.dailyCallsPerWorkspace, failed: 0, refused: 0, questions: 0, tokens: 0, costMicroUsd: 0, ms: 0, updatedAt: Date.now() }),
-    );
-    expect(await start(t, await runOf(t, supa), supa, { round: true })).toEqual({ allowed: false, reason: "daily_cap" });
+    const spent = (feature: typeof BUILTIN_FEATURE | typeof BOT_RUN_FEATURE, used: number) =>
+      t.run((ctx) =>
+        ctx.db.insert("jevUsage", { day: utcDay(Date.now()), feature, workspaceId: noraHome, calls: used, failed: 0, refused: 0, questions: 0, tokens: 0, costMicroUsd: 0, ms: 0, updatedAt: Date.now() }),
+      );
+    // A day's texts all used: her bots go on, and none of their turns is counted as a text.
+    await spent(BUILTIN_FEATURE, JEV_FEATURES.assistant.dailyCallsPerWorkspace);
+    const run = await runOf(t, supa);
+    expect(await start(t, run, supa, { round: true })).toMatchObject({ allowed: true });
+    expect([await calls(t, noraHome), await calls(t, noraHome, BUILTIN_FEATURE)]).toEqual([1, JEV_FEATURES.assistant.dailyCallsPerWorkspace]);
+    // However many her bots have run today. Nora pays for no plan.
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("jevUsage").withIndex("by_day_feature_workspace", (q) => q.eq("day", utcDay(Date.now())).eq("feature", BOT_RUN_FEATURE).eq("workspaceId", noraHome)).unique();
+      await ctx.db.patch(row!._id, { calls: 1_000_000, failed: 1_000 });
+    });
+    expect(await start(t, await runOf(t, supa), supa)).toMatchObject({ allowed: true });
+    expect(await start(t, await runOf(t, supa), supa, { round: true })).toMatchObject({ allowed: true });
+    expect(await calls(t, noraHome), "counted all the same").toBe(1_000_002);
   });
 
   test("is refused for another workspace, after it ends and after it expires", async () => {

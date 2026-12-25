@@ -17,6 +17,10 @@ const LIST = { rest: 300, min: 220, max: 460 };
 const TOPICS = { rest: 340, min: 240 };
 const SIDE = { rest: 300, min: 260, max: 520 };
 const STEP = 24;
+/** Narrower than this a thread takes the middle whole, its topics a step back. */
+export const SPLIT_FROM = 900;
+/** Narrower than this the page is one column at a time, as on a phone. A computer's narrow window can be. */
+export const ACROSS_FROM = 620;
 /** What the open thread always keeps, and what a chat keeps beside its details. */
 const THREAD_MIN = 360;
 const MIDDLE_MIN = 320;

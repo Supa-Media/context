@@ -40,6 +40,18 @@ fn apart<T: Send>(ask: impl FnOnce() -> T + Send) -> Option<T> {
     }
 }
 
+/// Only the keychain's own "no entry" is nothing saved. Anything else said
+/// instead is a failure, or a caller would write over what is there.
+fn answered(answer: Option<keyring::Result<Vec<u8>>>) -> Result<Option<String>, String> {
+    match answer {
+        Some(Ok(saved)) => String::from_utf8(saved)
+            .map(Some)
+            .map_err(|_| "What the keychain holds is not ours.".to_owned()),
+        Some(Err(keyring::Error::NoEntry)) => Ok(None),
+        _ => Err("The keychain did not answer.".to_owned()),
+    }
+}
+
 impl KeychainStore {
     /// `account` separates two copies of the app with different data folders.
     pub fn open(account: &str) -> Self {
@@ -75,13 +87,7 @@ impl SecretStore for KeychainStore {
         let Some(entry) = self.entry() else {
             return self.memory.load();
         };
-        match apart(|| entry.get_secret()) {
-            Some(Ok(saved)) => String::from_utf8(saved)
-                .map(Some)
-                .map_err(|_| "What the keychain holds is not ours.".to_owned()),
-            Some(Err(keyring::Error::NoEntry)) => Ok(None),
-            _ => Err("The keychain did not answer.".to_owned()),
-        }
+        answered(apart(|| entry.get_secret()))
     }
     fn write(&self, value: &str) -> Result<(), String> {
         match self.entry() {
@@ -122,11 +128,30 @@ impl SecretStore for MemoryStore {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn only_no_entry_means_nothing_is_saved() {
+        use keyring::Error;
+        assert_eq!(answered(Some(Err(Error::NoEntry))), Ok(None));
+        assert_eq!(
+            answered(Some(Ok(b"kept".to_vec()))),
+            Ok(Some("kept".into()))
+        );
+        for locked in [
+            Error::NoStorageAccess("locked".into()),
+            Error::PlatformFailure("no answer".into()),
+        ] {
+            assert!(answered(Some(Err(locked))).is_err());
+        }
+        assert!(answered(Some(Ok(vec![0xff]))).is_err());
+        assert!(answered(None).is_err());
+    }
+
     /// With or without a keyring to answer, asking must not end the task.
+    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn a_request_can_ask_the_keyring() {
         let store = KeychainStore::open("test/asked-from-a-request");

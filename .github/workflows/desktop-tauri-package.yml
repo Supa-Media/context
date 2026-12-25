@@ -110,6 +110,36 @@ jobs:
             -p context-update --test mac --locked -- --nocapture the_signed_app_takes_the_last_electron_release
           /Applications/Context.app/Contents/MacOS/Context --smoke
 
+  # Somebody already on the Rust app, whose own updater has never met a newer one.
+  signed-rust:
+    name: A Rust release updates to the signed one (${{ matrix.os }})
+    if: ${{ inputs.signed_run }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: context-rust-release-*
+          merge-multiple: true
+          run-id: ${{ inputs.signed_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/signed
+      - run: bash apps/desktop-tauri/packaging/update-from-rust.sh 0.2.20 "$RUNNER_TEMP/signed"
+
   # A real Electron, the one the shipped app carries, writes a profile; the
   # import reads it back, keychain and all. The updater checks and swaps really
   # signed apps.
@@ -174,12 +204,6 @@ jobs:
         run: bash apps/desktop-tauri/packaging/package-mac.sh "$ARCH" preview
       - name: Start it
         run: bash apps/desktop-tauri/packaging/smoke-mac.sh apps/desktop-tauri/packaging/out/*.dmg
-      - uses: actions/upload-artifact@v4
-        with:
-          name: context-preview-unsigned-${{ matrix.arch }}
-          path: apps/desktop-tauri/packaging/out/*.dmg
-          if-no-files-found: error
-          retention-days: 7
 
   # Built on the oldest Ubuntu with this web view, so that it runs on newer ones.
   linux:

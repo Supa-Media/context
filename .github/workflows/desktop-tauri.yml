@@ -82,6 +82,10 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then set -- xvfb-run -a "$@"; fi
           "$@"
 
+      - name: Quit it as a person does
+        if: runner.os == 'macOS'
+        run: bash packaging/quit-mac.sh "$PWD/target/release/context-desktop"
+
   page:
     name: Page side
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
@@ -100,4 +104,4 @@ jobs:
       - name: Typecheck and test
         run: |
           pnpm --filter @context/desktop exec tsc --noEmit -p ../desktop-tauri
-          node --test apps/desktop-tauri/preload/*.test.mjs apps/desktop-tauri/packaging/*.test.mjs
+          node --test apps/desktop-tauri/preload/*.test.mjs apps/desktop-tauri/packaging/*.test.mjs apps/desktop-tauri/bench/*.test.mjs

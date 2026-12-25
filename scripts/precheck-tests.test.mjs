@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
-import { CONVEX_STRUCTURE_TESTS, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, reachesGatewaySuite, selectGateway } from "./precheck-tests.mjs";
+import { BUNDLE_TESTS, CONVEX_STRUCTURE_TESTS, bundleSources, bundleTests, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, reachesGatewaySuite, selectGateway } from "./precheck-tests.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO, "scripts/precheck-tests.mjs");
@@ -273,6 +273,25 @@ test("convexStructureTests: a change to a Convex function module runs the creden
   assert.deepEqual(convexStructureTests(["apps/convex/functions/stagingStorage.ts"]), CONVEX_STRUCTURE_TESTS);
   assert.deepEqual(convexStructureTests(["apps/convex/__tests__/stagingStorage.test.ts", "docs/staging.md"]), []);
   for (const file of CONVEX_STRUCTURE_TESTS) assert.ok(existsSync(join(dirname(fileURLToPath(import.meta.url)), "..", file)), `${file} exists`);
+});
+
+test("bundleTests: a change to a bundle's source alone runs that bundle's test, and an unrelated change runs neither", () => {
+  const [editor, map] = BUNDLE_TESTS.map(({ test }) => test);
+  assert.deepEqual(bundleTests(REPO, ["apps/mobile/features/console/files/paths.ts"]), [editor]);
+  assert.deepEqual(bundleTests(REPO, ["apps/mobile/features/console/map/live/agentKind.ts"]), [map]);
+  assert.deepEqual(bundleTests(REPO, ["apps/mobile/features/console/trash/TrashPage.tsx", "docs/staging.md"]), []);
+  // Every source counts, those outside apps/mobile too.
+  for (const { bundle, test: own } of BUNDLE_TESTS) {
+    const sources = bundleSources(readFileSync(join(REPO, bundle), "utf8"));
+    assert.ok(sources.length >= 6, `${bundle} lists its sources`);
+    for (const file of sources) assert.ok(bundleTests(REPO, [file]).includes(own), `${file} runs ${own}`);
+  }
+  assert.throws(() => bundleSources("export const BUNDLE_SOURCES = {};"), /no readable BUNDLE_SOURCES/);
+});
+
+test("rankAndCap: a test that must run is kept past the cap", () => {
+  const tests = ["t/a.test.mjs", "t/b.test.mjs", "t/must.test.mjs"];
+  assert.deepEqual(rankAndCap(tests, ["src/a.js"], 1, ["t/must.test.mjs"]), { run: ["t/a.test.mjs", "t/must.test.mjs"], left: 1 });
 });
 
 /** The fixture with an integration file, and the package manifest its watched paths come from. */

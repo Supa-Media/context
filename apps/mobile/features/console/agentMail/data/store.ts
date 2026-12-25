@@ -5,15 +5,16 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
-import { leave, NOT_CLOSED, NOT_REOPENED, quieted, without, type Leaving } from "./closing";
+import { leave, MAY_HAVE_HANDED, NOT_CLOSED, NOT_REOPENED, quieted, without, type Leaving } from "./closing";
 import { moveLater, turnIn, NOT_BACK, NOT_LATER } from "./later";
 import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section, type Taken } from "./askList";
 import { inTurn, notTheirs, refusedOf } from "./inTurn";
-import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage, GroupChange } from "./types";
+import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, Handed, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage, GroupChange } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { askKey, byTime, chatKey, messageKey, nothing, startOf, threadKey, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { learnBot } from "./botState";
 import { sameSides } from "./names";
+import { PacedReads } from "./pacedReads";
 import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED, pinsWith } from "./pins";
 import { join, keepOrder, MAY_HAVE_SENT, NOT_SENT, orderChats } from "./words";
 import { markedAs, NOT_UNREAD, oneLess, oneMore } from "./unread";
@@ -60,8 +61,8 @@ export class MailStore {
   private behind = false;
   /** Each read's latest ask: an older answer landing late is dropped. */
   private readonly turn = new Map<string, number>();
-  /** The reads a live frame has started and not had back, and whether another frame has come since (`joined`). */
-  private readonly running = new Map<string, boolean>();
+  /** The reads live frames ask for. */
+  private readonly paced = new PacedReads(() => this.isAway, () => void (this.missedAway = true));
   /** First pages on their way for an opening, asked ahead or by the press itself: the second takes the first's answer. */
   private readonly opening = new Map<string, Promise<void>>();
   private readonly ahead = new ReadAhead();
@@ -133,7 +134,7 @@ export class MailStore {
       this.stopLive?.();
       this.stopLive = null;
       this.stopPoll();
-      this.running.clear();
+      this.paced.close();
       // Reads still on their way land nowhere.
       for (const [name, turn] of this.turn) this.turn.set(name, turn + 1);
     };
@@ -244,49 +245,33 @@ export class MailStore {
     if (this.watching !== null) void this.readThread(this.watching, true);
   }
 
-  /**
-   * A read a live frame asks for: at once, and once more after it if any more came meanwhile. Messages often arrive
-   * together, and one read each would be a dozen of the same list, all but the last thrown away.
-   */
-  private async joined(name: string, read: () => Promise<void>): Promise<void> {
-    if (this.running.has(name)) {
-      this.running.set(name, true);
-      return;
-    }
-    do {
-      this.running.set(name, false);
-      await read();
-    } while (this.running.get(name) === true);
-    this.running.delete(name);
-  }
-
   hear(frame: MailFrame): void {
     // Kept even while nobody is looking: it says all there is to know, so nothing is read for it.
     if (frame.t === "bot") return learnBot(frame.ids, frame.bot);
     if (frame.t === "asks") {
       this.set({ asks: { ...this.state.asks, counts: frame.counts } });
       if (this.isAway) this.missedAway = true;
-      else void this.joined("asks", () => this.readAsks());
+      else void this.paced.read("asks", () => this.readAsks());
     } else if (frame.t === "back") {
       this.stopPoll();
       this.refresh();
     }
     else if (frame.t === "not_served") this.pollInstead();
     else if (this.isAway) this.missedAway = true;
-    else if (frame.t === "pins") void this.joined("inbox", () => this.readChats("inbox", { live: true }));
+    else if (frame.t === "pins") void this.paced.read("inbox", () => this.readChats("inbox", { live: true }));
     else if (frame.what === "read") {
       // Only what is drawn under a message moved: no list says when a bot read one.
       const { thread } = frame;
-      if (this.state.mail[thread] !== undefined) void this.joined(`thread:${thread}`, () => this.readThread(thread, thread === this.watching));
+      if (this.state.mail[thread] !== undefined) void this.paced.read(`thread:${thread}`, () => this.readThread(thread, thread === this.watching));
     } else {
       const { chat, thread } = frame;
-      void this.joined("inbox", () => this.readChats("inbox", { live: true }));
+      void this.paced.read("inbox", () => this.readChats("inbox", { live: true }));
       // Team off screen is read again when it is turned to.
-      if (this.view === "team") void this.joined("team", () => this.readChats("team", { live: true }));
-      if (this.state.threads[chat] !== undefined) void this.joined(`threads:${chat}`, () => this.readThreads(chat));
-      if (thread === this.watching) void this.joined(`thread:${thread}`, () => this.readThread(thread, true));
+      if (this.view === "team") void this.paced.read("team", () => this.readChats("team", { live: true }));
+      if (this.state.threads[chat] !== undefined) void this.paced.read(`threads:${chat}`, () => this.readThreads(chat));
+      if (thread === this.watching) void this.paced.read(`thread:${thread}`, () => this.readThread(thread, true), frame.what !== "seen");
       // One read earlier takes what is new now, so opening it again has nothing to wait for.
-      else if (frame.what !== "seen" && this.state.mail[thread] !== undefined) void this.joined(`thread:${thread}`, () => this.readThread(thread, false));
+      else if (frame.what !== "seen" && this.state.mail[thread] !== undefined) void this.paced.read(`thread:${thread}`, () => this.readThread(thread, false));
     }
   }
 
@@ -599,6 +584,16 @@ export class MailStore {
     this.moved(thread, chat);
     return problem;
   }
+  /** Handed to whoever `to` is a chat with. Nothing moves until it is answered: the page shows what the server says of it. */
+  async hand(thread: string, to: string, name: string): Promise<Handed> {
+    const from = this.state.mail[thread]?.thread?.chat;
+    const said = await this.api.hand({ thread, chat: to, name }).catch((): Handed => ({ ok: false, problem: MAY_HAVE_HANDED }));
+    if (!said.ok) return said;
+    this.set({ people: this.meet(said.people) });
+    this.moved(thread, from);
+    if (said.chat !== null && this.state.threads[said.chat] !== undefined) void this.readThreads(said.chat);
+    return said;
+  }
   private readonly moved = (thread: string, chat: string | undefined) =>
     void Promise.all([...(chat === undefined ? [] : [this.readThreads(chat)]), this.readChats("inbox", { live: true }), this.readAsks(), this.readThread(thread, this.watching === thread)]);
   /** Whether this one can be opened again as it was. With no ask in it there is nothing to ask again: a reply opens it. */
@@ -635,7 +630,7 @@ export class MailStore {
   private changed(rows: readonly AskRow[]): void {
     for (const { thread } of rows) {
       if (thread === null || this.state.mail[thread] === undefined) continue;
-      void this.joined(`thread:${thread}`, () => this.readThread(thread, thread === this.watching));
+      void this.paced.read(`thread:${thread}`, () => this.readThread(thread, thread === this.watching), true);
     }
     void this.readAsks();
     void this.readChats("inbox", { live: true });

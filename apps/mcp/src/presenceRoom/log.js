@@ -48,6 +48,17 @@ export async function holdLogFor(noteId) {
 }
 
 /**
+ * Whether this room is `noteId`'s, by the same record: the note its members opened.
+ *
+ * Asked of a save and a move, which the gateway sends by name and may send late.
+ * It only answers, and never empties the room or closes anyone as `holdLogFor`
+ * does. A room with no record is only a note's with no id.
+ */
+export async function holds(noteId) {
+  return ((await this.state.storage.get("note")) ?? null) === (typeof noteId === "string" && noteId ? noteId : null);
+}
+
+/**
  * Add one entry to the log.
  *
  * `checkpoint` says this entry is a complete state from a client the room

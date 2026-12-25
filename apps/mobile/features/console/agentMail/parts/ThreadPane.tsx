@@ -56,6 +56,7 @@ export function ThreadPane({
   offline,
   onUnsent,
   back = null,
+  menu = null,
 }: {
   held: HeldThread | undefined;
   parties: MailParty[];
@@ -87,6 +88,8 @@ export function ThreadPane({
   /** Null for a thread begun offline: it takes a reply once it has gone. */
   onSend: ((draft: Draft) => Promise<string | null>) | null;
   offline: boolean;
+  /** What else can be done to it, in its •••. Not on a phone yet, whose own head is drawn apart. */
+  menu?: ReactNode;
   /** When its ask is back, where the reader put it off. */
   back?: string | null;
   onUnsent: (id: string, what: "retry" | "drop" | "group") => void;
@@ -141,6 +144,7 @@ export function ThreadPane({
           </View>
           {look.compact ? status : null}
           {!mayClose ? null : <Button kind="quiet" size={look.compact ? "lg" : "sm"} label="Mark done" onPress={onClose} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />}
+          {mayClose && !look.compact ? menu : null}
           {alone ? null : <View style={styles.hide}><CloseKey label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
         )}

@@ -6,8 +6,7 @@
  * over this same state, and could not open a second tab to put in them: the
  * only verb that does is web-gated in `menu.ts`, on a row menu inside an
  * Explorer that `frame.ts` hides at compact. The count read `1` for the life of
- * the app. That half is now `files/RecentSheet.tsx`, over `history.ts`, and
- * nothing here changed to make it so.
+ * the app. A phone has search's recent list, over `history.ts`.
  *
  * No shape of the UI is in this file. There is no React, no React Native and no
  * DOM in it, because the transitions worth being sure about are not visual

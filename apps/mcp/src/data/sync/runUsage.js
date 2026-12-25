@@ -671,10 +671,10 @@ async function runUsageOnce(deps) {
   }
   if (refused.length > 0) return failed(`The other sheets were written, but ${refused.join("; ")}.`);
   if (exported.cut === true) return failed(cutSaid(exported));
-  // Sentences for what this run could not do, each once: a sheet not made yet, and a timing list not read.
+  // Sentences for what this run could not do, each once. A sheet not made yet makes the run partial: the others were written.
   const said = [];
   for (const name of absent) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
   if (typeof exported.timingsError === "string" && exported.timingsError !== "") return failed(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
-  if (said.length > 0) return { outcome: "ok", rows: total, path: folder, said: said.join(" ") };
+  if (said.length > 0) return { outcome: "partial", rows: total, path: folder, said: said.join(" ") };
   return { outcome: "ok", rows: total, path: folder };
 }

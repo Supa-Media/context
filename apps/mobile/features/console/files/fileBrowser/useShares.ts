@@ -13,7 +13,7 @@
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
 import { useCallback, useMemo, useRef } from "react";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { toFileError } from "../browser";
@@ -28,6 +28,7 @@ import type { FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { OfflineQueueValues } from "./useOfflineQueue";
+import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 
 type SharesDeps =
   & { options: FileBrowserOptions }
@@ -54,7 +55,7 @@ export function useShares(deps: SharesDeps) {
    * whole console rather than hiding one dialog. The capability decides whether
    * to ask, exactly as it decides whether to draw the control.
    */
-  const shares = useQuery(
+  const shares = useQueryWhileSignedIn(
     api.functions.shares.listShares,
     mayShare && workspaceId !== null ? { workspaceId } : "skip",
   ) as readonly NoteShare[] | undefined;

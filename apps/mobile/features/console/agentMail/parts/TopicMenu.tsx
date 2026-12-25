@@ -1,0 +1,71 @@
+/** What else can be done to the open topic, in the ••• beside Mark done: hand it over, put it off, mark it unread. */
+
+import { useState } from "react";
+import { View } from "react-native";
+import { Button } from "../../../design/components/Button";
+import { Icon } from "../../../design/components/Icon";
+import { Menu } from "../../../design/components/Menu";
+import { useMenuAnchor } from "../../../design/components/menuAnchor";
+import { Popover } from "../../../design/components/Popover";
+import { space } from "../../../design/tokens";
+import type { Anchor } from "../../../design/components/popoverPlacement";
+import type { MenuItem } from "../../files/menuItem";
+import type { MailApi, MailParty } from "../data/types";
+import { HandOver, type HandedOver } from "./HandOver";
+import { laterItems, untilOf, WhenBox, type LaterItem } from "./LaterMenu";
+
+type Item = "hand" | "later" | "unread" | LaterItem;
+
+export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, onUnread }: {
+  topic: string;
+  api: MailApi;
+  me: string;
+  inIt: readonly MailParty[];
+  yours: ReadonlySet<string>;
+  /** Putting it off, where it is the reader's turn. */
+  later: { /** When it is back, for one put off already. */ back: string | null; now: () => number; onPut: (until: number | null) => void } | null;
+  /** Null where nothing can be sent now. */
+  onHand: ((to: MailParty) => Promise<HandedOver>) | null;
+  onLate: (words: string) => void;
+  /** Null where its row is not held to mark. */
+  onUnread: (() => void) | null;
+}) {
+  const trigger = useMenuAnchor();
+  const [menu, setMenu] = useState<Anchor | null>(null);
+  const [hand, setHand] = useState<Anchor | null>(null);
+  const [when, setWhen] = useState<Anchor | null>(null);
+  const items = (): MenuItem<Item>[] => [
+    ...(onHand === null ? [] : [{ id: "hand" as const, label: "Hand to someone", leading: <Icon name="share" size={16} />, testID: "agent-mail-topic-hand" }]),
+    ...(later === null ? [] : [{ id: "later" as const, label: "Remind me later", leading: <Icon name="clock" size={16} />, items: laterItems(later.back !== null, later.now()), testID: "agent-mail-topic-later" }]),
+    ...(onUnread === null ? [] : [{ id: "unread" as const, label: "Mark as unread", leading: <Icon name="mail" size={16} />, testID: "agent-mail-topic-unread" }]),
+  ];
+  const list = items();
+  if (list.length === 0) return null;
+  return (
+    <View ref={trigger.ref} style={{ alignSelf: "center" }}>
+      <Button kind="icon" size="sm" label={`More for ${topic}`} tip="More" hasPopup="menu" expanded={menu !== null || hand !== null || when !== null} onPress={() => trigger.measure(setMenu)} icon={({ color }) => <Icon name="more" size={16} color={color} />} testID="agent-mail-topic-more" />
+      {menu === null ? null : (
+        <Menu<Item>
+          items={list}
+          anchor={menu}
+          onSelect={(id) => {
+            setMenu(null);
+            if (id === "hand") setHand(menu);
+            else if (id === "unread") onUnread?.();
+            else if (id === "custom") setWhen(menu);
+            else if (id !== "later") later?.onPut(untilOf(id, later.now()));
+          }}
+          onDismiss={() => setMenu(null)}
+        />
+      )}
+      {hand === null || onHand === null ? null : <HandOver api={api} me={me} inIt={inIt} yours={yours} anchor={hand} onHand={onHand} onLate={onLate} onDismiss={() => setHand(null)} />}
+      {when === null || later === null ? null : (
+        <Popover name="Remind me later" anchor={{ x: when.x, y: when.y, bottom: when.y + (when.height ?? 0), button: { x: when.x, y: when.y, width: when.width ?? 0, height: when.height ?? 0 } }} width={300} maxHeight={320} onDismiss={() => setWhen(null)} testID="agent-mail-topic-when">
+          <View style={{ padding: space.x3, gap: space.x2 }}>
+            <WhenBox back={later.back} clock={later.now} onPick={(until) => (setWhen(null), later.onPut(until))} onNotNow={() => setWhen(null)} />
+          </View>
+        </Popover>
+      )}
+    </View>
+  );
+}

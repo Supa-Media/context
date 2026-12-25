@@ -35,6 +35,10 @@ export class BrowserUseLedger extends DurableObject {
     return await this.book.recall(owner);
   }
 
+  async claimPayment(owner: string, id: string, payment: string) {
+    return await this.ctx.blockConcurrencyWhile(() => this.book.claimPayment(owner, id, payment));
+  }
+
   async forget(owner: string) {
     return await this.ctx.blockConcurrencyWhile(() => this.book.forget(owner));
   }

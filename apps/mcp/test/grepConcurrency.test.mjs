@@ -20,7 +20,7 @@ test('large greps queue per object, recover after failures, and can be disabled'
 });
 
 // Sabotage record (temporary local edits, reverted, 2026-12-24):
-//   the turn taken after `filesUnderInTurns` in `grepHere` → "lists for four at a time" fails.
+//   the turn taken after `listFor` in `grepHere` → "lists for four at a time" fails.
 //   `turn?.end()` removed  from its `finally`                 → "a search that throws gives its turn back" fails.
 //   `else previous.then(leave)` made `else leave()`          → "a big search that waits too long" fails.
 const tick = () => new Promise((resolve) => setImmediate(resolve));

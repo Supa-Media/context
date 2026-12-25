@@ -181,6 +181,20 @@ sabotage("an answer that drops it", offlineMeeting, judge.judgeOfflineMeeting, (
 sabotage("a note closed early", offlineMeeting, judge.judgeOfflineMeeting, (m) => m.early.push("finalize"), "waits for the words");
 sabotage("words after the ending", offlineMeeting, judge.judgeOfflineMeeting, (m) => m.sent.reverse(), "before the ending");
 
+const id = "lc.context.desktop";
+const asking = `tccd AUTHREQ_CTX: msgID=182.7, function=TCCAccessRequest, service=kTCCServiceSystemPolicyAllFiles, preflight=yes\ntccd AUTHREQ_SUBJECT: msgID=182.7, subject=${id},`;
+check("privacy log: a request is counted once", judge.fullDiskAsks(asking, id) === 1);
+check("privacy log: another app's is not ours", judge.fullDiskAsks(asking.replace(id, `${id}.preview`), id) === 0 && judge.fullDiskAsks(asking.replace(id, "com.apple.Terminal"), id) === 0);
+check("privacy log: asking for something else is not this", judge.fullDiskAsks(asking.replace("SystemPolicyAllFiles", "Microphone"), id) === 0);
+const messages = () => ({ stayed: true, body: { gateway: "http://g", status: ok({ enabled: false, permission: "unknown", lastSyncedAt: null, lastError: null }) }, gateway: "http://g", paths: ["/register", "/token"], logged: 40, asks: 0 });
+sabotage("a released app that reads them", messages, judge.judgeMessages, (m) => (m.body.status.value.live = { phase: "off" }), "says it is off");
+sabotage("one that says it backs them up", messages, judge.judgeMessages, (m) => (m.body.status.value.enabled = true), "says it is off");
+sabotage("one that opens the line", messages, judge.judgeMessages, (m) => m.paths.push("/messages/mac/socket"), "it opens no line");
+sabotage("one that asks for the disk", messages, judge.judgeMessages, (m) => (m.asks = 1), "it never asks");
+sabotage("an app that ends at once", messages, judge.judgeMessages, (m) => (m.stayed = false), "ran as installed");
+sabotage("a log nobody could read", messages, judge.judgeMessages, (m) => (m.logged = 0), "privacy log was read");
+sabotage("a page that never connected", messages, judge.judgeMessages, (m) => (m.body = null), "connected to the stand-in");
+
 const offline = () => ({ online: {}, offline: {}, running: true, fresh: { mirrorServed: false }, freshCode: 1 });
 sabotage("a copy that never runs", offline, judge.judgeOffline, (o) => (o.offline = null), "runs with no network");
 sabotage("an app that shows the copy and dies", offline, judge.judgeOffline, (o) => (o.running = false), "stays open");

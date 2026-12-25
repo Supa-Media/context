@@ -15,7 +15,7 @@ pub(crate) fn exit_code(e: &anyhow::Error) -> i32 {
 pub(crate) struct Ended(pub(crate) protocol::GoodbyeReason);
 
 /// The machine grant is dead: the owner disconnected this computer in Context, or the gateway no longer knows it.
-const EXIT_GRANT_REFUSED: i32 = 3;
+pub(crate) const EXIT_GRANT_REFUSED: i32 = 3;
 /// The grant does not go with this machine's key.
 const EXIT_WRONG_KEY: i32 = 4;
 /// Another runner connected as this machine.

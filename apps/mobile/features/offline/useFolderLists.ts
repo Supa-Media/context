@@ -13,7 +13,7 @@ import { capabilitiesForRole } from "../console/capabilities";
 import { withinDepth } from "./serverLists";
 import { folderListSource, type ListWriteBack } from "./folderListSource";
 import { neededEtags } from "./mirrorHolds";
-import { openMirrorStore } from "./mirrorStore";
+import { openSavedCopies } from "./savedCopies";
 import { openStore } from "./store";
 import { keepLogo, keptLogo } from "./keptLogos";
 import { useReachability } from "./reachability";
@@ -80,7 +80,7 @@ export function useFolderLists(
       workspaceId,
       scope: tier,
       canEdit,
-      openMirror: openMirrorStore,
+      openMirror: openSavedCopies,
       needed: (workspace) => neededEtags(openStore(), workspace),
       online: () => !offline.current,
       deviceFirst: deviceFirst(),

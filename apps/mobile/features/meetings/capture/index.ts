@@ -380,6 +380,7 @@ export {
   drainSpooledAudio,
   forgetMeetingAudio,
   forgetSpooledAudio,
+  moveSpooledAudio,
   spooledAudioCounts,
   type SpoolDrainDeps,
   type SpoolDrainReport,

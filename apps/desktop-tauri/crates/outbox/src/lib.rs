@@ -10,6 +10,7 @@
 mod client;
 mod disk;
 mod entry;
+mod owners;
 mod queue;
 mod segments;
 
@@ -109,6 +110,7 @@ impl Shelf {
         let read = disk::read(&path)?;
         let mut queue = read.queue;
         let rows = queue.drop_misaddressed();
+        queue.keeps_owners_from(now_ms());
         let shelf = Self {
             path,
             held: Mutex::new(Held {
@@ -175,6 +177,21 @@ impl Shelf {
         }
         (self.on_event)(Event::Changed);
         Ok(())
+    }
+
+    /// A recording begins, and is this person's, or nobody's anyone can name. Said before there is anything to send, so
+    /// it is known however late the first write comes.
+    pub fn belongs(&self, session_id: &str, owner: Option<&Owner>) -> io::Result<()> {
+        if self.held().queue.has_heard_of(session_id) {
+            return Ok(());
+        }
+        self.change(|q| q.owner_of(session_id, owner)).map(drop)
+    }
+
+    /// Whether this queue would know whose a meeting is that started then. It says no to one from before it kept owners.
+    pub fn would_know(&self, started_at: i64) -> bool {
+        let since = self.held().queue.owners_since();
+        since.is_some_and(|since| started_at >= since)
     }
 
     /// A person deleted the meeting. The only call that discards something the gateway has not acknowledged.
@@ -324,8 +341,8 @@ impl Outbox {
     /// Answers once the write is on disk. A new session is sent at once, because the gateway refuses the audio of a
     /// meeting it has not heard of; a finalize too, though the caller should [`Self::drain`] to learn where the note is.
     ///
-    /// `owner` is whose meeting it is, which may not be who is connected now. It counts only for a meeting nothing is
-    /// waiting of yet. With `None` the meeting is kept and not sent.
+    /// `owner` is whose meeting it is, which may not be who is connected now. It counts only for a meeting this
+    /// queue has not heard of. With `None` the meeting is kept and not sent.
     pub fn queue(
         &self,
         session_id: &str,
@@ -340,6 +357,16 @@ impl Outbox {
             self.request_drain();
         }
         Ok(())
+    }
+
+    /// See [`Shelf::belongs`].
+    pub fn belongs(&self, session_id: &str, owner: Option<&Owner>) -> io::Result<()> {
+        self.shelf.belongs(session_id, owner)
+    }
+
+    /// See [`Shelf::would_know`].
+    pub fn would_know(&self, started_at: i64) -> bool {
+        self.shelf.would_know(started_at)
     }
 
     fn ask(&self, reply: Option<Sender<Report>>) {

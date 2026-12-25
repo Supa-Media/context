@@ -21,11 +21,28 @@ it and checks again on every request, is a change of its own.
 - **It never reaches this computer's own ports** for the run, because it may run as another account.
 - **A refused request is not sent again.** The answer carries `x-should-retry: false`, which Claude Code follows: after
   `unreachable`, the website may already have had the first one.
+- **Codex on a ChatGPT sign-in gets a home of its own for the run** (`CODEX_HOME`), with a made-up sign-in that never asks
+  to be renewed, and without the apps and plugins of the person's account. The computer's own `~/.codex` is neither read nor
+  changed, and the home goes with the run.
+- **Only Codex's sessions outlast such a run** (`src/logins/sessions.rs`), so a later part goes on where the last one stopped.
+  Each piece of work has a folder of its own in the runner's folder, found again by the session it resumes, so one bot or
+  helper is never given another's. The made-up sign-in and settings go with the run. A folder nobody resumed for 30 days is
+  deleted when the next is made, and all of them go when the computer is unpaired. They are in the person's account and the
+  pairing isn't, so the worker deletes them when Context says goodbye for good, and `guard` has them deleted, in the person's
+  account, when the keeper finds the pairing gone and when the service is removed with `forget`.
 - **The person's own Claude Code and Codex settings are left out of such a run.** An `env` in `~/.claude/settings.json`
   wins over what a run starts with, and Codex's `config.toml` can name another address, so either could send the run
   round the forwarder. The folder's `.claude` settings are still read, as in every run, but can't change Claude's
   address or skip the proxy. A folder that names a proxy of its own could, so such a run is not started, and its error
   says why.
+- **Where the run brings GitHub, the computer's own is left out.** The person's git settings and tokens are not read,
+  since they could send a push over ssh on their key or answer with their password. That goes for settings given in the
+  environment too. The two usual ways to write GitHub's address for ssh are sent to https instead, and git may use
+  nothing but https and folders on the computer: ssh addresses come in more spellings than a list can hold. So such a
+  run can't reach any other server over ssh with git either. On a person's own computer this stops accidents, not a bot
+  that sets its own variables or starts ssh itself: there it runs as that person. git then knows no name to commit
+  under, so Context tells the bot which to use. `gh` checks certificates with a Mac's own list alone, we believe (not
+  tried), so there the bot is told to call the API with curl.
 - **git never keeps the forwarder's password.** After a proxy takes a password, git hands it to its credential helpers,
   which store it in a file or the Mac's Keychain. The run's environment clears the helpers for the forwarder's address
   alone, so the ones for GitHub and the rest still work. This needs git 2.31 or newer.
@@ -50,4 +67,5 @@ system service the runner does not say `loginForwarder` and refuses an assignmen
   `service uninstall --system` takes it away.
 
 Reversing any of this fails a test in `src/forwarder/tests.rs`, `src/logins/tests.rs` or `src/keeper/runs/tests.rs`; each names the threat it
-stands for. `src/forwarder/tests/real.rs` tries the real Claude Code, Codex, curl and git against a stand-in Context.
+stands for. `src/forwarder/tests/real.rs` tries the real Claude Code, Codex, curl, git and `gh` against a stand-in
+Context.
