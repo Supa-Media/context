@@ -38,8 +38,10 @@ export interface ListRowProps {
   /** The round picture, `ROW_FACE` across. A row has a face, an icon, or neither. */
   face?: ReactNode;
   icon?: IconName;
-  /** On the right: a time, a count, a status, or one button. */
+  /** On the right: a time, a count or a status. Never a button: it would sit inside the row's press. */
   side?: ReactNode;
+  /** A button of the row's own ("Restore"), after `side`. It sits beside the row's press, so each has its own click, focus and name. */
+  button?: ReactNode;
   /** Not seen yet: the name in bold. */
   fresh?: boolean;
   /** The row that is open or chosen: the highlighter behind its name. */
@@ -63,7 +65,7 @@ export interface ListRowProps {
  * two rows starts at the words. Rows go in a `ListGroup`, which hides the first
  * one's line. A list somebody sorts by its columns is a `Table`.
  */
-export function ListRow({ title, sub, face, icon, side, fresh = false, picked = false, expanded, oneLine = false, idle = false, onPress, label, role = "button", testID }: ListRowProps) {
+export function ListRow({ title, sub, face, icon, side, button, fresh = false, picked = false, expanded, oneLine = false, idle = false, onPress, label, role = "button", testID }: ListRowProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const touch = densityFor(useWindowDimensions().width) === "compact";
@@ -76,9 +78,10 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
       {title}
     </Text>
   );
+  const line = <View style={[styles.line, { left: REACH + start }]} pointerEvents="none" />;
   const body = (
     <StatusSizeContext.Provider value={FACT}>
-      <View style={[styles.line, { left: REACH + start }]} pointerEvents="none" />
+      {button === undefined ? line : null}
       {face !== undefined ? (
         <View style={styles.face} aria-hidden>
           {face}
@@ -103,15 +106,12 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
     </StatusSizeContext.Provider>
   );
   const short = sub === undefined || sub === null;
-  const shape = [styles.row, touch && styles.rowTouch, short && (touch ? styles.shortTouch : styles.short)];
-  if (onPress === undefined) {
-    return (
-      <View style={shape} testID={testID}>
-        {body}
-      </View>
-    );
-  }
-  return (
+  const shape = [styles.row, touch && styles.rowTouch, short && (touch ? styles.shortTouch : styles.short), button !== undefined && styles.beside];
+  const row = onPress === undefined ? (
+    <View style={shape} testID={testID}>
+      {body}
+    </View>
+  ) : (
     <Pressable
       role={role}
       accessibilityLabel={label ?? [title, wordsOf(sub), wordsOf(side)].filter((each) => each !== "").join(", ")}
@@ -122,13 +122,22 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
       onHoverOut={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={({ pressed }) => [shape, hovered && !touch && styles.hover, pressed && styles.pressed]}
+      style={({ pressed }) => [shape, hovered && !touch && button === undefined && styles.hover, pressed && styles.pressed]}
       testID={testID}
     >
       {body}
       {/* Inside: a `ListGroup` cuts at its rows' edges, and showed only the ring's foot. */}
       <FocusRing visible={focused} radius={radii.control} inside />
     </Pressable>
+  );
+  if (button === undefined) return row;
+  // The line and the hover fill are the whole row's, so they reach under the button too.
+  return (
+    <View style={[styles.withButton, hovered && !touch && styles.hover]}>
+      {line}
+      {row}
+      <View style={styles.button}>{button}</View>
+    </View>
   );
 }
 
@@ -175,6 +184,9 @@ const makeStyles = (colors: Colors) =>
     clip: { overflow: "hidden", marginHorizontal: -REACH },
     up: { marginTop: -1 },
     row: { flexDirection: "row", alignItems: "center", gap: GAP, minHeight: 52, paddingVertical: 6, paddingHorizontal: REACH, borderRadius: radii.control, outlineStyle: "none" } as never,
+    beside: { flex: 1, minWidth: 0 },
+    withButton: { flexDirection: "row", alignItems: "center", borderRadius: radii.control },
+    button: { flexShrink: 0, paddingRight: REACH },
     short: { minHeight: 40 },
     rowTouch: { minHeight: 60 },
     shortTouch: { minHeight: 48 },

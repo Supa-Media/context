@@ -361,3 +361,84 @@ test("live sync is seated by the id read before its document", async () => {
   assert.equal(second.welcome.members.length, 1);
   assert.equal(first.socket.closed.at(-1)?.code, CLOSE_REFUSED);
 });
+
+/** One request and what it left for after its answer, which is when a room is told. */
+const post = async (address, body) => {
+  const { ctx, settle } = createWorkerCtx();
+  const request = new Request(`https://gateway.test${address}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify(body) });
+  const answer = await worker.fetch(request, env, ctx);
+  await settle();
+  return answer;
+};
+const SAVES = {
+  "the app": (path, text) => post("/files/write", { workspaceId: WORKSPACE, path, text }),
+  "a tool": (path, text, more = {}) => post("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "write_note", arguments: { path, content: text, ...more } } }),
+};
+const notice = (kind, body) => room.fetch(new Request(`https://presence.invalid/${kind}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+const [ONE, TWO] = ["0199a000-0000-7000-8000-000000000001", "0199a000-0000-7000-8000-000000000002"];
+
+for (const [saver, save] of Object.entries(SAVES)) {
+  test(`a first save by ${saver} goes to its own note's room`, async () => {
+    const { socket } = await join();
+    object.rows.put([{ ...object.rows.byPath(NOTE), path: "areas/final.md" }]);
+    const before = socket.sent.length;
+    const said = await (await save(NOTE, "own words\n")).text();
+    assert.ok(object.rows.byPath(NOTE), said);
+    assert.deepEqual(socket.frames().slice(before), []);
+  });
+}
+
+test("a tool's save of a note open the older way still reaches it", async () => {
+  const drawing = "areas/plan.excalidraw.md";
+  const shapes = '---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n\n## Drawing\n```json\n{"type":"excalidraw","version":2,"elements":[]}\n```\n';
+  await putNote("0199a000-0000-7000-8000-000000000003", drawing);
+  assert.equal((await send(`/presence?note=${drawing}`, { headers: { Upgrade: "websocket" } })).status, 200);
+  const socket = pairs.at(-1);
+  const read = await (await post("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "read_note", arguments: { path: drawing } } })).text();
+  const etag = /etag: ([^\\\s"]+)/.exec(read)?.[1];
+  assert.ok(etag, read);
+  const said = await (await SAVES["a tool"](drawing, shapes, { expected_etag: etag })).text();
+  assert.equal(socket.frames().filter((frame) => frame.t === "external").at(-1)?.text, shapes, said);
+});
+
+test("a save goes to the room of the note it names, and a late one closes nobody", async () => {
+  const first = await join();
+  await secondNote("row moved");
+  const second = await join();
+  await type(second.socket);
+  const before = second.socket.sent.length;
+  for (const noteId of [ONE, null, undefined]) {
+    assert.deepEqual(await (await notice("external", { noteId, text: "own words", etag: "e", actor: { id: "0123456789abcdef", name: "@bo" } })).json(), { delivered: false });
+  }
+  assert.equal(second.socket.sent.length, before);
+  assert.deepEqual(second.socket.closed, []);
+  assert.deepEqual(await room.readLog(), [WORDS]);
+  assert.deepEqual(await (await notice("external", { noteId: TWO, text: "own words", etag: "e" })).json(), { delivered: true });
+  assert.equal(first.socket.frames().some((frame) => frame.t === "external"), false);
+});
+
+test("a move told late leaves another note's room as it is", async () => {
+  await join();
+  await secondNote("row moved");
+  const second = await join();
+  await type(second.socket);
+  const before = second.socket.sent.length;
+  await notice("moved", { to: "areas/final.md", noteId: ONE });
+  assert.equal(second.socket.sent.length, before);
+  assert.deepEqual(second.socket.closed, []);
+  assert.deepEqual(await room.readLog(), [WORDS]);
+
+  await notice("moved", { to: "areas/other.md", noteId: TWO });
+  assert.equal(second.socket.closed.at(-1)?.code, CLOSE_REAUTHORIZE);
+  assert.deepEqual(await room.readLog(), []);
+});
+
+test("a change is named only to members who opened its document", async () => {
+  const documentId = await documentAt(NOTE);
+  const { socket } = await joinLive(documentId);
+  const actor = { id: "0123456789abcdef", name: "@bo" };
+  await notice("committed", { documentId: "another-document", etag: "e1", actor });
+  assert.deepEqual(socket.frames().at(-1), { t: "committed", documentId: "another-document", etag: "e1" });
+  await notice("committed", { documentId, etag: "e2", actor });
+  assert.equal(socket.frames().at(-1).agent.name, "@bo");
+});

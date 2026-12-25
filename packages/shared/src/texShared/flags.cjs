@@ -314,6 +314,12 @@ const FLAGS = Object.freeze({
     longLived: true,
     defaultOn: true,
   },
+  "app.no-empty-frame": {
+    label: "Pages open with no empty frame",
+    description: "Agent Mail, a note or a folder page whose code is already downloaded is drawn in the frame it opens in, Agent Mail still on its way shows its own frame, and the file list goes and comes back at once with it. Off: an empty page shows for a moment first, and the list slides (SUPA-430).",
+    added: "2026-12-25",
+    expires: "2027-01-01",
+  },
   "app.browser-copy": {
     guarded: true,
     label: "Browser copy of opened notes",

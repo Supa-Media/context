@@ -3,13 +3,13 @@ import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { KeyboardProvider } from "react-native-keyboard-controller";
-import { SupaConvexProvider } from "@supa-media/core/providers";
 import { ErrorBoundary } from "../features/app/ErrorBoundary";
 import { Observability } from "../features/observability/Observability";
 import { noteNobodySignedIn } from "../features/observability/client";
 import { timeConvex } from "../features/observability/timing/requests";
 import { RootShellTitleBand } from "../features/app/ShellTitleBandView";
 import { holdSplash, releaseSplash } from "../features/app/splash";
+import { AccountConnection } from "../features/auth/AccountConnection";
 import { shouldHandleCodeHere } from "../features/auth/handleCode";
 import { useSignInDevice } from "../features/auth/useSignInDevice";
 // Kept before the first link push replaces the URL: where this browser first came from (`firstTouch.ts`).
@@ -21,7 +21,7 @@ import { listenForLinkKeys } from "../features/design/linkKeys";
 import { keepAppShellOffline } from "../features/offline/appShell";
 import { useColors, useScheme } from "../features/design/theme";
 import { useConvex, useConvexAuth } from "convex/react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { appearanceLoaded } from "../features/design/appearance";
 import { useAccountAppearanceSync } from "../features/design/useAccountAppearanceSync";
 import { useSpellingSync } from "../features/console/files/spelling/useSpellingSync";
@@ -37,7 +37,7 @@ const SITE_HOSTNAME = siteHostname();
 /**
  * Root layout for Context.
  *
- * `SupaConvexProvider` provides both the Convex client and auth context
+ * `AccountConnection` provides both the Convex client and auth context
  * (it wraps @convex-dev/auth's ConvexAuthProvider with platform-aware secure
  * token storage). Route groups under `(app)` and `(auth)` handle gating.
  *
@@ -101,13 +101,13 @@ export default function RootLayout() {
             The console owns that question: `useUnsavedGuard` prompts only for
             a conflict or a failed save, and flushes everything else.
           */}
-            <SupaConvexProvider
+            <AccountConnection
               url={process.env.EXPO_PUBLIC_CONVEX_URL}
               shouldHandleCode={shouldHandleCodeHere}
               unsavedChangesWarning={false}
             >
               <AppGround />
-            </SupaConvexProvider>
+            </AccountConnection>
           </SafeAreaProvider>
         </KeyboardProvider>
     </Observability>
@@ -127,7 +127,7 @@ function AppGround() {
   const scheme = useScheme();
   const client = useConvex();
   // Before any route draws, so its first calls are timed; a client is only ever timed once.
-  useState(() => timeConvex(client));
+  useMemo(() => timeConvex(client), [client]);
   useAccountAppearanceSync();
   useSignInDevice(); // which device this session signed in from (sign-in alerts, SUPA-5)
   // The note editor's spelling settings and added words, from the account.

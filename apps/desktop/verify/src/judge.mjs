@@ -197,6 +197,32 @@ export function judgeOfflineMeeting({ ended, early, sent, heard }) {
   ];
 }
 
+/** Which requests in macOS's privacy log were this app asking for Full Disk Access. Its lines about one request share an id. */
+export function fullDiskAsks(log, id) {
+  const requests = new Map();
+  for (const text of log.split("\n")) {
+    const request = /msgID=([\d.]+)/.exec(text)?.[1];
+    if (request !== undefined) requests.set(request, `${requests.get(request) ?? ""}\n${text}`);
+  }
+  const named = new RegExp(`(?<![\\w.])${id.replaceAll(".", "\\.")}(?![\\w.])`);
+  return [...requests.values()].filter((about) => about.includes("kTCCServiceSystemPolicyAllFiles") && named.test(about)).length;
+}
+
+/** Each row was seen to fail on a Context Preview that reads Messages (Actions run 51788814246). */
+export function judgeMessages({ stayed, body, gateway, paths, logged, asks }) {
+  const status = valueOf(body?.status);
+  const dials = paths.filter((path) => path === "/messages/mac/socket").length;
+  const extras = ["backup", "live", "sending"].filter((name) => status?.[name] !== undefined);
+  return [
+    row("Messages: the app ran as installed", stayed, "it ended by itself"),
+    row("Messages: the app connected to the stand-in gateway", body?.gateway === gateway, show(body)),
+    row("Messages: macOS's privacy log was read", logged > 0, `${logged} lines`),
+    row("Messages: status says it is off, with no backup", status?.enabled === false && extras.length === 0, show(status)),
+    row("Messages: it opens no line to the gateway for them", dials === 0, `${dials} opened`),
+    row("Messages: it never asks for Full Disk Access", asks === 0, `${asks} asked`),
+  ];
+}
+
 export function judgeUpgrade({ before, after, mark }) {
   const was = before?.outbox?.value?.pending;
   const now = after?.outbox?.value?.pending;

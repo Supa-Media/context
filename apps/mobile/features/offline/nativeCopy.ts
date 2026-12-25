@@ -1,5 +1,5 @@
 import type { UnsentRow, UnsentStore } from "@context/desktop-bridge";
-import { isOwnTyping, parseKey } from "./keys";
+import { parseFiled } from "./filed";
 
 /**
  * A second copy of unsent typing, kept by the desktop app in a file.
@@ -35,8 +35,7 @@ const OTHER_KEPT = ["context.lc.meetings\u001f", "context.feedback.queue.v1"];
 
 /** Whether a key can hold the only copy of what somebody wrote. */
 export function isKept(key: string): boolean {
-  const parsed = parseKey(key);
-  if (parsed !== null) return isOwnTyping(parsed.kind);
+  if (parseFiled(key) !== null) return true;
   return OTHER_KEPT.some((prefix) => key.startsWith(prefix));
 }
 

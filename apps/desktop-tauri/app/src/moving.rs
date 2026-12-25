@@ -49,7 +49,7 @@ pub fn bring(flags: &Flags) -> Moved {
 fn scope(flags: &Flags, installed: bool) -> Option<Scope> {
     if flags.fake || flags.custom_data_dir || flags.smoke.is_some() {
         None
-    } else if installed && !flags.preview {
+    } else if installed && !flags.preview() {
         Some(Scope::Everything)
     } else {
         Some(Scope::SettingsOnly)

@@ -1,4 +1,4 @@
-import { Suspense, lazy, type ComponentType } from "react";
+import { Suspense, lazy, useState, type ComponentType } from "react";
 import { View } from "react-native";
 import { loadChunk } from "./lazyChunk";
 
@@ -23,13 +23,19 @@ import { loadChunk } from "./lazyChunk";
  * the component will take and draws nothing, so the parent's own surface shows
  * through in both themes, and nothing jumps when the component arrives. A lost
  * chunk reloads the page once, then throws to the error boundary (`lazyChunk.ts`).
+ *
+ * `now` answers the component where its chunk is already here, and it is then drawn in the frame it is opened in, with
+ * no empty one first. Asked once per mount, so a view on screen is never swapped for another copy of itself.
  */
 export function lazyView<P extends object>(
   load: () => Promise<ComponentType<P>>,
   Placeholder: ComponentType<P> = FillPlaceholder,
+  now: () => ComponentType<P> | null = () => null,
 ): ComponentType<P> {
   const Lazy = lazy(() => loadChunk(load).then((component) => ({ default: component })));
   function LazyView(props: P) {
+    const [Here] = useState(() => now());
+    if (Here !== null) return <Here {...props} />;
     return (
       <Suspense fallback={<Placeholder {...props} />}>
         <Lazy {...props} />

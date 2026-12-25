@@ -5,6 +5,7 @@ import { createSharedDoc, fromBase64, toBase64, type SharedDoc } from "../presen
 import { applyTextDiff } from "./textEdits";
 import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, keepsEveryWord, keptOver, type Recovery } from "./offlineDraft";
 import { closeNote, openNote } from "./noteLease";
+import { mintFor } from "./mintFor";
 
 export { textEdits } from "./textEdits";
 export { keepsEveryWord } from "./offlineDraft";
@@ -952,12 +953,12 @@ export class DurableCollaborationController {
    * with the replacement, or a 403, is the gateway's real answer.
    */
   private async send(body: Parameters<CollaborationTransport["request"]>[1]): Promise<CollaborationResponse> {
-    const token = await this.options.transport.mint();
+    const token = await mintFor(this.store, this.options.transport);
     try {
       return await this.options.transport.request(token, body);
     } catch (error) {
       if (!(error instanceof Error && error.message === "401") || this.stopped) throw error;
-      return await this.options.transport.request(await this.options.transport.mint(token), body);
+      return await this.options.transport.request(await mintFor(this.store, this.options.transport, token), body);
     }
   }
 

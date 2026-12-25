@@ -8,6 +8,8 @@
  * Counters (`skipped`, `failures`) are kept beside the queue for the app's and the operator's readout only.
  */
 
+import { apartRows } from "./apartRows.js";
+
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ws_mirror (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,6 +38,7 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 
 export function mirrorOutbox(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
+  const apart = apartRows(sql);
   const counter = (name) => Number(all(sql.exec("SELECT value FROM ws_mirror_meta WHERE name = ?", name))[0]?.value ?? 0);
   const bump = (name, by) => sql.exec("INSERT INTO ws_mirror_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = value + excluded.value", name, by);
 
@@ -59,6 +62,23 @@ export function mirrorOutbox(sql) {
       }));
     },
 
+    /**
+     * What the control plane said of `items` (`pending`'s): the seqs it `applied`, and those it `skipped`
+     * (`[{seq, reason}]`), which are dropped. A move it did not take is remembered as it goes (`apartRows.js`), so this
+     * runs in one transaction.
+     */
+    answered(items, applied, skipped, now = Date.now()) {
+      const took = new Set(applied);
+      const reasons = new Map(skipped.map((entry) => [entry.seq, entry.reason ?? null]));
+      apart.answered(
+        items.flatMap(({ seq, change }) => (took.has(seq) ? [{ change, taken: true }] : reasons.has(seq) ? [{ change, taken: false, reason: reasons.get(seq) }] : [])),
+        now,
+      );
+      outbox.taken(applied, now);
+      outbox.drop([...reasons.keys()]);
+      outbox.noteSkipped(skipped.length);
+    },
+
     /** The mirror applied these: forgotten, but for the access changes and moves a push may still arrive without. */
     taken(seqs, now = Date.now()) {
       for (const seq of seqs) {
@@ -79,11 +99,11 @@ export function mirrorOutbox(sql) {
       return [...taken, ...queued].sort((a, b) => Number(a.seq) - Number(b.seq)).map((row) => JSON.parse(row.change)).filter((change) => change.record.rows?.length !== 0);
     },
 
-    /** The moves a push read at `readAt` may not have seen, trash and restore among them, oldest first: `[{kind, from, to}]`. */
-    unseenMoves(readAt) {
+    /** The moves a push read at `readAt` may not have seen, trash and restore among them, oldest first: `[{kind, from, to}]`. `queue: false` leaves out those not taken yet. */
+    unseenMoves(readAt, { queue = true } = {}) {
       const taken = all(sql.exec(`SELECT seq, change FROM ws_mirror_taken WHERE at >= ? AND ${MOVES}`, readAt - CLOCK_MARGIN_MS));
       // full-scan-ok: the queue holds only what the mirror has not taken yet, and every queued move is wanted.
-      const queued = all(sql.exec(`SELECT seq, change FROM ws_mirror WHERE ${MOVES}`));
+      const queued = queue ? all(sql.exec(`SELECT seq, change FROM ws_mirror WHERE ${MOVES}`)) : [];
       return [...taken, ...queued].sort((a, b) => Number(a.seq) - Number(b.seq)).flatMap((row) => JSON.parse(row.change).record.moves);
     },
 
