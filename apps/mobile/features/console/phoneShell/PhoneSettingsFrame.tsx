@@ -9,7 +9,7 @@ import { PhoneKey } from "./PhoneKeys";
 import { PushedPage } from "./PushedPage";
 
 /**
- * Settings in the phone's three tabs: a page pushed over You, with a round Back, its name between the ends, and a swipe
+ * Settings in the phone's tabs: a page pushed over You, with a round Back, its name between the ends, and a swipe
  * right anywhere to go back. It closes once it is off the screen, so what is under it is there the whole way.
  */
 export function PhoneSettingsFrame({ onBack, onClose, children }: { /** Out of a page inside Settings; absent on its first. */ onBack?: () => void; onClose: () => void; children: ReactNode }) {

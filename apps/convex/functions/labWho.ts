@@ -35,13 +35,14 @@ import { getMembership } from "./lib/workspaceAuth";
 import { pageForUser } from "./texPage";
 import { isIsolatedPreview } from "./lib/previewDeployment";
 import { CONSOLE_CLIENT_ID } from "./agentGrant";
-import { BOT_MAIL_NAME, BOT_RUNNER_CLIENT_PREFIX } from "./lib/botRunGrants";
+import { BOT_MAIL_NAME, BOT_RUNNER_CLIENT_PREFIX, isBotHelperClient } from "./lib/botRunGrants";
 import { toolStatsReport } from "./lib/adminFns/texToolStats";
 import { personalWorkspaceOf } from "./textLinks";
 
 type Caller = { userId: Id<"users">; clientId: string };
 
 function isBotRunnerClient(clientId: string): boolean {
+  if (isBotHelperClient(clientId)) return true;
   return clientId.startsWith(BOT_RUNNER_CLIENT_PREFIX) && BOT_MAIL_NAME.test(clientId.slice(BOT_RUNNER_CLIENT_PREFIX.length));
 }
 
