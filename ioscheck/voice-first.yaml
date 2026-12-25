@@ -1,0 +1,38 @@
+# A phone that never allowed the microphone, in a new mail: our card first, Not now asks the phone nothing, then a yes.
+appId: lc.context.mobile
+---
+- launchApp: { stopApp: true, permissions: { microphone: unset } }
+- openLink: "context://e2e-fixture?screen=agent-mail&at=voice"
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: { id: "agent-mail-chat-.*" }, timeout: 60000 }
+- tapOn: { id: "agent-mail-chat-.*", index: 0 }
+- extendedWaitUntil: { visible: { id: "agent-mail-mic" }, timeout: 20000 }
+- takeScreenshot: first-1-box
+- tapOn: { id: "agent-mail-mic" }
+- extendedWaitUntil: { visible: "Use AI to type what you say\\?", timeout: 15000 }
+- assertNotVisible: ".*Would Like to Access.*"
+- takeScreenshot: first-2-card
+- tapOn: { id: "transcription-consent-decline" }
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertNotVisible: ".*Would Like to Access.*"
+- assertNotVisible: "Listening.*"
+- takeScreenshot: first-3-not-now
+- tapOn: { id: "agent-mail-mic" }
+- extendedWaitUntil: { visible: "Use AI to type what you say\\?", timeout: 15000 }
+- tapOn: { id: "transcription-consent-allow" }
+- extendedWaitUntil: { visible: ".*Would Like to Access.*", timeout: 15000 }
+- takeScreenshot: first-4-phone-asks
+- tapOn: "Allow|OK"
+- extendedWaitUntil: { visible: "Listening. Press again to stop.", timeout: 20000 }
+- takeScreenshot: first-5-listening
+- runScript: { file: mode.js, env: { MODE: "slow" } }
+- tapOn: { id: "agent-mail-mic" }
+- extendedWaitUntil: { visible: "Typing what you said.*", timeout: 5000 }
+- takeScreenshot: first-6-typing
+- extendedWaitUntil: { visible: { id: "agent-mail-words", text: "The slipway is clear.*" }, timeout: 30000 }
+- takeScreenshot: first-7-typed
+- runScript: { file: mode.js, env: { MODE: "ok" } }
+- tapOn: { id: "agent-mail-send" }
+- extendedWaitUntil: { visible: { text: "The slipway is clear.*" }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: first-8-sent

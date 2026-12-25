@@ -1,0 +1,73 @@
+# Throwaway branch, never merged: tries SUPA-388's microphone key in an iPhone simulator, on made-up mail.
+name: iPhone voice check
+on:
+  push:
+    branches: [torvalds/mail-voice-ios-check]
+permissions:
+  contents: read
+concurrency:
+  group: ios-voice-check
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      EXPO_PUBLIC_E2E_FIXTURE: "1"
+      EXPO_PUBLIC_CONVEX_URL: https://e2e-fixture.invalid
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      NODE_OPTIONS: --max-old-space-size=4096
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - id: tree
+        run: echo "sha=$(git rev-parse HEAD:apps/mobile)" >> "$GITHUB_OUTPUT"
+      - id: app
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/Context.app.tar
+          key: ios-voice-app-${{ steps.tree.outputs.sha }}
+          restore-keys: ios-voice-app-
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Build the app for the simulator
+        if: steps.app.outputs.cache-matched-key == ''
+        run: |
+          set -eo pipefail
+          pnpm install --frozen-lockfile
+          cd apps/mobile
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+          scheme=$(ls -d *.xcworkspace | head -1 | sed 's/.xcworkspace//')
+          xcodebuild -workspace "$scheme.xcworkspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- > /tmp/xcodebuild.log 2>&1 || { grep -E "error:|error " /tmp/xcodebuild.log | head -40; tail -60 /tmp/xcodebuild.log; exit 1; }
+          app=$(ls -d /tmp/dd/Build/Products/Release-iphonesimulator/*.app | head -1)
+          mv "$app" /tmp/Context.app && tar -cf /tmp/Context.app.tar -C /tmp Context.app
+      - if: steps.app.outputs.cache-matched-key == ''
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/Context.app.tar
+          key: ios-voice-app-${{ steps.tree.outputs.sha }}
+      - name: Put this commit's JavaScript in the built app
+        if: steps.app.outputs.cache-matched-key != '' && steps.app.outputs.cache-hit != 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          tar -xf /tmp/Context.app.tar -C /tmp
+          cd apps/mobile && npx expo export:embed --platform ios --dev false --entry-file node_modules/expo-router/entry.js --bundle-output /tmp/Context.app/main.jsbundle --assets-dest /tmp/Context.app
+          ls -l /tmp/Context.app/main.jsbundle && tar -cf /tmp/Context.app.tar -C /tmp Context.app
+      - name: Install Maestro
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Try it
+        timeout-minutes: 40
+        run: bash ioscheck/voice.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-voice-check
+          path: /tmp/out

@@ -80,7 +80,7 @@ function OnePage({ at }: { at?: string }) {
     if (at === "pages") askOnPages(mail);
     const saved = fakeSaved();
     if (at === "updating") saved.keep(mail.saved());
-    return fakePorts(mail, { Tex: at?.startsWith("tex-") ? TURNS[at.slice(4)] ?? FakeTex : FakeTex, offline: at === "offline", ...(at === "refused" ? { outbox: refused(mail) } : at === "full" ? { outbox: full(mail) } : at === "unheard" ? { outbox: null } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "files" ? { files: fakeFiles({ wait: 2_000 }) } : {}) });
+    return fakePorts(mail, { Tex: at?.startsWith("tex-") ? TURNS[at.slice(4)] ?? FakeTex : FakeTex, offline: at === "offline", ...(at === "refused" ? { outbox: refused(mail) } : at === "full" ? { outbox: full(mail) } : at === "unheard" ? { outbox: null } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "voice" ? { speech: standInSpeech() } : {}), ...(at === "files" ? { files: fakeFiles({ wait: 2_000 }) } : {}) });
   }, [at, sign]);
   return (
     <View style={styles.page}>
@@ -155,3 +155,17 @@ export function FakeTex() {
 }
 
 const styles = StyleSheet.create({ page: { flex: 1 } });
+
+/** Throwaway: the account's answer held in memory, and a stand-in for the transcription service on this machine. */
+function standInSpeech() {
+  let yes = false;
+  return {
+    allowed: async () => yes,
+    allow: async () => void (yes = true),
+    toText: async (spoken: { base64: string; mimeType: string; durationMs: number }) => {
+      const answer = await fetch("http://127.0.0.1:4777/speech", { method: "POST", headers: { "content-type": "application/x-speech" }, body: JSON.stringify(spoken) });
+      if (!answer.ok) throw new Error("no answer");
+      return ((await answer.json()) as { text: string }).text;
+    },
+  };
+}

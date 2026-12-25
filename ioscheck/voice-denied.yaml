@@ -1,0 +1,12 @@
+# The microphone turned off for the app in the phone's Settings.
+appId: lc.context.mobile
+---
+- launchApp: { stopApp: true, permissions: { microphone: deny } }
+- openLink: "context://e2e-fixture?screen=agent-mail&at=voice"
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: { id: "agent-mail-chat-.*" }, timeout: 60000 }
+- tapOn: { id: "agent-mail-chat-.*", index: 0 }
+- tapOn: { id: "agent-mail-mic" }
+- tapOn: { id: "transcription-consent-allow" }
+- extendedWaitUntil: { visible: "Context can.t use the microphone.*", timeout: 20000 }
+- takeScreenshot: denied
