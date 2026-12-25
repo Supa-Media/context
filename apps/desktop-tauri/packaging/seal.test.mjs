@@ -53,9 +53,31 @@ test("as the workflow uses it", () => {
   assert.deepEqual(readFileSync(join(folder, "back.tar")), plain);
 });
 
+/** What a workflow would let out of its jobs that is not sealed or a public key. */
+function leaks(text) {
+  const steps = text.split(/\n {6}- /).slice(1);
+  const known = /^actions\/(checkout|setup-node|upload-artifact)@v\d+$|^pnpm\/action-setup@v\d+$|^dtolnay\/rust-toolchain@stable$/;
+  const sealed = /^\$\{\{ runner\.temp \}\}\/(handoff\/public\.txt|[\w-]+\.(tar|zip)\.sealed)$/;
+  return steps.flatMap((step) => {
+    const uses = /(?:^|\n\s+)["']?uses["']?\s*:\s*(\S+)/.exec(step)?.[1];
+    if (uses === undefined) return /gh release|upload/i.test(step) ? [step] : [];
+    if (!known.test(uses)) return [uses];
+    if (!uses.startsWith("actions/upload-artifact@")) return [];
+    const path = /\n\s+path: (.+)/.exec(step)?.[1] ?? "no path";
+    return sealed.test(path) ? [] : [path];
+  });
+}
+
 test("the preview's workflow attaches sealed files and public keys, and nothing else", () => {
-  const uploads = workflow.split("- uses: actions/upload-artifact@").slice(1).map((step) => /\n\s+path: (.+)/.exec(step)?.[1]);
-  assert.equal(uploads.length, 3);
-  for (const path of uploads) assert.match(path, /^\$\{\{ runner\.temp \}\}\/(handoff\/public\.txt|[\w-]+\.(tar|zip)\.sealed)$/);
-  assert.doesNotMatch(workflow, /actions\/cache|rust-cache|gh release/);
+  assert.equal(workflow.match(/actions\/upload-artifact@/g).length, 3);
+  assert.deepEqual(leaks(workflow), []);
+  const plain = "path: ${{ runner.temp }}/context-preview.zip";
+  for (const step of [
+    `- uses: actions/upload-artifact@v4\n        with:\n          ${plain}`,
+    `- name: Keep it\n        uses: actions/upload-artifact@v4\n        with:\n          ${plain}`,
+    `- if: always()\n        name: Keep it\n        uses: actions/upload-artifact@v4\n        with:\n          path: |\n            apps/desktop-tauri/packaging/out/*.zip`,
+    "- uses: Swatinem/rust-cache@v2",
+    "- name: Save it\n        uses: actions/cache/save@v4",
+    "- run: gh release upload v1 context-preview.zip",
+  ]) assert.equal(leaks(`${workflow.trimEnd()}\n      ${step}\n`).length, 1, step);
 });
