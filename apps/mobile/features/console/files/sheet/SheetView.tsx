@@ -117,10 +117,15 @@ const DOUBLE_PRESS_MS = 400;
 const NEW_ROW_SPACE = 32 + space.x1;
 /** Room for a horizontal scrollbar where the platform draws one under the rows rather than over them (Windows, Linux: up to 17). */
 const SCROLLBAR_SLACK = 17;
-/** Enter or Space on a column's name, a row's number or a total: that button's own press, never the selected cell's. */
-function pressesButton(e: KeyboardEvent): boolean {
-  if ((e.key !== "Enter" && e.key !== " ") || !(e.target instanceof Element)) return false;
+/** The focus is on a column's name, a row's number or a total, not on a cell. */
+function onButton(e: KeyboardEvent): boolean {
+  if (!(e.target instanceof Element)) return false;
   return e.target.closest('[role="button"]') !== null && e.target.closest('[data-testid="sheet-cell"]') === null;
+}
+
+/** Enter or Space there: that button's own press, never the selected cell's. */
+function pressesButton(e: KeyboardEvent): boolean {
+  return (e.key === "Enter" || e.key === " ") && onButton(e);
 }
 
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
@@ -307,7 +312,11 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
       // Tab at the first or last column leaves the grid, as it would leave any other control.
       if (e.key === "Tab" && selection !== null && next !== null && next.row === selection.row && next.col === selection.col) return;
       e.preventDefault();
-      if (next) setSelection(next);
+      if (next) {
+        setSelection(next);
+        // The focus follows the pick off a button, so the next Enter edits the cell and does not press the button again.
+        if (onButton(e)) focusGrid();
+      }
       return;
     }
     if (!selection) return;

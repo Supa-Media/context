@@ -609,6 +609,18 @@ describe("a sheet's menus from the keyboard (SUPA-337)", () => {
     expect(selected()).toBe(before);
   });
 
+  for (const id of ["sheet-header", "sheet-row-handle", "sheet-calc"])
+    test(`an arrow from ${id} takes the focus to the picked cell, so Enter edits it`, () => {
+      mount();
+      press(cell(0, 0));
+      strike(button(id), "ArrowDown");
+      expect(selected()).toBeGreaterThan(-1);
+      expect(document.activeElement).not.toBe(button(id));
+      strike(document.activeElement as HTMLElement, "Enter");
+      expect($('[data-testid="sheet-cell-editor"]')).not.toBeNull();
+      expect($('[data-testid="menu-root"]')).toBeNull();
+    });
+
   test("a column's menu gives the focus back to the column's name when it closes", async () => {
     mount();
     act(() => button("sheet-header").focus());
