@@ -94,7 +94,7 @@ export function botsLine(bots: MachineBots): string {
 export function keptLine(kept: boolean): string {
   return kept
     ? "Your bots can bring their repositories and logins, and work for up to two hours. Keep nothing personal here."
-    : "Say yes for a server you use for nothing else. Bots that need repositories or logins can then run here.";
+    : "Bots that need repositories or logins stay off this computer. Say yes only for a server used for nothing else.";
 }
 
 /**
