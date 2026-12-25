@@ -11,7 +11,7 @@ import { routineDispatchFor } from "../src/texStore/dispatch.js";
 import { TexStore, RETRY_MS } from "../src/texStore.js";
 import { nextAt, due } from "../src/texStore/alarms.js";
 import { DEFAULT_ROUTINE_TIME_ZONE as DEFAULT_TIME_ZONE } from "../../../packages/shared/src/texShared/routines.cjs";
-import { savepoints } from "./savepoints.mjs";
+import { savepoints } from "./durableSqlite.mjs";
 
 let DatabaseSync = null;
 try {

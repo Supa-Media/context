@@ -8,7 +8,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { TexStore } from "../src/texStore.js";
 import { PLACED_PREFIX, placeOf } from "../src/texStore/move.js";
-import { savepoints } from "./savepoints.mjs";
+import { savepoints } from "./durableSqlite.mjs";
 
 /** `node:sqlite` in the Durable Object's `sql.exec(...).toArray()` shape. */
 export function durableSql() {

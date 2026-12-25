@@ -9,7 +9,7 @@ import { schedule, cancel, settle, retry, due, nextAt, MAX_DUE, MAX_PAYLOAD_BYTE
 import { texObjects, TexObjectRefused } from "../src/texStore/objects.js";
 import { serveTexStore, texTimers } from "../src/texStore/wire.js";
 import { TexStore, RETRY_MS } from "../src/texStore.js";
-import { savepoints } from "./savepoints.mjs";
+import { savepoints } from "./durableSqlite.mjs";
 
 let DatabaseSync = null;
 try {

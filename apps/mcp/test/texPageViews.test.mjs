@@ -7,7 +7,7 @@ import { TexStore } from "../src/texStore.js";
 import { logChatOf, pageViews, sectionsForKinds } from "../src/texStore/pageViews.js";
 import { PAGE_LIVE_PATH, PAGE_VIEWER_HEADER } from "../src/texStore/pageLive.js";
 import { arrivedSql, durableSql } from "./texStoreFixture.mjs";
-import { savepoints } from "./savepoints.mjs";
+import { savepoints } from "./durableSqlite.mjs";
 
 /** A chat's log with `texLedger`'s read: `before` newest first, `kinds`, `limit`, `slim`. */
 function fakeLedger(chats) {

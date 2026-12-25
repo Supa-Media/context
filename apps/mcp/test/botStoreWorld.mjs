@@ -28,7 +28,7 @@ import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { durableSql } from "./texStoreFixture.mjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
-import { savepoints } from "./savepoints.mjs";
+import { savepoints } from "./durableSqlite.mjs";
 
 export const SECRET = "gateway-secret-for-tests-only-0123456789";
 export const noteId = (n) => `0199a000-0000-7000-8000-${String(n).padStart(12, "0")}`;

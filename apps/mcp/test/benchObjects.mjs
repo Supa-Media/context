@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { BenchStore } from "../src/searchBench/store.js";
 import { benchUserOf } from "../src/searchBench/world.js";
 import { MEANING_DIMENSIONS, MEANING_MODEL } from "../src/search/meaning/embed.js";
-import { savepoints } from "./savepoints.mjs";
+import { savepoints } from "./durableSqlite.mjs";
 
 /** An object's SQLite, in memory, as a Durable Object's `sql`, with `deleteAll`'s table drop. */
 function objectSqlite() {
