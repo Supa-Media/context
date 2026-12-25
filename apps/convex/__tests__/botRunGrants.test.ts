@@ -317,15 +317,16 @@ describe("a longer grant, for a computer kept for the person's bots", () => {
     expect(await sessionFor(t, accessToken)).toBeNull();
   });
 
-  test("is an hour with any switch off, and for a helper", async () => {
+  test("is an hour with any switch off, for a run and for a helper; on, a helper has the two hours too", async () => {
     for (const off of NEEDED) {
       const { t, nora, supa } = await world();
       for (const flag of NEEDED) await grantPerRun(t, nora, flag === off ? "off" : "everyone", flag);
-      expect(await hours(t, run(supa)), off).toBe(1);
+      for (const helper of [false, true]) expect(await hours(t, run(supa, { helper })), off).toBe(1);
     }
     const { t, nora, supa } = await world();
     for (const flag of NEEDED) await grantPerRun(t, nora, "everyone", flag);
-    expect(await hours(t, run(supa, { helper: true }))).toBe(1);
+    expect(await hours(t, run(supa, { helper: true }))).toBe(2);
+    expect(await hours(t, run(supa, { helper: true, long: undefined }))).toBe(1);
   });
 });
 
