@@ -181,7 +181,8 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
   by its grant's hash, so no other run is.
 - **Context alone tells the person a limit was met**, once a day for a bot's own limit and once a day for the person's own
   cap, which Tex meets and reports by name (`daily_cap`). The mark is the workspace's, so a person with bots in two
-  workspaces can hear of their cap in each. A turn a limit stopped before it acted waits for the day; one that acted is
+  workspaces can hear of their cap in each. Since 2026-12-25 no count of turns is a limit on a bot
+  ([bot-door](./bot-door.md)), so only the first is met. A turn a limit stopped before it acted waits for the day; one that acted is
   never repeated.
 
 **What replacing it costs.** Handing Tex a lasting token for its bots would mean one leak acts as every bot. Falling back
