@@ -153,8 +153,15 @@ export function questionOf(said: string): string {
 export const askedWords = ({ from, title, excerpt = "" }: AskRow, people: PeopleMap): string =>
   `${nameOf(from, people)} asked${title == null ? "" : ` in ${title}`}: ${questionOf(excerpt)}`;
 
+/** Whoever is waited on has sent an update, and still owes the answer (Dev, 2026-12-24). */
+function updatedWords(id: string, people: PeopleMap): string {
+  const name = nameOf(id, people);
+  return `${name === "someone" ? "Someone" : name} replied, not done yet`;
+}
+
 /** "Marlow owes Juniper an answer", for an ask on somebody else. */
-export function owesWords({ from, waiting_on }: AskRow, me: string, people: PeopleMap): string {
+export function owesWords({ from, waiting_on, progress }: AskRow, me: string, people: PeopleMap): string {
+  if (progress === true) return updatedWords(waiting_on, people);
   if (from === "" || from === waiting_on || people[from] === undefined) return `Waiting on ${nameOf(waiting_on, people)}`;
   return `${nameOf(waiting_on, people)} owes ${from === me ? "you" : nameOf(from, people)} an answer`;
 }
@@ -164,6 +171,7 @@ export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: b
   if (row.refused === true) return { words: NOT_GONE, waiting: true };
   if (row.state === "closed") return { words: closedWords(row, me, people), waiting: false };
   if (row.waiting_on === me) return { words: "Waiting on you", waiting: true };
+  if (row.waiting_on !== null && row.progress === true) return { words: updatedWords(row.waiting_on, people), waiting: true };
   if (row.waiting_on !== null) return { words: `Waiting on ${nameOf(row.waiting_on, people)}`, waiting: true };
   const app = appOf(row.last_app);
   const by = row.last_from === me ? (app === null ? "You: " : `${app}, for you: `) : two ? `${nameOf(row.last_from, people)}: ` : "";
@@ -216,8 +224,9 @@ export function marked(text: string, q: string): { before: string; hit: string; 
 }
 
 /** Under a thread's last question: who it waits on and since when, or when it was answered. */
-export function tailWords(thread: Pick<ThreadRow, "state" | "waiting_on" | "since">, me: string, people: PeopleMap, now: number): string | null {
+export function tailWords(thread: Pick<ThreadRow, "state" | "waiting_on" | "since" | "progress">, me: string, people: PeopleMap, now: number): string | null {
   if (thread.state === "closed" || thread.waiting_on === null) return null;
+  if (thread.waiting_on !== me && thread.progress === true) return updatedWords(thread.waiting_on, people);
   const who = thread.waiting_on === me ? "you" : nameOf(thread.waiting_on, people);
   return `Waiting on ${who}${thread.since === null ? "" : ` since ${messageTime(thread.since, now)}`}`;
 }

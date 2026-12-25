@@ -87,7 +87,9 @@ Each of those jobs says `continue-on-error`, because a job that calls a reusable
 workflow cannot, and the verdict lets their failure or timeout through
 (`DOES_NOT_HOLD` in `scripts/full-checks.mjs`). The machine runner's Linux tests
 and its end-to-end run still hold the deploy, and
-`release-machine-runner.yml` runs the Mac tests before it publishes.
+`release-machine-runner.yml` runs the Mac tests before it publishes. It publishes
+only when `publish` is ticked, so signing can be tried without a release: every
+runner that updates itself has a published one within hours, and none goes back.
 
 What would break if "simplified":
 

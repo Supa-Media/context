@@ -12,6 +12,7 @@
  * A whole copy (`snapshot`) owes the person objects nothing: copying every person's reach is its own step.
  */
 
+import { GRANT_FACTS_PUT } from "./grantFacts.js";
 import { serveBotLogins } from "./botLogins.js";
 import { ACCESS_OPS, AccessRowRefused, ROW_KEYS, aliasList } from "./access.js";
 
@@ -115,6 +116,8 @@ export async function serveMembersCall(store, op, fields) {
   const transact = typeof store.transact === "function" ? store.transact : (work) => work();
   const workspaceId = fields.workspaceId;
   switch (op) {
+    case GRANT_FACTS_PUT:
+      return store.grantFacts ? Response.json(transact(() => store.grantFacts.put(fields.rows, fields.at))) : null;
     case ACCESS_OPS.MEMBERS_PUT: {
       const kept = transact(() => {
         keepIdentity(store, fields.workspace);
