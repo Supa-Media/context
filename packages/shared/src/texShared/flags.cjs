@@ -319,6 +319,8 @@ const FLAGS = Object.freeze({
   "bots.turns-on-computers": { label: "A bot's own turns on a computer", description: "A bot on Tex whose card says runs_on: computer thinks there. Off: the bot runner starts it there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
   "bots.work-list": { label: "One work list", description: "A bot's threads and Tex's long jobs are one list, kept by the orchestrator. Off: today's threads and jobs.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "tex.no-group-lending": { label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
+  "tex.group-chat-cards": { label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },
   "tex.group-roster": { label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
 });
 
