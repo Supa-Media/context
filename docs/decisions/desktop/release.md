@@ -16,8 +16,9 @@ workflow, started by hand on `main`, and succeeded, from a commit that is on
 `main`, with the eight files expected, all of one version, above every version
 released before. A branch could change the workflow that signs, and nobody checks
 a Linux file's signature, so an unmerged branch's run is never released. On a Mac
-first, `packaging/check-signed.sh` checks that both apps and both disk images are
-signed as the released app is and notarized, and only those exact files go out.
+first, `packaging/check-signed.sh` checks that the app in each of the four files
+is signed as the released app is and notarized, and that the disk images'
+signatures hold, and only those exact files go out.
 `publish.test.mjs` tries each refusal.
 
 - The version is `<major>.<minor>.<run number>`, as for Electron, and from the
