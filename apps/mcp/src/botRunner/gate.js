@@ -371,8 +371,19 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
 
   let session;
   let store;
+  // `resolveSession` turns every control-plane failure into a 401, so the failure itself is kept to tell busy from refused.
+  let unanswered = null;
+  const watched = Object.create(controlPlane);
+  watched.resolveSession = async (...args) => {
+    try {
+      return await controlPlane.resolveSession(...args);
+    } catch (error) {
+      unanswered = error;
+      throw error;
+    }
+  };
   try {
-    session = await resolve(grant.accessToken, null, controlPlane);
+    session = await resolve(grant.accessToken, null, watched);
     if (session.workspaceId !== (typeof grant.workspaceId === "string" ? grant.workspaceId : body.workspaceId)) return { skipped: end("wrong workspace") };
     if (where.helper === true && helperOfClient(session.actorClientId) !== body.bot) return { skipped: end("not marked") };
     store = await openStore(session, env, controlPlane);
@@ -384,7 +395,7 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
     // the person object resolves carries no personal workspace to read the name from, and without it no card is theirs.
     if (store.actor.name === null) store.actor.name = `@${owner}`;
   } catch (error) {
-    return { skipped: end(passing(error) ? "workspace busy" : "no session") };
+    return { skipped: end(passing(unanswered ?? error) ? "workspace busy" : "no session") };
   }
 
   let card = null;

@@ -12,6 +12,7 @@ import { harnessInjection, credentialShaped, INJECTED_PLACEHOLDER } from "../src
 import { runAskOf } from "../src/botRunner/appRoute.js";
 import { runnerCard } from "../src/botRunner/cards.js";
 import { ControlPlaneError } from "../src/controlPlane/client.js";
+import { resolveSession } from "../src/session.js";
 
 const WS = "workspace1";
 const TOKEN = "cat_" + "a".repeat(64);
@@ -263,12 +264,14 @@ test("a real refusal after a 503, or a refused request, still reads as no grant"
 });
 
 test("a session Context could not resolve just then is busy, and its grant ends", async () => {
-  const { deps, calls } = harness();
-  deps.resolve = async () => {
-    throw new ControlPlaneError("status 503", 503);
-  };
-  assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, "workspace busy");
-  assert.equal(calls.ended, 1);
+  // The real `resolveSession`, which answers every control-plane failure as a 401 of its own.
+  for (const [answer, skip] of [[async () => { throw new ControlPlaneError("status 503", 503); }, "workspace busy"], [async () => null, "no session"]]) {
+    const { deps, calls } = harness();
+    deps.resolve = resolveSession;
+    deps.controlPlane.resolveSession = answer;
+    assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, skip);
+    assert.equal(calls.ended, 1);
+  }
 });
 
 test("at its limit the bot pauses, mails its person once, and its raise counts", async () => {
