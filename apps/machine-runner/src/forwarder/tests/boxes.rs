@@ -181,6 +181,63 @@ async fn a_box_reaches_its_forwarder_and_nothing_else() {
     r.boxed.close().await;
 }
 
+// Threat: "two boxes talk to each other, or one to the machine under the server, over a socket that no network holds".
+#[tokio::test(flavor = "multi_thread")]
+async fn a_box_opens_only_the_sockets_its_tools_use() {
+    if !wanted() {
+        return;
+    }
+    let (_d, state) = server().await;
+    let (url, _seen) = canned("text/plain", "hello").await;
+    let r = run(&state, "run_sockets", &url, serde_json::json!({})).await;
+    let each = "import ctypes, socket
+opened = set()
+for family in range(64):
+    for kind in range(1, 11):
+        for protocol in range(32):
+            try: socket.socket(family, kind, protocol).close()
+            except OSError: continue
+            opened.add((family, protocol) if family == 16 else family)
+# A machine without IPv6 has no 10.
+print(sorted(map(str, opened - {10})))
+libc = ctypes.CDLL(None, use_errno=True)
+# The kernel reads the low 32 bits: these are vsock, and netlink's audit, to it.
+for args in ((40 | 1 << 32, 1, 0), (16, 3, 9 | 1 << 32)):
+    print(libc.syscall(ctypes.c_long(SOCKET), *(ctypes.c_long(a) for a in args)))
+for call in (425, 426, 427): print(libc.syscall(ctypes.c_long(call), 1, 0), ctypes.get_errno())";
+    let number = libc::SYS_socket.to_string();
+    let out = r
+        .says("python3", &["-c", &each.replace("SOCKET", &number)])
+        .await;
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "['(16, 0)', '1', '2']\n-1\n-1\n-1 38\n-1 38\n-1 38\n",
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    // A 32-bit program that opens a socket the 32-bit way: it ends with 42 when it could, and it can outside a box.
+    #[cfg(target_arch = "x86_64")]
+    {
+        let old = "7f454c460101010000000000000000000200030001000000548004083400000000000000000000003400200001000000000000000100000000000000008004080080040873000000730000000500000000100000\
+                   6a006a016a0189e16a015b6a6658cd806a2a5b85c079036a075b6a0158cd80"
+            .replace(' ', "");
+        let script = format!(
+            "cd \"$(mktemp -d)\"; python3 -c 'open(\"old\", \"wb\").write(bytes.fromhex(\"{old}\"))'; chmod +x old; ./old; echo $?"
+        );
+        let here = std::process::Command::new("bash")
+            .args(["-c", &script])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&here.stdout), "42\n");
+        let out = r.says("bash", &["-c", &script]).await;
+        let said = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        assert!(!said.is_empty() && said != "42", "{said}");
+        eprintln!("a 32-bit program in a box ended with {said}");
+    }
+    r.boxed.close().await;
+}
+
 // Threat: "one run reads another's files, grant or processes, or a login of the server's".
 #[tokio::test(flavor = "multi_thread")]
 async fn a_box_sees_no_other_run_and_leaves_only_its_conversation() {

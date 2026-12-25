@@ -283,12 +283,16 @@ fn main() {
         .block_on(run_main(args))
 }
 
+/// What a server's worker starts is a box, never a run beside it, so it alone keeps what podman needs
+/// (`account::become_account`).
+fn starts_only_boxes(command: &Command) -> bool {
+    matches!(command, Command::Work { server: true })
+}
+
 /// Leaves root when told to, and keeps the two halves of the system service closed to other programs.
 fn settle_in(args: &Args) -> Result<()> {
     if let Some(name) = &args.account {
-        // What the worker of a server starts is a box, never a run beside it.
-        let boxes = matches!(args.command, Command::Work { server: true, .. });
-        guard::leave_root(name, boxes)?;
+        guard::leave_root(name, starts_only_boxes(&args.command))?;
     }
     match args.command {
         Command::Keep { .. } => account::seal_process(),
@@ -613,6 +617,26 @@ mod tests {
         let wrapped = goodbye_error(Revoked).context("run");
         assert_eq!(exit_code(&wrapped), 3);
         assert!(format!("{:#}", goodbye_error(Revoked)).contains("context-machine pair"));
+    }
+
+    // Threat: "a part of the service that needn't gain rights keeps the way to them".
+    #[test]
+    fn only_a_servers_worker_may_still_gain_rights() {
+        let of = |words: &str| {
+            let words = format!("context-machine --as somebody {words}");
+            starts_only_boxes(&Args::try_parse_from(words.split(' ')).unwrap().command)
+        };
+        assert!(of("work --server"));
+        for other in [
+            "work",
+            "keep",
+            "keep --server",
+            "guard --for sam --server",
+            "run --boxes",
+            "key",
+        ] {
+            assert!(!of(other), "{other}");
+        }
     }
 
     #[test]
