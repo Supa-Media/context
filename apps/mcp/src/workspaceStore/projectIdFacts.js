@@ -37,6 +37,7 @@
  *    Answered from the index, each project also carries its `lifecycle` where the index can tell it for certain
  *    (`projectSheets.js` `lifecycleOf`); in shadow, `lifecycleCheck` names up to `LIFECYCLE_CHECKS` lifecycles it
  *    would have served, for the gateway to compare with the sheets as stored.
+ *    With `sheets: false` an answer from the index carries no lifecycle and none is looked for: the projects alone.
  *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
  */
 
@@ -278,13 +279,14 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
       return { served: true, paths };
     },
 
-    projectList({ label, index: switched }, sees) {
+    projectList({ label, index: switched, sheets: wanted = true }, sees) {
       const own = isOwn(ownLabels(label));
       const listed = (holders) => holders.filter(({ path, id }) => sees(path) && own(id));
       const mode = index === null ? "off" : projectIndexMode(switched);
       if (mode === "off") return { served: true, projects: listed(idHolders()) };
       if (mode === "serve") {
         const indexed = index.holders();
+        if (indexed !== null && wanted === false) return { served: true, projects: listed(indexed), index: { answered: "index" } };
         if (indexed !== null) {
           const { projects, lifecycles } = withLifecycles(listed(indexed), sees);
           return { served: true, projects, index: { ...index.health(), lifecycles, answered: "index" } };

@@ -75,6 +75,7 @@ async function world(notes, { flag = "on" } = {}) {
   raw.rows.setEncryption("none");
   raw.rows.markBackfilled(1);
   const folders = ["bots", "organization", "inbox", "areas"].map((prefix) => ({ prefix, visibility: "team" }));
+  for (const { prefix } of folders) folder(prefix);
   const set = { version: 5, rows: folders.map(({ prefix }) => ({ token: rowIds.get(prefix) ?? prefix, kind: "folder", path: prefix, base: "team", grantees: [] })), pending: [], accounts: false, sealsChats: false, moving: 0 };
   const accessRows = withChatSeal(set.rows.map((row) => ({ path: row.path, noteId: row.token, kind: row.kind, base: row.base, grantees: [] })));
   const rulesOf = (audience) => ({ accessVersion: 5, folders: renderAccess(accessRows, audience).rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis })), notes: [] });

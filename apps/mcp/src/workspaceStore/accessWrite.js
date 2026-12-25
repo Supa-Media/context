@@ -111,9 +111,13 @@ export const isBuiltIn = (grantee) => grantee.kind === "members" || grantee.kind
 function tierChange(ctx, row, heldList, tier, actor) {
   const list = tier === "team" && actor.role !== "owner" ? heldList : heldList.filter((grantee) => !isBuiltIn(grantee));
   if (row.kind === "folder" || list.length > 0) return { base: tier, list };
-  const folders = ctx.access.render("member", undefined, ctx.now)?.folders ?? [];
-  const inherited = visibilityOf(row.path, folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })));
-  return { base: tier === inherited ? null : tier, list };
+  return { base: folderTiers(ctx, row.path).every((inherited) => tier === inherited) ? null : tier, list };
+}
+
+/** What the folders above `path` give it, now and once no record closes any of them (`accessRows.js` `memberRules`). */
+export function folderTiers(ctx, path) {
+  const member = ctx.access.memberRules(ctx.now);
+  return [member?.rules, member?.lasting].map((rules) => visibilityOf(path, (rules?.folders ?? []).map((folder) => ({ prefix: folder.prefix, vis: folder.visibility }))));
 }
 
 /** What a member reads `path` as in the access set held: its own setting, or the nearest folder's. */
@@ -225,9 +229,12 @@ export function writeAccess(ctx, body) {
   if (nextList.length > MAX_GRANTEES) return refusal("INVALID");
 
   // Who this write says is on the row or off it, whoever a push left out (`pushBehind.js`): everybody where a list is
-  // given, only the built-in grants where an owner sets a whole `tier`, which keeps the people named.
-  const says = (grantee) =>
-    mode === "set" && (body.tier === undefined ? listChanges : actor.role === "owner" && (grantee.kind === "members" || grantee.kind === "accounts"));
+  // given, those named where some are added, and only the built-in grants where an owner sets a whole `tier`, which
+  // keeps the people named.
+  const says = (grantee) => {
+    if (mode === "add") return asked.some((named) => keyOf(named) === keyOf(grantee));
+    return body.tier === undefined ? listChanges : actor.role === "owner" && (grantee.kind === "members" || grantee.kind === "accounts");
+  };
   ctx.access.forgetLeftOut((entry) => entry.token === token && says(entry));
 
   // Who this object last put on the row, where the set held says otherwise: the control plane is told of them too.

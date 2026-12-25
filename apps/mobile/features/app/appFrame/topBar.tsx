@@ -39,6 +39,7 @@ export function frameTopBar({
   hasExplorer,
   columnTools,
   explorerWidth,
+  explorerInPage,
   toggleExplorer,
   pulled = null,
 }: {
@@ -61,6 +62,8 @@ export function frameTopBar({
   hasExplorer: boolean;
   columnTools: ColumnToolsSlot | null;
   explorerWidth: number;
+  /** `CardTop`'s `inPage`. */
+  explorerInPage?: boolean;
   toggleExplorer: () => void;
   /** How far a finger has pulled the phone's page, and this bar with it, to the right (`PageSwipe`); `null` at rest. */
   pulled?: Animated.Value | null;
@@ -258,7 +261,7 @@ export function frameTopBar({
         one card on the chrome rather than tabs hanging from a bar that spans the window.
       */}
       {compact ? null : (
-        <CardTop {...NOT_A_HANDLE} open={columnHead} sideWidth={explorerWidth} style={styles.topCard} testID="frame-note-card-top">
+        <CardTop {...NOT_A_HANDLE} open={columnHead} inPage={explorerInPage} sideWidth={explorerWidth} style={styles.topCard} testID="frame-note-card-top">
           <View style={styles.topCardRule} />
           {tabs == null ? (
             <View style={styles.topCardFill} />

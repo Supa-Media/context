@@ -29,6 +29,7 @@ export interface RecorderInternals {
   sessionKey: string;
   owner: string;
   epoch: number;
+  account: string | null;
   chunkIndex: number;
   chunkStartOffsetMs: number;
   chunkStartedAtMs: number;

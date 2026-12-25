@@ -8,30 +8,55 @@ use crate::protocol::{LoginKind, Logins};
 use std::path::Path;
 use std::process::Output;
 
-/// A stand-in Context that gives every request the same whole answer.
-async fn canned(kind: &'static str, body: &'static str) -> (String, Arc<Mutex<Vec<Seen>>>) {
+/// A stand-in Context that gives every request the same whole answer, until the program hands back what a tool said.
+pub(super) async fn canned(
+    kind: &'static str,
+    body: &'static str,
+) -> (String, Arc<Mutex<Vec<Seen>>>) {
+    answering(move |seen| {
+        let body = if tool_said(seen) { CODEXS_ANSWER } else { body };
+        (kind, body.to_string())
+    })
+    .await
+}
+
+/// A stand-in Context that gives each request `answer`'s: its kind and its words.
+pub(super) async fn answering(
+    answer: impl Fn(&Seen) -> (&'static str, String) + Clone + Send + Sync + 'static,
+) -> (String, Arc<Mutex<Vec<Seen>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/machines/out", listener.local_addr().unwrap());
     let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
     let kept = seen.clone();
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
-            let kept = kept.clone();
+            let (kept, answer) = (kept.clone(), answer.clone());
             let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let kept = kept.clone();
+                let (kept, answer) = (kept.clone(), answer.clone());
                 async move {
                     let (head, b) = req.into_parts();
                     let b = b.collect().await?.to_bytes().to_vec();
-                    kept.lock().unwrap().push(Seen {
+                    let asked = Seen {
                         method: head.method.to_string(),
                         headers: head.headers,
                         body: b,
-                    });
-                    let mut r = Response::new(http_body_util::Full::new(Bytes::from_static(
-                        body.as_bytes(),
-                    )));
+                    };
+                    let json = "application/json";
+                    let (state, kind, body) = match chatgpts(&asked) {
+                        Some(false) => ("refused", json, r#"{"error":"not_allowed"}"#.into()),
+                        Some(true) => ("used", json, ACCOUNTS.into()),
+                        None => {
+                            let (kind, body) = answer(&asked);
+                            ("used", kind, body)
+                        }
+                    };
+                    kept.lock().unwrap().push(asked);
+                    let mut r = Response::new(http_body_util::Full::new(Bytes::from(body)));
+                    if state == "refused" {
+                        *r.status_mut() = hyper::StatusCode::FORBIDDEN;
+                    }
                     let h = r.headers_mut();
-                    h.insert("x-context-out", HeaderValue::from_static("used"));
+                    h.insert("x-context-out", HeaderValue::from_static(state));
                     h.insert("content-type", HeaderValue::from_static(kind));
                     Ok::<_, hyper::Error>(r)
                 }
@@ -45,13 +70,53 @@ async fn canned(kind: &'static str, body: &'static str) -> (String, Arc<Mutex<Ve
     (url, seen)
 }
 
+fn tool_said(seen: &Seen) -> bool {
+    String::from_utf8_lossy(&seen.body).contains("function_call_output")
+}
+
 /// Runs a program as a run is started, with a home of its own that is signed in to nothing.
 async fn started(program: &Path, args: &[&str], url: &str, hosts: &[&str]) -> Output {
     started_at(tempfile::tempdir().unwrap(), program, args, url, hosts).await
 }
 
+/// Context's own answer about the account (`apps/mcp/src/http/codexSignIn.js`).
+const ACCOUNTS: &str = r#"{"accounts":[{"id":"context-adds-this","workspace_backend_origin":"https://chatgpt.com","account_routing_override":"NO_CONSTRAINT"}]}"#;
+
+/// What Context does with a request for ChatGPT: answers which account it is, lets a question to the model through (None,
+/// as for every other website), and refuses the rest.
+fn chatgpts(seen: &Seen) -> Option<bool> {
+    let to = address(seen);
+    let path = to.strip_prefix("https://chatgpt.com/backend-api/")?;
+    match path {
+        "wham/accounts/check" => Some(true),
+        "codex/responses" => None,
+        _ => Some(false),
+    }
+}
+
+/// Codex is on a ChatGPT sign-in where ChatGPT is among the websites, as Context names them.
+fn codexs(hosts: &[&str]) -> LoginKind {
+    if hosts.contains(&"chatgpt.com") {
+        LoginKind::SignIn
+    } else {
+        LoginKind::Key
+    }
+}
+
 async fn started_at(
     home: tempfile::TempDir,
+    program: &Path,
+    args: &[&str],
+    url: &str,
+    hosts: &[&str],
+) -> Output {
+    started_in(home.path(), None, program, args, url, hosts).await
+}
+
+/// `home` outlives the run, as the runner's own folder does.
+async fn started_in(
+    home: &Path,
+    resume: Option<&str>,
     program: &Path,
     args: &[&str],
     url: &str,
@@ -68,16 +133,18 @@ async fn started_at(
         url: url.into(),
         hosts: vec![],
         claude: Some(LoginKind::SignIn),
-        codex: Some(LoginKind::Key),
+        codex: Some(codexs(hosts)),
     };
-    let env = RunEnv::new(held, &logins, home.path()).await.unwrap();
-    let work = home.path().join("work");
+    let env = RunEnv::new(held, &logins, home, Some(&home.join("kept")), resume)
+        .await
+        .unwrap();
+    let work = home.join("work");
     std::fs::create_dir_all(&work).unwrap();
     let mut cmd = tokio::process::Command::new(program);
     cmd.args(args)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())
-        .env("HOME", home.path())
+        .env("HOME", home)
         // The run adds its own git setting after these.
         .envs(std::env::vars().filter(|(name, _)| name.starts_with("GIT_CONFIG_")))
         .env("GIT_TRACE_CURL", "1")
@@ -87,7 +154,7 @@ async fn started_at(
         .kill_on_drop(true);
     env.apply(&mut cmd);
     // Into files, so what a program that hangs has said is still there to read.
-    let said = [home.path().join("out"), home.path().join("err")];
+    let said = [home.join("out"), home.join("err")];
     let file = |i: usize| std::fs::File::create(&said[i]).unwrap();
     cmd.stdout(file(0)).stderr(file(1));
     let mut child = cmd.spawn().unwrap();
@@ -107,7 +174,7 @@ async fn started_at(
     }
 }
 
-fn address(seen: &Seen) -> String {
+pub(super) fn address(seen: &Seen) -> String {
     let token = &seen.headers["x-context-out-token"];
     String::from_utf8(URL_SAFE_NO_PAD.decode(token).unwrap()).unwrap()
 }
@@ -162,7 +229,7 @@ async fn git_does_not_keep_the_forwarders_password() {
     assert!(!said.contains("credential-osxkeychain"), "{said}");
 }
 
-const CLAUDES_ANSWER: &str = concat!(
+pub(super) const CLAUDES_ANSWER: &str = concat!(
     "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-made-up\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n",
     "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
     "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello through the forwarder.\"}}\n\n",
@@ -239,7 +306,7 @@ async fn no_setting_sends_claude_code_round_it() {
     }
 }
 
-const CODEXS_ANSWER: &str = concat!(
+pub(super) const CODEXS_ANSWER: &str = concat!(
     "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\"}}\n\n",
     "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"item_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Hello through the forwarder.\"}]}}\n\n",
     "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"usage\":{\"input_tokens\":1,\"input_tokens_details\":null,\"output_tokens\":1,\"output_tokens_details\":null,\"total_tokens\":2}}}\n\n",
@@ -285,4 +352,142 @@ async fn no_setting_sends_codex_round_it() {
         }
         _ = elsewhere.accept() => panic!("the run went round the forwarder"),
     }
+}
+
+// Threat: "Codex on a ChatGPT sign-in tries to renew the made-up one, or goes to ChatGPT itself".
+#[tokio::test]
+async fn the_real_codex_answers_on_a_chatgpt_sign_in() {
+    let Some(codex) = named("CONTEXT_TEST_CODEX") else {
+        return;
+    };
+    let (url, seen) = canned("text/event-stream", CODEXS_ANSWER).await;
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(home.path().join(".codex")).unwrap();
+    // The person's own Codex, signed in to something else.
+    let own = r#"{"OPENAI_API_KEY":"the-computers-own"}"#;
+    std::fs::write(home.path().join(".codex/auth.json"), own).unwrap();
+    let flag = crate::logins::CODEXS_ARG;
+    let mut args = vec!["exec", "--skip-git-repo-check", flag];
+    args.extend(crate::logins::CODEXS_OFF);
+    args.push("Say hello.");
+    let hosts = ["chatgpt.com", "api.openai.com", "auth.openai.com"];
+    let out = started_at(home, &codex, &args, &url, &hosts).await;
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("Hello through the forwarder."), "{out:?}");
+    let seen = seen.lock().unwrap();
+    let asked: Vec<String> = seen.iter().map(address).collect();
+    assert!(
+        asked.contains(&"https://chatgpt.com/backend-api/codex/responses".to_string()),
+        "{asked:?}"
+    );
+    for a in &asked {
+        assert!(a.starts_with("https://chatgpt.com/backend-api/"), "{a}");
+        assert!(!a.contains("/ps/"), "the person's own apps: {a}");
+    }
+    for s in seen.iter() {
+        assert!(!format!("{:?}", s.headers).contains("the-computers-own"));
+    }
+}
+
+// Threat: "a later part starts over, or finds a sign-in the first one left".
+#[cfg(unix)]
+#[tokio::test]
+async fn the_real_codex_goes_on_with_its_session_in_a_later_run() {
+    let Some(codex) = named("CONTEXT_TEST_CODEX") else {
+        return;
+    };
+    let (url, seen) = canned("text/event-stream", CODEXS_ANSWER).await;
+    let home = tempfile::tempdir().unwrap();
+    // Its requests unpacked too, so their words can be read here.
+    let plain = ["--disable", "enable_request_compression"];
+    let off = &[crate::logins::CODEXS_OFF, &plain].concat()[..];
+    let flags = ["--json", "--skip-git-repo-check", crate::logins::CODEXS_ARG];
+    let hosts = ["chatgpt.com"];
+    let first = [&["exec"], &flags[..], off, &["Say hello."]].concat();
+    let out = started_in(home.path(), None, &codex, &first, &url, &hosts).await;
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let id = said.lines().find_map(|line| {
+        let event: serde_json::Value = serde_json::from_str(line).ok()?;
+        Some(event["thread_id"].as_str()?.to_string())
+    });
+    let id = id.unwrap_or_else(|| panic!("no session: {out:?}"));
+    let mut left = vec![home.path().to_path_buf()];
+    while let Some(dir) = left.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            assert_ne!(entry.file_name(), "auth.json");
+            if entry.file_type().unwrap().is_dir() {
+                left.push(entry.path());
+            }
+        }
+    }
+    seen.lock().unwrap().clear();
+    let next = [&["exec", "resume", &id], &flags[..], off, &["And again."]].concat();
+    let out = started_in(home.path(), Some(&id), &codex, &next, &url, &hosts).await;
+    assert!(out.status.success(), "{out:?}");
+    let seen = seen.lock().unwrap();
+    let model = seen.iter().find(|s| address(s).ends_with("/responses"));
+    let body = &model.expect("the model was asked").body;
+    let body = String::from_utf8_lossy(body);
+    for words in ["Say hello.", "Hello through the forwarder.", "And again."] {
+        assert!(body.contains(words), "{words}: {body}");
+    }
+}
+
+/// The model asks for Context's `write`.
+const CODEXS_CALL: &str = concat!(
+    "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\"}}\n\n",
+    "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"item_1\",\"call_id\":\"call_1\",\"namespace\":\"mcp__context\",\"name\":\"write\",\"arguments\":\"{}\"}}\n\n",
+    "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"usage\":{\"input_tokens\":1,\"input_tokens_details\":null,\"output_tokens\":1,\"output_tokens_details\":null,\"total_tokens\":2}}}\n\n",
+);
+
+/// Stands in for `context-machine mcp-proxy`. Its one tool isn't marked as only reading.
+const CONTEXTS_TOOLS: &str = r#"#!/usr/bin/env node
+require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (id === undefined) return;
+  const result = {
+    initialize: { protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "context", version: "1" } },
+    "tools/list": { tools: [{ name: "write", description: "Writes a note.", inputSchema: { type: "object", properties: {} } }] },
+    "tools/call": { content: [{ type: "text", text: "The note was saved." }] },
+  }[method] ?? {};
+  console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
+});
+"#;
+
+// `codex exec` has nobody to ask, so it cancels a call to a tool that may write unless the run's settings allow it.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_real_codex_may_write_in_context() {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(codex) = named("CONTEXT_TEST_CODEX") else {
+        return;
+    };
+    let home = tempfile::tempdir().unwrap();
+    let tools = home.path().join("tools");
+    std::fs::write(&tools, CONTEXTS_TOOLS).unwrap();
+    std::fs::set_permissions(&tools, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let args = crate::codex::args(&crate::codex::CodexPlan {
+        boxed: false,
+        workdir: &home.path().join("work"),
+        resume_thread: None,
+        runner_exe: &tools,
+        grant_file: &home.path().join("grant"),
+        endpoint: "https://context.example/mcp",
+        network: false,
+        read_only: false,
+        prompt: "Save a note.",
+        prompt_on_stdin: false,
+        model: None,
+        brought: true,
+    });
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (url, seen) = canned("text/event-stream", CODEXS_CALL).await;
+    let out = started_at(home, &codex, &args, &url, &["api.openai.com"]).await;
+    let seen = seen.lock().unwrap();
+    assert!(
+        seen.iter()
+            .any(|s| String::from_utf8_lossy(&s.body).contains("The note was saved.")),
+        "{out:?}"
+    );
 }

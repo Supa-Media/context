@@ -68,6 +68,11 @@ function heldVisibility(held, path) {
   for (const note of held.notes) overrides.set(note.path, note.visibility);
   return effectiveVisibility(path, held.folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides);
 }
+/** Whether `path` is private only while a record stands (`accessRows.js` `memberRules`). */
+function closedForNow(ctx, path) {
+  const member = ctx.access?.memberRules?.(ctx.now) ?? null;
+  return member !== null && member.lasting !== member.rules && heldVisibility(member.lasting, path) !== "private";
+}
 const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
 /**
@@ -77,7 +82,8 @@ const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf(
  *  - its folder is a live folder here (standing up folders, and a built-in folder's default name, are not done here);
  *  - nothing live holds the path, and no live row holds the note id (a name taken is the control plane's to name);
  *  - the note is no wider here than the writer asked (`tier`): a note meant to be private is adopted only where the
- *    rules held here already make it private, so no reader of the object sees it before its narrowing lands.
+ *    rules held here already make it private, and not only for as long as a record stands (`apartRows.js`), so no reader
+ *    of the object sees it before its narrowing lands.
  */
 function adopt(ctx, body) {
   if (!text(body.path)) throw new WriteOpRefused("an adoption names its path");
@@ -114,7 +120,7 @@ function adopt(ctx, body) {
   if (ctx.rows.byNoteId(noteId) !== null) return deferred("note_id_held");
   const held = ctx.rows.rules("member");
   if (held === null) return deferred("no_rules");
-  if (body.tier === "private" && heldVisibility(held, path) !== "private") return deferred("wider_here");
+  if (body.tier === "private" && (heldVisibility(held, path) !== "private" || closedForNow(ctx, path))) return deferred("wider_here");
 
   let stood = null;
   if (parent !== "" && folder === null) {

@@ -22,6 +22,7 @@
 
 import { renderAccess } from "../privacy/rowAccess.js";
 import { WorkspaceRowRefused } from "./rows.js";
+import { apartRows, settledRows } from "./apartRows.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 
@@ -146,11 +147,13 @@ export function checkAccessSet(set) {
 /**
  * The rows a reader judges by, from a set and the object's tree rows, as `accessRowsOf` builds them in the control
  * plane: each row at its live path (or the path sent), in path order, then the private pending paths no row holds,
- * then `accounts` grants dropped outside the pinned workspace, then the chat homes sealed where they are.
+ * then `accounts` grants dropped outside the pinned workspace, then the paths more than one row speaks for settled
+ * (`standing`: `apartRows.js` `settledRows`), then the chat homes sealed where they are.
  */
-export function judgedAccessRows(set, livePath, now) {
+export function judgedAccessRows(set, livePath, now, standing = undefined) {
   const placed = set.rows.map((row) => ({
     path: livePath(row) ?? row.path,
+    sentAt: row.path,
     noteId: row.token,
     kind: row.kind,
     ...(row.base !== null ? { base: row.base } : {}),
@@ -171,7 +174,7 @@ export function judgedAccessRows(set, livePath, now) {
   // under `tex/groups/` of the workspace it was bound to (`lib/nodes/sealedChats.ts` `withSealedChats`).
   const root = fold(CHAT_HOMES_FOLDER);
   const out = [];
-  for (const row of honoured) {
+  for (const row of settledRows(honoured, standing)) {
     if (fold(row.path) === root) continue;
     if (!fold(row.path).startsWith(`${root}/`)) {
       out.push(row);
@@ -231,6 +234,7 @@ export function compareRules(rendered, held) {
 
 export function workspaceAccess(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
+  const apart = apartRows(sql);
   const meta = (name) => all(sql.exec("SELECT value FROM ws_meta WHERE name = ?", name))[0]?.value ?? null;
   const setMeta = (name, value) => sql.exec("INSERT INTO ws_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", name, value);
   /** The object's own live row for an access record, by its note id or (a folder with none) its row id. */
@@ -261,6 +265,34 @@ export function workspaceAccess(sql) {
       const key = `${row.kind}\u0000${row.token}`;
       return found.has(key) ? found.get(key) : livePath(row);
     };
+  };
+
+  /**
+   * How many live rows of each kind stand at each of `paths`: `[{kind, path, count}]`. A folder this object made
+   * (`treeOps.js` `objectRowId`) counts only while it is on record elsewhere: the control plane keeps it, or the folder
+   * it already had there, under an id of its own and names that in its sets, so the two are one folder.
+   */
+  const rowsAt = (paths) =>
+    all(
+      sql.exec("SELECT r.kind AS kind, r.path AS path, SUM(r.kind = 'file' OR r.note_id IS NOT NULL OR r.id NOT GLOB 'o_*' OR EXISTS (SELECT 1 FROM ws_apart a WHERE a.id = r.id AND a.path <> r.path)) AS count FROM json_each(?) p CROSS JOIN ws_rows r ON r.path = p.value AND r.gone = 0 GROUP BY r.path, r.kind", JSON.stringify([...new Set(paths)])),
+    );
+  /**
+   * What the object's own rules are settled by (`apartRows.js`): the rows in two places, but for those left to this
+   * object, and the paths the records `rows` speak for where a row with no record stands too.
+   */
+  const standing = (rows, live = livePaths()) => {
+    const speaking = new Map();
+    for (const row of rows) {
+      const path = live(row);
+      const key = `${row.kind}:${path ?? row.path}`;
+      speaking.set(key, (speaking.get(key) ?? 0) + (path === null ? 0 : 1));
+    }
+    const shared = rowsAt(rows.map((row) => live(row) ?? row.path)).filter((at) => Number(at.count) > (speaking.get(`${at.kind}:${at.path}`) ?? Infinity));
+    return { apart: apart.held().filter((row) => !row.stopped), shared: shared.map(({ kind, path }) => ({ kind, path })), gone: apart.gone() };
+  };
+  const judgedOf = (set, now) => {
+    const live = livePaths();
+    return judgedAccessRows(set, live, now, standing(set.rows, live));
   };
 
   const recordOf = (row) => ({ token: row.token, kind: row.kind, path: row.path, base: row.base ?? null, grantees: JSON.parse(row.grantees) });
@@ -347,8 +379,9 @@ export function workspaceAccess(sql) {
       }
       setMeta("access:set", JSON.stringify({ ...JSON.parse(header), version }));
       setMeta("access:minted", String(version));
-      // Whoever the record names is on the row again; the rest stay as they were (`accessWrite.js` says who it takes off).
-      this.forgetLeftOut((entry) => entry.token === record.token && record.grantees.some((grantee) => grantee.kind === entry.kind && grantee.id === entry.id));
+      // Whoever the record names, with no less than they were given, is on the row again; the rest stay as they were
+      // (`accessWrite.js` says who it takes off or gives another role).
+      this.forgetLeftOut((entry) => entry.token === record.token && record.grantees.some((grantee) => grantee.kind === entry.kind && grantee.id === entry.id && (grantee.role === entry.role || grantee.role === "edit")));
       return version;
     },
     /** A version the object minted for a change that leaves every record held as it is. Inside the caller's transaction. */
@@ -387,6 +420,13 @@ export function workspaceAccess(sql) {
       return all(sql.exec("SELECT token, kind, path FROM ws_access"))
         .map((row) => ({ kind: row.kind, sent: row.path, live: live(row) ?? row.path }))
         .filter((row) => row.live !== row.sent);
+    },
+    /** The rows and paths more than one place speaks for (`apartRows.js`), those left to this object too. */
+    apart,
+    standing,
+    /** Of `paths`, those two live rows of one kind have: `[{kind, path}]`. */
+    twoAt(paths) {
+      return rowsAt(paths).filter((at) => Number(at.count) > 1).map(({ kind, path }) => ({ kind, path }));
     },
     /** How an access record names the live row `id`: `{token, kind, path}`, or null. */
     rowOf(id) {
@@ -438,7 +478,7 @@ export function workspaceAccess(sql) {
      */
     judged(now = Date.now()) {
       const set = held();
-      return set === null ? null : judgedAccessRows(set, livePaths(), now);
+      return set === null ? null : judgedOf(set, now);
     },
     /**
      * `judged`, for only the rows that can give the account `userId` a name: those whose grantees mention them or the
@@ -461,7 +501,21 @@ export function workspaceAccess(sql) {
     /** The rules one audience would be judged by, rendered here from `set` (the held one by default), or null with none. */
     render(audience, set = held(), now = Date.now()) {
       if (set === null) return null;
-      return { ...renderedRules(judgedAccessRows(set, livePaths(), now), audience), accessVersion: set.version };
+      return { ...renderedRules(judgedOf(set, now), audience), accessVersion: set.version };
+    },
+    /**
+     * The member rules a change is decided by, or null with no set: `rules`, as `render`, and `lasting`, the same without
+     * what is closed only while two places speak for a row or a path (`apartRows.js`). A row that is private by such a
+     * closure alone needs a setting of its own to stay so. The two are one object where there is no such thing.
+     */
+    memberRules(now = Date.now()) {
+      const set = held();
+      if (set === null) return null;
+      const live = livePaths();
+      const settling = standing(set.rows, live);
+      const read = (by) => ({ ...renderedRules(judgedAccessRows(set, live, now, by), "member"), accessVersion: set.version });
+      const rules = read(settling);
+      return { rules, lasting: settling.shared.length > 0 || apart.any() ? read(undefined) : rules };
     },
     /**
      * Render from `set` and compare with the control plane's rules for each audience it sent (`{member?, guest?}`).

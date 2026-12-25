@@ -15,9 +15,10 @@ export interface JevFeature {
   onByDefault: boolean;
   /**
    * Requests one workspace may make per UTC day. The framework refuses past
-   * this, so a bug in a feature cannot turn into a bill.
+   * this, so a bug in a feature cannot turn into a bill. Null: counted and
+   * never refused, only for a feature something else already holds in dollars.
    */
-  dailyCallsPerWorkspace: number;
+  dailyCallsPerWorkspace: number | null;
   /**
    * Who may reach it. "premium": only a paying workspace, the plan pays for
    * inference. "everyone": every plan may, and `dailyCallsFree` (not
@@ -99,6 +100,18 @@ export const JEV_FEATURES = {
     // A busy group's day of texts; past it the Worker falls back to answering only when addressed.
     dailyCallsPerWorkspace: 2000,
     dailyCallsFree: 2000,
+    plan: "everyone",
+  },
+  /**
+   * The turns of a person's own bots that run on Tex (SUPA-367, `builtinModel.ts` `BOT_RUN_FEATURE`), all of them
+   * together: counted for the costs report and refused by no count (Dev2, 2026-12-25: "why do they have limits? they
+   * already have budgetary limits"). What stops a bot is its card's `daily_limit` in dollars, which the gateway asks
+   * before each run and each model call (`workspaceStore/texLimits.js`, `tools/texModel.js`).
+   */
+  botRun: {
+    label: "Bots on Tex",
+    onByDefault: true,
+    dailyCallsPerWorkspace: null,
     plan: "everyone",
   },
 } as const satisfies Record<string, JevFeature>;
