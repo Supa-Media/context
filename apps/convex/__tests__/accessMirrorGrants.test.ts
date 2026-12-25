@@ -8,10 +8,15 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { dropInObject, type GranteeDropper } from "../functions/accessMirrorGrants";
+import { gatewayRowsMirrorHandler } from "../functions/lib/gatewayRoutes/rowsMirror";
+import { flushMirror } from "../../mcp/src/workspaceStore/mirrorFlush.js";
+import { serveWrites } from "../../mcp/src/workspaceStore/serveWrites.js";
+import { HELD, NOTE, object, WS } from "../../mcp/test/pushedObject.mjs";
 import { addMember, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 async function world(home: "object" | "bucket") {
@@ -102,6 +107,61 @@ describe("a removed member's grants where the notes live in the object", () => {
     const { t, owner, shared, member } = await world("object");
     expect(await dropInObject(runner(t), { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner" }, null)).toBe("convex");
     expect(await grants(t, shared, member)).toEqual([]);
+  });
+});
+
+describe("changes to one person's grants, sent in the order they were made", () => {
+  /** The object itself (`apps/mcp`), its changes sent through the mirror's route one at a time. */
+  async function leaving() {
+    // The pushes Convex schedules for the object are not run here.
+    vi.useFakeTimers();
+    const { t, owner, shared, member } = await world("object");
+    const planId = await t.run((ctx) => ctx.db.insert("nodes", { workspaceId: shared, noteId: NOTE, path: HELD.path, name: "plan.md", kind: "file", observedAt: 1 }));
+    const o = await object(HELD, { planId: String(planId) });
+    const actor = { role: "owner" as const, userId: String(owner) };
+    await o.write("ws.write.access", { path: HELD.path, grantees: [{ kind: "user", id: String(member), role: "view" }], actor }, 200);
+    // Rules other than the object's own rendering of the set: it does not judge by it (`accessWrite.js` `judgingSet`).
+    await o.push(300, { edit: (rules: { notes: unknown[] }) => ({ ...rules, notes: [] }) } as never);
+    const answers: unknown[] = [];
+    const client: GranteeDropper = {
+      write: {
+        dropGrantee: async (body) => {
+          answers.push(await (await serveWrites(o.store as never, "ws.write.dropGrantee", { workspaceId: WS, ...body }, 400)).json());
+          return answers.at(-1);
+        },
+      },
+    };
+    const leave = () => dropInObject(runner(t), { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner" }, client);
+    /** Everything queued, sent: how many grants the person has in Convex after each change. */
+    const send = async () => {
+      const after: [string, number][] = [];
+      const done = await flushMirror(o.store as never, async (_workspace: string, changes: { seq: number; op: string }[]) => {
+        const applied: number[] = [];
+        for (const change of changes) {
+          const answer = await t.action(async (ctx) => (await gatewayRowsMirrorHandler(ctx, { workspaceId: shared, changes: [change] })).json());
+          expect(answer).toEqual({ applied: [change.seq], skipped: [] });
+          applied.push(change.seq);
+          after.push([change.op, (await grants(t, shared, member)).length]);
+        }
+        return { applied, skipped: [] };
+      }, () => {});
+      expect(done).toEqual({ done: true });
+      return after;
+    };
+    return { t, shared, member, answers, leave, send };
+  }
+
+  test("Convex holds what the last one says", async () => {
+    const { t, shared, member, answers, leave, send } = await leaving();
+    expect(await leave()).toBe("convex");
+    expect(answers).toEqual([{ ok: false, code: "NOT_READY" }]);
+    expect(await grants(t, shared, member)).toEqual([]);
+    const after = await send();
+    expect(after).toContainEqual(["access", 1]);
+    expect(after.at(-1)).toEqual(["dropGrantee", 0]);
+    expect(await grants(t, shared, member)).toEqual([]);
+    // The object is sent the access as Convex now has it.
+    expect((await outbox(t)).some((entry) => entry.access === true)).toBe(true);
   });
 });
 

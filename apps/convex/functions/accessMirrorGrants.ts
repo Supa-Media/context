@@ -8,10 +8,10 @@
  * audit row). A mutation cannot call the object, so `apply` schedules `drop` at once.
  *
  * Every answer but an `ok` that dropped some takes the grants out in Convex instead (`fallback`): `NOT_READY` (the
- * object does not judge by its own access yet), a refusal, an object that could not be reached, or one that held none,
- * since Convex may hold a grant the object has not been sent. That write is watched, so the row push
- * carries the access set to the object later. A grant left behind would still reach someone the owner removed, so no
- * answer leaves the grants where they were.
+ * object does not judge by its own access yet), a refusal, an object that could not be reached, or one that held
+ * none, since Convex may hold a grant the object has not been sent. That write is watched, so the row push carries
+ * the access set to the object later. An object that is not ready queues its own drop too (`accessDrop.js`). A grant left behind would still
+ * reach someone the owner removed, so no answer leaves the grants where they were.
  */
 
 import { v } from "convex/values";
