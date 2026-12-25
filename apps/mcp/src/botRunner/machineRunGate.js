@@ -217,6 +217,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   let failed = null;
   const watched = Object.create(d.controlPlane);
   watched.botRunGrant = async (...args) => {
+    failed = null; // only the last try counts
     try {
       return await step("grant", (...inner) => d.controlPlane.botRunGrant(...inner))(...args);
     } catch (error) {

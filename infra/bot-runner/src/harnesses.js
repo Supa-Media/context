@@ -175,7 +175,7 @@ export function validateLaunch(adapter, { run, unified, env, secrets, log }) {
 
 export function retryMessage(skip, log) {
   if (skip === "repository unavailable") return "Check repository access for this environment. Work is waiting.";
-  if (skip === "workspace busy") return "Context was busy reading the bot's card. Work is waiting and will try again.";
+  if (skip === "workspace busy") return "Context was busy. Work is waiting and will try again.";
   // A card Context could not match to its person (a moved folder, a card mid-edit) is no reason to drop the bot's work:
   // the queue is kept and tried again with backoff. Dropping it left managed bots silent until new mail came (the
   // Areas move, 2026-12-16: Steve Jobs, Urkel and Tex Worker stopped for hours after the card lookup was fixed).
