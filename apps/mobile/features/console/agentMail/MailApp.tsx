@@ -52,6 +52,7 @@ import { MailList, nearEnd } from "./parts/MailList";
 import { PhoneMailList } from "./parts/PhoneMailList";
 import { usePhoneMailList, usePhoneShell } from "../phoneShell/PhoneShellContext";
 import { PushedPage } from "../phoneShell/PushedPage";
+import { useHardwareBack } from "../phoneShell/useHardwareBack";
 import type { PageLink } from "./parts/MailWords";
 import { PagePane } from "./parts/PagePane";
 import { GroupDetails } from "./parts/GroupDetails";
@@ -554,6 +555,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     else if (place?.kind === "closed") go({ kind: "asks" });
     else go(null);
   };
+  useHardwareBack(inShell && (mode !== null || place !== null || follow.finding !== null), () => (mode === "group" ? setMode("new") : mode !== null ? closeMode() : stepBack()));
   const threadKey = open === null ? "" : `thread:${open.thread}`;
   const finding = follow.finding === null ? null : <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />;
   const threadPane =

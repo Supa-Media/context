@@ -39,6 +39,7 @@ test/inboxFolders.test.mjs
 test/gatewaySourceGuards.test.mjs
 test/globalOrientNote.test.mjs
 test/historyRoute.test.mjs
+test/historyMirrorWrites.test.mjs
 test/historyTable.test.mjs
 test/idCopyPage.test.mjs
 test/noteIdResolve.test.mjs
@@ -365,6 +366,7 @@ test/machineBots.test.mjs
 test/botOnMachine.test.mjs
 test/botOnMachineStart.test.mjs
 test/machineNotes.test.mjs
+test/machineNodeRuns.test.mjs
 test/machineTexActions.test.mjs
 test/machineGroupAsk.test.mjs
 test/machineNoLending.test.mjs
@@ -799,3 +801,4 @@ test/texBotDoor.test.mjs
 test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
+test/texBotBox.test.mjs
