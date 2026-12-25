@@ -811,6 +811,7 @@ test/tokenStoreSmall.workerd.test.mjs
 test/texBotDoor.test.mjs
 test/nodeRunner.test.mjs
 test/botRunners.test.mjs
+test/botOnDedicated.test.mjs
 test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
