@@ -1,0 +1,9 @@
+appId: lc.context.mobile
+---
+- tapOn: { id: "agent-mail-attach" }
+- tapOn: "Photos"
+- waitForAnimationToEnd: { timeout: 8000 }
+- tapOn: { id: "PXGGridLayout-Info", index: "${AT}" }
+- tapOn: { text: "Add|Done" }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: "${NAME}"

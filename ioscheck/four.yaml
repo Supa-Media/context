@@ -1,0 +1,19 @@
+# One message box: a photo, a screenshot, a photo over 5 MB and a PDF, sent together.
+appId: lc.context.mobile
+---
+- runFlow: { file: photo.yaml, env: { AT: "0", NAME: "${WHERE}-a" } }
+- runFlow: { file: photo.yaml, env: { AT: "1", NAME: "${WHERE}-b" } }
+- runFlow: { file: photo.yaml, env: { AT: "2", NAME: "${WHERE}-c" } }
+- tapOn: { id: "agent-mail-attach" }
+- tapOn: "Files"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: "${WHERE}-files-picker"
+- tapOn: { text: "tide-table.*" }
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { notVisible: "Uploading", timeout: 60000 }
+- takeScreenshot: "${WHERE}-all-four"
+- tapOn: { id: "agent-mail-words" }
+- inputText: "Four files from the slipway"
+- tapOn: { id: "agent-mail-send" }
+- extendedWaitUntil: { visible: { id: "agent-mail-picture" }, timeout: 30000 }
+- takeScreenshot: "${WHERE}-sent"
