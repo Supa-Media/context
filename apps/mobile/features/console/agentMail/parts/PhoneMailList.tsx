@@ -121,7 +121,7 @@ export function PhoneMailList({
       const from: MailParty = people[line.ask.from] ?? { id: line.ask.from, name: nameOf(line.ask.from, people), seat: "", kind: "person" };
       const { chat } = line.ask;
       const row = chat === null ? null : rowFor(chat, line.ask.with ?? [from], [...pins, ...(list.rows ?? [])], line.ask.since);
-      const asks = (holds: Holds) => <PhoneRow mark={face([from])} title={namesOf([from])} aside={seatLine(from)} sub={line.ask.topic || "Has a question"} waits strong end={rowTime(line.ask.since, now)} endMark={row?.muted === true ? <Icon name="bellOff" size={16} color={colors.muted} /> : undefined} onPress={() => onAsk(line.ask)} busy={holds.over} onLongPress={holds.onLongPress} delayLongPress={holds.delayLongPress} testID={`phone-mail-ask-${line.ask.ask}`} />;
+      const asks = (holds: Holds) => <PhoneRow mark={face([from])} title={namesOf([from])} aside={seatLine(from)} sub={line.ask.topic || "Has a question"} waits strong end={rowTime(line.ask.since, now)} said={row?.muted === true ? "Muted" : undefined} endMark={row?.muted === true ? <Icon name="bellOff" size={16} color={colors.muted} /> : undefined} onPress={() => onAsk(line.ask)} busy={holds.over} onLongPress={holds.onLongPress} delayLongPress={holds.delayLongPress} testID={`phone-mail-ask-${line.ask.ask}`} />;
       // One asked on a page has no chat to do anything to.
       return row === null ? asks(NOT_HELD) : held(row, namesOf([from]), asks);
     }

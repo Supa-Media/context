@@ -95,6 +95,10 @@ test("a chat that waits on the reader has the same menu from its row", async () 
   await press("agent-mail-pin");
   expect(find("agent-mail-pin-said")!.textContent).toBe("Pinned.Undo");
   expect(mail.asked.some((each) => each.startsWith("pin:"))).toBe(true);
+  await hold(ask);
+  await press("agent-mail-chat-mute");
+  await settle();
+  expect(find(ask)!.getAttribute("aria-label")).toMatch(/, Muted$/);
 });
 
 test("what didn't happen is said until it is put away", async () => {

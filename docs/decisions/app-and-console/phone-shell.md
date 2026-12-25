@@ -28,7 +28,8 @@ is actually needed"). This is that mock, built, with the second one Dev2 approve
   Tex has a tab; where a person has no chat with Tex there are three tabs.
   Under what waits come the reader's pins, then their own sections, then the rest. A chat already named by what waits on
   you is not said twice, pinned ones included: it is back in its place once answered. Holding a chat opens what a
-  computer's three dots do; the same menu is the ••• over an open chat and over its details, so nothing needs a hold.
+  computer's three dots do; the same menu is the ••• over an open chat and over its details, so nothing
+  needs a hold (a chat with one topic opens on that topic, whose ••• is its own: the chat's is on its details).
 - **You**: the workspaces, Shared with me, Settings and Help. Settings is a page pushed over it, with the same swipe back.
 - **Search** is a full screen with its field at the top, and its last row makes a note called what was typed.
 

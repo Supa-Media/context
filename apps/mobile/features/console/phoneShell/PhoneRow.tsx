@@ -35,6 +35,7 @@ export function PhoneRow({
   strong = false,
   end,
   endMark,
+  said,
   busy = false,
   label,
   picked,
@@ -56,6 +57,8 @@ export function PhoneRow({
   end?: ReactNode;
   /** A quiet drawing before that word. */
   endMark?: ReactNode;
+  /** What that drawing says, for a screen reader. */
+  said?: string;
   /** Pressed and still opening. */
   busy?: boolean;
   label?: string;
@@ -78,7 +81,7 @@ export function PhoneRow({
       {...(onLongPress === undefined ? {} : { accessibilityActions: [{ name: "more", label: "More" }], onAccessibilityAction: onLongPress })}
       accessibilityRole={picked === undefined ? "button" : "checkbox"}
       aria-checked={picked}
-      accessibilityLabel={label ?? [title, aside, waits ? `Waiting on you: ${sub}` : sub, typeof end === "string" ? end : ""].filter(Boolean).join(", ")}
+      accessibilityLabel={label ?? [title, aside, waits ? `Waiting on you: ${sub}` : sub, typeof end === "string" ? end : "", said].filter(Boolean).join(", ")}
       style={({ pressed }) => [styles.row, (pressed || busy) && styles.pressed]}
       testID={testID}
     >
