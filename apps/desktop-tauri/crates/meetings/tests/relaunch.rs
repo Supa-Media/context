@@ -12,6 +12,7 @@ use context_meetings::gateway::WriteKind;
 use context_meetings::protocol::Channel;
 use context_meetings::service::Host;
 use context_meetings::Service;
+#[cfg(unix)]
 use serde_json::Value;
 use support::bench::{bench, Bench, BOTH};
 use support::{eventually, World};

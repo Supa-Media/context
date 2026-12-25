@@ -4,6 +4,9 @@
 //! `window.desktop`. Everything that is not a window lives in a crate under
 //! `crates/` and is plugged in at `services.rs`.
 
+// Without this Windows opens a black console window behind the app.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod calendar;
 mod connect;
 mod dialogs;

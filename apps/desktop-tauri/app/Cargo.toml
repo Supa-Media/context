@@ -59,3 +59,7 @@ rfd = { version = "0.18", default-features = false }
 webkit2gtk = "3"
 notify-rust = "4"
 rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
+
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.18", default-features = false }
+tauri-winrt-notification = "0.8"

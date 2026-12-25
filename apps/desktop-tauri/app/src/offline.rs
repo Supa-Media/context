@@ -6,7 +6,9 @@
 
 use std::borrow::Cow;
 
-use context_desktop_bridge::origin::{MIRROR_FAILURE_PATH, MIRROR_ORIGIN};
+use context_desktop_bridge::origin::{
+    MIRROR_FAILURE_PATH, MIRROR_ORIGIN, MIRROR_ORIGIN_ON_WINDOWS,
+};
 use context_mirror::Mirror;
 use tauri::http::{Request, Response, StatusCode};
 use url::Url;
@@ -15,7 +17,12 @@ const FAILURE_PAGE: &str = include_str!("offline.html");
 const FAILURE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'";
 
 pub fn failure_url() -> Url {
-    Url::parse(&format!("{MIRROR_ORIGIN}{MIRROR_FAILURE_PATH}")).expect("a constant")
+    let origin = if cfg!(windows) {
+        MIRROR_ORIGIN_ON_WINDOWS
+    } else {
+        MIRROR_ORIGIN
+    };
+    Url::parse(&format!("{origin}{MIRROR_FAILURE_PATH}")).expect("a constant")
 }
 
 /// `live` is the console's address, for the way back.

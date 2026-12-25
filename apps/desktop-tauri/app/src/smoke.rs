@@ -1,7 +1,8 @@
 //! `--smoke`: start for real, say what came up, and exit with the verdict.
 //!
 //! The exit code is the contract, and the release step reads only that. The
-//! printed line has the Electron app's fields, but for the two about its mirror.
+//! printed line has the Electron app's fields, but for the two about its mirror, and says when
+//! the page for no connection is up.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -111,6 +112,7 @@ fn judge(shell: &Arc<Shell>, load: bool, page: &Value) {
         "rendererDir": null,
         "rendererDirExists": true,
         "loaded": loaded,
+        "failurePage": on_failure_page(shell),
         "canAskForScreen": screen,
         "ground": painted,
         "pageGround": ground,
