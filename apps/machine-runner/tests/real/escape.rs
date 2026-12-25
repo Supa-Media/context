@@ -126,7 +126,7 @@ async fn a_strangers_bot_reaches_no_address_and_finds_no_way_out() {
 
     // On a Mac, a password in a keychain of the owner's, unlocked and open to every program of theirs: only the walls
     // are between it and the bot.
-    let keychain = home.join("Library/Keychains/login.keychain-db");
+    let keychain = home.join("Library/Keychains/owners.keychain-db");
     if cfg!(target_os = "macos") {
         std::fs::create_dir_all(keychain.parent().unwrap()).unwrap();
         let at = keychain.to_str().unwrap();
@@ -145,8 +145,11 @@ async fn a_strangers_bot_reaches_no_address_and_finds_no_way_out() {
                 at,
             ],
         ] {
-            let done = std::process::Command::new("security").args(&args).status();
-            assert!(done.unwrap().success(), "security {}", args[0]);
+            let done = std::process::Command::new("security")
+                .args(&args)
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "security {}: {done:?}", args[0]);
         }
     }
 
