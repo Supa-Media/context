@@ -27,15 +27,6 @@ export function backupOnThisMac(status: ImessageStatus): BackupOnThisMac {
   return { kind: "here", enabled: status.enabled, view: status.backup };
 }
 
-/**
- * Whether the first-run card is up: the backup, or reading live, is on (it is by default) and
- * macOS has not been given Full Disk Access, which no app can ask for.
- * Granting it or turning the backup off answers the card for good.
- */
-export function waitingForFullDiskAccess(status: ImessageStatus | null): boolean {
-  return status !== null && status.enabled && (status.live ?? status.backup)?.phase === "needs_permission";
-}
-
 /** "+1 ••• 4410 · Sams MacBook Pro", or as much of it as is known. */
 export function whoseTexts(view: Pick<MessagesBackupView, "account" | "machine">): string {
   const parts = [view.account, view.machine].filter((part): part is string => part !== null);
