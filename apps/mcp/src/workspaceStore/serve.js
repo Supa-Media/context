@@ -6,7 +6,7 @@
  */
 
 import { BOT_STATE_OP, serveBotState, serveTexBots } from "./botStates.js";
-import { isBotStoreOp, serveBotStores } from "./botStores.js";
+import { isBotRowsOp, isOwnSpend, serveBotRows } from "./botSpend.js";
 import { serveMachineCall } from "./serveMachines.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { canSee } from "../privacy/engine.js";
@@ -17,9 +17,11 @@ import { ACCESS_HOMES, ACCESS_OPS, AccessRowRefused } from "./access.js";
 import { judgedReader } from "./members.js";
 import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
+import { pathsTouched, renamedBy } from "./treeChanged.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 import { isPersonCall, servePersonCall } from "./personServe.js";
 import { isTokenIndexCall, serveTokenIndex } from "./tokenIndex.js";
+import { isPhoneIndexCall, servePhoneIndex } from "./phoneIndex.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
 import { ROW_PAGES } from "./manifest.js";
@@ -28,7 +30,7 @@ import { orientSurvey } from "./orientSurvey.js";
 import { settledGrep } from "./grepHere.js";
 import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
-import { accessCall, accessOfPush } from "./serveAccess.js";
+import { accessCall, accessOfPush, keepPushRows } from "./serveAccess.js";
 import { shareCall } from "./serveShares.js";
 import { isShareIndexCall, serveShareIndex, shareTokenCall } from "./shareTokens.js";
 import { grantCall } from "./grantView.js";
@@ -45,7 +47,7 @@ import { SearchAskRefused } from "./searchIndex.js";
 import { MeaningAskRefused } from "./meaningIndex.js";
 import { OpensRefused } from "./opens.js";
 import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listing.js";
-import { withLookupBody, withLookupSheets } from "./lookupBody.js";
+import { pathLookup } from "./metricsLookup.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
 import { serveBotCheck, withArrival } from "./serveBotCheck.js";
@@ -56,6 +58,7 @@ import { serveOwed } from "./owedList.js";
 import { servePositionMail } from "./positionConversations.js";
 import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "./orgLive.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
+import { rememberedSees } from "./rememberedSees.js";
 import { changed } from "./treeChanged.js";
 
 export { parsedRules };
@@ -82,9 +85,8 @@ function opOf(request) {
 }
 
 /**
- * Notes by id, with the permission check in the same place as the text. A
- * refused note and a missing one answer alike, after the same storage read.
- * No rules held means nothing is shown: the object fails closed.
+ * Notes by id, with the permission check in the same place as the text. A refused note and a missing one answer alike,
+ * after the same storage read. No rules held means nothing is shown: the object fails closed.
  */
 export async function readNotes({ rows, objects, members = null }, { ids, scope, groups, audience = "member", userId = null, chatNames = null }) {
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_READ_IDS) throw new WorkspaceRowRefused(`a read names 1 to ${MAX_READ_IDS} notes`);
@@ -118,9 +120,8 @@ export async function readNotes({ rows, objects, members = null }, { ids, scope,
 const READERS = new Set([...AUDIENCES, "chat"]);
 
 /**
- * The check every answer about a note goes through: the audience's rules (fail closed when none are held) and
- * `canSee` over the row's path, with the grant's scope and row tokens. A chat reads by the guest rules as its own
- * names render them (`chatRules.js`); a chat with no names given sees nothing.
+ * The check every answer about a note goes through: the audience's rules (fail closed when none are held) and `canSee` over the row's path, with
+ * the grant's scope and row tokens. A chat reads by the guest rules as its own names render them (`chatRules.js`); a chat with no names given sees nothing.
  */
 export function judgeFor(rows, { scope, groups, audience = "member", userId = null, chatNames = null, setupRead = false }, members = null, access = null) {
   if (!SCOPES.has(scope)) throw new WorkspaceRowRefused("a read needs its scope");
@@ -156,7 +157,7 @@ export function judgeFor(rows, { scope, groups, audience = "member", userId = nu
     /** The reader's scope and row tokens, and the rules as `canSee` takes them; `null` where nothing may be seen. */
     clearance: parsed === null ? null : { scope: reader.scope, names: reader.tokens },
     parsed,
-    sees: (row) => row !== null && parsed !== null && canSee(row.path, reader.scope, parsed.rules, parsed.overrides, reader.tokens),
+    sees: parsed === null ? () => false : rememberedSees(parsed, reader),
   };
 }
 
@@ -247,7 +248,7 @@ function answerFacts(store, fields) {
   // A folder is seen as the listing shows it (`folderVisibleAtScope`), over the same rules and the reader's clearance.
   const folderSees = (path) => judge.parsed !== null && folderVisibleAtScope(path, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
   // Held rules nobody can judge by (no rules, or a member the object does not know) are the control plane's to answer.
-  if ((fields.ask === "jobs" || fields.ask === "forwarding") && judge.parsed === null) return { served: false };
+  if ((fields.ask === "jobs" || fields.ask === "forwarding" || fields.ask === "botCard") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
   return store.facts[fields.ask](fields, sees, folderSees);
@@ -271,19 +272,13 @@ function listingAnswer(store, fields) {
   return { served: true, listing: listFolderFromRows({ folder, clearance, held, children, more, own: tree.own(folder), roots: tree.jobRows(), sortAt: (path) => tree.sortAt(path) }) };
 }
 
-/** The paths a row change touches, before and after, for a tree watcher (`store.onTreeChange`). */
-function pathsTouched(rows, ids, incoming = []) {
-  const before = rows.get(ids).map((row) => row.path);
-  return [...new Set([...before, ...incoming.map((row) => row?.path).filter((path) => typeof path === "string")])];
-}
-
 /**
  * `store` is `{rows: workspaceRows(sql), objects: texObjects(sql), onTreeChange?}`. `onTreeChange({paths, rules})`
  * runs after a row or rules change lands (the app's live tree), and never fails the call.
  */
 export async function serveWorkspaceStore(store, request, timing = {}) {
   const op = opOf(request);
-  if (typeof op !== "string" || !(op.startsWith("ws.") || isPersonCall(op) || isTokenIndexCall(op) || isShareIndexCall(op))) {
+  if (typeof op !== "string" || !(op.startsWith("ws.") || isPersonCall(op) || isTokenIndexCall(op) || isShareIndexCall(op) || isPhoneIndexCall(op))) {
     // A note's text written or removed reaches the word index by its own triggers (`searchIndex.js`).
     return serveTexStore(store.objects, request);
   }
@@ -294,10 +289,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     return Response.json({ error: "bad_call" }, { status: 400 });
   }
   const { rows } = store;
-  // An old refresh token's index object (`workspaceStore/tokenIndex.js`): never a workspace, so it pins none.
-  if (isTokenIndexCall(op) && store.sql) return serveTokenIndex(store.sql, op, fields);
-  // An old share link's index object (`workspaceStore/shareIndex.js`): never a workspace, so it pins none.
+  if (isTokenIndexCall(op) && store.sql) return serveTokenIndex(store.sql, op, fields); // These three are index objects, never a workspace: none pins one.
   if (isShareIndexCall(op) && store.sql) return serveShareIndex(store.sql, op, fields);
+  if (isPhoneIndexCall(op) && store.sql) return servePhoneIndex(store.sql, op, fields);
   // A person object's calls (`workspaceStore/access.js`): the personal workspace's reach, shares and connections.
   if (isPersonCall(op) && store.person) {
     const answered = await servePersonCall(store, op, fields);
@@ -323,7 +317,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     if (op === "ws.open" && fields.runnerWorkspace) rows.runnerWorkspace(fields.runnerWorkspace);
     const membership = await serveMembersCall(store, op, fields);
     if (membership !== null) return membership;
-    // The computers this workspace owns and their runs (`serveMachines.js`).
+    // The computers this workspace owns and their runs, and the person's Mac (`serveMachines.js`).
     const machine = await serveMachineCall(store, op, fields);
     if (machine !== null) return machine;
     // The sealed binding and the one call a request's store is opened from (`bindingRows.js`).
@@ -371,7 +365,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // How a bot is doing, from its runner (`botStates.js`): checked against the bot's card there, and no reader's call.
     if (op === BOT_STATE_OP) return Response.json(rows.home() === HOMES.OBJECT ? serveBotState(store, fields) : { ok: true, kept: false });
     if (op?.startsWith("ws.bots.tex")) return Response.json(await serveTexBots(store, op, fields));
-    if (isBotStoreOp(op)) return Response.json(await settledAnswer(store, () => serveBotStores(store, op, fields, judgeFor(rows, fields, store.members ?? null)))); // `botStores.js`
+    if (isBotRowsOp(op)) return Response.json(await settledAnswer(store, () => serveBotRows(store, op, fields, judgeFor(rows, fields, isOwnSpend(op, fields) ? null : store.members ?? null)))); // `botStores.js`, `botSpend.js`
     // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -494,8 +488,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(await rows.digest());
       case "ws.rows.put": {
         const paths = Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : [];
+        const renamed = renamedBy(rows, fields.rows);
         const answer = rows.put(fields.rows);
-        changed(store, { paths, rules: false });
+        changed(store, { paths, rules: false, renamed });
         return Response.json(answer);
       }
       case "ws.rows.remove": {
@@ -516,9 +511,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           ...(Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : []),
           ...(Array.isArray(fields.removed) ? pathsTouched(rows, fields.removed) : []),
         ];
+        const renamed = renamedBy(rows, fields.rows);
         const answer = run(() => {
-          const kept = Array.isArray(fields.rows) && fields.rows.length > 0 ? rows.put(fields.rows).kept : 0;
-          const removed = Array.isArray(fields.removed) && fields.removed.length > 0 ? rows.remove(fields.removed, fields.at).removed : 0;
+          const { kept, removed, before } = keepPushRows(store, fields);
           const rules = {};
           // Rules at or below a version this object minted were rendered before its own access write reached the control
           // plane: never taken, or a late push would undo that write (`accessWrite.js`).
@@ -526,17 +521,17 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           for (const [audience, held] of Object.entries(fields.rules ?? {})) {
             rules[audience] = minted !== null && Number(held?.accessVersion) <= minted ? { kept: false, accessVersion: minted } : rows.putRules(held, audience);
           }
-          const access = accessOfPush(store, fields, rules);
+          const access = accessOfPush(store, fields, rules, before);
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });
-        changed(store, { paths, rules: Object.values(answer.rules).some((rule) => rule.kept) });
+        changed(store, { paths, rules: Object.values(answer.rules).some((rule) => rule.kept), renamed });
         if (answer.access?.asks) await store.mirrorSoon();
         return Response.json(answer);
       }
       case "ws.rows.lookup":
-        // An edit's lookup carries its note's Markdown, a metrics ask's its sheets' sizes (`lookupBody.js`): this reader's found rows only.
-        return Response.json(await settledAnswer(store, () => withLookupSheets(store, withLookupBody(store, lookUp(rows, fields, "path", store.members ?? null, store.access ?? null), fields), fields)));
+        // An edit's lookup carries its note's Markdown, a metrics ask's its sheets and their notes (`metricsLookup.js`): this reader's only.
+        return Response.json(await settledAnswer(store, () => pathLookup(store, fields, { judgeFor, answerFacts, lookUp })));
       case "ws.rows.resolve":
         return Response.json(await settledAnswer(store, () => lookUp(rows, fields, "noteId", store.members ?? null)));
       case "ws.rows.names":

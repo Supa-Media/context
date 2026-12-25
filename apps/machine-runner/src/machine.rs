@@ -6,6 +6,7 @@
 //! job resumes rather than restarts. The `welcome` that answers the hello says
 //! which runs the workspace object still wants; the runner cancels the rest.
 
+use crate::boxes::{self, room::Room, Size};
 use crate::limits::{utc_offset_minutes, Ledger};
 use crate::protocol::*;
 use crate::rules::{self, Refused, Snapshot};
@@ -16,6 +17,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot, Mutex};
 
+mod nodes;
+
 /// A sign-in from the app waiting for its code, by tool: its id and where the code goes.
 type SignIns = HashMap<Tool, (String, oneshot::Sender<String>)>;
 
@@ -23,6 +26,10 @@ pub struct Inner {
     pub rules: Rules,
     pub ledger: Ledger,
     pub running: HashMap<String, mpsc::Sender<RunInput>>,
+    /// The turns and helpers among them, by run id: the `jobId` a newer part of which replaces them.
+    pub nodes: HashMap<String, String>,
+    /// On a server, the size of each run's box, by run id.
+    pub sizes: HashMap<String, Size>,
     pub facts: MachineFacts,
     pub slots: SlotCounts,
     pub utc_offset_minutes: i32,
@@ -35,6 +42,15 @@ pub struct Machine {
     pub out: mpsc::Sender<RunnerMsg>,
     pub runner_exe: PathBuf,
     pub name: String,
+    /// The machine's key is in the keeper's account, not this one (`keeper.rs`). Without that no bot, turn or helper is
+    /// taken.
+    pub key_apart: bool,
+    /// This process talks to a keeper, which signs for it.
+    pub by_keeper: bool,
+    /// This computer is a server that runs everything in boxes (`boxes.rs`), and what fits.
+    pub room: Option<Room>,
+    /// Who opens a run's forwarder, if anybody.
+    pub logins: Option<crate::logins::Source>,
     sign_ins: Arc<Mutex<SignIns>>,
     /// One `auth status` at a time: several at once can race the tool's own token refresh.
     probe: Arc<Mutex<()>>,
@@ -75,6 +91,8 @@ impl Machine {
                 rules,
                 ledger,
                 running: HashMap::new(),
+                nodes: HashMap::new(),
+                sizes: HashMap::new(),
                 facts,
                 slots,
                 utc_offset_minutes: utc,
@@ -83,6 +101,10 @@ impl Machine {
             out,
             runner_exe,
             name,
+            key_apart: false,
+            by_keeper: false,
+            room: None,
+            logins: crate::logins::source(),
             sign_ins: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(Mutex::new(())),
             installs: Arc::new(Mutex::new(std::collections::HashSet::new())),
@@ -112,7 +134,7 @@ impl Machine {
             }
         }
         held.sort_by_key(|h| !h.alive);
-        held.truncate(8);
+        held.truncate(MOST_RUNS);
         held
     }
 
@@ -120,10 +142,18 @@ impl Machine {
         let inner = self.inner.lock().await;
         let mut facts = inner.facts.clone();
         facts.repos = Some(crate::facts::repos_in(&inner.rules.folders)).filter(|r| !r.is_empty());
+        let takes = Some(self.key_apart).filter(|apart| *apart);
+        (facts.bot_runs, facts.turn_runs, facts.helper_runs) = (takes, takes, takes);
+        facts.sized_runs = self.room.map(|_| true);
         Ok(RunnerMsg::Hello(Box::new(Hello {
             protocol: PROTOCOL_VERSION,
             machine_id: machine_id.to_string(),
-            signature: self.state.sign(&hello_signing_text(machine_id, nonce))?,
+            // The keeper signs what it sends on; the key is not in this account.
+            signature: if self.by_keeper {
+                String::new()
+            } else {
+                self.state.sign(&hello_signing_text(machine_id, nonce))?
+            },
             runner: env!("CARGO_PKG_VERSION").to_string(),
             facts,
             slots: inner.slots,
@@ -148,9 +178,11 @@ impl Machine {
             .cloned()
             .collect();
         let any_installed = tools.iter().any(|t| t.installed);
-        let any_ready = [Tool::Claude, Tool::Codex]
-            .iter()
-            .any(|t| inner.rules.tools.contains(t) && crate::facts::ready(&inner.facts, *t));
+        // A server has no login of its own to be without: each run brings its environment's.
+        let any_ready = self.room.is_some()
+            || [Tool::Claude, Tool::Codex]
+                .iter()
+                .any(|t| inner.rules.tools.contains(t) && crate::facts::ready(&inner.facts, *t));
         let paused_until = [Tool::Claude, Tool::Codex]
             .iter()
             .filter_map(|t| inner.ledger.paused_until_ms(*t))
@@ -202,8 +234,10 @@ impl Machine {
             ServerMsg::Rules(r) => self.set_rules(r.rules).await,
             ServerMsg::Assign(a) => self.assign(*a).await,
             ServerMsg::Message(m) => {
-                let run_id = m.run_id.clone();
-                self.input(&run_id, RunInput::Mail(m)).await;
+                let (run_id, id, ack) = (m.run_id.clone(), m.message_id.clone(), m.ack);
+                if !self.input(&run_id, RunInput::Mail(m)).await && ack == Some(true) {
+                    self.nobody_reads(run_id, id).await;
+                }
             }
             ServerMsg::Mail(m) => {
                 // Held for the session on this machine; the note already has the line.
@@ -212,8 +246,10 @@ impl Machine {
                 }
             }
             ServerMsg::Interrupt(i) => {
-                let run_id = i.run_id.clone();
-                self.input(&run_id, RunInput::Interrupt(i)).await;
+                let (run_id, id, ack) = (i.run_id.clone(), i.message_id.clone(), i.ack);
+                if !self.input(&run_id, RunInput::Interrupt(i)).await && ack == Some(true) {
+                    self.nobody_reads(run_id, id).await;
+                }
             }
             ServerMsg::Cancel(c) => {
                 if !self.input(&c.run_id, RunInput::Cancel).await {
@@ -221,6 +257,7 @@ impl Machine {
                     self.forget_run(&c.run_id);
                 }
             }
+            ServerMsg::CheckRun(c) => self.check_run(c).await,
             ServerMsg::SignIn(s) => self.sign_in(s).await,
             ServerMsg::Install(i) => self.install(i).await,
             ServerMsg::Goodbye(g) => return Stop::Goodbye(g.reason),
@@ -240,6 +277,16 @@ impl Machine {
                 error: Some(why.to_string()),
             })
         };
+        if self.room.is_some() {
+            // It would be a login on the server, which no run could use.
+            let _ = self
+                .out
+                .send(refuse(
+                    "This server uses the logins saved in the bot's environment.",
+                ))
+                .await;
+            return;
+        }
         let mut held = self.sign_ins.lock().await;
         if let Some(code) = s.code.clone() {
             match held.remove(&s.tool) {
@@ -300,7 +347,13 @@ impl Machine {
     /// The owner installing a tool from the app (`install.rs`). A second ask
     /// while one runs is refused; the first one reports.
     async fn install(&self, i: Install) {
-        if !self.installs.lock().await.insert(i.tool) {
+        let boxed = self.room.is_some();
+        if boxed || !self.installs.lock().await.insert(i.tool) {
+            let why = if boxed {
+                "This server's tools are in its boxes already."
+            } else {
+                "It's already being installed."
+            };
             let _ = self
                 .out
                 .send(RunnerMsg::InstallState(InstallState {
@@ -310,7 +363,7 @@ impl Machine {
                     step: None,
                     percent: None,
                     version: None,
-                    error: Some("It's already being installed.".into()),
+                    error: Some(why.into()),
                 }))
                 .await;
             return;
@@ -333,6 +386,9 @@ impl Machine {
 
     /// Asks a tool again whether it is signed in, one ask at a time, and keeps the answer.
     pub async fn recheck(&self, tool: Tool) {
+        if self.room.is_some() {
+            return;
+        }
         let _one = self.probe.lock().await;
         let state = crate::facts::cli_state(tool.name()).await;
         let mut inner = self.inner.lock().await;
@@ -357,10 +413,7 @@ impl Machine {
         for h in held {
             if keep.contains(&h.run_id) {
                 if !h.alive {
-                    if let Some(r) = std::fs::read(run::result_path(&self.state, &h.run_id))
-                        .ok()
-                        .and_then(|b| serde_json::from_slice::<RunResult>(&b).ok())
-                    {
+                    if let Some(r) = self.kept_result(&h.run_id) {
                         let _ = self.out.send(RunnerMsg::Result(r)).await;
                     }
                 }
@@ -408,7 +461,17 @@ impl Machine {
         Some(crate::idle::standing(&crate::idle::presence().await))
     }
 
+    /// Whether the server's disk takes one more run.
+    fn disk_has_room(&self) -> bool {
+        let enough = boxes::disk::of(&self.state.dir) == boxes::disk::Left::Enough;
+        if !enough {
+            eprintln!("the disk is nearly full: no new run starts until there is room");
+        }
+        enough
+    }
+
     async fn assign(&self, a: Assign) {
+        let replaced = !a.is_node() || self.replace(&a.job_id).await;
         let presence = self.presence_for_assign().await;
         // Somebody else's bot starts only where it can be held to a folder of its own (`confine.rs`).
         let unheld = if crate::confine::needed(&a) {
@@ -416,6 +479,7 @@ impl Machine {
         } else {
             None
         };
+        let logins = self.logins.clone();
         let mut inner = self.inner.lock().await;
         let ids: Vec<String> = inner.running.keys().cloned().collect();
         let now = now_ms();
@@ -431,19 +495,53 @@ impl Machine {
                 running: inner.running.len() as u32,
                 running_runs: &ids,
                 available_mb: crate::facts::memory().available_mb,
-                claude_ready: crate::facts::ready(&inner.facts, Tool::Claude),
-                codex_ready: crate::facts::ready(&inner.facts, Tool::Codex),
+                claude_ready: crate::facts::ready(&inner.facts, Tool::Claude)
+                    || crate::logins::brings(&a, Tool::Claude),
+                codex_ready: crate::facts::ready(&inner.facts, Tool::Codex)
+                    || crate::logins::brings(&a, Tool::Codex),
                 ledger: &inner.ledger,
                 utc_offset_minutes: inner.utc_offset_minutes,
                 work: work.as_deref(),
                 presence,
+                box_fits: self.room.map(|room| {
+                    let sizes: Vec<Size> = inner.sizes.values().copied().collect();
+                    let most = self
+                        .state
+                        .local()
+                        .max_slots
+                        .map_or(MOST_RUNS, |n| n as usize);
+                    sizes.len() < most.min(MOST_RUNS)
+                        && self.disk_has_room()
+                        && room.fits(&sizes, Size::of(&a), crate::facts::memory().available_mb)
+                }),
             },
         );
         let checked = checked.and_then(|root| {
+            if (a.is_bot() || a.is_node()) && !self.key_apart {
+                eprintln!(
+                    "run {}: this computer takes no bots, turns or helpers: {KEY_IN_REACH}",
+                    a.run_id
+                );
+                return Err(Refused {
+                    code: RefusalCode::NotReady,
+                    until: None,
+                });
+            }
+            if !replaced {
+                return Err(Refused {
+                    code: RefusalCode::Busy,
+                    until: None,
+                });
+            }
+            let refused = |code| Refused { code, until: None };
+            if crate::logins::refused(&a, logins.as_ref())
+                || (self.room.is_some() && boxes::refused(&a))
+            {
+                return Err(refused(RefusalCode::NotReady));
+            }
             if !crate::confine::needed(&a) {
                 return Ok(root);
             }
-            let refused = |code| Refused { code, until: None };
             if let Some(why) = &unheld {
                 eprintln!(
                     "run {}: somebody else's bot can't run here: {why}",
@@ -476,6 +574,9 @@ impl Machine {
         }
         let (tx, rx) = mpsc::channel(32);
         inner.running.insert(a.run_id.clone(), tx);
+        if a.is_node() {
+            inner.nodes.insert(a.run_id.clone(), a.job_id.clone());
+        }
         let local = self.state.local();
         let ctx = RunContext {
             state: self.state.clone(),
@@ -490,7 +591,12 @@ impl Machine {
                 .map(PathBuf::from)
                 .chain([self.state.dir.clone()])
                 .collect(),
+            logins,
+            boxes: self.room.is_some(),
         };
+        if self.room.is_some() {
+            inner.sizes.insert(a.run_id.clone(), Size::of(&a));
+        }
         drop(inner);
         let _ = self
             .out
@@ -501,7 +607,12 @@ impl Machine {
         eprintln!(
             "run {}: {} {} part {} started with {}",
             a.run_id,
-            if a.is_bot() { "bot run" } else { "job" },
+            match a.kind {
+                Some(AssignKind::Bot) => "bot run",
+                Some(AssignKind::Turn) => "turn",
+                Some(AssignKind::Helper) => "helper",
+                _ => "job",
+            },
             a.job_id,
             a.part,
             a.tool.name()
@@ -535,7 +646,12 @@ impl Machine {
         if let Ok(bytes) = serde_json::to_vec(&result) {
             let _ = write_private(&run::result_path(&self.state, &run_id), &bytes);
         }
-        self.inner.lock().await.running.remove(&run_id);
+        {
+            let mut inner = self.inner.lock().await;
+            inner.running.remove(&run_id);
+            inner.nodes.remove(&run_id);
+            inner.sizes.remove(&run_id);
+        }
         eprintln!("run {run_id}: ended {:?}", result.outcome);
         let failed = result.outcome == Outcome::Failed;
         let _ = self.out.send(RunnerMsg::Result(result)).await;
@@ -566,78 +682,17 @@ impl Machine {
     }
 }
 
+/// Why bots are refused without a keeper.
+pub const KEY_IN_REACH: &str =
+    "they need the system service (`install.sh --service=system`, with sudo)";
+
+/// What a hello and a welcome can name (`machineProtocol.schema.json`), so a server holds no more than Context knows of.
+const MOST_RUNS: usize = 64;
+
 /// How used a plan window must be before the machine stops taking work.
 /// Claude Code warns from 75%; pausing there would idle a machine for days on
 /// a weekly window, so the runner waits for 95% or a rejection.
 pub const PAUSE_AT: f64 = 0.95;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn machine(dir: &std::path::Path) -> (Machine, mpsc::Receiver<RunnerMsg>) {
-        let state = State::open(Some(dir.to_path_buf())).unwrap();
-        let facts: MachineFacts = serde_json::from_value(serde_json::json!({
-            "os": "linux", "arch": "x86_64", "memoryMb": 16000, "cores": 8, "tools": []
-        }))
-        .unwrap();
-        let (tx, rx) = mpsc::channel(8);
-        (
-            Machine::new(state, facts, tx, PathBuf::from("/bin/true"), "box".into()),
-            rx,
-        )
-    }
-
-    /// A limit only stops new work: a run already going is not cancelled when
-    /// the rule turns to `away` or `never` under it.
-    #[tokio::test]
-    async fn a_when_rule_never_stops_a_run_that_has_started() {
-        let dir = tempfile::tempdir().unwrap();
-        let (m, mut out) = machine(dir.path());
-        let (run_tx, mut run_rx) = mpsc::channel(4);
-        m.inner.lock().await.running.insert("run_1".into(), run_tx);
-        for when in [When::Away, When::Never] {
-            let rules = Rules {
-                when: Some(when),
-                ..Rules::default()
-            };
-            assert_eq!(
-                m.handle(ServerMsg::Rules(RulesChanged { rules })).await,
-                Stop::No
-            );
-            let inner = m.inner.lock().await;
-            assert_eq!(inner.rules.when(), when);
-            assert!(inner.running.contains_key("run_1"), "{when:?}");
-        }
-        assert!(run_rx.try_recv().is_err(), "the run was sent nothing");
-        assert!(out.try_recv().is_err(), "nothing was reported about it");
-    }
-
-    /// The rule the gateway sent is the one a later assignment meets.
-    #[tokio::test]
-    async fn never_refuses_the_next_assignment_with_rule() {
-        let dir = tempfile::tempdir().unwrap();
-        let (m, mut out) = machine(dir.path());
-        let rules = Rules {
-            when: Some(When::Never),
-            tools: vec![Tool::Claude],
-            ..Rules::default()
-        };
-        m.handle(ServerMsg::Rules(RulesChanged { rules })).await;
-        let a: Assign = serde_json::from_value(serde_json::json!({
-            "runId": "run_2", "jobId": "bot_1", "part": 1, "tool": "claude", "folder": "@work", "permission": "full",
-            "brief": "b", "doneWhen": "", "grant": { "token": "t", "expiresAt": 1, "mcpUrl": "https://context.example/mcp" },
-            "deadline": now_ms() + 60_000, "fromOwner": true, "network": true, "helpers": false, "computerUse": false,
-            "kind": "bot"
-        }))
-        .unwrap();
-        m.handle(ServerMsg::Assign(Box::new(a))).await;
-        match out.try_recv().unwrap() {
-            RunnerMsg::Refuse(r) => {
-                assert_eq!((r.run_id.as_str(), r.code), ("run_2", RefusalCode::Rule))
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(m.inner.lock().await.running.is_empty());
-    }
-}
+mod tests;

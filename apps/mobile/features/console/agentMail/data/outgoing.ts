@@ -30,8 +30,10 @@ const messageOf = (mail: Outgoing, me: string): MessageRow => ({
 /** A thread's row with this message as its last. */
 function rowWith<T extends ThreadRow>(row: T, mail: Outgoing, me: string): T {
   if (mail.problem !== null) return { ...row, refused: true };
+  // Asked again: what they said before answers none of it.
+  const { progress: _said, ...held } = row;
   const answers = row.waiting_on === me || row.state === "closed";
-  return { ...row, ...(answers ? { state: "open" as const, waiting_on: null, since: null } : {}), last_at: mail.at, last_from: me, last_app: null, excerpt: excerptOf(mail.text), count: row.count + 1 };
+  return { ...(held as T), ...(answers ? { state: "open" as const, waiting_on: null, since: null } : {}), last_at: mail.at, last_from: me, last_app: null, excerpt: excerptOf(mail.text), count: row.count + 1 };
 }
 const NO_ROWS = { rows: null, next: null, loading: false, failed: false };
 

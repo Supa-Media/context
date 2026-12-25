@@ -194,14 +194,16 @@ for (const { file, folder, bundle, name, release } of [
     const deploy = stepOf(job, `Deploy ${name}`);
     assert.ok(job.indexOf("- name: Check the uploaded source map") < job.indexOf(`- name: Deploy ${name}\n`));
     assert.match(job.split(`- name: Deploy ${name}\n`)[1].split("\n      - name: ")[0], /ERROR_SOURCE_MAP: \$\{\{ steps\.frames\.outputs\.setting \}\}/);
-    // The step's own shell, with a stub in Wrangler's place.
-    const bin = stubs({ pnpm: 'echo "$*"' });
+    // The step's own shell, with a stub in Wrangler's place, and one for the contract version, which needs the whole git
+    // history the deploy checks out and a test's clone may not have.
+    const bin = stubs({ pnpm: 'echo "$*"', node: `case "$1" in *tex-contract.mjs) echo 0.16.240;; *) exec "${process.execPath}" "$@";; esac` });
     const run = (setting) => execFileSync("bash", ["-c", deploy.script], { cwd: join(ROOT, folder), encoding: "utf8", env: {
       PATH: `${bin}:${process.env.PATH}`, GITHUB_SHA: "abc", MCP_WRANGLER_CONFIG: "wrangler.toml", POSTHOG_PROJECT_TOKEN: "phc_fake", ERROR_SOURCE_MAP: setting,
     } });
     assert.match(run(`${bundle}/fake/1-9,12-40`), new RegExp(`wrangler deploy.* --var ERROR_SOURCE_MAP:${bundle}/fake/1-9,12-40\\n`));
     const without = run("");
     assert.match(without, /wrangler deploy/);
+    if (file === "deploy-mcp.yml") assert.match(without, /--var TEX_CONTRACT_VERSION:0\.16\.240 /);
     assert.doesNotMatch(without, /ERROR_SOURCE_MAP/);
   });
 }

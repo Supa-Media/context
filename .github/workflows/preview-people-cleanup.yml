@@ -1,0 +1,67 @@
+# Frees the Cloudflare keys that finished made-up people hold on pull request
+# #1570's preview (SUPA-334), by deleting those people the way the app does.
+# Every preview shares one Cloudflare account with a limit on keys; when they run
+# out, nobody new on any preview gets storage.
+#
+# Runs scripts/preview-people-cleanup.mjs, which says who may be deleted and when
+# it stops. The pull request and its commit are fixed in that script, not inputs.
+#
+# Manual, from main only, and a dry run (counts only) unless `delete_people` is
+# ticked. Tick it only with Torvalds's yes; ask for more than one person only with
+# Bug Basher's second go-ahead (t_17fg).
+#
+# This log is public: the script prints counts and fixed sentences only.
+name: Preview people cleanup (#1570)
+
+on:
+  workflow_dispatch:
+    inputs:
+      delete_people:
+        description: "Really delete. Off: a dry run that only prints counts."
+        type: boolean
+        default: false
+      people:
+        description: "How many people a real run deletes, one after another: 1 to 10."
+        type: string
+        default: "1"
+
+permissions:
+  contents: read
+  # Read the other preview tests' runs, to stop while one is waiting or running.
+  actions: read
+  # Read #1570's current commit.
+  pull-requests: read
+
+concurrency:
+  group: preview-people-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Free keys held by finished made-up people
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: preview
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Count who can be deleted, and delete only when asked
+        # Every key is on this step alone. The Cloudflare key could delete any
+        # preview's keys; the script can only read the list with it.
+        env:
+          DELETE_PEOPLE: ${{ inputs.delete_people }}
+          PEOPLE: ${{ inputs.people }}
+          GH_TOKEN: ${{ github.token }}
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
+          PREVIEW_R2_API_TOKEN: ${{ secrets.PREVIEW_R2_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/preview-people-cleanup.mjs

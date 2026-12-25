@@ -59,7 +59,7 @@ test("a cut guest count fails the run in its own words, and only the other lists
 test("with no guest-chats.csv the count is never asked for: its off switch", { skip }, async () => {
   const w = await usageWorld({ exported: { ...EXPORT, guestChats: WEEKS }, without: ["guestChats"] });
   const armed = await arm(w, w.alice, "data/usage/about.md");
-  assert.equal(armed.body.last.outcome, "ok");
+  assert.equal(armed.body.last.outcome, "partial");
   assert.deepEqual(w.guestReads, [false]);
   assert.match(armed.body.last.said, /guest-chats\.csv is missing/);
 });
@@ -156,7 +156,8 @@ test("the weekly sheet stops writing own_chat: what it says stays, a new week ha
   assert.deepEqual(USAGE_SHEETS.guestChats.columns.map((column) => column.name), ["week", "guests", "final"]);
   for (const without of [[], ["guestStretch"]]) {
     const w = await stretchWorld({ rows: weekly(["5", "<5", "<5"]), without });
-    assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
+    // A sheet not made yet makes the run partial (`runUsage.js`).
+    assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, without.length === 0 ? "ok" : "partial");
     assert.deepEqual(await w.weeks(), [["2026-11-30", "9", "5"], ["2026-12-07", "9", "<5"], ["2026-12-14", "11", "<5"], ["2026-12-28", "6", ""]]);
   }
 });
@@ -185,7 +186,7 @@ test("beside a week that shows 5 or more no total is asked for or written, and t
 test("without either sheet no total is asked for, and guests is counted as before", { skip }, async () => {
   for (const [without, counted] of [["guestStretch", true], ["guestChats", false]]) {
     const w = await stretchWorld({ without: [without] });
-    assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
+    assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "partial", without);
     assert.deepEqual([w.guestReads, w.stretchReads], [[counted], [undefined]], without);
   }
 });
@@ -202,10 +203,10 @@ test("a guest-chats.csv that can't be read stops the run before a total is asked
   assert.deepEqual([w.stretchReads, await w.totals()], [[], []]);
 });
 
-test("a total cut short is not written, and the run says so without failing", { skip }, async () => {
+test("a total cut short is not written, and the run says so as a partial run", { skip }, async () => {
   const w = await stretchWorld({ answer: { guestStretchCut: true } });
   const { last } = (await arm(w, w.alice, "data/usage/about.md")).body;
-  assert.equal(last.outcome, "ok");
+  assert.equal(last.outcome, "partial");
   assert.match(last.said, /guest-chats-3-weeks.csv has no new row/);
   assert.deepEqual(await w.totals(), []);
 });

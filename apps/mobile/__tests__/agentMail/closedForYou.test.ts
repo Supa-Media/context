@@ -69,7 +69,7 @@ test("a close by the reader's own rule is said as the rule, though it is signed 
 test("each row says who closed it, why and by which rule, and nothing is asked for before the list opens", async () => {
   const mail = await show();
   expect(mail.asked).not.toContain("closed");
-  expect(find("agent-mail-to-closed")!.textContent).toBe("Handled for you, 4 new");
+  expect(find("agent-mail-to-closed")!.textContent).toBe("Handled for you: 4");
   await press("agent-mail-to-closed");
   expect(find("agent-mail-closed-ask-ob-31")!.textContent).toContain("From Bram. Juniper closed it: Tansy has it free on Friday");
   expect(find("agent-mail-closed-ask-ob-19")!.textContent).toContain("Fennel closed their own ask");

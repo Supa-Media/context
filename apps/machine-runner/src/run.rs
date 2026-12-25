@@ -6,8 +6,10 @@
 //! records the session id and the last step so a dropped connection or a
 //! restart resumes the same session instead of starting over.
 
+use crate::boxes::{self, Boxed};
 use crate::confine::{self, Room};
-use crate::drive::{self, DriveOutcome, Driver};
+use crate::drive::{self, DriveOutcome, Driver, Start};
+use crate::logins::RunEnv;
 use crate::protocol::{
     Assign, Deliver, Interrupt, MessageKind, Outcome, PermissionMode, RunResult, RunnerMsg,
     Session, Tool,
@@ -25,6 +27,8 @@ pub enum RunInput {
     Mail(Deliver),
     Interrupt(Interrupt),
     Cancel,
+    /// `checkRun`: its ask id, answered by the loop that drives the tool.
+    Check(String),
 }
 
 /// Kept in `runs/<runId>/state.json` while the runner holds a run.
@@ -75,6 +79,10 @@ pub struct RunContext {
     pub out: mpsc::Sender<RunnerMsg>,
     /// The owner's folders and the runner's own, hidden by name from a run held to its folder.
     pub hidden: Vec<PathBuf>,
+    /// Opens the run's forwarder, for a run on its environment's logins.
+    pub logins: Option<crate::logins::Source>,
+    /// A server that runs everything in boxes (`boxes.rs`).
+    pub boxes: bool,
 }
 
 /// Where a run starts, and whether it is held there.
@@ -95,7 +103,7 @@ pub async fn run(
     ctx: RunContext,
     a: Assign,
     root: PathBuf,
-    inputs: mpsc::Receiver<RunInput>,
+    mut inputs: mpsc::Receiver<RunInput>,
     spent: mpsc::Sender<Spent>,
 ) -> RunResult {
     let started = Instant::now();
@@ -120,6 +128,8 @@ pub async fn run(
         wall_ms: started.elapsed().as_millis() as u64,
         error: Some(error.into()),
         branch: None,
+        failed_steps: None,
+        failed_calls: None,
     };
     if make_private_dir(&run_dir).is_err() {
         return fail("workdir", &record);
@@ -143,7 +153,21 @@ pub async fn run(
         Ok(room) => room,
         Err(_) => return fail("workdir", &record),
     };
-    let place = Place { dir, found, room };
+    let mut boxed = None;
+    let place = if ctx.boxes {
+        match Boxed::open(&ctx.state, &a, &ctx.runner_exe, crate::machine::now_ms()) {
+            Ok(Some(b)) => boxed = Some(b),
+            Ok(None) => return fail("sessionGone", &record),
+            Err(_) => return fail("workdir", &record),
+        }
+        Place {
+            dir: Boxed::cwd(),
+            found: false,
+            room: None,
+        }
+    } else {
+        Place { dir, found, room }
+    };
     ctx.state.save_job_start(&a.job_id, &place.dir);
     // Claude Code takes a session id we choose, so a crash before the tool
     // speaks still leaves an id to resume.
@@ -152,6 +176,9 @@ pub async fn run(
         record.session = uuid::Uuid::new_v4().to_string();
     }
     save_record(&ctx.state, &record);
+    if let Some(boxed) = &boxed {
+        boxed.keep(&record.session);
+    }
     if !record.session.is_empty() {
         let _ = ctx
             .out
@@ -173,8 +200,46 @@ pub async fn run(
         Ok(d) => d,
         Err(code) => return fail(code, &record),
     };
-    let outcome: DriveOutcome =
-        drive::drive(driver, &a, inputs, &ctx.out, &mut record, &ctx.state, spent).await;
+    let logins = match (&a.logins, &ctx.logins) {
+        (None, _) => None,
+        // Never on this computer's own login instead: the run is for the environment's.
+        (Some(_), None) => return fail("logins", &record),
+        (Some(logins), Some(open)) => {
+            let env = match open(a.run_id.clone()).await {
+                Ok(held) => {
+                    let kept = crate::logins::sessions::root(&ctx.state.dir);
+                    let kept = (!ctx.boxes).then_some(kept.as_path());
+                    let resume = a.resume_session.as_deref();
+                    RunEnv::new(held, logins, &run_dir, kept, resume).await
+                }
+                Err(e) => Err(e),
+            };
+            match env {
+                Ok(env) => Some(env),
+                Err(_) => return fail("logins", &record),
+            }
+        }
+    };
+    if let Some(boxed) = &mut boxed {
+        let out = logins.as_ref().map(|env| boxed.way_out(env.port));
+        if !matches!(out, Some(Ok(()))) {
+            return fail("logins", &record);
+        }
+    }
+    let outcome: DriveOutcome = drive::drive(
+        Start {
+            driver,
+            logins,
+            boxed,
+        },
+        &a,
+        &mut inputs,
+        &ctx.out,
+        &mut record,
+        &ctx.state,
+        spent,
+    )
+    .await;
     record.alive = false;
     save_record(&ctx.state, &record);
     RunResult {
@@ -188,12 +253,17 @@ pub async fn run(
         wall_ms: started.elapsed().as_millis() as u64,
         error: outcome.error,
         branch: None,
+        failed_steps: outcome.failures.steps,
+        failed_calls: outcome.failures.calls,
     }
 }
 
 fn clip(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
 }
+
+/// Said to the person, who can fix it.
+const FOLDER_PROXY: &str = "this folder's .claude settings name a proxy (HTTPS_PROXY), so the environment's login can't be used here: take it out and run again";
 
 fn prepare_driver(
     ctx: &RunContext,
@@ -203,10 +273,16 @@ fn prepare_driver(
     resume: bool,
     session: &str,
 ) -> Result<Driver, &'static str> {
-    let exe = crate::facts::tool_path(a.tool.name()).ok_or("tool missing")?;
+    let (exe, runner_exe) = if ctx.boxes {
+        (PathBuf::from(a.tool.name()), PathBuf::from(boxes::RUNNER))
+    } else {
+        let exe = crate::facts::tool_path(a.tool.name()).ok_or("tool missing")?;
+        (exe, ctx.runner_exe.clone())
+    };
     let system = system_prompt(&ctx.machine_name, a);
     let network = a.network;
-    let first = if resume {
+    // A turn or a helper resumed is told what is new; a job's later part gets the advisor's words.
+    let first = if resume && !a.is_node() {
         a.advice
             .clone()
             .unwrap_or_else(|| "Carry on where you left off.".into())
@@ -228,36 +304,50 @@ fn prepare_driver(
                     .as_bytes(),
             )
             .map_err(|_| "secret write")?;
+            let long = a.system.as_ref().map(|_| run_dir.join("system.md"));
             if let Some(room) = &place.room {
                 let settings = run_dir.join("settings.json");
                 write_private(&settings, room.settings(&ctx.hidden).to_string().as_bytes())
                     .map_err(|_| "secret write")?;
                 return Ok(Driver::Claude {
                     exe,
-                    args: confine::args(&confine::ConfinedPlan {
-                        session_id: session,
-                        resume,
-                        mcp_config: &mcp,
-                        settings_file: &settings,
-                        network,
-                        system_prompt: &system,
-                        model,
-                    }),
+                    args: system_in_file(
+                        confine::args(&confine::ConfinedPlan {
+                            session_id: session,
+                            resume,
+                            mcp_config: &mcp,
+                            settings_file: &settings,
+                            network,
+                            system_prompt: &system,
+                            model,
+                        }),
+                        long.as_deref(),
+                    )?,
                     cwd: room.folder.clone(),
                     env: Some(room.env()),
                     first,
                 });
             }
-            let settings = if network {
+            let brought = crate::logins::brings(a, Tool::Claude);
+            if brought && crate::logins::names_a_proxy(&place.dir) {
+                return Err(FOLDER_PROXY);
+            }
+            let mut document = serde_json::json!({});
+            if !network {
+                let host = crate::cli::host_of(&a.grant.mcp_url).to_string();
+                document = crate::claude::sandbox_settings(&host);
+            }
+            if brought {
+                document["env"] = crate::logins::claudes_settings()["env"].take();
+            }
+            let settings = if network && !brought {
                 None
             } else {
-                let host = crate::cli::host_of(&a.grant.mcp_url).to_string();
                 let path = run_dir.join("settings.json");
-                std::fs::write(&path, crate::claude::sandbox_settings(&host).to_string())
-                    .map_err(|_| "secret write")?;
+                std::fs::write(&path, document.to_string()).map_err(|_| "secret write")?;
                 Some(path)
             };
-            let args = crate::claude::args(&crate::claude::ClaudePlan {
+            let mut args = crate::claude::args(&crate::claude::ClaudePlan {
                 session_id: session,
                 resume,
                 mcp_config: &mcp,
@@ -269,15 +359,19 @@ fn prepare_driver(
                 system_prompt: &system,
                 model,
             });
+            if brought {
+                args.extend(crate::logins::CLAUDES_ARGS.iter().map(|s| s.to_string()));
+            }
             Ok(Driver::Claude {
                 exe,
-                args,
+                args: system_in_file(args, long.as_deref())?,
                 cwd: place.dir.clone(),
                 env: None,
                 first,
             })
         }
         // Codex's sandbox reads the whole disk, so it never runs somebody else's bot (`rules::check` refuses it first).
+        Tool::Antigravity | Tool::Pi => Err("this tool can't run here"),
         Tool::Codex if place.room.is_some() => Err("this tool can't be held to a folder"),
         Tool::Codex => {
             let grant = run_dir.join("grant");
@@ -290,7 +384,7 @@ fn prepare_driver(
             Ok(Driver::Codex {
                 exe,
                 cwd: place.dir.clone(),
-                runner_exe: ctx.runner_exe.clone(),
+                runner_exe,
                 grant_file: grant,
                 endpoint: a.grant.mcp_url.clone(),
                 network,
@@ -300,6 +394,19 @@ fn prepare_driver(
             })
         }
     }
+}
+
+/// Moves Claude Code's system prompt out of its arguments into a 0600 file, deleted with the run: a turn's holds what
+/// Tex knows about the person, which `ps` would show, and it can be longer than one argument may be.
+fn system_in_file(mut args: Vec<String>, file: Option<&Path>) -> Result<Vec<String>, &'static str> {
+    const FLAG: &str = "--append-system-prompt";
+    let Some(file) = file else { return Ok(args) };
+    let at = args.iter().position(|a| a == FLAG).ok_or("system prompt")?;
+    let words = args.get(at + 1).ok_or("system prompt")?;
+    write_private(file, words.as_bytes()).map_err(|_| "secret write")?;
+    args[at] = format!("{FLAG}-file");
+    args[at + 1] = file.display().to_string();
+    Ok(args)
 }
 
 pub fn first_message(a: &Assign, found: bool) -> String {
@@ -323,6 +430,9 @@ pub fn first_message(a: &Assign, found: bool) -> String {
 /// the gateway opens with who the job is for and where it was started from (the
 /// owner, 2026-11-05: "tell claude code the context in which it's running").
 pub fn system_prompt(machine: &str, a: &Assign) -> String {
+    if let Some(words) = &a.system {
+        return words.clone();
+    }
     // The production note's words, when the gateway sent them (`RunSettings`).
     if let Some(words) = a.settings.as_ref().and_then(|s| s.system_prompt.as_deref()) {
         return words
@@ -373,6 +483,11 @@ pub fn mail_text(from: &str, path: Option<&str>, kind: &str, text: &str) -> Stri
 }
 
 pub fn deliver_text(d: &Deliver) -> String {
+    // In a turn or a helper the person's own later text is theirs, not another agent's. Only the gateway can say
+    // "the person", and it refuses the name from anyone else (`machines/jobRoutes.js` `mailFrom`).
+    if d.ack == Some(true) && d.from == "the person" {
+        return format!("[From the person] {}", d.text);
+    }
     let kind = match d.kind {
         MessageKind::Note => "note",
         MessageKind::Ask => "ask, reply on the note's mail",
@@ -469,6 +584,7 @@ mod tests {
             app: None,
             path: Some("projects/a.md".into()),
             at: None,
+            ack: None,
         };
         let t = deliver_text(&d);
         assert!(t.starts_with("[Mail from vm-1 on projects/a.md, ask"));

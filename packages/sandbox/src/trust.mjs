@@ -9,7 +9,8 @@
  *    asks for no write permission, installs with --ignore-scripts and keeps no checkout credential.
  * 2. In every workflow, a job that runs branch code holds no secret. A job runs branch code when its
  *    workflow runs on a branch (`pull_request`, `merge_group`, or `push` to anything but main) or when it
- *    checks out a ref other than main's. `secrets: inherit` counts as every secret. The one exception is
+ *    checks out a ref other than main's. full-checks.yml and the suites it calls count too: anyone who can
+ *    push can run them by hand on a branch. `secrets: inherit` counts as every secret. The one exception is
  *    deploy-preview.yml's deploy job, which checks the branch out as data only; it is held to that shape:
  *    the checkout keeps no credential and lands in .preview-branch, the job's own env holds no secret,
  *    and every step that touches .preview-branch is one of the shapes this file allows. A job that checks
@@ -28,6 +29,7 @@ const WORKFLOWS = `${REPO}.github/workflows/`;
 
 export const BUILD_FILE = "preview-build.yml";
 export const DEPLOY_FILE = "deploy-preview.yml";
+export const FULL_CHECKS_FILE = "full-checks.yml";
 export const DATA_JOB = "deploy";
 export const DATA_PATH = ".preview-branch";
 
@@ -175,8 +177,13 @@ const DATA_STEPS = [
   },
 ];
 
-/** Problems in one workflow file. */
-export function workflowProblems(name, text) {
+/** The full set of checks: full-checks.yml and every workflow it calls. */
+export function fullCheckFiles(text) {
+  return new Set([FULL_CHECKS_FILE, ...[...text.matchAll(/^    uses: \.\/\.github\/workflows\/([\w.-]+)$/gm)].map((match) => match[1])]);
+}
+
+/** Problems in one workflow file. `byHand` names the files a branch can be run through by hand. */
+export function workflowProblems(name, text, byHand = new Set()) {
   const problems = [];
   const code = text.split("\n").map(strip).join("\n");
   if (name === BUILD_FILE) {
@@ -196,7 +203,7 @@ export function workflowProblems(name, text) {
   }
   let onBranches;
   try {
-    onBranches = runsOnBranches(code);
+    onBranches = runsOnBranches(code) || byHand.has(name);
   } catch (error) {
     return [...problems, `${name}: ${error.message}`];
   }
@@ -265,8 +272,10 @@ export async function allProblems() {
   const productionOnly = productionOnlyNames(allowlist);
   const problems = [];
   const names = readdirSync(WORKFLOWS).filter((file) => /\.ya?ml$/.test(file)).sort();
-  for (const name of [BUILD_FILE, DEPLOY_FILE]) if (!names.includes(name)) problems.push(`${name} is missing`);
-  for (const name of names) problems.push(...workflowProblems(name, readFileSync(`${WORKFLOWS}${name}`, "utf8")));
+  for (const name of [BUILD_FILE, DEPLOY_FILE, FULL_CHECKS_FILE]) if (!names.includes(name)) problems.push(`${name} is missing`);
+  const byHand = fullCheckFiles(readFileSync(`${WORKFLOWS}${FULL_CHECKS_FILE}`, "utf8"));
+  if (byHand.size < 5) problems.push(`${FULL_CHECKS_FILE}: only ${byHand.size - 1} suites found; the checker did not understand the file`);
+  for (const name of names) problems.push(...workflowProblems(name, readFileSync(`${WORKFLOWS}${name}`, "utf8"), byHand));
   const deploy = readFileSync(`${WORKFLOWS}${DEPLOY_FILE}`, "utf8");
   problems.push(...previewSecretProblems(deploy, { productionOnly, allowedTargets: new Set(PREVIEW_WORKER_SECRET_NAMES) }));
   for (const name of PREVIEW_WORKER_SECRET_NAMES) {

@@ -25,22 +25,33 @@ const { DEFAULT_ENGINE_CHOICE, engineLinesOf, isEngineChoice } = engineChoice;
 const card = (...lines) => noteProperties(["---", ...lines, "---", "# Worker"].join("\n"));
 const read = (...lines) => engineLinesOf(card(...lines), "bot");
 
-test("the flags are on for staff only, and nobody gets one by default", () => {
-  const mine = ["bots.engine-choice", "bots.one-home", "bots.on-tex", "bots.work-list", "tex.no-group-lending"];
+test("what only bots see is on for everyone, and what a person texting Tex could notice is on for staff", () => {
+  const everyone = ["bots.grant-per-run", "bots.on-tex", "bots.one-home"];
+  for (const id of everyone.filter(flags.isFlagId)) assert.equal(flags.FLAGS[id].defaultOn, true, id);
+  const staff = ["bots.engine-choice", "bots.helpers-box", "bots.own-computers", "bots.turns-on-computers", "bots.work-list", "tex.no-group-lending"];
   // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
-  for (const id of mine.filter(flags.isFlagId)) {
+  for (const id of staff.filter(flags.isFlagId)) {
     assert.equal(flags.FLAGS[id].staff, true, id);
     assert.equal(flags.FLAGS[id].defaultOn, undefined, id);
     assert.equal(flags.FLAGS[id].longLived, undefined, id);
   }
-  // Off for staff too until QA passes it (Seyi, 2026-12-24).
-  const { staff, defaultOn } = flags.FLAGS["bots.own-computers"] ?? {};
-  assert.deepEqual([staff, defaultOn], [undefined, undefined]);
+});
+
+test("a bot on our own models has its helpers on a computer only when its card names one", () => {
+  const helpers = (...lines) => read("system: tex", ...lines).helperComputer;
+  assert.deepEqual([helpers("harness: pi", "computer: any"), helpers("harness: pi", "computer: Mac_1")], ["any", "Mac_1"]);
+  // No line, a line that can't be read, and any other card: none, never "any".
+  for (const lines of [["harness: pi"], ["harness: pi", "computer:"], ["harness: pi", "computer: my mac!"], ["computer: any"], ["harness: codex", "runs_on: computer", "computer: any"], ["harness: pi", "runs_on: computer", "computer: any"], ["harness: pi", "computer: any", "only_my_computers: on"]]) {
+    assert.equal(helpers(...lines), null, lines.join(", "));
+  }
+  // The bot itself still runs on our models, on Tex.
+  assert.deepEqual(read("harness: pi", "computer: any").choice, { ...DEFAULT_ENGINE_CHOICE, source: "bot" });
+  assert.equal(engineLinesOf({ harness: "pi", computer: "any" }, "person").helperComputer, null);
 });
 
 test("a card's lines choose an engine, a place and a computer", () => {
   const chosen = (engine, place, computer = null, onlyMine = false) => ({ engine, place, computer, onlyMine, source: "bot" });
-  assert.deepEqual(read("system: tex", "harness: claude-code", "runs_on: cloudflare"), { system: "tex", onlyMine: false, choice: chosen("claude-code", "box"), problems: [] });
+  assert.deepEqual(read("system: tex", "harness: claude-code", "runs_on: cloudflare"), { system: "tex", onlyMine: false, choice: chosen("claude-code", "box"), problems: [], helperComputer: null });
   assert.deepEqual(read("harness: codex", "runs_on: computer").choice, chosen("codex", "computer", "any"));
   assert.deepEqual(read("harness: antigravity", "runs_on: computer", "computer: Mac_1", "only_my_computers: on").choice, chosen("antigravity", "computer", "Mac_1", true));
   assert.deepEqual(read("harness: pi").choice, chosen("pi", "worker"));
@@ -50,7 +61,7 @@ test("a card's lines choose an engine, a place and a computer", () => {
 
 test("missing or bad lines choose nothing, which is today's path", () => {
   for (const props of [null, undefined, "x", {}, card("harness: codex"), card("harness: codex", "runs_on: self-hosted")]) {
-    assert.deepEqual(engineLinesOf(props, "bot"), { system: "runner", onlyMine: false, choice: null, problems: [] });
+    assert.deepEqual(engineLinesOf(props, "bot"), { system: "runner", onlyMine: false, choice: null, problems: [], helperComputer: null });
   }
   const bad = (problems, ...lines) => {
     const { choice, problems: found } = read(...lines);

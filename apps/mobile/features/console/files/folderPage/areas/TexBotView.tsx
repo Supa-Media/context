@@ -62,7 +62,8 @@ export function texBotView(tex: TexBot, view: BotView, { editable, write, rows }
       <Section head="How it runs">
         <View style={styles.pad}>
           <BotAnswersRows key={tex.bot.slug} bot={tex.bot.name} props={tex.props} computers={tex.computers} readOnly={!editable} write={write} />
-          {rows !== null && cloudMayAnswer ? <BotRunRows {...rows} run={{ ...rows.run, runsOn: "cloudflare" }} only={["environment"]} /> : null}
+          {/* The gateway keeps a run order only for a card on Cloudflare, so any other has no backups to warn about. */}
+          {rows !== null && cloudMayAnswer ? <BotRunRows {...rows} run={{ ...rows.run, runsOn: "cloudflare" }} {...(rows.run.runsOn === "cloudflare" ? {} : { runOrder: false })} only={["environment"]} /> : null}
         </View>
       </Section>
     ),

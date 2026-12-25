@@ -415,6 +415,8 @@ export type ToGuest =
   | { v: number; type: "note-ux"; on: boolean }
   /** What a screen reader calls the text box (`editorName.ts`). Desired state, resent on `ready`. */
   | { v: number; type: "note-name"; name: string }
+  /** Open this comment thread once the text holds it (`openThread.ts`); `null` drops one still waiting. */
+  | { v: number; type: "thread"; thread: string | null }
   /**
    * Whether this surface can read notes for a ```list block. `false` leaves
    * every list as its source, which is what the guest did before lists
@@ -498,6 +500,8 @@ export type ToHost =
   | { v: number; type: "link-hold"; link: HeldLink; at?: LinkRect }
   /** Focus, so the host can tell the keyboard layer the note is being typed into. */
   | { v: number; type: "focus"; focused: boolean }
+  /** The finger just put down is the note's own to drag sideways (`sidewaysTouch.ts`), so the phone's page keeps still. */
+  | { v: number; type: "sideways" }
   /**
    * How tall the document laid out, in CSS pixels, including the scroller's own
    * padding.
@@ -533,6 +537,8 @@ export type ToHost =
    * on an edit — coalesced to one message a frame, like every other.
    */
   | { v: number; type: "caret"; top: number; bottom: number }
+  /** The thread a `thread` asked for is open, and how far its line is from the top of the web view, in CSS pixels; `null` to leave the page where it is. */
+  | { v: number; type: "thread-at"; top: number | null }
   /**
    * Where the room an `askSlot` command made is, in CSS pixels from the top and
    * left of the web view, or `null` when there is none. Sent when it moves: an edit
@@ -710,6 +716,7 @@ export const TO_GUEST_TYPES: ReadonlySet<ToGuest["type"]> = new Set([
   "bots",
   "note-ux",
   "note-name",
+  "thread",
   "lists",
   "list-loaded",
   "lists-changed",
@@ -723,8 +730,10 @@ export const TO_HOST_TYPES: ReadonlySet<ToHost["type"]> = new Set([
   "crdtUpdate",
   "save",
   "focus",
+  "sideways",
   "height",
   "caret",
+  "thread-at",
   "ask-slot",
   "line-state",
   "failed",

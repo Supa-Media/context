@@ -43,6 +43,7 @@ import { personAccessClient } from "./personClient.js";
 import { restartSafeStub } from "./restartRetry.js";
 import { TEX_GIVEN_OP } from "./texGiven.js";
 import { TEX_HELPER_OP } from "./texHelpers.js";
+import { TEX_LIMIT_OP } from "./texLimits.js";
 
 /** Where a workspace's note bodies are read from. */
 export const HOMES = Object.freeze({ BUCKET: "bucket", DUAL: "dual", OBJECT: "object" });
@@ -93,7 +94,7 @@ export function workspaceStub(env, workspaceId) {
  * - `userId` (optional on every read): who is reading, judged by the object's own members where it decides access
  * - `rows.lookup({paths, scope, groups, audience, withBody?, workspaceKind?})`, `rows.resolve({noteIds, ...})` → `{rows: [{found, path, noteId, key, etag, kind, collaborates, body?}], accessVersion}`;
  *   `withBody` on a one-path lookup carries the found note's Markdown as `body: {meta, text}` (`lookupBody.js`);
- *   `withSheets` adds each found row's `stored: {etag, size}`, and `body` where it is small
+ *   `withSheets` adds each found row's `size`
  * - `read({ids, scope, groups, audience})` → `{notes: Array<{id, found: true, path, etag, contentType, text}|{id, found: false}>, accessVersion}`
  * - `visible({ids, scope, groups})` → booleans, the same check (for the parity checker)
  * - `rows.manifest({folder, cursor, scope, groups, audience})` → `{served: true, entries: [{path, etag, size, updatedAt, noteId}], cursor}`
@@ -161,6 +162,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     texHelper: fields => ask(TEX_HELPER_OP, fields),
     // What was handed to Tex on which run's grant, and what became of a run Tex lost (`texGiven.js`).
     texGiven: fields => ask(TEX_GIVEN_OP, fields),
+    // A Tex bot's day against its card's limit: asked, raised, and told once (`texLimits.js`).
+    texLimit: fields => ask(TEX_LIMIT_OP, fields),
     owed: fields => ask(DECISION_OPS.OWED, fields),
     // Position reviews (SUPA-236, `positionReviews.js`): `{call, actors, ...}`, the actors the gateway resolved.
     positionReview: fields => ask(DECISION_OPS.REVIEW, fields),
@@ -176,7 +179,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       put: async (rows) => await ask("ws.rows.put", { rows }),
       remove: async (ids, at) => await ask("ws.rows.remove", { ids, at }),
       get: async (ids) => await ask("ws.rows.get", { ids }),
-      lookup: async ({ paths, scope, groups = [], audience = "member", userId = null, chatNames = null, withBody = false, withSheets = false, workspaceKind = null, chatHome = null, setupRead = false }) => await ask("ws.rows.lookup", { paths, scope, groups, audience, ...(setupRead === true ? { setupRead: true } : {}), ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}), ...(withBody === true ? { withBody: true } : {}), ...(withSheets === true ? { withSheets: true } : {}), ...(workspaceKind === "personal" || workspaceKind === "shared" ? { workspaceKind } : {}), ...(chatHome && typeof chatHome === "object" ? { chatHome: { folder: chatHome.folder, chat: chatHome.chat } } : {}) }),
+      lookup: async ({ paths, scope, groups = [], audience = "member", userId = null, chatNames = null, withBody = false, withSheets = false, metrics = false, workspaceKind = null, chatHome = null, setupRead = false }) => await ask("ws.rows.lookup", { paths, scope, groups, audience, ...(setupRead === true ? { setupRead: true } : {}), ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}), ...(withBody === true ? { withBody: true } : {}), ...(withSheets === true ? { withSheets: true } : {}), ...(metrics === true ? { metrics: true } : {}), ...(workspaceKind === "personal" || workspaceKind === "shared" ? { workspaceKind } : {}), ...(chatHome && typeof chatHome === "object" ? { chatHome: { folder: chatHome.folder, chat: chatHome.chat } } : {}) }),
       resolve: async ({ noteIds, scope, groups = [], audience = "member", userId = null, chatNames = null }) => await ask("ws.rows.resolve", { noteIds, scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       list: async ({ after = null, limit = 1000 } = {}) => await ask("ws.rows.list", { after, limit }),
       listing: async (/** @type {{path: string, scope: string, groups?: string[], audience?: string}} */ options) =>
@@ -205,6 +208,11 @@ export function workspaceClient(env, workspaceId, slug = null) {
     botStores: {
       open: async ({ bot, handles, ...reader }) => await ask("ws.botstore.open", { bot, handles, ...reader }),
       list: async ({ handles, ...reader }) => await ask("ws.botstore.list", { handles, ...reader }),
+    },
+    // What a bot that runs on Tex spent today, against its card's limit (`botSpend.js`).
+    botSpend: {
+      check: async ({ bot, handles, ...reader }) => await ask("ws.botspend.check", { bot, handles, ...reader }),
+      add: async ({ bot, handles, microUsd, key, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...reader }),
     },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
     bugs: {
@@ -292,8 +300,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       await ask("ws.bots.check", { bot, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     // The same check-in with its binding found there, in one trip (`serveBotCheckIn.js`): `asked` is the name it gave,
     // `grantId`, `clientId` and `names` the connection's own, as the gateway resolved them.
-    botsCheckIn: async ({ asked, grantId, clientId = null, names = [], after = null, fullAfterMs = null, work = false, id = null, once = false, scope, groups = [], audience = "member", userId = null }) =>
-      await ask("ws.bots.checkin", { asked, grantId, clientId, names, ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), ...(work ? { work } : {}), ...(after !== null ? { after } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
+    botsCheckIn: async ({ asked, grantId, clientId = null, names = [], after = null, fullAfterMs = null, work = false, id = null, once = false, cardAnswerOff = false, scope, groups = [], audience = "member", userId = null }) =>
+      await ask("ws.bots.checkin", { asked, grantId, clientId, names, ...(cardAnswerOff === true ? { cardAnswerOff } : {}), ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), ...(work ? { work } : {}), ...(after !== null ? { after } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     // Position mail (`workspaceStore/positionConversations.js`, SUPA-234): `action` is acts, inbox, candidates,
     // answerable or settle; every path judged at that same clearance.
     botsPosition: async ({ action, by, as = null, to = null, ref = null, human = false, scope, groups = [], audience = "member", userId = null }) =>
@@ -315,6 +323,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       seen: async (fields) => await ask("ws.mailrows.seen", fields),
       // The chats a person pinned, listed or changed (`mailRows/pins.js`).
       pin: async (fields) => await ask("ws.mailrows.pin", fields),
+      // Their own asks put off until a time, or brought back (`mailRows/later.js`).
+      later: async (fields) => await ask("ws.mailrows.later", fields),
       // For an owner: how far the rows' fill is, and the rows compared with the notes.
       status: async (fields) => await ask("ws.mailrows.status", fields),
       check: async (fields) => await ask("ws.mailrows.check", fields),
@@ -434,6 +444,8 @@ function membershipClient(ask) {
       setHome: async (home) => await ask("ws.access.home", { home }),
       flushReach: async () => await ask("ws.reach.flush"),
     },
+    // Who the groups and addresses on this workspace's rows are (`workspaceStore/grantFacts.js`).
+    grantFacts: { put: async (rows, at) => await ask("ws.grantFacts.put", { rows, at }) },
     invites: { ...table("invites", "ids"), find: async (tokenHash) => await ask("ws.invites.find", { tokenHash }) },
   };
 }

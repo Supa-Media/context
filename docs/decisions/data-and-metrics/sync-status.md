@@ -6,11 +6,12 @@ on 2026-11-27. `apps/mcp/src/data/sync/object.js` (`syncLine`),
 `SourcePage.tsx` under `apps/mobile/features/console/files/data/`.*
 
 - **The last good sync is kept beside the last run.** The sync object keeps
-  `synced: {at, rows}` from every run that came back ok, where rows are the
+  `synced: {at, rows}` from every run that came back ok or partial, where rows are the
   rows the source's sheets hold after that run. A failed or stopped run keeps
   it, so a failure no longer erases when the source last synced.
 - **One line per source**, from the object's `status` op: "Last synced:
-  <time> · N rows", "Failed: <reason> (<time>)", "Stopped: <reason> (needs
+  <time> · N rows", "Partly synced: <time> · N rows · <what was not
+  written>" (a usage sheet nobody has made yet), "Failed: <reason> (<time>)", "Stopped: <reason> (needs
   reconnecting)" for an app (or "needs starting again"), or "Not synced yet:
   started <time>". A re-arm or reconnect clears the stop. The line has words,
   times and counts only, never a key, an installation or a repository name.
@@ -22,6 +23,14 @@ on 2026-11-27. `apps/mcp/src/data/sync/object.js` (`syncLine`),
   it is a person-edited note with collaboration history, and a run's only
   write path is a conditional put of its sheets. An hourly rewrite would race
   editors and add an audit entry per source per hour.
+
+- **A run that dies stops nothing else** (2026-12-24: GitHub's three sheets ran
+  @supa's sync object out of memory, the platform gave up on the alarm, and no
+  source there synced again). The next hour is set before a run starts. A source
+  whose run never ended goes last, and after two such runs is passed over once,
+  saying so. Reading any source's status sets a lost alarm again. Sheets are
+  parsed a piece at a time (`parseSheetInPieces`): the shared parser's cells held
+  about 15 times their text. Test: `apps/mcp/test/dataSyncMemory.test.mjs`.
 
 **What a simplification would cost.** Keeping only the last run hides how
 long a failing source has been failing. Writing the status into `about.md`

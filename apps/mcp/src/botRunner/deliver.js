@@ -9,7 +9,8 @@
  * batches items for the card's `batch_minutes` (15 when it has none; a person's line or an interrupt skips the wait)
  * and starts one run for them; the run reads the mail itself through Context. A batch that finds no mail starts nothing.
  *
- * A bot whose card says `system: tex` is offered to Tex first (`texFirst`, SUPA-367): no box, no batch.
+ * A bot whose card says `system: tex` is offered to Tex first (`texFirst`, SUPA-367), and its messages wait together
+ * in the workspace's own object (`workspaceStore/texBatch.js`).
  *
  * A bot whose card says `runs_on: computer` goes to neither: its item is kept by the workspace object and run on a
  * computer its people lend (`machineRun.js`; docs/decisions/app-and-console/computers.md).
@@ -98,6 +99,15 @@ export function viaRunner(env, workspaceId, message, cardOfMail, slug = null, co
   }).then((answer) => ({ ok: answer?.ok === true, status: answer?.ok === true ? 200 : 0 }));
 }
 
+/** The minutes a message waits for others, or 0 for one that goes now: the box's own rules (`deliver.js` `viaRunner`). */
+export function waitOf(message, card) {
+  // A person's line held by its wake bounds starts no run of its own: it joins the one going, or one within a minute.
+  if (message?.hold === "coalesced") return 1;
+  if (urgentOf(message) || message?.urgent === true || message?.type === "routine" || message?.type === "work") return 0;
+  if (message?.awaited === true && card?.props?.coordinator === "on") return 0;
+  return runSettings(card?.props).batchMinutes;
+}
+
 /** The most of a line Tex is handed; the whole of it is in the bot's own mail. */
 const MAX_LINE = 4000;
 /** Opening the bot's person's session, their card and Tex's answer, together. */
@@ -105,23 +115,50 @@ const GATE_TIMEOUT_MS = 60_000;
 const NOT_TAKEN = Object.freeze({ ok: false, status: 0 });
 const TAKEN = Object.freeze({ ok: true, status: 200 });
 
+/** The most messages named beside the one handed over, and the most they may take; the rest are in the bot's own mail. */
+const MAX_OTHERS = 20;
+const MAX_OTHERS_BYTES = 12 * 1024;
+
 /** The message as Tex takes it: the runner's item, whether it is urgent, and the line when `message` still has it. */
 export function messageOf(message) {
   const text = typeof message?.text === "string" && message.text.trim() !== "" ? { text: message.text.slice(0, MAX_LINE) } : {};
-  return { ...itemOf(message), urgent: urgentOf(message) || message?.urgent === true, ...text };
+  const others = othersOf(message?.others);
+  return { ...itemOf(message), urgent: urgentOf(message) || message?.urgent === true, ...text, ...(others.length > 0 ? { others } : {}) };
 }
+
+/** The messages that waited with this one, each as an item with no plan and no words. */
+function othersOf(messages) {
+  const others = [];
+  let size = 0;
+  for (const each of Array.isArray(messages) ? messages.slice(0, MAX_OTHERS) : []) {
+    const { plan: _plan, ...item } = itemOf(each);
+    size += JSON.stringify(item).length;
+    if (size > MAX_OTHERS_BYTES) break;
+    others.push(item);
+  }
+  return others;
+}
+
+/** Nothing waits together: a store with no batches, and a message that makes up for a lost run. */
+const NO_BATCH = Object.freeze({ joined: () => false, opened: () => false, waiting: () => ({ botId: null, upTo: 0, messages: [] }), settled() {}, answered() {} });
 
 /**
  * The workspace object's one bot call with Tex's bots taken out first: `today(message)` for every other bot, and for a
  * Tex bot whose person has the flag off. `clear` leaves a message only the words its bot may read (`hookClearance.js`).
  * Answers what `today` does: null, or a promise of `{ok, status}`. A call that did not come back is not taken, never
- * today's path: Tex may have it, and two systems must not answer one message.
+ * today's path: Tex may have it, and two systems must not answer one message. An object with no way to the gate can't
+ * tell whether the flag is off, and the box starts nothing for a Tex bot while it is on, so that is said in the log and
+ * not taken either.
+ *
+ * `batch()` holds the messages that wait to go together (`workspaceStore/texBatch.js`). One that can wait joins the wait
+ * its bot has open, or is offered with `wait`, which Tex's side answers when nothing is going. Any other goes now, and
+ * takes the waiting ones along; `{bot, batch: true}` is the end of a wait, with only those to hand over.
  */
-export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {} }, today) {
+export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}, batch = () => null }, today) {
   // `again` names a run Tex lost (`workspaceStore/texGiven.js`), which this message makes up for: Tex's side alone reads it.
   return (given) => {
-    const { again, ...rest } = given;
-    const message = again === undefined ? given : rest;
+    const { again, batch: ended, ...rest } = given;
+    const message = again === undefined && ended === undefined ? given : rest;
     let card = null;
     try {
       card = typeof message?.bot === "string" ? cardOfMail(message.bot) : null;
@@ -130,13 +167,42 @@ export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}
     }
     const id = workspaceId();
     const owner = card === null ? "" : cardOwner(card);
-    if (id === null || owner === "" || !cardOnTex(card) || typeof gate?.fetch !== "function") return today(message);
-    const body = JSON.stringify({ workspaceId: id, bot: message.bot, owner, botName: cardName(card) || message.bot, message: { ...messageOf(clear(message)), urgent: messageOf(message).urgent }, ...(again === undefined ? {} : { again }) });
+    if (id === null || owner === "" || !cardOnTex(card)) return ended === true ? NOT_TAKEN : today(message);
+    if (typeof gate?.fetch !== "function") {
+      console.log(JSON.stringify({ event: "tex_bot_gate_missing", workspaceId: id, bot: message.bot }));
+      return Promise.resolve(NOT_TAKEN);
+    }
+    const held = (again === undefined ? batch() : null) ?? NO_BATCH;
+    const waits = held !== NO_BATCH && ended !== true && waitOf(message, card) > 0;
+    if (waits && held.joined(card, message)) return Promise.resolve(TAKEN);
+    const taking = waits ? { botId: null, upTo: 0, messages: [] } : held.waiting(card);
+    const all = [...(ended === true ? [] : [message]), ...taking.messages];
+    if (all.length === 0) return Promise.resolve(NOT_TAKEN);
+    const [first, ...others] = all.map((each) => clear(each));
+    const said = { ...messageOf({ ...first, ...(others.length > 0 ? { others } : {}) }), urgent: ended !== true && message.hold !== "coalesced" && messageOf(message).urgent };
+    const body = JSON.stringify({ workspaceId: id, bot: message.bot, owner, botName: cardName(card) || message.bot, message: said, ...(again === undefined ? {} : { again }), ...(waits ? { wait: true } : {}), ...(said.urgent && message.human === true ? { human: true } : {}) });
     const answer = Promise.resolve()
       .then(() => gate.fetch("https://tex-bots/message", { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(GATE_TIMEOUT_MS) }))
       .then((response) => response.json())
       .catch(() => null)
-      .then((said) => (said?.answer === "today" ? (today(message) ?? null) : said?.answer === "taken" ? TAKEN : NOT_TAKEN));
+      .then(async (reply) => {
+        if (reply?.answer === "today") {
+          held.answered(card, false);
+          held.settled(taking, true);
+          const answers = all.map((each) => today(each) ?? null);
+          return ended === true ? TAKEN : answers[0];
+        }
+        if (waits && reply?.answer === "wait") {
+          held.answered(card, true);
+          return held.opened(card, message) ? TAKEN : NOT_TAKEN;
+        }
+        // Over the day's limit, or its computer is away: it waits with the others for the day to end, a raise or the computer.
+        if (reply?.answer === "held" && batch()?.heldUntil(card, [...(ended === true ? [] : [message]), ...(message.others ?? []).map((each) => ({ ...each, bot: message.bot }))], taking, reply.until, reply.computerFor)) return TAKEN;
+        const taken = reply?.answer === "taken";
+        if (taken) held.answered(card, true);
+        held.settled(taking, taken);
+        return taken ? TAKEN : NOT_TAKEN;
+      });
     sent(message, answer);
     return answer;
   };

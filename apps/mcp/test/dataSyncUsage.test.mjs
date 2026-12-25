@@ -23,7 +23,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { arm, dataNamespace, dataObject, guestRules, NOW, noteId, RULES, roleOf, skip, world } from "./dataSyncWorld.mjs";
+import { arm, dataNamespace, dataObject, guestRules, NOW, noteId, RULES, roleOf, skip, status, world } from "./dataSyncWorld.mjs";
 import { R2Store } from "../src/store/r2.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { readFileSync } from "node:fs";
@@ -304,8 +304,12 @@ test("a missing connector-calls sheet is skipped and said so; the other eight st
   const w = await usageWorld({ without: ["connectors"] });
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.status, 200, JSON.stringify(armed.body));
-  assert.equal(armed.body.last.outcome, "ok");
+  assert.equal(armed.body.last.outcome, "partial");
   assert.match(armed.body.last.said, /connector-calls\.csv is missing, so connector calls weren't written\. Make it with the columns id, at, tool, action, ok, cause, client, surface, weight, owners only, or press Sync now\./);
+  // The sheets it has were written, so it is still the last good sync, and the source's line says it was partial.
+  const { sources } = (await status(w, w.alice, ["data/usage/about.md"])).body;
+  assert.equal(sources[0].synced.at, armed.body.last.at);
+  assert.match(sources[0].line, /^Partly synced: .*connector-calls\.csv is missing/);
   assert.equal(w.reads.length, 1);
   assert.equal((await w.usage.sheet("calls")).rows.length, 1);
   assert.equal((await w.usage.sheet("activity")).rows.length > 0, true);
@@ -572,7 +576,7 @@ test("the onboarding sheets' capability columns are the control plane's catalog"
 test("missing onboarding sheets are skipped and said so; the others still fill", { skip }, async () => {
   const w = await usageWorld({ without: ["onboarding", "rungs"] });
   const armed = await arm(w, w.alice, "data/usage/about.md");
-  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
+  assert.equal(armed.body.last.outcome, "partial", JSON.stringify(armed.body));
   assert.match(armed.body.last.said, /onboarding\.csv is missing, so onboarding events weren't written\./);
   assert.match(armed.body.last.said, /rungs\.csv is missing, so rungs weren't written\./);
   assert.equal((await w.usage.sheet("calls")).rows.length, 1);

@@ -9,7 +9,7 @@
 
 use crate::idle::{self, Presence};
 use crate::limits::Ledger;
-use crate::protocol::{Assign, RefusalCode, Rules, Tool, When};
+use crate::protocol::{Assign, AssignKind, RefusalCode, Rules, Tool, When};
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
 
@@ -22,6 +22,9 @@ pub const LONGEST_RUN_CEILING_MS: u64 = 24 * 60 * 60 * 1000;
 /// owner's; it is never a path, so it can never name somewhere else.
 pub const WORK_FOLDER: &str = "@work";
 pub const MAX_SLOTS: u32 = 8;
+/// What a computer's day and week are until its owner says otherwise (`DEFAULT_LIMITS` in `machineProtocol.cjs`).
+const USUAL_DAY_MS: u64 = 4 * 60 * 60 * 1000;
+const USUAL_WEEK_MS: u64 = 20 * 60 * 60 * 1000;
 
 /// Narrowing the owner keeps on the machine itself. Every field is optional;
 /// what is set only takes away.
@@ -144,6 +147,9 @@ pub struct Snapshot<'a> {
     /// Whether anyone is at the computer and whether it is on battery, read
     /// when the assignment arrived (`idle.rs`). Only `when: away` looks at it.
     pub presence: Presence,
+    /// On a server that runs everything in boxes (`boxes.rs`), whether one more of this run's size fits. It is held by
+    /// that and not by slots.
+    pub box_fits: Option<bool>,
 }
 
 /// A refusal, with when it stops holding where the runner knows.
@@ -173,8 +179,15 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
         || a.grant.token.is_empty()
         || !endpoint_ok(&a.grant.mcp_url)
         || s.running_runs.iter().any(|r| r == &a.run_id)
+        || (!a.is_node() && a.system.is_some())
+        || (a.for_bot.is_some() && a.kind != Some(AssignKind::Helper))
     {
         return Err(no(BadMessage));
+    }
+    // A turn answers its person's own chat with their private notes in reach, and a helper with no bot behind it is their
+    // own work: neither ever runs on a computer somebody else owns, whatever the gateway sent.
+    if a.is_node() && !a.is_bot() && !a.from_owner {
+        return Err(no(Rule));
     }
     // `when` (docs/decisions/app-and-console/computers.md). `never` stops
     // everything. `away` holds back what the owner did not ask for themselves,
@@ -188,7 +201,11 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
         }
         _ => {}
     }
-    if !rules.tools.contains(&a.tool) {
+    if !matches!(
+        a.tool,
+        crate::protocol::Tool::Claude | crate::protocol::Tool::Codex
+    ) || !rules.tools.contains(&a.tool)
+    {
         return Err(no(Tool));
     }
     // Somebody else's bot is held to a folder of its own (`confine.rs`), which only Claude Code can be.
@@ -198,13 +215,15 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
     let ready = match a.tool {
         crate::protocol::Tool::Claude => s.claude_ready,
         crate::protocol::Tool::Codex => s.codex_ready,
+        crate::protocol::Tool::Antigravity | crate::protocol::Tool::Pi => false,
     };
     if !ready {
         return Err(no(NotReady));
     }
     // A bot runs in the runner's own work folder and nowhere else: lending a
     // computer to a bot never lends the owner's own folders with it.
-    if a.is_bot() && a.folder != WORK_FOLDER {
+    // A turn is a chat, not work in a checkout, so it stays there too.
+    if (a.is_bot() || a.kind == Some(AssignKind::Turn)) && a.folder != WORK_FOLDER {
         return Err(no(Folder));
     }
     let root = if a.folder == WORK_FOLDER {
@@ -217,11 +236,13 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
         allowed_root(&folders, Path::new(&a.folder)).ok_or(no(Folder))?
     };
     // Computer use is the owner's own ask only, and never a bot's run.
-    if a.computer_use && (a.is_bot() || !a.from_owner || !rules.computer_use) {
+    if a.computer_use
+        && (a.is_bot() || a.kind == Some(AssignKind::Turn) || !a.from_owner || !rules.computer_use)
+    {
         return Err(no(Rule));
     }
     let l = &rules.limits;
-    if s.running >= l.slots {
+    if !s.box_fits.unwrap_or(s.running < l.slots) {
         return Err(no(Busy));
     }
     if !a.from_owner && l.keep_one_for_owner == Some(true) && s.running + 1 >= l.slots {
@@ -241,13 +262,15 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
     let day = s.ledger.day_of(s.now_ms, s.utc_offset_minutes);
     let tomorrow = Some(s.ledger.day_start_ms(day + 1, s.utc_offset_minutes));
     let today = s.ledger.day(day);
-    if today.total_ms() >= l.day_ms {
+    // Many runs at once use up the usual day in minutes, so a server counts only a limit its owner chose.
+    let counted = |ms: u64, usual: u64| s.box_fits.is_none() || ms != usual;
+    if counted(l.day_ms, USUAL_DAY_MS) && today.total_ms() >= l.day_ms {
         return Err(Refused {
             code: LimitDay,
             until: tomorrow,
         });
     }
-    if s.ledger.week_ms(day) >= l.week_ms {
+    if counted(l.week_ms, USUAL_WEEK_MS) && s.ledger.week_ms(day) >= l.week_ms {
         return Err(no(LimitWeek));
     }
     if let Some(cap) = l.week_tokens {

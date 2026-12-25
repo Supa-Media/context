@@ -7,6 +7,8 @@
 // `botInbox.js` `prune` → "an ask the queue drops unanswered is stale" fails; drop the `holderOf` branch of `who` →
 // the hand count fails (the review counts under its position, not its bot); drop `log.reassigned` in `handBack` →
 // "handed back" fails.
+// Sabotage, one bot's summary (each applied, run, "reads its rows alone" failing, reverted): `bot = ?` made `bot <> ?`;
+// `at >= ?` made `at > ?`; `own` made always false; `own` made `bot !== null`; `paths.has(noteId)` made always false.
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -208,6 +210,51 @@ test("summary: only notes the reader may open are counted, and the stall flags",
   const served = serveObligationLog(store, { window: "24h", bot: "ok-bot" }, { sees: ({ path }) => !path.startsWith("private/") }, { now: NOW });
   assert.deepEqual(served.bots.map((each) => [each.bot, each.open_backlog]), [["ok-bot", 1]]);
   assert.deepEqual(serveObligationLog(store, { window: "30d" }, { sees: () => true }), { served: true, error: "bad_window" });
+});
+
+test("one bot's summary reads its rows alone, looks each note up once, and says what reading every bot's says", { skip }, () => {
+  const { sql } = durableSqlite();
+  const log = obligationLog(sql, { now: () => NOW });
+  const names = ["ada-bot", "kit-bot", "pos-ops", "@ada"];
+  const notes = new Map(Array.from({ length: 9 }, (_, index) => [`n-${index}`, index === 0 ? null : `${index % 3 === 0 ? "private" : "areas"}/note-${index}.md`]));
+  // A fixed spread of ages, on and around both windows' edges, across bots, kinds, positions and notes (one gone).
+  for (let index = 0; index < 240; index++) {
+    const age = [0, 1, 23 * HOUR, 24 * HOUR, 24 * HOUR + 1, 7 * 24 * HOUR, 8 * 24 * HOUR][index % 7];
+    const id = `o-${index}`;
+    const at = NOW - age;
+    const noteId = `n-${index % 9}`;
+    log.opened({ id, kind: OBLIGATION_KINDS[index % OBLIGATION_KINDS.length], bot: names[index % 4], position: index % 5 === 0 ? "pos-ops" : null, noteId, path: `areas/kept-${index % 9}.md`, at });
+    if (index % 3 === 0) log.fulfilled({ id, at: Math.min(NOW, at + (index % 11) * HOUR) });
+    if (index % 7 === 1) log.cleared({ id, at });
+  }
+  const asked = [];
+  const { exec } = sql;
+  sql.exec = (query, ...binds) => (asked.push([query, binds]), exec.call(sql, query, ...binds));
+  let looked = [];
+  const pathOf = (noteId) => (looked.push(noteId), notes.get(noteId));
+  const sees = (path) => !path.startsWith("private/");
+  let counted = 0;
+  for (const window of ["24h", "7d"]) {
+    for (const bot of [...names, "nobody"]) {
+      // Naming a holder for positions, even none, reads every bot's rows: the way it was read before.
+      const { bots: before } = log.summary({ window, bot, at: NOW, sees, pathOf, holderOf: () => null });
+      asked.length = 0;
+      looked = [];
+      const { bots: after } = log.summary({ window, bot, at: NOW, sees, pathOf });
+      assert.deepEqual(after, before, `${window} ${bot}`);
+      counted += after[0]?.opened ?? 0;
+      const read = asked.filter(([query]) => /FROM ws_obligation_(events|open)\b/.test(query));
+      assert.equal(read.length, 2);
+      for (const [query, binds] of read) assert.ok(/WHERE bot = \?/.test(query) && binds[0] === bot, query);
+      assert.equal(new Set(looked).size, looked.length, "no note is looked up twice");
+    }
+  }
+  assert.ok(counted > 100, "the spread has openings to count");
+  // A review waiting on a position is its holder's only where the holder is known, so that read still takes every row.
+  asked.length = 0;
+  const held = log.summary({ window: "7d", bot: "ada-bot", at: NOW, sees, pathOf, holderOf }).bots[0];
+  assert.ok(held.opened > log.summary({ window: "7d", bot: "ada-bot", at: NOW, sees, pathOf }).bots[0].opened);
+  assert.ok(asked.some(([query]) => query.startsWith("SELECT * FROM ws_obligation_events WHERE at >= ?")));
 });
 
 test("overloaded by time needs a median over an hour, so seconds never read as overload", { skip }, () => {

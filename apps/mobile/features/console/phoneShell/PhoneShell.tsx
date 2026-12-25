@@ -1,34 +1,48 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Platform, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FrameFillsParent } from "../../app/appFrame/fillParent";
-import { Icon } from "../../design/components/Icon";
 import { viewportHeight } from "../../design/css";
+import { space } from "../../design/tokens";
+import { dismissKeyboard } from "../../design/keyboardSticky";
 import { takeThreads } from "../files/editorReach";
+import { SelectActionsBar } from "../files/SelectActionsBar";
+import { useSelectBar } from "../files/selectActions";
 import type { MailRoute } from "../mailPage/MailRouteContext";
+import { stopWaitingForMail } from "../mailPage/openWhenHere";
 import { useNewMail } from "../mailPage/useNewMail";
 import type { ConsoleData } from "../types";
 import { entryAt } from "../files/tree";
+import { barGapFor } from "./barRoom";
+import { Covered } from "./Covered";
 import { DragTrack } from "./DragTrack";
+import { FootFade } from "./PageFades";
+import { InkIcon, makeIds, makeItem, runMake, type MakeId, type Makes } from "./makeMenu";
 import { NoteLineProvider, noteLine } from "./noteLine";
 import { PhoneFiles } from "./PhoneFiles";
 import { PhoneShellProvider } from "./PhoneShellContext";
 import { PhoneTabBar, type NewKey, type PhoneTab } from "./PhoneTabBar";
-import { PhoneTools } from "./PhoneTools";
+import { PhoneTex } from "./PhoneTexEntry";
+import { PhoneTools } from "./PhoneToolsEntry";
 import { PhoneYou } from "./PhoneYou";
+import { TabFade } from "./TabFade";
+import { useHardwareBack } from "./useHardwareBack";
 import type { PhoneShellState } from "./usePhoneShellState";
 
 /**
- * THE PHONE, AS THREE LISTS AND TWO DRAWERS (the mock Dev2 approved on 2026-12-24).
+ * THE PHONE, AS FOUR TABS AND TWO DRAWERS (the two mocks Dev2 approved on 2026-12-24).
  *
- * Notes, Mail and You each have a list, and a bar under them moves between the three. Everything opened from a list
- * takes the whole screen. The files are a swipe right of Notes and of an open note; Tex and the comments are a swipe
+ * Notes, Mail and You each have a list and Tex has a chat, and a bar under them moves between the four. Everything
+ * opened from a list takes the whole screen. The files are a swipe right of Notes and of an open note; Tex and the comments are a swipe
  * left of an open note. It goes around the console's own frame, which draws every page as it did before, so nothing
  * here decides what a note or a chat is.
  */
 export function PhoneShell({ shell, children, ...rest }: { shell: PhoneShellState; children: ReactNode } & ShellParts) {
+  const texTab = rest.tools.tex !== null;
+  const api = useMemo(() => ({ ...shell, texTab }), [shell, texTab]);
   if (!shell.on) return <>{children}</>;
   return (
-    <PhoneShellProvider value={shell}>
+    <PhoneShellProvider value={api}>
       <Drawn shell={shell} {...rest}>
         {children}
       </Drawn>
@@ -44,19 +58,18 @@ interface ShellParts {
   files: Pick<ComponentProps<typeof PhoneFiles>, "onSearch" | "switcherProps">;
   tools: Pick<ComponentProps<typeof PhoneTools>, "tex" | "author">;
   you: Omit<ComponentProps<typeof PhoneYou>, "data">;
-  /** Begins a note; `null` for somebody who cannot write here. */
-  newNote: { onPress: () => void; onIntent?: () => void } | null;
-  /** Starts recording a meeting; `null` where nothing records. */
-  onRecord: (() => void) | null;
+  /** What the New key begins, and holding it offers. */
+  makes: Makes;
 }
 
-function Drawn({ shell, data, page, mail, files, tools, you, newNote, onRecord, children }: { shell: PhoneShellState; children: ReactNode } & ShellParts) {
+function Drawn({ shell, data, page, mail, files, tools, you, makes, children }: { shell: PhoneShellState; children: ReactNode } & ShellParts) {
   const mailOpen = mail?.open === true;
-  const tab: PhoneTab = shell.you ? "you" : mailOpen ? "mail" : "notes";
-  const list = shell.you || (mailOpen ? shell.mailNew !== null : page === "list");
+  const over = shell.over === "tex" && tools.tex === null ? null : shell.over;
+  const tab: PhoneTab = over ?? (mailOpen ? "mail" : "notes");
+  const list = over !== null || (mailOpen ? shell.mailNew !== null : page === "list");
   const note = tab === "notes" && page === "note";
   const [wanted, setWanted] = useState<string | null>(null);
-  const { openTools, setYou, setSide } = shell;
+  const { openTools, setOver, setSide } = shell;
   useEffect(
     () =>
       takeThreads((thread) => {
@@ -68,57 +81,67 @@ function Drawn({ shell, data, page, mail, files, tools, you, newNote, onRecord, 
   useEffect(() => {
     if (shell.side !== "right") setWanted(null);
   }, [shell.side]);
+  const canLeft = tab === "notes" && page !== "other";
+  const drawer = (shell.side === "left" && canLeft) || (shell.side === "right" && note);
+  const picking = useSelectBar();
+  const selecting = tab === "notes" && page === "list" && shell.selecting;
+  useHardwareBack(drawer || over !== null || selecting, () => (drawer ? setSide("page") : over !== null ? setOver(null) : shell.setSelecting(false)));
+  // The app leaves its keyboard up over a drawer for a box that has gone off the screen with the page; a browser's is its own.
+  const lastSide = useRef(shell.side);
+  useEffect(() => {
+    if (lastSide.current === shell.side) return;
+    lastSide.current = shell.side;
+    if (Platform.OS !== "web") dismissKeyboard();
+  }, [shell.side]);
+  // Tex's tab is kept once it has been opened, so what is being said there is still there on the way back.
+  const [met, setMet] = useState(false);
+  if (over === "tex" && !met) setMet(true);
+  const [talk, setTalk] = useState(0);
+  const insets = useSafeAreaInsets();
 
   const path = note ? data.files.selectedPath : null;
   const line = path === null ? null : noteLine(path, entryAt(data.files.listings, path)?.updatedAt, Date.now());
 
   const go = (next: PhoneTab) => {
+    // Any tab pressed ends a wait for Mail, the one already on screen included.
+    stopWaitingForMail();
     if (next === tab) return;
-    if (next === "you") return setYou(true);
-    setYou(false);
+    if (over === "tex" && Platform.OS !== "web") dismissKeyboard();
+    if (next === "you" || next === "tex") return setOver(next);
+    setOver(null);
     if (next === "mail" && !mailOpen) mail?.openMail();
     if (next === "notes" && mailOpen) mail?.closeMail();
   };
-  const begin = (then: () => void) => {
-    if (tab === "you") go("notes");
-    then();
+  // What is made is a note or a folder, so it is made over Notes.
+  const make = (id: MakeId) => {
+    go("notes");
+    runMake(makes, id);
   };
   const mailNew = shell.mailNew;
+  const ids = makeIds(makes, true);
+  const more = ids.length < 2 ? {} : { more: { items: ids.map(makeItem), onSelect: (id: string) => make(id as MakeId) } };
   const newKey: NewKey | null =
     tab === "mail"
       ? mailNew === null
         ? null
         : {
             label: "New message",
-            icon: "pencil",
             onPress: () => mailNew("message"),
             more: {
               items: [
-                { id: "message", label: "New message", leading: <Icon name="pencil" size={20} /> },
-                { id: "group", label: "New group", leading: <Icon name="people" size={20} /> },
+                { id: "message", label: "New message", leading: <InkIcon name="pencil" /> },
+                { id: "group", label: "New group", leading: <InkIcon name="people" /> },
               ],
               onSelect: (id) => mailNew(id === "group" ? "group" : "message"),
             },
           }
-      : newNote === null
-        ? null
-        : {
-            label: "New note",
-            icon: "compose",
-            onPress: () => begin(newNote.onPress),
-            onIntent: newNote.onIntent,
-            ...(onRecord === null
-              ? {}
-              : {
-                  more: {
-                    items: [
-                      { id: "note", label: "New note", leading: <Icon name="compose" size={20} /> },
-                      { id: "record", label: "Record a meeting", leading: <Icon name="mic" size={20} /> },
-                    ],
-                    onSelect: (id: string) => begin(id === "record" ? onRecord : newNote.onPress),
-                  },
-                }),
-          };
+      : tab === "tex"
+        ? { label: "New chat", onPress: () => setTalk((was) => was + 1), ...more }
+        : makes.note === undefined
+          ? null
+          : { label: "New note", onPress: () => make("note"), onIntent: makes.note.onIntent, ...more };
+  const bar: Omit<ComponentProps<typeof PhoneTabBar>, "tabs"> = { tab, onTab: go, newKey, waiting: { tex: tools.tex?.approvals?.items.length ?? 0 } };
+  const tabs = (["notes", "mail", "tex", "you"] as const).filter((each) => (each === "mail" ? mail !== undefined : each === "tex" ? tools.tex !== null : true));
 
   return (
     <View style={[styles.root, viewportHeight()]} testID="phone-shell">
@@ -126,7 +149,7 @@ function Drawn({ shell, data, page, mail, files, tools, you, newNote, onRecord, 
         <DragTrack
           side={shell.side}
           onSide={setSide}
-          canLeft={tab === "notes" && page !== "other"}
+          canLeft={canLeft}
           canRight={note}
           left={
             <PhoneFiles
@@ -142,19 +165,29 @@ function Drawn({ shell, data, page, mail, files, tools, you, newNote, onRecord, 
           }
           right={note ? <PhoneTools data={data} open={shell.side === "right"} pane={shell.pane} onPane={shell.setPane} wanted={wanted} {...tools} /> : null}
         >
-          <NoteLineProvider value={line}>{children}</NoteLineProvider>
-          {shell.you ? (
-            <View style={styles.over}>
+          <NoteLineProvider value={line}>
+            <Covered covered={over !== null}>{children}</Covered>
+          </NoteLineProvider>
+          {met && tools.tex !== null ? (
+            <TabFade shown={over === "tex"}>
+              <PhoneTex tex={tools.tex} open={over === "tex"} name={data.viewer.name} talk={talk} />
+            </TabFade>
+          ) : null}
+          {over === "you" ? (
+            <TabFade shown>
               <PhoneYou data={data} {...you} />
+            </TabFade>
+          ) : null}
+          {list && over !== "tex" ? <FootFade /> : null}
+          {selecting && picking !== null ? (
+            <View style={[styles.picking, { bottom: barGapFor(insets.bottom) }]}>
+              <SelectActionsBar bar={picking} glass />
             </View>
-          ) : null}
-          {list ? (
-            mail === undefined ? (
-              <PhoneTabBar tab={tab} onTab={go} tabs={["notes", "you"]} newKey={newKey} />
-            ) : (
-              <BarWithMail mail={mail} tab={tab} onTab={go} newKey={newKey} />
-            )
-          ) : null}
+          ) : !list || selecting ? null : mail === undefined ? (
+            <PhoneTabBar {...bar} tabs={tabs} />
+          ) : (
+            <BarWithMail mail={mail} {...bar} tabs={tabs} />
+          )}
         </DragTrack>
       </FrameFillsParent.Provider>
     </View>
@@ -162,11 +195,11 @@ function Drawn({ shell, data, page, mail, files, tools, you, newNote, onRecord, 
 }
 
 /** The bar with Mail's count on it, which is only asked for where there is mail. */
-function BarWithMail({ mail, ...bar }: { mail: MailRoute } & Omit<ComponentProps<typeof PhoneTabBar>, "tabs" | "waiting">) {
-  return <PhoneTabBar {...bar} waiting={useNewMail(mail)} />;
+function BarWithMail({ mail, waiting, ...bar }: { mail: MailRoute } & ComponentProps<typeof PhoneTabBar>) {
+  return <PhoneTabBar {...bar} waiting={{ ...waiting, mail: useNewMail(mail) }} />;
 }
 
 const styles = StyleSheet.create({
   root: { overflow: "hidden" },
-  over: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  picking: { position: "absolute", left: space.x4, right: space.x4 },
 });

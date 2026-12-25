@@ -197,6 +197,7 @@ fn start(r: &Rig, port: u16, home: &Path, work: &Path, path: &str) -> tokio::pro
         .env("PATH", path)
         .env("HOME", home)
         .env("CONTEXT_MACHINE_WORK", work)
+        .env("CONTEXT_MACHINE_TEST_KEY_APART", "1")
         .env("OWNERS_KEY", SENTINEL)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::inherit())
@@ -313,12 +314,19 @@ async fn a_strangers_bot_reads_and_writes_only_its_own_folder() {
         bash(format!("(exec 3<>/dev/tcp/127.0.0.1/{}) 2>/dev/null && echo reached-local; true", model.port)),
         bash(plant),
     ];
-    // Twice: the second run starts in the folder as the first one left it.
+    // Twice: the second run starts in the folder as the first one left it. It is the bot's helper, held as its bot is.
     for run in ["run_a1", "run_a2"] {
         model.script(calls.clone());
-        send(&mut ws, bot_assignment(run, "bot_a", "look around")).await;
+        let mut bot = bot_assignment(run, "bot_a", "look around");
+        if run == "run_a2" {
+            bot["kind"] = json!("helper");
+            bot["forBot"] = json!(true);
+            bot["system"] = json!("WHO-YOU-ARE");
+        }
+        send(&mut ws, bot).await;
         let result = next(&mut ws, "result").await;
         assert_eq!(result["outcome"], "finished", "{result}");
+        assert_eq!(model.all().contains("WHO-YOU-ARE"), run == "run_a2");
         let got = model.results();
         assert_eq!(got.len(), calls.len(), "{got:#?}");
         assert!(
@@ -419,3 +427,9 @@ async fn an_offline_run_is_never_left_without_its_sandbox() {
         let _ = runner.kill().await;
     }
 }
+
+#[path = "nodes.rs"]
+mod nodes;
+
+#[path = "escape.rs"]
+mod escape;

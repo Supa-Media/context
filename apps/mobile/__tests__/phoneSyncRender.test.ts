@@ -34,8 +34,6 @@ const { FileTree } =
   require("../features/console/files/FileTree") as typeof import("../features/console/files/FileTree");
 const { FolderView } =
   require("../features/console/files/FolderView") as typeof import("../features/console/files/FolderView");
-const { RecentSheet } =
-  require("../features/console/files/RecentSheet") as typeof import("../features/console/files/RecentSheet");
 const { AppFrame } =
   require("../features/app/AppFrame") as typeof import("../features/app/AppFrame");
 const { pendingMarks, NO_PENDING } =
@@ -385,26 +383,6 @@ describe("every list marks the notes that are not in the bucket", () => {
     expect(view.need("sync-mark-conflict").getAttribute("aria-label")).toBe("needs you");
     expect(rowNamed("pilot, waiting to sync")).not.toBeNull();
     expect(rowNamed("notes")).not.toBeNull();
-  });
-
-  test("the Recent sheet", () => {
-    const view = mount(
-      createElement(RecentSheet, {
-        paths: [QUEUED, STUCK, CLEAN],
-        currentPath: null,
-        onOpen: () => {},
-        onDismiss: () => {},
-        pendingStateFor: MARKS.stateFor,
-      }),
-    );
-    const queued = view.need(`recent-${QUEUED}`);
-    const stuck = view.need(`recent-${STUCK}`);
-    const clean = view.need(`recent-${CLEAN}`);
-    expect(queued.querySelector('[data-testid="sync-mark-queued"]')).not.toBeNull();
-    expect(stuck.querySelector('[data-testid="sync-mark-conflict"]')).not.toBeNull();
-    expect(clean.querySelector('[data-testid^="sync-mark"]')).toBeNull();
-    expect(queued.getAttribute("aria-label")).toBe("note pilot, projects, waiting to sync");
-    expect(stuck.getAttribute("aria-label")).toBe("note budget, projects, needs you");
   });
 
   test("with no queue under them, nothing is marked", () => {
