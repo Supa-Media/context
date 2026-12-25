@@ -1,6 +1,6 @@
 /** What a message carries besides words: its pictures, drawn, and its files, to save. */
 
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import type { AttachedFile } from "@context/shared/src/noteFiles.cjs";
 import { radii, space } from "../../../design/tokens";
@@ -10,6 +10,7 @@ import { TexChatFileChip } from "../../../tex/chat/TexChatFileChip";
 import { heldHere, onPhone, type FilesPort, type Held } from "../data/attachments";
 import { drawable } from "./drawable";
 import { FilesContext, NoteContext } from "./filesPort";
+import { LogPlaceContext, scrollFor } from "./logPlace";
 
 const open = async (port: FilesPort | null, note: string | null, leaf: string): Promise<Held | null> => heldHere(leaf) ?? (port === null || !note ? null : await port.read(note, leaf).catch(() => null));
 
@@ -27,6 +28,12 @@ export function AttachedFiles({ files }: { files: readonly AttachedFile[] }) {
   );
 }
 
+/** The largest an opened picture is drawn: the column's width, and no taller than leaves words around it. */
+const WHOLE = { width: 640, height: 480 };
+
+/** A picture's width over its height. The web's own load event no longer names its image by the time it is handed on. */
+const shapeOf = (uri: string) => new Promise<number | null>((done) => Image.getSize(uri, (width, height) => done(width > 0 && height > 0 ? width / height : null), () => done(null)));
+
 /** A picture keeps its height from the start, so nothing around it moves when it lands. Pressing it shows the whole of it. */
 function Picture({ file }: { file: AttachedFile }) {
   const styles = useThemedStyles(makeStyles);
@@ -41,7 +48,9 @@ function Picture({ file }: { file: AttachedFile }) {
     let here = true;
     void open(port, note, file.leaf).then(async (held) => {
       const drawn = held === null ? null : await drawable(held).catch(() => null);
+      const shape = drawn === null ? null : await shapeOf(drawn);
       if (!here) return;
+      if (shape !== null) setRatio(shape);
       setUrl(drawn);
       setFailed(drawn === null);
     });
@@ -49,27 +58,45 @@ function Picture({ file }: { file: AttachedFile }) {
       here = false;
     };
   }, [port, note, file.leaf, asked]);
+  const log = useContext(LogPlaceContext);
+  const box = useRef<View>(null);
+  /** Where the picture was as it was pressed, and where the log stood before and after it opened. */
+  const pressed = useRef<{ top: number; scroll: number } | null>(null);
+  const stood = useRef<{ before: number; after: number } | null>(null);
+  const toggle = () => {
+    log?.hold();
+    const scroller = log?.box();
+    // Read before it changes: a thread that gets shorter can be moved by the browser itself.
+    if (scroller) pressed.current = { top: (box.current as unknown as HTMLElement).getBoundingClientRect().top, scroll: scroller.scrollTop };
+    setWhole(!whole);
+  };
+  useLayoutEffect(() => {
+    const scroller = log?.box();
+    if (pressed.current === null || !scroller) return;
+    const was = pressed.current;
+    pressed.current = null;
+    if (!whole && stood.current?.after === was.scroll) scroller.scrollTop = stood.current.before;
+    else {
+      scroller.scrollTop += scrollFor(was.top, (box.current as unknown as HTMLElement).getBoundingClientRect(), scroller.getBoundingClientRect());
+      stood.current = whole ? { before: was.scroll, after: scroller.scrollTop } : null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each press.
+  }, [whole]);
   if (failed) return <TexChatFileChip testID="agent-mail-picture-failed" name={file.name} detail="Didn’t load. Try again" pressLabel={`${file.name} didn’t load. Try again`} onPress={() => (setFailed(false), setAsked(asked + 1))} />;
   return (
     <Pressable
-      onPress={() => setWhole(!whole)}
+      ref={box}
+      onPress={toggle}
       disabled={url === null}
       role="button"
       accessibilityLabel={`${file.name}, ${url === null ? "loading" : whole ? "show it smaller" : "show it larger"}`}
       aria-expanded={whole}
-      style={[styles.picture, whole ? { width: "100%", aspectRatio: ratio } : { height: 180, width: Math.min(280, Math.max(96, 180 * ratio)) }]}
+      style={[styles.picture, whole ? { width: Math.min(WHOLE.width, WHOLE.height * ratio), aspectRatio: ratio } : { height: 180, width: Math.min(240, Math.max(96, 180 * ratio)) }]}
       testID="agent-mail-picture"
     >
-      {url === null ? null : <Image source={{ uri: url }} accessibilityIgnoresInvertColors resizeMode={whole ? "contain" : "cover"} style={FIXED.fill} onLoad={(event) => setRatio(shapeOf(event) ?? ratio)} />}
+      {url === null ? null : <Image source={{ uri: url }} accessibilityIgnoresInvertColors resizeMode={whole ? "contain" : "cover"} style={FIXED.fill} />}
     </Pressable>
   );
-}
-
-/** A loaded picture's width over its height, from the web's own event or the phone's. */
-function shapeOf(event: { nativeEvent: unknown }): number | null {
-  const { source, target } = event.nativeEvent as { source?: { width: number; height: number }; target?: { naturalWidth?: number; naturalHeight?: number } };
-  const [width, height] = [source?.width ?? target?.naturalWidth ?? 0, source?.height ?? target?.naturalHeight ?? 0];
-  return width > 0 && height > 0 ? width / height : null;
 }
 
 function Doc({ file }: { file: AttachedFile }) {
