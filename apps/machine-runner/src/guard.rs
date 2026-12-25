@@ -188,22 +188,14 @@ pub async fn guard(person: &str, server: bool) -> Result<()> {
     loop {
         let since = Instant::now();
         let (mut keep, mut work) = start(&exe, &keeper, &person, &p.state, server)?;
-        let mut unpaired = false;
         let stopping = tokio::select! {
-            s = keep.wait() => {
-                unpaired = says_unpaired(&s);
-                eprintln!("the keeper ended ({})", how(s));
-                false
-            }
-            s = work.wait() => {
-                unpaired = says_unpaired(&s);
-                eprintln!("the worker ended ({})", how(s));
-                false
-            }
+            s = keep.wait() => { eprintln!("the keeper ended ({})", how(s)); false }
+            s = work.wait() => { eprintln!("the worker ended ({})", how(s)); false }
             _ = term.recv() => true,
             _ = tokio::signal::ctrl_c() => true,
         };
-        tokio::join!(stop(&mut keep), stop(&mut work));
+        let follows = if stopping { Duration::ZERO } else { FOLLOWS };
+        let unpaired = end_both(&mut keep, &mut work, follows).await;
         // Here, whatever the worker did itself as it heard the goodbye: no run is left by now to write another.
         if unpaired {
             forget_sessions(&exe, &person).await;
@@ -227,11 +219,21 @@ pub async fn guard(person: &str, server: bool) -> Result<()> {
     }
 }
 
-/// Either half's word that Context ended this computer's pairing.
-fn says_unpaired(status: &std::io::Result<std::process::ExitStatus>) -> bool {
-    status
-        .as_ref()
-        .is_ok_and(|s| s.code() == Some(crate::EXIT_GRANT_REFUSED))
+/// How long one half may take to end by itself once the other has.
+const FOLLOWS: Duration = Duration::from_secs(3);
+
+/// Ends both halves, and returns whether either ended because Context had ended this computer's pairing. When it has, the
+/// two end within moments of each other in either order, and it may be only the second that knows why.
+async fn end_both(keep: &mut Child, work: &mut Child, follows: Duration) -> bool {
+    let _ = tokio::time::timeout(follows, async {
+        let _ = tokio::join!(keep.wait(), work.wait());
+    })
+    .await;
+    tokio::join!(stop(keep), stop(work));
+    let (keep, work) = tokio::join!(keep.wait(), work.wait());
+    [keep, work]
+        .into_iter()
+        .any(|status| status.is_ok_and(|status| status.code() == Some(crate::EXIT_GRANT_REFUSED)))
 }
 
 fn how(status: std::io::Result<std::process::ExitStatus>) -> String {
@@ -513,6 +515,40 @@ mod tests {
         assert_eq!(pause(1), Duration::from_secs(5));
         assert_eq!(pause(2), Duration::from_secs(10));
         assert_eq!(pause(40), Duration::from_secs(300));
+    }
+
+    // Threat: "conversations stay on a computer that was unpaired". Seen on a Mac: the worker saw the keeper's end of
+    // their pair close and ended before the keeper, with nothing to say of why.
+    #[tokio::test]
+    async fn either_half_can_say_the_pairing_is_gone_whichever_ends_first() {
+        let sh = |line: &str| {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", line]).kill_on_drop(true).spawn().unwrap()
+        };
+        let refused = format!("exit {}", crate::EXIT_GRANT_REFUSED);
+        let later = format!("sleep 0.5; {refused}");
+        for (keep, work, gone) in [
+            (&*later, "exit 1", true),
+            (&*refused, "sleep 30", true),
+            ("sleep 30", &*refused, true),
+            ("exit 1", "exit 1", false),
+        ] {
+            let (mut k, mut w) = (sh(keep), sh(work));
+            // As in `guard`: one of them has ended.
+            tokio::select! { _ = k.wait() => {} _ = w.wait() => {} }
+            let since = Instant::now();
+            assert_eq!(
+                end_both(&mut k, &mut w, FOLLOWS).await,
+                gone,
+                "{keep}, {work}"
+            );
+            assert!(since.elapsed() < Duration::from_secs(9), "{keep}, {work}");
+        }
+        // Told to stop, it waits for neither.
+        let (mut k, mut w) = (sh("exec sleep 30"), sh("exec sleep 30"));
+        let since = Instant::now();
+        assert!(!end_both(&mut k, &mut w, Duration::ZERO).await);
+        assert!(since.elapsed() < Duration::from_secs(2));
     }
 
     #[test]
