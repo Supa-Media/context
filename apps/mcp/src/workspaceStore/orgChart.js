@@ -31,8 +31,8 @@ const ASK_PATHS = 1_000;
 const sources = new WeakMap();
 
 /** The object's `workspaceFacts`, registered as its org chart's source (`workspaceStore.js` builds its store with it). */
-export function orgChartFacts(sql, objects, orgCore, actorLinks) {
-  const facts = workspaceFacts(sql, objects);
+export function orgChartFacts(sql, objects, orgCore, actorLinks, moveLog) {
+  const facts = workspaceFacts(sql, objects, { followsMoves: moveLog === "on" });
   prepareActorLinks(sql, actorLinks === "on");
   registerOrgSource(sql, { facts, orgCore, actorLinks });
   return facts;

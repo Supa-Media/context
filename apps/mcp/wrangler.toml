@@ -140,6 +140,8 @@ CONTEXT_ORG_CORE = "on"
 # A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
 # for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
 CONTEXT_POSITION_ACTOR_LINKS = "on"
+# Links follow a note that moves, from each object's log of moves (SUPA-378, src/workspaceStore/moveLog.js): "on", else off.
+CONTEXT_MOVE_LOG = "on"
 # Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`): a position note saved without `pos:` gets the
 # next free pos-N, under CONTEXT_ORG_CORE. "on" or a list of workspace names; clear it to roll back (seats keep their numbers).
 CONTEXT_POSITION_NUMBERS = "on"
@@ -654,9 +656,10 @@ CONTEXT_DELEGATE_SEAT = "@seyi"
 # Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): assistant powers on Acts-for
 # links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
 CONTEXT_ORG_CORE = "on"
-# A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
-# for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
+# A position's `actor:` may be a link to its bot's card (SUPA-321), as in production.
 CONTEXT_POSITION_ACTOR_LINKS = "on"
+# Links follow a note that moves (SUPA-378, `src/workspaceStore/moveLog.js`), as in production.
+CONTEXT_MOVE_LOG = "on"
 # Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`), as in production.
 CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
@@ -846,9 +849,10 @@ CONTEXT_BUG_ROUTING = "on"
 CONTEXT_DELEGATE_SEAT = "on"
 # Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): on, as in production.
 CONTEXT_ORG_CORE = "on"
-# A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
-# for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
+# A position's `actor:` may be a link to its bot's card (SUPA-321), as in production.
 CONTEXT_POSITION_ACTOR_LINKS = "on"
+# Links follow a note that moves (SUPA-378, `src/workspaceStore/moveLog.js`), as in production.
+CONTEXT_MOVE_LOG = "on"
 # Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`), as in production.
 CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace

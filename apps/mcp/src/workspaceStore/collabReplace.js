@@ -264,7 +264,7 @@ export function engineStore(objects, { path, key, noteId, legacyEtag = null, row
 }
 
 /** Record the save's new Markdown version on its row, as `ws.write.wrote` does: whether it was. Never fails the save. */
-function recordVersion(store, fields, markdown) {
+export function recordVersion(store, fields, markdown) {
   const { rows, sql, transact, mirror } = store;
   if (typeof transact !== "function" || typeof mirror?.enqueue !== "function") return false;
   const body = { path: fields.path, key: fields.key, etag: markdown.etag, size: markdown.size, at: fields.record.at, keyed: true };
@@ -328,8 +328,11 @@ export async function serveCollabCommit(store, fields) {
   return await serveInObject(store, fields, (engine, path) => commitUpdate(engine, path, { documentId, update }));
 }
 
-/** One engine call over this object's own storage for the note `fields` names, with what it wrote handed back. */
-async function serveInObject(store, fields, run) {
+/**
+ * One engine call over this object's own storage for the note `fields` names, with what it wrote handed back. A repair
+ * of links (`linkSave.js`) lands its own rows with the text (`transact`) and is not a person writing (`judged: false`).
+ */
+export async function serveInObject(store, fields, run, { transact = store.transact, judged = true } = {}) {
   // The object's own clock, which moves only across its awaits (a digest, a read): the call's time inside, without the trip.
   const started = Date.now();
   // How long the call waited before it ran: queued behind the object's other work, and on the way here. By two
@@ -360,12 +363,12 @@ async function serveInObject(store, fields, run) {
     try {
       const result = await run(engine.store, path);
       // A save that posts in a memo, or turns one on or off, as someone who may not: refused, and nothing is flushed.
-      const refused = memoRefusedHere(store, { path, stored, next: result?.text, writer: fields.writer });
+      const refused = judged ? memoRefusedHere(store, { path, stored, next: result?.text, writer: fields.writer }) : null;
       if (refused !== null) return timed({ served: true, error: refused, writes: [], deletes: [] });
       // Another person's delegate seat, changed from any door (`seatCheck.js`): refused the same way.
-      const seatRefused = seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored, next: result?.text, writer: fields.writer });
+      const seatRefused = judged ? seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored, next: result?.text, writer: fields.writer }) : null;
       if (seatRefused !== null) return timed({ served: true, error: seatRefused, writes: [], deletes: [] });
-      if (held.flush(store.transact) === "conflict") continue;
+      if (held.flush(transact) === "conflict") continue;
       const markdown = engine.writes.filter((write) => write.key === key).at(-1) ?? null;
       const recorded = markdown !== null && wantsRecord(fields) && recordVersion(store, fields, markdown);
       return timed({ served: true, result, markdown: markdown === null ? null : { etag: markdown.etag, size: markdown.size }, recorded, sizes: sizesOf(held.landedPuts(), key), ...handedBack() });

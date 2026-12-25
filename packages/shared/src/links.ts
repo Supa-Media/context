@@ -72,8 +72,9 @@ export interface RewriteOptions {
   /**
    * Set for a move an AI client made. `relative` is what becomes of a relative link: left as written, or rewritten as a
    * path from the root. `names` is every note's name after the move: a link is only written if it opens its note there.
+   * `namesOnly` leaves every link that is a path to the log of moves (`apps/mcp/src/moves/linkReplay.js`).
    */
-  inbound?: { relative: "keep" | "rooted"; names: ReadonlyMap<string, string[]> };
+  inbound?: { relative: "keep" | "rooted"; names: ReadonlyMap<string, string[]>; namesOnly?: true };
 }
 
 /* ------------------------------- scanning -------------------------------- */
@@ -565,6 +566,7 @@ export function rewriteLinks(
     if (resolved === null) continue;
     const isRelative = inbound !== undefined && styleOf(splitAnchor(link.target.trim()).file) === "relative";
     if (isRelative && inbound.relative === "keep") continue;
+    if (inbound?.namesOnly === true && !isBareName(link)) continue;
     const destination = renames.get(resolved) ?? resolved;
     // The referrer stayed put and the target stayed put: nothing to say.
     if (destination === resolved && fromPath === toPath) continue;
@@ -595,6 +597,12 @@ export function rewriteLinks(
   }
 
   return changed === 0 ? null : { text: out + text.slice(cursor), changed };
+}
+
+/** Whether a link says a note's name alone, decoded as `resolveLink` reads it. */
+function isBareName(link: Pick<Link, "kind" | "target">): boolean {
+  const { file } = splitAnchor(link.target.trim());
+  return styleOf(link.kind === "inline" ? safeDecode(file) : file) === "bare";
 }
 
 /** Whether `target`, written into the note at `fromPath`, is read back as a link to `path` and could mean no other note. */

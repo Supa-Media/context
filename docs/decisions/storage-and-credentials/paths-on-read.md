@@ -145,6 +145,10 @@ position and report.
   top folder called `Q1: plans`) keeps its text. The app's own moves, and folders past `ROW_MOVE_MAX` rows, still read a moved
   note from its old place, and still have that weakness.
   `inboundLinks.test.ts` runs random moves and passes against the rule.
+- **With `CONTEXT_MOVE_LOG` on, no folder is guessed** (2026-12-24, SUPA-378): the workspace's object logs every move,
+  and a pass follows each link by it, in moved notes and big folders too
+  ([moved-note-links](./moved-note-links.md)). The two rules above then hold only for a workspace not served from its
+  object, and go with the switch.
 - **Why not paths filled in on read.** That was the first plan for this
   stage. A note's text is a collaboration document that every editor, the
   search index, the website and the export all read; showing other text than

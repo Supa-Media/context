@@ -73,6 +73,7 @@
     }
   ],
   "reviewed": {
+    "apps/mcp/src/workspaceStore/serve.js": "The workspace object's one table of calls, at 699 lines before this change; it grew by ten (two imports, one dispatch line, and the wraps that write the move log inside the call that changes the rows) so links follow a moved note (SUPA-378), with the work in workspaceStore/moveLog.js and moveLinks.js.",
     "apps/mcp/src/workspaceStore.js": "The workspace object's one composition, at 696 lines before this change; it grew by five lines only (an import, the save's mark, the alarm's due kind, one build call and one alarm step) so a new ask on a person wakes their executive assistant (SUPA-254), with the work in workspaceStore/asks/personWake.js.",
     "apps/mcp/test/unit.list": "One line for each test file the gateway runs, nothing else; it grows by a line with each and has no parts to split into.",
     "apps/mobile/features/console/ConsoleFrame.tsx": "The console's one composition, at 700 lines before this change; it grew by ten (one hook, one state, the button ref and its rect passed through) so the note's ••• menu opens from its button (UI guide 3-components, Menu). The menu itself is the shared Menu; nothing of it lives here.",

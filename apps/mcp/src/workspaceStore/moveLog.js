@@ -1,0 +1,322 @@
+/**
+ * Every move in this workspace, in order, so a link can be followed to the note it was written for
+ * (`docs/decisions/storage-and-credentials/moved-note-links.md`, SUPA-378; read by `moves/linkReplay.js`).
+ *
+ * One row per change of place, however many notes it carried: `ws_move_log` `(seq, src, dst, lost)`, `dst` NULL for a
+ * note erased or made an old copy. A number is never used twice. The log only has to reach back to the oldest link not
+ * yet followed, so it is emptied whole when nothing waits (`linkSweep.js`), and `base` is the number it was emptied at.
+ *
+ * A change that cannot be written down in order is a **lost** row: what it touched can no longer be told, so the links
+ * that would be read through it are left alone. A lost row never stops the change itself.
+ *
+ * Written by whoever changes a place: `logMove` from the object's own moves (`treeOps.js`), and `watchPush` and
+ * `watchSnapshot` around the rows the control plane sends (`serve.js`), which say where a row is and never how it got
+ * there. Only while `CONTEXT_MOVE_LOG` is `on` and the workspace's notes live here; anything else drops the tables,
+ * which hold nothing a person wrote.
+ */
+
+import { OLD_COPIES, under } from "../moves/linkReplay.js";
+import { hasTable } from "./hasTable.js";
+
+const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+
+const TABLES = [
+  "CREATE TABLE IF NOT EXISTS ws_move_log (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)",
+  // Where a row goes that the log itself would not take: the same shape, always lost.
+  "CREATE TABLE IF NOT EXISTS ws_move_lost (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS ws_move_state (name TEXT PRIMARY KEY, value INTEGER NOT NULL)",
+  // One note's links (`linkNumbers.js`): the number they were written at, whether they are left alone, and a version.
+  "CREATE TABLE IF NOT EXISTS ws_link_notes (key TEXT PRIMARY KEY, saved INTEGER NOT NULL, flag INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL)",
+  // The links that differ from their note's: written at another number, left alone, or last seen in the trash (`pin`).
+  "CREATE TABLE IF NOT EXISTS ws_link_state (key TEXT NOT NULL, link TEXT NOT NULL, since INTEGER, mark INTEGER NOT NULL DEFAULT 0, pin TEXT, PRIMARY KEY (key, link)) WITHOUT ROWID",
+  "CREATE INDEX IF NOT EXISTS ws_link_state_pin ON ws_link_state (pin) WHERE pin IS NOT NULL",
+];
+const NAMES = ["ws_move_log", "ws_move_lost", "ws_move_state", "ws_link_notes", "ws_link_state"];
+
+export const moveLogKept = (sql) => typeof sql?.exec === "function" && hasTable(sql, "ws_move_state");
+
+const say = (event, fields = {}) => console.log(JSON.stringify({ event, ...fields }));
+
+/** A row's text key, as SQL over a row called `r` (`facts.js` finds a note's text the same way). */
+export const ROW_KEY = "COALESCE(r.storage_key, CASE WHEN r.note_id IS NULL THEN NULL ELSE 'notes/' || r.note_id || '.md' END)";
+/** The live notes at or under a path, as SQL over `r`, taking the path three times. */
+export const LIVE_NOTES_AT = "r.gone = 0 AND r.kind = 'file' AND r.path LIKE '%.md' AND (r.path = ? OR (r.path >= ? || '/' AND r.path < ? || '0'))";
+
+export const stateOf = (sql, name) => Number(all(sql.exec("SELECT value FROM ws_move_state WHERE name = ?", name))[0]?.value ?? 0);
+export const setState = (sql, name, value) =>
+  sql.exec("INSERT INTO ws_move_state (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", name, value);
+export const bumpState = (sql, name) => {
+  const next = stateOf(sql, name) + 1;
+  setState(sql, name, next);
+  return next;
+};
+
+/** Every row of the log past `since`, oldest first, as `moveReplay` takes them. */
+export function rowsPast(sql, since, limit = -1) {
+  const found = all(
+    sql.exec(
+      `SELECT seq, src, dst, lost FROM ws_move_log WHERE seq > ?
+       UNION ALL SELECT seq, src, dst, 1 AS lost FROM ws_move_lost WHERE seq > ? ORDER BY seq LIMIT ?`,
+      since, since, limit,
+    ),
+  );
+  return found.map((row) => ({ seq: Number(row.seq), from: row.src, to: row.dst ?? null, lost: Number(row.lost) === 1 }));
+}
+
+/** Leave every link now in the live notes at or under `path` alone: the relative ones (1), or all of them (2). */
+export function flagNotesAt(sql, path, flag) {
+  const keys = all(sql.exec(`SELECT ${ROW_KEY} AS key FROM ws_rows r WHERE ${LIVE_NOTES_AT}`, path, path, path));
+  for (const { key } of keys) if (typeof key === "string") flagNote(sql, key, flag);
+}
+
+export function flagNote(sql, key, flag) {
+  sql.exec("DELETE FROM ws_link_state WHERE key = ?", key);
+  sql.exec(
+    "INSERT INTO ws_link_notes (key, saved, flag, rev) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET saved = excluded.saved, flag = MAX(flag, excluded.flag), rev = excluded.rev",
+    key, stateOf(sql, "seq"), flag, bumpState(sql, "revs"),
+  );
+}
+
+/**
+ * Start the log, or drop it. Started (at launch, or when the switch comes back on), it knows nothing of the moves
+ * before it, and nothing says which folder a relative link in a moved note was written in. So those links are left
+ * alone: in every note under either end of a move the forwarding ledger holds or the mirror has not taken yet. The
+ * ledger holds its last 1,000 moves; a note whose move has dropped off it reads as written now. No note is read here.
+ */
+export function prepareMoveLog(sql, { on, ledger = null, moves = [], now = Date.now() }) {
+  if (!on) {
+    for (const name of NAMES) sql.exec(`DROP TABLE IF EXISTS ${name}`);
+    return false;
+  }
+  const started = moveLogKept(sql);
+  for (const statement of TABLES) sql.exec(statement);
+  if (started) return true;
+  setState(sql, "startedAt", now);
+  if (ledger === null) {
+    // No ledger has been sent, so which notes moved cannot be told: every one is taken to have.
+    const keys = all(sql.exec(`SELECT ${ROW_KEY} AS key FROM ws_rows r WHERE r.gone = 0 AND r.kind = 'file' AND r.path LIKE '%.md'`));
+    for (const { key } of keys) if (typeof key === "string") flagNote(sql, key, 1);
+  }
+  const ends = new Set();
+  for (const { from, to } of [...(ledger ?? []), ...moves]) for (const path of [from, to]) if (typeof path === "string" && path !== "") ends.add(path);
+  for (const path of ends) flagNotesAt(sql, path, 1);
+  return true;
+}
+
+/** Write one row, or, where the log will not take it, a lost one beside it. Never fails the change it describes. */
+function write(sql, { from, to, lost = false, at }) {
+  let seq = 0;
+  try {
+    seq = bumpState(sql, "seq");
+    sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at) VALUES (?, ?, ?, ?, ?)", seq, from, to, lost ? 1 : 0, at);
+    if (lost) bumpState(sql, "losses");
+  } catch (error) {
+    try {
+      if (seq === 0) seq = stateOf(sql, "seq") + 1;
+      sql.exec("INSERT INTO ws_move_lost (seq, src, dst, at) VALUES (?, ?, ?, ?)", seq, from, to, at);
+      setState(sql, "seq", seq);
+      bumpState(sql, "losses");
+    } catch {
+      say("move_log_row_dropped", {});
+    }
+    lost = true;
+    say("move_log_row_failed", { reason: String(error?.name ?? "Error") });
+  }
+  if (lost) say("move_log_row_lost", {});
+}
+
+/** A file or folder is at `to` now, and was at `from`; `to: null` for one erased. */
+export function logMove(sql, { from, to, at }) {
+  if (!moveLogKept(sql) || from === to) return;
+  // An old copy is as good as gone: nothing should ever be pointed at one.
+  const gone = to === null || under(to, OLD_COPIES);
+  if (under(from, OLD_COPIES)) {
+    // Out of the old copies, or erased there. No link followed it in, and what its own meant is not known any more.
+    if (!gone) flagNotesAt(sql, to, 2);
+    return;
+  }
+  write(sql, { from, to: gone ? null : to, at });
+}
+
+/** A change between two places that could not be put in order. */
+const logLost = (sql, from, to, at) => write(sql, { from, to, lost: true, at });
+
+/** A note that has just come to be, or come back: its links were written now, not before the moves it was not here for. */
+export function noteBorn(sql, key) {
+  if (typeof key !== "string" || !moveLogKept(sql)) return;
+  const seq = stateOf(sql, "seq");
+  if (seq === stateOf(sql, "base") && all(sql.exec("SELECT 1 FROM ws_link_notes WHERE key = ?", key)).length === 0) return;
+  sql.exec("DELETE FROM ws_link_state WHERE key = ? AND mark = 0 AND pin IS NULL", key);
+  sql.exec(
+    "INSERT INTO ws_link_notes (key, saved, flag, rev) VALUES (?, ?, 0, ?) ON CONFLICT(key) DO UPDATE SET saved = excluded.saved, rev = excluded.rev",
+    key, seq, bumpState(sql, "revs"),
+  );
+}
+
+const KIND = "r.id AS id, r.path AS path, r.kind AS kind, r.gone AS gone";
+const heldRow = (sql, id) => all(sql.exec(`SELECT ${KIND}, ${ROW_KEY} AS key FROM ws_rows r WHERE r.id = ?`, id))[0] ?? null;
+/** Rows standing where a pushed row wants to be, at most this many: past it the order is not worked out. */
+const STANDING = 500;
+/** Places looked over for one batch before the rest of it is taken as lost, so no push holds the object. */
+const LOOKS = 20_000_000;
+
+/**
+ * The rows the log takes for a batch of changes, in an order that is true: each one lands where nothing stands. The
+ * control plane says only where each row ended up, and rows may have traded places, so the batch is played out here,
+ * folders before what they hold. A change that never finds its place free is lost.
+ *
+ * `changes`: `{id, from, to, kind}`, `to: null` for erased. `standing`: every other row at or under a place one wants.
+ */
+export function orderChanges(changes, standing, blocked = new Set()) {
+  const at = new Map(standing.map((row) => [row.id, row.path]));
+  for (const change of changes) at.set(change.id, change.from);
+  const depth = (path) => path.split("/").length;
+  const rank = (change) => (change.to === null ? 0 : change.kind === "folder" ? 1 : 2);
+  let waiting = [...changes].sort((a, b) => rank(a) - rank(b) || depth(a.from) - depth(b.from));
+  const rows = [];
+  let looks = 0;
+  const carry = (from, to) => {
+    for (const [id, path] of at) if (under(path, from)) to === null ? at.delete(id) : at.set(id, to + path.slice(from.length));
+  };
+  const free = (change, here) => {
+    looks += at.size;
+    if (looks > LOOKS || blocked.has(change.id) || under(change.to, here) || under(here, change.to)) return false;
+    for (const [id, path] of at) if (id !== change.id && under(path, change.to) && !under(path, here)) return false;
+    return true;
+  };
+  for (let moved = true; moved && waiting.length > 0; ) {
+    moved = false;
+    const left = [];
+    for (const change of waiting) {
+      const here = at.get(change.id);
+      if (here === undefined || here === change.to) {
+        moved = true;
+        continue;
+      }
+      if (change.to === null ? blocked.has(change.id) : !free(change, here)) {
+        left.push(change);
+        continue;
+      }
+      rows.push({ from: here, to: change.to, lost: false });
+      if (change.to === null) at.delete(change.id);
+      else if (change.kind === "folder") carry(here, change.to);
+      else at.set(change.id, change.to);
+      moved = true;
+    }
+    waiting = left;
+  }
+  for (const change of waiting) rows.push({ from: at.get(change.id) ?? change.from, to: change.to ?? change.from, lost: true });
+  return rows;
+}
+
+/** Write what `before` and `after` say changed: moves and erasures in order, then the notes that came to be. */
+function logDifference(sql, { before, after, standing, blocked, twice, at }) {
+  const changes = [];
+  const born = [];
+  for (const [id, now] of after) {
+    const was = before.get(id) ?? null;
+    if (was !== null && now !== null && was.path !== now.path) changes.push({ id, from: was.path, to: now.path, kind: now.kind });
+    else if (was !== null && now === null && was.kind === "file") changes.push({ id, from: was.path, to: null, kind: "file" });
+    else if (was === null && now !== null && now.kind === "file") born.push(now);
+  }
+  // Two rows held one name, so which note a link to it means cannot be told, whichever of them moves.
+  for (const change of changes) if (twice.has(change.from)) blocked.add(change.id);
+  for (const row of orderChanges(changes, standing, blocked)) {
+    if (row.lost) logLost(sql, row.from, row.to, at);
+    else logMove(sql, { from: row.from, to: row.to, at });
+  }
+  for (const note of born) {
+    if (twice.has(note.path)) logLost(sql, note.path, note.path, at);
+    noteBorn(sql, note.key);
+  }
+}
+
+const liveOnly = (row) => (row !== null && Number(row.gone) === 0 ? row : null);
+
+/**
+ * Run `work`, which takes rows the control plane pushed, and log the places it changed. `rows` are the pushed rows and
+ * `removed` the ids taken away. Called inside the storage transaction the rows land in.
+ */
+export function watchPush(sql, { rows: pushed, removed: taken, now = Date.now() }, work) {
+  if (!moveLogKept(sql)) return work();
+  const rows = Array.isArray(pushed) ? pushed : [];
+  const removed = Array.isArray(taken) ? taken : [];
+  const ids = [...new Set([...rows.map((row) => row?.id), ...removed].filter((id) => typeof id === "string"))];
+  const wants = new Map(rows.filter((row) => typeof row?.id === "string" && typeof row?.path === "string").map((row) => [row.id, row.path]));
+  let seen = null;
+  try {
+    const before = new Map();
+    const standing = new Map();
+    const blocked = new Set();
+    const twice = new Set();
+    for (const id of ids) {
+      const held = liveOnly(heldRow(sql, id));
+      before.set(id, held);
+      const to = wants.get(id);
+      if (held !== null && to === held.path) continue;
+      if (held !== null && all(sql.exec("SELECT 1 FROM ws_rows WHERE path = ? AND gone = 0 AND id <> ? LIMIT 1", held.path, id)).length > 0) twice.add(held.path);
+      if (to === undefined) continue;
+      const there = all(sql.exec("SELECT id, path FROM ws_rows WHERE gone = 0 AND id <> ? AND (path = ? OR (path >= ? || '/' AND path < ? || '0')) LIMIT ?", id, to, to, to, STANDING));
+      if (there.length === STANDING) blocked.add(id);
+      for (const row of there) standing.set(row.id, row);
+    }
+    seen = { before, standing: [...standing.values()], blocked, twice };
+  } catch (error) {
+    say("move_log_push_unread", { reason: String(error?.name ?? "Error") });
+  }
+  const result = work();
+  try {
+    if (seen === null) throw new Error("the rows before this push were not read");
+    const after = new Map(ids.map((id) => [id, liveOnly(heldRow(sql, id))]));
+    // A new row where one already stands is only known once it is in.
+    for (const [id, now] of after) {
+      if (now === null || seen.before.get(id) !== null || now.kind !== "file") continue;
+      if (all(sql.exec("SELECT 1 FROM ws_rows WHERE path = ? AND gone = 0 AND id <> ? LIMIT 1", now.path, id)).length > 0) seen.twice.add(now.path);
+    }
+    logDifference(sql, { ...seen, after, at: now });
+  } catch (error) {
+    say("move_log_push_lost", { reason: String(error?.name ?? "Error") });
+    for (const id of ids) {
+      const was = seen?.before.get(id)?.path ?? null;
+      const to = wants.get(id) ?? was;
+      if (to !== null) logLost(sql, was ?? to, to, now);
+    }
+  }
+  return result;
+}
+
+const inOne = (store, work) => (typeof store.transact === "function" ? store.transact(work) : work());
+/** `watchPush` in a storage transaction of its own. */
+export const loggedPush = (store, change, work) => inOne(store, () => watchPush(store.sql, change, work));
+/** The store's rows, with a `put` that is logged. */
+export const loggedRows = (store) =>
+  Object.assign(Object.create(store.rows), { put: (rows) => loggedPush(store, { rows }, () => store.rows.put(rows)) });
+/** A page of a whole copy only waits its turn, and the last one swaps every row; a page to merge is a push. */
+export const loggedSnapshot = (store, { rows, last, mode }, work) =>
+  inOne(store, () => (last === true && mode !== "merge" ? watchSnapshot(store.sql, {}, work) : watchPush(store.sql, { rows: mode === "merge" ? rows : [] }, work)));
+
+/** Run `work`, which swaps in a whole copy of the rows, and log the places that differ. */
+export function watchSnapshot(sql, { now = Date.now() } = {}, work) {
+  if (!moveLogKept(sql)) return work();
+  // full-scan-ok: a whole copy replaces every row, so every row is compared; it runs when the control plane sends one.
+  const live = () => new Map(all(sql.exec(`SELECT ${KIND}, ${ROW_KEY} AS key FROM ws_rows r WHERE r.gone = 0`)).map((row) => [row.id, row]));
+  const before = live();
+  const result = work();
+  const after = live();
+  for (const id of before.keys()) if (!after.has(id)) after.set(id, null);
+  const wanted = new Set();
+  for (const [id, row] of after) if (row !== null && before.has(id) && before.get(id).path !== row.path) wanted.add(row.path);
+  const twice = new Set();
+  const named = new Set();
+  for (const row of before.values()) named.has(row.path) ? twice.add(row.path) : named.add(row.path);
+  const standing = [];
+  for (const row of before.values()) {
+    for (let path = row.path; path !== ""; path = path.slice(0, Math.max(0, path.lastIndexOf("/")))) {
+      if (!wanted.has(path)) continue;
+      standing.push(row);
+      break;
+    }
+  }
+  logDifference(sql, { before, after, standing, blocked: new Set(), twice, at: now });
+  return result;
+}

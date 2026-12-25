@@ -1,3 +1,8 @@
+test/moveLinks.test.mjs
+test/moveLinksOrders1.test.mjs
+test/moveLinksOrders2.test.mjs
+test/moveLinksOrders3.test.mjs
+test/moveLinksOrders4.test.mjs
 test/hookFields.test.mjs
 test/botLoginsEnd.test.mjs
 test/agentCallBudgets.test.mjs

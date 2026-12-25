@@ -22,6 +22,7 @@
 
 import folderRoles from "../../../../packages/shared/src/folderRoles.cjs";
 import { newNoteId } from "../store/noteIdKeys.js";
+import { logMove } from "./moveLog.js";
 
 const { MAIN_ROLES, folderJobs, isRowRole, jobAt, jobOfName } = folderRoles;
 
@@ -293,6 +294,8 @@ export function treeOps(sql, { mintId = objectRowId, keepsFolder = () => false }
         sql.exec("UPDATE ws_rows SET path = ?, at = ? WHERE id = ?", `${to}${row.path.slice(from.length)}`, at, row.id);
         claim(row.id, ["path"], at);
       }
+      // One row for the whole move, read by whatever follows a link through it (`moveLog.js`).
+      logMove(sql, { from, to, at: now });
       const removed = retireEmptied(parentOf(from), now);
       return {
         ok: true,
@@ -340,6 +343,8 @@ export function treeOps(sql, { mintId = objectRowId, keepsFolder = () => false }
       const root = liveAt(path);
       if (root === null) return { ok: false, reason: "not_found" };
       const below = liveBelow(path);
+      // A page of a folder says it of all of it: the rest goes with the pages after.
+      logMove(sql, { from: path, to: null, at: now });
       // A folder bigger than `limit` goes a page at a time, deepest rows first, so a page never leaves a row under a
       // folder it removed; the folder itself, and the emptied folders above it, go with the last page.
       if (limit !== undefined && below.length + 1 > limit) {

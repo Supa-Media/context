@@ -14,6 +14,7 @@ import { TREE_WRITE_OPS } from "./treeWrites.js";
 import { MOVE_WRITE_OPS } from "./moveWrites.js";
 import { MOVE_MANY_WRITE_OPS } from "./moveManyWrites.js";
 import { WriteOpRefused } from "./writeRefusal.js";
+import { noteBorn } from "./moveLog.js";
 import { treeOps } from "./treeOps.js";
 import folderRoles from "../../../../packages/shared/src/folderRoles.cjs";
 import { effectiveVisibility, isPlumbing, PrivacyOverrides } from "../privacy/engine.js";
@@ -125,6 +126,8 @@ function adopt(ctx, body) {
     { id: ctx.mintId(), noteId, path, kind: "file", storageKey: key, etag: body.etag, ...(body.size !== undefined ? { size: body.size } : {}) },
     ctx.now,
   );
+  // Its bytes were written a moment ago: its links are read from here, whatever moved in between (`moveLog.js`).
+  noteBorn(ctx.sql, key);
   // The tier asked for this path before its row existed becomes the row's own access, in this transaction
   // (`accessRows.js` `takePending`): the rule is then held by the note, not by its path alone.
   ctx.access?.takePending?.(path, "file", noteId, ctx.now);

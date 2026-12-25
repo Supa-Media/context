@@ -22,6 +22,14 @@ export class ObjectUnreachable extends Error {
   }
 }
 
+/** The object answered, and does not know the call: production's app side is updated minutes before its gateway. */
+export class ObjectLacksCall extends ObjectUnreachable {
+  constructor(op: string) {
+    super(`${op}: unknown_op`);
+    this.name = "ObjectLacksCall";
+  }
+}
+
 type Options = { fetchImpl?: typeof fetch; env?: Record<string, string | undefined>; now?: () => number; caller?: string };
 /** Who in the control plane is calling, a fixed label the gateway counts (`apps/mcp/src/observability/callCounts.js`). */
 const callerLabel = (caller: string | undefined) => (typeof caller === "string" && /^[a-z][a-zA-Z0-9:._-]{0,47}$/.test(caller) ? caller : "convex");
@@ -89,7 +97,7 @@ export function doorStub(ctx: ActionCtx, workspaceId: Id<"workspaces">, options:
   };
 }
 
-/** `call(op, fields)` for one workspace's object; throws `ObjectUnreachable` on any failure. */
+/** `call(op, fields)` for one workspace's object; throws `ObjectUnreachable` on any failure (`ObjectLacksCall` for a call it does not know). */
 export function objectDoor(ctx: ActionCtx, workspaceId: Id<"workspaces">, options: Options = {}) {
   const stub = doorStub(ctx, workspaceId, options);
   return async function call<T = unknown>(op: string, fields: Record<string, unknown> = {}): Promise<T> {
@@ -106,6 +114,7 @@ export function objectDoor(ctx: ActionCtx, workspaceId: Id<"workspaces">, option
     } catch (error) {
       throw new ObjectUnreachable(`${op}: ${error instanceof Error ? error.name : "failed"}`);
     }
+    if (response.status === 400 && ((await response.json().catch(() => null)) as { error?: unknown } | null)?.error === "unknown_op") throw new ObjectLacksCall(op);
     if (!response.ok) throw new ObjectUnreachable(`${op}: ${response.status}`);
     return (await response.json()) as T;
   };
