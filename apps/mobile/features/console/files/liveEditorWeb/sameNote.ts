@@ -43,8 +43,8 @@ export function singleRun(before: string, after: string): Run | null {
   return { from: head, to: before.length - tail, insert: after.slice(head, after.length - tail) };
 }
 
-/** The runs that turn `before` into `after` around a caret at `at`, or `null` when its place is gone or little else is left. */
-export function runsAround(before: string, after: string, at: number): Run[] | null {
+/** The runs that turn `before` into `after` around a caret at `at`, or `null` when its place is gone or little else is left. With `at` null the caret's place is known without them. */
+export function runsAround(before: string, after: string, at: number | null): Run[] | null {
   const runs: Run[] = [];
   let kept = before.length;
   // Each edit's place is counted in the text as edited so far; a run's is counted in `before`.
@@ -57,21 +57,28 @@ export function runsAround(before: string, after: string, at: number): Run[] | n
       continue;
     }
     const to = from + edit.count;
-    if (from < at && at < to) return null;
+    if (at !== null && from < at && at < to) return null;
     runs.push({ from, to, insert: "" });
     kept -= edit.count;
     shift -= edit.count;
   }
+  if (at === null) return runs;
   return kept > 0 && kept * 2 >= Math.max(before.length, after.length) ? runs : null;
 }
 
-export function refreshNote(view: EditorView, text: string, shared?: SharedDoc | null): void {
+export function refreshNote(view: EditorView, given: string, shared?: SharedDoc | null): void {
+  // As the editor holds it: its lines end in `\n` alone, whatever the file's do.
+  const drawn = (part: string) => view.state.toText(part).toString();
+  const text = drawn(given);
   const before = view.state.doc.toString();
   const engaged = view.state.field(editorEngaged, false) === true;
-  const known = (at: number) => (engaged ? shared?.placeOf?.(before, text, at) ?? null : null);
+  const known = (at: number) => {
+    const place = engaged ? shared?.placeOf?.(before, given, at) ?? null : null;
+    return place === null ? null : drawn(given.slice(0, place)).length;
+  };
   const { anchor, head } = view.state.selection.main;
-  // A known place needs no room left for it by the edits, only edits.
-  const run = engaged ? singleRun(before, text) ?? runsAround(before, text, known(head) === null ? head : 0) : null;
+  // A known place holds however little of the note is left: a short one can gain more than it had.
+  const run = engaged ? singleRun(before, text) ?? runsAround(before, text, known(head) === null ? head : null) : null;
   if (run === null) return replaceDocument(view, text);
   const changes = view.state.changes(run);
   // Past the front matter, or a caret on the first line would open it over the note.

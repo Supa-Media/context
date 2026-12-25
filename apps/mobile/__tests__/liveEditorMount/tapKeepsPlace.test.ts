@@ -12,7 +12,8 @@
  * fails the "whole file" cases; in `sharedBinding.ts`, the "room" case;
  * dropping `Math.max(…, start)` in `sameNote.ts` fails the first-line case;
  * dropping `runsAround` there fails the merge cases, and dropping `placeOf`
- * the ones where somebody else wrote at the caret (SUPA-368).
+ * the ones where somebody else wrote at the caret; `head` for its `null`
+ * fails the short note, and `given` for `text` the Windows lines (SUPA-368).
  */
 
 import { describe, expect, test } from "@jest/globals";
@@ -183,6 +184,74 @@ describe("somebody else's words merged in right at the caret", () => {
       shared.destroy();
     });
   }
+});
+
+test("in a short note, where they add more than it held, typing goes on in this person's sentence", () => {
+  const base = "# Plan\n\n", sent = `${base}Call Bob`, now = `${base}Call Bob to`;
+  const shared = createSharedDoc({}), unseen = new UnseenWords();
+  shared.placeOf = unseen.placeOf;
+  const put = (write: (text: SharedDoc["text"]) => void) => {
+    const own = createSharedDoc({});
+    own.applyRemote(shared.snapshot());
+    write(own.text);
+    shared.applyRemote(own.snapshot());
+    own.destroy();
+  };
+  put((text) => text.insert(0, base));
+  put((text) => text.insert(base.length, "Call Bob"));
+  put((text) => {
+    text.insert(text.length, "\n\nOla: I can bring chairs, cups and the big table.\n");
+    text.insert(6, " for Friday, with everybody who can make it");
+  });
+  const { all } = unseen.answered({ baseline: base, sent, answer: shared.markdown(), now, shared: shared.text });
+  const view = new EditorView({ doc: now, extensions: [editorEngaged], parent: document.body });
+  view.dispatch({ effects: engageEditor(true), selection: { anchor: now.length } });
+  refreshNote(view, all, shared);
+  view.dispatch({ changes: { from: view.state.selection.main.head, insert: "day." } });
+  expect(view.state.doc.toString()).toContain("Call Bob today.");
+  view.destroy();
+  shared.destroy();
+});
+
+describe("a note whose lines end the Windows way", () => {
+  const NOTE = "# Title\r\n\r\nFirst line here.\r\nSecond line here.\r\nThird line here.\r\n";
+  const lf = (text: string) => text.replace(/\r\n/g, "\n");
+
+  test("a newer version gains no blank lines, and neither does what is saved", () => {
+    const m = mount({ value: NOTE, editable: true, notePath: "a.md" });
+    const view = viewIn(m.container);
+    tap(view, lf(NOTE).indexOf("Second") + 3);
+    const newer = NOTE.replace("First line", "First new line");
+    m.update({ value: newer });
+    expect(view.state.doc.toString()).toBe(lf(newer));
+    expect(view.state.selection.main.head).toBe(lf(newer).indexOf("Second") + 3);
+    view.dispatch({ changes: { from: view.state.doc.length, insert: "x" }, userEvent: "input.type" });
+    expect(m.changes.at(-1)).toBe(`${lf(newer)}x`);
+    m.unmount();
+  });
+
+  test("connecting to the very same text gains none either", () => {
+    const collab = new Compartment();
+    const view = new EditorView({ doc: NOTE, extensions: [collab.of([]), editorEngaged], parent: document.body });
+    view.dispatch({ effects: engageEditor(true), selection: { anchor: lf(NOTE).indexOf("Third") } });
+    const shared = createSharedDoc({});
+    shared.doc.transact(() => shared.text.insert(0, NOTE), "server");
+    const cleanup = bindSharedDocument({
+      view: { current: view },
+      collab: { current: collab },
+      bound: { current: null },
+      bindIfWaiting: { current: null },
+      latestValue: { current: NOTE },
+      settledRef: { current: true },
+      presence: { shared, settled: true, collaboration: { ready: true } } as never,
+    });
+    expect(view.state.doc.toString()).toBe(lf(NOTE));
+    expect(caretLine(view)).toBe("Third line here.");
+    expect(shared.text.toString()).toBe(NOTE);
+    cleanup?.();
+    view.destroy();
+    shared.destroy();
+  });
 });
 
 describe("runsAround", () => {
