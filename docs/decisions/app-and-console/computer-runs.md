@@ -41,8 +41,9 @@ at `bots/<owner>/<bot>/sessions/<timestamp>.md`, and the grant ends with the run
   control plane's grant lives 60 minutes and is not renewed on a computer. Anything unfinished is the next run's.
 - **No spend ledger, daily limit, helper pool, kept workspace or health check.** `raise` and `reset` are refused for a
   computer bot; `status`, `wake` and `stop` are answered by the workspace object (`ws.bot.computer`), and `stop`
-  cancels the run on the machine. `status` adds `computer: {id, name} | null` and `waiting: {since, reason?, long} |
-  null`.
+  cancels the run on the machine. `status` adds `computer: {id, name} | null`, `waiting: {since, reason?, long} |
+  null` and `chosen: {id, name | null} | null`, the computer the card names, so an idle bot's panel says where its next
+  run goes.
 - **Not in the unified fleet.** `unifiedInbox` stays a Cloudflare bot's: a computer bot gets no work-list script and no
   timed work wake. It reads its mail through `orient` with `for: bot`.
 - **Tex hears nothing of it.** A machine's events for a bot's run (`chat: "bot"` on its row) go to this queue and never

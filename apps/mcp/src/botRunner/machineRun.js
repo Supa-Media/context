@@ -30,7 +30,7 @@ import { machinesForBot, WORK_FOLDER } from "../workspaceStore/machines.js";
 import { MACHINE_OPS, serveMachineCall } from "../workspaceStore/serveMachines.js";
 
 const { cardOwner } = botFolders;
-const { runSettings, runsOnComputer, COMPUTER_HARNESSES } = botRunner;
+const { ANY_COMPUTER, runSettings, runsOnComputer, COMPUTER_HARNESSES } = botRunner;
 
 /** The workspace object's call for a computer bot: its status, a stop, a wake (`serve` below). */
 export const BOT_COMPUTER_OP = "ws.bot.computer";
@@ -291,6 +291,9 @@ export function botComputers(sql, deps) {
     return { state: "waiting", computer: null, waiting, items: row.items, dueAt: row.due_at, last: lastRun };
   }
 
+  /** The computer its card names, idle or not: `any` has no name, and one that has left says so with null. */
+  const chosen = (id) => (id === null ? null : { id, name: id === ANY_COMPUTER ? null : (machines.get(id)?.name ?? null) });
+
   return {
     place,
     status,
@@ -392,7 +395,10 @@ export function botComputers(sql, deps) {
       }
       const theirs = card !== null && card !== undefined && handle(cardOwner(card)) !== "" && handle(cardOwner(card)) === handle(fields.owner);
       if (!theirs) return Response.json({ ok: false, code: "unknown_bot" });
-      if (fields.action === "status") return Response.json({ ok: true, status: status(bot), wants: runSettings(card.props).computer });
+      if (fields.action === "status") {
+        const wants = runSettings(card.props).computer;
+        return Response.json({ ok: true, status: status(bot), wants, chosen: chosen(wants) });
+      }
       if (fields.action === "stop") return Response.json(await this.stop(bot));
       if (fields.action === "wake") {
         if (!runsOnComputer(card.props)) return Response.json({ ok: false, code: "not_computer" });

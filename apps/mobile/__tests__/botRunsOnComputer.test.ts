@@ -148,6 +148,34 @@ describe("the status the gateway gives", () => {
   });
 });
 
+describe("an idle bot says which computer it uses", () => {
+  const live = status("idle", 0);
+  const idle = { ...(live.on === true ? live.run : null)!, lastRunAt: null };
+  const on = (chosen: { id: string; name: string | null }) => runPlaceOf({ computer: null, waiting: null, chosen });
+
+  test("by name, any of the reader's own, or that it is gone", () => {
+    expect(statusOf(idle, null, false, on({ id: "m-studio", name: "Studio Mac" }))).toEqual({ tone: "ok", words: "Answering", more: "on Studio Mac" });
+    expect(statusOf(idle, null, false, on({ id: "any", name: null }))).toMatchObject({ more: "on any of your computers" });
+    expect(statusOf(idle, null, false, on({ id: "m-gone", name: null }))).toMatchObject({ more: "its computer is no longer connected" });
+    expect(statusOf({ ...idle, lastRunAt: Date.now() - 2 * 3_600_000 }, null, false, on({ id: "m-studio", name: "Studio Mac" }))?.more).toMatch(/^on Studio Mac, last ran /);
+  });
+
+  test("paused, waiting or running say what they said, and a malformed answer names nothing", () => {
+    const studio = on({ id: "m-studio", name: "Studio Mac" })!;
+    expect(statusOf(idle, null, true, studio)).toEqual({ tone: "waiting", words: "Paused" });
+    expect(statusOf(idle, null, false, { ...studio, waiting: { since: 1 } })).toMatchObject({ words: "Waiting for a computer" });
+    expect(statusOf({ ...idle, state: "running" }, null, false, { ...studio, computer: { id: "m-studio", name: "Studio Mac" } })).toMatchObject({ words: "Running on Studio Mac" });
+    expect(runPlaceOf({ chosen: { name: "No id" } })).toBeNull();
+    expect(runPlaceOf({ chosen: "m-studio" })).toBeNull();
+  });
+
+  test("the panel's status line carries it", async () => {
+    const { container } = await panel({ run: withComputers({ ...live, place: on({ id: "m-studio", name: "Studio Mac" }) } as RunStatus), props: ON_COMPUTER });
+    await settle();
+    expect(strip(one("agent-mail-bot-status", container).textContent)).toContain("on Studio Mac");
+  });
+});
+
 describe("the bot's panel", () => {
   test("Runs on offers A computer, and saving it writes both lines", async () => {
     const { container, writes } = await panel({ run: withComputers(status("idle", 0)) });
@@ -248,8 +276,9 @@ describe("the bot's panel", () => {
     expect(lent.getAttribute("aria-disabled")).toBe("true");
     expect(strip(lent.textContent)).toBe("Lin's laptopNot lent to bots");
     expect(all("bot-run-computer-m-new", editor)).toHaveLength(0);
-    // A phone has no side panel to open the computers in, so the link is left out there (the test window is one).
+    // A phone has no side panel to open the computers in, so it says where they are instead (the test window is one).
     expect(all("bot-run-open-computers", editor)).toHaveLength(0);
+    expect(strip(one("bot-run-computers-elsewhere", editor).textContent)).toBe("To change when bots can use a computer, open Context on a computer and choose Computers.");
     // A disabled one can't be picked.
     await press(lent);
     expect(one("bot-run-computer-any", editor).getAttribute("aria-checked")).toBe("true");
@@ -302,6 +331,7 @@ test("on a wide window the Computer row's list ends with Open Computers, which o
     await press(one("bot-run-row-computer", container));
     const link = one("bot-run-open-computers", container);
     expect(strip(link.textContent)).toBe("Open Computers");
+    expect(all("bot-run-computers-elsewhere", container)).toHaveLength(0);
     let chosen: string | null = null;
     const Probe = () => ((chosen = useAsideChoice()[0]), null);
     await press(link);
