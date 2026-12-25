@@ -57,7 +57,7 @@ const CHATGPT_SIGN_IN = BILLINGS[0];
 const ANTIGRAVITY_SIGN_IN = BILLINGS[0];
 const PLANS = Object.freeze(["pro", "max-5x", "max-20x"]);
 const DEFAULT_DAILY_LIMIT = 10;
-const MAX_DAILY_LIMIT = 1000;
+const MAX_DAILY_LIMIT = 5000;
 /** A mail batch window, in whole minutes, and the one a card with none gets. */
 const MIN_BATCH_MINUTES = 1;
 const MAX_BATCH_MINUTES = 30;

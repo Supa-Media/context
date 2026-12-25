@@ -74,6 +74,8 @@ export type MachineFacts = {
   runChecks?: boolean;
   /** This runner keeps each run to the memory its assignment gives it (`memoryMb`) and works out its own room by memory. The gateway sends `memoryMb` only when this is true. */
   sizedRuns?: boolean;
+  /** This runner puts an assignment's `environment` in the run's own box and holds the run to its network rule. The gateway sends `environment` to no runner without it. */
+  environments?: boolean;
 };
 
 /** Only on a bot's work, on a computer its owner keeps for their own bots: the websites whose login Context adds. The runner sends the run's requests for them to `url` (`machineOutSigningText`) and nothing else there. No login is here, and none reaches the computer. */
@@ -85,6 +87,22 @@ export type RunLogins = {
   claude?: "sign-in" | "key";
   /** The same for Codex: a ChatGPT sign-in or an API key. */
   codex?: "sign-in" | "key";
+};
+
+/** What the bot's environment asks for, from the words its owner approved. Only on a run in a box of its own (`environments`). */
+export type RunEnvironment = {
+  /** What the run may reach besides its logins' websites and Context: nothing, `hosts`, or everything. */
+  network: "none" | "allowlist" | "full";
+  /** Each a name, or `*.` and a name for everything under it. */
+  hosts?: string[];
+  /** `owner/name` on GitHub, cloned into ~/work. */
+  repos?: string[];
+  /** A bash script, run in ~/work after the repositories are there. */
+  setup?: string;
+  variables?: Array<{
+    name: string;
+    value: string;
+  }>;
 };
 
 /** How the run's tool runs, from the gateway's production note, so it changes without a runner release. Each absent field keeps the runner's built-in value. */
@@ -176,6 +194,7 @@ export type Assign = {
   chat?: string;
   settings?: RunSettings;
   logins?: RunLogins;
+  environment?: RunEnvironment;
   /** What this assignment is. job, or absent: a part of a job somebody asked Tex for. bot: a run of a workspace's bot, governed by the rules' `when` whoever owns the bot, never by a chat's rule. turn: one attempt (`part`) at answering one message of the machine owner's own chat; refused unless `fromOwner`. helper: one run (`part`) of a piece of work an orchestrator started, the owner's own or, with `forBot`, a bot's. For a turn and a helper, a newer part of the same `jobId` replaces an older one still running. */
   kind?: "job" | "bot" | "turn" | "helper";
   /** Only on a helper: the work is a workspace bot's, so the run is held to every rule a `bot` run is. A helper without it is the machine owner's own work, and refused unless `fromOwner`. */

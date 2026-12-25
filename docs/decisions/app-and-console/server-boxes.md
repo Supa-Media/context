@@ -27,6 +27,20 @@ bots; what differs is `service install --system --server`, which root writes in 
   With its environment's logins it could still change something elsewhere, so the server refuses it.
 - **Only what its owner's environment can log in runs here.** A run without that tool's login, a run for somebody else,
   and one that wants the screen are refused.
+- **The bot's environment is put in the box, each time** (`boxes/environment.rs`): its variables, its repositories in
+  `~/work`, then its setup script, from the words its owner approved and Context sent. All of it happens inside the box,
+  never on the server. The tool starts at once and the rest goes on beside it, so an answer never waits for a setup
+  script: `/tmp/prepared` says how it went once it is over. A variable never replaces one the run already has.
+- **The environment's network rule is a wall here.** `none`, a list or everything, held by the forwarder, which is the only
+  way out. One address can answer for many websites, so under a rule the forwarder opens each connection and passes on
+  only requests for the website it was made for (`src/forwarder/inside.rs`). It checks the website's certificate itself.
+  It reads the `Host` of a request, not other headers or bodies, which reach the allowed website as they were sent.
+  The price: no WebSockets, no HTTP/2, and a browser there has to be told to trust it. Context and the websites of the
+  environment's logins are reached under any rule. A server refuses a run without an environment. A computer without
+  boxes is sent no environment and refuses one: there the rule would only be a request.
+- **GitHub.** Where Context adds GitHub's access (computer-logins.md), a box reaches the environment's repositories and
+  no other, under any rule. Where it doesn't, naming a repository under a list lets the box reach all of `github.com`,
+  and only public repositories can be cloned.
 - **Only the conversation stays, for a week**, for the box that carries it on, one at a time. Everything else a run
   wrote is deleted as it ends. Work is kept where other people can see it: in Context or on a branch.
   When the server leaves Context, every box is ended and then every conversation deleted, in the bots' account

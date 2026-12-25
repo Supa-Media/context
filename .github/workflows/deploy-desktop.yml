@@ -8,10 +8,8 @@ name: Deploy Desktop (build the Mac and Linux apps)
 #
 # Everything in this file works with no signing credentials: a fork gets a real
 # `.dmg` that installs on the machine that built it.
-#
 # Gatekeeper refuses an unsigned build on any other Mac, and macOS gives it no
 # system audio: the app records the microphone only, and says so.
-#
 # With `CSC_LINK`, `CSC_KEY_PASSWORD`, `ASC_API_KEY_P8`, `ASC_KEY_ID` and
 # `ASC_ISSUER_ID` in the `production` environment it signs, notarises and
 # staples. `app` picks the Rust app instead: signed by one run
@@ -26,7 +24,9 @@ on:
       reason: { description: "Why this build exists — it goes in the run's title", default: "a build to try on a Mac" }
       publish:
         description: "Publish a GitHub Release (needs a signed, notarised build; a version already released is refused)"
-        type: boolean # off unless ticked
+        required: false
+        type: boolean
+        default: false
       app:
         description: "electron, or the Rust app: rust-preview installs beside it, rust-release replaces it, rust-publish releases a signed_run"
         type: choice
