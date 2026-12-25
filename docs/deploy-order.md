@@ -24,7 +24,10 @@ They meet in three places, and each one fixes part of the order:
 - A revert here that takes away what live Tex was built against is refused: the gateway's deploy reads Tex's `/health`
   and fails when Tex names a newer contract than the commit going out, or one that commit has gone back from. The second
   half is needed because a revert is a new commit and so counts up to a newer version (`scripts/tex-contract.mjs
-  --taken-back`). It sees a contract put back exactly to an earlier version, not one door removed by hand.
+  --taken-back`). The refusal lifts once live Tex is on another version, or with the next contract change.
+- **That check sees only a contract put back exactly to an earlier version.** A door removed by hand, a revert of the
+  older of two changes, and a revert of part of a change all pass it. For those, a person checks what live Tex uses
+  before merging. They used to conflict on the saved version; now they revert cleanly.
 - Tex's own wait does not have that second half yet: a Tex pinned to a version that was taken back here, but not yet
   deployed, would still accept the newer number. Move Tex's pin before deploying it after a revert here.
 - Neither side's outage holds the other's deploy. The check on the other repository's Worker is soft when that Worker

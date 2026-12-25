@@ -81,8 +81,8 @@ export function contractVersion(repo = ROOT, base = BASE) {
 }
 
 /**
- * The versions this commit has gone back from: its contract is, byte for byte, that of an earlier version, and lacks
- * something theirs had. A revert is a new commit, so it counts up and "at least Tex's version" alone would let it out from under a
+ * The versions this commit has gone back from: its contract is, byte for byte, that of an earlier version, and changes
+ * or removes a file theirs had. A revert is a new commit, so it counts up and "at least Tex's version" alone would let it out from under a
  * live Tex that uses what it took away. The gateway's deploy refuses a Tex on one of these (`wait-health.mjs
  * --not-contract`, docs/deploy-order.md). Empty for a commit that went back to nothing.
  */
@@ -93,9 +93,10 @@ export function takenBack(repo = ROOT, base = BASE) {
   const contractOf = (at) => trees.slice(at * PATHS.length, (at + 1) * PATHS.length).join(" ");
   const now = contractOf(states.length - 1);
   const first = states.findIndex((_, at) => contractOf(at) === now);
-  // Putting something back only adds to the version in between, and a Tex on that one loses nothing.
-  const loses = (at) => git("diff", "--no-renames", "--numstat", states[at], "HEAD", "--", ...PATHS.map((path) => `:(top)${path}`)).split("\n").some((line) => line !== "" && line.split("\t")[1] !== "0");
-  return states.map((_, at) => at).filter((at) => at > first && contractOf(at) !== now && loses(at)).map((at) => versionAt(base, at));
+  // Only putting back whole files is exempt: a Tex on the version in between can't be using them. Lines put back into
+  // a file can tighten a check that Tex relies on being loose.
+  const changes = (at) => git("diff", "--no-renames", "--name-only", "--diff-filter=a", states[at], "HEAD", "--", ...PATHS.map((path) => `:(top)${path}`)) !== "";
+  return states.map((_, at) => at).filter((at) => at > first && contractOf(at) !== now && changes(at)).map((at) => versionAt(base, at));
 }
 
 function pack(dir) {

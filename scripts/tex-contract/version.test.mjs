@@ -113,6 +113,15 @@ test("a revert cannot deploy from under a live Tex that uses what it took away",
   for (const fine of ["0.16.234", "0.16.235", "0.16.236"]) assert.equal(deployCheck(repo, fine), null, fine);
 });
 
+test("a revert that only puts a dropped check back is refused too", () => {
+  const repo = repository();
+  repo.commit(`${CONTRACT}/a.cjs`, "read\nrefuse extra fields\nreturn\n"); // 0.16.233
+  repo.commit(`${CONTRACT}/a.cjs`, "read\nreturn\n"); // 0.16.234: Tex may now send an extra field
+  repo.git("revert", "--no-edit", "HEAD"); // 0.16.235 adds one line and removes none
+  assert.match(deployCheck(repo, "0.16.234") ?? "", /takes back/);
+  assert.equal(deployCheck(repo, "0.16.233"), null);
+});
+
 test("both gateway deploys ask about the versions a commit went back from", () => {
   for (const file of ["deploy-mcp.yml", "deploy-staging.yml"]) {
     const workflow = readFileSync(join(ROOT, ".github/workflows", file), "utf8");
