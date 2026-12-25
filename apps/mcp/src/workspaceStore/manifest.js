@@ -51,6 +51,12 @@ export function depthOf(raw) {
 /** `fields.only` for the `about.md` notes alone. */
 export const ONLY_ABOUTS = "abouts";
 
+/** A level's rows and the `about.md` rows below it, each once: either read can hold a row of the other's. */
+function withAbouts(level, abouts, prefix, depth) {
+  const within = (row) => withinDepth(row.path.slice(prefix.length), depth);
+  return [...level.filter(within), ...abouts.filter((row) => !within(row))];
+}
+
 /** A cursor is one path the reader was given. */
 function cursorOf(raw) {
   if (raw === undefined || raw === null || raw === "") return { ok: true, value: null };
@@ -81,11 +87,14 @@ export function manifestPage(rows, fields, judge) {
   // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does.
   // The `about.md` notes alone walk their own index; with a depth too, the answer is both (the levels and every
   // `about.md` below them) in one call, read as a listing is and judged only for the rows kept.
-  const aboutsToo = only === ONLY_ABOUTS && depth !== null;
-  const under = rows.filesUnder(prefix, cursor.value, null, only === ONLY_ABOUTS && !aboutsToo ? LISTED_ABOUTS : FILE_SHAPES.LISTED);
+  // With a depth, what is deeper is jumped over (`levelRows.js`): which rows are read turns on the paths alone, never
+  // on who asks.
+  const abouts = only === ONLY_ABOUTS ? rows.filesUnder(prefix, cursor.value, null, LISTED_ABOUTS) : [];
+  const under =
+    depth !== null ? withAbouts(rows.filesWithin(prefix, depth, cursor.value), abouts, prefix, depth) : only === ONLY_ABOUTS ? abouts : rows.filesUnder(prefix, cursor.value, null, FILE_SHAPES.LISTED);
   if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, entries: [], cursor: null };
   const visible = under
-    .filter((row) => (cursor.value === null || compareKeys(row.path, cursor.value) > 0) && (withinDepth(row.path.slice(prefix.length), depth) || (aboutsToo && row.path.endsWith("/about.md"))) && judge.sees(row))
+    .filter((row) => (cursor.value === null || compareKeys(row.path, cursor.value) > 0) && judge.sees(row))
     .sort((a, b) => compareKeys(a.path, b.path));
   const page = visible.slice(0, limit);
   return {

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 import { ACCESS_HOMES } from "../src/workspaceStore/access.js";
 import { CHANGES_KEPT, HELD_FILES_SCHEMA, heldFiles } from "../src/workspaceStore/heldFiles.js";
-import { manifestPage, treePage } from "../src/workspaceStore/manifest.js";
+import { manifestPage, treePage, withinDepth } from "../src/workspaceStore/manifest.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { FILE_SHAPES, workspaceRows } from "../src/workspaceStore/rows.js";
 import { judgeFor } from "../src/workspaceStore/serve.js";
@@ -258,4 +258,31 @@ test("someone taken out of a group, or out of the workspace, loses it on their n
   assert.deepEqual(listed(bo), ["a/open.md"], "no longer an owner");
   access.remove("members", ["u1"], 3);
   assert.equal(listed(ada), null, "out of the workspace");
+});
+
+test("a listing with a depth is the same before the list is kept as after, and does not load it", { skip }, () => {
+  const paths = ["top.md", "a/about.md", "a/1.md", "a/b/about.md", "a/b/c/1.md", "a0.md", "b/README.md", "é/1.md"];
+  for (let n = 0; n < 60; n += 1) paths.push(`a/b/c/d/${n}.md`, `bots/o${n % 3}/b${n}/about.md`, `bots/o${n % 3}/b${n}/runs/${n}.md`);
+  const put = paths.map((path, n) => file(`r${n}`, path));
+  const shown = (row) => ({ path: row.path, etag: row.etag });
+  for (const folder of ["", "a", "bots", "none"]) {
+    for (const depth of [1, 2, 3]) {
+      const { rows, asked } = fresh();
+      rows.put(put);
+      rows.putRules({ etag: "m", accessVersion: 1, folders: [{ prefix: "", visibility: "team" }], notes: [] }, "member");
+      const judge = judgeFor(rows, { scope: "private" });
+      const why = `${folder || "the top"}, depth ${depth}`;
+      asked.length = 0;
+      const before = manifestPage(rows, { folder, depth }, judge);
+      assert.ok(!asked.some((query) => query.includes("COUNT(*) AS n FROM ws_rows")), `not loaded by ${why}`);
+      const prefix = folder === "" ? "" : `${folder}/`;
+      const wanted = put.filter(({ path }) => path.startsWith(prefix) && withinDepth(path.slice(prefix.length), depth)).map(shown);
+      assert.deepEqual(before.entries.map(shown), wanted.sort((a, b) => compareKeys(a.path, b.path)), why);
+      whole(rows);
+      assert.deepEqual(manifestPage(rows, { folder, depth }, judge), before, `once kept: ${why}`);
+      // A note saved since is in the next listing, kept or not.
+      rows.put([file("new", `${prefix}0new.md`, 2)]);
+      assert.ok(manifestPage(rows, { folder, depth }, judge).entries.some(({ path }) => path === `${prefix}0new.md`), `after a save: ${why}`);
+    }
+  }
 });

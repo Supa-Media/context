@@ -30,7 +30,8 @@ import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
 import { METRICS_PATH, MAX_METRICS, METRICS_VERSION } from "../src/live/metricsRoute.js";
 import { forgetSheets, sheetsKept } from "../src/data/sheetCache.js";
-import { isolateSheetRoom, SHEET_ROOM_BYTES } from "../src/data/sheetRoom.js";
+import { isolateSheetRoom, LEFT_AFTER_MS, sheetRoom, SHEET_ROOM_BYTES } from "../src/data/sheetRoom.js";
+import { LOOKUP_SHEET_MAX, LOOKUP_SHEETS_MAX } from "../src/workspaceStore/lookupBody.js";
 import { readingOf } from "../src/live/metricsRoute.js";
 import { workMetric } from "../src/orient/areaMetrics.js";
 import { loadPrivacyState } from "../src/privacy/state.js";
@@ -189,7 +190,7 @@ function onObject(w, around) {
   const get = w.ns.get.bind(w.ns);
   w.ns.get = (...args) => {
     const stub = get(...args);
-    return { ...stub, fetch: (request) => around(JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}")).op, () => stub.fetch(request)) };
+    return { ...stub, fetch: (request) => around(JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}")).op, () => stub.fetch(request), request) };
   };
 }
 const soon = (ms = 5) => new Promise((done) => setTimeout(done, ms));
@@ -403,6 +404,88 @@ test("a sheet the reader may not see never leaves the object, small or large, th
 });
 
 // SABOTAGE: drop `ctx.waitUntil` in `handleMetrics`, or key the shared sheets without their columns → these fail.
+/** `count` metrics named `m-<n>`, each counting the 50 merged rows of a sheet of its own of about `bytes`. */
+function sheetEach(count, bytes) {
+  const notes = { "data/github/about.md": NOTES["data/github/about.md"] };
+  const names = Array.from({ length: count }, (_, n) => `m-${n}`);
+  names.forEach((name, n) => {
+    notes[`data/github/sheet-${n}.csv`] = bigSheet(bytes);
+    notes[`data/metrics/${name}.md`] = `---\nmetric: ${name}\nformula: count(github/sheet-${n}.id where state = merged)\nevery: month\n---\n`;
+  });
+  return { notes, names };
+}
+const allCounted = ({ status, body }) => status === 200 && body.complete && body.readings.every(({ periods }) => periods.some(({ value }) => value === 50));
+
+// The four guards below: Torvalds, 2026-12-24, reviewing #1798: each could be removed with every test still passing.
+// SABOTAGE: work every group at once in `serveMetrics` whatever the size → six sheets are open together.
+test("an ask for more than all the room works one group of sheets at a time", { skip }, async () => {
+  const each = 4.5 * 1024 * 1024;
+  const { notes, names } = sheetEach(6, each);
+  assert.ok(6 * each > SHEET_ROOM_BYTES);
+  const w = await world(notes);
+  let open = 0;
+  let most = 0;
+  let gets = 0;
+  onObject(w, async (op, call) => {
+    if (op !== "get") return await call();
+    gets += 1;
+    most = Math.max(most, (open += 1));
+    await soon();
+    const answer = await call();
+    open -= 1;
+    return answer;
+  });
+  assert.ok(allCounted(await ask(w, w.alice.token, metrics(...names))));
+  assert.deepEqual([gets, most], [6, 1]);
+});
+
+// SABOTAGE: drop the `LOOKUP_SHEETS_MAX` check in `withLookupSheets` → all twelve ride along, and none is read.
+test("a lookup carries small sheets up to its total, and the rest are read on their own", { skip }, async () => {
+  const each = 120_000;
+  const { notes, names } = sheetEach(12, each);
+  assert.ok(each * 1.05 < LOOKUP_SHEET_MAX, "any one of them is small enough to ride along");
+  const w = await world(notes);
+  const size = notes["data/github/sheet-0.csv"].length;
+  assert.ok(allCounted(await ask(w, w.alice.token, metrics(...names))));
+  assert.equal(w.ns.ops.filter((op) => op === "get").length, 12 - Math.floor(LOOKUP_SHEETS_MAX / size));
+});
+
+// SABOTAGE: throw from `findSheets` when its lookup fails, or read on from the view that remembers it → this fails.
+test("when the one lookup of the sheets fails, each sheet is found on its own", { skip }, async () => {
+  const { notes, names } = sheetEach(3, 2_000);
+  const w = await world(notes);
+  let failed = 0;
+  onObject(w, async (op, call, request) => {
+    if (op === "ws.rows.lookup" && (await request.clone().json()).withSheets === true && (failed += 1) === 1) throw new Error("the object went away");
+    return await call();
+  });
+  assert.ok(allCounted(await ask(w, w.alice.token, metrics(...names))));
+  assert.equal(failed, 1);
+});
+
+// SABOTAGE: drop `room.touch()` in `serveMetrics` → the room is taken back while the ask still reads.
+test("each sheet that arrives keeps the ask's room, however long all of them take", { skip }, async (t) => {
+  // Over the limit, so they are read in turn: just under half a minute each, and nearly three minutes in all.
+  const { notes, names } = sheetEach(6, 4.5 * 1024 * 1024);
+  const w = await world(notes);
+  let at = 1_000;
+  const room = sheetRoom({ now: () => at });
+  const { take } = isolateSheetRoom;
+  isolateSheetRoom.take = room.take;
+  t.after(() => { isolateSheetRoom.take = take; });
+  const held = [];
+  onObject(w, async (op, call) => {
+    if (op === "get") {
+      at += LEFT_AFTER_MS - 1;
+      held.push(room.taken() > 0);
+    }
+    return await call();
+  });
+  assert.ok(allCounted(await ask(w, w.alice.token, metrics(...names))));
+  assert.deepEqual(held, Array(6).fill(true));
+  assert.equal(room.taken(), 0);
+});
+
 test("an ask is finished behind an app that gave up on it", { skip }, async () => {
   const w = await world();
   const waits = [];

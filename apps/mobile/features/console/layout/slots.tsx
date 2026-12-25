@@ -374,6 +374,22 @@ export function consoleBottomBar({
   );
 }
 
+/** What the phone shell's drawer beside a note needs to hold that chat; `null` where there is none. */
+export function texBeside({
+  data,
+  approvals,
+  router,
+  texSeen,
+}: {
+  data: ConsoleData;
+  approvals: ConsoleAside["approvals"];
+  router: ConsoleRouter;
+  texSeen: () => SeenBody | null;
+}) {
+  const target = texChatTarget(data);
+  return target === null ? null : { ...target, approvals, seen: texSeen, onOpenNote: (href: string) => router.push(href) };
+}
+
 /**
  * The person's own personal workspace, for the rail's Computers panel: offered exactly where their Tex chat is
  * (`texChatTarget`), with the handle its computers' full pages are addressed by.

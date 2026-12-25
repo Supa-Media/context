@@ -14,6 +14,7 @@ import { EmptyState } from "../../../../design/components/EmptyState";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { ListGroup, ListRow } from "../../../../design/components/ListRow";
+import { SolidButton } from "../../../../design/components/SolidButton";
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
@@ -29,21 +30,12 @@ export interface BotWorkListProps {
   mayAct: boolean;
   /** Answers why it didn't happen, or null. */
   act: (id: string, what: WorkAct) => Promise<string | null>;
-  /** Told when an open item holds the view's one solid button (UI guide section 3), and false when it closes. */
-  onSolid?: (on: boolean) => void;
   now?: number;
 }
 
-export function BotWorkList({ bot, items, mayAct, act, onSolid, now = Date.now() }: BotWorkListProps) {
+export function BotWorkList({ bot, items, mayAct, act, now = Date.now() }: BotWorkListProps) {
   const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState<string | null>(null);
-  const solid = mayAct && items.some((each) => each.id === open && each.state === "review");
-  const tell = useRef(onSolid);
-  tell.current = onSolid;
-  useEffect(() => {
-    tell.current?.(solid);
-    return () => tell.current?.(false);
-  }, [solid]);
   if (items.length === 0) return <EmptyState headline="Nothing in progress" detail={`Work you give ${bot} shows up here.`} testID="bot-work-empty" />;
   return (
     <View testID="bot-work">
@@ -100,7 +92,8 @@ function Inside({ item, mayAct, act }: { item: WorkItem; mayAct: boolean; act: (
   };
   const reply = () => (text.trim() === "" ? undefined : void send({ do: "answer", text: text.trim() }));
   const pull = pullLink(item.pr);
-  const button = (label: string, what: WorkAct, kind: "primary" | "quiet" = "quiet") => <Button key={label} label={label} kind={kind} size={size} disabled={busy} onPress={() => void send(what)} testID={`bot-work-${item.id}-${label.toLowerCase().replace(/\s+/g, "-")}`} />;
+  const press = (label: string, what: WorkAct) => ({ label, size, disabled: busy, onPress: () => void send(what), testID: `bot-work-${item.id}-${label.toLowerCase().replace(/\s+/g, "-")}` }) as const;
+  const button = (label: string, what: WorkAct) => <Button key={label} {...press(label, what)} kind="quiet" />;
   return (
     <View style={styles.inside} testID={`bot-work-${item.id}-open`}>
       {item.say === null ? null : <RowText style={styles.say}>{item.say}</RowText>}
@@ -131,7 +124,7 @@ function Inside({ item, mayAct, act }: { item: WorkItem; mayAct: boolean; act: (
         </>
       ) : (
         <View style={styles.acts}>
-          {item.state === "review" ? [button("Looks good", { do: "approve" }, "primary"), button("Reopen", { do: "restart" })] : item.state === "working" ? button("Stop", { do: "stop" }) : button(item.state === "done" ? "Reopen" : "Start again", { do: "restart" })}
+          {item.state === "review" ? [<SolidButton key="Looks good" {...press("Looks good", { do: "approve" })} />, button("Reopen", { do: "restart" })] : item.state === "working" ? button("Stop", { do: "stop" }) : button(item.state === "done" ? "Reopen" : "Start again", { do: "restart" })}
         </View>
       )}
       {problem === null ? null : (

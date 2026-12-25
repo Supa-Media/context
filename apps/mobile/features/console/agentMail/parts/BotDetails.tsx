@@ -147,7 +147,7 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
       <BotNow sign={bot.settings === undefined ? sign : undefined} known={known} where={bot.status?.first === true ? known : null} tone={bot.settings !== undefined && bot.status?.tone === "waiting" ? "waiting" : undefined} trouble={bot.trouble}>
         {bot.onChat === undefined && bot.onPause === undefined && (bot.onWake === undefined || bot.paused) ? null : (
           <View style={styles.acts}>
-            {bot.onChat === undefined ? null : <StandingButton quiet={bot.quietChat === true} size={size} label="Chat" accessibilityLabel={name === null ? "Chat" : `Chat with ${name}`} onPress={bot.onChat} testID="bot-panel-chat" />}
+            {bot.onChat === undefined ? null : <StandingButton size={size} label="Chat" accessibilityLabel={name === null ? "Chat" : `Chat with ${name}`} onPress={bot.onChat} testID="bot-panel-chat" />}
             {bot.onWake === undefined || bot.paused ? null : <Button kind="quiet" size={size} label={busy === "wake" || woken ? "Waking up" : "Wake now"} disabled={busy !== null || woken} onPress={() => void act("wake", bot.onWake!)} testID="bot-panel-wake" />}
             {bot.onPause === undefined ? null : <Button kind="quiet" size={size} label={bot.paused ? "Resume" : "Pause"} disabled={busy !== null} onPress={() => void act("pause", bot.onPause!)} testID="bot-panel-pause" />}
           </View>
