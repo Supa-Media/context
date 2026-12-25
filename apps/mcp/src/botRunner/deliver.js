@@ -180,7 +180,7 @@ export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}
     if (all.length === 0) return Promise.resolve(NOT_TAKEN);
     const [first, ...others] = all.map((each) => clear(each));
     const said = { ...messageOf({ ...first, ...(others.length > 0 ? { others } : {}) }), urgent: ended !== true && message.hold !== "coalesced" && messageOf(message).urgent };
-    const body = JSON.stringify({ workspaceId: id, bot: message.bot, owner, botName: cardName(card) || message.bot, message: said, ...(again === undefined ? {} : { again }), ...(waits ? { wait: true } : {}) });
+    const body = JSON.stringify({ workspaceId: id, bot: message.bot, owner, botName: cardName(card) || message.bot, message: said, ...(again === undefined ? {} : { again }), ...(waits ? { wait: true } : {}), ...(said.urgent && message.human === true ? { human: true } : {}) });
     const answer = Promise.resolve()
       .then(() => gate.fetch("https://tex-bots/message", { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(GATE_TIMEOUT_MS) }))
       .then((response) => response.json())
@@ -196,6 +196,8 @@ export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}
           held.answered(card, true);
           return held.opened(card, message) ? TAKEN : NOT_TAKEN;
         }
+        // Over the day's limit, or its computer is away: it waits with the others for the day to end, a raise or the computer.
+        if (reply?.answer === "held" && batch()?.heldUntil(card, [...(ended === true ? [] : [message]), ...(message.others ?? []).map((each) => ({ ...each, bot: message.bot }))], taking, reply.until, reply.computerFor)) return TAKEN;
         const taken = reply?.answer === "taken";
         if (taken) held.answered(card, true);
         held.settled(taking, taken);

@@ -568,7 +568,7 @@ function entryItems(context: MenuContext, rows: readonly TreeRow[]): MenuItem[] 
       the only verb that produces one, so withholding it here was what left the
       phone's count button reading `1` for the life of the app — the switcher
       the comment pointed at as the alternative was the thing this made empty.
-      It is gone (`files/RecentSheet.tsx`), and the gate is now saying what it
+      It is gone, and the gate is now saying what it
       always did: a phone has no tab surface, so it is offered no tab verb.
     */
     single === null

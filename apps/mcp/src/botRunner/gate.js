@@ -59,7 +59,7 @@ import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
-import { cardOnTex, flagOnTex, heldForTex } from "./onTex.js";
+import { cardOnOurModels, heldForTex, helpersBoxOn } from "./onTex.js";
 import { helperOfClient } from "./runClient.js";
 import { chooseSignIn } from "./signInSteps.js";
 import { botSpentHere, countBotSpend } from "./spend.js";
@@ -121,7 +121,7 @@ export function urgentExempt(body) {
 export const defaultExtraSecrets =
   (fetcher = fetch) =>
   (_store, _card, settings, env) =>
-    githubSecrets(env, { repos: settings?.repos, exact: settings?.unified === true, fetcher });
+    githubSecrets(env, { workspaceId: settings?.workspaceId, repos: settings?.repos, exact: settings?.unified === true, fetcher });
 
 const SECRET_HOST = /^[a-z0-9.-]{1,253}$/;
 
@@ -205,7 +205,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   let onTex = { usd: 0, limitUsd: 0 };
   if (body.helper === true) {
     // A box for the helpers Tex starts (`infra/bot-runner/src/texHelpers.js`): only of a bot that runs on Tex.
-    if (!cardOnTex(card) || !flagOnTex(session) || !flagOn(session, "bots.grant-per-run")) return end("not on tex");
+    if (!cardOnOurModels(card) || !helpersBoxOn(session)) return end("not on tex");
     card = { ...card, props: boxPropsOf(card.props) };
     // One day's limit for its helpers and what it spends on Tex. A count that can't be read is never nothing spent.
     const counted = await botSpent(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => null);
@@ -272,7 +272,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const unified = unifiedInbox(env, session.workspaceSlug);
   const hasRepos = Array.isArray(environment?.repos) && environment.repos.length > 0;
   const extra = unified && !hasRepos ? [] : secretsOf(await Promise.resolve()
-    .then(() => extraSecrets(store, card, { ...settings, unified, repos: environment?.repos }, env))
+    .then(() => extraSecrets(store, card, { ...settings, unified, repos: environment?.repos, workspaceId: session.workspaceId }, env))
     .catch(() => []));
   if (unified && hasRepos && !["github.com", "api.github.com"].every(host =>
     extra.some(s => s.host === host && s.header === "Authorization") &&
@@ -281,7 +281,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
 
   const environmentAccount = signIn === "environment" && typeof credential.account === "string" ? credential.account : null;
   const environmentHealthyPeers = signIn === "environment" && credential.hasOtherHealthy === true;
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
+  // What its person calls that sign-in (`accounts:` in the environment's note), for the runner's log and its kept days.
+  const accountLabel = environment?.accounts?.[step] ?? null;
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
@@ -296,6 +298,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       // The one sign-in this run is on, which the runner rests by itself, and whether another one is ready after it.
       step,
       more,
+      ...(accountLabel ? { accountLabel } : {}),
       ...adapter.auth?.(credential),
       helperLimit: settings.helperLimit,
       // Each helper keeps a note the bot's panel shows, unless the card says `helper_notes: off`.
@@ -432,7 +435,7 @@ export function cardsWithoutLimit(cards) {
  * day; best effort. One failed notice never stops the other, and each is logged with the mail step's own reason.
  * Answers whether the person's own was written: the runner tries again when it was not.
  */
-async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
+export async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
   await bind(store, { bot, name: card.name }).catch(() => null);
   const to = { store, session, callTool };
   const topic = "Paused at my daily limit";

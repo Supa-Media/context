@@ -8,7 +8,8 @@
  * guarantee (no behaviour change, only file location).
  */
 import type { MeetingsControllerShape } from "./shape";
-import { currentEpoch } from "../../offline/epoch";
+import { currentTypingEpoch } from "../../offline/epoch";
+import { maySend } from "../../offline/filed";
 import { drainSpooledAudio, forgetMeetingAudio, spooledAudioCounts, type SpooledAudioCounts } from "../capture";
 import { forgetMeeting } from "../local";
 import { isSynced, reopenFinalize, retrySync } from "../record";
@@ -381,7 +382,8 @@ export class FinalizeRecoveryMixin {
    */
   async sync(this: MeetingsControllerShape): Promise<void> {
     const config = this.config;
-    if (config === null || this.snapshot.syncing) return;
+    if (config === null || this.snapshot.syncing || !maySend(config.store)) return;
+    const held = this.held;
 
     // A session that went stale while the app stayed open, caught on the same
     // schedule as everything else that reaches the gateway — not only on the
@@ -421,6 +423,7 @@ export class FinalizeRecoveryMixin {
         gateway: config.gateway,
         now: () => config.now?.() ?? Date.now(),
         onEvents: (meetingId, events) => {
+          if (held !== this.held) return;
           for (const event of events) this.apply(meetingId, event);
         },
       });
@@ -435,6 +438,7 @@ export class FinalizeRecoveryMixin {
         Measured: `meetingsController.test.ts`'s "the device is released and the
         note is written" is the test that caught it.
       */
+      if (held !== this.held) return;
       for (const drained of records) {
         const { handedOver: _wasHeld, ...current } = this.find(drained.session.id) ?? drained;
         this.put(
@@ -455,7 +459,7 @@ export class FinalizeRecoveryMixin {
         );
       }
     } finally {
-      this.set({ ...this.snapshot, syncing: false });
+      if (held === this.held) this.set({ ...this.snapshot, syncing: false });
     }
   }
 
@@ -502,7 +506,7 @@ export class FinalizeRecoveryMixin {
             this.apply(meetingId, { type: "segments", segments });
             await this.persistNow(meetingId);
           },
-          mine: () => this.config === config && epoch === currentEpoch(),
+          mine: () => this.config === config && epoch === currentTypingEpoch() && maySend(config.store),
         }).catch(() => null);
         if (report?.retryAfterMs != null) this.retryAudioAfter(report.retryAfterMs);
         if (report === null || report.stoppedEarly) break;

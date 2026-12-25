@@ -10,7 +10,8 @@ They meet in three places, and each one fixes part of the order:
    the tex-contract (`packages/shared/src/texContract`, published as `@supa-media/tex-contract`). Tex pins a published
    version.
 3. **Health.** Every Worker in the order answers `GET /health` with `{ ok: true, ... }`. The gateway's names the
-   commit it was deployed from (`commit`) and the tex-contract version that commit serves (`contract`); Tex's names
+   commit it was deployed from (`commit`), the tex-contract version that commit serves (`contract`) and the versions
+   it went back from (`takenBack`, empty unless the last contract change was a revert); Tex's names
    its commit and the contract version it was built against. `scripts/wait-health.mjs` waits on them.
 
 ## The rule
@@ -28,8 +29,9 @@ They meet in three places, and each one fixes part of the order:
 - **That check sees only a contract put back exactly to an earlier version.** A door removed by hand, a revert of the
   older of two changes, and a revert of part of a change all pass it. For those, a person checks what live Tex uses
   before merging. They used to conflict on the saved version; now they revert cleanly.
-- Tex's own wait does not have that second half yet: a Tex pinned to a version that was taken back here, but not yet
-  deployed, would still accept the newer number. Move Tex's pin before deploying it after a revert here.
+- Tex's deploy refuses the other way round: a Tex pinned to a version in the live gateway's `takenBack` does not go
+  out, though the gateway's own number is newer. Move Tex's pin after a revert here. A preview's gateway doesn't name
+  `takenBack`, so there this is not checked.
 - Neither side's outage holds the other's deploy. The check on the other repository's Worker is soft when that Worker
   is down; only a Worker that answers with an out-of-range contract fails it.
 
@@ -48,7 +50,7 @@ Production runs this in `deploy-production.yml` → `deploy-mcp.yml`; staging in
 ## Staging and production, Tex
 
 ```
-wait: the gateway's /health is ok and serves a contract ≥ Tex's pin
+wait: the gateway's /health is ok, serves a contract ≥ Tex's pin and did not take that pin back
   ─▶ context-tex-eval, context-tex-computer, context-tex-runner (side by side), each then waits on its own /health
   ─▶ context-agent ─▶ wait: its /health serves this commit, then its existing settings checks
   ─▶ context-photon-bridge (it binds context-agent; production only when asked)

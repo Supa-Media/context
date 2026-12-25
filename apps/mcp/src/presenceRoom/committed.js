@@ -27,13 +27,16 @@ export async function handleCommitted(request) {
   // A committed frame is only a change hint. Clients must re-authorize over
   // HTTP before fetching the snapshot; sending update bytes over a socket
   // whose lease may outlive a revoked grant would leak new note content.
-  const payload = JSON.stringify({ t: "committed", documentId, etag, ...this.committedAgent(notice?.actor) });
+  const hint = { t: "committed", documentId, etag };
+  const payload = JSON.stringify({ ...hint, ...this.committedAgent(notice?.actor) });
+  // A member with another document needs the hint, to read again, and not who made it.
+  const unnamed = JSON.stringify(hint);
   let delivered = 0;
   for (const ws of this.openSockets()) {
     const attachment = ws.deserializeAttachment();
     if (attachment?.collaborationVersion !== COLLABORATION_PROTOCOL_VERSION) continue;
     try {
-      ws.send(payload);
+      ws.send(typeof attachment.documentId === "string" && attachment.documentId !== documentId ? unnamed : payload);
       delivered += 1;
     } catch {
       // The close callback removes dead sockets; one dead peer must not

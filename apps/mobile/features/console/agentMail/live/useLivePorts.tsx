@@ -1,6 +1,7 @@
 /** Agent Mail's ports over the live workspace: the gateway's reads, its socket, the console's editor and Tex's chat. */
 
 import { useMemo, useRef } from "react";
+import { useRouter, type Href } from "expo-router";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { approvalsScope } from "../../../approvals/scope";
@@ -9,12 +10,16 @@ import { useReachability } from "../../../offline/reachability";
 import { TexChatTab } from "../../../tex/chat/TexChatTab";
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
 import type { FolderListSource } from "../../files/listBlock/model";
+import { askToAddBot } from "../../files/folderPage/areas/addBotMemory";
+import { BOTS_FOLDER } from "../../files/folderPage/areas/seat";
 import { texChatTarget } from "../../layout/slots";
+import { settingsHref } from "../../nav";
 import type { MailRoute } from "../../mailPage/MailRouteContext";
 import { mailAhead } from "../../mailPage/mailAhead";
 import { askMailGatewayFor, mailNotesUrl } from "../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { visibilityTierForRole } from "../../visibility";
+import { useLiveSpeech } from "../../../voice/phone/useLiveSpeech";
 import type { Presence } from "../../presence/usePresence";
 import { consoleOrigin } from "../../files/shareOrigin";
 import { knowPeople } from "../data/names";
@@ -99,12 +104,15 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
   const paths = data?.files.linkPaths;
   const links = useMemo(() => (slug === undefined ? undefined : noteLinks({ slug, paths: paths ?? [], origins: [consoleOrigin()] })), [slug, paths]);
   const canEdit = data?.files.canEdit === true;
+  const router = useRouter();
+  const here = data?.contexts.find((each) => each.id === workspaceId);
 
   return {
     me,
     api: mail.api,
     live: mail.live,
     files: mail.files,
+    speech: useLiveSpeech(),
     saved,
     outbox,
     chatWith: (id) => mail.wire.chatOf(id) ?? newChatWith(id),
@@ -113,6 +121,9 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     Page,
     ...(links === undefined ? {} : { links }),
     openFull: ({ path }) => onOpen(path),
+    // A personal workspace has no bots page (`FolderPage.tsx`).
+    ...(!canEdit || here === undefined || here.kind === "personal" ? {} : { addBot: () => (askToAddBot(workspaceId), onOpen(BOTS_FOLDER)) }),
+    ...(here?.role !== "owner" ? {} : { invite: () => router.push(settingsHref(here.slug, "sharing") as Href) }),
     // A hook, called once by the page on every render.
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useBot: (party: MailParty | null) => useLiveBot({ party, workspaceId, workspace: slug, me: route.me, source: folderLists, canEdit, onOpen }),

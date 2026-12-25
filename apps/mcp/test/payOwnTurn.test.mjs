@@ -7,7 +7,7 @@
  * but the two "goes on" ones fails; compare only for a missing name and the
  * "named for another account" ones fail; move the check below the saved yes
  * and the "saved yes" ones fail; drop the `groupChat` line and "outside a
- * group chat" fails.
+ * group chat" fails; let the group client through it and "with no chat" fails.
  */
 
 import assert from "node:assert/strict";
@@ -28,9 +28,8 @@ const CHAT = "c".repeat(64);
 const PAY = { total: "$12.00", number_ref: 1, exp_ref: 2, cvc_ref: 3 };
 
 const LINE = {
-  unnamed: "Nothing was paid. If you have a Context account, ask me again here. If not, someone here who has one can ask me.",
-  other: "Nothing was paid. Ask me again here and I'll pick it up.",
-  run: "I can't pay from a background job. Ask me in the chat when you're ready to pay.",
+  unnamed: "I can't use a card for this right now. If a payment had already started, check with the shop before paying again. Otherwise, ask me again here if you have a Context account, or someone here who has one can ask me.",
+  other: "I can't use a card for this right now. If a payment had already started, check with the shop before paying again. Otherwise, ask me again here and I'll pick it up.",
 };
 
 const session = (extra = {}) => ({
@@ -154,7 +153,9 @@ test("a turn named for another account is not asked about a card", () => neverGo
 
 test("a turn named for another account leaves a saved yes alone", () => leavesTheSavedYes(OTHER, LINE.other));
 
-test("a computer run started from a group chat is told to ask in the chat", () => neverGoesOn(session({ actorClientId: "context_tex_machine_run" }), LINE.run));
+test("the group client with no chat on its session is not asked about a card", () => neverGoesOn(session({ texChatId: undefined, texTaggerId: "user_a" }), LINE.unnamed));
+
+test("the group client with no chat on its session leaves a saved yes alone", () => leavesTheSavedYes(session({ texChatId: undefined, texTaggerId: "user_a" }), LINE.unnamed));
 
 test("the account's own turn goes on: one ask, one yes, and the refills it covers", async () => {
   const { store, id } = await vault();

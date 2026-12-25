@@ -347,6 +347,11 @@ export function ensureMarkdown(name: string): string {
   return isMarkdown(trimmed) ? trimmed : `${trimmed}.md`;
 }
 
+/** Where a rename puts `path`: a note keeps its extension, anything else takes the name as typed. */
+export function renamedPath(path: string, rawName: string): string {
+  return joinPath(parentPath(path), isMarkdown(path) ? ensureMarkdown(rawName) : rawName.trim());
+}
+
 /**
  * The name New drawing creates a note under: `<name>.excalidraw`, unless the
  * person already typed it. A person names a diagram, not a file format.

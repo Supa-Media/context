@@ -19,7 +19,8 @@ with no staff-only step. `app.browser-copy` is now on by default for notes and p
 - **A refusal drops every page kept for the workspace**, since a page above the refused folder holds the same notes.
   The drop is in the read itself (`pageCacheForget.ts` `orForget`), so it holds when the reader has already left the page: the
   first version did it in the page, and a refusal landing after somebody moved on left the copy to be drawn again.
-  Sign-out, leaving a workspace and a membership that ended clear them too, verified by re-listing (`forget.ts`).
+  Sign-out, switching to another account, leaving a workspace and a membership that ended clear them too, verified by
+  re-listing (`forget.ts`). While a clear that failed is still owed (`savedCopies.ts`), none is shown or added to.
 - **A whole answer with no notes in it is treated the same for that folder** (`pageCacheForget.ts` `forgetEmptied`): it is
   what a member is told of a folder made owners-only, never a refusal. Every copy naming something in the folder goes, a
   page above it included. A folder somebody emptied looks the same and loses its copies too, which costs one slower

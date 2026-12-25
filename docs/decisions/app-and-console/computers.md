@@ -11,8 +11,10 @@ the same pull request.
 
 ## Who has it
 
-Behind `bots.own-computers`, off for everyone, staff too (Seyi, 2026-12-24: "Merge off now, QA before on"). It goes on
-for staff once QA passes the folder a colleague's bot is held in and the screens score 85 or more. Off, the rail has no Computers panel, a bot's card and Add a bot offer no
+Behind `bots.own-computers`, on for staff and nobody else. It was off for staff too until 2026-12-25, when Seyi asked
+for flags to be on by default instead of waiting on QA. A bot starts only on a runner that says it takes bots (0.3.0 or
+newer; an older one answers `runnerTooOld`) and that [its service paired](#paired-by-the-service), and only on a computer whose owner lets that bot in. Off, the rail has no
+Computers panel, a bot's card and Add a bot offer no
 computer, and the gateway starts no bot on one (`notOn`), so a card written by hand gets nowhere either.
 
 ## What a person sees
@@ -56,13 +58,14 @@ differently, each on purpose:
 
 ## Settings on a machine
 
-Two fields join a machine's row in the workspace object, both settable through
+Three fields join a machine's row in the workspace object, settable through
 `/machines/app/set`:
 
 | Field | Values | Default | Meaning |
 | --- | --- | --- | --- |
 | `when` | `never`, `away`, `always` | `always` | When work the owner did not ask for themselves may start. |
 | `bots` | `none`, `mine`, `workspace` | `none` | Whose bots may run here: none, the owner's own, or any bot of this workspace. |
+| `dedicated` | on, off | off | It is [only for its owner's bots](#a-server-only-for-your-bots). |
 
 Existing machines read as `always` and `none`, so nothing changes for them until their
 owner says so.
@@ -105,8 +108,8 @@ assignment: tool, `@work` folder, brief, system prompt, a deadline, and a grant.
 - **The model is the computer's own signed-in Claude Code or Codex.** No model key is sent.
 - **No vault secret, environment secret or repository token goes to a computer**
   (non-negotiable 1: "never on a device"). A bot whose environment needs any of them is
-  refused a computer (reason `needsSecrets`) and keeps running where it ran. Lifting this
-  needs the local proxy the vault already describes, and an owner's decision.
+  refused a computer (reason `needsSecrets`) and keeps running where it ran, except on
+  [a server only for your bots](#a-server-only-for-your-bots), which is still sent none.
 - **Lending crosses people only by the owner's own choice.** `bots: workspace` is the
   computer's owner saying yes to other people's bots using their computer and their model
   sign-in, as lending to a group chat already is. Nobody else can set it: only the
@@ -119,7 +122,7 @@ What the gateway builds for it, and what it leaves out, is in
 there are narrower than this page first said, each for a reason:
 
 - **A run lasts one hour at most, not two.** The bot's run grant lives 60 minutes and nothing renews it on a
-  computer, so the deadline is the earlier of two hours and the grant's end.
+  computer, so the deadline is the earlier of two hours and the grant's end. On [a server only for your bots](#a-server-only-for-your-bots) the grant lives two hours too.
 - **`needsSecrets` covers the environment, not the bot's own sign-in.** A repository, a network secret or an
   environment sign-in refuses a computer; a model sign-in the bot saved for its cloud runs does not, because it is
   never opened for a computer run. Refusing on it would make "move this bot to my computer" fail for every bot that
@@ -130,7 +133,8 @@ there are narrower than this page first said, each for a reason:
 The reasons a waiting bot's status can carry: `needsSecrets`, `botsNotAllowed`, `offline`, `off`, `inUse`, `busy`,
 `not_ready`, `runnerTooOld`, `tool`, `noComputer` (none paired, or the card names one that is gone), `paused`,
 `harness` (not Claude Code or Codex), `environment` (the card's environment is missing or invalid), `vaultUnread`,
-`notTheirBot`, `noGrant`, `cloudRun` (its cloud run is still going), `cloudUnread` (the cloud runner could not be asked), and the usage limits (`limit_day`, `limit_week`, `limit_others`, `plan_limit`).
+`notTheirBot`, `cardPrivate` (the card is open to the workspace's owners alone, and a bot's run reads at a normal
+connection's scope, so it can't read its own card), `noGrant`, `cloudRun` (its cloud run is still going), `cloudUnread` (the cloud runner could not be asked), and the usage limits (`limit_day`, `limit_week`, `limit_others`, `plan_limit`).
 
 ### Somebody else's bot is held to a folder of its own
 
@@ -174,12 +178,80 @@ Said plainly on the panel and the bot card rather than hidden:
 - no spend ledger: the model use is the computer owner's own plan;
 - one workspace per runner: a computer serves the workspace it was paired into.
 
-## A server with no screen
+## Paired by the service
 
-`context-machine service install --system` writes a system unit that runs the runner as
-the installing user at boot, with no login session, and `install.sh --service` does the
-install, the pairing and the unit in one line. Pairing still ends with a person's yes on a
-short code: a server is never trusted because it asked.
+Bots, a person's own turns and helpers, and an environment's logins go only to a computer that the runner's own system
+service paired. Any other computer still does the jobs its person asks Tex for, and answers the rest with `runnerTooOld`:
+installing the service is the update it needs. It can't be [kept for its owner's bots](#a-server-only-for-your-bots) either.
+
+- The service says so once, with `service: true` in its request to pair. The computer's row keeps it from then on. No
+  hello, setting, sign-in from the app or second pairing adds it, so a computer paired another way pairs again.
+- It is the runner's own word. It keeps work off a computer that was set up another way; it does not prove what runs there.
+
+Dropping the rule sends bots to a runner that was never installed to take them: `machineService.test.mjs` fails.
+
+## A server only for your bots
+
+Seyi (as Dev2), 2026-12-25: "I was thinking we could just treat our rented server as someones own computer", and, of the
+stronger walls first asked for: "the walls made sense when the entire bot ran in a box, but now, part of a bot runs in cf
+worker, workflows, data in context, etc, its different".
+
+A person can say that a computer of theirs is only for their bots (`dedicated` on its row). Two limits lift there, and
+nowhere else:
+
+- **A bot whose environment has a repository, a network secret or a sign-in may run there.** Context still sends none of
+  them (non-negotiable 1 stands): the bot uses what the computer itself is signed in to, such as its own GitHub login. It is told its
+  repositories, and that saved secrets it may count on are not there, so it says what is missing instead of guessing.
+- **A run may last two hours, as in the cloud, not one.** Its grant lives as long, and still ends with the run. Only a
+  bot with a grant for each run gets one (`bots.grant-per-run`). A bot's helper has the same two hours there and the same
+  grant (2026-12-25: two of 29 helpers in one real run took 48 and 51 minutes). A bot's own turn stays at 30 minutes.
+
+What holds it:
+
+- **Only that computer's own owner may say so, in the app.** No bot, no Tex action, no pairing, and nothing a runner
+  reports about itself. The workspace's owner can't either.
+- **Only for that owner's own bots, matched by user id.** `dedicated` stands only while `bots` is `mine` and no chat lets
+  anybody else in. Lending the computer turns it off, and it does not come on again by itself.
+- **It is decided for the computer that takes the run.** `admit` asks again as the run is assigned, so such a run, or its
+  longer grant, goes to no other computer: a laptop refuses it with `needsSecrets`, and a run waiting for a server that is
+  away says `offline`.
+- **Behind `bots.dedicated-computers`,** off for everyone, staff too, and nothing without `bots.own-computers`.
+
+With `bots.computer-logins` on, Context adds the environment's logins to such a run's requests itself, and the bot no longer leans
+on the computer's own: [computer-logins](./computer-logins.md).
+
+What it costs, said plainly: the owner's own bots are not held to a folder. They run as the runner's user, so each can read
+the computer's sign-ins and the other bots' files, and one that goes wrong reaches them all. So keep nothing personal on
+such a computer, and give it a GitHub login of its own that reaches only the repositories its bots need. The environment's
+network rule and setup script are not applied there, as on any computer.
+
+Removing the owner check, or the second look in `admit`, lets a run that leans on one person's sign-ins start somewhere it
+was never allowed: `botOnDedicated.test.mjs` fails.
+
+## The computer's key is not in the person's account
+
+Bug Basher, 2026-12-25: a run has its person's reach, and the runner's key is kept where that reach ends. A computer
+takes bots, turns and helpers only with the **system service** (`apps/machine-runner/src/guard.rs`, `src/keeper.rs`):
+the key, the grant and the socket are held by one process under a system account nobody logs in to, the runs are
+started by another in the person's account, and the program is in a folder only root changes.
+
+- **It costs one administrator password, at install.** Only a separate account is a wall the system itself keeps, and
+  making one takes an administrator. So there is no version of this without the password. Updates never ask again.
+- **Without it a computer still does its owner's own jobs**, as before 0.3.0, and says nothing of bots: the runner
+  leaves `botRuns`, `turnRuns` and `helperRuns` out of its facts, so the workspace object refuses it (`runnerTooOld`),
+  and refuses one itself (`not_ready`). The Mac app's runner is such a one.
+- **An earlier key is given up, not moved.** Installing the service pairs again with a new key and gives the old grant
+  back. If Context doesn't confirm that, the install says which computer to remove there. The settings start fresh.
+- **Nothing in the person's account can ask for a signature.** The keeper signs the hello for a challenge that came in
+  on its own socket. A "sign this" would be the key in all but name. Whatever else must be signed is made in the
+  keeper.
+- **An account that becomes root without a password is refused**, at install and at every start: `NOPASSWD`, doas's
+  `nopass`, the `docker` group, a Docker socket it can open. A check that fails counts as a way in. What isn't looked
+  for: a root service that runs a program the person can change, as some Homebrew services do.
+
+`tests/real/system.rs` installs the service with two real accounts and has a run try everything it can reach. The
+service also serves a computer with no screen: it starts at boot with nobody logged in. Pairing still ends with a
+person's yes on a short code: a server is never trusted because it asked.
 
 ## Each computer is a note
 

@@ -19,7 +19,9 @@ at `bots/<owner>/<bot>/sessions/<timestamp>.md`, and the grant ends with the run
   vault that can't be listed refuses too (`vaultUnread`), so "couldn't check" never reads as "none". A bot with no
   environment, or one with only a network rule, hosts, a setup script and variables, runs. The bot's own saved model
   sign-in is not a reason to refuse: it is never opened for a computer run. The environment's network rule, setup
-  script and variables are **not applied** on a computer; the environment is read only to decide this.
+  script and variables are **not applied** on a computer; the environment is read only to decide this. The one place
+  such a bot may run is [a server only for its person's bots](./computers.md#a-server-only-for-your-bots), and nothing
+  is sent there either.
 - **The queue is the workspace object's**, not a Durable Object per bot: one row per bot in `ws_bot_computer`
   (`apps/mcp/src/botRunner/machineRun.js`), tried when it is due, when a machine connects, reports or finishes a run,
   and on the object's alarm (the `botcomputers` kind in `dueTimes`). Before any grant is minted the object asks its own

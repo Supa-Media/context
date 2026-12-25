@@ -16,10 +16,17 @@ const DUE = /^\s*(\d{4})-(\d{2})-(\d{2})(?:([ T]+)(\d{1,2})(?::(\d{2})(?::\d{2}(
 /** A zone named right after the time: `Z`, `UTC`, `GMT`, or an offset written against it (`+00:00`, `-0500`). */
 const ZONE_AFTER = /^(?:\s*(?:Z|UTC|GMT)\b|([+-])(\d{2}):?(\d{2})(?!\d))/i;
 
+/** One formatter a zone: making one costs far more than using it, and a check-in reads a due time for each project. */
+const clocks = new Map();
+function clockOf(zone) {
+  if (!clocks.has(zone)) clocks.set(zone, new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }));
+  return clocks.get(zone);
+}
+
 /** Minutes `zone` is ahead of UTC at `ms` (negative west of Greenwich). */
 function zoneOffsetMinutes(ms, zone) {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+    clockOf(zone)
       .formatToParts(new Date(ms))
       .filter((part) => part.type !== "literal")
       .map((part) => [part.type, Number(part.value)]),

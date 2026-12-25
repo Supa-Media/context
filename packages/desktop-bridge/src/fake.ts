@@ -411,6 +411,11 @@ export function fakeDesktopBridge(options: FakeBridgeOptions = {}): FakeDesktopB
               calls.push("imessage.forget");
               imessageStatus = { ...imessageStatus, enabled: false };
             },
+            async setSending(enabled: boolean): Promise<void> {
+              calls.push(`imessage.setSending:${enabled}`);
+              const { sending } = imessageStatus;
+              if (sending) imessageStatus = { ...imessageStatus, sending: { ...sending, enabled: enabled && sending.automation !== "denied" } };
+            },
             async download() {
               calls.push("imessage.download");
               return { ok: true as const, conversations: 2, transcripts: 5, pictures: 3, notCopied: 0 };

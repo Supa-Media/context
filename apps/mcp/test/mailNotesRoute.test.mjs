@@ -473,10 +473,10 @@ test("attack: a token whose grant was revoked, or whose person was removed, read
 });
 
 test("each read is logged under one fixed word for the part of the page it is for, and never a word it was sent", { skip }, async () => {
-  const words = [[{ ask: "chats", view: "inbox" }, "inbox"], [{ ask: "chats", view: "team" }, "team"], [{ ask: "threads", chat: "a--b" }, "chat"], [{ ask: "threads", chats: ["a--b"] }, "ahead"], [{ ask: "thread", thread: "t" }, "thread"], [{ ask: "asks" }, "asks"], [{ ask: "closed" }, "closed"], [{ ask: "chat", at: "n.md" }, "page"], [{ ask: "search", q: "secret" }, "search"], [{ ask: "search", q: " " }, "names"]];
+  const words = [[{ ask: "chats", view: "inbox" }, "inbox"], [{ ask: "chats", view: "team" }, "team"], [{ ask: "threads", chat: "a--b" }, "chat"], [{ ask: "threads", chats: ["a--b"] }, "ahead"], [{ ask: "threads", chat: "a--b", closed: true, q: "secret" }, "search"], [{ ask: "thread", thread: "t" }, "thread"], [{ ask: "asks" }, "asks"], [{ ask: "closed" }, "closed"], [{ ask: "chat", at: "n.md" }, "page"], [{ ask: "search", q: "secret" }, "search"], [{ ask: "search", q: " " }, "names"]];
   for (const [body, word] of words) assert.equal(surfaceOf(body), word);
   // The timings script reads these words and no other.
-  assert.deepEqual([...words.map(([, word]) => word), "act"].sort(), [...SURFACES].sort());
+  assert.deepEqual([...new Set(words.map(([, word]) => word)), "act"].sort(), [...SURFACES].sort());
   assert.equal(surfaceOf({ ask: "chats", view: "projects/secret.md" }), "inbox");
 
   const w = await world();

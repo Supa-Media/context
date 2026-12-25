@@ -136,17 +136,32 @@ built field by field so a caller cannot slip words in.
 
 - **The reader is judged again before every frame**, from the live rules and membership, never once at the open. Access
   taken away while someone is connected stops their frames at once, and someone removed has the socket closed.
+- **A busy workspace is read at a pace, not at every change** (2026-12-24). A page in front read its lists again for each
+  frame, so one to three pages sent 3,704 requests in 137 minutes, and counting each open page's asks once a second took
+  7 to 8% of the workspace's computing in two profiles. The first change after a quiet spell is still read at once. After
+  that a list is read again at most every 10 seconds (`LIVE_REST_MS`), and asks are counted at most every 10
+  (`ASKS_REST_MS`). A new line in the thread on screen, and what the reader does, never wait.
 - **Read and unread follow the person** (`mailRows/seen.js`): one mark per person and thread, plus one for "all". A mark
   only moves forward, never past now, and is told only to that person's own devices. Guests keep none.
 - **Mark as unread is a row of its own, never a mark moved back** (Dev, 2026-12-24): `unread:<thread>` in the same table.
   Moving the mark back would call unread only what somebody else wrote last, and the mark for "all" would hide it. The
   thread is unread whoever wrote last, until its reader reads it or marks everything read, and one person keeps 200 at
-  most. The page sends `{ seen: thread, unread: true }`.
+  most. The page sends `{ seen: thread, unread: true }`; an assistant uses `manage mail_pins` with `mark_unread`.
+- **Mute hides news and never a question** (Dev, 2026-12-24, boards 11 and 13; `mailRows/mute.js`). A muted topic or chat
+  never shows as unread for the person who muted it and is in no unread number, whoever writes. It stays in its list, and
+  an ask that waits on them shows there and in Needs you as before, so nobody goes unanswered because of it. Nobody else
+  is told. It is a row beside the read marks (`mute:<thread>`, `mute-chat:<chat>`), which marking everything read leaves.
+  The page sends `{ mute: { thread | chat, on } }`; an assistant uses `manage mail_pins` with `mute` and `unmute`.
+  Of Mute and Mark as unread the later one counts: muting ends the marks they made before it.
+  Reversing it fails `apps/mcp/test/mailMute.test.mjs`.
 - **Remind me later is kept per person, and settles nothing** (Dev, 2026-12-24: "remind me later is good";
   `mailRows/later.js`, `ws_mail_later`). An ask put off leaves the reader's "Waiting on you" and its count until its time,
   then is back by itself: nothing runs, the row has only passed. One asked again since is back at once. Only an ask that
   waits on them now can be put off, a year at most, and nobody else is told. An agent's list still has it, so no bot
-  reads a put-off ask as settled. The page sends `{ later: { asks, until } }`.
+  reads a put-off ask as settled. The page sends `{ later: { asks, until } }`; an assistant uses `manage asks` op `later`.
+- **A chat's done topics can be searched** (the approved drawing, 2026-12-24): `threads { chat, closed, q }` keeps to the
+  threads whose topic or messages hold the words, as search finds them (`threadsWith`). A message moved to a copy the reader may not
+  see finds nothing. Reversing it fails `apps/mcp/test/mailRowsReads.test.mjs`.
 - **A chat says how many of its open threads are not read** (Dev, 2026-12-23): `unread_count` beside `unread`, up to 100, shown
   as a plain number at the end of its row. Closed threads count for nothing, in the number, the bold name or the "closed"
   line (Dev, the same day, on a chat whose 11 were all closed: "the 11 number is wild"): a closed thread needs nothing
@@ -154,13 +169,20 @@ built field by field so a caller cannot slip words in.
 
 ## What a person may do from the page
 
-`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `rename`, `seen`, `pin`, `later`, `closeAsks` or `answerAsk`
+`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `hand`, `rename`, `seen`, `pin`, `mute`, `later`, `closeAsks` or `answerAsk`
 (`live/mailActRoute.js`). Each
 write goes through `write action mail`, the path a bot uses, so the note stays the record. Who is acting comes from the
 session and never from the body.
 
 - **A person renames a thread they are part of**, by its id. Every other thread, such as one between two bots, is refused.
   Closing one is open to anybody who may edit its note (below).
+- **Handing a topic over is a new topic and a close, not a move** (Dev, 2026-12-24, board 13; `live/mailHand.js`). Whoever
+  takes it gets a topic of the same name with a link to the whole of the old one, and the old one closes saying who has
+  it and where, so whoever asked there is told. Mail between two sides stays between two sides, and no line moves from
+  one note to another. The new topic goes first, so a refusal changes nothing. A topic the team can't read is not handed
+  over, since a link opens nothing, and a new one in a private bot's mail is handed over but never named in the old
+  topic, which the team reads. An assistant does the same with `write action mail`: a new topic, then a close with
+  `reason` and `where`. Reversing it fails `apps/mcp/test/mailHand.test.mjs`.
 - **A new thread needs a subject and a message, from people and bots alike.** This replaces the older rule that named a
   thread after its first words. A reply needs no subject, and Tex's own chat is exempt.
 - **A reply to a thread that has moved to the archive opens a new one** with the old subject, instead of being refused

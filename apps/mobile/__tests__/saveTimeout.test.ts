@@ -142,6 +142,8 @@ describe("a note save that never comes back", () => {
   let pending: { resolve: (r: SaveResult) => void; reject: (e: unknown) => void } | null;
 
   beforeEach(async () => {
+    // A fresh device: closing the screen writes down what was still being typed.
+    window.localStorage.clear();
     jest.useFakeTimers();
     pending = null;
     actions[name("listFiles")] = async () => ROOT_LISTING;

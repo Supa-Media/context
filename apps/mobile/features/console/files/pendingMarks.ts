@@ -13,7 +13,7 @@ import { baseName, displayName, displayPath, parentPath } from "./paths";
  *
  * ## Why a selector and not the queue
  *
- * The tree, the folder page and the Recent sheet are drawing components, and
+ * The tree, the folder page and the sync sheet are drawing components, and
  * each of them needs one fact per row: is this path waiting, is it stuck, or
  * neither. Handing them the outbox would teach three components the queue's
  * shape — its three states, which of them "needs you", that `rejected` counts
@@ -24,9 +24,8 @@ import { baseName, displayName, displayPath, parentPath } from "./paths";
  * ## Which queue it is built from
  *
  * The queue is per context, keyed by workspace id (`outbox.ts`), and every list
- * this feeds shows exactly one context: the tree and the folder page are the
- * open context's, and the Recent sheet is cleared on a context switch
- * (`clearedHistory`). So a list is marked from the queue *of the context it is
+ * this feeds shows exactly one context: the tree, the folder page and the
+ * sync sheet are the open context's. So a list is marked from the queue *of the context it is
  * showing* — the live one `useOfflineNotes` holds — and never from another
  * context's, where the same `1-projects/plan.md` is a different note.
  *

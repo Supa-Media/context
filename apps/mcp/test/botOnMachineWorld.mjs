@@ -35,7 +35,7 @@ function sqlite() {
 }
 
 /** One workspace object's machine side and its bots' queue, with the gate's outside world faked. */
-export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, flags = ["bots.own-computers"], clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
+export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, env = ENV, flags = ["bots.own-computers"], deps = {}, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
   const now = () => clock.at;
   const sql = sqlite();
   const accepted = [];
@@ -59,15 +59,15 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
   const gate = {
     now,
     controlPlane: {
-      botRunGrant: async (workspaceId, { owner, bot }) => {
+      botRunGrant: async (workspaceId, { owner, bot, long }) => {
         const handle = owner.replace(/^@/, "");
         if (!users[handle]) return null;
-        calls.minted.push({ workspaceId, owner, bot });
+        calls.minted.push({ workspaceId, owner, bot, ...(long === true ? { long } : {}) });
         // As the control plane keeps them: one a run with the flag, else one a bot, whose last token is the live one.
         const accessToken = `${TOKEN}${handle}${perRun ? `.${calls.minted.length}` : ""}`;
         if (!perRun) live.clear();
         live.add(createHash("sha256").update(accessToken).digest("hex"));
-        return { grant: { accessToken, workspaceId, expiresAt: clock.at + 60 * MINUTE, userId: users[handle] } };
+        return { grant: { accessToken, workspaceId, expiresAt: clock.at + (long === true ? 120 : 60) * MINUTE, userId: users[handle] } };
       },
       botRunEnd: async (workspaceId, where) => {
         calls.ended.push({ workspaceId, ...where });
@@ -103,13 +103,14 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
   };
   computers = botComputers(sql, {
     now,
+    ...deps,
     machines,
     sockets,
     cardOf: (bot) => cards[bot] ?? null,
     workspaceId: () => WS,
-    start: (ask, place) => startComputerRun(ENV, ask, place, gate),
-    finish: (done) => finishComputerRun(ENV, done, gate),
-    endGrant: (where) => endComputerGrant(ENV, where, gate),
+    start: (ask, place, steps) => startComputerRun(env, ask, place, { ...gate, ...steps }),
+    finish: (done) => finishComputerRun(env, done, gate),
+    endGrant: (where) => endComputerGrant(env, where, gate),
     retell: (message) => void calls.retold.push(message),
     arm: () => void (calls.armed += 1),
     later: (work) => void pending.push(work),
@@ -131,7 +132,7 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     },
     async add(id, ownerId, settings = {}, held = null) {
       const keys = held ?? (await keyPair());
-      await serveMachineCall(store, "ws.machine.add", { machine: { id, name: `${id} name`, os: "linux", ownerId, publicKey: keys.publicKey, folders: ["/srv/code"] } });
+      await serveMachineCall(store, "ws.machine.add", { machine: { id, name: `${id} name`, os: "linux", ownerId, publicKey: keys.publicKey, folders: ["/srv/code"], service: true } });
       machines.set(id, { bots: "mine", ...settings });
       return { id, keys };
     },

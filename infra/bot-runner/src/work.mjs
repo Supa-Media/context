@@ -98,7 +98,7 @@ const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 export function helperModel(size, classes = process.env.HELPER_MODELS, fallback = process.env.MODEL) {
   try {
     const model = JSON.parse(classes ?? "{}")?.[size];
-    if (["small", "medium", "large"].includes(size) && typeof model === "string" && SAFE_MODEL.test(model)) return model;
+    if (SIZES.includes(size) && typeof model === "string" && SAFE_MODEL.test(model)) return model;
   } catch { /* no classes: the run's own model */ }
   return fallback;
 }

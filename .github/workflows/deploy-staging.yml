@@ -382,6 +382,8 @@ jobs:
             # Both named on the gateway's /health for the deploy order's waits (apps/mcp/src/http/health.js).
             contract="$(node scripts/tex-contract.mjs --version)"
             args+=(--var "TEX_CODE_VERSION:${GITHUB_SHA}" --var "TEX_CONTRACT_VERSION:${contract}")
+            taken_back="$(node scripts/tex-contract.mjs --taken-back)"
+            if [ -n "$taken_back" ]; then args+=(--var "TEX_CONTRACT_TAKEN_BACK:${taken_back}"); fi
           fi
           pnpm --dir "$WORKER_DIR" exec wrangler deploy "${args[@]}"
       # The gateway's new classes, left out of the objects' Worker before it (deploy-mcp.yml, the same step).

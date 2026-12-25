@@ -12,6 +12,7 @@ import { FeedbackHost } from "../../features/feedback/FeedbackHost";
 import { useSignupChannel } from "../../features/auth/useSignupChannel";
 import { AlertsHost } from "../../features/notifications/alerts/AlertsHost";
 import { MessagesBackupCard } from "../../features/messagesBackup/MessagesBackupCard";
+import { EndedSession } from "../../features/auth/EndedSession";
 import { PhoneCheckScreen } from "../../features/auth/PhoneCheckScreen";
 import { EmailGate } from "../../features/auth/gmailFirst/EmailGate";
 import { DomainJoin } from "../../features/auth/DomainJoin";
@@ -27,6 +28,7 @@ import { MessagesProvider } from "../../features/messages/MessagesProvider";
 import { accountAnswer, readsFrom } from "../../features/messages/rules";
 import { useMeetingsSetup, useTranscriptionClient } from "../../features/meetings/useMeetings";
 import { useTranscriptionConsentSync } from "../../features/meetings/useTranscriptionConsent";
+import { useKeptDictationNo } from "../../features/voice/dictationAnswer";
 import { useScheduledMeetingsSource } from "../../features/meetings/scheduled";
 import { useMeetingJoinPreferencesSource } from "../../features/meetings/joinPreferences";
 import { useAttemptedHref } from "../../features/auth/attemptedHref";
@@ -35,6 +37,7 @@ import { useForgetPagesSignedOut } from "../../features/offline/useForgetPagesSi
 import { useCardKey } from "../../features/cards/useCardKey";
 import { usePrefetchWorkspaceViews } from "../../features/console/files/prefetchWorkspaceViews";
 import { resolveProtectedRoute } from "../../features/auth/redirect";
+import { isNotAuthenticated } from "../../features/share/share";
 import { EMPTY_QUERY_SPEC } from "../../features/console/querySpec";
 import {
   needsOnboarding,
@@ -186,6 +189,8 @@ export default function AppLayout() {
   // And the account's yes to cloud transcription beside it: without it the
   // client above is never used (docs/decisions/meetings/transcription-consent.md).
   useTranscriptionConsentSync(authed);
+  // A no to speaking a message that never reached the account goes now.
+  useKeptDictationNo(authed);
   /*
     And the setup beside it, for the same reason and now one more.
 
@@ -367,6 +372,8 @@ export default function AppLayout() {
         <FeedbackHost />
         {/* Alerts on this iPhone: kept up to date, and quiet for the thread on screen. */}
         <AlertsHost />
+        {/* This device's session ended from another one: on to sign-in, not a page with its lists refused. */}
+        <EndedSession refused={isNotAuthenticated(results.workspaces)} />
         {/*
           An invitation waiting for somebody who already has a workspace of
           their own (t116): join the team's instead of making a second.

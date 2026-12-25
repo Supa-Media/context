@@ -8,6 +8,8 @@ export interface BotEnvironment {
   repos: string[];
   setup: string;
   variables: Record<string, string>;
+  /** What people call each shared sign-in, by `<harness>/<slot>`; absent when the note names none. */
+  accounts?: Record<string, string>;
 }
 
 export declare const NETWORKS: readonly Network[];

@@ -5,8 +5,10 @@
  * The console grant is traded for a one-use ticket, offered as a subprotocol
  * beside `context.tex-page`: no token is in the URL or on the socket. On open the page says which chat it shows; the gateway pushes a
  * patch whenever anything on it changes, someone else's edit in a group
- * included. Closed to be authorized again (4001): reconnect at once, the
+ * included. Closed to be authorized again (4001) after a steady stretch: reconnect at once, the
  * grant re-checked at join, which is how a person taken out of a group stops seeing it.
+ * A socket that opens and soon drops, whatever the reason, waits longer each time: every
+ * reconnect loads the page again, which kept an object that was out of memory restarting (2026-12-25).
  * Refused (4403/4404): the page re-reads on a timer instead and asks the socket
  * again after a while. Anything else: reconnect after a growing wait.
  */
@@ -20,6 +22,8 @@ export const TEX_PAGE_CLOSE_REFUSED = new Set([4403, 4404]);
 export const REFUSED_RETRY_MS = 5 * 60_000;
 const PING_MS = 30_000;
 const MAX_BACKOFF_MS = 30_000;
+/** A socket open this long was a good one: the next drop starts the waits over. */
+export const STEADY_MS = 60_000;
 
 export interface PatchFrame {
   section: string;
@@ -87,6 +91,7 @@ export interface LiveOptions {
   ticket?: (token: string) => Promise<string>;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
+  now?: () => number;
 }
 
 export interface Live {
@@ -101,10 +106,14 @@ export function openLive(options: LiveOptions): Live {
   const open = options.open ?? ((url: string, protocols: string[]) => new WebSocket(url, protocols) as unknown as SocketLike);
   const setTimer = options.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const clearTimer = options.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
+  const now = options.now ?? Date.now;
   let chat = options.chat;
   let socket: SocketLike | null = null;
   let stopped = false;
+  /** Tries in a row that never opened a socket. */
   let failures = 0;
+  /** Sockets in a row that opened and dropped before `STEADY_MS`. */
+  let drops = 0;
   let refresh = false;
   let retry: unknown = null;
   let ping: unknown = null;
@@ -151,12 +160,12 @@ export function openLive(options: LiveOptions): Live {
       return later(failures >= 3 ? REFUSED_RETRY_MS : backoffMs(failures - 1));
     }
     if (stopped) return;
-    let opened = false;
+    let openedAt: number | null = null;
     const live = open(liveSocketUrl(options.gatewayOrigin, options.handle, chat), liveProtocols(ticket));
     socket = live;
     live.onopen = () => {
       if (socket !== live) return;
-      opened = true;
+      openedAt = now();
       failures = 0;
       live.send(watchFrame());
       options.onLive(true);
@@ -175,14 +184,14 @@ export function openLive(options: LiveOptions): Live {
       clear();
       if (stopped) return;
       options.onLive(false);
-      if (event.code === TEX_PAGE_CLOSE_REAUTH) return later(0);
       if (TEX_PAGE_CLOSE_REFUSED.has(event.code)) return later(REFUSED_RETRY_MS);
-      failures += 1;
-      if (!opened) {
-        refresh = failures === 1;
-        if (failures >= 3) return later(REFUSED_RETRY_MS);
+      if (openedAt !== null) {
+        drops = now() - openedAt >= STEADY_MS ? 0 : drops + 1;
+        return later(event.code === TEX_PAGE_CLOSE_REAUTH && drops === 0 ? 0 : backoffMs(drops));
       }
-      later(backoffMs(failures - 1));
+      failures += 1;
+      refresh = failures === 1;
+      later(failures >= 3 ? REFUSED_RETRY_MS : backoffMs(failures - 1));
     };
   };
 

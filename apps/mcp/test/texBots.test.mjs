@@ -61,7 +61,7 @@ test("any answer but a plain yes to both ends that one grant, by its hash", asyn
     [async () => ({ taken: false, keeps: true }), "not_taken"],
     [async () => ({ taken: "yes", keeps: "yes" }), "not_taken"],
     [async () => ({ taken: false, keeps: false, why: "paused" }), "not_taken"],
-    [async () => ({ taken: false, keeps: false, why: "daily_limit", until: 5000 }), "not_taken"],
+    [async () => ({ taken: false, keeps: false, why: "daily_limit", until: 5000 }), "held"],
     [async () => ({ taken: false, keeps: false, why: "off" }), "today"],
     [async () => ({ taken: false, keeps: false, why: "runner" }), "today"],
     [async () => null, "not_taken"],
@@ -125,6 +125,25 @@ test("the card is read again as the bot's person: another's bot, a moved-back on
   const w = gateway();
   assert.equal((await w.message({ owner: "@stranger" })).answer, "not_taken");
   for (const bad of [{ workspaceId: "../x" }, { bot: "Ledger" }, { owner: "a b" }, { message: null }]) assert.equal((await w.message(bad)).status, 400);
+});
+
+test("a bot that thinks on its person's computer is Tex's only while every switch for it is on, and never beside a run there", async (t) => {
+  quiet(t);
+  const card = { props: { system: "tex", harness: "claude-code", runs_on: "computer" } };
+  const on = ["bots.on-tex", "bots.own-computers", "bots.grant-per-run", "bots.turns-on-computers"];
+  const at = async (flags, computers, one = card) => {
+    const w = gateway({ card: one, flags });
+    w.deps.computers = computers;
+    const { answer } = await w.message();
+    return [answer, w.seen.told.length, w.live.size];
+  };
+  const idle = async () => ({ ok: true, status: { state: "idle" } });
+  for (const missing of on) assert.deepEqual(await at(on.filter((flag) => flag !== missing), idle), ["today", 0, 0], missing);
+  assert.deepEqual(await at(on, idle), ["taken", 1, 1]);
+  // A run its computer had going from before the bot moved, or one nobody can tell of: told again later.
+  for (const busy of [async () => ({ ok: true, status: { state: "running" } }), async () => ({ ok: false }), async () => { throw new Error("lost"); }]) assert.deepEqual(await at(on, busy), ["not_taken", 0, 0]);
+  // A box as the bot's own engine is the runner's, whatever is on.
+  assert.deepEqual(await at(on, idle, { props: { system: "tex", harness: "claude-code", runs_on: "cloudflare" } }), ["today", 0, 0]);
 });
 
 test("a helper this bot's run started wakes it on a fresh grant, hours after the run's own grant ended", async (t) => {
@@ -450,7 +469,7 @@ test("a woken bot's lost turn wakes it once more", async (t) => {
 test("a hand-over that can't be written down is not made, so none is lost without a trace", async (t) => {
   quiet(t);
   const w = gateway();
-  w.deps.openWorkspace = () => ({ texGiven: async () => { throw new Error("busy"); } });
+  w.deps.openWorkspace = () => ({ texLimit: async () => ({ ok: true, over: false }), texGiven: async () => { throw new Error("busy"); } });
   assert.equal((await w.message()).answer, "not_taken");
   assert.equal(w.seen.told.length + w.live.size, 0);
 });
@@ -497,7 +516,7 @@ function first(lines, answer) {
 
 test("a bot without system: tex, or on any engine but our own models, never leaves today's path, in the same turn and with the same answer", () => {
   const message = { bot: "ledger", from: "@nora", note: "n.md", text: "words" };
-  for (const lines of [null, {}, { system: "runner" }, { system: "text" }, { system: ["tex"] }, { system: null, runs_on: "cloudflare", harness: "pi" }, { system: "tex", harness: null }, { system: "tex", harness: "claude-code", runs_on: "cloudflare" }, { system: "tex", harness: "codex", runs_on: "computer" }, { system: "tex", only_my_computers: "on" }]) {
+  for (const lines of [null, {}, { system: "runner" }, { system: "text" }, { system: ["tex"] }, { system: null, runs_on: "cloudflare", harness: "pi" }, { system: "tex", harness: null }, { system: "tex", harness: "claude-code", runs_on: "cloudflare" }, { system: "tex", harness: "antigravity", runs_on: "self-hosted" }, { system: "tex", only_my_computers: "on" }]) {
     const w = first(lines, "taken");
     assert.equal(w.tell(message), "today's answer", JSON.stringify(lines));
     assert.equal(w.asked.length, 0);

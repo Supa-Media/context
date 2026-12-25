@@ -104,7 +104,7 @@ export type AccessRecord = {
   path: string;
   kind: "file" | "folder";
   base: "private" | "team" | null;
-  grantees: { kind: "user" | "group" | "email" | "members" | "accounts"; id: string; role: "view" | "edit" }[];
+  grantees: { kind: "user" | "group" | "email" | "members" | "accounts"; id: string; role: "view" | "edit"; grantedBy?: string; grantedAt?: number }[];
   baseChanged: boolean;
   listChanged: boolean;
   added: AccessRecord["grantees"];

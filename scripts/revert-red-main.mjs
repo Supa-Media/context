@@ -37,17 +37,26 @@
  * checks out main, so the token never meets branch code. Git is handed the token
  * through GIT_CONFIG_* in its own environment: never in argv, a URL, or on disk.
  *
+ * That token's hourly API limit is shared with every other run and agent on its
+ * account, and it does run out: on 2026-12-24 at 11:34 PM ET this stopped on a bare
+ * "HTTP 403", opened nothing, and did not say why. A rate-limited call now waits for
+ * the reset and tries again (github-rate-limit.mjs), up to RATE_LIMIT_WAIT_MS for the
+ * whole run, and any refusal carries GitHub's own words.
+ *
  *   node scripts/revert-red-main.mjs          # in CI: GH_TOKEN, GITHUB_REPOSITORY, TARGET (optional)
  *   node --test scripts/revert-red-main.test.mjs
  */
 import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { responseWaitMs, retryOnRateLimit } from "./github-rate-limit.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 export const WORKFLOW = "revert-red-main.yml";
 export const FULL_CHECKS = "full-checks.yml";
 export const BRANCH_PREFIX = "revert-main-";
+/** GitHub's limit resets hourly, so one full wait is under this. The job's timeout is longer (revert-red-main.yml). */
+export const RATE_LIMIT_WAIT_MS = 62 * 60_000;
 const RUNNING = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 /** Lines the original description carries that the merge check reads, copied so the revert passes the same way. */
 const COPIED_LINES = ["Project:", "UI guide:", "Mock:", "Verifier:"];
@@ -163,14 +172,36 @@ export function summary({ reason, suspects = [], opened, repo }) {
   return lines.join("\n");
 }
 
-export function api(env, request = fetch) {
-  return async (path, init = {}) => {
-    const response = await request(`https://api.github.com/repos/${env.GITHUB_REPOSITORY}${path}`, {
-      ...init,
-      headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...init.headers },
-    });
-    if (!response.ok) throw new Error(`GitHub ${init.method ?? "GET"} ${path.split("?")[0]} failed (HTTP ${response.status})`);
-    return response.status === 204 ? null : response.json();
+/** GitHub's own words for a refusal, on one line, or "". */
+function refusalWords(body) {
+  let message = "";
+  try {
+    message = JSON.parse(body)?.message;
+  } catch {}
+  return typeof message === "string" ? message.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+}
+
+/** Calls GitHub. A rate limit is waited out, up to one deadline for the whole run; any other refusal fails at once. */
+export function api(env, request = fetch, { now = Date.now, sleep, log = console.log } = {}) {
+  const deadline = now() + RATE_LIMIT_WAIT_MS;
+  return (path, init = {}) => {
+    let attempt = 0;
+    return retryOnRateLimit(
+      async () => {
+        const response = await request(`https://api.github.com/repos/${env.GITHUB_REPOSITORY}${path}`, {
+          ...init,
+          headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...init.headers },
+        });
+        if (response.ok) return response.status === 204 ? null : response.json();
+        const body = await response.text().catch(() => "");
+        const words = refusalWords(body);
+        const error = new Error(`GitHub ${init.method ?? "GET"} ${path.split("?")[0]} failed (HTTP ${response.status})${words ? `: ${words}` : ""}`);
+        error.waitMs = responseWaitMs({ status: response.status, headers: response.headers, body, now: now(), attempt });
+        attempt += 1;
+        throw error;
+      },
+      { deadline, waitFor: (error) => error.waitMs ?? null, now, log, ...(sleep && { sleep }) },
+    );
   };
 }
 
@@ -251,13 +282,13 @@ export async function openRevert(env, { get, git, commit, why }) {
   return { url: opened.html_url, number: opened.number };
 }
 
-export async function main(env, { request = fetch, git = gitRunner(env), log = console.log } = {}) {
+export async function main(env, { request = fetch, git = gitRunner(env), log = console.log, now, sleep } = {}) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPOSITORY ?? "")) throw new Error("GITHUB_REPOSITORY is missing");
   if (!env.GH_TOKEN) {
     log("::warning::No GH_ADMIN_TOKEN, so no revert can be opened that starts its checks.");
     return { text: summary({ reason: "no GH_ADMIN_TOKEN; nothing was read", repo: env.GITHUB_REPOSITORY }) };
   }
-  const get = api(env, request);
+  const get = api(env, request, { now, sleep, log });
   const target = readTarget(env.TARGET);
   if (target.problem) throw new Error(target.problem);
   if (target.pr || target.sha) {

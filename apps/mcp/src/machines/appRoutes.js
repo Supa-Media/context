@@ -14,6 +14,9 @@
  *   refuses an unknown key or value, and tells the runner the new rules at
  *   once. `bots` (`none`, `mine`, `workspace`: whose bots may run on it) is
  *   its own owner's alone: the workspace's owner is refused (`not_allowed`).
+ *   So is `dedicated` (true, false: it is only for its owner's bots, which may
+ *   use its own sign-ins), refused as `notOn` while that is switched off, and
+ *   as `lent` for a computer anybody else may use.
  *   A computer listed in full carries `when`, `bots`, and `canAway` and
  *   `canBots`: whether its runner can tell it is away, and takes a bot's run.
  *   Every computer returned in full also carries `mine`: it is the acting
@@ -64,6 +67,7 @@ import { workspaceStub } from "../workspaceStore/api.js";
 import { callTexStore } from "../texStore/wire.js";
 import { groupChatId, LENDING_OFF } from "./reach.js";
 import { syncComputerNotes } from "./machineNotes.js";
+import { dedicatedOn } from "./ownComputers.js";
 
 const CONSOLE_CLIENT_ID = "context_console";
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -184,6 +188,11 @@ async function set(env, session, body, deps) {
   // Whose bots may use a computer is its own owner's yes alone: a workspace's owner runs it, and still may not lend
   // it, and its owner's model sign-in, to other people's bots (docs/decisions/app-and-console/computers.md).
   if (Object.hasOwn(body.patch, "bots") && found.machine.ownerId !== session.actorUserId) return refused("not_allowed");
+  if (Object.hasOwn(body.patch, "dedicated")) {
+    if (found.machine.ownerId !== session.actorUserId) return refused("not_allowed");
+    // Turning it off is always allowed.
+    if (body.patch.dedicated !== false && !dedicatedOn(session)) return refused("notOn");
+  }
   // The object checks the same again, from who is acting.
   const answer = await call(env, found.row.workspaceId, "ws.machine.set", { id: found.machine.id, patch: body.patch, by: session.actorUserId });
   if (answer?.ok !== true) return refused(answer?.code ?? "server_error");

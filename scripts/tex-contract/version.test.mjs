@@ -122,10 +122,11 @@ test("a revert that only puts a dropped check back is refused too", () => {
   assert.equal(deployCheck(repo, "0.16.233"), null);
 });
 
-test("both gateway deploys ask about the versions a commit went back from", () => {
+test("both gateway deploys ask about the versions a commit went back from, and name them on /health", () => {
   for (const file of ["deploy-mcp.yml", "deploy-staging.yml"]) {
     const workflow = readFileSync(join(ROOT, ".github/workflows", file), "utf8");
     assert.match(workflow, /taken_back="\$\(node scripts\/tex-contract\.mjs --taken-back\)"\n +node scripts\/wait-health\.mjs .*--max-contract "\$contract" --not-contract "\$taken_back"/, file);
+    assert.match(workflow, /taken_back="\$\(node (\.\.\/\.\.\/)?scripts\/tex-contract\.mjs --taken-back\)"\n +if \[ -n "\$taken_back" \]; then args\+=\(--var "TEX_CONTRACT_TAKEN_BACK:\$\{taken_back\}"\); fi/, `${file} names them on /health`);
   }
 });
 

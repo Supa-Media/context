@@ -3,7 +3,7 @@
  * row a bot a day, by the note id of its card, so a rename keeps the count, and by the Eastern day a card's
  * `daily_limit` counts in (`botRunner.cjs` `spendDay`). Whole millionths of a dollar, at list price.
  *
- * - `ws.botspend.check {bot, handles, ...reader}` → `{served, bot, usd, limitUsd, until, over}`
+ * - `ws.botspend.check {bot, handles, run?, ...reader}` → `{served, bot, usd, limitUsd, until, over}`
  * - `ws.botspend.add {bot, handles, microUsd, key?, ...reader}` → `{served, bot, usd}`: the same `key` counts once
  *
  * `bot` is the mail name of the bot whose run is asking, read from its grant by the gateway, and answered as its id, or
@@ -16,11 +16,17 @@
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { HOMES } from "./api.js";
 import { isBotStoreOp, openStore, serveBotStores } from "./botStores.js";
+import { botDayLimit } from "./texLimits.js";
 
-const { runSettings, spendDay } = botRunner;
+const { spendDay } = botRunner;
 
 export const BOT_SPEND_OPS = Object.freeze({ CHECK: "ws.botspend.check", ADD: "ws.botspend.add" });
 export const isBotSpendOp = (op) => op === BOT_SPEND_OPS.CHECK || op === BOT_SPEND_OPS.ADD;
+/**
+ * The gateway's own count, for a helper's box: no person is asking, so there is no member to judge it by, and the
+ * workspace's rules alone decide. Only the spend: opening or listing a bot's chats always names who asks.
+ */
+export const isOwnSpend = (op, fields) => isBotSpendOp(op) && fields.own === true;
 
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_bot_spend (bot TEXT NOT NULL, day TEXT NOT NULL, micro_usd INTEGER NOT NULL, PRIMARY KEY (bot, day)) WITHOUT ROWID";
 const KEYS_SCHEMA = "CREATE TABLE IF NOT EXISTS ws_bot_spend_keys (bot TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (bot, key)) WITHOUT ROWID";
@@ -56,7 +62,7 @@ function firstTime(sql, bot, key, now) {
   return true;
 }
 
-function addSpend(sql, bot, microUsd, now) {
+export function addSpend(sql, bot, microUsd, now) {
   sql.exec(SCHEMA);
   const day = spendDay(now);
   // Only today is ever asked for, so the days before go as the next one starts.
@@ -86,8 +92,9 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
     return { served: true, bot: held.bot, usd: botSpentToday(store.sql, held.bot, now).usd };
   }
   const { usd } = botSpentToday(store.sql, held.bot, now);
-  const limitUsd = runSettings(held.props).dailyLimit;
-  return { served: true, bot: held.bot, usd, limitUsd, until: dayEnds(now), over: usd >= limitUsd };
+  // Today's raise counts, and so does the one run a person's urgent line started past the limit.
+  const { usd: limitUsd, until, exempt } = botDayLimit(store.sql, held.bot, held.props, now, fields.run ?? null);
+  return { served: true, bot: held.bot, usd, limitUsd, until, over: usd >= limitUsd && !exempt };
 }
 
 /** The calls about a bot's own rows, its store (`botStores.js`) and its spend, as `serve.js` hands them on. */

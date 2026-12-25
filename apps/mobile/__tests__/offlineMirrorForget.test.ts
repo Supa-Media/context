@@ -30,8 +30,10 @@ jest.mock("../features/offline/mirrorSearch", () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { forgetContextCopies, forgetDepartedContexts, forgetLocalCopies } =
+const { forgetContextCopies, forgetDepartedContexts, forgetLocalCopies, forgetSavedCopies } =
   require("../features/offline/forget") as typeof import("../features/offline/forget");
+const { setCleanUpOwed } =
+  require("../features/offline/savedCopies") as typeof import("../features/offline/savedCopies");
 const { currentEpoch } =
   require("../features/offline/epoch") as typeof import("../features/offline/epoch");
 const { memoryMirrorStore } =
@@ -92,6 +94,27 @@ describe("the pages a browser opened go with every ending", () => {
     expect(await kept()).toEqual(["w1"]);
     await forgetContextCopies("w1");
     expect(await kept()).toEqual([]);
+  });
+
+  test("switching account takes every page, and one that will not clear is reported", async () => {
+    expect((await forgetSavedCopies()).verdict).toBe("cleared");
+    expect(await kept()).toEqual([]);
+    mockPages = { ...pageStore(), keys: async () => ['page.v1:["w1","private","projects/a"]'] };
+    expect((await forgetSavedCopies()).verdict).toBe("left-behind");
+  });
+
+  test("while a clear is still owed, no saved page is shown or added to", async () => {
+    const { pageCopySession } = require("../features/offline/pageCopies") as typeof import("../features/offline/pageCopies");
+    const { putPageCopy } = require("../features/offline/pageCopiesKept") as typeof import("../features/offline/pageCopiesKept");
+    const page = { read: { notes: [], complete: true }, bodies: [] };
+    setCleanUpOwed(true);
+    try {
+      expect(await kept()).toEqual([]);
+      await putPageCopy(key("w3"), page, pageCopySession());
+    } finally {
+      setCleanUpOwed(false);
+    }
+    expect(await mockPages!.keys()).toHaveLength(2);
   });
 
   test("sign-out clears every page, and one that will not clear is reported", async () => {

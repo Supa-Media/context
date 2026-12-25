@@ -7,6 +7,7 @@ import { MAX_AGE_MS } from "./cache";
 import { currentEpoch } from "./epoch";
 import { PREFIX, SESSION, forgets, forgotSince, inTurn, nameOf, type PageCopyKey, type pageCopySession } from "./pageCopies";
 import { openPageCopyStore, type PageCopyStore } from "./pageCopyStore";
+import { cleanUpOwed } from "./savedCopies";
 
 /** Pages kept in one browser, at most; the ones opened longest ago go first. */
 export const MAX_PAGES = 40;
@@ -32,6 +33,8 @@ function parse(raw: string | null): Kept | null {
 export async function getPageCopy<T>(key: PageCopyKey, now = Date.now(), open = openPageCopyStore): Promise<T | null> {
   const asked = forgets.length;
   return inTurn(async () => {
+    // A clear that failed is still owed: nothing saved is shown or added to until it has run (`savedCopies.ts`).
+    if (cleanUpOwed()) return null;
     const store = await open();
     if (store === null) return null;
     const kept = parse(await store.get(nameOf(key)));
@@ -55,7 +58,7 @@ export async function putPageCopy(
   const asked = forgets.length;
   await inTurn(async () => {
     const [store, under] = await Promise.all([open(), session]);
-    if (store === null || under === null || epoch !== currentEpoch() || forgotSince(asked, key)) return;
+    if (cleanUpOwed() || store === null || under === null || epoch !== currentEpoch() || forgotSince(asked, key)) return;
     const text = JSON.stringify({ at: now, page });
     if (text.length > MAX_PAGE_BYTES) return store.remove(nameOf(key));
     if (await store.setWhile(nameOf(key), text, SESSION, under.mark)) await bound(store, now);

@@ -11,14 +11,23 @@
  * **Kept until Tex has it.** A row goes only once its hand-over was taken, or went the way it went before. One not
  * taken is tried again, later each time. A restart loses nothing.
  *
+ * **A day's limit** (`texLimits.js`) holds what waits until the day ends or its person raises it. A person's urgent line
+ * is still offered, and takes the rest along if it is let past.
+ *
+ * **Its computer is away.** A bot held to its person's computers (`only_my_computers`) waits for one the same way: its
+ * messages go as one turn when a computer that would take it connects, is ready or has room (`computerMoved`), and are
+ * offered every 15 minutes besides. The first offer finds the computer away before anything starts, so none is lost.
+ *
  * A bot is its card's note id, so a rename keeps its wait and the next bot with its name inherits nothing. A row says
  * what a message is and where: never its words.
  */
 
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { itemOf, waitOf } from "../botRunner/deliver.js";
-import { cardOnTex } from "../botRunner/onTex.js";
+import { cardOnTex, onlyComputerOf } from "../botRunner/onTex.js";
+import { dayEnds } from "./botSpend.js";
 import { handleReader } from "./commentReach.js";
+import { machinesForBot } from "./machines.js";
 import { botCommentItems } from "./serveComments.js";
 
 const { cardMailName, cardOwner } = botFolders;
@@ -37,6 +46,8 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS ws_tex_batches_due ON ws_tex_batches (due)",
   // `listed`: the bot's own list had it when it began to wait, so its going from there means it was answered.
   "CREATE TABLE IF NOT EXISTS ws_tex_waiting (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT NOT NULL, item TEXT NOT NULL, listed INTEGER NOT NULL DEFAULT 0)",
+  // Whose computer a bot's wait is for: kept, because an object sleeps while its computers are away.
+  "CREATE TABLE IF NOT EXISTS ws_tex_away (bot_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL)",
   "CREATE INDEX IF NOT EXISTS ws_tex_waiting_bot ON ws_tex_waiting (bot_id, id)",
 ];
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -50,15 +61,17 @@ const messageFrom = ({ type, ...item }, bot) => ({ ...item, ...(type === "mail" 
 
 /**
  * `open(bot, card)` is what the bot's own list shows, as `placeOf` names each, or null when it can't be read;
- * `tell(message)` is the object's one bot call.
+ * `tell(message)` is the object's one bot call; `computerFree(want)` whether a computer here would take a bot now
+ * (`machines.js` `machinesForBot`).
  *
  * @param {{sql: any, rows: any, areaRoutines?: any}} store the workspace object's store
  */
-export function texBatch(store, { tell, open = () => null, arm = () => {}, now = Date.now }) {
+export function texBatch(store, { tell, open = () => null, computerFree = () => false, arm = () => {}, now = Date.now }) {
   const { sql, rows } = store;
   for (const statement of SCHEMA) sql.exec(statement);
   /** Bots whose waiting messages are being handed over right now: nothing else takes them along. */
   const underway = new Set();
+  const back = (botId) => sql.exec("DELETE FROM ws_tex_away WHERE bot_id = ?", botId);
   const idOf = (card) => word(rows.byPath(card?.path)?.noteId);
   const rowOf = (botId) => all(sql.exec("SELECT due, tries, on_tex FROM ws_tex_batches WHERE bot_id = ?", botId))[0] ?? null;
   const cardAt = (botId) => {
@@ -107,6 +120,41 @@ export function texBatch(store, { tell, open = () => null, arm = () => {}, now =
       setDue(botId, held === null ? due : Math.min(Number(held), due));
       keep(botId, message, card);
       return true;
+    },
+
+    /**
+     * The day's limit is reached: `messages`, and what `taking` was handed over with them, wait until `until`, and never
+     * past the day's end. False when they can't be kept. `computerFor` is the bot's person when it is their computer that
+     * is waited for, so the wait can end sooner.
+     */
+    heldUntil(card, messages, taking, until, computerFor) {
+      const botId = idOf(card);
+      if (botId === null) return false;
+      if (taking !== null && taking.upTo > 0) underway.delete(botId);
+      for (const message of messages) keep(botId, message, card);
+      const ends = dayEnds(now());
+      setDue(botId, Number.isSafeInteger(until) && until > now() ? Math.min(until, ends) : ends);
+      if (word(computerFor) === null) back(botId);
+      else sql.exec("INSERT INTO ws_tex_away (bot_id, owner_id) VALUES (?, ?) ON CONFLICT (bot_id) DO UPDATE SET owner_id = excluded.owner_id", botId, computerFor);
+      return true;
+    },
+
+    /** A computer here connected, reported or ended a run: whoever waited for it, and could start there now, goes. */
+    computerMoved() {
+      // full-scan-ok: one row for each bot waiting for a computer
+      for (const { bot_id: botId, owner_id: ownerId } of all(sql.exec("SELECT bot_id, owner_id FROM ws_tex_away"))) {
+        const card = cardAt(botId);
+        const want = card === null ? null : onlyComputerOf(card);
+        if (want !== null && !computerFree({ bot: { ownerId, name: cardMailName(card) }, ...want })) continue;
+        back(botId);
+        if ((rowOf(botId)?.due ?? null) !== null) setDue(botId, now());
+      }
+    },
+
+    /** A raise: what was held goes now. */
+    release(card) {
+      const botId = idOf(card);
+      if (botId !== null && (rowOf(botId)?.due ?? null) !== null) setDue(botId, now());
     },
 
     /** What waits for this bot, to go along with a message: `{upTo, messages}`. */
@@ -201,5 +249,6 @@ export function texBatchHere(store, { tell, arm }) {
       return null;
     }
   };
-  return texBatch(store, { tell, open, arm });
+  const computerFree = ({ bot, ...want }) => store.machineSockets !== undefined && machinesForBot(store.machines, (id) => store.machineSockets.online(id), bot, want).length > 0;
+  return texBatch(store, { tell, open, computerFree, arm });
 }
