@@ -20,7 +20,7 @@ import {
   fixedAt,
   scrollDismisses,
 } from "./menuGeometry";
-import { useThemedStyles, type Colors, type Shadows } from "../theme";
+import { useColors, useThemedStyles, type Colors, type Shadows } from "../theme";
 import { ItemRow, MenuHeading, Row, Separator } from "./MenuRow";
 import { focusedControl, giveFocusBack, isOnAnchor, mayTake, takePress } from "./menuPress";
 import { Icon } from "./Icon";
@@ -506,6 +506,7 @@ function Compact<Id extends string = MenuActionId>({
 }: MenuProps<Id>) {
   const view = useWindowDimensions();
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const reduced = useSharedReducedMotion();
   const rootNode = useRef<HTMLElement | null>(null);
   const fadeNode = useRef<HTMLElement | null>(null);
@@ -592,7 +593,7 @@ function Compact<Id extends string = MenuActionId>({
             testID="menu-back"
             label={parent.label}
             accessibilityLabel={`Back to ${parent.label}`}
-            leading={<Icon name="chevronLeft" size={20} />}
+            leading={<Icon name="chevronLeft" size={20} color={colors.muted} />}
             touch
             onActivate={() => setOpenId(null)}
           />

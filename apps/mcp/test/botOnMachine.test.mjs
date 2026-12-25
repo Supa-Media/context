@@ -81,7 +81,7 @@ test("mail text never reaches the pending row or the frame; only the item's kind
   const kept = JSON.stringify(w.sql.exec("SELECT * FROM ws_bot_computer").toArray());
   assert.equal(kept.includes(MAIL_TEXT), false);
   assert.equal(kept.includes("payroll"), false, "not even its topic");
-  assert.deepEqual(Object.keys(w.row()).sort(), ["again", "bot", "due_at", "first_at", "grant_hash", "hold", "items", "kind", "last_at", "machine", "note", "owner", "owner_id", "reason", "reason_at", "run", "state", "state_at", "tries", "try_at", "urgent"]);
+  assert.deepEqual(Object.keys(w.row()).sort(), ["again", "bot", "cut", "due_at", "first_at", "grant_hash", "hold", "items", "kind", "last_at", "machine", "note", "owner", "owner_id", "reason", "reason_at", "run", "state", "state_at", "tries", "try_at", "urgent"]);
   assert.equal(w.row().kind, "ask");
   assert.equal(w.row().note, "bots/nora/ledger/mail/nora.md");
   // An ask waits for its batch; once that is over, the computer that connects takes it.
@@ -522,6 +522,24 @@ async function appStore(cardText) {
   return store;
 }
 
+test("an idle bot's status names the computer its card chose, and has no name for any or for one that is gone", async () => {
+  const chosen = async (computer) => {
+    const w = world({ cards: { ledger: { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, computer } } } });
+    await w.add("mch_nora", "user_nora");
+    const ask = async (owner) => (await w.computers.serve({ action: "status", bot: "ledger", owner })).json();
+    // Only for the bot's own person: anybody else is told nothing of it.
+    assert.deepEqual(await ask("@mallory"), { ok: false, code: "unknown_bot" });
+    const answer = await ask("@nora");
+    assert.equal(answer.status.state, "idle");
+    return answer.chosen;
+  };
+  assert.deepEqual(await chosen("mch_nora"), { id: "mch_nora", name: "mch_nora name" });
+  assert.deepEqual(await chosen("any"), { id: "any", name: null });
+  assert.deepEqual(await chosen("mch_gone"), { id: "mch_gone", name: null });
+  // A line that can't be read chose nothing.
+  assert.equal(await chosen("../mch"), null);
+});
+
 test("the app's status, wake and stop for a computer bot come from its workspace object", async () => {
   const { w, server } = await running();
   const store = await appStore('---\nholder: Ledger\nkind: agent\nbelongs_to: "@nora"\nmail_name: ledger\nruns_on: computer\nharness: claude-code\n---\n');
@@ -539,6 +557,7 @@ test("the app's status, wake and stop for a computer bot come from its workspace
   assert.deepEqual(body.computer, { id: "mch_nora", name: "mch_nora name" });
   assert.equal(body.waiting, null);
   assert.equal(body.place.wants, "any");
+  assert.deepEqual(body.chosen, { id: "any", name: null });
   assert.equal(body.current.runsOn, "computer");
   assert.deepEqual(asked[0], { workspaceId: WS, action: "status", bot: "ledger", owner: "@nora" });
   // The owner's wake from the app is one more urgent item, never a second run beside the first.

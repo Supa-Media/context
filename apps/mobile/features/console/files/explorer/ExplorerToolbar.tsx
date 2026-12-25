@@ -23,6 +23,7 @@ import { makeStyles } from "./styles";
 import type { ExplorerState } from "./useExplorer";
 import { useMapRoute } from "../../map/live/MapRouteContext";
 import { FrameContext } from "../../../app/appFrame/context";
+import { NOT_A_HANDLE } from "../../../engine/dragHandle";
 
 type NewId = "new-note" | "new-folder" | "new-drawing" | "new-sheet" | "data-source";
 type ViewId = `sort-${ListingSort}` | "sort-default" | "collapse";
@@ -217,7 +218,7 @@ export function ExplorerToolbar({
           tree's own field and magnifier went when search became one bar
           (leadership weekly, 2026-10-17).
         */
-        <View style={[styles.narrowed, inBar && styles.noDrag]} testID="explorer-narrowed">
+        <View style={[styles.narrowed, inBar && styles.noDrag]} {...(inBar ? NOT_A_HANDLE : null)} testID="explorer-narrowed">
           <Text variant="treeMeta" numberOfLines={1} style={styles.narrowedText}>
             {`Names with “${query}”`}
           </Text>
@@ -235,7 +236,7 @@ export function ExplorerToolbar({
       ) : (
         <View style={styles.label}>{inBar ? null : <Text variant="eyebrow">Notes</Text>}</View>
       )}
-      <View style={[styles.tools, inBar && styles.noDrag]}>
+      <View style={[styles.tools, inBar && styles.noDrag]} {...(inBar ? NOT_A_HANDLE : null)}>
         {/*
           Up in the title row the field shares a narrow run with the window's
           buttons, so while it is open New and View step aside for it.
