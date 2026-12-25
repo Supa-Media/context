@@ -62,12 +62,25 @@ function placeOf(files, path, after = false) {
 export function heldFiles(sql, { max = MAX_HELD_FILES } = {}) {
   /** `{files, byId, last}`: the rows in path order, each by its row id, and the last change taken; null when not kept. */
   let held = null;
+  /** Why the next read of the whole list happens where none is held. `first` includes a restart of the object. */
+  let without = "first";
+
+  /** A read of the whole list is heavy, so each says why and how many rows. No path or id, and no time: the clock stands still here. */
+  const said = (reason, rows, kept) => console.log(JSON.stringify({ event: "held_files_read", reason, rows, kept }));
+
+  /** Lets the list go as over the limit, said once until one is kept again. */
+  function tooBig(rows) {
+    held = null;
+    if (without !== "too_big") said("too_big", rows, false);
+    without = "too_big";
+  }
 
   const lastChange = () => all(sql.exec("SELECT seq, mark FROM ws_file_changes WHERE seq = (SELECT max(seq) FROM ws_file_changes)"))[0] ?? null;
 
-  function load() {
+  function load(reason = without) {
     held = null;
-    if (Number(all(sql.exec("SELECT COUNT(*) AS n FROM ws_rows INDEXED BY ws_rows_live_files WHERE gone = 0 AND kind = 'file'"))[0].n) > max) return;
+    const count = Number(all(sql.exec("SELECT COUNT(*) AS n FROM ws_rows INDEXED BY ws_rows_live_files WHERE gone = 0 AND kind = 'file'"))[0].n);
+    if (count > max) return tooBig(count);
     // There is always a last change to look for, so one rolled back is always missed.
     if (lastChange() === null) sql.exec("INSERT INTO ws_file_changes (mark, id) VALUES (hex(randomblob(8)), '')");
     const files = [];
@@ -78,6 +91,8 @@ export function heldFiles(sql, { max = MAX_HELD_FILES } = {}) {
       byId.set(row.id, file);
     }
     held = { files, byId, last: lastChange() };
+    without = "first";
+    said(reason === "too_big" ? "fits_again" : reason, files.length, true);
   }
 
   function take(id) {
@@ -99,14 +114,15 @@ export function heldFiles(sql, { max = MAX_HELD_FILES } = {}) {
   /** Brings the list up to the rows as they are now, or reads it again where the changes since cannot be told. */
   function catchUp() {
     const [last, ...since] = all(sql.exec("SELECT seq, mark, id FROM ws_file_changes WHERE seq >= ? ORDER BY seq", held.last.seq));
-    if (last?.seq !== held.last.seq || last.mark !== held.last.mark) return load();
+    // Past the last one taken: more changed than the notes keep. Otherwise a call that rolled back had written it.
+    if (last?.seq !== held.last.seq || last.mark !== held.last.mark) return load(last?.seq > held.last.seq ? "behind" : "rolled_back");
     if (since.length === 0) return;
     const ids = new Set(since.map((change) => change.id));
     // Many at once (a folder moved): one read of the rows costs less than moving each.
-    if (ids.size > CHANGES_KEPT / 2) return load();
+    if (ids.size > CHANGES_KEPT / 2) return load("many_changed");
     for (const id of ids) take(id);
     held.last = since[since.length - 1];
-    if (held.files.length > max) held = null;
+    if (held.files.length > max) tooBig(held.files.length);
   }
 
   return {
@@ -122,6 +138,7 @@ export function heldFiles(sql, { max = MAX_HELD_FILES } = {}) {
       } catch (error) {
         // Half caught up is not a list: the next whole ask reads it again, and this one reads the rows.
         held = null;
+        without = "after_failure";
         console.log(JSON.stringify({ event: "held_files_failed", reason: String(error?.name ?? "Error") }));
       }
       if (held === null) return null;

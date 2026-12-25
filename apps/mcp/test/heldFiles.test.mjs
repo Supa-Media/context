@@ -2,7 +2,8 @@
 // `rememberedSees.js`): the same answers as the rows and `canSee` give, through every way either can change.
 //
 // Sabotage, each confirmed to fail a case here: do not compare a change's mark, drop a trigger or a column from it, let
-// a moved row stay at its old place, leave the scope, the names or the rules out of what an answer is kept under, keep
+// a moved row stay at its old place, give a read the wrong
+// reason or log every listing of a tree too big to keep, leave the scope, the names or the rules out of what an answer is kept under, keep
 // a tree over the limit, hand out rows that can be changed, or never trim the notes of changes.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -163,9 +164,71 @@ test("a tree over the limit is not kept, and one that grows past it is let go", 
   const held = heldFiles(sql, { max: 3 });
   for (const n of [1, 2, 3]) add(n);
   assert.equal(held.under("", "", true, null).length, 3);
-  add(4);
-  assert.equal(held.under("", "", true, null), null);
-  assert.equal(held.under("", "", true, null), null);
+  // Let go and said once: every whole listing after counts the rows again, without a line each.
+  assert.deepEqual(
+    reads(() => {
+      add(4);
+      assert.equal(held.under("", "", true, null), null);
+      assert.equal(held.under("", "", true, null), null);
+    }),
+    [{ reason: "too_big", rows: 4, kept: false }],
+  );
+  sql.exec("DELETE FROM ws_rows WHERE id = 'x4'");
+  assert.deepEqual(reads(() => held.under("", "", true, null)), [{ reason: "fits_again", rows: 3, kept: true }]);
+});
+
+/** The `held_files_read` lines logged while `work` ran, without the event's name. */
+function reads(work) {
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(JSON.parse(line));
+  try {
+    work();
+  } finally {
+    console.log = log;
+  }
+  return lines.filter((line) => line.event === "held_files_read").map(({ event, ...line }) => line);
+}
+
+test("each read of the whole list says why and how many rows, and nothing from the rows", { skip }, () => {
+  const { rows, transact } = fresh();
+  rows.put([file("r1", "a/one.md"), file("r2", "a/two.md")]);
+  assert.deepEqual(reads(() => whole(rows)), [{ reason: "first", rows: 2, kept: true }]);
+  assert.deepEqual(reads(() => (rows.originate({ id: "r1", fields: { etag: "s" } }, 5), whole(rows))), [], "a save is taken, not read again");
+
+  assert.throws(() =>
+    transact(() => {
+      rows.put([file("r3", "a/three.md", 6)]);
+      whole(rows);
+      throw new Error("no");
+    }),
+  );
+  assert.deepEqual(reads(() => whole(rows)), [{ reason: "rolled_back", rows: 2, kept: true }]);
+
+  const half = CHANGES_KEPT / 2 + 1;
+  const many = (from) => Array.from({ length: half }, (_, n) => file(`m${from + n}`, `m/${from + n}.md`, 7));
+  rows.put(many(0));
+  assert.deepEqual(reads(() => whole(rows)), [{ reason: "many_changed", rows: half + 2, kept: true }]);
+
+  rows.put(many(1000));
+  rows.put(many(2000));
+  assert.deepEqual(reads(() => whole(rows)), [{ reason: "behind", rows: half * 3 + 2, kept: true }]);
+});
+
+test("a read that fails is named on the next one", { skip }, () => {
+  const { sql } = fresh();
+  for (const statement of HELD_FILES_SCHEMA) sql.exec(statement);
+  sql.exec("INSERT INTO ws_rows (id, path, kind, at) VALUES ('x', 'x.md', 'file', 1)");
+  let broken = true;
+  const held = heldFiles({
+    exec: (query, ...binds) => {
+      if (broken && query.includes("ORDER BY path")) throw new Error("no");
+      return sql.exec(query, ...binds);
+    },
+  });
+  assert.deepEqual(reads(() => held.under("", "", true, null)), []);
+  broken = false;
+  assert.deepEqual(reads(() => held.under("", "", true, null)), [{ reason: "after_failure", rows: 1, kept: true }]);
 });
 
 test("the shared rows cannot be changed, and a listing changed by its reader changes no other", { skip }, () => {

@@ -20,6 +20,11 @@ team reader's whole listing went from about 108 ms to 4, and the one copy is abo
 - **Memory is bounded**: 40,000 files (a larger tree is read from the rows, as before), 8 readers for each set of rules,
   50,000 paths for each reader, and 1,000 notes of changes.
 
+**Each read of the whole list is logged** (`held_files_read`, 2026-12-25), to set against the object's short stalls
+(SUPA-203): why (`first`, which includes a restart; `rolled_back`; `behind` the notes kept; `many_changed`;
+`after_failure`; `too_big`, then `fits_again`) and how many files. No path or id, and no time taken: the object's clock stands still while
+it computes. A tree over the limit is said once by each object instance, not on every listing.
+
 **What does not change.** Nothing stored about a note, no answer, and no rule. The gateway still judges every name
 again. The list is only a copy: a restart, a failure or a tree over the limit reads the rows.
 
