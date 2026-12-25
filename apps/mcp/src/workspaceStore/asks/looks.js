@@ -25,6 +25,7 @@ import { standing } from "../mailRows/reads.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { all } from "../mailRows/walk.js";
 import { obligationId, obligations } from "../obligations.js";
+import { passOnAsk } from "../texInbox.js";
 import { delegateOfPrincipal, texAssists } from "../principals.js";
 
 export const ASKS_LEAVE_OP = "ws.asks.leave";
@@ -168,6 +169,8 @@ export function serveAsksLeave(store, fields, judge, { now = Date.now() } = {}) 
       "INSERT INTO ws_ask_looks (ask, asked_at, said_at, by, app, at, why) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ask) DO UPDATE SET asked_at = excluded.asked_at, said_at = excluded.said_at, by = excluded.by, app = excluded.app, at = excluded.at, why = excluded.why",
       ask, stands.askedAt, stands.saidAt, by, reader.person !== null && text(fields.app) ? fields.app : null, now, why,
     );
+    // Leaving what Tex has is passing it on: it is the person's from here.
+    passOnAsk(store, obligations(store.sql), ask, now);
     return "left";
   };
   return { served: true, ok: true, results: [...new Set(asks)].map((ask) => ({ ask, outcome: outcomeOf(ask) })) };

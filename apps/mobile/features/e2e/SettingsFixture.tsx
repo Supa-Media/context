@@ -112,13 +112,19 @@ const FOLDERS: FolderJobsAnswer = {
 };
 
 /** The demo's console, held by its owner with a working control plane behind it. */
+/** Two long names that start alike, told apart only by their ends and by the role under each. */
+const LONG_NAMED = (["editor", "member"] as const).map((role, i) => {
+  const slug = ["harbor-refit-volunteers", "harbor-refit-volunteer2"][i]!;
+  return { id: slug, slug, displayName: slug, role, kind: "personal" as const, status: "ok" as const };
+});
+
 function asOwner(demo: ConsoleData, shared: boolean): ConsoleData {
   const base: ConsoleData = {
     ...demo,
     demo: false,
     viewer: { ...demo.viewer, name: "Ada Okafor" },
     deleteAccount: nothing,
-    contexts: demo.contexts.map((context) => (context.id === demo.selectedContextId ? { ...context, role: "owner", displayName: shared ? "Acme" : "Ada's notes", kind: shared ? "shared" : "personal" } : context)),
+    contexts: demo.contexts.map((context) => (context.id === demo.selectedContextId ? { ...context, role: "owner", displayName: shared ? "Acme" : "Ada's notes", kind: shared ? "shared" : "personal" } : context)).concat(LONG_NAMED),
     storage: demo.storage ? { ...demo.storage, versioningOn: false } : demo.storage,
     storageActions: actions<StorageActions>({ workspaceId: "ws_fixture" }),
     googleActions: actions<GoogleActions>({ workspaceId: "ws_fixture" }),

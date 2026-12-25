@@ -204,6 +204,7 @@ describe("asking the gateway", () => {
     await mail.threads("c", { closed: true });
     expect((await mail.search(" oak ")).found.map((each) => each.name)).toEqual(["Marlow"]);
     await mail.seen("n1:t_1", new Date(AT).toISOString());
+    expect(await mail.unread("n1:t_1")).toBeNull();
     expect(await mail.start({ chat: "c", topic: "Oars", text: "Two?" })).toMatchObject({ ok: true, thread: "n1:t_1" });
     await mail.start({ chat: newChatWith("pos-3"), topic: "Oars", text: "Two?" });
     await mail.reply({ thread: "n1:t_1", text: "Yes" });
@@ -213,6 +214,7 @@ describe("asking the gateway", () => {
       { ask: "threads", chat: "c", closed: true },
       { ask: "search", q: "oak" },
       { seen: "n1:t_1", at: AT },
+      { seen: "n1:t_1", unread: true },
       { start: { chat: "c", topic: "Oars", text: "Two?" } },
       { start: { to: "pos-3", topic: "Oars", text: "Two?" } },
       { reply: { thread: "n1:t_1", text: "Yes" } },
