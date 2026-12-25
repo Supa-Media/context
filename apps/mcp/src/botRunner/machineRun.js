@@ -15,8 +15,7 @@
  * `place` here to pick the machine and send the assignment (`kind: "bot"`, the `@work` folder, never computer use).
  *
  * When the run's result arrives the row is cleared (or kept, if more arrived meanwhile), the transcript is written
- * beside the bot's card and the run's grant is ended (`finishComputerRun`), and only then is the next run tried: with
- * `bots.grant-per-run` off a bot has one grant, so a new mint while the last run's is being ended would end with it.
+ * beside the bot's card and the run's grant is ended (`finishComputerRun`), and only then is the next run tried.
  *
  * Machine events for a bot's run come here and never reach Tex (`routeMachineEvent`).
  */

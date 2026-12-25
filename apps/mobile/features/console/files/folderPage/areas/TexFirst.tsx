@@ -1,7 +1,7 @@
 /**
  * Tex at the top of the bots list (SUPA-367, the brief's second mock): the bot that comes with your account, above the
  * ones you make. Pressing it opens the person's own chat with Tex, in the right panel on a computer and as its own page
- * on a phone. Drawn only under `bots.on-tex`, and only for a reader who has a Tex.
+ * on a phone. Drawn only for a reader who has a Tex.
  *
  * It says no status: nothing here reads whether Tex is answering, and an unread one is never drawn as fine.
  */

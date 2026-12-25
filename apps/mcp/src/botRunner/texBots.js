@@ -1,7 +1,7 @@
 /**
  * Bots on Tex's system (SUPA-367, `docs/decisions/app-and-console/one-kind-of-bot.md`): how a message for a bot whose
  * card says `system: tex` reaches Tex, and how such a bot is woken when its own helper finishes. The shapes are the
- * contract's (`texContract/botRun.cjs`). All of it is behind `bots.on-tex`, on for the bot's own person or not at all.
+ * contract's (`texContract/botRun.cjs`). A bot is on Tex by its card's `system:` line.
  *
  * **A message** (`deliver.js` `texFirst`, in the workspace object; `serveTexBotMessage`, in the gateway). The object that heard of it
  * holds no grant and can't read a flag, so it hands the message to this deployment's own `TexBotGate` entrypoint. That
@@ -36,7 +36,7 @@ import { bindRetried, mailPause, openForBot, pauseManager } from "./gate.js";
 import { noticeToPerson } from "./notices.js";
 import { call as callMachines } from "../machines/jobCalls.js";
 import { callComputers } from "./machineRun.js";
-import { cardOnOurModels, flagOnTex, onlyComputerOf, onTexFor, texRunsBots } from "./onTex.js";
+import { cardOnOurModels, onlyComputerOf, onTexFor, texRunsBots } from "./onTex.js";
 import { botOfClient } from "./runClient.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
@@ -86,23 +86,14 @@ function dependencies(env, deps) {
 async function openTexBot(env, who, tools) {
   const { controlPlane, bind, wait } = tools;
   const owner = who.owner.replace(/^@/, "").toLowerCase();
-  // The control plane mints only with the flags on for this person, so nothing of today's is touched for anybody else.
-  let off = false;
-  const minting = Object.create(controlPlane);
-  minting.botRunGrant = async (...args) => {
-    const answer = await controlPlane.botRunGrant(...args);
-    off = answer?.off === true;
-    return answer;
-  };
-  const opened = await openForBot({ workspaceId: who.workspaceId, bot: who.bot, botName: who.botName }, owner, { owner: `@${owner}`, bot: who.bot, onTex: true }, env, { ...tools, controlPlane: minting });
-  if (opened.skipped) return { why: off ? "off" : "not_opened" };
+  const opened = await openForBot({ workspaceId: who.workspaceId, bot: who.bot, botName: who.botName }, owner, { owner: `@${owner}`, bot: who.bot }, env, tools);
+  if (opened.skipped) return { why: "not_opened" };
   const { store, session, card, mine } = opened;
   const end = () => controlPlane.botRunEnd(who.workspaceId, mine).catch(() => null);
   const refuse = async (why) => {
     await end();
     return { why };
   };
-  if (!flagOnTex(session)) return refuse("off");
   if (!onTexFor(card, session)) return refuse("runner");
   if (String(card.props?.paused) === "true") return refuse("paused");
   if (who.userId !== undefined && session.actorUserId !== who.userId) return refuse("not_their_run");
@@ -320,7 +311,7 @@ export async function helperAction(args, session, door = {}, { openWorkspace = w
   if (call === null) return toolError("tex_bot_helper takes op (started or settled) and helper.");
   const bot = botOfClient(session?.actorClientId);
   const token = typeof door.token === "string" ? door.token : "";
-  if (bot === null || token === "" || typeof session.actorUserId !== "string" || !hasScope(session, SCOPE_WRITE) || !flagOnTex(session)) {
+  if (bot === null || token === "" || typeof session.actorUserId !== "string" || !hasScope(session, SCOPE_WRITE)) {
     return toolError("Only a bot's own run on Tex's system can say this.");
   }
   const answer = await openWorkspace(door.env, session.workspaceId)

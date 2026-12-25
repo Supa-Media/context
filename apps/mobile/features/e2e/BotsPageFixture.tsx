@@ -15,7 +15,6 @@ import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/run
 import { refreshBot } from "../console/files/folderPage/areas/refreshBot";
 import type { Bot } from "../console/files/folderPage/areas/bots";
 import { BotLookupsScope, botLookups } from "../console/files/folderPage/areas/botHealth";
-import { BotsOnTexPreview } from "../console/files/folderPage/areas/botsOnTex";
 import { workItemsOf } from "../console/files/folderPage/areas/botWork";
 import type { HookRow } from "../console/files/folderPage/areas/PanelBotHook";
 
@@ -108,7 +107,7 @@ function fakeWork(): Pick<BotRunIO, "computers" | "work" | "workAct"> {
 const KIND: Record<string, string> = { capabilities: "muse", finance: "poke" };
 
 const HOUR = 3_600_000;
-/** `?tex=first`: one kind of bot (`bots.on-tex`), with bots in every place one can run; `?tex=only`: nobody's bots yet. */
+/** `?tex=first`: one kind of bot, with bots in every place one can run; `?tex=only`: nobody's bots yet. */
 const TEX_FIRST = param("tex") === "first" || param("tex") === "only";
 const PLACES: Record<string, Record<string, string>> = {
   architect: { system: "tex", harness: "claude-code", runs_on: "computer", computer: "ada-mac" },
@@ -371,9 +370,7 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
 export function BotsPageFixture() {
   const { host, lookups } = useBotsFixtureHost(param("tex") === "only" ? [] : CARDS);
   return (
-    <BotsOnTexPreview.Provider value={TEX !== null}>
-      <BotsFixturePage host={host} lookups={lookups} />
-    </BotsOnTexPreview.Provider>
+    <BotsFixturePage host={host} lookups={lookups} />
   );
 }
 

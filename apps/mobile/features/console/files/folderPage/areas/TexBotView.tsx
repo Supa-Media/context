@@ -9,6 +9,7 @@ import { StyleSheet, View } from "react-native";
 import { EmptyState } from "../../../../design/components/EmptyState";
 import { Loading } from "../../../../design/components/Loading";
 import type { StatusTone } from "../../../../design/components/StatusWords";
+import { systemOf } from "@context/shared/src/texContract/engineChoice.cjs";
 import { space } from "../../../../design/tokens";
 import { Section } from "../../../agentMail/parts/Section";
 import type { BotView } from "../../../agentMail/ports";
@@ -18,7 +19,6 @@ import { BotRunRows, type BotRunRowsProps } from "./BotRunRows";
 import { BotWorkList } from "./BotWorkList";
 import { answeringNow, answersOf, waitsNow, type OwnComputer } from "./botAnswers";
 import type { Bot } from "./bots";
-import { useBotOnTex } from "./botsOnTex";
 import type { BotRunIO } from "./useBotRunIO";
 import { useBotWork } from "./useBotWork";
 
@@ -30,9 +30,9 @@ export interface TexBot {
   computers: readonly OwnComputer[] | null | undefined;
 }
 
-/** What the panel needs of a bot on Tex's system, or null for every other bot and every reader without the flag. */
+/** What the panel needs of a bot on Tex's system, or null for every other bot: one still on the bot runner keeps its own page. */
 export function useTexBot(bot: Bot | null, props: Record<string, unknown>, io: BotRunIO | undefined): TexBot | null {
-  const on = useBotOnTex(props) && bot !== null;
+  const on = systemOf(props.system) === "tex" && bot !== null;
   const computers = useOwnComputers(io, on && bot.mine);
   return on ? { bot, props, io, computers } : null;
 }

@@ -202,8 +202,8 @@ nowhere else:
 - **A bot whose environment has a repository, a network secret or a sign-in may run there.** Context still sends none of
   them (non-negotiable 1 stands): the bot uses what the computer itself is signed in to, such as its own GitHub login. It is told its
   repositories, and that saved secrets it may count on are not there, so it says what is missing instead of guessing.
-- **A run may last two hours, as in the cloud, not one.** Its grant lives as long, and still ends with the run. Only a
-  bot with a grant for each run gets one (`bots.grant-per-run`). A bot's helper has the same two hours there and the same
+- **A run may last two hours, as in the cloud, not one.** Its grant lives as long, and still ends with the run.
+  A bot's helper has the same two hours there and the same
   grant (2026-12-25: two of 29 helpers in one real run took 48 and 51 minutes). A bot's own turn stays at 30 minutes.
 
 What holds it:

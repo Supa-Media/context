@@ -102,7 +102,7 @@ export interface BotsPageProps {
   storePicture?: BotChatScreenProps["storePicture"];
   /** A picture a note embeds, read through that note, for the pictures in a bot's chat. */
   readPicture?: BotChatScreenProps["readPicture"];
-  /** One kind of bot (`bots.on-tex`): Tex first, and where each bot runs. Absent, the list is today's. */
+  /** One kind of bot: Tex first, and where each bot runs. Absent for a visitor. */
   onTex?: BotsOnTex;
   /** Whether every note of the folder has been read, so a list with no bots has none. */
   complete?: boolean;

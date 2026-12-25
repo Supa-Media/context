@@ -10,8 +10,8 @@ decrypted in the gateway, at request time, and is never on a device. The compute
 certain websites to `POST /machines/out` (any method), and Context adds the login, sends the request on and streams the answer
 back (`apps/mcp/src/http/loginOut.js`). The assignment names those websites and nothing more (`logins`).
 
-It is off for everyone (`bots.computer-logins`), and is nothing without `bots.dedicated-computers` and
-`bots.grant-per-run`. It stays off until Bug Basher has passed it in writing.
+It is off for everyone (`bots.computer-logins`), and is nothing without `bots.dedicated-computers`.
+It stays off until Bug Basher has passed it in writing.
 
 ## Who may use one
 

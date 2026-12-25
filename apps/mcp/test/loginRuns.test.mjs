@@ -41,7 +41,7 @@ test("an API key is said as one, and a sign-in goes before it", async () => {
 });
 
 test("with the switch off nothing changes: no logins, no approval asked, nothing written", async () => {
-  const w = await loginWorld({ flags: FLAGS.slice(0, 3), approved: false });
+  const w = await loginWorld({ flags: FLAGS.slice(0, 2), approved: false });
   const assign = await w.start();
   assert.equal(assign.logins, undefined);
   assert.equal(w.machines.get("mch_nora").loginEnvironment, undefined);
