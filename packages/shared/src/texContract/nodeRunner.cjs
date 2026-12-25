@@ -18,6 +18,7 @@
  *   resumes   whether it can go on with a conversation it had
  *   online    whether it can be reached now
  *   room      how many more threads it takes now, or null
+ *   freeMb    the memory it has left for threads, where room is counted by memory (a computer kept for its person's bots), or null
  *   closed    why it takes none at all, or null; `LASTING` reasons need a person, any other passes by itself
  *
  * Null is "not known", never "no": a runner with an unknown is tried after one that is known to fit. A known no is never
@@ -37,6 +38,8 @@ const NEEDS = Object.freeze(["engine", "machine", "internet", "repo", "memory", 
 const LASTING = Object.freeze(["off", "runnerTooOld", "needsSecrets", "badEnvironment"]);
 /** The coding tool a helper of a bot on our own models is started with: those models run no commands. */
 const DEFAULT_HELPER_ENGINE = "claude-code";
+/** The most memory one piece of work may use. Light work reads, looks things up or writes a little; anything that builds, tests or installs is heavy. */
+const WEIGHT_MB = Object.freeze({ light: 2048, heavy: 6144 });
 const MAX_RUNNERS = 100;
 const COMPUTER_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
@@ -68,6 +71,7 @@ function runnerOf(value) {
     resumes: value.resumes === true,
     online: value.online === true,
     room: count(value.room),
+    freeMb: count(value.freeMb),
     closed: value.closed === null || value.closed === undefined ? null : typeof value.closed === "string" && CODE.test(value.closed) ? value.closed : "closed",
   };
 }
@@ -104,8 +108,11 @@ function runnerOrder({ choice = null, onlyMine = false, helperComputer = null } 
   return choice.place === "box" ? [box, worker] : [];
 }
 
+/** Work that doesn't say is heavy: too little room for it would stop it in the middle. */
+const weightMb = (weight) => (weight === "light" ? WEIGHT_MB.light : WEIGHT_MB.heavy);
+
 /** How one runner stands to one thread: what it lacks for good, what is not known, and what it could be waited for. */
-function fit(runner, needs, engine, { pending, refused }) {
+function fit(runner, needs, engine, { pending, pendingMb, refused }) {
   const lacks = [];
   const unsure = [];
   const waits = [];
@@ -124,6 +131,7 @@ function fit(runner, needs, engine, { pending, refused }) {
   if (runner.closed !== null) (LASTING.includes(runner.closed) ? lacks : waits).push("closed");
   if (!runner.online) waits.push("offline");
   if (runner.room !== null && runner.room - pending <= 0) waits.push("room");
+  else if (runner.freeMb !== null && runner.freeMb - pendingMb < weightMb(needs.weight)) waits.push("room");
   if (refused) waits.push("refused");
   return { lacks, unsure, waits };
 }
@@ -131,10 +139,13 @@ function fit(runner, needs, engine, { pending, refused }) {
 /**
  * Which runner takes a thread now.
  *
- * `needs` is `{ machine?, repo?, internet?, memoryMb?, conversation?: { place, computer } }`; `order` is `runnerOrder`'s.
+ * `needs` is `{ machine?, repo?, internet?, memoryMb?, weight?, conversation?: { place, computer } }`; `order` is `runnerOrder`'s.
  * `held` says, by runner id, how many of this owner's threads are there (`threads`) and how many of those the runner's
- * `room` does not count yet (`pending`), so starts made at the same moment spread out. `refused` holds the ids that just
+ * `room` does not count yet (`pending`, and `pendingMb` their memory), so starts made at the same moment spread out. `refused` holds the ids that just
  * refused this thread, whatever they said of themselves.
+ *
+ * Computers counted by memory come first among a card's computers, and one that already has this owner's threads before
+ * another, so its helpers stay together while there is room. The rest take turns: the fewest threads, then the most room.
  *
  * Answers `{ runner, engine, wait, dropped, missing }`:
  *   runner   the one to start on, with its `engine`, or null
@@ -147,17 +158,20 @@ function pickRunner(needs, runners, order, { held = {}, refused = [] } = {}) {
   const ready = [];
   const dropped = [];
   for (const runner of runners) {
-    const { threads = 0, pending = 0 } = held[runner.id] ?? {};
+    const { threads = 0, pending = 0, pendingMb = 0 } = held[runner.id] ?? {};
     const at = order.findIndex((each) => each.place === runner.place && (each.place !== "computer" || each.computer === "any" || each.computer === runner.computer));
-    const { lacks, unsure, waits } = at === -1 ? { lacks: ["not_chosen"], unsure: [], waits: [] } : fit(runner, wants, order[at].engine, { pending, refused: refused.includes(runner.id) });
+    const { lacks, unsure, waits } = at === -1 ? { lacks: ["not_chosen"], unsure: [], waits: [] } : fit(runner, wants, order[at].engine, { pending, pendingMb, refused: refused.includes(runner.id) });
     if (lacks.length > 0 || waits.length > 0) dropped.push({ id: runner.id, name: runner.name, lacks, waits, closed: runner.closed });
-    else ready.push({ runner, engine: order[at].engine, at, unsure: unsure.length > 0 ? 1 : 0, threads, room: runner.room === null ? 0 : runner.room - pending });
+    else ready.push({ runner, engine: order[at].engine, at, unsure: unsure.length > 0 ? 1 : 0, threads, room: runner.room === null ? 0 : runner.room - pending, freeMb: runner.freeMb === null ? null : runner.freeMb - pendingMb });
   }
-  ready.sort((a, b) => a.unsure - b.unsure || a.at - b.at || a.threads - b.threads || b.room - a.room || (a.runner.id < b.runner.id ? -1 : 1));
+  const apart = (a, b) => a.threads - b.threads || b.room - a.room;
+  const together = (a, b) => Number(b.threads > 0) - Number(a.threads > 0) || b.freeMb - a.freeMb;
+  const among = (a, b) => Number(a.freeMb === null) - Number(b.freeMb === null) || (a.freeMb === null ? apart(a, b) : together(a, b));
+  ready.sort((a, b) => a.unsure - b.unsure || a.at - b.at || among(a, b) || (a.runner.id < b.runner.id ? -1 : 1));
   if (ready.length > 0) return { runner: ready[0].runner, engine: ready[0].engine, wait: false, dropped, missing: [] };
   const allowed = dropped.filter(({ lacks }) => !lacks.includes("not_chosen"));
   const wait = allowed.some(({ lacks }) => lacks.length === 0);
   return { runner: null, engine: null, wait, dropped, missing: wait || allowed.length === 0 ? [] : NEEDS.filter((need) => allowed.every(({ lacks }) => lacks.includes(need))) };
 }
 
-module.exports = { RUNNER_PLACES, RUNNER_ENGINES, INTERNET, PAYERS, NEEDS, LASTING, DEFAULT_HELPER_ENGINE, runnerId, runnerOf, runnersOf, runnerOrder, pickRunner };
+module.exports = { RUNNER_PLACES, RUNNER_ENGINES, INTERNET, PAYERS, NEEDS, LASTING, DEFAULT_HELPER_ENGINE, WEIGHT_MB, weightMb, runnerId, runnerOf, runnersOf, runnerOrder, pickRunner };

@@ -1,0 +1,55 @@
+/**
+ * How much room a computer kept only for its owner's bots has, counted by memory and by task, never by bot (SUPA-367,
+ * docs/decisions/app-and-console/runners.md, "Room on a server"). Pure.
+ *
+ * Each run is kept with the most memory it may use: 2 GB for a turn or light work, 6 GB for heavy work or for a run that
+ * doesn't say. What is left is worked out from those, not from what is free at the moment, because work that has just
+ * started has not used its share yet. When less than that is really free, the lower number holds.
+ *
+ * Quick turns have room of their own, one for every 16 GB up to eight, that other work never takes. So a server that is
+ * full of long work still answers. A person's other computers keep their slots.
+ */
+
+import nodeRunner from "../../../../packages/shared/src/texContract/nodeRunner.cjs";
+
+const { WEIGHT_MB } = nodeRunner;
+const GB = 1024;
+const SYSTEM_MB = 8 * GB;
+const TURN_EVERY_MB = 16 * GB;
+const MOST_TURNS = 8;
+
+/**
+ * Whether a computer is only for `ownerId`'s own bots: its owner said so, it is that same person's, and it is lent to
+ * nobody. Read from this row alone, never from what a runner says of itself.
+ */
+export const dedicatedTo = (machine, ownerId) => machine?.dedicated === true && machine.bots === "mine" && machine.ownerId === ownerId;
+
+/** Whether room there is counted by memory: only for its owner's bots, and its memory is known. */
+export const countedByMemory = (machine) => dedicatedTo(machine, machine?.ownerId) && Number.isSafeInteger(machine.facts?.memoryMb) && machine.facts.memoryMb > 0;
+
+/** The most memory a run may use: a turn is always light, and one that doesn't say is heavy. */
+export const memoryOf = ({ kind, weight } = {}) => (kind === "turn" || weight === "light" ? WEIGHT_MB.light : WEIGHT_MB.heavy);
+
+/** `{ turns, threads }`: the memory left for a quick turn, and for any other work; null when it isn't counted there. */
+export function memoryRoom(machine, live) {
+  if (!countedByMemory(machine)) return null;
+  // The system keeps some of its memory to itself, so a 64 GB computer reports a little less.
+  const total = Math.ceil(machine.facts.memoryMb / (4 * GB)) * 4 * GB;
+  const used = (runs) => runs.reduce((sum, run) => sum + (run.memoryMb ?? memoryOf(run)), 0);
+  const counted = total - Math.min(SYSTEM_MB, total / 4) - used(live);
+  const measured = machine.status?.freeMemoryMb;
+  const free = Math.max(0, Number.isSafeInteger(measured) ? Math.min(counted, measured) : counted);
+  const forTurns = Math.min(MOST_TURNS, Math.floor(total / TURN_EVERY_MB)) * WEIGHT_MB.light;
+  const threads = Math.max(0, free - Math.max(0, forTurns - used(live.filter(({ kind }) => kind === "turn"))));
+  // One too small for heavy work beside anything else still takes one while it does nothing.
+  return live.length > 0 ? { turns: free, threads } : { turns: Math.max(free, WEIGHT_MB.light), threads: Math.max(threads, WEIGHT_MB.heavy) };
+}
+
+/** Whether `ask` fits there now; true where room isn't counted by memory. */
+export function fitsMemory(machine, live, ask) {
+  const room = memoryRoom(machine, live);
+  return room === null || memoryOf(ask) <= (ask.kind === "turn" ? room.turns : room.threads);
+}
+
+/** Whether memory alone holds it: its runner keeps each run to its size. Any other has its slots too. */
+export const heldByMemoryAlone = (machine) => countedByMemory(machine) && machine.facts.sizedRuns === true;
