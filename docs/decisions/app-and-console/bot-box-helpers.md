@@ -10,7 +10,8 @@ action of [the door](./bot-door.md), `tex_bot_box`: `assign`, `status`, `deliver
 
 Only a bot's own live run, for itself. The workspace, bot and person come from the call's grant and the card it reads. A
 call that names one is refused, so there is nothing to name somebody else's bot with. A helper in the box works on a grant
-of the same bot, so the action is on Tex's private door only: from the box, nothing can start or stop another helper.
+of the same bot that is [marked as a helper's](./bot-door.md#a-runs-grant-and-its-end), so the action refuses it, and the
+action is on Tex's private door only.
 
 `status` and `cancel` ask for no card and no flag. A bot paused in the middle of a job, or a flag turned off, must not
 leave a helper that nobody can stop.

@@ -33,11 +33,11 @@ import { workspaceClient } from "../workspaceStore/api.js";
 import { runnerCard } from "./cards.js";
 import { bindRetried, openForBot } from "./gate.js";
 import { cardOnTex, flagOnTex, texRunsBots } from "./onTex.js";
+import { botOfClient } from "./runClient.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
 const { TODAYS_PATH, readBotRunAnswer, readHelperCall, readLostCall, readWakeCall } = botRun;
 
-const BOT_CLIENT = /^context_bot_runner_([a-z0-9][a-z0-9-]{0,39})$/;
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HANDLE = /^@?[a-z0-9][a-z0-9-]{0,39}$/i;
 const WORKSPACE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -218,7 +218,7 @@ export async function serveTexBotMessage(request, env, deps = {}) {
 export async function helperAction(args, session, door = {}, { openWorkspace = workspaceClient } = {}) {
   const call = readHelperCall(args);
   if (call === null) return toolError("tex_bot_helper takes op (started or settled) and helper.");
-  const bot = BOT_CLIENT.exec(session?.actorClientId ?? "")?.[1] ?? null;
+  const bot = botOfClient(session?.actorClientId);
   const token = typeof door.token === "string" ? door.token : "";
   if (bot === null || token === "" || typeof session.actorUserId !== "string" || !hasScope(session, SCOPE_WRITE) || !flagOnTex(session)) {
     return toolError("Only a bot's own run on Tex's system can say this.");
