@@ -13,6 +13,7 @@ import { withWorkspaceRouting } from "../src/store/workspaceRouting.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { texBucket } from "../src/texStore/wire.js";
 import { callTool } from "../src/tools/dispatch.js";
+import { cardLimitRefused, guardedChanges } from "../src/workspaceStore/cardLimitCheck.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
@@ -188,4 +189,13 @@ test("with the card gone, its run can't move a note into the card's place", asyn
   const result = await callTool("move_note", { source: "bots/nora/drafts/plan.md", destination: PATH }, w.as(session), "team", { session });
   assert.equal(result.isError, true);
   assert.match(result.content.map((part) => part.text).join("\n"), /doesn't move, archive or replace its own card/);
+});
+
+test("setup's own rename to <name>-<owner> saves, and the card is still the bot's own; any other name does not", async () => {
+  const before = card({ daily_limit: "5", mail_name: null });
+  const renamed = card({ daily_limit: "5", mail_name: "ledger-nora" });
+  assert.deepEqual(guardedChanges(PATH, before, renamed), []);
+  assert.deepEqual(guardedChanges(PATH, before, card({ daily_limit: "5", mail_name: "someone" })), ["mail_name"]);
+  assert.deepEqual(guardedChanges(PATH, renamed, before), ["mail_name"]);
+  assert.equal(cardLimitRefused({ path: PATH, stored: renamed, next: card({ daily_limit: "500", mail_name: "ledger-nora" }), bots: ["ledger"] })?.code, "BOT_LIMIT_READ_ONLY");
 });

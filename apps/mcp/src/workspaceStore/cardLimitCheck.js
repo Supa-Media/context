@@ -19,7 +19,7 @@ import { isEncryptedNote } from "../encryption/format.js";
 import { noteProperties } from "../lists/properties.js";
 import { mailBots } from "./mailBots.js";
 
-const { cardMailName } = botFolders;
+const { cardMailName, cardName, cardOwner, newBotMailName } = botFolders;
 
 export const BOT_LIMIT_READ_ONLY = "BOT_LIMIT_READ_ONLY";
 
@@ -52,8 +52,22 @@ export function guardedChanges(path, stored, next) {
   const changed = [];
   if (raisesLimit(stored, next)) changed.push("daily_limit");
   if (before === null ? "system" in after : botRunner.runSettings(after).system !== botRunner.runSettings(before).system) changed.push("system");
-  if (before === null ? "mail_name" in after : cardMailName({ slug, props: after }) !== cardMailName({ slug, props: before })) changed.push("mail_name");
+  if (before === null ? "mail_name" in after : cardMailName({ slug, props: after }) !== cardMailName({ slug, props: before }) && !isSetupRename(path, slug, before, after)) changed.push("mail_name");
   return changed;
+}
+
+/**
+ * The rename `setup_bot` writes when the folder's name is already another owner's bot's: a card with no `mail_name`
+ * line gains `<name>-<owner>`. The folder's name still marks the card as the bot's (`namesOf`), so this frees nothing.
+ */
+function isSetupRename(path, slug, before, after) {
+  if (before === null || "mail_name" in before) return false;
+  const card = { slug, props: before, ownerFolder: /(?:^|\/)bots\/([^/]+)\/[^/]+\/about\.md$/i.exec(path)?.[1] };
+  const name = cardName(card);
+  // What a new bot of this name would be called were the plain name taken.
+  const plain = newBotMailName([], name, "");
+  const owned = newBotMailName([{ slug: plain }], name, cardOwner(card));
+  return owned !== plain && cardMailName({ slug, props: after }) === owned;
 }
 
 /** The folder's name for a card (`bots/<owner>/<slug>/about.md`), or the note's own name for any other note. */
