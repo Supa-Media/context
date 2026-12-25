@@ -564,3 +564,60 @@ describe("multi-select, wrap text and column width (2026-11-26)", () => {
     expect($$('[data-testid="sheet-resize-edge"]')).toHaveLength(0);
   });
 });
+
+describe("a sheet's menus from the keyboard (SUPA-337)", () => {
+  const button = (id: string) => $$(`[data-testid="${id}"]`)[0];
+  /** A key on `el`. False when something kept it from pressing the button; jsdom does not make the press itself. */
+  const strike = (el: HTMLElement, name: string): boolean => {
+    let through = true;
+    act(() => {
+      el.focus();
+      through = el.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+    });
+    return through;
+  };
+  const selected = () => $$('[data-testid="sheet-cell"]').findIndex((el) => getComputedStyle(el).borderTopWidth === "2px");
+
+  for (const [what, id] of [
+    ["a row's number", "sheet-row-handle"],
+    ["a column's total", "sheet-calc"],
+  ] as const)
+    for (const name of ["Enter", " "])
+      test(`${name === " " ? "Space" : name} on ${what} presses it, not the picked cell`, async () => {
+        const { changes } = mount();
+        press(cell(0, 0));
+        expect(button(id).getAttribute("aria-haspopup")).toBe("menu");
+        expect(button(id).getAttribute("aria-expanded")).toBe("false");
+        expect(strike(button(id), name)).toBe(true);
+        expect($('[data-testid="sheet-cell-editor"]')).toBeNull();
+        press(button(id));
+        await settle();
+        expect($('[data-testid="menu-root"]')).not.toBeNull();
+        expect(button(id).getAttribute("aria-expanded")).toBe("true");
+        expect(changes).toEqual([]);
+      });
+
+  test("the arrows move in the open menu, not the cell behind it", async () => {
+    mount();
+    press(cell(0, 0));
+    const before = selected();
+    expect(before).toBeGreaterThan(-1);
+    press(button("sheet-calc"));
+    await settle();
+    expect($('[data-testid="menu-root"]')).not.toBeNull();
+    strike(button("sheet-calc"), "ArrowDown");
+    expect(selected()).toBe(before);
+  });
+
+  test("a column's menu gives the focus back to the column's name when it closes", async () => {
+    mount();
+    act(() => button("sheet-header").focus());
+    press(button("sheet-header"));
+    await settle();
+    expect($('[data-testid="sheet-column-menu"]')).not.toBeNull();
+    press($$('[aria-label="Close"]')[0]);
+    await settle();
+    expect($('[data-testid="sheet-column-menu"]')).toBeNull();
+    expect(document.activeElement).toBe(button("sheet-header"));
+  });
+});

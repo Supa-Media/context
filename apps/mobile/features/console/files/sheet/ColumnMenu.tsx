@@ -24,7 +24,7 @@ import { densityFor } from "../../../app/frame";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { Popover, type Anchor } from "./Popover";
+import { Popover, type Anchor } from "../../../design/components/Popover";
 import { canWrap, COLUMN_TYPE_ORDER, TYPE_LABEL, type ColumnType, type SheetColumn } from "./sheetModel";
 
 /** How far one press of the phone's width − or + moves it. */

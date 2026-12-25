@@ -43,8 +43,8 @@ import { FilterMenu } from "./FilterMenu";
 import { SheetHead } from "./SheetHead";
 import { SyncedBanner } from "./SyncedBanner";
 import { SheetSourcesButton } from "./SheetSources";
-import { measureNode, type Anchor } from "./Popover";
-import { GRID_CHROME_HEIGHT, SheetGrid, type FinishHow, type GridEditing, type RowMark } from "./SheetGrid";
+import { measureNode, type Anchor } from "../../../design/components/Popover";
+import { GRID_CHROME_HEIGHT, GRID_CHROME_HEIGHT_TOUCH, SheetGrid, type FinishHow, type GridEditing, type RowMark } from "./SheetGrid";
 import { fitWidth } from "./columnLayout";
 import { RowMenu } from "./RowMenu";
 import { useSheetHistory } from "./useSheetHistory";
@@ -117,6 +117,12 @@ const DOUBLE_PRESS_MS = 400;
 const NEW_ROW_SPACE = 32 + space.x1;
 /** Room for a horizontal scrollbar where the platform draws one under the rows rather than over them (Windows, Linux: up to 17). */
 const SCROLLBAR_SLACK = 17;
+/** Enter or Space on a column's name, a row's number or a total: that button's own press, never the selected cell's. */
+function pressesButton(e: KeyboardEvent): boolean {
+  if ((e.key !== "Enter" && e.key !== " ") || !(e.target instanceof Element)) return false;
+  return e.target.closest('[role="button"]') !== null && e.target.closest('[data-testid="sheet-cell"]') === null;
+}
+
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
 export function SheetView({ path, text, readOnly: canNotEdit, people = [], visibility, say, compact = false, onChangeText, keptBy, fill = false, commenter = null, commentModerator = false, tex = null }: SheetViewProps): JSX.Element {
@@ -250,7 +256,8 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
   };
 
   const onKey = (e: KeyboardEvent) => {
-    if (isComposing(e)) return;
+    // An open menu has the keyboard, and so does a button in the grid for the keys that press it.
+    if (isComposing(e) || menu !== null || pressesButton(e)) return;
     const open = editRef.current;
     if (open) {
       // A suggestion list takes its arrows, and Enter on a highlighted choice, first.
@@ -597,6 +604,7 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
           onOpenColumn={openColumn}
           onAddColumn={() => addColumnAt("end", null)}
           onOpenCalc={openCalc}
+          calcOpen={menu?.kind === "calc" ? menu.column : null}
           onDraft={(value) => {
             const open = editRef.current;
             if (open) setEditing({ ...open, draft: value });
@@ -609,7 +617,7 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
           widthsOut={drawnWidths}
           towardOut={towardRow}
           {...(fill && slotHeight !== null
-            ? { maxBodyHeight: slotHeight - GRID_CHROME_HEIGHT - (readOnly ? 0 : NEW_ROW_SPACE) - SCROLLBAR_SLACK }
+            ? { maxBodyHeight: slotHeight - (touch ? GRID_CHROME_HEIGHT_TOUCH : GRID_CHROME_HEIGHT) - (readOnly ? 0 : NEW_ROW_SPACE) - SCROLLBAR_SLACK }
             : {})}
           editorKeys={editorKeys}
           notes={{ marked: notes.marked, open: notes.open === null ? null : { row: notes.open.row, column: notes.open.column } }}
