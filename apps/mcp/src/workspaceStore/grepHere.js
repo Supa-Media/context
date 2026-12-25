@@ -49,10 +49,11 @@ export const GREP_LIST_ROWS = 500;
 /** Rows judged for this reader (`canSee`, every rule) before a turn (SUPA-213, 2026-12-17: ~60 ms for 3,000 at once). */
 export const GREP_JUDGE_ROWS = 250;
 /**
- * Notes a grep keeps the paths of before it reads any (SUPA-203, 2026-12-24): 25 at once, each keeping every row of a
- * 15,000-note folder, held 124 MB of the object's 128 MB. The rest are listed again as they are read, a page at a time.
+ * Notes a grep reads without getting in line. One with more gets in line knowing only that, and lists them once its turn
+ * comes (SUPA-203, 2026-12-24): 25 at once, each keeping every row of a 15,000-note folder before it waited, held 124 MB
+ * of the object's 128 MB.
  */
-export const GREP_HOLD_NOTES = 1_000;
+export const GREP_UNQUEUED_NOTES = 250;
 /** Matching lines one answer carries at most. */
 export const GREP_OBJECT_LINES_MAX = 500;
 
@@ -202,19 +203,19 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, sett
     }
     const turnWaitMs = turn?.waitedMs ?? 0;
     const ask = { folder, prefix, glob, cursor };
-    let listed = await listFor(store, judge, ask, yieldTo);
+    const bounded = concurrencyEnabled && store.grepBounded !== false;
+    let listed = await listFor(store, judge, ask, yieldTo, bounded ? GREP_UNQUEUED_NOTES : Number.POSITIVE_INFINITY);
     if (listed === null) return NOTHING;
-    const reader = { ask, limit, matcher, yieldTo, settle };
-    if (listed.total <= 250) return { ...await readCandidates(store, listed, reader), queueWaitMs: turnWaitMs };
+    if (listed.total <= GREP_UNQUEUED_NOTES) return { ...await readCandidates(store, listed, limit, matcher, yieldTo), queueWaitMs: turnWaitMs };
 
     const reading = limitWorkspaceGrep(store, concurrencyEnabled, async (waited) => {
-      if (!waited) return readCandidates(store, listed, reader);
-      const now = await settle();
+      if (!waited && !bounded) return readCandidates(store, listed, limit, matcher, yieldTo);
+      const now = waited ? await settle() : judge;
       if (now === null) return BEHIND;
       if (now.clearance === null || now.parsed === null) return NOT_SERVED;
-      // Listed again, not only judged again: a note may have moved.
+      // Listed again, not only judged again: a note may have moved. Whole, so one that moves while it is read is read once.
       const fresh = await listFor(store, now, ask, yieldTo);
-      return fresh === null ? NOTHING : readCandidates(store, fresh, reader);
+      return fresh === null ? NOTHING : readCandidates(store, fresh, limit, matcher, yieldTo);
     });
     // One that did not wait has begun reading by now; one that waits holds no list meanwhile.
     listed = null;
@@ -237,9 +238,7 @@ export function settledGrep(store, judgeNow, fields) {
   return grepHere(store, judgeNow(), fields, { settle: async () => ((await waitForMarks(store.marks ?? null)) ? null : judgeNow()) });
 }
 
-const mayOpen = (judge, folder) => folder === "" || folderVisibleAtScope(folder, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
-
-/** The notes of a page an ask is about that `judge` may see, in path order. */
+/** The notes of a page an ask is about that `judge` may see. */
 async function seenIn(page, judge, { folder, glob }, yieldTo) {
   const askedArchive = isArchived(`${folder}/x`);
   const seen = [];
@@ -250,50 +249,47 @@ async function seenIn(page, judge, { folder, glob }, yieldTo) {
       if (isNotePath(row.path) && (askedArchive || !isArchived(row.path)) && (glob === null || glob(row.path)) && judge.sees(row)) seen.push(row);
     }
   }
-  return seen.sort((a, b) => compareKeys(a.path, b.path));
+  return seen;
 }
 
 /**
- * How many notes an ask is about, how many of them its cursor is past, and the first of the rest; null for a folder
- * the reader may not see. That one is listed as `NOWHERE`: listed as itself, the time taken would say how much it holds.
+ * The notes one ask is about that `judge` may see, in order from its cursor; null for a folder it may not see. That one
+ * is listed as `NOWHERE`: listed as itself, the time taken would say how much it holds. Past `most` notes it stops, and
+ * `total` says only that there are more.
  */
-async function listFor(store, judge, ask, yieldTo) {
-  const open = mayOpen(judge, ask.folder);
+async function listFor(store, judge, ask, yieldTo, most = Number.POSITIVE_INFINITY) {
+  const { folder, cursor } = ask;
+  const open = folder === "" || folderVisibleAtScope(folder, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
   const prefix = open ? ask.prefix : `${NOWHERE}/`;
-  const most = store.grepBounded === false ? Number.POSITIVE_INFINITY : GREP_HOLD_NOTES;
-  const held = [];
+  const rest = [];
   let total = 0;
   let before = 0;
   for (let after = null; ; await yieldTo()) {
     const { page, next } = pageUnder(store.rows, prefix, after);
     for (const { path, noteId, storageKey } of await seenIn(page, judge, ask, yieldTo)) {
       total += 1;
-      if (ask.cursor !== null && compareKeys(path, ask.cursor) <= 0) before += 1;
-      // Notes at one path stay together: the pages read later start past the last path held.
-      else if (held.length < most || held[held.length - 1].path === path) held.push({ path, noteId, storageKey });
+      if (cursor !== null && compareKeys(path, cursor) <= 0) before += 1;
+      else rest.push({ path, noteId, storageKey });
     }
-    if (next === null) return open ? { held, total, before } : null;
+    if (next === null || total > most) break;
     after = next;
   }
+  return open ? { rest: rest.sort((a, b) => compareKeys(a.path, b.path)), total, before } : null;
 }
 
-/** Reads the notes listed: those held, then the rest a page at a time, the reader judged by what holds before each. */
-async function readCandidates(store, { held, total, before }, { ask, limit, matcher, yieldTo, settle }) {
-  let texHeld = null;
-  const texNotes = () => (texHeld ??= texObjects(store.sql, { tables: TEX_TABLES }));
-  const notes = [];
-  let lines = 0;
-  let bytes = 0;
-  let read = 0;
-  let encrypted = 0;
-  let last = null;
-  let sliceNotes = 0;
-  let sliceBytes = 0;
-  const full = () => lines >= limit || bytes >= GREP_BYTES_PER_CALL;
-  /** Reads a page's notes; true where the answer was full with a note still to come, so there is more to ask for. */
-  const readAll = async (page) => {
-    for (const row of page) {
-      if (full()) return true;
+async function readCandidates(store, { rest, total, before }, limit, matcher, yieldTo) {
+    let texHeld = null;
+    const texNotes = () => (texHeld ??= texObjects(store.sql, { tables: TEX_TABLES }));
+    const notes = [];
+    let lines = 0;
+    let bytes = 0;
+    let read = 0;
+    let encrypted = 0;
+    let last = null;
+    let sliceNotes = 0;
+    let sliceBytes = 0;
+    for (const row of rest) {
+      if (lines >= limit || bytes >= GREP_BYTES_PER_CALL) break;
       if (sliceNotes >= GREP_SLICE_NOTES || sliceBytes >= GREP_SLICE_BYTES) {
         await yieldTo();
         sliceNotes = 0;
@@ -316,18 +312,6 @@ async function readCandidates(store, { held, total, before }, { ask, limit, matc
       notes.push({ path: row.path, found });
       lines += found.length;
     }
-    return false;
-  };
-  let more = await readAll(held);
-  // Told by the next note the reader may see, not by `total`: notes come and go meanwhile, and hidden ones never count.
-  for (let after = held.length < total - before ? held[held.length - 1].path : null; after !== null && !more; ) {
-    const judge = await settle();
-    if (judge === null) return BEHIND;
-    if (judge.clearance === null || judge.parsed === null) return NOT_SERVED;
-    if (!mayOpen(judge, ask.folder)) return NOTHING;
-    const { page, next } = pageUnder(store.rows, ask.prefix, after);
-    more = await readAll(await seenIn(page, judge, ask, yieldTo));
-    after = next;
-  }
-  return { served: true, notes, total, before, read, encrypted, cursor: more ? last : null };
+    const more = read < rest.length;
+    return { served: true, notes, total, before, read, encrypted, cursor: more ? last : null };
 }
