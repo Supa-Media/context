@@ -25,13 +25,6 @@ const soon = <T,>(work: Promise<T>) =>
 
 let made = 0;
 
-/** Every recording on its way, so turning this off can stop them all. */
-const going = new Set<AbortController>();
-/** Turned off on this phone: nothing already recorded is sent after this. */
-export function stopSpeaking(): void {
-  going.forEach((each) => each.abort());
-}
-
 /** What sending takes: where to, whose it is, and the network. */
 export interface Sending {
   url: string;
@@ -44,19 +37,10 @@ export interface Sending {
  * and sends it when the phone is back online, after the person was told it wasn't typed or has turned this off.
  */
 async function sendOnce(chunk: Chunk, { url, token, fetchImpl = (...asked) => globalThis.fetch(...asked) }: Sending, gone: AbortSignal) {
-  const mine = new AbortController();
-  const stop = () => mine.abort();
-  gone.addEventListener("abort", stop);
-  going.add(mine);
-  try {
-    const auth = token();
-    if (gone.aborted || auth === null) throw new Error("not sent");
-    const http = new ConvexHttpClient(url, { auth, logger: false, fetch: (input, init) => fetchImpl(input, { ...init, signal: mine.signal }) });
-    return await http.action(TO_TEXT, chunk);
-  } finally {
-    going.delete(mine);
-    gone.removeEventListener("abort", stop);
-  }
+  const auth = token();
+  if (gone.aborted || auth === null) throw new Error("not sent");
+  const http = new ConvexHttpClient(url, { auth, logger: false, fetch: (input, init) => fetchImpl(input, { ...init, signal: gone }) });
+  return http.action(TO_TEXT, chunk);
 }
 
 export function liveSpeech(client: Pick<ConvexReactClient, "query" | "mutation">, sending: Sending): SpeechPort {

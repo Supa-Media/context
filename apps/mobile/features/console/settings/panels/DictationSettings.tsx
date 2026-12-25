@@ -7,7 +7,7 @@ import { DICTATION_CONSENT_COPY, DICTATION_CONSENT_VERSION, DICTATION_SETTINGS_C
 import { Switch } from "../../../design/components/Switch";
 import { TranscriptionConsent } from "../../../meetings/components/TranscriptionConsent";
 import { CONSENT_NOT_SAVED, useTranscriptionConsentAnswer } from "../../../meetings/useTranscriptionConsent";
-import { stopSpeaking } from "../../../voice/phone/liveSpeech";
+import { stopSpeaking } from "../../../voice/phone/turnedOff";
 import { RowProblem, SettingsRow } from "../rows/SettingsRow";
 
 /**
@@ -34,7 +34,7 @@ function DictationSettingsLive() {
     setFailed(false);
     work.then(() => setAsking(false), () => setFailed(true)).finally(() => setBusy(false));
   };
-  /** Off here first, so a recording still waiting to be sent never goes, whatever the network does next. */
+  /** Off here first: a microphone still open closes and a recording not yet sent never goes, whatever the network does next. */
   const turnOff = () => {
     stopSpeaking();
     save(withdraw({ about: "dictation" }));
