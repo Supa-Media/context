@@ -55,6 +55,8 @@ export interface Grantee {
    * the workspace object with its access set (`accessSet.ts`, SUPA-93 step 2). Nothing here judges by it.
    */
   grantedBy?: string;
+  /** When the grant was given (`nodeAccess.at`), on a `user` or `email` grantee only. Carried as `grantedBy` is; nothing here judges by it. */
+  grantedAt?: number;
 }
 
 /**
