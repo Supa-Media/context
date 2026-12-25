@@ -8,7 +8,7 @@
  * Sabotage record (temporary local edits, reverted) is in the pull request.
  */
 
-import { KeyObject } from "node:crypto";
+import { createHash, KeyObject } from "node:crypto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -60,7 +60,7 @@ function github({ [A]: a = "tex-worker/one", [B]: b = "claude/two", [C]: c = "li
 
 async function world({ hub = github(), armed = true, settings = {} } = {}) {
   const w = await actWorld({
-    settings: { CONTEXT_RED_MAIN_MAIL: "on", BOT_GITHUB_APP_ID: "1", BOT_GITHUB_INSTALLATION_ID: "2", BOT_GITHUB_APP_KEY: pem, ...settings },
+    settings: { CONTEXT_RED_MAIN_MAIL: "on", BOT_GITHUB_APP_ID: "1", BOT_GITHUB_INSTALLATION_ID: "2", BOT_GITHUB_APP_KEY: pem, BOT_GITHUB_WORKSPACES: createHash("sha256").update("wTeam").digest("hex"), ...settings },
   });
   await w.put("areas/about.md", "---\nrole: areas\n---\n\n# Areas\n");
   await w.put("bots/nora/basher/about.md", card("Basher", "basher"));
@@ -292,6 +292,13 @@ test("GitHub is read with a token that can only read, for this repository alone"
   await w.post(RED, await w.token());
   const minted = JSON.parse(w.hub.asked.find((each) => each.url.endsWith("/access_tokens")).body);
   assert.deepEqual(minted, { permissions: { metadata: "read", contents: "read", pull_requests: "read" }, repositories: ["context"] });
+});
+
+test("a workspace the bots' GitHub App isn't for: GitHub is never asked, and the DevOps lead is told", async () => {
+  const w = await world({ settings: { BOT_GITHUB_WORKSPACES: createHash("sha256").update("wOther").digest("hex") } });
+  assert.deepEqual(await w.post(RED, await w.token()), { status: 200, sent: 1 });
+  assert.equal(w.hub.asked.length, 0);
+  assert.match(w.lines(LEAD_BOX)[0].text, /can't tell which bot merged \[aaaaaaa\]/);
 });
 
 test("nothing sent is not remembered as sent: a try that reached nobody can be made again", async () => {

@@ -1,7 +1,8 @@
 /**
  * Which pull request each suspect came from, and which bot's branch it was: read from GitHub by the gateway itself, so
  * the caller never names a bot. It uses the bots' own GitHub App with a token that can only read, and only this
- * repository. Anything it can't read is nobody's (`position: null`), which goes to the DevOps lead.
+ * repository, asked for as the workspace the hourly usage run named (`workspaceId`), which has to be one the App is for
+ * (`botGithubFor`). Anything it can't read is nobody's (`position: null`), which goes to the DevOps lead.
  */
 
 import { githubSecrets } from "../botRunner/github.js";
@@ -12,10 +13,10 @@ const READ = Object.freeze({ metadata: "read", contents: "read", pull_requests: 
 const TIMEOUT_MS = 10_000;
 
 /** `[{sha, pr, position}]`, one for each commit. A drill's commit is on a branch, so its pull request isn't merged. */
-export async function mergesOf(env, shas, { drill = false, fetcher = fetch } = {}) {
+export async function mergesOf(env, shas, { workspaceId, drill = false, fetcher = fetch } = {}) {
   const none = (sha) => ({ sha, pr: null, position: null });
   if (shas.length === 0) return [];
-  const auth = (await githubSecrets(env, { repos: [REPOSITORY], exact: true, permissions: READ, fetcher })).find((secret) => secret.host === "api.github.com")?.value;
+  const auth = (await githubSecrets(env, { workspaceId, repos: [REPOSITORY], exact: true, permissions: READ, fetcher })).find((secret) => secret.host === "api.github.com")?.value;
   if (!auth) return shas.map(none);
   return await Promise.all(
     shas.map(async (sha) => {
