@@ -6,9 +6,11 @@ import { Platform } from "react-native";
  * preview/explaination of what it does").
  *
  * One listener covers every button, so a new one cannot forget it: the name a
- * screen reader hears becomes the browser's own tooltip while the pointer is
- * there. `hoverName` gives shorter words where that name also carries a
- * subject ("Mark done: Fix the export").
+ * screen reader hears is drawn beside it (`components/HoverLabel.web.tsx`)
+ * while the pointer is there. The browser's own tooltip did this first, and
+ * took so long to come that people asked what the button was (Dev, the same
+ * day). `hoverName` gives shorter words where that name also carries a subject
+ * ("Mark done: Fix the export").
  *
  * Not every icon needs it. Left alone: a button that shows words, an × that
  * closes or removes what it sits on (unless it warns of unsaved changes), an
@@ -38,38 +40,76 @@ function nameToShow(button: HTMLElement): string | null {
   return name;
 }
 
+/** How long the pointer rests before the label comes, so passing over a row of icons shows nothing. */
+export const HOVER_LABEL_MS = 300;
+/** Once one has shown, the next icon's comes at once for this long. */
+const WARM_MS = 400;
+/** How often a label that shows is checked against its button, which can be renamed, moved or gone under a still pointer. */
+const CHECK_MS = 100;
+
+export interface HoverLabelNow {
+  words: string;
+  /** Where the button is in the window. */
+  rect: DOMRect;
+}
+
+let now: HoverLabelNow | null = null;
+const listeners = new Set<() => void>();
+export const hoverLabelNow = (): HoverLabelNow | null => now;
+export function onHoverLabel(changed: () => void): () => void {
+  listeners.add(changed);
+  return () => void listeners.delete(changed);
+}
+function say(next: HoverLabelNow | null) {
+  if (now === next) return;
+  now = next;
+  for (const each of listeners) each();
+}
+
 let listening = false;
 
 export function listenForHoverNames(): void {
   if (listening || Platform.OS !== "web" || typeof document === "undefined") return;
   listening = true;
-  let named: HTMLElement | null = null;
-  // Taken off again on the way out, so a name that changes is read fresh and nothing is left for a screen reader to repeat.
-  const clear = () => {
-    renamed?.disconnect();
-    named?.removeAttribute("title");
-    named = null;
+  let resting: HTMLElement | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let checking: ReturnType<typeof setInterval> | undefined;
+  let warmUntil = 0;
+  const hide = () => {
+    clearTimeout(timer);
+    clearInterval(checking);
+    if (now !== null) warmUntil = Date.now() + WARM_MS;
+    say(null);
   };
   const show = (button: HTMLElement) => {
-    const name = nameToShow(button);
-    if (name === null) return clear();
-    if (button !== named) renamed?.observe(button, { attributes: true, attributeFilter: ["aria-label", "data-hover-name"] });
-    named = button;
-    if (button.getAttribute("title") !== name) button.setAttribute("title", name);
+    const check = () => {
+      // The row it sat in may have gone.
+      const words = button.isConnected ? nameToShow(button) : null;
+      if (words === null) return hide();
+      const rect = button.getBoundingClientRect();
+      if (now?.words !== words || now.rect.top !== rect.top || now.rect.left !== rect.left) say({ words, rect });
+    };
+    check();
+    if (now !== null) checking = setInterval(check, CHECK_MS);
   };
-  // A press can rename the button while the pointer stays put: Pause becomes Resume.
-  const renamed = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => named !== null && show(named));
   document.addEventListener(
     "pointerover",
     (event) => {
       const button = event.target instanceof Element ? event.target.closest<HTMLElement>(BUTTON) : null;
-      if (button !== named) clear();
-      if (button === null || event.pointerType === "touch") return;
-      // A title of its own (`useHoverTitle`) stays as it is.
-      if (button !== named && button.hasAttribute("title")) return;
-      show(button);
+      if (button === resting) return;
+      hide();
+      resting = button;
+      // A title of its own (`useHoverTitle`) is the browser's to show.
+      if (button === null || event.pointerType === "touch" || button.hasAttribute("title") || nameToShow(button) === null) return;
+      if (Date.now() < warmUntil) show(button);
+      else timer = setTimeout(() => show(button), HOVER_LABEL_MS);
     },
     true,
   );
-  document.documentElement.addEventListener("pointerleave", clear);
+  document.documentElement.addEventListener("pointerleave", () => {
+    hide();
+    resting = null;
+  });
+  // A press, a key or a scroll is past asking; the label comes back when the pointer does.
+  for (const past of ["pointerdown", "keydown", "scroll"]) document.addEventListener(past, hide, { capture: true, passive: true });
 }

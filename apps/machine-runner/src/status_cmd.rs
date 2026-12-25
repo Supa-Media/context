@@ -13,9 +13,10 @@ pub(crate) async fn status(state: &State, home: &std::path::Path, json: bool) ->
     let ledger = state.ledger();
     let day = ledger.day_of(machine::now_ms(), offset);
     let m = state.machine();
-    // The system service's grant is out of this account's reach; what it paired as is not a secret.
+    // The system service's pairing is out of this account's reach, and it is only installed once it has one.
     let system = service::system_installed();
-    let paired = state.grant(None).is_ok() || (system && !m.machine_id.is_empty());
+    let own = state.grant(None).is_ok();
+    let paired = own || system;
     let today = ledger.day(day).total_ms() / 60_000;
     let week = ledger.week_ms(day) / 60_000;
     let (day_limit, week_limit) = (rules.limits.day_ms / 60_000, rules.limits.week_ms / 60_000);
@@ -48,8 +49,10 @@ pub(crate) async fn status(state: &State, home: &std::path::Path, json: bool) ->
     }
     println!(
         "{}",
-        if paired {
+        if own {
             format!("Paired as {} with {}", m.name, m.endpoint)
+        } else if system {
+            paired_by_service(&m.name, service::system_person().as_deref())
         } else {
             "Not paired. Run `context-machine pair`.".into()
         }
@@ -105,6 +108,16 @@ pub(crate) async fn status(state: &State, home: &std::path::Path, json: bool) ->
     Ok(())
 }
 
+/// `name` is empty until Context has sent it.
+fn paired_by_service(name: &str, person: Option<&str>) -> String {
+    let named = match name {
+        "" => String::new(),
+        name => format!(" as {name}"),
+    };
+    let whose = person.map_or(String::new(), |p| format!(", which works in {p}'s account"));
+    format!("Paired{named} by the system service{whose}. This computer's page in Context says if it is connected.")
+}
+
 /// What `status` says about the `when` rule in effect, local narrowing
 /// included, and under `away` whether the computer counts as away now and why.
 pub(crate) fn when_lines(when: protocol::When, standing: Option<idle::Standing>) -> Vec<String> {
@@ -124,4 +137,24 @@ pub(crate) fn when_lines(when: protocol::When, standing: Option<idle::Standing>)
 
 fn hm(minutes: u64) -> String {
     format!("{}h {:02}m", minutes / 60, minutes % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::paired_by_service;
+
+    #[test]
+    fn a_computer_the_service_paired_is_never_told_to_pair() {
+        let end = ". This computer's page in Context says if it is connected.";
+        assert_eq!(
+            paired_by_service("Studio Mac", Some("ada")),
+            format!(
+                "Paired as Studio Mac by the system service, which works in ada's account{end}"
+            )
+        );
+        assert_eq!(
+            paired_by_service("", None),
+            format!("Paired by the system service{end}")
+        );
+    }
 }

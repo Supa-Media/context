@@ -159,6 +159,9 @@ built field by field so a caller cannot slip words in.
   then is back by itself: nothing runs, the row has only passed. One asked again since is back at once. Only an ask that
   waits on them now can be put off, a year at most, and nobody else is told. An agent's list still has it, so no bot
   reads a put-off ask as settled. The page sends `{ later: { asks, until } }`; an assistant uses `manage asks` op `later`.
+- **A chat's done topics can be searched** (the approved drawing, 2026-12-24): `threads { chat, closed, q }` keeps to the
+  threads whose topic or messages hold the words, as search finds them (`threadsWith`). A message moved to a copy the reader may not
+  see finds nothing. Reversing it fails `apps/mcp/test/mailRowsReads.test.mjs`.
 - **A chat says how many of its open threads are not read** (Dev, 2026-12-23): `unread_count` beside `unread`, up to 100, shown
   as a plain number at the end of its row. Closed threads count for nothing, in the number, the bold name or the "closed"
   line (Dev, the same day, on a chat whose 11 were all closed: "the 11 number is wild"): a closed thread needs nothing

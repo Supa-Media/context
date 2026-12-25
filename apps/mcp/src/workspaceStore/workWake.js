@@ -10,7 +10,7 @@
  *      person's clearance and without counting as a check-in. An actionable row counts, and a step waiting on its own
  *      approval. A row that has waited `WAITED_MS` on somebody or something also counts, once: the hourly look starts
  *      one run so the bot can try to unblock it (Seyi, 2026-12-24). Later hourly looks leave that same waiting row
- *      alone until it is new or changes (SUPA-459). A notice, one it said it is on in the last 2 hours, and mail about
+ *      alone until a new one joins them (SUPA-459). A notice, one it said it is on in the last 2 hours, and mail about
  *      finished projects (`asks/finishedWork.js`) do not count.
  *   3. **Would another run help?** Two wakes in a row that left the same rows, and it rests `REST_MS` or until a row
  *      changes, so work it can't move never costs a run every hour (the same idea as a coordinator's `left`,
@@ -108,9 +108,9 @@ export function stuck(task, at) {
   return !(since > at - WAITED_MS);
 }
 
-/** Whether two wake lists name the same rows, ignoring versions a bot's own reply would change. */
-export function sameRows(work, was) {
-  if (!Array.isArray(work) || !Array.isArray(was) || work.length !== was.length) return false;
+/** Whether every row in `work` was in `was`, ignoring versions a bot's own reply would change. Rows may have left. */
+export function noNewRows(work, was) {
+  if (!Array.isArray(work) || !Array.isArray(was)) return false;
   const ids = new Set(was.map(([id]) => id));
   return work.every(([id]) => ids.has(id));
 }
@@ -212,7 +212,8 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
     let { wake, still: tries, rested } = wakesFor(work, prior, at);
     // Waiting-only work gets one try. The six-hour rest is for work the bot can move; a wait that never changes
     // must not start another run at the next hourly look, or after that rest.
-    if (moves === 0 && prior.wokeAt !== null && sameRows(work, prior.work)) {
+    const onlyOldWaits = moves === 0 && work.length > 0 && prior.wokeAt !== null && noNewRows(work, prior.work);
+    if (onlyOldWaits) {
       wake = false;
       rested = true;
     }
@@ -220,7 +221,9 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
     const keep = (wokeAt) => sql.exec("UPDATE ws_work_wakes SET woke_at = ?, work = ?, still = ?, rested = ? WHERE bot = ?", wokeAt, JSON.stringify(work), still, rested ? 1 : 0, bot);
     if (!wake) {
       // The list as it stands now the run is over is what a later change is told from.
-      if (work.length === 0 || (rested && Number(row.rested) !== 1)) keep(work.length === 0 ? null : row.woke_at);
+      // A wait that left is dropped from the list, so it counts as new if it comes back.
+      const left = onlyOldWaits && work.length < prior.work.length;
+      if (work.length === 0 || left || (rested && Number(row.rested) !== 1)) keep(work.length === 0 ? null : row.woke_at);
       return { bot, woke: false, why: work.length === 0 ? "no_work" : "left", work: work.length, soonestDue: due };
     }
     const answer = await tell({ type: "work", bot, plan });

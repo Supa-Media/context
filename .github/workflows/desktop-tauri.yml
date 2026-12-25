@@ -19,6 +19,7 @@ on:
       - "apps/desktop/src/core/shell/bridge.ts"
       - "packages/desktop-bridge/**"
       - ".github/workflows/desktop-tauri.yml"
+      - ".github/workflows/sign-desktop-tauri-preview.yml"
   workflow_dispatch:
 
 permissions:
