@@ -299,9 +299,6 @@ test("a bot that needs secrets starts a helper only on a computer kept for its p
   for (const machineId of ["mac_nora", "any"]) {
     const { s, said } = await start(kept, { machineId });
     assert.equal(said.ok, true, JSON.stringify(said));
-    // Its half hour and its own hour's grant are what a helper has anywhere.
-    assert.equal(said.deadline, s.w.clock.at + 30 * 60_000);
-    assert.equal(s.calls.some(([, , body]) => body.long), false);
     for (const [options, on] of [[{}, flags], [kept, ON]]) {
       const refused = await start(options, { machineId }, on);
       assert.deepEqual(refused.said, { ok: false, code: "needsSecrets" });
@@ -538,6 +535,35 @@ test("a turn's thread tools are checked before anything starts", async () => {
   for (const workTools of bad) assert.equal((await w.ask("assign", turnOf({ workTools }), turnBot())).error_description, "workTools", JSON.stringify(workTools).slice(0, 60));
   assert.equal((await w.ask("assign", turnOf({ system: undefined }), turnBot())).error_description, "system");
   assert.deepEqual([w.sent().length, w.live.size], [0, 0]);
+});
+
+test("a helper lasts two hours only on a computer kept for its person's bots, its grant and logins as long", async () => {
+  const HOUR = 60 * 60_000;
+  const flags = [...TURNS, "bots.dedicated-computers"];
+  const kept = { bots: "mine", dedicated: true };
+  const start = async (mac, make, on = flags, ttl = 2 * HOUR) => {
+    forgetPlaces();
+    const s = await setup({ mac });
+    s.controlPlane.grantSays = { expiresAt: s.w.clock.at + ttl };
+    const said = await s.ask("assign", make(s), bot("ledger", { flags: on }));
+    assert.equal(said.ok, true, JSON.stringify(said));
+    const [assign] = s.sent();
+    const { deadline } = s.w.machines.run(said.runId);
+    // One end for all of it: what the caller is told, what the runner is sent, and the run its logins are checked against.
+    assert.deepEqual([assign.deadline, deadline], [said.deadline, said.deadline]);
+    assert.ok(assign.grant.expiresAt >= said.deadline, "the grant is good to the end");
+    return { minutes: (said.deadline - s.w.clock.at) / 60_000, long: s.calls[0][2].long === true };
+  };
+  const helper = (body) => (s) => s.helper({ deadline: s.w.clock.at + 9 * HOUR, ...body });
+  for (const machineId of ["mac_nora", "any"]) {
+    assert.deepEqual(await start(kept, helper({ machineId })), { minutes: 120, long: true });
+    assert.deepEqual(await start({ bots: "mine" }, helper({ machineId })), { minutes: 30, long: false }, "a computer she also uses");
+    assert.deepEqual(await start(kept, helper({ machineId }), TURNS), { minutes: 30, long: false }, "with the switch off");
+  }
+  assert.deepEqual(await start(kept, (s) => s.helper({ deadline: s.w.clock.at + 5 * 60_000 })), { minutes: 5, long: true });
+  assert.deepEqual(await start({ ...kept, limits: { longestRunMs: 45 * 60_000 } }, helper()), { minutes: 45, long: true }, "never past its owner's longest run");
+  assert.deepEqual(await start(kept, helper(), flags, HOUR), { minutes: 60, long: true }, "never past its grant");
+  assert.deepEqual(await start(kept, (s) => turnOf({ deadline: s.w.clock.at + 9 * HOUR })), { minutes: 30, long: false }, "a turn is short anywhere");
 });
 
 for (const kind of ["helper", "turn"]) test(`a ${kind} has its own run's logins, by the bot's approved version and its own grant`, async () => {

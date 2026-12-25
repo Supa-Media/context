@@ -167,7 +167,7 @@ const SETTLED: Duration = Duration::from_secs(10 * 60);
 
 /// `context-machine guard`, as root: starts the keeper and the worker, starts them again when either ends, and keeps
 /// the program up to date.
-pub async fn guard(person: &str) -> Result<()> {
+pub async fn guard(person: &str, server: bool) -> Result<()> {
     need_root("the system service")?;
     let exe = update::this_exe()?;
     account::only_root_writes(&exe)?;
@@ -187,7 +187,7 @@ pub async fn guard(person: &str) -> Result<()> {
     let mut failures = 0;
     loop {
         let since = Instant::now();
-        let (mut keep, mut work) = start(&exe, &keeper, &person, &p.state)?;
+        let (mut keep, mut work) = start(&exe, &keeper, &person, &p.state, server)?;
         let stopping = tokio::select! {
             s = keep.wait() => { eprintln!("the keeper ended ({})", how(s)); false }
             s = work.wait() => { eprintln!("the worker ended ({})", how(s)); false }
@@ -218,10 +218,16 @@ fn how(status: std::io::Result<std::process::ExitStatus>) -> String {
     status.map_or_else(|e| e.to_string(), |s| s.to_string())
 }
 
-fn start(exe: &Path, keeper: &Account, person: &Account, state: &Path) -> Result<(Child, Child)> {
+fn start(
+    exe: &Path,
+    keeper: &Account,
+    person: &Account,
+    state: &Path,
+    server: bool,
+) -> Result<(Child, Child)> {
     // Neither end has a name: only these two processes ever hold one.
     let (a, b) = std::os::unix::net::UnixStream::pair()?;
-    let keep = as_account(exe, keeper, Some(state), &["keep"])
+    let keep = as_account(exe, keeper, Some(state), keep_args(server))
         .stdin(Stdio::from(OwnedFd::from(a)))
         .spawn()
         .context("start the keeper")?;
@@ -238,6 +244,15 @@ fn start(exe: &Path, keeper: &Account, person: &Account, state: &Path) -> Result
         .spawn()
         .context("start the worker")?;
     Ok((keep, work))
+}
+
+/// What the keeper is told: whether this computer is a server comes from root's own service file, never from the worker.
+fn keep_args(server: bool) -> &'static [&'static str] {
+    if server {
+        &["keep", "--server"]
+    } else {
+        &["keep"]
+    }
 }
 
 /// Asks it to end, then ends it.
@@ -291,6 +306,7 @@ pub async fn install(
     person: Option<&str>,
     endpoint: Option<&str>,
     name: Option<&str>,
+    server: bool,
 ) -> Result<()> {
     let platform = service::platform().context("this system has no service the runner knows")?;
     if account::uid() != 0 {
@@ -312,6 +328,13 @@ pub async fn install(
         person.name
     );
     println!("This computer's key goes in a separate system account, where no bot can read it. That is what the administrator password is for, and it is asked for only now.");
+    // Installing again never turns a server back into somebody's own computer by leaving a word out.
+    let server = if !server && service::system_is_server()? {
+        println!("This computer stays a server, as it was set up. To change that, run `service uninstall --system` first.");
+        true
+    } else {
+        server
+    };
     let p = places();
     let keeper = account::ensure_system(p.account)?;
     place_program(&update::this_exe()?, &p)?;
@@ -339,8 +362,8 @@ pub async fn install(
         .await
         .is_ok_and(|s| s.success());
     let body = match platform {
-        Platform::Linux => service::guard_unit(&p.exe, &person.name)?,
-        Platform::Mac => service::guard_plist(&p.exe, &person.name)?,
+        Platform::Linux => service::guard_unit(&p.exe, &person.name, server)?,
+        Platform::Mac => service::guard_plist(&p.exe, &person.name, server)?,
     };
     service::start_system(&body)?;
     println!();
@@ -450,6 +473,12 @@ mod tests {
         assert_eq!(pause(1), Duration::from_secs(5));
         assert_eq!(pause(2), Duration::from_secs(10));
         assert_eq!(pause(40), Duration::from_secs(300));
+    }
+
+    #[test]
+    fn a_server_is_said_to_the_keeper() {
+        assert_eq!(keep_args(true), ["keep", "--server"]);
+        assert_eq!(keep_args(false), ["keep"]);
     }
 
     #[test]

@@ -36,6 +36,7 @@ BIN_DIR="$INSTALL_DIR/bin"
 VERSION="${CONTEXT_MACHINE_VERSION:-}"
 SERVICE=""
 PERSON=""
+SERVER=""
 
 die() {
   echo "install.sh: $*" >&2
@@ -69,8 +70,12 @@ while [ $# -gt 0 ]; do
       PERSON="$2"
       shift 2
       ;;
+    --server)
+      SERVER=1
+      shift
+      ;;
     -h|--help)
-      echo "usage: install.sh [--version X] [--service[=user|system]] [--for NAME]   (X is 0.1.0 or machine-runner-v0.1.0)"
+      echo "usage: install.sh [--version X] [--service[=user|system]] [--for NAME] [--server]   (X is 0.1.0 or machine-runner-v0.1.0)"
       exit 0
       ;;
     *)
@@ -93,6 +98,7 @@ fi
 # `curl -q` below: nor does curl read a settings file of theirs.
 command -v curl >/dev/null 2>&1 || die "curl is required"
 [ -z "$PERSON" ] || [ "$SERVICE" = "system" ] || die "--for goes with --service=system"
+[ -z "$SERVER" ] || [ "$SERVICE" = "system" ] || die "--server goes with --service=system"
 
 # Work out the release tag: pinned, or the newest machine-runner-v* release.
 if [ -n "$VERSION" ]; then
@@ -173,6 +179,7 @@ if [ "$SERVICE" = "system" ]; then
   esac
   set -- service install --system
   [ -z "$PERSON" ] || set -- "$@" --for "$PERSON"
+  [ -z "$SERVER" ] || set -- "$@" --server
   # Its folder is root's to clean up, whatever happens in it.
   ./context-machine "$@"
   exit 0

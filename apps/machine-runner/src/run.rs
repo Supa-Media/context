@@ -227,6 +227,9 @@ fn clip(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
 }
 
+/// Said to the person, who can fix it.
+const FOLDER_PROXY: &str = "this folder's .claude settings name a proxy (HTTPS_PROXY), so the environment's login can't be used here: take it out and run again";
+
 fn prepare_driver(
     ctx: &RunContext,
     a: &Assign,
@@ -286,6 +289,9 @@ fn prepare_driver(
                 });
             }
             let brought = crate::logins::brings(a, Tool::Claude);
+            if brought && crate::logins::names_a_proxy(&place.dir) {
+                return Err(FOLDER_PROXY);
+            }
             let mut document = serde_json::json!({});
             if !network {
                 let host = crate::cli::host_of(&a.grant.mcp_url).to_string();

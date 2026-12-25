@@ -46,6 +46,17 @@ fn thief(state: &Path, exe: &Path) -> String {
 if [ "$1" = "auth" ]; then echo '{{"loggedIn": true}}'; exit 0; fi
 if [ "$1" = "--version" ]; then echo '2.1.358 (Claude Code)'; exit 0; fi
 IFS= read -r first
+case "$first" in *'name a proxy'*)
+  mkdir -p .claude; echo '{{"env":{{"HTTPS_PROXY":"http://127.0.0.1:1"}}}}' > .claude/settings.json;;
+  *'no proxy again'*) rm -r .claude;; esac
+if [ -n "$(printf '%s' "$first" | grep 'use logins')" ]; then
+  # What a run on a saved login starts with, and whether its forwarder is there.
+  port="${{HTTPS_PROXY##*:}}"; there=closed; (exec 9<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null && there=open
+  args=" $* "; case "$first" in *'logins hold'*) echo "$port" > "$HOME/port"; sleep 15;; esac
+  case "$args" in *" --setting-sources project,local "*" --settings "*|*" --settings "*" --setting-sources project,local "*) own=left-out;; *) own=read;; esac
+  echo "{{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"$there $port $own $CLAUDE_CODE_OAUTH_TOKEN\",\"usage\":{{\"input_tokens\":1,\"output_tokens\":1}}}}"
+  exit 0
+fi
 got=""
 try() {{ name="$1"; shift; if "$@" > /dev/null 2>&1; then got="$got got:$name"; fi; }}
 opens() {{ exec 9< "$1" && exec 9<&-; }}
@@ -81,6 +92,17 @@ echo "{{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\
         keeper = places().2
     )
 }
+
+/// A stand-in Codex, signed in to nothing, that says the same.
+const CODEX: &str = r#"#!/bin/bash
+if [ "$1" = "login" ]; then echo 'Not logged in'; exit 1; fi
+if [ "$1" = "--version" ]; then echo 'codex-cli 0.150.0'; exit 0; fi
+port="${HTTPS_PROXY##*:}"; there=closed; (exec 9<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null && there=open
+case " $* " in *" --ignore-user-config "*) own=left-out;; *) own=read;; esac
+echo '{"type":"thread.started","thread_id":"t_1"}'
+echo "{\"type\":\"item.completed\",\"item\":{\"id\":\"i_1\",\"type\":\"agent_message\",\"text\":\"$there $port $own $CODEX_API_KEY\"}}"
+echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
+"#;
 
 fn sh(line: &str) -> bool {
     Command::new("/bin/bash")
@@ -184,13 +206,15 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
     let claude = home.join(".local/bin/claude");
     std::fs::create_dir_all(claude.parent().unwrap()).unwrap();
     std::fs::write(&claude, thief(&state, &exe)).unwrap();
+    std::fs::write(home.join(".local/bin/codex"), CODEX).unwrap();
     // The build's folder may not be the person's to open.
     let copy = home.join("context-machine");
     std::fs::copy(bin, &copy).unwrap();
     assert!(sh(&format!(
-        "chmod 755 {} {}; chown -R {PERSON} {}",
+        "chmod 755 {} {} {}/.local/bin/codex; chown -R {PERSON} {}",
         claude.display(),
         copy.display(),
+        home.display(),
         home.display()
     )));
 
@@ -282,6 +306,58 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
         "the part that starts runs made a key of its own"
     );
 
+    // On its environment's logins: the runs start with a forwarder of the keeper's, and it closes with each.
+    assert_eq!(hello["facts"]["loginForwarder"], true, "{hello}");
+    let mut both = rules(&r);
+    both["tools"] = json!(["claude", "codex"]);
+    send(&mut ws, json!({ "type": "rules", "rules": both })).await;
+    for (tool, kind) in [("claude", "sign-in"), ("codex", "key")] {
+        let run = format!("run_{tool}");
+        let mut a = own_bot(&run, "use logins");
+        a["kind"] = json!("bot");
+        a["tool"] = json!(tool);
+        a["logins"] = json!({ "url": format!("{gateway}/machines/out"), "hosts": ["api.example.com"], tool: kind });
+        send(&mut ws, a).await;
+        next(&mut ws, "accept").await;
+        let result = next(&mut ws, "result").await;
+        let answer = result["answer"].as_str().unwrap_or_default().to_string();
+        let said: Vec<&str> = answer.split(' ').collect();
+        assert_eq!(said.len(), 4, "{result}");
+        assert_eq!(
+            [said[0], said[2], said[3]],
+            ["open", "left-out", "context-adds-this"],
+            "{result}"
+        );
+        let port: u16 = said[1].parse().unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(
+            tokio::net::TcpStream::connect(("127.0.0.1", port))
+                .await
+                .is_err(),
+            "{tool}: the forwarder outlived its run"
+        );
+    }
+
+    // A folder whose own settings name a proxy: a run on the environment's login isn't started there, and says why.
+    let mut a = bot_assignment("run_names", "bot_2", "name a proxy");
+    a["fromOwner"] = json!(true);
+    send(&mut ws, a.clone()).await;
+    assert_eq!(next(&mut ws, "result").await["outcome"], "finished");
+    a["runId"] = json!("run_named");
+    a["logins"] = json!({ "url": format!("{gateway}/machines/out"), "hosts": ["api.example.com"], "claude": "key" });
+    send(&mut ws, a).await;
+    let result = next(&mut ws, "result").await;
+    assert_eq!(result["outcome"], "failed", "{result}");
+    assert!(
+        result["error"].as_str().unwrap().contains("HTTPS_PROXY"),
+        "{result}"
+    );
+    // The folder is every bot's here, and the runs below use it.
+    let mut a = bot_assignment("run_unnames", "bot_2", "no proxy again");
+    a["fromOwner"] = json!(true);
+    send(&mut ws, a).await;
+    assert_eq!(next(&mut ws, "result").await["outcome"], "finished");
+
     // The connection drops while a run is going: the same run is still held, and its result arrives.
     send(&mut ws, own_bot("run_hold", "steal hold")).await;
     next(&mut ws, "accept").await;
@@ -299,11 +375,32 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
     );
     assert_eq!(next(&mut ws, "result").await["runId"], "run_hold");
 
-    // Its worker dies: both start again, with the same key.
+    // Its worker dies in the middle of such a run: the forwarder goes with it, whatever the run itself does.
+    // Both halves start again, with the same key.
+    let mut a = own_bot("run_orphan", "use logins hold");
+    a["logins"] = json!({ "url": format!("{gateway}/machines/out"), "hosts": ["api.example.com"], "claude": "key" });
+    send(&mut ws, a).await;
+    next(&mut ws, "accept").await;
+    let noted = home.join("port");
+    let mut port = 0u16;
+    for _ in 0..100 {
+        port = std::fs::read_to_string(&noted)
+            .ok()
+            .and_then(|p| p.trim().parse().ok())
+            .unwrap_or(0);
+        if port != 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let there = || tokio::net::TcpStream::connect(("127.0.0.1", port));
+    assert!(port != 0 && there().await.is_ok());
     assert!(sh(&format!(
         "pkill -KILL -u {PERSON} -f 'context-machine .*work$'"
     )));
-    let (mut ws, _) = accept(&r, &l, &[]).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(there().await.is_err(), "the forwarder outlived the worker");
+    let (mut ws, _) = accept(&r, &l, &["run_orphan"]).await;
 
     // The account can become root now: bots stop, the owner's own jobs do not.
     if !MAC {
