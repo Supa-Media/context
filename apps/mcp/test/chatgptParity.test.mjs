@@ -3,7 +3,10 @@ import { chatgptOperations, chatgptCoverage } from "../src/mcp/chatgpt/operation
 import { chatgptTools, operationSchema } from "../src/mcp/chatgpt/tools.js";
 import { directoryTools } from "../src/mcp/directoryTools.js";
 import { unsupportedKeywords } from "../src/toolArguments.js";
-import { answerInChatgptNames, ANSWER_WORDS, inChatgptNames, REFUSAL_WORDS } from "../src/mcp/chatgpt/names.js";
+import { answerInChatgptNames, ANSWER_WORDS, fetchedInChatgptNames, inChatgptNames, OPERATION_WORDS, REFUSAL_WORDS } from "../src/mcp/chatgpt/names.js";
+import { systemFoldersSection } from "../src/orient/systemFolders.js";
+import { toolSiteAction } from "../src/tools/notes/site.js";
+import { toolReadEmail } from "../src/tools/emailRead.js";
 import { ACTIONS } from "../src/tools/v2/actions.js";
 import { toolAppRead } from "../src/tools/apps.js";
 import { toolConnectApp } from "../src/tools/connectors.js";
@@ -82,7 +85,7 @@ const familyCalls = new RegExp([
   ...families.map(family => `(?<!\\w)\`?${family}\`? (?:with )?(?:action )?\`?(?:${Object.keys(ACTIONS[family]).filter(action => family === "manage" || action.includes("_")).join("|")})(?!\\w)`),
   `(?<!\\w)(?:${families.join("|")}) action(?!\\w)`, `(?<!\\w)with (?:${families.join("|")})(?!\\w)`, "browse download",
   // The six tools as calls: `fetch` is offered here too, but takes an id and no args.
-  "(?<!\\w)(?:write|manage|send|search) \\{", "(?<!\\w)fetch \\{(?! id: \"[^\"\\n]*\" \\})", "write_note's", "(?<!\\w)share=", "(?<!\\w)args: \\{",
+  "(?<!\\w)(?:write|manage|send|search) \\{", "(?<!\\w)fetch \\{(?! id: \"[^\"\\n]*\" \\})", "write_note's", "(?<!\\w)share=", "(?<!\\w)args:? \\{",
 ].join("|"), "g");
 const staleNames = value => { const words = typeof value === "string" ? value : JSON.stringify(value); return [...words.matchAll(wholeNames), ...words.matchAll(familyCalls)].map(m => m[0]); };
 for (const name of ["vault_add_link", "vault_list", "app_read", "write_note", "google_chat", "calendar_event"]) assert.ok(unavailable.includes(name), `${name} is not offered to ChatGPT, so the sweep must look for it`);
@@ -171,7 +174,22 @@ function wrongOptions(words, tools, own = null) {
       wrong.push(...options.map(key => `${tool.name}: ${key}`).filter(each => !ABOUT_ANOTHER_CALL.has(each)));
     }
   }
-  for (const [family] of words.matchAll(/(?<!\w)fetch [a-z]+:/g)) if (UNFETCHABLE.has(family)) wrong.push(`fetch: ${family.slice(6)}`);
+  for (const [family] of words.matchAll(/(?<!\w)fetch [a-z]+:(?!\d|YYYY)/gi)) if (UNFETCHABLE.has(family.toLowerCase())) wrong.push(`fetch: ${family.slice(6)}`);
+  // The part 3 retest (2026-12-25): `fetch` takes an id, so nothing is "used through fetch on" a site.
+  if (/(?<!\w)through fetch on(?!\w)/.test(words)) wrong.push("fetch: on");
+  // Where an etag goes back to: each tool named has to take one.
+  for (const [, said] of words.matchAll(/etag back to ((?:[a-z_]+(?:, | or | and ))*[a-z_]+)/g)) {
+    wrong.push(...said.split(/, | or | and /).filter(name => byName.has(name) && !fieldNames(byName.get(name).inputSchema).includes("expected_etag")).map(name => `${name}: expected_etag`));
+  }
+  // An operation's own name: there is no `action` to give, and `status` or `check` is a tool.
+  if (own && !own.inputSchema.properties.action) wrong.push(...[...words.matchAll(/(?<!\w)action "([a-z_]+)"/g)].map(m => `${own.name}: ${m[1]}`));
+  for (const [, verb] of words.matchAll(/(?<!\w)call (status|check|publish|history|domain) first/g)) wrong.push(`call: ${verb}`);
+  if (/(?<!\w)a site (?:status|check)(?!\w)|with site status/.test(words)) wrong.push("site: status or check");
+  // A field named beside another: "(or new_start)", "and a revision".
+  if (own) {
+    const here = new Set(fieldNames(own.inputSchema));
+    wrong.push(...[...words.matchAll(/\(or ([a-z]+_[a-z_]+)\)|(?<!\w)and a (revision)(?!\w)/g)].map(m => m[1] ?? m[2]).filter(key => !here.has(key)).map(key => `${own.name}: ${key}`));
+  }
   if (own) {
     wrong.push(...unofferedOptions(words, own));
     // "pass from and to", "pass grep": an argument the same tool takes from other clients, and not here.
@@ -475,11 +493,12 @@ assert.match(versions, /; put one back by saving its text with update_note\.$/);
 assert.deepEqual(staleNames(versions), [], versions);
 const sourceWords = [new URL("../src/", import.meta.url), new URL("../../../packages/shared/src/texContract/", import.meta.url)]
   .flatMap(root => readdirSync(root, { recursive: true }).filter(file => /\.c?js$/.test(file) && !file.startsWith("mcp/chatgpt/")).map(file => readFileSync(new URL(file, root), "utf8")))
-  .join("\n").replace(/["'`]\s*\+\s*["'`]/g, "").replaceAll('\\"', '"');
+  .join("\n").replace(/["'`]\s*\+\s*["'`]/g, "").replaceAll('\\"', '"').replaceAll("\\'", "'");
 for (const words of REFUSAL_WORDS) {
   assert.ok(sourceWords.includes(words), `no refusal says this any more: ${words}`);
   assert.deepEqual(staleNames(inChatgptNames(words)).filter(name => !["calendar_event", "google_chat", "forward_rule"].includes(name)), [], words);
 }
+for (const [from] of Object.values(OPERATION_WORDS).flat()) assert.ok(sourceWords.includes(from), `no refusal says this any more: ${from}`);
 // The same words, for refusals this harness cannot reach: no option that no operation here takes.
 const everyField = new Set(allTools.flatMap(t => fieldNames(t.inputSchema)));
 for (const words of REFUSAL_WORDS) {
@@ -487,7 +506,7 @@ for (const words of REFUSAL_WORDS) {
   // Listed because it is reworded: one that comes back as it was has lost its rewording. A tool's own name is swapped for the operation's later.
   if (!/calendar_event|google_chat|forward_rule/.test(words)) assert.notEqual(said, words, `listed as reworded, and is not: ${words}`);
   for (const [, key] of said.matchAll(/(?<![\w"-])([a-z_]+): (?=true\b|false\b|["[{<])/g)) assert.ok(everyField.has(key), `${key}: ${said}`);
-  assert.doesNotMatch(said, /fetch calendar:|\bargs \{|\bsite: \{|with site /, said);
+  assert.doesNotMatch(said, /[Ff]etch calendar:|\bargs \{|\bsite: \{|with site /, said);
 }
 assert.match(explicitWords(invitationsSection([{ slug: "sample", name: "Sample", role: "editor" }])), /On their yes, join_workspace \{ workspace, answer: "join", person_said: their words \};/);
 // Website and workspace answers, which this harness is refused: the sentence as its source writes it, inside a person's words.
@@ -614,6 +633,77 @@ const unauthenticated = await worker.fetch(new Request("https://x/mcp/chatgpt/v2
 assert.equal(unauthenticated.status, 401);
 assert.match(unauthenticated.headers.get("WWW-Authenticate"), /oauth-protected-resource\/mcp\/chatgpt\/v2/);
 assert.ok(chatgptOperations().length > 50);
+
+/*
+  THE PART 3 RETEST (2026-12-25), and the same faults beside them.
+
+  Each was read off production: a description that sent an etag to `create_note`, the second and third `manage` lines of an
+  overview, website refusals naming `action` and `status`, a length field naming `new_start` on a create, and `fetch` answers
+  asking for arguments `fetch` does not have. Each is read here from what the tool lists or answers.
+*/
+// Two workspaces that miss folders put the same line in one overview more than once.
+const missingFolders = systemFoldersSection({ jobs: { inbox: "inbox" }, folders: [] });
+assert.equal(missingFolders.split("`manage` action `folder_job`").length, 2, "the line this test repeats");
+const overview = asChatgpt("orient", { content: [{ type: "text", text: [missingFolders, missingFolders, missingFolders].join("\n\n") }] });
+assert.deepEqual(staleNames(overview), [], overview);
+assert.equal(overview.split("`set_folder_job`").length, 4, overview);
+// Website refusals, as a first try meets them.
+for (const [name, args] of [
+  ["check_website", { inspect: "x" }],
+  ["read_website_history", { inspect: "x" }],
+  ["read_website_history", { revision: -1 }],
+  ["publish_website", { draft: "x" }],
+  ["screenshot_website", { page: "x" }],
+  ["connect_website_domain", { hostname: "two words" }],
+]) {
+  const refused = await call(name, args);
+  const said = refused.content[0].text;
+  assert.equal(refused.isError, true, `${name}: ${said}`);
+  assert.deepEqual([...staleNames(said), ...wrongOptions(said, listed, sampleTool(name))], [], `${name}: ${said}`);
+}
+// The history of one version, which says how to put it back.
+const version = { revision: 3, publishedAt: 0, addedSince: [], withheld: 0, more: [], files: [{ path: "website/index.md", text: "To roll back, write each file below with write " }] };
+const history = asChatgpt("read_website_history", await toolSiteAction({ site: async () => ({ version }) }, { site: { action: "history", revision: 3 } }));
+assert.deepEqual(staleNames(history.split("\n")[0]), [], history);
+assert.ok(history.endsWith("To roll back, write each file below with write \n````"), "a page keeps its own words");
+/*
+  `fetch` takes an id and nothing else, so no answer to it may ask for more. Every keyword id its source routes is read,
+  for both connections, and a long note, whose answer says where it reads on.
+*/
+const keywordIds = [...readFileSync(new URL("../../../packages/shared/src/texContract/v2SearchFetch.cjs", import.meta.url), "utf8").matchAll(/^  "([a-z]+:)": \{ name/gm)].map(m => m[1]);
+assert.ok(keywordIds.includes("calendar:") && keywordIds.includes("notes:") && keywordIds.includes("vault:"), keywordIds.join(" "));
+for (const token of ["priv-token", "team-token"]) {
+  const tools = (await rpc("tools/list", {}, token)).tools;
+  for (const id of [...keywordIds.filter(each => each !== "apps:"), "calendar:2027-01-04", "chat:spaces/sample", "tex/picture.png", "email:a@example.com/sample"]) {
+    const answer = (await call("fetch", { id }, token)).content[0].text;
+    assert.doesNotMatch(answer, /missing required argument/, `${token} ${id}: ${answer}`);
+    assert.deepEqual([...staleNames(answer), ...wrongOptions(answer, tools)], [], `${token} ${id}: ${answer}`);
+  }
+}
+assert.match(text(await call("fetch", { id: "calendar:" })), /calendar:YYYY-MM-DD.*read_calendar with date/);
+assert.match(text(await call("fetch", { id: "@primary/calendar:" })), /read_calendar with date|no access/);
+assert.equal((await call("create_note", { path: "tex/very-long.md", content: `# Long\n\n## Part\n${"word word word word word word word word\n".repeat(3000)}` })).isError, undefined);
+for (const id of ["tex/very-long.md", "tex/very-long.md#Part"]) {
+  const long = (await call("fetch", { id })).structuredContent.text;
+  assert.match(long, /^more: read_note with this path and lines: /m, long.slice(0, 600));
+}
+// A saved key's line, which only a vault with entries says.
+const keyLine = "- Sample (secret, usable through fetch on api.example.com) id: sample";
+assert.ok(readFileSync(new URL("../src/tools/vault.js", import.meta.url), "utf8").includes(", usable through fetch on "));
+for (const said of [asChatgpt("list_saved_credentials", { content: [{ type: "text", text: keyLine }] }), fetchedInChatgptNames("vault:", keyLine)]) {
+  assert.equal(said, "- Sample (secret, its key is only for api.example.com) id: sample");
+}
+// An email with an attachment, and where a long one reads on.
+const mailStore = { email: { read: async () => ({ ok: true, message: { address: "a@example.com", date: "d", from: "f", to: "t", subject: "s", text: "body", attachments: [{ filename: "a.pdf" }] } }) } };
+const emailSaid = await toolReadEmail(mailStore, { id: "email:a@example.com/sample" });
+assert.ok(text(emailSaid).includes("args { attachment"), "other clients keep their own words");
+for (const said of [asChatgpt("read_email", emailSaid), fetchedInChatgptNames("email:a@example.com/sample", text(emailSaid))]) {
+  assert.match(said, /To read one, call read_email with this id and attachment: its number\./);
+}
+assert.equal(
+  fetchedInChatgptNames("email:a@example.com/sample", 'more: fetch id "email:a@example.com/sample" with args { attachment: 1, start: 9 }'),
+  'more: read_email { id: "email:a@example.com/sample", attachment: 1, start: 9 }',
+);
 
 /*
   WHAT THESE ENDPOINTS ADVERTISE IS WHAT THE VALIDATOR ENFORCES.
