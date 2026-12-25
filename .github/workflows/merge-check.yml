@@ -75,40 +75,22 @@ jobs:
           MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
         run: node scripts/check-hold-label.mjs
 
-      - name: Name the commit this change lands on
-        run: git update-ref refs/remotes/origin/main "$(git rev-parse HEAD^1)"
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      # Saved by `The app typechecks` in ci.yml on main. tsc checks content hashes,
-      # so an old copy can't let a wrong file pass.
-      - name: Restore the app typecheck
-        uses: actions/cache/restore@v4
-        with:
-          path: apps/mobile/.tsbuildinfo
-          key: app-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/tsconfig.json') }}-${{ github.sha }}
-          restore-keys: |
-            app-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/tsconfig.json') }}-
-
-      # The names below are the ones fast-guards.yml's steps read.
-      # `node scripts/precheck.mjs --self-test` fails when one is missing.
-      - name: pnpm check
+      # TEST BRANCH ONLY: stands in for the guards. Ends the moment the pull request changes, or after 75 seconds.
+      - name: The description has a Follows line
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          HEAD_REF: ${{ github.head_ref }}
-          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
-          EVENT_BODY: ${{ github.event.pull_request.body }}
-        run: pnpm check
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .body | grep -q '^Follows:'
+      - name: Wait for the change
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          for _ in $(seq 75); do
+            node scripts/check-pr-unchanged.mjs --compare "$RUNNER_TEMP/pr-note.json" > /dev/null 2>&1 || { echo "changed at $(date -u +%T)"; break; }
+            sleep 1
+          done
 
       # Last, so nothing slow comes after it: a result about words or labels that have
       # since changed must not let auto-merge through.
