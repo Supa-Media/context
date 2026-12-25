@@ -561,6 +561,7 @@ test/texSession.test.mjs
 test/texNightlyDoor.test.mjs
 test/texWorkerSeals.test.mjs
 test/vaultTypeGroup.test.mjs
+test/vaultTypeOneToOne.test.mjs
 test/texRoutineDoor.test.mjs
 test/texLabCounts.test.mjs
 test/texLabLedger.test.mjs
