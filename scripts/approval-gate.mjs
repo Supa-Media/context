@@ -4,14 +4,17 @@
  * (Torvalds and Bug Basher, 2026-12-25; docs/decisions/repository-and-review.md, "Large changes wait for their
  * approvals"). Three Size L changes had merged with none that morning (context#2014, #1537, #2020).
  *
- * One line, alone, in a comment or a review on the pull request:
+ * The first line of a comment or a review on the pull request, as plain text:
  *
  *   Approved: <40-character commit> by <name>
- *   Blocked: <commit> by <name>                      holds it until that name approves
  *   Urgent: <40-character commit> by <name>, because <reason>    one approver is enough
  *
- * L needs two names. M and S need none here: M's approval is on its brief. A name counts when `.github/approvers.json` lists it and it wrote none of the
- * pull request's commits. The size is the largest of: what the files say (`pr-size.mjs`), what the description says,
+ * and, anywhere in one:
+ *
+ *   Blocked: <commit> by <name>                      holds it until that name approves
+ *
+ * L needs two names. M and S need none here: M's approval is on its brief. A name counts when
+ * `.github/approvers.json` lists it and it wrote none of the pull request's commits. The size is the largest of: what the files say (`pr-size.mjs`), what the description says,
  * and what it ever said. A missing line is held. An exact undo of a commit main took in the last 24 hours
  * passes, unless that commit was itself a revert.
  *
@@ -40,45 +43,71 @@ export const TESTS_STEP = "pnpm check";
 export const CHECK_NAME = "Merge check";
 const MAX_ATTEMPTS = 20;
 
-const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+/** Names are the same whatever sits between their words: "Tex Worker", "tex-worker". */
+const letters = (name) => String(name ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const sameName = (a, b) => letters(a) !== "" && letters(a) === letters(b);
 const bigger = (a, b) => (RANK[a] >= RANK[b] ? a : b);
 
-/** A line without its list marker, heading marks, bold or code marks. */
-const plain = (raw) => raw.trim().replace(/^(?:[-*+]|\d+[.)])\s+/, "").replace(/^#+\s+/, "").replace(/[*`]/g, "").trim();
-const OBJECTS = /^blocked\s*:/i;
-
 /**
- * The Approved, Blocked and Urgent lines in one comment. Quotes, code blocks and hidden text say nothing.
- * An approval has to be exact. An objection only has to name one of `approvers`, however it goes on, because one
- * that is missed lets the change through; one that names nobody listed comes back with no name.
+ * What one comment says: `{ says, notes }`. `says` holds at most one approval or urgent line, then any objections.
+ *
+ * Markdown is never interpreted, because every guess about it was a way to get this wrong. So the two are read in
+ * opposite ways, each failing towards "held":
+ *
+ * - An approval is the comment's first line, as plain text, with a blank line or nothing after it. Nothing comes
+ *   before it that could make it an example, a quote or code. A comment that approves for two names approves nothing.
+ * - An objection is found anywhere in the raw text, however it is decorated. Only a line quoted with ">" is left out.
+ *   One whose name can't be read holds until that comment is edited or deleted.
  */
-export function readLines(body, approvers) {
-  const shown = String(body ?? "")
-    .replace(/<!--[\s\S]*?(-->|$)/g, "")
-    .replace(/^ {0,3}(```|~~~)[\s\S]*?(^ {0,3}\1.*$|(?![\s\S]))/gm, "");
-  const names = approvers.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")).join("|");
-  const found = [];
-  for (const raw of shown.split(/\r?\n/)) {
-    const line = plain(raw);
-    if (OBJECTS.test(line)) {
-      const by = new RegExp(`\\bby\\s+(${names})(?![\\w-])`, "i").exec(line) ?? new RegExp(`(?<![\\w-])(${names})(?![\\w-])`, "i").exec(line);
-      found.push({ kind: "blocked", name: by ? by[1].replace(/\s+/g, " ") : "" });
+export function readComment(body, approvers) {
+  const says = [];
+  const notes = [];
+  const text = String(body ?? "").replace(/\r\n?|[\u2028\u2029]/g, "\n");
+  const lines = text.split("\n");
+  const names = approvers.map((name) => name.split(/\s+/).join("[^\\p{L}\\p{N}\\n]*")).join("|");
+  const whole = `(?<![\\p{L}\\p{N}])(${names})(?![\\p{L}\\p{N}])`;
+  const known = (found) => approvers.find((name) => sameName(name, found));
+
+  const [first, next = ""] = text.replace(/^(?:[ \t]*\n)+/, "").split("\n");
+  const match = /^(approved|urgent): ([0-9a-f]{40}) by ([a-z][a-z0-9 -]*?)(?:, because (\S.*?))?\.?[ \t]*$/i.exec(first);
+  const kind = match?.[1].toLowerCase();
+  const plain = match && next.trim() === "" && (kind === "urgent") === Boolean(match[4]);
+  const yes = lines.filter((line) => /(?<![\p{L}\p{N}])(?:approved|urgent)[^\p{L}\p{N}:：]*[:：]/iu.test(line));
+  const spokenFor = new Set(yes.flatMap((line) => [...line.matchAll(new RegExp(whole, "giu"))].map((found) => known(found[1]))));
+  if (plain && spokenFor.size < 2) says.push({ kind, sha: match[2].toLowerCase(), name: match[3], why: match[4] ?? "" });
+  else if (yes.some((line) => /[0-9a-f]{40}/i.test(line))) {
+    notes.push(
+      plain
+        ? "A comment with approval lines for two names doesn't count. Each approver posts their own."
+        : "An approval line doesn't count: it must be the first line of its comment, as plain text, with nothing or a blank line after it.",
+    );
+  }
+
+  for (const line of lines) {
+    // Whatever decorates the start: list and task marks, emphasis, tags, emoji (":no_entry:" too), entities.
+    let start = line;
+    for (let before = null; before !== start; ) {
+      before = start;
+      start = start.replace(/^(?:<\/?[a-z][^<>]*>|:[a-z0-9_+-]+:|&#?[a-z0-9]+;|\[x\]|\d+[.)]\s|\d\uFE0F?\u20E3|[^\p{L}\p{N}[:&<\d]+)/iu, "");
+      if (before === start && /^[[:&<]/.test(start)) start = start.slice(1);
+    }
+    const opens = /^blocked(?:[^\p{L}\p{N}:：]*[:：]|\s+at[^\p{L}\p{N}]+[0-9a-f]{7,40})/iu.test(start);
+    const by = `[^\\p{L}\\p{N}]by[^\\p{L}\\p{N}]+(${names})(?![\\p{L}\\p{N}])`;
+    // In the middle of a line ("Verdict: Blocked: …") it is one when it also says who by, or which commit.
+    const inside = opens ? null : new RegExp(`(?<![\\p{L}\\p{N}])blocked[^\\p{L}\\p{N}:：]*[:：].*?(?:${by}|(?<![0-9a-z])[0-9a-f]{7,40}(?![0-9a-z]))`, "iu").exec(line);
+    if (!opens && !inside) continue;
+    if (/^\s*>/.test(line)) {
+      notes.push('A quoted "Blocked:" line doesn\'t count. To object, post it outside a quote.');
       continue;
     }
-    // Only a full commit can approve.
-    const match = /^(approved|urgent):\s*([0-9a-f]{40})\s+by\s+([a-z][a-z0-9 -]*?)\s*(?:,\s*(.*)|\.)?$/i.exec(line);
-    if (!match) continue;
-    const kind = match[1].toLowerCase();
-    const why = /^because\s+(\S.*)$/i.exec(match[4] ?? "")?.[1] ?? "";
-    if (kind === "approved" && match[4]) continue; // "Approved: … by X, once Y is done" is a condition, not a yes.
-    if (kind === "urgent" && !why) continue;
-    found.push({ kind, sha: match[2].toLowerCase(), name: match[3], why });
+    const from = inside ? line.slice(inside.index) : start;
+    const sha = /(?<![0-9a-z])[0-9a-f]{7,40}(?![0-9a-z])/i.exec(from)?.[0].toLowerCase() ?? "";
+    const name = known((new RegExp(by, "iu").exec(from) ?? new RegExp(whole, "iu").exec(from))?.[1]);
+    if (name) says.push({ kind: "blocked", sha, name });
+    else if (/^blocked[^\p{L}\p{N}]+[0-9a-f]{7,40}\s+by\s+[\p{L}\p{N}]/iu.test(from)) notes.push('A "Blocked:" line names nobody in .github/approvers.json, so it doesn\'t count.');
+    else says.push({ kind: "unread" });
   }
-  // An objection inside a quote or a code block is most often a copy of an older one, so it is only mentioned.
-  const all = String(body ?? "").split(/\r?\n/).filter((raw) => OBJECTS.test(plain(raw.replace(/^[\s>]+/, "")))).length;
-  const unread = all - found.filter(({ kind }) => kind === "blocked").length;
-  if (unread > 0) found.push({ kind: "unread" });
-  return found;
+  return { says, notes };
 }
 
 /** One file's patch as hunks: where each starts, and its lines before and after. */
@@ -138,45 +167,66 @@ export function sizeOf({ body, earlier, files }) {
 }
 
 /**
+ * Whether a yes to `sha` takes back the same name's objection to `objected`: when it names the current commit, the
+ * one objected to, or a later one. A yes to an older commit says nothing about the newer one.
+ */
+function clears(sha, objected, { head, commits }) {
+  if (sha === head) return true;
+  if (!objected) return false;
+  if (sha.startsWith(objected)) return true;
+  const at = commits.findIndex((oid) => oid.startsWith(objected));
+  return at !== -1 && commits.indexOf(sha) > at;
+}
+
+/**
  * The verdict, `{ ok, lines }`. `pull` is what `readPull` gathers; `rules` is `.github/approvers.json`.
  */
 export function verdictOf(pull, rules) {
   const { head } = pull;
   if (!/^[0-9a-f]{40}$/.test(head ?? "")) throw new Error("the pull request's head commit could not be read");
-  if (rules.people.some((login) => same(login, pull.author))) return { ok: true, lines: [`${pull.author} is a person, not a bot, so the sizes don't apply.`] };
+  if (rules.people.some(({ id }) => id === pull.author.id)) return { ok: true, lines: [`${pull.author.login} is a person, not a bot, so the sizes don't apply.`] };
 
   const lines = [];
-  const listed = (name) => rules.approvers.find((known) => same(known, name));
+  const listed = (name) => rules.approvers.find((known) => sameName(known, name));
   const standing = new Map(); // name → the last thing they said that still counts
   const notes = [...pull.notes].sort((a, b) => a.at.localeCompare(b.at));
+  let unread = 0;
   for (const note of notes) {
-    if (!rules.accounts.some((login) => same(login, note.author))) continue; // anyone may comment on a public repository
-    for (const said of readLines(note.body, rules.approvers)) {
+    // Anyone may comment on a public repository. By id and type, because a login can be taken by someone else.
+    if (!rules.accounts.some(({ id, type }) => id === note.author?.databaseId && type === note.author?.__typename)) continue;
+    const { says, notes: remarks } = readComment(note.body, rules.approvers);
+    lines.push(...remarks);
+    for (const said of says) {
       if (said.kind === "unread") {
-        lines.push('A "Blocked:" line in a quote, a code block or hidden text doesn\'t count. To object, post it on a plain line.');
+        unread += 1;
         continue;
       }
       const name = listed(said.name);
       if (!name) {
-        if (said.kind === "blocked") lines.push('A "Blocked:" line names nobody in .github/approvers.json, so it doesn\'t count.');
-        else lines.push(`"${said.name}" is not in .github/approvers.json, so that line doesn't count.`);
+        lines.push(`"${said.name}" is not in .github/approvers.json, so that line doesn't count.`);
         continue;
       }
-      if (said.kind !== "blocked") {
-        // A yes to any commit takes back that name's own objection, even once a newer commit needs a new yes.
-        if (!note.edited && standing.get(name)?.kind === "blocked") standing.delete(name);
-        if (said.sha !== head) {
-          lines.push(`${name}'s line names ${said.sha.slice(0, 8)}, an older commit.`);
-          continue;
-        }
-        if (note.edited) {
-          lines.push(`${name}'s line is in an edited comment. Post it again as a new one.`);
-          continue;
-        }
-        if (pull.builders.some((builder) => same(builder, name))) {
-          lines.push(`${name} wrote part of this change, so that line doesn't count.`);
-          continue;
-        }
+      if (said.kind === "blocked") {
+        standing.set(name, said);
+        continue;
+      }
+      if (note.edited) {
+        lines.push(`${name}'s line is in an edited comment. Post it again as a new one.`);
+        continue;
+      }
+      if (note.state === "DISMISSED" || note.state === "CHANGES_REQUESTED") {
+        lines.push(`${name}'s line is in a review that was dismissed or asks for changes, so it doesn't count.`);
+        continue;
+      }
+      const objection = standing.get(name);
+      if (objection?.kind === "blocked" && clears(said.sha, objection.sha, pull)) standing.delete(name);
+      if (said.sha !== head) {
+        lines.push(`${name}'s line names ${said.sha.slice(0, 8)}, an older commit.`);
+        continue;
+      }
+      if (pull.builders.some((builder) => sameName(builder, name))) {
+        lines.push(`${name} wrote part of this change, so that line doesn't count.`);
+        continue;
       }
       standing.set(name, said);
     }
@@ -184,6 +234,10 @@ export function verdictOf(pull, rules) {
 
   const all = [...standing.entries()];
   const blocks = all.filter(([, said]) => said.kind === "blocked");
+  if (unread > 0) {
+    lines.push('Held: a comment has a "Blocked:" line that can\'t be read. Edit it to "Blocked: <commit> by <name>", or delete that comment if it isn\'t an objection.');
+    if (blocks.length === 0) return { ok: false, lines };
+  }
   if (blocks.length > 0) {
     for (const [name] of blocks) lines.push(`${name} has blocked it. Only ${name} can clear that, with "Approved: ${head} by ${name}".`);
     return { ok: false, lines };
@@ -197,7 +251,7 @@ export function verdictOf(pull, rules) {
   if (size === "M") lines.push("No approval is needed on the commit: M's approval is on its brief.");
   if (NEEDS[size] === 0) return { ok: true, lines };
   const known = [...rules.approvers, ...rules.bots];
-  if (!pull.builders.some((builder) => known.some((name) => same(name, builder)))) {
+  if (!pull.builders.some((builder) => known.some((name) => sameName(name, builder)))) {
     lines.push("Builder not named: no commit here names a bot, so this can't tell if an approver built it.");
   }
 
@@ -210,7 +264,7 @@ export function verdictOf(pull, rules) {
   const missing = NEEDS[size] - names.length;
   if (missing <= 0) return { ok: true, lines: [...lines, `Approved at ${head} by ${names.join(" and ")}.`] };
   lines.push(
-    `Held: it needs ${missing} more approval${missing === 1 ? "" : "s"}${names.length ? ` (has ${names.join(", ")})` : ""}. An approver who didn't build it posts this in a new comment, alone on its line: "Approved: ${head} by <${rules.approvers.join(" | ")}>"`,
+    `Held: it needs ${missing} more approval${missing === 1 ? "" : "s"}${names.length ? ` (has ${names.join(", ")})` : ""}. An approver who didn't build it posts this as the first line of a new comment, as plain text: "Approved: ${head} by <${rules.approvers.join(" | ")}>"`,
   );
   return { ok: false, lines };
 }
@@ -221,10 +275,11 @@ const gh = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 128
 const rest = (run, path) => JSON.parse(run(["api", path]));
 const pages = (run, path) => JSON.parse(run(["api", "--paginate", "--slurp", path])).flat();
 
+const AUTHOR = "author { __typename ... on Bot { databaseId } ... on User { databaseId } }";
 const CONNECTIONS = {
-  comments: "nodes { body createdAt lastEditedAt author { login } }",
-  reviews: "nodes { body createdAt: submittedAt lastEditedAt author { login } }",
-  commits: "nodes { commit { authors(first: 20) { nodes { name } } } }",
+  comments: `nodes { body createdAt lastEditedAt ${AUTHOR} }`,
+  reviews: `nodes { body state createdAt: submittedAt lastEditedAt ${AUTHOR} }`,
+  commits: "nodes { commit { oid authors(first: 20) { nodes { name } } } }",
   userContentEdits: "nodes { diff }",
 };
 
@@ -246,12 +301,21 @@ function connection(run, owner, name, number, field) {
   return found;
 }
 
-/** What a description or commit message says it reverts: `{ sha, number }`, either or both undefined. */
+/** What a description or commit message says it reverts: `{ sha, repo, number }`, each undefined when not said. */
 function revertOf(text) {
-  return {
-    sha: /\breverts commit ([0-9a-f]{40})\b/i.exec(text ?? "")?.[1],
-    number: /^\s*(?:[-*]\s+)?reverts\s+(?:[\w.-]+\/[\w.-]+)?#([1-9]\d*)\b/im.exec(text ?? "")?.[1],
-  };
+  const [, repo, number] = /^\s*(?:[-*]\s+)?reverts\s+([\w.-]+\/[\w.-]+)?#([1-9]\d*)\b/im.exec(text ?? "") ?? [];
+  return { sha: /\breverts commit ([0-9a-f]{40})\b/i.exec(text ?? "")?.[1], repo, number };
+}
+
+/** The merge a named pull request became. One in another repository, or that isn't there, is nothing to undo here. */
+function mergeOf(run, repo, named) {
+  if (!named.number || (named.repo && named.repo.toLowerCase() !== repo.toLowerCase())) return null;
+  try {
+    return rest(run, `repos/${repo}/pulls/${named.number}`).merge_commit_sha;
+  } catch (error) {
+    if (/HTTP 404/.test(`${error.message}${error.stderr ?? ""}`)) return null;
+    throw error;
+  }
 }
 
 /** Whether a merge was itself a revert, by its message or its pull request. Undoing one puts a taken-out change back. */
@@ -264,7 +328,7 @@ function wasRevert(run, repo, sha, message) {
 /** The commit this pull request exactly undoes, if main took it in the last day and it was no revert; else null. */
 function undoneCommit(run, repo, body, files, now) {
   const named = revertOf(body);
-  const sha = named.sha ?? (named.number && rest(run, `repos/${repo}/pulls/${named.number}`).merge_commit_sha);
+  const sha = named.sha ?? mergeOf(run, repo, named);
   if (!sha) return null;
   const commit = rest(run, `repos/${repo}/commits/${sha}`);
   const age = now - Date.parse(commit.commit?.committer?.date ?? "");
@@ -287,15 +351,18 @@ export function readPull(repo, number, { run = gh, now = Date.now() } = {}) {
     body: note.body,
     at: note.createdAt,
     edited: Boolean(note.lastEditedAt),
-    author: note.author?.login ?? "",
+    state: note.state ?? "",
+    author: note.author,
   }));
+  const commits = read("commits");
   return {
     head: pull.head.sha,
     state: pull.state,
-    author: pull.user.login,
+    author: { login: pull.user.login, id: pull.user.id },
     body: pull.body ?? "",
     earlier: read("userContentEdits").map((edit) => edit.diff ?? ""),
-    builders: read("commits").flatMap((node) => node.commit.authors.nodes.map((author) => author.name ?? "")),
+    commits: commits.map((node) => node.commit.oid),
+    builders: commits.flatMap((node) => node.commit.authors.nodes.map((author) => author.name ?? "")),
     files,
     notes,
     undoes: undoneCommit(run, repo, pull.body, files, now),

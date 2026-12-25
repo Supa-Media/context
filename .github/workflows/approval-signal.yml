@@ -14,6 +14,8 @@ permissions: {}
 jobs:
   signal:
     name: Signal the approval recheck
+    # Only the two accounts in .github/approvers.json can approve, so nobody else's review wakes the recheck.
+    if: github.event.review.user.id == 368330049 || github.event.review.user.id == 40449263
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:

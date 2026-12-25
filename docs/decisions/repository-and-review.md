@@ -490,8 +490,8 @@ Asked for by Torvalds as CTO and built by Bug Basher, 2026-12-25. Three Size L
 changes had merged that morning with no approval (context#2014, #1537, #2020):
 auto-merge came on by itself or by hand, and the one required check never asked.
 
-**The line.** Alone on its own line, in a new comment or review on the pull
-request, with the full commit:
+**The line.** The first line of a new comment or review on the pull request, as
+plain text, with the full commit and nothing or a blank line after it:
 
 ```text
 Approved: <40-character commit> by Torvalds
@@ -503,15 +503,18 @@ Urgent: <40-character commit> by Torvalds, because <reason>
   lanes put its approval on the brief; S needs none. The names are in
   `.github/approvers.json`: the bots that hold the engineering positions. Change
   it when a position changes hands. A name that wrote a commit on the pull
-  request doesn't count, and neither does an edited comment. When no commit names a bot,
+  request doesn't count. Neither does an edited comment, a dismissed review, one that asks
+  for changes, or a comment that approves for two names. When no commit names a bot,
   the check prints "Builder not named", because it can't tell.
 - **Which size.** The largest of what the files say (`scripts/pr-size.mjs`), what
   the description says and what it ever said. No readable `Size:` line is held.
   Only Seyi's or Sayo's linked words lower a size, and the check prints that.
 - **A new commit** needs new approvals. So does a rebase.
-- **`Blocked:`** holds any size until the same name approves. Any such line that
-  names an approver holds, whatever else it says. The check prints the ones it
-  didn't count.
+- **`Blocked:`** holds any size until the same name approves. It can be
+  anywhere in a comment, however it is written, except in a `>` quote. One the
+  check can't read holds until that comment is edited or deleted. An approval of
+  the commit objected to, or a later one, clears it; one of an older commit
+  doesn't.
 - **Undoing a merge.** A description that says `Reverts #N`, or names the commit,
   passes with no approval when it puts back exactly what main took in the last
   24 hours, in the same places. A revert that differs by a line, or whose lines
@@ -533,6 +536,11 @@ again when a line is posted, edited or deleted. The re-run skips a `pnpm check`
 that already passed on the same commit and words. If one is ever stuck:
 `gh workflow run approval-recheck.yml -f pr=<number>`. GitHub refuses to re-run a
 check after 30 days; edit the description to start a new one.
+
+**Why it reads no Markdown.** An example, a quote or a code block can hold the
+same words as a real approval, and hide a real objection. So an approval counts
+only where nothing can come before it, and an objection counts almost anywhere.
+Accounts are matched by id, because a login can change hands.
 
 **What it can't prove.** Who wrote a line. Every bot posts from the same GitHub
 accounts, so one can type another's name, and a branch can edit

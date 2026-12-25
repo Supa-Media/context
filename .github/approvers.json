@@ -1,6 +1,9 @@
 {
   "approvers": ["Torvalds", "Workhorse", "Bug Basher", "Tex Worker"],
   "bots": ["Anvil", "Closer", "Forge", "Grok Bot", "Linus", "Steve Jobs", "Urkel"],
-  "accounts": ["context-bots", "lilseyi"],
-  "people": ["jewunetie"]
+  "accounts": [
+    { "login": "context-bots[bot]", "type": "Bot", "id": 368330049 },
+    { "login": "lilseyi", "type": "User", "id": 40449263 }
+  ],
+  "people": [{ "login": "jewunetie", "id": 44649267 }]
 }

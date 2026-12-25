@@ -30,10 +30,13 @@ permissions:
 jobs:
   recheck:
     name: Read the approvals again
+    # Anyone can comment on a public repository, and each run uses the hourly limit every check shares, so only the two
+    # accounts in .github/approvers.json start it (scripts/approval-gate.test.mjs holds the ids to that file).
     if: >-
       github.event_name == 'workflow_dispatch'
       || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.pull_requests[0].number)
-      || (github.event.issue.pull_request && github.event.issue.state == 'open' && (
+      || (github.event.issue.pull_request && github.event.issue.state == 'open'
+      && (github.event.comment.user.id == 368330049 || github.event.comment.user.id == 40449263) && (
       contains(github.event.comment.body, 'approved') || contains(github.event.comment.body, 'blocked') || contains(github.event.comment.body, 'urgent')
       || contains(github.event.changes.body.from, 'approved') || contains(github.event.changes.body.from, 'blocked') || contains(github.event.changes.body.from, 'urgent')))
     # On the job, not the workflow: a comment that says nothing about approvals skips this job, and must not cancel a run
