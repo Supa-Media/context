@@ -27,6 +27,7 @@ import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { callTexStore } from "../texStore/wire.js";
 import { workspaceStub } from "../workspaceStore/api.js";
 import { machinesForBot, WORK_FOLDER } from "../workspaceStore/machines.js";
+import { isNode } from "../workspaceStore/nodeRuns.js";
 import { MACHINE_OPS, serveMachineCall } from "../workspaceStore/serveMachines.js";
 
 const { cardOwner } = botFolders;
@@ -433,7 +434,8 @@ export function viaComputer(computers, message, card) {
 export async function routeMachineEvent(event, { machines, computers, tex }) {
   const run = typeof event?.runId === "string" ? machines.run(event.runId) : null;
   const botRun = run?.chat === "bot" || (typeof event?.runId === "string" && computers?.owns(event.runId) === true);
-  if (!botRun && event?.kind !== "status") await tex(event);
+  // A turn's or a helper's caller reads its own run; the job objects these events are for do not know it.
+  if (!botRun && !isNode(run?.kind) && event?.kind !== "status") await tex(event);
   await computers?.event(event);
 }
 

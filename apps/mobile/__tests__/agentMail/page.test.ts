@@ -76,7 +76,7 @@ describe("on a desktop", () => {
     const text = find("agent-mail-topics")!.textContent!;
     expect(text.indexOf("Which timber")).toBeLessThan(text.indexOf("Who opens the regatta?"));
     expect(text).toContain("Was due at noon");
-    expect(text).toContain("Waiting on your directs");
+    expect(text).toContain("Waiting on others");
     expect(find("agent-mail-rows")!.textContent).toMatch(/Your people.*Marlow.*Others.*Bram/);
   });
   test("a chat opens on its topics as an inbox; a topic takes their place, and Back or Escape returns to them", async () => {
@@ -135,6 +135,31 @@ describe("on a desktop", () => {
     expect(topic("Winch parts")!.textContent).toContain("Marked done by you");
     // What is done has no box and no key: a reply is what opens it again.
     expect(find(`agent-mail-pick-${id("Winch parts")}`)).toBeNull();
+  });
+  test("a read topic is marked unread from its own row, and picked ones together", async () => {
+    const { mail } = await show(1400);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    const id = (words: string) => topic(words)!.getAttribute("data-testid")!.replace("agent-mail-topic-", "");
+    const isNew = (words: string) => topic(words)!.getAttribute("aria-label")!.includes("New mail");
+    const read = ["Winch parts", "Which timber"].filter((each) => !isNew(each));
+    expect(read.length).toBeGreaterThan(0);
+    // A press focuses the key first, as a browser does.
+    await act(async () => find(`agent-mail-unread-${id(read[0]!)}`)!.focus());
+    await press(`agent-mail-unread-${id(read[0]!)}`);
+    expect(isNew(read[0]!)).toBe(true);
+    expect(mail.asked).toContain(`unread:${id(read[0]!)}`);
+    // Its keys went with the press, so the row shows its time again.
+    expect(find(`agent-mail-done-${id(read[0]!)}`)!.parentElement!.style.opacity || getComputedStyle(find(`agent-mail-done-${id(read[0]!)}`)!.parentElement!).opacity).toBe("0");
+    // One that is unread has nothing to mark.
+    expect(find(`agent-mail-unread-${id(read[0]!)}`)).toBeNull();
+    // Nor has a selection of them.
+    await press(`agent-mail-pick-${id(read[0]!)}`);
+    expect(find("agent-mail-topics-unread")).toBeNull();
+    await press("agent-mail-topics-clear");
+    await press("agent-mail-topics-all");
+    await press("agent-mail-topics-unread");
+    expect(starting("agent-mail-topic-").every((each) => each.getAttribute("aria-label")!.includes("New mail"))).toBe(true);
+    expect(find("agent-mail-topics-head")!.textContent).not.toContain("selected");
   });
   test("a new thread takes a subject or is named by its first line, and what was written stays", async () => {
     const { mail } = await show(1400);

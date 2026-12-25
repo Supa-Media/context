@@ -282,6 +282,7 @@ export function noteLinkHref(path: string): string {
  */
 export const APP_SEGMENTS: ReadonlySet<string> = new Set([
   "add-gmail",
+  "alert",
   "admin",
   "authorize",
   "connect",
