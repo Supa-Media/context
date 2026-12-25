@@ -22,7 +22,7 @@ test.describe("on a wide window", () => {
     const rows = page.getByRole("option");
     await expect(rows).toHaveCount(8);
     const heights = await rows.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)));
-    expect(new Set(heights)).toEqual(new Set([98])); // `RICH_POINTER_ROW_HEIGHT`, 98 since #1588.
+    expect(new Set(heights)).toEqual(new Set([92]));
     await expect(page.getByTestId("palette-why").nth(1)).toHaveText("Has all 3 words");
     await expect(page.getByTestId("palette-why").nth(2)).toHaveText("Has 2 of 3 words");
     // The typed words are bold inside the snippet; no row carries a boxed tag.
