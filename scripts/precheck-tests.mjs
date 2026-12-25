@@ -12,7 +12,8 @@
  *  - gateway (apps/mcp): one import graph built from `test/unit.list`, read
  *    with the same import rules as scripts/import-reach.mjs. A test is reached
  *    when a changed file is in its import closure; the distance is the number
- *    of import hops, and the nearest tests run first.
+ *    of import hops, and the nearest tests run first. Any change under
+ *    `test/` also runs the source guards (`GATEWAY_GUARD`).
  *  - mobile (apps/mobile): the change must touch a path in the mobile change
  *    list in .github/change-filters.yml; then jest asks which tests relate to the changed
  *    source files.
@@ -47,6 +48,12 @@ import { appPackages, importsOf } from "./import-reach.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GATEWAY = "apps/mcp";
 const GATEWAY_SUITE = "apps/mcp/test/test.mjs";
+/**
+ * Fails when a `node:test` file is missing from `test/unit.list`. It finds the files by reading the folder, so no
+ * import links it to a new one, and the new one, being unlisted, isn't selected either: context#2021 passed its check
+ * that way, and main was red, with every deploy held, until the line was added.
+ */
+export const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
 const MOBILE = "apps/mobile";
 const CONVEX = "apps/convex";
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
@@ -125,7 +132,8 @@ export function gatewayGraph(root) {
 /**
  * Walks the graph backwards from every changed file (and every package a
  * changed file sits in) and reports the unit tests that reach one. A changed
- * test is at distance 0; an importer one hop further, and so on.
+ * test is at distance 0; an importer one hop further, and so on. A change under
+ * `apps/mcp/test/` puts the source guards at distance 0 too, so no cap drops them.
  */
 export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
   const distance = new Map();
@@ -148,7 +156,10 @@ export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
       queue.push(importer);
     }
   }
-  const tests = graph.tests
+  const guarded = changed.some((file) => file.startsWith(`${GATEWAY}/test/`));
+  if (guarded) distance.set(GATEWAY_GUARD, 0);
+  // Added whether or not unit.list names it: if it is ever dropped from the list, the runner refuses it by name.
+  const tests = [...new Set([...graph.tests, ...(guarded ? [GATEWAY_GUARD] : [])])]
     .filter((file) => distance.has(file) && existsSync(join(root, file)))
     .map((file) => ({ file, distance: distance.get(file) }))
     .sort((a, b) => a.distance - b.distance || byPath(a.file, b.file));
