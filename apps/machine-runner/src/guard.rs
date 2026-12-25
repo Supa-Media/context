@@ -113,10 +113,11 @@ fn as_account(exe: &Path, who: &Account, dir: Option<&Path>, args: &[&str]) -> C
 }
 
 /// `--as NAME`, before anything else this process does: root becomes that account and stays it.
-pub fn leave_root(name: &str) -> Result<()> {
+/// `boxes`: see `account::become_account`.
+pub fn leave_root(name: &str, boxes: bool) -> Result<()> {
     need_root("--as")?;
     let who = account::named(name)?.with_context(|| format!("there is no account {name}"))?;
-    account::become_account(&who)
+    account::become_account(&who, boxes)
 }
 
 /// The PATH the person's own shell has, so Claude Code, Codex and what they start are found. Run in their account.
@@ -203,7 +204,7 @@ pub async fn guard(person: &str, server: bool) -> Result<()> {
         let unpaired = end_both(&mut keep, &mut work, follows).await;
         // Here, whatever the worker did itself as it heard the goodbye: no run is left by now to write another.
         if unpaired {
-            forget_sessions(&exe, &person).await;
+            forget_sessions(&exe, &person, server).await;
         }
         if stopping {
             return Ok(());
@@ -258,7 +259,7 @@ fn start(
         .stdin(Stdio::from(OwnedFd::from(a)))
         .spawn()
         .context("start the keeper")?;
-    let mut work = as_account(exe, person, None, &["work"]);
+    let mut work = as_account(exe, person, None, work_args(server));
     if let Some(why) = account::reaches_root(person) {
         eprintln!(
             "bots are off on this computer: {} can reach the runner's key, because {why}",
@@ -271,6 +272,15 @@ fn start(
         .spawn()
         .context("start the worker")?;
     Ok((keep, work))
+}
+
+/// What the worker is told: on a server, to run everything in a box.
+fn work_args(server: bool) -> &'static [&'static str] {
+    if server {
+        &["work", "--server"]
+    } else {
+        &["work"]
+    }
 }
 
 /// What the keeper is told: whether this computer is a server comes from root's own service file, never from the worker.
@@ -355,6 +365,9 @@ pub async fn install(
         person.name
     );
     println!("This computer's key goes in a separate system account, where no bot can read it. That is what the administrator password is for, and it is asked for only now.");
+    if server && platform == Platform::Mac {
+        bail!("only a Linux computer can be a server");
+    }
     // Installing again never turns a server back into somebody's own computer by leaving a word out.
     let server = if !server && service::system_is_server()? {
         println!("This computer stays a server, as it was set up. To change that, run `service uninstall --system` first.");
@@ -462,10 +475,19 @@ pub async fn retire(state: &State, home: &Path) -> Result<()> {
     state.forget()
 }
 
+/// On a server the boxes end first, which only the service's file or its command says.
+fn forget_args(server: bool) -> &'static [&'static str] {
+    if server {
+        &["forget-sessions", "--server"]
+    } else {
+        &["forget-sessions"]
+    }
+}
+
 /// Deletes the conversations kept for bots (`logins/sessions.rs`). They are in the person's folder, so in their account:
 /// root follows no path there.
-async fn forget_sessions(exe: &Path, person: &Account) -> bool {
-    as_account(exe, person, None, &["forget-sessions"])
+async fn forget_sessions(exe: &Path, person: &Account, server: bool) -> bool {
+    as_account(exe, person, None, forget_args(server))
         .stdin(Stdio::null())
         .status()
         .await
@@ -483,6 +505,7 @@ pub async fn uninstall(forget: bool) -> Result<()> {
     let said = service::system_person();
     let guessed = said.is_none();
     let person = said.or_else(|| std::env::var("SUDO_USER").ok());
+    let server = service::system_is_server().unwrap_or(false);
     service::stop_system()?;
     println!("Stopped the runner and removed the system service.");
     if !forget {
@@ -491,12 +514,12 @@ pub async fn uninstall(forget: bool) -> Result<()> {
     let p = places();
     let person = person.and_then(|name| account::named(&name).ok().flatten());
     let forgotten = match person.filter(|who| who.uid != 0) {
-        Some(who) if p.exe.exists() => forget_sessions(&p.exe, &who).await,
+        Some(who) if p.exe.exists() => forget_sessions(&p.exe, &who, server).await,
         _ => false,
     };
     // Whoever typed `sudo` need not be who the runs worked as (`--for`).
     if guessed || !forgotten {
-        println!("Conversations kept for bots may be left in .context-machine/codex-sessions, in the home folder of the account they worked in. Delete that folder too.");
+        println!("Conversations kept for bots may be left in .context-machine, in the home folder of the account they worked in. Delete its folders codex-sessions and boxes too.");
     }
     if let Some(keeper) = account::named(p.account)? {
         if p.state.exists() && p.exe.exists() {
@@ -562,9 +585,13 @@ mod tests {
     }
 
     #[test]
-    fn a_server_is_said_to_the_keeper() {
+    fn a_server_is_said_to_both_halves() {
+        assert_eq!(work_args(true), ["work", "--server"]);
+        assert_eq!(work_args(false), ["work"]);
         assert_eq!(keep_args(true), ["keep", "--server"]);
         assert_eq!(keep_args(false), ["keep"]);
+        assert_eq!(forget_args(true), ["forget-sessions", "--server"]);
+        assert_eq!(forget_args(false), ["forget-sessions"]);
     }
 
     #[test]
