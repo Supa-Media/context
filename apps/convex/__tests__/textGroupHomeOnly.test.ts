@@ -127,9 +127,9 @@ describe("a guest's tag in a chat with no shared workspace", () => {
   });
 
   // 2026-12-25: a member whose iMessage sends from their Apple ID email was refused, so Tex never heard them.
-  test("somebody texting from an email is answered as a guest, even when the email is an account's", async () => {
+  test("somebody texting from an email nobody has confirmed is answered as a guest", async () => {
     const w = await world();
-    const email = "ada@example.invalid"; // Ada's own sign-in email: it still proves nothing in a chat
+    const email = "ada@elsewhere.invalid";
     const answer = await turn(w.t, email, [ADA, BO, email, LINE]);
     expect(answer).toMatchObject({ status: "ready", slug: "context-lc", minted: true, handle: "", guestTagger: expect.stringMatching(/^guest-[0-9a-f]{4}$/) });
     // Never told to text Tex on their own: a 1:1 from an email is not one Tex answers.
@@ -141,6 +141,30 @@ describe("a guest's tag in a chat with no shared workspace", () => {
     for (const bad of ["ada", "ada@", "@example.invalid", "a b@example.invalid", "photon:x@example.invalid"]) {
       expect(await turn(w.t, bad, [ADA, BO, bad, LINE])).toMatchObject({ status: "refused" });
     }
+  });
+
+  test("somebody texting from an email they confirmed is themselves, in any spelling", async () => {
+    const w = await world();
+    for (const email of ["ada@example.invalid", "Ada@Example.invalid"]) {
+      const answer = await turn(w.t, email, [ADA, BO, GUEST, email, LINE]);
+      expect(answer).toMatchObject({ status: "ready", minted: true, handle: "ada" });
+      expect(answer).not.toHaveProperty("guestTagger");
+      expect(await grantOf(w.t)).toMatchObject({ texGroup: { taggerId: w.ada } });
+    }
+  });
+
+  // The attack: signing up with somebody else's address, never confirming it, then waiting for their texts; or two
+  // accounts that both hold one. Neither says who is texting.
+  test("an email that is not confirmed, or that two accounts hold, is nobody's: its sender stays a guest", async () => {
+    const w = await world();
+    const email = "ada@example.invalid";
+    await w.t.run(async (ctx) => await ctx.db.patch(w.ada, { emailVerificationTime: undefined }));
+    expect(await turn(w.t, email, [ADA, BO, email, LINE])).toMatchObject({ handle: "", guestTagger: expect.any(String) });
+    await w.t.run(async (ctx) => {
+      await ctx.db.patch(w.ada, { emailVerificationTime: 1 });
+      await ctx.db.patch(w.bo, { email, emailVerificationTime: 1 });
+    });
+    expect(await turn(w.t, email, [ADA, BO, email, LINE])).toMatchObject({ handle: "", guestTagger: expect.any(String) });
   });
 
   test("a chat whose people share a workspace but include a guest is not a shared chat: it is answered from the home", async () => {

@@ -8,7 +8,13 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { accountForPhone } from "./identities";
 import { phoneSignInPaused } from "./emailProof";
+import { accountForEmail } from "./signInEmails";
 import { isPhoneNumber, personalWorkspaceOf } from "../textLinks";
+
+/** An Apple ID email, which iMessage sends from when somebody's texts start from one. */
+export function isEmailHandle(value: string): boolean {
+  return value.length <= 254 && /^[^\s@:;,<>\x22]{1,64}@[^\s@:;,<>\x22]+\.[^\s@:;,<>\x22]+$/.test(value);
+}
 
 /**
  * The account a number answers for, with texting not paused: the one lookup every group chat makes (Dev2, 2026-11-16:
@@ -16,10 +22,15 @@ import { isPhoneNumber, personalWorkspaceOf } from "../textLinks";
  * (`phoneLinks`) or confirmed at a phone sign-in (`users.phone`) is the same proof that the person holds it, so either
  * makes them an account in the chat, never a guest (`lib/identities.ts` `accountForPhone`; before this a person who
  * signed in to the app by phone but never texted Tex counted as a guest, and one guest emptied the chat's reach).
+ *
+ * An Apple ID email answers for the one account that has CONFIRMED it (Dev, 2026-12-25). Apple proves the sender holds
+ * the address, and the account proved the same, as with a number. An address nobody or two accounts confirmed is
+ * nobody's. Tex passes an email only from iMessage: an SMS can name any address as its sender.
  */
 export async function linkedUser(ctx: QueryCtx, phone: string): Promise<Id<"users"> | null> {
-  if (!isPhoneNumber(phone)) return null;
-  const userId = await accountForPhone(ctx, phone);
+  const email = isEmailHandle(phone);
+  if (!email && !isPhoneNumber(phone)) return null;
+  const userId = email ? await accountForEmail(ctx, phone.toLowerCase()) : await accountForPhone(ctx, phone);
   if (userId === null) return null;
   if (await phoneSignInPaused(ctx, userId)) return null;
   return userId;

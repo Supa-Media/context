@@ -22,7 +22,7 @@ import { ensureChatHome } from "./lib/textGroupHome";
 import { applyGone, applyList, namesOnTurn, type Found } from "./lib/chatRoster";
 import { keepEarlierToken } from "./lib/controlPlane/earlierTokens";
 import { sponsorOf } from "./lib/textGroupUsage";
-import { chatPerson, handleOf, linkedUser } from "./lib/textGroupAccounts";
+import { chatPerson, handleOf, isEmailHandle, linkedUser } from "./lib/textGroupAccounts";
 import { chatWorkspace, reachOf } from "./lib/textGroupReach";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { devShareOf } from "./lib/texLabShared";
@@ -198,14 +198,6 @@ export type GroupAnswer =
       ownChatLine?: true;
       devPeople?: { userId: Id<"users">; name: string; team: boolean }[];
     } & ChatSettings);
-
-/**
- * An Apple ID email, which iMessage sends from when somebody's texts start from one. Its sender is a guest here, whatever
- * account that email belongs to: only a number is proof of an account in a chat (`lib/textGroupAccounts.ts` `linkedUser`).
- */
-export function isEmailHandle(value: string): boolean {
-  return value.length <= 254 && /^[^\s@:;,<>\x22]{1,64}@[^\s@:;,<>\x22]+\.[^\s@:;,<>\x22]+$/.test(value);
-}
 
 /** The key a chat is filed under: its line and Sendblue id, hashed, never stored as given. */
 export async function groupKeyOf(line: string, groupId: string): Promise<string> {
