@@ -13,7 +13,6 @@ import type { EditorView } from "@codemirror/view";
 import { yCollab } from "y-codemirror.next";
 import { setCaretDocument } from "../../presence/remoteCarets";
 import type { SharedDoc } from "../../presence/sharedDoc";
-import { replaceDocument } from "../editorSetup";
 import type { LiveEditorProps } from "./contract";
 import { refreshNote } from "./sameNote";
 
@@ -100,9 +99,11 @@ export function followNote({
     under a document that is not changing: a note renamed or moved while it
     is open keeps its text and gets a new room, and replacing the document
     there would take the caret out of the middle of the sentence somebody is
-    writing.
+    writing. The app's copy can also be a letter behind the editor when the
+    name lands, so a text that is this one but for a single run keeps the
+    caret too (`refreshNote`).
   */
-  if (value !== current.state.doc.toString()) replaceDocument(current, value);
+  if (value !== current.state.doc.toString()) refreshNote(current, value);
 }
 
 /*
