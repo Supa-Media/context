@@ -797,6 +797,7 @@ test/treeChanges.test.mjs
 test/botRunnerGrants.test.mjs
 test/texBots.test.mjs
 test/texBots.workerd.test.mjs
+test/tokenStoreSmall.workerd.test.mjs
 test/texBotDoor.test.mjs
 test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
