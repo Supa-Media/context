@@ -13,7 +13,7 @@ import { useColors } from "../design/theme";
  * no login, none in the environment, loading, couldn't load, a save that fails, one refused as stale, and somebody
  * else's bot. `case=<id>` draws one alone. Answers are made up here in the gateway's shape; nothing reaches a runner.
  */
-const RUN: RunSettings = { runsOn: "cloudflare", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: null, dailyLimit: 300, batchMinutes: 10, helperLimit: 6, warmMinutes: 0 };
+const RUN: RunSettings = { runsOn: "cloudflare", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: null, dailyLimit: 300, batchMinutes: 10, helperLimit: 6, warmMinutes: 0, system: "runner", onlyMyComputers: false, computer: "any" };
 const FRESH = { fresh: "no", freshProblem: null, startFresh: () => {}, undoFresh: () => {} } as unknown as FreshControl;
 const ALL = { claude: ["Claude", "2 shared logins"], codex: ["Codex", "1 shared login"], google: ["Google", "1 shared login"] } as const;
 

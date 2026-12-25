@@ -39,7 +39,7 @@ afterEach(() => {
   flags = ["bots.run-order"];
 });
 
-const RUN: RunSettings = { runsOn: "cloudflare", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: null, dailyLimit: 10, batchMinutes: 10, helperLimit: 2, warmMinutes: 0 };
+const RUN: RunSettings = { runsOn: "cloudflare", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: null, dailyLimit: 10, batchMinutes: 10, helperLimit: 2, warmMinutes: 0, system: "runner", onlyMyComputers: false, computer: "any" };
 const FRESH = { fresh: "no", freshProblem: null, startFresh: () => {}, undoFresh: () => {} } as unknown as FreshControl;
 const NAMES = { claude: "Claude", codex: "Codex", google: "Google" } as const;
 type Id = keyof typeof NAMES;
