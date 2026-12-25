@@ -35,6 +35,7 @@ export const FEEDBACK_LIMITS = {
  */
 export const ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   "add-gmail",
+  "alert",
   "admin",
   "ask",
   "authorize",

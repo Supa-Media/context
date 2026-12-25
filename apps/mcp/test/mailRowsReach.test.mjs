@@ -329,7 +329,8 @@ test("manage asks: the page's list for whoever the session is, and refused where
   const { you, directs, team } = (await page(owner, { ask: "asks" })).body;
   const plain = (asks) => asks.map(({ facts: _facts, ...ask }) => ask);
   assert.deepEqual(answer.you.map((ask) => [ask.topic, ask.facts.messages, ask.facts.asker_waiting]), [["Launch", 1, true]]);
-  assert.deepEqual([plain(answer.you), plain(answer.directs), plain(answer.team)], [you, directs, team]);
+  assert.deepEqual([plain(answer.you), plain(answer.directs), plain(answer.team)], [you, directs, team].map((asks) => asks.map(({ excerpt: _excerpt, ...ask }) => ask)));
+  assert.deepEqual([you[0].excerpt, "excerpt" in answer.you[0]], ["Ship on Friday?", false], "what it says is for the page's row; an agent reads the thread");
   assert.equal("notes" in answer, false, "the notes it was judged by stay in the gateway");
   // Left for the person, by the app the session is and never one the call names.
   const leave = async (args, session) => await toolAsks(owner.store, owner.scope, owner.parsed.rules, owner.parsed.overrides, { op: "leave", asks: [answer.you[0].ask], seen: answer.at, ...args }, session);

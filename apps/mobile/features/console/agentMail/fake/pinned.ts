@@ -37,8 +37,11 @@ const THREADS: FakeThread[] = [
 ];
 const PINS = [REGATTA, ...["marlow", "quill", "rowan", "tansy", "isla", "juniper", "pike"].map((id) => chatOf(id, ME)), MAST, ...["bram", "wren", "ives"].map((id) => chatOf(id, ME))];
 
+/** The drawing's two sections of the reader's own. */
+export const FILED = { "Design crew": [MAST, chatOf("isla", ME)], Engineering: [chatOf("bram", ME)] };
+
 /** With this many pinned: one is Marlow alone, as the mock has it. */
-export const peopleMail = (pins: number): FakeMail =>
+export const peopleMail = (pins: number, filed: Readonly<Record<string, readonly string[]>> = {}): FakeMail =>
   fakeMail({
     threads: THREADS,
     named: NAMED,
@@ -47,4 +50,5 @@ export const peopleMail = (pins: number): FakeMail =>
     directs: ["marlow", "juniper", "quill", "tansy", "della"],
     titles: { [REGATTA]: "Regatta week", [MAST]: "New mast budget" },
     pins: pins === 1 ? PINS.slice(1, 2) : PINS.slice(0, pins),
+    filed,
   });
