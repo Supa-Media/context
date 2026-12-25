@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { TEX_ASKS_TOOL } from "../../../packages/shared/src/texContract/asks.cjs";
+import worker from "../src/index.js";
 import { handleApprovals } from "../src/http/approvals.js";
 import { withLogicalDelete } from "../src/store/logicalDelete.js";
 import { PENDING_PREFIX, createPending, listPending, rearmForText, settlePending } from "../src/tools/approvals.js";
@@ -16,7 +17,9 @@ import { normalizeCard } from "../src/vault/card.js";
 import { newEntryId, readMeta, writeEntry } from "../src/vault/entries.js";
 import { FILLS_PER_YES, PAY_ASK_TTL_MS, VAULT_PAY, grantPay, payAllowed } from "../src/vault/pay.js";
 import { waitingAsks } from "../src/vault/usage.js";
+import { TOKEN_CHECKIN, TOKEN_CONSOLE, call, createEgressWorld } from "./agentEgressFixtures.mjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
+import { createWorkerCtx } from "./workerCtx.mjs";
 
 const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
 const TEX = { workspaceId: "ws_1", userId: "user_a", clientId: "context_texts", client: "Tex", workspaceKind: "personal" };
@@ -242,4 +245,45 @@ test("a question's id is kept with its yes until the question would have expired
   assert.equal(next.ok, true);
   assert.deepEqual((await meta()).payAsks.map(({ id }) => id), ["another"]);
   assert.equal(record.kind, VAULT_PAY);
+});
+
+test("settling a held email, through the gateway", async () => {
+  let step = 1;
+  for (; step < MOST_STEPS; step += 1) {
+    const { env, controlPlane, restore } = await createEgressWorld();
+    const storage = globalThis.fetch;
+    try {
+      controlPlane.flags.emailSender = "ada@gmail.example";
+      const app = async (method, body) => {
+        const { ctx, settle } = createWorkerCtx();
+        const headers = { Authorization: `Bearer ${TOKEN_CONSOLE}`, "Content-Type": "application/json" };
+        const response = await worker.fetch(new Request("https://mcp.context.test/approvals", { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) }), env, ctx);
+        const read = { status: response.status, body: await response.json() };
+        await settle();
+        return read;
+      };
+      await call(env, TOKEN_CHECKIN, "send_email", { to: ["jo@example.com"], subject: "Thursday", body: "Hi Jo" });
+      const [{ id }] = (await app("GET")).body.approvals;
+      const sent = () => controlPlane.emailCalls.filter((entry) => entry.check !== true).length;
+      const yes = async () => (await app("POST", { id, action: "approve" })).status;
+      let at = 0;
+      let second;
+      globalThis.fetch = async (input, init) => {
+        if (second === undefined && decodeURIComponent(String(input?.url ?? input)).includes(`-${id}.json`) && (at += 1) === step) {
+          second = null;
+          second = await yes();
+        }
+        return await storage(input, init);
+      };
+      const first = await yes();
+      globalThis.fetch = storage;
+      if (second === undefined) break;
+      assert.equal(sent(), 1, `step ${step}`);
+      assert.deepEqual([first, second].sort(), [200, 404], `step ${step}`);
+    } finally {
+      globalThis.fetch = storage;
+      restore();
+    }
+  }
+  assert.ok(step > 2 && step < MOST_STEPS, `${step} steps`);
 });
