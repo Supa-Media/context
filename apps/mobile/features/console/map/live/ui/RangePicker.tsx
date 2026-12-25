@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Dialog, DialogActions } from "../../../../design/components/Dialog";
 import { Text } from "../../../../design/components/Text";
@@ -29,6 +29,10 @@ import { radii } from "../../../../design/tokens/radii";
 
 /** Wider than a question's 460: the strip has a bar for every day. */
 const WIDTH = 640;
+/** A window under this, a phone held sideways, has no room for the picked days under a full strip. */
+const SHORT_WINDOW = 520;
+/** Past this many days a gap between the bars leaves the bars themselves no width on a phone. */
+const GAP_DAYS = 120;
 /** The days a stretch starts on when nothing has been picked: the past week. */
 const DEFAULT_DAYS = 7;
 
@@ -51,6 +55,7 @@ export function RangePicker({
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
+  const short = useWindowDimensions().height < SHORT_WINDOW;
   const asked = useHistoryDays(page.workspaceIds, page.historyEndpoint);
   // A demo or a fixture has no gateway to ask; its own invented history stands in.
   const history = page.localHistoryDays ?? asked;
@@ -70,6 +75,12 @@ export function RangePicker({
   const startText = startFieldText(starts[sel.s]!);
   const endText = sel.b >= n ? "Now" : dateText(starts[sel.b - 1]!);
   const changesWord = changesText(changes);
+
+  const holds = (
+    <Text variant="rowTitle" testID="map-range-count">
+      {`${changesWord} · plays in ${lengthLabel(DEFAULT_LENGTH)}`}
+    </Text>
+  );
 
   const play = () => {
     page.playStretch(selectionStretch(sel, starts, Date.now()));
@@ -130,13 +141,20 @@ export function RangePicker({
           ))}
         </View>
 
+        {short ? (
+          <View style={styles.fieldsShort} testID="map-range-picked">
+            <Text variant="rowTitle">{sel.b >= n ? `${startText} to now` : sel.b - sel.s === 1 ? startText : `${startText} to ${endText}`}</Text>
+            {holds}
+          </View>
+        ) : null}
+
         {history.loading ? (
           <Text variant="meta" style={styles.muted} testID="map-range-loading">
             Gathering your history…
           </Text>
         ) : (
-          <View style={styles.strip} ref={stripNode} onLayout={(e) => (box.current = { x: box.current.x, width: Math.max(1, e.nativeEvent.layout.width) })}>
-            <View style={styles.bars} pointerEvents="none">
+          <View style={[styles.strip, short && styles.stripShort]} ref={stripNode} onLayout={(e) => (box.current = { x: box.current.x, width: Math.max(1, e.nativeEvent.layout.width) })}>
+            <View style={[styles.bars, n > GAP_DAYS && styles.barsClose]} pointerEvents="none">
               {counts.map((count, i) => {
                 const max = Math.max(1, ...counts);
                 const inside = i >= sel.s && i < sel.b;
@@ -182,6 +200,8 @@ export function RangePicker({
               style={StyleSheet.absoluteFill}
               onStartShouldSetResponder={() => true}
               onMoveShouldSetResponder={() => true}
+              // A mouse press would move the focus off the dialog's backdrop, and that blur ends the drag.
+              {...({ onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault() } as object)}
               onResponderGrant={(e) => {
                 measure();
                 const at = boundaryAt(e);
@@ -204,14 +224,14 @@ export function RangePicker({
           </View>
         )}
 
-        <View style={compact ? styles.fieldsStack : styles.fieldsRow}>
-          <Field label="From" value={startText} />
-          <Field label="To" value={endText} />
-          {compact ? null : <View style={styles.spacer} />}
-          <Text variant="rowTitle" testID="map-range-count">
-            {`${changesWord} · plays in ${lengthLabel(DEFAULT_LENGTH)}`}
-          </Text>
-        </View>
+        {short ? null : (
+          <View style={compact ? styles.fieldsStack : styles.fieldsRow}>
+            <Field label="From" value={startText} />
+            <Field label="To" value={endText} />
+            {compact ? null : <View style={styles.spacer} />}
+            {holds}
+          </View>
+        )}
       </ScrollView>
       <DialogActions>
         <Button label="Cancel" variant="dialog" onPress={onClose} testID="map-range-cancel" />
@@ -250,8 +270,11 @@ const makeStyles = (colors: Colors) =>
     body: { gap: space.x3 },
     muted: { color: colors.chromeMuted },
     pills: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
-    strip: { height: 96, position: "relative", overflow: "hidden", cursor: "pointer" } as object,
+    // A finger on it moves an end, and does not scroll the card or turn the page back.
+    strip: { height: 96, position: "relative", overflow: "hidden", cursor: "pointer", touchAction: "none" } as object,
+    stripShort: { height: 48 },
     bars: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, flexDirection: "row", alignItems: "flex-end", gap: 1 },
+    barsClose: { gap: 0 },
     bar: { flex: 1, borderTopLeftRadius: 2, borderTopRightRadius: 2 },
     box: { position: "absolute", top: 0, bottom: 0, borderWidth: 2, borderRadius: radii.sm },
     handle: {
@@ -266,6 +289,7 @@ const makeStyles = (colors: Colors) =>
     },
     dates: { flexDirection: "row", justifyContent: "space-between" },
     fieldsRow: { flexDirection: "row", alignItems: "flex-end", gap: space.x3 },
+    fieldsShort: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.x3 },
     fieldsStack: { gap: space.x2 },
     field: { gap: 2, minWidth: 130 },
     spacer: { flex: 1 },
