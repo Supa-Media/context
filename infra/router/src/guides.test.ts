@@ -22,7 +22,7 @@ describe("the guides", () => {
     ]);
   });
 
-  it.each(["/guides", "/guides/claude-code", "/guides/claude-code.md", "/guides/zero-curation/x", "/guides/zero-curation.md/"])(
+  it.each(["/guides/claude-code", "/guides/claude-code.md", "/guides/zero-curation/x", "/guides/zero-curation.md/"])(
     "%s is not a guide",
     (path) => expect(publicPageFor(path)).toBeNull(),
   );
@@ -66,5 +66,20 @@ describe("the guides", () => {
     const { markdown } = GUIDE_PAGES[1]!;
     expect(markdown).toContain("It can move, archive and merge notes without asking first.");
     expect(markdown).toContain('you can turn off "Tidy my notes" in your Tex settings');
+  });
+});
+
+describe("/guides", () => {
+  it("is an indexable page that lists every guide, for people and crawlers alike", async () => {
+    for (const userAgent of [BROWSER, GOOGLEBOT]) {
+      expect(route(new URL("https://context.lc/guides"), userAgent)).toEqual({ kind: "public-page", page: "guides" });
+    }
+    const html = await serve("/guides").text();
+    expect(html).not.toContain("noindex");
+    expect(html).toContain('<link rel="canonical" href="https://context.lc/guides">');
+    expect(html.match(/<h1>/g)).toHaveLength(1);
+    for (const guide of GUIDE_PAGES) expect(html).toContain(`href="https://context.lc${guide.path}"`);
+    expect(html).not.toMatch(/\*\*|\]\(/);
+    expect(publicPageFor("/guides/")).toBe("guides");
   });
 });

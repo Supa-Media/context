@@ -17,7 +17,8 @@ import { SIGN_UP_CSS } from "./signUpCss";
  * workspace for each part of your life, and Tex as the way in from a phone,
  * linking to tex.lc. Light only, on the brand's Paper.
  */
-export const NOTES_TITLE = "Context";
+/** The same words the Worker puts in the homepage's head (`HOME_TITLE`), so a rendered page keeps them. */
+export const NOTES_TITLE = "Context — shared notes for you, your team and your AI";
 
 export function NotesPage() {
   useEffect(() => {
@@ -108,6 +109,14 @@ export function NotesPage() {
             <a href="/agents">Agents guide</a>
             <a href="/claude">Claude guide</a>
             <a href="/llms.txt">llms.txt</a>
+          </span>
+        </p>
+        <p className="np-connect">
+          Guides:{" "}
+          <span className="np-guides">
+            <a href="/guides/mcp-configuration">Connect every AI tool</a>
+            <a href="/guides/zero-curation">Stop re-explaining your project</a>
+            <a href="/guides">All guides</a>
           </span>
         </p>
       </footer>

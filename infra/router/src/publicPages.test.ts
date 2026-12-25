@@ -86,6 +86,7 @@ describe("/sitemap.xml", () => {
         "https://context.lc/shared-ai-memory",
         "https://context.lc/mcp",
         "https://context.lc/mcp.md",
+        "https://context.lc/guides",
         "https://context.lc/guides/mcp-configuration",
         "https://context.lc/guides/mcp-configuration.md",
         "https://context.lc/guides/zero-curation",
