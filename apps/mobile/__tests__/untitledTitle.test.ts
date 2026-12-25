@@ -37,6 +37,14 @@ describe("a new note's title line", () => {
     expect(view.state.doc.toString()).toBe("# \n\n");
   });
 
+  // The tap itself is tried in real browsers, in `e2e/webkit/pasting.spec.ts`: jsdom has no caret of its own.
+  test("a tap on the word cannot leave the browser's caret inside it (SUPA-444)", () => {
+    const word = mount("# \n\n").contentDOM.querySelector<HTMLElement>(".cm-untitled-title");
+    expect(word?.style.userSelect).toBe("none");
+    // The two together put the caret at the start of the note.
+    expect(word?.style.pointerEvents).toBe("");
+  });
+
   test("behind frontmatter too", () => {
     expect(emptyTitle(mount("---\na: b\n---\n# \n").state)).not.toBeNull();
   });

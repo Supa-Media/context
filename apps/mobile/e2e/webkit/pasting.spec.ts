@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { settledBox } from "./helpers";
 
 /**
  * Pasting into a note, far down it.
@@ -117,3 +118,30 @@ test("deleting a table row far down a note keeps the page where it is", async ({
   await page.waitForTimeout(300);
   expect(Math.abs((await scrolled(page)) - before)).toBeLessThan(400);
 });
+
+/**
+ * SUPA-444: a tap on a new note's grey "Title" put the browser's caret inside that word, and what was typed next was
+ * lost. Typed straight after the tap, because CodeMirror puts the caret right by itself about two seconds later. A
+ * mouse click was never affected, and is tried so it stays that way.
+ */
+for (const [name, use] of [
+  ["a phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
+  ["a computer", { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false }],
+] as const) {
+  test.describe(`a new note's title on ${name}`, () => {
+    test.use(use);
+    for (const across of [0.1, 0.5, 0.95]) {
+      test(`keeps every letter typed after a press ${across * 100}% across the grey Title`, async ({ page }) => {
+        await page.goto("/e2e-fixture?screen=note-page&state=fresh");
+        const word = await settledBox(page.locator(".cm-untitled-title"));
+        const at = [word.x + word.width * across, word.y + word.height / 2] as const;
+        if (use.hasTouch) await page.touchscreen.tap(...at);
+        else await page.mouse.click(...at);
+        await page.keyboard.type("hello words", { delay: 50 });
+        await expect(page.locator(".cm-content .cm-line").first()).toHaveText("hello words");
+        // The body is still empty: nothing went there instead.
+        await expect(page.locator(".cm-untitled-body")).toHaveCount(1);
+      });
+    }
+  });
+}

@@ -53,6 +53,13 @@ class PlaceholderTitle extends WidgetType {
     // the second text colour there), so it cannot say "placeholder" by itself.
     // Board 3's grey is the ink at about 40%, in either theme.
     word.style.opacity = "0.4";
+    // Keeps the browser's caret out of this word. CodeMirror leaves the caret
+    // where a tap put it for about two seconds, and a tap on "Title" put it
+    // inside the word, where nothing can be typed: every letter was lost
+    // (SUPA-444). `pointer-events: none` does not stop that in Chromium, and
+    // the two together put the caret at the start of the note.
+    word.style.setProperty("-webkit-user-select", "none");
+    word.style.userSelect = "none";
     word.textContent = TITLE_PLACEHOLDER;
     return word;
   }
