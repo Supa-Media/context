@@ -152,6 +152,7 @@ function machineOf(raw: unknown, now: number, chats: { keys: string[]; names: Ma
     bots: m.bots,
     canAway: m.canAway,
     canBots: m.canBots,
+    dedicated: m.dedicated,
     // Whose it is: the gateway's word when it says, else its owner against the reader. Unknown reads as theirs,
     // and the gateway still refuses anyone else's change to `bots`.
     ...(m.mine === false || (m.mine !== true && chats.selfId !== undefined && ownerId !== "" && ownerId !== chats.selfId) ? { mine: false } : {}),
@@ -252,6 +253,7 @@ export function machineCallOf(action: MachineAction, machine: (id: string) => Re
       if (v.folders !== undefined) patch.folders = v.folders;
       if (v.when !== undefined) patch.when = v.when;
       if (v.bots !== undefined) patch.bots = v.bots;
+      if (v.dedicated !== undefined) patch.dedicated = v.dedicated;
       if (v.name !== undefined) {
         const name = v.name.trim();
         if (name === "" || name.length > 100) return { refused: "bad_name" };

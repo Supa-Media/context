@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { ComputersList } from "../features/console/computers/ComputersList";
 import { computersActionsOf, type ComputersActions } from "../features/console/computers/computersActions";
-import { addedLine, botsLine, computerSentence, computerStatus, computersCountLine, pairingCodeOf, sameCode, whenLine } from "../features/console/computers/computersFormat";
+import { addedLine, botsLine, computerSentence, computerStatus, computersCountLine, keptLine, pairingCodeOf, sameCode, whenLine } from "../features/console/computers/computersFormat";
 import { machineFixtureSource } from "../features/tex/page/texMachineFixture";
 import type { Read } from "../features/tex/page/texPageSource";
 import type { Machine, MachineAction, MachinesPage, Pairing } from "../features/tex/page/texMachineTypes";
@@ -239,6 +239,40 @@ describe("one question per computer", () => {
     await flush();
     expect(acts).toEqual([{ type: "machine.set", id: "m1", values: { bots: "workspace" } }]);
     expect(text("computer-bots-line-m1")).toBe("Other people's bots use this computer and its Claude sign-in.");
+  });
+
+  test("kept just for bots: asked with the switch, of the owner's own computer, for their bots alone; it saves at once", async () => {
+    const { actions, acts } = fakes([machine({ bots: "mine" })]);
+    await draw(actions, { startAt: { open: "m1" }, offerKept: true });
+    expect(find("computer-detail-m1")?.textContent).toContain("Kept just for bots?");
+    expect(text("computer-kept-line-m1")).toBe(keptLine(false));
+    press("computer-kept-m1-no");
+    press("computer-kept-m1-yes");
+    await flush();
+    expect(acts).toEqual([{ type: "machine.set", id: "m1", values: { dedicated: true } }]);
+    expect(find("computer-kept-m1-yes")?.getAttribute("aria-checked")).toBe("true");
+    expect(text("computer-kept-line-m1")).toBe(keptLine(true));
+  });
+
+  test("kept just for bots is not asked without the switch, of a lent computer, or of somebody else's", async () => {
+    for (const [extra, offerKept] of [
+      [{ bots: "mine" }, false],
+      [{ bots: "workspace" }, true],
+      [{ bots: "none" }, true],
+      [{ bots: "mine", mine: false }, true],
+      [{ bots: "mine", canBots: false }, true],
+    ] as const) {
+      const { actions } = fakes([machine(extra)]);
+      await draw(actions, { startAt: { open: "m1" }, offerKept });
+      expect(find("computer-kept-m1-yes")).toBeNull();
+      act(() => root.render(null));
+    }
+    // One already kept can always be taken back, the switch off too.
+    const { actions, acts } = fakes([machine({ bots: "mine", dedicated: true })]);
+    await draw(actions, { startAt: { open: "m1" } });
+    press("computer-kept-m1-no");
+    await flush();
+    expect(acts).toEqual([{ type: "machine.set", id: "m1", values: { dedicated: false } }]);
   });
 
   test("whose bots is not asked about a computer that is not the reader's own", async () => {
@@ -501,5 +535,30 @@ describe("on the Tex page's own source", () => {
     expect(after.kind === "ok" ? after.value.machines.find((m) => m.id === "m-new")?.state : null).toBe("online");
     // The code is handed to the source for the look, and taken back once answered.
     expect(codes).toEqual(["AAA-111", null, "kq74mp", null]);
+  });
+});
+
+describe("in a shared workspace", () => {
+  const thisMac = { status: { enabled: false }, setEnabled: () => {} } as never;
+
+  test("the panel says whose bots its computers are for, with no way to the personal pages", async () => {
+    const { actions } = fakes([machine({ bots: "mine" })]);
+    await draw(actions, { sharedName: "Harbor Studio", onOpenSettings: undefined });
+    expect(find("computers-shared")?.textContent).toBe("These work for bots in Harbor Studio. Your own are in your personal workspace.");
+    press("computer-row-m1");
+    expect(container.textContent).not.toContain("All settings");
+    await draw(actions, {});
+    expect(find("computers-shared")).toBeNull();
+  });
+
+  test("Add names the workspace before the yes, and leaves out the Mac app, which adds to the personal one", async () => {
+    const { actions } = fakes([], { pairing: PAIRING });
+    await draw(actions, { sharedName: "Harbor Studio", thisMac });
+    press("computers-add");
+    expect(find("computers-add-mac")).toBeNull();
+    type("computers-add-code", "KQ7-4MP");
+    press("computers-add-check");
+    await flush();
+    expect(find("computers-add-where")?.textContent).toBe("It will work for bots in Harbor Studio.");
   });
 });
