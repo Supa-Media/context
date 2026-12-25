@@ -92,7 +92,7 @@ export const onComputer = (answers: Answers) => answers.with === "own" && answer
 /** Context cloud runs only Claude's app so far; the words where another plan is chosen, or null where there is nothing to say. */
 export const notInCloudYet = (plan: Plan | null): string | null => (plan === null || plan === "claude-code" ? null : `${PLAN_WORDS[plan]} isn't available on ${CLOUD_WORDS} yet.`);
 
-/** What "Only run on my computers" doesn't move, said beside it (Seyi, 2026-12-24). A new thing the cloud does with a message joins this line. */
+/** What "Only run on my computers" doesn't move, said under it whenever it is on, to everyone who sees it (Seyi, 2026-12-24). A new thing the cloud does with a message joins this line. */
 export const STILL_IN_CLOUD = "Context's cloud still stores your chats, takes a quick first look at each message, turns voice messages into words, looks at stickers and checks replies.";
 
 /** What happens when it can't answer where it was asked to, under the rows; null while nothing is chosen. */
@@ -103,7 +103,7 @@ export function backupWords(answers: Answers, bot: string, computers: readonly O
   if (answers.place === CLOUD) return `If ${CLOUD_WORDS} can't answer, ${bot} uses ${TEX_MODELS}.`;
   const named = ownComputers(computers).find((each) => each.id === answers.place)?.name;
   const down = answers.place === ANY_COMPUTER ? "If all your computers are offline" : `If ${named ?? "that computer"} is offline`;
-  if (answers.onlyMine) return `${down}, ${bot} waits and tells you. ${STILL_IN_CLOUD}`;
+  if (answers.onlyMine) return `${down}, ${bot} waits and tells you.`;
   if (missing !== null) return `${down}, ${bot} uses ${TEX_MODELS}. ${missing}`;
   return `${down}, ${bot} uses ${CLOUD_WORDS} with your ${PLAN_WORDS[answers.plan]} sign-in, then ${TEX_MODELS}.`;
 }
