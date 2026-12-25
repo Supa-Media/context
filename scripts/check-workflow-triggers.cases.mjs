@@ -188,6 +188,13 @@ export const cases = [
     [],
   ],
   [
+    // The merge check listens for edits and label changes itself, so a new
+    // run replaces the old one; the three events it is checked on stay.
+    "the merge check listens for edits and label changes beside the default set",
+    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    types: [opened, synchronize, reopened, edited, labeled, unlabeled]\njobs: {}\n" }],
+    [],
+  ],
+  [
     "another workflow cannot listen only for edits",
     [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\n    types: [edited]\n  push:\n    branches: [main]\njobs: {}\n" }],
     ["A merge-check.yml"],

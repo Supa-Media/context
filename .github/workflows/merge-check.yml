@@ -11,14 +11,16 @@
 # check as a pass. What precheck leaves out runs on main in full-checks.yml, and a
 # failure there stops the production deploy.
 #
-# `labeled` and `edited` are left out on purpose: they would start the whole check
-# again. pr-description.yml re-runs it when a line the guards read is edited, and a
-# re-run reads the live labels and description.
+# `edited`, `labeled` and `unlabeled` start it again: the guards read the title,
+# the description and labels (a trivial or hotfix label lets the project-link
+# check through, and a `hold` label fails the check), so any of them can change
+# the result. The new run shares the concurrency group below, so
+# `cancel-in-progress` drops the run for the old words or labels.
 name: Merge check
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
   merge_group:
     types: [checks_requested]
 

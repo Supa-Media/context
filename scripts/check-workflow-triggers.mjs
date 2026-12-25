@@ -242,16 +242,20 @@ const REQUIRED_PR_TYPES = ["opened", "synchronize", "reopened"];
 
 /**
  * The one workflow that may listen only for `edited`. It does not grade the
- * pull request; it re-runs the workflows that do, and only when the owner's
- * skip line changed (`.github/workflows/pr-description.yml`). Any other file
+ * pull request; it checks the edited title and body for values that must
+ * never be public (`.github/workflows/pr-description.yml`). Any other file
  * with that filter drops the three events a pull request is checked on.
+ * The merge check grades the pull request and listens for `edited`,
+ * `labeled` and `unlabeled` as well as the three, which rule A allows: it
+ * only refuses a `types:` list that drops one of the three.
  */
 const EDIT_ONLY = new Set(["pr-description.yml"]);
 
 /**
  * The only workflows with a `pull_request` trigger: the one check a merge waits
- * for, the re-run of it when a description line changes, and the signal that
- * wakes the auto-merge sweep. The last two grade nothing about the code.
+ * for, the check of an edited title and body for values that must never be
+ * public, and the signal that wakes the auto-merge sweep. The last two grade
+ * nothing about the code.
  */
 const MERGE_CHECK_FILE = "merge-check.yml";
 const FULL_CHECKS_FILE = "full-checks.yml";
