@@ -87,6 +87,13 @@ async function forgetInTex(env, workspaceId, bot) {
   if (answer?.ok !== true) throw new Error("not forgotten");
 }
 
+/** Tex forgets this person's own work list, as `forgetInTex` does a bot's. Named by their personal workspace alone; one that has none answers the same. */
+export async function forgetPersonInTex(env, workspaceId) {
+  if (env?.TEXTING === undefined || env.TEXTING === null) return;
+  const answer = await env.TEXTING[BOT_FORGET_METHOD]({ person: { workspaceId } });
+  if (answer?.ok !== true) throw new Error("not forgotten");
+}
+
 /** Empty one bot's store, have Tex forget it, and take it off the list; throws, leaving it listed, when either could not be done. */
 async function emptyStore(sql, env, workspaceId, bot) {
   await callTexStore(texStoreStub(env, { bot: `${workspaceId}:${bot}` }), "wipe");

@@ -26,6 +26,7 @@
  * workspace is deleted for good. Asked again until Tex says it did, so it must be safe to repeat:
  *
  *   botForget({ workspaceId, botId }) → { ok: true }
+ *   botForget({ person: { workspaceId } }) → { ok: true }, a person's own work list, when their workspace is deleted
  *
  * OVER THE LIMIT. A bot's turn on our models (`tex_model`, purpose `bot-run`) refused because a day's limit is reached
  * says so in one fixed shape, so its work can wait until then and the person be told once. `BOT_OVER_LIMIT` is its
