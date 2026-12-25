@@ -328,6 +328,7 @@ test/trashOwnName.test.mjs
 test/accessHandles.test.mjs
 test/objectAddGrantees.test.mjs
 test/workspaceSearchIndex.test.mjs
+test/wordIndexKeepsChunks.test.mjs
 test/workspaceMeaningIndex.test.mjs
 test/meaningKeepsPassages.test.mjs
 test/workspaceIndexBuild.test.mjs
