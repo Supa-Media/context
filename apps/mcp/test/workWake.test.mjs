@@ -9,6 +9,7 @@
 //  5. `reader` made always true, or `inbox.check` for `inbox.list` → "the bot's own list" fails.
 //  6. `APART_MS` dropped from `take` → "bots take turns" fails.
 //  7. the waiting-only one-try guard dropped → "open work that only waits" fails.
+//  8. `noNewRows` made to need equal lengths → "a waiting row leaving" and "finishes its movable row" fail.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -21,7 +22,7 @@ import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { planOf as runnerTakes } from "../../../infra/bot-runner/src/wakePrompt.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
-import { LOOK_MS, MAX_STILL, REST_MS, dueWithinHour, movable, notFree, openWork, sameRows, stuck, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
+import { LOOK_MS, MAX_STILL, REST_MS, dueWithinHour, movable, notFree, noNewRows, openWork, stuck, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-24T06:00:00Z");
 const MIN = 60_000;
@@ -263,8 +264,8 @@ test("a resting bot is not woken by settling mail, but is when the blocker lapse
 });
 
 test("open work that only waits is worth one try, then later hourly looks leave it alone", async () => {
-  assert.equal(sameRows([["a", "1"]], [["a", "2"]]), true, "a version change is not a new row");
-  assert.equal(sameRows([["a", "1"]], [["b", "1"]]), false);
+  assert.equal(noNewRows([["a", "1"]], [["a", "2"]]), true, "a version change is not a new row");
+  assert.equal(noNewRows([["a", "1"]], [["b", "1"]]), false);
   const w = world();
   w.moves = 0;
   w.wake.noted("builder");
@@ -277,6 +278,34 @@ test("open work that only waits is worth one try, then later hourly looks leave 
   w.work = [["a", "1"], ["b", "1"]];
   assert.equal((await w.next()).woke, true, "a new waiting row gets its own try");
   assert.equal(w.told.length, 2);
+});
+
+test("a waiting row leaving does not earn the rows that remain another try", async () => {
+  const w = world();
+  w.moves = 0;
+  w.work = [["a", "1"], ["b", "1"]];
+  w.wake.noted("builder");
+  assert.equal((await w.next()).woke, true, "one try for both");
+  assert.equal((await w.next()).woke, false);
+  w.work = [["a", "1"]];
+  assert.equal((await w.next()).woke, false, "b closed");
+  w.tick(REST_MS);
+  assert.equal((await w.next()).woke, false);
+  assert.equal(w.told.length, 1);
+  w.work = [["a", "1"], ["b", "1"]];
+  assert.equal((await w.next()).woke, true, "b came back, so it is new");
+});
+
+test("a run that finishes its movable row is not started again for the wait beside it", async () => {
+  const w = world();
+  w.moves = 1;
+  w.work = [["a", "1"], ["b", "1"]];
+  w.wake.noted("builder");
+  assert.equal((await w.next()).woke, true);
+  w.moves = 0;
+  w.work = [["b", "1"]];
+  assert.equal((await w.next()).woke, false, "b already had its try in that run");
+  assert.equal(w.told.length, 1);
 });
 
 test("a movable row due within the hour is looked at then, not at the next hourly turn", async () => {
