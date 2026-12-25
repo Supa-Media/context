@@ -11,6 +11,8 @@
  *   { op: "settings" }                → the person's own lines in tex/about.md, in the same shape: `bot`, `botId`,
  *                                       `system` and the rest a card alone has are null
  *   { op: "grant", bot, context? }    → { accessToken, expiresAt, grant, workspaceId }, for one more run
+ *   { op: "runners", bot, context? }  → { runners }: the bot's environment and the computers its card lets it use, each
+ *                                       with what it can do (`nodeRunner.cjs` `runnersOf` reads them)
  *   { op: "end", bot, grants, context? } → { ended: "ended" | "none" | "unknown" }; `grants` is always named
  *
  * CONTEXT ASKS TEX, with the RPC method `BOT_WORK_METHOD` on the `TEXTING` binding, for a bot whose card says
@@ -25,7 +27,7 @@
 "use strict";
 
 const BOT_ACTION = "tex_bot";
-const BOT_ACTION_OPS = Object.freeze(["settings", "grant", "end"]);
+const BOT_ACTION_OPS = Object.freeze(["settings", "grant", "end", "runners"]);
 /** The most grants one end names: a run's first and each its refreshes brought. */
 const MAX_ENDED_GRANTS = 8;
 const BOT_WORK_METHOD = "botWork";

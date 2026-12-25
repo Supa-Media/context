@@ -803,8 +803,11 @@ test/botRunnerGrants.test.mjs
 test/texBots.test.mjs
 test/texBots.workerd.test.mjs
 test/texBotDoor.test.mjs
+test/nodeRunner.test.mjs
+test/botRunners.test.mjs
 test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
 test/texBotBox.test.mjs
 test/texInbox.test.mjs
+test/botHelperGrant.test.mjs

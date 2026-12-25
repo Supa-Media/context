@@ -39,6 +39,9 @@ export function sessionOf(over = {}) {
 /** A run of Nora's `bot`, on that run's own grant. */
 export const runOf = (bot, over = {}) => sessionOf({ actorClientId: `context_bot_runner_${bot}`, grantId: `grant_run_${bot}`, scope: "team", scopes: ["context:read", "context:write"], ...over });
 
+/** A helper of `bot`'s, on the grant the control plane marked as one. */
+export const helperOf = (bot, over = {}) => runOf(bot, { actorClientId: `context_bot_runner_${bot}.helper`, grantId: `grant_helper_${bot}`, ...over });
+
 export async function world({ notes = {}, bots = [] } = {}) {
   const base = createMemoryStore();
   const files = {

@@ -306,6 +306,44 @@ describe("a grant asked for a run on Tex's system (bots.on-tex)", () => {
   });
 });
 
+describe("a grant for a bot's helper", () => {
+  const run = (supa: Id<"workspaces">, extra: Record<string, unknown> = {}) => ({ workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance", ...extra });
+
+  test("is marked by its client, with the bot's own reach, and never takes or gives a row to the bot's own run", async () => {
+    for (const mode of ["everyone", "off"]) {
+      const { t, nora, supa } = await world();
+      await grantPerRun(t, nora, mode);
+      const own = (await json(await mint(t, run(supa)))).grant;
+      const helper = (await json(await mint(t, run(supa, { helper: true })))).grant;
+      expect(await sessionFor(t, own.accessToken)).toMatchObject({ clientId: "context_bot_runner_finance" });
+      expect(await sessionFor(t, helper.accessToken)).toMatchObject({ clientId: "context_bot_runner_finance.helper", clientName: "Finance's helper", actorUserId: nora, workspaceId: supa, scopes: ["context:read", "context:write"] });
+      await t.run((ctx) => ctx.db.patch(helper.grantId, { accessTokenExpiresAt: 1 }));
+      expect((await json(await mint(t, run(supa)))).grant.grantId, "an ended helper's row is not the bot's to use again").not.toBe(helper.grantId);
+    }
+  });
+
+  test("only the word true asks for one, and no bot can be named as one", async () => {
+    const { t, supa } = await world();
+    for (const helper of ["true", 1, false]) {
+      expect(await sessionFor(t, (await json(await mint(t, run(supa, { helper })))).grant.accessToken)).toMatchObject({ clientId: "context_bot_runner_finance" });
+    }
+    expect((await mint(t, run(supa, { bot: "finance.helper" }))).status).toBe(400);
+  });
+
+  test("is ended by its own token, and by an end that names none", async () => {
+    const { t, nora, supa } = await world();
+    await grantPerRun(t, nora, "everyone");
+    const own = (await json(await mint(t, run(supa)))).grant;
+    const helpers = [(await json(await mint(t, run(supa, { helper: true })))).grant, (await json(await mint(t, run(supa, { helper: true })))).grant];
+    const live = async () => (await Promise.all([own, ...helpers].map((grant) => sessionFor(t, grant.accessToken)))).map((session) => session !== null);
+    const end = async (grants?: string[]) => json(await gatewayPost(t, "/gateway/bots/run-end", { ...run(supa), ...(grants ? { hashedAccessTokens: await Promise.all(grants.map(hashToken)) } : {}) }));
+    expect(await end([helpers[0].accessToken])).toEqual({ status: "ended" });
+    expect(await live()).toEqual([true, false, true]);
+    expect(await end()).toEqual({ status: "ended" });
+    expect(await live()).toEqual([false, false, false]);
+  });
+});
+
 /** Switch a person: their personal workspace's connections are decided in its object. */
 async function switchPerson(t: TestConvex, workspaceId: Id<"workspaces">): Promise<void> {
   await t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "bucket", since: 0, personAccess: "object", personAccessSince: 0 }));
