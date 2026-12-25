@@ -8,8 +8,9 @@ import { Platform } from "react-native";
  * One listener covers every button, so a new one cannot forget it: the name a
  * screen reader hears is drawn beside it (`components/HoverLabel.web.tsx`)
  * while the pointer is there. The browser's own tooltip did this first, and
- * took so long to come that people asked what the button was (Dev, the same day). `hoverName` gives shorter words where that name also carries a
- * subject ("Mark done: Fix the export").
+ * took so long to come that people asked what the button was (Dev, the same
+ * day). `hoverName` gives shorter words where that name also carries a subject
+ * ("Mark done: Fix the export").
  *
  * Not every icon needs it. Left alone: a button that shows words, an × that
  * closes or removes what it sits on (unless it warns of unsaved changes), an
@@ -43,6 +44,8 @@ function nameToShow(button: HTMLElement): string | null {
 export const HOVER_LABEL_MS = 300;
 /** Once one has shown, the next icon's comes at once for this long. */
 const WARM_MS = 400;
+/** How often a label that shows is checked against its button, which can be renamed, moved or gone under a still pointer. */
+const CHECK_MS = 100;
 
 export interface HoverLabelNow {
   words: string;
@@ -70,16 +73,24 @@ export function listenForHoverNames(): void {
   listening = true;
   let resting: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let checking: ReturnType<typeof setInterval> | undefined;
   let warmUntil = 0;
   const hide = () => {
     clearTimeout(timer);
+    clearInterval(checking);
     if (now !== null) warmUntil = Date.now() + WARM_MS;
     say(null);
   };
   const show = (button: HTMLElement) => {
-    // The row it sat in may have gone while it waited.
-    const words = button.isConnected ? nameToShow(button) : null;
-    if (words !== null) say({ words, rect: button.getBoundingClientRect() });
+    const check = () => {
+      // The row it sat in may have gone.
+      const words = button.isConnected ? nameToShow(button) : null;
+      if (words === null) return hide();
+      const rect = button.getBoundingClientRect();
+      if (now?.words !== words || now.rect.top !== rect.top || now.rect.left !== rect.left) say({ words, rect });
+    };
+    check();
+    if (now !== null) checking = setInterval(check, CHECK_MS);
   };
   document.addEventListener(
     "pointerover",

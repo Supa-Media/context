@@ -12,7 +12,8 @@
  *  1. `hide` not heard on a press → "a press takes it away";
  *  2. the wait dropped → "passing over shows nothing";
  *  3. `isConnected` not asked → "a button that went";
- *  4. always under the button → "drawn inside the window".
+ *  4. the label not checked while it shows → "keeps up with its button";
+ *  5. always under the button → "drawn inside the window".
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -132,6 +133,30 @@ describe("the name on hover", () => {
     over(button);
     button.parentElement!.remove();
     expect(said()).toBeNull();
+  });
+
+  test("a label that shows keeps up with its button, and goes with it", () => {
+    const button = mount(keyed("Mute", "link"));
+    over(button);
+    expect(said()).toBe("Mute");
+    button.setAttribute("aria-label", "Unmute");
+    expect(said()).toBe("Unmute");
+    button.getBoundingClientRect = () => ({ top: 48, left: 0, width: 20, height: 20 }) as DOMRect;
+    said();
+    expect(hoverLabelNow()?.rect.top).toBe(48);
+    button.parentElement!.remove();
+    expect(said()).toBeNull();
+  });
+
+  test("a key or a scroll takes it away", () => {
+    const button = mount(keyed("Map", "link"));
+    for (const past of ["keydown", "scroll"]) {
+      over(button);
+      expect(said()).toBe("Map");
+      button.dispatchEvent(new Event(past, { bubbles: true }));
+      expect(said()).toBeNull();
+      over(document.body);
+    }
   });
 
   test("it is drawn inside the window, over the button where there is no room under it", () => {
