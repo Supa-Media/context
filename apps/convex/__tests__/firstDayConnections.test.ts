@@ -225,7 +225,7 @@ describe("a new account's first AI connection", () => {
     const exported = await t.query(internal.functions.usagePeople.exportRows, { since: START, at: START + 2 * DAY });
     // Only this figure stops: the sign-ups still come, and the run isn't told its other lists were cut.
     expect(exported).toMatchObject({ firstDay: [], firstDayCut: true, cut: false });
-    expect(exported.signups.map((row) => row.userId)).toEqual([user]);
+    expect(exported.signups.map((row: { userId: string }) => row.userId)).toEqual([user]);
   });
 
   test("as many registrations as the row limit are read whole, and one more is cut", async () => {
