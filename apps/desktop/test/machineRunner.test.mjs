@@ -137,7 +137,7 @@ export async function runMachineRunnerChecks(check) {
     const h = await harness({ serviceHere: () => true });
     await h.runner.setEnabled(true);
     check("with the system service here, the app starts no second runner and registers no second computer", h.spawned.length === 0 && h.posts.length === 0);
-    check("...and says why", /already works on this Mac/.test(h.runner.status().message ?? ""));
+    check("...and says why", /already set up for Tex and bots/.test(h.runner.status().message ?? ""));
     await h.runner.shutdown();
   }
 

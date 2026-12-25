@@ -143,7 +143,7 @@ export function createMachineRunner(deps: MachineRunnerDeps): MachineRunner {
   }
 
   async function start(mine: number): Promise<void> {
-    if (deps.serviceHere?.()) return failed("Tex already works on this Mac through the runner installed on it.");
+    if (deps.serviceHere?.()) return failed("This Mac is already set up for Tex and bots, so you can leave this off.");
     const binary = deps.binary;
     if (binary === null) return set({ state: "unavailable", message: "This build of the app can't run Tex's jobs." });
     set({ state: "starting", message: null });

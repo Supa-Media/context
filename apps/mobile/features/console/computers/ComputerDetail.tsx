@@ -8,7 +8,7 @@ import { TextLink } from "../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { space } from "../../design/tokens";
 import type { Machine, MachineValues } from "../../tex/page/texMachineTypes";
-import { BOTS_CHOICES, BOTS_QUESTION, NOT_FOR_BOTS_LINE, PENDING_LINE, PENDING_NO, PENDING_NO_CODE, PENDING_YES, UPDATE_HOW, UPDATE_LINE, WHEN_CHOICES, WHEN_QUESTION, botsLine, pendingQuestion, whenLine } from "./computersFormat";
+import { BOTS_CHOICES, BOTS_QUESTION, NOT_FOR_BOTS_LINE, PENDING_LINE, PENDING_NO, PENDING_NO_CODE, PENDING_YES, UPDATE_LINE, WHEN_CHOICES, WHEN_QUESTION, botsHow, botsLine, pendingQuestion, updateHow, whenLine } from "./computersFormat";
 
 /**
  * What opens under a computer's row: one question, its three answers as words
@@ -96,7 +96,7 @@ export function ComputerDetail({
         </Text>
         {m.canAway ? null : (
           <Text variant="rowSub" testID={`computer-when-update-${m.id}`}>
-            {`When I'm away: ${UPDATE_LINE}`}
+            {`When I'm away: ${UPDATE_LINE} ${updateHow(m.name)}`}
           </Text>
         )}
       </View>
@@ -123,15 +123,10 @@ export function ComputerDetail({
             })}
           </View>
           <Text variant="rowSub" testID={`computer-bots-line-${m.id}`}>
-            {m.canBots ? botsLine(m.bots) : NOT_FOR_BOTS_LINE}
+            {m.canBots ? botsLine(m.bots) : `${NOT_FOR_BOTS_LINE} ${botsHow(m.name)}`}
           </Text>
         </View>
       ) : null}
-      {m.canAway && (m.canBots || !mine) ? null : (
-        <Text variant="rowSub" testID={`computer-update-how-${m.id}`}>
-          {UPDATE_HOW}
-        </Text>
-      )}
       {leaving ? (
         <View style={styles.group}>
           <Text variant="rowTitle" style={styles.oneWay} testID={`computer-disconnect-ask-${m.id}`}>
