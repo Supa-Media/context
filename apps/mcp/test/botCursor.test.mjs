@@ -12,6 +12,7 @@ import { botCursor, MAX_CHECK_WAIT_MS, parseCursor, WAIT_LOOK_MS } from "../src/
 import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
 import { botCheckAnswer, FULL_AFTER_MS, MAX_CHECK_WAIT_S } from "../src/orient/botCheck.js";
+import { noCard } from "./cardRead.mjs";
 
 let durableSqlite = null;
 try {
@@ -171,7 +172,7 @@ test("the object client passes the wait and cursor, and keeps only a whole-numbe
 
 const bound = async () => [{ bot: "finance", name: "Finance" }];
 const text = (result) => result.content.map((part) => part.text).join("\n");
-const orientStore = (check) => ({ objectBots: { check }, actor: { workspaceId: "ws-test" } });
+const orientStore = (check) => ({ treeFacts: noCard, objectBots: { check }, actor: { workspaceId: "ws-test" } });
 
 test("the answer ends with the cursor, adds what it missed, and passes the hold on", async () => {
   const asked = [];

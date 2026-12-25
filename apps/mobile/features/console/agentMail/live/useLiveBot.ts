@@ -1,6 +1,5 @@
 /** One bot's settings beside its chat, from its card, the runner and its saved webhook: what the Bots page reads. */
 
-import { useQuery } from "convex/react";
 import { createElement, useMemo } from "react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -22,6 +21,7 @@ import type { BotView } from "../ports";
 import { texBotView, useTexBot } from "../../files/folderPage/areas/TexBotView";
 import { LiveBotMore } from "./LiveBotMore";
 import { OUTSIDE_HINT, POSITIONS, botFiles, botOf, outsideFacts, seatsOf, statusOf } from "./botFiles";
+import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 
 const NONE: readonly ListNote[] = [];
 const NO_LINES: Record<string, unknown> = {};
@@ -37,7 +37,7 @@ export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit,
   const deep = useBotHelperNotes(bot === null ? undefined : source, bot?.card.path, NONE);
   const io = useBotRunIO(workspaceId);
   const runner = useBotRun(bot === null ? undefined : io, bot?.slug ?? "");
-  const hooks = useQuery(api.functions.botHooks.botHookList, bot === null ? "skip" : { workspaceId: workspaceId as Id<"workspaces"> });
+  const hooks = useQueryWhileSignedIn(api.functions.botHooks.botHookList, bot === null ? "skip" : { workspaceId: workspaceId as Id<"workspaces"> });
   // Its own runner answers `on: false` where it is not run by Context.
   const live = runner.status?.on === true ? runner.status : null;
 

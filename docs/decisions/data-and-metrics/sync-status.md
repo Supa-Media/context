@@ -6,11 +6,12 @@ on 2026-11-27. `apps/mcp/src/data/sync/object.js` (`syncLine`),
 `SourcePage.tsx` under `apps/mobile/features/console/files/data/`.*
 
 - **The last good sync is kept beside the last run.** The sync object keeps
-  `synced: {at, rows}` from every run that came back ok, where rows are the
+  `synced: {at, rows}` from every run that came back ok or partial, where rows are the
   rows the source's sheets hold after that run. A failed or stopped run keeps
   it, so a failure no longer erases when the source last synced.
 - **One line per source**, from the object's `status` op: "Last synced:
-  <time> · N rows", "Failed: <reason> (<time>)", "Stopped: <reason> (needs
+  <time> · N rows", "Partly synced: <time> · N rows · <what was not
+  written>" (a usage sheet nobody has made yet), "Failed: <reason> (<time>)", "Stopped: <reason> (needs
   reconnecting)" for an app (or "needs starting again"), or "Not synced yet:
   started <time>". A re-arm or reconnect clears the stop. The line has words,
   times and counts only, never a key, an installation or a repository name.

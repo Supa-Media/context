@@ -131,6 +131,29 @@ describe("states", () => {
   });
 });
 
+describe("the low-numbers banner", () => {
+  const LOW = "There was more than one read takes , so these numbers may be low.";
+  const banners = (html: string) => html.match(/class="banner"/g)?.length ?? 0;
+  const page = (cut: boolean) => renderGrowth(view({ totals: { is: "here", value: { ...totals, cut } } }), NOW);
+
+  it("shows once, above the numbers, when the server says a read was cut short", () => {
+    const html = page(true);
+    expect(text(html)).toContain(LOW);
+    expect(banners(html)).toBe(1);
+    expect(html.indexOf('class="banner"')).toBeLessThan(html.indexOf('class="kpis"'));
+    // A warning beside the numbers, not instead of them.
+    expect(text(html)).toContain("New people 22 signed up Dec 17 to 23");
+  });
+
+  it("stays away when the read was whole, still loading or failed", () => {
+    const others = [page(false), renderGrowth(undefined, NOW), renderGrowth(view({ totals: { is: "loading" } }), NOW), renderGrowth(view({ totals: { is: "failed" } }), NOW)];
+    for (const html of others) {
+      expect(text(html)).not.toContain("may be low");
+      expect(banners(html)).toBe(0);
+    }
+  });
+});
+
 describe("who to follow up with", () => {
   const why = (a: Account, lastAt?: number) => followUps(people([a], lastAt === undefined ? {} : { [a.id]: lastAt }), NOW)[0]?.why;
 

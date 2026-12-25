@@ -305,7 +305,9 @@ owners who may not read the report. Tests: `apps/mcp/test/dataSyncUsage.test.mjs
 - **An optional sheet.** It was added after the source was armed, so a
   deployment whose owners have not made it yet still runs its other sheets.
   A missing `connector-calls.csv` is skipped (no read, no write) and the run
-  says so, with the columns to make it. Its path is still checked owners only
+  comes back `partial`, not `ok`, and says so, with the columns to make it.
+  This holds for every optional sheet. One removed on purpose to turn its
+  count off reads "Partly synced" every hour, which is expected. Its path is still checked owners only
   before anything is read, so a loosened path stops the source as it stops the
   others.
 

@@ -244,6 +244,7 @@ export class WorkspaceStore {
     let decisions;
     const store = {
       grepConcurrencyEnabled: this.env?.CONTEXT_GREP_CONCURRENCY !== "off",
+      grepBounded: this.env?.CONTEXT_GREP_BOUNDED !== "off",
       objects,
       rows,
       get decisions() { return decisions ??= workspaceDecisionLedger(sql); },

@@ -19,6 +19,7 @@ pub fn root(state_dir: &Path) -> PathBuf {
 /// whatever else is kept of a run's conversation goes here too.
 pub fn forget(state_dir: &Path) {
     let _ = std::fs::remove_dir_all(root(state_dir));
+    crate::boxes::forget(state_dir);
 }
 
 /// Links the run's folder of sessions into its Codex home. Without a link (Windows has none for everyone) the run works

@@ -1,8 +1,9 @@
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { REMOVAL_FAILED, REMOVING, useRemoval } from "../../clients/useRemoval";
 import { RowButton, RowProblem, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
+import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 
 /**
  * The Macs this person has approved, and the one thing settings can do about
@@ -32,11 +33,13 @@ import { RowButton, RowProblem, SettingsGroup, SettingsRow } from "../rows/Setti
  * property of the signed-in person, not of whichever context's data happens to
  * be passed to this overlay. `"skip"` while signed out — the landing page's
  * copy of this overlay has no session, and a query gated on `requireAuthId`
- * throws during render rather than answering an empty list.
+ * throws during render rather than answering an empty list. A session that ends
+ * with this card up (Sign out everywhere, two rows above) hides the card:
+ * `useQueryWhileSignedIn`.
  */
 export function MachinesCard() {
   const { isAuthenticated } = useConvexAuth();
-  const machines = useQuery(
+  const machines = useQueryWhileSignedIn(
     api.functions.authorizations.listMyMachines,
     isAuthenticated ? {} : "skip",
   );

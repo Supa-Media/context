@@ -556,6 +556,8 @@ mod alone;
 mod confined;
 #[path = "fake/nodes.rs"]
 mod nodes;
+#[path = "fake/server.rs"]
+mod server;
 #[path = "real/system.rs"]
 mod system;
 

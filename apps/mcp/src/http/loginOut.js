@@ -28,6 +28,7 @@ import { call } from "../machines/jobCalls.js";
 import { resolveSession, SessionRefusal, storeForSession } from "../session.js";
 import { claudeHeaders, withClaudeSignIn } from "./claudeSignIn.js";
 import { accountsAnswer, CHATGPT_HOST, codexWayOut, withCodexSignIn } from "./codexSignIn.js";
+import { GITHUB_HOSTS, githubLogin, githubRequest } from "./githubOut.js";
 import { holds, spellingsOf, withoutLogins } from "./loginScan.js";
 import { countedBody } from "./planUsage.js";
 
@@ -129,6 +130,15 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
     const answer = await withCodexSignIn(store, environment, { env, bot: run.bot, now, given: headers, fetcher: renew, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
     return answer === null ? null : { ...answer, kind: "codex" };
   }
+  if (GITHUB_HOSTS.includes(url.hostname)) {
+    if (githubRequest(url, request.method, run.repos) === "stranger") return { response: await send(headers)("accept", headers.get("accept") ?? "*/*"), secrets: [], kind: "github_public" };
+    const login = await githubLogin(env, { workspaceId: store.actor.workspaceId, repos: run.repos, host: url.hostname, fetcher: renew, now });
+    if (login === null) return null;
+    const response = await send(headers)(login.header, login.value);
+    // One GitHub no longer takes is not used again; the tool asks again by itself.
+    if (response.status === 401) login.forget();
+    return { response, secrets: [login.value], kind: "github" };
+  }
   const [secret] = await openNetworkSecrets(store, environment, { host: url.hostname });
   if (secret === undefined) return null;
   const base = url.hostname === CLAUDE_HOST ? claudeHeaders(headers, { signIn: false }) : headers;
@@ -162,7 +172,7 @@ export async function handleLoginOut(request, env, deps = {}) {
     }
     const { run } = answered;
     where = { ...where, runId: ask.runId, bot: run.bot };
-    const url = allowedAddress(ask.address, ask.method, run.hosts);
+    const url = allowedAddress(ask.address, ask.method, run.hosts, run.repos);
     if (url === null) {
       log({ ...where, outcome: "not_allowed" });
       return refused("not_allowed");
