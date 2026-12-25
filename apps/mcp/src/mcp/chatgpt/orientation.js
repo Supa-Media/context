@@ -63,7 +63,7 @@ export function explicitOrientation(tools) {
     async manual(about) {
       const offered = await tools();
       if (about === "tools") {
-        const exclusions = chatgptCoverage().filter(row => row.exclusion).map(row => `- ${row.capability}: ${row.exclusion}`).join("\n");
+        const exclusions = chatgptCoverage().filter(row => row.exclusion).map(row => `- ${row.exclusion}`).join("\n");
         return toolText(`${liveToolListSection(offered)}\n\n## Explicit limitations\n${exclusions}\n- Dynamic connected-app reads are also excluded. list_connected_apps lists connections only.\n- save_context accepts a user-requested task summary, not raw conversation history.\n- Slack exposes only the fixed methods listed above.`);
       }
       const tool = offered.find(t => t.name === about);

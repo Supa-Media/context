@@ -35,7 +35,7 @@ for (const [family, actions] of Object.entries(ACTIONS)) {
     assert.ok(row.tools.length || row.exclusion, `Neither implemented nor explicitly excluded: ${row.capability}`);
   }
 }
-assert.deepEqual(chatgptCoverage().filter(r => r.exclusion).map(r => r.capability).sort(), ["manage.run_model", "manage.vault_add", "send.answer_report", "send.api", "send.app"]);
+assert.deepEqual(chatgptCoverage().filter(r => r.exclusion).map(r => r.capability).sort(), ["manage.pair_device", "manage.run_model", "manage.vault_add", "send.answer_report", "send.api", "send.app"]);
 const documented = JSON.parse(readFileSync(new URL("../../../docs/connectors/chatgpt-capabilities.json", import.meta.url), "utf8"));
 assert.deepEqual(documented.capabilities, chatgptCoverage());
 assert.deepEqual(documented.tool_names, chatgptOperations().map(op => op.name));
@@ -95,7 +95,6 @@ const { tools: listed, instructions } = { ...(await rpc("tools/list")), ...(awai
 assert.equal(typeof instructions, "string");
 assert.deepEqual(staleNames(instructions), [], "the server instructions");
 assert.deepEqual([...allTools, ...listed].flatMap(t => staleNames(t).map(name => `${t.name}: ${name}`)), []);
-assert.equal(definitions.find(t => t.name === "pair_device")?.annotations.destructiveHint, true, "pair_device.destructiveHint");
 const listing = await rpc("tools/list");
 assert.ok(listing.tools.some(t => t.name === "orient"));
 assert.equal((await rpc("tools/list", {}, "priv-token", "/mcp/chatgpt")).tools.length, 10, "Claude's frozen contract changed");
@@ -208,10 +207,8 @@ for (const token of ["priv-token", "team-token"]) {
     const result = await call(name, args, token);
     const words = text(result);
     assert.ok(!result.isError && words, `${token} ${name} ${JSON.stringify(args)}: ${words}`);
-    // "tools" says which capabilities are left out, by their own names.
-    const read = args.about === "tools" ? words.split("## Explicit limitations")[0] : words;
     // The schema is JSON, read field by field above.
-    const prose = read.split("\n\nInput schema:\n")[0];
+    const prose = words.split("\n\nInput schema:\n")[0];
     assert.deepEqual(absentNames(prose, tools), [], `${token} ${name} ${JSON.stringify(args)}`);
     assert.deepEqual(wrongOptions(prose, tools), [], `${token} ${name} ${JSON.stringify(args)}`);
   }
@@ -235,12 +232,12 @@ const secretFields = (schema, path) => [
 ];
 const NOT_A_SECRET = [
   "manage_members.confirm", // the code this same tool answered, passed back after the owner's yes
-  "pair_device.code", // the pairing code this session's own computer printed; asked about in the review of set_area
   "set_area.test_webhook", // a bot's name
   "vote_position_review.key", // a label the caller makes up, so a retry is not a second vote
 ];
 const setAreaElsewhere = toolDefinitions().find(t => t.name === "set_area").inputSchema;
 for (const field of ["webhook", "webhook.header", "webhook.signing_key", "bot_run.code", "bot_run.loginId"]) assert.ok(secretFields(setAreaElsewhere, "set_area").includes(`set_area.${field}`), `${field}: other clients keep it, and the sweep sees it`);
+assert.deepEqual(secretFields(toolDefinitions().find(t => t.name === "pair_device").inputSchema, "pair_device"), ["pair_device.code"], "other clients keep pair_device, and the sweep sees its code");
 for (const [name, field] of [["apiKey", {}], ["card_number", {}], ["value", { description: "The person's password." }]]) assert.deepEqual(secretFields({ properties: { a: { type: "array", items: { properties: { [name]: field } } } } }, "sample"), [`sample.a[].${name}`]);
 assert.deepEqual([...new Set([...allTools, ...listed].flatMap(t => secretFields(t.inputSchema, t.name)))].sort(), NOT_A_SECRET);
 const REMOVED_WORDS = /bot_run|signing_key|header_from_shell|webhook[.:]\s*[{a-z_]*(?:bot|address|header)|\bwebhook, test_webhook|login-(?:start|finish)/;
@@ -259,6 +256,7 @@ globalThis.fetch = async (input, init) => {
   return real.fetch(input, init);
 };
 const refusals = [];
+let pairing;
 try {
   for (const args of [
     { webhook: { bot: "sample", address: "https://example.com/hook", header: `Authorization: Bearer ${MADE_UP}` } },
@@ -268,11 +266,17 @@ try {
     { bot_run: { op: "key", bot: "sample", key: MADE_UP } },
     { area: "areas/sample", create: true, bot: { name: "sample", webhook: { header: MADE_UP } } },
   ]) refusals.push([args, await call("set_area", args)]);
+  pairing = await call("pair_device", { code: MADE_UP });
   await new Promise(done => setTimeout(done, 50)); // the counts a call reports after its answer
 } finally {
   globalThis.fetch = real.fetch;
   for (const level of ["log", "info", "warn", "error", "debug"]) console[level] = real[level];
 }
+// Nor does it approve a computer: the code it took lets another device in (Steve Jobs, 2026-12-25).
+assert.ok(![...allTools, ...listed].some(t => t.name === "pair_device"), "pair_device must not be offered to ChatGPT");
+assert.equal(pairing.isError, true);
+assert.match(text(pairing), /^Tool unavailable on this endpoint/);
+assert.ok(!JSON.stringify(pairing).includes(MADE_UP), text(pairing));
 for (const [args, refused] of refusals) {
   assert.equal(refused.isError, true, JSON.stringify(args));
   assert.match(text(refused), /^unknown argument "(?:webhook|bot_run|bot\.webhook)"; permitted here: /);
@@ -354,7 +358,7 @@ assert.ok(text(misquoted).includes('"our write_note text" does not appear'), tex
 // Refusals a first try can meet, each naming only what ChatGPT has.
 for (const [name, args, says] of [
   ["create_note", { path: "tex/quoted.md", content: "again" }, /save it with update_note — or/],
-  ["join_note_mail", { path: "tex/quoted.md", join: "sample", device: "a".repeat(32) }, /with pair_device first/],
+  ["join_note_mail", { path: "tex/quoted.md", join: "sample", device: "a".repeat(32) }, /person.s\. Leave device out\n/],
   ["set_area", { bind_bot: "nobody-sample" }, /Make it first with set_area \{ bot/],
   ["send_google_chat_message", { space: "", text: "sample" }, /Call list_google_chat_spaces to list them/],
 ]) {

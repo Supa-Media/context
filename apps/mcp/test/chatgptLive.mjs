@@ -26,7 +26,7 @@ const GATEWAY = `http://127.0.0.1:${PORT}`;
 const SECRET = "local-verification-secret-not-real";
 const TOKEN = "cat_local_verification_token_ana";
 /** Names OpenAI's review refused, or that the same fault left behind. ChatGPT is offered none of them. */
-const ABSENT = /(?<!\w)(?:vault_add_link|vault_list|app_read|app_change|write_note|slack_api|vault_api|calendar_event|google_chat|forward_rule|search_web|draw_visual|manage (?:connect|connect_google|pair_device|area))(?!\w)|(?<!\w)(?:write|manage) \{|(?<!\w)args: \{|(?<!\w)with args \{|with action rows|(?<!\w)pass grep(?!\w)|write action \w+|(?<!\w)share=/g;
+const ABSENT = /(?<!\w)(?:vault_add_link|vault_list|app_read|app_change|write_note|slack_api|vault_api|calendar_event|google_chat|forward_rule|search_web|draw_visual|pair_device|manage (?:connect|connect_google|area))(?!\w)|(?<!\w)(?:write|manage) \{|(?<!\w)args: \{|(?<!\w)with args \{|with action rows|(?<!\w)pass grep(?!\w)|write action \w+|(?<!\w)share=/g;
 
 let failed = 0;
 const check = (label, passed, detail = "") => {
@@ -108,6 +108,8 @@ try {
     const words = JSON.stringify(result ?? "");
     check(`set_area refuses ${field} without repeating its value`, result?.isError === true && words.includes("unknown argument") && !words.includes(MADE_UP));
   }
+  const pairing = (await rpc("tools/call", { name: "pair_device", arguments: { code: MADE_UP } })).result;
+  check("pair_device is not offered, and a call to it is refused without repeating the code", !names.has("pair_device") && pairing?.isError === true && !JSON.stringify(pairing).includes(MADE_UP));
   await new Promise((r) => setTimeout(r, 1_000));
   check("the gateway's own log has the calls and not the value", log.includes("mcp_call_start") && !log.includes(MADE_UP));
 } catch (error) {

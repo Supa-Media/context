@@ -20,7 +20,9 @@ const PHRASES = [
   ["Call action spaces", "Call list_google_chat_spaces"],
   [" Use one of the methods slack_api lists.", ""],
   ["write action mail, args { join }", "join_note_mail"],
-  ["manage pair_device", "pair_device"],
+  // Pairing a computer is not offered here: it takes a code that lets a device in.
+  ["Pair this computer with manage pair_device first", "Leave device out"],
+  ["when it is paired (manage pair_device; ", "when it is paired ("],
   ["(manage area { bind_bot })", "(set_area with bind_bot)"],
   // `set_area` here takes no webhook or bot_run (`operations.js`).
   ["metric, bot, webhook, test_webhook,", "metric, bot, test_webhook,"],
