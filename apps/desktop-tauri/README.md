@@ -23,6 +23,9 @@ and `librsvg2-dev`.
 | `crates/bridge` | `window.desktop` on the side that answers it: channels, payloads, one trait per service. |
 | `crates/connection` | This machine's grant on the gateway, renewed when needed. |
 | `crates/settings` | `settings.json`. |
+| `crates/messages` | This person's Messages, read in place when asked. |
+| `crates/mac-link` | The line this Mac holds open so its workspace can ask it something. |
+| `crates/messages-service` | The two joined, behind the person's switch. |
 | `preload/` | The page's half of the bridge, over the Electron app's own `core/shell/bridge.ts`. |
 
 ## Adding a service

@@ -6,60 +6,39 @@
 # process tap (macOS 14.2 and later) and through ScreenCaptureKit (macOS 13).
 # `windows` does the same on a real Windows.
 #
-# No `paths:` filter, for the reason machine-runner.yml gives: `changes` decides
-# instead, and the last job always reports. One Mac job, because the
-# organization has few Macs.
+# It runs on main after a merge that touches what it tests, and by hand on a branch:
+# `gh workflow run desktop-meetings.yml --ref <branch>`. A pull request waits only for
+# merge-check.yml, and a red run here does not stop a production deploy, because
+# a deploy ships none of this. The desktop app is released by hand.
 name: Desktop meetings
 
 on:
-  pull_request:
-  merge_group:
-    types: [checks_requested]
   push:
     branches: [main]
     paths:
       - "apps/desktop-tauri/crates/meetings/**"
+      - "apps/desktop-tauri/Cargo.toml"
+      - "apps/desktop-tauri/Cargo.lock"
+      - "apps/desktop-tauri/crates/bridge/**"
       - "packages/meetings/src/detect.js"
       - ".github/workflows/desktop-meetings.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer merge replaces a waiting run, never a running one.
+  cancel-in-progress: false
 
 defaults:
   run:
     working-directory: apps/desktop-tauri/crates/meetings
 
 jobs:
-  changes:
-    name: Detect meeting recorder changes
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 5
-    outputs:
-      code: ${{ steps.filter.outputs.code }}
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          base: ${{ github.event.merge_group.base_sha }}
-          filters: |
-            code:
-              - "apps/desktop-tauri/crates/meetings/**"
-              - "apps/desktop-tauri/Cargo.toml"
-              - "apps/desktop-tauri/Cargo.lock"
-              - "apps/desktop-tauri/crates/bridge/**"
-              - "packages/meetings/src/detect.js"
-              - ".github/workflows/desktop-meetings.yml"
-
   test:
     name: Meeting recorder tests
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -90,8 +69,6 @@ jobs:
 
   mac:
     name: A real Mac hears both sides
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -125,8 +102,6 @@ jobs:
 
   windows:
     name: A real Windows hears both sides
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -160,24 +135,3 @@ jobs:
 
       - name: Record from real devices
         run: windows/check-devices.ps1 ../../target/debug/examples/recording_test.exe
-
-  required-gate:
-    name: required gate (desktop-meetings)
-    if: ${{ always() }}
-    needs: [changes, test, mac, windows]
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 2
-    defaults:
-      run:
-        working-directory: .
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          sparse-checkout: scripts/ci-required-gate.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Every needed job passed, or skipped for an allowed reason
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: node scripts/ci-required-gate.mjs --allow-skip test=changes.code!=true --allow-skip mac=changes.code!=true --allow-skip windows=changes.code!=true

@@ -28,10 +28,16 @@ url = "2"
 
 context-desktop-bridge = { path = "crates/bridge" }
 context-connection = { path = "crates/connection" }
+context-mirror = { path = "crates/mirror" }
+context-mac-link = { path = "crates/mac-link" }
+context-messages = { path = "crates/messages" }
+context-messages-send = { path = "crates/messages-send" }
+context-messages-service = { path = "crates/messages-service" }
 context-settings = { path = "crates/settings" }
+context-migrate = { path = "crates/migrate" }
+context-update = { path = "crates/update" }
 context-meetings = { path = "crates/meetings" }
 context-machine-host = { path = "crates/machine-host" }
-context-mirror = { path = "crates/mirror" }
 context-offline-store = { path = "crates/offline-store" }
 context-outbox = { path = "crates/outbox" }
 

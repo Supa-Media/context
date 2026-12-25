@@ -39,10 +39,48 @@ export interface ImessageStatus {
    * The Messages backup (`docs/decisions/communications/messages-backup.md`),
    * which is what this member reports since the import into notes was retired
    * (owner, 2026-10-21). A payload field rather than a version: a shell that
-   * predates the backup sends none, and the console reads its absence as "this
-   * Mac app needs an update" rather than as a backup that is off.
+   * has no backup in it sends none, and the console reads its absence as "not
+   * in this version of the Mac app" rather than as a backup that is off.
    */
   backup?: MessagesBackupView;
+  /**
+   * Texting from this Mac (`docs/decisions/communications/messages-send.md`). Absent on a shell that can't, which is
+   * every Electron one, and then the page offers no switch.
+   */
+  sending?: ImessageSending;
+  /**
+   * Sent in place of `backup` by a Mac app that copies nothing and reads
+   * Messages when asked (`docs/decisions/communications/messages-live.md`).
+   * With it, `enabled` is whether it may.
+   */
+  live?: MessagesLiveView;
+}
+
+/** Whether this Mac's Messages can be read when asked, or what is in the way. */
+export type MessagesLivePhase =
+  | "off"
+  | "needs_permission"
+  | "no_messages"
+  | "not_connected"
+  /** Connected as someone who may not, such as to a workspace that is not theirs. */
+  | "not_allowed"
+  /** Connecting again by itself. */
+  | "offline"
+  | "online";
+
+/** Never a handle, a word of a text, or a path. */
+export interface MessagesLiveView {
+  phase: MessagesLivePhase;
+  /** The account Messages is signed into, masked: `+1 ••• 4410`. */
+  account: string | null;
+  /** This Mac's name, as its owner set it: `Sam's MacBook Pro`. */
+  machine: string | null;
+}
+
+/** Whether texts the person said yes to may go out from this Mac, and whether macOS lets the app control Messages. */
+export interface ImessageSending {
+  enabled: boolean;
+  automation: "granted" | "denied" | "unknown";
 }
 
 /** What a backup pass is doing, as a word the console turns into a sentence. */

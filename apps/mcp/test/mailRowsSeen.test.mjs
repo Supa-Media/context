@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mailSeen, serveMailSeen, threadKeyOf } from "../src/workspaceStore/mailRows/seen.js";
+import { keptUnread, MAX_UNREAD, mailSeen, serveMailSeen, threadKeyOf } from "../src/workspaceStore/mailRows/seen.js";
 import { MAIL_ROW_OPS, serveMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { SEEN_ALL } from "../src/workspaceStore/mailRows/schema.js";
 import { HR_THREAD, mailWorld, TEAM_NOTE, TEAM_THREAD } from "./mailRowsWorld.mjs";
@@ -79,6 +79,43 @@ test("a mark on everything covers every thread up to then and clears the marks b
   assert.equal(w.seen.at("ada", HR_THREAD), 800);
   const kept = w.sql.exec("SELECT thread FROM ws_mail_seen ORDER BY thread").toArray().map((row) => row.thread);
   assert.deepEqual(kept, [SEEN_ALL, HR_THREAD]);
+});
+
+test("a thread marked unread stays so until its reader reads it, and only for them", () => {
+  const w = world();
+  w.serve("ada", { thread: "all", at: 900 });
+  w.told.length = 0;
+  assert.deepEqual(w.serve("ada", { thread: TEAM_THREAD, unread: true }), { served: true, ok: true, chat: "pos-1--pos-4", at: 900 });
+  assert.deepEqual(keptUnread(w.sql, "ada"), [TEAM_THREAD]);
+  assert.deepEqual(keptUnread(w.sql, "lin"), [], "attack: somebody else's list");
+  assert.deepEqual(w.told.map((event) => [event.what, event.person]), [["seen", "ada"]], "their other devices hear of it, and nobody else does");
+  w.serve("ada", { thread: TEAM_THREAD, unread: true });
+  assert.equal(w.told.length, 1, "twice is once");
+  // Reading it again to a mark that does not move still ends it, and is told.
+  w.serve("ada", { thread: TEAM_THREAD, at: 500 });
+  assert.deepEqual(keptUnread(w.sql, "ada"), []);
+  assert.equal(w.told.length, 2);
+  assert.equal(w.seen.at("ada", TEAM_THREAD), 900, "the marks themselves never went back");
+});
+
+test("marking everything read ends every unread mark, and one person keeps so many", () => {
+  let clock = 1_000;
+  const w = world();
+  const seen = mailSeen(w.sql, { now: () => (clock += 1) });
+  for (let each = 0; each < MAX_UNREAD + 3; each += 1) seen.unread("ada", `n:t_${String(each).padStart(4, "0")}`);
+  const kept = keptUnread(w.sql, "ada");
+  assert.equal(kept.length, MAX_UNREAD);
+  assert.ok(!kept.includes("n:t_0002") && kept.includes("n:t_0003"), "the oldest made room");
+  seen.mark("ada", SEEN_ALL, clock);
+  assert.deepEqual(keptUnread(w.sql, "ada"), []);
+});
+
+test("attack: an unread mark on a thread the reader may not see, or on no thread, keeps nothing", () => {
+  const w = world();
+  for (const [who, ask] of [["lin", { thread: HR_THREAD, unread: true }], ["gone", { thread: TEAM_THREAD, unread: true }], ["ada", { thread: "all", unread: true }], ["ada", { thread: "closed", unread: true }], ["ada", { thread: TEAM_THREAD, unread: true, at: 5 }], ["ada", { thread: TEAM_THREAD, unread: "yes" }], ["ada", { thread: TEAM_THREAD, unread: 1, at: 5 }]]) {
+    assert.deepEqual(w.serve(who, ask), REFUSED, JSON.stringify(ask));
+  }
+  assert.equal(w.sql.exec("SELECT * FROM ws_mail_seen").toArray().length, 0);
 });
 
 test("a malformed mark is refused", () => {

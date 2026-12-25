@@ -179,6 +179,13 @@ The gateway checks the rules too, but the runner never trusts it to: every
   below: as shipped, its own rules stop them); a computer
   without them refuses it (`not_ready`) rather than running it plainly. Codex
   is refused (`tool`), because its sandbox reads the whole disk.
+- **A chat turn and a helper** (`kind: "turn" | "helper"`, the facts
+  `turnRuns` and `helperRuns`) are driven step by step from the cloud. Either
+  runs only for the computer's owner (`fromOwner`); a bot's helper (`forBot`)
+  has its bot's rules instead. A newer part of the same `jobId` stops the
+  older one first. A `message` or `interrupt` with `ack` is answered
+  `delivered`, and one id is taken once; `checkRun` is answered `runState`.
+  See `docs/decisions/app-and-console/node-runs.md`.
 - **Owner only.** Computer use. Full permission and the folder's own
   `.claude` settings, hooks and MCP servers are every other run's, the owner's
   and anyone's they let in: who may send work is the control.

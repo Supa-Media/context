@@ -2,14 +2,16 @@
 //! Claude Code and Codex, inside the folders and limits they set.
 
 mod awake;
+mod busy;
 mod claude;
 mod cli;
 mod codex;
 mod confine;
 mod conn;
 mod drive;
-mod ended;
+mod ending;
 mod facts;
+mod failures;
 mod hook;
 mod idle;
 mod install;
@@ -32,7 +34,7 @@ mod workdir;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
-use ended::{exit_code, Ended};
+use ending::{app_gone, exit_code, shutdown, watch_stdin, Ended};
 use state::State;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -581,45 +583,6 @@ async fn status_lines(m: machine::Machine, mut conn: tokio::sync::watch::Receive
             _ = tokio::time::sleep(Duration::from_secs(5)) => {}
         }
     }
-}
-
-/// How long a runner whose app is gone has to stop on its own.
-const LAST_WAIT: Duration = Duration::from_secs(10);
-
-/// Hears when stdin closes. The system closes it however the app ends, a crash and a force quit included, and a Mac has
-/// no other signal for that. A thread of its own, so it is heard even when the rest is stuck.
-fn watch_stdin() -> tokio::sync::oneshot::Receiver<()> {
-    let (tell, heard) = tokio::sync::oneshot::channel();
-    std::thread::spawn(move || {
-        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
-        let _ = tell.send(());
-        std::thread::sleep(LAST_WAIT);
-        std::process::exit(1);
-    });
-    heard
-}
-
-async fn app_gone(app: Option<tokio::sync::oneshot::Receiver<()>>) {
-    match app {
-        Some(app) => {
-            let _ = app.await;
-        }
-        None => std::future::pending().await,
-    }
-}
-
-async fn shutdown() {
-    #[cfg(unix)]
-    {
-        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("signal handler");
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            _ = term.recv() => {}
-        }
-    }
-    #[cfg(not(unix))]
-    let _ = tokio::signal::ctrl_c().await;
 }
 
 #[cfg(test)]

@@ -44,6 +44,10 @@ pub fn key_of(path: &str) -> String {
 }
 
 impl Manifest {
+    pub fn saved_at_ms(&self) -> i64 {
+        self.saved_at_ms
+    }
+
     fn usable(&self, app_version: &str, origin: &str, now_ms: i64) -> bool {
         let age = now_ms - self.saved_at_ms;
         self.app_version == app_version
@@ -109,6 +113,12 @@ impl Store {
         read_regular(&path).filter(|bytes| bytes.len() as u64 == entry.bytes)
     }
 
+    /// Whether the file is there at the size it was written at, without reading it.
+    pub fn has(&self, entry: &Entry) -> bool {
+        fs::symlink_metadata(self.current().join("files").join(key_of(&entry.path)))
+            .is_ok_and(|file| file.is_file() && file.len() == entry.bytes)
+    }
+
     /// Writes a new copy beside the current one. Nothing is shown from it until [`swap_in`](Self::swap_in).
     pub fn prepare(
         &self,
@@ -145,6 +155,19 @@ impl Store {
             &pending.join("manifest.json"),
             &serde_json::to_vec(&manifest)?,
         )?;
+        Ok(manifest)
+    }
+
+    /// Writes the same copy down as seen now. Its files are not touched.
+    pub fn touch(&self, manifest: &Manifest, now_ms: i64) -> io::Result<Manifest> {
+        let manifest = Manifest {
+            saved_at_ms: now_ms,
+            ..manifest.clone()
+        };
+        let pending = self.root.join("manifest.pending");
+        let _ = fs::remove_file(&pending);
+        write_new(&pending, &serde_json::to_vec(&manifest)?)?;
+        fs::rename(pending, self.current().join("manifest.json"))?;
         Ok(manifest)
     }
 

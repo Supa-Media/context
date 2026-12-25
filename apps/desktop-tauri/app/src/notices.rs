@@ -28,6 +28,8 @@ pub fn say(shell: &Arc<Shell>, body: &str) {
     mac::show("Context", body, None);
     #[cfg(target_os = "linux")]
     linux::show(shell, "Context", body, None);
+    #[cfg(windows)]
+    windows::show(shell, "Context", body, None);
 }
 
 pub fn ask_about(shell: &Arc<Shell>, meeting: &Meeting, now: i64) {
@@ -39,6 +41,8 @@ pub fn ask_about(shell: &Arc<Shell>, meeting: &Meeting, now: i64) {
     mac::show(&title, &body, Some(meeting));
     #[cfg(target_os = "linux")]
     linux::show(shell, &title, &body, Some(meeting));
+    #[cfg(windows)]
+    windows::show(shell, &title, &body, Some(meeting));
 }
 
 #[cfg(target_os = "linux")]
@@ -70,6 +74,46 @@ mod linux {
                 _ => {}
             });
         });
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use tauri_winrt_notification::Toast;
+
+    use super::*;
+    use crate::{calendar, window};
+
+    pub fn show(shell: &Arc<Shell>, title: &str, body: &str, meeting: Option<&Meeting>) {
+        // Windows shows a notice only for an app whose Start menu shortcut names
+        // it, which the installer writes with this same identifier.
+        let mut notice = Toast::new(&shell.app.config().identifier)
+            .title(title)
+            .text1(body);
+        if let Some(meeting) = meeting {
+            if meeting.conference_url.is_some() {
+                notice = notice
+                    .add_button("Join and take notes", JOIN_AND_NOTES)
+                    .add_button("Join only", JOIN);
+            } else {
+                notice = notice.add_button("Take notes", JOIN_AND_NOTES);
+            }
+        }
+        let id = meeting.map(|m| m.id.clone());
+        let shell = shell.clone();
+        let shown = notice
+            .on_activated(move |action| {
+                match action.as_deref() {
+                    Some(JOIN_AND_NOTES) => calendar::join(&shell, id.as_deref(), true),
+                    Some(JOIN) => calendar::join(&shell, id.as_deref(), false),
+                    _ => window::show(&shell),
+                }
+                Ok(())
+            })
+            .show();
+        if let Err(why) = shown {
+            eprintln!("[desktop] a notification was not shown: {why}");
+        }
     }
 }
 

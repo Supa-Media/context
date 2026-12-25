@@ -4,20 +4,30 @@
 //! `window.desktop`. Everything that is not a window lives in a crate under
 //! `crates/` and is plugged in at `services.rs`.
 
+// Without this Windows opens a black console window behind the app.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod calendar;
 mod connect;
 mod dialogs;
 mod flags;
+#[cfg(debug_assertions)]
+mod folder;
 mod ground;
+mod head_start;
 mod instance;
 mod ipc;
+mod launch;
 mod machine;
 mod meetings;
 mod menu;
+mod moving;
 mod notices;
 mod offline;
 mod page;
+mod picture;
 mod platform;
+mod rest;
 mod services;
 mod shell;
 mod smoke;
@@ -25,6 +35,8 @@ mod stores;
 mod tray;
 mod updates;
 mod window;
+#[cfg(target_os = "macos")]
+mod window_buttons;
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -54,7 +66,13 @@ impl log::Log for Stderr {
 fn main() -> ExitCode {
     let _ = log::set_logger(&Stderr);
     log::set_max_level(log::LevelFilter::Info);
-    let flags = match Flags::read(std::env::args().skip(1), |key| std::env::var(key).ok()) {
+    let context = tauri::generate_context!();
+    let read = Flags::read(
+        std::env::args().skip(1),
+        |key| std::env::var(key).ok(),
+        &context.config().identifier,
+    );
+    let flags = match read {
         Ok(flags) => flags,
         Err(why) => {
             eprintln!("[desktop] {why}");
@@ -73,25 +91,36 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     };
 
+    // After the claim: a second copy must not touch what the first is using.
+    let moved = moving::bring(&flags);
+
+    #[cfg(target_os = "macos")]
+    let asked = flags.clone();
     let app = tauri::Builder::default()
         .register_uri_scheme_protocol(
             context_desktop_bridge::origin::MIRROR_SCHEME,
             |context, request| {
-                let live = Shell::of(context.app_handle()).map(|shell| shell.live.to_string());
-                offline::serve(&request, live.as_deref().unwrap_or(""))
+                let shell = Shell::of(context.app_handle());
+                offline::serve(
+                    &request,
+                    shell.as_ref().map_or("", |shell| shell.live.as_str()),
+                    shell.as_ref().and_then(|shell| shell.mirror.as_deref()),
+                )
             },
         )
+        // Ours is made a moment later, in `Shell::finish_starting`.
+        .enable_macos_default_menu(false)
         .invoke_handler(tauri::generate_handler![
             ipc::bridge,
             ipc::bridge_listen,
             ipc::window_drag
         ])
         .setup(move |app| {
-            let shell = Shell::start(app.handle(), flags)?;
+            let shell = Shell::start(app.handle(), flags, moved)?;
             only.listen(shell);
             Ok(())
         })
-        .build(tauri::generate_context!());
+        .build(context);
     let app = match app {
         Ok(app) => app,
         Err(why) => {
@@ -100,6 +129,8 @@ fn main() -> ExitCode {
         }
     };
 
+    #[cfg(target_os = "macos")]
+    head_start::begin(&asked);
     app.run(|app, event| {
         let Some(shell) = Shell::of(app) else { return };
         on_run_event(&shell, event);
@@ -114,7 +145,10 @@ fn on_run_event(shell: &Arc<Shell>, event: RunEvent) {
             code: None, api, ..
         } => api.prevent_exit(),
         // Quit from the Dock or a logout, which never asks first.
-        RunEvent::Exit => shell.stop_now(),
+        RunEvent::Exit => {
+            shell.stop_now();
+            shell.updates.leaving();
+        }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => window::show(shell),
         #[cfg(target_os = "macos")]

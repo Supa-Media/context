@@ -62,14 +62,14 @@ afterEach(() => {
   host.remove();
 });
 
-test("they come first under Waiting on you, in plain words, and are counted: only the shown workspace's", async () => {
+test("they come first under Your turn, in plain words, and are counted: only the shown workspace's", async () => {
   await show();
   expect(rows()).toEqual([
     expect.stringMatching(/^Share Slipway plan with anyone who has the link\. Needs your OK · Claude Desktop\. /),
     expect.stringMatching(/^Email to Orla: Timber for the ramp\. Needs your OK · ChatGPT\. /),
   ]);
   const text = find("agent-mail-topics")!.textContent!;
-  expect(text.indexOf("Waiting on you")).toBeLessThan(text.indexOf("Share Slipway plan"));
+  expect(text.indexOf("Your turn")).toBeLessThan(text.indexOf("Share Slipway plan"));
   expect(text).not.toContain("Mooring fees");
   expect(text.indexOf("Email to Orla")).toBeLessThan(text.indexOf("Which timber"));
   expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 5 waiting on you");

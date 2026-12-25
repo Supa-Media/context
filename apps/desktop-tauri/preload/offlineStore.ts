@@ -19,6 +19,8 @@ export function offlineStoreOver(send: Send): Readonly<OfflineStoreBridge> {
     forgetUnsent: (key) => call("forgetUnsent", { key }),
     readIndex: (scope, workspaceId) => call("readIndex", { scope, workspaceId }),
     writeIndex: (scope, workspaceId, json) => call("writeIndex", { scope, workspaceId, json }),
+    applyIndex: (scope, workspaceId, put, remove, meta) =>
+      call("applyIndex", { scope, workspaceId, put, remove, meta }),
     readBody: (scope, workspaceId, slot, path) => call("readBody", { scope, workspaceId, slot, path }),
     writeBody: (scope, workspaceId, slot, path, text) => call("writeBody", { scope, workspaceId, slot, path, text }),
     readNote: (scope, workspaceId, path) => call("readNote", { scope, workspaceId, path }),
@@ -26,5 +28,6 @@ export function offlineStoreOver(send: Send): Readonly<OfflineStoreBridge> {
     roots: () => call("roots"),
     forgetWorkspace: (workspaceId) => call("forgetWorkspace", { workspaceId }),
     clearAll: () => call("clearAll"),
+    forgetPicture: () => call("forgetPicture"),
   });
 }

@@ -35,12 +35,18 @@
  *    remembers nothing offers nothing".
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { rememberContexts, type RememberedContext } from "../features/offline/cache";
 import { openStore } from "../features/offline/store";
 import { useRememberedContexts } from "../features/offline/useRememberedContexts";
+import { endSession } from "../features/offline/epoch";
+import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
+
+/** The sign-in kept on the device, as `@convex-dev/auth` hands it out before the server has confirmed it. */
+let mockToken: string | null = null;
+jest.mock("@convex-dev/auth/react", () => ({ useAuthToken: () => mockToken }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -184,5 +190,73 @@ describe("the write side", () => {
     const latest = await mount(undefined);
 
     expect(latest()).toEqual([row()]);
+  });
+});
+
+/**
+ * The Rust desktop app does not wait for the server before drawing what is on
+ * its own disk. Every other place does, and so does a Rust app with nobody
+ * signed in.
+ *
+ * Sabotage record: dropping `signedIn`, `opensFromDevice()` or `mine()` from
+ * the hook is one failure each.
+ */
+describe("the Rust desktop app, online", () => {
+  const none = async () => null as never;
+  const store = Object.fromEntries(
+    "unsentRows setUnsent forgetUnsent readIndex writeIndex readBody writeBody readNote removeBody roots forgetWorkspace clearAll"
+      .split(" ")
+      .map((name) => [name, none]),
+  );
+  const shell = (offlineStore?: unknown) => {
+    (window as { desktop?: unknown }).desktop = Object.freeze({
+      ...fakeDesktopBridge().bridge,
+      ...(offlineStore === undefined ? {} : { offlineStore }),
+    });
+  };
+  beforeEach(async () => {
+    await rememberContexts(openStore(), [row()], Date.now());
+    mockToken = "token";
+  });
+  afterEach(() => {
+    mockToken = null;
+    delete (window as { desktop?: unknown }).desktop;
+  });
+
+  test("it draws what this computer remembers, before the server answers", async () => {
+    shell(store);
+    expect((await mount(undefined))()).toEqual([row()]);
+  });
+
+  test("and the server's list replaces it", async () => {
+    shell(store);
+    await mount(undefined);
+    expect((await mount([row({ displayName: "Renamed" })]))()).toEqual([row({ displayName: "Renamed" })]);
+  });
+
+  test("with no sign-in on the device it waits", async () => {
+    shell(store);
+    mockToken = null;
+    expect((await mount(undefined))()).toBeUndefined();
+  });
+
+  test("the Electron app, which has no store of its own, waits as it did", async () => {
+    shell();
+    expect((await mount(undefined))()).toBeUndefined();
+  });
+
+  test("a list read before a sign-out is not shown after it", async () => {
+    shell(store);
+    // One component drawn twice: `mount` makes a new one each time, which reads the device again.
+    const seen: unknown[] = [];
+    const Probe = (_: { turn: number }) => {
+      seen.push(useRememberedContexts(undefined));
+      return null;
+    };
+    await act(async () => root.render(createElement(Probe, { turn: 1 })));
+    expect(seen.at(-1)).toEqual([row()]);
+    endSession();
+    await act(async () => root.render(createElement(Probe, { turn: 2 })));
+    expect(seen.at(-1)).toBeUndefined();
   });
 });

@@ -14,6 +14,9 @@ test("the page accepts it, and a refusal is an error and never an answer", async
   assert.equal(offlineStoreOf({ offlineStore: store }), store);
   assert.equal(await store.readBody("team", "ws1", "current", "a.md"), "text");
   assert.deepEqual(sent, [{ call: "readBody", scope: "team", workspaceId: "ws1", slot: "current", path: "a.md" }]);
+  sent.length = 0;
+  await store.forgetPicture();
+  assert.deepEqual(sent, [{ call: "forgetPicture" }]);
   reply = { ok: false, message: "no" };
   await assert.rejects(store.setUnsent("k", "words", 1), /no/);
   reply = undefined;

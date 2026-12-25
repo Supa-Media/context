@@ -46,4 +46,4 @@ somebody chose on the Tex page. Only turning the switch on by hand does.
 Code 3 is the one today's Electron app reads, and it registers again by itself.
 The runner is shared, so its numbers are too; only what the app does differs.
 
-Held by `crates/machine-host/tests/host.rs` and the runner's `tests/real/ending.rs`.
+Held by `crates/machine-host/tests/host.rs` and the runner's `tests/e2e.rs`.

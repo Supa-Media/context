@@ -165,6 +165,7 @@ describe("opening a note on a phone", () => {
         endpoint: "https://gateway.example/mcp",
         notePath: "notes/on-a-phone.md",
         conflicted: false,
+        unsaved: false,
         textForSeed: () => "hello",
         onExternalWrite: () => {},
         onSaved: () => () => {},

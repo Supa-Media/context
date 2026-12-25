@@ -1,3 +1,5 @@
+//! What stops the runner for good: the app that started it, and the gateway's goodbye.
+
 use super::*;
 
 /// A force quit gives the app no chance to stop its runner, and Tex would go on working on that computer with nothing

@@ -47,7 +47,7 @@
 import type { TranscriptSegment } from "@context/meetings/protocol";
 import type { LocalAgentAsk, LocalAgentReply, LocalAgentStatus } from "./localAgent.ts";
 import type { ImessageStatus, MessagesBackupDownload, MessagesBackupFilesChoice } from "./messagesBackup.ts";
-export type { ImessageStatus, MessagesBackupDownload, MessagesBackupFiles, MessagesBackupFilesChoice, MessagesBackupPhase, MessagesBackupView } from "./messagesBackup.ts";
+export type { ImessageSending, ImessageStatus, MessagesBackupDownload, MessagesBackupFiles, MessagesBackupFilesChoice, MessagesBackupPhase, MessagesBackupView, MessagesLivePhase, MessagesLiveView } from "./messagesBackup.ts";
 
 export type { TranscriptSegment };
 export type { LocalAgentAsk, LocalAgentReply, LocalAgentStatus };
@@ -249,6 +249,8 @@ export interface CaptureSummary {
   frames: number;
   /** Writes the shell's queue is still holding for this session. */
   pending: number;
+  /** Pieces of audio whose words the page was not sent: kept, or transcribed later. An empty transcript with any is not an empty meeting. */
+  audioWaiting?: number;
 }
 
 /**
@@ -483,6 +485,12 @@ export interface MeetingWriteAck {
   notePath: string | null;
   /** Parked by the shell's queue: a refusal a person has to act on. */
   rejected: { code: string; message: string } | null;
+  /**
+   * Pieces of this meeting's audio the shell is still turning into words. While
+   * it is not zero the shell holds the finalize, so the page must not file the
+   * note itself. Absent from a shell that keeps no audio.
+   */
+  audioWaiting?: number;
 }
 
 /**
@@ -636,6 +644,8 @@ export interface DesktopBridge {
     download?(): Promise<MessagesBackupDownload>;
     /** After Delete the backup: turn it off here and start its cursor over. Absent before it existed. */
     forget?(): Promise<void>;
+    /** Texting from this Mac. Turning it on may show macOS's own question. Offered only when `status().sending` is there. */
+    setSending?(enabled: boolean): Promise<void>;
     onChange(handler: (status: ImessageStatus) => void): Unsubscribe;
   };
 
@@ -780,6 +790,7 @@ export const BRIDGE_CHANNELS = Object.freeze({
   imessageSetFiles: "context:imessage-set-files",
   imessageDownload: "context:imessage-download",
   imessageForget: "context:imessage-forget",
+  imessageSetSending: "context:imessage-set-sending",
 
   agentStatus: "context:agent-status", // Version 7: is there a local CLI to ask, and asking it.
   agentAsk: "context:agent-ask",

@@ -24,6 +24,17 @@ pub struct KeychainStore {
 
 const SERVICE: &str = crate::SOFTWARE_ID;
 
+/// Ask the keychain on a thread of its own. The Linux library drives a runtime
+/// of its own to talk to the keyring, and panics on a thread that already
+/// belongs to one, which is where every request of ours runs.
+fn apart<T: Send>(ask: impl FnOnce() -> T + Send) -> Option<T> {
+    if cfg!(target_os = "linux") {
+        std::thread::scope(|scope| scope.spawn(ask).join().ok())
+    } else {
+        Some(ask())
+    }
+}
+
 impl KeychainStore {
     /// `account` separates two copies of the app with different data folders.
     pub fn open(account: &str) -> Self {
@@ -37,12 +48,15 @@ impl KeychainStore {
     fn entry(&self) -> Option<&keyring::Entry> {
         self.entry
             .get_or_init(|| {
-                keyring::Entry::new(SERVICE, &self.account)
-                    .ok()
-                    // "Nothing saved" is a keychain that answered.
-                    .filter(|entry| {
-                        matches!(entry.get_password(), Ok(_) | Err(keyring::Error::NoEntry))
-                    })
+                apart(|| {
+                    keyring::Entry::new(SERVICE, &self.account)
+                        .ok()
+                        // "Nothing saved" is a keychain that answered.
+                        .filter(|entry| {
+                            matches!(entry.get_secret(), Ok(_) | Err(keyring::Error::NoEntry))
+                        })
+                })
+                .flatten()
             })
             .as_ref()
     }
@@ -54,21 +68,24 @@ impl SecretStore for KeychainStore {
     }
     fn read(&self) -> Option<String> {
         match self.entry() {
-            Some(entry) => entry.get_password().ok(),
+            Some(entry) => String::from_utf8(apart(|| entry.get_secret())?.ok()?).ok(),
             None => self.memory.read(),
         }
     }
     fn write(&self, value: &str) -> Result<(), String> {
         match self.entry() {
-            Some(entry) => entry
-                .set_password(value)
-                .map_err(|_| "The keychain would not save this machine's connection.".to_owned()),
+            // As bytes, which is what a password is on the other two. Windows
+            // writes a password in two bytes a letter, and has room for 2560.
+            Some(entry) => match apart(|| entry.set_secret(value.as_bytes())) {
+                Some(Ok(())) => Ok(()),
+                _ => Err("The keychain would not save this machine's connection.".to_owned()),
+            },
             None => self.memory.write(value),
         }
     }
     fn clear(&self) {
         if let Some(entry) = self.entry() {
-            let _ = entry.delete_credential();
+            let _ = apart(|| entry.delete_credential());
         }
         self.memory.clear();
     }
@@ -91,5 +108,20 @@ impl SecretStore for MemoryStore {
     }
     fn clear(&self) {
         *self.0.lock().unwrap() = None;
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    /// With or without a keyring to answer, asking must not end the task.
+    #[tokio::test]
+    async fn a_request_can_ask_the_keyring() {
+        let store = KeychainStore::open("test/asked-from-a-request");
+        store.write("kept").unwrap();
+        assert_eq!(store.read().as_deref(), Some("kept"));
+        store.clear();
+        assert_eq!(store.read(), None);
     }
 }

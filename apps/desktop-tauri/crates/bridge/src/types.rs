@@ -244,6 +244,42 @@ pub struct ImessageStatus {
     pub last_error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backup: Option<MessagesBackupView>,
+    /// Sent by an app that reads Messages when asked, in place of `backup`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub live: Option<MessagesLiveView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sending: Option<ImessageSending>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MessagesLivePhase {
+    #[default]
+    Off,
+    NeedsPermission,
+    NoMessages,
+    NotConnected,
+    NotAllowed,
+    Offline,
+    Online,
+}
+
+/// Whether this Mac's Messages can be read when asked, and whose they are.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MessagesLiveView {
+    pub phase: MessagesLivePhase,
+    /// Masked: `+1 ••• 4410`.
+    pub account: Option<String>,
+    pub machine: Option<String>,
+}
+
+/// Whether texts may go out from this Mac. `automation` is whether macOS lets the app control Messages.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ImessageSending {
+    pub enabled: bool,
+    pub automation: FullDiskAccess,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

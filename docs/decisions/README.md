@@ -468,12 +468,14 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A mid-run reply forks the live run, and hands its directive back](./app-and-console/bot-runner.md#a-mid-run-reply-forks-the-live-run-and-hands-its-directive-back-2026-12-23) (2026-12-23)
 - [A bot can be a coordinator of its own threads](./app-and-console/bot-coordinators.md) (2026-12-23)
 - [The door between Context and Tex for a bot](./app-and-console/bot-door.md) (2026-12-24)
+- [A bot's helpers on Tex run in the bot's own box](./app-and-console/bot-box-helpers.md) (2026-12-24)
 - [Each run of a bot has its own grant](./app-and-console/bot-run-grants.md) (2026-12-24)
 - [One kind of bot](./app-and-console/one-kind-of-bot.md) (2026-12-24)
 - [Each run of a bot has its own grant](./app-and-console/bot-run-grants.md) (2026-12-24)
 - [The runner signals a bot's coordinator](./app-and-console/coordinator-signals.md) (2026-12-23)
 - [Light helpers and heavy slots](./app-and-console/bot-runner.md#light-helpers-and-heavy-slots-supa-317-seyi-2026-12-23) (2026-12-23)
 - [A bot run on a lent computer](./app-and-console/computer-runs.md) (2026-12-24)
+- [A chat turn or a helper on a person's own computer](./app-and-console/node-runs.md) (2026-12-24)
 - [Computers people lend, and when bots may use them](./app-and-console/computers.md) (2026-12-24)
 - [Each helper is a thread with a state](./app-and-console/bot-threads.md) (2026-12-23)
 - [An idle bot with work it can move is started again](./app-and-console/idle-bots.md) (2026-12-24)
@@ -518,6 +520,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The offline mirror is fed by a privacy-filtered manifest, a batched read, and a create that cannot clobber
 - Every note on the device: the mirror
 - The file tree is drawn from the mirror's metadata, so a folder opens without a request
+- The offline list is read once, and an unchanged one is put down unread
 - Somebody else's change reaches an open tree as a hint per audience, never as the change
 - A front matter change is a hint too, and an open project page fetches what moved
 - A workspace's tree is a table in its own database, and the bucket stays the truth
@@ -748,6 +751,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A mailbox recovers by itself unless the person has to give a permission (owner, 2026-10-20)
 - Mail, calendar, chat, contacts and iMessage are read from their source, not copied into notes (owner, 2026-10-21)
 - The Mac backs up Messages into the person's bucket, as records, never as notes (owner, 2026-10-26)
+- Messages are read on the person's Mac when asked, while it is online, and nothing is copied (owner, 2026-12-24)
 - AI reads Google through its own OAuth client, and never falls back to the person's (2026-10-28)
 
 ## [The desktop shell](./desktop.md)
@@ -777,8 +781,12 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The desktop app never shows the phone layout
 - The Rust shell
 - The Rust app keeps the offline copy in a file of its own
+- How the Rust app starts fast
+- What the Rust app holds in memory
 - The meeting queue in Rust, and where it differs from Electron's
 - The runner stays its own program
+- Releasing the Rust app, and the way back to Electron
+- The Mac app draws the console in WebKit
 
 ## [Updating the Mac without shipping a Mac](./desktop-updates.md)
 
@@ -860,6 +868,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The socket is proven by hand, and CI does not cover it
 - One thing an agent writes to a canvas still reaches one screen
 - [Bench worlds: Tex's replay on a deployed gateway (2026-11-29)](./testing/bench-worlds.md)
+- [One check before a merge](./testing/ci-pipelines.md)
 - [Pull-request checks report broadly and work narrowly](./testing/ci-pipelines.md)
 - [The Convex suite watches the gateway files Convex reaches](./testing/ci-pipelines.md)
 - [The gateway suite runs as two jobs, and its slow file in shards](./testing/ci-pipelines.md)

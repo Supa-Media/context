@@ -29,12 +29,13 @@ import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js"
 import { mailReader, peopleOf } from "./reader.js";
 import { pinnedRows, readChats, rowOfChat } from "./chats.js";
 import { chatNamed, chatNotes, headOf, readNotes, readSides } from "./chatSides.js";
-import { countAsks, readAsks } from "./asks.js";
+import { countAsks, putAsksOff, readAsks } from "./asks.js";
 import { readTimes } from "./botReads.js";
 import { newCloses, readClosed } from "./closedAsks.js";
 import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
-import { pin, unpin } from "./pins.js";
+import { pin, sectionName, unpin } from "./pins.js";
+import { keptUnread } from "./seen.js";
 import { seatOf } from "../positionMail.js";
 import { spoken } from "./words.js";
 
@@ -107,17 +108,19 @@ function contextOf(whole, fields, judge, now) {
 
 /** When this person last saw a thread, or null where nothing is known (then nothing is called unread); `known` is whether they have ever marked everything read. */
 function seenBy(sql, person) {
-  if (person === null) return Object.assign(() => null, { known: false, everything: null });
+  if (person === null) return Object.assign(() => null, { known: false, everything: null, kept: new Set() });
   const at = (thread) => all(sql.exec(`SELECT seen_at FROM ${T.seen} WHERE who = ? AND thread = ?`, person, thread))[0]?.seen_at ?? null;
   const everything = at(SEEN_ALL);
   const seen = (thread) => {
     const one = at(thread);
     return one === null ? everything : everything === null ? one : Math.max(one, everything);
   };
-  return Object.assign(seen, { known: everything !== null, everything });
+  return Object.assign(seen, { known: everything !== null, everything, kept: new Set(keptUnread(sql, person)) });
 }
 
 function unreadOf(ctx, row) {
+  // Marked unread by the person themselves, until they read it.
+  if (ctx.seen.kept.has(row.id)) return true;
   // Read already, with everything up to then: the common case, and nothing is looked up for it.
   if (ctx.seen.everything !== null && row.last_at <= ctx.seen.everything) return false;
   if (ctx.reader.isMe(row.last_from)) return false;
@@ -282,6 +285,7 @@ export function serveMailRowAsk(store, fields, judge, { now = Date.now(), leftFi
   if (!store?.mailRows || !store.sql || !judge || !MAIL_ROW_ASKS.includes(fields?.ask)) return { served: false };
   const ctx = contextOf(store, fields, judge, now);
   ctx.leftFirst = leftFirst;
+  ctx.page = leftFirst;
   // A read of one note by its path is a bot's, and has the note itself to fall back on: it is answered only from rows
   // made from the note as it is now. A note that is not there and one held back both fall back, and are refused there.
   if (fields.path !== undefined) {
@@ -302,7 +306,18 @@ export function serveMailRowAsk(store, fields, judge, { now = Date.now(), leftFi
 export function askCounts(store, judge, who = {}, { now = Date.now() } = {}) {
   if (!store?.sql || !judge) return { you: 0, directs: 0, team: 0 };
   const ctx = contextOf(store, who, judge, now);
+  ctx.page = true;
   return withCloses(ctx, countAsks(ctx));
+}
+
+/** `ws.mailrows.later`: a person's own asks put off, or brought back (`later.js`). */
+export function serveMailLater(store, fields, judge, { now = Date.now() } = {}) {
+  if (!store?.mailRows || !store.sql) return { served: false };
+  const { asks, until, userId, handles, audience } = fields;
+  if (audience !== "member" || (judge?.clearance ?? null) === null) return { served: true, ok: false, error: "invalid" };
+  const done = putAsksOff(contextOf(store, { userId, handles }, judge, now), { asks, until });
+  if (done.ok) store.mailRows.changes.changed({ what: "asks" });
+  return done;
 }
 
 /**
@@ -325,14 +340,16 @@ function chatMeant(ctx, said) {
 }
 
 /**
- * `ws.mailrows.pin { op, chat? }`: a person's pinned chats (`pins.js`), listed, or changed and then listed:
+ * `ws.mailrows.pin { op, chat?, section? }`: a person's pinned chats and sections (`pins.js`), listed, or changed and then listed:
  * `{ served, ok: true, pinned, people, me, notes }`, or `{ served, ok: false, error }`, "invalid", "not_found" or "full".
  * Whose they are is the account the gateway judged the call by: a bot on a person's connection changes that person's.
  */
 export function serveMailPins(store, fields, judge, { now = Date.now() } = {}) {
   if (!store?.mailRows || !store.sql) return { served: false };
-  const { op, chat, userId, audience, handles } = fields;
+  const { op, chat, section, userId, audience, handles } = fields;
   const no = (error) => ({ served: true, ok: false, error });
+  const filed = section === undefined ? null : sectionName(section);
+  if (section !== undefined && (op !== "pin" || filed === null)) return no("invalid");
   if (audience !== "member" || (judge?.clearance ?? null) === null || !["list", "pin", "unpin"].includes(op)) return no("invalid");
   if (op === "list" ? chat !== undefined : !text(chat)) return no("invalid");
   const ctx = contextOf(store, { userId, handles }, judge, now);
@@ -343,7 +360,7 @@ export function serveMailPins(store, fields, judge, { now = Date.now() } = {}) {
     const meant = chatMeant(ctx, chat);
     if (op === "pin") {
       if (meant === null) return no("not_found");
-      const done = pin(ctx, meant);
+      const done = pin(ctx, meant, filed);
       if (done === "full") return no("full");
       moved = done === "pinned";
       // One they can no longer open can still be taken off, by the key it was pinned by.

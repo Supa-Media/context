@@ -126,6 +126,15 @@ export async function texBotCard(store, session, bot, { on, ...options }) {
   return found.card.props.paused === "true" ? { why: "paused" } : found;
 }
 
+/**
+ * The card's lines as its box reads them (`gate.js`, for a helper): `harness: pi` names no tool a box runs, so the box
+ * takes the tool a card without the line has, Claude Code, and then the card's own `fallbacks:`.
+ */
+export function boxPropsOf(props) {
+  const { harness: _pi, ...lines } = props;
+  return { ...lines, runs_on: "cloudflare" };
+}
+
 /** Whether `session` is a person's, in the personal workspace that is their own. */
 export const inOwnPersonalWorkspace = (session) => session?.workspaceKind === "personal" && session?.role === "owner" && !session.texChatId && !session.helper;
 

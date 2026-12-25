@@ -6,14 +6,8 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import type { OfflineStoreBridge, UnsentRow } from "@context/desktop-bridge";
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
 import { keyFor, scopedKeyFor } from "../features/offline/keys";
-import { isKept, MARKER } from "../features/offline/keptKeys";
-import { nativeCopy } from "../features/offline/nativeCopy";
-import { nativeCopyLater } from "../features/offline/nativeCopyLater";
+import { isKept, MARKER, nativeCopy } from "../features/offline/nativeCopy";
 import { meetingKey } from "../features/meetings/keys";
-
-jest.mock("../features/offline/nativeCopyCode", () => ({
-  loadNativeCopy: async () => jest.requireActual("../features/offline/nativeCopy"),
-}));
 
 /**
  * The second copy of unsent typing, against the ways an app ends: WebKit's
@@ -76,7 +70,7 @@ class Local {
 }
 
 function page(local: Local, app: App, now?: () => number) {
-  const copy = nativeCopy(local, app, undefined, now);
+  const copy = nativeCopy(local, app, now);
   return {
     copy,
     set(key: string, value: string) {
@@ -282,49 +276,6 @@ describe("while it runs", () => {
     const next = new Local(local.held);
     await page(next, app).copy.ready();
     expect(next.getItem(A)).toBe("newer");
-  });
-});
-
-describe("before its code has arrived", () => {
-  const code = async () => ({ nativeCopy });
-  const old = (at: number) => JSON.stringify({ at, settled: true });
-
-  test("what is typed first beats what the app had, and other lost words still come back", async () => {
-    const app = new App();
-    app.held.set(A, { key: A, value: "app", at: 20 });
-    app.held.set(B, { key: B, value: "lost", at: 20 });
-    const stale = keyFor("draft", "ws1", "stale.md");
-    app.held.set(stale, { key: stale, value: "newer", at: 20 });
-    const local = new Local([[MARKER, old(10)], [stale, "older"]]);
-    let arrive = () => {};
-    const copy = nativeCopyLater(local, app, () => new Promise((resolve) => (arrive = () => resolve({ nativeCopy }))));
-    local.setItem(A, "typed");
-    copy.changed(A);
-    arrive();
-    await copy.ready();
-    await copy.leftovers();
-    expect([local.getItem(A), app.value(A), local.getItem(B), local.getItem(stale)]).toEqual(["typed", "typed", "lost", "newer"]);
-  });
-
-  test("the app closed before it arrived does not lose what was typed", async () => {
-    const app = new App();
-    app.held.set(A, { key: A, value: "app", at: 20 });
-    const local = new Local([[MARKER, old(10)]]);
-    const first = nativeCopyLater(local, app, () => new Promise(() => {}));
-    local.setItem(A, "typed");
-    first.changed(A);
-    const next = nativeCopyLater(local, app, code);
-    await next.ready();
-    await next.leftovers();
-    expect([local.getItem(A), app.value(A)]).toEqual(["typed", "typed"]);
-  });
-
-  test("code that never arrives leaves one copy, and a sign-out still hears what the app holds", async () => {
-    const app = new App();
-    app.held.set(A, { key: A, value: "app", at: 20 });
-    const copy = nativeCopyLater(new Local(), app, () => Promise.reject(new Error("offline")));
-    await copy.ready();
-    expect(await copy.leftovers()).toEqual([A]);
   });
 });
 
