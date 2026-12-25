@@ -3,6 +3,7 @@
 import { STILL_OPEN } from "../data/closing";
 import { waitingId } from "../data/outgoing";
 import { shownName } from "../data/names";
+import { quietActs } from "../data/quiet";
 import type { MailStore } from "../data/store";
 import type { AskRow, MailParty } from "../data/types";
 import type { MailPorts } from "../ports";
@@ -36,6 +37,8 @@ export function OpenTopicMenu({ ports, store, acts, turns, open, yours, onGone }
         return !said.ok ? { problem: said.problem } : said.open === true ? { kept: STILL_OPEN(shownName(to)) } : null;
       }}
       onLate={(words) => acts.tell(`“${state.mail[thread]?.thread?.topic ?? "This topic"}”: ${words}`)}
+      muted={state.mail[thread]?.thread?.muted === true}
+      onMute={waitingId(thread) !== null ? null : () => void quietActs(ports.api, store).mute({ chat, thread }, state.mail[thread]?.thread?.muted !== true).then((problem) => problem !== null && acts.tell(problem))}
       onUnread={!row ? null : () => (void store.unread(chat, thread), onGone())}
     />
   );

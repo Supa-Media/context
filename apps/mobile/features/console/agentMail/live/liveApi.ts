@@ -5,6 +5,7 @@ import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED } from "../data/pins";
 import { MAY_HAVE_HANDED, NOT_HANDED } from "../data/closing";
 import { NOT_CHANGED, NOT_CLOSED, NOT_REOPENED, NOT_SENT } from "../data/store";
 import { NOT_BACK, NOT_LATER } from "../data/later";
+import { NOT_MUTED, NOT_UNMUTED } from "../data/quiet";
 import { NOT_UNREAD } from "../data/unread";
 import { MAY_HAVE_SENT } from "../data/words";
 import { newWith, NotMail, startOf, Wire } from "./wire";
@@ -109,6 +110,12 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     unread: async (thread) => {
       const answer = await ask({ seen: thread, unread: true });
       return answer?.status === 200 && (answer.body as { ok?: unknown } | null)?.ok === true ? null : NOT_UNREAD;
+    },
+    mute: async ({ chat, thread }, on) => {
+      const answer = await ask({ mute: { ...(thread === undefined ? { chat: newWith(chat) ?? chat } : { thread }), on } });
+      const said = answer?.body as { ok?: unknown; problem?: unknown } | null | undefined;
+      if (answer?.status === 200 && said?.ok === true) return null;
+      return typeof said?.problem === "string" && said.problem !== "" ? said.problem : on ? NOT_MUTED : NOT_UNMUTED;
     },
     later: async (asks, until) => {
       const otherwise = until === null ? NOT_BACK : NOT_LATER;

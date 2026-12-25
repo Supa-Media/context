@@ -143,6 +143,7 @@ export function ThreadPane({
             <Text role="heading" aria-level={2} numberOfLines={line ? 1 : undefined} style={[styles.title, alone && styles.titleTouch, line && styles.titleLine, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
           </View>
           {look.compact ? status : null}
+          {thread?.muted === true ? <View role="img" aria-label="Muted" style={styles.done}><Icon name="bellOff" size={look.icon} color={colors.muted} /></View> : null}
           {!mayClose ? null : <Button kind="quiet" size={look.compact ? "lg" : "sm"} label="Mark done" onPress={onClose} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />}
           {mayClose && !look.compact ? menu : null}
           {alone ? null : <View style={styles.hide}><CloseKey label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}

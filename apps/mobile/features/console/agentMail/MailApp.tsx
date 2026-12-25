@@ -62,6 +62,7 @@ import { ThreadPane, WriteBox } from "./parts/ThreadPane";
 import { TexPane } from "./parts/TexPane";
 import { AskRows, TopicRows } from "./parts/Topics";
 import { useAskActs } from "./parts/useAskActs";
+import { quietActs } from "./data/quiet";
 import { OpenTopicMenu } from "./parts/OpenTopicMenu";
 import { topicActs, useTurns } from "./parts/topicActs";
 import { usePromptAsks } from "./parts/usePromptAsks";
@@ -433,6 +434,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onChat={(row) => openChat(row.chat, row.with)}
         onExpect={(row) => store.expect({ chat: row.chat })}
         onPin={(row, on, section) => store.pin(row, on, section)}
+        quiet={quietActs(ports.api, store)}
         onMore={() => void store.moreChats(view)}
         onRetry={() => void store.readChats(view)}
         onHold={(held) => store.hold(held)}

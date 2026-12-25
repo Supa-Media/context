@@ -205,6 +205,8 @@ describe("asking the gateway", () => {
     expect((await mail.search(" oak ")).found.map((each) => each.name)).toEqual(["Marlow"]);
     await mail.seen("n1:t_1", new Date(AT).toISOString());
     expect(await mail.unread("n1:t_1")).toBeNull();
+    expect(await mail.mute({ chat: "c", thread: "n1:t_1" }, true)).toBeNull();
+    expect(await mail.mute({ chat: newChatWith("pos-3") }, false)).toBeNull();
     expect(await mail.start({ chat: "c", topic: "Oars", text: "Two?" })).toMatchObject({ ok: true, thread: "n1:t_1" });
     await mail.start({ chat: newChatWith("pos-3"), topic: "Oars", text: "Two?" });
     await mail.reply({ thread: "n1:t_1", text: "Yes" });
@@ -222,6 +224,8 @@ describe("asking the gateway", () => {
       { ask: "search", q: "oak" },
       { seen: "n1:t_1", at: AT },
       { seen: "n1:t_1", unread: true },
+      { mute: { thread: "n1:t_1", on: true } },
+      { mute: { chat: "pos-3", on: false } },
       { start: { chat: "c", topic: "Oars", text: "Two?" } },
       { start: { to: "pos-3", topic: "Oars", text: "Two?" } },
       { reply: { thread: "n1:t_1", text: "Yes" } },
