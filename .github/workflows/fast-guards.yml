@@ -90,6 +90,8 @@ jobs:
           node scripts/pr-description.mjs --self-test
           node scripts/merge-group.mjs --self-test
           node scripts/check-hold-label.mjs --self-test
+          # An old run that finishes after an edit or a new label can't let a merge through.
+          node scripts/check-pr-unchanged.mjs --self-test
           node scripts/check-workflow-interpolation.mjs --self-test
           node scripts/tex-preview-ref.mjs --self-test
           node scripts/check-workflow-interpolation.mjs

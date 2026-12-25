@@ -20,6 +20,7 @@
  * until it ends), `job:<jobId>`, `nextGroup` (a helper's number is never used again), `texBox`, `texEnds`, the ends not yet confirmed, and
  * `texReported` and `texReports`, what the gateway was told the box spent. No credential: the box's grants are the hashes that name them.
  */
+import { boxOf } from "./box.js";
 import { egressPlan, leaksSecret } from "./egressPlan.js";
 import { fallbackAsk, refreshAsk, restAfterRun, stepIn } from "./fallback.js";
 import { harnessOf, validateLaunch } from "./harnesses.js";
@@ -188,7 +189,7 @@ export async function cancelHelper(runner, { runId, jobId, part }) {
 async function stopHelper(runner, runId, why) {
   const helper = await update(runner, runId, (each) => (each.state === "ended" || each.stop ? null : { stop: why, stopAt: Date.now() }));
   if (helper === null || helper.state === "ended") return { ok: true };
-  if (!helper.handed || !runner.ctx.container.running) {
+  if (!helper.handed || !boxOf(runner.ctx).running) {
     await end(runner, runId, outcomeOf(null, helper.stop));
     return { ok: true };
   }
@@ -201,7 +202,7 @@ async function stopHelper(runner, runId, why) {
 // ── The box ──
 
 async function exec(runner, command, { user = BOT_USER, ms = STEP_MS, stdin, env = {} } = {}) {
-  const out = await within(runner.ctx.container.exec(command, { user, env: { PATH, HOME, COORDINATOR_HOME: `${HOME}/.coordinator`, ...env }, stderr: "ignore", ...(stdin === undefined ? {} : { stdin: new Blob([stdin]).stream() }) }).then((p) => p.output()), ms, "box");
+  const out = await within(boxOf(runner.ctx).exec(command, { user, env: { PATH, HOME, COORDINATOR_HOME: `${HOME}/.coordinator`, ...env }, stderr: "ignore", ...(stdin === undefined ? {} : { stdin: new Blob([stdin]).stream() }) }).then((p) => p.output()), ms, "box");
   return { code: out.exitCode ?? 0, stdout: decode(out.stdout) };
 }
 
@@ -303,7 +304,7 @@ async function sendEndsAgain(runner, who) {
 }
 
 async function destroy(runner) {
-  if (runner.ctx.container.running) await within(runner.ctx.container.destroy(), STEP_MS, "destroy").catch(() => null);
+  if (boxOf(runner.ctx).running) await within(boxOf(runner.ctx).destroy(), STEP_MS, "destroy").catch(() => null);
 }
 
 /** Opens a box for the bot's helpers: `{ box }`, or `{ why, again }` when it couldn't. */
@@ -332,8 +333,8 @@ async function open(runner, who, log) {
   const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
   if (leaksSecret(env, secrets)) return { why: "secret-in-env", again: false };
   validateLaunch(adapter, { run, unified: true, env, secrets, log });
-  const container = ctx.container;
-  const opened = await openBox(container, storage, ctx.exports, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES));
+  const container = boxOf(ctx);
+  const opened = await openBox(container, storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES));
   await container.setInactivityTimeout(keepAliveMs("run"));
   await exec(runner, trustCommand(), { user: ROOT }).catch(() => null);
   if ((await exec(runner, hasPoolCommand())).code !== 0) {
@@ -361,12 +362,12 @@ async function open(runner, who, log) {
 
 /** Closes the box: its conversations and workspace kept as a run's are, its grants ended, then the container. */
 async function close(runner, who, box, log) {
-  if (runner.ctx.container.running && box.run) {
+  if (boxOf(runner.ctx).running && box.run) {
     const done = await exec(runner, finishCommand(), { ms: FINISH_MS }).then((out) => out.code === 0, () => false);
     await charged(runner, who, box, await readBox(runner, []).catch(() => null), true).catch(() => null);
     await sendReports(runner, who, log);
     await saveThreads(runner, box.run, log, { all: true });
-    if (done) log({ event: "workspace_keep", ...(await keepWorkspace(runner.ctx.container, runner.storage, { startedAt: box.run.startedAt, harness: box.run.harness })) });
+    if (done) log({ event: "workspace_keep", ...(await keepWorkspace(boxOf(runner.ctx), runner.storage, { startedAt: box.run.startedAt, harness: box.run.harness })) });
     if (box.limited) await restAfterRun(runner.storage, box.run, { exit: 1, result: { limited: true, is_error: true } });
   }
   await endGrants(runner, who, box, log);
@@ -394,7 +395,7 @@ async function renew(runner, who, log) {
   await mark({ secretsAt: Date.now(), refreshTries: tries });
   const answer = await askStart(runner, who, { ...(await spend(runner, who)), pausedMailed: true }, refreshAsk(run));
   if (typeof answer?.run?.grant === "string") await mark({ grants: grantsOf(run, answer) });
-  const swap = swapInjects(runner.ctx.container, runner.ctx.exports, refreshedInjects(run, answer));
+  const swap = swapInjects(boxOf(runner.ctx), refreshedInjects(run, answer));
   const failed = refreshFailed(answer, swap);
   if (!failed) await mark({ refreshTries: 0 });
   log({ event: "credentials_refresh", ...swap, skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null, ...(failed ? { tries } : {}) });
@@ -433,7 +434,7 @@ async function pass(runner, who, log) {
   // Handed to another person: nothing one of them asked for runs on the other's grant and sign-in.
   await lost((each) => !each.handed && each.owner !== who.owner);
   // That, or the box died, or this object stopped while opening one: what was in it is lost, and Tex decides whether to go on.
-  if (box !== null && (box.state !== "open" || !ctx.container.running || box.owner !== who.owner)) {
+  if (box !== null && (box.state !== "open" || !boxOf(ctx).running || box.owner !== who.owner)) {
     await lost((each) => each.handed);
     if (box.run) await saveThreads(runner, box.run, log, { all: true });
     await endGrants(runner, who, box, log);
