@@ -23,6 +23,12 @@ The runner keeps an object `tex:<workspaceId>:<bot>` with its own container, wor
 the runner finds its own box as it left it. Only the day's spend is shared, on the bot's one ledger, so the daily limit
 and Raise mean the same thing on both.
 
+The box also tells the gateway what it spent (`/runner/spend`), for the one count kept of a bot's runs on Tex
+([the door](./bot-door.md#what-a-bot-spends-in-a-day)). Each report is an amount with a key of its own. It is sent again
+until it is confirmed, for six hours, and counts once. A box opens only while the larger of that count and the runner's
+ledger is under the limit, today's Raise included wherever it is kept: the sum would count the box twice, and the ledger alone would miss what Tex spent. A count
+that can't be read opens nothing. It is never the person's allowance, because their own plan already paid.
+
 One box serves all the helpers of one bot. A secret is added outside the box by host, so everything in it shares one
 sign-in and one grant. A box for each helper would be cleaner and would cost a container start and a clone each time.
 
