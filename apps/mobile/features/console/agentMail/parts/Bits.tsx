@@ -2,7 +2,7 @@
 
 import { PhoneKey } from "../../phoneShell/PhoneKeys";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { BackButton } from "../../../design/components/BackButton";
 import { Button } from "../../../design/components/Button";
@@ -15,16 +15,18 @@ import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { layout, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
+import { useHoverTitle } from "../../../design/useHoverTitle";
 import { useMailLook } from "./look";
 
 /** A square icon key in a bar. */
-export function Key({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {
+export function Key({ icon, label, expanded, onPress, testID }: { icon: IconName; label: string; /** It shows something, and whether that is showing. */ expanded?: boolean; onPress: () => void; testID?: string }) {
   const look = useMailLook();
   return (
     <Button
       kind="icon"
       size={look.compact ? "lg" : "sm"}
       label={label}
+      expanded={expanded}
       onPress={onPress}
       style={{ width: look.key, height: look.key, alignSelf: "center" }}
       icon={({ color }) => <Icon name={icon} size={look.icon} color={color} />}
@@ -36,7 +38,7 @@ export function Key({ icon, label, onPress, testID }: { icon: IconName; label: s
 /** The app's one Back, as the chevron alone: a bar here has a face and a name straight after it. */
 export function BackKey({ to, onPress, testID }: { to: string; onPress: () => void; testID?: string }) {
   const touch = useMailLook().compact;
-  // In the phone's three tabs, the round key every page opened from a list has.
+  // In the phone's tabs, the round key every page opened from a list has.
   if (usePhoneShell() !== null && touch) return <PhoneKey icon="chevronLeft" label={`Back to ${to}`} onPress={onPress} testID={testID} />;
   return <BackButton bare to={to} onPress={onPress} touch={touch} testID={testID} />;
 }
@@ -46,9 +48,16 @@ export function CloseKey({ label, onPress, testID }: { label: string; onPress: (
   return <CloseButton label={label} onPress={onPress} touch={useMailLook().compact} testID={testID} />;
 }
 
+/** Says an open topic is muted: a quiet bell, named under a pointer. */
+export function MutedMark({ size, color, style }: { size: number; color: string; style?: StyleProp<ViewStyle> }) {
+  const box = useRef<View>(null);
+  useHoverTitle(box, "Muted");
+  return <View ref={box} role="img" aria-label="Muted" style={style}><Icon name="bellOff" size={size} color={color} /></View>;
+}
+
 export function Bar({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const look = useMailLook();
-  // In the phone's three tabs a page's keys sit where every other page's do.
+  // In the phone's tabs a page's keys sit where every other page's do.
   const shell = usePhoneShell() !== null && look.compact;
   return <View style={[bits.bar, look.compact ? bits.barTouch : null, shell ? bits.barShell : null, style]}>{children}</View>;
 }

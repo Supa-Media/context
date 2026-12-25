@@ -15,6 +15,7 @@ import { useCallback, useRef } from "react";
 import { useAction, useConvex } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
+import { sameAccountCheck } from "../../offline/account";
 import { MCP_ENDPOINT } from "../placeholderData";
 import { noteWriteUrl, writeNoteThroughGateway } from "./gatewayNoteWrite";
 
@@ -94,6 +95,7 @@ export function useWriteNote(): WriteNoteAction {
   const now = useRef({ action, client, mintGrant });
   now.current = { action, client, mintGrant };
   const writer = useRef<WriteNoteAction | null>(null);
+  const sameAccount = useRef(sameAccountCheck()).current;
   if (writer.current === null) {
     const route = saveRouteReader(async () => {
       const convex = now.current.client;
@@ -101,10 +103,17 @@ export function useWriteNote(): WriteNoteAction {
       return { slugs: new Map(workspaces.map((workspace) => [workspace.workspaceId as string, workspace.slug])) };
     });
     writer.current = gatewayFirstWriter({
-      action: ((args: Parameters<WriteNoteAction>[0]) => now.current.action(args)) as WriteNoteAction,
+      action: (async (args: Parameters<WriteNoteAction>[0]) => {
+        sameAccount();
+        return await now.current.action(args);
+      }) as WriteNoteAction,
       route,
-      token: async (workspaceId, refresh) =>
-        (await now.current.mintGrant({ workspaceId: workspaceId as Parameters<WriteNoteAction>[0]["workspaceId"] }, refresh)).accessToken,
+      token: async (workspaceId, refresh) => {
+        sameAccount();
+        const grant = await now.current.mintGrant({ workspaceId: workspaceId as Parameters<WriteNoteAction>[0]["workspaceId"] }, refresh);
+        sameAccount();
+        return grant.accessToken;
+      },
     });
   }
   return useCallback(((args: Parameters<WriteNoteAction>[0]) => writer.current!(args)) as WriteNoteAction, []);

@@ -670,6 +670,8 @@ export const transcribeChunk = action({
      * is not the same act as trimming a time the engine stated.
      */
     durationMs: v.number(),
+    /** What the person was asked about: a meeting when absent, or a message they are speaking (SUPA-388). */
+    about: v.optional(v.literal("dictation")),
   },
   returns: v.object({
     segments: v.array(transcriptSegment),
@@ -691,7 +693,7 @@ export const transcribeChunk = action({
   }),
   handler: async (
     ctx,
-    args,
+    { about, ...args },
   ): Promise<{ segments: TranscriptSegment[]; refusedSegments: number }> => {
     // Before anything is read and before a byte of inference is spent. An
     // action has no `ctx.db`, so `requireAuthId` is unavailable here; this is
@@ -707,7 +709,7 @@ export const transcribeChunk = action({
     // docs/decisions/meetings/transcription-consent.md). Read fresh on every
     // chunk, retries from the spool included, so a withdrawal stops the next
     // one whatever the app still believes.
-    const consented = await ctx.runQuery(internal.functions.transcriptionConsent.hasConsent, { userId });
+    const consented = await ctx.runQuery(internal.functions.transcriptionConsent.hasConsent, { userId, about });
     if (!consented) throw consentRequired();
 
     // The ceiling, and the one database write this action is allowed. It goes

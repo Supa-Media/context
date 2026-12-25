@@ -1,14 +1,15 @@
-/** The head of a chat in the phone's three tabs: Back, who it is with, and one capsule for what can be done to it. */
+/** The head of a chat in the phone's tabs: Back, who it is with, and one capsule for what can be done to it. */
 
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { layout, radii, space, touchType } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { CapsuleKey, PhoneCapsule } from "../../phoneShell/PhoneKeys";
 
-export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, done, status = null }: {
+export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, onDone, more = null, muted = false, status = null }: {
   back: ReactNode;
   name: string;
   /** Under the name: the topic, or what they do. */
@@ -18,23 +19,31 @@ export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, don
   /** Opens who they are; absent for Tex. */
   onInfo?: () => void;
   /** Marks the topic done; absent where it cannot be. */
-  done?: { busy: boolean; onPress: () => void };
+  onDone?: () => void;
+  /** The ••• with the rest, in place of the details, which the name opens. */
+  more?: ReactNode;
+  /** It is muted: a quiet bell after its name. */
+  muted?: boolean;
   status?: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   return (
     <View style={styles.head}>
       <View style={styles.side}>{back}</View>
-      <PressRow accessibilityLabel={[name, line, trouble, onInfo === undefined ? "" : "details"].filter(Boolean).join(", ")} onPress={onInfo ?? (() => {})} disabled={onInfo === undefined} radius={radii.control} style={styles.names} testID="agent-mail-who">
-        <Text role="heading" aria-level={1} numberOfLines={1} style={styles.name}>{name}</Text>
+      <PressRow accessibilityLabel={[name, line, trouble, muted ? "Muted" : "", onInfo === undefined ? "" : "details"].filter(Boolean).join(", ")} onPress={onInfo ?? (() => {})} disabled={onInfo === undefined} radius={radii.control} style={styles.names} testID="agent-mail-who">
+        <View style={styles.named}>
+          <Text role="heading" aria-level={1} numberOfLines={1} style={styles.name}>{name}</Text>
+          {muted ? <View testID="agent-mail-head-muted" aria-hidden><Icon name="bellOff" size={16} color={colors.muted} /></View> : null}
+        </View>
         {line === "" ? null : <Text numberOfLines={1} style={styles.line}>{line}</Text>}
       </PressRow>
       <View style={[styles.side, styles.end]}>
         {status}
-        {onInfo === undefined && done === undefined ? null : (
+        {onInfo === undefined && onDone === undefined ? null : (
           <PhoneCapsule>
-            {done === undefined ? null : <CapsuleKey icon="check" label={done.busy ? "Marking done" : "Mark done"} onPress={done.busy ? () => {} : done.onPress} testID="agent-mail-close" />}
-            {onInfo === undefined ? null : <CapsuleKey icon="info" label={`About ${name}`} onPress={onInfo} testID="agent-mail-info" />}
+            {onDone === undefined ? null : <CapsuleKey icon="check" label="Mark done" onPress={onDone} testID="agent-mail-close" />}
+            {more !== null ? more : onInfo === undefined ? null : <CapsuleKey icon="info" label={`About ${name}`} onPress={onInfo} testID="agent-mail-info" />}
           </PhoneCapsule>
         )}
       </View>
@@ -49,6 +58,7 @@ const makeStyles = (colors: Colors) =>
     side: { width: layout.minTouchTarget * 2 + space.x2, flexShrink: 0, alignItems: "flex-start" },
     end: { alignItems: "flex-end" },
     names: { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: space.x1 },
-    name: { fontSize: touchType.ui, lineHeight: 20, fontWeight: "600", color: colors.text },
+    named: { flexDirection: "row", alignItems: "center", gap: space.x1, maxWidth: "100%" },
+    name: { flexShrink: 1, fontSize: touchType.ui, lineHeight: 20, fontWeight: "600", color: colors.text },
     line: { fontSize: touchType.meta, lineHeight: 18, color: colors.muted },
   });

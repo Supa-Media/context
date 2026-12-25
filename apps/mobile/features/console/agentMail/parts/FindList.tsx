@@ -1,13 +1,12 @@
 /** Search and New message, in the list's place: a field and what it finds. */
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
+import { TextField } from "../../../design/components/Input";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
-import { useFieldEdge } from "../../../design/fieldEdge";
-import { useFieldFont } from "../../../design/fieldFont";
-import { areasType, radii, space } from "../../../design/tokens";
+import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { ChatRow, MailApi, MailParty, PeopleMap, SearchHit, SearchPage } from "../data/types";
 import { canBeWritten, namesOf, peopleKnown } from "../data/names";
@@ -70,9 +69,7 @@ export function FindList({
   const colors = useColors();
   const look = useMailLook();
   const shell = usePhoneShell() !== null;
-  const fieldFont = useFieldFont(areasType.value);
   const [answer, setAnswer] = useState<{ q: string; page: SearchPage } | null>(() => (mode === "new" ? everyone.held(api) : null));
-  const { edge, marks } = useFieldEdge();
   const [failed, setFailed] = useState(false);
   const [again, setAgain] = useState(0);
   const loadingMore = useRef(false);
@@ -128,23 +125,21 @@ export function FindList({
           {mode === "new" ? "New message" : "Search"}
         </Text>
       </Bar>
-      <View style={[styles.field, look.compact && styles.fieldTouch, edge]}>
-        {mode === "find" ? <Icon name="search" size={16} /> : <Text style={[styles.muted, { fontSize: look.row }]}>To</Text>}
-        <TextInput
-          {...marks}
-          value={q}
-          onChangeText={onQ}
-          // The field keeps its keys from the page, so the page's own Escape never hears this one.
-          onKeyPress={(event) => event.nativeEvent.key === "Escape" && onClose()}
-          autoFocus
-          autoCorrect={false}
-          accessibilityLabel={mode === "new" ? "Who is it for?" : "Search Agent Mail"}
-          placeholder={mode === "new" ? "Name or position" : "People and mail"}
-          placeholderTextColor={colors.muted}
-          style={[styles.input, fieldFont]}
-          testID="agent-mail-q"
-        />
-      </View>
+      <TextField
+        label={mode === "new" ? "Who is it for?" : "Search Agent Mail"}
+        labelHidden
+        size="md"
+        leading={mode === "find" ? <Icon name="search" size={16} /> : <Text style={[styles.muted, { fontSize: look.row }]}>To</Text>}
+        value={q}
+        onChangeText={onQ}
+        // The field keeps its keys from the page, so the page's own Escape never hears this one.
+        onKeyPress={(event) => event.nativeEvent.key === "Escape" && onClose()}
+        autoFocus
+        autoCorrect={false}
+        placeholder={mode === "new" ? "Name or position" : "People and mail"}
+        containerStyle={styles.field}
+        testID="agent-mail-q"
+      />
       <ScrollView style={styles.grow} contentContainerStyle={styles.rows} keyboardShouldPersistTaps="handled" scrollEventThrottle={64} onScroll={(event) => nearEnd(event.nativeEvent) && more()}>
         {!asks ? (
           <>
@@ -223,15 +218,13 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     column: { flex: 1, minHeight: 0, backgroundColor: colors.chromeSurface },
     columnTouch: { backgroundColor: colors.noteSheet },
-    // In the phone's three tabs every page that is not a note is on the ground.
+    // In the phone's tabs every page that is not a note is on the ground.
     columnShell: { backgroundColor: colors.ground },
     grow: { flex: 1 },
     shrink: { flexShrink: 1 },
     whole: { flexShrink: 0 },
     title: { color: colors.text, fontWeight: "600", paddingLeft: space.x1 },
-    field: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 36, flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x2, paddingLeft: space.x3, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.card, backgroundColor: colors.surface },
-    fieldTouch: { height: 44 },
-    input: { flex: 1, height: "100%", minWidth: 0, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
+    field: { flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x2 },
     rows: { paddingHorizontal: space.x2, paddingBottom: space.x3 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 36, paddingHorizontal: space.x2, borderRadius: radii.control },
     rowTouch: { height: 48, gap: space.x3, borderRadius: radii.card },

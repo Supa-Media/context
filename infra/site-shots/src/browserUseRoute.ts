@@ -9,9 +9,10 @@
  * `profile` is the owner's saved Browser Use profile, made by the control
  * plane, and every browser of that owner opens it: it keeps sign-ins the jar
  * cannot (a Google sign-in bound to the browser's own key). The sealed jar is
- * restored only onto a browser with no profile, a new one (`profileNew`), or
- * one Browser Use no longer has, which the answer names (`profileGone`) so
- * the gateway asks for a new one. A Browserbase profile id is never sent.
+ * restored only onto a browser with no profile, a new one (`profileNew`) as
+ * its browser starts, or one Browser Use no longer has, which the answer names
+ * (`profileGone`) so the gateway asks for a new one. A Browserbase profile id
+ * is never sent.
  *
  * Browserbase's upload and download storage is not used here. A download or
  * upload step runs on the page alone, and fails honestly when that is not enough.
@@ -29,6 +30,7 @@ import { pastGooglePasskey } from "./googleChallenge";
 import { HOLD_MS, IDLE_MS, touchIdle } from "./idle";
 import { LEASE_MS, RUN_LEASE_MS, claimLease, holderOf, releaseLease } from "./lease";
 import { OWNER_TAG, PROFILE_ID } from "./owner";
+import { onlyLooks, paymentOf, typesCard } from "./payment";
 import { proxyConnectFailure } from "./pageLoad";
 import { capRefusal, effectiveCaps, hostFromSteps, type BrowseOutcome, type BlockReason } from "./browserUsePolicy";
 import { PROFILE_GONE, VENDOR_REASONS, browserUseConfigured, createBrowser, creditBalanceUsd, disableBrowserProxy, sessionSpend, stopBrowser, type BrowserUseKey, type BrowserUseSession } from "./browserUse";
@@ -225,17 +227,59 @@ export async function browseOnBrowserUse(
   if (path !== "/browse") return new Response(null, { status: 404 });
   const parsed = parseBrowseRequest({ steps: (body as { steps?: unknown })?.steps });
   if (parsed === null) return json({ error: "those steps could not be read" }, 400);
-  if (holder === null) return await runOnBrowserUse(env, owner, body, parsed, fetcher, drive);
+  const payment = paymentOf(body);
+  if (payment === undefined) return json({ error: "that payment id could not be read" }, 400);
+  const run = async () => (await settlePayment(env, owner, payment, parsed.steps, fetcher)) ?? (await runOnBrowserUse(env, owner, body, parsed, fetcher, drive));
+  if (holder === null) return await run();
   const claimed = await claimLease(env.BROWSER_IDLE, owner, holder, RUN_LEASE_MS);
   if (claimed.busy) {
     console.log(JSON.stringify({ event: "site_shots_browse_busy", provider: "browser-use" }));
     return json({ busy: true, error: "another question is using this browser", retryMs: claimed.leftMs }, 409);
   }
+  // Whose page it is is settled only once this holder has the browser, so nobody's is ended under them.
   try {
-    return await runOnBrowserUse(env, owner, body, parsed, fetcher, drive);
+    return await run();
   } finally {
     await claimLease(env.BROWSER_IDLE, owner, holder, LEASE_MS);
   }
+}
+
+/** Nothing ran. No `session`, so the gateway reads it as a browser it can't use, never as a page. */
+const notRun = (error: string) => {
+  console.log(JSON.stringify({ event: "site_shots_payment_not_run", error }));
+  return json({ provider: "browser-use", error }, 503);
+};
+
+/**
+ * Makes the owner's browser this call's to drive (`./payment.ts`), or answers why nothing may run: a browser another
+ * payment typed a card on is ended, and one about to have a card typed on it is kept for this payment first. Each step
+ * is checked, since `releaseOwned` lets an unreadable record or a failed stop pass.
+ */
+async function settlePayment(env: BrowserUseEnv, owner: string, payment: string | null, steps: Parameters<typeof typesCard>[0], fetcher: typeof fetch): Promise<Response | null> {
+  const claims = payment !== null && typesCard(steps);
+  const stub = ledgerStub(env);
+  if (!stub) return claims ? notRun("no browser record") : null;
+  let session: OwnedSession | null;
+  try {
+    session = await stub.recall(owner);
+  } catch {
+    return onlyLooks(steps) ? null : notRun("browser record unreadable");
+  }
+  if (session?.charged) session = null;
+  if (session?.payment !== undefined && session.payment !== payment) {
+    if (!(await endBrowserUseSession(env, session, fetcher))) return notRun("the last page could not be closed");
+    try {
+      await stub.forget(owner);
+    } catch {
+      return notRun("the last page could not be closed");
+    }
+    console.log(JSON.stringify({ event: "site_shots_payment_page_ended" }));
+    session = null;
+  }
+  if (!claims) return null;
+  if (!session) return notRun("no page open");
+  const claimed = await stub.claimPayment(owner, session.id, payment).catch(() => false);
+  return claimed === true ? null : notRun("browser record not saved");
 }
 
 async function runOnBrowserUse(
@@ -304,7 +348,9 @@ async function runOnBrowserUse(
       createdNew = true;
     }
     // A profile in use holds newer sign-ins than the jar, among them ones bound to that browser, which an older copy would break.
-    const restoreJar = profile === null || profileNew || profileGone;
+    // So a new profile is given the jar only by the call that starts its browser: in one already running, the person may
+    // have signed in since (a take-over link, or a job that waited for the browser), and that sign-in is the newer.
+    const restoreJar = profile === null || (profileNew && createdNew) || profileGone;
     const deadline = Date.now() + caps.jobMinutes * 60_000;
     const driveWithinCap = async (): Promise<DriveResult> => {
       const left = deadline - Date.now();

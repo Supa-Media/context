@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { Icon, type IconName } from "../../design/components/Icon";
+import type { IconName } from "../../design/components/Icon";
 import { Menu } from "../../design/components/Menu";
 import type { Anchor } from "../../design/components/popoverPlacement";
 import type { Dialog } from "../files/actions";
@@ -10,6 +10,7 @@ import type { FileEntry } from "../files/types";
 import { useHomePlaces } from "../home/useHomePlaces";
 import { runNoteAction } from "../layout/NoteActionsSheet";
 import type { ConsoleData } from "../types";
+import { InkIcon } from "./makeMenu";
 
 type Act = "find" | "outline" | "share" | "pin" | "moveTo" | "copyLink" | "archive" | "restore";
 type Heading = `at:${number}`;
@@ -25,7 +26,7 @@ export interface NoteMenuFacts {
   archived: boolean;
 }
 
-const row = (id: Act, label: string, icon: IconName, more: Partial<MenuItem<Act>> = {}): MenuItem<Act> => ({ id, label, leading: <Icon name={icon} size={20} />, testID: `note-action-${id}`, ...more });
+const row = (id: Act, label: string, icon: IconName, more: Partial<MenuItem<Act>> = {}): MenuItem<Act> => ({ id, label, leading: <InkIcon name={icon} />, testID: `note-action-${id}`, ...more });
 
 /** What ••• offers over an open note on the phone: only what this person can do to this note. */
 export function noteMenuItems({ finds, outlined, writable, canShare, pinned, archived }: NoteMenuFacts): MenuItem<Act>[] {
@@ -69,7 +70,7 @@ export function PhoneNoteMenu({
     return (
       <Menu<Heading>
         key="outline"
-        items={headings.map((heading) => ({ id: `at:${heading.at}`, label: `${"\u2003".repeat(heading.level - top)}${heading.text}`, ...(heading.level === top ? { leading: <Icon name="heading" size={20} /> } : {}) }))}
+        items={headings.map((heading) => ({ id: `at:${heading.at}`, label: `${"\u2003".repeat(heading.level - top)}${heading.text}`, ...(heading.level === top ? { leading: <InkIcon name="heading" /> } : {}) }))}
         {...at}
         onSelect={(id) => reach?.goTo(Number(id.slice(3)))}
         onDismiss={onDismiss}

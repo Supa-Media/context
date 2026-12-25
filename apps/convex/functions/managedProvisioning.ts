@@ -14,6 +14,7 @@ import {
 } from "./lib/managedProvisioningFns/migrationRun";
 import { runMigrationPageOnMover, storageMoverOrigin } from "./lib/storageMover";
 import { requireUserId } from "./lib/managedProvisioningFns/helpers";
+import { refusalDetail } from "./lib/managedProvisioningFns/refusal";
 import { openMoverPageHandler } from "./lib/managedProvisioningFns/moverDoor";
 import { deleteManagedStorageAfterRetention } from "./lib/managedProvisioningFns/handoffDelete";
 import {
@@ -227,10 +228,10 @@ export const provisionManagedStorage = internalAction({
   args: { workspaceId: v.id("workspaces") },
   returns: v.object({ ok: v.boolean(), errorCode: v.optional(v.string()) }),
   handler: async (ctx, args): Promise<{ ok: boolean; errorCode?: string }> => {
-    const fail = async (errorCode: ManagedProvisionError) => {
+    const fail = async (errorCode: ManagedProvisionError, detail?: string) => {
       await ctx.runMutation(
         internal.functions.managedProvisioning.recordManagedProvisioning,
-        { workspaceId: args.workspaceId, state: "failed", errorCode },
+        { workspaceId: args.workspaceId, state: "failed", errorCode: detail === undefined ? errorCode : `${errorCode}: ${detail}` },
       );
       return { ok: false, errorCode };
     };
@@ -424,6 +425,7 @@ export const provisionManagedStorage = internalAction({
         error instanceof CloudflareApiError
           ? "CLOUDFLARE_REFUSED"
           : "PROVISION_FAILED",
+        refusalDetail(error),
       );
     }
   },

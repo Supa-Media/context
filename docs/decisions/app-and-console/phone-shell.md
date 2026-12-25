@@ -1,20 +1,35 @@
-# The phone as three tabs and two drawers
+# The phone as four tabs and two drawers
 
-## Three tabs, a New key, and drawers either side of a note (2026-12-24)
+## Four tabs, a New key, and drawers either side of a note (2026-12-24)
 
 Dev2 asked for the phone to be rebuilt from the ground up as a cross of Obsidian's phone app and Claude's: a bar at the
 bottom that moves between notes, mail and the account, the file tree a swipe away, and what is useful about a note a
 swipe the other way. A playable mock of every screen was approved on 2026-12-24 ("simple always wins unless complexity
-is actually needed"). This is that mock, built.
+is actually needed"). This is that mock, built, with the second one Dev2 approved the same evening (9:14 PM ET,
+"yes on changes"): Tex as a fourth tab, a menu beside Search, and glass where the bar was a solid pill.
 
 **What it is.** For anybody signed in, a phone draws, in the iPhone and Android apps and in a browser:
 
-- **A floating bar** of Notes, Mail and You, with one round New key beside it. It is on the three lists only. An open
-  note, a chat and Settings have nothing at their foot.
+- **A floating bar** of Notes, Mail, Tex and You in one piece of glass, with one round New key of the same glass beside
+  it. The tab you are on is darker, never filled. It is on the four tabs only. An open note, a chat in Mail and Settings
+  have nothing at their foot.
+- **The New key** begins what the tab is for: a note, a message, a new talk with Tex. Held, it offers the rest: a folder,
+  a meeting, a photo.
 - **Notes**: pinned notes, then what you wrote, by day. Names and times only.
+- **Three dots beside Search**, over Notes: a new folder, a meeting, a photo, the order of the list, picking several
+  notes, the archive, and whether everything is saved. Picking puts a ring where each note's drawing was, and Move,
+  Tags, Pin and Archive where the bar was.
+- **Tex**: the person's one chat with Tex. It opens on the talk going on now (nothing quiet for an hour), or on a
+  greeting with three things to ask. New clears it; the clock key brings back everything said before. A question of
+  Tex's that still waits is shown however old it is.
 - **The files, a swipe right** of Notes and of an open note: search, the whole tree, and the workspace at the foot.
 - **Tex and Comments, a swipe left** of an open note, with a key for them at the top right beside •••.
-- **Mail**: what waits on you first, then the chats. A chat is a page pushed over the list; a swipe right goes back.
+- **Mail**: what waits on you first, then the chats. A chat is a page pushed over the list; a swipe right goes back. Tex is not in it, since
+  Tex has a tab; where a person has no chat with Tex there are three tabs.
+  Under what waits come the reader's pins, then their own sections, then the rest. A chat already named by what waits on
+  you is not said twice, pinned ones included: it is back in its place once answered. Holding a chat opens what a
+  computer's three dots do; the same menu is the ••• over an open chat and over its details, so nothing
+  needs a hold (a chat with one topic opens on that topic, whose ••• is its own: the chat's is on its details).
 - **You**: the workspaces, Shared with me, Settings and Help. Settings is a page pushed over it, with the same swipe back.
 - **Search** is a full screen with its field at the top, and its last row makes a note called what was typed.
 
@@ -28,11 +43,13 @@ phone.
 rows, named in the bar as a pushed page; the mock's shorter list in cards is not built. Tex and Comments switch with the
 guide's `ViewSwitch`, where the mock draws a grey segmented control the guide rules out. A chat's message box and its
 Mark done key are the app's. A row on Notes opens its note and has no hold menu: what can be done to a note is in the
-note's own •••.
+note's own •••. The mock's list of past talks with Tex is one running chat here, because Tex keeps one, the same as the
+person's texts. "Add a photo or file" is "Add a photo", because a note holds pictures and not files. Menus keep the
+app's own hairlines and page wash.
 
 **What the first design review found (2026-12-24), now rules.** Nothing sits only behind a swipe: a tap on the dimmed
 page closes a drawer. A page pushed over a list slides in as well as out. One reply is open at a time in Comments, so
-one Send. A tap beside a phone menu closes it and presses nothing under it (`TapShield`). The three lists share one
+one Send. A tap beside a phone menu closes it and presses nothing under it (`TapShield`). The lists share one
 title (34), one ground and one place for their top keys. Find in note has a bar for a finger: the field, the count and
 three keys of 44.
 
@@ -40,11 +57,11 @@ three keys of 44.
 (`openFind`, `editorReach.ts`'s find place): a note's scroller is itself moved by the browser, so nothing inside it can
 be pinned, and a bar in the note covered its title and then left the screen with it. While it is up the note starts
 below it, the phone's Comment chip is held back, and closing it leaves no match selected and the caret out of the note.
-A tab is 76 wide wherever there is room and gives way only on the narrowest phone. Every page that is not a note is on
+The four tabs share the bar's width evenly. Every page that is not a note is on
 the ground, chats included, and a page's keys sit in one place.
 
 **What the third found (2026-12-24), now rules.** A thread being replied to is kept whole above the foot of the comments,
-which a keyboard raises. In the three tabs an unread chat is its bold name alone, in Mail's search as in its list. On a
+which a keyboard raises. In the phone's Mail an unread chat is its bold name alone, in Mail's search as in its list. On a
 phone the Tex message box's own edge is its focus mark and its keys take a thumb past their edges. Search writes a
 note's folder as the note's own line does.
 
@@ -57,10 +74,14 @@ while somebody is typing, on a selection, or on something that scrolls sideways 
 **What it overturns, and what is still owed.** The UI guide's phone shell was a bar of two keys, Search and New, with a
 tab bar named as rejected, and a new bar "goes to Sayo first" (section 5, R12). Dev2 approved the mock, and Sayo said
 yes to the bar at 3:29 PM ET on 2026-12-24: Notes, Mail and You with a round New button beside them, on those three
-lists only. Section 5 now says so, and that it has no flag.
+lists only. Dev2 then approved four (9:14 PM ET). Section 5 says so, and that it has no flag.
 
 **What a simplification would cost.**
 
+- *Cutting the talk by the clock, or at a text still on its way* hides a line that arrived while a phone's clock was
+  wrong, or brings weeks of texts back when that text gets its real id. The cut is the last answered line before the
+  talk (`chatPage.ts`), and New never clears a text Tex has yet to answer.
+- *Drawing glass on Android* costs frames there, so its bar is the same paper, solid (`Glass.tsx`).
 - *The bar on every screen* takes 76 points from the foot of a note for a control nobody uses while reading.
 - *Moving the drawers through React state* drops frames on a long note, which is the one thing the swipe is for.
 - *A separate phone app* instead of slots in the console's frame means two note pages, two chats and two Settings to
@@ -75,13 +96,13 @@ the air. Four things only the app has:
   outside its bounds, so a drawer hung off the page's edge would draw and not scroll.
 - *The editor says when a drag is its own.* It is in a web view, which the swipe cannot see into: `sidewaysTouch.ts`
   tells the app when the finger is on a wide table or a selection, and the page keeps still (`swipeHold.ts`).
-- *Android's Back closes what is open* over the page: a drawer, You, or a chat (`useHardwareBack.ts`).
+- *Android's Back closes what is open* over the page: a drawer, Tex, You, a pick of notes, or a chat (`useHardwareBack.ts`).
 - *Hiding Android's keys lets go of the note* (`LiveEditor.tsx`). Back leaves the caret where it was, and a note being
   written keeps every sideways swipe.
 
 **Not yet:** Find in note, Outline and opening a comment from its highlighted words are in the browser only, for the
 same web view. Project pages and the org chart are drawn in the mock and not built.
 
-**Held by:** `__tests__/phoneShell/` (the swipe's rules, the lists, the menu, where the shell is drawn and that it draws
+**Held by:** `__tests__/phoneShell/` (the swipe's rules, the lists, the menus, which talk Tex opens on, where the shell is drawn and that it draws
 nothing anywhere else, in `browserHalves.test.ts` the three things the browser's halves got wrong once, and in `findPlace.test.ts`
 where the find bar is drawn and what closing it leaves).

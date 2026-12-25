@@ -76,8 +76,10 @@ function isEngineChoice(value) {
 /**
  * The lines, read. `props` is the note's front matter; `source` is whose note it is, `person` or `bot`.
  *
- * `{ system, onlyMine, choice, problems }`: `choice` is an engine choice or null, and `problems` the keys that could not
- * be read or don't go together. An unreadable `only_my_computers` counts as on: somebody asked to be held to something.
+ * `{ system, onlyMine, choice, problems, helperComputer }`: `choice` is an engine choice or null, and `problems` the keys
+ * that could not be read or don't go together. An unreadable `only_my_computers` counts as on: somebody asked to be held
+ * to something. `helperComputer` is where a bot on our own models may start its helpers: `any`, one computer's id, or
+ * null. Only a `computer:` line written on its card gives one, so no bot gets a computer nobody chose.
  */
 function engineLinesOf(props, source) {
   const p = props && typeof props === "object" ? props : {};
@@ -99,7 +101,8 @@ function engineLinesOf(props, source) {
   const choice = { engine, place, computer: place === "computer" ? computer : null, onlyMine, source };
   // `self-hosted` runs itself somewhere else, so it chooses no engine here.
   const chosen = problems.length === 0 && runsOn !== "self-hosted" && isEngineChoice(choice);
-  return { system: systemOf(p.system), onlyMine, choice: chosen ? choice : null, problems };
+  const helperComputer = chosen && source === "bot" && place === "worker" && !absent(p.computer) ? computer : null;
+  return { system: systemOf(p.system), onlyMine, choice: chosen ? choice : null, problems, helperComputer };
 }
 
 module.exports = {

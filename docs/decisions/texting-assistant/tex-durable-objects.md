@@ -67,3 +67,20 @@ production access to the object. The path:
 What a simplification costs: a general ledger writer would let one run write anything into a sealed chat. What fails:
 `apps/convex/__tests__/texThreadClose.test.ts`. Dropping the finished check, building the id from the clock, or
 dropping the owner check each fails two cases.
+
+## A page load reads a bounded part of the chat log (2026-12-25)
+
+A person's Tex shares its workspace's object, which has 128 MB for everything. On 2026-12-25 an open Tex page kept
+one such object running out of memory and restarting. Each load read the chat log several times: a rare kind of entry
+(an email check, a `members` step) walked the whole log, and up to 2,000 entries were loaded with their tool results
+before those were dropped. The restart closed the page's socket, the page came back after half a second, and loaded
+again. In a made-up log of 3,000 turns with 100 KB tool results, one load held about 300 million characters.
+
+- One kind of entry, and one step's name, are read from their own indexes (`ledger_by_kind`, `ledger_by_step`).
+- A slim read's leaving out happens in SQLite, a row at a time, never in JavaScript after loading.
+- Tex's statements in a workspace object run on its counted SQL, so its `cost` points name what Tex read.
+- The page's socket waits longer after each connection that drops within a minute, up to 30 seconds.
+
+What a simplification costs: any one of the first two put back lets a long chat take its whole workspace down. Tests:
+`apps/mcp/test/texPageLoad.workerd.test.mjs` (rows and characters, on the Workers runtime), `texLedger.test.mjs`,
+`texMerge.test.mjs` and `apps/mobile/__tests__/texPage.test.ts`.

@@ -25,7 +25,7 @@ import { isDrawingPath, parseDrawing } from "../../../../../packages/drawings/sr
 import { isEncryptedNote } from "../../encryption.js";
 import { isPersonalCommunicationsPath, normalizePath } from "../../notes/paths.js";
 import { parseFormBlocks } from "../../forms.js";
-import { websiteSaveLine } from "./websiteSaveLine.js";
+import { placeSaveLine } from "./placeSaveLine.js";
 import { isPagePath, pageProblems, pageSkillMissing, repairPage, repairedLine } from "../../pages.js";
 import { persistExactVisibility, PRIVACY_CONCURRENT_ERROR, UNWRITABLE_PATH_REFUSAL, writesOneRule } from "../../privacy/state.js";
 import { HOME_PRIVATE_REFUSAL, inChatHome } from "../../notes/chatHomeSeal.js";
@@ -44,6 +44,7 @@ import { positionMemorySave } from "./positionMemorySave.js";
 import { statusAdvice, statusListAhead } from "./statusList.js";
 import { frontMatterChanged } from "../../activity/changes.js";
 import { mailInSave } from "./writeMail.js";
+import { commentsInSave, savedCommentLines } from "./writeComments.js";
 import { aboutMeTooLong } from "../../../../../packages/shared/src/texContract/aboutNoteLimits.cjs";
 import { isAboutNotePath, stampAboutLines } from "../../../../../packages/shared/src/texContract/aboutLines.cjs";
 import { phase, phaseTook } from "../../mcp/phase.js";
@@ -55,7 +56,6 @@ import { lifecycleOwnerProblem } from "../../projects/lifecycleOwners.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
 import { followMovedFolder } from "./movedFolderWrite.js";
 import { SHARE_REQUESTS, mayLeaveChecks } from "./writeSpeculation.js";
-
 
 export async function toolWriteNote(writer, scope, rules, overrides, args, options = {}) {
   // A new private note may skip its own find and name checks, leaving them to the workspace object's create
@@ -405,10 +405,10 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       restoredOpening = true;
     }
   }
-  // The note's mail in a whole-note save: kept, put back, and a memo's rule (`writeMail.js`).
-  const mailed = sheet ? { content, keptMail: false, mailPutBack: false } : await mailInSave(store, path, storedBody, content, options);
+  // The comments and mail a whole-note save left out or changed, put back (`writeComments.js`, `writeMail.js`).
+  const commented = await commentsInSave(store, path, storedBody, content, options);
+  const mailed = sheet ? { content, keptMail: false, mailPutBack: false } : await mailInSave(store, path, storedBody, commented.content, options);
   if (mailed.refusal) return toolError(mailed.refusal);
-  const { keptMail, mailPutBack } = mailed;
   content = mailed.content;
   // An about line says who it came from and the day it was written, dated here, never by a model (`agent/aboutLines.js`).
   if (isAboutNotePath(path) && !(storedBody !== null && isEncryptedNote(storedBody))) {
@@ -645,7 +645,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   if (collaborationResult) {
     await announceCommittedToPresence(store, path, collaborationResult, byConsole ? null : caretActor);
   } else {
-    await announceWriteToPresence(store, { path, content: body, etag: put.etag, actor: caretActor });
+    await announceWriteToPresence(store, { path, noteId: put.noteId, content: body, etag: put.etag, actor: caretActor });
   }
   if (tierRefused) {
     return toolError(`saved: ${path} (etag ${put.etag}), but its visibility was not changed: who can see it was changed while this save was in progress. Read it again before asking for team.`);
@@ -668,15 +668,16 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   const statusLine = isDrawingPath(path)
     ? null
     : await phase(store, "write_status", () => statusAdvice(store, scope, rules, overrides, path, body, statusList).catch(() => null));
-  // A save under website/ says which address or part of the site it is, and that it waits for Publish.
-  const siteLine = websiteSaveLine([args?.path, path], body);
+  // A save under website/ says which address or part of the site it is, and that it waits for Publish; a chat's reminder, whether it is scheduled.
+  const placeLine = await phase(store, "write_place", () => placeSaveLine(store, args?.path, path, body));
   // Whether this created the note, for the live map's "pops in" (`live/activityHint.js`).
   return withActivityHint(toolText(
     `written: ${path} (etag ${put.etag})\nvisibility: ${desiredVisibility}` +
       (restoredOpening
         ? "\nfront matter: the opening --- line was missing, so it was put back; the properties above it would otherwise have been lost"
         : "") +
-      savedMailLines(keptMail, mailPutBack, store.explicitToolContract?.next) +
+      savedMailLines(mailed.keptMail, mailed.mailPutBack, store.explicitToolContract?.next) +
+      savedCommentLines(commented.kept, options.commentDeletedWith ?? (store.explicitToolContract && "delete_comment")) +
       (publishedForLink
         ? " (published to this workspace so the link can open it; the answers note keeps its own visibility)"
         : "") +
@@ -693,7 +694,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (shareLines.length ? `\n${shareLines.join("\n")}` : "") +
       (projectLines.length ? `\n${projectLines.join("\n")}` : "") +
       (statusLine === null ? "" : `\n${statusLine}`) +
-      (siteLine === null ? "" : `\n${siteLine}`) +
+      (placeLine === null ? "" : `\n${placeLine}`) +
       repairedLine(repaired.fixed)
   ), { created: !existing });
 }

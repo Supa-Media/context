@@ -15,7 +15,7 @@
  */
 
 import type { CacheScope } from "./keys";
-import type { ChangeCursor, IncompleteReason } from "./mirror";
+import type { ChangeCursor, IncompleteReason, MirrorEntry } from "./mirror";
 import type { Visibility } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
 import { isNotePath, readIndex, type MirrorIndex } from "./mirror";
@@ -337,4 +337,39 @@ export async function listChanges(
       ? { unchanged: true }
       : {}),
   };
+}
+
+/**
+ * Whether an `unchanged` answer still speaks for what is here. A note saved while the list was on its way drops the
+ * mark the list was held against (`putMirroredNotes`), and this answer cannot say whether that note was lost.
+ */
+export async function stillStands(deps: Pick<MirrorSyncDeps, "store">, listing: ContextListing): Promise<boolean> {
+  const index = await readIndex(deps.store, listing.scope, listing.workspaceId);
+  return (listing.changes ? index?.changes : index?.said) !== undefined;
+}
+
+/** Whether this device's copy of a listed note is missing, or at another version. A version nobody gave is never current. */
+export function isStale(local: MirrorEntry | undefined, entry: ManifestEntry): boolean {
+  return local === undefined || !local.body || entry.etag === undefined || (local.rawEtag ?? local.etag) !== entry.etag;
+}
+
+/**
+ * The same listing, for a caller that commits it without downloading all it names (`refreshMetadata`,
+ * `freshenFolder`). Its place in the change log is not taken while a note it names is stale here: a catch-up after
+ * that place would hear of nothing, and the text would stay missing or old until the next whole walk. After a
+ * catch-up the old place stands, so the next pass is told of the note again; after a walk there is none, so the next
+ * pass walks.
+ */
+export async function leavingOwed<L extends ContextListing>(
+  deps: Pick<MirrorSyncDeps, "store" | "keepsBody">,
+  listing: L,
+): Promise<L> {
+  if (!listing.changes) return listing;
+  const { scope, workspaceId, listed, delta } = listing;
+  const index = await readIndex(deps.store, scope, workspaceId);
+  for (const entry of listed.values()) {
+    if (!isNotePath(entry.path) || !(deps.keepsBody?.(workspaceId, entry.path) ?? true)) continue;
+    if (isStale(index?.entries.get(entry.path), entry)) return { ...listing, changes: delta ? undefined : null };
+  }
+  return listing;
 }

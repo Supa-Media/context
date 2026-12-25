@@ -53,8 +53,9 @@ export function themeVars(
     "--lp-heading": colors.text,
     "--lp-muted": colors.text2,
     "--lp-link": colors.noteLink,
-    "--lp-check": colors.switchOn,
-    "--lp-check-ink": colors.switchKnob,
+    // On a phone a done task is ink, as everything else drawn on a note there is.
+    "--lp-check": compact ? colors.text : colors.switchOn,
+    "--lp-check-ink": compact ? colors.ground : colors.switchKnob,
     // How faded a link to a note that does not exist is; see `noteLinks.ts`.
     "--lp-missing": themeOfGround(colors.ground) === "dark" ? "0.75" : "0.55",
     "--lp-code-bg": colors.chipFill,

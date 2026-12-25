@@ -17,6 +17,7 @@ import { WorkspaceStore } from "../src/workspaceStore.js";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { indexPositionLine } from "../src/workspaceStore/positionMail.js";
 import { once, readingOnce } from "../src/workspaceStore/readOnce.js";
+import { noCard } from "./cardRead.mjs";
 
 let durableSqlite = null;
 try {
@@ -116,10 +117,11 @@ test("the same answer, in far fewer statements", { skip }, async () => {
       const after = await check(bot, true, { work });
       assert.deepEqual(after.answer, before.answer);
       assert.ok(before.answer.projects.length > 0, "the fixture gives it projects");
-      assert.ok(after.statements.length < before.statements.length * 0.75, `${bot}: ${after.statements.length} of ${before.statements.length}`);
+      // Was 0.75: a bot's own last 24 hours now looks each note up once without the flag too (`obligationLog.js`).
+      assert.ok(after.statements.length < before.statements.length * 0.8, `${bot}: ${after.statements.length} of ${before.statements.length}`);
       const lookups = after.statements.filter((query) => query.startsWith("SELECT * FROM ws_rows WHERE note_id = ? AND gone = 0 AND kind = 'file' ORDER BY"));
       assert.equal(new Set(lookups).size, lookups.length, "no note is looked up twice");
-      assert.equal(after.statements.filter((query) => query.endsWith("\nws_decisions") && query.includes("sqlite_master")).length, 1, "the chart is read once");
+      assert.equal(after.statements.filter((query) => query.endsWith("\nws_decisions") && query.includes("pragma_table_info")).length, 1, "the chart is read once");
     }
   }
   const anvil = await check("anvil", true);
@@ -173,7 +175,7 @@ test("the gateway asks for it only with its flag, and times waiting apart from w
   const { reading, sent } = await office();
   const took = [];
   const phase = Object.assign((_name, run) => run(), { took: (name, ms) => took.push([name, ms]) });
-  const run = async (flag) => (await botCheckAnswer({ ...(flag ? { orientCheckOnce: true } : {}), phase, objectBots: objectFirstBots(reading) }, "anvil", null, Date.now(), async () => [{ bot: "anvil", name: "anvil" }])).content[0].text;
+  const run = async (flag) => (await botCheckAnswer({ ...(flag ? { orientCheckOnce: true } : {}), phase, treeFacts: noCard, objectBots: objectFirstBots(reading) }, "anvil", null, Date.now(), async () => [{ bot: "anvil", name: "anvil" }])).content[0].text;
   await run(false);
   const texts = [await run(false), await run(true)].map((text) => text.replace(/cursor: "\d+"/, "cursor").replace(/seen: \d+/g, "seen"));
   assert.equal(texts[1], texts[0]);
@@ -192,7 +194,7 @@ test("waiting and work are not mixed up, in either kind of check-in", async (t) 
   const objectBots = objectFirstBots({ client, home: "object", scope: "team", names: [], workspaceId: "ws_times", userId: "acct-ada" });
   const took = [];
   const phase = Object.assign((_name, run) => run(), { took: (name, ms) => took.push([name, ms]) });
-  await botCheckAnswer({ phase, objectBots }, "anvil", null, now, async () => [{ bot: "anvil", name: "anvil" }]);
+  await botCheckAnswer({ phase, treeFacts: noCard, objectBots }, "anvil", null, now, async () => [{ bot: "anvil", name: "anvil" }]);
   assert.deepEqual(took, [["check_waited", 300], ["check_worked", 500]]);
   now = 1_000;
   assert.deepEqual((await objectBots.checkIn("anvil", { actor: { clientId: "c", grantId: "g", name: "@anvil" } })).answer.trip, { waited: 300, worked: 500 });

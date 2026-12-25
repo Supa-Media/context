@@ -62,30 +62,29 @@ export function refreshDue(run, now = Date.now()) {
 
 /**
  * The inject intercepts to register again from a fresh `/runner/start` answer, for `run`: only hosts the run's own
- * first plan injected, from an answer for the same harness and model. An empty list when nothing should change.
+ * first plan injected, from an answer for the same harness. An empty list when nothing should change. The model may
+ * differ: a card moved to another model mid-run still signs the running harness in the same way, and refusing it left
+ * every running run without fresh credentials until it ended (2026-12-25: nine bots moved from Opus to Sonnet at
+ * 16:29Z, and every refresh after that swapped nothing).
  */
 export function refreshedInjects(run, answer) {
   const fresh = answer?.run;
-  if (!fresh || typeof fresh !== "object" || fresh.harness !== run.harness || fresh.model !== run.model) return [];
+  if (!fresh || typeof fresh !== "object" || fresh.harness !== run.harness) return [];
   const hosts = new Set(Array.isArray(run.injectHosts) ? run.injectHosts : []);
   if (hosts.size === 0) return [];
   return egressPlan(fresh).intercepts.filter((each) => each.kind === "inject" && hosts.has(each.host));
 }
 
-/** Registers `injects` on the running `container` again: registering a host again replaces its handler. */
-export function registerInjects(container, exports, injects) {
-  for (const intercept of injects) {
-    const handler = exports.InjectSecrets({ props: intercept.props });
-    if (intercept.protocol === "https") container.interceptOutboundHttps(intercept.host, handler);
-    else container.interceptOutboundHttp(intercept.host, handler);
-  }
+/** Registers `injects` on the running `box` again: registering a host again replaces its handler. */
+export function registerInjects(box, injects) {
+  for (const intercept of injects) box.route(intercept);
   return injects.length;
 }
 
-/** `{swapped, failed}`: the injects registered on a running container, or the error's name when registering threw. */
-export function swapInjects(container, exports, injects) {
+/** `{swapped, failed}`: the injects registered on a running box, or the error's name when registering threw. */
+export function swapInjects(box, injects) {
   try {
-    return { swapped: injects.length && container.running ? registerInjects(container, exports, injects) : 0, failed: null };
+    return { swapped: injects.length && box.running ? registerInjects(box, injects) : 0, failed: null };
   } catch (error) {
     return { swapped: 0, failed: String(error?.name ?? "Error").slice(0, 40) };
   }

@@ -1,14 +1,14 @@
 import { CloseButton } from "./CloseButton";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { layout, radii, space, touchType } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
+import { FocusReturn } from "./FocusReturn";
 import { Icon } from "./Icon";
 import { PageTitle } from "./PageTitle";
 import { PressRow } from "./PressRow";
 import { Text } from "./Text";
-import { TextLink } from "./TextLink";
 
 /**
  * What a phone's search adds above the notes it finds: the "Look in" chips and
@@ -38,12 +38,15 @@ export function PaletteSheet({
   field,
   onDismiss,
   top = false,
+  wentSomewhere,
   children,
 }: {
   field: ReactNode;
   onDismiss: () => void;
-  /** The field over the results with Cancel beside it, and no title: the phone's three tabs, whose bar has no field. */
+  /** The field over the results with Cancel beside it, and no title: the phone's tabs, whose bar has no field. */
   top?: boolean;
+  /** See `FocusReturn`. */
+  wentSomewhere?: RefObject<boolean>;
   /** Scope chips, headings, notices and the list, top to bottom. */
   children: ReactNode;
 }) {
@@ -52,6 +55,7 @@ export function PaletteSheet({
   const insets = useSafeAreaInsets();
   return (
     <Modal aria-label="Search" transparent animationType="slide" visible onRequestClose={onDismiss}>
+      <FocusReturn wentSomewhere={wentSomewhere} />
       <KeyboardAvoidingView
         /*
           The field is at the bottom now, so the keyboard would cover it: `padding`
@@ -68,7 +72,9 @@ export function PaletteSheet({
               <Icon name="search" size={16} color={colors.muted} />
               {field}
             </View>
-            <TextLink label="Cancel" onPress={onDismiss} style={styles.cancel} testID="palette-cancel" />
+            <PressRow accessibilityLabel="Cancel" onPress={onDismiss} style={styles.cancel} testID="palette-cancel">
+              <Text style={styles.cancelWords}>Cancel</Text>
+            </PressRow>
           </View>
         ) : (
           <PageTitle compact style={styles.title}>
@@ -114,7 +120,8 @@ const makeStyles = (colors: Colors) =>
     },
     topBar: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x4, paddingVertical: space.x2 },
     topField: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x1, height: layout.minTouchTarget, paddingLeft: space.x3, borderRadius: radii.control, backgroundColor: colors.chipFill },
-    cancel: { fontSize: touchType.ui, lineHeight: layout.minTouchTarget },
+    cancel: { height: layout.minTouchTarget, justifyContent: "center" },
+    cancelWords: { fontSize: touchType.ui, color: colors.text },
     create: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: layout.phoneRow, paddingHorizontal: space.x4 },
     createWords: { flex: 1, fontSize: touchType.ui, color: colors.text },
     body: { flex: 1 },

@@ -67,7 +67,9 @@ export const BOTS_CHOICES: readonly { value: MachineBots; label: string }[] = [
 ];
 
 /** What a runner too old for an answer is told. */
-export const UPDATE_LINE = "Update this computer to use this.";
+export const UPDATE_LINE = "Needs an update first.";
+/** How to update it, once under the questions: a runner on its own has the command, the Mac app carries its own. */
+export const UPDATE_HOW = "To update it, run context-machine update there. If it uses the Mac app, update the app.";
 
 /** The one sentence under the answer in force. */
 export function whenLine(when: MachineWhen): string {

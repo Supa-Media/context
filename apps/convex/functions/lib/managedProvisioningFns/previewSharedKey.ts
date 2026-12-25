@@ -41,6 +41,7 @@ import {
 import { MANAGED_BUCKET_PREFIX } from "../managedStorage";
 import { isIsolatedPreview, previewResourcePrefix } from "../previewDeployment";
 import { R2_BUCKET_WRITE_PERMISSION_GROUP } from "./constants";
+import { refusalDetail } from "./refusal";
 
 /** Where the key is kept, sealed, beside the token that minted it. */
 export const PREVIEW_SHARED_KEY_SECRET = "PREVIEW_R2_SHARED_KEY";
@@ -52,10 +53,10 @@ export interface PreviewSharedKey {
   buckets: string[];
 }
 
-/** What the seed is told, for its log: closed words and Cloudflare's own numbers, never its text. */
+/** What the seed is told, for its log: closed words, Cloudflare's own numbers, and what it said, which the seed scrubs. */
 export type SharedKeyOutcome =
   | { outcome: "made" | "kept" | "not_needed" | "not_configured" }
-  | { outcome: "refused"; stage: ProvisionStage; errorCode: string; status?: number; codes: number[] };
+  | { outcome: "refused"; stage: ProvisionStage; errorCode: string; status?: number; codes: number[]; said?: string };
 
 /** Cloudflare's numeric error codes, out of a detail written as `<code> <message>; …`. The messages stay behind. */
 function numbersIn(detail: string): number[] {
@@ -147,6 +148,6 @@ export async function makePreviewSharedKey(
     return { outcome: "made" };
   } catch (error) {
     if (!(error instanceof CloudflareApiError)) throw error;
-    return { outcome: "refused", stage, errorCode: error.errorCode, status: error.status, codes: numbersIn(error.detail) };
+    return { outcome: "refused", stage, errorCode: error.errorCode, status: error.status, codes: numbersIn(error.detail), said: refusalDetail(error) };
   }
 }

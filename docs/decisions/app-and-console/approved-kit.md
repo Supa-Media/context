@@ -46,7 +46,9 @@ sections 1, 2, 3 and 6; this is why they are what they are, and what holds them.
   members of a workspace and every list on the Tex page among them, each with its
   own height, line and arrow. A row says one fact and offers one thing on the
   right, and Report moved behind the row's ••• so it is not the loudest word on
-  every row. A table is only for a list somebody sorts, and is rows on a phone.
+  every row. A row's own button (Restore, in the Trash) is `button`, drawn beside
+  the row's press and never inside it: a button in a button is one control to a
+  keyboard and a screen reader. A table is only for a list somebody sorts, and is rows on a phone.
 - **Nothing is typed that could be drawn.** Every arrow, tick, cross and sort
   mark is an icon of the set (a sheet's kinds of column too, in its header and
   in a table inside a note), and the only waiting mark is the # writing itself:

@@ -1,17 +1,19 @@
 /**
  * An idle bot with work it can move is started again (SUPA-325; Seyi, 2026-12-24: "Yes, build it"). A managed bot's run
  * starts only when something new reaches it, so one that ended with open work slept on it: on 2026-12-24 a bot was off
- * for an hour with 9 open asks. Every 15 minutes each managed bot is looked at once, on the object's alarm:
+ * for an hour with 9 open asks. Every hour each managed bot is looked at once, on the object's alarm, or sooner when a
+ * movable row is due within that hour (SUPA-459):
  *
- *   1. **Is it free?** The runner says (`status`): idle, able to start and under today's limit. A bot that is running,
+ *   1. **Is it free?** The runner says (`status`), or Tex for a bot on its system (`botStatus`): idle, able to start and under today's limit. A bot that is running,
  *      waiting, paused, signed out or out of money is left alone, and none of its work is read.
  *   2. **Has it work it can move?** Its own work list, as a run would read it (`orient/workList.js`), judged at its
  *      person's clearance and without counting as a check-in. An actionable row counts, and a step waiting on its own
- *      approval. So does a row that has waited 30 minutes on somebody or something, for the bot to unblock: one try, as
- *      the bot may not be able to. A notice, one it said it is on in the last 2 hours, and mail about finished projects
- *      (`asks/finishedWork.js`) do not count.
+ *      approval. A row that has waited `WAITED_MS` on somebody or something also counts, once: the hourly look starts
+ *      one run so the bot can try to unblock it (Seyi, 2026-12-24). Later hourly looks leave that same waiting row
+ *      alone until a new one joins them (SUPA-459). A notice, one it said it is on in the last 2 hours, and mail about
+ *      finished projects (`asks/finishedWork.js`) do not count.
  *   3. **Would another run help?** Two wakes in a row that left the same rows, and it rests `REST_MS` or until a row
- *      changes, so work it can't move never costs a run every 15 minutes (the same idea as a coordinator's `left`,
+ *      changes, so work it can't move never costs a run every hour (the same idea as a coordinator's `left`,
  *      `infra/bot-runner/src/coordinatorWake.mjs`). A bot whose last runs failed gets one such wake, not two: the runner
  *      has already retried it.
  *
@@ -19,9 +21,12 @@
  * prompt: why it was woken, and how to unblock each kind of row. It ranks as any mail does, starts one run within a minute,
  * and is dropped by a bot that is no longer idle (`infra/bot-runner/src/runner.js` `deliver`).
  *
- * Bots take turns: one is looked at in each alarm run, spread over the 15 minutes. The list of bots is the ones the
+ * Bots take turns: one is looked at in each alarm run, spread over the hour. The list of bots is the ones the
  * runner was handed something for, seeded once from recent check-ins, so no card or folder is listed to find them, and a
  * workspace with no managed bot never sets the alarm for this.
+ *
+ * Mail, a person's line and an interrupt still start a run as they arrive (`botRunner/deliver.js`); this look is only
+ * for leftover work. Each look logs `work_wake` with `trigger: "timer"` and why, so a timer-started run can be counted.
  *
  * On by default; `CONTEXT_WORK_WAKE=off` (or `0`, `false`, `no`) is the switch. What it keeps: bot names, task ids and
  * versions (hashes) and times. Never a note, a path or a message's words.
@@ -29,6 +34,7 @@
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import botRun from "../../../../packages/shared/src/texContract/botRun.cjs";
 import { callRunner } from "../botRunner/runnerClient.js";
 import { workTasks, withTaskBlock } from "../orient/workList.js";
 import { sentNeedingLook } from "./asks/answerBy.js";
@@ -38,18 +44,26 @@ import { handleReader } from "./commentReach.js";
 import { WORKING_IDLE_MS } from "./obligations.js";
 import { botCommentItems } from "./serveComments.js";
 import { kindOf, planOf } from "./wakePlan.js";
+import { serveTexLimit } from "./texLimits.js";
 import { markHolders } from "./serveBotCheck.js";
 
 const { runSettings } = botRunner;
 const { cardOwner } = botFolders;
+const { readBotStatus } = botRun;
 
-/** How often each bot is looked at. */
-export const LOOK_MS = 15 * 60 * 1000;
+/** How often each bot is looked at, unless a movable row is due sooner. */
+export const LOOK_MS = 60 * 60 * 1000;
+
+/** A due time still ahead, and no later than the next hourly look. Overdue work (`due <= now`) does not count. */
+export function dueWithinHour(due, at) {
+  return Number.isFinite(due) && due > at && due <= at + LOOK_MS;
+}
+
 /** Wakes in a row that may leave every row as it was before the bot rests. */
 export const MAX_STILL = 2;
 /** How long it rests then, unless a row changes. */
 export const REST_MS = 6 * 60 * 60 * 1000;
-/** A wait younger than this is left to run: whoever was asked gets this long. */
+/** A wait younger than this is left out of a wake's plan: whoever was asked gets this long. */
 export const WAITED_MS = 30 * 60 * 1000;
 /** A bot that has not checked in for this long is not taken up when the list is first made. */
 const SEED_MS = 7 * 24 * 60 * 60 * 1000;
@@ -59,6 +73,9 @@ const APART_MS = 60 * 1000;
 const STATUS_TIMEOUT_MS = 5_000;
 /** `why` of a bot whose last runs failed (`infra/bot-runner/src/health.js`), the runner's retries included. */
 const FAILING = "failing";
+
+/** Marks mail its bot settled as blocked in the rows a look keeps (`wakesFor`). */
+const WAITS = "waits";
 
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_work_wakes (bot TEXT PRIMARY KEY, look_at INTEGER NOT NULL, woke_at INTEGER, work TEXT, still INTEGER NOT NULL DEFAULT 0, rested INTEGER NOT NULL DEFAULT 0)",
@@ -91,6 +108,13 @@ export function stuck(task, at) {
   return !(since > at - WAITED_MS);
 }
 
+/** Whether every row in `work` was in `was`, ignoring versions a bot's own reply would change. Rows may have left. */
+export function noNewRows(work, was) {
+  if (!Array.isArray(work) || !Array.isArray(was)) return false;
+  const ids = new Set(was.map(([id]) => id));
+  return work.every(([id]) => ids.has(id));
+}
+
 /** Why the runner's answer says to leave the bot alone, or null when it is free to start. */
 export function notFree(status, card) {
   if (status === null || typeof status !== "object" || typeof status.state !== "string") return "no_answer";
@@ -102,18 +126,21 @@ export function notFree(status, card) {
 }
 
 /**
- * Whether to wake for `work` (`[[id, version]]`), and what to remember. `before` is what the last look kept: `work` as it
- * was, `still` (wakes in a row that moved no row), `wokeAt`, and `rested` once the bot was left to rest.
+ * Whether to wake for `work` (`[[id, version]]`, with `WAITS` third on mail its bot settled as blocked), and what to
+ * remember. `before` is what the last look kept: `work` as it was, `still` (wakes in a row that moved no
+ * row), `wokeAt`, and `rested` once the bot was left to rest.
  *
  * The first look after a wake compares rows, not versions: a bot's own reply changes a row's version, and that is not new
  * work. Once it rests, the list it left is the one to compare with, so any row that is new or changed since wakes it.
+ * Settled mail keeps its version, so the end of its wait is told by `WAITS` going; the start of one is no news.
  */
 export function wakesFor(work, { work: was = null, still = 0, wokeAt = null, rested = false } = {}, at) {
   if (work.length === 0) return { wake: false, still: 0, rested: false };
   if (was === null || wokeAt === null) return { wake: true, still: 0, rested: false };
   if (rested) {
-    const kept = new Set(was.map((pair) => pair.join("@")));
-    if (work.some((pair) => !kept.has(pair.join("@")))) return { wake: true, still: 0, rested: false };
+    const kept = new Map(was.map(([id, version, waits]) => [`${id}@${version}`, waits]));
+    const news = ([id, version, waits]) => !kept.has(`${id}@${version}`) || (kept.get(`${id}@${version}`) === WAITS && waits !== WAITS);
+    if (work.some(news)) return { wake: true, still: 0, rested: false };
     // Rested long enough: one more try, not another pair of them.
     return at - wokeAt >= REST_MS ? { wake: true, still: MAX_STILL - 1, rested: false } : { wake: false, still, rested: true };
   }
@@ -136,7 +163,7 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
   const known = new Set(all(sql.exec("SELECT bot FROM ws_work_wakes")).map((row) => row.bot)); // full-scan-ok: one row for each managed bot, once per object start
   let seeded = false;
 
-  /** Takes `bot` up: its first look is a full 15 minutes off, and at least a minute from any other bot's. */
+  /** Takes `bot` up: its first look is a full hour off, and at least a minute from any other bot's. */
   function take(bot, at) {
     if (known.has(bot)) return false;
     const last = Number(all(sql.exec("SELECT MAX(look_at) AS at FROM ws_work_wakes"))[0]?.at ?? 0);
@@ -179,20 +206,31 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
     const status = await statusOf(bot);
     const why = notFree(status, card);
     if (why !== null) return { bot, woke: false, why };
-    const { work, plan = {}, moves = work.length } = await workOf(bot, card, at);
-    const { wake, still: tries, rested } = wakesFor(work, before(row), at);
+    const { work, plan = {}, moves = work.length, soonestDue = null } = await workOf(bot, card, at);
+    const due = Number.isFinite(soonestDue) ? soonestDue : null;
+    const prior = before(row);
+    let { wake, still: tries, rested } = wakesFor(work, prior, at);
+    // Waiting-only work gets one try. The six-hour rest is for work the bot can move; a wait that never changes
+    // must not start another run at the next hourly look, or after that rest.
+    const onlyOldWaits = moves === 0 && work.length > 0 && prior.wokeAt !== null && noNewRows(work, prior.work);
+    if (onlyOldWaits) {
+      wake = false;
+      rested = true;
+    }
     const still = wake && (moves === 0 || status.health?.why === FAILING) ? MAX_STILL - 1 : tries;
     const keep = (wokeAt) => sql.exec("UPDATE ws_work_wakes SET woke_at = ?, work = ?, still = ?, rested = ? WHERE bot = ?", wokeAt, JSON.stringify(work), still, rested ? 1 : 0, bot);
     if (!wake) {
       // The list as it stands now the run is over is what a later change is told from.
-      if (work.length === 0 || (rested && Number(row.rested) !== 1)) keep(work.length === 0 ? null : row.woke_at);
-      return { bot, woke: false, why: work.length === 0 ? "no_work" : "left", work: work.length };
+      // A wait that left is dropped from the list, so it counts as new if it comes back.
+      const left = onlyOldWaits && work.length < prior.work.length;
+      if (work.length === 0 || left || (rested && Number(row.rested) !== 1)) keep(work.length === 0 ? null : row.woke_at);
+      return { bot, woke: false, why: work.length === 0 ? "no_work" : "left", work: work.length, soonestDue: due };
     }
     const answer = await tell({ type: "work", bot, plan });
     // A wake the runner never took is no try: the next look sends it again.
-    if (answer?.ok !== true) return { bot, woke: false, why: "not_taken", work: work.length };
+    if (answer?.ok !== true) return { bot, woke: false, why: "not_taken", work: work.length, soonestDue: due };
     keep(at);
-    return { bot, woke: true, work: work.length, moves, kinds: Object.keys(plan) };
+    return { bot, woke: true, work: work.length, moves, kinds: Object.keys(plan), soonestDue: due };
   }
 
   return {
@@ -217,7 +255,11 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
       const next = Number(row.look_at) + LOOK_MS;
       sql.exec("UPDATE ws_work_wakes SET look_at = ? WHERE bot = ?", next > at ? next : at + LOOK_MS, row.bot);
       const seen = await look(row, at);
-      console.log(JSON.stringify({ event: "work_wake", ...seen }));
+      // A movable row coming due within the hour is looked at then. Already overdue work does not pull the look forward.
+      if (dueWithinHour(seen?.soonestDue, at)) {
+        sql.exec("UPDATE ws_work_wakes SET look_at = ? WHERE bot = ?", seen.soonestDue, row.bot);
+      }
+      console.log(JSON.stringify({ event: "work_wake", trigger: "timer", reason: seen.woke ? (seen.moves === 0 ? "waiting" : "movable") : seen.why, ...seen }));
       return seen;
     },
   };
@@ -225,7 +267,7 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
 
 /**
  * `bot`'s open rows, as `workWake` takes them: the list its next run would read, at its person's clearance. A row it can
- * move, and one that has waited `WAITED_MS` on somebody or something, for it to unblock (`wakePlan.js`).
+ * move, and one that has waited `WAITED_MS` on somebody or something, for one try to unblock (`wakePlan.js`).
  */
 export async function openWork(store, bot, card, at, { reader = handleReader(store, store.commentPings, cardOwner(card), at) } = {}) {
   const known = new Map();
@@ -253,15 +295,38 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
   const moves = tasks.filter((task) => movable(task, at));
   const waits = tasks.filter((task) => !moves.includes(task) && stuck(task, at));
   const open = [...moves, ...waits];
+  const dues = moves.map((task) => task.due).filter((due) => dueWithinHour(due, at));
   // A late ask to another bot wakes its asker once: asking again is one try, so it earns no second wake.
-  return { work: open.map((task) => [task.id, task.version]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), moves: moves.filter((task) => task.kind !== "sent").length, plan: planOf(open) };
+  return {
+    work: open.map((task) => [task.id, task.version, ...(task.kind === "mail" && task.state === "blocked" ? [WAITS] : [])]).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
+    moves: moves.filter((task) => task.kind !== "sent").length,
+    plan: planOf(open),
+    soonestDue: dues.length === 0 ? null : Math.min(...dues),
+  };
 }
 
-/** The workspace object's own wiring (`workspaceStore.js`). `managed(bot)` says whether the runner runs it from one inbox. */
+/** Tex's answer for a bot on its system, in the runner's words, or null when it does not say in time. */
+async function texStatus(store, env, bot, card) {
+  if (String(card?.props?.paused) === "true") return { state: "paused" };
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), STATUS_TIMEOUT_MS);
+  });
+  const asked = Promise.resolve().then(() => env.TEXTING.botStatus({ workspaceId: store.rows.workspaceId(), bot }));
+  const state = readBotStatus(await Promise.race([asked.catch(() => null), late]).finally(() => clearTimeout(timer)));
+  // What it spent can't be read: that is no answer, never nothing spent.
+  const day = state === null ? null : serveTexLimit(store, { act: "today", bot });
+  return day?.ok === true ? { state, spentUsd: day.spentUsd, raisedUsd: day.raisedUsd } : null;
+}
+
+/**
+ * The workspace object's own wiring (`workspaceStore.js`). `managed(bot)` says whether the runner runs it from one inbox.
+ * A bot whose last message Tex took is Tex's to answer for (`texBatch.js` `onTex`), and any other the runner's.
+ */
 export function workWakeHere(store, { env, managed, cardOf, tell, arm }) {
   return workWake(store.sql, {
-    cardOf: (bot) => (managed(bot) ? cardOf(bot) : null),
-    statusOf: (bot) => callRunner(env, "/status", { workspaceId: store.rows.workspaceId(), bot }, { timeoutMs: STATUS_TIMEOUT_MS }),
+    cardOf: (bot) => (managed(bot) || store.texBatch?.onTex(cardOf(bot)) ? cardOf(bot) : null),
+    statusOf: (bot) => store.texBatch?.onTex(cardOf(bot)) ? texStatus(store, env, bot, cardOf(bot)) : callRunner(env, "/status", { workspaceId: store.rows.workspaceId(), bot }, { timeoutMs: STATUS_TIMEOUT_MS }),
     workOf: (bot, card, at) => openWork(store, bot, card, at),
     recent: (since) => store.areaRoutines.inbox.checks().filter((each) => each.at >= since).map((each) => each.bot),
     enabled: () => workWakeOn(env),

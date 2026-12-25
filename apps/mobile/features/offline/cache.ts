@@ -290,15 +290,16 @@ export async function clearDraft(
  * sign-out with everything else here, and purged for a context that leaves the
  * list by `forgetDepartedContexts`.
  *
- * ## Why remembering a role is not a wider clearance
+ * ## What remembering a role allows
  *
- * The argument is in `keys.ts` under the `context` kind and it rests on a fact
- * about the control plane rather than on care taken here: `private` is
- * `role === "owner"` and the owner role cannot be taken away. A remembered
- * role can therefore be *stale* — a promotion from `member` to `editor` is not
- * seen until the next successful load — but it can never be *wider* than the
- * one the server would give, which is the only direction that discloses
- * anything. Both of those roles read at `team` regardless.
+ * The argument is in `keys.ts` under the `context` kind. A remembered role can
+ * be *stale*: a promotion from `member` to `editor` is not seen until the next
+ * successful load, and both read at `team` anyway. In one case it is *wider*
+ * than the server's answer: a co-owner of a shared workspace stepped down
+ * since this device last connected still opens the private notes already on it,
+ * until it reconnects. Decided by the owner, 2026-12-24
+ * (`docs/decisions/identity-and-access/co-owners.md`): the alternative showed
+ * every owner of a shared workspace an empty one at an offline start.
  */
 export interface RememberedContext {
   workspaceId: string;
@@ -334,21 +335,9 @@ export async function rememberContexts(
   for (const context of contexts) {
     await store.set(
       keyFor("context", context.workspaceId),
-      JSON.stringify({ value: rememberedAs(context), cachedAt: now }),
+      JSON.stringify({ value: context, cachedAt: now }),
     );
   }
-}
-
-/**
- * The row as it may be remembered. An owner's role in a **shared** workspace can
- * narrow (a co-owner is stepped down, `apps/convex/functions/lib/workspaces/coOwners.ts`),
- * and a remembered role decides which cached bodies a launch with no network
- * serves (`keys.ts`), so it is written down at the clearance it can narrow to:
- * `editor`, which reads at `team`. A personal workspace's owner is permanent,
- * and remembered as such. Pinned by `apps/convex/__tests__/ownerRoleIsPermanent.test.ts`.
- */
-export function rememberedAs(context: RememberedContext): RememberedContext {
-  return context.kind === "shared" && context.role === "owner" ? { ...context, role: "editor" } : context;
 }
 
 /**

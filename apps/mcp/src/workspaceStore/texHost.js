@@ -27,7 +27,7 @@ import { TEX_TABLES } from "../texStore/objects.js";
 import { routineDispatchFor } from "../texStore/dispatch.js";
 import { MERGE_OPS, logMerge, mergeIn, mergedName, personWorkspaceOf, purgeMerged } from "../texStore/merge.js";
 import { MOVE_OPS, OWNER_HEADER } from "../texStore/move.js";
-import { wipeBotStores } from "./botStores.js";
+import { forgetPersonInTex, wipeBotStores } from "./botStores.js";
 
 const CALL = "x-tex-call";
 const SCHEMA = "CREATE TABLE IF NOT EXISTS tex_place (k TEXT PRIMARY KEY, v TEXT NOT NULL)";
@@ -66,11 +66,12 @@ export function texArrived(sql) {
 /**
  * @param {object} state the workspace object's state
  * @param {object} env the Worker's bindings
- * @param {{otherWake?: () => (number|null), dispatch?: Function, now?: () => number, pageDeps?: object}} [options]
+ * @param {{otherWake?: () => (number|null), dispatch?: Function, now?: () => number, pageDeps?: object, sql?: {exec: Function}}} [options]
+ *   `sql` is the workspace object's counted handle: Tex's reads are in its `cost` points like any other
+ *   (2026-12-25: they were not, and a page reading tens of thousands of rows a call was counted as reading none).
  */
-export function texHost(state, env, { otherWake = () => null, dispatch = routineDispatchFor(env), now = Date.now, pageDeps = {} } = {}) {
-  const sql = state.storage.sql;
-  const engine = new TexEngine(state, env, { dispatch, now, pageDeps, tables: TEX_TABLES, otherWake });
+export function texHost(state, env, { otherWake = () => null, dispatch = routineDispatchFor(env), now = Date.now, pageDeps = {}, sql = state.storage.sql } = {}) {
+  const engine = new TexEngine(state, env, { dispatch, now, pageDeps, tables: TEX_TABLES, otherWake, sql });
   const refuse = (error, status = 400) => Response.json({ error }, { status });
 
   /** The object's own workspace, when the runtime names it (`workspace:<id>`); null when it does not. */
@@ -118,7 +119,12 @@ export function texHost(state, env, { otherWake = () => null, dispatch = routine
         await purgeMerged(env, owner);
         // A workspace's wipe is its deletion (`apps/convex/functions/texStoreWipe.ts`), so its bots' own stores go with
         // it. One that could not be emptied fails the call, which is then asked again; wiping twice does nothing.
-        if ((await wipeBotStores(sql, env, personWorkspaceOf(owner))) > 0) return refuse("bot_stores_not_wiped", 503);
+        const workspaceId = personWorkspaceOf(owner);
+        const left = await wipeBotStores(sql, env, workspaceId);
+        // The person's own work list is Tex's to delete, asked again the same way. Bots never wait for it.
+        const forgotten = await forgetPersonInTex(env, workspaceId).then(() => true, () => false);
+        if (left > 0) return refuse("bot_stores_not_wiped", 503);
+        if (!forgotten) return refuse("person_not_forgotten", 503);
       }
       return answer;
     },

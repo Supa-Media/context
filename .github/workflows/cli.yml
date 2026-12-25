@@ -22,6 +22,13 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request supersedes the run for the older commit, so
+# that run is cancelled rather than holding runners (SUPA-400). Same pattern as
+# mcp.yml and fast-guards.yml. Pushes to main and merge groups are each kept.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: Test Session Hook

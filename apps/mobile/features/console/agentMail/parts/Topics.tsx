@@ -1,7 +1,7 @@
 /** The rows the middle column holds: a chat's threads, and Asks. */
 
-import { Fragment, useDeferredValue, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Fragment, useDeferredValue, useEffect, useState, type ReactNode } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
@@ -23,8 +23,9 @@ import { useMailLook } from "./look";
 import { MailRow } from "./MailRow";
 import { TopicHead } from "./TopicHead";
 import { TopicRow } from "./TopicRow";
+import type { DoneFind } from "../data/useDoneFind";
 import type { TopicPicks } from "./useTopicPicks";
-import type { AskActs } from "./useAskActs";
+import { TABS, type AskActs } from "./useAskActs";
 
 /** Beside an open thread the rows are drawn tighter. */
 interface Shape {
@@ -42,10 +43,13 @@ export function TopicRows({
   closedShown,
   narrow,
   picks,
+  find,
   onThread,
   onExpect,
   onClosed,
   onDone,
+  wanted,
+  onArrived,
   onUnread,
   turns,
   clock,
@@ -63,13 +67,18 @@ export function TopicRows({
   /** The Done tab is the one showing. */
   closedShown: boolean;
   picks: TopicPicks;
+  /** Finding one that is done by its words. */
+  find: DoneFind;
   onThread: (row: ThreadRow) => void;
   /** A pointer rests on this thread, or a finger is on it. */
   onExpect?: (thread: string) => void;
   onClosed: () => void;
-  /** Marks these done; answers why some were not, or null. */
-  onDone: (threads: readonly string[]) => Promise<string | null>;
-  /** Marks these unread; answers the same way. */
+  /** Marks these done. */
+  onDone: (threads: readonly string[]) => void;
+  /** The topic the keyboard goes to, or `TABS`; null when it goes nowhere. */
+  wanted: string | null;
+  onArrived: () => void;
+  /** Marks these unread; answers why some were not, or null. */
   onUnread: (threads: readonly string[]) => Promise<string | null>;
   /** What the reader has to answer here, by thread: `back_at` says when one put off is back. */
   turns: ReadonlyMap<string, AskRow>;
@@ -80,17 +89,23 @@ export function TopicRows({
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const threads = chat?.open.rows ?? null;
   const two = shownSides(parties).length > 1;
   // One line a row needs a pointer's width; a phone, or a list beside a thread, keeps the two-line row.
   const lines = !look.compact && !narrow;
-  const done = async (which: readonly string[]) => {
-    setBusy(true);
-    setProblem(await onDone(which));
-    setBusy(false);
+  const done = (which: readonly string[]) => {
+    setProblem(null);
+    onDone(which);
   };
+  useEffect(() => {
+    if (wanted === null) return;
+    onArrived();
+    if (Platform.OS !== "web") return;
+    const at = (name: string) => [...document.querySelectorAll<HTMLElement>("[data-testid]")].find((each) => each.dataset.testid === name);
+    at(wanted === TABS ? "agent-mail-topics-tab-open" : `agent-mail-topic-${wanted}`)?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time the keyboard is sent here.
+  }, [wanted]);
   /** The topics a time is being picked for, and whether they are the picked ones. */
   const [when, setWhen] = useState<{ threads: readonly string[]; bar: boolean } | null>(null);
   const put = (which: readonly string[], until: number | null) => {
@@ -112,13 +127,13 @@ export function TopicRows({
   const line = (row: ThreadRow) => {
     const turn = turns.get(row.thread);
     const back = row.state === "closed" ? null : (turn?.back_at ?? null);
-    const said = threadLine(row, me, people, two);
+    const said = threadLine(row, me, { ...people, ...find.people }, two);
     const { words, waiting } = back === null ? said : { words: backWords(back, now), waiting: false };
     const time = rowTime(row.last_at, now);
     // A closed one needs nothing from the reader, so it is never drawn as new.
     const fresh = row.unread && row.state !== "closed";
-    const label = [row.topic, words, time, fresh ? "New mail" : null].filter(Boolean).join(". ");
-    if (!lines) return <MailRow key={row.thread} title={row.topic} line={words} waiting={waiting} time={time} on={open === row.thread} quiet={row.state === "closed"} read={!fresh} narrow={narrow} label={label} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
+    const label = [row.topic, words, time, fresh ? "New mail" : null, row.muted === true ? "Muted" : null].filter(Boolean).join(". ");
+    if (!lines) return <MailRow key={row.thread} title={row.topic} line={words} waiting={waiting} muted={row.muted === true} time={time} on={open === row.thread} quiet={row.state === "closed"} read={!fresh} narrow={narrow} label={label} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
     const mine = back === null && row.waiting_on === me && row.state !== "closed" && row.refused !== true;
     const drawn = (
       <TopicRow
@@ -131,6 +146,7 @@ export function TopicRows({
         on={open === row.thread}
         fresh={fresh}
         mine={mine}
+        muted={row.muted === true}
         done={row.state === "closed" || waitingId(row.thread) !== null}
         picked={picks.picked.has(row.thread)}
         picking={picks.picked.size > 0}
@@ -138,7 +154,7 @@ export function TopicRows({
         onPress={() => (picks.picked.size > 0 && row.state !== "closed" ? picks.pick(row.thread) : onThread(row))}
         onIntent={() => onExpect?.(row.thread)}
         onPick={() => picks.pick(row.thread)}
-        onDone={() => void done([row.thread])}
+        onDone={() => done([row.thread])}
         onUnread={() => void unread([row.thread])}
         later={turn === undefined ? null : laterOf([row.thread], false)}
       />
@@ -156,6 +172,7 @@ export function TopicRows({
   const count = chat?.closedCount ?? 0;
   if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{title === null ? `Nothing between you and ${namesOf(parties)} yet` : "No messages yet"}</Text>;
   const ordered = orderThreads(threads, (thread) => turns.get(thread)?.back_at != null);
+  const foundNone = find.rows?.length === 0 && !find.loading && !find.failed;
   const pickable = ordered.filter((each) => waitingId(each.thread) === null).map((each) => each.thread);
   return (
     <>
@@ -169,16 +186,16 @@ export function TopicRows({
         room={lines}
         onAll={() => picks.all(pickable)}
         onClear={picks.clear}
-        onDone={() => void done([...picks.picked])}
+        onDone={() => done([...picks.picked])}
         onUnread={threads.some((each) => picks.picked.has(each.thread) && !each.unread) ? () => void unread([...picks.picked]) : undefined}
         later={picks.picked.size > 0 && [...picks.picked].every((each) => turns.has(each)) ? laterOf([...picks.picked], true) : undefined}
-        busy={busy}
         problem={problem}
+        find={closedShown && count > 0 ? find : null}
       />
       {when?.bar === true && when.threads.some((each) => picks.picked.has(each)) ? whenBox([...picks.picked]) : null}
       {closedShown ? (
         <>
-          {count === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-done">Nothing done yet</Text> : (chat?.closed.rows ?? []).map((row, at, rows) => {
+          {count === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-done">Nothing done yet</Text> : (find.rows ?? chat?.closed.rows ?? []).map((row, at, rows) => {
             const group = doneGroup(row.last_at, now);
             const led = at === 0 || doneGroup(rows[at - 1]!.last_at, now) !== group;
             return (
@@ -188,7 +205,9 @@ export function TopicRows({
               </Fragment>
             );
           })}
-          {chat?.closed.failed ? <DidNotLoad what="Done topics" retry={onRetry} /> : chat?.closed.loading ? <Loading style={listInset} words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}
+          {/* Always there while searching, so a screen reader hears it change: what was found is seen, and nothing found is said to everyone. */}
+          {find.on ? <Text role="status" style={foundNone ? [styles.muted, styles.nothing, narrow ? styles.nothingNarrow : styles.inset, { fontSize: look.sub }] : styles.heard} testID="agent-mail-done-status">{foundNone ? `Nothing holds “${find.q.trim()}”` : find.rows === null || find.loading || find.failed ? "" : `${find.rows.length} found${find.whole ? "" : " so far"}`}</Text> : null}
+          {find.failed || find.stuck ? <DidNotLoad what={find.failed ? "That search" : "The rest"} retry={find.retry} /> : find.rows !== null || find.loading ? (find.loading ? <Loading style={listInset} words="Searching" /> : null) : chat?.closed.failed ? <DidNotLoad what="Done topics" retry={onRetry} /> : chat?.closed.loading ? <Loading style={listInset} words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}
         </>
       ) : (
         <>
@@ -282,5 +301,6 @@ const makeStyles = (colors: Colors) =>
     nothing: { paddingVertical: space.x2 },
     group: { fontWeight: "600", paddingTop: space.x4, paddingBottom: space.x1, paddingHorizontal: space.x3 },
     nothingNarrow: { paddingHorizontal: space.x2 },
+    heard: { position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 },
     inset: { paddingHorizontal: space.x3 },
   });

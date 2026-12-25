@@ -5,7 +5,7 @@ import { Text } from "../../design/components/Text";
 import { fonts, layout, leading, space, touchType, tracking } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 
-/** The name over one of the phone's three lists: Notes, Mail, You. One size and one place for all three. */
+/** The name over one of the phone's lists: Notes, Mail, You. One size and one place for all. */
 export function PhoneTitle({ children }: { children: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -34,11 +34,15 @@ export function PhoneRow({
   waits = false,
   strong = false,
   end,
+  endMark,
+  said,
   busy = false,
-  inset = false,
   label,
+  picked,
   onPress,
   onIntent,
+  onLongPress,
+  delayLongPress,
   testID,
 }: {
   mark: ReactNode;
@@ -51,14 +55,20 @@ export function PhoneRow({
   /** Unread. */
   strong?: boolean;
   end?: ReactNode;
+  /** A quiet drawing before that word. */
+  endMark?: ReactNode;
+  /** What that drawing says, for a screen reader. */
+  said?: string;
   /** Pressed and still opening. */
   busy?: boolean;
-  /** Inside a card, whose own margin it stands in. */
-  inset?: boolean;
   label?: string;
+  /** Being picked, with others: whether this one is. */
+  picked?: boolean;
   onPress: () => void;
   /** A finger is on it: it is probably next. */
   onIntent?: () => void;
+  onLongPress?: () => void;
+  delayLongPress?: number;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -66,16 +76,20 @@ export function PhoneRow({
     <Pressable
       onPress={onPress}
       onPressIn={onIntent}
-      accessibilityRole="button"
-      accessibilityLabel={label ?? [title, aside, waits ? `Waiting on you: ${sub}` : sub, typeof end === "string" ? end : ""].filter(Boolean).join(", ")}
-      style={({ pressed }) => [styles.row, inset && styles.inset, (pressed || busy) && styles.pressed]}
+      onLongPress={onLongPress}
+      delayLongPress={delayLongPress}
+      {...(onLongPress === undefined ? {} : { accessibilityActions: [{ name: "more", label: "More" }], onAccessibilityAction: onLongPress })}
+      accessibilityRole={picked === undefined ? "button" : "checkbox"}
+      aria-checked={picked}
+      accessibilityLabel={label ?? [title, aside, waits ? `Waiting on you: ${sub}` : sub, typeof end === "string" ? end : "", said].filter(Boolean).join(", ")}
+      style={({ pressed }) => [styles.row, (pressed || busy) && styles.pressed]}
       testID={testID}
     >
       {mark}
       <View style={styles.words}>
         <Text style={[styles.title, strong && styles.strong]} numberOfLines={1}>
           {title}
-          {aside ? <Text style={styles.sub}>{`  ${aside}`}</Text> : null}
+          {aside ? <Text style={styles.aside}>{`  ${aside}`}</Text> : null}
         </Text>
         {sub === undefined || sub === "" ? null : waits ? (
           <StatusWords tone="waiting" numberOfLines={1} textStyle={styles.wait}>
@@ -87,7 +101,8 @@ export function PhoneRow({
           </Text>
         )}
       </View>
-      {typeof end === "string" ? <Text style={styles.sub}>{end}</Text> : end}
+      {endMark}
+      {typeof end === "string" ? <Text style={styles.end}>{end}</Text> : end}
     </Pressable>
   );
 }
@@ -99,19 +114,20 @@ const makeStyles = (colors: Colors) =>
       fontSize: layout.phonePageTitle,
       lineHeight: leading(layout.phonePageTitle, 1.15),
       fontWeight: "600",
-      letterSpacing: tracking(layout.phonePageTitle, -0.01),
+      letterSpacing: tracking(layout.phonePageTitle, -0.015),
       color: colors.text,
-      paddingHorizontal: space.x6,
+      paddingHorizontal: space.x4,
       paddingTop: space.x1,
-      paddingBottom: space.x3,
+      paddingBottom: 14,
     },
-    section: { fontFamily: fonts.body, fontSize: touchType.meta, lineHeight: 18, fontWeight: "600", color: colors.muted, paddingHorizontal: space.x6, paddingTop: space.x5, paddingBottom: space.x2 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: layout.phoneRow, paddingHorizontal: space.x6, paddingVertical: space.x1 },
-    inset: { paddingHorizontal: space.x4 },
+    section: { fontFamily: fonts.body, fontSize: layout.phoneRowMeta, lineHeight: 20, letterSpacing: 0.1, fontWeight: "500", color: colors.muted, paddingHorizontal: space.x4, paddingTop: 22, paddingBottom: 6 },
+    row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: layout.phoneRow, paddingHorizontal: space.x4, paddingVertical: space.x1 },
     pressed: { backgroundColor: colors.chipFill },
     words: { flex: 1, minWidth: 0 },
-    title: { fontFamily: fonts.body, fontSize: touchType.ui, lineHeight: 22, color: colors.text },
+    title: { fontFamily: fonts.body, fontSize: touchType.body, lineHeight: 24, letterSpacing: -0.1, color: colors.text },
     strong: { fontWeight: "600" },
-    wait: { fontSize: touchType.meta, lineHeight: 18, color: colors.warn },
-    sub: { fontFamily: fonts.body, fontSize: touchType.meta, lineHeight: 18, color: colors.muted },
+    wait: { fontSize: layout.phoneRowSub, lineHeight: 20, fontWeight: "600", color: colors.warn },
+    sub: { fontFamily: fonts.body, fontSize: layout.phoneRowSub, lineHeight: 20, color: colors.muted },
+    aside: { fontFamily: fonts.body, fontSize: layout.phoneRowSub, fontWeight: "400", letterSpacing: 0, color: colors.muted },
+    end: { fontFamily: fonts.body, fontSize: layout.phoneRowMeta, lineHeight: 18, fontVariant: ["tabular-nums"], color: colors.muted },
   });

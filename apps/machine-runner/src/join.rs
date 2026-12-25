@@ -122,20 +122,33 @@ pub fn spawn_daemon(state: &State, endpoint: &str, name: &str) -> Result<()> {
 
 /// Makes sure this computer is a device or on its way: the daemon is running, and either it is paired or it shows a code.
 pub async fn ensure(state: &State, endpoint: &str, name: &str) -> Result<Joined> {
-    let paired = state.grant(None).is_ok() && !state.machine().machine_id.is_empty();
-    if daemon_pid(state).is_none() {
-        if !paired {
-            if ended_path(state).exists() {
-                bail!("the last pairing ended without approval; a new session tries again");
-            }
-            let _ = std::fs::remove_file(pending_path(state));
+    ensure_with(state, || spawn_daemon(state, endpoint, name)).await
+}
+
+async fn ensure_with(state: &State, spawn: impl Fn() -> Result<()>) -> Result<Joined> {
+    let paired = || {
+        let machine_id = state.machine().machine_id;
+        (state.grant(None).is_ok() && !machine_id.is_empty())
+            .then_some(Joined::Paired { machine_id })
+    };
+    let start = || {
+        if ended_path(state).exists() {
+            bail!("the last pairing ended without approval; a new session tries again");
         }
-        spawn_daemon(state, endpoint, name)?;
+        let _ = std::fs::remove_file(pending_path(state));
+        spawn()
+    };
+    let before = paired();
+    // A daemon that was here already may be on its way out: Context ended its device, so it has let the grant go.
+    let mut may_be_leaving = daemon_pid(state).is_some();
+    if let Some(joined) = before {
+        if !may_be_leaving {
+            spawn()?;
+        }
+        return Ok(joined);
     }
-    if paired {
-        return Ok(Joined::Paired {
-            machine_id: state.machine().machine_id,
-        });
+    if !may_be_leaving {
+        start()?;
     }
     // The daemon writes its code within a request's time; wait for it.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
@@ -143,10 +156,12 @@ pub async fn ensure(state: &State, endpoint: &str, name: &str) -> Result<Joined>
         if let Some(p) = pending(state) {
             return Ok(Joined::Pairing { code: p.code });
         }
-        if state.grant(None).is_ok() && !state.machine().machine_id.is_empty() {
-            return Ok(Joined::Paired {
-                machine_id: state.machine().machine_id,
-            });
+        if let Some(joined) = paired() {
+            return Ok(joined);
+        }
+        if may_be_leaving && daemon_pid(state).is_none() {
+            may_be_leaving = false;
+            start()?;
         }
         if tokio::time::Instant::now() > deadline {
             bail!(
@@ -170,7 +185,7 @@ pub async fn daemon(state: State, endpoint: &str, name: &str) -> Result<()> {
     }
     crate::run(
         state,
-        &crate::RunOpts {
+        crate::RunOpts {
             no_keep_awake: true,
             ..Default::default()
         },
@@ -204,6 +219,7 @@ async fn pair_by_session(state: &State, endpoint: &str, name: &str) -> Result<()
             public_key: state.public_key()?,
             name: name.to_string(),
             facts,
+            service: None,
         })
         .send()
         .await?
@@ -262,23 +278,40 @@ async fn pair_by_session(state: &State, endpoint: &str, name: &str) -> Result<()
     ended
 }
 
-/// The device leaving: its grant given back, the daemon stopped, and everything of it removed from this computer.
-pub async fn leave(state: &State, endpoint: &str) -> Result<()> {
-    if let Ok(grant) = state.grant(None) {
-        let base = endpoint.trim_end_matches('/');
-        if crate::rules::endpoint_ok(base) {
-            let http = reqwest::Client::builder()
-                .timeout(Duration::from_secs(10))
-                .user_agent(concat!("context-machine/", env!("CARGO_PKG_VERSION")))
-                .build()?;
-            // Best effort: a grant that is not given back still ends with the device's time or its connection.
-            let _ = http
-                .post(format!("{base}/machines/leave"))
-                .bearer_auth(grant)
-                .send()
-                .await;
+/// Gives this computer's grant back, trying `tries` times. True once Context says it is dead: given back now, or
+/// already unknown there. With no grant there is nothing to give.
+pub async fn give_back(state: &State, endpoint: &str, tries: u32) -> Result<bool> {
+    let Ok(grant) = state.grant(None) else {
+        return Ok(true);
+    };
+    let base = endpoint.trim_end_matches('/');
+    if !crate::rules::endpoint_ok(base) {
+        return Ok(false);
+    }
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .user_agent(concat!("context-machine/", env!("CARGO_PKG_VERSION")))
+        .build()?;
+    for n in 0..tries {
+        if n > 0 {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+        let answer = http
+            .post(format!("{base}/machines/leave"))
+            .bearer_auth(&grant)
+            .send()
+            .await;
+        if answer.is_ok_and(|a| a.status().is_success() || a.status().as_u16() == 401) {
+            return Ok(true);
         }
     }
+    Ok(false)
+}
+
+/// The device leaving: its grant given back, the daemon stopped, and everything of it removed from this computer.
+pub async fn leave(state: &State, endpoint: &str) -> Result<()> {
+    // Best effort: a grant that is not given back still ends with the device's time or its connection.
+    let _ = give_back(state, endpoint, 1).await;
     if let Some(pid) = daemon_pid(state) {
         #[cfg(unix)]
         // SAFETY: a plain SIGTERM to the daemon this folder's pid file names, checked alive above.
@@ -329,6 +362,34 @@ mod tests {
         assert!(daemon_pid(&s).is_none(), "no daemon is started for it");
         allow_retry(&s);
         assert!(!ended_path(&s).exists());
+    }
+
+    // Seen in CI: the prompt waited its whole 20 seconds for a code nobody was going to write.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_daemon_on_its_way_out_is_replaced_and_not_waited_for() {
+        let d = tempfile::tempdir().unwrap();
+        let s = State::open(Some(d.path().to_path_buf())).unwrap();
+        let mut leaving = std::process::Command::new("/bin/sh")
+            .args(["-c", "sleep 0.3; : context-machine"])
+            .spawn()
+            .unwrap();
+        crate::state::write_private(&pid_path(&s), leaving.id().to_string().as_bytes()).unwrap();
+        std::thread::spawn(move || leaving.wait());
+        let started = std::cell::Cell::new(0);
+        let spawn = || {
+            started.set(started.get() + 1);
+            let code = Pending {
+                code: "ABC-DEF".into(),
+                approve_url: "https://e.test".into(),
+                expires_at: u64::MAX,
+            };
+            crate::state::write_private(&pending_path(&s), &serde_json::to_vec(&code)?)
+        };
+        let soon = tokio::time::timeout(Duration::from_secs(5), ensure_with(&s, spawn));
+        let joined = soon.await.expect("a code soon").unwrap();
+        let code = "ABC-DEF".to_string();
+        assert_eq!((joined, started.get()), (Joined::Pairing { code }, 1));
     }
 
     #[test]

@@ -8,6 +8,7 @@
 //  4. `judge.sees`, the bot's own ask or the review check dropped from `looks.js` → "a bot can't mark its own ask" fails.
 //  5. The `seen` check dropped from `outcomeOf` → "an ask reads as not looked at" fails.
 //  6. Any `from` taken in `serveAsksLeave` → "a connection that is several bots says which" fails.
+//  7. `kind <> 'ack'` dropped from `askNow` → "an acknowledgement in the thread" fails; `lastAt` left out of `outcomeOf` → the same.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedSeats } from "./orgSeats.mjs";
@@ -140,6 +141,21 @@ test("an ask reads as not looked at until the assistant leaves it, and again onc
   assert.equal(w.leave(SCRIBE, [tent], { seen: Date.parse(at(11)) }).results[0].outcome, "newer");
   assert.equal(lookedAt(w.list(ADA), "Tent"), null);
   assert.equal(w.leave(SCRIBE, [tent], { seen: Date.parse(at(12)) }).results[0].outcome, "left");
+});
+
+test("an acknowledgement in the thread, such as the assistant's own that it passed the ask on, leaves the look standing", async () => {
+  const w = await office();
+  w.store.mailBots.bind("g-scribe", { bot: "scribe", name: "Scribe" });
+  const tent = idFor(w.list(ADA), "Tent");
+  const say = (...lines) => w.space.put(idOf(1), w.notes[MAIL].replace("Still waiting.\n", `Still waiting.\n${lines.map((each) => `${each}\n`).join("")}`));
+  w.leave(SCRIBE, [tent], { why: "Yours to decide" });
+  const ack = line(at(12), "scribe", "planner", "Passed on.", { re: at(2), kind: "ack" });
+  await say(ack);
+  assert.equal(w.space.threads(idOf(1)).at(-1).last_at, Date.parse(at(12)), "the line landed");
+  assert.equal(lookedAt(w.list(ADA), "Tent")?.why, "Yours to decide");
+  assert.equal(w.leave(SCRIBE, [tent], { seen: Date.parse(at(11)) }).results[0].outcome, "newer", "yet a list read before it is still behind");
+  await say(ack, line(at(13), "planner", "role:pos-1", "It rained.", { re: at(2) }));
+  assert.equal(lookedAt(w.list(ADA), "Tent"), null, "a line that says something does end it");
 });
 
 test("a person's own app names itself, and a connection that is several bots says which", async () => {

@@ -35,6 +35,7 @@ export type Reachability = "online" | "offline" | "unknown";
 export interface SyncFacts {
   reachability: Reachability;
   counts: OutboxCounts;
+  ownCounts?: OutboxCounts;
   /**
    * The notes waiting for a person, so the strip can name them.
    *

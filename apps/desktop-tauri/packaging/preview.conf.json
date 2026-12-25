@@ -1,0 +1,5 @@
+{
+  "productName": "Context Preview",
+  "identifier": "lc.context.desktop.preview",
+  "bundle": { "macOS": { "infoPlist": "../packaging/Preview.plist" } }
+}

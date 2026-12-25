@@ -67,6 +67,8 @@ export function computerChoices(computers: readonly RunComputer[], botMine: bool
 
 /** Under the Computer row's list when it holds only "Any with room": said, so the short list is not a puzzle. */
 export const NO_COMPUTERS_NOTE = "No computers are lent to bots yet.";
+/** Under that list on a phone, which has no Computers panel: where the answers about a computer are changed. */
+export const COMPUTERS_ELSEWHERE_NOTE = "To change when bots can use a computer, open Context on a computer and choose Computers.";
 /** The list was read and no connected computer is in it. Never true before the read, or when it failed. */
 export const noComputers = (computers: readonly RunComputer[] | null | undefined): boolean => computers !== null && computers !== undefined && !computers.some(listed);
 
@@ -83,13 +85,15 @@ export function computerWords(computer: string, computers: readonly RunComputer[
 export interface RunPlace {
   readonly computer: { readonly id: string; readonly name: string } | null;
   readonly waiting: { readonly since: number; readonly reason?: string } | null;
+  /** The computer its card names, idle or not: `any` has no name, and nor has one that is no longer connected. */
+  readonly chosen?: { readonly id: string; readonly name: string | null };
 }
 
 const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null);
 
 /**
- * The status answer's two optional fields, read defensively: `computer: {id, name} | null` and
- * `waiting: {since, reason?} | null`, at the top of the answer or inside its `run`. Null when it carries neither, so a
+ * The status answer's optional fields, read defensively: `computer: {id, name} | null`, `waiting: {since, reason?} |
+ * null` and `chosen: {id, name | null}`, at the top of the answer or inside its `run`. Null when it carries none, so a
  * gateway that says nothing about computers draws what it drew before.
  */
 export function runPlaceOf(body: unknown): RunPlace | null {
@@ -99,7 +103,17 @@ export function runPlaceOf(body: unknown): RunPlace | null {
   const waiting = record(raw?.waiting) ?? record(run?.waiting);
   const on = computer !== null && typeof computer.id === "string" && computer.id !== "" ? { id: computer.id, name: typeof computer.name === "string" && computer.name.trim() !== "" ? computer.name.trim() : "a computer" } : null;
   const held = waiting === null ? null : { since: typeof waiting.since === "number" && Number.isFinite(waiting.since) ? waiting.since : 0, ...(typeof waiting.reason === "string" && waiting.reason !== "" ? { reason: waiting.reason } : {}) };
-  return on === null && held === null ? null : { computer: on, waiting: held };
+  const named = record(raw?.chosen);
+  const chosen = named !== null && typeof named.id === "string" && named.id !== "" ? { id: named.id, name: typeof named.name === "string" && named.name.trim() !== "" ? named.name.trim() : null } : null;
+  return on === null && held === null && chosen === null ? null : { computer: on, waiting: held, ...(chosen === null ? {} : { chosen }) };
+}
+
+/** Where an idle bot's next run goes, for its status line: only its own person is told, so "your" is theirs. */
+export function idlePlace(place: RunPlace | null | undefined): string | null {
+  const chosen = place?.chosen;
+  if (chosen === undefined) return null;
+  if (chosen.id === ANY_COMPUTER) return "on any of your computers";
+  return chosen.name === null ? "its computer is no longer connected" : `on ${chosen.name}`;
 }
 
 /** Why it waits, for the person: the gateway's reason code in a plain sentence. */
@@ -107,9 +121,15 @@ export function waitingReason(reason: string | undefined): string {
   if (reason === "needsSecrets") return "It needs secrets, which stay in Context's cloud";
   if (reason === "botsNotAllowed") return "That computer isn't lent to bots";
   if (reason === "offline") return "That computer is offline";
-  if (reason === "off" || reason === "inUse") return "That computer is in use";
+  if (reason === "wentAway") return "That computer went offline while the bot was working";
+  if (reason === "off") return "That computer is set not to take work right now";
+  if (reason === "inUse") return "That computer is in use";
   if (reason === "notOn") return "Bots on computers aren't switched on for you yet";
   if (reason === "cloudRun") return "Its last run in Context's cloud is still finishing";
+  if (reason === "cardPrivate") return "Its card is private, so its runs can't read it. Share the card with this workspace";
+  if (reason === "loginApproval") return "It needs your approval before it runs on your computer";
+  if (reason === "otherEnvironment") return "That computer already runs bots of another environment";
+  if (reason === "runnerTooOld") return "That computer needs an update first";
   if (reason === "tool") return "That computer can't run its coding tool for it";
   return "No computer has room right now";
 }
@@ -120,6 +140,9 @@ export function waitingReason(reason: string | undefined): string {
  */
 export function placeStatus(place: RunPlace | null | undefined, running: boolean): { tone: StatusTone; words: string; /** One short line for a phone's list row, where the sentence wrapped; the bot's panel keeps `words`. */ short?: string; more?: string } | null {
   if (place === null || place === undefined) return null;
+  // Its computer went away during a run: which one, because bringing it back is what puts this right.
+  if (place.waiting?.reason === "wentAway" && place.computer !== null) return { tone: "waiting", words: `Waiting for ${place.computer.name}`, short: "Waiting", more: `${waitingReason("wentAway")}. If its work was lost, the bot starts it again` };
+  if (place.waiting?.reason === "loginApproval") return { tone: "waiting", words: "Waiting for your approval", short: "Waiting", more: waitingReason("loginApproval") };
   if (place.waiting !== null) return { tone: "waiting", words: "Waiting for a computer", short: "Waiting", more: waitingReason(place.waiting.reason) };
   if (place.computer !== null && running) return { tone: "ok", words: `Running on ${place.computer.name}`, short: `On ${place.computer.name}` };
   return null;

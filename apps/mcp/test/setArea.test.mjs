@@ -12,6 +12,7 @@
  */
 
 import assert from "node:assert/strict";
+import { cardRead } from "./cardRead.mjs";
 import { test } from "node:test";
 
 import { metricLine, cardSlug } from "../src/tools/notes/setArea.js";
@@ -601,7 +602,9 @@ test("a renamed person's bots under their former name are still theirs to find a
 
 test("a check-in for a name two of a login's bots answer to is the speaker's own card's, and a card's folder names it outright", async () => {
   const { botCheckAnswer } = await import("../src/orient/botCheck.js");
-  const { store } = await world({ "bots/wren/poke/about.md": WREN_POKE, "bots/nora/poke/about.md": NORA_POKE.replace("reach: mail", "reach: mail\nmail_name: poke-nora") });
+  const cards = { "bots/wren/poke/about.md": WREN_POKE, "bots/nora/poke/about.md": NORA_POKE.replace("reach: mail", "reach: mail\nmail_name: poke-nora") };
+  const { store } = await world(cards);
+  store.treeFacts = cardRead(cards, store.treeFacts);
   store.actor = { ...store.actor, role: "owner", name: "@nora", grantId: "grant-nora-poke" };
   const asked = [];
   store.objectBots = { check: async (bot) => (asked.push(bot), { previousAt: Date.now(), items: [] }) };
@@ -620,7 +623,9 @@ test("a check-in for a name two of a login's bots answer to is the speaker's own
 // mail name the name means, and a login bound under another one is told to bind again instead of reading it.
 test("a login bound under a name its own card no longer signs never checks in as that name's other bot", async () => {
   const { botCheckAnswer, recordCheckIn } = await import("../src/orient/botCheck.js");
-  const { store } = await world({ "bots/wren/poke/about.md": WREN_POKE, "bots/nora/poke/about.md": NORA_POKE.replace("reach: mail", "reach: mail\nmail_name: poke-nora") });
+  const cards = { "bots/wren/poke/about.md": WREN_POKE, "bots/nora/poke/about.md": NORA_POKE.replace("reach: mail", "reach: mail\nmail_name: poke-nora") };
+  const { store } = await world(cards);
+  store.treeFacts = cardRead(cards, store.treeFacts);
   let listed = 0;
   const entries = store.treeEntries;
   store.treeEntries = async (...args) => ((listed += 1), entries(...args));

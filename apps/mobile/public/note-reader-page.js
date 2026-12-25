@@ -35,7 +35,7 @@
   /** The app's measures, by its token names (`design/tokens/layout.ts`), in points. */
   var LAYOUT = {
     narrowBreakpoint: 880, explorerWidth: 260, asideRail: 48, topBarHeight: 45, statusBarHeight: 26, noteBarHeight: 48,
-    phoneNoteBarHeight: 52, readingMeasureEm: 40, noteFontSize: 16, notePadX: 32, noteMargin: 20,
+    phoneNoteBarHeight: 52, readingMeasureEm: 40, noteFontSize: 16, notePadX: 32, noteMargin: 16,
   };
 
   var FACE = {

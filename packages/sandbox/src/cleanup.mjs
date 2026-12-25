@@ -22,6 +22,11 @@
  * deleted, and every delete ends with a check that nothing of the preview is
  * left (packages/sandbox/src/teardown.mjs); a leftover fails the run.
  *
+ * A preview's tokens are revoked before its buckets are emptied, and the sweep
+ * gives each preview a limited time to empty them (SWEEP_EMPTY_MS), so one large
+ * preview cannot keep the ones after it from being reached. A bucket left over
+ * that time is a warning, not a failure: the next sweep carries on with it.
+ *
  * The matching is exact. `pr1` never matches `pr12`: a name counts only when
  * it starts with `pr<N>-` or ends with `-pr<N>` and the number is complete.
  *
@@ -34,7 +39,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { deleteConvexPreview, emptyAndDeleteBucket, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
+import { deleteConvexPreview, emptyAndDeleteBucket, keyCountLine, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
 
 // The optional -preview suffix is the stray Worker name left by the secret bug (see deploy-preview.yml).
 const PREVIEW_WORKER = /^context-(mcp|agent|router|emulators)-pr([1-9][0-9]{0,6})(?:-preview)?$/;
@@ -45,6 +50,8 @@ const WORKFLOW_PREVIEW = /^(group-turn|job-run|tex-helper-run)-pr([1-9][0-9]{0,6
 /** Pages read from a paginated list before the sweep gives up rather than guess. */
 const MAX_PAGES = 100;
 const PAGE_SIZE = 100;
+/** How long the sweep empties one preview's buckets before moving to the next. */
+export const SWEEP_EMPTY_MS = 5 * 60_000;
 /** Each Worker's checkout, where its own wrangler is installed. */
 // The Tex Worker is deployed from Supa-Media/tex; it is deleted from the gateway's folder, by name.
 export const WORKER_DIRS = { router: "infra/router", agent: "apps/mcp", mcp: "apps/mcp", emulators: "packages/emulators" };
@@ -187,15 +194,14 @@ async function listStorage(api, env) {
 }
 
 /** Remove one storage resource; a failure is reported and the caller carries on. */
-async function removeStorage(api, item, log) {
+async function removeStorage(api, item, log, { deadline, now }) {
   const path = { "R2 bucket": `/accounts/${item.account}/r2/buckets/${item.id}`,
     "D1 database": `/accounts/${item.account}/d1/database/${item.id}`,
     "Vectorize index": `/accounts/${item.account}/vectorize/v2/indexes/${item.id}` }[item.kind];
   try {
     if (item.kind === "R2 bucket") {
       // R2 refuses to delete a bucket that holds objects, and a preview's buckets hold its seeded notes.
-      await emptyAndDeleteBucket(api, item.account, item.id, { log });
-      return;
+      return await emptyAndDeleteBucket(api, item.account, item.id, { log, deadline, now });
     }
     await api.request("DELETE", path);
     log(`deleted ${item.kind} ${item.name}`);
@@ -223,10 +229,13 @@ function tokenClient(env, api) {
 
 /**
  * Delete one pull request's preview: Workers (their Durable Objects go with
- * them), Workflows, the Convex deployment, then storage and tokens, and check
+ * them), Workflows, the Convex deployment, tokens, then storage, and check
  * that nothing is left. Returns the leftovers, empty when the preview is gone.
+ *
+ * With `emptyMs`, buckets are emptied for that long at most. One that is not
+ * emptied in time is not a leftover: its name is given to `onUnfinished`.
  */
-export async function deletePreview(env, n, { log = console.log, runWrangler = wrangler, api = cloudflareApi(env.CLOUDFLARE_API_TOKEN), tokenApi = tokenClient(env, api), fetchImpl = fetch } = {}) {
+export async function deletePreview(env, n, { log = console.log, runWrangler = wrangler, api = cloudflareApi(env.CLOUDFLARE_API_TOKEN), tokenApi = tokenClient(env, api), fetchImpl = fetch, emptyMs = Infinity, now = Date.now, onUnfinished = () => {} } = {}) {
   const gone = /not found|10007|does not exist/i;
   for (const worker of DELETE_ORDER) {
     // The -preview name is where a secret command once put a Worker; delete it too.
@@ -260,16 +269,26 @@ export async function deletePreview(env, n, { log = console.log, runWrangler = w
   } else {
     log("::warning::no CONVEX_DEPLOY_KEY: the Convex preview deployment is left to Convex's own expiry.");
   }
-  for (const item of (await listStorage(api, env)).filter((s) => isPreviewResource(s.name, n))) {
-    await removeStorage(api, item, log);
-  }
+  // Before storage: emptying can take longer than a whole run, and a closed preview's keys must not wait for it.
   try {
     await revokePreviewTokens(tokenApi, storageAccounts(env), n, { log });
   } catch (error) {
     log(`::warning::could not revoke the R2 tokens of pull request #${n}: ${error.message}`);
   }
-  const left = await verifyGone(env, n, { api, tokenApi, storageAccounts, isPreviewResource, fetchImpl }).catch((error) => [`(the check itself failed: ${error.message})`]);
-  if (left.length === 0) log(`pull request #${n}: verified, nothing of its preview is left.`);
+  const deadline = now() + emptyMs;
+  const unfinished = new Set();
+  for (const item of (await listStorage(api, env)).filter((s) => isPreviewResource(s.name, n))) {
+    const result = await removeStorage(api, item, log, { deadline, now });
+    if (result?.gone === false) unfinished.add(item.name);
+  }
+  const found = await verifyGone(env, n, { api, tokenApi, storageAccounts, isPreviewResource, fetchImpl }).catch((error) => [`(the check itself failed: ${error.message})`]);
+  const waiting = new Set([...unfinished].map((name) => `R2 bucket ${name}`));
+  const left = found.filter((line) => !waiting.has(line));
+  for (const name of unfinished) {
+    log(`::warning::pull request #${n}: R2 bucket ${name} is not empty yet; the next sweep carries on with it.`);
+    onUnfinished(name);
+  }
+  if (found.length === 0) log(`pull request #${n}: verified, nothing of its preview is left.`);
   for (const line of left) log(`::error::pull request #${n} left ${line}`);
   return left;
 }
@@ -280,7 +299,7 @@ export async function deletePreview(env, n, { log = console.log, runWrangler = w
  * A closed pull request that `deployingPullRequests` names (a Set or an array
  * of numbers, given the closed ones) is skipped: its deploy run deletes it.
  */
-export async function sweep(env, { log = console.log, runWrangler = wrangler, openPullRequests, deployingPullRequests, api = cloudflareApi(env.CLOUDFLARE_API_TOKEN), tokenApi = tokenClient(env, api), fetchImpl = fetch } = {}) {
+export async function sweep(env, { log = console.log, runWrangler = wrangler, openPullRequests, deployingPullRequests, api = cloudflareApi(env.CLOUDFLARE_API_TOKEN), tokenApi = tokenClient(env, api), fetchImpl = fetch, now = Date.now } = {}) {
   const scripts = (await listAll(api, `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts`, "result"))
     .map((script) => script.id);
   // Throws when the list is truncated or fails: nothing below runs, so nothing is deleted.
@@ -293,9 +312,11 @@ export async function sweep(env, { log = console.log, runWrangler = wrangler, op
     .filter(Boolean);
   // A scoped token whose bucket was deleted by an older cleanup is still its pull request's.
   const tokenNumbers = [];
-  for (const account of storageAccounts(env)) {
+  for (const [at, account] of storageAccounts(env).entries()) {
     try {
-      for (const token of await listAccountTokens(tokenApi, account)) {
+      const tokens = await listAccountTokens(tokenApi, account);
+      log(keyCountLine(tokens.length, at, storageAccounts(env).length, "as the sweep starts"));
+      for (const token of tokens) {
         const of = previewTokenOf(token?.name);
         if (of) tokenNumbers.push(of.pr);
       }
@@ -316,6 +337,7 @@ export async function sweep(env, { log = console.log, runWrangler = wrangler, op
   const deploying = deployingPullRequests ? new Set([...(await deployingPullRequests(closedSorted))].map(String)) : new Set();
   const leftovers = [];
   const skipped = [];
+  const unfinished = new Set();
   for (const n of closedSorted) {
     if (deploying.has(n)) {
       // The deploy run's own last step deletes this preview when the run ends.
@@ -324,12 +346,14 @@ export async function sweep(env, { log = console.log, runWrangler = wrangler, op
       continue;
     }
     log(`pull request #${n} is not open; deleting its preview`);
-    leftovers.push(...(await deletePreview(env, n, { log, runWrangler, api, tokenApi, fetchImpl })).map((line) => `#${n}: ${line}`));
+    const left = await deletePreview(env, n, { log, runWrangler, api, tokenApi, fetchImpl, emptyMs: SWEEP_EMPTY_MS, now, onUnfinished: () => unfinished.add(n) });
+    leftovers.push(...left.map((line) => `#${n}: ${line}`));
   }
   const live = [...previews].filter((n) => open.has(n)).length;
   // The account's real limit is its Durable Object namespaces, counted by namespaces.mjs after the sweep.
-  log(`${live} live preview(s); ${closed.size - skipped.length} closed preview(s) cleaned up.`);
-  return { live, closed: [...closed], leftovers, skipped };
+  const later = unfinished.size > 0 ? `; ${unfinished.size} left for the next sweep` : "";
+  log(`${live} live preview(s); ${closed.size - skipped.length - unfinished.size} closed preview(s) cleaned up${later}.`);
+  return { live, closed: [...closed], leftovers, skipped, unfinished: [...unfinished] };
 }
 
 /**

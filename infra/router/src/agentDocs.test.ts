@@ -138,7 +138,10 @@ describe("agent docs", () => {
     expect(CLAUDE_MARKDOWN).toContain("One Claude login does not hold two Context accounts");
     expect(CLAUDE_MARKDOWN).not.toContain("separate Claude account");
     expect(CLAUDE_MARKDOWN).not.toContain("separate computer");
-    expect(CLAUDE_MARKDOWN).toContain("Register automatically");
+    expect(CLAUDE_MARKDOWN).toContain("Sign-in method: **OAuth**");
+    expect(CLAUDE_MARKDOWN).toContain("OAuth client: **Automatic registration (DCR)**");
+    expect(CLAUDE_MARKDOWN).toContain("with the same URL, OAuth and Automatic registration (DCR)");
+    expect(AGENTS_MARKDOWN).toContain("Choose OAuth, then Automatic registration (DCR)");
     expect(CLAUDE_MARKDOWN).toContain("Free can add one");
   });
 

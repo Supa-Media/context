@@ -36,7 +36,7 @@ import { ACCESS_HOMES } from "./access.js";
 import { judgedReader } from "./members.js";
 import { folderPathOf, listFolderFromRows } from "./listing.js";
 import { treeRows } from "./treeRows.js";
-import { clearanceKey, HEAD_GATHER_MS, headFor } from "./treeHead.js";
+import { clearanceKey, HEAD_GATHER_MS, headFor, movedNarrower } from "./treeHead.js";
 
 export const TREE_READER_HEADER = "x-tree-reader";
 const SCOPES = new Set(["private", "team"]);
@@ -50,6 +50,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ws_tree_watch (socket TEXT NOT NULL, folder TEXT NOT NULL, sent TEXT, PRIMARY KEY (socket, folder))`,
   // A socket that asked for the workspace's change signal (`treeHead.js`), and the head it was last sent.
   `CREATE TABLE IF NOT EXISTS ws_tree_head (socket TEXT PRIMARY KEY, sent TEXT NOT NULL DEFAULT '')`,
+  // One row, part of every head: how many moves took a note somewhere fewer may read (`treeHead.js` `movedNarrower`),
+  // and a secret that never leaves the object. The mark names notes its reader may not see, and without the secret a
+  // reader could test a guess at one against the digest.
+  `CREATE TABLE IF NOT EXISTS ws_tree_mark (id INTEGER PRIMARY KEY CHECK (id = 1), secret TEXT NOT NULL, moves INTEGER NOT NULL)`,
 ];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -145,6 +149,14 @@ export function treeSockets(state, sql, store, deps = {}) {
     return judged === null ? null : { scope: judged.scope, names: judged.tokens };
   };
 
+  /** This object's own part of every access half: the same until a move takes a note somewhere fewer may read. */
+  const markSalt = (moved = 0) => {
+    sql.exec("INSERT OR IGNORE INTO ws_tree_mark (id, secret, moves) VALUES (1, ?, 0)", `${crypto.randomUUID()}${crypto.randomUUID()}`);
+    if (moved > 0) sql.exec("UPDATE ws_tree_mark SET moves = moves + ? WHERE id = 1", moved);
+    const [row] = all(sql.exec("SELECT secret, moves FROM ws_tree_mark WHERE id = 1"));
+    return `${row.secret}|${row.moves}`;
+  };
+
   /** One folder at this clearance. */
   const listingFor = (folder, clearance) => {
     const { rows: children, more } = tree.children(folder);
@@ -187,6 +199,7 @@ export function treeSockets(state, sql, store, deps = {}) {
    */
   const sendHeads = async (sockets) => {
     const held = store.rows.rules("member");
+    const salt = markSalt();
     const byClearance = new Map();
     for (const { ws, id, reader } of sockets) {
       const clearance = clearanceOf(reader);
@@ -196,7 +209,7 @@ export function treeSockets(state, sql, store, deps = {}) {
         continue;
       }
       const key = clearanceKey(clearance);
-      if (!byClearance.has(key)) byClearance.set(key, await headFor(sql, held, clearance));
+      if (!byClearance.has(key)) byClearance.set(key, await headFor(sql, held, clearance, salt));
       const token = byClearance.get(key);
       if (token === null) continue;
       const row = all(sql.exec("SELECT sent FROM ws_tree_head WHERE socket = ?", id))[0];
@@ -345,10 +358,14 @@ export function treeSockets(state, sql, store, deps = {}) {
 
     /**
      * The object's `onTreeChange` (`serve.js`): `paths` a row write touched
-     * before and after, `null` for a whole copy; `rules` when the rules changed.
+     * before and after, `null` for a whole copy; `rules` when the rules changed. `renamed` is the rows that
+     * changed path, as `{from, to}`, by the object's own op or a push.
      */
-    changed({ paths, rules = false } = {}) {
-      if (paths === null || paths === undefined || rules) return this.notice({ all: true });
+    changed({ paths, rules = false, renamed } = {}) {
+      const whole = paths === null || paths === undefined;
+      // A whole copy of the rows does not say what moved, so it counts as one that may have narrowed.
+      if ((whole && !rules) || movedNarrower(store.rows.rules("member"), renamed ?? [])) markSalt(1);
+      if (whole || rules) return this.notice({ all: true });
       const rows = paths.filter((path) => typeof path === "string" && path !== "").map((path) => ({ path, kind: tree.kindAt(path) ?? "folder" }));
       return this.notice({ rows });
     },

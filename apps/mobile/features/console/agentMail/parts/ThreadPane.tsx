@@ -14,7 +14,7 @@ import type { MailParty, PeopleMap } from "../data/types";
 import { boxName } from "../data/groups";
 import { namesOf, shownSides } from "../data/names";
 import type { PageBody } from "../ports";
-import { BackKey, CloseKey } from "./Bits";
+import { BackKey, CloseKey, MutedMark } from "./Bits";
 import { BotLine } from "./BotLine";
 import { Composer, type Draft } from "./Composer";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
@@ -56,6 +56,9 @@ export function ThreadPane({
   offline,
   onUnsent,
   back = null,
+  menu = null,
+  chatMuted = false,
+  foot = null,
 }: {
   held: HeldThread | undefined;
   parties: MailParty[];
@@ -82,10 +85,17 @@ export function ThreadPane({
   onRetry: () => void;
   onPage: (page: PageLink | null) => void;
   onFull: (page: PageLink) => void;
-  onClose: () => Promise<string | null>;
+  /** Marks it done, which also leaves it. */
+  onClose: () => void;
   /** Null for a thread begun offline: it takes a reply once it has gone. */
   onSend: ((draft: Draft) => Promise<string | null>) | null;
   offline: boolean;
+  /** What else can be done to it, in its •••. */
+  menu?: ReactNode;
+  /** The whole chat is muted, which a phone's head says as it does for the topic. */
+  chatMuted?: boolean;
+  /** What was just done in it, with its Undo, over the box to write in. */
+  foot?: ReactNode;
   /** When its ask is back, where the reader put it off. */
   back?: string | null;
   onUnsent: (id: string, what: "retry" | "drop" | "group") => void;
@@ -94,8 +104,6 @@ export function ThreadPane({
   const look = useMailLook();
   const colors = useColors();
   const { width } = useWindowDimensions();
-  const [closing, setClosing] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const thread = held?.thread ?? null;
   useBotStates();
   const bots = parties.filter((each) => each.kind === "bot").map((party) => ({ party, now: botStateOf(party, clock()) ?? {} }));
@@ -116,11 +124,6 @@ export function ThreadPane({
     onDraft({ ...latest.current, quotes: [...(latest.current.quotes ?? []), { id: `quote-${Date.now()}`, words, note }] });
     setAdded(added + 1);
   };
-  const close = async () => {
-    setClosing(true);
-    setProblem(await onClose());
-    setClosing(false);
-  };
   return (
     <View {...DROP_AREA} style={styles.pane} accessibilityLabel={thread?.topic} testID="agent-mail-thread">
       <View style={styles.pane}>
@@ -130,7 +133,7 @@ export function ThreadPane({
       */}
       <View style={[styles.pane, page !== null && styles.under]} aria-hidden={page !== null} testID="agent-mail-thread-log">
         {inShell ? (
-          <PhoneChatHead back={<BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" />} name={who} line={thread?.topic ?? ""} trouble={trouble ?? ""} onInfo={onNames} {...(mayClose ? { done: { busy: closing, onPress: () => void close() } } : {})} status={status} />
+          <PhoneChatHead back={<BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" />} name={who} line={thread?.topic ?? ""} trouble={trouble ?? ""} onInfo={onNames} onDone={mayClose ? onClose : undefined} more={mayClose ? menu : null} muted={thread?.muted === true || chatMuted} status={status} />
         ) : (
         <View style={[styles.head, alone && styles.headTouch]}>
           {alone ? <BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}
@@ -146,11 +149,12 @@ export function ThreadPane({
             <Text role="heading" aria-level={2} numberOfLines={line ? 1 : undefined} style={[styles.title, alone && styles.titleTouch, line && styles.titleLine, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
           </View>
           {look.compact ? status : null}
-          {!mayClose ? null : <Button kind="quiet" size={look.compact ? "lg" : "sm"} label={closing ? "Marking done" : "Mark done"} disabled={closing} onPress={() => void close()} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />}
+          {thread?.muted === true ? <MutedMark size={look.icon} color={colors.muted} style={styles.done} /> : null}
+          {!mayClose ? null : <Button kind="quiet" size={look.compact ? "lg" : "sm"} label="Mark done" onPress={onClose} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />}
+          {mayClose && !look.compact ? menu : null}
           {alone ? null : <View style={styles.hide}><CloseKey label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
         )}
-        {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
         <NoteContext.Provider value={thread?.note ?? null}>
           <QuoteLayer onAdd={onSend === null || page !== null ? null : quote}>
             <ThreadLog held={held} back={back} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} bots={bots} clock={clock} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
@@ -163,6 +167,7 @@ export function ThreadPane({
         </View>
       )}
       </View>
+      {foot}
       {onSend === null ? null : (
         <WriteBox start={!alone}>
           <Composer subject={false} attach taken={added} draft={draft} onDraft={onDraft} placeholder={placeholder} label={placeholder} note={note} onSend={onSend} />
@@ -203,7 +208,6 @@ const makeStyles = (colors: Colors) =>
     title: { color: colors.text, fontWeight: "600", lineHeight: 24, paddingVertical: space.x1 },
     titleTouch: { paddingVertical: 0 },
     names: { color: colors.muted, fontSize: pointerType.meta, lineHeight: 16, borderRadius: radii.sm },
-    problem: { color: colors.warnText, fontSize: pointerType.ui, paddingHorizontal: space.x6 },
     write: { width: "100%", maxWidth: 688, alignSelf: "center", flexShrink: 0, paddingHorizontal: space.x6, paddingBottom: space.x3 },
     writeStart: { alignSelf: "flex-start" },
     writeTouch: { paddingHorizontal: space.x3, paddingBottom: space.x3 },
