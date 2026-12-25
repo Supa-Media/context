@@ -55,7 +55,6 @@
     "apps/mcp/src/meetings/state.js": {"serial":2},
     "apps/mcp/src/models/client.js": {"serial":1},
     "apps/mcp/src/moves/cleanupPage.js": {"serial":1},
-    "apps/mcp/src/moves/migrationPage.js": {"serial":1},
     "apps/mcp/src/notes/dateStamp.js": {"serial":1},
     "apps/mcp/src/notes/imageUploads.js": {"serial":1},
     "apps/mcp/src/notes/starterFill.js": {"serial":1},

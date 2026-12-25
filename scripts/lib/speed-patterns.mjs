@@ -14,11 +14,11 @@ export const RULES = {
 };
 export const KINDS = Object.keys(RULES);
 
-/** The reason a person gave for a pattern that has to stay: `// speed: in order, <why>`, on the line or just above it. */
+/** The reason a person gave for a pattern that has to stay: `// speed: in order, <why>`. See `excused`. */
 const EXCUSE = /\/\/\s*speed:\s*\S+(?:\s+\S+){2,}/;
 
-/** A loop over waits or tries has to go one at a time: that is what it is for. */
-const RETRY = /^(?:wait|delay|pause|attempt|tries|try|retry|ms|after)/i;
+/** A loop over waits or tries has to go one at a time: that is what it is for. The whole name, so `msg` isn't `ms`. */
+const RETRY = /^(?:(?:wait|delay|pause|retry|after)(?:Ms)?|attempt|tries|try|ms)$/i;
 /** A call that only reads, by its name. Two writes in a row may need their order, so only reads count as a waterfall. */
 const READS = /^(?:get|read|load|fetch|list|find|look|query|ask|head|count|resolve|need|current|is|has|can|may)(?![a-z])|^(?:lookup|needed|held)$/;
 /** State that says how the last act went. Clearing it empties no content. */
@@ -114,6 +114,27 @@ function retries(loop) {
   return ts.isVariableDeclarationList(made) && made.declarations.some((each) => ts.isIdentifier(each.name) && RETRY.test(each.name.text));
 }
 
+/**
+ * `for (const part of chunks) await Promise.all(part.map(read))`: a few at a time, which is what the guide asks for. Only
+ * when the item is itself the list being mapped: `Promise.all([a(id), b(id)])` still goes through the ids one by one.
+ */
+function takesAFew(call, loop) {
+  if (!ts.isPropertyAccessExpression(call.expression) || !ts.isIdentifier(call.expression.expression) || call.expression.expression.text !== "Promise") return false;
+  if (!/^all(?:Settled)?$/.test(calleeName(call)) || call.arguments.length !== 1 || !ts.isVariableDeclarationList(loop.initializer)) return false;
+  const [{ name }] = loop.initializer.declarations;
+  const mapped = unwrap(call.arguments[0]);
+  if (!ts.isIdentifier(name) || !ts.isCallExpression(mapped) || calleeName(mapped) !== "map" || !ts.isPropertyAccessExpression(mapped.expression)) return false;
+  const list = unwrap(mapped.expression.expression);
+  return ts.isIdentifier(list) && list.text === name.text;
+}
+
+/** A reason on the line itself, or in the comment lines just above it. One at the end of the line above is for that line. */
+function excused(lines, line) {
+  if (EXCUSE.test(lines[line])) return true;
+  for (let above = line - 1; above >= 0 && /^\s*\/\//.test(lines[above]); above--) if (EXCUSE.test(lines[above])) return true;
+  return false;
+}
+
 /** A file with none of these holds no pattern, so it need not be parsed. */
 const WORTH_READING = /\bawait\b|\.then\(|Provider\b|<View\b|\bIntl\.|toLocale(?:Date|Time)String/;
 
@@ -125,13 +146,14 @@ export function findSlow(text, path = "a.tsx") {
   const found = [];
   const add = (kind, node) => {
     const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line;
-    if (EXCUSE.test(lines[line]) || EXCUSE.test(lines[line - 1] ?? "")) return;
+    if (excused(lines, line)) return;
     found.push({ kind, line: line + 1 });
   };
   const visit = (node, inFunction) => {
     // A counted loop (`for (let page = 0; …)`) usually needs each answer for the next: only a loop over a list counts.
     if (((ts.isForOfStatement(node) && !node.awaitModifier) || ts.isForInStatement(node)) && !retries(node)) {
-      if (within(node.statement, awaitsACall) || awaitsACall(node.statement)) add("serial", node);
+      const waits = (each) => awaitsACall(each) && !takesAFew(unwrap(each.expression), node);
+      if (within(node.statement, waits)) add("serial", node);
     }
     if (ts.isBlock(node) || ts.isSourceFile(node)) {
       for (let i = 1; i < node.statements.length; i++) {

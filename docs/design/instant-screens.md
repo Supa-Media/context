@@ -93,6 +93,9 @@ for (const path of paths) notes.push(await read(path));
 
 // Right: one trip.
 const notes = await readMany(paths);
+
+// Until there is one: a few at a time. The check lets this shape through.
+for (const part of chunks) notes.push(...(await Promise.all(part.map(read))));
 ```
 
 If two parts of a page want the same thing, they share one request: keep the promise under its key, and hand it to whoever asks next. Going from a note to mail sent six folder reads, three of them identical.
@@ -168,13 +171,13 @@ Desktop,"Many panels open at once, each asking for its own data","One read share
 
 ## What `pnpm check` does
 
-`scripts/check-app-speed.mjs` reads the code and fails on a new `serial`, `waterfall`, `blank`, `empty`, `provider` or `formatter`, or on too much code at launch. What was there on December 25, 2026 is listed in `scripts/app-speed-limits.json`, and that list only gets shorter. After fixing one, run:
+`scripts/check-app-speed.mjs` reads the code and fails on a new `serial`, `waterfall`, `blank`, `empty`, `provider` or `formatter`, or on too much code at launch. What was there on December 25, 2026 is listed in `scripts/app-speed-limits.json`. A limit doesn't drop by itself: until you run this after fixing one, a new one can take its place. It never raises a limit.
 
 ```sh
 node scripts/check-app-speed.mjs --update
 ```
 
-Some loops must go in order. Say why, on the line or just above it:
+Some loops must go in order. Say why at the end of the loop's own line, or in a comment right above it, which may take more than one line. A reason covers that loop only:
 
 ```ts
 // speed: in order, a later message must not arrive before an earlier one
@@ -183,7 +186,7 @@ for (const message of waiting) await send(message);
 
 The launch limit is a number in that file, set 5% above what was measured. Raising it is an edit a reviewer sees, with the reason in the pull request.
 
-**It can't tell you a screen is fast.** It reads code and times nothing. It doesn't see a send that waits for the server, a list that draws every row, the same request sent twice, a page rebuilt on every switch, or two slow reads with other lines between them.
+**It can't tell you a screen is fast.** It reads code and times nothing. It doesn't see a send that waits for the server, a list that draws every row, the same request sent twice, a page rebuilt on every switch, or two slow reads with other lines between them. It skips a counted `for`, a `while`, and everything in `packages/` and `apps/convex`, so a reviewer has to look there.
 
 ## Before you say it is faster
 

@@ -29,6 +29,21 @@ test("loops that are not that", () => {
   ]) assert.deepEqual(kinds(inside(body)), [], body);
 });
 
+test("only a whole name says a loop is over waits or tries", () => {
+  for (const name of ["wait", "waitMs", "delay", "delayMs", "attempt", "ms", "after"]) assert.deepEqual(kinds(inside(`for (const ${name} of all) await go(${name});`)), [], name);
+  for (const name of ["msg", "waiter", "attemptId", "afterRow", "tryout"]) assert.deepEqual(kinds(inside(`for (const ${name} of all) await go(${name});`)), ["serial"], name);
+});
+
+test("a few at a time passes, one item at a time doesn't", () => {
+  assert.deepEqual(kinds(inside("for (const part of chunks) await Promise.all(part.map(read));")), []);
+  assert.deepEqual(kinds(inside("for (const part of chunks) {\n  out.push(...(await Promise.allSettled(part.map((id) => read(id)))));\n}")), []);
+  for (const body of [
+    "for (const id of ids) await Promise.all([read(id), count(id)]);",
+    "for (const id of ids) await Promise.all(others.map((other) => join(id, other)));",
+    "for (const part of chunks) {\n  await Promise.all(part.map(read));\n  await save(part);\n}",
+  ]) assert.deepEqual(kinds(inside(body)), ["serial"], body);
+});
+
 test("two reads in a row where the second doesn't need the first", () => {
   assert.deepEqual(kinds(inside("const note = await readNote(path);\nconst people = await listPeople(space);")), ["waterfall"]);
   assert.deepEqual(kinds(inside("const note = await readNote(path);\nconst owner = await readPerson(note.owner);")), []);
@@ -75,6 +90,15 @@ test("one that has to stay needs a reason; a comment or a string is not code", (
   assert.deepEqual(kinds(inside(`// speed: in order, each step reads the last\n${loop}`)), []);
   assert.deepEqual(kinds(inside(`// speed: ok\n${loop}`)), ["serial"]);
   assert.deepEqual(kinds(inside(`// ${loop}\nconst words = ${JSON.stringify(loop)}; await say(words);`)), []);
+});
+
+test("a reason covers its own loop and no other", () => {
+  const loop = "for (const step of steps) await take(step);";
+  const why = "// speed: in order, each step reads the last";
+  assert.deepEqual(kinds(inside(`${loop} ${why}`)), []);
+  assert.deepEqual(findSlow(inside(`${loop} ${why}\n${loop}`)), [{ kind: "serial", line: 3 }], "the next line needs its own");
+  assert.deepEqual(kinds(inside(`${why}\n// and the last one closes the file\n${loop}`)), [], "a reason may take two lines");
+  assert.deepEqual(kinds(inside(`${why}\n\n${loop}`)), ["serial"], "it sits right above");
 });
 
 test("what a file loads as it starts", () => {
