@@ -7,7 +7,8 @@
  *
  * The definitions are the usage sheets' (`apps/mcp/src/data/sync/runUsage.js`, `usageCohorts.js`), in whole UTC days:
  * - **Active** on a day: texted Tex, or saved a note in the app (`activePeople.ts`).
- * - **First day**: active on the sign-up day or the day after.
+ * - **First day**: active on the sign-up day or the day after. The headline figure's 7 days end one day before the other
+ *   two's, so everyone in it has had both days, and so does the 7 it is compared with.
  * - **Came back**: active on a day of the week, and on another day in the 7 before that one.
  * - **Second week**: active on any day 8 to 14 after the sign-up day.
  * - **A week** runs Monday to Sunday, and only finished ones are counted.
@@ -52,6 +53,8 @@ const SOURCE_OF: Record<SignupChannel, "tex" | "direct" | "other" | "invited" | 
 
 const range = { from: v.string(), to: v.string() };
 const pair = v.object({ count: v.number(), of: v.number() });
+/** A pair over days of its own. */
+const dated = v.object({ ...range, count: v.number(), of: v.number() });
 /** `under`: fewer than `MIN_SHOWN`. `early`: its days aren't over. `gone`: no longer kept. `unread`: could not be read now. */
 const cell = v.union(
   v.object({ is: v.literal("count"), count: v.number() }),
@@ -64,8 +67,9 @@ export const growthTotalsValidator = v.object({
     ...range,
     people: v.number(),
     before: v.number(),
-    firstDay: v.union(pair, v.null()),
-    firstDayBefore: v.union(pair, v.null()),
+    /** The 7 days ending one day before this week's, and the 7 before those: their own days, so they say which. */
+    firstDay: v.union(dated, v.null()),
+    firstDayBefore: v.union(dated, v.null()),
     cameBack: v.union(pair, v.null()),
     cameBackBefore: v.union(pair, v.null()),
   }),
@@ -124,7 +128,7 @@ export function growthTotalsOf(now: number, signups: readonly GrowthSignup[], ac
   const firstDay = (from: number) => {
     if (active === null || from < kept) return null;
     const people = joinedIn(from, 7);
-    return { count: people.filter((s) => activeAfter(s, 0, 1)).length, of: people.length };
+    return { ...span(from, 7), count: people.filter((s) => activeAfter(s, 0, 1)).length, of: people.length };
   };
   const cameBack = (from: number) => {
     // The first day of the week looks back 7 more.
@@ -160,8 +164,9 @@ export function growthTotalsOf(now: number, signups: readonly GrowthSignup[], ac
       ...span(ago(7), 7),
       people: joinedIn(ago(7), 7).length,
       before: joinedIn(ago(14), 7).length,
-      firstDay: firstDay(ago(7)),
-      firstDayBefore: firstDay(ago(14)),
+      // Yesterday's sign-ups still have today to count.
+      firstDay: firstDay(ago(8)),
+      firstDayBefore: firstDay(ago(15)),
       cameBack: cameBack(ago(7)),
       cameBackBefore: cameBack(ago(14)),
     },

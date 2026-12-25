@@ -138,6 +138,11 @@ test("a computer nobody lent to the bot is not there, and a colleague's only whe
   assert.deepEqual(await ids({ computer: "kims" }), ["computer:kims", "environment"]);
   for (const computer of ["unlent", "kims_own", "nobody"]) assert.deepEqual(await ids({ computer }), ["environment"], computer);
   assert.deepEqual(await ids({ computer: "kims", only_my_computers: "on" }), ["environment"]);
+  // A bot on Tex with our own models is offered the computers its card names for helpers, held to the same rules.
+  const tex = { runs_on: null, harness: "pi" };
+  assert.deepEqual(await ids(tex), ["environment"]);
+  assert.deepEqual(await ids({ ...tex, computer: "any" }), ["computer:mine", "environment"]);
+  for (const computer of ["unlent", "kims_own", "nobody"]) assert.deepEqual(await ids({ ...tex, computer }), ["environment"], computer);
   // A stranger's computer runs their bots on Claude Code alone.
   const kims = await setup({ lines: { ...COMPUTER, computer: "kims" }, computers: { kims: { ownerId: KIM, patch: { bots: "workspace" }, facts: { ...NODE_FACTS, tools: ["claude", "codex"].map((name) => ({ name, installed: true, signedIn: true })) } } } });
   const [theirs] = await kims.runners();

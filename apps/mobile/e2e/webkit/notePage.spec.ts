@@ -92,12 +92,18 @@ test("typing fades the window and moving the pointer brings it back", async ({ p
   await expect(bar).toHaveCSS("opacity", "1");
 });
 
-test("a table on a phone stacks, with each value on one line beside its name", async ({ page }) => {
+/**
+ * The name is on its own line above the value since #1508 (2026-12-24): beside it, a long
+ * heading ran over the value. One line of each is 18 + 26, and 4 of room above.
+ */
+test("a table on a phone stacks, with each value on one line under its name", async ({ page }) => {
   await open(page, "note", PHONE);
   const cell = page.locator('td[data-lp-row="0"][data-lp-column="1"]').first();
   await cell.scrollIntoViewIfNeeded();
   const at = (await cell.boundingBox())!;
-  expect(at.height).toBeLessThanOrEqual(32);
+  expect(at.height).toBeLessThanOrEqual(48);
+  // The name is in the flow above the value, never hung over it.
+  expect(await cell.evaluate((node) => getComputedStyle(node, "::before").display)).toBe("block");
   expect(at.width).toBeGreaterThan(300);
 });
 

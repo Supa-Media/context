@@ -29,7 +29,18 @@ describe("the headline week", () => {
   test("active on the first day is the sign-up day or the day after, never the third", () => {
     const people = [person("same", "2026-12-18"), person("next", "2026-12-18"), person("third", "2026-12-18"), person("never", "2026-12-18")];
     const { week } = growthTotalsOf(NOW, people, activeDays({ same: ["2026-12-18"], next: ["2026-12-19"], third: ["2026-12-20"] }), KEPT);
-    expect(week.firstDay).toEqual({ count: 2, of: 4 });
+    expect(week.firstDay).toMatchObject({ count: 2, of: 4 });
+  });
+
+  test("the first-day figure's 7 days end a day earlier, on both sides, so nobody in it still has a day to go", () => {
+    // Everyone was active the day after signing up, except yesterday's, whose day after is today.
+    const joined = ["2026-12-23", "2026-12-22", "2026-12-16", "2026-12-15", "2026-12-09", "2026-12-08"];
+    const people = joined.map((day) => person(day, day));
+    const active = activeDays(Object.fromEntries(joined.slice(1).map((day) => [day, [dayKey(at(day) + DAY)]])));
+    const { week } = growthTotalsOf(NOW, people, active, KEPT);
+    expect(week).toMatchObject({ from: "2026-12-17", to: "2026-12-23", people: 2 });
+    expect(week.firstDay).toEqual({ from: "2026-12-16", to: "2026-12-22", count: 2, of: 2 });
+    expect(week.firstDayBefore).toEqual({ from: "2026-12-09", to: "2026-12-15", count: 2, of: 2 });
   });
 
   test("came back needs another active day in the 7 before, which may be before the week", () => {
@@ -47,8 +58,8 @@ describe("the headline week", () => {
     const from = (kept: string) => growthTotalsOf(NOW, [], new Map(), kept).week;
     expect(from("2026-12-03").cameBackBefore).toEqual({ count: 0, of: 0 });
     expect(from("2026-12-04").cameBackBefore).toBeNull();
-    expect(from("2026-12-10").firstDayBefore).toEqual({ count: 0, of: 0 });
-    expect(from("2026-12-11").firstDayBefore).toBeNull();
+    expect(from("2026-12-09").firstDayBefore).toMatchObject({ count: 0, of: 0 });
+    expect(from("2026-12-10").firstDayBefore).toBeNull();
   });
 });
 
@@ -137,7 +148,10 @@ describe("the read", () => {
     ];
     const answer = await t.query(internal.functions.consolePeopleActivity.activityRows, { at: tomorrow, totals: { writers } });
     expect(answer.people).toEqual([]);
-    expect(answer.totals!.week).toMatchObject({ people: 2, firstDay: { count: 2, of: 2 }, cameBack: { count: 1, of: 2 } });
+    expect(answer.totals!.week).toMatchObject({ people: 2, firstDay: { count: 0, of: 0 }, cameBack: { count: 1, of: 2 } });
+    // Their first day is over a day later, and only then are they in that figure.
+    const after = await t.query(internal.functions.consolePeopleActivity.activityRows, { at: tomorrow + DAY, totals: { writers } });
+    expect(after.totals!.week.firstDay).toMatchObject({ count: 2, of: 2 });
     expect(answer.totals!.sources).toMatchObject({ people: 2, tex: 1, unknown: 1 });
     const said = JSON.stringify(answer);
     for (const id of [...Object.values(made), "ada", "bo@"]) expect(said).not.toContain(id);

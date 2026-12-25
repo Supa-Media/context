@@ -229,6 +229,29 @@ test("the card's line picks the computer when the start names none", async () =>
   assert.deepEqual(await typo.ask("assign", typo.helper({ machineId: undefined })), { ok: false, code: "noComputer" });
 });
 
+test("a bot on Tex with our own models starts a helper on the computer its card names, and on none when it names none", async () => {
+  const onTex = (lines) => ({ notes: { "bots/nora/ledger/about.md": card({ harness: "pi", ...lines }) } });
+  for (const computer of ["any", "mac_nora"]) {
+    forgetPlaces();
+    const s = await setup(onTex({ computer }));
+    const started = await s.ask("assign", s.helper({ machineId: undefined }));
+    assert.deepEqual([started.ok, started.machineId, s.sent()[0].forBot], [true, "mac_nora", true], computer);
+  }
+  for (const [lines, fields, code] of [
+    [{}, {}, "notComputer"],
+    [{ computer: "my mac!" }, {}, "notComputer"],
+    [{ computer: "any", only_my_computers: "on" }, {}, "notComputer"],
+    // Nobody lent it Kim's: named by the card or by the start, it answers as one that isn't there.
+    [{ computer: "mac_kim" }, { machineId: undefined }, "unknown_machine"],
+    [{ computer: "any" }, { machineId: "mac_kim" }, "unknown_machine"],
+  ]) {
+    forgetPlaces();
+    const s = await setup(onTex(lines));
+    assert.deepEqual(await s.ask("assign", s.helper(fields)), { ok: false, code }, JSON.stringify(lines));
+    assert.deepEqual([s.sent(), s.calls], [[], []]);
+  }
+});
+
 test("with any of its flags off nothing starts, and a texting grant's own start is as it was", async () => {
   for (const flag of ["bots.own-computers", "bots.on-tex", "bots.grant-per-run"]) {
     const s = await setup();

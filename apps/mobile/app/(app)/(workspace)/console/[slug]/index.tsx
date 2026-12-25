@@ -92,7 +92,7 @@ export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }
     (`waitsForNoteIndex`). Once it has, an unknown path opens as given, which
     is the old behaviour.
   */
-  const cleanIndex = useCleanPathIndex(data.files.listings, data.files.linkPaths);
+  const cleanIndex = useCleanPathIndex(data.files.contextId, data.files.listings, data.files.linkPaths);
   const resolved = cleanUrls && requested !== null ? resolveCleanNotePath(cleanIndex, requested) : null;
   const waitingForIndex = waitsForNoteIndex({
     cleanUrls,

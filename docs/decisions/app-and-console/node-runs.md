@@ -31,8 +31,8 @@ they took a person's texting grant alone. `bots.own-computers`, `bots.on-tex` an
 for the bot's person; otherwise `notOn` (the last because, without a grant for each run, making the helper's would end
 the run that asks).
 
-- **Whose bot** is the grant's word, never the body's. The card is read again at each start: it must say `system: tex`
-  and `runs_on: computer`, not be paused, and pick no environment that needs a secret.
+- **Whose bot** is the grant's word, never the body's. The card is read again at each start: it must say `system: tex`,
+  and either `runs_on: computer` or, for a bot on our own models, a `computer:` line; not be paused; and pick no environment that needs a secret.
 - **Which computer:** one in the bot's own workspace whose owner lent it, to their own bots or to every bot there. On
   somebody else's, the locked folder of [computer-runs](./computer-runs.md) holds it as it holds any bot. Every other
   computer answers `unknown_machine`, the same as one that isn't there. With none named, or `any`, the card's
