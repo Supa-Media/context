@@ -67,6 +67,9 @@ const runLink = (id, words) => `[${words}](${web}/actions/runs/${id})`;
 const mergeLink = ({ sha, pr }) => (pr === null ? `[${sha.slice(0, 7)}](${web}/commit/${sha})` : `[context#${pr}](${web}/pull/${pr})`);
 const listed = (merges) => merges.map(mergeLink).join(", ");
 
+/** How every line of a notice opens. No other line holds it, so a mailbox that does has this notice already. */
+export const noticeTopic = ({ kind, run }) => `[topic: ${KINDS[kind].drill ? "Test: " : ""}${KINDS[kind].late ? "Main is still red" : "Main is red"}, run ${run}]`;
+
 /**
  * The words for one recipient. `merges` is every suspect as `{sha, pr, position}`; `position` is who is written to;
  * `missed` is the positions whose bot could not be written to, which the DevOps lead is told.
@@ -93,7 +96,7 @@ export function noticeText({ kind, run, green, merges, position, missed = [] }) 
   lines.push(`- **Merges since the last green run:** ${merges.length === 0 ? "not known" : listed(merges)}`);
   lines.push(`- **Last green run:** ${green === null ? "not known" : runLink(green, "this one")}`);
   lines.push(`- **The revert:** with one suspect, a draft opens by itself, and marking it ready undoes the merge. With several, [the revert workflow](${web}/actions/workflows/revert-red-main.yml) lists the command for each.`);
-  return `[topic: ${drill ? "Test: " : ""}${late ? "Main is still red" : "Main is red"}, run ${run}] ${lines.join("\n")}`;
+  return `${noticeTopic({ kind, run })} ${lines.join("\n")}`;
 }
 
 /** Who is written to, before anyone's mailbox is looked up. */

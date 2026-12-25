@@ -142,6 +142,9 @@ test("a busy gateway is tried again, each time with a new run token; a refusal i
   assert.equal(refused.sent.length, 1);
   const away = world({ answers: [{ status: 503, body: {} }] });
   await assert.rejects(send(away.env, {}, away.options), /not sent after 5 tries/);
+  const index = readFileSync(new URL("../apps/mcp/src/workspaceStore/redMainIndex.js", import.meta.url), "utf8");
+  const claim = Number(/CLAIM_MS = (\d+) \* 60_000/.exec(index)[1]) * 60_000;
+  assert.ok(away.slept.reduce((sum, ms) => sum + ms, 0) > claim, "the last try comes after a dead one's claim has ended");
 });
 
 test("a drill names a failed full run on a branch, and nothing about main", async () => {

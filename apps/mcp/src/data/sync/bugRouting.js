@@ -35,6 +35,10 @@ async function textOf(object) {
   return new TextDecoder().decode(new Uint8Array(await object.arrayBuffer()));
 }
 
+/** What a line sent with `once` answers when the note has it already. */
+export const THERE = "there";
+const hasLine = (text, line) => typeof line.once === "string" && text.includes(line.once);
+
 /** The line as a mail line appended to `text`, or null when it cannot be. */
 function withLine(text, line) {
   const applied = mail.appendMail(text, { at: line.at, from: line.from ?? BUG_SENDER, app: MAIL_APP, to: line.to, mailKind: line.mailKind, text: line.text, replyTo: line.replyTo ?? undefined });
@@ -63,6 +67,7 @@ async function appendInObject({ client, store, path, key, line, now }) {
   if (read?.served !== true) return read?.reason === "not_held" ? null : false;
   const doc = read.collaboration;
   if (typeof doc?.text !== "string" || typeof doc.etag !== "string") return false;
+  if (hasLine(doc.text, line)) return THERE;
   const next = withLine(doc.text, line);
   if (next === null) return false;
   const saved = await client.collab.replace({ path, key, noteId, expectedEtag: doc.etag, text: next, record: { at: now } });
@@ -72,8 +77,9 @@ async function appendInObject({ client, store, path, key, line, now }) {
 
 /**
  * The mailbox note a line goes to, made if it is not there yet (opening with `title`), then the line appended to it as
- * a mail line, from `line.from` or bug routing. → true when the line is written, false otherwise (the caller hands it
- * back to the object).
+ * a mail line, from `line.from` or bug routing. With `line.once`, words only this line holds, a note that has them
+ * already is left as it is, so a try can be made again. → true when the line is written, `THERE` when it was there, false
+ * otherwise (the caller hands it back to the object).
  */
 export async function appendRoutedLine({ client, store, workspaceId, armedBy, reader, line, now, title = NOTE_TITLE }) {
   try {
@@ -92,7 +98,9 @@ export async function appendRoutedLine({ client, store, workspaceId, armedBy, re
     const inObject = await appendInObject({ client, store, path: line.path, key, line, now });
     if (inObject !== null) return inObject;
     const current = await store.get(key);
-    const next = withLine(await textOf(current), line);
+    const text = await textOf(current);
+    if (hasLine(text, line)) return THERE;
+    const next = withLine(text, line);
     if (next === null) return false;
     const wrote = await writeOver({ store, client, workspaceId, armedBy, path: line.path, key, current, next, now, details: { from: line.from === undefined ? "bug routing" : line.from } });
     return wrote === null;

@@ -9,7 +9,8 @@
  *   from that workflow on main and nothing else, each token once. There is no secret.
  * - **What it may say:** a kind, run ids and commit ids (`notice.js` `readNotice`). The gateway writes every word,
  *   looks up who merged (`merges.js`) and picks from a fixed list of bot positions. Unknown goes to the DevOps lead.
- * - **Once:** each run and kind is sent once (`workspaceStore/redMainIndex.js`).
+ * - **Once:** each run and kind is sent once (`workspaceStore/redMainIndex.js`). A try that didn't tell everyone answers
+ *   503, and the next one skips each mailbox that has the notice already.
  * - **Off:** `mail: off` in the front matter of `SWITCH_NOTE`, in the workspace. It is read on every call, so turning
  *   it off needs no merge and no deploy.
  *
@@ -17,15 +18,15 @@
  */
 
 import { frontMatterFields } from "../data/sync/about.js";
-import { appendRoutedLine } from "../data/sync/bugRouting.js";
+import { appendRoutedLine, THERE } from "../data/sync/bugRouting.js";
 import { ownerReader } from "../data/sync/runApp.js";
 import { openStoreFor } from "../data/sync/runParts.js";
-import { REPOSITORY, Refused, githubKeys, verifyRun } from "../search/testSet/oidc.js";
+import { KeysUnread, REPOSITORY, Refused, githubKeys, verifyRun } from "../search/testSet/oidc.js";
 import { workspaceClient } from "../workspaceStore/api.js";
 import { RED_MAIN_SENDER } from "../workspaceStore/redMainBoxes.js";
 import { redMainIndex } from "../workspaceStore/redMainIndex.js";
 import { mergesOf } from "./merges.js";
-import { DEVOPS_LEAD, KINDS, noticeText, positionsFor, readNotice } from "./notice.js";
+import { DEVOPS_LEAD, KINDS, noticeText, noticeTopic, positionsFor, readNotice } from "./notice.js";
 
 export const RED_MAIN_PATH = "/internal/red-main/notice";
 export const RED_MAIN_AUDIENCE = "context-red-main";
@@ -37,6 +38,7 @@ const MAX_BODY_BYTES = 4096;
 
 const json = (value, status = 200) => Response.json(value, { status, headers: { "cache-control": "no-store" } });
 const LATER = "nothing was sent; try again";
+const UNFINISHED = "not everyone was told yet; try again";
 
 /** `true`, `false`, or null when it can't be read. A note that isn't there leaves the mail on. */
 async function switchedOn(client, reader) {
@@ -70,6 +72,7 @@ export async function handleRedMain(request, env, { keys = githubKeys, fetcher =
     claims = await verifyRun(request.headers.get("authorization"), { audience: RED_MAIN_AUDIENCE, workflow: RED_MAIN_WORKFLOW, keys, now: at });
     if (typeof claims.jti !== "string" || claims.jti === "") throw new Refused("the token has no id");
   } catch (error) {
+    if (error instanceof KeysUnread) return json({ error: `${error.message}; ${LATER}` }, 503);
     if (error instanceof Refused) return json({ error: error.message }, 401);
     throw error;
   }
@@ -92,45 +95,56 @@ export async function handleRedMain(request, env, { keys = githubKeys, fetcher =
   if (on === null) return json({ error: `the off switch can't be read; ${LATER}` }, 503);
   if (!on) return json({ sent: 0, off: true });
 
-  if (!(await index.claim({ run, kind, now: at }))) return json({ sent: 0, already: true });
-  let sent = 0;
+  const claim = await index.claim({ run, kind, now: at });
+  if (claim === "sent") return json({ sent: 0, already: true });
+  // Another try is under way, or died part way: the caller asks again, and after `CLAIM_MS` that try can take it over.
+  if (claim !== "yours") return json({ error: UNFINISHED }, 503);
+  let result = { count: 0, complete: false };
   try {
-    sent = await send();
-  } finally {
-    await (sent > 0 ? index.done({ run, kind }) : index.release({ run, kind }));
+    result = await send();
+    if (result.complete) await index.done({ run, kind });
+  } catch {
+    result.complete = false;
   }
-  console.log(JSON.stringify({ event: "red_main_mail", kind, sent }));
-  return sent > 0 ? json({ sent }) : json({ error: LATER }, 503);
+  if (!result.complete) await index.release({ run, kind }).catch(() => {});
+  console.log(JSON.stringify({ event: "red_main_mail", kind, sent: result.count, complete: result.complete }));
+  if (!result.complete) return json({ error: UNFINISHED }, 503);
+  return json(result.count > 0 ? { sent: result.count } : { sent: 0, already: true });
 
+  /** `count` is the lines written now; `complete` is whether everyone who must hear has, now or in an earlier try. */
   async function send() {
     const merges = await mergesOf(env, suspects, { drill: KINDS[kind].drill, fetcher });
     const wanted = positionsFor(kind, merges);
     const boxes = (await client.redMain.boxes({ positions: [...new Set([...wanted, DEVOPS_LEAD])] }))?.boxes ?? {};
     const opened = await openStoreFor({ env, ...(openStore ? { openStore } : {}), ...(controlPlane ? { controlPlane } : {}) }, home.workspaceId, home.userId);
-    if (opened.result) return 0;
+    if (opened.result) return { count: 0, complete: false };
     const missed = [];
     let count = 0;
     let line = 0;
+    /** Whether `position` has the notice. One failed write is tried again: the mailbox shows if the first one landed. */
     const tell = async (position) => {
       const box = boxes[position];
       if (!box) return false;
       const text = noticeText({ kind, run, green, merges, position, missed });
-      const wrote = await appendRoutedLine({
-        client,
-        store: opened.store,
-        workspaceId: home.workspaceId,
-        armedBy: home.userId,
-        reader,
-        line: { path: box.path, to: box.to, from: RED_MAIN_SENDER, mailKind: "ask", at: new Date(at + line++).toISOString(), text },
-        now: at,
-        title: NOTE_TITLE,
-      });
-      if (wrote) count += 1;
-      return wrote;
+      const written = new Date(at + line++).toISOString();
+      const put = async () =>
+        await appendRoutedLine({
+          client,
+          store: opened.store,
+          workspaceId: home.workspaceId,
+          armedBy: home.userId,
+          reader,
+          line: { path: box.path, to: box.to, from: RED_MAIN_SENDER, mailKind: "ask", at: written, text, once: noticeTopic({ kind, run }) },
+          now: at,
+          title: NOTE_TITLE,
+        });
+      const wrote = (await put()) || (await put());
+      if (wrote && wrote !== THERE) count += 1;
+      return Boolean(wrote);
     };
     for (const position of wanted) if (position !== DEVOPS_LEAD && !(await tell(position))) missed.push(position);
     // The DevOps lead hears what nobody else could be told, last, so a missed bot is known by then.
-    if (wanted.includes(DEVOPS_LEAD) || missed.length > 0) await tell(DEVOPS_LEAD);
-    return count;
+    const complete = wanted.includes(DEVOPS_LEAD) || missed.length > 0 ? await tell(DEVOPS_LEAD) : true;
+    return { count, complete };
   }
 }

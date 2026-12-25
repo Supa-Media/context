@@ -29,8 +29,10 @@ asks only whether a full run has passed since, so later red, cancelled or timed-
 - **Recipients are a fixed list of bot positions** (`BRANCH_POSITIONS` in `redMain/notice.js`). Every merge is made by
   one shared GitHub login, so the gateway reads the pull request's branch and takes the folder it is in. A branch not
   listed, a position held by a person or by nobody, and a failed read all go to the DevOps lead.
-- **Each run and kind is sent once**, kept in one small object (`workspaceStore/redMainIndex.js`). A try that reached
-  nobody is not counted, so the next one can send.
+- **Each run and kind is sent once**, kept in one small object (`workspaceStore/redMainIndex.js`). It counts as
+  sent only when everyone who must hear has. Until then the gateway answers 503, the script tries five times over 3
+  minutes 45 seconds, and each try skips a mailbox that has the notice already. A try that died is taken over after two
+  minutes. If someone still can't be told, the job fails, where it shows.
 - **Off without a merge:** put `mail: off` in the front matter of `organization/policies/devops/red-main-mail.md` in the
   workspace. The gateway reads it on every call. If it can't be read, nothing is sent and the job fails, where it shows.
 - **Only production has the address** (`CONTEXT_RED_MAIN_MAIL`).

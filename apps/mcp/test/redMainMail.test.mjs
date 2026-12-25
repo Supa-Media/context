@@ -22,7 +22,7 @@ import { route } from "../src/http/route.js";
 import { handleRedMain, RED_MAIN_AUDIENCE, RED_MAIN_PATH, RED_MAIN_WORKFLOW, SWITCH_NOTE } from "../src/redMain/door.js";
 import { BRANCH_POSITIONS, noticeText, positionOfBranch, readNotice } from "../src/redMain/notice.js";
 import { CLAIM_MS, redMainIndex } from "../src/workspaceStore/redMainIndex.js";
-import { WORKFLOWS } from "../src/search/testSet/oidc.js";
+import { githubKeys, KeysUnread, WORKFLOWS } from "../src/search/testSet/oidc.js";
 
 const REPO = "Supa-Media/context";
 const A = "a".repeat(40);
@@ -81,9 +81,9 @@ async function world({ hub = github(), armed = true, settings = {} } = {}) {
     const head = `${b64({ alg: "RS256", kid: "k1" })}.${b64(claims)}`;
     return `Bearer ${head}.${Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", signer.privateKey, new TextEncoder().encode(head))).toString("base64url")}`;
   };
-  const post = async (body, auth, { method = "POST" } = {}) => {
+  const post = async (body, auth, { method = "POST", signing = keys, env = w.env } = {}) => {
     const request = new Request(`https://gateway.test${RED_MAIN_PATH}`, { method, headers: auth ? { authorization: auth } : {}, ...(method === "POST" ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}) });
-    const response = await handleRedMain(request, w.env, { keys, fetcher: hub.fetcher, now: () => clock.now, openStore: () => new R2Store(bucket) });
+    const response = await handleRedMain(request, env, { keys: signing, fetcher: hub.fetcher, now: () => clock.now, openStore: () => new R2Store(bucket) });
     return { status: response.status, ...(await response.json()) };
   };
   const all = () => [LEAD_BOX, TEX_BOX].flatMap((path) => w.lines(path));
@@ -193,7 +193,8 @@ test("refused: a replay, of the token or of the notice", async () => {
 test("refused: two at once send one", async () => {
   const w = await world();
   const answers = await Promise.all([w.post(RED, await w.token()), w.post(RED, await w.token())]);
-  assert.deepEqual(answers.map((answer) => answer.sent).sort(), [0, 1]);
+  assert.deepEqual(answers.map((answer) => answer.status).sort(), [200, 503], "the other is asked to come back, in case this one dies");
+  assert.deepEqual(await w.post(RED, await w.token()), { status: 200, sent: 0, already: true });
   assert.equal(w.all().length, 1);
 });
 
@@ -262,14 +263,91 @@ test("nothing sent is not remembered as sent: a try that reached nobody can be m
   assert.equal((await w.post({ ...RED, kind: "still-red" }, await w.token())).sent, 1);
 });
 
+/** The world's gateway with one call to an object failing: `fails(op, fields)` says which. */
+function failing(env, fails) {
+  const space = env.WORKSPACE_STORE;
+  const wrap = (stub) =>
+    new Proxy(stub, {
+      get: (target, name) =>
+        name !== "fetch"
+          ? Reflect.get(target, name)
+          : async (...args) => {
+              const request = new Request(...args);
+              if (await fails(request.clone())) throw new Error("the object went away");
+              return await target.fetch(request);
+            },
+    });
+  return { ...env, WORKSPACE_STORE: new Proxy(space, { get: (target, name) => (name === "get" ? (...args) => wrap(target.get(...args)) : typeof target[name] === "function" ? target[name].bind(target) : target[name]) }) };
+}
+
+test("a try that died after its claim: the next ones are told to come back, and one takes it over", async () => {
+  const w = await world();
+  assert.equal(await w.index.claim({ run: RED.run, kind: "red", now: START }), "yours");
+  w.clock.now += 15_000;
+  assert.equal((await w.post(RED, await w.token())).status, 503, "not told it was sent: nobody was");
+  assert.equal(w.all().length, 0);
+  w.clock.now = START + 225_000;
+  assert.deepEqual(await w.post(RED, await w.token()), { status: 200, sent: 1 });
+});
+
+test("GitHub's keys can't be read: come back later, not a refusal", async () => {
+  const w = await world();
+  const signing = async () => {
+    throw new KeysUnread("GitHub's signing keys could not be read");
+  };
+  const answer = await w.post(RED, await w.token(), { signing });
+  assert.equal(answer.status, 503);
+  assert.match(answer.error, /keys could not be read; nothing was sent/);
+  assert.equal((await w.post(RED, await w.token())).sent, 1);
+});
+
+test("a key list that is down, broken or empty is not kept, and is not a refusal", async (t) => {
+  const answers = [() => Promise.reject(new Error("no route")), () => new Response("busy", { status: 503 }), () => new Response("<html>"), () => Response.json({ keys: [] }), () => Response.json({ keys: [{ kid: "k1" }] })];
+  t.mock.method(globalThis, "fetch", async () => await answers.shift()());
+  for (let i = 0; i < 4; i += 1) await assert.rejects(githubKeys(), KeysUnread);
+  assert.deepEqual(await githubKeys(), [{ kid: "k1" }]);
+});
+
+test("one bot told and the DevOps lead not: the job hears it isn't finished, and the next try tells only the lead", async () => {
+  const w = await world();
+  const lead = `notes/${w.idAt("organization/positions/devops/about.md")}.md`;
+  await w.team.objects.put(lead, seat(6, "human", "unora"));
+  const both = { ...RED, suspects: [A, B] };
+  const half = await w.post(both, await w.token());
+  assert.equal(half.status, 503);
+  assert.match(half.error, /not everyone was told yet/);
+  assert.equal(w.lines(TEX_BOX).length, 1);
+  await w.team.objects.put(lead, seat(6, "bot", "basher"));
+  assert.deepEqual(await w.post(both, await w.token()), { status: 200, sent: 1 });
+  assert.equal(w.lines(TEX_BOX).length, 1, "the bot already told is not written to again");
+  assert.equal(w.lines(LEAD_BOX).length, 1);
+  assert.deepEqual(await w.post(both, await w.token()), { status: 200, sent: 0, already: true });
+});
+
+test("the mail went out and marking it sent failed: the next try sends nothing twice", async () => {
+  const w = await world();
+  let lost = 0;
+  const env = failing(w.env, async (request) => {
+    const done = JSON.stringify([...request.headers]).includes("redmain.done") || request.url.includes("redmain.done");
+    if (done) lost += 1;
+    return done;
+  });
+  assert.equal((await w.post(RED, await w.token(), { env })).status, 503);
+  assert.equal(lost, 1, "the failure was the one meant");
+  assert.equal(w.lines(TEX_BOX).length, 1);
+  assert.deepEqual(await w.post(RED, await w.token()), { status: 200, sent: 0, already: true });
+  assert.equal(w.all().length, 1);
+  assert.equal(await w.index.claim({ run: RED.run, kind: "red", now: START + 86_400_000 }), "sent");
+});
+
 test("a claim nobody finished is given up after two minutes; one that was sent never is", async () => {
   const w = await world();
-  assert.equal(await w.index.claim({ run: "9", kind: "red", now: START }), true);
-  assert.equal(await w.index.claim({ run: "9", kind: "red", now: START + CLAIM_MS - 1 }), false);
-  assert.equal(await w.index.claim({ run: "9", kind: "red", now: START + CLAIM_MS }), true);
+  assert.equal(await w.index.claim({ run: "9", kind: "red", now: START }), "yours");
+  assert.equal(await w.index.claim({ run: "9", kind: "red", now: START + CLAIM_MS - 1 }), "held");
+  assert.equal(await w.index.claim({ run: "9", kind: "red", now: START + CLAIM_MS }), "yours");
   await w.index.done({ run: "9", kind: "red" });
   await w.index.release({ run: "9", kind: "red" });
-  assert.equal(await w.index.claim({ run: "9", kind: "red", now: START + 90 * 86_400_000 }), false);
+  assert.equal(await w.index.claim({ run: "9", kind: "red", now: START + 90 * 86_400_000 }), "sent");
 });
 
 test("before the first usage run, and where the deployment has no such mail, nothing is sent", async () => {

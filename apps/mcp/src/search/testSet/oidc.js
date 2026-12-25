@@ -27,14 +27,17 @@ export class Refused extends Error {
   }
 }
 
+/** GitHub's keys couldn't be read, so nothing is known about the token yet: a caller may try again. */
+export class KeysUnread extends Refused {}
+
 let cached = null;
 /** GitHub's signing keys, kept ten minutes. */
 export async function githubKeys() {
   if (cached && Date.now() - cached.at < 600_000) return cached.keys;
-  const res = await fetch(JWKS_URL);
-  if (!res.ok) throw new Refused("GitHub's signing keys could not be read");
-  const body = await res.json();
-  cached = { at: Date.now(), keys: Array.isArray(body?.keys) ? body.keys : [] };
+  const res = await fetch(JWKS_URL).catch(() => null);
+  const body = res?.ok ? await res.json().catch(() => null) : null;
+  if (!Array.isArray(body?.keys) || body.keys.length === 0) throw new KeysUnread("GitHub's signing keys could not be read");
+  cached = { at: Date.now(), keys: body.keys };
   return cached.keys;
 }
 

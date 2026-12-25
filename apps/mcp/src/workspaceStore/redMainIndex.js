@@ -40,8 +40,8 @@ export function redMainIndex(env) {
     home: async () => (await ask(OPS.HOME)).home ?? null,
     /** True the first time this token is used, false ever after. */
     spend: async ({ token, until, now }) => (await ask(OPS.SPEND, { token, until, now })).fresh === true,
-    /** True when this run and kind is the caller's to send. */
-    claim: async ({ run, kind, now }) => (await ask(OPS.CLAIM, { run, kind, now })).claimed === true,
+    /** `yours` to send, `sent` already, or `held` by a try that hasn't finished. */
+    claim: async ({ run, kind, now }) => (await ask(OPS.CLAIM, { run, kind, now })).claim,
     done: async ({ run, kind }) => await ask(OPS.DONE, { run, kind }),
     release: async ({ run, kind }) => await ask(OPS.RELEASE, { run, kind }),
   };
@@ -76,9 +76,10 @@ export function serveRedMainIndex(sql, op, fields) {
   if (op === OPS.CLAIM) {
     if (!Number.isSafeInteger(fields.now)) return refused("a claim has a time");
     const held = all(sql.exec("SELECT at, done FROM red_main_sent WHERE run = ? AND kind = ?", fields.run, fields.kind))[0];
-    if (held && (Number(held.done) === 1 || Number(held.at) > fields.now - CLAIM_MS)) return Response.json({ claimed: false });
+    if (held && Number(held.done) === 1) return Response.json({ claim: "sent" });
+    if (held && Number(held.at) > fields.now - CLAIM_MS) return Response.json({ claim: "held" });
     sql.exec("INSERT OR REPLACE INTO red_main_sent (run, kind, at, done) VALUES (?, ?, ?, 0)", fields.run, fields.kind, fields.now);
-    return Response.json({ claimed: true });
+    return Response.json({ claim: "yours" });
   }
   if (op === OPS.DONE) sql.exec("UPDATE red_main_sent SET done = 1 WHERE run = ? AND kind = ?", fields.run, fields.kind);
   // Only an unfinished claim is given back: what was sent stays sent.
