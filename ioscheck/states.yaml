@@ -1,0 +1,46 @@
+# What a person sees besides success: the menu over the keyboard, an upload under way, one that dropped, one too big.
+appId: lc.context.mobile
+---
+- launchApp: { stopApp: true }
+- openLink: "context://e2e-fixture?screen=agent-mail&at=ios"
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: { id: "agent-mail-chat-.*" }, timeout: 60000 }
+- tapOn: { id: "agent-mail-chat-.*", index: 0 }
+- tapOn: { id: "agent-mail-topic-.*", index: 0 }
+- extendedWaitUntil: { visible: { id: "agent-mail-attach" }, timeout: 20000 }
+- tapOn: { id: "agent-mail-words" }
+- inputText: "From the slipway"
+- takeScreenshot: states-1-keyboard
+- tapOn: { id: "agent-mail-attach" }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: states-2-menu-keyboard
+- runScript: { file: mode.js, env: { MODE: "slow" } }
+- tapOn: "Photos"
+- waitForAnimationToEnd: { timeout: 8000 }
+- tapOn: { id: "PXGGridLayout-Info", index: 0 }
+- tapOn: { text: "Add|Done|Add \\(.*" }
+- extendedWaitUntil: { visible: "Uploading", timeout: 10000 }
+- takeScreenshot: states-3-uploading
+- extendedWaitUntil: { notVisible: "Uploading", timeout: 60000 }
+- runScript: { file: mode.js, env: { MODE: "drop" } }
+- tapOn: { id: "agent-mail-attach" }
+- tapOn: "Photos"
+- waitForAnimationToEnd: { timeout: 8000 }
+- tapOn: { id: "PXGGridLayout-Info", index: 1 }
+- tapOn: { text: "Add|Done|Add \\(.*" }
+- extendedWaitUntil: { visible: { id: "agent-mail-attached-retry" }, timeout: 60000 }
+- takeScreenshot: states-4-failed
+- runScript: { file: mode.js, env: { MODE: "ok" } }
+- tapOn: { id: "agent-mail-attached-retry" }
+- extendedWaitUntil: { notVisible: { id: "agent-mail-attached-retry" }, timeout: 60000 }
+- extendedWaitUntil: { notVisible: "Uploading", timeout: 60000 }
+- takeScreenshot: states-5-tried-again
+- tapOn: { id: "agent-mail-attach" }
+- tapOn: "Files"
+- waitForAnimationToEnd: { timeout: 8000 }
+- tapOn: { text: "Browse", optional: true }
+- tapOn: { text: "On My iPhone", optional: true }
+- tapOn: { text: "harbour-plans.*" }
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: ".*is over 10 MB.*", timeout: 30000 }
+- takeScreenshot: states-6-refused

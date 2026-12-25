@@ -30,3 +30,4 @@ png(`${dir}/screenshot.png`, 1179, 2556, (x, y) => ((y >> 6) % 2 ? [245, 235, 21
 png(`${dir}/big.png`, 4032, 3024, () => [grain(), grain(), grain()]);
 for (const name of ["photo", "big"]) execFileSync("sips", ["-s", "format", "jpeg", "-s", "formatOptions", "90", `${dir}/${name}.png`, "--out", `${dir}/${name}.jpg`]);
 writeFileSync(`${dir}/tide-table.pdf`, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+writeFileSync(`${dir}/harbour-plans.pdf`, Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(11 * 1024 * 1024, 32)]));
