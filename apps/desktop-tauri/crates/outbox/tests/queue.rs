@@ -607,3 +607,75 @@ fn an_owner_that_cannot_be_read_holds_the_meeting_and_keeps_it() {
     assert!(test.pass(|_| sent()).is_empty());
     assert_eq!(test.shelf.status().pending, 1);
 }
+
+#[test]
+fn a_meeting_keeps_its_owner_after_everything_has_gone() {
+    let mut test = Test::new();
+    // Whoever it is, before the gateway has named the account.
+    test.connect(person("ana-1", None));
+    whole_meeting(&test, A);
+    assert_eq!(test.pass(|_| sent()).len(), 4);
+    test.connect(ana());
+    test.pass(|_| sent());
+    assert_eq!(test.file()["entries"], json!([]));
+    test.restart();
+    test.connect(person("ben-1", Some("ben")));
+    test.queue(A, Kind::Notes, json!({ "notes": "more" }));
+    test.queue(B, Kind::Notes, json!({ "notes": "his own" }));
+    assert_eq!(test.wait(MINUTE, |_| sent()), [format!("{B}:notes")]);
+    test.connect(person("ana-2", Some("ana")));
+    assert_eq!(test.pass(|_| sent()), [format!("{A}:notes")]);
+
+    // Deleting it takes what is waiting and not whose it was.
+    test.shelf.forget(A).unwrap();
+    test.connect(person("ben-1", Some("ben")));
+    test.queue(A, Kind::Finalize, json!({}));
+    assert!(test.pass(|_| sent()).is_empty());
+}
+
+#[test]
+fn whose_a_recording_is_can_be_said_before_it_has_written_anything() {
+    let mut test = Test::new();
+    let ben = person("ben-1", Some("ben"));
+    test.shelf.belongs(A, Some(&ana())).unwrap();
+    test.shelf.belongs(A, Some(&ben)).unwrap();
+    // Nobody was connected.
+    test.shelf.belongs(B, None).unwrap();
+    test.restart();
+    test.connect(ben);
+    whole_meeting(&test, A);
+    whole_meeting(&test, B);
+    assert!(test.pass(|_| sent()).is_empty());
+    test.connect(ana());
+    let log = test.pass(|_| sent());
+    assert_eq!(log.len(), 4);
+    assert!(log.iter().all(|id| id.starts_with(A)));
+}
+
+#[test]
+fn owners_come_with_the_queue_from_the_old_apps_folder() {
+    let old = Test::new();
+    whole_meeting(&old, A);
+    old.pass(|_| sent());
+    let test = Test::new();
+    test.shelf.adopt(old.dir.path()).unwrap();
+    test.connect(person("ben-1", Some("ben")));
+    test.queue(A, Kind::Notes, json!({ "notes": "more" }));
+    assert!(test.pass(|_| sent()).is_empty());
+}
+
+#[test]
+fn owners_that_cannot_be_read_do_not_cost_a_meeting() {
+    let test = Test::new();
+    test.queue(A, Kind::Notes, json!({ "notes": "kept" }));
+    let path = test.dir.path().join("outbox.json");
+    let mut file = test.file();
+    file["owners"] = json!("damaged");
+    fs::write(&path, file.to_string()).unwrap();
+    let test = Test::on(test.dir);
+    assert!(matches!(
+        test.events.lock().unwrap()[..],
+        [Event::Damaged(_)]
+    ));
+    assert_eq!(test.pass(|_| sent()), [format!("{A}:notes")]);
+}

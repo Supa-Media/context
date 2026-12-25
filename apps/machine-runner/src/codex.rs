@@ -55,6 +55,7 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
     a.extend(["--json".into(), "--skip-git-repo-check".into()]);
     if p.brought {
         a.push(crate::logins::CODEXS_ARG.into());
+        a.extend(crate::logins::CODEXS_OFF.iter().map(|w| w.to_string()));
     }
     if let Some(model) = p.model {
         a.extend(["--model".into(), model.into()]);
@@ -87,6 +88,10 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
         format!("mcp_servers.context.command={exe}"),
         "-c".into(),
         format!("mcp_servers.context.args=[\"mcp-proxy\", \"--grant-file\", {grant}, \"--endpoint\", {endpoint}]"),
+        // Nobody is there to say yes to a call, and `codex exec` cancels one that may write (seen on 0.180). What the
+        // run may do in Context is its grant's to say.
+        "-c".into(),
+        "mcp_servers.context.default_tools_approval_mode=\"approve\"".into(),
     ]);
     a.push(if p.prompt_on_stdin {
         "-".into()
@@ -326,10 +331,19 @@ mod tests {
             ..p
         });
         assert_eq!(&r[..3], &["exec", "resume", "t1"]);
+        for turn in [&a, &r] {
+            assert!(turn.contains(
+                &"mcp_servers.context.default_tools_approval_mode=\"approve\"".to_string()
+            ));
+        }
         assert!(!r.join(" ").contains("--cd"));
         // `codex exec resume` refuses `--sandbox`, and without the setting it would take the person's own default.
         assert!(!r.join(" ").contains("--sandbox"));
         assert!(r.contains(&"sandbox_mode=\"workspace-write\"".to_string()));
+        // On the environment's login the person's own settings could send the run round the forwarder.
+        assert!(!a.contains(&crate::logins::CODEXS_ARG.to_string()));
+        let brought = args(&CodexPlan { brought: true, ..p });
+        assert!(brought.contains(&crate::logins::CODEXS_ARG.to_string()));
         let words = args(&CodexPlan {
             prompt_on_stdin: true,
             ..p

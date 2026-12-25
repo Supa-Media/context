@@ -92,6 +92,7 @@ test/setAreaCharacter.test.mjs
 test/botHookUpload.test.mjs
 test/botRunnerCards.test.mjs
 test/reportProblem.test.mjs
+test/routineRunNow.test.mjs
 test/routineSignal.test.mjs
 test/routines.test.mjs
 test/routinesTexRoot.test.mjs
@@ -842,3 +843,4 @@ test/loginRuns.test.mjs
 test/loginOut.test.mjs
 test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs
+test/loginCodex.test.mjs

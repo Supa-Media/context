@@ -25,7 +25,7 @@ const good = {
   compare: "behind",
 };
 
-function publish(change = {}, { sums = (text) => text, linux = LINUX, newest = "0.2.4" } = {}) {
+function publish(change = {}, { sums = (text) => text, linux = LINUX, deb = "0.2.99", newest = "0.2.4" } = {}) {
   const work = mkdtempSync(join(tmpdir(), "publish-"));
   const run = { ...good, ...change };
   const tool = (name, body) => writeFileSync(join(work, "bin", name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
@@ -45,7 +45,7 @@ function publish(change = {}, { sums = (text) => text, linux = LINUX, newest = "
     esac`,
   );
   tool("git", `echo "0 refs/tags/v${newest}"`);
-  tool("dpkg-deb", "echo 0.2.99");
+  tool("dpkg-deb", `echo ${deb}`);
   tool("curl", `echo "version: 0.2.99"`);
   const env = { ...process.env, PATH: `${join(work, "bin")}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r", GH_TOKEN: "none", MAC_SUMS: join(work, "sums"), DRY_RUN: "" };
   const { status, stdout, stderr } = spawnSync("bash", [SCRIPT, "1"], { env, encoding: "utf8" });
@@ -68,6 +68,7 @@ const refused = {
   "a run that a push started": [{ event: "push" }, /not started by hand/],
   "a run that made too few files": [{}, /did not make the eight files/, { linux: LINUX.slice(1) }],
   "a run that made something more": [{}, /did not make the eight files/, { linux: [...LINUX, "extra.txt"] }],
+  "a Linux package of another version": [{}, /\.deb is not 0\.2\.99/, { deb: "0.2.98" }],
   "a version that is already out": [{}, /is not above/, { newest: "0.2.99" }],
   "a version older than the newest": [{}, /is not above/, { newest: "0.3.0" }],
   "Mac files nobody checked": [{}, /signature was checked/, { sums: () => "" }],

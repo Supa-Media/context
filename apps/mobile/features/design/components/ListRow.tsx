@@ -23,6 +23,8 @@ const REACH = 12;
 const GAP = 14;
 /** A person's or a workspace's round picture at the start of a row. */
 export const ROW_FACE = 26;
+/** Where a row with a face or an icon starts its words, for a line of the list that is not a row. */
+export const ROW_WORDS = ROW_FACE + GAP;
 /** An icon's column is a face's, so the names in a list line up whichever a row has. */
 const ROW_ICON = ROW_FACE;
 
@@ -67,7 +69,7 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
   const touch = densityFor(useWindowDimensions().width) === "compact";
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const start = face !== undefined ? ROW_FACE + GAP : icon !== undefined ? ROW_ICON + GAP : 0;
+  const start = face !== undefined || icon !== undefined ? ROW_WORDS : 0;
   const justPicked = useTurnedOn(picked);
   const name = (
     <Text numberOfLines={oneLine ? 1 : 2} style={[styles.name, touch && styles.nameTouch, fresh && styles.fresh, picked && styles.picked]}>
@@ -124,7 +126,8 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
       testID={testID}
     >
       {body}
-      <FocusRing visible={focused} radius={radii.control} />
+      {/* Inside: a `ListGroup` cuts at its rows' edges, and showed only the ring's foot. */}
+      <FocusRing visible={focused} radius={radii.control} inside />
     </Pressable>
   );
 }

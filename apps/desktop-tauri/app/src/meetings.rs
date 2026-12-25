@@ -38,6 +38,15 @@ impl MeetingQueue for Queue {
             .map_err(|error| error.to_string())
     }
 
+    fn belongs(&self, session_id: &str, owner: Option<&Owner>) -> Result<(), String> {
+        let kept = self.0.belongs(session_id, owner);
+        kept.map_err(|error| error.to_string())
+    }
+
+    fn would_know(&self, started_at_ms: i64) -> bool {
+        self.0.would_know(started_at_ms)
+    }
+
     fn request_drain(&self) {
         self.0.request_drain();
     }
