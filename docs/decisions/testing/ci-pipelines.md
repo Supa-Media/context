@@ -9,8 +9,10 @@ _Asked for by Dev2, 2026-12-24: "why can't we just have 1 workflow that is the
 same as pnpm check"._ A pull request waits for one job, `Merge check`
 (`merge-check.yml`), which runs `pnpm precheck` on one machine: every fast
 guard (leaked secrets, public values, keys near branch code), the app
-typecheck, the architecture check, and the gateway, mobile and Convex tests the
-change reaches, up to precheck's caps. It is the only name branch protection
+typecheck, the architecture check, the gateway's integration suite when the
+gateway or what it is built from changed (most of the privacy and tenant
+isolation tests, about ten seconds), and the gateway, mobile and Convex tests
+the change reaches, up to precheck's caps. It is the only name branch protection
 requires.
 
 Everything else runs on main, in `full-checks.yml`. One run goes at a time, and
@@ -25,8 +27,6 @@ about 30 more.
 **What a merge no longer proves.** These are found on main, after the merge and
 before a deploy:
 
-- the gateway's large suite (`test/test.mjs`), where most of the privacy and
-  tenant isolation tests are;
 - tests past precheck's caps (100 gateway, 150 mobile, 60 Convex files), and
   tests that depend on a file by a computed path;
 - the Convex deploy typecheck, lint, and the size of the web app's first load;

@@ -5,7 +5,8 @@
  * CI has been waited on.
  *
  * Three suites, each selected by its own rule and run only when a changed file
- * can reach it. Nothing here runs a full suite; a suite whose tests a change
+ * can reach it. Nothing here runs a full suite but the
+ * gateway's short integration file; a suite whose tests a change
  * does not reach is skipped, and the whole run is quick when nothing reaches any.
  *
  *  - gateway (apps/mcp): one import graph built from `test/unit.list`, read
@@ -45,6 +46,7 @@ import { appPackages, importsOf } from "./import-reach.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GATEWAY = "apps/mcp";
+const GATEWAY_SUITE = "apps/mcp/test/test.mjs";
 const MOBILE = "apps/mobile";
 const CONVEX = "apps/convex";
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
@@ -151,6 +153,17 @@ export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
     .map((file) => ({ file, distance: distance.get(file) }))
     .sort((a, b) => a.distance - b.distance || byPath(a.file, b.file));
   return { tests, total: graph.tests.length };
+}
+
+/**
+ * Does the change touch the gateway or anything it is built from? Then its
+ * integration suite (test/test.mjs, where most of the privacy and tenant
+ * isolation checks are) runs whole: it is one file of about ten seconds, and
+ * it is the one no merge should skip.
+ */
+export function reachesGatewaySuite(root, changed) {
+  const watched = [...workspacePaths(["@context/mcp"], root), "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc", "patches/**"];
+  return changed.filter((file) => watched.some((pattern) => matches(file, pattern)));
 }
 
 /** Does any changed file fall under this suite's list in .github/change-filters.yml? */
@@ -319,7 +332,7 @@ function runInherit(command, args, cwd) {
 }
 
 /**
- * Runs the three suites one after another (each runner already uses every
+ * Runs the suites one after another (each runner already uses every
  * core, and precheck runs this beside its typecheck). Prints one line per suite
  * saying what it reached and ran, and returns 1 when a suite that ran failed or
  * could not select its tests, else 0.
@@ -335,7 +348,7 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
       return false;
     }
     const of = total === undefined ? `${reached.length} test files reached` : `${reached.length} of ${total} test files reached`;
-    const more = left > 0 ? `, ${left} more reached are left to CI` : "";
+    const more = left > 0 ? `, ${left} more reached are left to the full checks` : "";
     log(`precheck tests: ${name} — ${of}, running ${run.length}${more}`);
     if (dryRun) {
       for (const file of run) {
@@ -347,6 +360,15 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
   };
 
   const suites = [
+    {
+      name: "gateway integration",
+      whole: true,
+      select() {
+        if (!existsSync(join(root, GATEWAY_SUITE))) return { skipped: `${GATEWAY_SUITE} is not in this checkout` };
+        return { reached: reachesGatewaySuite(root, changed) };
+      },
+      runner: () => runInherit(process.execPath, ["test/run.mjs", "integration"], join(root, GATEWAY)),
+    },
     {
       name: "gateway",
       cap: CAPS.gateway,
@@ -379,6 +401,13 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
     },
   ];
 
+  const timed = async (suite, files) => {
+    const started = Date.now();
+    const code = await suite.runner(files);
+    log(`precheck tests: ${suite.name} ${code === 0 ? "passed" : "failed"} in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    return code === 0;
+  };
+
   for (const suite of suites) {
     let picked;
     try {
@@ -394,16 +423,17 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
       report(suite.name, { skipped: picked.skipped ?? "no changed file reaches it" });
       continue;
     }
+    if (suite.whole) {
+      log(`precheck tests: ${suite.name} — ${picked.reached.length} changed file(s) reach it, running it whole`);
+      if (!dryRun && !(await timed(suite, []))) failed.push(suite.name);
+      continue;
+    }
     // The reached list is what the reach rules returned; the cap decides what runs here.
     const { run, left } = rankAndCap(picked.reached, changed, suite.cap);
     const distances = new Map(picked.reached.filter((test) => typeof test !== "string").map((test) => [test.file, test.distance]));
     const shown = report(suite.name, { reached: picked.reached, total: picked.total, run, left, distances });
     if (!shown || dryRun) continue;
-    const started = Date.now();
-    const code = await suite.runner(run);
-    const seconds = ((Date.now() - started) / 1000).toFixed(1);
-    log(`precheck tests: ${suite.name} ${code === 0 ? "passed" : "failed"} in ${seconds}s`);
-    if (code !== 0) failed.push(suite.name);
+    if (!(await timed(suite, run))) failed.push(suite.name);
   }
 
   if (failed.length) {
