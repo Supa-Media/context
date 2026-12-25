@@ -365,6 +365,8 @@ export function workspaceMachines(sql, deps = {}) {
     run,
     liveRuns,
     /** Every run kept for a job, whoever asked for it and on whichever computer. */
+    /** Whether a run here, live or ended, was handed the grant with this hash: written before the runner is sent it. */
+    grantGiven: (hash) => all(sql.exec("SELECT 1 AS yes FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? LIMIT 1", hash)).length > 0,
     runsOfJob: (jobId) => (typeof jobId === "string" && ID.test(jobId) ? all(sql.exec("SELECT row, state FROM ws_machine_runs WHERE job = ?", jobId)).map(runOf) : []),
     list: () => all(sql.exec("SELECT row FROM ws_machines WHERE gone = 0 ORDER BY id")).map((row) => rowOf(JSON.parse(row.row))),
 

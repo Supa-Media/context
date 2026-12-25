@@ -41,7 +41,10 @@ the run that asks).
 - **The helper's grant** is one more run grant of that bot. It is never made from its person's grant, so a bot reaches
   no computer through its person, and it is not the asking run's, so either may end without the other. Its hash is
   kept with the run, and every end names it: a cancel, a read of an ended run, a newer part, a start that failed.
-- **Who may read, tell or end it:** that bot. Another bot, a helper and the person's own texts get `unknown_run`. The
+- **A helper starts, reads and ends nothing.** Its grant looks just like its bot's own, so every bot's call here is first
+  held against the grants this workspace's runs were handed (`ws.machine.given`), and a helper's is `forbidden`. Without
+  that, a helper somebody took over could start the next before its own hour was up, for ever. No answer is a refusal.
+- **Who may read, tell or end it:** that bot. Another bot and the person's own texts get `unknown_run`. The
   texts can't stop it because they could not take back its grant, and would be told it was over when it was not.
 - A cancel asks no flag and reads no card, so a bot paused, renamed or switched off mid-run never leaves a grant live.
 - A bot speaks to its helper as itself and can't interrupt a step. It can end the run.
