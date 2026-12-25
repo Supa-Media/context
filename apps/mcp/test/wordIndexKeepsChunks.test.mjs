@@ -108,6 +108,8 @@ test("after every kind of change the index holds and answers what one built from
     ["a line added at the end", () => (text += "\nzebra last\n")],
     ["a passage inserted near the top", () => (text = text.replace(line(2), `${line(2)}\n\nA new zebra passage, put in here.`))],
     ["a new title over the same words", () => (text = text.replace("# Plan", "# Zebra"))],
+    ["a heading below the title, and nothing else", () => (text = text.replace(line(50), `## Lamps\n${line(50)}`))],
+    ["that heading renamed", () => (text = text.replace("## Lamps", "## Zebra lamps"))],
     ["a tag added", () => (text = `---\ntags: [zebra]\n---\n${text}`)],
     ["renamed", () => kept.place((path = "plans/zebra lamp.md"))],
     ["made private with the same text", () => kept.share((folders = []))],
