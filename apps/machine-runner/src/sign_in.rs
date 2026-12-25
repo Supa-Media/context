@@ -38,6 +38,7 @@ fn link_hosts(tool: Tool) -> &'static [&'static str] {
     match tool {
         Tool::Claude => &["claude.com", "claude.ai", "anthropic.com"],
         Tool::Codex => &["openai.com", "chatgpt.com"],
+        Tool::Antigravity | Tool::Pi => &[],
     }
 }
 
@@ -46,6 +47,7 @@ pub fn command(tool: Tool) -> Option<(&'static str, &'static [&'static str])> {
     match tool {
         Tool::Claude => Some(("claude", &["auth", "login"])),
         Tool::Codex => Some(("codex", &["login", "--device-auth"])),
+        Tool::Antigravity | Tool::Pi => None,
     }
 }
 
