@@ -91,6 +91,23 @@ test("a run is said once, renewed every five minutes, and said again as it ends"
   assert.equal(bot.alarm(), null, "a bot with nothing wrong sets no alarm of its own");
 });
 
+test("a coordinator's header is the model its turns run on, for the rest of that run, and its backup is still the run's", async () => {
+  const bot = fake();
+  const HAIKU = "claude-haiku-5-5";
+  running(bot, { coordinator: true });
+  await sendState(bot.runner, { now: NOW });
+  await sendState(bot.runner, { now: NOW + 1, model: HAIKU });
+  await sendState(bot.runner, { now: NOW + 2 });
+  assert.deepEqual(bot.states().map(({ health }) => [health.running.model, health.running.backup]), [["claude-opus-5-6", false], [HAIKU, false]], "an object that woke mid-run does not go back to the card's");
+  assert.equal(bot.data.get("stateSent").lastRun.model, "claude-opus-5-6");
+  running(bot, { coordinator: true, startedAt: NOW + 5 });
+  await sendState(bot.runner, { now: NOW + 5 });
+  assert.equal(bot.states().at(-1).health.running.model, "claude-opus-5-6", "another run's word is not this one's");
+  running(bot);
+  await sendState(bot.runner, { now: NOW + 6, model: HAIKU });
+  assert.equal(bot.states().at(-1).health.running.model, "claude-opus-5-6", "only a coordinator's turns have a model of their own");
+});
+
 test("codes only: no error text, name, sign-in or line of mail is in what is sent", async () => {
   const bot = fake();
   bot.data.set("lastError", "secret words from a crash");

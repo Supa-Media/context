@@ -5,7 +5,8 @@ import { writeClipboard } from "../../design/clipboard";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { ViewProps } from "./TexPageBody";
 import { Hint, SubPage, T, pageStyles, useWide } from "./TexPageParts";
-import { Button, ButtonRow, DotLine, GlyphSquare } from "./TexMachineParts";
+import { Icon } from "../../design/components/Icon";
+import { Button, ButtonRow, DotLine, machineIcon } from "./TexMachineParts";
 import { pairingFacts } from "./texMachineFormat";
 import type { Read } from "./texPageSource";
 import type { MachinesPage, Pairing } from "./texMachineTypes";
@@ -68,7 +69,7 @@ export function ConnectPage({ source, page, chat, go }: ViewProps) {
     return (
       <SubPage title="Connect a machine" testID="tex-connect">
         <View style={[card, styles.pair]}>
-          <T size={22} serif line={1.25}>
+          <T size={20} serif weight="600" line={1.25}>
             {`Approve ${pairing.name}?`}
           </T>
           <View style={{ gap: 6 }}>
@@ -99,8 +100,8 @@ export function ConnectPage({ source, page, chat, go }: ViewProps) {
       testID="tex-connect"
     >
       <View style={[styles.paths, wide ? styles.pathsWide : null]}>
-        <View style={[card, styles.path]} testID="tex-connect-mac">
-          <Heading glyph="laptop" title="A Mac with the Context app" />
+        <View style={[card, styles.path, wide ? styles.pathWide : null]} testID="tex-connect-mac">
+          <Heading title="A Mac with the Context app" />
           <T size={13} tone="muted" line={1.5}>
             On that Mac, open Settings › Tex and turn on{" "}
             <T size={13} weight="600" tone="text2" line={1.5}>
@@ -110,8 +111,8 @@ export function ConnectPage({ source, page, chat, go }: ViewProps) {
           </T>
         </View>
 
-        <View style={[card, styles.path]} testID="tex-connect-cli">
-          <Heading glyph="terminal" title="Another computer" />
+        <View style={[card, styles.path, wide ? styles.pathWide : null]} testID="tex-connect-cli">
+          <Heading title="Another computer" />
           <T size={13} tone="muted" line={1.5}>
             Any Mac, Linux computer or server. Run this there:
           </T>
@@ -126,7 +127,7 @@ export function ConnectPage({ source, page, chat, go }: ViewProps) {
           <T size={13} tone="muted" line={1.5}>
             It prints a short code. You approve it here.{" "}
             <Link href={GUIDE_HREF} style={{ color: colors.noteLink }} testID="tex-connect-guide">
-              Every step, and instructions for your agent ›
+              Every step, and instructions for your agent
             </Link>
           </T>
           <View style={styles.pinned}>
@@ -142,13 +143,13 @@ export function ConnectPage({ source, page, chat, go }: ViewProps) {
   );
 }
 
-/** A path card's heading: the tinted icon square, then the title at 15 semibold. */
-function Heading({ glyph, title }: { glyph: "laptop" | "terminal"; title: string }) {
+/** A path card's heading: its icon, then the title in bold. */
+function Heading({ title }: { title: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.heading}>
-      <GlyphSquare glyph={glyph} />
-      <T size={15} weight="600" style={{ flex: 1, minWidth: 0 }}>
+      <Icon name={machineIcon("machine")} size={20} />
+      <T weight="600" style={{ flex: 1, minWidth: 0 }}>
         {title}
       </T>
     </View>
@@ -159,10 +160,11 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     paths: { gap: 12 },
     pathsWide: { flexDirection: "row", alignItems: "stretch" },
-    path: { flex: 1, minWidth: 0, padding: 16, gap: 10 },
+    path: { minWidth: 0, gap: 10 },
+    pathWide: { flex: 1 },
     heading: { flexDirection: "row", alignItems: "center", gap: 10 },
     /** Pushes the button to the card's foot, so the two cards' buttons share a line. */
     pinned: { marginTop: "auto", paddingTop: 6, alignSelf: "flex-start" },
     code: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, padding: 10, backgroundColor: colors.surface2 },
-    pair: { padding: 16, gap: 12 },
+    pair: { gap: 12 },
   });

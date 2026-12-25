@@ -113,8 +113,13 @@ The card is `files/comments/popover.ts`; it sits 8px under the words (under a
 pending edit's new words, when there is one) and opens above them when the
 pane has no room below.
 
-Selecting words shows a toolbar with exactly two icons: Comment (⌘M, Ctrl+M)
-and Tex (⌘L, Ctrl+L) (`seltool.ts`). The Tex icon opens the same thread
+Selecting words shows a bar with exactly two buttons, each a drawn icon and its
+word: Comment (⌘M, Ctrl+M) and Ask Tex (⌘L, Ctrl+L) (`seltool.ts`,
+`selectionBar.ts`). It is the menus' paper with a thin edge, so it stands off
+the page in light as well as dark (Dev, 2026-12-24, replacing the beige box of
+two bare icons). On a table's cell the bar sits above the cell, and below it in
+the first row, because above would cover the column's name; the shortcuts are
+then only in the hover tip, so the bar stays short. Ask Tex opens the same thread
 prefilled "@Tex ", so the mini chat and comments are one thing (Dev2,
 2026-11-20); ⌘L at a bare caret opens a thread on a point. Any message that
 names @Tex, or any message in a thread Tex is already in that names nobody

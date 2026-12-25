@@ -26,16 +26,23 @@ export function sentryTotal(body) {
   return totals.every((total) => Number.isFinite(total)) ? totals.reduce((sum, total) => sum + total, 0) : null;
 }
 
-/** One row: all exceptions, then production web ones in the last day, and how many of those resolved to our source. */
+/**
+ * One row: all exceptions, then production web ones in the last day, how many of those resolved to our source, and the
+ * gateway's and incident inbox's own in the last day (they carry `$exception_source` and no environment), and how many
+ * of those resolved.
+ */
 export const POSTHOG_QUERY = `select count(),
   countIf(properties.app_env = 'production' and timestamp > now() - interval 1 day),
   countIf(properties.app_env = 'production' and timestamp > now() - interval 1 day
+    and replaceAll(toString(properties.$exception_list), ' ', '') like '%"resolved":true%'),
+  countIf(notEmpty(toString(properties.$exception_source)) and timestamp > now() - interval 1 day),
+  countIf(notEmpty(toString(properties.$exception_source)) and timestamp > now() - interval 1 day
     and replaceAll(toString(properties.$exception_list), ' ', '') like '%"resolved":true%')
   from events where event = '$exception' and timestamp > now() - interval 30 day`;
 
 export function posthogRow(body) {
   const row = body?.results?.[0];
-  return Array.isArray(row) && row.length === 3 && row.every((value) => Number.isFinite(value)) ? row : null;
+  return Array.isArray(row) && row.length === 5 && row.every((value) => Number.isFinite(value)) ? row : null;
 }
 
 async function ask(url, init, fetchImpl) {
@@ -66,6 +73,8 @@ export async function check(env, { fetchImpl = fetch, log = console.log } = {}) 
   if (row !== null) {
     log(`Production web errors in PostHog, last day: ${band(row[1])}`);
     log(`Any of those read back as our source: ${row[2] > 0 ? "yes" : "no"}`);
+    log(`Server errors in PostHog, last day: ${band(row[3])}`);
+    log(`Any server error read back as our source: ${row[4] > 0 ? "yes" : "no"}`);
   }
   if (before === null || row === null) {
     log("RESULT: NOT KNOWN. One of the two could not be read.");

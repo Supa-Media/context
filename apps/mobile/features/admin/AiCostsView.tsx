@@ -54,7 +54,7 @@ export function AiCostsView({ report, cloudflare, onOpenAccount }: AiCostsViewPr
   return (
     <View style={styles.section} testID="admin-ai-costs">
       {report.truncated ? (
-        <NoticeLine mark="!" tone="warn">
+        <NoticeLine tone="warn">
           This window has more activity than the tab reads at once, so these totals are a floor.
         </NoticeLine>
       ) : null}

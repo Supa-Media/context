@@ -6,8 +6,9 @@ pub const TRAFFIC_LIGHTS: (f64, f64) = (12.0, 16.0);
 pub const MIN_PAGE_WIDTH: f64 = 880.0;
 pub const MIN_HEIGHT: f64 = 480.0;
 pub const DEFAULT_SIZE: (f64, f64) = (1040.0, 760.0);
-/// Painted before the page is.
-pub const BACKGROUND: (u8, u8, u8) = (0x10, 0x0F, 0x0E);
+/// The console's own two grounds, painted before the page is.
+pub const LIGHT_GROUND: (u8, u8, u8) = (0xFF, 0xFD, 0xF9);
+pub const DARK_GROUND: (u8, u8, u8) = (0x10, 0x0F, 0x0E);
 
 /// Zooming in makes a page pixel bigger, so the floor grows with it.
 pub fn minimum_size(zoom: f64) -> (f64, f64) {

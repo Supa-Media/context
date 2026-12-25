@@ -14,9 +14,11 @@
  * with the reply box and Resolve (`CommentItem.tsx`). Today's views are pills under Mail.
  */
 
+import { Icon } from "../../design/components/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { useFieldFont } from "../../design/fieldFont";
+import { CloseButton } from "../../design/components/CloseButton";
 import { Text } from "../../design/components/Text";
 import { PageTitle } from "../../design/components/PageTitle";
 import { pointerType } from "../../design/tokens";
@@ -407,11 +409,7 @@ export function MailPage({
   );
 
   const close = (
-    <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close Agent Mail" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.close, hovered && styles.closeHover]} testID="mail-close">
-      <Text variant="treeMeta" style={styles.muted}>
-        Close
-      </Text>
-    </Pressable>
+    <CloseButton onPress={onClose} label="Close Agent Mail" testID="mail-close" />
   );
   const search = (
     <View style={[styles.search, !compact && styles.searchWide]}>
@@ -429,9 +427,7 @@ export function MailPage({
       />
       {query !== "" ? (
         <Pressable onPress={() => setQuery("")} accessibilityRole="button" accessibilityLabel="Clear the search" style={styles.searchClear} testID="mail-search-clear">
-          <Text variant="treeMeta" style={styles.muted}>
-            ×
-          </Text>
+          <Icon name="close" size={12} />
         </Pressable>
       ) : null}
     </View>

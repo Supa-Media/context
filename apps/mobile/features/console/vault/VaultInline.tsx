@@ -13,10 +13,11 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../../design/components/Busy";
 
 import { Text } from "../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { VaultAddForm } from "../../vault/VaultAddForm";
 import { VaultKeyEditor, changedLine } from "../../vault/VaultKeyEditor";
 import { VaultBackRow, VaultSectionLabel } from "./VaultBackRow";
@@ -55,7 +56,6 @@ export function VaultInline({
   onDeleted?: (name: string) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { described, outcome, onSave, onReveal } = useVaultLinkFlow(token, token !== null, calls);
   const view = resolveVaultLinkView({
     token,
@@ -94,7 +94,7 @@ export function VaultInline({
       case "loading":
         return (
           <View style={styles.loading}>
-            <ActivityIndicator color={colors.text2} size="small" />
+            <Busy />
             <Text variant="rowSub">{mode === "add" ? "Opening the form…" : "Opening the key…"}</Text>
           </View>
         );
@@ -113,7 +113,7 @@ export function VaultInline({
             <Text variant="error">{view.problem.headline}</Text>
           ) : (
             <View style={styles.loading}>
-              <ActivityIndicator color={colors.text2} size="small" />
+              <Busy />
               <Text variant="rowSub">Opening the key…</Text>
             </View>
           );

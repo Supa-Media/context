@@ -82,7 +82,7 @@ async function render(source: TexPageSource, start: Place = { chat: "me" }) {
 }
 
 const text = () => container.textContent ?? "";
-// A dropdown's list is drawn in a layer over the whole page (`TexSelect`), outside the page's own box.
+// A dropdown's list is drawn in a layer over the whole page (`TexSelect`, the kit's `Menu`), outside the page's own box.
 const byTestId = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 async function press(id: string) {
   const el = byTestId(id);
@@ -99,12 +99,12 @@ describe("the Tex page", () => {
       "3 on · next 8:00",
       "History",
       "Standup at 10 and the dentist at 3.",
-      "Open full history ›",
+      "Open full history",
       "Minions · 2 of 3 busy",
       "3 steps didn't work",
       "Needs your sign-in code",
       "Ready for the next job",
-      "Done · 20 min ago ›",
+      "Done · 20 min ago",
       "Show all 7 from this week",
       "Helped twice today · last: what to compare on maritime.sh",
       "Checked 3 emails today · 1 waiting for your yes",
@@ -117,7 +117,7 @@ describe("the Tex page", () => {
   test("the first screen has a way out", async () => {
     exits = 0;
     await render(fixtureSource());
-    expect(byTestId("tex-exit")?.textContent).toBe("‹ Notes");
+    expect(byTestId("tex-exit")?.textContent).toBe("Notes");
     await press("tex-exit");
     expect(exits).toBe(1);
   });
@@ -132,8 +132,10 @@ describe("the Tex page", () => {
     await render(fixtureSource());
     await press("tex-chat-picker");
     // The list is drawn over the whole page, not inside the header, where the tiles after it painted over it.
-    expect(byTestId("tex-chat-picker-menu")).not.toBeNull();
-    expect(container.contains(byTestId("tex-chat-picker-menu"))).toBe(false);
+    expect(byTestId("menu-root")).not.toBeNull();
+    expect(container.contains(byTestId("menu-root"))).toBe(false);
+    // Names only: a chat whose key is also an action (`me`) is not given that action's icon.
+    expect(byTestId("menu-root")!.querySelector("[data-icon]")).toBeNull();
     await press("tex-chat-picker-option-g-team");
     expect(text()).toContain("Tex in Team Night");
     expect(text()).toContain("5 people · working on 1 job");
@@ -162,7 +164,7 @@ describe("the Tex page", () => {
   test("a connected machine's heading opens its settings; Tex's cloud's does not", async () => {
     await render(machineFixtureSource("full"));
     expect(byTestId("tex-pool-settings-cloud")).toBeNull();
-    expect(byTestId("tex-pool-settings-m-mbp")?.textContent).toContain("Settings ›");
+    expect(byTestId("tex-pool-settings-m-mbp")?.textContent).toContain("Settings");
     await press("tex-pool-settings-m-mbp");
     expect(byTestId("tex-pool")).toBeNull();
     expect(text()).toContain("Your machines");

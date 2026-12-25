@@ -11,7 +11,7 @@
  * Both work in one workspace: this one, or the one `context` names. Both list through the same `listVisibleNoteKeys`
  * as `list_notes`, so a note this caller may not see is never listed, read, counted or quoted, and both leave the
  * archive out unless the prefix or glob names it, as search does. Grep runs in the workspace's object where its notes
- * live there, reading the whole workspace in one call (projects/grep-in-object in @supa); elsewhere it reads each note
+ * live there, over the whole workspace in one call (projects/grep-in-object in @supa); elsewhere it reads each note
  * through the search budget (`searchSubrequestBudget`), at most `GREP_NOTES_PER_CALL` notes a call. Either says where
  * to go on from (`cursor`, the last path read). Lines are matched by ripgrep's engine (`search/grepEngine.js`).
  *
@@ -123,11 +123,11 @@ function grepAnswer({ what, notes, scanned, encrypted, remaining, cursor, rules,
       notes.map(({ path, found }) => `${shownPath(path, rules, overrides, markPrivate)}\n${found.map(({ line, text }) => `  ${line}: ${text}`).join("\n")}`).join("\n\n")
     : cursor
       ? // A partial look must never read like a final no (Urkel, SUPA-213): agents grep to prove a thing is not written down.
-        `(no lines match ${what} yet; ${scanned}, ${remaining} not read, so this is not a final answer)`
+        `(no lines match ${what} yet; ${scanned}, ${remaining === null ? "with more to search" : `${remaining} not read`}, so this is not a final answer)`
       : `(no lines match ${what}; ${scanned})`;
   if (encrypted > 0) out += `\n\n[${encrypted} encrypted note${encrypted === 1 ? " was" : "s were"} not searched]`;
   if (cursor) {
-    out += `\n\n[more: ${remaining} note${remaining === 1 ? "" : "s"} not read yet; call search again with the same query and args, and cursor: ${JSON.stringify(cursor)}]`;
+    out += `\n\n[more: ${remaining === null ? "there are notes past this one still to search" : `${remaining} note${remaining === 1 ? "" : "s"} not read yet`}; call search again with the same query and args, and cursor: ${JSON.stringify(cursor)}]`;
   } else if (notes.length === 0) {
     out += "\n\nGrep matches the exact text (case ignored unless case: true), not its meaning: search without grep for that. The archive is left out unless prefix or files starts with it.";
   }
@@ -156,9 +156,12 @@ export async function toolGrepNotes(store, scope, rules, overrides, args = {}, {
     const answer = await store.objectGrep({ pattern: args.grep, regex, caseSensitive, folder: prefix, files, cursor: cursor || undefined, limit });
     if (answer?.error) return toolError(answer.error === "invalid pattern" ? "grep needs a pattern in query, at most 300 characters" : answer.error);
     if (answer && Array.isArray(answer.notes)) {
+      const shared = { what, notes: answer.notes, encrypted: answer.encrypted ?? 0, cursor: answer.cursor, rules, overrides, markPrivate };
+      // Answered from its index (`workspaceStore/grepIndex.js`), which reads only the notes that can match: there is no count of the rest.
+      if (answer.indexed === true) return grepAnswer({ ...shared, scanned: `searched every note${prefix || files ? " asked for" : ""}${cursor ? " from the cursor" : ""}${answer.cursor ? " up to the cursor below" : ""}`, remaining: null });
       const left = (Number.isFinite(answer.total) ? answer.total : 0) - (Number.isFinite(answer.before) ? answer.before : 0);
       const scanned = `read ${answer.read} of ${left} note${left === 1 ? "" : "s"}${cursor ? " from the cursor" : ""}`;
-      return grepAnswer({ what, notes: answer.notes, scanned, encrypted: answer.encrypted ?? 0, remaining: left - answer.read, cursor: answer.cursor, rules, overrides, markPrivate });
+      return grepAnswer({ ...shared, scanned, remaining: left - answer.read });
     }
   }
 

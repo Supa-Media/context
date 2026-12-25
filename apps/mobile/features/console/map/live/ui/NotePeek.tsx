@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, View } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
-import { Icon } from "../../../../design/components/Icon";
+import { CloseButton } from "../../../../design/components/CloseButton";
 import { Text } from "../../../../design/components/Text";
 import { fonts, space, pointerType } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -85,9 +85,7 @@ export function NotePeek({
         <Text style={styles.crumbs} numberOfLines={1}>
           {crumbs === "" ? page.book.workspace(peek.workspaceId) : isolateForDisplay(crumbs)}
         </Text>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close preview" style={[styles.close, compact && styles.closePhone]} testID="map-peek-close">
-          <Icon name="close" size={14} />
-        </Pressable>
+        <CloseButton onPress={onClose} label="Close preview" touch={compact} testID="map-peek-close" />
       </View>
       <Text style={styles.title} numberOfLines={2}>
         {title}
@@ -250,8 +248,6 @@ const makeStyles = (colors: Colors) =>
     grab: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, marginTop: 8, backgroundColor: colors.lineStrong },
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingLeft: 16, paddingRight: 8, paddingTop: 10 },
     crumbs: { flex: 1, fontFamily: fonts.body, fontSize: pointerType.meta, color: colors.frameMuted },
-    close: { width: 32, height: 32, borderRadius: radii.sm, alignItems: "center", justifyContent: "center" },
-    closePhone: { width: 44, height: 44, borderRadius: 22 },
     title: { marginHorizontal: 16, fontFamily: fonts.body, fontSize: pointerType.body, fontWeight: "600", color: colors.text },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 18, paddingTop: 10 },
     chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill, maxWidth: "100%" },

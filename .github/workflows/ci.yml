@@ -186,6 +186,7 @@ jobs:
           - 'apps/mcp/src/workspacePath.js'
           - 'apps/mcp/src/workspaceStore/projectSheets.js'
           - 'apps/mcp/test/encryptionPassphraseVector.fixtures.json'
+          - 'infra/email-worker/src/note.ts'
           - 'infra/router/src/cspReport.ts'
           - 'infra/router/src/download.ts'
           - 'infra/router/src/homeSite.ts'
@@ -212,6 +213,7 @@ jobs:
           # list; check-ci-path-gates.mjs fails when it stops covering them).
           - 'apps/mcp/src/activity/**'
           - 'apps/mcp/src/asks/**'
+          - 'apps/mcp/src/botRunner/onTex.js'
           - 'apps/mcp/src/chaos/**'
           - 'apps/mcp/src/communications/**'
           - 'apps/mcp/src/context/**'
@@ -288,6 +290,7 @@ jobs:
           - 'apps/mcp/src/workspacePath.js'
           - 'apps/mcp/src/workspaceStore/**'
           - 'apps/mcp/test/attachmentsCore.test.mjs'
+          - 'apps/mcp/test/durableSqlite.mjs'
           - 'packages/**'
           - 'infra/**'
           - 'plugins/context/**'
@@ -393,6 +396,7 @@ jobs:
       - name: Releases require staging, deploy what changed, and cover everything Convex bundles
         run: |
           node --test scripts/production-release.test.mjs
+          node --test scripts/web-frame-policy.test.mjs
           node --test scripts/promote-production.test.mjs
           node --test scripts/egress-base-image.test.mjs
           node --test scripts/tex-folder-edit-grants.test.mjs
@@ -408,7 +412,7 @@ jobs:
           # The daily check for Claude models the bot model picker does not list (new-claude-models.yml).
           node --test scripts/new-claude-models.test.mjs
           # The form-wake e2e's log keep-list and verdict (form-wake-live-staging.yml).
-          node --test scripts/staging-form-wake-logs.test.mjs scripts/mail-read-timings.test.mjs scripts/object-load.test.mjs scripts/object-profile.test.mjs scripts/binding-refusals.test.mjs scripts/privacy-staff-window.test.mjs
+          node --test scripts/staging-form-wake-logs.test.mjs scripts/mail-read-timings.test.mjs scripts/metric-read-timings.test.mjs scripts/object-load.test.mjs scripts/app-timings.test.mjs scripts/object-profile.test.mjs scripts/binding-refusals.test.mjs scripts/privacy-staff-window.test.mjs
           # The one-text staging fixture used before the form-wake e2e (form-wake-one-text.yml).
           node --test scripts/staging-form-wake-one-text.test.mjs
           # The per-pull-request previews: their guards, config, and teardown (seed and smoke import convex, which this job does not install).
@@ -428,7 +432,7 @@ jobs:
           node --test scripts/ci-required-gate.test.mjs
           node --test scripts/auto-merge-sweep.test.mjs
           # Errors to PostHog (SUPA-256): the source-map upload, the incident inbox deploy, and what the control plane sends.
-          node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/posthog-web-sourcemaps.test.mjs scripts/sentry-inbox-deploy.test.mjs apps/convex/functions/lib/observability/posthog.test.mjs
+          node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/posthog-web-sourcemaps.test.mjs scripts/server-source-map.test.mjs scripts/sentry-inbox-deploy.test.mjs apps/convex/functions/lib/observability/posthog.test.mjs
           node --test scripts/reserved-names-occupancy.test.mjs
           node --test scripts/preview-clean-urls-label.test.mjs
           node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/devlog-draft.test.mjs scripts/devlog-sync.test.mjs
@@ -794,6 +798,7 @@ jobs:
           paths: |
             apps/mcp/src/activity/**
             apps/mcp/src/asks/**
+            apps/mcp/src/botRunner/onTex.js
             apps/mcp/src/chaos/**
             apps/mcp/src/communications/**
             apps/mcp/src/context/**
@@ -871,6 +876,7 @@ jobs:
             apps/mcp/src/workspacePath.js
             apps/mcp/src/workspaceStore/**
             apps/mcp/test/attachmentsCore.test.mjs
+            apps/mcp/test/durableSqlite.mjs
             packages/**
             .github/workflows/ci.yml
 

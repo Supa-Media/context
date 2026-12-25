@@ -122,7 +122,7 @@ export function TexPageBody({
     body = (
       <>
         {underMachines ? (
-          <Back onPress={() => go({ chat: place.chat, view: "machines" })} label="‹ Your machines" />
+          <Back onPress={() => go({ chat: place.chat, view: "machines" })} to="Your machines" />
         ) : (
           <Back onPress={home} />
         )}
@@ -137,7 +137,7 @@ export function TexPageBody({
   if (exit && !place.job && !place.view) {
     body = (
       <>
-        <Back onPress={exit} label="‹ Notes" testID="tex-exit" />
+        <Back onPress={exit} to="Notes" testID="tex-exit" />
         {body}
       </>
     );
@@ -218,10 +218,10 @@ function SubViewPage({
 function Notice({ title, line }: { title: string; line: string }) {
   return (
     <View style={{ gap: 8, paddingVertical: 40 }} testID="tex-page-notice">
-      <T size={22} serif line={1.25}>
+      <T size={20} serif weight="600" line={1.25}>
         {title}
       </T>
-      <T size={14} tone="muted">
+      <T tone="muted">
         {line}
       </T>
     </View>

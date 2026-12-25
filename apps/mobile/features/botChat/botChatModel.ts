@@ -167,9 +167,10 @@ export function headerWords(reach: BotReach, bot: string): string {
   }
 }
 
-/** The centred line in an empty chat, or the one for a bot that can't get messages yet (section 2). */
-export function emptyWords(reach: BotReach, bot: string): string {
+/** The centred line in an empty chat, or the one for a bot that can't get messages yet (section 2). `down`: its status says it is offline or its webhook fails, so no promise of when. */
+export function emptyWords(reach: BotReach, bot: string, down = false): string {
   if (reach === "unreachable") return `${bot} isn't set up to get messages yet.`;
+  if (down) return "No messages yet.";
   if (reach === "checkin") return `Message ${bot}. It gets your message at its next check-in.`;
   return `Message ${bot}. It gets your message right away.`;
 }

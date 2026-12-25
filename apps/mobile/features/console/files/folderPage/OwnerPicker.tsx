@@ -21,9 +21,11 @@
  * not the device. Arrows move, Enter chooses, Escape closes.
  */
 
+import { Icon } from "../../../design/components/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type Role } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
+import { BackButton } from "../../../design/components/BackButton";
 import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { place } from "../../../design/components/popoverPlacement";
@@ -158,9 +160,10 @@ export function OwnerPicker({
   const placeholder = whose === null ? "Search people and agents" : "Search people";
 
   return (
-    <Modal transparent visible animationType={sheet ? "slide" : "none"} onRequestClose={onDismiss}>
-      <Pressable style={[styles.scrim, sheet && styles.scrimSheet]} accessibilityLabel="Close owner picker" onPress={onDismiss}>
+    <Modal aria-label="Owner" transparent visible animationType={sheet ? "slide" : "none"} onRequestClose={onDismiss}>
+      <Pressable tabIndex={-1} style={[styles.scrim, sheet && styles.scrimSheet]} accessibilityLabel="Close owner picker" onPress={onDismiss}>
         <Pressable
+          tabIndex={-1}
           onPress={() => {}}
           style={sheet ? styles.sheet : [styles.popover, box === null ? null : { left: box.left, top: box.top, width: box.width, maxHeight: box.height }]}
           accessibilityLabel="Owner"
@@ -168,21 +171,16 @@ export function OwnerPicker({
         >
           {whose === null ? null : (
             <View style={styles.step}>
-              <Pressable
+              <BackButton
+                to="all owners"
+                bare
                 onPress={() => {
                   setWhose(null);
                   setQuery("");
                   setFocus(0);
                 }}
-                accessibilityLabel="Back to all owners"
-                role="button"
-                style={styles.back}
                 testID="owner-picker-back"
-              >
-                <Text variant="tree" style={styles.muted} aria-hidden>
-                  ‹
-                </Text>
-              </Pressable>
+              />
               <Text variant="tree" style={styles.title} role="heading" testID="owner-picker-step">
                 {`Whose ${isolateForDisplay(whose)}?`}
               </Text>
@@ -253,9 +251,7 @@ export function OwnerPicker({
                   style={[styles.row, sheet && styles.rowTouch, choices[focus] === index && styles.rowLit]}
                   testID="owner-picker-option"
                 >
-                  <Text variant="tree" style={styles.check} aria-hidden>
-                    {row.checked ? "✓" : ""}
-                  </Text>
+                  <View style={styles.check}>{row.checked ? <Icon name="check" size={16} /> : null}</View>
                   <Text variant="tree" numberOfLines={1} style={[styles.label, row.value === null && styles.muted]}>
                     {row.value === null ? row.label : isolateForDisplay(row.label)}
                   </Text>
@@ -265,9 +261,7 @@ export function OwnerPicker({
                     </Text>
                   )}
                   {whose === null && row.agent !== undefined ? (
-                    <Text variant="tree" style={[styles.muted, row.detail === undefined && styles.push]} aria-hidden>
-                      ›
-                    </Text>
+                    <Icon name="chevronRight" size={16} style={row.detail === undefined ? styles.push : undefined} />
                   ) : null}
                 </Pressable>
               ),
@@ -331,6 +325,5 @@ const makeStyles = (colors: Colors) =>
     accent: { color: colors.accentText },
     push: { marginLeft: "auto" },
     step: { flexDirection: "row", alignItems: "center", gap: space.x1, marginBottom: 4 },
-    back: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
     title: { color: colors.text, fontWeight: "600" },
   });

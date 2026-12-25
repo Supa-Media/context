@@ -24,6 +24,7 @@
  */
 
 import type { SeatIO } from "./areas/DelegateBar";
+import type { BotsOnTex } from "./areas/TexFirst";
 import type { BotRunIO } from "./areas/useBotRunIO";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FolderListSource, ListNote, ListSource, PropertyValue } from "../listBlock/model";
@@ -42,6 +43,8 @@ export interface FolderPageHost {
   readonly seat?: SeatIO;
   /** The bot runner's IO (`areas/useBotRunIO.ts`); the panel draws Run and Spend only when the gateway says the runner is on. */
   readonly botRun?: BotRunIO;
+  /** One kind of bot on the bots page (`bots.on-tex`, SUPA-367); absent, the page is today's. */
+  readonly botsOnTex?: BotsOnTex;
   /** Keys what each viewer last picked; one workspace's folders are not another's. */
   readonly workspaceId: string;
   /** The workspace's people: the owners offered where there is no server to search (`FolderListSource.searchOwners`). */

@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
-import { useColors, useThemedStyles } from "../../../design/theme";
+import { useThemedStyles } from "../../../design/theme";
 import { PersonFace } from "../../faces/PersonFace";
 import { makeStyles } from "./styles";
 
@@ -29,7 +29,6 @@ export function Avatar({
   compact?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const small = size === "chip";
   return (
     <View
@@ -41,7 +40,7 @@ export function Avatar({
         group && styles.avatarGroup,
       ]}
     >
-      {group ? <Icon name="people" size={small ? 12 : 14} color={colors.sharedText} /> : <PersonFace name={label} size={small ? 20 : 28} />}
+      {group ? <Icon name="people" size={small ? 12 : 20} /> : <PersonFace name={label} size={small ? 20 : 28} />}
     </View>
   );
 }

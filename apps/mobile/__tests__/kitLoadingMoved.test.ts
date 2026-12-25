@@ -1,11 +1,11 @@
 /**
  * The loading family of the UI standardization (SUPA-337, SUPA-336): screens moved onto the kit's Loading
  * stay there. Each file here once drew its own ActivityIndicator; it now draws `Loading`, which says what is
- * waiting and stays quiet for the first moment (UI/UX guide, section 7). The list only grows, one batch at a
- * time, until the family is at zero and scripts/check-hand-set-styles.mjs blocks the raw spinner everywhere.
+ * waiting and stays quiet for the first moment (UI/UX guide, section 7). The family is now at zero: no
+ * screen draws a raw spinner. A pane or a list draws `Loading`; a button, or a few words, draws `Busy`.
  */
 import { describe, expect, it } from "@jest/globals";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const MOVED = [
@@ -29,6 +29,16 @@ describe("screens moved onto the kit Loading", () => {
     expect(source).toMatch(/from "(\.\.\/)+design\/components\/Loading"/);
   });
 
+  it("no screen draws the platform's spinner", () => {
+    const sources = ["app", "features"].flatMap((dir) =>
+      readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })
+        .filter((file) => /\.tsx?$/.test(file))
+        .map((file) => join(dir, file)),
+    );
+    expect(sources.length).toBeGreaterThan(500);
+    expect(sources.filter((file) => /<ActivityIndicator\b/.test(readFileSync(join(root, file), "utf8")))).toEqual([]);
+  });
+
   it("the asks list's first wait fills its column, so the pane Loading sits mid-height", () => {
     const app = readFileSync(join(root, "features/console/agentMail/MailApp.tsx"), "utf8");
     expect(app).toMatch(/place\?\.kind === "asks" && state\.asks\.sections === null && styles\.waitFill/);
@@ -49,5 +59,13 @@ describe("screens moved onto the kit Loading", () => {
     for (const words of ["Loading Tex's thinking", "Loading this week", "Loading the advisor's asks", "Loading the email checks"]) {
       expect(lists).toContain(`waiting="${words}"`);
     }
+  });
+
+  it("the History page and file wait mid-pane; the hub's box keeps the line wait", () => {
+    const lines = readFileSync(join(root, "features/tex/history/TexHistoryLines.tsx"), "utf8");
+    expect(lines).toContain('<Loading words="Loading the history" place={wait} />');
+    expect(lines).toMatch(/wait = "line"/);
+    const file = readFileSync(join(root, "features/tex/history/HistoryFileLines.tsx"), "utf8");
+    expect(file).toContain('<HistoryState history={history} wait="pane">');
   });
 });

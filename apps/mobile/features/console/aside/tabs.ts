@@ -45,6 +45,14 @@ export const ASIDE_TABS = [
   /* Right after Meetings, as the rail has it: under the calendar icon. */
   { key: "tex", label: "Tex" },
   /*
+    Computers: the computers the person's bots can run on, a side panel of its
+    own (the owner, 2026-12-24: "do option A";
+    docs/decisions/app-and-console/computers.md). Only for the owner of a
+    personal workspace, whose computers it lists. Before the vault, as the
+    approved mock's rail has it.
+  */
+  { key: "computers", label: "Computers" },
+  /*
     The vault: the keys an AI client uses without seeing, its own place rather
     than a page of Settings (Dev, 2026-11-23). Only with a workspace open.
   */
@@ -70,6 +78,7 @@ export function visibleAsideTabs({
   note = false,
   tex = false,
   vault = false,
+  computers = false,
   area = false,
 }: {
   /** A page offers an area to show (`pageSide.tsx`). */
@@ -80,14 +89,17 @@ export function visibleAsideTabs({
   map?: boolean;
   /** A note is clicked on the open map: its Note tab follows Activity. */
   note?: boolean;
-  /** A workspace is open, so its vault can be shown, after Tex. */
+  /** A workspace is open, so its vault can be shown, after Tex and Computers. */
   vault?: boolean;
+  /** The person has a personal workspace of their own, whose computers can be listed, after Tex and before the vault. */
+  computers?: boolean;
 }): AsideTab[] {
   return ASIDE_TABS.map((tab) => tab.key).filter((key) => {
     if (key === "activity") return map;
     if (key === "note") return map && note;
     if (key === "tex") return tex;
     if (key === "vault") return vault;
+    if (key === "computers") return computers;
     if (key === "area") return area;
     return true;
   });

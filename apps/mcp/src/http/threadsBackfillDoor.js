@@ -20,6 +20,7 @@
 
 import { createControlPlane } from "../controlPlane.js";
 import { carriesGatewaySecret } from "../moves/mover.js";
+import { withoutCaptures } from "../texStore/capturedPrompt.js";
 import { ledgerFor } from "../texStore/wire.js";
 import { ONE_TO_ONE_CHAT } from "../../../../packages/shared/src/texContract/texStoreNames.cjs";
 import { threadsChat } from "../../../../packages/shared/src/texContract/threadsFold.cjs";
@@ -41,7 +42,7 @@ export function oneChatBackfillLedger(ledger, chat) {
   return {
     read: async (asked, options) => {
       if (asked !== chat && asked !== index) throw new TypeError("the backfill reads only its own chat");
-      return await ledger.read(asked, optionsOf(options));
+      return withoutCaptures(await ledger.read(asked, optionsOf(options)));
     },
     append: async (asked, entries) => {
       if (asked !== index || !Array.isArray(entries)) throw new TypeError("the backfill writes only its chat's threads");

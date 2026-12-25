@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { Linking, StyleSheet, TextInput, View } from "react-native";
-import { useFieldFont } from "../../design/fieldFont";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { texPageType } from "../../design/tokens";
+import { Linking, StyleSheet, View } from "react-native";
+import { TextField } from "../../design/components/Input";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { Button, ButtonRow, Notice } from "./TexMachineParts";
-import { T, pageStyles } from "./TexPageParts";
+import { T, useWide } from "./TexPageParts";
 import { TOOL_LABEL, hereOf } from "./texMachineFormat";
 import type { Machine, MachineSignIn, ToolName } from "./texMachineTypes";
 import { radii } from "../../design/tokens/radii";
@@ -58,9 +57,8 @@ export function SignInPanel({
   onCode: (signInId: string, code: string) => Promise<string | null>;
   onClose: () => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const field = useFieldFont(texPageType.field);
+  const wide = useWide();
   const [code, setCode] = useState("");
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -70,22 +68,22 @@ export function SignInPanel({
   if (signIn === null || signIn.state === "starting") {
     return (
       <View style={styles.panel} testID="tex-machine-signin-starting">
-        <T size={14} line={1.5}>{`Getting ${label}'s sign-in link from ${here}…`}</T>
+        <T line={1.5}>{`Getting ${label}'s sign-in link from ${here}…`}</T>
       </View>
     );
   }
   if (signIn.state === "checking") {
     return (
       <View style={styles.panel} testID="tex-machine-signin-checking">
-        <T size={14} line={1.5}>{`Signing ${label} in on ${here}…`}</T>
+        <T line={1.5}>{`Signing ${label} in on ${here}…`}</T>
       </View>
     );
   }
   if (signIn.state === "done") {
     return (
       <View style={styles.panel} testID="tex-machine-signin-done">
-        <T size={15} weight="500">{`${label} is signed in on ${here}`}</T>
-        <T size={14} tone="muted" line={1.5}>
+        <T>{`${label} is signed in on ${here}`}</T>
+        <T tone="muted" line={1.5}>
           Tex can run jobs there again. Text Tex to pick up a job that couldn't start.
         </T>
         <ButtonRow>
@@ -111,8 +109,8 @@ export function SignInPanel({
     return (
       <View style={styles.panel} testID="tex-machine-signin-device">
         <View style={styles.step}>
-          <T size={12} weight="600" tone="muted">Step 1</T>
-          <T size={14} line={1.5}>{`Open ${label}'s sign-in page and sign in with the account you use for it.`}</T>
+          <T size={13} weight="600" tone="muted">Step 1</T>
+          <T line={1.5}>{`Open ${label}'s sign-in page and sign in with the account you use for it.`}</T>
           <ButtonRow aside="It works on this phone or any browser.">
             <Button
               label={`Open ${label} sign-in`}
@@ -126,8 +124,8 @@ export function SignInPanel({
           </ButtonRow>
         </View>
         <View style={styles.step}>
-          <T size={12} weight="600" tone="muted">Step 2</T>
-          <T size={14} line={1.5}>When it asks for a code, type this one:</T>
+          <T size={13} weight="600" tone="muted">Step 2</T>
+          <T line={1.5}>When it asks for a code, type this one:</T>
           <View style={styles.code}>
             <T size={24} weight="600" mono selectable testID="tex-machine-signin-usercode">
               {signIn.userCode}
@@ -155,8 +153,8 @@ export function SignInPanel({
   return (
     <View style={styles.panel} testID="tex-machine-signin">
       <View style={styles.step}>
-        <T size={12} weight="600" tone="muted">Step 1</T>
-        <T size={14} line={1.5}>{`Open ${label}'s sign-in page and sign in with the account you use for it.`}</T>
+        <T size={13} weight="600" tone="muted">Step 1</T>
+        <T line={1.5}>{`Open ${label}'s sign-in page and sign in with the account you use for it.`}</T>
         <ButtonRow aside={`${here} made this link just now. It works on this phone or any browser.`}>
           <Button
             label={`Open ${label} sign-in`}
@@ -170,26 +168,22 @@ export function SignInPanel({
         </ButtonRow>
       </View>
       <View style={styles.step}>
-        <T size={12} weight="600" tone="muted">Step 2</T>
-        <T size={14} line={1.5}>{`The page then shows a code. Paste it here.`}</T>
-        <TextInput
+        <T size={13} weight="600" tone="muted">Step 2</T>
+        <T line={1.5}>{`The page then shows a code. Paste it here.`}</T>
+        <TextField
+          label={`${label} sign-in code`}
+          labelHidden
+          size={wide ? "md" : "lg"}
           value={code}
           onChangeText={setCode}
           placeholder="Paste the code"
-          placeholderTextColor={colors.muted}
           autoCapitalize="none"
           autoCorrect={false}
           autoComplete="off"
-          accessibilityLabel={`${label} sign-in code`}
           onSubmitEditing={() => void send()}
-          style={[pageStyles(colors).input, field]}
+          {...(refused ? { error: refused } : {})}
           testID="tex-machine-signin-code"
         />
-        {refused ? (
-          <T size={13} tone="crit" testID="tex-machine-signin-refused">
-            {refused}
-          </T>
-        ) : null}
         <ButtonRow aside={`The code goes straight to ${here} to finish signing in. Context doesn't keep it.`}>
           <Button label="Finish sign-in" disabled={sending || code.trim() === ""} onPress={() => void send()} testID="tex-machine-signin-send" />
           <Button label="Cancel" look="quiet" onPress={onClose} testID="tex-machine-signin-cancel" />

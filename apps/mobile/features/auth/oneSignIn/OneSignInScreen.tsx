@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ActivityIndicator, Platform, View } from "react-native";
+import { Platform, View } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { useLocalSearchParams } from "expo-router";
 import { Button } from "../../design/components/Button";
 import { TextField } from "../../design/components/Input";
@@ -53,7 +54,7 @@ export function OneSignInScreen({ google }: { google: boolean }) {
   });
   const shape = contactShape(typed);
   const busy = email.submitting || phone.submitting;
-  const spinner = busy ? <ActivityIndicator color={colors.primaryDisabledLabel} size="small" /> : null;
+  const spinner = busy ? <Busy color={colors.primaryDisabledLabel} /> : null;
   const showGoogle = google && Platform.OS === "web";
 
   function change(value: string) {

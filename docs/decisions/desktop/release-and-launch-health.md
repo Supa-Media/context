@@ -436,3 +436,10 @@ The committed version is therefore `0.2.0`, so a release is `0.2.<run>`, which
 sorts above v0.1.79 for the guard and for `electron-updater`. If the run
 numbers ever start again, raise the minor again; do not dispatch until the
 number passes.
+
+A build only to try (`publish` off) is stamped the same way, not with the
+committed version. It is signed, so its updater is armed: as 0.2.0 it was older
+than the released 0.2.4, and would have downloaded that release and replaced
+itself when it was quit. The next release has a higher run number, so a Mac on
+a try build still moves to it. Going back to the committed version fails
+`test/packaging/deployWorkflow.test.mjs`.

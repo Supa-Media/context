@@ -28,6 +28,11 @@ on:
         description: "Optional simulated number (+1, area code, 555-0100 to 555-0199). Empty picks a fresh one."
         required: false
         default: ""
+      first_texts:
+        description: "hello: one number says hello. sources: seven numbers open with tex.lc's phrases, and edited ones (SUPA-326)."
+        type: choice
+        options: [hello, sources]
+        default: hello
 
 permissions:
   contents: read
@@ -47,6 +52,7 @@ jobs:
       APP_ENV: preview
       PR: ${{ inputs.pr }}
       SIMULATED_PHONE: ${{ inputs.phone }}
+      FIRST_TEXTS: ${{ inputs.first_texts }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4

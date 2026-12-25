@@ -1,18 +1,20 @@
 /**
  * A project's dated steps, read from its `about.md` (projects/agent-mail-v2, change 10). A project note keeps its plan
  * as a `## Timeline` heading over a ```csv block with `step`, `owner` and `due` columns, the due time written in
- * Eastern Time as people write it: `2026-12-05 2:10 PM ET`, or a day alone. A due that is no date (`after review`,
- * `Sun Dec 6`) is no dated step and is skipped, never guessed.
+ * Eastern Time as people write it: `2026-12-05 2:10 PM ET`, or a day alone; a time that names its own zone
+ * (`2026-12-05T19:10:00Z`, `+00:00`, `UTC`) is read in that one. A due that is no date (`after review`, `Sun Dec 6`) is no dated step and is skipped, never guessed.
  *
  * Pure: the stall watch (`projectStalls.js`) hands it a note's text and the time of its last update.
  */
 
-/** Where every due time is read: the workspace's people write project times in Eastern Time. */
+/** Where a due time that names no zone is read: the workspace's people write project times in Eastern Time. */
 export const PROJECT_ZONE = "America/New_York";
 /** Steps one timeline is read for at most. */
 const MAX_STEPS = 60;
 
-const DUE = /^\s*(\d{4})-(\d{2})-(\d{2})(?:[ T]+(\d{1,2})(?::(\d{2}))?\s*([AaPp][Mm])?)?(?:\s*(?:ET|EST|EDT))?\b/;
+const DUE = /^\s*(\d{4})-(\d{2})-(\d{2})(?:([ T]+)(\d{1,2})(?::(\d{2})(?::\d{2}(?:\.\d+)?)?)?\s*([AaPp][Mm])?)?(?:\s*(?:ET|EST|EDT))?(?:\b|(?=[Zz]))/;
+/** A zone named right after the time: `Z`, `UTC`, `GMT`, or an offset written against it (`+00:00`, `-0500`). */
+const ZONE_AFTER = /^(?:\s*(?:Z|UTC|GMT)\b|([+-])(\d{2}):?(\d{2})(?!\d))/i;
 
 /** Minutes `zone` is ahead of UTC at `ms` (negative west of Greenwich). */
 function zoneOffsetMinutes(ms, zone) {
@@ -33,14 +35,26 @@ function zonedInstant(year, month, day, hour, minute, zone) {
   return guess - zoneOffsetMinutes(first, zone) * 60000;
 }
 
+/** Minutes ahead of UTC that the words after a time name, or null when they name no zone. */
+function namedOffsetMinutes(rest, gap) {
+  const found = ZONE_AFTER.exec(rest);
+  if (found === null) return null;
+  const [, sign, hours, minutes] = found;
+  if (sign === undefined) return 0;
+  // `10:00-1100` after a space is a range of times, not an offset; ISO's `T` form is never a range.
+  if (sign === "-" && !gap.includes("T")) return null;
+  return (sign === "-" ? -1 : 1) * (Number(hours) * 60 + Number(minutes));
+}
+
 /**
  * The instant a due time names, or null when it names no date. A day alone is due at its end (11:59 PM); a time with
- * no AM or PM is read on the 24-hour clock.
+ * no AM or PM is read on the 24-hour clock. A time followed by `Z`, `UTC`, `GMT` or an offset is read in that zone,
+ * not in `zone`.
  */
 export function parseDue(words, zone = PROJECT_ZONE) {
   const match = DUE.exec(String(words ?? ""));
   if (match === null) return null;
-  const [, y, mo, d, h, mi, half] = match;
+  const [, y, mo, d, gap, h, mi, half] = match;
   const year = Number(y);
   const month = Number(mo);
   const day = Number(d);
@@ -56,6 +70,8 @@ export function parseDue(words, zone = PROJECT_ZONE) {
     }
     if (hour > 23 || minute > 59) return null;
   }
+  const offset = h === undefined ? null : namedOffsetMinutes(String(words).slice(match[0].length), gap);
+  if (offset !== null) return Date.UTC(year, month - 1, day, hour, minute) - offset * 60000;
   return zonedInstant(year, month, day, hour, minute, zone);
 }
 

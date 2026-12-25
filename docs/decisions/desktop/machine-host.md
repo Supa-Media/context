@@ -35,12 +35,15 @@ The runner's exit code is part of its interface:
 
 | Code | Meaning | What the app does |
 | --- | --- | --- |
-| 3 | The grant does not fit this machine's key | Forgets it and registers again |
-| 4 | A person disconnected this computer | Turns the switch off and leaves it off |
+| 3 | A person disconnected this computer, or the gateway no longer knows it | Forgets the grant, turns the switch off and leaves it off |
+| 4 | The grant does not fit this machine's key | Forgets it and registers again |
 | 5 | Another copy took over | Waits five minutes |
 
 After any other ending it tries again, from two seconds up to five minutes
-apart. Code 4 is also remembered in a file, so a launch does not undo what
+apart. Code 3 is also remembered in a file, so a launch does not undo what
 somebody chose on the Tex page. Only turning the switch on by hand does.
+
+Code 3 is the one today's Electron app reads, and it registers again by itself.
+The runner is shared, so its numbers are too; only what the app does differs.
 
 Held by `crates/machine-host/tests/host.rs` and the runner's `tests/e2e.rs`.

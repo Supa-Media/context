@@ -43,7 +43,7 @@ Dashed loop,None yet,Not used: keep it until a job needs it
 
 - **Status is a small drawn icon, then plain words (Dev, 2026-12-24, replacing the underlines and the amber and red swipes):** no pill, capsule, badge, tinted tag or coloured dot, anywhere. The icon carries the tone and the words stay in text colour: a green check for done well, a blue touch mark for on track, an amber clock for waiting (the words say on whom: "Waiting on Lin"), a red mark for blocked or failed. **One exception (Seyi, 2026-12-23):** in Agent Mail a bot with a problem has one plain 8 px dot on its face, amber (`statusWarn`) while paused, red (`crit`) once stopped or offline, and a healthy bot has none; the word is said in the chat header and on hover ([bot-signs](../../decisions/app-and-console/bot-signs.md)).
 - **The highlighter means one thing: picked.** It sits behind the name of the chosen thing and nowhere else, so nothing else on a page may look like it. Marks are drawn in `text` (pencil) or their own wash (tape, highlighter).
-- **A mark draws itself when it appears** (Sayo asked, Dec 8): a highlight swipes on left to right in 200 ms on the motion curve when you make it; a mark that was already there is simply there. Reduced motion shows it at once.
+- **A mark draws itself when it appears** (Sayo asked, Dec 8): a highlight swipes on left to right on the motion curve when you make it, in its own slow time (section 6); a mark that was already there is simply there. Reduced motion shows it at once.
 - Never put a mark on a button or a heading. Never make a new mark: a new job reuses one above, or is a look call for Sayo.
 
 ## See it

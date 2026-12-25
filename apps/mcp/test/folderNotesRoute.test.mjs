@@ -249,6 +249,36 @@ test("a password-encrypted note is left out, as the control plane leaves it out"
   assert.ok(!body.missing.includes("areas/money.md"));
 });
 
+test("abouts: every about.md beneath the folder, however deep, nothing else, and never one the reader may not see", { skip }, async () => {
+  const w = await world();
+  const deep = await workspace(w.ns, w.env, {
+    pwid: "pCarol",
+    user: "uCarol",
+    slug: "carol",
+    notes: {
+      "areas/about.md": "---\nmetrics: Active people\n---\n",
+      "areas/a/b/c/d/e/about.md": "---\nposition: lead\n---\n",
+      "areas/a/b/c/log.md": "# Log\n",
+      "areas/a/not-about.md": "# No\n",
+      "other/about.md": "# Other\n",
+    },
+  });
+  const { status, body } = await ask(w, deep, { folder: "areas", subfolders: true, abouts: true });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.deepEqual(paths(body), ["areas/a/b/c/d/e/about.md", "areas/about.md"]);
+  assert.equal(JSON.parse(body.notes.find((note) => note.path.includes("/e/")).props).properties.position, "lead");
+  const other = await ask(w, w.alice, { folder: "areas", subfolders: true, abouts: true }, "/@carol");
+  assert.ok(!JSON.stringify(other.body).includes("about.md"), "another person's areas named");
+  for (const bad of [{ abouts: "yes", subfolders: true }, { abouts: true }, { abouts: true, subfolders: true, depth: 2 }]) {
+    assert.equal((await ask(w, deep, { folder: "areas", ...bad })).status, 400, JSON.stringify(bad));
+  }
+
+  const { store, asked } = handlerStore([{ path: "areas/a/about.md" }, { path: "areas/a/mail.md" }, { path: "private/about.md" }]);
+  const judged = await (await handleFolderNotes(request({ folder: "", subfolders: true, abouts: true }), store, TEAM)).json();
+  assert.deepEqual(paths(judged), ["areas/a/about.md"]);
+  assert.deepEqual(asked.facts, ["areas/a/about.md"], "facts were asked for a note that is not an answer");
+});
+
 test("a request that is not one is refused before anything is asked", { skip }, async () => {
   const w = await world();
   for (const body of [{ folder: ".context" }, { folder: "areas", extra: 1 }, { folder: 3 }, { folder: "areas", subfolders: "yes" }, { folder: "areas", cursor: 5 }]) {

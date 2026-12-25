@@ -253,7 +253,7 @@ fn turning_it_on_registers_once_and_starts_the_runner() {
 #[test]
 fn a_computer_disconnected_on_the_tex_page_stays_disconnected() {
     let rig = Rig::registering();
-    let host = rig.open_with("exit 4", soon);
+    let host = rig.open_with("exit 3", soon);
     host.set_enabled(true);
     until("told it was disconnected", || {
         host.status().state == RunState::Failed
@@ -276,7 +276,7 @@ fn a_computer_disconnected_on_the_tex_page_stays_disconnected() {
 #[test]
 fn a_grant_that_does_not_fit_the_key_is_replaced_and_a_crash_is_started_again() {
     let rig = Rig::registering();
-    let host = rig.open_with("n=$(grep -c . $T/modes); [ $n = 1 ] && exit 3; [ $n = 2 ] && kill -9 $$\necho '{\"state\":\"online\"}'\nsleep 0.1", soon);
+    let host = rig.open_with("n=$(grep -c . $T/modes); [ $n = 1 ] && exit 4; [ $n = 2 ] && kill -9 $$\necho '{\"state\":\"online\"}'\nsleep 0.1", soon);
     host.set_enabled(true);
     until("three starts", || rig.runs() >= 3);
     assert_eq!(rig.posts.lock().unwrap().len(), 2);

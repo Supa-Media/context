@@ -58,6 +58,7 @@ import { decodeLinkTarget, type LinkTarget } from "../linkMarkdown";
 import type { LineState } from "../lineState";
 import type { BotFaceMap } from "../../faces/botIdentity";
 import type { HeldLink } from "../linkHold";
+import type { LinkRect } from "../linkRect";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -304,7 +305,7 @@ export type ToGuest =
    * is a nice-to-have for one link style, and a bucket's entire key list across
    * a `postMessage` on every note open is not a trade worth making for it.
    */
-  | { v: number; type: "links"; path: string | null; paths?: readonly string[] }
+  | { v: number; type: "links"; path: string | null; paths?: readonly string[]; makes?: boolean; whole?: boolean } // `whole`: `paths` is every note; `makes`: answer a pressed name with `missing-note`
   /**
    * A key on the accessory bar was pressed. Run it against the real editor.
    *
@@ -410,6 +411,10 @@ export type ToGuest =
    * older host sends it, every bot is drawn as an agent.
    */
   | { v: number; type: "bots"; faces: BotFaceMap }
+  /** Whether the editor's new controls are on (`noteUx.ts`). Resent on `ready` while on; absent, they are off. */
+  | { v: number; type: "note-ux"; on: boolean }
+  /** What a screen reader calls the text box (`editorName.ts`). Desired state, resent on `ready`. */
+  | { v: number; type: "note-name"; name: string }
   /**
    * Whether this surface can read notes for a ```list block. `false` leaves
    * every list as its source, which is what the guest did before lists
@@ -477,14 +482,20 @@ export type ToHost =
    */
   | { v: number; type: "open-tag"; tag: string }
   /**
+   * A name the guest has no note for was tapped. The host asks the server and
+   * opens, asks which, or makes it. No reply: what comes of it is a note being
+   * opened, and a new note arrives in the next `links`.
+   */
+  | { v: number; type: "missing-note"; target: string; at?: LinkRect }
+  /**
    * The link key was pressed over these words, and the selection is saved in
    * the guest until an `applyLink` or `cancelLink` command answers. Sent only
    * when the host asked for it (`insertLink.ask`), so a host with no sheet is
    * never left holding a request it cannot answer.
    */
   | { v: number; type: "link-request"; text: string }
-  /** A link was held: show its menu (`linkHold.ts`). */
-  | { v: number; type: "link-hold"; link: HeldLink }
+  /** A link was held: show its menu (`linkHold.ts`), at `at`, which is in the web view's own coordinates here and in `missing-note`. */
+  | { v: number; type: "link-hold"; link: HeldLink; at?: LinkRect }
   /** Focus, so the host can tell the keyboard layer the note is being typed into. */
   | { v: number; type: "focus"; focused: boolean }
   /**
@@ -697,6 +708,8 @@ export const TO_GUEST_TYPES: ReadonlySet<ToGuest["type"]> = new Set([
   "image-stored",
   "commenter",
   "bots",
+  "note-ux",
+  "note-name",
   "lists",
   "list-loaded",
   "lists-changed",
@@ -720,6 +733,7 @@ export const TO_HOST_TYPES: ReadonlySet<ToHost["type"]> = new Set([
   "open-tag",
   "link-request",
   "link-hold",
+  "missing-note",
   "form-submit",
   "form-responses",
   "form-vote",

@@ -1,8 +1,7 @@
 /**
- * The selection toolbar: a small dark bar above a selection on a wide pane,
- * with a Comment button and, where Tex is in the note, a Tex button. Each shows
- * its shortcut (⌘M and ⌘L; Ctrl on other systems), as in the mock
- * (https://claude.ai/artifact/G8Udcec7fUh8jD7dnHkUN7).
+ * The selection toolbar: a small bar above a selection on a wide pane, with a
+ * Comment button and, where Tex is in the note, an Ask Tex button. Each shows
+ * its shortcut (⌘M and ⌘L; Ctrl on other systems). Its look is `selectionBar.ts`.
  *
  * It is drawn only when there is something to comment on (`commentableSelection`),
  * the editor has focus, and no comment is being written or open. It is never
@@ -12,29 +11,14 @@
  */
 
 import { EditorView, ViewPlugin, type PluginValue, type ViewUpdate } from "@codemirror/view";
-import { isApplePlatform } from "../../../design/applePlatform";
 import { el } from "./dom";
 import { commentableSelection, commentUi, startComment, startTexComment } from "./extension";
 import { hasMargin } from "./model";
-import { chatIcon } from "./popoverDom";
+import { barButtons } from "./selectionBar";
 import { texInNoteHost } from "./tex/contract";
-import { texMarkNode } from "../../../chaos/texMarkDom";
 
 /** How far above the selection's start the bar sits. */
-const LIFT = 42;
-
-function toolButton(view: EditorView, label: string, shortcut: string, face: Node, run: (view: EditorView) => boolean): HTMLButtonElement {
-  const node = el("button", "cm-seltool-btn");
-  node.type = "button";
-  node.title = `${label} (${shortcut})`;
-  node.setAttribute("aria-label", `${label}, ${shortcut}`);
-  node.append(face, el("kbd", undefined, shortcut));
-  node.addEventListener("click", (event) => {
-    event.stopPropagation();
-    run(view);
-  });
-  return node;
-}
+const LIFT = 46;
 
 class SelTool implements PluginValue {
   private readonly node = el("div", "cm-seltool");
@@ -118,13 +102,8 @@ class SelTool implements PluginValue {
     const kind = tex ? "tex" : "plain";
     if (this.built === kind) return;
     this.built = kind;
-    const mac = isApplePlatform();
-    const comment = toolButton(this.view, "Comment", mac ? "⌘M" : "Ctrl+M", chatIcon(), startComment);
-    const nodes: HTMLElement[] = [comment];
-    if (tex) {
-      nodes.push(toolButton(this.view, "Ask Tex", mac ? "⌘L" : "Ctrl+L", texMarkNode("cm-texbtn", 18), startTexComment));
-    }
-    this.node.replaceChildren(...nodes);
+    const run = (tool: "comment" | "tex") => (tool === "tex" ? startTexComment : startComment)(this.view);
+    this.node.replaceChildren(...barButtons(run, { tex, shortcuts: true }));
   }
 }
 

@@ -36,6 +36,15 @@ function hostOf(url) {
   }
 }
 
+/** The methods `vault/proxy.js` sends; it refuses any other, so another is never quoted to the judge. */
+const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
+
+/** "DELETE " for the line the judge reads, so "only read" can be held against a delete; "" for one never sent. */
+function methodOf(method) {
+  const name = typeof method === "string" ? method.toUpperCase() : "GET";
+  return METHODS.has(name) ? `${name} ` : "";
+}
+
 /**
  * Whether any of these moves lands where more people can read it than can
  * now, by the addressed workspace's own manifest. A folder is read by its
@@ -100,7 +109,7 @@ function widest(audiences) {
  *   slip through by being absent from the switch
  * @param {() => Promise<{rules: Array, overrides: Map}>} options.privacy the
  *   target workspace's manifest, loaded only for a move
- * @returns {Promise<{audience: string, summary: string, publishes?: boolean, elsewhereOnly?: boolean, folderDefaultOnly?: boolean}|null>}
+ * @returns {Promise<{audience: string, summary: string, publishes?: boolean, elsewhereOnly?: boolean, folderDefaultOnly?: boolean, savedKey?: boolean}|null>}
  *   `elsewhereOnly` marks a call whose one widening is an ordinary write into
  *   another workspace the caller belongs to: no link, no publication, nobody
  *   named. The judge (`judge.js`) lets those run unjudged, as they ran with no gate.
@@ -110,6 +119,8 @@ function widest(audiences) {
  *   needs an owner or editor and a site the owner already turned on, so it runs
  *   unjudged, as the app's Publish button does (Dev, 2026-12-11). Turning a
  *   site on stays judged.
+ *   `savedKey` marks a web request made with a vault key: judged like the rest,
+ *   by the judge's rules for a key and a site (`judge.js` `SAVED_KEY_RULES`).
  */
 export async function wideningOf(name, args, { into = null, privacy, writes = false }) {
   const found = await classify(name, args, { into, privacy });
@@ -218,7 +229,7 @@ async function classify(name, args, { into, privacy }) {
     // body or address can carry what the turn read, as an image address can.
     case "vault_list":
       return a.fetch && typeof a.fetch === "object"
-        ? { audience: "outside", summary: `send a request to ${hostOf(a.fetch.url)} with a saved key` }
+        ? { audience: "outside", summary: `send a ${methodOf(a.fetch.method)}request to ${hostOf(a.fetch.url)} with a saved key`, savedKey: true }
         : null;
     /*
       Naming people (`people`) always widens: a member, a group, an address

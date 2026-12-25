@@ -4,6 +4,9 @@ import { densityFor } from "../app/frame";
 import { AsideStrip } from "../console/aside/AsideStrip";
 import { OrgPage } from "../console/orgPage/OrgPage";
 import { OrgRouteProvider, type OrgRoute } from "../console/orgPage/OrgRouteContext";
+import { headlineOf } from "../console/files/folderPage/areas/headline";
+import { areasByPosition } from "../console/orgPage/orgAreas";
+import type { OrgAreas } from "../console/orgPage/useOrgAreas";
 import type { OrgChartState } from "../console/orgPage/useOrgChart";
 import type { Position } from "../console/settings/organization/projectAuthority";
 import { ViewSwitch } from "../design/components/ViewSwitch";
@@ -16,34 +19,72 @@ import { OFFICE_FIXTURE_IO, OFFICE_NOW, OFFICE_PEOPLE, OFFICE_PLACE } from "./Of
  * the Supa HQ mockup's: a top seat, four leads with their own reports, bots and people, two empty seats and one
  * title long enough to find out whether a box overflows. `at=empty`, `at=failed` and `at=loading` draw those states;
  * `at=office` draws the Office view under the same head (the switch works both ways).
+ * `at=no-areas` draws the chart as it is before its areas are read. The areas cover each way one is drawn: on target, off
+ * it, still loading, hidden, with no readings, with no metric, with several metrics, and held by nobody.
  * Nothing here reaches a gateway.
  */
-const seat = (n: number, title: string, parent: number | null, actor: string | null, kind = "bot"): Position => ({
+const seat = (n: number, title: string, parent: number | null, actor: string | null, kind = "bot", areas: string[] = []): Position => ({
   id: `pos-${n}`,
   title,
   parent: parent === null ? null : `pos-${parent}`,
   actor,
   kind,
-  areas: [],
+  areas,
 });
 
 export const ORG_FIXTURE: Position[] = [
   seat(1, "Chief executive", null, "@ada", "human"),
-  seat(2, "Head of product", 1, "@grace", "human"),
-  seat(3, "Head of operations", 1, "@lin", "human"),
-  seat(4, "Devops lead", 1, "Ledger"),
-  seat(5, "Growth lead", 1, null),
+  seat(2, "Head of product", 1, "@grace", "human", ["product"]),
+  seat(3, "Head of operations", 1, "@lin", "human", ["finance"]),
+  seat(4, "Devops lead", 1, "Ledger", "bot", ["devops", "devops/Deploys", "devops/CI-CD"]),
+  seat(5, "Growth lead", 1, null, "bot", ["growth"]),
   seat(6, "Product lead", 2, "Scout"),
-  seat(7, "Design lead", 6, "Quill"),
-  seat(8, "Capabilities, search and agent parity lead", 6, "Tally"),
+  seat(7, "Design lead", 6, "Quill", "bot", ["product/UI"]),
+  seat(8, "Capabilities, search and agent parity lead", 6, "Tally", "bot", ["product/Search", "product/Parity"]),
   seat(9, "Tex quality lead", 6, null),
   seat(10, "Software engineer", 2, "Pipeline"),
   seat(11, "Executive assistant to the chief executive", 1, "Harbor"),
-  seat(12, "Filings lead", 3, "Harbor"),
+  seat(12, "Filings lead", 3, "Harbor", "bot", ["finance/Filings"]),
   seat(13, "Bookkeeping", 3, "Wren"),
   seat(14, "Incident watch", 4, "Juno"),
-  seat(15, "Socials", 5, "Nora"),
+  seat(15, "Socials", 5, "Nora", "bot", ["growth/Socials"]),
 ];
+
+/** Each area's metrics line and the value each metric reads, in order; `…` is still loading, `` has no readings. */
+const AREAS: readonly [folder: string, metrics: readonly string[], values: readonly string[]][] = [
+  ["", ["Active people · target 100", "Active people (not staff) · target 100"], ["64", "51"]],
+  ["devops", ["Weekly deploys · target at least 500", "Small bugs older than 2 days · target 0"], ["486", "4"]],
+  ["devops/Deploys", ["Failed deploys · target at most 2"], ["1"]],
+  ["devops/CI-CD", ["Red main hours · target at most 4"], [""]],
+  ["finance", ["Net burn · target under $600", "Monthly cost · target under $600", "Revenue · target $100 or more"], ["$412", "$630", "$120"]],
+  ["finance/Filings", ["Filed · target 4"], ["Hidden"]],
+  ["growth", ["New actives · target 10"], ["12"]],
+  ["growth/Socials", ["Activation: share of new people who get a useful first reply within a day · target 60%"], ["31%"]],
+  ["product", ["Returning users · target 20"], ["…"]],
+  ["product/Search", ["Search p95 · target under 2 s"], ["1.4 s"]],
+  ["product/Parity", [], []],
+  ["product/UI", ["Open broken UI defects · target 0"], ["0"]],
+  ["product/Privacy", ["Shift-left catch rate · target 90%"], ["94%"]],
+  ["product/App", ["Weekly writers · target 50", "Load time · target under 2 s"], ["38", "1.8 s"]],
+];
+
+function fixtureAreas(): OrgAreas {
+  const at = (folder: string) => (folder === "" ? "areas" : `areas/${folder}`);
+  const notes = AREAS.map(([folder, metrics]) => ({ path: `${at(folder)}/about.md`, properties: { area: "true", metrics: [...metrics] } }));
+  const said = new Map(AREAS.map(([folder, , values]) => [at(folder), values]));
+  return {
+    ...areasByPosition(ORG_FIXTURE, "areas", notes),
+    headline: (area, metric) => {
+      const value = said.get(area.folder)?.[area.metrics.indexOf(metric)] ?? "";
+      const status = value === "" ? "none" : value === "…" ? "loading" : value === "Hidden" ? "hidden" : "ok";
+      return headlineOf(
+        { ...area, metrics: [metric] },
+        { value, date: "", series: [], from: "workspace", status, metricPath: null, inputs: "", when: "", period: "7d", state: "unknown", limit: null },
+      );
+    },
+  };
+}
+const AREAS_FIXTURE = fixtureAreas();
 
 function stateFor(at: string | undefined): OrgChartState {
   if (at === "empty") return { kind: "ready", positions: [], version: 0 };
@@ -74,6 +115,9 @@ export function OrgPageFixture({ at }: { at?: string } = {}) {
               compact={compact}
               onClose={route.closeOrg}
               state={stateFor(at)}
+              {...(at === "no-areas" ? {} : { areas: AREAS_FIXTURE })}
+              onArea={() => {}}
+              onSeat={() => {}}
               title={view === "office" ? "Office" : "Org chart"}
               beside={
                 <ViewSwitch<"chart" | "office">

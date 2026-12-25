@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { LoadingGroup } from "../design/components/LoadingGroup";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { MailApp } from "../console/agentMail/MailApp";
 import { densityFor } from "../app/frame";
@@ -8,7 +9,7 @@ import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
 import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
 import { FAKE_PICTURE, FAKE_SHEET, fakeFiles } from "../console/agentMail/fake/files";
 import { FAKE_THREADS, type FakeThread } from "../console/agentMail/fake/mail";
-import { FAKE_SIGNS, signThread } from "../console/agentMail/fake/signs";
+import { FAKE_SIGNS, signClock, signThread } from "../console/agentMail/fake/signs";
 import { learnBot } from "../console/agentMail/data/botState";
 import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
 import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../console/agentMail/fake/groups";
@@ -20,14 +21,15 @@ import { TexChatView } from "../tex/chat/TexChatTab";
 import { useFakePrompts } from "../console/agentMail/fake/prompts";
 import { AppFrameVisualFixture } from "./AppFrameVisualFixture";
 import { LOGOS } from "./BotsPageFixture";
-import { useFakeTexChat } from "./TexChatFixture";
+import { fakeTurn, useFakeTexChat } from "./TexChatFixture";
 
 /**
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
- * draws the saved copy before the current one lands, and `arrive` sends one new message five seconds in,
- * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem, and one with a long position. `groups` is that window with a group chat in it, to start another from.
+ * draws the saved copy before the current one lands, `waiting` has nothing saved and no answer yet, and `arrive` sends one new message five seconds in,
+ * `slow` never hears back about what is sent, `full` holds two only this tab has, one refused, `unheard` sends with no answer and nothing kept, `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem, and one with a long position. `groups` is that window with a group chat in it, to start another from.
  * `sign-` and a name in `FAKE_SIGNS` is a message to a bot that is at work on it, or is not.
+ * `tex-` and `5`, `90` or `done` is Tex's chat that many seconds into a turn, or once it is answered.
  * `busy` is the whole app window over mail in the
  * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads. `pins1` to `pins12` is that window with that many chats pinned, over bosses, peers and directs.
  */
@@ -70,16 +72,20 @@ function OnePage({ at }: { at?: string }) {
     const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : sign !== undefined ? [signThread(sign), ...FAKE_THREADS.slice(1)] : at === "files" ? [carrying(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
     const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
     const named = at === "problems" ? { ...PEOPLE, quill: { ...PEOPLE.quill!, seat: "Lead of the harbor logbook, tide tables and weather notes" } } : PEOPLE;
-    const mail = fakeMail({ threads: drawn, named, wait: at === "updating" ? 60_000 : 0 });
+    const mail = fakeMail({ threads: drawn, named, wait: at === "updating" || at === "waiting" ? 60_000 : 0, ...(sign === undefined ? {} : { now: signClock() }) });
     if (at === "arrive" || at === "long") setTimeout(() => mail.arrive(threads[0]!.thread, "One more thing: the oak edge comes from the same yard."), 5_000);
+    if (at === "slow") mail.api.reply = () => new Promise(() => {});
+    if (at === "unheard") mail.api.reply = () => Promise.reject(new Error("no answer"));
     if (at === "pages") askOnPages(mail);
     const saved = fakeSaved();
     if (at === "updating") saved.keep(mail.saved());
-    return fakePorts(mail, { Tex: FakeTex, offline: at === "offline", ...(at === "refused" ? { outbox: refused(mail) } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "files" ? { files: fakeFiles({ wait: 2_000 }) } : {}) });
+    return fakePorts(mail, { Tex: at?.startsWith("tex-") ? TURNS[at.slice(4)] ?? FakeTex : FakeTex, offline: at === "offline", ...(at === "refused" ? { outbox: refused(mail) } : at === "full" ? { outbox: full(mail) } : at === "unheard" ? { outbox: null } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "files" ? { files: fakeFiles({ wait: 2_000 }) } : {}) });
   }, [at, sign]);
   return (
     <View style={styles.page}>
-      <MailApp ports={at === "prompts" ? { ...ports, prompts } : ports} onBack={() => {}} />
+      <LoadingGroup>
+        <MailApp ports={at === "prompts" ? { ...ports, prompts } : ports} onBack={() => {}} />
+      </LoadingGroup>
     </View>
   );
 }
@@ -87,6 +93,16 @@ function OnePage({ at }: { at?: string }) {
 const refused = (mail: FakeMail) => {
   const { thread, chat } = FAKE_THREADS[0]!;
   return fakeOutbox(mail.api, mail.now, [{ id: "no", at: new Date(mail.now()).toISOString(), chat, thread, topic: "", text: "Larch with an oak edge. Order it.", problem: "They aren't in this conversation any more." }]);
+};
+
+/** A device with no room: what waits is held by this tab alone. */
+const full = (mail: FakeMail) => {
+  const { thread, chat } = FAKE_THREADS[0]!;
+  const one = { at: new Date(mail.now()).toISOString(), chat, thread, topic: "", tabOnly: true as const };
+  return fakeOutbox(mail.api, mail.now, [
+    { ...one, id: "no", text: "Larch with an oak edge.", problem: "They aren't in this conversation any more." },
+    { ...one, id: "going", text: "Order it today.", problem: null },
+  ]);
 };
 
 /** Two asks made in comments on pages: one says who wrote it, one does not. */
@@ -124,7 +140,16 @@ function carrying(thread: FakeThread): FakeThread {
   };
 }
 
-function FakeTex() {
+const TURNS = Object.fromEntries(
+  ["5", "90", "done"].map((word) => [
+    word,
+    function FakeTexTurn() {
+      return <TexChatView view={useFakeTexChat(false, fakeTurn(word))} />;
+    },
+  ]),
+);
+
+export function FakeTex() {
   return <TexChatView view={useFakeTexChat(false)} />;
 }
 

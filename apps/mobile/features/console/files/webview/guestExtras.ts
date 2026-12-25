@@ -29,6 +29,8 @@ import { comments } from "../comments/extension";
 import { noteMail } from "../mail/extension";
 import { commentSheet } from "../comments/sheet";
 import { setBotFaceMap } from "../../faces/botIdentity";
+import { setEditorName } from "../editorName";
+import { setNoteUx } from "../noteUx";
 import { listHost, type ListHostRef, type ListNote, type ListSource, type PropertyValue } from "../listBlock/model";
 import type { NoteLinkRef } from "../noteLinks";
 import { PROTOCOL_VERSION, type ToGuest, type ToHost } from "./protocol";
@@ -120,6 +122,12 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
           // Who a comment's author is, drawn with the bot's logo: the comment cards read this directory (`comments/dom.ts`).
           setBotFaceMap(message.faces ?? {});
           view.dispatch({});
+          return true;
+        case "note-name":
+          view.dispatch({ effects: setEditorName.of(typeof message.name === "string" ? message.name : "") });
+          return true;
+        case "note-ux":
+          setNoteUx(message.on === true);
           return true;
         case "lists": {
           const next = message.available === true ? host(message.editable === true, message.readable === true) : null;
