@@ -7,7 +7,9 @@
 //! Both start in their own process group so a cancel or a deadline stops
 //! everything the agent started, not only the tool.
 
+use crate::busy::Watch;
 use crate::cli::CliEvent;
+use crate::failures::{Calls, Failures};
 use crate::protocol::{
     Assign, Delivered, DeliveredState, Outcome, RunPhase, RunState, RunnerMsg, Said, SaidKind,
     Session, Step, TokenUsage, Tool, Usage,
@@ -49,6 +51,7 @@ pub struct DriveOutcome {
     pub outcome: Outcome,
     pub answer: String,
     pub error: Option<String>,
+    pub failures: Failures,
 }
 
 /// How often spent time is handed to the ledger while a run goes.
@@ -92,9 +95,12 @@ pub async fn drive(
         codex_prev: (0, 0),
         unreported_tokens: 0,
         last_word: Instant::now(),
+        tool: None,
+        watch: Watch::default(),
         messages: HashMap::new(),
+        calls: Calls::default(),
     };
-    let outcome = match d {
+    let mut outcome = match d {
         Driver::Claude {
             exe,
             args,
@@ -130,6 +136,9 @@ pub async fn drive(
     };
     sink.tick(true).await;
     sink.over(inputs).await;
+    if a.is_node() {
+        outcome.failures = sink.calls.failures();
+    }
     outcome
 }
 
@@ -145,10 +154,14 @@ struct Sink<'a> {
     tokens: TokenUsage,
     codex_prev: (u64, u64),
     unreported_tokens: u64,
-    /// When the tool last said anything, for `checkRun`.
+    /// When the tool last said anything or its processes were last seen at work, for `checkRun`.
     last_word: Instant,
+    /// The tool's own process, once started.
+    tool: Option<u32>,
+    watch: Watch,
     /// Each message that asked for an `ack`, and what became of it: a repeat is answered again and never taken twice.
     messages: HashMap<String, DeliveredState>,
+    calls: Calls,
 }
 
 impl Sink<'_> {
@@ -180,7 +193,24 @@ impl Sink<'_> {
             .await;
     }
 
-    async fn check(&self, ask_id: String) {
+    /// A turn or a helper at work in silence (a long build, a test run) is said to be at work, so nobody takes it for
+    /// stuck and stops it.
+    async fn look(&mut self) {
+        let Some(tool) = self.tool.filter(|_| self.a.is_node()) else {
+            return;
+        };
+        if self.watch.busy(tool).await {
+            self.last_word = Instant::now();
+            let usage = Usage {
+                busy: Some(true),
+                ..self.usage()
+            };
+            let _ = self.out.try_send(RunnerMsg::Usage(usage));
+        }
+    }
+
+    async fn check(&mut self, ask_id: String) {
+        self.look().await;
         let _ = self
             .out
             .send(RunnerMsg::RunState(RunState {
@@ -261,6 +291,7 @@ impl Sink<'_> {
             }
             CliEvent::Step(s) => {
                 self.record.last_step += 1;
+                self.calls.began(&s, self.record.last_step);
                 save_record(self.state, self.record);
                 let some = |v: String| Some(v).filter(|v| !v.is_empty());
                 // Steps are best effort: a full queue (offline) drops them.
@@ -273,6 +304,7 @@ impl Sink<'_> {
                     at: now_ms(),
                 }));
             }
+            CliEvent::CallFailed(id) => self.calls.failed(&id),
             CliEvent::Text(t) => {
                 self.said(SaidKind::Text, &t);
                 self.answer = t;
@@ -339,6 +371,7 @@ impl Sink<'_> {
             outcome,
             answer: std::mem::take(&mut self.answer),
             error,
+            failures: Failures::default(),
         }
     }
 }
@@ -440,6 +473,7 @@ fn ended(outcome: Outcome, error: &str) -> DriveOutcome {
         outcome,
         answer: String::new(),
         error: Some(error.into()),
+        failures: Failures::default(),
     }
 }
 
@@ -453,6 +487,7 @@ async fn claude(
     let Ok((mut child, mut lines)) = started else {
         return ended(Outcome::Failed, "the tool did not start");
     };
+    sink.tool = child.id();
     let mut stdin = child.stdin.take();
     write_line(&mut stdin, crate::claude::user_line(&first)).await;
     // What to read once the interrupted step stops: (message id, whether it asked for an ack, words).
@@ -498,7 +533,7 @@ async fn claude(
             },
             _ = tokio::time::sleep_until(answered.unwrap_or(deadline)), if answered.is_some() => { kill_group(&mut child).await; break; }
             _ = tokio::time::sleep_until(deadline) => { kill_group(&mut child).await; return ended(Outcome::Limit, "the run reached its deadline"); }
-            _ = tick.tick() => sink.tick(false).await,
+            _ = tick.tick() => { sink.look().await; sink.tick(false).await }
         }
     }
     let _ = child.wait().await;
@@ -564,6 +599,7 @@ async fn codex(
         else {
             return ended(Outcome::Failed, "the tool did not start");
         };
+        sink.tool = child.id();
         if let Some(mut stdin) = child.stdin.take() {
             // Written beside the loop, so a tool slow to read never holds up a cancel; dropped, it ends the prompt.
             let prompt = prompt.clone();
@@ -608,7 +644,7 @@ async fn codex(
                 },
                 _ = tokio::time::sleep_until(answered.unwrap_or(deadline)), if answered.is_some() => { kill_group(&mut child).await; break; }
                 _ = tokio::time::sleep_until(deadline) => { kill_group(&mut child).await; return ended(Outcome::Limit, "the run reached its deadline"); }
-                _ = tick.tick() => sink.tick(false).await,
+                _ = tick.tick() => { sink.look().await; sink.tick(false).await }
             }
         }
         let _ = child.wait().await;

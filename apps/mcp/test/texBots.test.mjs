@@ -431,6 +431,22 @@ test("a helper nobody settled is forgotten after seven days", async (t) => {
   assert.equal((await w.wake(ask)).grant, null);
 });
 
+test("an object with no way to the gate says so, and tells neither Tex nor the box; every other bot is told as before", async (t) => {
+  const said = t.mock.method(console, "log", () => undefined);
+  const told = [];
+  const today = (message) => (told.push(message.bot), Promise.resolve({ ok: true, status: 200 }));
+  const card = (system) => ({ props: { system, harness: "pi", belongs_to: "@nora" } });
+  for (const gate of [undefined, null, {}]) {
+    const tell = (system) => texFirst({ gate, workspaceId: () => WS, cardOfMail: () => card(system), clear: (message) => message }, today)({ bot: "ledger", from: "@ada", text: "hello" });
+    assert.deepEqual(await tell("tex"), { ok: false, status: 0 });
+    assert.deepEqual(await tell("runner"), { ok: true, status: 200 });
+  }
+  assert.equal(told.length, 3);
+  const lines = said.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.includes("tex_bot_gate_missing"));
+  assert.equal(lines.length, 3);
+  assert.equal(lines.join().includes("hello"), false);
+});
+
 /** A workspace whose object hands its bot's mail to Tex through the real gate, and hears what Tex lost. */
 async function lossy(t, tex) {
   quiet(t);

@@ -73,8 +73,8 @@ describe("the drawers in the app", () => {
     expect(track).toContain("{ left: leftWidth + width, width: rightWidth }");
   });
 
-  test("Android's Back closes a drawer, You and a chat before it leaves the app", () => {
-    expect(read("phoneShell/PhoneShell.tsx")).toContain("useHardwareBack(drawer || shell.you,");
+  test("Android's Back closes a drawer, Tex, You, a pick of notes and a chat before it leaves the app", () => {
+    expect(read("phoneShell/PhoneShell.tsx")).toContain("useHardwareBack(drawer || over !== null || selecting,");
     expect(read("agentMail/MailApp.tsx")).toContain("useHardwareBack(inShell && ");
   });
 });

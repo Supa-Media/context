@@ -4,17 +4,21 @@ import { Icon, type IconName } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { TouchSlop } from "../../design/components/TouchSlop";
 import { useFieldFont } from "../../design/fieldFont";
-import { pointerType, radii, space, texChatType } from "../../design/tokens";
+import { fonts, layout, pointerType, radii, space, texChatType } from "../../design/tokens";
 import { useColors, useScheme, useThemedStyles, type Colors } from "../../design/theme";
 import { useHoverTitle } from "../../design/useHoverTitle";
 import { MAX_ATTACHMENTS, MAX_FILE_BYTES, MAX_TEXT } from "./appChatGateway";
 import type { PickedFile } from "./appChatFiles";
 import { TexChatFileChip } from "./TexChatFileChip";
+import { TexPageKeys } from "./TexPageKeys";
+import { useChatOnPage } from "./chatPage";
 import { chatPlainText } from "./appChatMarkdown";
 import { pageOnComputer } from "../../app/density";
 import { densityFor } from "../../app/frame";
 import { useComposerDictation } from "./useComposerDictation";
 import type { DictationEngine } from "../../voice/engine";
+import { isComposing } from "../../engine/composing";
+import { chooseFiles } from "../../engine/chooseFiles";
 
 /** What the reply bar names: who the row is from, and its first line of words. */
 export interface ReplyTarget {
@@ -67,23 +71,6 @@ const PICK_ACCEPT = "image/*,application/pdf,.pdf,.txt,.md,.csv,.tsv,.json,.docx
  * file it would refuse fails the whole send, so anything else is left out here.
  */
 const KEPT_FILE = /\.(?:pdf|txt|md|csv|tsv|json|docx)$/i;
-
-/**
- * Asks the browser for pictures and files. A hidden file input, opened from the
- * attach button; nothing here runs on a surface with no document.
- */
-function chooseFiles(onChosen: (files: PickedFile[]) => void, accept: string = PICK_ACCEPT): void {
-  if (typeof document === "undefined") return;
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = accept;
-  input.multiple = true;
-  input.onchange = () => {
-    const picked = [...(input.files ?? [])];
-    if (picked.length > 0) onChosen(picked);
-  };
-  input.click();
-}
 
 /**
  * The box at the foot of the chat: words, up to `MAX_ATTACHMENTS` pictures and
@@ -142,6 +129,9 @@ export function TexChatComposer({
   const styles = useThemedStyles(makeStyles);
   const fieldFont = useFieldFont(pointerType.lede);
   const colors = useColors();
+  const page = useChatOnPage();
+  // An app has no document to choose a file with, so the phone's box there leaves the clip out rather than draw a dead one.
+  const clips = attach && !(page && typeof document === "undefined");
   // The send and live-mic keys take the primary pair: Tex blue on paper, cream on the dark board. Never #8A9BF2.
   const primaryDark = useScheme() === "dark" ? styles.primaryDark : undefined;
   const [text, setText] = useState("");
@@ -261,7 +251,7 @@ export function TexChatComposer({
   const attached = replying || editing;
 
   return (
-    <View style={styles.composer} testID="tex-composer">
+    <View style={[styles.composer, page && styles.composerPage]} testID="tex-composer">
       {hasAttachments ? (
         <View style={styles.thumbs} testID="tex-thumbs">
           {pictures.map((picture, index) => (
@@ -328,21 +318,21 @@ export function TexChatComposer({
         </Text>
       ) : null}
 
-      <View style={[styles.box, attached && styles.boxAttached, phone && focused && styles.boxFocused]}>
-        {editing || !attach ? null : (
+      <View style={[styles.box, page && styles.boxPage, page && (editing || !clips) && styles.boxPageBare, attached && styles.boxAttached, phone && focused && (page ? styles.boxPageFocused : styles.boxFocused)]}>
+        {editing || !clips ? null : (
           <Pressable
             ref={attachRef}
-            onPress={() => chooseFiles(addPicked, picturesOnly ? "image/*" : PICK_ACCEPT)}
+            onPress={() => chooseFiles({ accept: picturesOnly ? "image/*" : PICK_ACCEPT, multiple: true }, addPicked)}
             onHoverIn={() => setAttachHover(true)}
             onHoverOut={() => setAttachHover(false)}
             disabled={room === 0 || disabled}
             accessibilityRole="button"
             accessibilityLabel={picturesOnly ? "Attach a picture" : "Attach"}
-            style={[styles.iconButton, attachHover && room > 0 && styles.iconButtonHover, (room === 0 || disabled) && styles.disabled]}
+            style={[styles.iconButton, page && styles.keyPage, attachHover && room > 0 && styles.iconButtonHover, (room === 0 || disabled) && styles.disabled]}
             testID="tex-picture"
           >
             <TouchSlop y={KEY_SLOP} x={KEY_SLOP} />
-            <Icon name="attach" size={17} />
+            {page ? <Icon name="attach" size={20} color={colors.muted} /> : <Icon name="attach" size={17} />}
           </Pressable>
         )}
         <TextInput
@@ -363,7 +353,7 @@ export function TexChatComposer({
           editable={!disabled}
           onKeyPress={(event) => {
             const native = event.nativeEvent as { key?: string; shiftKey?: boolean; preventDefault?: () => void };
-            if (native.key === "Enter" && native.shiftKey !== true) {
+            if (native.key === "Enter" && native.shiftKey !== true && !isComposing(native)) {
               native.preventDefault?.();
               submit();
             }
@@ -371,31 +361,38 @@ export function TexChatComposer({
           accessibilityLabel="Message to Tex"
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          style={[styles.input, phone && styles.inputPhone, fieldFont, { height: text === "" ? INPUT_MIN : inputHeight }]}
+          style={[styles.input, phone && styles.inputPhone, page && styles.inputPage, fieldFont, { height: text === "" ? INPUT_MIN : inputHeight }]}
           testID="tex-input"
         />
-        <Pressable
-          onPress={press}
-          disabled={!buttonEnabled}
-          accessibilityRole="button"
-          accessibilityLabel={stopping ? "Stop Tex" : micKey ? (dictation.live ? "Stop dictating" : "Dictate") : editing ? "Save edit" : "Send"}
-          accessibilityState={{ disabled: !buttonEnabled }}
-          style={({ pressed }) => [
-            stopping ? styles.stop : micKey ? (dictation.live ? [styles.micLive, primaryDark] : styles.mic) : [styles.send, primaryDark],
-            !buttonEnabled && styles.sendDisabled,
-            pressed && buttonEnabled && styles.pressed,
-          ]}
-          testID="tex-send"
-        >
-          <TouchSlop y={KEY_SLOP} x={KEY_SLOP} />
-          {stopping ? (
-            <Icon name="stop" size={20} color={colors.ground} />
-          ) : micKey ? (
-            <Icon name="mic" size={17} color={dictation.live ? colors.ink : colors.accent} />
-          ) : (
-            <Icon name="arrowUp" size={16} color={colors.ink} />
-          )}
-        </Pressable>
+        {page ? (
+          <TexPageKeys
+            mic={dictation.available && !editing ? { live: dictation.live, disabled, onPress: dictation.toggle } : null}
+            send={{ stops: stopping, label: stopping ? "Stop Tex" : editing ? "Save edit" : "Send", enabled: stopping || canSend, onPress: stopping ? () => onStop?.() : submit }}
+          />
+        ) : (
+          <Pressable
+            onPress={press}
+            disabled={!buttonEnabled}
+            accessibilityRole="button"
+            accessibilityLabel={stopping ? "Stop Tex" : micKey ? (dictation.live ? "Stop dictating" : "Dictate") : editing ? "Save edit" : "Send"}
+            accessibilityState={{ disabled: !buttonEnabled }}
+            style={({ pressed }) => [
+              stopping ? styles.stop : micKey ? (dictation.live ? [styles.micLive, primaryDark] : styles.mic) : [styles.send, primaryDark],
+              !buttonEnabled && styles.sendDisabled,
+              pressed && buttonEnabled && styles.pressed,
+            ]}
+            testID="tex-send"
+          >
+            <TouchSlop y={KEY_SLOP} x={KEY_SLOP} />
+            {stopping ? (
+              <Icon name="stop" size={20} color={colors.ground} />
+            ) : micKey ? (
+              <Icon name="mic" size={17} color={dictation.live ? colors.ink : colors.accent} />
+            ) : (
+              <Icon name="arrowUp" size={16} color={colors.ink} />
+            )}
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -498,6 +495,13 @@ const makeStyles = (colors: Colors) =>
       borderRadius: radii.tile,
       backgroundColor: colors.ground,
     },
+    /** On a phone's page: a round box on the page's own paper, one hairline, and nothing under it. */
+    composerPage: { paddingTop: 6, paddingHorizontal: space.x4, paddingBottom: 0 },
+    boxPage: { alignItems: "flex-end", gap: 0, minHeight: layout.phoneAskBox, paddingTop: 3, paddingBottom: 3, paddingLeft: 3, paddingRight: 3, borderColor: colors.lineStrong, borderRadius: layout.phoneAskBox / 2, backgroundColor: colors.surface },
+    boxPageBare: { paddingLeft: space.x4 },
+    keyPage: { width: 40, height: 44 },
+    inputPage: { alignSelf: "center", fontFamily: fonts.body },
+    boxPageFocused: { borderColor: colors.muted },
     boxAttached: { borderTopLeftRadius: 0, borderTopRightRadius: 0 },
     boxFocused: { borderColor: colors.accent },
     inputPhone: { outlineStyle: "none" } as never,

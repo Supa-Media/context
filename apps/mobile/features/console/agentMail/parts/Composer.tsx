@@ -24,7 +24,9 @@ import { FilesContext } from "./filesPort";
 import { useMailLook } from "./look";
 import { heardLine, MicKey } from "./MicKey";
 import { Shelf } from "./Shelf";
-import { CAN_PICK, pickFiles, useTakesFiles } from "./useTakesFiles";
+import { CAN_PICK, useTakesFiles } from "./useTakesFiles";
+import { isComposing } from "../../../engine/composing";
+import { chooseFiles } from "../../../engine/chooseFiles";
 
 export { NO_DRAFT, type Draft };
 
@@ -167,7 +169,7 @@ export function Composer({
         ) : null}
         <View style={[styles.line, look.compact && styles.lineTouch, takes && styles.lineKeyed]}>
           {attach && port !== null && CAN_PICK ? (
-            <Button kind="icon" size={look.compact ? "lg" : "sm"} label="Attach pictures or files" disabled={sending} onPress={() => pickFiles(PICK, add)} style={{ width: least, height: least, flexShrink: 0, alignSelf: "flex-end" }} icon={({ color }) => <Icon name="attach" size={look.icon} color={color} />} testID="agent-mail-attach" />
+            <Button kind="icon" size={look.compact ? "lg" : "sm"} label="Attach pictures or files" disabled={sending} onPress={() => chooseFiles({ accept: PICK, multiple: true }, add)} style={{ width: least, height: least, flexShrink: 0, alignSelf: "flex-end" }} icon={({ color }) => <Icon name="attach" size={look.icon} color={color} />} testID="agent-mail-attach" />
           ) : null}
           <TextInput
             ref={wordsField}
@@ -184,13 +186,13 @@ export function Composer({
             placeholderTextColor={colors.muted}
             onContentSizeChange={(event) => setGrown(Math.ceil(event.nativeEvent.contentSize.height))}
             onKeyPress={(event) => {
-              const key = event.nativeEvent as typeof event.nativeEvent & { shiftKey?: boolean; isComposing?: boolean; keyCode?: number };
-              if (key.key === "Escape" && onEscape !== undefined) {
+              const key = event.nativeEvent as typeof event.nativeEvent & { shiftKey?: boolean };
+              if (key.key === "Escape" && onEscape !== undefined && !isComposing(key)) {
                 event.preventDefault();
                 return onEscape();
               }
-              // Enter that picks a word in an input method (229) is not a send.
-              if (look.compact || key.key !== "Enter" || key.shiftKey === true || key.isComposing === true || key.keyCode === 229) return;
+              // Enter that picks a word in an input method is not a send.
+              if (look.compact || key.key !== "Enter" || key.shiftKey === true || isComposing(key)) return;
               event.preventDefault();
               void send();
             }}

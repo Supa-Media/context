@@ -36,7 +36,7 @@ export function Key({ icon, label, onPress, testID }: { icon: IconName; label: s
 /** The app's one Back, as the chevron alone: a bar here has a face and a name straight after it. */
 export function BackKey({ to, onPress, testID }: { to: string; onPress: () => void; testID?: string }) {
   const touch = useMailLook().compact;
-  // In the phone's three tabs, the round key every page opened from a list has.
+  // In the phone's tabs, the round key every page opened from a list has.
   if (usePhoneShell() !== null && touch) return <PhoneKey icon="chevronLeft" label={`Back to ${to}`} onPress={onPress} testID={testID} />;
   return <BackButton bare to={to} onPress={onPress} touch={touch} testID={testID} />;
 }
@@ -48,7 +48,7 @@ export function CloseKey({ label, onPress, testID }: { label: string; onPress: (
 
 export function Bar({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const look = useMailLook();
-  // In the phone's three tabs a page's keys sit where every other page's do.
+  // In the phone's tabs a page's keys sit where every other page's do.
   const shell = usePhoneShell() !== null && look.compact;
   return <View style={[bits.bar, look.compact ? bits.barTouch : null, shell ? bits.barShell : null, style]}>{children}</View>;
 }

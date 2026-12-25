@@ -25,3 +25,5 @@ export { TexChatTab } from "../../tex/chat/TexChatTab";
 export { liveSender } from "../agentMail/live/mailSender";
 // The drawer beside a note, which opens on nothing else (`../phoneShell/PhoneToolsEntry.tsx`).
 export { PhoneTools } from "../phoneShell/PhoneTools";
+// The phone's Tex tab, over the same chat (`../phoneShell/PhoneTexEntry.tsx`).
+export { PhoneTex } from "../phoneShell/PhoneTex";
