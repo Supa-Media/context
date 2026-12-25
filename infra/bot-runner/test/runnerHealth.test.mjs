@@ -697,3 +697,22 @@ test("an own harness that can't launch rests, so the retry asks for the fallback
   const plain = await harnessStart({ launchExit: 1 });
   assert.equal(plain.data.has("fallbackUntil"), false);
 });
+
+test("a brief Context outage mails nobody and keeps the work (SUPA-465)", async () => {
+  const bot = fake({ start: () => ({ skip: "workspace busy" }) });
+  await deliver(bot.runner);
+  await bot.runner.alarm();
+  await bot.settle();
+  assert.equal(bot.alerts().length, 0);
+  assert.equal(bot.data.get("queue").length, 1);
+  assert.equal(bot.data.get("state"), "waiting");
+  assert.equal((await bot.runner.healthNow()).ok, true);
+});
+
+test("a refused grant still tells the bot's person it has no access (SUPA-465)", async () => {
+  const bot = fake({ start: () => ({ skip: "no grant" }) });
+  await deliver(bot.runner);
+  await bot.runner.alarm();
+  await bot.settle();
+  assert.deepEqual(bot.alerts().map((each) => each.body.why), ["no access"]);
+});
