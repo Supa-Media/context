@@ -239,9 +239,9 @@ export class WorkspaceStore {
       // The control plane's tree listing, kept until anything here changes (`workspaceStore/treeFilesCache.js`).
       treeFiles: treeFilesCache({ env: this.env }),
       // A word index over that text, so a search is one call here (`workspaceStore/searchIndex.js`).
-      search: workspaceSearch(sql, { rows, objects }),
+      search: workspaceSearch(sql, { rows, objects, together: allOrNone(this.state.storage) }),
       // Its own meaning index (`workspaceStore/meaningIndex.js`), built with the model this Worker is bound to.
-      meaning: workspaceMeaning(sql, { rows, objects, embed: bindingEmbedder(this.env?.AI) }),
+      meaning: workspaceMeaning(sql, { rows, objects, embed: bindingEmbedder(this.env?.AI), together: allOrNone(this.state.storage) }),
       // How often each note is opened, by people and by AI clients, for search to rank by (`workspaceStore/opens.js`).
       opens: workspaceOpens(sql),
       // "A change is coming" (`workspaceStore/marks.js`): left by a writer before it changes the tree in Convex.

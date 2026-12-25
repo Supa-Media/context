@@ -161,9 +161,10 @@ const bytesOf = (blob) => (blob instanceof Uint8Array ? blob : blob instanceof A
  * @param {{exec: (query: string, ...binds: unknown[]) => {toArray(): object[]}}} sql
  * @param {{rows: object, objects: {get(key: string): object|null}, embed: ((texts: string[]) => Promise<number[][]>)|null}} held
  *   `embed` is the model (`search/meaning/embed.js` `bindingEmbedder`); `null` where this Worker has none, and then
- *   nothing is built.
+ *   nothing is built. `together` runs one note's writes so that all of them land or none does (`texStore/objects.js`
+ *   `allOrNone`).
  */
-export function workspaceMeaning(sql, { rows, objects, embed }) {
+export function workspaceMeaning(sql, { rows, objects, embed, together = (work) => work() }) {
   const log = changeLog(sql, "ws_meaning");
   const meta = (name) => all(sql.exec("SELECT value FROM ws_meaning_meta WHERE name = ?", name))[0]?.value ?? null;
   const setMeta = (name, value) => sql.exec("INSERT INTO ws_meaning_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", name, value);
@@ -258,6 +259,16 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
     });
     packed = { ids, bits, tiers, entries: entries.map(([, entry]) => entry) };
     return packed;
+  };
+  /** One note's writes, all or none; what is in memory is read again after a failure, since it may be ahead of the tables. */
+  const whole = (work) => {
+    try {
+      return together(work);
+    } catch (error) {
+      held = null;
+      packed = null;
+      throw error;
+    }
   };
   const forgetRow = (rowId) => {
     if (held !== null) for (const row of all(sql.exec("SELECT id FROM ws_meaning_passages WHERE row_id = ?", rowId))) held.delete(Number(row.id));
@@ -393,6 +404,11 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
   };
 
   let running = false;
+  // The rows a running build has asked the model about. They stay on the log until they are written, so a build that
+  // stops, or an object that restarts, forgets none of them.
+  const inHand = new Set();
+  /** Changes still waiting for a build: what one has in hand is not waiting for another. */
+  const waitingNow = () => log.pending() - inHand.size;
 
   /** Which member rules the index was last brought up to. */
   const stampOf = (rules) => JSON.stringify([rules.accessVersion ?? null, rules.etag ?? null]);
@@ -419,7 +435,7 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
    * re-tiered has its passages' path and tier changed in place. Both are off the log, unless the row's text changed too:
    * then it is left on it and answered with what it should be indexed as, for the model.
    */
-  const settleRow = (rowId, parsed, overrides) => {
+  const settleRow = (rowId, parsed, overrides) => whole(() => {
     const want = wantFor(rowId, parsed, overrides);
     const was = all(sql.exec("SELECT path, etag, tier FROM ws_meaning_held WHERE row_id = ?", rowId))[0] ?? null;
     if (want === null || want.tier === null) {
@@ -440,13 +456,13 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
     if (was === null || was.etag !== want.etag) return want;
     log.done(rowId);
     return null;
-  };
+  });
 
   /**
    * Before a query: what changed and needs no model (a move, a change of tier, a removal), applied now, so the query
    * answers it, as a build sent ahead of the query used to; the rows whose text changed stay on the log for the build
-   * the gateway sends behind the response. Nothing is read from the notes' text and the model is not asked. A build
-   * running here holds rows it took off the log: then nothing is touched, as a build found busy touched nothing.
+   * the gateway sends behind the response. Nothing is read from the notes' text and the model is not asked. While a
+   * build runs here nothing is touched: it has worked out what each of its rows needs from the passages held.
    */
   const settle = () => {
     if (typeof embed !== "function" || running) return;
@@ -460,7 +476,7 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
   /**
    * A round's passages a note at a time, for when the whole round was refused: `{vectors, refused}`, the vectors of
    * every note the model took in the round's order, and the rows it refused. A failure that is not a refusal of the
-   * note's own text puts the round back and is thrown, as a whole-round failure is.
+   * note's own text is thrown, as a whole-round failure is.
    */
   const embedEach = async (round) => {
     const vectors = [];
@@ -469,10 +485,7 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
       try {
         vectors.push(...(await embedAll(entry.fresh)));
       } catch (error) {
-        if (!isRefusedInput(error)) {
-          for (const again of round) log.again(again.rowId);
-          throw error;
-        }
+        if (!isRefusedInput(error)) throw error;
         refused.add(entry.rowId);
       }
     }
@@ -504,7 +517,7 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
     if (typeof embed !== "function") return null;
     const rules = rows.rules("member");
     if (rules === null) return null;
-    if (running) return { busy: true, waiting: log.pending() };
+    if (running) return { busy: true, waiting: waitingNow() };
     running = true;
     try {
       const { parsed, overrides } = rulesNow(rules);
@@ -512,7 +525,7 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
       let spent = 0;
       const round = [];
       while (spent < budget) {
-        const ids = log.take(50);
+        const ids = log.take(50 + inHand.size).filter((id) => !inHand.has(id));
         if (ids.length === 0) break;
         let full = false;
         for (const rowId of ids) {
@@ -524,8 +537,12 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
             full = true;
             break;
           }
-          // Off the log before the model is asked: a change while it answers puts the row back.
-          log.done(rowId);
+          if (texts.length === 0) {
+            // Nothing for the model: kept as a note with no passages, now.
+            whole(() => (keep(rowId, want, []), log.done(rowId)));
+            continue;
+          }
+          inHand.add(rowId);
           round.push({ rowId, want, texts });
           spent += texts.length;
         }
@@ -546,11 +563,8 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
       try {
         vectors = await embedAll(round.flatMap((entry) => entry.fresh));
       } catch (error) {
-        if (!isRefusedInput(error)) {
-          // The model failed: the round waits for the next build.
-          for (const entry of round) log.again(entry.rowId);
-          throw error;
-        }
+        // The model failed: the round is still on the log, for the next build.
+        if (!isRefusedInput(error)) throw error;
         // One passage the model refuses every way (`embed.js` `withInputFallback`) must not hold every other note
         // back (2026-11-04: @seyi's index never finished its first build, and its Vectorize catch-up failed on the
         // same refusal). The round is embedded a note at a time; a note refused even so is kept with no passages,
@@ -558,23 +572,30 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
         ({ vectors, refused } = await embedEach(round));
       }
       let at = 0;
+      let failure = null;
       for (const { rowId, want, hashes, stands, fresh } of round) {
-        if (refused?.has(rowId)) {
-          const now = wantFor(rowId, parsed, overrides);
-          if (now !== null && now.etag === want.etag && now.path === want.path) keep(rowId, want, []);
-          continue;
+        const left = refused?.has(rowId) === true;
+        const mine = left ? [] : vectors.slice(at, (at += fresh.length));
+        const passages = left ? [] : hashes.map((hash, chunk) => ({ hash, values: stands[chunk] ? null : mine.shift() }));
+        try {
+          whole(() => {
+            // Written, and off the log, only if the row is still what was embedded; otherwise it waits for the next build.
+            const now = wantFor(rowId, parsed, overrides);
+            if (now === null || now.etag !== want.etag || now.path !== want.path) return;
+            if (keep(rowId, want, passages)) log.done(rowId);
+          });
+        } catch (error) {
+          // This note waits for the next build; the others of the round are still written.
+          failure ??= error;
         }
-        const mine = vectors.slice(at, (at += fresh.length));
-        // Written only if the row is still what was embedded; otherwise its change is already on the log.
-        const now = wantFor(rowId, parsed, overrides);
-        if (now === null || now.etag !== want.etag || now.path !== want.path) continue;
-        if (!keep(rowId, want, hashes.map((hash, chunk) => ({ hash, values: stands[chunk] ? null : mine.shift() })))) log.again(rowId);
       }
+      if (failure !== null) throw failure;
       const waiting = log.pending();
       if (waiting === 0 && meta("complete") === null) setMeta("complete", String(Date.now()));
       // Rows still to pack count as one change waiting, so the build goes on (the gateway's loop, then the alarm).
       return { waiting: waiting + (unpacked ? 1 : 0) };
     } finally {
+      inHand.clear();
       running = false;
     }
   };
@@ -599,7 +620,7 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
       const limit = Number(topK);
       if (!Number.isInteger(limit) || limit < 1 || limit > QUERY_TOP_K) throw new MeaningAskRefused(`a query asks for 1 to ${QUERY_TOP_K} matches`);
       schema();
-      if (meta("complete") === null) return { served: false, waiting: log.pending() };
+      if (meta("complete") === null) return { served: false, waiting: waitingNow() };
       settle();
       // Whether this call read every passage's bits back into memory (an object just woken): told to the gateway,
       // which times the call, so the two kinds of query can be read apart (`search/meaning/objectMeaning.js`).
@@ -653,7 +674,7 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
       // count as one change waiting, as a build counts them (`catchUp`): only a build packs them (`packOld`), and a
       // workspace whose notes do not change would otherwise never be sent one, and every wake would read its index
       // passage by passage (2026-11-29: cold meaning queries p95 3.2 s after the packed copy shipped).
-      return { served: true, matches: scored.slice(0, limit), cold, waiting: log.pending() + (readByPassage && !allPacked ? 1 : 0) };
+      return { served: true, matches: scored.slice(0, limit), cold, waiting: waitingNow() + (readByPassage && !allPacked ? 1 : 0) };
     },
 
     /**
@@ -693,7 +714,7 @@ export function workspaceMeaning(sql, { rows, objects, embed }) {
     /** Changes waiting, and whether the first build has finished. */
     state() {
       schema();
-      return { waiting: log.pending(), complete: meta("complete") !== null, passages: Number(all(sql.exec("SELECT COUNT(*) AS n FROM ws_meaning_passages"))[0]?.n ?? 0) };
+      return { waiting: waitingNow(), complete: meta("complete") !== null, passages: Number(all(sql.exec("SELECT COUNT(*) AS n FROM ws_meaning_passages"))[0]?.n ?? 0) };
     },
   };
 }
