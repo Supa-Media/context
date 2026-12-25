@@ -166,7 +166,7 @@ export class DurableCollaborationController {
     this.now = options.now ?? Date.now;
     this.doc = createSharedDoc({ onLocalUpdateBytes: (update) => this.localUpdate(update) });
     this.target = options.path;
-    this.doc.notePath = () => this.target;
+    Object.assign(this.doc, { notePath: () => this.target, placeOf: this.unseen.placeOf });
     // Typing the editor already holds, or is about to, on a note just shared under it:
     // taken as a draft from the start (`draftFromLegacy`), never held for a read.
     const legacy = draftFromLegacy(options.legacyDraft);

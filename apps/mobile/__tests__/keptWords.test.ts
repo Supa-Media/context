@@ -28,7 +28,7 @@ describe("the words a record holds", () => {
 
 describe("typing over kept words", () => {
   test("both edits survive a merge, in the order they were typed", () => {
-    expect(mergeTyping("base ", "base FIRST ", "base SECOND")).toBe("base FIRST SECOND");
+    expect(mergeTyping("base ", "base FIRST ", "base SECOND").text).toBe("base FIRST SECOND");
   });
   test("words on screen are edited, and deleted, as typed", () => {
     const unseen = new UnseenWords();

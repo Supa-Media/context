@@ -11,13 +11,20 @@ import { textEdits, type TextEdit } from "./textEdits";
  * pieces are left whole.
  */
 
-/** A piece of the document, as it was put in; one taken out since keeps only its length. */
-type Piece = { text: string } | { gone: number };
+/** A piece of the document, as it was put in; one taken out since keeps only its length, and whether it can be this person's. */
+type Piece = { text: string } | { gone: number; mayBeMine: boolean };
 
-function pieces(text: Y.Text): Piece[] {
+/**
+ * `added` is how many letters this person's words are. The server puts a send
+ * in under a name used for nothing else, so what was taken out can only have
+ * been theirs if all that its writer ever put in is no longer than that.
+ */
+function pieces(text: Y.Text, added: number): Piece[] {
   const found: Piece[] = [];
+  const wrote = new Map<number, number>();
+  for (let item = text._start; item !== null; item = item.right) wrote.set(item.id.client, (wrote.get(item.id.client) ?? 0) + item.length);
   for (let item = text._start; item !== null; item = item.right) {
-    if (item.deleted) found.push({ gone: item.length });
+    if (item.deleted) found.push({ gone: item.length, mayBeMine: wrote.get(item.id.client)! <= added });
     else if (item.content instanceof Y.ContentString) found.push({ text: item.content.str });
   }
   return found;
@@ -44,6 +51,9 @@ const mostSteps = (parts: Piece[]): number => 50_000 + 4 * parts.length;
  */
 function read(parts: Piece[], baseline: string, sent?: string): Reading[] | "none" | "gave up" {
   const failed = new Set<string>();
+  // How much the pieces from each one on hold: a place in the texts they can't reach the end from is not tried.
+  const rest = new Array<number>(parts.length + 1).fill(0);
+  for (let index = parts.length - 1; index >= 0; index -= 1) rest[index] = rest[index + 1]! + sizeOf(parts[index]!);
   const chosen: Reading[] = [];
   // Where in `baseline` and `sent` each piece starts, and what is still to try for it, most likely last.
   const at: [number, number][] = [[0, 0]];
@@ -57,7 +67,7 @@ function read(parts: Piece[], baseline: string, sent?: string): Reading[] | "non
     if (choices.length === index) {
       steps += 1;
       if (steps > mostSteps(parts)) return "gave up";
-      choices.push(index === parts.length || failed.has(key) ? [] : readings(parts[index]!, baseline, inBase, sent, inSent));
+      choices.push(index === parts.length || failed.has(key) ? [] : readings(parts[index]!, baseline, inBase, sent, inSent, rest[index + 1]!));
     }
     const next = choices[index]!.pop();
     if (next !== undefined) {
@@ -74,26 +84,36 @@ function read(parts: Piece[], baseline: string, sent?: string): Reading[] | "non
   }
 }
 
-/** The ways to read one piece: all of it there before, then all of it new, then only its start there before. */
-function readings(piece: Piece, baseline: string, inBase: number, sent: string | undefined, inSent: number): Reading[] {
-  if ("gone" in piece) {
-    // Taken out before this person saw the note, or else by somebody since: then it is in both texts.
-    const { gone } = piece;
-    const there = inBase + gone <= baseline.length && (sent === undefined || baseline.slice(inBase, inBase + gone) === sent.slice(inSent, inSent + gone));
-    return there ? [{ before: gone, mine: false }, { before: 0, mine: false }] : [{ before: 0, mine: false }];
-  }
-  const part = piece.text;
+/** Whether a text can't be cut here, in the middle of one character. */
+const insideCharacter = (text: string, at: number): boolean => /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(text.slice(at - 1, at + 1));
+
+/**
+ * The ways to read one piece, most likely last: all of it there before, then
+ * all of it new, then only its start there before. `rest` is what the pieces
+ * after it hold. A way that leaves more of either text than that is left out,
+ * so one long piece has few places to be split, not one for every letter.
+ */
+function readings(piece: Piece, baseline: string, inBase: number, sent: string | undefined, inSent: number, rest: number): Reading[] {
+  const size = sizeOf(piece);
+  const most = Math.min(size, baseline.length - inBase);
+  // One taken out was in both texts, if it was there when this person saw the note.
+  const letter = (at: number) => ("gone" in piece ? baseline[inBase + at] : piece.text[at]);
   let same = 0;
-  while (same < part.length && part[same] === baseline[inBase + same] && (sent === undefined || part[same] === sent[inSent + same])) same += 1;
-  const mayBeMine = sent !== undefined && sent.startsWith(part, inSent);
+  while (same < most && letter(same) === baseline[inBase + same] && (sent === undefined || letter(same) === sent[inSent + same])) same += 1;
+  const mayBeMine = sent !== undefined && ("gone" in piece ? piece.mayBeMine && inSent + size <= sent.length : sent.startsWith(piece.text, inSent));
   const found: Reading[] = [];
   const add = (before: number) => {
-    found.push({ before, mine: false });
-    if (mayBeMine && before < part.length) found.push({ before, mine: true });
+    if (baseline.length - inBase - before > rest) return;
+    const left = sent === undefined ? 0 : sent.length - inSent;
+    const ways = [{ before, mine: false }, { before, mine: true }].filter(({ mine }) => (mine ? mayBeMine && before < size && left - size <= rest : left - before <= rest));
+    // Words still there that can be this person's most likely are; ones taken out are somebody else's first.
+    found.push(...("gone" in piece ? ways.reverse() : ways));
   };
-  for (let before = 1; before <= same && before < part.length; before += 1) add(before);
+  for (let before = Math.max(1, baseline.length - inBase - rest); before <= same && before < size; before += 1) {
+    if ("gone" in piece || !insideCharacter(piece.text, before)) add(before);
+  }
   add(0);
-  if (same === part.length) add(part.length);
+  if (same === size) add(size);
   return found;
 }
 
@@ -106,8 +126,9 @@ function theirsIn(parts: Piece[], reading: Reading[]): { edits: TextEdit[]; afte
   parts.forEach((piece, index) => {
     const { before, mine } = reading[index]!;
     if ("gone" in piece) {
-      held += before;
-      if (before > 0) edits.push({ kind: "delete", at, count: before });
+      const lost = mine ? piece.gone : before;
+      held += lost;
+      if (lost > 0) edits.push({ kind: "delete", at, count: lost });
       return;
     }
     const { text } = piece;
@@ -135,7 +156,7 @@ const onlyAdds = (from: string, to: string): boolean => textEdits(from, to).ever
  * again for it (`again`).
  */
 export function answerEdits(baseline: string, sent: string, answer: Y.Text, again: boolean): { from: string; edits: TextEdit[]; after: Set<number>; missing: boolean } {
-  const all = pieces(answer);
+  const all = pieces(answer, sent.length - baseline.length);
   const shown = all.filter((piece) => !("gone" in piece));
   // What was taken out is looked at only when the words still there don't settle it.
   const seen = read(shown, baseline, sent);

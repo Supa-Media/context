@@ -65,7 +65,7 @@ describe("textEdits", () => {
     const typed = words(0) + note.slice(0, half) + words(5000) + note.slice(half);
     const peer = note.replace("Paragraph 80 with", "Paragraph 80 PEER with");
     const started = performance.now();
-    const merged = mergeTyping(note, peer, typed);
+    const merged = mergeTyping(note, peer, typed).text;
     expect(performance.now() - started).toBeLessThan(2000);
     expect(merged).toBe(typed.replace("Paragraph 80 with", "Paragraph 80 PEER with"));
   });

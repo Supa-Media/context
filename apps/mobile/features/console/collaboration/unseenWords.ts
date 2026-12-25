@@ -6,9 +6,10 @@ import { applyTextEdits, textEdits, type TextEdit } from "./textEdits";
  * Both edits of `from`, merged as two people's would be: what `kept` holds and
  * what `typed` holds. Put in at one place, the kept words come first, unless
  * `typedFirst`: then `typed` goes on from the words before it, and the kept
- * ones are somebody else's, which would split them.
+ * ones are somebody else's, which would split them. `gained` turns the typed
+ * text into the merged one, and says so by who put words in, not by the texts.
  */
-export function mergeTyping(from: string, kept: string | TextEdit[], typed: string | TextEdit[], typedFirst = false): string {
+export function mergeTyping(from: string, kept: string | TextEdit[], typed: string | TextEdit[], typedFirst = false): { text: string; gained: TextEdit[] } {
   const base = new Y.Doc();
   const mine = new Y.Doc();
   const theirs = new Y.Doc();
@@ -23,14 +24,51 @@ export function mergeTyping(from: string, kept: string | TextEdit[], typed: stri
     Y.applyUpdate(theirs, start);
     applyTextEdits(mine.getText("note"), typeof kept === "string" ? textEdits(from, kept) : kept);
     applyTextEdits(theirs.getText("note"), typeof typed === "string" ? textEdits(from, typed) : typed);
-    Y.applyUpdate(mine, Y.encodeStateAsUpdate(theirs));
-    return mine.getText("note").toString();
+    const gained: TextEdit[] = [];
+    theirs.getText("note").observe((event) => {
+      let at = 0;
+      for (const part of event.delta) {
+        if (part.delete !== undefined) gained.push({ kind: "delete", at, count: part.delete });
+        else if (typeof part.insert === "string") {
+          gained.push({ kind: "insert", at, text: part.insert });
+          at += part.insert.length;
+        } else at += part.retain ?? 0;
+      }
+    });
+    Y.applyUpdate(theirs, Y.encodeStateAsUpdate(mine));
+    return { text: theirs.getText("note").toString(), gained };
   } finally {
     base.destroy();
     mine.destroy();
     theirs.destroy();
   }
 }
+
+/**
+ * Where a caret at `at` is once `edits` are made. Words put in right at it go
+ * after it, unless `passes`: then they are its own person's, and it follows them.
+ */
+function moved(at: number, edits: readonly TextEdit[], passes = false): number {
+  let place = at;
+  for (const edit of edits) {
+    if (edit.kind === "insert") place += edit.at < place || (passes && edit.at === place) ? edit.text.length : 0;
+    else place -= Math.max(0, Math.min(edit.count, place - edit.at));
+  }
+  return place;
+}
+
+/** The place `moved` took to `at`. */
+function movedBack(at: number, edits: readonly TextEdit[]): number {
+  let place = at;
+  for (const edit of [...edits].reverse()) {
+    if (edit.kind === "delete") place += edit.at < place ? edit.count : 0;
+    else place = place <= edit.at ? place : Math.max(edit.at, place - edit.text.length);
+  }
+  return place;
+}
+
+/** Merges a screen can still be behind on. */
+const MERGES_KEPT = 8;
 
 /** How much of the note lies between the first and the last place two texts differ. */
 function apartBy(a: string, b: string): number {
@@ -61,11 +99,31 @@ export class UnseenWords {
   private behind: string | null = null;
   /** All it lacks is somebody else's, so typing at the same place goes on from this person's own words. */
   private lacksTheirs = false;
+  /** Texts handed to the editor that it had not typed: what it held, and what turned that into each. */
+  private merged: { held: string; text: string; gained: TextEdit[] }[] = [];
+
+  /**
+   * Where the caret at `at` belongs when the editor showing `shown` draws
+   * `next`, or `null` when `next` is no merge of what it held. Told by who put
+   * each word in: from the texts, somebody else's sentence after this
+   * person's reads just as well as one put in the middle of it, and the rest
+   * of this person's sentence was typed after theirs (SUPA-368).
+   */
+  readonly placeOf = (shown: string, next: string, at: number): number | null => {
+    const newestFirst = [...this.merged].reverse();
+    const to = newestFirst.find((merge) => merge.text === next);
+    if (to === undefined) return null;
+    const drawn = newestFirst.find((merge) => merge.text === shown);
+    const held = drawn === undefined ? shown : drawn.held;
+    const own = drawn === undefined ? at : movedBack(at, drawn.gained);
+    return moved(moved(own, textEdits(held, to.held), true), to.gained);
+  };
 
   /** The editor holds this text: typed there, or handed over by it. */
   shows(text: string): void {
     this.mine = text;
     this.behind = null;
+    this.merged = [];
   }
 
   /** What to keep, now that the editor holding `screen` has become `typed` over the words `kept`. */
@@ -100,10 +158,13 @@ export class UnseenWords {
   }): { all: string; missing: boolean } {
     const theirs = shared.toString() === answer ? answerEdits(baseline, sent, shared, again)
       : { from: sent, edits: textEdits(sent, answer), after: new Set<number>(), missing: false };
-    const all = mergeTyping(theirs.from, theirs.edits, typedEdits(theirs.from, now, theirs.after), true);
+    const { text: all, gained } = mergeTyping(theirs.from, theirs.edits, typedEdits(theirs.from, now, theirs.after), true);
+    const last = this.merged.at(-1);
+    if (this.behind !== null && last?.text === now) this.remember(last.held, all, [...last.gained, ...gained]);
     if (all !== now && this.behind === null) {
       this.behind = now;
       this.lacksTheirs = true;
+      this.remember(now, all, gained);
     }
     this.mine = all;
     return { all, missing: theirs.missing };
@@ -121,8 +182,17 @@ export class UnseenWords {
 
   private merge(from: string, kept: string, typed: string): string {
     if (this.behind === null) this.lacksTheirs = false;
-    this.mine = mergeTyping(from, kept, typed, this.lacksTheirs);
+    // What the editor lacks is known from the merge before, where there was one: the texts alone can be read two ways.
+    const last = this.merged.at(-1);
+    const lacks = last?.held === from && last.text === kept ? last.gained : kept;
+    const { text, gained } = mergeTyping(from, lacks, typed, this.lacksTheirs);
+    this.mine = text;
     this.behind = typed;
-    return this.mine;
+    this.remember(typed, text, gained);
+    return text;
+  }
+
+  private remember(held: string, text: string, gained: TextEdit[]): void {
+    this.merged = [...this.merged, { held, text, gained }].slice(-MERGES_KEPT);
   }
 }

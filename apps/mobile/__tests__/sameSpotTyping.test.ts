@@ -227,6 +227,55 @@ test("a sentence typed in a note of 26,000 pieces is put in once", async () => {
   expect(saved === `${at}One sentence.${before.slice(13_000)}`).toBe(true);
 }, 60_000);
 
+test.each([["\nCall", "\nCall Ann"], [" Call Bob today.", " Call Ann today, or call Bob today. Thanks."]])("%j, saved with its answer lost, then taken out by somebody who adds %j, stays out", async (mine, theirs) => {
+  for (let round = 0; round < 8; round += 1) {
+    const note = await noteWith(HEAD);
+    note.refuse("answers lost");
+    await note.open();
+    await note.type(HEAD, mine, true);
+    await wait(1_500);
+    await note.peer((text) => {
+      expect(text.toString()).toBe(HEAD + mine);
+      // The two in either order: what is new can be put in before or after what goes.
+      if (round % 2 === 0) { text.delete(HEAD.length, mine.length); text.insert(HEAD.length, theirs); }
+      else { text.insert(HEAD.length + mine.length, theirs); text.delete(HEAD.length, mine.length); }
+    });
+    note.refuse("none");
+    const { saved, shown } = await note.settle();
+    expect(saved).toBe(HEAD + theirs);
+    expect(shown).toBe(saved);
+  }
+}, 30_000);
+
+test("words never put in are still put in where somebody typed and took out as many letters", async () => {
+  for (let round = 0; round < 4; round += 1) {
+    const note = await noteWith(HEAD);
+    note.refuse("503");
+    await note.open();
+    await note.type(HEAD, " Call", true);
+    await wait(800);
+    await note.peer((text) => { text.insert(HEAD.length, " Clal"); text.delete(HEAD.length, 5); text.insert(HEAD.length, " Call Ann today."); });
+    note.refuse("none");
+    const { saved } = await note.settle();
+    expect(bothWhole(HEAD, " Call", " Call Ann today.")).toContain(saved);
+  }
+}, 30_000);
+
+test.each([11_000, 20_000, 200_000])("words never put in are put in after all with %i letters above, saved in one go", async (above) => {
+  for (const tail of ["", "\n\nThe end.\n"]) {
+    const head = "Some words, 😀 and more of them.\n".repeat(above / 32).slice(0, above) + ".";
+    const note = await noteWith(head + tail);
+    note.refuse("503");
+    await note.open();
+    await note.type(head, " Call", true);
+    await wait(800);
+    await note.peer((text) => text.insert(head.length, " Call Ann today."));
+    note.refuse("none");
+    const { saved } = await note.settle();
+    expect(bothWhole(head, " Call", " Call Ann today.", tail).includes(saved)).toBe(true);
+  }
+}, 60_000);
+
 /** What a page makes of the answer to `sent`, with `now` on screen, when somebody else made `change` to `base`. */
 function answered(base: string, sent: string, now: string, change: (text: Y.Text) => void, landed = true): string {
   const start = new Y.Doc();
@@ -284,4 +333,17 @@ test("a search that gives up never says words are missing, and a send that went 
   twice.insert(0, "a Call Ann");
   const said = (again: boolean) => new UnseenWords().answered({ baseline: "a", sent: "a Call", answer: "a Call Ann", now: "a Call", shared: twice, again }).missing;
   expect([said(false), said(true)]).toEqual([true, false]);
+});
+
+test("a long send the server put in by whole lines is not called missing", () => {
+  const base = new Y.Doc();
+  base.getText("note").insert(0, "Some text here. And after.\n");
+  const [baseline, sent] = [base.getText("note").toString(), `Some text here.${" one more word".repeat(90)} And after.\n`];
+  // The line it was in goes, and comes back with the words in it (`textDiff.js`).
+  const answer = new Y.Doc();
+  Y.applyUpdate(answer, Y.encodeStateAsUpdate(base));
+  const shared = answer.getText("note");
+  shared.insert(baseline.length, sent);
+  shared.delete(0, baseline.length);
+  expect(new UnseenWords().answered({ baseline, sent, answer: shared.toString(), now: sent, shared })).toEqual({ all: sent, missing: false });
 });

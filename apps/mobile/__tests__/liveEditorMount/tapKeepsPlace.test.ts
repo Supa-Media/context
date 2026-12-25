@@ -11,7 +11,8 @@
  * SABOTAGE: `replaceDocument` in place of `refreshNote` in `LiveEditor.web.tsx`
  * fails the "whole file" cases; in `sharedBinding.ts`, the "room" case;
  * dropping `Math.max(…, start)` in `sameNote.ts` fails the first-line case;
- * dropping `runsAround` there fails the merge cases (SUPA-368).
+ * dropping `runsAround` there fails the merge cases, and dropping `placeOf`
+ * the ones where somebody else wrote at the caret (SUPA-368).
  */
 
 import { describe, expect, test } from "@jest/globals";
@@ -20,6 +21,7 @@ import { Compartment } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { bindSharedDocument } from "../../features/console/files/liveEditorWeb/sharedBinding";
 import { refreshNote, runsAround, singleRun } from "../../features/console/files/liveEditorWeb/sameNote";
+import { UnseenWords } from "../../features/console/collaboration/unseenWords";
 import { engageEditor, editorEngaged } from "../../features/console/files/livePreview/engagement";
 import { createSharedDoc, type SharedDoc } from "../../features/console/presence/sharedDoc";
 import { mount, renderedText, viewIn } from "./fixtures";
@@ -131,6 +133,56 @@ describe("somebody else's words merged in while typing goes on", () => {
     expect(view.state.selection.main.head).toBe(FRONT.length);
     m.unmount();
   });
+});
+
+describe("somebody else's words merged in right at the caret", () => {
+  const HEAD = "# T\n\nSome text here.";
+  /** The note's sync, answered: `sent` is in the shared document with `theirs` after or before it, and `now` is on screen. */
+  function merged(sent: string, theirs: string, now: string, theirsFirst: boolean) {
+    const unseen = new UnseenWords();
+    const shared = createSharedDoc({});
+    // A name each for the note, this person's send and the other person, as the server gives them.
+    const put = (at: number, text: string) => {
+      const own = createSharedDoc({});
+      own.applyRemote(shared.snapshot());
+      own.text.insert(at, text);
+      shared.applyRemote(own.snapshot());
+      own.destroy();
+    };
+    put(0, HEAD);
+    put(HEAD.length, sent);
+    put(HEAD.length + (theirsFirst ? 0 : sent.length), theirs);
+    const { all } = unseen.answered({ baseline: HEAD, sent: HEAD + sent, answer: shared.markdown(), now: HEAD + now, shared: shared.text });
+    shared.placeOf = unseen.placeOf;
+    return { all, unseen, shared };
+  }
+  function editorWith(text: string) {
+    const view = new EditorView({ doc: text, extensions: [editorEngaged], parent: document.body });
+    view.dispatch({ effects: engageEditor(true), selection: { anchor: text.length } });
+    return view;
+  }
+  const PAIRS = [[" Call Bob today.", " Call Ann today."], [" Call Bob today. ", " Call Ann today."], [" Monday works.", " Can Ola come?"], [" aaa", " aaaa"]] as const;
+
+  for (const [mine, theirs] of PAIRS) for (const theirsFirst of [false, true]) for (const since of ["", " And"]) for (const ahead of ["", " ", "x", " C"]) {
+    test(`${JSON.stringify(mine + since + ahead)} with ${JSON.stringify(theirs)} ${theirsFirst ? "before" : "after"} it: the caret stays at the end of this person's words`, () => {
+      const { all, unseen, shared } = merged(mine, theirs, mine + since, theirsFirst);
+      expect(all).toBe(theirsFirst ? HEAD + theirs + mine + since : HEAD + mine + since + theirs);
+      // `ahead` was typed before the merge was drawn, and comes back with the next one.
+      const view = editorWith(HEAD + mine + since + ahead);
+      refreshNote(view, all, shared);
+      const mineEnds = (words: string) => HEAD.length + (theirsFirst ? theirs.length : 0) + words.length;
+      expect(view.state.doc.toString()).toBe(all);
+      expect(view.state.selection.main.head).toBe(mineEnds(mine + since));
+      if (ahead !== "") {
+        const next = unseen.over(all, undefined, HEAD + mine + since + ahead);
+        refreshNote(view, next, shared);
+        expect(view.state.doc.toString()).toBe(theirsFirst ? HEAD + theirs + mine + since + ahead : HEAD + mine + since + ahead + theirs);
+        expect(view.state.selection.main.head).toBe(mineEnds(mine + since + ahead));
+      }
+      view.destroy();
+      shared.destroy();
+    });
+  }
 });
 
 describe("runsAround", () => {

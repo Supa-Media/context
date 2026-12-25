@@ -376,9 +376,16 @@ added words at the same spot. The texts alone cannot say whose are whose ("Call
 OlaCall"), so `answerEdits.ts` reads it from the shared document, which knows who
 put in each piece: what was typed since goes on from this person's own words,
 and a send the server took for one it already had is put in after all. That is
-said only when no way of reading the pieces has the words there; a search that
-gives up says nothing, and such a send goes again once, never twice, because
-words wrongly called missing are put in a second time.
+said only when no way of reading the pieces has the words there, pieces somebody
+has taken out since included, so a line that landed and was then deleted is not
+put back. A search that gives up says nothing, and such a send goes again once,
+never twice, because words wrongly called missing are put in a second time.
+
+The editor draws that merge while its person types on, and the texts cannot say
+where the caret goes either: theirs after "Call Bob today." reads just as well as
+theirs in the middle of it. `UnseenWords` keeps who wrote what for each merge the
+editor may not have drawn yet, and the editor asks it (`placeOf`). The phone apps'
+editor has no such answer and goes by the texts.
 `sameSpotTyping.test.ts` runs that against the server's real merge code and
 fails if either person's sentence is cut.
 

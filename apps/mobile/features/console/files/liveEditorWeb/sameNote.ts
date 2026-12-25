@@ -15,6 +15,10 @@
  * (SUPA-368). Sent back to the start by it, the rest of a sentence was typed
  * into the title. Anything else is a different text, and is put on screen the
  * way opening a note does it.
+ *
+ * The texts can't always say where the caret goes: a letter of this person's
+ * own put in at it goes before it, and somebody else's words after it. So the
+ * note's sync is asked first (`placeOf`), which knows who wrote which.
  */
 
 import { Transaction } from "@codemirror/state";
@@ -22,6 +26,7 @@ import type { EditorView } from "@codemirror/view";
 import { externalDoc, openingCaret, replaceDocument } from "../editorSetup";
 import { editorEngaged } from "../livePreview/engagement";
 import { textEdits } from "../../collaboration/textEdits";
+import type { SharedDoc } from "../../presence/sharedDoc";
 
 type Run = { from: number; to: number; insert: string };
 
@@ -60,16 +65,18 @@ export function runsAround(before: string, after: string, at: number): Run[] | n
   return kept > 0 && kept * 2 >= Math.max(before.length, after.length) ? runs : null;
 }
 
-export function refreshNote(view: EditorView, text: string): void {
+export function refreshNote(view: EditorView, text: string, shared?: SharedDoc | null): void {
   const before = view.state.doc.toString();
   const engaged = view.state.field(editorEngaged, false) === true;
-  const run = engaged ? singleRun(before, text) ?? runsAround(before, text, view.state.selection.main.head) : null;
+  const known = (at: number) => (engaged ? shared?.placeOf?.(before, text, at) ?? null : null);
+  const { anchor, head } = view.state.selection.main;
+  // A known place needs no room left for it by the edits, only edits.
+  const run = engaged ? singleRun(before, text) ?? runsAround(before, text, known(head) === null ? head : 0) : null;
   if (run === null) return replaceDocument(view, text);
   const changes = view.state.changes(run);
   // Past the front matter, or a caret on the first line would open it over the note.
   const start = openingCaret(text);
-  const { anchor, head } = view.state.selection.main;
-  const place = (at: number) => Math.max(changes.mapPos(at, 1), start);
+  const place = (at: number) => Math.max(known(at) ?? changes.mapPos(at, 1), start);
   view.dispatch({
     changes,
     selection: { anchor: place(anchor), head: place(head) },
