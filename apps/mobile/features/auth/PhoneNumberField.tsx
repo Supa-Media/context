@@ -5,12 +5,13 @@ import {
   Modal,
   Pressable,
   StyleSheet,
-  TextInput,
   View,
 } from "react-native";
+import { FieldBox } from "../design/components/FieldBox";
+import { TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
 import { fonts, pointerType as t, radii, space } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { useFieldFont } from "../design/fieldFont";
 import {
   composePhone,
@@ -44,13 +45,11 @@ export function PhoneNumberField({
   onSubmitEditing?: () => void;
   testID: string;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const fieldFont = useFieldFont(t.lede);
   const [initial] = useState(() => splitPhone(value));
   const [country, setCountry] = useState<PhoneCountry>(initial.country);
   const [typed, setTyped] = useState(initial.national);
-  const [focused, setFocused] = useState(false);
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -78,38 +77,36 @@ export function PhoneNumberField({
       <Text variant="eyebrow" nativeID={`${testID}-label`} style={styles.label}>
         Phone number
       </Text>
-      <View style={[styles.row, focused && styles.rowFocused]}>
-        <Pressable
-          role="button"
-          accessibilityLabel={`Country: ${country.name}, +${country.dial}. Change`}
-          disabled={!editable}
-          onPress={() => setPicking(true)}
-          style={styles.country}
-          testID={`${testID}-country`}
-        >
-          <Text style={styles.flag}>{flagOf(country.iso)}</Text>
-          <Text style={[styles.dial, fieldFont]}>+{country.dial}</Text>
-          <Icon name="chevronDown" size={16} />
-        </Pressable>
-        <TextInput
-          value={typed}
-          onChangeText={type}
-          placeholder={country.dial === "1" ? "555 555 0100" : "Phone number"}
-          placeholderTextColor={colors.muted}
-          keyboardType="phone-pad"
-          autoComplete="tel"
-          textContentType="telephoneNumber"
-          editable={editable}
-          onSubmitEditing={onSubmitEditing}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          aria-labelledby={`${testID}-label`}
-          accessibilityLabel="Phone number"
-          style={[styles.input, fieldFont]}
-          testID={testID}
-        />
-      </View>
-      <Modal
+      <FieldBox
+        label="Phone number"
+        size="lg"
+        boxStyle={styles.row}
+        before={
+          <Pressable
+            role="button"
+            accessibilityLabel={`Country: ${country.name}, +${country.dial}. Change`}
+            disabled={!editable}
+            onPress={() => setPicking(true)}
+            style={styles.country}
+            testID={`${testID}-country`}
+          >
+            <Text style={styles.flag}>{flagOf(country.iso)}</Text>
+            <Text style={[styles.dial, fieldFont]}>+{country.dial}</Text>
+            <Icon name="chevronDown" size={16} />
+          </Pressable>
+        }
+        value={typed}
+        onChangeText={type}
+        placeholder={country.dial === "1" ? "555 555 0100" : "Phone number"}
+        keyboardType="phone-pad"
+        autoComplete="tel"
+        textContentType="telephoneNumber"
+        editable={editable}
+        onSubmitEditing={onSubmitEditing}
+        aria-labelledby={`${testID}-label`}
+        testID={testID}
+      />
+      <Modal aria-label="Choose a country"
         visible={picking}
         transparent
         animationType="fade"
@@ -117,19 +114,19 @@ export function PhoneNumberField({
       >
         <View style={styles.stage}>
           <Pressable
+            tabIndex={-1}
             style={styles.scrim}
             onPress={() => setPicking(false)}
             accessibilityLabel="Close"
           />
           <View style={styles.sheet} testID={`${testID}-countries`}>
-            <TextInput
+            <TextField
+              label="Search countries"
+              labelHidden
               value={query}
               onChangeText={setQuery}
               placeholder="Search countries"
-              placeholderTextColor={colors.muted}
               autoFocus
-              accessibilityLabel="Search countries"
-              style={[styles.search, fieldFont]}
               testID={`${testID}-country-search`}
             />
             <FlatList
@@ -175,18 +172,12 @@ export function PhoneNumberField({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     label: { marginBottom: 6 },
-    row: {
-      flexDirection: "row",
-      alignItems: "stretch",
-      borderWidth: 1,
-      borderColor: colors.controlLine,
-      borderRadius: radii.control,
-      overflow: "hidden",
-    },
-    rowFocused: { borderColor: colors.accent },
+    // The country fills the box to its edge, up to the line after it.
+    row: { overflow: "hidden", paddingLeft: 0, gap: 12 },
     country: {
       flexDirection: "row",
       alignItems: "center",
+      alignSelf: "stretch",
       gap: 6,
       paddingLeft: 14,
       paddingRight: 10,
@@ -195,20 +186,6 @@ const makeStyles = (colors: Colors) =>
     },
     flag: { fontSize: t.h3 },
     dial: { fontSize: t.lede, fontFamily: fonts.body, color: colors.text },
-    input: {
-      flex: 1,
-      minWidth: 0,
-      paddingHorizontal: 12,
-      paddingVertical: 13,
-      fontSize: t.lede,
-      fontFamily: fonts.body,
-      color: colors.text,
-      // The row's border already turns accent while the number is being typed;
-      // the browser's own ring on the input inside it drew a second box.
-      outlineWidth: 0,
-      // Safari draws its focus ring whatever the width; only `none` stops it.
-      outlineStyle: "none" as never,
-    },
     scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
     stage: {
       flex: 1,
@@ -226,17 +203,6 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.lineStrong,
       padding: space.x3,
       gap: space.x2,
-    },
-    search: {
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.xl,
-      backgroundColor: colors.well,
-      paddingHorizontal: 14,
-      paddingVertical: 11,
-      fontSize: t.lede,
-      fontFamily: fonts.body,
-      color: colors.text,
     },
     option: {
       flexDirection: "row",

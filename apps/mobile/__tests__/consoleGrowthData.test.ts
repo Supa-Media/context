@@ -34,7 +34,7 @@ describe("funnelRows", () => {
       { step: "let-in", count: 31 },
       { step: "signed-up", count: 20 },
     ]);
-    expect(rows[0]).toEqual({ label: "Let in from the waitlist", count: 31, pct: 100, width: 100 });
+    expect(rows[0]).toEqual({ label: "Let in from the waitlist", count: 31, isFloor: false, pct: 100, width: 100, share: "100%" });
     expect(rows[1]?.pct).toBe(65);
     expect(rows[1]?.width).toBeCloseTo((20 / 31) * 100, 10);
   });

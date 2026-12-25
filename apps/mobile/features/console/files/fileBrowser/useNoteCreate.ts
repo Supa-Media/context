@@ -25,6 +25,7 @@ import {
   joinPath,
 } from "../paths";
 import { applyNoteCreate, undoNoteCreate } from "../optimistic";
+import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { announceDid } from "../../map/live/announce";
 import { isUntitled, untitledName, type UntitledKind } from "../untitled";
 import type { OpenNote } from "../types";
@@ -197,7 +198,9 @@ export function useNoteCreate(deps: NoteCreateDeps) {
               const accepted = pending.commit();
               announceDid(workspaceId ?? null, { kind: "create", path: at });
               const visibility = listingsRef.current[folder]?.folderDefault ?? "private";
-              if (accepted && latestCreate.current === mine && openRun.current === navigation && workspaceGenerationRef.current.epoch === epoch) {
+              // `opened` asks whether they are still there: a rename landing meanwhile moves `openRun` and nobody.
+              const stayed = opened !== undefined || openRun.current === navigation;
+              if (accepted && latestCreate.current === mine && stayed && workspaceGenerationRef.current.epoch === epoch) {
                 if (opened !== undefined) opened(at);
                 else select(at, {
                   path: at,
@@ -235,7 +238,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
               if (toFileError(error).code === "FILE_NOT_FOUND") throw cannotAddTo(folder);
               // A link's name, taken since the server was asked: that is the note the link means.
               if (opened !== undefined && toFileError(error).code === "CONFLICT") {
-                if (openRun.current === navigation) opened(gone);
+                opened(gone);
                 return { touched: [gone] };
               }
               const taken = untitled !== undefined && toFileError(error).code === "CONFLICT";
@@ -311,7 +314,10 @@ export function useNoteCreate(deps: NoteCreateDeps) {
             awaitingTitle.current.delete(path);
             takeBack();
           },
-          landed: () => announceDid(workspaceId ?? null, { kind: "create", path }),
+          landed: () => {
+            announceDid(workspaceId ?? null, { kind: "create", path });
+            requestMirrorRefresh(workspaceId, { own: true });
+          },
           retarget: () => {
             if (workspaceGenerationRef.current.epoch !== epoch || refused.length >= UNTITLED_RETRIES) return null;
             refused.push(current);

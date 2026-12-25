@@ -7,7 +7,7 @@ import { enqueue } from "../../../infra/bot-runner/src/ledger.js";
 import { actorFor } from "../src/context/identity.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { authorityAction } from "../src/projects/authorityAction.js";
-import { decisionReviews } from "../src/projects/decisionSweep.js";
+import { decisionReviews, scheduleDecisionSweep } from "../src/projects/decisionSweep.js";
 import { decisionRow } from "../src/projects/decisionPatch.js";
 import { sessionFromPayload } from "../src/session.js";
 import { callToolForSession } from "../src/tools/session.js";
@@ -96,6 +96,7 @@ function fixture(waiting = "Finance", flags = ["mcp.review-sheet-once"]) {
   const policyPath = "organization/policies/product/launch.md";
   const policyKey = "notes/policy.md";
   let policyVisible = true;
+  let sheetVisible = true;
   client.state = async () => ({ home: "object" });
   client.rows.lookup = async ({ paths, userId }) => {
     assert.deepEqual(paths, [policyPath]);
@@ -158,11 +159,13 @@ escalate_after: 30m
         list: notes.list,
         treeManifest: notes.treeManifest,
         async head(key) {
+          if (key === path && !sheetVisible) return null;
           if (key === path) lifecycleHeads += 1;
           return key === path ? { etag: version, size: content.length } : notes.get(key);
         },
         async get(key) {
           if (key !== path) return notes.get(key);
+          if (!sheetVisible) return null;
           lifecycleGets += 1;
           const hook = afterLifecycleRead;
           if (hook !== undefined && ++lifecycleReads === hook.read) {
@@ -189,6 +192,12 @@ escalate_after: 30m
   return {
     act: as(owner),
     runnerReviews: () => decisionReviews({ store: forSession(runner), session: runner, bot: "reviewer-bot" }),
+    sweep: async () => {
+      const tasks = [];
+      const store = Object.assign(Object.create(forSession(runner)), { defer: (work) => tasks.push(work) });
+      scheduleDecisionSweep({ store, session: runner, bot: "reviewer-bot" });
+      for (const work of tasks) await work();
+    },
     review: as(sessionFor("review-user", "connector", "review-grant")),
     other: as(sessionFor("other-user", "connector", "other-grant")),
     content: () => content,
@@ -207,6 +216,8 @@ escalate_after: 30m
     queue: () => queue,
     readFeedback: (args) => callToolForSession({ name: "manage", arguments: args }, forSession(ops), ops),
     hidePolicy: () => { policyVisible = false; },
+    /** The project's sheet is no longer where it was, as when the project is archived. */
+    hideSheet: () => { sheetVisible = false; },
     calls,
     client,
   };
@@ -413,6 +424,74 @@ test("a queued approval cannot wake after the chart changes during retry", { ski
   await assert.rejects(act({ action: "retry", id }), /stale/);
   assert.equal(calls.length, 1);
   assert.equal(writes(), 1);
+});
+
+/** The lines `console.warn` was given, parsed. */
+const linesOf = (warn) => warn.mock.calls.map(({ arguments: [line] }) => JSON.parse(line));
+
+test("an approval a new chart leaves undelivered is reported once, then never retried or changed (SUPA-203)", { skip: !DatabaseSync }, async (t) => {
+  const { act, sweep, calls, writes, client } = fixture("launch");
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const { id, version } = await act({ action: "open", ...gate });
+  // Approved and written to the sheet, but its owner's wake was lost, so it stays queued for the sweep.
+  await assert.rejects(act({ action: "vote", position: "lead", id, expectedVersion: version, outcome: "approve" }), /not confirmed/);
+  const kept = await client.readDecision({ decisionId: id });
+  const warn = t.mock.method(console, "warn", () => {});
+  // A publish that is refused leaves nothing behind, so it reports nothing.
+  assert.equal((await client.replaceDecision({ decisionId: "chart", expectedVersion: 7, record: {} })).ok, false);
+  assert.deepEqual(linesOf(warn), []);
+  await act({ action: "configure", expectedVersion: 1, chart: { ...chart, rules: [] } });
+  const reported = [{ event: "decisions_left_behind", chartVersion: 1, count: 1, decisions: [{ decision: id.slice(0, 14), delivery: "queued" }] }];
+  assert.deepEqual(linesOf(warn), reported);
+  assert.doesNotMatch(JSON.stringify(linesOf(warn)), /orbit|launch|Review|Ops/);
+
+  const later = Date.now() + 120000;
+  t.mock.method(Date, "now", () => later);
+  await sweep();
+  await sweep();
+  // The first chart published again is a new version, so the decision stays left behind and is not reported again.
+  await act({ action: "configure", expectedVersion: 2, chart });
+  await sweep();
+  assert.deepEqual(linesOf(warn), reported);
+  await assert.rejects(act({ action: "retry", id }), /stale/);
+  // Nothing is settled: the same record at the same version, no wake, no write to the sheet.
+  assert.deepEqual(await client.readDecision({ decisionId: id }), kept);
+  assert.equal(calls.length, 1);
+  assert.equal(writes(), 1);
+});
+
+test("a new chart leaves an unanswered decision out of the sweep, with nothing to report (SUPA-203)", { skip: !DatabaseSync }, async (t) => {
+  const { act, sweep, client } = fixture("launch");
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const { id } = await act({ action: "open", ...gate });
+  const kept = await client.readDecision({ decisionId: id });
+  const warn = t.mock.method(console, "warn", () => {});
+  await act({ action: "configure", expectedVersion: 1, chart });
+  const later = kept.decision.record.deadline + 1000;
+  t.mock.method(Date, "now", () => later);
+  assert.deepEqual(await client.pendingDecisions({ limit: 4 }), []);
+  await sweep();
+  assert.deepEqual(linesOf(warn), []);
+  assert.deepEqual(await client.readDecision({ decisionId: id }), kept);
+});
+
+test("a decision under the live chart whose project sheet is gone is still retried, and warned about, on every sweep (SB-098)", { skip: !DatabaseSync }, async (t) => {
+  const { act, sweep, client, hideSheet } = fixture("launch");
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const { id } = await act({ action: "open", ...gate });
+  const kept = await client.readDecision({ decisionId: id });
+  hideSheet();
+  const warn = t.mock.method(console, "warn", () => {});
+  const later = kept.decision.record.deadline + 1000;
+  t.mock.method(Date, "now", () => later);
+  await sweep();
+  await sweep();
+  const line = {
+    event: "authority_runner_failed", operation: "retry_decision", reason: "sheet_unavailable",
+    decision: id.slice(0, 14), state: "pending", delivery: "none", chart: "current", openedAt: kept.decision.record.proposal.openedAt,
+  };
+  assert.deepEqual(linesOf(warn), [line, line]);
+  assert.deepEqual(await client.readDecision({ decisionId: id }), kept);
 });
 
 test("a note edit during voting invalidates the vote before it is recorded", { skip: !DatabaseSync }, async () => {

@@ -23,33 +23,8 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 
-/// A stand-in `claude`: answers `auth status`, reads stream-json from stdin,
-/// prints an init with the session id it was given, a tool step, waits as the
-/// brief says, echoes any mail it was sent, then a result.
-const FAKE_CLAUDE: &str = r#"#!/bin/bash
-if [ "$1" = "auth" ]; then echo '{"loggedIn": true}'; exit 0; fi
-sid=""; prev=""
-for a in "$@"; do
-  if [ "$prev" = "--session-id" ] || [ "$prev" = "--resume" ]; then sid="$a"; fi
-  prev="$a"
-done
-pwd > "$FAKE_LOG.cwd"
-printf '%s\n' "$@" > "$FAKE_LOG.argv"
-echo "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"$sid\"}"
-IFS= read -r first
-echo "$first" > "$FAKE_LOG.first"
-echo '{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Plan the fix."},{"type":"text","text":"Running the tests."},{"type":"tool_use","name":"Bash","input":{"command":"SECRET=x cargo test"}}]}}'
-secs=$(echo "$first" | sed -n 's/.*sleep:\([0-9]*\).*/\1/p')
-[ -n "$secs" ] && sleep "$secs"
-extra=""
-while IFS= read -r -t 1 line; do extra="$line"; done
-res="all done"
-case "$extra" in *Mail*vouch*) res="got mail";; esac
-echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"$res\",\"usage\":{\"input_tokens\":5,\"output_tokens\":7}}"
-# "linger": a background command left running holds the output open after the answer, as a backgrounded
-# `gh auth login` did on 2026-11-05.
-case "$first" in *linger*) (sleep 600) & ;; esac
-"#;
+/// A stand-in `claude`; the script says what it answers.
+const FAKE_CLAUDE: &str = include_str!("fake-claude.sh");
 
 struct Rig {
     _tmp: tempfile::TempDir,
@@ -130,28 +105,41 @@ fn write_0600(p: &Path, s: &str) {
 }
 
 fn start_runner(r: &Rig, port: u16) -> tokio::process::Child {
+    start_runner_in(r, port, &r.root.join("work"))
+}
+
+/// `work` is the runner's own work folder (`@work`), kept inside the rig.
+fn start_runner_in(r: &Rig, port: u16, work: &Path) -> tokio::process::Child {
+    runner_command(r, port, work)
+        .env("CONTEXT_MACHINE_TEST_KEY_APART", "1")
+        .spawn()
+        .unwrap()
+}
+
+fn runner_command(r: &Rig, port: u16, work: &Path) -> tokio::process::Command {
     let path = format!(
         "{}:{}",
         r.bin.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    tokio::process::Command::new(env!("CARGO_BIN_EXE_context-machine"))
-        .args([
-            "--data-dir",
-            r.state.to_str().unwrap(),
-            "run",
-            "--no-keep-awake",
-            "--status-json",
-            "--socket-url",
-            &format!("ws://127.0.0.1:{port}/machines/socket"),
-        ])
-        .env("PATH", path)
-        .env("FAKE_LOG", &r.log)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap()
+    let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_context-machine"));
+    cmd.args([
+        "--data-dir",
+        r.state.to_str().unwrap(),
+        "run",
+        "--no-keep-awake",
+        "--status-json",
+        "--socket-url",
+        &format!("ws://127.0.0.1:{port}/machines/socket"),
+    ])
+    .env("PATH", path)
+    .env("CONTEXT_MACHINE_WORK", work)
+    .env_remove("CONTEXT_MACHINE_TEST_KEY_APART")
+    .env("FAKE_LOG", &r.log)
+    .stdout(std::process::Stdio::piped())
+    .stderr(std::process::Stdio::null())
+    .kill_on_drop(true);
+    cmd
 }
 
 type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
@@ -396,7 +384,8 @@ async fn pairs_runs_survives_a_drop_and_resumes_the_same_session() {
         .await
         .expect("runner stopped")
         .unwrap();
-    assert!(!status.success());
+    // The desktop app reads this code as "a person disconnected it", and does not connect it again by itself.
+    assert_eq!(status.code(), Some(3));
     assert!(!r.state.join("grant").exists());
     let mut lines = String::new();
     use tokio::io::AsyncReadExt;
@@ -500,6 +489,9 @@ async fn a_background_process_never_holds_a_finished_run_open() {
     let _ = runner.kill().await;
 }
 
+#[path = "real/ending.rs"]
+mod ending;
+
 /// The model and the wait after an answer come from the run's settings, so the
 /// production note changes them without a release (the owner, 2026-11-05).
 #[tokio::test]
@@ -555,5 +547,104 @@ async fn live_claude() {
             break;
         }
     }
+    let _ = runner.kill().await;
+}
+
+#[path = "fake/alone.rs"]
+mod alone;
+#[path = "real/confined.rs"]
+mod confined;
+#[path = "fake/nodes.rs"]
+mod nodes;
+#[path = "real/system.rs"]
+mod system;
+
+/// A bot's assignment (`kind: "bot"`): the work folder, someone else's bot.
+fn bot_assignment(run: &str, bot: &str, brief: &str) -> Value {
+    let mut a = assignment(run, bot, Path::new("@work"), brief);
+    a["folder"] = json!("@work");
+    a["kind"] = json!("bot");
+    a["fromOwner"] = json!(false);
+    a.as_object_mut().unwrap().remove("repo");
+    a
+}
+
+// docs/decisions/app-and-console/computers.md, "A bot run on a machine".
+#[tokio::test]
+async fn a_bot_runs_in_the_work_folder_with_its_own_words_and_leaves_no_grant() {
+    let r = rig();
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut runner = start_runner(&r, l.local_addr().unwrap().port());
+    let (mut ws, hello) = accept(&r, &l, &[]).await;
+    // What tells the workspace object it may send `rules.when` and `kind`.
+    assert_eq!(hello["facts"]["whenRule"], true, "{hello}");
+    assert_eq!(hello["facts"]["botRuns"], true, "{hello}");
+
+    // A bot is never let into one of the owner's own folders, even an allowed one.
+    let mut out = bot_assignment("run_b0", "bot_1", "read their code");
+    out["folder"] = json!(r.repo);
+    send(&mut ws, out).await;
+    let refused = next(&mut ws, "refuse").await;
+    assert_eq!(
+        (refused["runId"].as_str(), refused["code"].as_str()),
+        (Some("run_b0"), Some("folder"))
+    );
+    // Nor given the screen.
+    let mut screen = bot_assignment("run_b00", "bot_1", "click around");
+    screen["computerUse"] = json!(true);
+    send(&mut ws, screen).await;
+    assert_eq!(next(&mut ws, "refuse").await["code"], "rule");
+
+    // Somebody else's bot is refused where it can't be held to a folder: this stand-in is no Claude Code that could.
+    send(&mut ws, bot_assignment("run_b2", "bot_1", "look around")).await;
+    let refused = next(&mut ws, "refuse").await;
+    assert_eq!(
+        (refused["runId"].as_str(), refused["code"].as_str()),
+        (Some("run_b2"), Some("not_ready"))
+    );
+    // Only asked its version, never started on the brief.
+    let asked = std::fs::read_to_string(r.log.with_extension("argv")).unwrap();
+    assert_eq!(asked.trim(), "--version", "it was started");
+
+    // The owner's own bot runs as their own jobs do.
+    let mut own = bot_assignment("run_b1", "bot_1", "tidy the notes");
+    own["fromOwner"] = json!(true);
+    send(&mut ws, own).await;
+    next(&mut ws, "accept").await;
+    let result = next(&mut ws, "result").await;
+    assert_eq!(result["outcome"], "finished", "{result}");
+    let cwd = std::fs::read_to_string(r.log.with_extension("cwd")).unwrap();
+    assert_eq!(Path::new(cwd.trim()), r.root.join("work"), "ran in {cwd}");
+    let argv = std::fs::read_to_string(r.log.with_extension("argv")).unwrap();
+    assert!(
+        argv.contains("You are a bot working for a Context workspace"),
+        "{argv}"
+    );
+    assert!(
+        !argv.contains("Tex"),
+        "a bot is not told it is Tex's job: {argv}"
+    );
+    // The grant was a 0600 file, never argv, and is gone now the run ended.
+    assert!(!argv.contains("RUN-GRANT-SENTINEL"), "{argv}");
+    let run_dir = r.state.join("runs/run_b1");
+    assert!(run_dir.join("state.json").exists());
+    assert!(
+        !run_dir.join("mcp.json").exists(),
+        "the run grant was left behind"
+    );
+    assert!(!run_dir.join("grant").exists());
+
+    // `never` stops everything, the owner's own ask included.
+    let mut never = rules(&r);
+    never["when"] = json!("never");
+    send(&mut ws, json!({ "type": "rules", "rules": never })).await;
+    send(&mut ws, assignment("run_n1", "job_n", &r.repo, "fix it")).await;
+    let refused = next(&mut ws, "refuse").await;
+    assert_eq!(
+        (refused["runId"].as_str(), refused["code"].as_str()),
+        (Some("run_n1"), Some("rule"))
+    );
+    send(&mut ws, bot_assignment("run_n2", "bot_1", "tidy")).await;
+    assert_eq!(next(&mut ws, "refuse").await["code"], "rule");
     let _ = runner.kill().await;
 }

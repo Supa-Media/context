@@ -19,14 +19,14 @@
   /** The app's palette, by its token names (`design/tokens/colors.ts`). */
   var LIGHT = {
     ground: "#FFFDF9", noteSheet: "#FBF8F1", surface2: "#F7F4ED", chipFill: "rgba(26,23,20,0.05)", chrome: "#F4F1EA", chromeSurface: "#F4F1EA", well: "#EDE9E1",
-    text: "#1A1714", text2: "#4A443C", muted: "#635C52", chromeMuted: "#7A7264", heroDim: "#7A7264",
+    text: "#1A1714", text2: "#4A443C", muted: "#635C52", chromeMuted: "#756E60", heroDim: "#7A7264",
     accent: "#2A45CF", noteLink: "#3B5BDB", line: "rgba(26,23,20,0.09)", lineStrong: "rgba(26,23,20,0.18)",
     markWash: "rgba(255,229,0,0.42)", tapeWash: "rgba(122,114,100,0.13)",
   };
   var DARK = {
     ground: "#100F0E", noteSheet: "#1C1A17", surface2: "#201E1B", chipFill: "rgba(237,232,224,0.05)", chrome: "#262421", chromeSurface: "#191715", well: "#0A0908",
     text: "#EDE8E0", text2: "#C3BCB2", muted: "#A79F95", chromeMuted: "#8D857B", heroDim: "#7A736A",
-    accent: "#8A9BF2", noteLink: "#657CE6", line: "rgba(237,232,224,0.07)", lineStrong: "rgba(237,232,224,0.14)",
+    accent: "#8A9BF2", noteLink: "#7087EA", line: "rgba(237,232,224,0.07)", lineStrong: "rgba(237,232,224,0.14)",
     markWash: "rgba(255,226,64,0.26)", tapeWash: "rgba(232,220,192,0.12)",
   };
   var LIGHT_SHADOW = "0 6px 20px -6px rgba(16,16,28,0.18), 0 1px 3px rgba(16,16,28,0.10)";
@@ -35,7 +35,7 @@
   /** The app's measures, by its token names (`design/tokens/layout.ts`), in points. */
   var LAYOUT = {
     narrowBreakpoint: 880, explorerWidth: 260, asideRail: 48, topBarHeight: 45, statusBarHeight: 26, noteBarHeight: 48,
-    phoneNoteBarHeight: 52, readingMeasureEm: 40, noteFontSize: 16, notePadX: 32, noteMargin: 20,
+    phoneNoteBarHeight: 52, readingMeasureEm: 40, noteFontSize: 16, notePadX: 32, noteMargin: 16,
   };
 
   var FACE = {
@@ -84,7 +84,7 @@
       "& .nr-l{min-height:var(--row);white-space:pre-wrap;white-space:break-spaces;word-break:break-word;overflow-wrap:anywhere}",
       "& .nr-h1,& .nr-h2,& .nr-h3,& .nr-h4,& .nr-h5,& .nr-h6{font-weight:600;line-height:1.3;color:var(--text)}& .nr-balance{text-wrap:balance}",
       "& .nr-h1{font-size:2em;line-height:1.25;letter-spacing:-0.015em}& .nr-h2{font-size:1.4375em;line-height:1.22;letter-spacing:-0.01em}",
-      "& .nr-h3{font-size:1.25em;line-height:1.27}& .nr-h4,& .nr-h5,& .nr-h6{font-size:1.05em}",
+      "& .nr-h3{font-size:1.1875em;line-height:1.27}& .nr-h4,& .nr-h5,& .nr-h6{font-size:1.05em}",
       // The air between blocks (`livePreview/rhythm.ts`).
       GAPS.map(function (gap) { return "& .nr-gap-" + gap + "{min-height:" + gap + "px;line-height:" + gap + "px}& .nr-space-" + gap + "{padding-top:" + gap + "px}"; }).join(""),
       "& .nr-text strong{font-weight:600;color:var(--text)}& .nr-text del{opacity:.7}& .nr-text u{text-underline-offset:.15em}",

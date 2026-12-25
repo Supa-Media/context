@@ -25,12 +25,12 @@ import type { PageLink } from "./MailWords";
 import { Picking, PickMark } from "./Picking";
 
 /** How long a closed ask and its receipt are kept (`obligations.js` `OBLIGATIONS_KEPT_MS`). */
-const KEPT = "Closed asks are listed for 30 days.";
+const KEPT = "What was handled is listed for 30 days.";
 
 /** The way in, from Asks: there with nothing left to answer too. */
 export function ToClosed({ fresh, onPress }: { fresh: number; onPress: () => void }) {
   const look = useMailLook();
-  return <TextLink label={fresh > 0 ? `Closed for you, ${fresh} new` : "Closed for you"} onPress={onPress} style={{ fontSize: look.sub, alignSelf: "center", paddingVertical: look.compact ? 13 : 0 }} testID="agent-mail-to-closed" />;
+  return <TextLink label={fresh > 0 ? `Handled for you: ${fresh}` : "Handled for you"} onPress={onPress} style={{ fontSize: look.sub, alignSelf: "center", paddingVertical: look.compact ? 13 : 0 }} testID="agent-mail-to-closed" />;
 }
 
 export function ClosedBar({ onBack, picks, status }: { onBack: () => void; picks: ClosedPicks; status: ReactNode }) {
@@ -38,8 +38,8 @@ export function ClosedBar({ onBack, picks, status }: { onBack: () => void; picks
   const look = useMailLook();
   return (
     <Bar style={styles.middleBar}>
-      <BackKey to="Asks" onPress={onBack} testID="agent-mail-closed-back" />
-      <Text role="heading" aria-level={1} style={[styles.name, { fontSize: look.row }]}>Closed for you</Text>
+      <BackKey to="Needs you" onPress={onBack} testID="agent-mail-closed-back" />
+      <Text role="heading" aria-level={1} style={[styles.name, { fontSize: look.row }]}>Handled for you</Text>
       <View style={styles.grow} />
       {/* With some picked, Clear in the bar below ends it. */}
       {look.compact && picks.picked.size === 0 ? <TextLink label={picks.picking ? "Cancel" : "Select"} onPress={picks.picking ? picks.clear : picks.start} style={{ fontSize: look.sub, paddingVertical: 13 }} testID="agent-mail-closed-select" /> : null}

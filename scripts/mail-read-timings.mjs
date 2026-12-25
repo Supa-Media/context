@@ -19,7 +19,7 @@ const PARTS = Object.freeze(["session", "store", "rules", "object", "answer"]);
 export const SURFACES = Object.freeze(["inbox", "team", "asks", "chat", "thread", "page", "closed", "search", "names", "ahead", "act"]);
 
 /** What a person did on the page (`MAIL_ACTS` in `live/mailActRoute.js`), each with a line of its own beside its read's. */
-export const ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "pin", "closeAsks", "answerAsk", "reopen"]);
+export const ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "later", "pin", "closeAsks", "answerAsk", "reopen"]);
 
 /** One `mail_act` line as `{ act, ms, served }`, or null for anything else. */
 export function actOf(event) {
@@ -100,7 +100,7 @@ export function table(lines, { from, to }, step = stepOf(10), acts = []) {
   return ["| from (UTC) | reads | p50 ms | p95 ms | slowest ms | over 1 s | refused |", "| --- | ---: | ---: | ---: | ---: | ---: | ---: |", ...rows].join("\n");
 }
 
-export async function readLines({ from, to, accountId, token, fetchImpl = fetch, event: name = "mail_notes", read = lineOf }) {
+export async function readLines({ from, to, accountId, token, fetchImpl = fetch, key = "event", event: name = "mail_notes", read = lineOf }) {
   const lines = [];
   let offset;
   for (let page = 0; page < PAGES; page += 1) {
@@ -116,7 +116,7 @@ export async function readLines({ from, to, accountId, token, fetchImpl = fetch,
         parameters: {
           filters: [
             { key: "$metadata.service", operation: "eq", type: "string", value: "context-mcp" },
-            { key: "event", operation: "eq", type: "string", value: name },
+            { key, operation: "eq", type: "string", value: name },
           ],
         },
       }),

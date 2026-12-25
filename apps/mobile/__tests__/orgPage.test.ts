@@ -216,7 +216,7 @@ describe("the page", () => {
     const p = page({ kind: "ready", positions: ORG, version: 1 });
     p.press("org-seat-pos-6");
     expect(p.onSeat).toHaveBeenCalledWith(ORG[5]);
-    expect(p.find("org-seat-pos-6")!.getAttribute("aria-selected")).toBe("true");
+    expect(p.find("org-seat-pos-6")!.getAttribute("aria-pressed")).toBe("true");
     p.press("org-close");
     expect(p.onClose).toHaveBeenCalledTimes(1);
   });

@@ -16,11 +16,12 @@ const answer = {
   to: "2026-12-09",
   days: 7,
   truncated: false,
+  wholeFrom: "2026-12-03",
   people: [
-    { handle: "maya", lastAt: ago(0), activeDays: 7, staff: false },
-    { handle: "crew", lastAt: ago(1), activeDays: 5, staff: true },
-    { handle: "<b>x</b>", lastAt: ago(2), activeDays: 2, staff: false },
-    { handle: null, lastAt: ago(5), activeDays: 1, staff: false },
+    { userId: "u1" as never, handle: "maya", lastAt: ago(0), activeDays: 7, staff: false },
+    { userId: "u2" as never, handle: "crew", lastAt: ago(1), activeDays: 5, staff: true },
+    { userId: "u3" as never, handle: "<b>x</b>", lastAt: ago(2), activeDays: 2, staff: false },
+    { userId: "u4" as never, handle: null, lastAt: ago(5), activeDays: 1, staff: false },
   ],
 };
 const data = (over: Partial<ActiveData> = {}): ActiveData => ({ answer, notesError: null, failed: false, asked: 7, ...over });
@@ -37,7 +38,7 @@ describe("Active people page", () => {
     expect(html).toContain("matches Active humans");
     expect(html).not.toContain("@crew");
     expect(html).toContain('Everyone <span class="n">4</span>');
-    expect(html).toContain('Leave out staff <span class="n">3</span>');
+    expect(html).toMatch(/<span class="w">Leave out staff<\/span><\/span> ?<span class="n">3<\/span>/);
     expect(html).toContain("Dec 3 – Dec 9 UTC");
     expect(html).toContain("no handle");
     expect(html).toContain("@&lt;b&gt;x&lt;/b&gt;");
@@ -75,7 +76,7 @@ describe("Active people page", () => {
 
   it("says why when it is empty, loading, cut short, texts-only or asked for 90 days", () => {
     expect(renderActive(data({ answer: { ...answer, people: [answer.people[1]] } }))).toContain("Nobody outside staff was active in the last 7 days.");
-    expect(renderActive(undefined)).toContain("Loading…");
+    expect(renderActive(undefined)).toContain('aria-label="Loading"');
     expect(renderActive(data({ answer: { ...answer, truncated: true } }))).toContain("This list was cut short");
     expect(renderActive(data({ notesError: "Analytics is not configured" }))).toContain("Notes couldn't be read.");
     S.d = "90";

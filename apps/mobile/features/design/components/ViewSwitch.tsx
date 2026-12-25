@@ -43,7 +43,9 @@ export function ViewSwitch<T extends string>({
   testID,
   optionTestID,
   minOptionHeight,
+  minOptionWidth,
   labelSize,
+  onChosenLayout,
 }: {
   options: ReadonlyArray<ViewSwitchOption<T>>;
   /** `null` when the current view is none of these, so no word is marked. */
@@ -60,8 +62,12 @@ export function ViewSwitch<T extends string>({
   /** Each word's test id; defaults to `${testID}-${value}`. */
   optionTestID?: (value: T) => string | undefined;
   minOptionHeight?: number;
+  /** As wide as a finger needs where a word alone is not: "Tex" on a phone. */
+  minOptionWidth?: number;
   /** The words' size where a phone's bar draws them larger; the `ui` size otherwise. */
   labelSize?: number;
+  /** Where the chosen word sits in the row, so a row that scrolls sideways can start with it in view. */
+  onChosenLayout?: (x: number) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -74,8 +80,10 @@ export function ViewSwitch<T extends string>({
           tab={role === "tablist"}
           disabled={disabled}
           minHeight={minOptionHeight}
+          minWidth={minOptionWidth}
           labelSize={labelSize}
           onPress={() => onChange(option.value)}
+          onLayoutX={option.value === value ? onChosenLayout : undefined}
           testID={optionTestID !== undefined ? optionTestID(option.value) : testID === undefined ? undefined : `${testID}-${option.value}`}
         />
       ))}
@@ -91,7 +99,9 @@ function SwitchWord<T extends string>({
   onPress,
   testID,
   minHeight,
+  minWidth,
   labelSize,
+  onLayoutX,
 }: {
   option: ViewSwitchOption<T>;
   on: boolean;
@@ -100,7 +110,9 @@ function SwitchWord<T extends string>({
   onPress: () => void;
   testID?: string;
   minHeight?: number;
+  minWidth?: number;
   labelSize?: number;
+  onLayoutX?: (x: number) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -116,12 +128,14 @@ function SwitchWord<T extends string>({
       accessibilityLabel={name}
       disabled={disabled}
       onPress={onPress}
+      onLayout={onLayoutX === undefined ? undefined : (event) => onLayoutX(event.nativeEvent.layout.x)}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       // The words are small; the target is not (every press target is 44 on touch).
       hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
       style={({ pressed }) => [
         minHeight !== undefined && { minHeight, justifyContent: "center" },
+        minWidth !== undefined && { minWidth, alignItems: "center" },
         pressed && styles.pressed,
         disabled && styles.disabled,
       ]}

@@ -83,6 +83,23 @@ const DROP_KEYS = 5_000;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const finite = (value) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
 
+/**
+ * Every held project id with its object's etag, the live note row `liveNote` finds for its key, and the row that wins that
+ * note's path, in one statement: a list read asked four times a project, and a bot's check-in reads the list
+ * (`asks/finishedWork.js`, SUPA-322). Each lookup is `liveNote`'s own, so both name the same row.
+ */
+const HELD = `SELECT held.key, held.id, held.etag, held.stored, note.path, note.at, top.storage_key AS top_key, top.note_id AS top_note
+  FROM (
+    SELECT i.key, i.id, i.etag, o.etag AS stored, COALESCE(
+      (SELECT r.rowid FROM ws_rows r WHERE r.storage_key = i.key AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at DESC LIMIT 1),
+      (SELECT r.rowid FROM ws_rows r WHERE i.key GLOB 'notes/?*.md' AND r.note_id = substr(i.key, 7, length(i.key) - 9) AND r.storage_key IS NULL AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at DESC LIMIT 1)
+    ) AS live
+    FROM ws_project_index i LEFT JOIN objects o ON o.key = i.key WHERE i.id > ''
+  ) held
+  LEFT JOIN ws_rows note ON note.rowid = held.live
+  LEFT JOIN ws_rows top ON top.rowid = (SELECT r.rowid FROM ws_rows r WHERE r.path = note.path AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at DESC LIMIT 1)
+  ORDER BY held.id`;
+
 /** The rollback switch, read on every list ask: `off` is the old path alone, `serve` answers from the index, anything else is shadow. */
 export function projectIndexMode(value) {
   const mode = typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -117,6 +134,9 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
     }
   }
 
+  /** The key a row's text is stored at, or null. */
+  const keyOfRow = (row) => row?.storage_key ?? (row?.note_id == null ? null : `notes/${row.note_id}.md`);
+
   /** The live note row stored at `key`, the one that wins its path: `{path, at}`, or null. */
   function liveNote(key) {
     let row = all(sql.exec("SELECT path, at FROM ws_rows WHERE storage_key = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", key))[0];
@@ -127,8 +147,7 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
     if (row === undefined || typeof row.path !== "string" || !isNotePath(row.path)) return null;
     // Later rows win a path (`facts.js` `notes`): a note shadowed by a newer row at the same path is not listed.
     const top = all(sql.exec("SELECT storage_key, note_id FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", row.path))[0];
-    const topKey = top?.storage_key ?? (top?.note_id == null ? null : `notes/${top.note_id}.md`);
-    return topKey === key ? { path: row.path, at: finite(row.at) } : null;
+    return keyOfRow(top) === key ? { path: row.path, at: finite(row.at) } : null;
   }
 
   const idOf = (json) => {
@@ -302,16 +321,15 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
     if (outsideNote()) return null;
     if (all(sql.exec("SELECT key FROM ws_project_dirty WHERE tries >= ? LIMIT 1", MAX_TRIES)).length > 0) return null;
     const found = [];
-    for (const { key, id, etag } of all(sql.exec("SELECT key, id, etag FROM ws_project_index WHERE id > '' ORDER BY id"))) {
-      const object = all(sql.exec("SELECT etag FROM objects WHERE key = ?", key))[0];
+    for (const { key, id, etag, stored, path, at, top_key: storageKey, top_note: noteId } of all(sql.exec(HELD))) {
       // Behind its object: a write no mark saw. Not served; marked, so the next read applies it.
-      if (object === undefined || object.etag !== etag) {
+      if (stored !== etag) {
         noted(key);
         return null;
       }
-      const note = liveNote(key);
-      if (note === null) continue;
-      found.push({ path: note.path, id, updatedAt: note.at });
+      // Not live, not a note, or shadowed by a newer row at its path (`liveNote`).
+      if (typeof path !== "string" || !isNotePath(path) || keyOfRow({ storage_key: storageKey, note_id: noteId }) !== key) continue;
+      found.push({ path, id, updatedAt: finite(at) });
     }
     return found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   }

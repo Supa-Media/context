@@ -29,10 +29,12 @@ import { comments } from "../comments/extension";
 import { noteMail } from "../mail/extension";
 import { commentSheet } from "../comments/sheet";
 import { setBotFaceMap } from "../../faces/botIdentity";
+import { setEditorName } from "../editorName";
 import { setNoteUx } from "../noteUx";
 import { listHost, type ListHostRef, type ListNote, type ListSource, type PropertyValue } from "../listBlock/model";
 import type { NoteLinkRef } from "../noteLinks";
 import { PROTOCOL_VERSION, type ToGuest, type ToHost } from "./protocol";
+import { sidewaysTouch } from "./sidewaysTouch";
 
 export interface GuestExtras {
   /** Installed beside `editorStateFor`'s own. */
@@ -105,6 +107,7 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
       commentSheet({ placement: "inline" }),
       noteMail(),
       listHost.of(lists),
+      sidewaysTouch(() => post({ v: PROTOCOL_VERSION, type: "sideways" })),
     ],
     documentReplaced: () => {
       lists.generation = (lists.generation ?? 0) + 1;
@@ -121,6 +124,9 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
           // Who a comment's author is, drawn with the bot's logo: the comment cards read this directory (`comments/dom.ts`).
           setBotFaceMap(message.faces ?? {});
           view.dispatch({});
+          return true;
+        case "note-name":
+          view.dispatch({ effects: setEditorName.of(typeof message.name === "string" ? message.name : "") });
           return true;
         case "note-ux":
           setNoteUx(message.on === true);

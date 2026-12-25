@@ -31,12 +31,12 @@ describe("the web build opens a menu from its button, at every width", () => {
     expect(menu.find("menu-title")?.textContent).toBe("plan.md");
   });
 
-  test("its rows are thumb targets — 48pt, from the web bundle", () => {
+  test("its rows are thumb targets — 44pt, from the web bundle", () => {
     const menu = mountWeb(PHONE, "touch");
 
     // The row that must not be mis-tapped, and the one directly under it.
-    expect(styleOf(menu.find("menu-item-delete")!, "min-height")).toBe("48px");
-    expect(styleOf(menu.find("menu-item-open")!, "min-height")).toBe("48px");
+    expect(styleOf(menu.find("menu-item-delete")!, "min-height")).toBe("44px");
+    expect(styleOf(menu.find("menu-item-open")!, "min-height")).toBe("44px");
     // And nothing is pinned to the pointer height that caused this.
     expect(styleOf(menu.find("menu-item-delete")!, "height")).not.toBe("28px");
   });
@@ -67,19 +67,19 @@ describe("the web build opens a menu from its button, at every width", () => {
 
     expect(menu.find("menu-root")).not.toBeNull();
     expect(menu.find("menu-sheet")).toBeNull();
-    expect(styleOf(menu.find("menu-item-delete")!, "height")).toBe("34px");
+    expect(styleOf(menu.find("menu-item-delete")!, "height")).toBe("30px");
     expect(menu.text()).toContain("⌘D");
   });
 
   test("the switch is the layout token, not a number typed into the component", () => {
     const narrow = mountWeb({ width: layout.narrowBreakpoint - 1, height: 844 }, "touch");
     expect(narrow.find("menu-root")).not.toBeNull();
-    expect(styleOf(narrow.find("menu-item-delete")!, "min-height")).toBe("48px");
+    expect(styleOf(narrow.find("menu-item-delete")!, "min-height")).toBe("44px");
     while (mounted.length > 0) mounted.pop()?.();
 
     const wide = mountWeb({ width: layout.narrowBreakpoint, height: 844 }, "web");
     expect(wide.find("menu-root")).not.toBeNull();
-    expect(styleOf(wide.find("menu-item-delete")!, "height")).toBe("34px");
+    expect(styleOf(wide.find("menu-item-delete")!, "height")).toBe("30px");
   });
 
   /**
@@ -119,6 +119,28 @@ describe("the web build opens a menu from its button, at every width", () => {
       "Share with the team",
       "Use the folder's setting",
     ]);
+  });
+
+  /** A narrow window can have a keyboard too: Tab goes round the menu's own rows, not the page behind. */
+  test("Tab goes round the rows of the compact popover, both ways", () => {
+    const menu = mountWeb(PHONE, "touch");
+    const tab = (shiftKey = false) => {
+      const event = new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+      act(() => {
+        document.body.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(true);
+    };
+    const rows = [...menu.find("menu-root")!.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+    tab();
+    expect(document.activeElement).toBe(rows[0]);
+    tab();
+    expect(document.activeElement).toBe(rows[1]);
+    tab(true);
+    tab(true);
+    expect(document.activeElement).toBe(rows[rows.length - 1]);
+    tab();
+    expect(document.activeElement).toBe(rows[0]);
   });
 
   /** The same danger promise the native menu makes, from the web bundle. */

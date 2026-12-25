@@ -311,6 +311,23 @@ describe("a check-in tells them once a day", () => {
     expect(row!.mailRaising).toBeUndefined();
   });
 
+  test("an attention run beside a look leaves what the look raised alone", async () => {
+    const t = setupTest();
+    const ada = await broken(t);
+    const beat = await checkIn(t, ada.userId);
+    const mailboxes = [{ address: "ada@example.invalid", state: "needs_reconnect" }];
+    expect(await raise(t, beat.accessToken, ada.workspaceId, mailboxes)).toBe(1);
+    const asked = { userId: ada.userId, job: "heartbeat", kind: "attention" };
+    const { body } = await agentPost(t, "/agent-texts/jobs/grant", asked);
+    const { accessToken } = body.grant as { accessToken: string };
+    expect((await agentPost(t, "/agent-texts/jobs/end", { ...asked, accessToken })).body).toEqual({ status: "ended" });
+    // The other run's token is over; the look can still raise, and its text still counts as told.
+    expect(await raise(t, accessToken, ada.workspaceId, mailboxes)).toBe(0);
+    expect(await raise(t, beat.accessToken, ada.workspaceId, mailboxes)).toBe(1);
+    await result(t, beat, "texted");
+    expect((await readHealth(t, ada.owner, ada.workspaceId))![0]!.tell).toBe(false);
+  });
+
   test("a day later it is owed again", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const t = setupTest();

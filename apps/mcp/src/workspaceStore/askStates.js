@@ -10,7 +10,7 @@
  *     the note (the runner's ack lands there too). A webhook that answered anything else, or nothing, did not deliver:
  *     the wake is tried again with backoff (`RETRY_BACKOFF_MS`), and the ask stays queued.
  *   - **accepted**: the bot acked it in its thread (`[ack]`).
- *   - **done**: answered or closed in its thread, or closed by finished work. Accepted or done by a bot, a backup or a
+ *   - **done**: answered or closed in its thread, closed by finished work, or its thread ended and was archived. Accepted or done by a bot, a backup or a
  *     role holder is never a person's approval: only their own words are.
  *   - A due time, when the ask says one ("by 3 PM", `askDue.js`), Eastern.
  *
@@ -27,8 +27,10 @@
 import { docSignals } from "./docSignals.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { askDueAt } from "./askDue.js";
+import { threadPlace } from "./askThread.js";
 import { TO_GROUP } from "./botInbox.js";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
+import { hasTable } from "./hasTable.js";
 
 const { mailJoinName } = areaBots;
 
@@ -60,7 +62,6 @@ const OVERDUE_OPEN =
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const keyOf = (noteId, note) => (typeof noteId === "string" && noteId !== "" ? noteId : `path:${note}`);
 const threadKeyOf = (thread) => (typeof thread === "string" ? thread : "");
-const tableExists = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
 
 /** An ask's state word, from its times. */
 export function stateOf(row) {
@@ -74,7 +75,7 @@ export function stateOf(row) {
  * @param {any} sql
  * @param {{bots?: () => any, facts?: any, areasRoot?: () => string|null, tell?: (message: object) => any, managed?: (bot: string) => boolean, signal?: (message: object) => any, rows?: any, arm?: () => void, now?: () => number}} deps
  */
-export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, managed = () => false, signal = () => null, rows = null, arm = () => {}, now = Date.now, isMember = () => true } = {}) {
+export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, managed = () => false, signal = () => null, rows = null, objects = null, arm = () => {}, now = Date.now, isMember = () => true } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   // An ask seen or acked after it escalated for being unseen, from before a seen closed that escalation: closed at its
   // seen time, so it leaves the delegate's and the sender's lists (Hermes' t_98e0). Idempotent, and cheap.
@@ -105,10 +106,22 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
   }
 
   /** The queue's row for this ask (`botInbox.js`), or undefined when it left the queue. */
-  const queued = (bot, noteKey, threadKey) => (tableExists(sql, "ws_bot_asks") ? all(sql.exec("SELECT legacy FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", bot, noteKey, threadKey))[0] : undefined);
+  const queued = (bot, noteKey, threadKey) => (hasTable(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", bot, noteKey, threadKey))[0] : undefined);
 
   /** Whether the bot answered or closed something in this note since `at` (the queue's log, `botEvents.js`). */
-  const answeredSince = (bot, noteKey, at) => tableExists(sql, "ws_bot_events") && all(sql.exec("SELECT 1 AS hit FROM ws_bot_events WHERE bot = ? AND note_key = ? AND event IN ('answered', 'closed') AND at >= ? LIMIT 1", bot, noteKey, at)).length > 0;
+  const answeredSince = (bot, noteKey, at) => hasTable(sql, "ws_bot_events") && all(sql.exec("SELECT 1 AS hit FROM ws_bot_events WHERE bot = ? AND note_key = ? AND event IN ('answered', 'closed') AND at >= ? LIMIT 1", bot, noteKey, at)).length > 0;
+
+  /**
+   * Whether the ask's thread ended and left its note with nothing owed (`askThread.js`), archived as a rule. A thread
+   * that ended by going quiet after an answer has no close line, and nobody writes in the archive, so nothing else would
+   * settle the ask (Steve's t_kq3q, 2026-12-24). An ask still queued is read as the queue's own `tidy` reads it, so
+   * the two never differ: a handover starts the state's clock anew, and only the queue keeps the line's own time.
+   */
+  function threadEnded(row, at) {
+    const held = queued(row.bot, row.note_key, row.thread_key);
+    const line = held === undefined ? { sender: row.sender, at: Number(row.sent_at) } : { sender: held.sender, at: Number(held.at) };
+    return threadPlace(sql, objects, { noteId: row.note_id, thread: row.thread_key, ...line, names: [row.bot, held?.handed_from] }, at)?.ended === true;
+  }
 
   function deadLetter(row, at, reason) {
     const principal = principalOf(bots(), row.bot, { facts, areasRoot });
@@ -268,6 +281,11 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
           sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'gone' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
           continue;
         }
+        // Its thread ended and left the note: nobody can answer or close it there. Queued or not, it is done.
+        if (threadEnded(row, at)) {
+          sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'archived' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
+          continue;
+        }
         // A dropped dead letter already left the queue; only a later answer settles it.
         if (row.dead_reason === "dropped") {
           if (answeredSince(row.bot, row.note_key, Number(row.sent_at))) {
@@ -277,7 +295,7 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
         }
         if (queued(row.bot, row.note_key, row.thread_key) !== undefined) continue;
         // Handed to another bot (`botHandover.js`): its state follows, the new holder's clock starting now.
-        const moved = tableExists(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE note_key = ? AND thread_key = ? AND bot != ?", row.note_key, row.thread_key, row.bot)).find((each) => each.handed_from === row.bot) : undefined;
+        const moved = hasTable(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE note_key = ? AND thread_key = ? AND bot != ?", row.note_key, row.thread_key, row.bot)).find((each) => each.handed_from === row.bot) : undefined;
         if (moved !== undefined) {
           const taken = all(sql.exec("SELECT 1 AS hit FROM ws_ask_states WHERE bot = ? AND note_key = ? AND thread_key = ?", moved.bot, row.note_key, row.thread_key)).length > 0;
           if (taken) sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'handover' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
@@ -535,7 +553,9 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
         const thread = typeof item.thread === "string" ? item.thread : "";
         states.seen(bot, where, { thread, at, by: "check" });
         const state = states.statesOf(bot, where).find((each) => (each.thread ?? "") === thread);
-        return state === undefined ? item : { ...item, state: state.state, ...(state.dueAt !== null && item.due == null ? { dueAt: state.dueAt } : {}) };
+        // A blocker its bot recorded holds until it lapses (`askBlockers.js`): the ask's own state would read as ready.
+        // That state goes beside it, for the version the ask keeps (`orient/workList.js` `unblockedMail`).
+        return state === undefined ? item : { ...item, ...(item.state === "blocked" ? { askState: state.state } : { state: state.state }), ...(state.dueAt !== null && item.due == null ? { dueAt: state.dueAt } : {}) };
       });
     },
     /** The ask states, for the alarm, the check-in's held lists and the webhook's answers. */

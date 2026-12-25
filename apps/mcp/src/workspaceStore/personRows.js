@@ -23,6 +23,7 @@ import {
 } from "./access.js";
 import { personTexting, TEXTS_CLIENT_ID } from "./personTexting.js";
 import { personFlags } from "./personFlags.js";
+import { personPhones } from "./personPhones.js";
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS access_rows (tbl TEXT NOT NULL, key TEXT NOT NULL, row TEXT, at INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0, token_hash TEXT, refresh_hash TEXT, PRIMARY KEY (tbl, key))`,
@@ -251,7 +252,7 @@ export function personRows(sql, options = {}) {
     const rotated = checks.connections({ ...row, scopes, tokenHash: next?.tokenHash, refreshHash: next?.refreshHash, expiresAt: next?.expiresAt, at: Math.max(Number.isFinite(at) ? at : now, row.at) });
     sql.exec(`INSERT INTO access_spent (refresh_hash, grant_id) VALUES (?, ?) ON CONFLICT(refresh_hash) DO NOTHING`, refreshHash, row.grantId);
     keep("connections", rotated);
-    return { connection: withoutHashes(rotated) };
+    return { connection: { ...withoutHashes(rotated), userId: meta("person.userId") } };
   }
 
   /**
@@ -314,6 +315,7 @@ export function personRows(sql, options = {}) {
   };
   self.texting = personTexting(sql, self);
   self.flags = personFlags(sql);
+  self.phones = personPhones(sql, self);
   return self;
 }
 
@@ -325,8 +327,8 @@ export function holdsGrantedNames(clientId) {
   return clientId === CONSOLE_CLIENT_ID || !String(clientId).startsWith("context_");
 }
 
-/** A connection as a listing shows it: never a hash, so a list can be handed to a screen. */
-export function withoutHashes({ tokenHash, refreshHash, ...row }) {
+/** A connection as a listing shows it: never a hash or its sign-in, so a list can be handed to a screen. */
+export function withoutHashes({ tokenHash, refreshHash, signIn, signInEnds, ...row }) {
   return row;
 }
 

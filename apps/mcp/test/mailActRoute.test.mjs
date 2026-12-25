@@ -24,6 +24,7 @@ import { test } from "node:test";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import mail from "../../../packages/shared/src/mail.cjs";
 import { sayRefusal } from "../src/live/mailActRoute.js";
+import { resolveRole } from "../src/tools/notes/mailRoleTo.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
 const PAIR = "inbox/mail/direct/pos-1--pos-2.md";
@@ -211,7 +212,9 @@ test("a read mark is kept for the person who made it, and nobody else", async ()
   assert.deepEqual(await w.act("nora", { seen: "all", at: 300 }), { status: 200, ok: true, thread: "all", chat: null, at: 300 });
   const kept = w.team.sql.exec("SELECT who, thread, seen_at FROM ws_mail_seen ORDER BY who").toArray().map((row) => ({ ...row }));
   assert.deepEqual(kept, [{ who: "ukim", thread, seen_at: 500 }, { who: "unora", thread: "", seen_at: 300 }]);
-  for (const body of [{ seen: thread }, { seen: thread, at: "500" }, { seen: thread, at: 1.5 }, { seen: 4, at: 5 }]) assert.equal((await w.act("kim", body)).status, 400);
+  assert.deepEqual(await w.act("kim", { seen: thread, unread: true }), { status: 200, ok: true, thread, chat: "bot-atlas--bot-birch", at: 500 });
+  assert.deepEqual(w.team.sql.exec("SELECT who FROM ws_mail_seen WHERE thread = ?", `unread:${thread}`).toArray().map((row) => row.who), ["ukim"]);
+  for (const body of [{ seen: thread }, { seen: thread, unread: false, at: 5 }, { seen: thread, unread: true, at: 5 }, { seen: thread, at: "500" }, { seen: thread, at: 1.5 }, { seen: 4, at: 5 }]) assert.equal((await w.act("kim", body)).status, 400);
 });
 
 test("who is acting is never in the body, and a malformed act is refused", async () => {
@@ -256,6 +259,14 @@ test("a refusal never shows a person the mail tool's own words, which are for an
     assert.doesNotMatch(words, /refused|mail\.|conflict:|reply_to|args/);
     assert.ok(status >= 400);
   }
+});
+
+test("a reply caught by an org chart that can't be read now is one to try again, not a position that takes no mail", async () => {
+  // 2026-12-24: three of Dev's replies were refused for good this way while the workspace object was restarting.
+  const { error } = await resolveRole({ mailPositionChart: async () => { throw new Error("reset"); } }, "pos-2");
+  const [words, status] = sayRefusal(error);
+  assert.equal(status, 503);
+  assert.match(words, /Try again/);
 });
 
 /** What the objects tell the control plane while `run` goes, for `/gateway/bots/mail` only. */

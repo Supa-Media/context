@@ -8,6 +8,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { CAST_MOMENTS, type CastMoment } from "../../home/cast/castRun";
 import { MOMENT_LABELS, MOMENT_SOUNDS, isUploadedSound, momentCount, soundLabel, type SoundPlan } from "./castSounds";
 import type { StudioSounds } from "./useStudioSounds";
+import { chooseFiles } from "../../engine/chooseFiles";
 
 const VOLUME_STEP = 10;
 
@@ -150,15 +151,7 @@ export function StudioSoundsPanel({ sounds, counts }: { sounds: StudioSounds; co
 
 /** The browser's file chooser, for one sound file. The studio is web only. */
 function pickSound(then: (file: File) => void) {
-  if (typeof document === "undefined") return;
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = "audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/x-m4a,.mp3,.wav,.ogg,.m4a";
-  input.onchange = () => {
-    const file = input.files?.[0];
-    if (file !== undefined) then(file);
-  };
-  input.click();
+  chooseFiles({ accept: "audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/x-m4a,.mp3,.wav,.ogg,.m4a" }, ([file]) => then(file!));
 }
 
 function VolumeButton({ label, glyph, disabled, onPress }: { label: string; glyph: string; disabled: boolean; onPress: () => void }) {

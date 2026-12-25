@@ -21,6 +21,8 @@ export const linkRepairTables = {
     folder: v.optional(v.object({ rootId: v.id("nodes"), from: v.string(), after: v.optional(v.string()) })),
     /** The notes a pass could not read or save, at their names after the move; the next pass takes these alone. */
     only: v.optional(v.array(v.string())),
+    /** Rewrite only the links to these files, never the ones inside them (`fileOps/references.ts`, `movedNotes`). */
+    inbound: v.optional(v.literal(true)),
     /** Passes that took this entry; past `REPAIR_ATTEMPTS` it is dropped and forwarding sends old links on. */
     attempts: v.number(),
     /** A pass that took this entry this recently holds the workspace's queue. */

@@ -39,6 +39,8 @@ export interface ChatRow {
   /** A group chat, and whether the reader is in it; absent for any other chat, and for a group whose members no read has said. */
   group?: { in: boolean };
   section: ChatSection;
+  /** The section the reader put it in ("Design crew"); absent for any other chat. */
+  filed?: string;
   /** The path of its newest mail's note, which its address is written with; null where there is no mail yet. */
   note?: string | null;
   /** "" for one of the reader's people there is no mail with yet. */
@@ -56,7 +58,7 @@ export interface ChatRow {
 }
 export interface ChatsPage extends Paged {
   chats: ChatRow[];
-  /** On the Inbox's first page: the chats the reader pinned, in order, from either view. */
+  /** On the Inbox's first page: the chats the reader pinned or put in a section (`filed`), in order, from either view. */
   pinned?: ChatRow[];
   /** This person has never opened Agent Mail, on any device. */
   first?: boolean;
@@ -71,6 +73,8 @@ export interface ThreadRow {
   topic: string;
   state: ThreadState;
   waiting_on: string | null;
+  /** Whoever it waits on has sent an update since they were asked, and no answer yet. */
+  progress?: true;
   since: string | null;
   last_at: string;
   last_from: string;
@@ -108,7 +112,7 @@ export interface MessageRow {
   read_at?: string | null;
   /** Written here and not sent yet: its id among the waiting ones, and why the server refused it, if it did. */
   /** `group`: it was to start a group, which can be changed before it is sent again. */
-  unsent?: { id: string; problem: string | null; group?: true };
+  unsent?: { id: string; problem: string | null; /** Closing this tab loses it. */ tabOnly?: true; group?: true };
 }
 /** Who a chat is with, where it is named outside the list of chats: as that list's own row has it. */
 export interface ChatSides {
@@ -146,12 +150,18 @@ export interface AskRow extends ChatSides {
   topic: string;
   from: string;
   waiting_on: string;
+  /** Whoever it waits on has sent an update since they were asked, and no answer yet. */
+  progress?: true;
   since: string;
   due_at: string | null;
   overdue: boolean;
   /** It wants a yes before something goes ahead: a formal review, or mail sent as an approval. */
   approval: boolean;
   source: "mail" | "comment" | "review";
+  /** What the last message says, where whoever asked wrote it. */
+  excerpt?: string;
+  /** When one the reader put off is back; null or absent for any other. */
+  back_at?: string | null;
   /** False for one that neither an answer nor a close settles: a review needs a decision, a project's step moves on. */
   settles?: boolean;
 }
@@ -166,6 +176,8 @@ export interface AsksPage extends Paged {
   you: AskRow[];
   directs: AskRow[];
   team: AskRow[];
+  /** The reader's own, put off until `back_at` (`later.ts`). They count for nothing until then. */
+  later: AskRow[];
   counts: AskCounts;
 }
 
@@ -185,7 +197,7 @@ export interface ClosedRow extends ChatSides {
   reason: string | null;
   /** The standing rule it was closed by; `path` is null where that note is gone or not the reader's to open. `company`: the workspace's own setting, for an ask nobody answered. */
   rule: { name: string; path: string | null; company?: boolean } | null;
-  /** It is back in Asks: who opened it again, and what they said. */
+  /** It is back in Needs you: who opened it again, and what they said. */
   reopened: { by: string; reason: string | null } | null;
 }
 /** Newest first. */
@@ -243,8 +255,12 @@ export interface MailApi {
   chat(at: string): Promise<ChatAt | null>;
   /** Mark a thread read up to `at`; `closed` is the list of what others closed, and `all` is everything. */
   seen(thread: string, at: string): Promise<void>;
-  /** Pin a chat to the top for this reader, or unpin it. Answers why it did not, or null. */
-  pin(chat: string, on: boolean): Promise<string | null>;
+  /** Put these asks of the reader's off until then, in milliseconds, or with null bring them back. Answers why not, or null. */
+  later(asks: readonly string[], until: number | null): Promise<string | null>;
+  /** Mark a thread unread for this reader until they open it. Answers why it was not, or null. */
+  unread(thread: string): Promise<string | null>;
+  /** Pin a chat to the top for this reader, or put it in a section of theirs, or take it out of either. Answers why it did not, or null. */
+  pin(chat: string, on: boolean, section?: string): Promise<string | null>;
   /** When the first lists were asked for, where that was before the page opened (`mailPage/mailAhead.ts`). */
   askedAt?(): string | null;
   /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */
@@ -289,7 +305,7 @@ export type MailLive = (hear: (frame: MailFrame) => void) => () => void;
 export interface SavedMail {
   chats: Partial<Record<MailView, ChatRow[]>>;
   pins?: ChatRow[];
-  asks?: Pick<AsksPage, "you" | "directs" | "team" | "counts">;
+  asks?: Pick<AsksPage, "you" | "directs" | "team" | "counts"> & { later?: AskRow[] };
   people: PeopleMap;
   places?: Readonly<Record<string, MailPlace>>;
 }
@@ -317,14 +333,16 @@ export interface Outgoing {
   topic: string;
   text: string;
   problem: string | null;
+  /** Only this tab holds it, because the device is full. */
+  tabOnly?: true;
   /** Where it went. */
   landed?: { thread: string; chat: string };
 }
-/** The messages waiting to go. Keeping one rejects when the device will not hold it. */
+/** The messages waiting to go. Keeping one rejects when it can't go now (`online`) and the device will not hold it. */
 export interface OutboxPort {
   get(): readonly Outgoing[];
   subscribe(listener: () => void): () => void;
-  add(mail: Pick<Outgoing, "chat" | "thread" | "topic" | "text">): Promise<string>;
+  add(mail: Pick<Outgoing, "chat" | "thread" | "topic" | "text">, online: boolean): Promise<string>;
   retry(id: string): void;
   drop(id: string): void;
   /** The page has read back one that went. */

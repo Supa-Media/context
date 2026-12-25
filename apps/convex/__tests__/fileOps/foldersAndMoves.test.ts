@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { internal } from "../../_generated/api";
 import { clearanceOf } from "../../functions/lib/clearance";
 import { archivePath, copyPath, createFolder, duplicateName, duplicatePath, listFolder, movePath, readFile, renderNewFolderAbout, restoreTrashedPath, trashPath, writeFile } from "../../functions/lib/fileOps";
 import { treeView } from "../../functions/lib/fileOps/walk";
@@ -566,6 +567,12 @@ describe("trash is hidden and reversible", () => {
   test("a team editor can trash and restore a shared note without changing privacy", async () => {
     const f = await keyedBucket(PARA_SEEDS);
     await shareProjects(f.store);
+    // Shared by its own setting, which it keeps in the trash; one with none is its owner's (`trashedAccess.test.ts`).
+    await f.t.mutation(internal.functions.nodesAccess.setOperationTier, {
+      workspaceId: f.workspaceId,
+      path: "1-projects/context-lc.md",
+      base: "team",
+    });
     const rulesBefore = await rowRulesOf(f);
 
     const trashed = await trashPath(f.store, {
@@ -576,7 +583,10 @@ describe("trash is hidden and reversible", () => {
     expect(trashed.to).toMatch(/^\.context\/trash\/[\dTZ-]+\/1-projects\/context-lc\.md$/);
     expect(await textAt(f, trashed.to)).toContain("# Context.LC");
     expect(await liveAt(f, "1-projects/context-lc.md")).toBe(false);
-    expect(await rowRulesOf(f)).toEqual(rulesBefore);
+    // The setting went with the row, and nothing else changed.
+    const inTrash = await rowRulesOf(f);
+    expect(inTrash.rules).toEqual(rulesBefore.rules);
+    expect(inTrash.overrides.get(trashed.to)).toBe("team");
     expect(isPlumbing(trashed.to)).toBe(true);
 
     await restoreTrashedPath(f.store, {

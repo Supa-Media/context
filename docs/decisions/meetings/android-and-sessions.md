@@ -153,7 +153,7 @@ this decision, and the gateway's own idempotency means a retried finalize
 after a recovered outage lands on the one note it already claimed. What needed
 building was a client that actually *asks* the question:
 
-- **The desktop app** (`apps/desktop/src/core/sync/outbox.ts`,
+- **The desktop app** (`apps/desktop/src/core/sync/outboxRecovery.ts`,
   `recoverStaleFinalize`) asks it of every `finalize` entry in its outbox,
   called from `drainOnce` before anything is sent — covering both "runs
   periodically" (every drain tick) and "on app launch" (the outbox read back
@@ -182,7 +182,7 @@ The checks are `checkFinalizeTimeout` in
 `packages/meetings/test/recovery.test.mjs` (below the bound is left alone; at
 the bound, exactly once, it is `retry`; a full window past that retry it is
 `fail`; it never asks to retry a second time), `recoverStaleFinalize` in
-`apps/desktop/test/outbox.test.mjs` (retried once, then a `fail` is queued
+`apps/desktop/test/outboxRecovery.test.mjs` (retried once, then a `fail` is queued
 ahead of the stale entry and the entry itself is dropped, addressed to the
 same context the finalize was, and a session already failed is not asked to
 fail again on a later pass), and `recoverStaleFinalizes` in
@@ -192,6 +192,26 @@ the whole thing unchanged). **The test that fails if this is reversed:** delete
 the `retry` branch from either glue function and a session's first stale
 sighting is answered as already failed — a meeting whose gateway was one slow
 request from `complete` is told it failed for no reason at all.
+
+**On the desktop the clock starts when the gateway first refuses (2026-12-24).**
+It used to start at the meeting's `endedAt`, so a meeting ended offline was
+marked failed after twenty minutes without having been sent once, and the
+`fail` replaced the unsent `session` write. Run against the real gateway code,
+that left an untitled meeting with the wrong start time and no note. The rule is
+now asked about `OutboxEntry.refusedAt`. A `fail` also needs an answer to the
+retry, and nothing else of that meeting still waiting. Three things in the same
+queue changed with it:
+
+- **Only the gateway can park a meeting.** It always names its code, so a 403
+  without one is a hotel sign-in page or a proxy, and is tried again.
+  `retryUnexplained` frees, once, what older builds parked that way.
+- **A queue file that cannot be read whole is kept** as
+  `outbox.json.damaged-<ms>` before anything is written over it.
+- **What a drain queues survives a queue that moved meanwhile**, and two writes
+  in one millisecond are told apart.
+
+The checks are in `apps/desktop/test/outboxRecovery.test.mjs`, `gateway.test.mjs`
+and `store.test.mjs`. The Rust app's queue follows the same rules.
 
 **Amended in review, before it merged: a failure nobody can undo is worse
 than a session that is still trying.** The paragraph above says the badge
@@ -233,3 +253,19 @@ the same `end` the claim folds, puts the meeting's own `endedAt` back, and the
 receipt says `complete`. The check is `a client that gave up mid-finalize does
 not leave the note it raced orphaned`, and its two neighbours pin the note and
 the end time.
+
+## When a meeting ended, and how long it ran, are the device's to say (2026-12-24)
+
+The app hands the gateway a meeting, not its event log, and its finalize carried
+only a folder. The gateway then stamped its own clock, so a meeting ended
+offline read as ending when the connection came back, and with no recording
+span to close every such note said "0s", online too. A test on a real Mac found
+both.
+
+The finalize now carries the `end` event and `recordedMs`. The gateway reads
+`recordedMs` only when the log recorded no span, and never lets it exceed the
+meeting's own length. The page does not send `endedAt`: a desktop shell up to
+0.2.14 takes a queued finalize with that field for its own meeting and gives up
+on it after a few minutes. Dropping either half fails
+`apps/mcp/test/meetings/lateFinalize.test.mjs` or
+`apps/mobile/__tests__/meetingsDesktop/systemAudioAndWriter.test.ts`.

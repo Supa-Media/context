@@ -30,7 +30,7 @@ const RETRY_MAX_MS = 60 * 60 * 1000;
 /** A gateway skip that is a sign-in problem the person fixes, and the `why` it reads as. */
 export const SIGN_IN_SKIPS = { "no key": "no sign-in", "no grant": "no access", "not bound": "no access" };
 /** Skips that are no fault of the bot: they neither count as a failure nor clear one. */
-export const NEUTRAL_SKIPS = new Set(["off", "flag off", "self-hosted", "paused"]);
+export const NEUTRAL_SKIPS = new Set(["off", "flag off", "self-hosted", "paused", "on tex"]);
 
 const WORDS = {
   "no sign-in": "It can't run: it has no model sign-in for its billing, so connect one under Billing in its panel.",
@@ -96,6 +96,7 @@ export const SKIPS = {
   "flag off": "The bot runner is off for the bot's person.",
   "not their bot": "The bot's card names somebody else.",
   "self-hosted": "The bot runs on its own computer, not here.",
+  "on tex": "The bot runs on Tex's system, not here.",
   "no key": "The bot has no model sign-in for its billing. Open its panel and connect one.",
   "not bound": "Context couldn't sign the run in as the bot.",
   "no environment": "The bot's environment note isn't there. Check the environment line on its card.",

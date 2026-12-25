@@ -3,8 +3,8 @@
  * workspace whose mail is not gathered (Dev, 2026-11-27: "all the sudden agentmail stopped working?", then "it came
  * back all the sudden"). See `features/console/mailPage/useMailNotes.ts`.
  */
-import { describe, expect, test } from "@jest/globals";
-import { MAIL_TIMEOUT_MS, mailNotesThroughGateway, nextMailState, NOT_SERVED, RETRY_MS, type MailState } from "../features/console/mailPage/useMailNotes";
+import { describe, expect, jest, test } from "@jest/globals";
+import { askMailGatewayFor, MAIL_ACT_TIMEOUT_MS, MAIL_TIMEOUT_MS, mailNotesThroughGateway, nextMailState, NOT_SERVED, RETRY_MS, type MailState } from "../features/console/mailPage/useMailNotes";
 
 const READY: MailState = { status: "ready", notes: [], complete: true };
 const answer = { notes: [], complete: true };
@@ -41,6 +41,29 @@ describe("a failed ask", () => {
 
   test("gives up on one ask long before the old 15 seconds", () => {
     expect(MAIL_TIMEOUT_MS).toBeLessThanOrEqual(8_000);
+  });
+});
+
+describe("how long one ask is waited for", () => {
+  /** When an ask that is never answered is given up on, in milliseconds. */
+  async function givenUp(body: Record<string, unknown>): Promise<number> {
+    jest.useFakeTimers();
+    try {
+      let over = -1;
+      const started = Date.now();
+      const never = ((_url: string, { signal }: { signal: AbortSignal }) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))))) as unknown as typeof fetch;
+      void askMailGatewayFor({ url: "https://gateway.example.test/files/mail", token: async () => "token", body, fetchImpl: never }).then(() => void (over = Date.now() - started));
+      await jest.advanceTimersByTimeAsync(120_000);
+      return over;
+    } finally {
+      jest.useRealTimers();
+    }
+  }
+  test("a read is given up on in seconds; a reply is not called unsent while it is still being saved", async () => {
+    expect(await givenUp({ ask: "thread", thread: "n:t_a" })).toBe(MAIL_TIMEOUT_MS);
+    expect(await givenUp({})).toBe(MAIL_TIMEOUT_MS);
+    expect(await givenUp({ reply: { thread: "n:t_a", text: "Yes" } })).toBe(MAIL_ACT_TIMEOUT_MS);
+    expect(await givenUp({ answerAsk: { ask: "a", text: "Yes" } })).toBe(MAIL_ACT_TIMEOUT_MS);
   });
 });
 

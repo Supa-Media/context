@@ -1,0 +1,3 @@
+{
+  "plugins": { "deep-link": { "desktop": { "schemes": ["context"] } } }
+}

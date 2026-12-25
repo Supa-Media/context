@@ -7,10 +7,23 @@ import { scopeLabel, SearchScopeChips } from "./SearchScope";
 import type { ConsoleData } from "../types";
 import type { ConsoleRouter } from "./types";
 import type { PaletteSearch } from "./usePaletteSearch";
-import { lookInFor } from "./SearchLookIn";
+import { lookInFor, type PhoneScopes } from "./SearchLookIn";
+import type { EverywhereSearch } from "./useEverywhereSearch";
 import { showTagOnHome } from "../home/homeTag";
 import { NotePreview } from "./NotePreview";
 import { narrowTree, treeListening } from "../files/treeFilter";
+
+/** One list's rows with their folders written as the phone's note line writes them, kept so a list is made once. */
+const spacedLists = new WeakMap<object, unknown>();
+
+/** "projects/harbor-refit" as "projects / harbor-refit": on a phone the folder is a line of its own under the name. */
+function spaced<T extends { detail?: string }>(rows: T[]): T[] {
+  const had = spacedLists.get(rows);
+  if (had !== undefined) return had as T[];
+  const made = rows.map((row) => (row.detail === undefined || !row.detail.includes("/") ? row : { ...row, detail: row.detail.split("/").join(" / ") }));
+  spacedLists.set(rows, made);
+  return made;
+}
 
 /**
  * ⌘K, while it is open, with its handoff to the search page.
@@ -30,6 +43,7 @@ export function consolePalette({
   scope = null,
   setScope,
   places,
+  findOrCreate,
 }: {
   paletteOpen: boolean;
   paletteItems: PaletteSearch["paletteItems"];
@@ -43,6 +57,8 @@ export function consolePalette({
   setScope?: (scope: string | null) => void;
   /** A phone's folders and tags, for Look in and the places search finds (boards 03, 04). */
   places?: { notes: readonly { path: string; tags: readonly string[] }[]; folders: readonly string[]; rootLabel: string };
+  /** The phone's tabs: the field at the top, and what was typed can be a new note. */
+  findOrCreate?: { onCreate?: (name: string) => void };
 }) {
   /*
     ⌘K searches every workspace unless something says it should not (Dev2,
@@ -62,16 +78,20 @@ export function consolePalette({
         reachability={data.files.sync?.reachability ?? "unknown"}
         render={({ search: asked, accessory, bar, everywhere, read }) => (
       <Palette
-        items={loadedInScope(paletteItems, everywhere?.narrowed ?? null, current?.slug ?? null)}
-        recent={recent}
+        items={loadedInScope(findOrCreate === undefined ? paletteItems : spaced(paletteItems), everywhere?.narrowed ?? null, current?.slug ?? null)}
+        recent={findOrCreate === undefined ? recent : spaced(recent)}
         /* No heading over the guesses: the bar lists them and says nothing about them (owner, 2026-11-04). */
-        placeholder={scope === null ? "Search" : `Search in ${scopeLabel(scope)}`}
+        findOrCreate={findOrCreate}
+        emptyHeading={findOrCreate === undefined ? undefined : "Recent"}
+        placeholder={scope === null ? (findOrCreate?.onCreate === undefined ? "Search" : "Find or create a note") : `Search in ${scopeLabel(scope)}`}
         scopeBar={
-          scope === null || setScope === undefined ? bar : (
+          // A phone's are in its one row of filters, with what to look for (`lookInFor`).
+          places !== undefined ? undefined : scope === null || setScope === undefined ? bar : (
             <SearchScopeChips folder={scope} onWiden={() => setScope(null)} />
           )
         }
-        fieldAccessory={accessory}
+        // How long a search took is for a wide window: on a phone it is noise over the results.
+        fieldAccessory={places === undefined ? accessory : undefined}
         filters={everywhere?.filters}
         /*
           Reached only when the whole-context search is idle too — under
@@ -137,13 +157,40 @@ export function consolePalette({
         lookIn={
           places === undefined
             ? undefined
-            : lookInFor({ ...places, scope, ...placeOpeners(data, () => setPaletteOpen(false)) })
+            : lookInFor({ ...places, scope, scopes: phoneScopes(scope, setScope, everywhere), ...placeOpeners(data, () => setPaletteOpen(false)) })
         }
       />
         )}
       />
     ) : null
   );
+}
+
+/** Where a phone's search is looking, for its one row of filters; `null` with nothing to choose between. */
+function phoneScopes(scope: string | null, setScope: ((scope: string | null) => void) | undefined, everywhere: EverywhereSearch | null): PhoneScopes | null {
+  if (scope !== null && setScope !== undefined) {
+    return {
+      first: true,
+      testID: "search-scope",
+      choices: [
+        { key: "folder", label: `In ${scopeLabel(scope)}`, on: true, testID: "search-scope-folder" },
+        { key: "everywhere", label: "Everywhere", on: false, onPress: () => setScope(null), accessibilityLabel: "Search everywhere", testID: "search-scope-everywhere" },
+      ],
+    };
+  }
+  if (everywhere === null || everywhere.contexts.length < 2) return null;
+  const choice = (slug: string | null, label: string) => ({
+    key: slug ?? "all",
+    label,
+    on: everywhere.narrowed === slug,
+    onPress: () => everywhere.narrow(slug),
+    testID: `palette-scope-${slug ?? "all"}`,
+  });
+  return {
+    first: false,
+    testID: "search-workspaces",
+    choices: [choice(null, "All workspaces"), ...everywhere.contexts.map((context) => choice(context.slug, `@${context.slug}`))],
+  };
 }
 
 /**

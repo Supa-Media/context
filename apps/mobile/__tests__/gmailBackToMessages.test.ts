@@ -38,6 +38,7 @@ let mockHome: Record<string, unknown>;
 let mockPath = "/add-gmail";
 
 jest.mock("convex/react", () => ({
+  useConvex: () => undefined,
   useQuery: () => mockHome,
   useMutation: () => mockStep,
   useAction: () => () => mockSend(),
@@ -128,7 +129,7 @@ describe("a Gmail connected from a Tex link", () => {
   test("I'm done tells Tex and opens the thread, never the workspace", async () => {
     rememberFromTex();
     await backFromGoogle();
-    expect(find("gmail-done-finished")?.textContent).toBe("I'm done, back to Messages");
+    expect(find("gmail-done-finished")?.textContent).toBe("Back to Messages");
     await press("gmail-done-finished");
     expect(mockStep.mock.calls).toEqual([[{ step: "done" }]]);
     expect(mockOpenMessages.mock.calls).toEqual([[`sms:${LINE}?&body=`]]);
@@ -195,7 +196,7 @@ test("a connect started inside Context opens nothing by itself", async () => {
   await backFromGoogle();
   expect(mockOpenMessages).not.toHaveBeenCalled();
   expect(mockStep).not.toHaveBeenCalled();
-  expect(find("gmail-done-finished")?.textContent).toBe("I'm done, back to Tex");
+  expect(find("gmail-done-finished")?.textContent).toBe("Back to Tex");
 });
 
 describe("who came from Tex", () => {

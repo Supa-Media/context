@@ -232,12 +232,53 @@ test("a row blocked on a bot or a person is not work it can move, but one to unb
   assert.doesNotMatch(JSON.stringify(plan), /Tent|Please/, "never its words");
 });
 
+// A settled row keeps its key (`orient/workList.js`), so the wake is told apart from the lapse by whether the row waits.
+test("a resting bot is not woken by settling mail, but is when the blocker lapses or a line arrives", async () => {
+  const w = await office([["Tent"]]);
+  const { work: open } = await w.open();
+  const [item] = w.inbox.list("builder", () => true, w.now, true);
+  assert.equal(w.inbox.block("builder", { workKey: item.workKey, on: "planner", until: w.now + 60 * MIN }, w.now - MIN), true);
+  const { work: settled } = await w.open();
+  const { work: lapsed } = await openWork(w.store, "builder", w.card, w.now + 61 * MIN, { reader: () => true });
+  const rested = (work) => ({ work: JSON.parse(JSON.stringify(work)), wokeAt: w.now, rested: true });
+  const wakes = (now, was) => wakesFor(now, rested(was), w.now + 61 * MIN).wake;
+  assert.equal(wakes(settled, open), false, "settled");
+  assert.equal(wakes(settled, settled), false, "still settled");
+  assert.equal(wakes(lapsed, settled), true, "lapsed");
+  assert.equal(wakes(lapsed, lapsed), false, "told once");
+  w.inbox.add({ bot: "builder", noteId: NOTE, note: MAIL, kind: "mail", from: "planner", at: w.now, ask: true, addressed: "one", thread: item.thread, threadKey: item.thread });
+  const { work: answered } = await w.open();
+  assert.equal(wakes(answered, settled), true, "a new line");
+});
+
 test("open work that only waits is worth one try, not two", async () => {
   const w = world();
   w.moves = 0;
   w.wake.noted("builder");
   for (let i = 0; i < 20; i += 1) await w.next();
   assert.equal(w.told.length, 1);
+});
+
+test("a late ask it sent wakes a bot once; a newly late one wakes it once more; one it chased never", async () => {
+  const w = await office([]);
+  const late = (thread, more) => ({ bot: "planner", note: MAIL, thread, state: "unanswered", dueAt: w.now - MIN, overdue: true, ...more });
+  let sent = [late("t1", { chase: true })];
+  w.store.areaRoutines.inbox = Object.assign(Object.create(w.inbox), w.inbox, { states: { sentBy: () => sent } });
+  const one = await w.open();
+  assert.deepEqual([one.work.length, one.moves, Object.keys(one.plan)], [1, 0, ["bot"]]);
+  const looks = world();
+  looks.wake.noted("builder");
+  const look = async () => {
+    ({ work: looks.work, moves: looks.moves } = await w.open());
+    return looks.next();
+  };
+  for (let i = 0; i < 10; i += 1) await look();
+  assert.equal(looks.told.length, 1, "once, not on every look");
+  sent = [...sent, late("t2", { chase: true })];
+  for (let i = 0; i < 10; i += 1) await look();
+  assert.equal(looks.told.length, 2);
+  sent = [late("t1", { chased: true }), late("t2", { chased: true })];
+  assert.deepEqual((await w.open()).work, []);
 });
 
 test("a wait is left alone for its first 30 minutes", () => {
@@ -285,7 +326,7 @@ test("the runner is handed an unhurried item with the plan and nothing else", as
 
 test("the object wires it: each bot the runner is handed something for is looked at, and the alarm runs it", () => {
   const source = readFileSync(new URL("../src/workspaceStore.js", import.meta.url), "utf8");
-  assert.equal(source.match(/store\.workWake\??\.noted\(message\.bot\)/g)?.length, 2);
+  assert.equal(source.match(/store\.workWake\??\.noted\(message\.bot\)/g)?.length, 3); // the runner's two, and one Tex took a message for
   assert.match(source, /workwake: \{ wake: \(\) => store\.workWake\?\.wake\(\) \?\? null \}/);
   assert.match(source, /runIfDue\("workwake", "work_wake_failed", \(\) => store\.workWake\.run\(\)\)/);
 });

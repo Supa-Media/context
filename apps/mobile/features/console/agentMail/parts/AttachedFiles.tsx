@@ -7,11 +7,11 @@ import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { saveBlob } from "../../../tex/chat/appChatFiles";
 import { TexChatFileChip } from "../../../tex/chat/TexChatFileChip";
-import { dataUrlFor } from "../../files/imageBytes";
-import { heldHere, type FilesPort } from "../data/attachments";
+import { heldHere, onPhone, type FilesPort, type Held } from "../data/attachments";
+import { drawable } from "./drawable";
 import { FilesContext, NoteContext } from "./filesPort";
 
-const open = async (port: FilesPort | null, note: string | null, leaf: string): Promise<Blob | null> => heldHere(leaf) ?? (port === null || !note ? null : await port.read(note, leaf).catch(() => null));
+const open = async (port: FilesPort | null, note: string | null, leaf: string): Promise<Held | null> => heldHere(leaf) ?? (port === null || !note ? null : await port.read(note, leaf).catch(() => null));
 
 export function AttachedFiles({ files }: { files: readonly AttachedFile[] }) {
   return (
@@ -39,8 +39,8 @@ function Picture({ file }: { file: AttachedFile }) {
   const [whole, setWhole] = useState(false);
   useEffect(() => {
     let here = true;
-    void open(port, note, file.leaf).then(async (blob) => {
-      const drawn = blob === null ? null : dataUrlFor(await blob.arrayBuffer(), blob.type);
+    void open(port, note, file.leaf).then(async (held) => {
+      const drawn = held === null ? null : await drawable(held).catch(() => null);
       if (!here) return;
       setUrl(drawn);
       setFailed(drawn === null);
@@ -78,8 +78,8 @@ function Doc({ file }: { file: AttachedFile }) {
   const [say, setSay] = useState<string | undefined>(undefined);
   const save = async () => {
     setSay("Opening");
-    const blob = await open(port, note, file.leaf);
-    setSay(blob === null ? "Didn’t open. Try again" : saveBlob(blob, file.name) ? undefined : "Open it on a computer");
+    const held = await open(port, note, file.leaf);
+    setSay(held === null ? "Didn’t open. Try again" : !onPhone(held) && saveBlob(held, file.name) ? undefined : "Open it on a computer");
   };
   return <TexChatFileChip testID="agent-mail-file" name={file.name} detail={say} pressLabel={`Save ${file.name}${say === undefined ? "" : `. ${say}`}`} onPress={() => void save()} />;
 }

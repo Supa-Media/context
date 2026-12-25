@@ -1,0 +1,40 @@
+# An open app is sent the files that changed, not the whole list
+
+2026-12-24 (SUPA-203), approved by the CTO and a second engineer.
+
+**Why.** Every open app asks `POST /files/tree` for the workspace's whole file list whenever something changes. In a
+busy workspace of about 15,000 files that was 18 to 30% of its object's computing, usually to learn of one saved note.
+
+**Decision.** The object keeps, in memory only, a numbered list of the paths that changed and of the folders that
+appeared or emptied (`apps/mcp/src/workspaceStore/treeChanges.js`). The first page of a whole list carries a marker,
+and an ask with that marker is answered with only what changed since, or with "take the whole list". Flag
+`mcp.tree-changes`; off means whole lists, for an app already holding a marker too.
+
+**What records a change.** Each row reports itself where it is written (`rows.js` `originate`, `put`, `remove`): an
+ordinary save sends no notice, so the notice alone would miss it. The object's own moves are recorded from the notice,
+before any other watcher, with whether a file or a folder moved. A push's notice records nothing: its rows have
+reported themselves, and the paths it names are the ones that were sent.
+
+**When it is a whole list instead.** A restart; new rules, noticed or not; a whole copy of the rows; a folder that moved
+or was trashed; another scope, names or audience than the marker's; a list trimmed past the marker; more than 1,000
+visible changes; a recording that failed; a storage transaction that rolled back after something was recorded in it; and
+any name the gateway's own check refuses. The app also takes a whole
+list every hour.
+
+**What may not leak.**
+
+- A changed path is judged as a whole list judges it, in the object and again in the gateway, and a path that is gone is
+  named only to a reader who could see it under the rules held now. The list starts again whenever the rules change, so
+  a path is never judged by rules it was not recorded under: a private note that has left its old name would otherwise
+  be named there once its private rule had left too.
+- The marker is a random code. A counted one told a reader how many hidden files had been saved.
+- When only hidden files changed, the answer is empty and the marker the same, as when nothing changed. The limit on one
+  answer counts what the reader may see, for the same reason.
+- A folder is named only as it appears or empties, never because something in it was saved or renamed.
+- Only what the object took is recorded. An older push can name a private note's old path once its rule has left it, and
+  a push that fails takes its rules back with it: either would name a note its reader may not see.
+
+**What a simplification would cost.** Feeding the list from `onTreeChange` alone loses every ordinary save. Using each
+row's saved time instead of a list never says that an old name is gone. Handing out a new marker each time, or naming a
+folder for any change in it, says when hidden work is going on. `apps/mcp/test/treeChanges.test.mjs` holds each of
+these, and compares four readers' copies with fresh whole lists after hundreds of random changes.

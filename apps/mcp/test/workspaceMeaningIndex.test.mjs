@@ -220,7 +220,7 @@ test("a build stops at its passage budget and the next one carries on", { skip }
   assert.equal((await query(object, "fern")).body.matches.length, 4);
 });
 
-// Sabotage: drop `log.again` in `catchUp` and the note is never embedded.
+// Sabotage: take a row off the log before the model is asked and the note is never embedded.
 test("a failed model leaves the change waiting for the next build", { skip }, async () => {
   const object = await seeded();
   await note(object, 1, "plans/a.md", "# A\nquartz");
@@ -367,7 +367,7 @@ test("a build asks the model for many notes' passages together, not one note at 
   assert.equal((await query(object, "willow")).body.matches.length, 40);
 });
 
-// Sabotage: drop the `log.again` loop and the notes after the first are never embedded.
+// Sabotage: take each row off the log before the model is asked and none of the three is ever embedded.
 test("a failed model puts every note of the round back", { skip }, async () => {
   const object = await seeded();
   for (let n = 1; n <= 3; n += 1) await note(object, n, `plans/n${n}.md`, `# N${n}\nbirch`);
@@ -398,8 +398,10 @@ test("a note changed while the model answers is not written; its change waits fo
   assert.ok((await entered).some((text) => text.includes("cedar")), "the model was asked about the old text");
   await putBody(object, ID(1), "# A\nmaple");
   release();
-  assert.equal((await building).body.waiting, 1, "the change made during the build is still waiting");
+  assert.ok((await building).body.waiting > 0, "the change made during the build is still waiting");
   assert.equal(object.store.sql.exec("SELECT COUNT(*) AS n FROM ws_meaning_passages").toArray()[0].n, 0, "the old text's fingerprint is not kept");
+  assert.deepEqual((await object.call("ws.meaning.build")).body, { served: true, waiting: 0 });
+  assert.deepEqual(paths(await query(object, "maple")), ["plans/a.md"], "the next build has the new text");
   object.store.meaning = inner;
 });
 

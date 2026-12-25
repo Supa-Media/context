@@ -127,6 +127,24 @@ position and report.
   and its next pass takes them alone. Never the whole entry again: a moved
   note's relative links are read as written from its old place, so a second
   rewrite of one already done would point them somewhere else.
+- **An AI client's move follows only the links to the files** (`inbound`,
+  2026-12-24, SUPA-346). Its notes move one at a time, an entry each, and more
+  moves can land before a pass runs. Nothing records which folder a note's text
+  was written in, or where the note stood when a queued move was made, so every
+  rule that read a moved note's relative links named a wrong note for some order
+  of moves (four reviews of #1539). So an `inbound` pass has one rule,
+  `movedNotes` in `fileOps/references.ts`: in a note that has moved, by this
+  entry, by the forwarding ledger or by a move still queued (`claim` hands
+  the pass both ends of each), a relative link keeps its text. That is what these moves did before. In a note that never
+  moved a relative link follows, and is written as a path from the root: kept
+  relative, it would break when the note holding it moved next, as linked notes
+  moved one by one do. Paths from the root and bare names follow
+  anywhere. A link is only written if it reads back as its note among every name
+  after the move: a bare name another note also has becomes the path from the
+  root, and a link whose new path has no spelling (a wikilink to `C# notes`, a
+  top folder called `Q1: plans`) keeps its text. The app's own moves, and folders past `ROW_MOVE_MAX` rows, still read a moved
+  note from its old place, and still have that weakness.
+  `inboundLinks.test.ts` runs random moves and passes against the rule.
 - **Why not paths filled in on read.** That was the first plan for this
   stage. A note's text is a collaboration document that every editor, the
   search index, the website and the export all read; showing other text than

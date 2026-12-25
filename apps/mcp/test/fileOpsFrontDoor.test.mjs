@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 
 import worker from "../src/index.js";
 import { texObjects } from "../src/texStore/objects.js";
+import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
@@ -67,6 +68,7 @@ function namespace() {
           sql,
           objects: texObjects(sql),
           rows: workspaceRows(sql),
+          access: workspaceAccess(sql),
           person: personRows(sql),
           members: workspaceMembers(sql),
           binding: bindingRows(sql),

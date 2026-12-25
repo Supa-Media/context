@@ -12,6 +12,9 @@
  *  - ignore `settles` and "a review" fails;
  *  - offer Answer whatever `by` says and "a page given to somebody" fails;
  *  - drop `next` from `useAskActs` and "the keyboard's place" fails;
+ *  - leave `later` out of the counts' parts, or `putting` out of `readAsks`, and "put off" fails;
+ *  - drop the timer in `MailApp` and "comes back" fails;
+ *  - drop the move back in `putOff` and "one the server would not put off" fails.
  *  - stop reading on in `whole`, or read a refresh one page far (`readAsks`), and "Select all takes" fails.
  */
 
@@ -27,10 +30,13 @@ jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () =>
 import { MailStore } from "../../features/console/agentMail/data/store";
 import { MailApp } from "../../features/console/agentMail/MailApp";
 import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
-import { FAKE_THREADS, type FakeThread } from "../../features/console/agentMail/fake/mail";
+import { FAKE_NOW, FAKE_THREADS, type FakeThread } from "../../features/console/agentMail/fake/mail";
+import { ME } from "../../features/console/agentMail/fake/people";
+import { fieldTime } from "../../features/console/agentMail/data/later";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 
+const MARLOW = FAKE_THREADS.find((each) => each.topic.startsWith("Which timber"))!.chat;
 const BRAM = FAKE_THREADS.find((each) => each.topic.startsWith("Who opens"))!;
 const ASK = `agent-mail-ask-ob-${BRAM.thread}`;
 
@@ -85,8 +91,8 @@ describe("with a pointer", () => {
     mail.api.asks = () => new Promise(() => {});
     await press("agent-mail-ask-close");
     expect(find(ASK)).toBeNull();
-    expect(find("agent-mail-ask-said")!.textContent).toBe("Closed. Juniper was told why.Undo");
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Done. Juniper was told why.Undo");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
     expect(mail.threads.find((each) => each.thread === BRAM.thread)!.messages.at(-1)).toMatchObject({ kind: "close", text: "Tansy opens it" });
   });
   test("an ask says what the assistant made of it, and one that waits on somebody else says nothing of theirs", async () => {
@@ -146,12 +152,12 @@ describe("with a pointer", () => {
     await key("agent-mail-words", "Enter");
     expect(find(ASK)).toBeNull();
     expect(find("agent-mail-ask-said")!.textContent).toBe("Answering Juniper.");
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
     await act(async () => refuse());
     await settle();
     expect(find(`${ASK}-box`)!.textContent).toContain("This note is locked.");
     expect((find("agent-mail-words") as HTMLInputElement).value).toBe("Put Tansy down.");
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 3 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 3 waiting on you");
   });
   test("one refused while another box is open leaves that box, and the line says so", async () => {
     const mail = await show(true);
@@ -167,7 +173,7 @@ describe("with a pointer", () => {
     await settle();
     expect((find("agent-mail-words") as HTMLInputElement).value).toBe("Half");
     expect(find(`${ASK}-box`)).toBeNull();
-    expect(find("agent-mail-ask-said")!.textContent).toContain("didn’t close: This note is locked.");
+    expect(find("agent-mail-ask-said")!.textContent).toContain("isn’t marked done: This note is locked.");
     await press(`${ASK}-close`);
     expect((find("agent-mail-ask-why") as HTMLInputElement).value).toBe("Old");
   });
@@ -192,7 +198,7 @@ describe("with a pointer", () => {
   });
   test("the keyboard's place is kept: the key it pressed after Escape, the next row after a close", async () => {
     await show(true);
-    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-ask-ob-"]')].map((each) => each.dataset.testid!).filter((id) => !/-(answer|close|pick|more|box)$/.test(id));
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-ask-ob-"]')].map((each) => each.dataset.testid!).filter((id) => !/-(answer|close|when|pick|more|box)$/.test(id));
     const after = rows()[rows().indexOf(ASK) + 1]!;
     find(`${ASK}-close`)!.focus();
     await key(`${ASK}-close`, "Enter");
@@ -230,7 +236,7 @@ describe("with a pointer", () => {
 });
 
 describe("undo", () => {
-  const listed = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-ask-ob-"]')].map((each) => each.dataset.testid!).filter((id) => !/-(answer|close|pick|more|box)$/.test(id));
+  const listed = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-ask-ob-"]')].map((each) => each.dataset.testid!).filter((id) => !/-(answer|close|when|pick|more|box)$/.test(id));
   const closeOne = async () => {
     await press(`${ASK}-close`);
     await type("agent-mail-ask-why", "Not needed");
@@ -281,7 +287,7 @@ describe("undo", () => {
 });
 
 describe("several at once", () => {
-  const asks = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-ask-ob-"]')].map((each) => each.dataset.testid!).filter((id) => !/-(answer|close|pick|more|box)$/.test(id));
+  const asks = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-ask-ob-"]')].map((each) => each.dataset.testid!).filter((id) => !/-(answer|close|when|pick|more|box)$/.test(id));
   test("one mark starts picking, then a press on a row picks it, and one reason closes them all", async () => {
     const mail = await show(true);
     const [first, second] = asks().filter((id) => id !== ASK) as [string, string];
@@ -298,7 +304,7 @@ describe("several at once", () => {
     expect([find(ASK), find(first)]).toEqual([null, null]);
     expect(find(second)).not.toBeNull();
     expect(find("agent-mail-picking")).toBeNull();
-    expect(find("agent-mail-ask-said")!.textContent).toBe("Closed 2. Whoever asked was told why.Undo");
+    expect(find("agent-mail-ask-said")!.textContent).toBe("2 done. Whoever asked was told why.Undo");
   });
   test("Select all takes the asks that were not read yet too, and a refresh keeps them all", async () => {
     const mail = fakeMail();
@@ -340,7 +346,7 @@ describe("several at once", () => {
     await press("agent-mail-picking-close");
     await type("agent-mail-ask-why", "All stale");
     await press("agent-mail-ask-close");
-    expect(find("agent-mail-picking-problem")!.textContent).toBe(`${count - 1} closed. One didn’t close: This note is locked.`);
+    expect(find("agent-mail-picking-problem")!.textContent).toBe(`${count - 1} done. One not marked done: This note is locked.`);
     expect(find(`${ASK}-pick`)!.getAttribute("aria-checked")).toBe("true");
     // Tried again with the words already written.
     await press("agent-mail-picking-close");
@@ -361,11 +367,11 @@ describe("several at once", () => {
     await type("agent-mail-ask-why", "All stale");
     await press("agent-mail-ask-close");
     expect([find(ASK), find(first)]).toEqual([null, null]);
-    expect(find("agent-mail-ask-said")!.textContent).toBe("Closing 2.");
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Marking 2 done.");
     await act(async () => mail.push({ t: "back" }));
     expect([find(ASK), find(first)]).toEqual([null, null]);
     await act(async () => answer());
-    expect(find("agent-mail-ask-said")!.textContent).toBe("Closed 2. Whoever asked was told why.Undo");
+    expect(find("agent-mail-ask-said")!.textContent).toBe("2 done. Whoever asked was told why.Undo");
   });
   test("where nothing closed, every row is back, still picked, with the reason said", async () => {
     const mail = await show(true);
@@ -378,7 +384,7 @@ describe("several at once", () => {
     await type("agent-mail-ask-why", "All stale");
     await press("agent-mail-ask-close");
     expect(asks()).toEqual(before);
-    expect(find("agent-mail-picking")!.textContent).toContain("2 didn’t close: Mail is busy. Try again in a moment.2 selected");
+    expect(find("agent-mail-picking")!.textContent).toContain("2 not marked done: Mail is busy. Try again in a moment.2 selected");
   });
   test("letting the last one go puts the reason box away, so the next pick starts at the bar", async () => {
     await show(true);
@@ -408,5 +414,134 @@ test("on a phone the row's key opens both, and the box is under the row", async 
   await type("agent-mail-ask-why", "Tansy opens it");
   await press("agent-mail-ask-close");
   expect(find(ASK)).toBeNull();
-  expect(find("agent-mail-ask-said")!.textContent).toContain("Closed.");
+  expect(find("agent-mail-ask-said")!.textContent).toContain("Done.");
+});
+
+describe("Later", () => {
+  const pause = (ms: number) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
+  const heads = () => [...find("agent-mail-topics")!.querySelectorAll('[role="heading"]')].map((each) => each.textContent!.replace(/\s+/g, " ")).filter((each) => each !== "Needs you");
+  const tomorrow = () => { const day = new Date(FAKE_NOW); return new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, 9).getTime(); };
+  const put = async (which = "later:tomorrow") => {
+    await press(`${ASK}-when`);
+    await press(`menu-item-${which}`);
+  };
+  test("one put off leaves Your turn and the count at once, says when it comes back, and Undo brings it back", async () => {
+    const mail = await show(true);
+    const told: unknown[] = [];
+    const later = mail.api.later;
+    const chat = () => find(`agent-mail-chat-${BRAM.chat}`)!.getAttribute("aria-label");
+    expect(chat()).toContain("Waiting on you");
+    mail.api.later = async (...said) => (told.push(said), await later(...said));
+    await put();
+    expect(told).toEqual([[[`ob-${BRAM.thread}`], tomorrow()]]);
+    expect(heads()).toEqual(["Your turn 2", "Later 1", "Waiting on others 3"]);
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
+    expect(find(ASK)!.textContent).toContain("Comes back tomorrow at 9:00 AM.");
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Comes back tomorrow at 9:00 AM.Undo");
+    expect(chat()).not.toContain("Waiting on you");
+    await press(ASK);
+    expect(find("agent-mail-log")!.textContent).toContain("Comes back tomorrow at 9:00 AM.");
+    expect(find("agent-mail-log")!.textContent).not.toContain("Waiting on you");
+    await press("agent-mail-ask-undo");
+    expect(chat()).toContain("Waiting on you");
+    expect(heads()).toEqual(["Your turn 3", "Waiting on others 3"]);
+    expect(told).toHaveLength(2);
+    // Put off again, its own menu brings it back too.
+    await put();
+    await put("later:back");
+    expect(heads()[0]).toBe("Your turn 3");
+  });
+  test("a read that left before it was put off doesn't bring it back, and one the server would not put off returns with why", async () => {
+    const mail = await show(true);
+    let answer = (_: string | null) => {};
+    mail.api.later = () => new Promise((done) => (answer = done));
+    let reads = 0;
+    const list = mail.api.asks;
+    mail.api.asks = async (next) => ((reads += 1), await list(next));
+    await put();
+    expect(find(`agent-mail-chat-${BRAM.chat}`)!.getAttribute("aria-label")).not.toContain("Waiting on you");
+    await act(async () => mail.push({ t: "asks", counts: { you: 2, directs: 2, team: 1 } }));
+    await settle();
+    expect(reads).toBeGreaterThan(0);
+    expect(heads()[1]).toBe("Later 1");
+    await act(async () => answer("That isn't waiting on you any more."));
+    await settle();
+    expect(heads()[0]).toBe("Your turn 3");
+    expect(find("agent-mail-ask-said")!.textContent).toContain("That isn't waiting on you any more.");
+  });
+  test("a time of one's own is picked under the row, and one already past is refused", async () => {
+    await show(true);
+    await put("custom");
+    expect((find("agent-mail-ask-when") as HTMLInputElement).type).toBe("datetime-local");
+    await type("agent-mail-ask-when", "2020-01-01T09:00");
+    expect(find("agent-mail-ask-later")!.getAttribute("aria-disabled")).toBe("true");
+    const day = new Date(FAKE_NOW + 10 * 86_400_000);
+    await type("agent-mail-ask-when", `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}T15:30`);
+    await press("agent-mail-ask-later");
+    expect(find(ASK)!.textContent).toContain("at 3:30 PM.");
+  });
+  test("it comes back by itself when its time has come", async () => {
+    const mail = await show(true);
+    const real = mail.api.asks;
+    let back = false;
+    mail.api.asks = async (next) => {
+      const page = await real(next);
+      const row = page.you.find((each) => each.thread === BRAM.thread)!;
+      return back ? page : { ...page, you: page.you.filter((each) => each !== row), later: [{ ...row, back_at: new Date(FAKE_NOW - 950).toISOString() }], counts: { ...page.counts, you: 2 } };
+    };
+    await act(async () => mail.push({ t: "asks", counts: { you: 2, directs: 2, team: 1 } }));
+    await settle();
+    expect(heads()[1]).toBe("Later 1");
+    back = true;
+    let chats = 0;
+    const list = mail.api.chats;
+    mail.api.chats = async (...asked) => ((chats += 1), await list(...asked));
+    await pause(1_500);
+    expect(heads()[0]).toBe("Your turn 3");
+    expect(chats).toBeGreaterThan(0);
+  });
+  test("a topic that is the reader's turn has Later on its row, and says when it is back; any other has none", async () => {
+    await show(true);
+    const mine = FAKE_THREADS.filter((each) => each.chat === MARLOW && each.waiting_on === ME && each.closed !== true);
+    const other = FAKE_THREADS.find((each) => each.chat === MARLOW && each.waiting_on !== ME && each.closed !== true)!;
+    const [one] = mine as [FakeThread];
+    await press(`agent-mail-chat-${MARLOW}`);
+    expect(find(`agent-mail-later-${other.thread}`)).toBeNull();
+    await press(`agent-mail-later-${one.thread}`);
+    const item = find("menu-item-later:tomorrow")!;
+    await act(async () => void item.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));
+    await press("menu-item-later:tomorrow");
+    // The menu went from under the pointer, so the row's keys go too.
+    expect(getComputedStyle(find(`agent-mail-later-${one.thread}`)!.parentElement!).opacity).toBe("0");
+    const row = () => find(`agent-mail-topic-${one.thread}`)!.textContent;
+    expect(row()).toContain("Comes back tomorrow at 9:00 AM.");
+    // The line at the foot says so with Undo, as on Needs you, and the topic no longer leads the list.
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Comes back tomorrow at 9:00 AM.Undo");
+    await press("agent-mail-ask-undo");
+    expect(row()).not.toContain("Comes back");
+    await press(`agent-mail-later-${one.thread}`);
+    await press("menu-item-later:tomorrow");
+    // The bar has it only while everything picked is their turn.
+    await press(`agent-mail-pick-${one.thread}`);
+    expect(find("agent-mail-topics-later")).not.toBeNull();
+    await press(`agent-mail-pick-${other.thread}`);
+    expect(find("agent-mail-topics-later")).toBeNull();
+    await press(`agent-mail-pick-${other.thread}`);
+    await press("agent-mail-topics-later");
+    await press("menu-item-custom");
+    await type("agent-mail-ask-when", fieldTime(FAKE_NOW + 3 * 86_400_000));
+    await press("agent-mail-ask-later");
+    expect(find("agent-mail-ask-when")).toBeNull();
+    expect(row()).not.toContain("tomorrow");
+    // The line is that chat's: Needs you and any other chat don't say it.
+    expect(find("agent-mail-ask-said")).not.toBeNull();
+    await press("agent-mail-asks");
+    expect(find("agent-mail-ask-said")).toBeNull();
+    await press(`agent-mail-chat-${BRAM.chat}`);
+    expect(find("agent-mail-ask-said")).toBeNull();
+    await press(`agent-mail-chat-${MARLOW}`);
+    await press(`agent-mail-later-${one.thread}`);
+    await press("menu-item-later:back");
+    expect(row()).not.toContain("Comes back");
+  });
 });

@@ -26,15 +26,14 @@ export async function requireStagingRelease(env, request = fetch) {
   const onMain = await assertCommitOnMain(env, request, env.GITHUB_SHA);
   // Staging is not a gate (owner, 2026-11-17): a collapsed or pending staging
   // run was holding every release. Deploy Staging still runs on its own.
-  // A pull request runs only the Convex tests its change reaches
-  // (scripts/convex-tests.mjs); main runs the whole suite, and this is where
-  // that run stops a release. Only the workflow conclusion counts, so a job
-  // skipped for a docs-only diff does not fail a green run. A missing run, a
+  // A pull request runs only the tests its change reaches (merge-check.yml);
+  // main runs every suite (full-checks.yml), and this is where that run stops
+  // a release. Only the workflow's conclusion counts. A missing run, a
   // failed newest run, or a run that was not a push to main is a failure: a
   // skipped workflow did not prove the commit.
-  const ci = await newestRun(env, request, 'ci.yml', 'CI on main');
+  const ci = await newestRun(env, request, 'full-checks.yml', 'the full checks on main');
   if (!ci || ci.event !== 'push' || ci.status !== 'completed' || ci.conclusion !== 'success') {
-    throw new Error('CI has not passed on this commit on main; fix or rerun it before promoting.');
+    throw new Error('The full checks have not passed on this commit on main; fix or rerun them before promoting.');
   }
   await stopIfNewerGreen(env, request, onMain);
   return ci.html_url;
@@ -56,7 +55,7 @@ export async function assertCommitOnMain(env, request, sha) {
 }
 
 // A deploy that has not changed anything yet must not roll an older commit
-// out over one whose CI is already green. Cancelling the run keeps the
+// out over one whose full checks are already green. Cancelling the run keeps the
 // conclusion off the failure list; the throw stops the plan step either way.
 async function stopIfNewerGreen(env, request, compare) {
   if (compare.status !== 'ahead') return;
@@ -64,10 +63,10 @@ async function stopIfNewerGreen(env, request, compare) {
   for (const commit of [...compare.commits].reverse()) {
     const sha = commit?.sha;
     if (!/^[a-f0-9]{40}$/.test(sha ?? '')) continue;
-    const run = await newestRun(env, request, 'ci.yml', 'CI on main', sha);
+    const run = await newestRun(env, request, 'full-checks.yml', 'the full checks on main', sha);
     if (run?.event === 'push' && run.status === 'completed' && run.conclusion === 'success') {
       await cancelThisRun(env, request);
-      throw new Error(`A newer commit on main (${sha}) already has green CI. This deploy is superseded.`);
+      throw new Error(`A newer commit on main (${sha}) already passed the full checks. This deploy is superseded.`);
     }
   }
 }

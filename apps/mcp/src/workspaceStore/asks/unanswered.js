@@ -21,7 +21,6 @@
  * Nothing here writes: `asks/closeAsks.js` closes, and asks this again before it does.
  */
 
-import { ASK_POLICY_PATHS, askPolicyOf } from "../../asks/askPolicy.js";
 import { isApproval } from "../mailRows/asks.js";
 import { standing } from "../mailRows/reads.js";
 import { handlesKept, seatsOf } from "../mailRows/sameChat.js";
@@ -30,6 +29,7 @@ import { threadKeyOf } from "../mailRows/seen.js";
 import { all } from "../mailRows/walk.js";
 import { obligations } from "../obligations.js";
 import { refOf } from "../owedList.js";
+import { policyHere } from "./answerBy.js";
 import { readyReopens } from "./reopens.js";
 
 const DAY_MS = 86_400_000;
@@ -47,20 +47,9 @@ export const MAX_UNANSWERED = 50;
 
 /** The workspace's setting as this reader may see it: `{ days, on, note, id }`, or null where there is none. */
 export function unansweredSetting(store, judge) {
-  if (typeof store.facts?.props !== "function") return null;
-  const found = new Map(store.facts.props({ paths: [...ASK_POLICY_PATHS] }, (path) => judge.sees({ path })).props.map((each) => [each.path, each.props]));
-  for (const path of ASK_POLICY_PATHS) {
-    let policy = null;
-    try {
-      policy = askPolicyOf(JSON.parse(found.get(path) ?? "null")?.properties);
-    } catch {
-      // A policy that can't be read closes nothing.
-    }
-    if (policy === null) continue;
-    const id = store.rows.byPath(path)?.noteId ?? null;
-    return policy.unanswered === null || id === null ? null : { ...policy.unanswered, note: path, id };
-  }
-  return null;
+  const found = policyHere(store.facts, (path) => judge.sees({ path }));
+  const id = found === null ? null : (store.rows.byPath(found.path)?.noteId ?? null);
+  return id === null || found.policy.unanswered === null ? null : { ...found.policy.unanswered, note: found.path, id };
 }
 
 /** The rule a close by age is made under, as a standing rule is named. */

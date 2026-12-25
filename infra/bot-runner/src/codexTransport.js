@@ -1,5 +1,6 @@
 // A private, disposable transport for the managed CLI. No restored workspace,
 // bot code, grants, persistent credential files or caller-selected destinations.
+import { boxOf } from "./box.js";
 import { objectByName } from "../../../packages/shared/src/texContract/objectPlace.cjs";
 import { freshOptions } from "./workspace.js";
 import { codexFailure } from "./codexFailure.js";
@@ -87,6 +88,10 @@ http.createServer((req, res) => {
     "x-codex-beta-features","x-openai-subagent","x-client-request-id"]) {
     if (req.headers[key]) headers[key] = req.headers[key];
   }
+  // A person's own computer runs whichever Codex they have, and the gateway has chosen its headers already
+  // (apps/mcp/src/http/codexSignIn.js). A newer one's say how its body is written, so they go with it.
+  if (req.headers["x-context-chosen"] === "1") for (const key of Object.keys(req.headers))
+    if (/^(session-id|thread-id|x-(codex|openai)-[a-z0-9-]+)$/.test(key)) headers[key] = req.headers[key];
   const upstream = https.request({
     hostname: "chatgpt.com", method: req.method, path: req.url, headers, agent: false,
   }, reply => {
@@ -107,7 +112,7 @@ http.createServer((req, res) => {
 `;
 
 export async function transportFetch(ctx, request) {
-  const box = ctx.container;
+  const box = boxOf(ctx);
   if (!box.running) {
     box.start(freshOptions(box, { enableInternet: true, entrypoint: ["node", "-e", server] }));
     ctx.waitUntil(box.monitor().catch(() => null));
