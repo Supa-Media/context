@@ -1,6 +1,6 @@
 /**
  * Over a chat's topics: Open and Done, as an inbox and its archive (Dev, 2026-12-24). While topics are picked it is
- * the bar that says how many and marks them done together.
+ * the bar that says how many and marks them done or unread, or puts them off, together.
  */
 
 import { useState } from "react";
@@ -14,6 +14,7 @@ import { TextLink } from "../../../design/components/TextLink";
 import { ViewSwitch } from "../../../design/components/ViewSwitch";
 import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
+import { LaterKey, type LaterKeyProps } from "./LaterKey";
 import { useMailLook } from "./look";
 import { BOX } from "./TopicRow";
 
@@ -34,13 +35,17 @@ export interface TopicHeadProps {
   onAll: () => void;
   onClear: () => void;
   onDone: () => void;
+  /** Absent where nothing picked has been read, so there is nothing to mark. */
+  onUnread?: () => void;
+  /** Putting them off, where each is the reader's turn. */
+  later?: Pick<LaterKeyProps, "off" | "now" | "onPut" | "onWhen">;
   /** They are being marked done. */
   busy: boolean;
   /** Why the last ones were not, or null. */
   problem: string | null;
 }
 
-export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, onClear, onDone, busy, problem }: TopicHeadProps) {
+export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, onClear, onDone, onUnread, later, busy, problem }: TopicHeadProps) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [focused, setFocused] = useState(false);
@@ -58,6 +63,8 @@ export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, 
           <>
             <Text role="status" style={[styles.count, { fontSize: look.row }]}>{`${picked} selected`}</Text>
             <Button kind="quiet" size="sm" label="Mark done" disabled={busy} onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-done" />
+            {later === undefined ? null : <LaterKey {...later} subject={null} testID="agent-mail-topics-later" />}
+            {onUnread === undefined ? null : <Button kind="quiet" size="sm" label="Mark as unread" disabled={busy} onPress={onUnread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-unread" />}
             <TextLink label="Clear" onPress={onClear} testID="agent-mail-topics-clear" />
           </>
         ) : (

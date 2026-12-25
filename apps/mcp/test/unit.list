@@ -6,6 +6,7 @@ test/fetchOneHop.test.mjs
 test/agentMakeLogin.test.mjs
 test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
+test/payOwnTurn.test.mjs
 test/askAnswerBy.test.mjs
 test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
@@ -631,6 +632,7 @@ test/peopleVsAgents.test.mjs
 test/mailBoard.test.mjs
 test/mailBoardPost.test.mjs
 test/mailBotReads.test.mjs
+test/mailLater.test.mjs
 test/projectStalls.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
@@ -793,6 +795,8 @@ test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
 test/checkInReadsOnce.test.mjs
+test/phoneAlerts.test.mjs
+test/phonesRoute.test.mjs
 test/texSeatGrant.test.mjs
 test/oneKindOfBot.test.mjs
 test/treeChanges.test.mjs

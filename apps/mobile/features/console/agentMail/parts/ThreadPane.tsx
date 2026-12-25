@@ -55,6 +55,7 @@ export function ThreadPane({
   onSend,
   offline,
   onUnsent,
+  back = null,
 }: {
   held: HeldThread | undefined;
   parties: MailParty[];
@@ -85,6 +86,8 @@ export function ThreadPane({
   /** Null for a thread begun offline: it takes a reply once it has gone. */
   onSend: ((draft: Draft) => Promise<string | null>) | null;
   offline: boolean;
+  /** When its ask is back, where the reader put it off. */
+  back?: string | null;
   onUnsent: (id: string, what: "retry" | "drop" | "group") => void;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -150,7 +153,7 @@ export function ThreadPane({
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
         <NoteContext.Provider value={thread?.note ?? null}>
           <QuoteLayer onAdd={onSend === null || page !== null ? null : quote}>
-            <ThreadLog held={held} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} bots={bots} clock={clock} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
+            <ThreadLog held={held} back={back} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} bots={bots} clock={clock} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
           </QuoteLayer>
         </NoteContext.Provider>
       </View>
