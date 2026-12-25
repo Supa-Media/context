@@ -669,3 +669,32 @@ for (const [who, opener] of [
     assert.equal(answers().length, 2);
   });
 }
+
+// Torvalds's review of #1796 at 395b6187: the person's handles must survive from the seat token through
+// sessionPayload.js into the run. If sessionPayload.js drops `person`, Tex answers an ask the person already answered.
+test("the seat person's handles survive from the seat token through sessionPayload into the run", async () => {
+  const asks = [{ at: AT, from: "steve-jobs", writer: "user_jon" }];
+  const tokenPayload = payload({
+    seatRun: { workspaceId: "ws_supa", path: PATH, mailboxId: BOX, asks, person: ["mirako", "mira"] },
+  });
+  const controlPlane = { resolveSession: async () => tokenPayload };
+  const request = () => new Request("https://gateway/tex/mail-run", { method: "POST", headers: { Authorization: `Bearer ${TOKEN}` } });
+  const session = await resolvePresentedSession(request(), { pathToken: null, path: "/tex/mail-run", slug: null, controlPlane });
+  assert.deepEqual(session.seatRun.person, ["mirako", "mira"], "sessionPayload keeps the person's handles from the seat token");
+
+  const answered = mailNote([
+    { at: AT, from: "steve-jobs", to: "role:pos-12", text: "[topic: Post] Can you approve the post?", kind: "ask" },
+    { at: AT2, from: "@mira", to: "steve-jobs", text: "Approved.", re: AT },
+  ]);
+  const settled = doorWorld({ session, note: answered, controlPlane: { askTexSeatMail: async () => null } });
+  assert.deepEqual(await (await settled.run()).json(), { outcome: "nothing", sent: false });
+  assert.equal(settled.runs.length, 0, "the person's own answer settled the ask, so the model is not called");
+
+  const otherMember = mailNote([
+    { at: AT, from: "steve-jobs", to: "role:pos-12", text: "[topic: Post] Can you approve the post?", kind: "ask" },
+    { at: AT2, from: "@noor", to: "role:pos-12", text: "Noted.", re: AT },
+  ]);
+  const open = doorWorld({ session, note: otherMember, controlPlane: { askTexSeatMail: async () => null } });
+  assert.equal((await (await open.run()).json()).answered, 1, "another member's plain note does not settle the ask");
+  assert.equal(open.runs.length, 1);
+});
