@@ -8,7 +8,7 @@
  *   the `check` moved after the claim in `settlePending` -> "leaves the question open" fails.
  *   `chat` dropped from `yesFor` -> "a yes given in one chat" fails.
  *   `needsFlag` always false -> "with the flag off" fails.
- *   the `payAsks` check dropped -> "answered twice at once" fails.
+ * One yes per question (`payAsks`) is guarded by `answerOnce.test.mjs`.
  */
 
 import assert from "node:assert/strict";
@@ -170,6 +170,7 @@ for (const path of ["text", "app"]) {
         return;
       }
       assert.equal(askId, null, "nobody is asked");
+      assert.ok((await w.fill(off)).said.endsWith(`Tell them, in these words: "I can't pay with that card in a group chat yet, so nothing was paid."`));
       assert.equal(await w.open(), 0);
       const late = await w.ask(as(ANN));
       assert.equal((await w.answer(off, late)).text, CLOSED, "turned off before the yes");
