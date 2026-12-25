@@ -328,6 +328,11 @@ export const oauthTables = {
     pathTokenRoute: v.optional(v.string()),
     /** Retired, never read or written: a bot's binding is kept in its workspace's object (`apps/mcp/src/workspaceStore/mailBots.js`). */
     bots: v.optional(v.array(v.object({ workspaceId: v.id("workspaces"), bot: v.string(), name: v.string() }))),
+    /**
+     * When this connection's own person, as staff, let it set feature flags (`lib/flagConnections.ts`). Absent: it may
+     * not. On the grant so the yes ends with the connection and never covers another one.
+     */
+    maySetFlags: v.optional(v.object({ at: v.number() })),
     createdAt: v.number(),
     revokedAt: v.optional(v.number()),
   })

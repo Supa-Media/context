@@ -49,6 +49,14 @@ function fakeListed() {
       { groupId: "g_friends", name: "Friends of Tex", people: [{ userId: "u_noor", name: "<i>noor</i>" }] },
     ],
     retired: [],
+    connections: [
+      { grantId: "gr_claude", name: "Claude <b>", who: "@maya", mine: true, allowed: false, connectedAt: Date.now() - 3 * 86400e3, lastUsedAt: Date.now() },
+      { grantId: "gr_other", name: "ChatGPT", who: "@nora", mine: false, allowed: true, connectedAt: Date.now() - 9 * 86400e3, lastUsedAt: null },
+    ],
+    changes: [
+      { id: "ch_2", at: Date.now() - 60e3, flagId: "search.v2", label: "Search v2", from: "default", to: "off", who: "@nora", connection: "ChatGPT", why: "it <i>broke</i>", override: null, undo: "default" },
+      { id: "ch_1", at: Date.now() - 120e3, flagId: "mail.in-notes", label: "Mail in notes", from: null, to: "people", who: "@maya", connection: null, why: null, override: null, undo: null },
+    ],
   };
 }
 
@@ -56,6 +64,7 @@ function fakeData(over: Partial<Record<string, unknown>> = {}) {
   return {
     listed: fakeListed(),
     setMode: jest.fn(async () => null),
+    allowConnection: jest.fn(async () => null),
     addPerson: jest.fn(async () => null),
     removePerson: jest.fn(async () => null),
     addGroup: jest.fn(async () => null),
@@ -266,5 +275,42 @@ describe("Flags page: acts", () => {
     await acts.newgroup!(el({}), asD(d));
     expect(d.createGroup).toHaveBeenCalledWith({ name: "Beta testers" });
     expect(S.adding).toBe(false);
+  });
+});
+
+describe("Flags page: AI connections and the record", () => {
+  it("lists each connection with its own Allow or Stop, and names somebody else's", () => {
+    const html = flagsPage.render!(asD(fakeData()));
+    expect(html).toContain('data-act="aiask" data-id="gr_claude"');
+    expect(html).toContain('data-act="aistop" data-id="gr_other"');
+    expect(html).toContain("@nora · connected 9d ago · never used");
+    expect(html).toContain("1 can change flags");
+    expect(html).not.toContain("Claude <b>");
+    expect(html).not.toContain("<i>broke</i>");
+  });
+
+  it("asks before allowing, then allows only that connection", async () => {
+    const d = fakeData();
+    await acts.aiask!(el({ id: "gr_claude" }), asD(d));
+    expect(d.allowConnection).not.toHaveBeenCalled();
+    expect(flagsPage.render!(asD(d))).toContain('data-act="aiallow" data-id="gr_claude"');
+    await acts.aiallow!(el({ id: "gr_claude" }), asD(d));
+    expect(d.allowConnection).toHaveBeenCalledWith({ grantId: "gr_claude", allow: true });
+    expect(S.confirm).toBeNull();
+    await acts.aistop!(el({ id: "gr_other" }), asD(d));
+    expect(d.allowConnection).toHaveBeenLastCalledWith({ grantId: "gr_other", allow: false });
+  });
+
+  it("shows who changed a flag through which connection, and undoes only a change the server says can be", async () => {
+    const d = fakeData();
+    const html = flagsPage.render!(asD(d));
+    expect(html).toContain("Search v2: Default to Off");
+    expect(html).toContain("@nora through ChatGPT · 1m ago");
+    expect(html).toContain('data-act="flagundo" data-id="ch_2"');
+    expect(html).not.toContain('data-id="ch_1"');
+    await acts.flagundo!(el({ id: "ch_1" }), asD(d));
+    expect(d.setMode).not.toHaveBeenCalled();
+    await acts.flagundo!(el({ id: "ch_2" }), asD(d));
+    expect(d.setMode).toHaveBeenCalledWith({ flagId: "search.v2", mode: "default" });
   });
 });
