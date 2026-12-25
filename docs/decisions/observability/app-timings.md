@@ -12,6 +12,7 @@ mail saves took 12 to 31 seconds, the app stopped waiting at 8, and it was found
 | `launch` | the first page of a visit | the page being asked for, its last part arriving |
 | `open` | every page after it | the press, its last part arriving |
 | `wait` | a loading state inside a page: a thread, a panel, a search | the press, the loading state going |
+| `wait`: `mail-shown`, `mail-saved` | a message sent in Agent Mail | the press on Send, the message in its thread; the server having it |
 | `call` | every request to the gateway: note reads and saves, mail and each thing done on it, search, trees | sent, the answer starting to arrive |
 | `convex` | every mutation and action | sent, answered |
 
@@ -36,12 +37,21 @@ it loaded.
 - **Never who, which workspace, or what.** A name is from a fixed list, a route with every value a placeholder, or a
   function's name in our code. The app checks it before it leaves and the gateway checks it again.
 - **A wait the app spent out of sight**, which would time the pocket.
-- **Pages and loading states in the iPhone and Android apps.** There is no page to read there, so only their calls are
-  timed. Context in a phone's browser is timed in full, as `web-phone`.
+
+## The iPhone and Android apps
+
+Until 2026-12-25 only their calls were timed, because there is no page to read there. Seyi, that day: "the mobile app in
+particular does not feel snappy". So a page is timed there too: from the press to its first drawing, or to its last
+loading state going. The shared loading states (`Loading`, `NoteLoading`, the phone's Inbox and Notes, a folder) say
+they are on screen through `timing/busy.ts`. A press is heard on a view round the whole app, and a scroll is not one.
+
+**What that misses:** a screen that waits without one of those reads as drawn at once. Such a screen should use
+`Loading`. Context in a phone's browser is still timed as a page, as `web-phone`.
 
 ## Reading it
 
-Actions → App load times prints every name, slowest first, for the last 1 to 168 hours (`scripts/app-timings.mjs`).
+Actions → App load times prints every name, slowest first, for the last 1 to 168 hours (`scripts/app-timings.mjs`),
+with where it ran: a computer's browser, a phone's browser, the desktop app, the iPhone app or the Android app.
 
 A page's time is known to a tenth of a second. A page that goes blank for over 1.5 seconds, without marking itself busy,
 reads as loaded when the blank began: that screen should mark itself busy, which a screen reader needs as well.

@@ -130,6 +130,7 @@ import { BOARD_LOOPS, NEW_PROJECT_NAME, inBoardLoop, waitingOnMeCard, type Board
 import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
 import { SideScroll } from "../../../design/components/SideScroll";
 import { Button } from "../../../design/components/Button";
+import { BusyPart } from "../../../observability/timing/busy";
 
 export type { FolderPageHost } from "./useFolderPage";
 
@@ -850,7 +851,9 @@ export function FolderPage({
         ) : boardLike && couldNotLoad !== null ? (
           couldNotLoad
         ) : waiting ? (
-          <View style={styles.waiting} accessibilityLabel="Loading" testID="folder-waiting" />
+          <View style={styles.waiting} accessibilityLabel="Loading" testID="folder-waiting">
+            <BusyPart id="folder-waiting" />
+          </View>
         ) : boardLike && items.length === 0 ? (
           <Text variant="meta" style={styles.aside}>
             Nothing here to track yet. A note or folder added here can be given a status.
