@@ -19,6 +19,11 @@ permissions:
 jobs:
   test:
     name: Test (${{ matrix.os }})
+    # A red Mac test is shown and does not hold the app and gateway deploy: the
+    # runner is released on its own, and release-machine-runner.yml runs these
+    # tests on a Mac before it publishes (#1863). The Linux tests and the
+    # end-to-end run still hold the deploy.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:

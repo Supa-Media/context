@@ -22,6 +22,10 @@ permissions:
 jobs:
   budget:
     name: Web first load within budget
+    # Runs in full on main, but a red one does not hold a deploy: it measures a
+    # size, and the export it measures is never what ships (#1863).
+    # A job that calls a reusable workflow cannot say continue-on-error, so it is here.
+    continue-on-error: true
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:

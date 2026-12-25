@@ -25,6 +25,10 @@ permissions:
 jobs:
   test:
     name: Test Session Hook
+    # Runs in full on main, but a red one does not hold a deploy: this package is
+    # published on its own, and nothing a deploy ships is tested here (#1863).
+    # A job that calls a reusable workflow cannot say continue-on-error, so it is here.
+    continue-on-error: true
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
@@ -62,6 +66,8 @@ jobs:
 
   no-dependencies:
     name: CLI dependencies stay reviewed
+    # Same reason as the test job: red here does not hold a deploy.
+    continue-on-error: true
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:

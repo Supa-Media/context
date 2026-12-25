@@ -39,6 +39,52 @@ test("a suite that never ran, or is not green, fails", () => {
   assert.equal(judge({ needsJson: "" }).length, 1);
 });
 
+test("a red session hook, web budget or Mac machine-runner test does not hold the deploy", () => {
+  const red = (name, conclusion = "failure") => ({ name, status: "completed", conclusion });
+  const base = { since: { result: "success" }, ci: { result: "success" }, browser: { result: "success" }, cli: { result: "success" }, "web-budget": { result: "success" }, "machine-runner": { result: "success" } };
+  const passing = [ok("cli / Test Session Hook"), ok("cli / CLI dependencies stay reviewed"), ok("web-budget / Web first load within budget"), ok("machine-runner / Test (ubuntu-latest)"), ok("machine-runner / Test (macos-latest)"), ok("machine-runner / End to end (a VM as a mail-only device)")];
+  const withJobs = (over) => verdict({ needsJson: JSON.stringify(base), jobs: jobs(...passing.filter((j) => !(j.name in over)), ...Object.entries(over).map(([name, c]) => red(name, c))), self });
+  assert.deepEqual(withJobs({}), []);
+  assert.deepEqual(withJobs({ "cli / Test Session Hook": "failure" }), []);
+  assert.deepEqual(withJobs({ "cli / CLI dependencies stay reviewed": "timed_out" }), []);
+  assert.deepEqual(withJobs({ "web-budget / Web first load within budget": "failure" }), []);
+  assert.deepEqual(withJobs({ "machine-runner / Test (macos-latest)": "failure" }), []);
+  assert.deepEqual(withJobs({ "machine-runner / Test (macos-latest)": "timed_out" }), []);
+  // Both jobs of a suite that does not hold, red at once.
+  assert.deepEqual(withJobs({ "cli / Test Session Hook": "failure", "cli / CLI dependencies stay reviewed": "failure" }), []);
+  // The called suite reading as failed is let through too, for those two suites only.
+  assert.deepEqual(verdict({ needsJson: JSON.stringify({ ...base, cli: { result: "failure" }, "web-budget": { result: "failure" } }), jobs: jobs(...passing.map((j) => (j.name.startsWith("cli / ") || j.name.startsWith("web-budget / ") ? red(j.name) : j))), self }), []);
+});
+
+test("the Linux machine-runner tests, its end-to-end run, and any other suite still hold the deploy", () => {
+  const red = (name, conclusion = "failure") => ({ name, status: "completed", conclusion });
+  for (const name of ["machine-runner / Test (ubuntu-latest)", "machine-runner / End to end (a VM as a mail-only device)", "mcp / Test Gateway"]) {
+    const problems = verdict({ needsJson: needs(), jobs: jobs(red(name)), self });
+    assert.deepEqual(problems, [name + ": failure"], name);
+  }
+  // Cancelled or skipped is not a red test: it still fails, even for a job that does not hold.
+  for (const conclusion of ["cancelled", "skipped"]) {
+    assert.equal(verdict({ needsJson: needs(), jobs: jobs(red("machine-runner / Test (macos-latest)", conclusion), ok("machine-runner / Test (ubuntu-latest)")), self }).length, 1, conclusion);
+    assert.equal(verdict({ needsJson: needs(), jobs: jobs(red("cli / Test Session Hook", conclusion)), self }).length, 1, conclusion);
+  }
+  // A suite that does not hold and never ran is still a failure.
+  assert.deepEqual(verdict({ needsJson: needs({ cli: { result: "success" } }), jobs: jobs(), self }), ["cli: no job of it ran"]);
+  assert.ok(verdict({ needsJson: needs({ cli: { result: "cancelled" } }), jobs: jobs(ok("cli / Test Session Hook")), self }).includes("cli: cancelled"));
+});
+
+test("the workflows let exactly those jobs fail without failing the run, and the release runs the Mac tests first", () => {
+  const wf = (file) => readFileSync(new URL("../.github/workflows/" + file, import.meta.url), "utf8");
+  assert.equal((wf("cli.yml").match(/continue-on-error: true/g) ?? []).length, 2);
+  assert.equal((wf("web-budget.yml").match(/continue-on-error: true/g) ?? []).length, 1);
+  assert.match(wf("machine-runner.yml"), /continue-on-error: .{{ matrix.os == 'macos-latest' }}/);
+  const full = wf("full-checks.yml");
+  const needsLine = full.split("\n").find((line) => line.trim().startsWith("needs: [since"));
+  for (const suite of ["cli", "web-budget", "machine-runner"]) assert.ok(needsLine.split(/[\[\], ]+/).includes(suite), suite);
+  const release = wf("release-machine-runner.yml");
+  assert.match(release, /test-macos:[\s\S]*runs-on: macos-latest[\s\S]*cargo test/);
+  assert.match(release, /needs: \[test-macos, build-linux, build-macos\]/);
+});
+
 const sha = (c) => c.repeat(40);
 const run = (head_sha, over = {}) => ({ head_sha, event: "push", head_branch: "main", conclusion: "success", ...over });
 

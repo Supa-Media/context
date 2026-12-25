@@ -62,6 +62,17 @@ A change that wants the full set first can run it on its branch:
 **What got stricter.** Production used to read `ci.yml` alone, so a red gateway,
 browser or Worker suite on main did not stop a deploy. Now any red suite does.
 
+**What runs on main and does not hold a deploy.** The session hook's tests
+(`cli.yml`) and the web app's first-load budget (`web-budget.yml`) still run in
+full on main, and so do the machine runner's Mac tests, but a red one does not
+fail the full run: the session hook is published on its own, the budget measures
+a size that is not what ships, and the machine runner is released on its own.
+Each of those jobs says `continue-on-error`, because a job that calls a reusable
+workflow cannot, and the verdict lets their failure or timeout through
+(`DOES_NOT_HOLD` in `scripts/full-checks.mjs`). The machine runner's Linux tests
+and its end-to-end run still hold the deploy, and
+`release-machine-runner.yml` runs the Mac tests before it publishes.
+
 What would break if "simplified":
 
 - **A second workflow on `pull_request`** is a second thing to wait for.

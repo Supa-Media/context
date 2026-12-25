@@ -34,6 +34,29 @@ export const ALLOWED_SKIPS = [
   /^browser \/ (?!required gate)/,
 ];
 
+/**
+ * Jobs that run on main and whose red does not hold a deploy, by the job's full
+ * name in the run. Each says continue-on-error, so its failure does not fail the
+ * run either.
+ *  - cli.yml (the session hook) tests a package published on its own, and
+ *    web-budget.yml measures a size; neither tests what a deploy ships.
+ *  - The machine runner's Mac tests: the runner is released on its own, and
+ *    release-machine-runner.yml runs them on a Mac before it publishes. Its Linux
+ *    tests and its end-to-end run still hold the deploy.
+ * Only a failure or a timeout is let through. A job of theirs that was cancelled,
+ * or skipped, still fails the verdict.
+ */
+export const DOES_NOT_HOLD = [/^cli \/ /, /^web-budget \/ /, /^machine-runner \/ Test \(macos-latest\)$/];
+
+/** The suites whose every job is in DOES_NOT_HOLD. */
+export const RUNS_WITHOUT_HOLDING = new Set(["cli", "web-budget"]);
+
+const RED = new Set(["failure", "timed_out"]);
+
+function redButDoesNotHold(job) {
+  return RED.has(job.conclusion) && DOES_NOT_HOLD.some((allowed) => allowed.test(job.name));
+}
+
 /** What is wrong with a run, one line each; empty when every suite ran and passed. */
 export function verdict({ needsJson, jobs, self }) {
   let needs;
@@ -45,18 +68,30 @@ export function verdict({ needsJson, jobs, self }) {
   if (!needs || Object.keys(needs).length === 0) return ["NEEDS is empty: this job needs every suite"];
   const problems = [];
   for (const [name, { result } = {}] of Object.entries(needs)) {
-    if (result !== "success") problems.push(`${name}: ${result ?? "no result"}`);
+    if (result === "success") continue;
+    // Belt and braces: with continue-on-error the called suite reads as success.
+    if (result === "failure" && RUNS_WITHOUT_HOLDING.has(name)) continue;
+    problems.push(`${name}: ${result ?? "no result"}`);
   }
   for (const name of Object.keys(needs)) {
     if (name === "since") continue;
-    const ran = jobs.some((job) => job.name.startsWith(`${name} / `) && job.conclusion === "success");
-    if (!ran) problems.push(`${name}: no job of it ran and passed`);
+    const mine = jobs.filter((job) => job.name.startsWith(`${name} / `));
+    if (RUNS_WITHOUT_HOLDING.has(name)) {
+      if (!mine.some((job) => job.conclusion === "success" || redButDoesNotHold(job))) problems.push(`${name}: no job of it ran`);
+      continue;
+    }
+    // The machine runner passes when its Linux tests or its end-to-end run did; a red Mac job alone does not count.
+    if (!mine.some((job) => job.conclusion === "success" && !DOES_NOT_HOLD.some((allowed) => allowed.test(job.name)))) {
+      problems.push(`${name}: no job of it ran and passed`);
+    }
   }
   for (const job of jobs) {
     if (job.name === self || job.conclusion === "success") continue;
     if (job.conclusion === "skipped" && ALLOWED_SKIPS.some((allowed) => allowed.test(job.name))) continue;
+    if (redButDoesNotHold(job)) continue;
     problems.push(`${job.name}: ${job.conclusion ?? job.status}`);
   }
+
   return problems;
 }
 
