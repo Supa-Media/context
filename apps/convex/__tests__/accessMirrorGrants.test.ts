@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { dropInObject, type GranteeDropper } from "../functions/accessMirrorGrants";
+import { dropInObject, OUT_OF_TRIES, type GranteeDropper } from "../functions/accessMirrorGrants";
 import { againMs, MAX_TRIES, takeGrantsOut } from "../functions/lib/grants/takeGrantsOut";
 import { leaveDroppedDomains } from "../functions/lib/domainMembership";
 import { gatewayRowsMirrorHandler } from "../functions/lib/gatewayRoutes/rowsMirror";
@@ -217,14 +217,29 @@ describe("a drop is asked again until the object has answered", () => {
     expect(await again(t)).toEqual([]);
   });
 
-  test("it gives up after the last wait, and says so", async () => {
-    const { t, args } = await leaver();
+  test("it gives up after the last wait, says so, and books the error with the grants out", async () => {
+    const { t, shared, member, args } = await leaver();
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
     await dropInObject(runner(t), { ...args, tries: MAX_TRIES - 1 }, dropper(new Error("down")).client);
     expect(await again(t)).toHaveLength(1);
+    expect(await booked(t, "fallback")).toHaveLength(1);
     await dropInObject(runner(t), { ...args, tries: MAX_TRIES }, dropper(new Error("down")).client);
-    expect(await again(t)).toHaveLength(1);
     expect(said.mock.calls.flat().join()).toContain("drop_grantee_gave_up");
+    expect(await grants(t, shared, member)).toEqual([]);
+    const last = (await again(t)).slice(1);
+    expect(last).toEqual([{ ...args, tries: MAX_TRIES + 1 }]);
+    expect(await booked(t, "fallback")).toHaveLength(1);
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("workspaceMembers").withIndex("by_user", (q) => q.eq("userId", member)).collect()) if (row.workspaceId === shared) await ctx.db.delete(row._id);
+    });
+    await expect(t.action(internal.functions.accessMirrorGrants.drop, last[0] as never)).rejects.toThrow(OUT_OF_TRIES);
+    expect(await booked(t, "drop")).toHaveLength(2);
+  });
+
+  test("the error's words are fixed, and nobody is reported who is a member again", async () => {
+    const { t, args } = await leaver();
+    expect(OUT_OF_TRIES).toBe("A background job ran out of tries");
+    expect(await t.action(internal.functions.accessMirrorGrants.drop, { ...args, tries: MAX_TRIES + 1 })).toBe("member");
   });
 
   test("somebody who is a member again keeps their grants", async () => {
@@ -243,6 +258,33 @@ describe("a drop is asked again until the object has answered", () => {
     await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, member));
     expect(await drops()).toEqual(["editor", "member"]);
   });
+
+  test("a removal decided in the object books its look back too", async () => {
+    const { t, owner, shared, member } = await leaver();
+    await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, owner));
+    const [drop] = await booked(t, "drop");
+    const looks = await booked(t, "fallback");
+    expect(looks).toHaveLength(1);
+    expect(looks[0].args[0]).toMatchObject({ workspaceId: shared, userId: member, job: drop._id, again: { tries: 1 } });
+  });
+
+  for (const [how, kind] of [["waiting", "pending"], ["running", "inProgress"]] as const) {
+    test(`a removal decided in the object, its first try still ${how}: Convex's own are out at the look back, beside one try`, async () => {
+      const { t, owner, shared, member } = await leaver();
+      await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, owner));
+      const [drop] = await booked(t, "drop");
+      const [look] = await booked(t, "fallback");
+      if (kind === "inProgress") await t.run(async (ctx) => await ctx.db.patch(drop._id as never, { state: { kind } } as never));
+      expect((await booked(t, "drop"))[0].state.kind).toBe(kind);
+      expect(await grants(t, shared, member)).toHaveLength(1);
+      await t.mutation(internal.functions.accessMirrorGrants.fallback, look.args[0] as never);
+      expect(await grants(t, shared, member)).toEqual([]);
+      expect(await booked(t, "drop")).toHaveLength(1);
+      const looks = await booked(t, "fallback");
+      expect(looks).toHaveLength(2);
+      expect(looks[1].args[0]).toEqual(look.args[0]);
+    });
+  }
 });
 
 describe("each try is booked with a look back at it", () => {
@@ -269,12 +311,23 @@ describe("each try is booked with a look back at it", () => {
   });
 
   test("a try that never finished is made again, with its own look back", async () => {
-    const { t, back } = await booking();
+    const { t, look, back } = await booking();
+    await t.run(async (ctx) => await ctx.scheduler.cancel(look.args[0].job));
     await back();
     const drops = await booked(t, "drop");
     expect(drops.map((job) => job.args[0].tries)).toEqual([undefined, 1]);
     const looks = await booked(t, "fallback");
     expect(looks.at(-1)?.args[0]).toMatchObject({ job: drops[1]._id, again: { tries: 2 } });
+  });
+
+  test("a try that is only late is looked at again, with no second try beside it", async () => {
+    const { t, look, back } = await booking();
+    expect((await booked(t, "drop"))[0].state.kind).toBe("pending");
+    await back();
+    expect(await booked(t, "drop")).toHaveLength(1);
+    const looks = await booked(t, "fallback");
+    expect(looks).toHaveLength(2);
+    expect(looks[1].args[0]).toEqual(look.args[0]);
   });
 
   test("a try that finished is left alone", async () => {
