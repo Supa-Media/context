@@ -3,7 +3,7 @@ import { currentEpoch } from "../../offline/epoch";
 import { readIndex, treeOf } from "../../offline/mirror";
 import { onMirrorListed, onMirrorNotesChanged } from "../../offline/mirrorEvents";
 import { mirroredListNotes } from "../../offline/mirrorLists";
-import { openMirrorStore } from "../../offline/mirrorStore";
+import { openSavedCopies } from "../../offline/savedCopies";
 import { allTagsOf } from "../files/folderPage/taskProps";
 import { isMarkdown } from "../files/paths";
 import { sortOfListing, useWorkspaceSort } from "../files/listingOrder";
@@ -67,7 +67,7 @@ export function useHomeSource(
       }
       running = true;
       try {
-        const store = await openMirrorStore();
+        const store = await openSavedCopies();
         if (store === null || cancelled) return;
         const index = await readIndex(store, tier, workspaceId);
         if (index === null || cancelled) return;

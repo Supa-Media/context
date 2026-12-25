@@ -17,7 +17,7 @@ import { liveOutbox } from "../../features/console/agentMail/live/liveOutbox";
 import { mailSender } from "../../features/console/agentMail/live/mailSender";
 import { liveApi } from "../../features/console/agentMail/live/liveApi";
 import { newChatWith, NotMail, Wire } from "../../features/console/agentMail/live/wire";
-import { waitingOnDevice } from "../../features/offline/cache";
+import { forgetEverything, waitingOnDevice } from "../../features/offline/cache";
 import { endSession } from "../../features/offline/epoch";
 import { forgetLocalCopies } from "../../features/offline/forget";
 import { isOwnTyping } from "../../features/offline/keys";
@@ -46,9 +46,14 @@ function server() {
   const find = jest.fn<MailSender["find"]>(async (mail) => has.filter((each) => each.text === mail.text).map((each) => ({ id: each.id, thread: each.thread, chat: mail.chat })));
   return { has, send, find, lose: (when: typeof lose) => void (lose = when) };
 }
-beforeEach(() => {
-  // What a full device held in memory goes with its session.
+/** A sign-out's clear: what a full device held in memory is removed through the same store. */
+async function signOut(store = openMailStore(memoryStore())) {
   endSession();
+  await forgetEverything(store);
+}
+
+beforeEach(async () => {
+  await signOut();
   clock += 10 * SETTLE_MS;
 });
 
@@ -262,7 +267,7 @@ describe("on a device that is full", () => {
     const { store } = device();
     await keepMail(W, ME, reply("one"), store);
     expect((await waitingOnDevice(store, W)).pending).toBe(1);
-    endSession();
+    await signOut(store);
     expect(await store.keys()).toEqual([]);
   });
 });

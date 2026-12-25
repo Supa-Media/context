@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Before publishing: the Mac files of a signing run are signed as the released
-# app is, notarized, and trusted by macOS. Writes their checksums, which
+# Before publishing: the apps in the Mac files of a signing run are signed as the
+# released app is, notarized, and trusted by macOS, and the disk images they come
+# in carry a signature that holds. Writes their checksums, which
 # `publish.sh` compares with what it uploads.
 #
 #   bash packaging/check-signed.sh <folder of the run's files> <file for the checksums>
@@ -34,7 +35,7 @@ for file in "$files"/*-mac.zip "$files"/Context-mac-*.dmg; do
   quietly codesign --verify --deep --strict "-R=$rule" "$app/Context.app"
   quietly xcrun stapler validate "$app/Context.app"
   quietly spctl --assess --type execute "$app/Context.app"
-  echo "$(basename "$file") is signed as the released app is, and notarized."
+  echo "$(basename "$file") holds an app signed as the released one is, and notarized."
   checked=$((checked + 1))
 done
 [ "$checked" = 4 ] || { echo "::error::Checked $checked Mac files, not 4."; exit 1; }

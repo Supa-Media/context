@@ -81,7 +81,7 @@ fn folder(flags: &Flags) -> PathBuf {
 /// one nobody signed, and Linux.
 #[cfg(target_os = "macos")]
 fn installer(flags: &Flags) -> Option<Box<dyn Installer>> {
-    if flags.preview || flags.fake || flags.custom_data_dir {
+    if flags.preview() || flags.fake || flags.custom_data_dir {
         return None;
     }
     let mac = context_update::updater::Mac::running()?;

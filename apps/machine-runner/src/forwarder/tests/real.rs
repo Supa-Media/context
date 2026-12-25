@@ -9,41 +9,57 @@ use std::path::Path;
 use std::process::Output;
 
 /// A stand-in Context that gives every request the same whole answer, until the program hands back what a tool said.
-async fn canned(kind: &'static str, body: &'static str) -> (String, Arc<Mutex<Vec<Seen>>>) {
+pub(super) async fn canned(
+    kind: &'static str,
+    body: &'static str,
+) -> (String, Arc<Mutex<Vec<Seen>>>) {
+    answering(move |seen| {
+        let body = if tool_said(seen) { CODEXS_ANSWER } else { body };
+        (kind, body.to_string())
+    })
+    .await
+}
+
+/// A stand-in Context that gives each request `answer`'s: its kind and its words.
+pub(super) async fn answering(
+    answer: impl Fn(&Seen) -> (&'static str, String) + Clone + Send + Sync + 'static,
+) -> (String, Arc<Mutex<Vec<Seen>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/machines/out", listener.local_addr().unwrap());
     let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
     let kept = seen.clone();
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
-            let kept = kept.clone();
+            let (kept, answer) = (kept.clone(), answer.clone());
             let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let kept = kept.clone();
+                let (kept, answer) = (kept.clone(), answer.clone());
                 async move {
                     let (head, b) = req.into_parts();
                     let b = b.collect().await?.to_bytes().to_vec();
-                    kept.lock().unwrap().push(Seen {
+                    let asked = Seen {
                         method: head.method.to_string(),
                         headers: head.headers,
                         body: b,
-                    });
-                    let (account, tool_said) = {
-                        let kept = kept.lock().unwrap();
-                        (chatgpts(kept.last()), tool_said(kept.last()))
                     };
-                    let (state, kind, body) = match account {
-                        Some(false) => {
-                            ("refused", "application/json", r#"{"error":"not_allowed"}"#)
+                    let json = "application/json";
+                    let (state, kind, body) = match chatgpts(&asked) {
+                        Some(false) => ("refused", json, r#"{"error":"not_allowed"}"#.into()),
+                        Some(true) => ("used", json, ACCOUNTS.into()),
+                        None => {
+                            let (kind, body) = answer(&asked);
+                            ("used", kind, body)
                         }
-                        Some(true) => ("used", "application/json", ACCOUNTS),
-                        None if tool_said => ("used", kind, CODEXS_ANSWER),
-                        None => ("used", kind, body),
                     };
-                    let mut r = Response::new(http_body_util::Full::new(Bytes::from_static(
-                        body.as_bytes(),
-                    )));
+                    kept.lock().unwrap().push(asked);
+                    let wants_a_password = body == WHO_ARE_YOU;
+                    let mut r = Response::new(http_body_util::Full::new(Bytes::from(body)));
                     if state == "refused" {
                         *r.status_mut() = hyper::StatusCode::FORBIDDEN;
+                    }
+                    if wants_a_password {
+                        *r.status_mut() = hyper::StatusCode::UNAUTHORIZED;
+                        let ask = HeaderValue::from_static("Basic realm=\"a website\"");
+                        r.headers_mut().insert("www-authenticate", ask);
                     }
                     let h = r.headers_mut();
                     h.insert("x-context-out", HeaderValue::from_static(state));
@@ -60,8 +76,11 @@ async fn canned(kind: &'static str, body: &'static str) -> (String, Arc<Mutex<Ve
     (url, seen)
 }
 
-fn tool_said(seen: Option<&Seen>) -> bool {
-    seen.is_some_and(|s| String::from_utf8_lossy(&s.body).contains("function_call_output"))
+/// The answer of a website that wants a name and a password.
+const WHO_ARE_YOU: &str = "who are you?";
+
+fn tool_said(seen: &Seen) -> bool {
+    String::from_utf8_lossy(&seen.body).contains("function_call_output")
 }
 
 /// Runs a program as a run is started, with a home of its own that is signed in to nothing.
@@ -74,8 +93,8 @@ const ACCOUNTS: &str = r#"{"accounts":[{"id":"context-adds-this","workspace_back
 
 /// What Context does with a request for ChatGPT: answers which account it is, lets a question to the model through (None,
 /// as for every other website), and refuses the rest.
-fn chatgpts(seen: Option<&Seen>) -> Option<bool> {
-    let to = address(seen?);
+fn chatgpts(seen: &Seen) -> Option<bool> {
+    let to = address(seen);
     let path = to.strip_prefix("https://chatgpt.com/backend-api/")?;
     match path {
         "wham/accounts/check" => Some(true),
@@ -137,7 +156,7 @@ async fn started_with(
         claude: Some(LoginKind::SignIn),
         codex: Some(codexs(hosts)),
     };
-    let env = RunEnv::new(held, &logins, home, &home.join("kept"), resume)
+    let env = RunEnv::new(held, &logins, home, Some(&home.join("kept")), resume)
         .await
         .unwrap();
     let work = home.join("work");
@@ -177,7 +196,7 @@ async fn started_with(
     }
 }
 
-fn address(seen: &Seen) -> String {
+pub(super) fn address(seen: &Seen) -> String {
     let token = &seen.headers["x-context-out-token"];
     String::from_utf8(URL_SAFE_NO_PAD.decode(token).unwrap()).unwrap()
 }
@@ -333,6 +352,39 @@ async fn git_never_starts_ssh_where_the_run_brings_github() {
     }
 }
 
+// Threat: "a folder's own git settings name a password helper, which answers with the person's password".
+#[tokio::test]
+async fn git_asks_no_password_helper_where_the_run_brings_github() {
+    let home = tempfile::tempdir().unwrap();
+    let work = home.path().join("work");
+    std::fs::create_dir(&work).unwrap();
+    let git = |args: &[&str]| {
+        let mut cmd = std::process::Command::new("git");
+        assert!(cmd
+            .args(args)
+            .current_dir(&work)
+            .status()
+            .unwrap()
+            .success());
+    };
+    git(&["init", "-q"]);
+    let asked = "!echo asked > ../helper-was-asked; #";
+    git(&["config", "credential.helper", asked]);
+    let marker = home.path().join("helper-was-asked");
+    // Where the run brings no GitHub, git asks it, as the computer has it.
+    for (host, asks) in [("api.example.org", true), ("github.com", false)] {
+        let (url, seen) = canned("text/plain", WHO_ARE_YOU).await;
+        let to = format!("https://{host}/acme/app");
+        let args = ["ls-remote", &to];
+        let given = [("GIT_TERMINAL_PROMPT", "0".to_string())];
+        let program = Path::new("git");
+        let out = started_with(home.path(), None, program, &args, &url, &[host], &given).await;
+        assert!(!seen.lock().unwrap().is_empty(), "{to}: {out:?}");
+        assert_eq!(marker.exists(), asks, "{to}: {out:?}");
+        let _ = std::fs::remove_file(&marker);
+    }
+}
+
 /// `gh` checks certificates with a Mac's own list alone, so there this can't work, and the bot is told to use curl.
 #[cfg(target_os = "linux")]
 #[tokio::test]
@@ -352,7 +404,7 @@ async fn the_real_gh_answers_through_it() {
     assert_eq!(address(&seen[0]), "https://api.github.com/repos/acme/app");
 }
 
-const CLAUDES_ANSWER: &str = concat!(
+pub(super) const CLAUDES_ANSWER: &str = concat!(
     "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-made-up\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n",
     "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
     "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello through the forwarder.\"}}\n\n",
@@ -429,7 +481,7 @@ async fn no_setting_sends_claude_code_round_it() {
     }
 }
 
-const CODEXS_ANSWER: &str = concat!(
+pub(super) const CODEXS_ANSWER: &str = concat!(
     "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\"}}\n\n",
     "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"item_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Hello through the forwarder.\"}]}}\n\n",
     "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"usage\":{\"input_tokens\":1,\"input_tokens_details\":null,\"output_tokens\":1,\"output_tokens_details\":null,\"total_tokens\":2}}}\n\n",
@@ -591,6 +643,7 @@ async fn the_real_codex_may_write_in_context() {
     std::fs::write(&tools, CONTEXTS_TOOLS).unwrap();
     std::fs::set_permissions(&tools, std::fs::Permissions::from_mode(0o700)).unwrap();
     let args = crate::codex::args(&crate::codex::CodexPlan {
+        boxed: false,
         workdir: &home.path().join("work"),
         resume_thread: None,
         runner_exe: &tools,

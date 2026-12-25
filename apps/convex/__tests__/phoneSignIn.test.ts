@@ -214,14 +214,15 @@ async function newcomer(t: TestConvex): Promise<Id<"users">> {
   return users[0]!._id;
 }
 
-async function addEmail(t: TestConvex, userId: Id<"users">, email: string) {
+async function confirmEmail(t: TestConvex, userId: Id<"users">, email: string) {
   const started = await asUser(t, userId).action(api.functions.signInEmails.startAddEmail, { email });
-  if (started.status !== "sent") return started.status;
+  if (started.status !== "sent") return { status: started.status };
   await drainScheduled(t);
   const code = mailed.get(email);
   expect(code).toBeDefined();
-  return (await asUser(t, userId).action(api.functions.signInEmails.confirmAddEmail, { code: code! })).status;
+  return await asUser(t, userId).action(api.functions.signInEmails.confirmAddEmail, { code: code! });
 }
+const addEmail = async (t: TestConvex, userId: Id<"users">, email: string) => (await confirmEmail(t, userId, email)).status;
 
 describe("the email a phone account is asked for", () => {
   test("a new address becomes where mail goes, and the question stops", async () => {
@@ -240,7 +241,7 @@ describe("the email a phone account is asked for", () => {
     const old = await createUser(t, "jordan@home.example");
     await createWorkspace(t, old, "jordan", { kind: "personal" });
     const id = await newcomer(t);
-    expect(await addEmail(t, id, "jordan@home.example")).toBe("moved");
+    expect(await confirmEmail(t, id, "jordan@home.example")).toEqual({ status: "moved", account: old });
     await t.run(async (ctx) => {
       expect(await ctx.db.get(id)).toBeNull();
       expect(await ctx.db.get(old)).toMatchObject({ phone: NOBODY, email: "jordan@home.example" });

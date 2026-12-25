@@ -58,7 +58,7 @@ async fn the_computers_own_login_never_reaches_the_run() {
         .collect();
     let d = tempfile::tempdir().unwrap();
     let both = logins(Some(LoginKind::SignIn), Some(LoginKind::Key));
-    let env = RunEnv::new(held(), &both, d.path(), &d.path().join("kept"), None)
+    let env = RunEnv::new(held(), &both, d.path(), Some(&d.path().join("kept")), None)
         .await
         .unwrap();
     let got = sees(&env, &before).await;
@@ -103,7 +103,7 @@ async fn codex_on_a_sign_in_has_a_made_up_home_that_goes_with_the_run() {
         held(),
         &logins(None, Some(LoginKind::SignIn)),
         d.path(),
-        &d.path().join("kept"),
+        Some(&d.path().join("kept")),
         None,
     )
     .await
@@ -143,7 +143,7 @@ async fn the_certificates_keep_the_computers_own_and_go_with_the_run() {
         held(),
         &logins(None, None),
         d.path(),
-        &d.path().join("kept"),
+        Some(&d.path().join("kept")),
         None,
     )
     .await
@@ -232,7 +232,7 @@ async fn driven(
             .is_ok()
     };
     let l = logins(Some(LoginKind::SignIn), None);
-    let env = RunEnv::new(held, &l, d.path(), &d.path().join("kept"), None)
+    let env = RunEnv::new(held, &l, d.path(), Some(&d.path().join("kept")), None)
         .await
         .unwrap();
     let mut a = assign(true, Some(l));
@@ -255,6 +255,7 @@ async fn driven(
             first: "hello".into(),
         },
         logins: Some(env),
+        boxed: None,
     };
     let watch = async {
         let file = d.path().join("proxy");
@@ -307,7 +308,7 @@ async fn the_forwarder_closes_however_the_run_ends() {
 async fn no_password_is_written_down() {
     let d = tempfile::tempdir().unwrap();
     let both = logins(Some(LoginKind::SignIn), Some(LoginKind::Key));
-    let _env = RunEnv::new(held(), &both, d.path(), &d.path().join("kept"), None)
+    let _env = RunEnv::new(held(), &both, d.path(), Some(&d.path().join("kept")), None)
         .await
         .unwrap();
     for file in std::fs::read_dir(d.path()).unwrap().flatten() {

@@ -162,6 +162,8 @@ pub struct RunEnv {
     pub unset: Vec<&'static str>,
     pub set: Vec<(String, String)>,
     certificates: PathBuf,
+    /// The forwarder's port on this computer's loopback.
+    pub port: u16,
     /// Codex's home for this run, when it is on a sign-in.
     codexs: Option<PathBuf>,
     /// The forwarder, open for as long as this is kept.
@@ -170,12 +172,13 @@ pub struct RunEnv {
 
 impl RunEnv {
     /// Writes the certificates the run trusts into its folder: this computer's own, and the forwarder's.
-    /// `sessions` is where Codex's are kept between runs (`sessions.rs`), and `resume` the one this run goes on with.
+    /// `sessions` is where Codex's are kept between runs (`sessions.rs`), and `resume` the one this run goes on with. A
+    /// box has none: it keeps its own conversations, and Codex's home is the usual one in it (`boxes.rs`).
     pub async fn new(
         held: Held,
         logins: &Logins,
         run_dir: &Path,
-        sessions: &Path,
+        sessions: Option<&Path>,
         resume: Option<&str>,
     ) -> anyhow::Result<RunEnv> {
         let certificates = run_dir.join("certificates.pem");
@@ -187,14 +190,26 @@ impl RunEnv {
         if logins.codex == Some(LoginKind::SignIn) {
             let home = run_dir.join("codex");
             crate::state::make_private_dir(&home)?;
-            env.set
-                .push(("CODEX_HOME".into(), home.display().to_string()));
             env.codexs = Some(home.clone());
             let sign_in = codexs_sign_in().to_string();
             crate::state::write_private(&home.join("auth.json"), sign_in.as_bytes())?;
-            sessions::link(sessions, resume, &home)?;
+            if let Some(sessions) = sessions {
+                env.set
+                    .push(("CODEX_HOME".into(), home.display().to_string()));
+                sessions::link(sessions, resume, &home)?;
+            }
         }
         Ok(env)
+    }
+
+    /// The file of Codex's made-up sign-in, when the run is on one.
+    pub fn codexs_sign_in(&self) -> Option<PathBuf> {
+        self.codexs.as_ref().map(|home| home.join("auth.json"))
+    }
+
+    /// The names of what is set, without a value of any.
+    pub fn names(&self) -> Vec<&str> {
+        self.set.iter().map(|(name, _)| name.as_str()).collect()
     }
 
     pub fn apply(&self, cmd: &mut tokio::process::Command) {
@@ -282,6 +297,7 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
         unset,
         set: set.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
         certificates,
+        port: opened.port,
         codexs: None,
         _closes: held.closes,
     }

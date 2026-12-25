@@ -4,7 +4,7 @@ import { isFolderOp } from "../outboxPaths";
 import { publishMirrorNotesChanged } from "../mirrorEvents";
 import { mirroredPathsWithin, moveMirroredBody } from "../mirrorMove";
 import { neededEtags } from "../mirrorHolds";
-import { openMirrorStore } from "../mirrorStore";
+import { openSavedCopies } from "../savedCopies";
 import type { MirrorStore } from "../mirrorStoreCore";
 import type { KeyValueStore } from "../memory";
 import type { OpSent } from "../sync";
@@ -42,7 +42,7 @@ export function rememberSentCopy(
     if (workspaceId === null || scope === null || !mine()) return;
     const epoch = epochRef.current;
     void (async () => {
-      const mirror = await openMirrorStore();
+      const mirror = await openSavedCopies();
       if (mirror !== null) {
         const needed = await neededEtags(store, workspaceId);
         if (!mine()) return;
@@ -83,7 +83,7 @@ export function rememberCreatedCopy(
     if (workspaceId === null || scope === null || !mine()) return;
     const epoch = epochRef.current;
     void (async () => {
-      const mirror = await openMirrorStore();
+      const mirror = await openSavedCopies();
       if (mirror === null) return;
       const needed = await neededEtags(store, workspaceId);
       if (!mine()) return;
@@ -132,7 +132,7 @@ export function rememberOpDoneCopy(
   };
 
   void (async () => {
-    const mirror = await openMirrorStore();
+    const mirror = await openSavedCopies();
     if (mirror === null) return;
     if (!isFolderOp(done)) {
       await follow(mirror, done.path, done.kind === "move" ? done.to : undefined, done.etag);
