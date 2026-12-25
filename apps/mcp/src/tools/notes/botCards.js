@@ -26,8 +26,24 @@ export function isBotProps(properties) {
 
 /** The folder doing the Areas job, `areas` where nothing says. */
 export async function areasRootOf(store) {
-  const jobs = await factJobs(store);
-  return jobs?.jobs?.areas ?? "areas";
+  return await onceFor(store, "areas", async () => (await factJobs(store))?.jobs?.areas ?? "areas");
+}
+
+/**
+ * `ask()`, asked once for a store marked `askOnce`: one press on Agent Mail (`live/mailActRoute.js`), which asks for the
+ * cards, the seat and the areas folder beside its note, and whose send then finds them answered. Each question waits its
+ * own turn at a busy workspace object, so questions asked in line add up (2026-12-25: a reply was 22 calls, 19 of them
+ * one after another, 15.7 seconds at the median). Such a store lives for one request. A question that failed is not kept.
+ */
+export function onceFor(store, name, ask) {
+  if (store?.askOnce !== true) return ask();
+  const held = (store.askedOnce ??= new Map());
+  if (!held.has(name)) {
+    const pending = Promise.resolve().then(ask);
+    held.set(name, pending);
+    pending.catch(() => held.delete(name));
+  }
+  return held.get(name);
 }
 
 /**
@@ -68,7 +84,7 @@ async function listedCardPaths(store, areas) {
  * the same properties once per owner and assistant. `null` where nothing is remembered for this store.
  */
 function rememberedCards(store, areas) {
-  if (store?.orientBatchedReads !== true) return null;
+  if (store?.orientBatchedReads !== true && store?.askOnce !== true) return null;
   const held = (store.orientCardReads ??= new Map());
   if (!held.has(areas)) {
     const pending = listedCardPaths(store, areas).then(async (paths) => ({ paths, facts: paths.length === 0 ? null : await factProps(store, paths) }));

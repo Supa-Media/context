@@ -7,6 +7,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { useReducedMotion } from "../../design/useReducedMotion";
 import { claimOf, goesBack } from "./drag";
 import type { PushedPageProps } from "./pushedPageContract";
+import { swipeHold } from "./swipeHold";
 import { useKeyboardUp } from "./useKeyboardUp";
 
 /** The phone app's half of `PushedPage.web.tsx`: the same page and rules, moved on the gesture thread. */
@@ -21,7 +22,9 @@ export function PushedPage({ over, onBack, children }: PushedPageProps) {
   const [gone, setGone] = useState(!shown);
   if (over !== null) kept.current = over;
   const x = useSharedValue(shown ? 0 : width);
+  const from = useSharedValue(0);
   const began = useSharedValue({ x: 0, y: 0 });
+  const decided = useSharedValue(false);
   const timing = useMemo(() => ({ duration: reduced ? 0 : motion.crossMs, easing: Easing.bezier(...motion.easeBezier) }), [reduced]);
 
   useEffect(() => {
@@ -46,28 +49,39 @@ export function PushedPage({ over, onBack, children }: PushedPageProps) {
     return Gesture.Pan()
       .enabled(shown && !typing)
       .manualActivation(true)
-      .onTouchesDown((event) => {
+      .onTouchesDown((event, manager) => {
+        // As in `DragTrack`: one finger, decided once.
+        if (event.numberOfTouches > 1) {
+          if (!decided.value) manager.fail();
+          return;
+        }
         const touch = event.allTouches[0];
         if (touch !== undefined) began.value = { x: touch.absoluteX, y: touch.absoluteY };
+        decided.value = false;
+        swipeHold.value = false;
       })
       .onTouchesMove((event, manager) => {
         const touch = event.allTouches[0];
-        if (touch === undefined) return;
+        if (touch === undefined || decided.value) return;
         const dx = touch.absoluteX - began.value.x;
         const claim = claimOf(dx, touch.absoluteY - began.value.y);
         if (claim === "wait") return;
-        if (claim === "scroll" || dx < 0) manager.fail();
+        decided.value = true;
+        if (claim === "scroll" || dx < 0 || swipeHold.value) manager.fail();
         else manager.activate();
       })
+      .onStart((event) => {
+        from.value = x.value - event.translationX;
+      })
       .onUpdate((event) => {
-        x.value = Math.max(0, Math.min(width, event.translationX));
+        x.value = Math.max(0, Math.min(width, from.value + event.translationX));
       })
       .onEnd((event) => {
         // The gesture reports points a second; the rules are in points a millisecond.
         if (goesBack(x.value, event.velocityX / 1000, width)) runOnJS(step)();
         else x.value = withTiming(0, timing);
       });
-  }, [shown, typing, width, timing, x, began]);
+  }, [shown, typing, width, timing, x, from, began, decided]);
 
   const moved = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   const shaded = useAnimatedStyle(() => ({ opacity: 1 - x.value / width }));

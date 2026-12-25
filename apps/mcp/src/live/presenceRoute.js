@@ -177,6 +177,18 @@ export async function handlePresence(request, env, { slug, pathToken, origin }) 
     documentId = requestedDocumentId;
   }
 
+  // Which note has this name now, for the room to keep its log by (`presenceRoom/log.js`, `holdLogFor`).
+  // Unanswered is a retry and never a guess: a guess could cost a returning client its room's log.
+  let noteId = null;
+  if (!collaborationV2 && typeof store.noteIdAt === "function") {
+    try {
+      noteId = await store.noteIdAt(notePath);
+    } catch {
+      return json({ error: "storage_unavailable" }, 503);
+    }
+  }
+  const heldNote = url.searchParams.get("held");
+
   const room = roomByName(env.PRESENCE_ROOM, roomKey(session.workspaceId, notePath));
   // Only the two headers the room consumes cross the internal boundary. In
   // particular, the bearer/cookie and browser websocket negotiation headers
@@ -232,6 +244,8 @@ export async function handlePresence(request, env, { slug, pathToken, origin }) 
         client key, so the room holds no account id.
       */
       accountKey: await presenceClientKey(`person:${session.actorUserId}`),
+      noteId,
+      ...(heldNote && heldNote.length <= 256 ? { heldNote } : {}),
       ...(collaborationV2
         ? {
             grantId: session.grantId,

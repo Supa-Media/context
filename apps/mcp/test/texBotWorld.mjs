@@ -10,7 +10,7 @@ import { withServedTree } from "./servedTree.mjs";
 export const WS = "ws_nora";
 export const NORA = "user_nora";
 export const KIM = "user_kim";
-export const FLAGS = Object.freeze(["bots.on-tex", "bots.grant-per-run", "bots.engine-choice", "bots.work-list"]);
+export const FLAGS = Object.freeze(["bots.on-tex", "bots.grant-per-run", "bots.helpers-box", "bots.engine-choice", "bots.work-list"]);
 const KEYS = { current: "k1", keys: { k1: Buffer.alloc(32, 7).toString("base64") } };
 
 /** A bot's card, with `lines` over the usual ones. */
@@ -38,6 +38,9 @@ export function sessionOf(over = {}) {
 }
 /** A run of Nora's `bot`, on that run's own grant. */
 export const runOf = (bot, over = {}) => sessionOf({ actorClientId: `context_bot_runner_${bot}`, grantId: `grant_run_${bot}`, scope: "team", scopes: ["context:read", "context:write"], ...over });
+
+/** A helper of `bot`'s, on the grant the control plane marked as one. */
+export const helperOf = (bot, over = {}) => runOf(bot, { actorClientId: `context_bot_runner_${bot}.helper`, grantId: `grant_helper_${bot}`, ...over });
 
 export async function world({ notes = {}, bots = [] } = {}) {
   const base = createMemoryStore();

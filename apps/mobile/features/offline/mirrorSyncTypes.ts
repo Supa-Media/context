@@ -40,6 +40,10 @@ export interface ManifestPage {
   privacy?: string | null;
   /** The server is not sure this page is whole: the first page's marker is not kept. */
   unsure?: boolean;
+  /** A whole list in one page: its mark (`gatewayTree.ts`), to hold the next one against. */
+  mark?: string;
+  /** The list is word for word the one asked about, so nothing of it is here. */
+  same?: true;
 }
 
 /** One page of the server's change log. Mirrors `TreeChangesResult` on the server. */
@@ -72,7 +76,7 @@ export interface MirrorProgress {
 export interface MirrorSyncDeps {
   store: MirrorStore;
   /** Must reject rather than hang — the caller wraps the Convex action in a timeout. */
-  manifest: (workspaceId: string, cursor: string | undefined) => Promise<ManifestPage>;
+  manifest: (workspaceId: string, cursor: string | undefined, known?: string) => Promise<ManifestPage>;
   /** What changed since a cursor (`syncTreeChanges`). Absent: every run walks. Must reject rather than hang. */
   changes?: (workspaceId: string, cursor: { since: number; after: string; privacy: string }) => Promise<ChangesPage>;
   /** What changed was not all learned (the object busy, no network): the marker stands, and is to be asked with again soon. */

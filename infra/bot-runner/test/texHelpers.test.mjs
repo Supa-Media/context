@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import { ASKING, SECRET, SESSION, WHO, world } from "./texHelperWorld.mjs";
-import { END_RETRY_MS, IDLE_MS, KEEP_MS, MAX_PART_MS, OPEN_RETRY_MS, STUCK_MS } from "../src/texHelpers.js";
+import { END_RETRY_MS, IDLE_MS, REPORT_MS, KEEP_MS, MAX_PART_MS, OPEN_RETRY_MS, STUCK_MS } from "../src/texHelpers.js";
 import { askOf } from "../src/asks.js";
 import { REFRESH_MS } from "../src/refresh.js";
 const NOW = 1_800_000_000_000;
@@ -295,6 +295,56 @@ test("its cost goes on the bot's own ledger, once, and the day's limit stops a s
   assert.equal(w.gateway.calls.filter((each) => each.path === "/runner/start").at(-1).body.spentUsd, spentUsd);
   assert.deepEqual([...w.main().data].filter(([key]) => !["ledger", "texSpend"].includes(key)), before, "nothing else of the bot's own object moves");
   assert.equal(w.main().box.starts, 0);
+});
+
+const countedUsd = (w) => [...w.gateway.counted.values()].reduce((sum, usd) => sum + usd, 0);
+const used = (tokens) => ({ "claude-sonnet-5-5": { input_tokens: tokens, output_tokens: tokens } });
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+
+test("what the box spends is told to the bot's one count, each part once, whatever goes missing", async () => {
+  for (const fails of [null, "silent", "refused"]) {
+    const w = world();
+    await w.ask();
+    await w.tick();
+    w.gateway.spendFails = fails;
+    for (const tokens of [1000, 2000, 5000]) {
+      w.box.usageByModel = used(tokens);
+      await w.tick(2);
+    }
+    assert.equal(w.tex.data.get("texReports")?.length ?? 0, fails ? 1 : 0);
+    w.restart();
+    w.gateway.spendFails = null;
+    await w.tick(3);
+    near(countedUsd(w), w.main().data.get("texSpend").usd);
+    assert.equal(w.tex.data.has("texReports"), false);
+    const calls = w.gateway.calls.filter((each) => each.path === "/runner/spend");
+    assert.equal(calls.every(({ body }) => body.owner === "@nora" && body.bot === "ledger" && body.workspaceId === "ws_1" && body.usd > 0), true);
+    const told = calls.length;
+    await w.tick(3);
+    assert.equal(w.gateway.calls.filter((each) => each.path === "/runner/spend").length, told, "nothing new, nothing sent");
+  }
+});
+
+test("a box that closes with its spend untold tells it later, and gives up after its time", async (t) => {
+  for (const back of [true, false]) {
+    const w = world();
+    const { runId } = await w.ask();
+    await w.tick();
+    w.gateway.spendFails = "refused";
+    w.box.usageByModel = used(1000);
+    await w.tick();
+    await w.tex.runner.cancelHelper({ runId });
+    w.box.usageByModel = used(3000);
+    t.mock.timers.tick(IDLE_MS + 1);
+    await w.tick(2);
+    assert.equal(w.box.running, false);
+    assert.equal(w.tex.data.get("texReports").length > 0 && w.tex.storage.alarm > Date.now(), true);
+    if (back) w.gateway.spendFails = null;
+    else t.mock.timers.tick(REPORT_MS + 1);
+    await w.tick();
+    assert.equal(w.tex.data.has("texReports"), false);
+    if (back) near(countedUsd(w), w.main().data.get("texSpend").usd);
+  }
 });
 
 test("no secret is kept, or reaches the box", async (t) => {

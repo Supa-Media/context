@@ -31,18 +31,31 @@ pub struct CodexPlan<'a> {
     pub network: bool,
     pub read_only: bool,
     pub prompt: &'a str,
+    /// The prompt is written to stdin instead: a chat's words are private and can be longer than an argument may be.
+    pub prompt_on_stdin: bool,
     /// The model, from the run's settings; Codex's own default when none.
     pub model: Option<&'a str>,
+    /// The run is on its environment's login (`logins.rs`), so the person's own `config.toml` is left out.
+    pub brought: bool,
 }
 
-/// The argv after `codex`. The prompt is the last argument: Codex has no other
-/// way in, and a brief is words, not a credential.
+/// Codex's complaint that the thread it was asked to resume is not on this computer. It is a plain line on stderr;
+/// every line that carries somebody's words is JSON.
+pub fn thread_gone(line: &str) -> bool {
+    !line.starts_with('{') && line.contains("no rollout found for thread id")
+}
+
+/// The argv after `codex`. The prompt is the last argument, or `-` when it is
+/// written to stdin.
 pub fn args(p: &CodexPlan) -> Vec<String> {
     let mut a: Vec<String> = vec!["exec".into()];
     if let Some(id) = p.resume_thread {
         a.extend(["resume".into(), id.into()]);
     }
     a.extend(["--json".into(), "--skip-git-repo-check".into()]);
+    if p.brought {
+        a.push(crate::logins::CODEXS_ARG.into());
+    }
     if let Some(model) = p.model {
         a.extend(["--model".into(), model.into()]);
     }
@@ -56,7 +69,12 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
     } else {
         "workspace-write"
     };
-    a.extend(["--sandbox".into(), sandbox.into()]);
+    // `exec resume` has no `--sandbox` flag (codex-cli 0.180 refuses it), so a resumed turn names it as a setting.
+    if p.resume_thread.is_some() {
+        a.extend(["-c".into(), format!("sandbox_mode=\"{sandbox}\"")]);
+    } else {
+        a.extend(["--sandbox".into(), sandbox.into()]);
+    }
     a.extend([
         "-c".into(),
         format!("sandbox_workspace_write.network_access={}", p.network),
@@ -70,7 +88,11 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
         "-c".into(),
         format!("mcp_servers.context.args=[\"mcp-proxy\", \"--grant-file\", {grant}, \"--endpoint\", {endpoint}]"),
     ]);
-    a.push(p.prompt.into());
+    a.push(if p.prompt_on_stdin {
+        "-".into()
+    } else {
+        p.prompt.into()
+    });
     a
 }
 
@@ -91,24 +113,31 @@ pub fn parse(line: &str) -> Vec<CliEvent> {
                 return vec![];
             };
             let completed = v["type"] == "item.completed";
+            let id = s(item, "id");
+            let failed = matches!(s(item, "status").as_str(), "failed" | "declined");
             match item.get("type").and_then(|t| t.as_str()) {
                 Some("agent_message") if completed => vec![CliEvent::Text(s(item, "text"))],
                 Some("reasoning") if completed && !s(item, "text").trim().is_empty() => {
                     vec![CliEvent::Thinking(s(item, "text"))]
                 }
                 Some("command_execution") if !completed => {
-                    vec![CliEvent::Step(StepLine::new(
-                        "shell",
-                        "run",
-                        crate::cli::program_of(&s(item, "command")),
-                    ))]
+                    let command = s(item, "command");
+                    let step = StepLine::new("shell", "run", crate::cli::program_of(&command));
+                    vec![CliEvent::Step(step.called(&id))]
+                }
+                Some("command_execution" | "mcp_tool_call") if failed => {
+                    vec![CliEvent::CallFailed(id)]
                 }
                 Some("file_change") if completed => item
                     .get("changes")
                     .and_then(|c| c.as_array())
                     .into_iter()
                     .flatten()
-                    .map(|c| CliEvent::Step(StepLine::new("files", &s(c, "kind"), &s(c, "path"))))
+                    .flat_map(|c| {
+                        let step = StepLine::new("files", &s(c, "kind"), &s(c, "path"));
+                        let over = failed.then(|| CliEvent::CallFailed(id.clone()));
+                        std::iter::once(CliEvent::Step(step.called(&id))).chain(over)
+                    })
                     .collect(),
                 Some("mcp_tool_call") if !completed => {
                     let target = item
@@ -120,11 +149,8 @@ pub fn parse(line: &str) -> Vec<CliEvent> {
                         })
                         .unwrap_or("")
                         .to_string();
-                    vec![CliEvent::Step(StepLine::new(
-                        &s(item, "server"),
-                        &s(item, "tool"),
-                        &target,
-                    ))]
+                    let step = StepLine::new(&s(item, "server"), &s(item, "tool"), &target);
+                    vec![CliEvent::Step(step.called(&id))]
                 }
                 Some("web_search") if !completed => {
                     vec![CliEvent::Step(StepLine::new("web", "search", ""))]
@@ -202,14 +228,18 @@ mod tests {
         );
         assert_eq!(
             ev,
-            vec![CliEvent::Step(StepLine::new("shell", "run", "cargo"))]
+            vec![CliEvent::Step(
+                StepLine::new("shell", "run", "cargo").called("item_3")
+            )]
         );
         let ev = parse(
             r#"{"type":"item.completed","item":{"id":"item_4","type":"file_change","changes":[{"path":"src/a.rs","kind":"update"}],"status":"completed"}}"#,
         );
         assert_eq!(
             ev,
-            vec![CliEvent::Step(StepLine::new("files", "update", "src/a.rs"))]
+            vec![CliEvent::Step(
+                StepLine::new("files", "update", "src/a.rs").called("item_4")
+            )]
         );
         let ev = parse(
             r#"{"type":"item.completed","item":{"id":"item_5","type":"agent_message","text":"Done."}}"#,
@@ -280,7 +310,9 @@ mod tests {
             network: false,
             read_only: false,
             prompt: "fix it",
+            prompt_on_stdin: false,
             model: None,
+            brought: false,
         };
         let a = args(&p);
         let joined = a.join(" ");
@@ -295,11 +327,65 @@ mod tests {
         });
         assert_eq!(&r[..3], &["exec", "resume", "t1"]);
         assert!(!r.join(" ").contains("--cd"));
+        // `codex exec resume` refuses `--sandbox`, and without the setting it would take the person's own default.
+        assert!(!r.join(" ").contains("--sandbox"));
+        assert!(r.contains(&"sandbox_mode=\"workspace-write\"".to_string()));
+        let words = args(&CodexPlan {
+            prompt_on_stdin: true,
+            ..p
+        });
+        assert_eq!(words.last().unwrap(), "-");
+        assert!(!words.iter().any(|w| w.contains("fix it")));
+    }
+
+    #[test]
+    fn a_thread_that_is_gone_is_told_from_words_about_one() {
+        // What codex-cli 0.180 printed, for a thread that was never there.
+        assert!(thread_gone(
+            "Error: thread/resume: thread/resume failed: no rollout found for thread id t1 (code -32600)"
+        ));
+        assert!(!thread_gone(
+            r#"{"type":"item.completed","item":{"text":"no rollout found for thread id t1"}}"#
+        ));
     }
 
     #[test]
     fn usage_is_reported_per_turn() {
         assert_eq!(usage_delta((100, 10), (150, 12)), (50, 2));
         assert_eq!(usage_delta((100, 10), (40, 3)), (40, 3));
+    }
+
+    #[test]
+    fn says_which_call_failed() {
+        let done = |item: &str| parse(&format!(r#"{{"type":"item.completed","item":{item}}}"#));
+        let failed = |id: &str| CliEvent::CallFailed(id.into());
+        for (item, id) in [
+            (
+                r#"{"id":"item_1","type":"command_execution","command":"false","exit_code":1,"status":"failed"}"#,
+                "item_1",
+            ),
+            (
+                r#"{"id":"item_2","type":"command_execution","command":"rm x","exit_code":null,"status":"declined"}"#,
+                "item_2",
+            ),
+            (
+                r#"{"id":"item_3","type":"mcp_tool_call","server":"context","tool":"write","status":"failed"}"#,
+                "item_3",
+            ),
+        ] {
+            assert_eq!(done(item), vec![failed(id)]);
+            let fine = item
+                .replace("failed", "completed")
+                .replace("declined", "completed");
+            assert_eq!(done(&fine), vec![]);
+        }
+        // Its steps come with the end, so each is followed by its own failure.
+        let two = r#"{"id":"item_4","type":"file_change","changes":[{"path":"a","kind":"add"},{"path":"b","kind":"add"}],"status":"failed"}"#;
+        let step =
+            |path: &str| CliEvent::Step(StepLine::new("files", "add", path).called("item_4"));
+        assert_eq!(
+            done(two),
+            vec![step("a"), failed("item_4"), step("b"), failed("item_4")]
+        );
     }
 }

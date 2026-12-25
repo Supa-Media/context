@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { boxOf } from "../src/box.js";
 import { REFRESH_MS, REFRESH_RETRY_MS, gaveUp, refreshDue, refreshFailed, refreshedInjects, registerInjects, swapInjects } from "../src/refresh.js";
 
 const run = { harness: "claude-code", model: "claude-sonnet-5-5", startedAt: 1_000, injectHosts: ["api.anthropic.com", "mcp.context.lc", "api.github.com"] };
@@ -53,7 +54,7 @@ test("refresh: registering again replaces each host's handler with the fresh pro
   const calls = [];
   const container = { interceptOutboundHttps: (host, handler) => calls.push([host, handler.props.value]), interceptOutboundHttp: () => assert.fail("no http") };
   const exports = { InjectSecrets: ({ props }) => ({ props }) };
-  assert.equal(registerInjects(container, exports, refreshedInjects(run, answer())), 3);
+  assert.equal(registerInjects(boxOf({ container, exports }), refreshedInjects(run, answer())), 3);
   assert.deepEqual(calls.map(([host]) => host).sort(), ["api.anthropic.com", "api.github.com", "mcp.context.lc"]);
   assert.ok(calls.every(([, value]) => value.endsWith("-2")));
 });
@@ -72,8 +73,8 @@ test("refresh: the runner keeps host names only, asks without mailing, and logs 
 test("refresh: a container that refuses the swap is reported by error name, and a stopped one is left alone", () => {
   const exports = { InjectSecrets: ({ props }) => ({ props }) };
   const refusing = { running: true, interceptOutboundHttps: () => { throw new TypeError("not after start"); } };
-  assert.deepEqual(swapInjects(refusing, exports, refreshedInjects(run, answer())), { swapped: 0, failed: "TypeError" });
-  assert.deepEqual(swapInjects({ running: false }, exports, refreshedInjects(run, answer())), { swapped: 0, failed: null });
+  assert.deepEqual(swapInjects(boxOf({ container: refusing, exports }), refreshedInjects(run, answer())), { swapped: 0, failed: "TypeError" });
+  assert.deepEqual(swapInjects(boxOf({ container: { running: false }, exports }), refreshedInjects(run, answer())), { swapped: 0, failed: null });
 });
 
 test("refresh: a failed one is tried again in 1, 2, 4, 8 and 15 minutes, then only at the usual time", () => {
@@ -88,7 +89,7 @@ test("refresh: a failed one is tried again in 1, 2, 4, 8 and 15 minutes, then on
 
 test("refresh: what may pass is tried again; a decided refusal is not", () => {
   const none = { swapped: 0, failed: null };
-  for (const each of [null, { skip: "not bound" }, { skip: "no grant" }, { skip: "repository unavailable" }, answer()]) assert.equal(refreshFailed(each, none), true, JSON.stringify(each?.skip));
+  for (const each of [null, { skip: "not bound" }, { skip: "no grant" }, { skip: "repository unavailable" }, { skip: "workspace busy" }, { skip: "no environment" }, answer()]) assert.equal(refreshFailed(each, none), true, JSON.stringify(each?.skip));
   for (const skip of ["limit", "paused", "off", "flag off", "self-hosted", "not found"]) assert.equal(refreshFailed({ skip }, none), false, skip);
   assert.equal(refreshFailed(answer(), { swapped: 3, failed: null }), false);
 });

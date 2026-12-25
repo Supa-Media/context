@@ -106,7 +106,7 @@ export interface MirrorActions {
    * (`gatewayTree.ts`); `null` hands the page to `syncManifest`. Absent: every
    * tab walks the control plane.
    */
-  gatewayTree?: (args: { workspaceId: string; cursor?: string }) => Promise<ManifestPage | null>;
+  gatewayTree?: (args: { workspaceId: string; cursor?: string; known?: string }) => Promise<ManifestPage | null>;
   /** What changed since the object's marker (`changesThroughGateway`). Rejects when it could not say. Absent: the whole list. */
   gatewayChanges?: (args: { workspaceId: string; marker: string }) => Promise<ChangesPage>;
   /** What changed since a cursor; absent, every sync walks the whole tree. */
@@ -251,10 +251,11 @@ export function useMirrorSync(options: {
         // Convex tree's rows; the bucket is never walked, and a workspace the
         // tree does not serve is refused instead (decided by the owner,
         // 2026-10-13).
-        manifest: (workspaceId, cursor) =>
+        manifest: (workspaceId, cursor, known) =>
           manifestGatewayFirst({
             workspaceId,
             cursor,
+            ...(known === undefined ? {} : { known }),
             via: deviceWalkVia.current,
             gateway: actionsRef.current.gatewayTree,
             control: (asked) =>

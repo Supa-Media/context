@@ -13,7 +13,7 @@
                     "pattern": "^[A-Za-z0-9_-]{1,64}$"
                   },
             "Timestamp": {"description": "Milliseconds since the Unix epoch.", "type": "integer", "minimum": 0},
-            "Tool": {"description": "The coding tool a run starts. A slot is compute, not a tool: any slot runs either.", "enum": ["claude", "codex"]},
+            "Tool": {"description": "The coding tool a run starts. A slot is compute, not a tool: any slot runs either. antigravity and pi are named here for the engine choice both sides share, and no runner starts them yet: it refuses one with `tool`. pi is our own models, whose key goes to no computer, so the gateway never sends it.", "enum": ["claude", "codex", "antigravity", "pi"]},
             "PermissionMode": {
                                 "description": "How much the coding tool may do without asking. edits: edit files in the run's folder and run allowlisted shell commands. read: read only. full: whatever the tool allows, plain Claude Code or Codex as in the person's own terminal; what Tex sends for every run the owner lets in.",
                                 "enum": ["read", "edits", "full"]
@@ -99,7 +99,27 @@
                                               "botRuns": {
                                                            "description": "This runner takes an assignment whose `kind` is `bot`. The gateway sends `kind` only when this is true, and refuses a bot run for a runner without it.",
                                                            "type": "boolean"
-                                                         }
+                                                         },
+                                              "turnRuns": {
+                                                         "description": "This runner takes an assignment whose `kind` is `turn`, and its `system`. The gateway refuses a turn for a runner without it.",
+                                                         "type": "boolean"
+                                                       },
+                                              "helperRuns": {
+                                                         "description": "This runner takes an assignment whose `kind` is `helper`, its `forBot` and its `system`. The gateway refuses a helper for a runner without it.",
+                                                         "type": "boolean"
+                                                       },
+                                              "messageAcks": {
+                                                         "description": "This runner answers a message or an interrupt that carries `ack` with `delivered`. An older runner refuses a field it does not know, so the gateway sends `ack` only when this is true.",
+                                                         "type": "boolean"
+                                                       },
+                                              "runChecks": {
+                                                         "description": "This runner answers `checkRun` with `runState`. An older runner closes the connection on a message it does not know, so the gateway sends it only when this is true.",
+                                                         "type": "boolean"
+                                                       },
+                                              "sizedRuns": {
+                                                         "description": "This runner keeps each run to the memory its assignment gives it (`memoryMb`) and works out its own room by memory. The gateway sends `memoryMb` only when this is true.",
+                                                         "type": "boolean"
+                                                       }
                                             }
                             },
             "RunSettings": {
@@ -245,7 +265,7 @@
                                                 },
                                         "permission": {"$ref": "#/$defs/PermissionMode"},
                                         "brief": {
-                                                  "description": "Words handed to the agent, never a shell line.",
+                                                  "description": "Words handed to the agent, never a shell line. On a resumed job part `advice` is sent in its place; a turn or helper always sends it.",
                                                   "type": "string",
                                                   "minLength": 1,
                                                   "maxLength": 32000
@@ -282,8 +302,24 @@
                                                 },
                                         "settings": {"$ref": "#/$defs/RunSettings"},
                                         "kind": {
-                                                  "description": "What this assignment is: a part of a job somebody asked Tex for, or a run of a workspace's bot. Absent means job. A bot run is governed by the rules' `when` whoever owns the bot, never by a chat's rule.",
-                                                  "enum": ["job", "bot"]
+                                                  "description": "What this assignment is. job, or absent: a part of a job somebody asked Tex for. bot: a run of a workspace's bot, governed by the rules' `when` whoever owns the bot, never by a chat's rule. turn: one attempt (`part`) at answering one message of the machine owner's own chat; refused unless `fromOwner`. helper: one run (`part`) of a piece of work an orchestrator started, the owner's own or, with `forBot`, a bot's. For a turn and a helper, a newer part of the same `jobId` replaces an older one still running.",
+                                                  "enum": ["job", "bot", "turn", "helper"]
+                                                },
+                                        "forBot": {
+                                                  "description": "Only on a helper: the work is a workspace bot's, so the run is held to every rule a `bot` run is. A helper without it is the machine owner's own work, and refused unless `fromOwner`.",
+                                                  "type": "boolean"
+                                                },
+                                        "memoryMb": {
+                                                  "description": "The most memory the run may use, in MB. Sent only to a runner whose facts say `sizedRuns`; one without it is run as heavy work.",
+                                                  "type": "integer",
+                                                  "minimum": 256,
+                                                  "maximum": 1048576
+                                                },
+                                        "system": {
+                                                  "description": "Only on a turn or a helper: the whole system prompt, in place of the runner's own words. The runner keeps it in a 0600 file while the run lasts, never in argv.",
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 200000
                                                 },
                                         "network": {
                                                     "description": "Whether the run may reach the network. Off for others' runs unless the owner turned it on for that chat.",
@@ -314,6 +350,7 @@
                                                 "maxLength": 40
                                               },
                                         "path": {"description": "The note whose mail block holds this line.", "type": "string", "maxLength": 1024},
+                                        "ack": {"description": "Answer with `delivered`, and take a message id once however often it is sent.", "type": "boolean"},
                                         "at": {"$ref": "#/$defs/Timestamp"}
                                       }
                       },
@@ -345,6 +382,7 @@
                                           "messageId": {"$ref": "#/$defs/Id"},
                                           "from": {"type": "string", "minLength": 1, "maxLength": 100},
                                           "text": {"type": "string", "minLength": 1, "maxLength": 4000},
+                                          "ack": {"description": "Answer with `delivered`, and take a message id once however often it is sent.", "type": "boolean"},
                                           "path": {
                                                     "description": "The note whose mail block holds this line, when it came from mail.",
                                                     "type": "string",
@@ -363,6 +401,17 @@
                                         "reason": {"enum": ["stopped", "limit", "removed", "disconnected", "superseded"]}
                                       }
                       },
+            "CheckRun": {
+                          "description": "Asks the runner itself how one run is, so an open socket is never taken for a live run. Answered with `runState`.",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["type", "runId", "askId"],
+                          "properties": {
+                                          "type": {"const": "checkRun"},
+                                          "runId": {"$ref": "#/$defs/Id"},
+                                          "askId": {"$ref": "#/$defs/Id"}
+                                        }
+                        },
             "SignIn": {
                        "description": "The machine's owner signs a coding tool in from the app. Without a code: start the tool's own sign-in and answer with its link. With one: hand the tool the code its sign-in page showed. The code is never kept, by the runner or the workspace object.",
                        "type": "object",
@@ -440,6 +489,7 @@
                                         {"$ref": "#/$defs/Mail"},
                                         {"$ref": "#/$defs/Interrupt"},
                                         {"$ref": "#/$defs/Cancel"},
+                                         {"$ref": "#/$defs/CheckRun"},
                                         {"$ref": "#/$defs/SignIn"},
                                         {"$ref": "#/$defs/Install"},
                                         {"$ref": "#/$defs/Goodbye"}
@@ -557,6 +607,7 @@
                                       "runId": {"$ref": "#/$defs/Id"},
                                       "wallMs": {"type": "integer", "minimum": 0},
                                       "tokens": {"$ref": "#/$defs/TokenUsage"},
+                                      "busy": {"description": "A turn's or a helper's processes used the processor since the last look, though the tool may have said nothing: it is at work, not stuck. Absent otherwise.", "type": "boolean"},
                                       "planLimited": {"description": "The tool reported its plan is used up.", "type": "boolean"},
                                       "planResetsAt": {"$ref": "#/$defs/Timestamp"},
                                       "planUtilization": {
@@ -594,7 +645,27 @@
                                                     "description": "No longer sent: a run works in the person's own checkout and makes no branch of its own. Kept so older runners' results stay valid.",
                                                     "type": "string",
                                                     "maxLength": 200
-                                                  }
+                                                  },
+                                        "failedSteps": {
+                                                         "description": "Only for a turn or a helper: the steps that came back marked as failed, by number, the newest 200. A time-out is marked like a refusal, so a failed step may still have acted.",
+                                                         "type": "array",
+                                                         "maxItems": 200,
+                                                         "items": {"type": "integer", "minimum": 1}
+                                                       },
+                                        "failedCalls": {
+                                                         "description": "Only for a turn or a helper: each tool and action whose every call failed.",
+                                                         "type": "array",
+                                                         "maxItems": 50,
+                                                         "items": {
+                                                                    "type": "object",
+                                                                    "additionalProperties": false,
+                                                                    "required": ["tool"],
+                                                                    "properties": {
+                                                                                    "tool": {"type": "string", "minLength": 1, "maxLength": 64},
+                                                                                    "action": {"type": "string", "maxLength": 64}
+                                                                                  }
+                                                                  }
+                                                       }
                                       }
                       },
             "Status": {
@@ -643,6 +714,31 @@
                                              "error": {"type": "string", "maxLength": 300}
                                            }
                            },
+            "Delivered": {
+                           "description": "What became of a message that asked for an `ack`. written: in the tool's session, which does not say the model has read it. queued: held until the tool's turn ends (Codex), or until the step it interrupts stops; written or gone follows. gone: the run ended first and nobody will read it.",
+                           "type": "object",
+                           "additionalProperties": false,
+                           "required": ["type", "runId", "messageId", "state"],
+                           "properties": {
+                                           "type": {"const": "delivered"},
+                                           "runId": {"$ref": "#/$defs/Id"},
+                                           "messageId": {"$ref": "#/$defs/Id"},
+                                           "state": {"enum": ["written", "queued", "gone"]}
+                                         }
+                         },
+            "RunState": {
+                          "description": "The answer to `checkRun`. running: its loop answered just now. ended: it is over, and its result is sent again after this. unknown: this runner holds no such run.",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["type", "askId", "runId", "state"],
+                          "properties": {
+                                          "type": {"const": "runState"},
+                                          "askId": {"$ref": "#/$defs/Id"},
+                                          "runId": {"$ref": "#/$defs/Id"},
+                                          "state": {"enum": ["running", "ended", "unknown"]},
+                                          "idleMs": {"description": "Only while running: how long the tool has said nothing and its processes done nothing.", "type": "integer", "minimum": 0}
+                                        }
+                        },
             "RunnerMessage": {
                               "description": "Every frame a runner sends. Anything else closes the connection.",
                               "oneOf": [
@@ -656,7 +752,9 @@
                                         {"$ref": "#/$defs/Result"},
                                         {"$ref": "#/$defs/Status"},
                                         {"$ref": "#/$defs/SignInState"},
-                                        {"$ref": "#/$defs/InstallState"}
+                                        {"$ref": "#/$defs/InstallState"},
+                                         {"$ref": "#/$defs/Delivered"},
+                                         {"$ref": "#/$defs/RunState"}
                                       ]
                             },
             "PairStart": {

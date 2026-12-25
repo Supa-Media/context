@@ -26,6 +26,7 @@ import { toolError, toolText } from "../results.js";
 import { activityHintOf, withActivityHint } from "../../live/activityHint.js";
 import { parseRead } from "./comment.js";
 import { toolReadNote } from "./read.js";
+import { takeRead } from "./readAhead.js";
 import { toolWriteNote } from "./write.js";
 import { MACHINE_RUN_CLIENT_ID } from "../machineRun.js";
 import { botCardOf } from "./botBind.js";
@@ -45,7 +46,7 @@ import { isArchivedPath } from "../../mail/archive.js";
 import { boardSendRefusal, isBoardCall, makeBoardNote, withBoardPruned } from "./mailBoard.js";
 import { AGENT_MAIL_NOTE, fileLine, rootOf, threadLineRequest } from "./mailThread.js";
 import { readersLine, unboundSendVerdict, unnamedAskVerdict } from "./mailReaders.js";
-import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
+import { HEARTBEAT_CLIENT_ID, MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
 import { waitForAnswer } from "./mailWait.js";
 import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
@@ -87,8 +88,10 @@ export function botAppFor(bot, actor) {
 /**
  * A sender name for a connection that has not joined and is bound as no bot: its app, as a name. The app's name is
  * what the client asserted, so a roster name (`tex`, `advisor`) is only Tex's own clients'; any other is "agent".
+ * A check-in answers what a position Tex holds was sent (`workspaceStore/texInbox.js`), as the Tex its person texts.
  */
 function unjoinedName(actor) {
+  if (actor?.clientId === HEARTBEAT_CLIENT_ID) return "tex";
   const name = mailName(actor?.client);
   if (name === null || name === undefined) return "agent";
   return MAIL_ROSTER_NAMES.includes(name) && !isTexOwnClient(actor?.clientId) ? "agent" : name;
@@ -299,7 +302,8 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
   }
   let boardMade = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    let read = await toolReadNote(store, scope, rules, overrides, args.path);
+    // A caller that has just read it hands it on (`readAhead.js`); a note changed since is a conflict, read afresh here.
+    let read = (attempt === 0 ? takeRead(store, args.path) : null) ?? (await toolReadNote(store, scope, rules, overrides, args.path));
     // An area's or a bot's mail note nobody made yet is made by its first line (`mailNoteMade.js`).
     if (read?.isError && attempt === 0 && /not found/i.test(read?.content?.[0]?.text ?? "") && (await makeMailNote(store, scope, rules, overrides, args.path)) === "made") {
       read = await toolReadNote(store, scope, rules, overrides, args.path);
@@ -568,10 +572,11 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       // in the app to a position, for whichever bot holds it when the line lands (`mailUrgency.js`).
       const typed = appSigner(store, { bots, helper }) === entry.from;
       const person = !owner && personSend(store, { bots, helper, speakingBot }) && typeof entry.to === "string" && entry.to !== EVERYONE && (entry.to.startsWith("role:") ? typed : typeof (await botCardOf(store, entry.to, { byMail: true }).catch(() => null))?.path === "string");
-      const wake = await stageMailWake(store, { path, at, entry, request, events, speakingBot, owner, person, typed });
-      if (owner && !wake.staged) return toolError("Urgent delivery unavailable. No ask sent.");
+      const staged = stageMailWake(store, { path, at, entry, request, events, speakingBot, owner, person, typed });
+      // An owner's send that can't be urgent is not sent, so nothing else is staged for it first. Any other asks both at once.
+      if (owner && !(await staged).staged) return toolError("Urgent delivery unavailable. No ask sent.");
+      const [wake] = await Promise.all([staged, stagePersonMail(store, { path, at, entry, bots, helper, speakingBot })]);
       if (wake.warning) warnings.push(wake.warning);
-      await stagePersonMail(store, { path, at, entry, bots, helper, speakingBot });
       await stageMore(store, more, { path, bots, helper, speakingBot });
     }
     const written = await toolWriteNote(store, scope, rules, overrides, {

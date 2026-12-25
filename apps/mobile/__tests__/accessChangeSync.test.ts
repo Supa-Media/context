@@ -26,6 +26,9 @@ import type { ManifestPage } from "../features/offline/mirrorSync";
  *   `mirrorFolder.ts` "a project folder's own download";
  * - dropping `owed`, or an offline listing answering "nothing", fails "asked while offline";
  * - `commitListing` taking its place while a listed note is stale (`waiting`) fails "saved again by the next pass" and all "an edit is not lost";
+ * - keeping `said` in `putMirroredNotes` fails "a note opened here before any listing named it";
+ * - `refreshMetadata` answering "nothing" for every unchanged list fails "saved while the list was on its way";
+ * - keeping `said` in `adoptCachedNotes` fails "an old copy taken in";
  * - an overtaken listing always answering "listed" fails "a listing that a newer one overtook".
  */
 
@@ -43,7 +46,7 @@ const { FEED_PASS_FLOOR_MS, PROMPT_FLOOR_MS } = require("../features/offline/fee
 const { openMirrorStore, freshStore } = require("../features/offline/mirrorStore") as typeof import("../features/offline/mirrorStore") & { freshStore: () => void };
 const { requestMirrorFolder, requestMirrorRefresh } = require("../features/offline/mirrorEvents") as typeof import("../features/offline/mirrorEvents");
 const { useMirrorSync } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
-const { mirroredNote, readIndex, updateIndex } = require("../features/offline/mirror") as typeof import("../features/offline/mirror");
+const { adoptCachedNotes, mirroredNote, putMirroredNotes, readIndex, updateIndex } = require("../features/offline/mirror") as typeof import("../features/offline/mirror");
 const { refreshMetadata } = require("../features/offline/mirrorSync") as typeof import("../features/offline/mirrorSync");
 const { currentEpoch } = require("../features/offline/epoch") as typeof import("../features/offline/epoch");
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -107,6 +110,12 @@ const actions: Record<string, unknown> = {
   },
   readNotes: async ({ paths }: { paths: string[] }) => (await reading, { results: paths.map((path) => ({ path, outcome: "read", note: { path, text: `text ${etag}`, etag, ...SHOWN } })) }),
 };
+
+/** The gateway's road, where a list word for word the last one is only said to be the same. Asked with a mark only where there is a change log. */
+const markedTree = async ({ known }: { known?: string }) =>
+  known === "m1"
+    ? { entries: [], folders: [], cursor: null, truncated: false, manifestUsable: true, same: true }
+    : { entries: [entry()], folders: [{ path: "", visibility: "private" }], cursor: null, truncated: false, manifestUsable: true, mark: "m1" };
 
 async function settle() {
   await act(async () => {
@@ -382,6 +391,57 @@ describe("with the server updated", () => {
       await app.close();
     });
   }
+
+  test("a note opened here before any listing named it leaves too, though the list reads as it did before", async () => {
+    // The gateway's road: a list word for word the last one is put down unread (`mirrorListing.ts` `markToAsk`).
+    const NEW = "projects/new.md";
+    actions.syncTreeChanges = syncTreeChanges;
+    actions.gatewayTree = markedTree;
+    const app = await openApp(head(1, 1), "w1");
+    const store = (await openMirrorStore())!;
+    expect((await readIndex(store, "team", "w1"))?.said?.mark).toBe("m1");
+    const note = { path: NEW, text: "new", etag: "n1", ...SHOWN } as never;
+    await putMirroredNotes(store, currentEpoch(), "team", "w1", [note], () => new Set<string>(), Date.now());
+    expect(await store.readBody("team", "w1", "current", NEW)).not.toBeNull();
+    await app.hears(head(2, 2));
+    expect(await store.readBody("team", "w1", "current", NEW)).toBeNull();
+    await app.close();
+  });
+
+  test("a note saved while the list was on its way leaves within a minute", async () => {
+    const NEW = "projects/new.md";
+    let answer = () => {};
+    let held: Promise<void> | null = null;
+    actions.syncTreeChanges = syncTreeChanges;
+    actions.gatewayTree = async (asked: { known?: string }) => (await held, markedTree(asked));
+    const app = await openApp(head(1, 1), "w1");
+    const store = (await openMirrorStore())!;
+    held = new Promise((resolve) => (answer = resolve));
+    await app.hears(head(2, 2));
+    const note = { path: NEW, text: "new", etag: "n1", ...SHOWN } as never;
+    await putMirroredNotes(store, currentEpoch(), "team", "w1", [note], () => new Set<string>(), Date.now());
+    expect(await store.readBody("team", "w1", "current", NEW)).not.toBeNull();
+    held = null;
+    answer();
+    await settle();
+    await wait(PROMPT_FLOOR_MS);
+    expect(await store.readBody("team", "w1", "current", NEW)).toBeNull();
+    await app.close();
+  });
+
+  test("an old copy taken in from the read cache leaves too, though the list reads as it did before", async () => {
+    const OLD = "projects/old.md";
+    actions.syncTreeChanges = syncTreeChanges;
+    actions.gatewayTree = markedTree;
+    const app = await openApp(head(1, 1), "w1");
+    const store = (await openMirrorStore())!;
+    const note = { path: OLD, text: "old", etag: "o1", ...SHOWN };
+    await adoptCachedNotes(store, currentEpoch(), "team", "w1", [{ value: note, cachedAt: Date.now() }] as never);
+    expect(await store.readBody("team", "w1", "current", OLD)).not.toBeNull();
+    await app.hears(head(2, 2));
+    expect(await store.readBody("team", "w1", "current", OLD)).toBeNull();
+    await app.close();
+  });
 });
 
 test("a listing that a newer one overtook has only landed if the newer one was whole", async () => {

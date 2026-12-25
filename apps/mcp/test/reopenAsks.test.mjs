@@ -72,7 +72,10 @@ test("an ask closed for the reader is put back as it was: in Asks with its own t
   const answer = await reopen(w, "nora", [ref], "I want to answer this");
   assert.deepEqual(answer.results, [{ ask: ref, outcome: "reopened", ref, told: true }], JSON.stringify(answer));
   const [after] = await asksOf(w, "nora");
-  assert.deepEqual({ ...after, ask: null }, { ...before, ask: null });
+  // The last word is now that it was opened again, so the row says no question until somebody asks one.
+  const { excerpt, ...asked } = before;
+  assert.equal(excerpt, "Can I spend it?");
+  assert.deepEqual({ ...after, ask: null }, { ...asked, ask: null });
   const line = w.lines(PAIR).at(-1);
   assert.deepEqual([line.from, line.to, line.mailKind, line.text], ["@nora", "role:pos-1", "ask", "Opened this ask again: I want to answer this"]);
   assert.deepEqual([threadOf(w, PAIR).state, threadOf(w, PAIR).waitingOn], ["waiting", "role:pos-1"]);

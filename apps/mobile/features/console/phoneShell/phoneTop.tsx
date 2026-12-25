@@ -10,17 +10,22 @@ import type { HomeView } from "../home/homeView";
 import { goToLevel, pageTarget } from "../home/phoneBack";
 import type { ConsoleData } from "../types";
 import { CapsuleKey, PhoneCapsule, PhoneKey } from "./PhoneKeys";
-import { useOpenComments } from "./PhoneTools";
+import { HeadFadeFromKey } from "./PageFades";
+import { useOpenComments } from "./useOpenComments";
 import { usePhoneShell } from "./PhoneShellContext";
+
+/** The console's bar begins 12 in; the phone's own edge is 16. */
+const EDGE = { marginLeft: space.x4 - space.x3 };
 
 /** The phone shell's top left: the files over Notes, and Back everywhere else. */
 export function PhoneTopLead({ data, list, previous }: { data: ConsoleData; list: boolean; /** The page before this one, as `usePreviousPage` keeps it. */ previous: string | null }) {
   const shell = usePhoneShell();
-  if (list) return <PhoneKey icon="panelLeft" label="Files" onPress={() => shell?.openFiles()} testID="phone-files-key" />;
+  if (list && shell?.selecting === true) return <View style={EDGE}><HeadFadeFromKey /><PhoneKey icon="close" label="Stop selecting" onPress={() => shell.setSelecting(false)} testID="phone-select-done" /></View>;
+  if (list) return <View style={EDGE}><HeadFadeFromKey /><PhoneKey icon="panelLeft" label="Files" onPress={() => shell?.openFiles()} testID="phone-files-key" /></View>;
   // The page before this one, wherever it was; a note opened by its link has none, and goes to Notes.
   const back = () => goToLevel(previous === null ? { folder: null, label: "Notes", view: "inbox" satisfies HomeView } : pageTarget(previous), data.files);
   return (
-    <View>
+    <View style={EDGE}>
       <NameInBar name={data.files.selectedPath === null ? "" : displayName(baseName(data.files.selectedPath))} />
       <PhoneKey icon="chevronLeft" label="Back" onPress={back} testID="phone-back" />
     </View>
@@ -81,9 +86,9 @@ const FOOT_FADE = {
 } as object;
 
 /** The capsule of two keys, the page's edge and a little air (pt). */
-const ENDS = layout.minTouchTarget * 2 + space.x2 + space.x4 + space.x2;
+const ENDS = layout.minTouchTarget * 2 + space.x1 + space.x4 + space.x2;
 
-/** The top right over Notes and a folder: search. */
+/** The top right over a folder: search. Over Notes there is more (`PhoneNotesKeys.tsx`). */
 export function PhoneTopSearch({ onSearch }: { onSearch: () => void }) {
   return <PhoneKey icon="search" label="Search" onPress={onSearch} testID="phone-search" />;
 }
@@ -97,7 +102,7 @@ export function PhoneNoteKeys({ data, onActions, actionsRef }: { data: ConsoleDa
       <CapsuleKey icon="panelRight" label="Tex and comments" count={comments} onPress={() => shell?.openTools()} testID="phone-tools-key" />
       {onActions === undefined ? null : (
         <View ref={actionsRef} collapsable={false}>
-          <CapsuleKey icon="more" label="Note actions" onPress={onActions} testID="note-actions" />
+          <CapsuleKey after icon="more" label="Note actions" onPress={onActions} testID="note-actions" />
         </View>
       )}
     </PhoneCapsule>

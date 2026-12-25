@@ -18,7 +18,7 @@ import type { CacheScope } from "./keys";
 import type { ChangeCursor, IncompleteReason, MirrorEntry } from "./mirror";
 import type { Visibility } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
-import { readIndex } from "./mirror";
+import { isNotePath, readIndex, type MirrorIndex } from "./mirror";
 import type { ChangesPage, ManifestEntry, ManifestPage, MirrorSyncDeps } from "./mirrorSyncTypes";
 
 /**
@@ -52,6 +52,8 @@ export interface ContextListing {
   delta?: { gone: Set<string>; goneFolders: Set<string> };
   /** Where the next catch-up resumes; `null` when it cannot, and the next run walks. */
   changes?: ChangeCursor | null;
+  /** The mark of a list that came whole in one page (`ManifestPage`). */
+  mark?: string;
   /**
    * A catch-up that heard of nothing: no key, no folder, and the cursor where
    * it was. There is nothing to write, and `syncAll` writes nothing.
@@ -67,6 +69,8 @@ export interface ContextListing {
 export async function listContext(
   deps: Pick<MirrorSyncDeps, "manifest" | "mine" | "now" | "maxPages" | "onlineOnly">,
   target: { workspaceId: string; tier: VisibilityTier },
+  /** The mark of the list already here, for a store that is asked to mark them. */
+  known?: string,
 ): Promise<(ContextListing & { pagesListed: number }) | "aborted" | null> {
   /*
     `unknown` downloads nothing and deletes nothing. It is the moment before a
@@ -94,6 +98,7 @@ export async function listContext(
   let pagesListed = 0;
   let resume: { since: number; privacy: string } | null = null;
   let unsure = false;
+  let mark: string | undefined;
 
   for (let page = 0; ; page += 1) {
     if (page >= maxPages) {
@@ -103,7 +108,7 @@ export async function listContext(
     }
     let result: ManifestPage;
     try {
-      result = await deps.manifest(workspaceId, cursor);
+      result = await deps.manifest(workspaceId, cursor, known);
     } catch {
       // Offline, timed out, refused — a listing that stopped is a floor.
       complete = false;
@@ -114,6 +119,8 @@ export async function listContext(
     pagesListed += 1;
     manifestUsable = result.manifestUsable;
     if (result.unsure === true) unsure = true;
+    if (page === 0 && result.same === true) return sameList(target.workspaceId, scope, listedAt);
+    if (page === 0) mark = result.mark;
     if (page === 0 && typeof result.since === "number" && typeof result.privacy === "string") {
       resume = { since: result.since, privacy: result.privacy };
     }
@@ -156,6 +163,23 @@ export async function listContext(
     pagesListed,
     // Only a whole walk is a base to catch up from, and only one no page of which the server doubted.
     changes: complete && !unsure && resume !== null ? { ...resume, after: "", walkedAt: listedAt, ...(onlineOnly ? { onlineOnly } : {}) } : null,
+    ...(complete && mark !== undefined ? { mark } : {}),
+  };
+}
+
+/** The list that is already here: a catch-up that heard of nothing. */
+function sameList(workspaceId: string, scope: CacheScope, listedAt: number): ContextListing & { pagesListed: number } {
+  return {
+    workspaceId,
+    scope,
+    listed: new Map(),
+    folders: new Map(),
+    complete: true,
+    manifestUsable: true,
+    listedAt,
+    pagesListed: 1,
+    delta: { gone: new Set(), goneFolders: new Set() },
+    unchanged: true,
   };
 }
 
@@ -208,7 +232,7 @@ export const MAX_CHANGE_PAGES = 20;
  * The same answers as `listContext`.
  */
 export async function listForSync(
-  deps: Pick<MirrorSyncDeps, "manifest" | "changes" | "mine" | "now" | "maxPages" | "store" | "onUnanswered" | "onlineOnly">,
+  deps: Pick<MirrorSyncDeps, "manifest" | "changes" | "mine" | "now" | "maxPages" | "store" | "keepsBody" | "onUnanswered" | "onlineOnly">,
   target: { workspaceId: string; tier: VisibilityTier },
 ): Promise<(ContextListing & { pagesListed: number }) | "aborted" | null> {
   if (target.tier === "unknown" || deps.changes === undefined) return await listContext(deps, target);
@@ -225,14 +249,38 @@ export async function listForSync(
       // The object's marker moves on only once every note named is here (`commitListing`), so asking from it names what
       // a dropped download left. A walk that was interrupted kept no marker.
       (index.incomplete === "interrupted" && isObjectMarker(cursor.privacy)));
-  if (!caughtUp) return await listContext(deps, target);
+  // A walk taken while a cursor stands is for a new one, which a list put down unread would not bring.
+  if (!caughtUp) return await listContext(deps, target, cursor === undefined ? markToAsk(deps, target.workspaceId, index) : "");
   const delta = await listChanges(deps, target, cursor);
-  if (delta === "walk") return await listContext(deps, target);
+  if (delta === "walk") return await listContext(deps, target, "");
   // Nothing is written for an ask that failed, so the copy and its marker stand; a whole list would only add to a busy object.
   if (delta !== null && delta !== "aborted" && delta.pagesListed === 0 && isObjectMarker(cursor.privacy)) deps.onUnanswered?.(target.workspaceId);
   // A download that stopped marked the copy short, and what it was owed may have left since: looked at again, not skipped.
   if (delta !== null && delta !== "aborted" && index?.incomplete === "interrupted") delete delta.unchanged;
   return delta;
+}
+
+/**
+ * The mark to hold the next list against, `""` to only have it marked. A
+ * gateway walk has no change log to catch up from, so a pass over every
+ * workspace read and unpacked every whole list again each five minutes, and the
+ * Rust app's page jumped from 410 to 669 MB while it did. A list that is word
+ * for word the last one is now put down unread.
+ *
+ * Not where a body is missing or one too many is here, which is what a changed
+ * download choice looks like, and not past `FULL_WALK_MS`, as for a catch-up.
+ */
+function markToAsk(
+  deps: Pick<MirrorSyncDeps, "now" | "keepsBody">,
+  workspaceId: string,
+  index: MirrorIndex | null,
+): string {
+  if (index?.said === undefined || index.complete !== true || index.listedComplete !== true) return "";
+  if (deps.now() - index.said.at >= FULL_WALK_MS) return "";
+  for (const entry of index.entries.values()) {
+    if (isNotePath(entry.path) && entry.body !== (deps.keepsBody?.(workspaceId, entry.path) ?? true)) return "";
+  }
+  return index.said.mark;
 }
 
 /**
@@ -312,6 +360,15 @@ export async function listChanges(
       ? { unchanged: true }
       : {}),
   };
+}
+
+/**
+ * Whether an `unchanged` answer still speaks for what is here. A note saved while the list was on its way drops the
+ * mark the list was held against (`putMirroredNotes`), and this answer cannot say whether that note was lost.
+ */
+export async function stillStands(deps: Pick<MirrorSyncDeps, "store">, listing: ContextListing): Promise<boolean> {
+  const index = await readIndex(deps.store, listing.scope, listing.workspaceId);
+  return (listing.changes ? index?.changes : index?.said) !== undefined;
 }
 
 /** Whether this device's copy of a listed note is missing, or at another version. A version nobody gave is never current. */

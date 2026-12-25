@@ -135,29 +135,36 @@ fn start_runner(r: &Rig, port: u16) -> tokio::process::Child {
 
 /// `work` is the runner's own work folder (`@work`), kept inside the rig.
 fn start_runner_in(r: &Rig, port: u16, work: &Path) -> tokio::process::Child {
+    runner_command(r, port, work)
+        .env("CONTEXT_MACHINE_TEST_KEY_APART", "1")
+        .spawn()
+        .unwrap()
+}
+
+fn runner_command(r: &Rig, port: u16, work: &Path) -> tokio::process::Command {
     let path = format!(
         "{}:{}",
         r.bin.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    tokio::process::Command::new(env!("CARGO_BIN_EXE_context-machine"))
-        .args([
-            "--data-dir",
-            r.state.to_str().unwrap(),
-            "run",
-            "--no-keep-awake",
-            "--status-json",
-            "--socket-url",
-            &format!("ws://127.0.0.1:{port}/machines/socket"),
-        ])
-        .env("PATH", path)
-        .env("CONTEXT_MACHINE_WORK", work)
-        .env("FAKE_LOG", &r.log)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap()
+    let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_context-machine"));
+    cmd.args([
+        "--data-dir",
+        r.state.to_str().unwrap(),
+        "run",
+        "--no-keep-awake",
+        "--status-json",
+        "--socket-url",
+        &format!("ws://127.0.0.1:{port}/machines/socket"),
+    ])
+    .env("PATH", path)
+    .env("CONTEXT_MACHINE_WORK", work)
+    .env_remove("CONTEXT_MACHINE_TEST_KEY_APART")
+    .env("FAKE_LOG", &r.log)
+    .stdout(std::process::Stdio::piped())
+    .stderr(std::process::Stdio::null())
+    .kill_on_drop(true);
+    cmd
 }
 
 type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
@@ -564,8 +571,14 @@ async fn live_claude() {
     let _ = runner.kill().await;
 }
 
+#[path = "fake/alone.rs"]
+mod alone;
 #[path = "real/confined.rs"]
 mod confined;
+#[path = "fake/nodes.rs"]
+mod nodes;
+#[path = "real/system.rs"]
+mod system;
 
 /// A bot's assignment (`kind: "bot"`): the work folder, someone else's bot.
 fn bot_assignment(run: &str, bot: &str, brief: &str) -> Value {

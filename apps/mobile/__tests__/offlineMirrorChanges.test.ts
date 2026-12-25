@@ -466,6 +466,37 @@ describe("a marker from the workspace's object", () => {
     });
   });
 
+  /**
+   * The gateway marks a list so that one word for word the last is put down unread (`known`). Asked that way while a
+   * marker stands, the answer would bring no new marker, and every pass from then on would ask for the whole list.
+   */
+  test("a whole list taken in place of an answer brings a new marker, though the list reads as the last one did", async () => {
+    const asked: (string | undefined)[] = [];
+    let serving = true;
+    const marking = (): MirrorSyncDeps => walking({
+      manifest: async (w, cursor, known) => {
+        asked.push(known);
+        if (known === "m1") return { entries: [], folders: [], cursor: null, truncated: false, manifestUsable: true, same: true };
+        const { since: _since, privacy: _privacy, ...rest } = await walking().manifest(w, cursor);
+        return { ...rest, ...(serving ? { since: 0, privacy: MARKER } : {}), mark: "m1" };
+      },
+    });
+    await syncAll(marking(), [target]);
+    expect((await readIndex(store, "private", W))?.said?.mark).toBe("m1");
+    changePages = [page({ full: true }), page({ since: 0, privacy: MARKER })];
+    await syncAll(marking(), [target]);
+    expect(await marker()).toBe(MARKER);
+    await syncAll(marking(), [target]);
+    expect(asked).toEqual(["", ""]);
+    // The feature turned off: no more markers, so the marked list saves the reading again.
+    serving = false;
+    changePages = [page({ full: true })];
+    await syncAll(marking(), [target]);
+    expect(await marker()).toBeUndefined();
+    await syncAll(marking(), [target]);
+    expect(asked).toEqual(["", "", "", "m1"]);
+  });
+
   test("a run overtaken by a newer listing leaves the marker to it", async () => {
     await syncContext(walking(), target);
     const read = walking().readNotes;

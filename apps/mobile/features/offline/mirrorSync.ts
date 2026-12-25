@@ -8,10 +8,12 @@ import {
   type MirrorEntry,
   type MirrorIndex,
 } from "./mirror";
-import type { BatchRead, ManifestEntry, MirrorRun, MirrorSyncDeps } from "./mirrorSyncTypes";
+import { fieldsOf, pruneUnoccupiedFolders, says } from "./mirrorRows";
+import { CONFIRMED_AGAIN_MS } from "./mirrorHeld";
+import type { BatchRead, MirrorRun, MirrorSyncDeps } from "./mirrorSyncTypes";
 import type { OpenNote } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
-import { isObjectMarker, isStale, listForSync, type ContextListing } from "./mirrorListing";
+import { isObjectMarker, isStale, listForSync, stillStands, type ContextListing } from "./mirrorListing";
 
 export type { ManifestEntry, ManifestFolder, ManifestPage, ChangesPage, BatchRead, MirrorProgress, MirrorSyncDeps, MirrorRun } from "./mirrorSyncTypes";
 export { MAX_MANIFEST_PAGES, listContext, listForSync, type ContextListing } from "./mirrorListing";
@@ -94,16 +96,20 @@ export const MIRROR_CONCURRENCY = 2;
 export async function commitListing(
   deps: MirrorSyncDeps,
   listing: ContextListing,
-): Promise<{ pruned: number } | null> {
+): Promise<{ pruned: number; downloads: boolean } | null> {
   const { store, epoch } = deps;
   const { scope, workspaceId, listed, complete } = listing;
   const now = deps.now();
   let pruned = 0;
   const { kept, settle } = keeping(deps, workspaceId);
+  let downloads = false;
   const committed = await updateIndex(store, epoch, scope, workspaceId, async (index) => {
     if (index.listedAt !== undefined && index.listedAt > listing.listedAt) return false;
+    // Whatever this changes, the list is no longer the one that was marked.
+    delete index.said;
     for (const entry of listed.values()) {
       const local = index.entries.get(entry.path);
+      if (kept(entry.path) && isStale(local, entry)) downloads = true;
       if (local === undefined) {
         index.entries.set(entry.path, {
           ...fieldsOf(entry),
@@ -115,6 +121,9 @@ export async function commitListing(
         });
         continue;
       }
+      const sized = local.body || entry.size === undefined || entry.size === local.size;
+      const atVersion = isNotePath(entry.path) || local.etag === (entry.etag ?? "");
+      if (says(local, entry) && sized && atVersion) continue;
       index.entries.set(entry.path, {
         ...local,
         ...fieldsOf(entry),
@@ -146,14 +155,14 @@ export async function commitListing(
     index.listedAt = listing.listedAt;
     index.manifestUsable = listing.manifestUsable;
     const waiting =
-      [...listed.values()].some((entry) => kept(entry.path) && isStale(index.entries.get(entry.path), entry)) ||
+      downloads ||
       [...index.entries.values()].some((entry) => entry.body && isNotePath(entry.path) && !kept(entry.path));
     if (listing.changes && !waiting) takeChanges(index, listing);
     else if (listing.changes === null || !delta) delete index.changes;
     settle(index);
     return true;
   });
-  return committed ? { pruned } : null;
+  return committed ? { pruned, downloads } : null;
 }
 
 /**
@@ -165,8 +174,8 @@ export async function refreshMetadata(
   target: { workspaceId: string; tier: VisibilityTier },
 ): Promise<"listed" | "failed" | "nothing"> {
   const listing = await listForSync(deps, target);
-  if (listing === null || listing === "aborted" || listing.unchanged === true) return "nothing";
-  if (listing.pagesListed === 0) return "failed";
+  if (listing === null || listing === "aborted" || (listing.unchanged && (await stillStands(deps, listing)))) return "nothing";
+  if (listing.unchanged === true || listing.pagesListed === 0) return "failed";
   // It downloads nothing, so what it names stays the next pass's to fetch (`commitListing`).
   const committed = await commitListing(deps, listing);
   if (committed !== null && deps.mine()) deps.onListed?.(listing.workspaceId);
@@ -206,7 +215,7 @@ function abortedRun(target: { workspaceId: string; tier: VisibilityTier }): Mirr
 async function fetchContext(
   deps: MirrorSyncDeps,
   listing: ContextListing & { pagesListed: number },
-  options: { committed: { pruned: number } | null | false },
+  options: { committed: { pruned: number; downloads: boolean } | null | false },
 ): Promise<MirrorRun> {
   const { store, epoch } = deps;
   const { workspaceId, scope, listed, manifestUsable, pagesListed } = listing;
@@ -242,8 +251,7 @@ async function fetchContext(
   const { kept, settle } = keeping(deps, workspaceId);
   const toFetch: string[] = [];
   for (const entry of listed.values()) {
-    if (!kept(entry.path)) continue;
-    if (isStale(before?.entries.get(entry.path), entry)) toFetch.push(entry.path);
+    if (kept(entry.path) && isStale(before?.entries.get(entry.path), entry)) toFetch.push(entry.path);
   }
 
   /* -------------------------------- 3. fetch ------------------------------ */
@@ -424,9 +432,12 @@ async function fetchContext(
       }
       if (!isNotePath(entry.path)) {
         // Listed, never downloaded: named so the offline tree matches.
+        const same = local !== undefined && !local.body && says(local, entry);
+        if (same && local.etag === (entry.etag ?? "") && local.size === entry.size) continue;
         index.entries.set(entry.path, {
           ...fieldsOf(entry),
           etag: entry.etag ?? "",
+          ...(entry.size !== undefined ? { size: entry.size } : {}),
           body: false,
           syncedAt: now,
         });
@@ -449,6 +460,7 @@ async function fetchContext(
       // Confirmed at this version: the visibility fields can change without
       // the version changing (an edit to `privacy.md`), so they are taken
       // from the listing every time.
+      if (says(local, entry) && (entry.size === undefined || entry.size === local.size) && now - local.syncedAt < CONFIRMED_AGAIN_MS) continue;
       index.entries.set(entry.path, {
         ...local,
         ...fieldsOf(entry),
@@ -463,7 +475,8 @@ async function fetchContext(
       catch-up names only what changed). The entry stays, so the tree is whole
       offline. Not while somebody's unsent work is based on it.
     */
-    for (const [path, entry] of [...index.entries]) {
+    for (const entry of [...index.entries.values()]) {
+      const { path } = entry;
       if (!entry.body || !isNotePath(path) || kept(path) || needed(path).size > 0) continue;
       await store.removeBody(scope, workspaceId, "current", path);
       await store.removeBody(scope, workspaceId, "base", path);
@@ -473,10 +486,11 @@ async function fetchContext(
     }
 
     // An ancestor nobody's work is based on any more has done its job.
-    for (const entry of index.entries.values()) {
+    for (const entry of [...index.entries.values()]) {
       if (entry.base !== undefined && !needed(entry.path).has(entry.base)) {
         await store.removeBody(scope, workspaceId, "base", entry.path);
-        delete entry.base;
+        const { base: _base, ...rest } = entry;
+        index.entries.set(entry.path, rest);
       }
     }
 
@@ -508,6 +522,9 @@ async function fetchContext(
     else index.incomplete = run.incomplete;
     // Every body asked for was answered: the next catch-up starts after them (`commitListing`).
     if (listing.changes && !stopped && !superseded) takeChanges(index, listing);
+    if (run.complete && !superseded && listing.delta === undefined && listing.mark !== undefined) {
+      index.said = { mark: listing.mark, at: listing.listedAt };
+    }
     settle(index);
     return true;
   });
@@ -516,26 +533,6 @@ async function fetchContext(
   // A download that stopped is asked for again soon, from the same marker, not at the next change.
   if (stopped && incomplete === "interrupted" && listing.delta !== undefined && isObjectMarker(listing.changes?.privacy)) deps.onUnanswered?.(workspaceId);
   return run;
-}
-
-/**
- * A folder name is only kept while something on the device is under it: the
- * name of a folder this person lost is not theirs to keep either. For a
- * server that does not list folders; one that does replaces the set outright.
- */
-function pruneUnoccupiedFolders(index: MirrorIndex): void {
-  for (const folder of [...index.folders.keys()]) {
-    if (folder === "") continue;
-    const under = `${folder}/`;
-    let occupied = false;
-    for (const path of index.entries.keys()) {
-      if (path.startsWith(under)) {
-        occupied = true;
-        break;
-      }
-    }
-    if (!occupied) index.folders.delete(folder);
-  }
 }
 
 /**
@@ -565,19 +562,6 @@ function takeChanges(index: MirrorIndex, listing: ContextListing): void {
   for (const [folder, visibility] of listing.folders ?? []) index.folders.set(folder, visibility);
 }
 
-function fieldsOf(
-  entry: ManifestEntry,
-): Pick<MirrorEntry, "path" | "visibility" | "inherited" | "exception" | "readOnly" | "updatedAt"> {
-  return {
-    path: entry.path,
-    visibility: entry.visibility,
-    inherited: entry.inherited,
-    exception: entry.exception,
-    readOnly: entry.readOnly,
-    ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
-  };
-}
-
 /**
  * Sync every context in the list: every context's metadata first, then every
  * context's bodies, one context after another in each pass.
@@ -599,7 +583,7 @@ export async function syncAll(
 ): Promise<MirrorRun[]> {
   const listings: {
     listing: ContextListing & { pagesListed: number };
-    committed: { pruned: number } | null;
+    committed: { pruned: number; downloads: boolean } | null;
   }[] = [];
   const runs: MirrorRun[] = [];
   for (const target of targets) {
@@ -619,6 +603,15 @@ export async function syncAll(
     if (committed !== null) {
       if (!deps.mine()) return runs;
       deps.onListed?.(listing.workspaceId);
+    }
+    // Nothing to download, so nothing to wait for: finished here, and its list
+    // let go before the next one is asked for.
+    if (committed?.downloads === false) {
+      const run = await fetchContext(deps, listing, { committed });
+      runs.push(run);
+      if (run.aborted) return runs;
+      await onRun?.(run);
+      continue;
     }
     listings.push({ listing, committed });
   }

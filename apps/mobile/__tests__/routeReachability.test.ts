@@ -540,6 +540,8 @@ describe("every route is reachable, or says why not", () => {
       "/admin",
       // The same console at one of its tabs; `/admin` redirects to it.
       "/admin/[...section]",
+      // A tapped alert on an iPhone; its id is in that alert alone.
+      "/alert/[id]",
       "/authorize",
       "/connect/[provider]",
       "/connect/[provider]/[token]",

@@ -100,8 +100,8 @@ export function useOfflineUpkeep({
       ...(url === null
         ? {}
         : {
-            gatewayTree: ({ workspaceId, cursor }: { workspaceId: string; cursor?: string }) =>
-              treeThroughGateway({ url, cursor, token: tokenFor(workspaceId) }),
+            gatewayTree: ({ workspaceId, cursor, known }: { workspaceId: string; cursor?: string; known?: string }) =>
+              treeThroughGateway({ url, cursor, known, token: tokenFor(workspaceId) }),
             gatewayChanges: ({ workspaceId, marker }: { workspaceId: string; marker: string }) =>
               changesThroughGateway({ url, marker, token: tokenFor(workspaceId) }),
           }),
