@@ -8,6 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+import { LANE_MOVERS } from "./pr-size.mjs";
 import { GATE_STEP, TESTS_STEP, check, isExactUndo, passedBefore, readComment, readPull, readRules, recheck, recheckStep } from "./approval-gate.mjs";
 
 const HEAD = "a".repeat(40);
@@ -180,10 +181,11 @@ test("a size lower than the files say is held to the files", () => {
   holds({ body: "Size: S", files: [file("docs/x.md", undefined, { status: "renamed", previous_filename: ".github/workflows/ci.yml" })] }, /make it L/);
 });
 
-test("a size lowered later is still held to the first one, unless Seyi's or Sayo's words are linked", () => {
+test("a size lowered later is still held to the first one, unless an owner's words are linked", () => {
+  const owner = LANE_MOVERS.at(-1);
   const edits = ["Size: S", "Size: S\nmore", "Size: L (6)"];
   holds({ body: "Size: S", files: SMALL, edits }, /says S now but said L before/);
-  passes({ body: "Size: S (Sayo, https://context.lc/x)", files: SMALL, edits }, /Sayo moved it to S; the files say S/);
+  passes({ body: `Size: S (${owner}, https://context.lc/x)`, files: SMALL, edits }, new RegExp(`${owner} moved it to S; the files say S`));
   holds({ body: "Size: S (Torvalds, https://context.lc/x)", files: SMALL, edits }, /said L before/);
 });
 
