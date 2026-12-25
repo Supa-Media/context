@@ -83,7 +83,7 @@ import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { workWakeHere } from "./workspaceStore/workWake.js";
 import { MIN_GAP_MS as PERSON_WAKE_GAP_MS, personAskWakeHere } from "./workspaceStore/asks/personWake.js";
-import { askLine, botReads, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
+import { askLine, botReads, cardIsPrivate, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
 import { personUrgency } from "./workspaceStore/mailUrgency.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
@@ -637,6 +637,7 @@ export class WorkspaceStore {
       machines: this.store.machines,
       sockets: this.machines,
       cardOf: runnerCards,
+      cardPrivate: (card) => cardIsPrivate(this.store, card?.path),
       workspaceId: () => rows.workspaceId(),
       start: async (ask, place, steps) => (await computerGate()).startComputerRun(this.env, ask, place, steps),
       finish: async (done) => (await computerGate()).finishComputerRun(this.env, done),
