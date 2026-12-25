@@ -88,10 +88,10 @@ export async function removeNetworkSecret(store, { environment, host }) {
 
 /**
  * Opens `environment`'s secrets for one run: `[{host, header, value}]`, `value` the whole header value with its scheme.
- * One that does not open is left out, never sent half-made.
+ * With `host`, that one's alone. One that does not open is left out, never sent half-made.
  */
-export async function openNetworkSecrets(store, environment) {
-  const entries = await entriesOf(store, environment).catch(() => []);
+export async function openNetworkSecrets(store, environment, { host: only = null } = {}) {
+  const entries = (await entriesOf(store, environment).catch(() => [])).filter((entry) => only === null || entry.meta.runnerNetwork.host === only);
   const opened = [];
   for (const entry of entries) {
     try {

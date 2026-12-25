@@ -10,13 +10,17 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEADLINE_MS, SETTINGS, TRIAL_PR, approvalLine, checkInputs, checkReview, offSince, switchFlag, walk } from "./check-in-flags-off.mjs";
+import { DEADLINE_MS, SETTINGS, TRIAL_PR, approvalText, checkInputs, checkReview, githubTrial, offSince, switchFlag, walk } from "./check-in-flags-off.mjs";
 
 const [TRIP, ONCE] = ["mcp.orient-one-trip-check", "mcp.orient-check-once"];
 const SETTING = SETTINGS[ONCE];
 const LINK = `https://github.com/Supa-Media/context/pull/${TRIAL_PR}#pullrequestreview-7`;
 const SINCE = "2026-12-25T12:00:00.000Z";
-const review = (submitted_at, { pr = TRIAL_PR, state = "COMMENTED", body = `The hour was clean.\n\n**${approvalLine(ONCE)}**\n` } = {}) => ({ submitted_at, state, body, pull_request_url: `https://api.github.com/repos/Supa-Media/context/pulls/${pr}` });
+const HEAD = "a".repeat(40);
+const review = (submitted_at, more = {}) => ({ id: 7, submitted_at, state: "COMMENTED", body: approvalText(ONCE), commit_id: HEAD, user: { login: "context-bots[bot]" }, author_association: "CONTRIBUTOR", ...more });
+const trial = (...reviews) => ({ head: HEAD, reviews });
+const LATER = "2026-12-25T12:00:01Z";
+const check = (...reviews) => () => checkReview("7", trial(...reviews), SINCE, ONCE);
 const off = { environment: "production", flag: ONCE, action: "off" };
 const clear = { ...off, action: "clear", approval: LINK };
 const STAFF_LINE = "ADMIN_EMAILS=fake@example.invalid";
@@ -51,8 +55,8 @@ function deployment({ settings = {}, walks = [[{ pushed: 3, failed: 0 }]], keeps
     if (next === null) at += 1;
     return JSON.stringify({ same: 0, skipped: 0, ...pages[page], next });
   };
-  const readReview = async (id) => (calls.push(`review ${id}`), reviewed);
-  return { deps: { run, readReview, now: () => clock, wait: async (ms) => void (clock += ms), log: () => {} }, calls, held };
+  const readTrial = async () => (calls.push("reviews"), trial(...[reviewed].flat()));
+  return { deps: { run, readTrial, now: () => clock, wait: async (ms) => void (clock += ms), log: () => {} }, calls, held };
 }
 
 test("only the two check-in flags, only off or clear, and on production clear only with a review on the trial", () => {
@@ -74,35 +78,88 @@ test("a refused input reads and changes nothing", async () => {
   assert.deepEqual(world.calls, []);
 });
 
-test("an approval counts only on the trial's pull request, and only when made after the off", () => {
-  assert.doesNotThrow(() => checkReview(review("2026-12-25T12:00:01Z"), SINCE, ONCE));
-  assert.throws(() => checkReview(review("2026-12-25T11:59:59Z"), SINCE, ONCE), /older than the off/);
-  assert.throws(() => checkReview(review("2026-12-25T12:00:01Z"), "on", ONCE), /older than the off/);
-  for (const bad of [null, {}, review("2026-12-25T12:00:01Z", { pr: 1 }), review(null)]) assert.throws(() => checkReview(bad, SINCE, ONCE), /could not be read/);
+test("an approval counts only when made after the off, and when it is there to read", () => {
+  assert.doesNotThrow(check(review(LATER)));
+  assert.throws(check(review("2026-12-25T11:59:59Z")), /older than the off/);
+  assert.throws(() => checkReview("7", trial(review(LATER)), "on", ONCE), /older than the off/);
+  for (const bad of [null, {}, trial(), { reviews: [review(LATER)] }, trial(review(LATER, { id: 8 })), trial(review(null))]) assert.throws(() => checkReview("7", bad, SINCE, ONCE), /could not be read/);
 });
 
-test("a review that asks for changes, was dismissed or doesn't say it approves this flag never clears it", () => {
-  const says = (body, state) => () => checkReview(review("2026-12-25T12:00:01Z", { body, state }), SINCE, ONCE);
-  const line = approvalLine(ONCE);
-  for (const state of ["CHANGES_REQUESTED", "DISMISSED", "PENDING", undefined]) assert.throws(() => checkReview({ ...review("2026-12-25T12:00:01Z"), state }, SINCE, ONCE), /asks for changes or was dismissed/);
+test("a review that asks for changes, was dismissed or says anything but the approval never clears it", () => {
+  const text = approvalText(ONCE);
+  for (const state of ["CHANGES_REQUESTED", "DISMISSED", "PENDING", undefined]) assert.throws(check(review(LATER, { state })), /asks for changes or was dismissed/);
   for (const body of [
     "",
     null,
     "**Decision: object, for now.** If this head hasn't moved, I can approve it as it is.",
-    `I object. Don't read this as "${line}".`,
-    `Not ${line}`,
-    `${line} once the errors stop`,
-    `> ${line}`,
-    approvalLine(TRIP),
-  ]) assert.throws(says(body, "COMMENTED"), /doesn't approve it/, String(body));
-  for (const body of [line, `**${line}**`, `Clean hour.\r\n\r\nApproved to clear \`${ONCE}\`.\r\n`]) assert.doesNotThrow(says(body, "COMMENTED"));
-  assert.doesNotThrow(says(line, "APPROVED"));
+    `Not ${text}`,
+    `${text} once the errors stop`,
+    `> ${text}`,
+    approvalText(TRIP),
+    `I object. To clear it later, post this:\n\n\`\`\`\n${text}\n\`\`\``,
+    `\`\`\`\n${text}\n\`\`\``,
+    `    ${text}\n\nis what I would post, but not now`,
+    `I object.\n<!--\n${text}\n-->`,
+    `This is NOT:\n\n${text}`,
+    `${text}\n\nOnly after the errors stop.`,
+  ]) assert.throws(check(review(LATER, { body })), /doesn't approve it/, String(body));
+  assert.doesNotThrow(check(review(LATER, { body: `${text}\r\n` })));
+  assert.doesNotThrow(check(review(LATER, { state: "APPROVED" })));
+});
+
+test("only our own review on the newest commit counts, because anybody can review a public repository", () => {
+  for (const user of [{ login: "a-stranger" }, { login: "context-bots" }, null]) assert.throws(check(review(LATER, { user, author_association: "CONTRIBUTOR" })), /isn't from our bots/);
+  assert.doesNotThrow(check(review(LATER, { user: { login: "a-member" }, author_association: "MEMBER" })));
+  assert.throws(check(review(LATER, { commit_id: "b".repeat(40) })), /older commit/);
+});
+
+test("a later review that isn't an approval stops it, whoever wrote it, until a new approval follows", () => {
+  const objection = (more) => review("2026-12-25T12:30:00Z", { id: 8, body: "Two check-ins failed. Please keep it off.", ...more });
+  assert.throws(check(review(LATER), objection()), /later review may object/);
+  assert.throws(check(objection({ submitted_at: LATER }), review(LATER)), /later review may object/, "the same second");
+  assert.throws(check(review(LATER), objection({ state: "CHANGES_REQUESTED", body: approvalText(ONCE) })), /later review may object/);
+  assert.throws(check(review(LATER), objection({ commit_id: "b".repeat(40) })), /later review may object/, "whichever commit it is on");
+  assert.throws(check(review(LATER), objection({ user: { login: "a-member" }, author_association: "MEMBER" })), /later review may object/);
+  assert.doesNotThrow(check(review(LATER), objection({ state: "DISMISSED" })));
+  for (const author_association of ["CONTRIBUTOR", "NONE", undefined]) {
+    const theirs = objection({ user: { login: "a-person" }, author_association });
+    assert.throws(check(review(LATER), theirs), /later review may object/, `GitHub can list an admin as ${author_association}`);
+    assert.throws(check(review(LATER), { ...theirs, state: "CHANGES_REQUESTED" }), /later review may object/);
+    const again = review("2026-12-25T13:00:00Z", { id: 9 });
+    assert.doesNotThrow(() => checkReview("9", trial(review(LATER), theirs, again), SINCE, ONCE), "a new approval after it clears");
+    assert.throws(() => checkReview("7", trial(review(LATER), theirs, again), SINCE, ONCE), /later review may object/, "the old approval still doesn't");
+  }
+  assert.doesNotThrow(check(review(LATER), objection({ body: approvalText(TRIP) })), "the other flag's approval is no objection");
+  assert.doesNotThrow(check(objection({ submitted_at: "2026-12-25T12:00:00.500Z" }), review(LATER)), "a new approval after it");
+});
+
+test("a contributor's objection after a bot's approval leaves the flag off, and a new approval clears it", async () => {
+  const objection = review("2026-12-25T12:30:00Z", { id: 8, state: "CHANGES_REQUESTED", body: "Please keep it off.", user: { login: "a-person" }, author_association: "CONTRIBUTOR" });
+  const world = deployment({ settings: { [SETTING]: SINCE }, reviewed: [review(LATER), objection] });
+  await assert.rejects(switchFlag(clear, world.deps), /later review may object/);
+  assert.deepEqual(world.held, { [SETTING]: SINCE });
+  const after = deployment({ settings: { [SETTING]: SINCE }, reviewed: [review(LATER), objection, review("2026-12-25T13:00:00Z", { id: 9 })] });
+  await switchFlag({ ...clear, approval: LINK.replace(/7$/, "9") }, after.deps);
+  assert.deepEqual(after.held, {});
+});
+
+test("every page of reviews is read, so an objection on the last one is seen", async () => {
+  const asked = [];
+  const pages = { 1: Array.from({ length: 100 }, (_, at) => review(LATER, { id: 7 + at })), 2: [review("2026-12-25T13:00:00Z", { id: 900, body: "I object." })] };
+  const get = async (path) => (asked.push(path), path.includes("/reviews?") ? pages[/&page=(\d+)/.exec(path)[1]] : { head: { sha: HEAD } });
+  const read = await githubTrial(get);
+  assert.equal(read.reviews.length, 101);
+  assert.equal(asked.at(-1), `pulls/${TRIAL_PR}`);
+  assert.throws(() => checkReview("7", read, SINCE, ONCE), /later review may object/);
+  await assert.rejects(githubTrial(async () => ({ message: "fake" })), /not read/);
 });
 
 test("an objection made after the off leaves the flag off", async () => {
-  const world = deployment({ settings: { [SETTING]: SINCE }, reviewed: review("2026-12-25T12:30:00Z", { body: "I object to clearing this. I can approve it later." }) });
-  await assert.rejects(switchFlag(clear, world.deps), /doesn't approve it/);
-  assert.deepEqual(world.held, { [SETTING]: SINCE });
+  for (const reviewed of [review("2026-12-25T12:30:00Z", { body: "I object to clearing this. I can approve it later." }), [review(LATER), review("2026-12-25T12:30:00Z", { id: 8, body: "I object." })]]) {
+    const world = deployment({ settings: { [SETTING]: SINCE }, reviewed });
+    await assert.rejects(switchFlag(clear, world.deps), /doesn't approve it|later review may object/);
+    assert.deepEqual(world.held, { [SETTING]: SINCE });
+  }
 });
 
 test("a settings list that was not really read never passes for not switched off", () => {
@@ -176,7 +233,7 @@ test("clear with a newer approval takes out its own setting and keeps the other 
   const world = deployment({ settings: { [SETTINGS[TRIP]]: SINCE, [SETTING]: SINCE }, reviewed: review("2026-12-25T12:30:00Z") });
   await switchFlag(clear, world.deps);
   assert.deepEqual(world.held, { [SETTINGS[TRIP]]: SINCE });
-  assert.ok(world.calls.includes("review 7"));
+  assert.ok(world.calls.includes("reviews"));
 });
 
 test("an answer that is not the reconcile's is not read as done", () => {

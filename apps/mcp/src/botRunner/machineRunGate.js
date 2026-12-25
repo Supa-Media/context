@@ -16,7 +16,9 @@
  * key, a vault secret, a network secret, an environment sign-in or a repository token (non-negotiable 1: "never on a
  * device"). The model is the computer's own signed-in Claude Code or Codex. A computer its owner keeps for their own
  * bots (`dedicated`, behind `bots.dedicated-computers`) takes a bot that needs those all the same, still sent none of
- * them: it uses what that computer is signed in to, and is told what it was not given.
+ * them: it uses what that computer is signed in to, and is told what it was not given. With `bots.computer-logins` on, the
+ * websites this person saved a login for are named to that computer, and Context adds each login to the run's requests
+ * itself (`http/loginOut.js`, computer-logins.md); then the run needs its person's yes to this very card and environment.
  */
 
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
@@ -24,7 +26,7 @@ import botPresence from "../../../../packages/shared/src/botPresence.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { createControlPlane } from "../controlPlane.js";
 import { flagOn } from "../flags.js";
-import { dedicatedOn, ownComputersOn } from "../machines/ownComputers.js";
+import { computerLoginsOn, dedicatedOn, ownComputersOn } from "../machines/ownComputers.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
@@ -32,6 +34,7 @@ import { readNoteForGateway } from "../tools/dispatch.js";
 import { callToolForSession } from "../tools/session.js";
 import { listMeta } from "../vault/entries.js";
 import { runnerCard } from "./cards.js";
+import { loginsFor, readForLogins } from "./computerLogins.js";
 import { environmentOf } from "./environment.js";
 import { openForBot, saveTranscript } from "./gate.js";
 import { heldForTex } from "./onTex.js";
@@ -102,7 +105,14 @@ export function computerSystemPrompt({ botName, cardPath, own = null }) {
  * What a bot is told on a computer kept for its person's bots. `own.repos` are its environment's repositories, `own.secrets`
  * whether that environment has saved secrets, which stay in Context: a bot that finds one missing must say so, not guess.
  */
-function ownWords({ repos, secrets }) {
+function ownWords({ repos, secrets, logins = null }) {
+  if (logins !== null) {
+    return [
+      "This computer is kept for your person's own bots. Work in a folder of your own, named after you, inside the folder this run was given: other bots work beside you, so leave their folders and any sign-in files alone.",
+      `No login is on this computer for you. For these websites Context adds your environment's login to your requests as they leave: ${logins.hosts.join(", ")}. Call them as usual, with the made-up value you were given or none. Requests that would make, show or change a login are refused.${repos.length > 0 ? ` For GitHub, use the sign-in this computer already has (git and gh). Your repositories: ${repos.join(", ")}. Clone one that is not there yet.` : ""}`,
+      "Your environment's setup steps and network rule were not applied here. If work needs an access you do not have, say plainly in the thread which one. Never ask a person to paste a credential into mail, and never print, copy or save one.",
+    ];
+  }
   return [
     "This computer is kept for your person's own bots. Work in a folder of your own, named after you, inside the folder this run was given: other bots work beside you, so leave their folders and any sign-in files alone.",
     `Nothing was sent to you but your Context connection. For GitHub, use the sign-in this computer already has (git and gh).${repos.length > 0 ? ` Your repositories: ${repos.join(", ")}. Clone one that is not there yet.` : ""}`,
@@ -210,7 +220,8 @@ export async function startComputerRun(env, ask, place, deps = {}) {
     const said = await opened.skipped.json().catch(() => ({}));
     return { ok: false, reason: stalled !== null ? `timeout_${stalled}` : (failed ?? SKIPS[said?.skip] ?? "noSession") };
   }
-  const { store, session, card, end } = opened;
+  const { store, session, end } = opened;
+  let { card } = opened;
   // Whose bot this is, for the computer's own `bots` rule: the person the control plane minted the grant for.
   const ownerId = typeof session.actorUserId === "string" && session.actorUserId !== "" ? session.actorUserId : typeof store.actor?.userId === "string" ? store.actor.userId : "";
   let endRun = end;
@@ -222,6 +233,17 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   if (ownerId === "") return refuse("noSession");
   // Judged for the bot's person, whose session this is: with it off no bot starts on a computer, whatever its card says.
   if (!ownComputersOn(session)) return refuse("notOn");
+  // Where logins may be used, everything below is read from the words the person approves, and from nothing else.
+  const approving = computerLoginsOn(session);
+  let picked = null;
+  let version;
+  if (approving) {
+    const read = await readForLogins(card, { store, session, readNote: d.readNote }).catch(() => ({ skip: "unread" }));
+    if (read.skip) return refuse("environment");
+    ({ version } = read);
+    picked = { environment: read.environment };
+    card = { ...card, props: read.props };
+  }
   // The card is read again here, as its person: one switched back to Cloudflare, or paused, since the item waited starts nothing.
   if (!runsOnComputer(card.props)) return refuse("notComputer");
   if (botPresence.isPaused(card.props)) return refuse("paused");
@@ -233,20 +255,22 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   if (tool === null) return refuse("harness");
   if (settings.computer === null) return refuse("noComputer");
   // An environment the card names must be there and valid, as for a cloud run: never a run with less fencing than its person wrote.
-  const picked = await environmentOf(card, { store, session, readNote: d.readNote }).catch(() => ({ skip: "no environment" }));
+  picked ??= await environmentOf(card, { store, session, readNote: d.readNote }).catch(() => ({ skip: "no environment" }));
   if (picked.skip) return refuse("environment");
   const own = dedicatedOn(session);
   let needs = true;
   let secrets = false;
+  let logins = null;
   try {
     needs = await environmentNeedsSecrets(store, picked.environment, { list: d.listVault });
     if (needs && own) secrets = await hasNetworkSecret(store, picked.environment, d.listVault);
+    if (needs && approving) logins = await loginsFor(store, picked.environment, env, { list: d.listVault });
   } catch {
     return refuse("vaultUnread");
   }
   if (needs && !own) return refuse("needsSecrets");
   const bot = { ownerId, name: ask.bot };
-  const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers };
+  const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers, ...(approving ? { version, environment: picked.environment?.name ?? null, logins: logins !== null } : {}) };
   // On a computer kept for this person's bots a run may last as long as in the cloud, so its grant does too. Minted only
   // once that computer is the one that would take it, and never where a bot has one grant, which this would replace.
   let run = opened;
@@ -286,7 +310,8 @@ export async function startComputerRun(env, ask, place, deps = {}) {
           doneWhen: "The mail and asks waiting for you in Context are answered or handed on, and MEMORY.md says what you learned.",
           grant: { token: grant.accessToken, expiresAt: grantEnds, mcpUrl: mcpUrlOf(env) },
           deadline,
-          settings: { systemPrompt: computerSystemPrompt({ botName: card.name || ask.bot, cardPath: card.path, own: needs || kept ? { repos: picked.environment?.repos ?? [], secrets } : null }), ...(named ? { [tool === "codex" ? "codexModel" : "claudeModel"]: settings.model } : {}) },
+          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { owner, grantHash: mine.grants[0] } } } : {}),
+          settings: { systemPrompt: computerSystemPrompt({ botName: card.name || ask.bot, cardPath: card.path, own: needs || kept ? { repos: picked.environment?.repos ?? [], secrets, logins } : null }), ...(named ? { [tool === "codex" ? "codexModel" : "claudeModel"]: settings.model } : {}) },
         },
       }),
     )

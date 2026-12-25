@@ -68,7 +68,8 @@ pub fn approved(status: &PairStatus, endpoint: &str, name: &str) -> Result<(Mach
     ))
 }
 
-pub async fn pair(state: &State, endpoint: &str, name: &str) -> Result<()> {
+/// `service`: the system service's own pairing, which starts by itself after.
+pub async fn pair(state: &State, endpoint: &str, name: &str, service: bool) -> Result<()> {
     let base = endpoint.trim_end_matches('/');
     if !crate::rules::endpoint_ok(base) {
         bail!("the endpoint must be https");
@@ -126,7 +127,9 @@ pub async fn pair(state: &State, endpoint: &str, name: &str) -> Result<()> {
                     Some(w) => println!("Paired with @{w}."),
                     None => println!("Paired."),
                 }
-                println!("Run `context-machine service install` to keep it running, or `context-machine run`.");
+                if !service {
+                    println!("Run `context-machine service install` to keep it running, or `context-machine run`.");
+                }
                 return Ok(());
             }
             PairState::Declined => bail!("the pairing was declined"),

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 
 import { PressRow } from "../design/components/Button";
@@ -8,6 +8,7 @@ import { leading, radii, space, touchType } from "../design/tokens";
 import { useThemedStyles, type Colors, type Shadows } from "../design/theme";
 import { densityFor } from "../app/frame";
 import { HereMark } from "../design/components/HereMark";
+import { useMenuKeys } from "../design/components/menuKeys";
 
 /**
  * The card the account button opens: who you are, then the workspaces, then
@@ -127,6 +128,8 @@ export function AccountCard({
   const styles = useThemedStyles(makeStyles);
   const view = useWindowDimensions();
   const box = cardPlacement(anchor, view);
+  const card = useRef<View | null>(null);
+  useMenuKeys(card);
   // A phone's page steps back behind an open menu, as it does behind the shared one.
   const compact = densityFor(view.width) === "compact";
 
@@ -140,6 +143,7 @@ export function AccountCard({
         testID={`${testID}-scrim`}
       />
       <View
+        ref={card}
         role="menu"
         aria-label={name}
         style={[styles.card, box]}
@@ -178,6 +182,7 @@ export function AccountCard({
                   return (
                     <PressRow
                       key={row.id}
+                      role="menuitem"
                       accessibilityLabel={row.accessibilityLabel ?? row.label}
                       onPress={() => onSelect(row.id)}
                       radius={radii.control}
@@ -223,14 +228,14 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
      */
     card: {
       position: "absolute",
-      padding: 6,
       borderRadius: radii.popup,
       backgroundColor: colors.menuSurface,
       boxShadow: shadows.popup,
       overflow: "hidden",
     },
     scroll: { flexGrow: 0, flexShrink: 1 },
-    sections: {},
+    // The room round the rows is inside the scroll, which would otherwise cut a focused row's ring.
+    sections: { padding: 6 },
     rule: { height: 1, backgroundColor: colors.lineStrong, marginVertical: 6, marginHorizontal: space.x1 },
     row: {
       flexDirection: "row",

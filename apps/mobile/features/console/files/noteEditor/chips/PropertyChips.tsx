@@ -15,7 +15,6 @@ import { DuePanel, TagPanel } from "../../folderPage/tasks/QuickAddParts";
 import { useFocusBack } from "../../folderPage/tasks/usePanelBox";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../../folderPage/tasks/taskWords";
 import { PROPERTY_CHIP_STYLE, PropertyChip, type Anchor } from "./PropertyChip";
-import { GAP } from "../../../../design/components/popoverPlacement";
 import {
   CHIP_NAMES,
   chipWrite,
@@ -294,7 +293,7 @@ export function PropertyChips({
           current=""
           search={source.searchOwners}
           prefer={[]}
-          anchor={open.anchor === null ? null : { x: open.anchor.x, y: open.anchor.y + (open.anchor.height ?? 0) + GAP }}
+          anchor={open.anchor}
           savesTo={null}
           onChoose={(owner) => {
             setOpen(null);

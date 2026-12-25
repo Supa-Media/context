@@ -216,6 +216,8 @@ Seyi, 2026-12-25: what only a workspace's bots see is on for everyone, because n
 yet. What a person texting Tex could notice is on for staff, and goes on for everyone once it has worked for real once.
 
 - **On for everyone:** `bots.on-tex`, `bots.grant-per-run` and `bots.one-home`.
+- **On for staff and staying so:** `bots.helpers-box`, our cloud's box for a bot's coding helpers. It was only ever for our
+  own bots and is going away (Seyi, 2026-12-25), so everyone else's helpers run on a computer of their own.
 - **On for staff:** `bots.engine-choice`, `bots.own-computers` ([what it opens](./computers.md#who-has-it)),
   `bots.turns-on-computers`, `bots.work-list` and `tex.no-group-lending`.
 

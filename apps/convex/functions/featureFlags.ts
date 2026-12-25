@@ -7,20 +7,23 @@
  */
 
 import { ConvexError, v } from "convex/values";
-import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { query } from "../_generated/server";
-import { mutation } from "./lib/rowWatch/mutations";
+import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { requireAdmin, type AdminActor } from "./lib/admin";
 import { recordAdminAudit } from "./lib/adminFns/audit";
 import { toConvexError } from "./lib/adminFns/errors";
 import { getAuthUserId } from "./lib/signedIn";
 import { FLAGS, FLAG_DUE_DAYS, daysLeft, isFlagId, todayOf } from "@context/shared/src/flags.cjs";
 import { flagIds, flagsFor, switchedOff } from "./lib/featureFlags";
+import { applyFlagSetting, membersOf, pushTo } from "./lib/featureFlagModes";
+import { flagChanges, flagConnections, flagsFromConnectionHandler, markConnection, undoOf } from "./lib/flagConnections";
 import { describePerson, personNamed } from "./lib/featureFlagPeople";
 
 const modeValidator = v.union(v.literal("off"), v.literal("people"), v.literal("everyone"));
+/** What a flag can be set to; `default` drops the saved mode, so the code's own default applies again. */
+const settingValidator = v.union(modeValidator, v.literal("default"));
 const personValidator = v.object({ userId: v.id("users"), name: v.string() });
 const groupRef = v.object({ groupId: v.id("testerGroups"), name: v.string(), size: v.number() });
 
@@ -35,28 +38,6 @@ async function staff(ctx: QueryCtx): Promise<AdminActor> {
 
 function refuse(message: string): never {
   throw new ConvexError({ code: "INVALID_ARGUMENT", message });
-}
-
-/**
- * Write the change into the person objects it touches, at once (`functions/flagObjects.ts`): these people, or every
- * switched person when a flag goes to or from everyone or is on for staff in code. The hourly reconcile catches any
- * push that fails.
- */
-async function pushTo(ctx: MutationCtx, who: Id<"users">[] | "everyone"): Promise<void> {
-  if (who === "everyone") await ctx.scheduler.runAfter(0, internal.functions.flagObjects.reconcile, { all: true });
-  else if (who.length > 0) await ctx.scheduler.runAfter(0, internal.functions.flagObjects.pushPeople, { userIds: [...new Set(who)] });
-}
-
-/** Everyone on a flag's list, by name or through a group. */
-async function listedOn(ctx: QueryCtx, flagId: string): Promise<Id<"users">[]> {
-  const ids: Id<"users">[] = [];
-  for (const row of await ctx.db.query("featureFlagPeople").withIndex("by_flag", (q) => q.eq("flagId", flagId)).collect()) ids.push(row.userId);
-  for (const link of await ctx.db.query("featureFlagGroups").withIndex("by_flag", (q) => q.eq("flagId", flagId)).collect()) ids.push(...(await membersOf(ctx, link.groupId)));
-  return ids;
-}
-
-async function membersOf(ctx: QueryCtx, groupId: Id<"testerGroups">): Promise<Id<"users">[]> {
-  return (await ctx.db.query("testerGroupPeople").withIndex("by_group", (q) => q.eq("groupId", groupId)).collect()).map((row) => row.userId);
 }
 
 function knownFlag(flagId: string): void {
@@ -86,9 +67,36 @@ export const listFlags = query({
     ),
     groups: v.array(v.object({ groupId: v.id("testerGroups"), name: v.string(), people: v.array(personValidator) })),
     retired: v.array(v.object({ id: v.string(), rows: v.number() })),
+    connections: v.array(
+      v.object({
+        grantId: v.id("oauthGrants"),
+        name: v.string(),
+        who: v.string(),
+        mine: v.boolean(),
+        allowed: v.boolean(),
+        connectedAt: v.number(),
+        lastUsedAt: v.union(v.number(), v.null()),
+      }),
+    ),
+    changes: v.array(
+      v.object({
+        id: v.id("adminAuditEvents"),
+        at: v.number(),
+        flagId: v.string(),
+        label: v.string(),
+        from: v.union(settingValidator, v.null()),
+        to: settingValidator,
+        who: v.string(),
+        connection: v.union(v.string(), v.null()),
+        why: v.union(v.string(), v.null()),
+        override: v.union(v.string(), v.null()),
+        undo: v.union(settingValidator, v.null()),
+        undoEveryone: v.boolean(),
+      }),
+    ),
   }),
   handler: async (ctx) => {
-    await staff(ctx);
+    const actor = await staff(ctx);
     const today = todayOf();
     const modes = await ctx.db.query("featureFlags").collect();
     const named = await ctx.db.query("featureFlagPeople").collect();
@@ -123,30 +131,45 @@ export const listFlags = query({
     const known = new Set(flagIds());
     const counts = new Map<string, number>();
     for (const r of [...modes, ...named, ...linked]) if (!known.has(r.flagId)) counts.set(r.flagId, (counts.get(r.flagId) ?? 0) + 1);
-    return { today, flags, groups, retired: [...counts].sort().map(([id, rows]) => ({ id, rows })) };
+    return { today, flags, groups, retired: [...counts].sort().map(([id, rows]) => ({ id, rows })), connections: await flagConnections(ctx, actor), changes: await flagChanges(ctx) };
   },
 });
 
-/** Set one flag's mode. */
+/** Set one flag's mode, or drop it (`default`). With `undoes`, only to undo that change, while it is still the newest. */
 export const setFlagMode = mutation({
-  args: { flagId: v.string(), mode: modeValidator },
+  args: { flagId: v.string(), mode: settingValidator, undoes: v.optional(v.id("adminAuditEvents")) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const actor = await staff(ctx);
     knownFlag(args.flagId);
-    const row = await ctx.db.query("featureFlags").withIndex("by_flag", (q) => q.eq("flagId", args.flagId)).first();
-    const was = row?.mode ?? (FLAGS[args.flagId]?.defaultOn ? "everyone" : "off");
-    const fields = { mode: args.mode, updatedAt: Date.now(), updatedBy: actor.userId };
-    if (row === null) await ctx.db.insert("featureFlags", { flagId: args.flagId, ...fields });
-    else await ctx.db.patch(row._id, fields);
-    await recordAdminAudit(ctx, actor, "flag.mode_set", args.flagId, { mode: args.mode });
-    // Staff have a `staff: true` flag with no row and are on no list, so its first row and every move reach everyone.
-    const staffFlag = FLAGS[args.flagId]?.staff === true;
-    if (was !== args.mode || (staffFlag && row === null)) {
-      await pushTo(ctx, staffFlag || was === "everyone" || args.mode === "everyone" ? "everyone" : await listedOn(ctx, args.flagId));
+    if (args.undoes !== undefined) {
+      const undo = await undoOf(ctx, args.undoes);
+      if (undo?.flagId !== args.flagId || undo.to !== args.mode) refuse("The flag has changed since. Look at it again.");
     }
+    await applyFlagSetting(ctx, actor, args.flagId, args.mode);
     return null;
   },
+});
+
+/** Let one of your own AI connections set flags, or stop one (`lib/flagConnections.ts`). */
+export const allowFlagConnection = mutation({
+  args: { grantId: v.id("oauthGrants"), allow: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const actor = await staff(ctx);
+    if (!(await markConnection(ctx, actor, args.grantId, args.allow))) refuse("That is not a live AI connection of yours.");
+    return null;
+  },
+});
+
+/** The gateway's door for an allowed connection (`POST /gateway/flags`). Never a client's. */
+export const flagsFromConnection = internalMutation({
+  args: {
+    hashedAccessToken: v.string(),
+    set: v.optional(v.object({ flagId: v.string(), to: v.string(), why: v.string(), read: v.string(), override: v.string() })),
+  },
+  returns: v.any(),
+  handler: flagsFromConnectionHandler,
 });
 
 /** Put a person on a flag's list, by handle, email or phone. */
