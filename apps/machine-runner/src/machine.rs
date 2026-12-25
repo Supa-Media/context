@@ -49,6 +49,8 @@ pub struct Machine {
     pub by_keeper: bool,
     /// This computer is a server that runs everything in boxes (`boxes.rs`), and what fits.
     pub room: Option<Room>,
+    /// Who opens a run's forwarder, if anybody.
+    pub logins: Option<crate::logins::Source>,
     sign_ins: Arc<Mutex<SignIns>>,
     /// One `auth status` at a time: several at once can race the tool's own token refresh.
     probe: Arc<Mutex<()>>,
@@ -102,6 +104,7 @@ impl Machine {
             key_apart: false,
             by_keeper: false,
             room: None,
+            logins: crate::logins::source(),
             sign_ins: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(Mutex::new(())),
             installs: Arc::new(Mutex::new(std::collections::HashSet::new())),
@@ -476,7 +479,7 @@ impl Machine {
         } else {
             None
         };
-        let logins = crate::logins::source();
+        let logins = self.logins.clone();
         let mut inner = self.inner.lock().await;
         let ids: Vec<String> = inner.running.keys().cloned().collect();
         let now = now_ms();

@@ -142,6 +142,35 @@ mod tests {
         assert_eq!(allowed[0]["names"], json!(["read"]));
         assert_eq!(allowed[1]["names"], json!(["clone"]));
         assert_eq!(allowed[1]["args"][0]["value"], 2_114_060_288u64);
+        // Everything taken out stays out, wherever podman's list names it.
+        let every = json!({
+            "defaultAction": "SCMP_ACT_ERRNO", "archMap": [],
+            "syscalls": [{ "names": TAKEN_OUT, "action": "SCMP_ACT_ALLOW" }],
+        });
+        let every = without(every).unwrap();
+        for rule in every["syscalls"].as_array().unwrap() {
+            let names = rule["names"].as_array().unwrap();
+            let held = rule["args"].as_array().is_some_and(|a| !a.is_empty());
+            assert!(
+                rule["action"] == "SCMP_ACT_ERRNO"
+                    || held && (names == &[json!("clone")] || names == &[json!("socket")]),
+                "{rule}"
+            );
+        }
+        for name in [
+            "keyctl",
+            "bpf",
+            "add_key",
+            "request_key",
+            "perf_event_open",
+            "userfaultfd",
+            "umount2",
+            "pivot_root",
+            "move_mount",
+            "open_tree",
+        ] {
+            assert!(TAKEN_OUT.contains(&name), "{name}");
+        }
         // The kinds of socket a box may open, and netlink only for its own network.
         let sockets: Vec<Vec<(u64, u64)>> = allowed[2..]
             .iter()

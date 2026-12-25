@@ -283,6 +283,14 @@ fn main() {
         .block_on(run_main(args))
 }
 
+/// How the worker runs: on a server, with everything in boxes.
+fn worker(server: bool) -> RunOpts {
+    RunOpts {
+        boxes: server,
+        ..Default::default()
+    }
+}
+
 /// What a server's worker starts is a box, never a run beside it, so it alone keeps what podman needs
 /// (`account::become_account`).
 fn starts_only_boxes(command: &Command) -> bool {
@@ -386,9 +394,8 @@ async fn real_main(args: Args) -> Result<()> {
         Command::Keep { server } => keep(&state, server).await,
         Command::Work { server } => {
             let opts = RunOpts {
-                boxes: server,
                 keeper: Some(keeper::Pair::inherited()?),
-                ..Default::default()
+                ..worker(server)
             };
             run(state, opts).await
         }
@@ -627,6 +634,7 @@ mod tests {
             starts_only_boxes(&Args::try_parse_from(words.split(' ')).unwrap().command)
         };
         assert!(of("work --server"));
+        assert!(worker(true).boxes && !worker(false).boxes);
         for other in [
             "work",
             "keep",

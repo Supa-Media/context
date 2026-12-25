@@ -44,6 +44,11 @@ pub use room::Size;
 /// Every box of this runner's carries it, so what a crash left is found.
 const LABEL: &str = "context-machine=box";
 const PODMAN: &str = "podman";
+#[cfg(test)]
+thread_local! {
+    /// A test's stand-in for podman, for what runs on the test's own thread.
+    pub(crate) static STAND_IN: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
 /// The run's home in its box. Claude Code files a conversation under the folder it started in, so this never changes.
 const HOME: &str = "/home/bot";
 const WORK: &str = "/home/bot/work";
@@ -69,9 +74,17 @@ pub fn refused(a: &Assign) -> bool {
         || !crate::logins::brings(a, a.tool)
 }
 
+fn program() -> PathBuf {
+    #[cfg(test)]
+    if let Some(stand_in) = STAND_IN.with(|s| s.borrow().clone()) {
+        return stand_in;
+    }
+    PODMAN.into()
+}
+
 /// Podman, with nothing of this runner's own environment but what it needs to find itself.
 fn podman() -> Command {
-    let mut cmd = Command::new(PODMAN);
+    let mut cmd = Command::new(program());
     cmd.env_clear().stdin(Stdio::null()).kill_on_drop(true);
     for name in ["PATH", "HOME", "XDG_RUNTIME_DIR", "USER", "LOGNAME"] {
         if let Some(value) = std::env::var_os(name) {
@@ -414,7 +427,7 @@ impl Drop for Boxed {
         // The run was dropped before `close`: nothing of it goes on. A thread waits for podman, so it leaves no dead
         // process behind; what it can't end the next start sweeps. The folder stays taken until podman is done.
         let using = self.using.take();
-        let started = std::process::Command::new(PODMAN)
+        let started = std::process::Command::new(program())
             .args(["rm", "--force", "--time=0", "--ignore", &self.name])
             .stdin(Stdio::null())
             .stdout(Stdio::null())

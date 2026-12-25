@@ -232,16 +232,7 @@ fn start(
         .stdin(Stdio::from(OwnedFd::from(a)))
         .spawn()
         .context("start the keeper")?;
-    let mut work = as_account(
-        exe,
-        person,
-        None,
-        if server {
-            &["work", "--server"]
-        } else {
-            &["work"]
-        },
-    );
+    let mut work = as_account(exe, person, None, work_args(server));
     if let Some(why) = account::reaches_root(person) {
         eprintln!(
             "bots are off on this computer: {} can reach the runner's key, because {why}",
@@ -256,7 +247,16 @@ fn start(
     Ok((keep, work))
 }
 
-/// What the keeper is told (the worker is told the same, and then runs everything in a box): whether this computer is a server comes from root's own service file, never from the worker.
+/// What the worker is told: on a server, to run everything in a box.
+fn work_args(server: bool) -> &'static [&'static str] {
+    if server {
+        &["work", "--server"]
+    } else {
+        &["work"]
+    }
+}
+
+/// What the keeper is told: whether this computer is a server comes from root's own service file, never from the worker.
 fn keep_args(server: bool) -> &'static [&'static str] {
     if server {
         &["keep", "--server"]
@@ -489,7 +489,9 @@ mod tests {
     }
 
     #[test]
-    fn a_server_is_said_to_the_keeper() {
+    fn a_server_is_said_to_both_halves() {
+        assert_eq!(work_args(true), ["work", "--server"]);
+        assert_eq!(work_args(false), ["work"]);
         assert_eq!(keep_args(true), ["keep", "--server"]);
         assert_eq!(keep_args(false), ["keep"]);
     }
