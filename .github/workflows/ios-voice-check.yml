@@ -2,11 +2,11 @@
 name: iPhone voice check
 on:
   push:
-    branches: [torvalds/mail-voice-ios-check-2]
+    branches: [torvalds/mail-voice-ios-check]
 permissions:
   contents: read
 concurrency:
-  group: ios-voice-check-2
+  group: ios-voice-check
   cancel-in-progress: true
 jobs:
   check:
