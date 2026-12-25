@@ -10,7 +10,8 @@
  *  2. the button enabled with nobody picked → "nobody picked";
  *  3. `kept` treated as null → "still open";
  *  4. `handedTo` answering null → "says who has it";
- *  5. `onGone` dropped after Mark as unread → "unread".
+ *  5. `onGone` dropped after Mark as unread → "unread";
+ *  6. the held-key and catching-up check dropped → "Return picks".
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -118,7 +119,7 @@ test("one that would not go says why, still open with who was picked", async () 
 test("one that went but is still open here says so, and can't be handed over twice", async () => {
   await openTopic();
   await openPicker();
-  mail.api.hand = async () => ({ ok: true, thread: "doc-x:t_x", chat: "pos-x", at: new Date(1).toISOString(), open: true });
+  mail.api.hand = async () => ({ ok: true, chat: "pos-x", open: true });
   await press(options()[0]!.dataset.testid!);
   await press("agent-mail-hand-do");
   expect(find("agent-mail-hand")!.textContent).toContain("still open here");
@@ -149,6 +150,33 @@ test("the arrows move the choice from the search", async () => {
   const field = find("agent-mail-hand-q")!;
   await act(async () => void field.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })));
   expect(options()[0]!.getAttribute("aria-checked")).toBe("true");
+});
+
+test("Return picks the first, then hands it over, but never while the search is catching up or the key is held", async () => {
+  await openTopic();
+  await openPicker();
+  const said: string[] = [];
+  mail.api.hand = async ({ name }) => (said.push(name), { ok: false, problem: "No" });
+  const field = find("agent-mail-hand-q")! as HTMLInputElement;
+  const enter = async (repeat = false) => {
+    await act(async () => void field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true })));
+    await settle();
+  };
+  const type = (words: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, words);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await enter();
+  expect(options()[0]!.getAttribute("aria-checked")).toBe("true");
+  await enter(true);
+  await type("zz");
+  await enter();
+  expect(said).toEqual([]);
+  await type("");
+  await settle();
+  await enter();
+  expect(said).toHaveLength(1);
 });
 
 test("Mark as unread goes back to the list, where the topic is unread", async () => {

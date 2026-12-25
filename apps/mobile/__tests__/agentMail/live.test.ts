@@ -212,6 +212,10 @@ describe("asking the gateway", () => {
     expect(await mail.hand({ thread: "n1:t_1", chat: newChatWith("pos-3"), name: "Marlow" })).not.toHaveProperty("open");
     answer = { ...answer, body: { ...(answer.body as object), open: true } };
     expect(await mail.hand({ thread: "n1:t_1", chat: "c", name: "Marlow" })).toMatchObject({ ok: true, open: true });
+    // Saved, and the server can't say where: it is handed over all the same.
+    answer = { status: 200, body: { ok: true, thread: null, chat: null, at: AT } };
+    expect(await mail.hand({ thread: "n1:t_1", chat: "c", name: "Marlow" })).toEqual({ ok: true, chat: null });
+    sent.pop();
     expect(sent).toEqual([
       { ask: "chats", view: "team", next: "n2" },
       { ask: "threads", chat: "c", closed: true },

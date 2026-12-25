@@ -591,7 +591,7 @@ export class MailStore {
     if (!said.ok) return said;
     this.set({ people: this.meet(said.people) });
     this.moved(thread, from);
-    if (this.state.threads[said.chat] !== undefined) void this.readThreads(said.chat);
+    if (said.chat !== null && this.state.threads[said.chat] !== undefined) void this.readThreads(said.chat);
     return said;
   }
   private readonly moved = (thread: string, chat: string | undefined) =>

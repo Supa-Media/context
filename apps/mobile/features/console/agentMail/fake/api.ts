@@ -294,7 +294,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         threads.push(made);
         put(held, { at, from: ME, to: sidesOf(held.chat).find((id) => id !== ME)!, kind: "close", text: `Handed to ${name} (answer: https://app.example/mail/harbor/${noteOf(made)}?thread=${made.thread.split(":")[1]})`, reply_to: null });
         Object.assign(held, { closed: true, closed_by: ME, waiting_on: null });
-        return { ok: true, thread: made.thread, chat, at };
+        return { ok: true, chat };
       }),
     closed: (next) =>
       answer(`closed${next ? `:${next}` : ""}`, () => {

@@ -137,9 +137,12 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       return said.ok ? null : said.problem;
     },
     hand: async ({ thread, chat, name }) => {
-      let open = false;
-      const said = await act({ hand: { thread, ...startOf(chat), name } }, NOT_HANDED, MAY_HAVE_HANDED, (body) => void (open = (body as { open?: unknown } | null)?.open === true));
-      return said.ok && open ? { ...said, open: true } : said;
+      let body: { ok?: unknown; open?: unknown } | null = null;
+      const said = await act({ hand: { thread, ...startOf(chat), name } }, NOT_HANDED, MAY_HAVE_HANDED, (heard) => void (body = heard as typeof body));
+      const { ok, open } = (body as { ok?: unknown; open?: unknown } | null) ?? {};
+      // It went wherever the server says so, even where it can't say which chat it is in.
+      if (!said.ok && ok !== true) return { ok: false, problem: said.problem };
+      return { ok: true, chat: said.ok ? said.chat : null, ...(said.ok ? { people: said.people } : {}), ...(open === true ? { open: true } : {}) };
     },
     closed: async (next) => wire.closed(await read({ ask: "closed" }, next)),
     reopenAsks: (asks) => settle({ reopen: asks }, NOT_REOPENED),

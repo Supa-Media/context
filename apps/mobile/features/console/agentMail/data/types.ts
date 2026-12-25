@@ -230,8 +230,8 @@ export interface ChatAt {
 /** What a send answers: the thread it landed in, or why it did not go. */
 export type Sent = { ok: true; thread: string; chat: string; at: string; people?: PeopleMap } | { ok: false; problem: string; /** No answer came, so it may have gone. */ lost?: true };
 
-/** What handing a thread over answers: where it is now. `open`: the old one would not close. */
-export type Handed = Sent & { open?: true };
+/** What handing a thread over answers: the chat it is in now, null where it went and the server can't say which. `open`: the old one would not close. */
+export type Handed = { ok: true; chat: string | null; open?: true; people?: PeopleMap } | { ok: false; problem: string };
 
 /** What one ask came to. */
 export interface AskResult {

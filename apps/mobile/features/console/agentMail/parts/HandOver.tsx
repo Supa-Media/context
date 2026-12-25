@@ -130,13 +130,18 @@ export function HandOver({ api, me, inIt, yours, anchor, onHand, onLate, onDismi
           value={q}
           onChangeText={setQ}
           onKeyPress={(event) => {
-            const { key } = event.nativeEvent;
+            const { key, repeat } = event.nativeEvent as { key: string; repeat?: boolean };
             if (key === "Escape") return onDismiss();
-            if (key !== "ArrowDown" && key !== "ArrowUp") return;
+            if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Enter") return;
+            // The field would let go of the keyboard after Return, and the next one would do nothing.
             (event as unknown as { preventDefault?: () => void }).preventDefault?.();
+            if (key === "Enter") {
+              // Held down, or over a list the search has not caught up with, it could hand this to the wrong one.
+              if (repeat === true || answer?.q !== words) return;
+              return picked === null ? step(1) : void hand();
+            }
             step(key === "ArrowDown" ? 1 : -1);
           }}
-          onSubmitEditing={() => (picked === null ? step(1) : void hand())}
           autoFocus
           autoCorrect={false}
           placeholder="Search people and bots"
