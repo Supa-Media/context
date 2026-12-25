@@ -15,7 +15,9 @@ typecheck, the architecture check, the gateway's integration suite when the
 gateway or what it is built from changed (most of the privacy and tenant
 isolation tests, about ten seconds), the Convex deploy typecheck when a change
 touches the convex list in `.github/change-filters.yml`, and the gateway,
-mobile and Convex tests the change reaches, up to precheck's caps. It is the only name branch protection
+mobile and Convex tests the change reaches, up to precheck's caps. It also refuses new slow
+patterns and new code at launch (`scripts/check-app-speed.mjs`,
+[instant screens](../../design/instant-screens.md)). It is the only name branch protection
 requires.
 
 A change to the title, the description or a label starts a new Merge check and

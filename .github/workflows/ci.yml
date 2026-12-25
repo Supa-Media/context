@@ -482,6 +482,11 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm typecheck
 
+      # Slow patterns and the code loaded at launch, the check `pnpm check` runs before a merge
+      # (docs/design/instant-screens.md). Here too, since two merges that each fit can be over together.
+      - name: The app has not grown slower
+        run: node --test scripts/check-app-speed.test.mjs && node scripts/check-app-speed.mjs
+
   # The Convex deploy's own `tsc` reads gateway JSDoc through fileOps.ts; the package
   # `tsc` does not, so a stranded `@param` block once passed PR CI and broke staging.
   convex-deploy-typecheck:
