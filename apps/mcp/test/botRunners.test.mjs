@@ -6,6 +6,8 @@
  *
  * Sabotage record (Dec 24 2026): with the unlent check, "any means my own", the only-my-computers filter, the unread
  * error, the least-busy order, the box's closed gate or its card's tools taken out, one test each here fails.
+ * (Dec 25 2026): the same with a login counted on a computer that isn't kept, one whose runner can't pass requests on, for
+ * a tool that isn't installed or that only a colleague has a login for, or with the person's approval not asked about.
  */
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
@@ -82,6 +84,8 @@ test("a bot's box is closed to Tex for any card but one on Tex with our own mode
   for (const lines of [{ harness: "claude-code" }, { harness: "codex", billing: "subscription" }, COMPUTER, { only_my_computers: "on" }]) assert.equal((await box(lines)).closed, "off", JSON.stringify(lines));
   // Without a grant for each run, one helper's would end another's.
   assert.equal((await box({}, ["bots.on-tex"])).closed, "off");
+  // Our cloud's box is for our own bots: anyone else's helpers run on a computer of their own.
+  assert.equal((await box({}, ON.filter((flag) => flag !== "bots.helpers-box"))).closed, "off");
   // Codex signed in beside Claude Code: named only where the card falls back to it.
   const both = async (lines) => {
     const s = await setup({ lines, environment: environmentNote(), signedIn: true });
@@ -129,6 +133,35 @@ test("a bot that needs secrets is offered only a computer kept for its person's 
   // An environment that is gone or broken closes it as it closes every other.
   const gone = await setup({ lines: { ...COMPUTER, environment: "web" }, computers: { srv: kept } });
   assert.equal(byId(await gone.runners(runOf("ledger", { flags })))["computer:srv"].closed, "badEnvironment");
+});
+
+test("a server nothing is signed in on is offered for the tools its person's environment has a login for, once they approved the bot", async () => {
+  const flags = [...ON, "bots.dedicated-computers", "bots.computer-logins"];
+  const tools = [{ name: "claude", installed: true, signedIn: false }, { name: "codex", installed: true, signedIn: false }];
+  const server = { ...NODE_FACTS, tools, loginForwarder: true, sizedRuns: true, memoryMb: 65_536 };
+  const kept = { bots: "mine", dedicated: true };
+  const key = (createdBy, host, header) => ({ meta: { createdBy, runnerNetwork: { environment: "web", host, header, scheme: "" } } });
+  const s = await setup({
+    lines: COMPUTER,
+    environment: environmentNote(),
+    computers: { srv: { patch: kept, facts: server }, old: { patch: kept, facts: { ...server, loginForwarder: false } }, bare: { patch: kept, facts: { ...server, tools: [{ ...tools[0], installed: false }] } }, mac: { facts: server } },
+  });
+  // Nora's key for Claude, and Kim's for OpenAI in an environment of the same name.
+  s.deps.listVault = async () => [key(NORA, "api.anthropic.com", "x-api-key"), key(KIM, "api.openai.com", "Authorization")];
+  const said = async (on = flags) => Object.fromEntries((await s.runners(runOf("ledger", { flags: on }))).filter(({ place }) => place === "computer").map(({ computer, engines, closed }) => [computer, [engines, closed]]));
+  // Not approved, a start there is refused, so it is closed here. It is no lasting reason: the thread waits for the yes.
+  assert.deepEqual((await said()).srv, [["claude-code"], "loginApproval"]);
+  assert.ok(!nodeRunner.LASTING.includes("loginApproval"));
+  const { version } = s.asked.at(-1)[2];
+  s.m.machines.logins.approve(NORA, "ledger", version);
+  // Only the tool Nora has a login for, only where the runner passes requests on, and only on a computer kept for her bots.
+  assert.deepEqual(await said(), { srv: [["claude-code"], null], old: [[], "runnerTooOld"], bare: [[], null], mac: [[], "needsSecrets"] });
+  // Names of tools alone went to the object, and no host or login came back.
+  assert.deepEqual(s.asked.at(-1)[2].loginTools, ["claude"]);
+  assert.ok(!JSON.stringify(await s.runners(runOf("ledger", { flags }))).includes("anthropic"));
+  // With the switch off nothing of this is asked, and only what is signed in counts.
+  assert.deepEqual((await said(flags.slice(0, -1))).srv, [[], null]);
+  assert.deepEqual(Object.keys(s.asked.at(-1)[2]).sort(), ["bot", "machineId"]);
 });
 
 test("a computer nobody lent to the bot is not there, and a colleague's only when the card names it", async () => {

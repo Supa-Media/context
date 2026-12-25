@@ -11,6 +11,7 @@ export function explicitWords(text, names = null) {
     .replaceAll("`about.md` with write when", "`about.md` with create_note or update_note when")
     .replaceAll("(manage visibility, share_link, website publish), and before every send", `(set_visibility, ${has("create_link") ? "create_link, " : ""}publish_website), and before any outbound message`)
     .replace(/To find every line that says something exactly[\s\S]*?the whole workspace is listed\./, "Pass prefix, a folder, to keep a search to that folder. It cannot list every exact match, so finding nothing is not proof that nothing is there.")
+    .replace('On their yes, manage { action: "join", args: { workspace, answer: "join" }, person_said: their words };', 'On their yes, join_workspace { workspace, answer: "join", person_said: their words };')
     .replaceAll("when you write, so", "when you call update_note, so")
     .replaceAll("as you learn it", "when the user requests keeping it");
 }

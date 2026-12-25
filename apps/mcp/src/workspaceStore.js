@@ -33,6 +33,7 @@ import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
+import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
 import { workspaceOpens } from "./workspaceStore/opens.js";
 import { workspaceHandles } from "./workspaceStore/handleCache.js";
@@ -73,6 +74,7 @@ import { sendBackoff } from "./workspaceStore/sendBackoff.js";
 import { createControlPlane } from "./controlPlane/index.js";
 import { isTexCall, texHost } from "./workspaceStore/texHost.js";
 import { countNoteWrite, countObjectCall, countHeavyStatements, countObjectCost, objectCaller } from "./observability/callCounts.js";
+import { heldObject } from "./observability/heldObject.js";
 import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
@@ -142,6 +144,8 @@ export class WorkspaceStore {
     this.texSide = null;
     // The rows each call reads and writes, counted (`observability/sqlMeter.js`).
     this.meter = null;
+    // Which call held this object for a second or more, logged (`observability/heldObject.js`).
+    this.held = heldObject({ later: (work) => this.state.waitUntil?.(work), workspaceId: () => this.store?.rows.workspaceId() ?? null });
   }
 
   /** What one call cost this object, written as it ends (`countObjectCost`). Never throws. */
@@ -149,6 +153,8 @@ export class WorkspaceStore {
     try {
       const { read, written, heavy } = this.meter?.take() ?? { read: 0, written: 0, heavy: [] };
       countObjectCost(this.env, this.state.id?.toString?.(), op, caller, Date.now() - started, read, written);
+      // The alarm's steps are watched from their start (`runAlarm`), not here.
+      if (!op.startsWith("alarm.")) this.held.ended(op, caller, started, read);
       if (heavy.length > 0) countHeavyStatements(this.env, this.state.id?.toString?.(), op, heavy);
     } catch {
       // Counting never fails a call.
@@ -248,9 +254,9 @@ export class WorkspaceStore {
       // The control plane's tree listing, kept until anything here changes (`workspaceStore/treeFilesCache.js`).
       treeFiles: treeFilesCache({ env: this.env }),
       // A word index over that text, so a search is one call here (`workspaceStore/searchIndex.js`).
-      search: workspaceSearch(sql, { rows, objects }),
+      search: workspaceSearch(sql, { rows, objects, together: allOrNone(this.state.storage) }),
       // Its own meaning index (`workspaceStore/meaningIndex.js`), built with the model this Worker is bound to.
-      meaning: workspaceMeaning(sql, { rows, objects, embed: bindingEmbedder(this.env?.AI) }),
+      meaning: workspaceMeaning(sql, { rows, objects, embed: bindingEmbedder(this.env?.AI), together: allOrNone(this.state.storage) }),
       // How often each note is opened, by people and by AI clients, for search to rank by (`workspaceStore/opens.js`).
       opens: workspaceOpens(sql),
       // "A change is coming" (`workspaceStore/marks.js`): left by a writer before it changes the tree in Convex.
@@ -634,6 +640,8 @@ export class WorkspaceStore {
       notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, tex: (forTex) => machineEvent(this.env, forTex) }),
     });
     this.store.machineSockets = this.machines;
+    // The person's own Mac while it is online, asked for its Messages (`workspaceStore/macSockets.js`).
+    this.store.macSockets = this.macs = macSockets(this.state, sql);
     // Bots whose cards say `runs_on: computer`: one pending row each, run on a lent computer (`botRunner/machineRun.js`).
     // The gate's half is loaded when a run first starts: it reads the card as the bot's person, through this object's own calls.
     const computerGate = () => import("./botRunner/machineRunGate.js");
@@ -652,15 +660,15 @@ export class WorkspaceStore {
     });
     // Convex written behind each take-away access write, before the object reports it done (`controlPlane/accessMirror.js`).
     const mirror = async (workspaceId, change) => await createControlPlane(this.env).accessMirror(workspaceId, change);
-    watchMembers(this.store, this.access, this.env, { mirror });
-    watchPerson(this.store, this.access, { mirror });
+    watchMembers(this.store, this.access, this.env, { mirror, judgedAgain: () => tree.notice({ all: true }) });
+    watchPerson(this.store, this.access, { mirror, macs: this.macs });
     keepBotLogins(this.store, { later: (work) => this.state.waitUntil?.(work) });
     return this.store;
   }
 
   async fetch(request) {
     // The object's clock as the call begins: a timed write says how long its trip spent outside the op (`serveWrites.js`).
-    const arrived = Date.now();
+    const arrived = this.held.began();
     // Every call counted by op and caller, under this object's id (`observability/callCounts.js`).
     const tex = isTexCall(request);
     const op = opOf(request) ?? new URL(request.url).pathname.slice(1);
@@ -704,6 +712,7 @@ export class WorkspaceStore {
     if ((request.headers.get("Upgrade") || "").toLowerCase() === "websocket") {
       const path = new URL(request.url).pathname;
       if (path === "/machine") return this.machines.accept(request);
+      if (path === MAC_OBJECT_PATH) return this.macs.accept(request);
       if (path === MAIL_SOCKET_PATH) return this.mailLive.accept(request);
       return path === "/access" ? this.access.accept(request) : this.tree.accept(request);
     }
@@ -741,7 +750,7 @@ export class WorkspaceStore {
     // While it runs, a timed write says so (`serveWrites.js`): the alarm shares the object with the calls it overlaps.
     this.alarmRunning = true;
     this.alarmStarts = (this.alarmStarts ?? 0) + 1;
-    const started = Date.now();
+    const started = this.held.began({ isAlarm: true });
     try {
       await this.runAlarm();
     } finally {
@@ -762,20 +771,24 @@ export class WorkspaceStore {
     // Changes owed to Convex's mirror and to members' person objects go first, whenever any are owed. A send that could
     // not finish is tried again later, backing off (`retryLater`); a clean one starts the back-off again.
     if (store.mirror.count() > 0 || store.members.pending().length > 0) {
+      this.held.step("mirror");
       const flushed = (await store.flushMirror()).done;
       if (!flushed) await store.retryLater();
       step("mirror");
+      this.held.step("reach");
       const left = await flushReach(store);
       if (flushed && left === 0) store.retry.cleared();
       step("reach");
     }
     const tex = this.tex();
+    this.held.step("tex");
     await tex.alarm();
     step("tex");
     // Each job below runs only when its own time in the list has come (`workspaceStore/dueTimes.js`), then says when
     // it is next due. A job's failure is a code in the log, never a path, and never holds the next job back.
     const runIfDue = async (kind, event, work) => {
       if (!due.isDue(kind)) return;
+      this.held.step(kind);
       try {
         await work();
       } catch (error) {
@@ -807,19 +820,21 @@ export class WorkspaceStore {
     // The search indexes, after Tex's routines, so a build never holds a routine back. Grep's first: it waits on no
     // model. Its rows are its own point (`grepBuildSql`); what its pauses let in is counted with the steps after it.
     if (store.grepBuild !== undefined && due.isDue("grepindex")) {
+      this.held.step("grepindex");
       const { read, written } = await store.grepBuild.run();
       due.ran("grepindex");
       countObjectCost(this.env, this.state.id?.toString?.(), "alarm.grepindex", "alarm", Date.now() - stepStarted, read, written);
       stepStarted = Date.now();
     }
     await runIfDue("index", "index_build_failed", () => store.indexBuild.run());
+    this.held.step("arm");
     tex.arm();
     step("arm");
   }
 
 
   async webSocketMessage(ws, raw) {
-    const started = Date.now();
+    const started = this.held.began();
     try {
       return await this.frame(ws, raw);
     } finally {
@@ -833,6 +848,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return (countObjectCall(this.env, id, "frame.tex", "socket"), this.tex().message(ws, raw));
     if (this.access.owns(ws)) return (countObjectCall(this.env, id, "frame.access", "socket"), await this.access.message(ws, raw));
     if (this.machines.owns(ws)) return (countObjectCall(this.env, id, "frame.machine", "socket"), await this.machines.message(ws, raw));
+    if (this.macs.owns(ws)) return (countObjectCall(this.env, id, "frame.mac", "socket"), this.macs.message(ws, raw));
     if (this.mailLive.owns(ws)) return (countObjectCall(this.env, id, "frame.mail", "socket"), await this.mailLive.message(ws, raw));
     countObjectCall(this.env, id, "frame.tree", "socket");
     await this.tree.message(ws, raw);
@@ -843,6 +859,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return closeQuietly(ws);
     if (this.access.owns(ws)) return this.access.closed(ws);
     if (this.machines.owns(ws)) return await this.machines.closed(ws);
+    if (this.macs.owns(ws)) return this.macs.closed(ws);
     if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }
@@ -852,6 +869,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return closeQuietly(ws);
     if (this.access.owns(ws)) return this.access.closed(ws);
     if (this.machines.owns(ws)) return await this.machines.closed(ws);
+    if (this.macs.owns(ws)) return this.macs.closed(ws);
     if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }

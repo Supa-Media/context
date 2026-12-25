@@ -253,3 +253,111 @@ test("a join whose note cannot be named is told to try again, and the room keeps
   assert.ok(answer.status >= 400, String(answer.status));
   assert.deepEqual(await room.readLog(), [WORDS]);
 });
+
+/** Live sync's join, as the app makes it: it reads the note, then names the document it holds. */
+async function joinLive(documentId, path = NOTE) {
+  const named = documentId === undefined ? "" : `&documentId=${documentId}`;
+  const answer = await send(`/presence?note=${path}&collaboration=2${named}`, { headers: { Upgrade: "websocket" } });
+  assert.equal(answer.status, 200, await answer.text());
+  const socket = pairs.at(-1);
+  return { socket, welcome: socket.frames().find((frame) => frame.t === "welcome") };
+}
+
+async function documentAt(path) {
+  const answer = await send("/collaboration", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path }) });
+  const body = await answer.json();
+  assert.equal(answer.status, 200, JSON.stringify(body));
+  return body.documentId;
+}
+
+/** The two frames a live-sync member sends its room. */
+async function showCaretAndTex(socket) {
+  await room.webSocketMessage(socket, JSON.stringify({ t: "cursor", a: 3, h: 3 }));
+  await room.webSocketMessage(socket, JSON.stringify({ t: "tex", th: "abcd1234", s: "run", o: 0, x: "made-up words" }));
+}
+const kinds = (socket) => socket.frames().map((frame) => frame.t);
+
+for (const how of ["row moved", "row gone"]) {
+  for (const next of ["live sync", "the older way"]) {
+    test(`a live-sync socket stays with its own note (${how}, next opened by ${next})`, async () => {
+      const first = await joinLive(await documentAt(NOTE));
+      await secondNote(how);
+
+      const second = next === "live sync" ? await joinLive(await documentAt(NOTE)) : await join();
+      await showCaretAndTex(first.socket);
+      const heard = kinds(second.socket);
+      assert.deepEqual([heard.includes("cursor"), heard.includes("tex")], [false, false]);
+      assert.deepEqual(second.welcome.members.map((member) => member.id), [second.welcome.you]);
+      assert.equal(first.socket.closed.at(-1)?.code, CLOSE_REFUSED);
+    });
+  }
+}
+
+test("live sync starts another note with an empty room", async () => {
+  const first = await join();
+  await type(first.socket);
+  await secondNote("row moved");
+  const second = await joinLive(await documentAt(NOTE));
+  assert.equal(second.welcome.members.length, 1);
+  assert.equal(first.socket.closed.at(-1)?.code, CLOSE_REFUSED);
+  assert.deepEqual(await room.readLog(), []);
+});
+
+test("one note's live-sync and older sockets sit together, through a reconnect", async () => {
+  const older = await join();
+  await type(older.socket);
+  const documentId = await documentAt(NOTE);
+  const live = await joinLive(documentId);
+  await leave(live.socket);
+  const back = await joinLive(documentId);
+  // An older app window names no document.
+  const unnamed = await joinLive();
+  assert.equal(unnamed.welcome.members.length, 3);
+  await showCaretAndTex(back.socket);
+  for (const { socket } of [older, unnamed]) {
+    assert.deepEqual(kinds(socket).filter((kind) => kind === "cursor" || kind === "tex"), ["cursor", "tex"]);
+  }
+  for (const { socket } of [older, back, unnamed]) assert.deepEqual(socket.closed, []);
+  assert.deepEqual(await room.readLog(), [WORDS]);
+});
+
+test("live sync joins only where its document is", async () => {
+  const documentId = await documentAt(NOTE);
+  await secondNote("row moved");
+  const stale = await send(`/presence?note=${NOTE}&collaboration=2&documentId=${documentId}`, { headers: { Upgrade: "websocket" } });
+  assert.equal(stale.status, 409);
+  await joinLive(documentId, "areas/final.md");
+});
+
+test("live sync leaves nothing stored in an empty room", async () => {
+  const live = await joinLive(await documentAt(NOTE));
+  assert.equal(await runtime.state.storage.get("note"), "0199a000-0000-7000-8000-000000000001");
+  await leave(live.socket);
+  await room.alarm();
+  assert.equal(await runtime.state.storage.get("note"), undefined);
+});
+
+test("live sync is seated by the id read before its document", async () => {
+  const documentId = await documentAt(NOTE);
+  const get = object.objects.get;
+  let reads = 0;
+  let swapAt = null;
+  let swapped = null;
+  object.objects.get = (key, ...rest) => {
+    const found = get.call(object.objects, key, ...rest);
+    if (key.includes("/heads/notes/") && ++reads === swapAt) swapped = secondNote("row moved");
+    return found;
+  };
+  // One join to count the reads; the next one's last read, the document check, answers just before the change.
+  await leave((await joinLive(documentId)).socket);
+  assert.ok(reads > 0);
+  swapAt = reads * 2;
+  const first = await joinLive(documentId);
+  object.objects.get = get;
+  assert.notEqual(swapped, null);
+  await swapped;
+
+  const second = await joinLive(await documentAt(NOTE));
+  assert.equal(second.welcome.members.length, 1);
+  assert.equal(first.socket.closed.at(-1)?.code, CLOSE_REFUSED);
+});
