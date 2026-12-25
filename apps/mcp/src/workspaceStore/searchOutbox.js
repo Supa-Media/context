@@ -27,6 +27,15 @@ export const MAX_OUTBOX_PULL = 500;
 export const OUTBOX_KINDS = Object.freeze(["changed", "moved", "trashed", "erased", "wiped"]);
 /** Exact busy message for grep when SearchStore is catching up or cannot authorize (Urkel, SUPA-461). */
 export const SEARCH_BUSY_MESSAGE = "Search is catching up, so nothing was searched. Try again in a few seconds.";
+/** Gateway-only search split ops (also listed in `door.js` `GATEWAY_ONLY`). */
+export const SEARCH_SPLIT_OPS = Object.freeze({
+  OUTBOX_HEAD: "ws.search.outbox.head",
+  OUTBOX_PULL: "ws.search.outbox.pull",
+  OUTBOX_ACK: "ws.search.outbox.ack",
+  ROWS: "ws.search.rows",
+  READ: "ws.search.read",
+  AUTHORIZE: "ws.search.authorize",
+});
 
 const OUTBOX_TABLE = "ws_search_outbox";
 const META_TABLE = "ws_search_outbox_meta";
@@ -76,9 +85,9 @@ export function searchOutbox(sql) {
     )`,
     `CREATE TABLE IF NOT EXISTS ${META_TABLE} (
       id INTEGER PRIMARY KEY CHECK (id = 1),
-      trimmed_to INTEGER NOT NULL DEFAULT 0
+      trimmed_to INTEGER NOT NULL DEFAULT 0,
+      generation TEXT NOT NULL
     )`,
-    `INSERT INTO ${META_TABLE} (id, trimmed_to) SELECT 1, 0 WHERE NOT EXISTS (SELECT 1 FROM ${META_TABLE} WHERE id = 1)`,
     "CREATE INDEX IF NOT EXISTS ws_search_rows_key ON ws_rows (storage_key)",
     `CREATE TRIGGER IF NOT EXISTS ${TRIGGER_PREFIX}row_in AFTER INSERT ON ws_rows BEGIN
       INSERT INTO ${OUTBOX_TABLE} (row_id, kind, key, tex)
@@ -132,6 +141,10 @@ export function searchOutbox(sql) {
   const ensure = () => {
     if (!ready) {
       for (const statement of [...schema, ...textTriggers("objects", 0)]) sql.exec(statement);
+      const existing = all(sql.exec(`SELECT generation FROM ${META_TABLE} WHERE id = 1`))[0];
+      if (!existing) {
+        sql.exec(`INSERT INTO ${META_TABLE} (id, trimmed_to, generation) VALUES (1, 0, ?)`, crypto.randomUUID());
+      }
       ready = true;
     }
     if (!texReady && hasTable(sql, TEX_TABLES.objects)) {
@@ -140,14 +153,17 @@ export function searchOutbox(sql) {
     }
   };
 
-  const trimmedTo = () => Number(all(sql.exec(`SELECT trimmed_to FROM ${META_TABLE} WHERE id = 1`))[0]?.trimmed_to ?? 0);
+  const metaRow = () => {
+    const row = all(sql.exec(`SELECT trimmed_to, generation FROM ${META_TABLE} WHERE id = 1`))[0];
+    return { trimmedTo: Number(row?.trimmed_to ?? 0), generation: String(row?.generation ?? "") };
+  };
 
   const head = () => {
     ensure();
     const seqRow = Number(all(sql.exec("SELECT seq FROM sqlite_sequence WHERE name = ?", OUTBOX_TABLE))[0]?.seq ?? 0);
     const maxRow = Number(all(sql.exec(`SELECT COALESCE(MAX(seq), 0) AS m FROM ${OUTBOX_TABLE}`))[0]?.m ?? 0);
-    const trimmed = trimmedTo();
-    return { head: Math.max(seqRow, maxRow, trimmed), trimmedTo: trimmed };
+    const meta = metaRow();
+    return { head: Math.max(seqRow, maxRow, meta.trimmedTo), trimmedTo: meta.trimmedTo, generation: meta.generation };
   };
 
   const resolveKeyRows = (key, tex, cache) => {
@@ -178,16 +194,23 @@ export function searchOutbox(sql) {
      * If `after < trimmedTo` or `after > head`, a gap or reset occurred: returns `resync: true`
      * so the consumer performs a full resync instead of guessing.
      */
-    pull({ after = 0, limit = MAX_OUTBOX_PULL } = {}) {
+    pull({ after = 0, limit = MAX_OUTBOX_PULL, generation } = {}) {
       ensure();
       const cursor = after === undefined || after === null ? 0 : after;
       if (!Number.isSafeInteger(cursor) || cursor < 0) throw new WorkspaceRowRefused("outbox cursor must be a non-negative integer");
       const rawLimit = limit === undefined || limit === null ? MAX_OUTBOX_PULL : limit;
       if (!Number.isSafeInteger(rawLimit) || rawLimit < 1) throw new WorkspaceRowRefused("outbox limit must be a positive integer");
+      if (generation !== undefined && generation !== null && typeof generation !== "string") {
+        throw new WorkspaceRowRefused("outbox generation must be a string");
+      }
       const capped = Math.min(rawLimit, MAX_OUTBOX_PULL);
       const state = head();
-      if (cursor < state.trimmedTo || cursor > state.head) {
-        return { resync: true, head: state.head, trimmedTo: state.trimmedTo, nextAfter: state.head, more: false, entries: [] };
+      if (
+        (generation !== undefined && generation !== null && generation !== state.generation) ||
+        cursor < state.trimmedTo ||
+        cursor > state.head
+      ) {
+        return { resync: true, generation: state.generation, head: state.head, trimmedTo: state.trimmedTo, nextAfter: state.head, more: false, entries: [] };
       }
       const rows = all(sql.exec(`SELECT seq, row_id, kind, key, tex FROM ${OUTBOX_TABLE} WHERE seq > ? ORDER BY seq ASC LIMIT ?`, cursor, capped + 1));
       const more = rows.length > capped;
@@ -206,21 +229,27 @@ export function searchOutbox(sql) {
           }
         }
       }
-      return { resync: false, head: state.head, trimmedTo: state.trimmedTo, nextAfter, more, entries };
+      return { resync: false, generation: state.generation, head: state.head, trimmedTo: state.trimmedTo, nextAfter, more, entries };
     },
 
     /**
      * Acknowledge and trim outbox entries up to `upToSeq`.
      * Refuses a sequence beyond the current head so unwritten changes can never be skipped.
      */
-    ack(upToSeq) {
+    ack(upToSeq, generation) {
       ensure();
       if (!Number.isSafeInteger(upToSeq) || upToSeq < 0) throw new WorkspaceRowRefused("outbox ack must be a non-negative integer");
+      if (generation !== undefined && generation !== null && typeof generation !== "string") {
+        throw new WorkspaceRowRefused("outbox generation must be a string");
+      }
       const state = head();
+      if (generation !== undefined && generation !== null && generation !== state.generation) {
+        throw new WorkspaceRowRefused("outbox generation mismatch");
+      }
       if (upToSeq > state.head) throw new WorkspaceRowRefused("outbox ack exceeds current head");
       sql.exec(`DELETE FROM ${OUTBOX_TABLE} WHERE seq <= ?`, upToSeq);
       sql.exec(`UPDATE ${META_TABLE} SET trimmed_to = CASE WHEN trimmed_to < ? THEN ? ELSE trimmed_to END WHERE id = 1`, upToSeq, upToSeq);
-      return { trimmedTo: Math.max(state.trimmedTo, upToSeq), head: state.head };
+      return { trimmedTo: Math.max(state.trimmedTo, upToSeq), head: state.head, generation: state.generation };
     },
 
     /** Record an explicit workspace wipe entry on the outbox. */

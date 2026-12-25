@@ -194,7 +194,7 @@ export function readSearchBodies(sql, items, { texReady = false, includeText = t
  * Yields every `GREP_JUDGE_ROWS` rows so other requests are not starved.
  * Fails closed when no rules are held. Rejected candidates are silently omitted.
  */
-export async function authorizeSearchCandidates(store, judge, candidates, { yieldTo = yieldTurn, texReady = false } = {}) {
+export async function authorizeSearchCandidates(store, judgeOrFactory, candidates, { yieldTo = yieldTurn, texReady = false } = {}) {
   if (!Array.isArray(candidates) || candidates.length > MAX_AUTHORIZE_CANDIDATES) {
     throw new WorkspaceRowRefused(`authorize takes 0 to ${MAX_AUTHORIZE_CANDIDATES} candidates`);
   }
@@ -212,13 +212,19 @@ export async function authorizeSearchCandidates(store, judge, candidates, { yiel
       throw new WorkspaceRowRefused("each candidate needs rowId, path, and text etag");
     }
   }
+  const makeJudge = typeof judgeOrFactory === "function" ? judgeOrFactory : () => judgeOrFactory;
+  const judge = makeJudge();
   if (!judge || judge.clearance === null || judge.parsed === null) {
     return { served: false, reason: "no_rules" };
   }
   const sql = store.sql;
   const authorized = [];
+  let yielded = false;
   for (let at = 0; at < candidates.length; at += GREP_JUDGE_ROWS) {
-    if (at > 0) await yieldTo();
+    if (at > 0) {
+      yielded = true;
+      await yieldTo();
+    }
     const end = Math.min(at + GREP_JUDGE_ROWS, candidates.length);
     for (let index = at; index < end; index += 1) {
       const candidate = candidates[index];
@@ -230,7 +236,28 @@ export async function authorizeSearchCandidates(store, judge, candidates, { yiel
       authorized.push({ rowId: live.rowId, path: live.path, etag: live.etag, index });
     }
   }
-  return { served: true, authorized, checked: candidates.length };
+  // Final synchronous pass with NO awaits: catch any mark opened, rules changed, or row moved/deleted/changed
+  // while earlier slices yielded.
+  if (store.marks?.behind?.() === true) {
+    return { served: false, behind: true };
+  }
+  let finalAuthorized = authorized;
+  if (yielded) {
+    const finalJudge = makeJudge();
+    if (!finalJudge || finalJudge.clearance === null || finalJudge.parsed === null) {
+      return { served: false, reason: "no_rules" };
+    }
+    finalAuthorized = [];
+    for (const entry of authorized) {
+      const live = liveNoteAt(sql, entry.rowId, { texReady });
+      if (live === null) continue;
+      if (live.path !== entry.path || live.etag !== entry.etag) continue;
+      if (!finalJudge.sees(live.row)) continue;
+      if (isEncryptedAt(sql, live)) continue;
+      finalAuthorized.push(entry);
+    }
+  }
+  return { served: true, authorized: finalAuthorized, checked: candidates.length };
 }
 
 /**
@@ -241,8 +268,10 @@ export async function authorizeSearchCandidates(store, judge, candidates, { yiel
 export function finalizeGrepRound({ authorized, roundsExhausted = false, nextCursor = null }) {
   const safe = Array.isArray(authorized) ? authorized : [];
   if (roundsExhausted && safe.length === 0) {
-    return { busy: true, error: SEARCH_BUSY_MESSAGE, notes: [], cursor: null };
+    return { busy: true, error: SEARCH_BUSY_MESSAGE, notes: [], cursor: null, incomplete: true };
   }
-  const cursor = nextCursor !== null && safe.some((row) => row.path === nextCursor) ? nextCursor : null;
-  return { busy: false, notes: safe, cursor };
+  const safeNext = nextCursor !== null && safe.some((row) => row.path === nextCursor) ? nextCursor : null;
+  const lastAuthorizedPath = typeof safe.at(-1)?.path === "string" ? safe.at(-1).path : null;
+  const cursor = safeNext ?? (roundsExhausted ? lastAuthorizedPath : null);
+  return { busy: false, notes: safe, cursor, incomplete: roundsExhausted };
 }
