@@ -126,7 +126,10 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const card = notes.find((note) => note.path === bot.card.path)?.properties ?? {};
   // A bot on Tex's system, for a reader with the flag: no runner or webhook speaks for it (`TexBotView.tsx`).
   const tex = useTexBot(bot, card, run);
-  const managedCard = settings.runsOn === "cloudflare";
+  // A bot on a lent computer (`runs_on: computer`) is Context's to start too, so its status is the gateway's
+  // (docs/decisions/app-and-console/computers.md).
+  const computerCard = settings.runsOn === "computer";
+  const managedCard = settings.runsOn === "cloudflare" || computerCard;
   const managed = live !== null && managedCard;
   // The numbered steps show under More settings only once the status line's fix asks for them (Set it up again, Show it).
   const [stepsShown, setStepsShown] = useState(false);
@@ -167,18 +170,18 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const wrong =
     asking ||
     (managed
-      ? !live.run.health.ok || (live.run.state === "paused" && !paused) || (health?.bad === true && !paused && live.run.state !== "running")
+      ? !live.run.health.ok || (!paused && (live.place?.waiting ?? null) !== null) || (live.run.state === "paused" && !paused) || (health?.bad === true && !paused && live.run.state !== "running")
       : managedCard && run !== undefined
         ? true
         : health !== undefined && !paused && (health.bad || health.state === "not set up" || health.state === "not checking"));
   const rows: Omit<BotRunRowsProps, "only"> | null =
     live === null || run === undefined
       ? null
-      : { onSwitched: (value) => setSaved({ slug: bot.slug, run: value }), slug: bot.slug, run: settings, environment: bot.environment ?? null, sealedKey: live.key, io: run, write: writeRun, onSealed: runner.sealed, environments: environmentsIn(environmentFolderOf(bot.card.path), notes), ...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment }), workspace: live.run.workspace, fresh: runner, ask, readOnly: !editsCaps };
+      : { onSwitched: (value) => setSaved({ slug: bot.slug, run: value }), slug: bot.slug, mine: bot.mine, run: settings, environment: bot.environment ?? null, sealedKey: live.key, io: run, write: writeRun, onSealed: runner.sealed, environments: environmentsIn(environmentFolderOf(bot.card.path), notes), ...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment }), workspace: live.run.workspace, fresh: runner, ask, readOnly: !editsCaps };
   const manual = managed && editsCaps && live.manual === true && live.run.state !== "paused" && live.run.state !== "off" ? run : undefined;
 
   const base: BotView = {
-    status: statusOf(managed ? live.run : null, managedCard ? null : (health ?? null), paused),
+    status: statusOf(managed ? live.run : null, managedCard ? null : (health ?? null), paused, live?.place ?? null),
     ...(wrong
       ? { trouble: <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={asking} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={showMore} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} /> }
       : {}),
@@ -222,7 +225,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     ...(openPage === undefined ? [] : [{ label: `${bot.name}’s full page`, onPress: openPage, testID: "bot-panel-page" }]),
     ...(lastRun === null ? [] : [{ label: "Last run", onPress: () => open(lastRun), testID: "bot-panel-last-run" }]),
   ];
-  const kind = tex !== null ? (bot.mine ? "Your bot" : bot.whose ? `${bot.whose}’s bot` : "Bot") : botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managedCard ? HARNESS_LABEL[settings.harness] : null, hooked, whose: bot.mine ? null : bot.whose || null });
+  const kind = tex !== null ? (bot.mine ? "Your bot" : bot.whose ? `${bot.whose}’s bot` : "Bot") : botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managedCard ? HARNESS_LABEL[settings.harness] : null, ...(computerCard ? { computer: true } : {}), hooked, whose: bot.mine ? null : bot.whose || null });
 
   return (
     <View style={[styles.panel, { width: "100%", maxWidth: width }]} testID="bot-panel">

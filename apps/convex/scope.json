@@ -558,7 +558,7 @@
     "/gateway/builtin-model/share", "/gateway/builtin-model/usage", "/gateway/calendar/days", "/gateway/calendar/event", "/gateway/chat/recent", "/gateway/chat/send",
     "/gateway/chat/spaces", "/gateway/clients/get", "/gateway/clients/register", "/gateway/codes/consume", "/gateway/connect/apps", "/gateway/connect/call",
     "/gateway/connect/request", "/gateway/dreams/start", "/gateway/email/draft", "/gateway/email/read", "/gateway/email/search", "/gateway/email/send",
-    "/gateway/feedback", "/gateway/forms/notify", "/gateway/gmail-push/landed", "/gateway/gmail-push/mailboxes", "/gateway/gmail-push/renew", "/gateway/grant-reader",
+    "/gateway/feedback", "/gateway/forms/notify", "/gateway/gmail-push/landed", "/gateway/gmail-push/mailboxes", "/gateway/gmail-push/renew",
     "/gateway/grants/create", "/gateway/grants/revoke", "/gateway/grants/rotate", "/gateway/grants/tools-listed", "/gateway/group/hold", "/gateway/group/share",
     "/gateway/ingest/binding", "/gateway/ingest/note-ids/adopt", "/gateway/ingest/note-ids/lookup", "/gateway/ingest/note-ids/wrote", "/gateway/ingest/record", "/gateway/ingest/resolve",
     "/gateway/jobs/create", "/gateway/jobs/open", "/gateway/jobs/report", "/gateway/links/create", "/gateway/links/list", "/gateway/links/revoke",

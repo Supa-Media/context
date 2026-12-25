@@ -57,17 +57,31 @@ export const DEVICE_MAIL_RHYTHM =
   "note's new mail, started again at every check; Codex, an automation every 30 minutes. Answer an ask with a note " +
   "to its sender.";
 
-export function joinedText(path, mailbox, events, again, job, device) {
+/** `next` is ChatGPT's wording of the calls (`mcp/chatgpt/orientation.js`); every other client gets the six tools'. */
+export function joinedText(path, mailbox, events, again, job, device, next) {
   const earlier = events.filter((event) => event.kind === "mail").length;
   const id = JSON.stringify(mailbox.mailboxId);
+  const at = JSON.stringify(path);
+  const calls = next
+    ? `Read new mail: ${next.readMail(at, id)}. Send: ${next.sendMail(at, id, EVERYONE)}`
+    : `Read new mail: fetch { id: ${at}, args: { mail: "new" }, mailbox: ${id} }. ` +
+      `Send: write { path: ${at}, action: "mail", args: { text, to, topic }, mailbox: ${id} }, to "${EVERYONE}" or a name; answer a thread with args: { text, reply_to: "<thread>" } instead of topic.`;
   return [
     `mail: ${again ? "already joined" : "joined"} as ${mailbox.name}. mailbox: ${mailbox.mailboxId}`,
     `Pass mailbox: ${id} on every Context call from now on, whatever the tool; each answer then ends with a line when mail is new for you.`,
-    `Read new mail: fetch { id: ${JSON.stringify(path)}, args: { mail: "new" }, mailbox: ${id} }. ` +
-      `Send: write { path: ${JSON.stringify(path)}, action: "mail", args: { text, to, topic }, mailbox: ${id} }, to "${EVERYONE}" or a name; answer a thread with args: { text, reply_to: "<thread>" } instead of topic.`,
+    calls,
     earlier
-      ? `${earlier} message${earlier === 1 ? " was" : "s were"} sent before you joined; read them with args: { mail: "all" }.`
+      ? `${earlier} message${earlier === 1 ? " was" : "s were"} sent before you joined; read them with ${next ? `read_note and mail: "all"` : `args: { mail: "all" }`}.`
       : "No mail yet. If you lead this work, send the first message: what each of you does, and the deadline.",
     ...(job ? [JOB_MAIL_RHYTHM] : device ? [DEVICE_MAIL_RHYTHM, CHECK_DEADLINE] : [CHECK_RHYTHM, CHECK_DEADLINE]),
   ].join("\n");
+}
+
+/** What a save says when it left out the note's mail, or carried it changed. */
+export function savedMailLines(kept, putBack, next) {
+  const sent = `mail is sent with ${next?.mailSentWith ?? "write action mail"}, never rewritten`;
+  return (
+    (kept ? `\nmail: this save left out the note's mail, so it was kept at the end; ${sent}` : "") +
+    (putBack ? `\nmail: this save carried the note's mail changed, so the note's own mail was put back; ${sent}` : "")
+  );
 }

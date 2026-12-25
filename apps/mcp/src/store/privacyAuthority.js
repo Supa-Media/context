@@ -16,6 +16,7 @@ import {
   PRIVACY_RULES_END,
   PrivacyOverrides,
   READER_NAMES,
+  effectiveVisibility,
   spliceRulesBlock,
   visibilityOf,
 } from "../privacy/engine.js";
@@ -29,8 +30,8 @@ import { readOnlyAt, readOnlyRow } from "./readOnlyRows.js";
  * @typedef {{etag: string, folders: FolderRule[], notes: NoteRule[], accessVersion: number, readOnly?: {folders: string[], notes: string[]}}} HeldRules
  * @typedef {Object} PrivacyAuthority
  * @property {HeldRules} rules the rules the control plane renders for this reader
- * @property {(change: {path: string, base: string, expectedVersion?: number, expectedRow?: string, kind?: string, grantees?: unknown}) => Promise<{ok: true, version: number}|{ok: false, code?: string}>} [setAccess]
- *   one row's base, from the access version held
+ * @property {(change: {path: string, base: string, expectedVersion?: number, expectedRow?: string, saw?: "team", kind?: string, grantees?: unknown}) => Promise<{ok: true, version: number}|{ok: false, code?: string}>} [setAccess]
+ *   one row's base, from the access version held; `saw` is the tier this request read the path at
  * @property {(change: {path: string, entries: Array<{handle?: string, email?: string, role: string}>}) => Promise<{ok: true, version: number}|{ok: false, code?: string}>} [addGrantees]
  *   people added to one row's list, owner only
  */
@@ -104,6 +105,16 @@ function inheritsTier(held, path, tier) {
 }
 
 /**
+ * `{saw: "team"}` where the rules held read `path` as `team` and `tier` is `team` too: whoever decides the write
+ * refuses it (`CONFLICT`) if the path no longer reads so. Nothing for a path read as anything else.
+ */
+function sawTeam(held, path, tier) {
+  if (tier !== "team") return {};
+  const { rules, overrides } = parsedRules(held);
+  return effectiveVisibility(path, rules, overrides) === "team" ? { saw: "team" } : {};
+}
+
+/**
  * The store with the access rules served from `authority`.
  *
  * @param {import("./index.js").ContextStore} store
@@ -132,10 +143,10 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
       held.folders.map((rule) => ({ prefix: rule.prefix, vis: rule.visibility })),
     );
     const base = !folder && tier !== "inherit" && tier === inherited ? "inherit" : tier;
-    const change = { path, base, ...(tier === "private" || tier === "team" ? { tier } : {}), ...(folder ? { kind: "folder" } : {}) };
+    const change = { path, base, ...(tier === "private" || tier === "team" ? { tier } : {}), ...sawTeam(held, path, tier), ...(folder ? { kind: "folder" } : {}) };
     let answer = await authority.setAccess({ ...change, expectedVersion: held.accessVersion });
-    // The version is the whole workspace's, so another row's change since this request began moves it. One row's
-    // base is the same write whatever else changed, so it is sent once more without the version rather than failing.
+    // The version is the whole workspace's, so another row's change since this request began moves it. It is sent once
+    // more without the version rather than failing; `saw` stays, so it lands only where this path reads as it did.
     if (answer?.ok !== true && answer?.code === "CONFLICT") answer = await authority.setAccess(change);
     if (answer?.ok !== true) return answer ?? { ok: false };
     const listKey = folder ? "folders" : "notes";

@@ -28,19 +28,13 @@ export interface TexBot {
   io: BotRunIO | undefined;
   /** Its person's computers: undefined while read, null when they couldn't be. */
   computers: readonly OwnComputer[] | null | undefined;
-  /** One of its sections holds the panel's one solid button (UI guide section 3), so Chat goes quiet. */
-  solid: boolean;
-  onWorkSolid: (on: boolean) => void;
-  onEditing: (on: boolean) => void;
 }
 
 /** What the panel needs of a bot on Tex's system, or null for every other bot and every reader without the flag. */
 export function useTexBot(bot: Bot | null, props: Record<string, unknown>, io: BotRunIO | undefined): TexBot | null {
   const on = useBotOnTex(props) && bot !== null;
   const computers = useOwnComputers(io, on && bot.mine);
-  const [workSolid, onWorkSolid] = useState(false);
-  const [editing, onEditing] = useState(false);
-  return on ? { bot, props, io, computers, solid: workSolid || editing, onWorkSolid, onEditing } : null;
+  return on ? { bot, props, io, computers } : null;
 }
 
 /** The one status its panel and its chat both say, and whether a message to it has to wait. */
@@ -63,12 +57,11 @@ export function texBotView(tex: TexBot, view: BotView, { editable, write, rows }
     ...rest,
     status: { tone: now.tone, words: now.words },
     facts: [],
-    quietChat: tex.solid,
-    work: <TexBotWork key={tex.bot.slug} io={tex.io} bot={tex.bot} mayAct={editable} onSolid={tex.onWorkSolid} />,
+    work: <TexBotWork key={tex.bot.slug} io={tex.io} bot={tex.bot} mayAct={editable} />,
     settings: (
       <Section head="How it runs">
         <View style={styles.pad}>
-          <BotAnswersRows key={tex.bot.slug} bot={tex.bot.name} props={tex.props} computers={tex.computers} readOnly={!editable} write={write} onEditing={tex.onEditing} />
+          <BotAnswersRows key={tex.bot.slug} bot={tex.bot.name} props={tex.props} computers={tex.computers} readOnly={!editable} write={write} />
           {rows !== null && cloudMayAnswer ? <BotRunRows {...rows} run={{ ...rows.run, runsOn: "cloudflare" }} only={["environment"]} /> : null}
         </View>
       </Section>
@@ -78,7 +71,7 @@ export function texBotView(tex: TexBot, view: BotView, { editable, write, rows }
 }
 
 /** Its work list; nothing at all from a gateway that has no list to give. */
-function TexBotWork({ io, bot, mayAct, onSolid }: { io: BotRunIO | undefined; bot: Bot; mayAct: boolean; onSolid: (on: boolean) => void }) {
+function TexBotWork({ io, bot, mayAct }: { io: BotRunIO | undefined; bot: Bot; mayAct: boolean }) {
   const { work, act, reload } = useBotWork(io, bot.slug);
   if (work.state === "none") return null;
   return (
@@ -89,7 +82,7 @@ function TexBotWork({ io, bot, mayAct, onSolid }: { io: BotRunIO | undefined; bo
         ) : work.state === "failed" ? (
           <EmptyState headline="Couldn't read its work" detail={work.why} action={{ label: "Try again", onPress: () => void reload(), testID: "bot-work-again" }} testID="bot-work-failed" />
         ) : (
-          <BotWorkList bot={bot.name} items={work.items} mayAct={mayAct} act={act} onSolid={onSolid} />
+          <BotWorkList bot={bot.name} items={work.items} mayAct={mayAct} act={act} />
         )}
       </View>
     </Section>

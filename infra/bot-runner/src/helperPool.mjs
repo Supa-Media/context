@@ -241,6 +241,9 @@ async function execute(command, input, children, usage, stats, save, model, deta
   }
 }
 
+/** What marks every process of a helper, in its environment, so one left behind can be found (`texPool.mjs` `reap`). */
+export const helperTag = (dir, group) => `${dir}:${group}`;
+
 /** Kills every running helper and records why, so its failure says it was stopped rather than that it crashed. */
 function stopAll(children, why) {
   for (const child of children) {
@@ -362,7 +365,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         const noted = Promise.resolve(notes?.start({ group, model, tasks })).catch(() => null);
         const job = noted.then((note) => { shown = note; return execute(command, input + stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
           ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
-          : ""), children, usage, stats, save, model, detail, thread, { ...messageEnv(dir, note, group), ...record.env }, idleMs); })
+          : ""), children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ...messageEnv(dir, note, group), ...record.env }, idleMs); })
           .catch(() => ({ status: "failed", reason: "supervisor" }))
           .then(async (result) => {
             detail.status = result.status;

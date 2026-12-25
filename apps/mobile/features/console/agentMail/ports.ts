@@ -40,7 +40,8 @@ export interface BotFile {
 
 /** One bot's settings, as the panel draws them. */
 export interface BotView {
-  status: { tone: StatusTone; words: string; more?: string } | null;
+  /** `first`: said before what its chat says it is doing (which computer it is on, or waits for). */
+  status: { tone: StatusTone; words: string; more?: string; first?: true } | null;
   /** What is wrong and its fix, in place of the status, where the panel can fix it. */
   trouble?: ReactNode;
   /** Its mail waits until it is resumed. */
@@ -58,8 +59,6 @@ export interface BotView {
   work?: ReactNode;
   /** How that bot runs, in place of Settings and Limits. */
   settings?: ReactNode;
-  /** A section holds the panel's one solid button now, so Chat is a quiet one. */
-  quietChat?: boolean;
   /** The position's files, then the bot's own. */
   files: { of: string; what: "the position" | "the bot"; rows: BotFile[] }[];
   /** How it runs, in the Bots page's own rows; absent for a bot that runs outside Context. */

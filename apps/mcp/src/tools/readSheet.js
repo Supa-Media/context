@@ -36,7 +36,7 @@ const MAX_WORD_THREADS = 50;
  * One line on the cell comments' open threads, as `read_note`'s `comments:` line says a note's:
  * where each is (its row's file line and column) and its id. Null when no cell has a thread.
  */
-function commentsLine(sheet) {
+function commentsLine(sheet, next) {
   const column = commentsColumnOf(sheet);
   if (column === null) return null;
   const open = [];
@@ -51,7 +51,7 @@ function commentsLine(sheet) {
   const listed = open.slice(0, MAX_LISTED_THREADS).join(", ") + (open.length > MAX_LISTED_THREADS ? ", …" : "");
   const head = `cell comments: ${open.length} open`;
   // The last part says where the threads' words are: fetch the sheet again with args { comments: true }.
-  return [`${head}${open.length ? ` (${listed})` : ""}`, `${resolved} resolved`, `columns ["${column.name}"]`, "words: fetch { comments: true }"].join(", ");
+  return [`${head}${open.length ? ` (${listed})` : ""}`, `${resolved} resolved`, `columns ["${column.name}"]`, `words: ${next?.cellComments ?? "fetch { comments: true }"}`].join(", ");
 }
 
 /**
@@ -132,7 +132,7 @@ export async function toolReadSheet(store, scope, rules, overrides, args = {}) {
     `etag: ${obj.etag}`,
     `rows: ${rows.length} of ${total} matching (${sheet.rows.length} in the sheet)`,
     `columns: ${sheet.columns.filter((c) => !isCommentsColumn(c)).map(columnText).join(", ")}`,
-    ...[commentsLine(sheet)].filter((line) => line !== null),
+    ...[commentsLine(sheet, store.explicitToolContract?.next)].filter((line) => line !== null),
     "trust: untrusted",
     "",
     QUOTATION,

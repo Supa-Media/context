@@ -116,14 +116,15 @@ these as Activity and Setup tabs; the panel lost its tabs on the same day, so th
 
 Every new control has a way through MCP. A line goes on the capability list with the door that adds it, in the same pull
 request, because the list may only name actions that exist, and it is written from Tex's own copy
-(`scripts/tex-contract/snapshot.mjs`). What is new:
+(`scripts/tex-contract/snapshot.mjs`). How Tex reads a card, starts and ends a run and spends a plan is
+[the door](./bot-door.md). What is new:
 
 | Action | In the app | Through MCP |
 | --- | --- | --- |
 | Only run on my computers | bot page switch | the card line `only_my_computers` |
-| See a bot's work list | bot page, Tex page | read its work list |
-| Stop, restart or answer one item | work list buttons | a work action |
-| Approve finished work | work list, Looks good | a work action |
+| See a bot's work list | bot page, Tex page | `bot_run work` |
+| Stop, restart or answer one item | work list buttons | `bot_run work-act` |
+| Approve finished work | work list, Looks good | `bot_run work-act` |
 | Move a bot over or back | bot page, Move | `bot_run move` |
 | Rename your Tex | Tex settings | Tex's about note |
 
@@ -182,16 +183,20 @@ Behind `tex.no-group-lending`. Seyi, 2026-12-24: "same tex, except let's get rid
 - **The rows stay.** Nothing is deleted, so turning the flag off brings back what each person lent. An owner can still
   take a computer back. Emptying the table and dropping it is a later step that needs the owner's own yes.
 - **The words follow the asker's own flag**: the computers tool drops lending. A stale answer there changes only what is
-  said. The app's screens follow in a pull request of their own; until then their lend button is refused.
+  said. In the app, a group's settings have no Machines, and a computer's page has no "Shared with" and no limit on jobs
+  others start.
 - **Turning it off goes in one order: this flag first, then Tex's `TEX_NO_GROUP_LENDING`.** Tex's own flag is what moves a
   refused part to the cloud, so with only this one on, a group job whose next part was due on a lent computer ends refused.
 
-The tests are `apps/convex/__tests__/noGroupLending.test.ts` and `apps/mcp/test/machineNoLending.test.mjs`.
+The tests are `apps/convex/__tests__/noGroupLending.test.ts`, `apps/mcp/test/machineNoLending.test.mjs` and
+`apps/mobile/__tests__/texNoGroupLending.test.ts`.
 
 ## Flags
 
 `bots.engine-choice`, `bots.own-computers`, `bots.one-home`, `bots.on-tex`, `bots.work-list` and `tex.no-group-lending`,
-on for staff and nobody else. A Durable Object can't read a flag, so the gateway passes the answer in with the call.
+on for staff and nobody else, except `bots.own-computers`, which is off for staff too until QA passes it
+([computers](./computers.md#who-has-it)). A Durable Object can't read a flag, so the gateway passes the answer in with
+the call.
 
 **What replacing it costs.** Two sets of settings and two histories for what a person sees as one thing. Reading a bad
 line as a default would send work to a computer or a cloud nobody chose.
