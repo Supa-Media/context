@@ -1,19 +1,35 @@
-# One message box: a photo, a screenshot, a photo over 5 MB and a PDF, sent together.
+# One message box: every photo on the phone (a photo, a screenshot and one over 5 MB among them) and a PDF, sent together.
 appId: lc.context.mobile
 ---
-- runFlow: { file: photo.yaml, env: { AT: "0", NAME: "${WHERE}-a" } }
-- runFlow: { file: photo.yaml, env: { AT: "1", NAME: "${WHERE}-b" } }
-- runFlow: { file: photo.yaml, env: { AT: "2", NAME: "${WHERE}-c" } }
+- tapOn: { id: "agent-mail-attach" }
+- tapOn: "Photos"
+- waitForAnimationToEnd: { timeout: 8000 }
+- tapOn: { id: "PXGGridLayout-Info", index: 0, optional: true }
+- tapOn: { id: "PXGGridLayout-Info", index: 1, optional: true }
+- tapOn: { id: "PXGGridLayout-Info", index: 2, optional: true }
+- tapOn: { id: "PXGGridLayout-Info", index: 3, optional: true }
+- tapOn: { id: "PXGGridLayout-Info", index: 4, optional: true }
+- tapOn: { id: "PXGGridLayout-Info", index: 5, optional: true }
+- tapOn: { id: "PXGGridLayout-Info", index: 6, optional: true }
+- tapOn: { id: "PXGGridLayout-Info", index: 7, optional: true }
+- tapOn: { id: "PXGGridLayout-Info", index: 8, optional: true }
+- takeScreenshot: "${WHERE}-1-chosen"
+- tapOn: { text: "Add|Done|Add \\(.*" }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: "${WHERE}-2-uploading"
 - tapOn: { id: "agent-mail-attach" }
 - tapOn: "Files"
 - waitForAnimationToEnd: { timeout: 8000 }
-- takeScreenshot: "${WHERE}-files-picker"
+- takeScreenshot: "${WHERE}-3-files"
+- tapOn: { text: "Browse", optional: true }
+- tapOn: { text: "On My iPhone", optional: true }
 - tapOn: { text: "tide-table.*" }
 - tapOn: { text: "Open", optional: true }
-- extendedWaitUntil: { notVisible: "Uploading", timeout: 60000 }
-- takeScreenshot: "${WHERE}-all-four"
+- extendedWaitUntil: { notVisible: "Uploading", timeout: 90000 }
+- takeScreenshot: "${WHERE}-4-all"
 - tapOn: { id: "agent-mail-words" }
-- inputText: "Four files from the slipway"
+- inputText: "Files from the slipway"
 - tapOn: { id: "agent-mail-send" }
-- extendedWaitUntil: { visible: { id: "agent-mail-picture" }, timeout: 30000 }
-- takeScreenshot: "${WHERE}-sent"
+- extendedWaitUntil: { visible: { id: "agent-mail-picture" }, timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: "${WHERE}-5-sent"

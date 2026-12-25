@@ -1,0 +1,10 @@
+appId: lc.context.mobile
+---
+- launchApp: { stopApp: true }
+- openLink: "context://e2e-fixture?screen=agent-mail&at=ios"
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: { id: "agent-mail-chat-.*" }, timeout: 60000 }
+- tapOn: { id: "agent-mail-chat-.*", index: 0 }
+- tapOn: { id: "agent-mail-topic-.*", index: 0 }
+- extendedWaitUntil: { visible: { id: "agent-mail-attach" }, timeout: 20000 }
+- runFlow: { file: four.yaml, env: { WHERE: "reply" } }
