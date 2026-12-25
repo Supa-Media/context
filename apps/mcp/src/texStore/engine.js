@@ -13,7 +13,7 @@
  */
 
 import { cancel, clearAlarms, due, nextAt, retry, schedule, settle } from "./alarms.js";
-import { DEFAULT_TABLES, texObjects } from "./objects.js";
+import { DEFAULT_TABLES, allOrNone, texObjects } from "./objects.js";
 import { texLedger } from "./ledger.js";
 import { texRounds } from "./rounds.js";
 import { texFrozen } from "./frozen.js";
@@ -55,7 +55,7 @@ export class TexEngine {
     if (this.objects !== null) return this;
     const sql = this.state.storage.sql;
     const guard = this.guard;
-    this.objects = texObjects(sql, { now: this.now, guard, tables: this.tables });
+    this.objects = texObjects(sql, { now: this.now, guard, tables: this.tables, together: allOrNone(this.state.storage) });
     // The chat's one record of everything that happened (`ledger.js`), beside the notes.
     this.objects.ledger = texLedger(sql, { now: this.now, guard });
     // A texted turn's rounds, beside its chat's ledger, for a try of the same text after a crash (`rounds.js`).
