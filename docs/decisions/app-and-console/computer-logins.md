@@ -25,7 +25,7 @@ It is off for everyone (`bots.computer-logins`), and is nothing without `bots.de
   second read or a listing.
 - **The approval says what it lets a bot do, and can be taken back.** The bot's panel has a Logins row, for its own person
   alone and only while this is on. It names every website a run may use a login for, says a run may do there whatever the
-  login allows, and says that MEMORY.md and the bot's mail aren't part of it. It says when the yes was given and which of
+  login allows, and says that the bot's mail, its MEMORY.md and other notes beside its card aren't part of it. It says when the yes was given and which of
   the two notes changed since: the approval keeps a hash of each beside the one it is checked by, and no rule reads those
   two. Taking it back stops new runs there and ends the logins of one going now
   (`apps/mobile/__tests__/botLogins.test.ts`, `apps/mcp/test/loginRuns.test.mjs`).
