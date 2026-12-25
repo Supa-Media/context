@@ -680,6 +680,7 @@ test/grepIndex.test.mjs
 test/grepIndexAccess.test.mjs
 test/grepIndexBuild.test.mjs
 test/grepInObject.test.mjs
+test/grepMemory.test.mjs
 test/grepObjectFallback.test.mjs
 test/grepWaitAccess.test.mjs
 test/groupRuleARoom.test.mjs

@@ -103,3 +103,21 @@ at 24 MB a call.
 
 **Test:** `grepIndex.test.mjs` (the same answers as reading every note, page by page and while notes change),
 `grepIndexAccess.test.mjs` (attacks on the access rules) and `grepIndexBuild.test.mjs` (the build, its cost and `off`).
+
+## A grep of a large folder keeps a bounded part of it (SUPA-203, 2026-12-24)
+
+An object may use 128 MB. With 25 greps at once over a made-up folder of 15,000 notes, reading every note held 124 MB,
+because each kept every row of the folder. The index held 180 MB where it could not narrow the pattern (two letters),
+because each kept every note it had read. Now a grep keeps the paths of its first 1,000 notes and lists the rest again,
+500 at a time, as it reads them. From the index it forgets a note with no match, and a changed one is read again.
+
+- **No queue was added**, so there is no new wait that could tell a reader how much a hidden folder holds. Reading every
+  note, a hidden folder is now listed as one that is not there. It used to be listed in full, so the time it took grew
+  with what it held.
+- **The reader is judged again before each later page**, by the rules held then. A note listed late is never judged by
+  rules from before it arrived.
+- **What it costs:** a folder of more than 1,000 notes has the rest of its rows read twice.
+- **To turn it off:** set `CONTEXT_GREP_BOUNDED` to `off` on the Worker that runs the workspace objects. A grep then keeps
+  everything again.
+
+**Test:** `grepMemory.test.mjs` measures 25 at once both ways, and that a hidden folder costs what a missing one does.
