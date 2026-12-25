@@ -66,7 +66,10 @@ async fn tried(said: &[Vec<u8>], answers: &[Vec<u8>]) -> (Option<()>, Vec<u8>) {
 async fn only_the_website_asked_for_may_be_named_inside() {
     let good = in_record(HANDSHAKE, &message(&[server_name(HOST)]));
     let answer = [server_hello(&[9; 32])];
-    assert_eq!(tried(&[good.clone()], &answer).await, (Some(()), good));
+    assert_eq!(
+        tried(std::slice::from_ref(&good), &answer).await,
+        (Some(()), good)
+    );
     // Programs may write it in capitals, or cut the message in pieces.
     let whole = message(&[
         extension(43, &[2, 3, 4]),
@@ -164,9 +167,12 @@ async fn asked_again_a_program_gives_the_same_name() {
 
     // A warning may come before the answer. An answer nobody can read ends it.
     let warned = [in_record(ALERT, &[1, 112]), server_hello(&[9; 32])];
-    assert_eq!(tried(&[good.clone()], &warned).await.0, Some(()));
+    assert_eq!(
+        tried(std::slice::from_ref(&good), &warned).await.0,
+        Some(())
+    );
     let unread = [in_record(HANDSHAKE, &[2, 0, 0])];
-    assert_eq!(tried(&[good.clone()], &unread).await.0, None);
+    assert_eq!(tried(std::slice::from_ref(&good), &unread).await.0, None);
     assert_eq!(tried(&[good], &[]).await.0, None);
 }
 
