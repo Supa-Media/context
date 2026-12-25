@@ -7,6 +7,7 @@ import { TexStore } from "../src/texStore.js";
 import { logChatOf, pageViews, sectionsForKinds } from "../src/texStore/pageViews.js";
 import { PAGE_LIVE_PATH, PAGE_VIEWER_HEADER } from "../src/texStore/pageLive.js";
 import { arrivedSql, durableSql } from "./texStoreFixture.mjs";
+import { savepoints } from "./savepoints.mjs";
 
 /** A chat's log with `texLedger`'s read: `before` newest first, `kinds`, `limit`, `slim`. */
 function fakeLedger(chats) {
@@ -122,7 +123,7 @@ test("in the Tex object: an append to the chat's log reaches an open page, and p
   const sql = arrivedSql(durableSql());
   const sockets = [];
   const state = {
-    storage: { sql, alarm: null, setAlarm(at) { state.storage.alarm = at; }, deleteAlarm() { state.storage.alarm = null; } },
+    storage: { sql, transactionSync: savepoints(sql), alarm: null, setAlarm(at) { state.storage.alarm = at; }, deleteAlarm() { state.storage.alarm = null; } },
     blockConcurrencyWhile: (run) => run(),
     held: [],
     acceptWebSocket(ws, tags) { ws.tags = tags; state.held.push(ws); },

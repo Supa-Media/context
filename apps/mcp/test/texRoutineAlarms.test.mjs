@@ -11,6 +11,7 @@ import { routineDispatchFor } from "../src/texStore/dispatch.js";
 import { TexStore, RETRY_MS } from "../src/texStore.js";
 import { nextAt, due } from "../src/texStore/alarms.js";
 import { DEFAULT_ROUTINE_TIME_ZONE as DEFAULT_TIME_ZONE } from "../../../packages/shared/src/texShared/routines.cjs";
+import { savepoints } from "./savepoints.mjs";
 
 let DatabaseSync = null;
 try {
@@ -50,6 +51,7 @@ function clockIn(ms, zone) {
 /** A Durable Object's state: its SQLite and the one alarm the runtime keeps. */
 function stateOver() {
   const storage = {
+    transactionSync: (work) => savepoints(storage.sql)(work),
     sql: arrivedSql(durableSql()),
     alarm: undefined,
     setAlarm(at) {

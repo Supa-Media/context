@@ -10,6 +10,7 @@ import { CHANGED_GAP_MS, PAGE_CLOSE_REAUTH, PAGE_LIVE_PATH, PAGE_VIEWER_HEADER, 
 import { serveTexStore, texBucket } from "../src/texStore/wire.js";
 import { R2Store } from "../src/store/r2.js";
 import { arrivedSql, durableSql, texStoreNamespace } from "./texStoreFixture.mjs";
+import { savepoints } from "./savepoints.mjs";
 
 /** A socket's server end, as the runtime hands one to the object: what was sent, and how it closed. */
 function fakeSocket() {
@@ -40,6 +41,7 @@ function fakeSocket() {
 function socketState(sql = durableSql()) {
   const sockets = [];
   const storage = {
+    transactionSync: (work) => savepoints(storage.sql)(work),
     sql,
     alarm: null,
     setAlarm(at) {

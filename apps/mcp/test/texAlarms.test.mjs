@@ -9,6 +9,7 @@ import { schedule, cancel, settle, retry, due, nextAt, MAX_DUE, MAX_PAYLOAD_BYTE
 import { texObjects, TexObjectRefused } from "../src/texStore/objects.js";
 import { serveTexStore, texTimers } from "../src/texStore/wire.js";
 import { TexStore, RETRY_MS } from "../src/texStore.js";
+import { savepoints } from "./savepoints.mjs";
 
 let DatabaseSync = null;
 try {
@@ -38,6 +39,7 @@ const skip = DatabaseSync === null ? "node:sqlite is not in this Node" : false;
 /** A Durable Object's state: its SQLite and the one alarm the runtime keeps. */
 function stateOver(sql = durableSql()) {
   const storage = {
+    transactionSync: (work) => savepoints(storage.sql)(work),
     sql: arrivedSql(sql),
     alarm: undefined,
     armed: [],

@@ -1,6 +1,7 @@
 // A Durable Object's `sql` over node:sqlite for the workspace object's tests: `exec(query, ...binds)` returns a cursor
 // with `toArray()`, and `transact` is `transactionSync`'s shape (commits on return, rolls back on a throw).
 import { DatabaseSync } from "node:sqlite";
+import { savepoints } from "./savepoints.mjs";
 
 export function durableSqlite() {
   const db = new DatabaseSync(":memory:");
@@ -15,16 +16,5 @@ export function durableSqlite() {
       return { toArray: () => [] };
     },
   };
-  const transact = (work) => {
-    db.exec("BEGIN");
-    try {
-      const result = work();
-      db.exec("COMMIT");
-      return result;
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  };
-  return { sql, transact };
+  return { sql, transact: savepoints(sql) };
 }
