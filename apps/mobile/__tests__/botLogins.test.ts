@@ -224,10 +224,11 @@ test("the words for what it waits for, and for what it may use", () => {
 
 test("GitHub is said apart from the saved logins, with every repository by name", () => {
   const repos = ["acme/site", "acme/app"];
-  const may = "can read and change the code, issues, pull requests and releases of acme/site and acme/app, and start their workflows";
-  expect(loginsGithub({ hosts: ["github.com", "api.github.com", "a.example"], repos })).toBe(`On GitHub it uses Context's access, not a login of yours. It ${may}.`);
-  // The approval is of the environment's words, so access that comes later is covered by it too.
-  expect(loginsGithub({ hosts: ["a.example"], repos })).toBe(`Context can't reach GitHub for it yet. Once it can, the bot ${may}, without asking you again.`);
+  expect(loginsGithub({ hosts: ["github.com", "api.github.com", "a.example"], repos })).toBe(
+    "On GitHub it uses Context's access, not a login of yours, and only in the repositories below. It can read and change their code and releases, open and merge their pull requests, and change, start and stop their workflows. A workflow can use the secrets saved in its repository.",
+  );
+  // Access that comes later needs a new yes, so none of what it would allow is said yet.
+  expect(loginsGithub({ hosts: ["a.example"], repos })).toBe("Context has no GitHub access for it yet, so it can use any GitHub sign-in this computer has. If that changes, you'll be asked again first.");
   expect(loginsGithub({ hosts: [], repos: [] })).toBeNull();
   expect(loginsGiven({ hosts: ["github.com", "api.github.com", "a.example"], environment: "prod" })).toContain("your saved logins for a.example, and any");
   expect(loginsGiven({ hosts: ["github.com", "api.github.com"], environment: "prod" })).toContain("No logins are saved");
@@ -235,13 +236,24 @@ test("GitHub is said apart from the saved logins, with every repository by name"
 
 test("where the approval stands names the note that changed and when the yes was given", () => {
   const approvedAt = Date.UTC(2026, 11, 25, 19, 15);
-  const stand = (approved: boolean, changed: BotLogins["changed"], at: number | null = approvedAt, environment: string | null = "prod") => loginsStand({ approved, changed, approvedAt: at, environment }, "America/New_York");
+  const stand = (approved: boolean, changed: BotLogins["changed"], at: number | null = approvedAt, environment: string | null = "prod", hosts: string[] = []) => loginsStand({ approved, changed, approvedAt: at, environment, hosts, repos: ["acme/site"] }, "America/New_York");
   expect(stand(false, null, null)).toBe("Any change to its card or its environment note needs your approval again before it next starts there.");
   expect(stand(false, null, null, null)).toBe("Any change to its card needs your approval again before it next starts there.");
   expect(stand(false, "card")).toBe("Its card changed since you approved it on Dec 25 at 2:15 PM. It won't start there until you approve it again.");
   expect(stand(false, "environment")).toContain("Its environment changed since");
   expect(stand(false, "both")).toContain("Its card and environment changed since");
   expect(stand(true, null)).toBe("Approved Dec 25 at 2:15 PM. If you take it back, it can't start there, and a run going now loses its logins.");
+  expect(stand(true, null, approvedAt, "prod", ["github.com"])).toContain("a run going now loses its logins and its GitHub access.");
+});
+
+test("every repository is listed where Context has GitHub access, and none is where it has not", async () => {
+  const repos = ["acme/site", "acme/app"];
+  for (const [hosts, listed] of [[["github.com", "api.github.com"], true], [[], false]] as const) {
+    const { container } = await panel({ run: gateway({ ...LOGINS, hosts, repos }).run, props: ON_COMPUTER });
+    await press(one("bot-run-row-logins", container));
+    const text = strip(one("bot-run-logins", container).textContent);
+    for (const repo of repos) expect(text.includes(repo)).toBe(listed);
+  }
 });
 
 test("the gateway's answers: off is no row, and anything unclear is a problem and never an approval", async () => {

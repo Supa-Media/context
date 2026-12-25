@@ -105,11 +105,14 @@ export const loginsLets = (bot: string, environment: string | null): string =>
 
 const onGithub = (host: string) => /(^|\.)github\.com$/.test(host);
 
-/** What it may do on GitHub, every repository by name: access of Context's own, so not one of the saved logins. */
-export function loginsGithub({ hosts, repos }: Pick<BotLogins, "hosts" | "repos">): string | null {
-  if (repos.length === 0) return null;
-  const may = `can read and change the code, issues, pull requests and releases of ${listed(repos)}, and start their workflows`;
-  return hosts.some(onGithub) ? `On GitHub it uses Context's access, not a login of yours. It ${may}.` : `Context can't reach GitHub for it yet. Once it can, the bot ${may}, without asking you again.`;
+/** Whether Context has GitHub access for it: its own, so not one of the saved logins. */
+const githubGiven = ({ hosts, repos }: Pick<BotLogins, "hosts" | "repos">) => repos.length > 0 && hosts.some(onGithub);
+
+/** What it may do on GitHub; the repositories are listed under it. */
+export function loginsGithub(status: Pick<BotLogins, "hosts" | "repos">): string | null {
+  if (status.repos.length === 0) return null;
+  if (!githubGiven(status)) return "Context has no GitHub access for it yet, so it can use any GitHub sign-in this computer has. If that changes, you'll be asked again first.";
+  return "On GitHub it uses Context's access, not a login of yours, and only in the repositories below. It can read and change their code and releases, open and merge their pull requests, and change, start and stop their workflows. A workflow can use the secrets saved in its repository.";
 }
 
 /** Which logins its runs may use, every website by name. One saved later counts too: the approval is of the two notes. */
@@ -123,9 +126,9 @@ export function loginsGiven({ hosts: all, environment }: Pick<BotLogins, "hosts"
 export const LOGINS_NOT_COVERED = "Your approval doesn't cover its mail, its MEMORY.md or other notes beside its card. What somebody writes there can still steer it.";
 
 /** Where the approval stands, and what comes next. */
-export function loginsStand({ approved, changed, approvedAt, environment }: Pick<BotLogins, "approved" | "changed" | "approvedAt" | "environment">, zone?: string): string {
+export function loginsStand({ approved, changed, approvedAt, environment, ...github }: Pick<BotLogins, "approved" | "changed" | "approvedAt" | "environment" | "hosts" | "repos">, zone?: string): string {
   const on = approvedAt === null ? "" : ` ${approvedOn(approvedAt, zone)}`;
-  if (approved) return `Approved${on}. If you take it back, it can't start there, and a run going now loses its logins.`;
+  if (approved) return `Approved${on}. If you take it back, it can't start there, and a run going now loses its logins${githubGiven(github) ? " and its GitHub access" : ""}.`;
   if (changed !== null) return `${CHANGED[changed]} changed since you approved it${on === "" ? "" : ` on${on}`}. It won't start there until you approve it again.`;
   return `Any change to its card${environment === null ? "" : " or its environment note"} needs your approval again before it next starts there.`;
 }
@@ -181,6 +184,13 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
           <RowText style={styles.words} testID="bot-run-logins-lets">{loginsLets(name, status.environment)}</RowText>
           <RowText style={styles.words} testID="bot-run-logins-given">{loginsGiven(status)}</RowText>
           {github === null ? null : <RowText style={styles.words} testID="bot-run-logins-github">{github}</RowText>}
+          {!githubGiven(status) ? null : (
+            <View style={styles.repos} testID="bot-run-logins-repos">
+              {status.repos.map((repo) => (
+                <RowText key={repo} style={styles.words}>{repo}</RowText>
+              ))}
+            </View>
+          )}
           <RowText style={styles.words} testID="bot-run-logins-not-covered">{LOGINS_NOT_COVERED}</RowText>
           <RowText style={styles.words} testID="bot-run-logins-stand">{loginsStand(status)}</RowText>
           <View style={styles.links}>
@@ -213,6 +223,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     box: { gap: space.x2 },
     words: { color: colors.text },
+    repos: { gap: space.x1 },
     links: { flexDirection: "row", flexWrap: "wrap", columnGap: space.x3 },
     foot: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: space.x2 },
     problem: { color: colors.critText },
