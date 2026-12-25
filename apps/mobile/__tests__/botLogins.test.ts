@@ -225,11 +225,11 @@ test("the words for what it waits for, and for what it may use", () => {
 test("GitHub is said apart from the saved logins, with every repository by name", () => {
   const repos = ["acme/site", "acme/app"];
   expect(loginsGithub({ hosts: ["github.com", "api.github.com", "a.example"], repos })).toBe(
-    "On GitHub it uses Context's access, not a login of yours, and only in the repositories below. It can read and change their code and releases, open and merge their pull requests, and change, start and stop their workflows. A workflow can use the secrets saved in its repository.",
+    "On GitHub it uses Context's access, not a login of yours, and only in the repositories below. It can read and change their code and releases, open and merge their pull requests, and change, start and stop their workflows. A workflow can use the secrets saved in its repository. If you're signed in to GitHub on this computer yourself, or have an SSH key for it there, the bot could still use that.",
   );
   // Access that comes later needs a new yes, so none of what it would allow is said yet.
-  expect(loginsGithub({ hosts: ["a.example"], repos })).toBe("Context has no GitHub access for it yet, so it can use any GitHub sign-in this computer has. If that changes, you'll be asked again first.");
-  expect(loginsGithub({ hosts: [], repos: [] })).toBeNull();
+  expect(loginsGithub({ hosts: ["a.example"], repos })).toBe("Context has no GitHub access for it yet, so it can use any GitHub sign-in or SSH key this computer has. If that changes, you'll be asked again first.");
+  expect(loginsGithub({ hosts: [], repos: [] })).toBe("Context gives it no GitHub access, because no repositories are listed for it. It can still use any GitHub sign-in or SSH key this computer has.");
   expect(loginsGiven({ hosts: ["github.com", "api.github.com", "a.example"], environment: "prod" })).toContain("your saved logins for a.example, and any");
   expect(loginsGiven({ hosts: ["github.com", "api.github.com"], environment: "prod" })).toContain("No logins are saved");
 });
@@ -243,7 +243,8 @@ test("where the approval stands names the note that changed and when the yes was
   expect(stand(false, "environment")).toContain("Its environment changed since");
   expect(stand(false, "both")).toContain("Its card and environment changed since");
   expect(stand(true, null)).toBe("Approved Dec 25 at 2:15 PM. If you take it back, it can't start there, and a run going now loses its logins.");
-  expect(stand(true, null, approvedAt, "prod", ["github.com"])).toContain("a run going now loses its logins and its GitHub access.");
+  expect(stand(true, null, approvedAt, "prod", ["github.com"])).toContain("a run going now loses its logins and the GitHub access Context gives it.");
+  expect(stand(false, "github")).toContain("Context's GitHub access for it changed since");
 });
 
 test("every repository is listed where Context has GitHub access, and none is where it has not", async () => {

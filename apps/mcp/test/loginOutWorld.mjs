@@ -50,7 +50,7 @@ export async function loginWorld({ signIn = true, site = true, flags = FLAGS, fa
   m.gate.listVault = () => listMeta(b.store, b.store.encryptionKey, WS);
   const objects = { machines: m.machines, machineSockets: m.sockets };
   const callWorkspace = async (_env, _workspace, op, fields) => await (await serveMachineCall(objects, op, fields)).json();
-  const app = (ask, { person = true, handle = "nora" } = {}) => loginsAct({ bot: "ledger", ...ask }, as(handle), session(handle, "context_console"), {}, { path: CARD, owner: `@${handle}`, mine: true, name: "Ledger" }, {
+  const app = (ask, { person = true, handle = "nora", flags: on = flags, card = { path: CARD, owner: `@${handle}`, mine: true, name: "Ledger" } } = {}) => loginsAct({ bot: "ledger", ...ask }, as(handle), session(handle, "context_console", { flags: on }), {}, card, {
     person,
     readNote: m.gate.readNote,
     list: m.gate.listVault,

@@ -121,10 +121,13 @@ test("the person takes their yes back: nothing starts, and a run that has logins
   // Ade's is about Ade's bots.
   assert.deepEqual(await w.app({ op: "logins-withdraw" }, { handle: "ade" }), [{ ok: true }, 200]);
   assert.equal((await w.app({ op: "logins-status" }))[0].approved, true);
-  // A card that can't be read doesn't keep its logins, and an ask that only takes access away needs no app.
+  // Never a bot's or a connected app's to take back, any more than to give.
+  assert.equal((await w.app({ op: "logins-withdraw" }, { person: false }))[1], 409);
+  assert.equal((await w.out(assign)).response.status, 200);
+  // A card that can't be read, or is gone, doesn't keep its logins, and neither does the switch being off.
   const words = w.notes[CARD];
   delete w.notes[CARD];
-  assert.deepEqual(await w.app({ op: "logins-withdraw" }, { person: false }), [{ ok: true }, 200]);
+  assert.deepEqual(await w.app({ op: "logins-withdraw" }, { flags: [], card: null }), [{ ok: true }, 200]);
   w.notes[CARD] = words;
   assert.equal((await w.out(assign)).response.status, 403);
   const [status] = await w.app({ op: "logins-status" });

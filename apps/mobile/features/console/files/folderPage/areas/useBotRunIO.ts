@@ -96,8 +96,8 @@ export interface BotLogins {
   /** The hash of the card and environment as they are now: what Approve approves. */
   readonly version: string;
   readonly approved: boolean;
-  /** Which of the two changed since the person's last yes; null when neither did, or there was none. */
-  readonly changed: "card" | "environment" | "both" | null;
+  /** What changed since the person's last yes, `github` being Context's access to it; null when nothing did, or there was none. */
+  readonly changed: "card" | "environment" | "both" | "github" | null;
   /** When that yes was, in milliseconds. */
   readonly approvedAt: number | null;
   readonly environment: string | null;
@@ -267,7 +267,7 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       // Off, or a gateway that doesn't know the ask: there is no row to draw.
       if (body?.on === false || answer?.status === 400) return null;
       if (body === null || typeof body.version !== "string") return refusalOf(answer, "Check your connection, then try again.");
-      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), hosts: textsOf(body.hosts), repos: textsOf(body.repos) };
+      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" || body.changed === "github" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), hosts: textsOf(body.hosts), repos: textsOf(body.repos) };
     },
     loginsApprove: async (bot, version) => {
       const answer = await call({ op: "logins-approve", bot, version });

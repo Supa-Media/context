@@ -27,7 +27,8 @@ It is off for everyone (`bots.computer-logins`), and is nothing without `bots.de
   alone and only while this is on. It names every website a run may use a login for, says a run may do there whatever the
   login allows, names each GitHub repository of the environment and what the bot may do there with Context's own access, and says that the bot's mail, its MEMORY.md and other notes beside its card aren't part of it. It says when the yes was given and which of
   the two notes changed since: the approval keeps a hash of each beside the one it is checked by, and no rule reads those
-  two. Taking it back stops new runs there and ends the logins of one going now
+  two. Taking it back stops new runs there and ends the logins of one going now;
+  only the person can, in the app, and it works with the switch off or the card gone
   (`apps/mobile/__tests__/botLogins.test.ts`, `apps/mcp/test/loginRuns.test.mjs`).
 - **One environment to a computer.** The first login run fixes it; taking the mark off clears it. A bot of another
   environment waits.

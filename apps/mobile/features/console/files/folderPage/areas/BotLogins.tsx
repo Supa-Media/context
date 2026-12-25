@@ -89,7 +89,7 @@ export function loginsWords({ status, problem }: Pick<LoginsControl, "status" | 
 
 const NAMES: Readonly<Record<string, string>> = { "api.anthropic.com": "Claude", "api.openai.com": "OpenAI" };
 const listed = (names: readonly string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
-const CHANGED = { card: "Its card", environment: "Its environment", both: "Its card and environment" } as const;
+const CHANGED = { card: "Its card", environment: "Its environment", both: "Its card and environment", github: "Context's GitHub access for it" } as const;
 
 /** "Dec 25 at 2:15 PM", on the reader's own clock. */
 export const approvedOn = (at: number, zone?: string): string => {
@@ -108,11 +108,14 @@ const onGithub = (host: string) => /(^|\.)github\.com$/.test(host);
 /** Whether Context has GitHub access for it: its own, so not one of the saved logins. */
 const githubGiven = ({ hosts, repos }: Pick<BotLogins, "hosts" | "repos">) => repos.length > 0 && hosts.some(onGithub);
 
-/** What it may do on GitHub; the repositories are listed under it. */
-export function loginsGithub(status: Pick<BotLogins, "hosts" | "repos">): string | null {
-  if (status.repos.length === 0) return null;
-  if (!githubGiven(status)) return "Context has no GitHub access for it yet, so it can use any GitHub sign-in this computer has. If that changes, you'll be asked again first.";
-  return "On GitHub it uses Context's access, not a login of yours, and only in the repositories below. It can read and change their code and releases, open and merge their pull requests, and change, start and stop their workflows. A workflow can use the secrets saved in its repository.";
+/**
+ * What it may do on GitHub; the repositories are listed under it. A bot on its owner's own computer runs with what that
+ * person can reach there, so each says that too.
+ */
+export function loginsGithub(status: Pick<BotLogins, "hosts" | "repos">): string {
+  if (status.repos.length === 0) return "Context gives it no GitHub access, because no repositories are listed for it. It can still use any GitHub sign-in or SSH key this computer has.";
+  if (!githubGiven(status)) return "Context has no GitHub access for it yet, so it can use any GitHub sign-in or SSH key this computer has. If that changes, you'll be asked again first.";
+  return "On GitHub it uses Context's access, not a login of yours, and only in the repositories below. It can read and change their code and releases, open and merge their pull requests, and change, start and stop their workflows. A workflow can use the secrets saved in its repository. If you're signed in to GitHub on this computer yourself, or have an SSH key for it there, the bot could still use that.";
 }
 
 /** Which logins its runs may use, every website by name. One saved later counts too: the approval is of the two notes. */
@@ -128,7 +131,7 @@ export const LOGINS_NOT_COVERED = "Your approval doesn't cover its mail, its MEM
 /** Where the approval stands, and what comes next. */
 export function loginsStand({ approved, changed, approvedAt, environment, ...github }: Pick<BotLogins, "approved" | "changed" | "approvedAt" | "environment" | "hosts" | "repos">, zone?: string): string {
   const on = approvedAt === null ? "" : ` ${approvedOn(approvedAt, zone)}`;
-  if (approved) return `Approved${on}. If you take it back, it can't start there, and a run going now loses its logins${githubGiven(github) ? " and its GitHub access" : ""}.`;
+  if (approved) return `Approved${on}. If you take it back, it can't start there, and a run going now loses its logins${githubGiven(github) ? " and the GitHub access Context gives it" : ""}.`;
   if (changed !== null) return `${CHANGED[changed]} changed since you approved it${on === "" ? "" : ` on${on}`}. It won't start there until you approve it again.`;
   return `Any change to its card${environment === null ? "" : " or its environment note"} needs your approval again before it next starts there.`;
 }
@@ -168,7 +171,6 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
     if (!("error" in answer)) onDone?.();
   };
   const said = problem ?? control.problem;
-  const github = status === null || status === undefined ? null : loginsGithub(status);
   const shut = () => {
     readingFor.slug = null;
     close();
@@ -183,7 +185,7 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
         <>
           <RowText style={styles.words} testID="bot-run-logins-lets">{loginsLets(name, status.environment)}</RowText>
           <RowText style={styles.words} testID="bot-run-logins-given">{loginsGiven(status)}</RowText>
-          {github === null ? null : <RowText style={styles.words} testID="bot-run-logins-github">{github}</RowText>}
+          <RowText style={styles.words} testID="bot-run-logins-github">{loginsGithub(status)}</RowText>
           {!githubGiven(status) ? null : (
             <View style={styles.repos} testID="bot-run-logins-repos">
               {status.repos.map((repo) => (
