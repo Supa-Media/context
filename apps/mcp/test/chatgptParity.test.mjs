@@ -3,13 +3,14 @@ import { chatgptOperations, chatgptCoverage } from "../src/mcp/chatgpt/operation
 import { chatgptTools, operationSchema } from "../src/mcp/chatgpt/tools.js";
 import { directoryTools } from "../src/mcp/directoryTools.js";
 import { unsupportedKeywords } from "../src/toolArguments.js";
-import { answerInChatgptNames, inChatgptNames, REFUSAL_WORDS } from "../src/mcp/chatgpt/names.js";
+import { answerInChatgptNames, ANSWER_WORDS, inChatgptNames, REFUSAL_WORDS } from "../src/mcp/chatgpt/names.js";
 import { ACTIONS } from "../src/tools/v2/actions.js";
 import { toolAppRead } from "../src/tools/apps.js";
 import { toolConnectApp } from "../src/tools/connectors.js";
 import { toolListComments } from "../src/tools/commentsList.js";
 import { mailFooter } from "../src/mail/footer.js";
-import { explicitOrientation } from "../src/mcp/chatgpt/orientation.js";
+import { explicitOrientation, explicitWords } from "../src/mcp/chatgpt/orientation.js";
+import { invitationsSection } from "../src/orient/invitations.js";
 import { toolError } from "../src/tools/results.js";
 import { toolVaultShareLink, toolVaultViewLink } from "../src/tools/vault.js";
 import { toolDefinitions } from "../src/tools/registry.js";
@@ -117,6 +118,42 @@ const OPTION = /(?<![\w"-])([a-z_]+): (?=true\b|false\b|["[{<])|(?<!\w)(args)(?=
 const ARGUMENTS = new Set(["args", "email", ...toolDefinitions().flatMap(t => fieldNames(t.inputSchema))]);
 /** Its own words about another call: the note is written with `images` once they are uploaded. */
 const ABOUT_ANOTHER_CALL = new Set(["prepare_image_upload: images"]);
+/** What ChatGPT's `fetch` refuses by name alone: a day's calendar needs a date, which it has no field for. */
+const UNFETCHABLE = new Set(["fetch calendar:"]);
+/**
+ * Options named without the `key: value` spelling, which the fourth round of the same fault used (Bug Basher's retest,
+ * 2026-12-25): "update_note's section or edits", "Required unless comment or edits is passed", "pass this without
+ * content", "path left out", and a label for an action no tool here does ("mute, unmute", "leave: the one name").
+ */
+function unofferedOptions(words, own) {
+  const op = chatgptOperations().find(each => each.name === own.name);
+  const target = toolDefinitions().find(t => t.name === op?.target)?.inputSchema;
+  const takes = new Set(fieldNames(own.inputSchema));
+  const lacks = [...new Set([...Object.keys(target?.properties ?? {}), ...(op?.nested ? fieldNames(target.properties[op.nested]) : [])])].filter(key => !takes.has(key));
+  const wrong = [];
+  if (lacks.length) {
+    const list = "(?:[a-z_]+(?:, and |, or |, | and | or ))*";
+    const key = `(?:${lacks.sort((a, b) => b.length - a.length).join("|")})(?![\\w-]|\\.\\w)`;
+    for (const shape of [
+      `(?<!\\w)(?:pass(?:ing)?|unless|takes?|include|drop|leave out|(?:pass|this|it|part|again) with(?:out)?|(?:^|\\w)'s) (${list}${key})(?! (?:of|to|on|in) )`,
+      `(?<!\\w)(?:with|or) (${key})(?= (?:the|\\(|is passed|are passed|instead))`,
+      `(?<![\\w-])(${key})(?= (?:(?:is |are )?(?:passed|left out)|argument)(?!\\w))`,
+    ]) wrong.push(...[...words.matchAll(new RegExp(shape, "g"))].flatMap(m => m[1].split(/\W+/).filter(word => lacks.includes(word))));
+  }
+  // An option said to be left out, or optional, that this tool requires.
+  for (const need of own.inputSchema.required ?? []) {
+    if (new RegExp(`(?<!\\w)(?:${need} (?:is )?left out|(?:leave|leaving) (?:the )?${need} out|(?:leave out|omit|without) (?:the )?${need})(?!\\w)`).test(words)) wrong.push(need);
+    if (own.inputSchema.properties[need]?.description === words && /^optional|(?<!\w)omit|leave (?:it|this) out/i.test(words)) wrong.push(need);
+  }
+  // Labels: "reply, resolve, mute: the thread id". A label is an action, and one of the operations here has to do it.
+  const nested = op?.nested && target.properties[op.nested];
+  if (nested) {
+    const done = new Set(["send", ...chatgptOperations().filter(each => each.nested === op.nested).flatMap(each => [each.fixed?.action, ...(each.fields ?? [])])]);
+    const actions = [...(nested.properties.action?.enum ?? []), ...Object.keys(nested.properties)];
+    for (const [, label] of words.matchAll(/(?:^|[.;] )((?:[a-z_]+(?:, | and | or ))*[a-z_]+)(?: \([^)]*\))?: /g)) wrong.push(...label.split(/, | and | or /).filter(each => actions.includes(each) && !done.has(each)));
+  }
+  return [...new Set(wrong)].map(key => `${own.name}: ${key}`);
+}
 /** Each option `words` gives a tool that does not take it. `own` is the tool whose own description this is, if any. */
 function wrongOptions(words, tools, own = null) {
   const byName = new Map(tools.map(tool => [tool.name, tool]));
@@ -127,13 +164,16 @@ function wrongOptions(words, tools, own = null) {
     const pieces = [[own, clause.slice(0, calls[0]?.index ?? clause.length)], ...calls.map((m, at) => [byName.get(m[1]), clause.slice(m.index + m[1].length, calls[at + 1]?.index ?? clause.length)])];
     for (const [tool, said] of pieces) {
       if (!tool) continue;
+      if (tool !== own) wrong.push(...unofferedOptions(said, tool));
       const takes = new Set(fieldNames(tool.inputSchema));
       const call = /^`? \{/.exec(said);
       const options = call ? topKeys(braced(said, said.indexOf("{"))).filter(key => !Object.hasOwn(tool.inputSchema.properties, key)) : [...said.matchAll(OPTION)].map(m => m[1] ?? m[2] ?? m[3]).filter(key => !takes.has(key) && (tool !== own || ARGUMENTS.has(key)));
       wrong.push(...options.map(key => `${tool.name}: ${key}`).filter(each => !ABOUT_ANOTHER_CALL.has(each)));
     }
   }
+  for (const [family] of words.matchAll(/(?<!\w)fetch [a-z]+:/g)) if (UNFETCHABLE.has(family)) wrong.push(`fetch: ${family.slice(6)}`);
   if (own) {
+    wrong.push(...unofferedOptions(words, own));
     // "pass from and to", "pass grep": an argument the same tool takes from other clients, and not here.
     const target = chatgptOperations().find(op => op.name === own.name)?.target;
     const here = new Set(fieldNames(own.inputSchema));
@@ -166,7 +206,7 @@ const absentNames = (words, tools) => {
 const spokenBy = tool => { const all = [tool.title, tool.description]; const walk = schema => { for (const field of Object.values(schema?.properties ?? {})) { if (field.description) all.push(field.description); walk(field); } if (schema?.items) { if (schema.items.description) all.push(schema.items.description); walk(schema.items); } }; walk(tool.inputSchema); return all; };
 // The sweep itself, on the wording the final QA found, each with the real tool list.
 const sampleTool = name => listed.find(t => t.name === name);
-for (const [words, own, fault] of [
+for (const [words, own, fault, field] of [
   ["To prove nothing does, search with args { grep: true } (the query is the text)", null, "search: args"],
   ["first find the email being answered with an email search (search with args { email: true })", null, "search: args"],
   ['read its thread with fetch <note> { mail: "<t_ id>" }', "asks", "asks: mail"],
@@ -176,7 +216,26 @@ for (const [words, own, fault] of [
   ["read_note { path, mail: true, thread }", null, "read_note: thread"],
   ["Three or more bots: a group (see group).", "send_note_mail", "send_note_mail: group"],
   ["read_note with mail: true and colour: true", null, "read_note: colour"],
-]) assert.ok(wrongOptions(words, listed, own && sampleTool(own)).includes(fault), `${fault} is seen in: ${words}`);
+  // Bug Basher's retest, 2026-12-25, each as production said it, and what the wider sweep then found.
+  ["save that part back with create_note or update_note's section or edits, never as the whole note.", "read_note", "update_note: edits"],
+  ["The whole note, or with section the section's new text.", "create_note", "create_note: section"],
+  ["Required unless comment or edits is passed instead.", "update_note", "update_note: comment"],
+  ["Required unless comment or edits is passed instead.", "update_note", "update_note: edits"],
+  ["Nothing was changed. Save that part with section (the heading you read) or edits ([{ old, new }]).", "update_note", "update_note: section"],
+  ['To add to the note, pass insert: "append" (or "prepend"), with section to add under one heading.', "update_note", "update_note: insert"],
+  ["Frontmatter is not access control; pass the matching visibility argument.", "update_note", "update_note: visibility"],
+  ["note no longer exists; write again without expected_etag to recreate it", "update_note", "update_note: expected_etag"],
+  ["Etag from read_note; omit only when creating a new note.", "update_note", "update_note: expected_etag", "expected_etag"],
+  ['"project:<id>" (e.g. "project:SUPA-12"), path left out: the project\'s own mail.md', "send_note_mail", "send_note_mail: path"],
+  ["which of their connected Google accounts, by address (fetch calendar: names each).", "create_calendar_event", "fetch: calendar:"],
+  ["reply, resolve, reopen, delete, mute, unmute (and optionally read): the thread id, e.g. k7f2.", "reply_to_comment", "reply_to_comment: unmute"],
+  ["In a bot's own folder it is that bot without this. leave: the one name to leave as.", "send_note_mail", "send_note_mail: leave"],
+  ["Change a sheet's rows instead of rewriting it; pass this without content, with path a .csv.", "change_sheet_rows", "change_sheet_rows: content"],
+]) {
+  const tool = own && structuredClone(sampleTool(own));
+  if (field) tool.inputSchema.properties[field].description = words; // said of that field
+  assert.ok(wrongOptions(words, listed, tool).includes(fault), `${fault} is seen in: ${words}`);
+}
 for (const [words, own] of [
   ['read its thread with read_note, its path and mail: "<t_ id>"', "asks"],
   ["change_sheet_rows { path, rows: { append: [{...}] } }", null],
@@ -184,6 +243,10 @@ for (const [words, own] of [
   ["search before you ask the person something", null],
   ["Optional filters, all must hold: [{ column, op, value }]", "read_sheet"],
   ["Each result gives an email:<address>/<id> id to fetch.", "search_email"],
+  ["Create a new Markdown note, including supported page and form content and optional images.", "create_note"],
+  ["send: the message, up to 4000 characters.", "send_note_mail"],
+  ["add and reply: what you are saying, up to 5000 characters.", "add_comment"],
+  ["by address. create puts it there; otherwise only that one is searched.", "edit_calendar_event"],
 ]) assert.deepEqual(wrongOptions(words, listed, own && sampleTool(own)), [], words);
 assert.deepEqual(absentNames("Use the create_link tool", listed), []);
 assert.deepEqual(absentNames("search_web with pictures: true, or draw the places with `draw_visual` (template map)", listed), ["search_web", "draw_visual"]);
@@ -367,12 +430,71 @@ for (const [name, args, says] of [
   assert.match(text(refused), says, name);
   assert.deepEqual(staleNames(text(refused)), [], text(refused));
 }
+/*
+  A REFUSAL NAMES ONLY OPTIONS THE TOOL THAT GAVE IT HAS.
+
+  Bug Basher's retest (2026-12-25): `update_note` refused a part's etag by offering `section` and `edits`, and following
+  it was refused again. Each is called here as a first try would, and its own words are read against that tool's fields.
+*/
+const LONG = "tex/long.md";
+const longText = `# Long\n\n## One\n${Array.from({ length: 30 }, (_, at) => `line ${at}`).join("\n")}\n\n## Two\nwords\n`;
+const etagOf = result => /^etag: (.+)$/m.exec(text(result))[1];
+assert.equal((await call("create_note", { path: LONG, content: longText })).isError, undefined);
+assert.equal((await call("create_note", { path: "tex/cells.csv", content: "name:text\nAda\n" })).isError, undefined);
+const partEtag = etagOf(await call("read_note", { path: LONG, section: "Two" }));
+const wholeEtag = etagOf(await call("read_note", { path: LONG }));
+assert.match(partEtag, /;part/);
+for (const [name, args, says] of [
+  ["update_note", { path: LONG, content: "## Two\nnew", expected_etag: partEtag }, /Nothing was changed\. Read the whole note, change it there, and save all of it\./],
+  ["update_note", { path: LONG, content: "# Long", expected_etag: wholeEtag }, /Save the whole note with your change in it, keeping the rest\./],
+  ["save_notes", { notes: [{ path: LONG, content: "## Two\nnew", expected_etag: partEtag }] }, /Read the whole note, change it there, and save all of it\./],
+  ["save_notes", { notes: [{ path: LONG, content: "# Long" }] }, /Save the whole note with your change in it, keeping the rest\./],
+  ["update_note", { path: LONG, content: `---\nvisibility: team\n---\n${longText}`, expected_etag: wholeEtag }, /change that line to match, or leave it out/],
+  ["update_note", { path: "tex/gone.md", content: longText, expected_etag: "gone" }, /make it again with create_note/],
+  ["add_comment", { path: "tex/cells.csv", quote: "Ada", text: "Sample" }, /the person adds it in the Context app/],
+  ["resolve_comment", { path: "tex/cells.csv", thread: "zzzz" }, /read the sheet with read_sheet and comments: true, which lists/],
+  ["join_note_mail", { path: LONG, join: "??" }, /^join must be a short name/],
+  ["send_note_mail", { path: LONG, text: "Sample", as: "??" }, /^as is the bot this line is from/],
+  ["send_note_mail", { path: LONG, text: "Sample", to: "project:NONE-1" }, /no project with id NONE-1/],
+  ["change_sheet_rows", { path: "tex/none.csv", rows: { append: [{ name: "Ada" }] } }, /save the sheet first/],
+]) {
+  const refused = await call(name, args);
+  const own = /"message":(".*")\}$/m.exec(text(refused))?.[1] ?? text(refused).split("\n\n")[0];
+  assert.equal(refused.isError, true, `${name}: ${own}`);
+  assert.match(own, says, name);
+  assert.deepEqual(staleNames(own), [], own);
+  assert.deepEqual(wrongOptions(own.replaceAll('\\"', '"'), listed, sampleTool(name)), [], `${name}: ${own}`);
+}
+assert.ok(text(await call("read_note", { path: LONG })).includes("line 29"), "nothing refused was saved");
+// The path is a person's: one that says the same words as a refusal comes back as written.
+const nested = await call("add_comment", { path: "mail.used is mine.md", quote: "x", text: "Sample" });
+assert.ok(nested.isError && !/^used is mine/.test(text(nested)), text(nested));
+assert.equal((await call("update_note", { path: LONG, content: `${longText}more\n`, expected_etag: etagOf(await call("read_note", { path: LONG })) })).isError, undefined);
+const versions = text(await call("read_note", { path: LONG, versions: true }));
+assert.match(versions, /; put one back by saving its text with update_note\.$/);
+assert.deepEqual(staleNames(versions), [], versions);
 const sourceWords = [new URL("../src/", import.meta.url), new URL("../../../packages/shared/src/texContract/", import.meta.url)]
   .flatMap(root => readdirSync(root, { recursive: true }).filter(file => /\.c?js$/.test(file) && !file.startsWith("mcp/chatgpt/")).map(file => readFileSync(new URL(file, root), "utf8")))
-  .join("\n").replace(/["`]\s*\+\s*["`]/g, "").replaceAll('\\"', '"');
+  .join("\n").replace(/["'`]\s*\+\s*["'`]/g, "").replaceAll('\\"', '"');
 for (const words of REFUSAL_WORDS) {
   assert.ok(sourceWords.includes(words), `no refusal says this any more: ${words}`);
   assert.deepEqual(staleNames(inChatgptNames(words)).filter(name => !["calendar_event", "google_chat", "forward_rule"].includes(name)), [], words);
+}
+// The same words, for refusals this harness cannot reach: no option that no operation here takes.
+const everyField = new Set(allTools.flatMap(t => fieldNames(t.inputSchema)));
+for (const words of REFUSAL_WORDS) {
+  const said = inChatgptNames(words);
+  for (const [, key] of said.matchAll(/(?<![\w"-])([a-z_]+): (?=true\b|false\b|["[{<])/g)) assert.ok(everyField.has(key), `${key}: ${said}`);
+  assert.doesNotMatch(said, /fetch calendar:|\bargs \{|\bsite: \{|with site /, said);
+}
+assert.match(explicitWords(invitationsSection([{ slug: "sample", name: "Sample", role: "editor" }])), /On their yes, join_workspace \{ workspace, answer: "join", person_said: their words \};/);
+// Website and workspace answers, which this harness is refused: the sentence as its source writes it, inside a person's words.
+for (const [from, to] of ANSWER_WORDS) {
+  assert.ok(sourceWords.includes(from), `no answer says this any more: ${from}`);
+  assert.deepEqual([...staleNames(to), ...wrongOptions(to, allTools), ...absentNames(to, allTools)], [], to);
+  const answer = { content: [{ type: "text", text: `to publish: ${from}\nA page that says ${from}` }] };
+  assert.equal(asChatgpt("check_website", answer), `to publish: ${to}\nA page that says ${from}`);
+  assert.equal(asChatgpt("orient", answer), text(answer), "orient carries the front page");
 }
 /*
   ORDINARY ANSWERS NAME WHAT TO CALL NEXT.
