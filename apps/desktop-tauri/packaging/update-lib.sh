@@ -33,7 +33,7 @@ report() {
 
 # Install the Electron app, offer it `$1`, quit it, and see `$1` in its place.
 update_to() {
-  local new="$1" version app_pid
+  local new="$1" version
   version="$(version_of "$new")"
   rm -rf "$installed" "$shipit" "$HOME/Library/Caches/context-rehearsal" "$work"/feed/*
   ditto "$electron" "$installed"
@@ -42,6 +42,13 @@ update_to() {
   cp "$work/feed/Context-$version-arm64-mac.zip" "$work/feed/Context-$version-mac.zip"
   node "$tauri_folder/packaging/write-feed.mjs" "$version" "$work/feed" > /dev/null
 
+  take_update "$version"
+}
+
+# Open the installed Electron app, quit it once it has found `$1`, and see that
+# in its place.
+take_update() {
+  local version="$1" app_pid
   "$installed/Contents/MacOS/Context" > "$work/said" 2>&1 &
   app_pid=$!
   # It first looks a minute after it opens.

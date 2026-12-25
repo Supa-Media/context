@@ -16,6 +16,10 @@ on:
       signed_run:
         description: "Only let the last Electron release update itself to the signed app this run of Deploy Desktop made (its id)"
         type: string
+      public:
+        description: "Only take the published release as a person does: from the download link, and as the update of the last Electron release"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,6 +29,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  public:
+    name: What is public (${{ matrix.os }})
+    if: inputs.public == true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - if: runner.os == 'macOS'
+        run: bash apps/desktop-tauri/packaging/check-public.sh 0.2.4
+      - if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          source apps/desktop-tauri/packaging/lib.sh
+          curl -fsSL -o "$RUNNER_TEMP/context.deb" https://context.lc/download/linux/deb
+          curl -fsSL -o "$RUNNER_TEMP/context.AppImage" https://context.lc/download/linux
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb "$RUNNER_TEMP/context.deb"
+          [ "$(dpkg-deb -f "$RUNNER_TEMP/context.deb" Version)" = "$(newest_release)" ]
+          xvfb-run -a context-desktop --smoke --fake-signals "--user-data-dir=$RUNNER_TEMP/one"
+          chmod +x "$RUNNER_TEMP/context.AppImage"
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a "$RUNNER_TEMP/context.AppImage" --smoke --fake-signals "--user-data-dir=$RUNNER_TEMP/two"
+
   # Real apps on both sides: the Electron one people have, and the signed one they
   # would be given.
   signed:
@@ -62,7 +98,7 @@ jobs:
 
   changes:
     name: Detect Tauri app changes
-    if: inputs.signed_run == '' || inputs.signed_run == null
+    if: inputs.public != true && (inputs.signed_run == '' || inputs.signed_run == null)
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
