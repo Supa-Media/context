@@ -100,7 +100,8 @@ export async function withCodexSignIn(store, environment, { env, bot, now, given
       opened = await open();
       if (opened === null) return null;
     }
-    const secrets = [`Bearer ${opened.token}`];
+    // The account's id too: an answer that names it is stopped as one that repeats the sign-in is.
+    const secrets = [`Bearer ${opened.token}`, opened.codexAccount];
     const response = await send(codexHeaders(given, opened));
     if (response.status === 401 && !again) {
       kept.delete(await keyOf(opened.token));
@@ -118,6 +119,6 @@ export async function withCodexSignIn(store, environment, { env, bot, now, given
   }
 }
 
-/** What Codex asks before each session: which account it is on. Answered here, so the real one's name never leaves. */
+/** What Codex asks before each session: which account it is on. Answered here, with a made-up name for the real one. */
 export const accountsAnswer = (url) =>
   url.pathname === ACCOUNTS ? Response.json({ accounts: [{ id: MADE_UP_ACCOUNT, workspace_backend_origin: `https://${CHATGPT_HOST}`, account_routing_override: "NO_CONSTRAINT" }] }) : null;

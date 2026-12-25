@@ -411,20 +411,52 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
         assert!(sh(&format!("gpasswd -d {PERSON} docker")));
     }
 
-    // Disconnected in Context: the grant goes.
-    send(&mut ws, json!({ "type": "goodbye", "reason": "revoked" })).await;
-    for _ in 0..100 {
-        if !state.join("grant").exists() {
-            break;
+    // Disconnected in Context: the grant goes, and the conversations kept for bots in the person's account.
+    let kept = old.join("codex-sessions");
+    let keeps = || {
+        let line = format!("mkdir -p {}/one", kept.display());
+        assert!(sh(&format!("su {PERSON} -c '{line}'")));
+    };
+    let gone = || async {
+        for _ in 0..200 {
+            if !state.join("grant").exists() && !kept.exists() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert!(!state.join("grant").exists());
+        panic!("the grant or the conversations are still there");
+    };
+    let grant = state.join("grant");
+    let copy = state.with_extension("grant");
+    let (there, aside) = (grant.display(), copy.display());
+    assert!(sh(&format!("cp -p {there} {aside}")));
+    keeps();
+    send(&mut ws, json!({ "type": "goodbye", "reason": "revoked" })).await;
+    gone().await;
+    // Found gone only on the way back: the worker hears no goodbye.
+    keeps();
+    assert!(sh(&format!("mv {aside} {there}")));
+    tokio::time::timeout(Duration::from_secs(60), async {
+        let (mut s, _) = l.accept().await.unwrap();
+        let _ = s.read(&mut [0u8; 8192]).await;
+        let no = b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+        s.write_all(no).await.unwrap();
+    })
+    .await
+    .expect("the keeper dials again");
+    gone().await;
+    keeps();
     if let Some(mut guard) = undo.0.take() {
         sh(&format!("kill {}", guard.id()));
         guard.wait().unwrap();
     }
-    assert!(Command::new(bin).arg("forget").status().unwrap().success());
+    // Without systemd there is no service file to say whose account it was.
+    let mut forget = Command::new(bin);
+    if !managed {
+        forget.env("SUDO_USER", PERSON);
+    }
+    assert!(forget.arg("forget").status().unwrap().success());
+    assert!(!kept.exists(), "the conversations outlived the service");
     assert!(
         !state.exists() && !exe.exists(),
         "something was left behind"

@@ -55,7 +55,9 @@ logins itself:** from that moment the run gets no login, whether or not its comp
 Worker, so Context hands the finished request to the bot runner's Worker, over the private binding it already has, and that
 sends it from the small ChatGPT container cloud bots use. No new service: `codexWayOut` is the one place that names it, and the
 container has to outlive the bots' own boxes or be replaced there first. Codex asks which account it is on before it asks a
-model; Context answers that itself, with a made-up name, so the real account's never reaches the computer. A bot stays on one
+model; Context answers that itself, with a made-up name. Any other answer that names the real account's id is stopped like one
+that repeats the sign-in; to be tried on the real ChatGPT before this is switched on, since an answer that names it as a matter
+of course would never arrive. A user's id or email in an answer isn't looked for, and would reach the computer. A bot stays on one
 sign-in until OpenAI says its plan is used up, because a conversation holds parts only its own account can read. The rest of the
 account (its conversations, settings, apps and plugins) is refused.
 

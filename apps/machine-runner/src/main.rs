@@ -95,6 +95,9 @@ enum Command {
     /// Give up the per-user pairing and service, once the system service has taken over.
     #[command(hide = true)]
     Retire,
+    /// Delete the conversations kept for bots in the person's account, once the system service is unpaired.
+    #[command(hide = true)]
+    ForgetSessions,
     /// Give this computer's grant back and delete its key.
     #[command(hide = true)]
     Leave,
@@ -366,6 +369,10 @@ async fn real_main(args: Args) -> Result<()> {
             run(state, opts).await
         }
         Command::Retire => guard::retire(&state, &home).await,
+        Command::ForgetSessions => {
+            logins::sessions::forget(&state.dir);
+            Ok(())
+        }
         Command::Leave => {
             let given = join::give_back(&state, &default_endpoint(&state), 3).await?;
             state.forget()?;

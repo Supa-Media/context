@@ -340,6 +340,10 @@ mod tests {
         // `codex exec resume` refuses `--sandbox`, and without the setting it would take the person's own default.
         assert!(!r.join(" ").contains("--sandbox"));
         assert!(r.contains(&"sandbox_mode=\"workspace-write\"".to_string()));
+        // On the environment's login the person's own settings could send the run round the forwarder.
+        assert!(!a.contains(&crate::logins::CODEXS_ARG.to_string()));
+        let brought = args(&CodexPlan { brought: true, ..p });
+        assert!(brought.contains(&crate::logins::CODEXS_ARG.to_string()));
         let words = args(&CodexPlan {
             prompt_on_stdin: true,
             ..p

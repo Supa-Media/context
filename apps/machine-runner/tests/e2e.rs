@@ -676,6 +676,8 @@ async fn a_bot_runs_in_the_work_folder_with_its_own_words_and_leaves_no_grant() 
 async fn a_revoked_grant_exits_3_and_any_other_goodbye_exits_1() {
     for (reason, code, grant_kept) in [("revoked", 3, false), ("replaced", 1, true)] {
         let r = rig();
+        let kept = r.state.join("codex-sessions/one");
+        std::fs::create_dir_all(&kept).unwrap();
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut runner = start_runner(&r, l.local_addr().unwrap().port());
         let (mut ws, _) = accept(&r, &l, &[]).await;
@@ -686,5 +688,6 @@ async fn a_revoked_grant_exits_3_and_any_other_goodbye_exits_1() {
             .unwrap();
         assert_eq!(status.code(), Some(code), "{reason}");
         assert_eq!(r.state.join("grant").exists(), grant_kept, "{reason}");
+        assert_eq!(kept.exists(), grant_kept, "{reason}");
     }
 }

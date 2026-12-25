@@ -143,6 +143,20 @@ test("an answer that repeats the sign-in is stopped, and one still on its way is
   const { w, assign } = await started(c);
   assert.equal((await w.out(assign, ask)).text, "(cut)");
 
+  // The account's id is stopped the same way, wherever ChatGPT writes it.
+  const id = ONE.account_id;
+  for (const [name, answer, code] of [
+    ["body", () => new Response(`data: {"account_id":"${id}"}\n\n`), null],
+    ["error", () => Response.json({ error: { message: `no ${id}` } }, { status: 403 }), null],
+    ["limit", () => Response.json({ error: { type: "rate_limit_exceeded", account: id } }, { status: 429 }), null],
+    ["header", () => new Response("ok", { headers: { "x-codex-account": id } }), "login_in_answer"],
+  ]) {
+    const named = await started(chatgpt(answer));
+    const out = await named.w.out(named.assign, ask);
+    assert.deepEqual([out.code, `${out.text}${JSON.stringify([...out.response.headers])}`.includes(id)], [code, false], name);
+    if (code === null) assert.equal(out.text, "(cut)", name);
+  }
+
   let signal;
   const open = chatgpt((_url, init) => {
     ({ signal } = init);

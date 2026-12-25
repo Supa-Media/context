@@ -188,13 +188,23 @@ pub async fn guard(person: &str, server: bool) -> Result<()> {
     loop {
         let since = Instant::now();
         let (mut keep, mut work) = start(&exe, &keeper, &person, &p.state, server)?;
+        let mut unpaired = false;
         let stopping = tokio::select! {
-            s = keep.wait() => { eprintln!("the keeper ended ({})", how(s)); false }
+            s = keep.wait() => {
+                unpaired = s.as_ref().is_ok_and(|s| s.code() == Some(crate::EXIT_GRANT_REFUSED));
+                eprintln!("the keeper ended ({})", how(s));
+                false
+            }
             s = work.wait() => { eprintln!("the worker ended ({})", how(s)); false }
             _ = term.recv() => true,
             _ = tokio::signal::ctrl_c() => true,
         };
         tokio::join!(stop(&mut keep), stop(&mut work));
+        // The worker does this itself when it hears the goodbye. It hears none when the keeper finds the pairing gone
+        // as it connects, or when it is stopped first.
+        if unpaired {
+            forget_sessions(&exe, &person).await;
+        }
         if stopping {
             return Ok(());
         }
@@ -435,6 +445,16 @@ pub async fn retire(state: &State, home: &Path) -> Result<()> {
     state.forget()
 }
 
+/// Deletes the conversations kept for bots (`logins/sessions.rs`). They are in the person's folder, so in their account:
+/// root follows no path there.
+async fn forget_sessions(exe: &Path, person: &Account) -> bool {
+    as_account(exe, person, None, &["forget-sessions"])
+        .stdin(Stdio::null())
+        .status()
+        .await
+        .is_ok_and(|s| s.success())
+}
+
 /// `service uninstall --system`; with `forget`, the pairing and the program go too.
 pub async fn uninstall(forget: bool) -> Result<()> {
     if !here() {
@@ -442,12 +462,22 @@ pub async fn uninstall(forget: bool) -> Result<()> {
         return Ok(());
     }
     need_root("removing the system service")?;
+    // Read before the service's file goes. A half-done install has none.
+    let person = service::system_person().or_else(|| std::env::var("SUDO_USER").ok());
     service::stop_system()?;
     println!("Stopped the runner and removed the system service.");
     if !forget {
         return Ok(());
     }
     let p = places();
+    let person = person.and_then(|name| account::named(&name).ok().flatten());
+    let forgotten = match person.filter(|who| who.uid != 0) {
+        Some(who) if p.exe.exists() => forget_sessions(&p.exe, &who).await,
+        _ => false,
+    };
+    if !forgotten {
+        println!("Conversations kept for bots may be left in .context-machine/codex-sessions, in the home folder of the account they worked in. Delete that folder too.");
+    }
     if let Some(keeper) = account::named(p.account)? {
         if p.state.exists() && p.exe.exists() {
             let left = as_account(&p.exe, &keeper, Some(&p.state), &["leave"])

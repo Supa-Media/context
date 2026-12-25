@@ -15,6 +15,11 @@ pub fn root(state_dir: &Path) -> PathBuf {
     state_dir.join(FOLDER)
 }
 
+/// All of them, once the computer is unpaired.
+pub fn forget(state_dir: &Path) {
+    let _ = std::fs::remove_dir_all(root(state_dir));
+}
+
 /// Links the run's folder of sessions into its Codex home. Without a link (Windows has none for everyone) the run works
 /// the same and its session can't be resumed.
 pub fn link(root: &Path, resume: Option<&str>, home: &Path) -> std::io::Result<()> {
