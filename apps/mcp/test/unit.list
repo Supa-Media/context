@@ -6,6 +6,7 @@ test/fetchOneHop.test.mjs
 test/agentMakeLogin.test.mjs
 test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
+test/payOwnTurn.test.mjs
 test/askAnswerBy.test.mjs
 test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
@@ -39,6 +40,7 @@ test/inboxFolders.test.mjs
 test/gatewaySourceGuards.test.mjs
 test/globalOrientNote.test.mjs
 test/historyRoute.test.mjs
+test/historyMirrorWrites.test.mjs
 test/historyTable.test.mjs
 test/idCopyPage.test.mjs
 test/noteIdResolve.test.mjs
@@ -288,6 +290,7 @@ test/objectFacts.test.mjs
 test/objectForwarding.test.mjs
 test/objectManifest.test.mjs
 test/objectTree.test.mjs
+test/levelRows.test.mjs
 test/objectChildren.test.mjs
 test/objectBinding.test.mjs
 test/objectBindingSetupRead.test.mjs
@@ -364,6 +367,7 @@ test/machineBots.test.mjs
 test/botOnMachine.test.mjs
 test/botOnMachineStart.test.mjs
 test/machineNotes.test.mjs
+test/machineNodeRuns.test.mjs
 test/machineTexActions.test.mjs
 test/machineGroupAsk.test.mjs
 test/machineNoLending.test.mjs
@@ -625,6 +629,7 @@ test/peopleVsAgents.test.mjs
 test/mailBoard.test.mjs
 test/mailBoardPost.test.mjs
 test/mailBotReads.test.mjs
+test/mailLater.test.mjs
 test/projectStalls.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
@@ -793,3 +798,8 @@ test/treeChanges.test.mjs
 test/botRunnerGrants.test.mjs
 test/texBots.test.mjs
 test/texBots.workerd.test.mjs
+test/texBotDoor.test.mjs
+test/planModelDoor.test.mjs
+test/botMoveWork.test.mjs
+test/botRunOnTex.test.mjs
+test/texBotBox.test.mjs

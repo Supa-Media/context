@@ -76,6 +76,8 @@ fn assign(folder: &Path, from_owner: bool) -> Assign {
         helpers: false,
         computer_use: false,
         kind: None,
+        for_bot: None,
+        system: None,
     }
 }
 
@@ -469,4 +471,5 @@ fn local_folders_narrow_the_work_folder_out() {
     assert_eq!(ready_work_dir(&local), None);
 }
 
+mod nodes;
 mod when;

@@ -1,0 +1,80 @@
+import { describe, expect, test } from "@jest/globals";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { AskRow, ChatRow } from "../../features/console/agentMail/data/types";
+import { phoneMailLines } from "../../features/console/agentMail/parts/PhoneMailList";
+import { noteMenuItems } from "../../features/console/phoneShell/PhoneNoteMenu";
+
+const ALL = { finds: true, outlined: true, writable: true, canShare: true, pinned: false, archived: false };
+const ids = (facts: Parameters<typeof noteMenuItems>[0]) => noteMenuItems(facts).map((item) => item.id);
+
+describe("what ••• offers over an open note on the phone", () => {
+  test("is the mock's seven, in its three groups", () => {
+    const items = noteMenuItems(ALL);
+    expect(items.map((item) => item.label)).toEqual(["Find in note", "Outline", "Share", "Pin to Home", "Move to", "Copy link", "Move to archive"]);
+    expect(items.filter((item) => item.separatorBefore).map((item) => item.id)).toEqual(["pin", "archive"]);
+  });
+  test("somebody who can only read is offered nothing that changes the note", () => {
+    expect(ids({ ...ALL, writable: false, canShare: false })).toEqual(["find", "outline", "pin"]);
+  });
+  test("a pinned note offers to unpin, and an archived one to come back", () => {
+    expect(noteMenuItems({ ...ALL, pinned: true }).find((item) => item.id === "pin")?.label).toBe("Unpin from Home");
+    expect(ids({ ...ALL, archived: true })).toContain("restore");
+    expect(ids({ ...ALL, archived: true })).not.toContain("archive");
+  });
+  test("the app's editor, which cannot search itself yet, offers neither Find nor Outline", () => {
+    expect(ids({ ...ALL, finds: false, outlined: false })[0]).toBe("share");
+  });
+  test("a group with nothing in it leaves no line behind", () => {
+    const items = noteMenuItems({ finds: true, outlined: false, writable: false, canShare: false, pinned: null, archived: false });
+    expect(items.map((item) => item.id)).toEqual(["find"]);
+    expect(items.some((item) => item.separatorBefore)).toBe(false);
+  });
+});
+
+const chat = (name: string, last_at: string): ChatRow => ({ chat: name, with: [], last_at }) as unknown as ChatRow;
+const ask = (id: string, from: string | null): AskRow => ({ ask: id, chat: from }) as unknown as AskRow;
+const draws = (lines: ReturnType<typeof phoneMailLines>) => lines.map((line) => (line.draw === "chat" ? `chat:${line.row.chat}` : line.draw === "ask" ? `ask:${line.ask.ask}` : line.draw === "head" ? line.words : line.draw));
+
+describe("the phone's Mail list", () => {
+  const rows = [chat("old", "2026-12-20T10:00:00Z"), chat("new", "2026-12-24T10:00:00Z"), chat("never", "")];
+  test("leads with what waits on the reader, then Tex, then the chats, newest first", () => {
+    expect(draws(phoneMailLines({ asks: [ask("a", "elsewhere")], waiting: 1, tex: true, pins: [], rows }))).toEqual(["Waiting on you", "ask:a", "Chats", "tex", "chat:new", "chat:old"]);
+  });
+  test("with nothing waiting there is no heading for it", () => {
+    expect(draws(phoneMailLines({ asks: [], waiting: 0, tex: false, pins: [], rows }))).toEqual(["Chats", "chat:new", "chat:old"]);
+  });
+  test("a chat an ask already names is not said twice", () => {
+    expect(draws(phoneMailLines({ asks: [ask("a", "new")], waiting: 1, tex: false, pins: [], rows }))).toEqual(["Waiting on you", "ask:a", "Chats", "chat:old"]);
+  });
+  test("more waiting than fit lead to the rest", () => {
+    const many = ["a", "b", "c", "d", "e", "f"].map((id) => ask(id, null));
+    const drawn = draws(phoneMailLines({ asks: many, waiting: 6, tex: false, pins: [], rows: [] }));
+    expect(drawn.filter((line) => line.startsWith("ask:"))).toHaveLength(4);
+    expect(drawn).toContain("all");
+  });
+  test("pinned chats keep their order, ahead of the rest", () => {
+    expect(draws(phoneMailLines({ asks: [], waiting: 0, tex: false, pins: [rows[0]!], rows }))).toEqual(["Chats", "chat:old", "chat:new"]);
+  });
+});
+
+const source = (path: string) => readFileSync(join(__dirname, "../../features/console", path), "utf8");
+
+describe("where the phone shell is drawn", () => {
+  test("on any phone, the app and a browser, for anybody signed in: no flag (Dev2, 2026-12-24: only staff use Context on a phone)", () => {
+    const state = source("phoneShell/usePhoneShellState.ts");
+    expect(state).toContain("const on = phone && (forced || (signedIn && !HELD));");
+    expect(state).not.toContain("useFlag");
+  });
+  test("a fixture build and a test run keep it to its own screen, so what drives the phone before it still does", () => {
+    expect(source("phoneShell/usePhoneShellState.ts")).toContain('const HELD = process.env.EXPO_PUBLIC_E2E_FIXTURE === "1" || process.env.EXPO_PUBLIC_PHONE_SHELL === "off";');
+  });
+  test("with it off the shell draws the console as it was, and nothing of its own", () => {
+    expect(source("phoneShell/PhoneShell.tsx")).toContain("if (!shell.on) return <>{children}</>;");
+  });
+  test("the bar is on the three lists only", () => {
+    const shell = source("phoneShell/PhoneShell.tsx");
+    expect(shell).toContain('const list = shell.you || (mailOpen ? shell.mailNew !== null : page === "list");');
+    expect(shell).toMatch(/\{list \? \(\s*mail === undefined/);
+  });
+});

@@ -37,6 +37,23 @@ export const PAY_TTL_MS = 30 * 60 * 1000;
 /** The fills one yes covers: a box refused and filled again, a page reset and filled again. */
 export const FILLS_PER_YES = 3;
 
+/** A run on a computer (`machines/jobRoutes.js`). */
+const MACHINE_RUN_CLIENT_ID = "context_tex_machine_run";
+const SAY = "Nothing was filled and nobody was asked. Tell them, in these words: ";
+
+/**
+ * What a group chat's turn is told when it isn't its account's own (`taggerId`), or null when it may go on. Both
+ * ids are the server's session's (`texContract/identity.cjs` `actorFor`), never the call's.
+ */
+function notOwnTurn(actor) {
+  if (actor.groupChat !== true) return null;
+  const named = typeof actor.taggerId === "string" && actor.taggerId !== "";
+  if (named && actor.taggerId === actor.userId) return null;
+  if (actor.clientId === MACHINE_RUN_CLIENT_ID) return `${SAY}"I can't pay from a background job. Ask me in the chat when you're ready to pay."`;
+  if (named) return `${SAY}"Nothing was paid. Ask me again here and I'll pick it up."`;
+  return `${SAY}"Nothing was paid. If you have a Context account, ask me again here. If not, someone here who has one can ask me."`;
+}
+
 /**
  * The checkout's total as the page shows it, in one spelling: "$131.50",
  * "131.50 USD", "£ 1,204". Null for anything that isn't a single amount.
@@ -80,6 +97,8 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
   if (store?.capabilities?.conditionalWrite === false) {
     return { allowed: false, message: "This workspace's storage can't make sure a yes is used only once, so a card can't be filled from it." };
   }
+  const notOwn = notOwnTurn(actor);
+  if (notOwn !== null) return { allowed: false, message: notOwn };
   const userId = actor.userId;
   if (typeof total !== "string" || payTotal(total) !== total) return { allowed: false, message: "Pass total: the checkout's total as the page shows it, like $131.50." };
   if (yesFor(meta, { clientId, userId, host, total, now })) {

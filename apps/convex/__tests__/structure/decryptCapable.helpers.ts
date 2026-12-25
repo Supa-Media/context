@@ -13,6 +13,12 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // field of it. internalAction, refuses off staging, run only by the
       // manual staging workflow.
       "functions.stagingStorage.checkStagingStorage",
+      // Previews only (it throws anywhere else): opens the preview's own shared
+      // storage key to see whether it already covers the seeded buckets, so a
+      // redeploy makes no second one. internalAction, run by the deploy's seed,
+      // which hands it the token that makes such keys; it returns only what
+      // happened (`made`, `kept`, `refused` and Cloudflare's numbers).
+      "functions.seed.previewStorageToken",
       // Re-encrypts every binding during a key rotation. Reads plaintext by
       // definition; internal, batched, never client-reachable.
       "functions.storage.rekeyStorageBindings",
