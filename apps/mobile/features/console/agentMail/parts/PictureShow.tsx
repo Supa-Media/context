@@ -4,21 +4,21 @@ import { createContext, useMemo, useState, type ReactNode } from "react";
 import type { MessageRow } from "../data/types";
 import { PictureView } from "./PictureView";
 import { useShown } from "./shown";
-import type { Shown } from "./usePicture";
+import type { Kept, Shown } from "./usePicture";
 
-/** Opens the picture of that key; null where nothing here opens any. */
-export const OpenPicture = createContext<((key: string) => void) | null>(null);
+/** What the pictures under a viewer share with it: `open` the one of that key, and those already read. */
+export const Pictures = createContext<{ open: (key: string) => void; kept: Kept }>({ open: () => undefined, kept: new Map() });
 
 export function PictureShow({ pictures, children }: { pictures: readonly Shown[]; children: ReactNode }) {
   const [open, setOpen] = useState<string | null>(null);
-  const show = useMemo(() => (key: string) => setOpen(key), []);
+  const shared = useMemo(() => ({ open: (key: string) => setOpen(key), kept: new Map() as Kept }), []);
   // By its key: one that arrives, or older ones that load, never change which one is being looked at.
   const at = open === null ? -1 : pictures.findIndex((each) => each.key === open);
   return (
-    <OpenPicture.Provider value={show}>
+    <Pictures.Provider value={shared}>
       {children}
-      {at < 0 ? null : <PictureView pictures={pictures} at={at} onAt={(next) => setOpen(pictures[next]!.key)} onClose={() => setOpen(null)} />}
-    </OpenPicture.Provider>
+      {at < 0 ? null : <PictureView pictures={pictures} kept={shared.kept} at={at} onAt={(next) => setOpen(pictures[next]!.key)} onClose={() => setOpen(null)} />}
+    </Pictures.Provider>
   );
 }
 

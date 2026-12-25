@@ -10,7 +10,7 @@ import { TexChatFileChip } from "../../../tex/chat/TexChatFileChip";
 import { onPhone } from "../data/attachments";
 import { FilesContext, NoteContext } from "./filesPort";
 import { useMailLook } from "./look";
-import { OpenPicture } from "./PictureShow";
+import { Pictures } from "./PictureShow";
 import { openFile, shownOf } from "./shown";
 import { usePicture } from "./usePicture";
 
@@ -37,22 +37,30 @@ function Picture({ file, alone }: { file: AttachedFile; alone: boolean }) {
   const look = useMailLook();
   const port = useContext(FilesContext);
   const note = useContext(NoteContext);
-  const full = useContext(OpenPicture);
-  const { read, failed, retry } = usePicture(shownOf(file, port, note));
+  const { open, kept } = useContext(Pictures);
+  const { read, failed, retry } = usePicture(shownOf(file, port, note), kept);
   if (failed) return <TexChatFileChip testID="agent-mail-picture-failed" name={file.name} detail="Didn’t load. Try again" pressLabel={`${file.name} didn’t load. Try again`} onPress={retry} />;
   const size = read?.size ?? { width: 4, height: 3 };
-  const box = alone ? { height: ALONE.height, width: Math.min(ALONE.most, Math.max(ALONE.least, (ALONE.height * size.width) / size.height)) } : { height: 140, width: look.compact ? 124 : 200 };
+  const ratio = size.width / size.height;
+  const box = alone ? { height: ALONE.height, width: Math.min(ALONE.most, Math.max(ALONE.least, ALONE.height * ratio)) } : { height: 140, width: look.compact ? 124 : 200 };
   return (
     <Pressable
-      onPress={() => full?.(file.leaf)}
-      disabled={read === null || full === null}
+      onPress={() => open(file.leaf)}
+      disabled={read === null}
       role="button"
       accessibilityLabel={`${file.name}, ${read === null ? "loading" : "open full size"}`}
       aria-haspopup="dialog"
-      style={[styles.picture, box]}
+      style={[alone && read !== null ? FIXED.slot : styles.picture, box]}
       testID="agent-mail-picture"
     >
-      {read === null ? null : <Image source={{ uri: read.url }} accessibilityIgnoresInvertColors resizeMode="contain" style={FIXED.fill} />}
+      {read === null ? null : alone ? (
+        // Its edge is its own, and it fills it: a wide one takes less than the height kept for it, and no box is drawn round the rest.
+        <View style={[styles.picture, FIXED.itself, { aspectRatio: ratio }]}>
+          <Image source={{ uri: read.url }} accessibilityIgnoresInvertColors resizeMode={ratio < ALONE.least / ALONE.height ? "contain" : "cover"} style={FIXED.fill} />
+        </View>
+      ) : (
+        <Image source={{ uri: read.url }} accessibilityIgnoresInvertColors resizeMode="contain" style={FIXED.fill} />
+      )}
     </Pressable>
   );
 }
@@ -73,6 +81,8 @@ function Doc({ file }: { file: AttachedFile }) {
 const FIXED = StyleSheet.create({
   rows: { gap: space.x2 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, maxWidth: "100%" },
+  slot: { maxWidth: "100%", justifyContent: "center" },
+  itself: { width: "100%", maxHeight: "100%" },
   fill: { width: "100%", height: "100%" },
 });
 const makeStyles = (colors: Colors) =>

@@ -156,6 +156,61 @@ test("a larger one follows the hand and is held at its edges, and letting go doe
   expect(drawn()).toEqual({ x: 500, y: 150, scale: 2 });
 });
 
+/** Fingers: where each is at the start, then at each step. */
+const fingers = async (...way: [number, number][][]) => {
+  const node = find("agent-mail-picture-room")!;
+  const send = async (type: string, at: [number, number][]) => {
+    const touches = at.map(([x, y], identifier) => ({ identifier, target: node, clientX: x, clientY: y, pageX: x, pageY: y, force: 1 }));
+    const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, targetTouches: touches, changedTouches: touches.length > 0 ? touches : [{ identifier: 0, target: node, clientX: 0, clientY: 0, pageX: 0, pageY: 0, force: 0 }] });
+    await act(async () => void node.dispatchEvent(event));
+  };
+  const down = Object.assign(new Event("pointerdown", { bubbles: true }), { pointerType: "touch" });
+  await act(async () => void node.dispatchEvent(down));
+  await send("touchstart", way[0]!);
+  for (const at of way.slice(1)) await send("touchmove", at);
+  await send("touchend", []);
+  await settle();
+};
+
+test("two fingers zoom, and a swipe goes to the next one or puts it away", async () => {
+  await show([["One.png", "Two.png"]]);
+  await open();
+  await fingers([[-50, 0], [50, 0]], [[-100, 0], [100, 0]]);
+  expect(drawn()).toEqual({ x: 0, y: 0, scale: 2 });
+  await key("0");
+  await new Promise((done) => setTimeout(done, 250));
+  await fingers([[0, 0]], [[-30, 0]], [[-120, 0]]);
+  await laidOut();
+  expect(find("agent-mail-picture-count")!.textContent).toBe("2 of 2");
+  await fingers([[0, 0]], [[-30, 0]], [[-120, 0]]);
+  expect(find("agent-mail-picture-count")!.textContent).toBe("2 of 2");
+  await fingers([[0, 0]], [[0, 40]], [[0, 140]]);
+  expect(find("agent-mail-picture-view")).toBeNull();
+});
+
+test("the zoom key makes it larger, and then says it fits it", async () => {
+  await show();
+  await open();
+  const label = () => find("agent-mail-picture-zoom")!.getAttribute("aria-label");
+  expect(label()).toBe("Zoom in");
+  await press("agent-mail-picture-zoom");
+  expect(label()).toBe("Fit the picture");
+  await press("agent-mail-picture-zoom");
+  expect(label()).toBe("Zoom in");
+});
+
+test("a copy or a download that failed says so", async () => {
+  Object.assign(globalThis, { ClipboardItem: class {} });
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write: async () => Promise.reject(new Error("no")) } });
+  Object.assign(URL, { createObjectURL: undefined });
+  await show();
+  await press("agent-mail-picture");
+  await press("agent-mail-picture-copy");
+  expect(find("agent-mail-picture-said")!.textContent).toBe("Didn’t copy");
+  await press("agent-mail-picture-keep");
+  expect(find("agent-mail-picture-said")!.textContent).toBe("Didn’t download");
+});
+
 test("the keys make it larger, smaller and fit it", async () => {
   await show();
   await open();

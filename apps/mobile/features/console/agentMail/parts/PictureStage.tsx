@@ -19,13 +19,15 @@ const DOUBLE_MS = 300;
 const SWIPE_PX = 60;
 const AWAY_PX = 90;
 
-/** What the keyboard does to it. */
+/** What the keyboard and the zoom key do to it. */
 export interface StageKeys {
   by: (factor: number) => void;
   fit: () => void;
+  /** To its own size, or back to fitted. */
+  press: () => void;
 }
 
-export function PictureStage({ read, name, onStep, onAway, keys }: { read: Read; name: string; /** To the one before (-1) or after (1); answers whether there was one. */ onStep: (by: -1 | 1) => boolean; onAway: () => void; keys: React.RefObject<StageKeys | null> }) {
+export function PictureStage({ read, name, onStep, onAway, onLarger, keys }: { read: Read; name: string; /** To the one before (-1) or after (1); answers whether there was one. */ onStep: (by: -1 | 1) => boolean; onAway: () => void; /** It became larger than fitted, or fitted again. */ onLarger: (larger: boolean) => void; keys: React.RefObject<StageKeys | null> }) {
   const styles = useThemedStyles(makeStyles);
   const reduced = useSharedReducedMotion();
   const [room, setRoom] = useState<Size | null>(null);
@@ -123,6 +125,7 @@ export function PictureStage({ read, name, onStep, onAway, keys }: { read: Read;
     return {
       put,
       to,
+      press,
       handlers: responder.panHandlers,
       place,
       by: (type: string) => void (mouse = type === "mouse"),
@@ -136,11 +139,14 @@ export function PictureStage({ read, name, onStep, onAway, keys }: { read: Read;
   const [width, height] = [fit?.width, fit?.height];
   useEffect(() => hand.put(FITTED), [hand, width, height]);
   useEffect(() => {
-    keys.current = { by: (factor) => hand.to(now.current.at.scale * factor, { x: 0, y: 0 }, true), fit: () => hand.put(FITTED, true) };
+    keys.current = { by: (factor) => hand.to(now.current.at.scale * factor, { x: 0, y: 0 }, true), fit: () => hand.put(FITTED, true), press: () => hand.press({ x: 0, y: 0 }) };
     return () => {
       keys.current = null;
     };
   }, [keys, hand]);
+  const tell = useRef(onLarger);
+  tell.current = onLarger;
+  useEffect(() => tell.current(larger), [larger]);
   useEffect(() => {
     const node = Platform.OS === "web" ? (box.current as unknown as HTMLElement | null) : null;
     if (node === null) return;

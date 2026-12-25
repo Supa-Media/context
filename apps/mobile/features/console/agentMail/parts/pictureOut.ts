@@ -6,6 +6,7 @@ import { onPhone, type Held } from "../data/attachments";
 import { drawable } from "./drawable";
 
 export const KEEP = "Share";
+export const NOT_KEPT = "Didn’t open";
 
 /** The sheet has Copy, so there is no key for it here. */
 export const canCopy = () => false;

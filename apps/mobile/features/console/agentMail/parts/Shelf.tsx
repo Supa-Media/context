@@ -12,7 +12,7 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 import { FILE_SAY, type Upload } from "../data/attachments";
 import type { Quote } from "../data/compose";
 import { useMailLook } from "./look";
-import { OpenPicture, PictureShow } from "./PictureShow";
+import { Pictures, PictureShow } from "./PictureShow";
 
 export function Shelf({ quotes, files, onDropQuote, onDropFile, locked }: { quotes: readonly Quote[]; files: readonly Upload[]; onDropQuote: (id: string) => void; onDropFile: (id: string) => void; locked: boolean }) {
   const pictures = files.filter((file) => file.preview !== null).map((file) => ({ key: file.id, name: file.name, load: async () => file.file }));
@@ -39,11 +39,11 @@ function FileChip({ file, onOut }: { file: Upload; onOut: (() => void) | null })
   useEffect(() => file.onChange(drawn), [file]);
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
-  const full = useContext(OpenPicture);
+  const { open } = useContext(Pictures);
   const { state } = file;
   const how = state.is === "sending" ? "Uploading" : state.is === "failed" ? state.problem : null;
   return (
-    <Chip label={[file.name, how].filter(Boolean).join(", ")} out={`Remove ${file.name}`} onOut={onOut} testID="agent-mail-attached" lead={file.preview !== null ? <Pressable onPress={() => full?.(file.id)} role="button" accessibilityLabel={`${file.name}, open full size`} aria-haspopup="dialog" hitSlop={space.x1} testID="agent-mail-attached-open"><Image source={{ uri: file.preview }} resizeMode="cover" accessibilityIgnoresInvertColors style={FIXED.thumb} /></Pressable> : <View style={FIXED.mark}><Icon name="file" size={16} /></View>}>
+    <Chip label={[file.name, how].filter(Boolean).join(", ")} out={`Remove ${file.name}`} onOut={onOut} testID="agent-mail-attached" lead={file.preview !== null ? <Pressable onPress={() => open(file.id)} role="button" accessibilityLabel={`${file.name}, open full size`} aria-haspopup="dialog" hitSlop={space.x1} testID="agent-mail-attached-open"><Image source={{ uri: file.preview }} resizeMode="contain" accessibilityIgnoresInvertColors style={FIXED.thumb} /></Pressable> : <View style={FIXED.mark}><Icon name="file" size={16} /></View>}>
       <Line words={file.name} />
       {state.is === "sending" ? (
         <View style={FIXED.how} role="status">

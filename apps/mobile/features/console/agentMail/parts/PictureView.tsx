@@ -18,22 +18,23 @@ import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { CloseKey, DidNotLoad } from "./Bits";
 import { useMailLook } from "./look";
-import { canCopy, copyPicture, KEEP, keepPicture } from "./pictureOut";
+import { canCopy, copyPicture, KEEP, keepPicture, NOT_KEPT } from "./pictureOut";
 import { PictureStage, type StageKeys } from "./PictureStage";
-import { readPicture, usePicture, type Shown } from "./usePicture";
+import { readPicture, usePicture, type Kept, type Shown } from "./usePicture";
 
 const SAID_MS = 2000;
 const STEP = 1.5;
 
-export function PictureView({ pictures, at, onAt, onClose }: { pictures: readonly Shown[]; /** Which one shows. */ at: number; onAt: (at: number) => void; onClose: () => void }) {
+export function PictureView({ pictures, kept, at, onAt, onClose }: { pictures: readonly Shown[]; kept: Kept; /** Which one shows. */ at: number; onAt: (at: number) => void; onClose: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
   const insets = useSafeAreaInsets();
   const shown = pictures[at]!;
-  const { read, failed, retry } = usePicture(shown);
+  const { read, failed, retry } = usePicture(shown, kept);
   const [said, setSaid] = useState<{ key: string; words: string } | null>(null);
   const keys = useRef<StageKeys>(null);
+  const [larger, setLarger] = useState(false);
   const step = (by: -1 | 1) => {
     if (pictures[at + by] === undefined) return false;
     onAt(at + by);
@@ -42,7 +43,7 @@ export function PictureView({ pictures, at, onAt, onClose }: { pictures: readonl
   useBrowserBack(onClose);
   // The ones beside it are read ahead, so a step draws at once.
   useEffect(() => {
-    for (const by of [1, -1]) if (pictures[at + by] !== undefined) void readPicture(pictures[at + by]!);
+    for (const by of [1, -1]) if (pictures[at + by] !== undefined) void readPicture(pictures[at + by]!, kept);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each picture shown.
   }, [shown.key]);
   useEffect(() => {
@@ -70,7 +71,7 @@ export function PictureView({ pictures, at, onAt, onClose }: { pictures: readonl
   const out = async (what: "copy" | "keep") => {
     if (read === null) return;
     const did = await (what === "copy" ? copyPicture(read.held) : keepPicture(read.held, shown.name));
-    if (what === "copy" || !did) setSaid({ key: shown.key, words: did ? "Copied" : what === "copy" ? "Didn’t copy" : "Didn’t open" });
+    if (what === "copy" || !did) setSaid({ key: shown.key, words: did ? "Copied" : what === "copy" ? "Didn’t copy" : NOT_KEPT });
   };
   const many = pictures.length > 1;
   const words = said?.key === shown.key ? said.words : null;
@@ -79,6 +80,12 @@ export function PictureView({ pictures, at, onAt, onClose }: { pictures: readonl
     <Button kind="icon" size={look.compact ? "lg" : "md"} label={by < 0 ? "Previous picture" : "Next picture"} disabled={pictures[at + by] === undefined} onPress={() => void step(by)} icon={({ color }) => <Icon name={by < 0 ? "chevronLeft" : "chevronRight"} size={20} color={color} />} style={styles.key} testID={by < 0 ? "agent-mail-picture-before" : "agent-mail-picture-after"} />
   );
   const count = <Text role="status" style={[styles.count, { fontSize: look.sub }]} testID="agent-mail-picture-count">{`${at + 1} of ${pictures.length}`}</Text>;
+  const actions = (
+    <>
+      {canCopy() ? <Button kind="quiet" size={size} label="Copy" disabled={read === null} onPress={() => void out("copy")} style={styles.key} testID="agent-mail-picture-copy" /> : null}
+      <Button kind="quiet" size={size} label={KEEP} disabled={read === null} onPress={() => void out("keep")} style={styles.key} testID="agent-mail-picture-keep" />
+    </>
+  );
   return (
     <PageModal name="Picture" touch={look.compact} onRequestClose={onClose}>
       <FocusReturn />
@@ -90,8 +97,9 @@ export function PictureView({ pictures, at, onAt, onClose }: { pictures: readonl
           {many && !look.compact ? count : null}
           <View style={styles.grow} />
           <Text role="status" style={[styles.count, { fontSize: look.sub }]} testID="agent-mail-picture-said">{words ?? ""}</Text>
-          {canCopy() ? <Button kind="quiet" size={size} label="Copy" disabled={read === null} onPress={() => void out("copy")} style={styles.key} testID="agent-mail-picture-copy" /> : null}
-          <Button kind="quiet" size={size} label={KEEP} disabled={read === null} onPress={() => void out("keep")} style={styles.key} testID="agent-mail-picture-keep" />
+          {look.compact ? null : actions}
+          {/* Fingers and a click do this too; the key is for whoever has neither, or did not know. */}
+          <Button kind="icon" size={look.compact ? "lg" : "md"} label={larger ? "Fit the picture" : "Zoom in"} disabled={read === null} onPress={() => keys.current?.press()} icon={({ color }) => <Icon name={larger ? "minus" : "plus"} size={20} color={color} />} style={styles.key} testID="agent-mail-picture-zoom" />
           <View>
             <CloseKey label="Close the picture" onPress={onClose} testID="agent-mail-picture-close" />
           </View>
@@ -99,15 +107,20 @@ export function PictureView({ pictures, at, onAt, onClose }: { pictures: readonl
         <View style={styles.middle}>
           {many && !look.compact ? <View style={styles.side}>{arrow(-1)}</View> : null}
           <View style={[styles.stage, !look.compact && (many ? styles.stageMany : styles.stageOne)]}>
-            {failed ? <DidNotLoad place="pane" what="This picture" retry={retry} /> : read === null ? <Loading words="Loading" place="pane" /> : <PictureStage key={shown.key} read={read} name={shown.name} onStep={step} onAway={onClose} keys={keys} />}
+            {failed ? <DidNotLoad place="pane" what="This picture" retry={retry} /> : read === null ? <Loading words="Loading" place="pane" /> : <PictureStage key={shown.key} read={read} name={shown.name} onStep={step} onAway={onClose} onLarger={setLarger} keys={keys} />}
           </View>
           {many && !look.compact ? <View style={styles.side}>{arrow(1)}</View> : null}
         </View>
-        {many && look.compact ? (
+        {look.compact ? (
           <View style={styles.foot}>
-            {arrow(-1)}
-            {count}
-            {arrow(1)}
+            {many ? (
+              <View style={styles.steps}>
+                {arrow(-1)}
+                {count}
+                {arrow(1)}
+              </View>
+            ) : null}
+            <View style={styles.steps}>{actions}</View>
           </View>
         ) : null}
       </View>
@@ -129,5 +142,6 @@ const makeStyles = (colors: Colors) =>
     stage: { flex: 1, minWidth: 0, minHeight: 0 },
     stageOne: { paddingHorizontal: space.x6, paddingBottom: space.x6 },
     stageMany: { paddingBottom: space.x6 },
-    foot: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.x4, minHeight: 56 },
+    foot: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.x2, minHeight: 56, paddingLeft: space.x1, paddingRight: space.x4, paddingVertical: space.x1 },
+    steps: { flexDirection: "row", alignItems: "center", gap: space.x2 },
   });

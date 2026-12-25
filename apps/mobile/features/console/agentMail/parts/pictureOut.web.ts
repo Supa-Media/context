@@ -4,6 +4,7 @@ import { saveBlob } from "../../../tex/chat/appChatFiles";
 import { onPhone, type Held } from "../data/attachments";
 
 export const KEEP = "Download";
+export const NOT_KEPT = "Didn’t download";
 
 /** A browser's clipboard takes PNG only, so any other kind is drawn again as one. */
 async function asPng(blob: Blob): Promise<Blob> {
