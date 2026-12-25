@@ -88,7 +88,7 @@ jobs:
       # Decides, for the other jobs here, whether this change needs it (scripts/ci-job-plan.mjs).
       - name: Which jobs this change needs
         id: plan
-        run: node scripts/ci-job-plan.mjs .github/workflows/cli.yml
+        run: echo "broken on purpose"; exit 1
 
       - uses: ./.github/actions/ci-scope
         id: scope
