@@ -8,6 +8,9 @@
 //! new binary in its own place (`exec`), with the same arguments, so the service,
 //! the pairing and the settings carry on.
 //!
+//! The system service's program is in a folder only root changes, so its `guard`
+//! does the same there (`guard.rs`) and the part that starts runs never can.
+//!
 //! The Mac app's runner never updates itself: the app ships it inside its signed
 //! bundle and updates as a whole (it passes `--grant-file`). Neither does a runner
 //! run from anywhere else (a cargo build, a package manager), and
@@ -80,7 +83,7 @@ pub fn sha256_in(file: &str) -> Option<String> {
 /// Whether this runner may replace itself: one `install.sh` put in place, not the
 /// Mac app's (which passes a grant file), and not turned off.
 pub fn may_update(exe: &Path, grant_file: bool, off: Option<&str>) -> bool {
-    if grant_file || off.is_some_and(|v| matches!(v.trim(), "off" | "0" | "false" | "no")) {
+    if grant_file || !wanted(off) {
         return false;
     }
     let named = exe.file_name().is_some_and(|n| n == "context-machine");
@@ -89,6 +92,18 @@ pub fn may_update(exe: &Path, grant_file: bool, off: Option<&str>) -> bool {
         .and_then(|p| p.file_name())
         .is_some_and(|n| n == "bin");
     named && in_bin
+}
+
+/// Whether updates are on, from `CONTEXT_MACHINE_AUTO_UPDATE`.
+pub fn wanted(off: Option<&str>) -> bool {
+    !off.is_some_and(|v| matches!(v.trim(), "off" | "0" | "false" | "no"))
+}
+
+/// Which file is at `exe` now: a swap changes it.
+pub fn stamp(exe: &Path) -> Option<(u64, std::time::SystemTime)> {
+    use std::os::unix::fs::MetadataExt;
+    let m = std::fs::metadata(exe).ok()?;
+    Some((m.ino(), m.modified().ok()?))
 }
 
 /// This runner's own binary, with links followed.

@@ -78,6 +78,10 @@ jobs:
         working-directory: apps/machine-runner
         run: CONTEXT_TEST_CLAUDE="$RUNNER_TEMP/claude/node_modules/.bin/claude" cargo test
 
+      - name: A bot can't reach the computer's key
+        working-directory: apps/machine-runner
+        run: cargo test --test e2e --config 'target."cfg(unix)".runner="sudo -E env CONTEXT_TEST_SYSTEM=1"' system -- --nocapture
+
   build-linux:
     name: Build ${{ matrix.target }}
     runs-on: ubuntu-latest

@@ -39,6 +39,11 @@ pub struct Machine {
     pub out: mpsc::Sender<RunnerMsg>,
     pub runner_exe: PathBuf,
     pub name: String,
+    /// The machine's key is in the keeper's account, not this one (`keeper.rs`). Without that no bot, turn or helper is
+    /// taken.
+    pub key_apart: bool,
+    /// This process talks to a keeper, which signs for it.
+    pub by_keeper: bool,
     sign_ins: Arc<Mutex<SignIns>>,
     /// One `auth status` at a time: several at once can race the tool's own token refresh.
     probe: Arc<Mutex<()>>,
@@ -88,6 +93,8 @@ impl Machine {
             out,
             runner_exe,
             name,
+            key_apart: false,
+            by_keeper: false,
             sign_ins: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(Mutex::new(())),
             installs: Arc::new(Mutex::new(std::collections::HashSet::new())),
@@ -125,10 +132,17 @@ impl Machine {
         let inner = self.inner.lock().await;
         let mut facts = inner.facts.clone();
         facts.repos = Some(crate::facts::repos_in(&inner.rules.folders)).filter(|r| !r.is_empty());
+        let takes = Some(self.key_apart).filter(|apart| *apart);
+        (facts.bot_runs, facts.turn_runs, facts.helper_runs) = (takes, takes, takes);
         Ok(RunnerMsg::Hello(Box::new(Hello {
             protocol: PROTOCOL_VERSION,
             machine_id: machine_id.to_string(),
-            signature: self.state.sign(&hello_signing_text(machine_id, nonce))?,
+            // The keeper signs what it sends on; the key is not in this account.
+            signature: if self.by_keeper {
+                String::new()
+            } else {
+                self.state.sign(&hello_signing_text(machine_id, nonce))?
+            },
             runner: env!("CARGO_PKG_VERSION").to_string(),
             facts,
             slots: inner.slots,
@@ -448,6 +462,16 @@ impl Machine {
             },
         );
         let checked = checked.and_then(|root| {
+            if (a.is_bot() || a.is_node()) && !self.key_apart {
+                eprintln!(
+                    "run {}: this computer takes no bots, turns or helpers: {KEY_IN_REACH}",
+                    a.run_id
+                );
+                return Err(Refused {
+                    code: RefusalCode::NotReady,
+                    until: None,
+                });
+            }
             if !replaced {
                 return Err(Refused {
                     code: RefusalCode::Busy,
@@ -591,6 +615,10 @@ impl Machine {
         run::load_record(&self.state, run_id).and_then(|r| r.tool)
     }
 }
+
+/// Why bots are refused without a keeper.
+pub const KEY_IN_REACH: &str =
+    "they need the system service (`install.sh --service=system`, with sudo)";
 
 /// How used a plan window must be before the machine stops taking work.
 /// Claude Code warns from 75%; pausing there would idle a machine for days on

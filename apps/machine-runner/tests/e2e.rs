@@ -152,6 +152,7 @@ fn start_runner_in(r: &Rig, port: u16, work: &Path) -> tokio::process::Child {
         ])
         .env("PATH", path)
         .env("CONTEXT_MACHINE_WORK", work)
+        .env("CONTEXT_MACHINE_TEST_KEY_APART", "1")
         .env("FAKE_LOG", &r.log)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
@@ -568,6 +569,8 @@ async fn live_claude() {
 mod confined;
 #[path = "fake/nodes.rs"]
 mod nodes;
+#[path = "real/system.rs"]
+mod system;
 
 /// A bot's assignment (`kind: "bot"`): the work folder, someone else's bot.
 fn bot_assignment(run: &str, bot: &str, brief: &str) -> Value {

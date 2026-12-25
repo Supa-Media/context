@@ -170,7 +170,7 @@ pub async fn daemon(state: State, endpoint: &str, name: &str) -> Result<()> {
     }
     crate::run(
         state,
-        &crate::RunOpts {
+        crate::RunOpts {
             no_keep_awake: true,
             ..Default::default()
         },
