@@ -16,12 +16,15 @@
  *  6. `putBack` dropped from `PictureShrinker` → "a box put away hands its picture to the next one";
  *  7. the one-line hold put back on the failed words, and the plain link on Try again → "words for a failed upload are read whole, over a Try again a thumb can press";
  *  8. every file sent at once, and a finished one keeping its place, in `liveFiles` → "goes two at a time, so ten on a weak signal don't all run out of time together";
- *  9. `keyboardShouldPersistTaps` dropped from `Shelf` → "the first press on Try again or Remove counts with the keyboard up".
+ *  9. `keyboardShouldPersistTaps` dropped from `Shelf` → "the first press on Try again or Remove counts with the keyboard up";
+ * 10. the menu given no anchor, and the keyboard not waited for, in `AttachKey` → "the menu opens from the key, once the keyboard is out of the way";
+ * 11. `preferredAssetRepresentationMode` dropped from `pickFiles` → "a photo is asked for as a JPEG, which every reader can draw".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Keyboard } from "react-native";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -86,6 +89,7 @@ async function press(target: HTMLElement | null | undefined) {
   await act(async () => void target.click());
   await settle();
 }
+const parents = (of: HTMLElement): HTMLElement[] => (of.parentElement === null ? [] : [of.parentElement, ...parents(of.parentElement)]);
 const row = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent === label);
 
 /** Agent Mail as wide as a phone. */
@@ -157,6 +161,31 @@ describe("the attach key in the phone app", () => {
     await choose("Photos");
     await choose("Photos");
     expect(mockPhotos.mock.calls.map(([options]) => options.selectionLimit)).toEqual([10, 9]);
+  });
+  test("a photo is asked for as a JPEG, which every reader can draw", async () => {
+    await openReply();
+    await choose("Photos");
+    expect(mockPhotos.mock.calls[0]![0].preferredAssetRepresentationMode).toBe("compatible");
+  });
+  test("the menu opens from the key, once the keyboard is out of the way", async () => {
+    await openReply();
+    let hidden = () => {};
+    const up = jest.spyOn(Keyboard, "isVisible").mockReturnValue(true);
+    const heard = jest.spyOn(Keyboard, "addListener").mockImplementation(((_: string, told: () => void) => ((hidden = told), { remove: () => {} })) as never);
+    const away = jest.spyOn(Keyboard, "dismiss").mockImplementation(() => {});
+    const key = find("agent-mail-attach")!;
+    key.parentElement!.getBoundingClientRect = () => ({ left: 20, top: 500, width: 44, height: 44 }) as DOMRect;
+    await press(key);
+    expect(away).toHaveBeenCalled();
+    expect(row("Photos")).toBeUndefined();
+    // The box drops as the keyboard goes.
+    key.parentElement!.getBoundingClientRect = () => ({ left: 20, top: 760, width: 44, height: 44 }) as DOMRect;
+    hidden();
+    await settle(40);
+    const menu = row("Photos")!.closest<HTMLElement>('[role="menu"]')!;
+    const placed = [menu, ...parents(menu)].map((each) => getComputedStyle(each)).find((style) => style.left === "20px")!;
+    expect(parseFloat(placed.top)).toBeGreaterThan(500);
+    [up, heard, away].forEach((spy) => spy.mockRestore());
   });
   test("words for a failed upload are read whole, over a Try again a thumb can press", async () => {
     const good = fakeFiles();
