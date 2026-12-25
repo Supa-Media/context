@@ -25,10 +25,6 @@ export function shellFrom({ app, electron, args = [] }) {
   return { name: basename(path), command: executableOf(path), args, bundle: path };
 }
 
-export function identifierOf(bundle) {
-  return execFileSync("plutil", ["-extract", "CFBundleIdentifier", "raw", join(bundle, "Contents/Info.plist")], { encoding: "utf8" }).trim();
-}
-
 /** The bundle's own executable, asked of the bundle and not guessed from its name. */
 export function executableOf(bundle) {
   const plist = readFileSync(join(bundle, "Contents/Info.plist"), "utf8");
