@@ -304,7 +304,7 @@ const wantsRecord = (fields) => typeof fields.workspaceId === "string" && Number
 
 /**
  * Serve one replacement. `store` is the object's ready store (`{rows, sql, objects}`); `fields` is
- * `{path, key, noteId, legacyEtag?, rowEtag?, expectedEtag, text, onlyCurrent?, record?, writer?}`: the row's version
+ * `{path, key, noteId, legacyEtag?, rowEtag?, expectedEtag, text, onlyCurrent?, unseen?, record?, writer?}`: the row's version
  * and its old name, as the id layer resolved them, `record: {at}` to record the new version here too, and `writer`, who
  * is saving, for a memo (`memoCheck.js`). `onlyCurrent`
  * defaults to true (an agent's whole-note write); the app's exact-base replacement (`/collaboration`) sends false and
@@ -314,7 +314,7 @@ export async function serveCollabReplace(store, fields) {
   const { expectedEtag, text } = fields ?? {};
   if (typeof expectedEtag !== "string" || typeof text !== "string") return { served: false, reason: "bad_call" };
   const onlyCurrent = fields.onlyCurrent !== false;
-  return await serveInObject(store, fields, (engine, path) => replaceText(engine, path, { expectedEtag, onlyCurrent, text }));
+  return await serveInObject(store, fields, (engine, path) => replaceText(engine, path, { expectedEtag, onlyCurrent, text, unseen: fields.unseen === true }));
 }
 
 /**

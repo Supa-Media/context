@@ -235,6 +235,7 @@ export async function runCollaborationChecks(check) {
       typeof agentBody.text === "string" && agentBody.text.includes("Human edit") &&
       agentBody.text.includes("Agent edit"));
 
+
     const auditRows = [...primary.objects]
       .filter(([key]) => key.startsWith(".context/audit/"))
       .map(([, value]) => JSON.parse(value.text));
@@ -254,6 +255,21 @@ export async function runCollaborationChecks(check) {
     });
     check("an unchanged collaboration retry succeeds without inventing an audit change",
       noop.status === 200 && [...primary.objects.keys()].filter((key) => key.startsWith(".context/audit/")).length === auditCountBeforeNoop);
+
+    // SUPA-415: `unseen` reaches the engine, so the same line from both stays twice.
+    const sameRead = await (await request(env, ownerToken, { path: "team/open.md" })).json();
+    const line = { expectedEtag: sameRead.etag, text: `${sameRead.text}Bring chairs\n` };
+    await request(env, ownerToken, { path: "team/open.md", replacement: line });
+    const own = await request(env, ownerToken, { path: "team/open.md", replacement: { ...line, unseen: true } });
+    const unseenFirst = await own.json();
+    check("an identical save already applied is not added again, marked unseen or not",
+      own.status === 200 && unseenFirst.text.split("Bring chairs").length === 2);
+    const peer = await request(env, ownerToken, { path: "team/open.md", replacement: { expectedEtag: unseenFirst.etag, text: `${unseenFirst.text}Call Ola\n` } });
+    const both = await request(env, ownerToken, { path: "team/open.md", replacement: { expectedEtag: unseenFirst.etag, text: `${unseenFirst.text}Call Ola\n\n`, unseen: true } });
+    check("an unseen save keeps the peer's matching line beside its own",
+      peer.status === 200 && both.status === 200 && (await both.json()).text.split("Call Ola").length === 3);
+    const badMark = await request(env, ownerToken, { path: "team/open.md", replacement: { ...line, unseen: "yes" } });
+    check("an unseen mark that is not true or false is refused", badMark.status === 400);
 
     // A status typed in the editor reaches open project Lists the way an
     // agent's does: the change is marked so the tree hint goes out, and a body

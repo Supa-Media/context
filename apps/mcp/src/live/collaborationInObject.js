@@ -62,7 +62,7 @@ export async function commitLiveUpdate(store, path, input) {
  */
 export async function replaceLiveText(store, path, input) {
   if (typeof store?.replaceInObject === "function") {
-    const answer = await store.replaceInObject(path, { expectedEtag: input.expectedEtag, text: input.text, onlyCurrent: false });
+    const answer = await store.replaceInObject(path, { expectedEtag: input.expectedEtag, text: input.text, onlyCurrent: false, ...(input.unseen === true ? { unseen: true } : {}) });
     if (answer?.served === true) {
       if (answer.error) throw refusal(answer.error);
       if (answer.result && typeof answer.result === "object") return answer.result;
