@@ -51,6 +51,9 @@ simply the person's: every bot stood twice in their Mail, once for each position
   answers a colleague only from what the whole workspace can read, and takes a read that does not say so as private.
 - **What stays as it was.** Asks from before the switch, comments that ask the position, and what the person writes there
   themselves.
+- **A thread their own bot began in that position is Tex's when it is asked again** (`visible` in `positionMail.js`,
+  2026-12-25). The first day live, a second ask in a thread from when the person's bot held the position woke nobody and
+  waited on the person. A thread somebody else's bot began there still does not pass to them.
 - **`CONTEXT_TEX_INBOX`**, "on" or a list of workspaces: @supa in production, as the pilot. Without Tex's own half it would
   only make mail wait two hours. Turned off, everything open is on the person's page again at once.
 
