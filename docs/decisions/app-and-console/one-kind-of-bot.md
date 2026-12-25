@@ -13,7 +13,8 @@ Every part ships behind a flag, on for staff alone.
   with "Only run on my computers" on.
 - **The backup order** is the chosen computer, another computer the same person owns (only with `computer: any`), our
   cloud box, then the model every user gets, which is a setting and not hardcoded. "Only run on my computers" removes the
-  last two. Chats and reply checks still live in our cloud then, and the screen says so.
+  last two. Our cloud still stores the chats, takes the quick first look at each message, turns voice messages into words,
+  looks at stickers and checks replies then, and the screen says so (`STILL_IN_CLOUD`; Seyi, 2026-12-24, 7:44 PM ET).
 - **A person's own Tex never runs on a computer that person does not own**, and lending a computer to a group chat goes
   away: a group's long work always runs in our cloud. Group replies stay on our models.
 - **One word, bot.** Tex is the bot that comes with an account. A shared bot's chat is one conversation, open to everyone
@@ -135,8 +136,10 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
 - **Only our own models go to Tex.** The card must say `system: tex` and `harness: pi`, and not hold the bot to its
   person's computers. Any other `system: tex` card goes to the box as before, until Tex runs those engines. Moving one bot
   back is the same line: `system: runner`.
-- **One side answers a message.** The workspace's object offers such a bot's message to Tex first, through its
-  own Worker's `TexBotGate` entrypoint (`ctx.exports`, so no binding and no public URL). Tex's "off" is the only answer
+- **One side answers a message.** The workspace's object offers such a bot's message to Tex first, through the
+  gateway's `TexBotGate` entrypoint, which has no public URL: on `ctx.exports` where the gateway holds the objects, and by
+  the `TEX_BOT_GATE` binding in production, where they run in a Worker of their own. No way to the gate counts as an
+  answer that is lost, and is logged. Tex's "off" is the only answer
   that sends it the old way. An answer that is lost is not "off": Tex may have the message, so the box is not told too,
   and the bot is told again later. The box asks the same question before it starts, and starts nothing for a Tex bot.
 - **Each run has its own grant, and each end names it.** Whoever minted a grant ends it by its hash, unless Tex said both
@@ -164,10 +167,26 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
   The object wrote each hand-over down first (`workspaceStore/texGiven.js`). Nothing asked yet: the message goes again on a
   fresh grant, once. Something asked, or lost twice: nobody can say what it did, so it is not repeated, and the bot reads
   "Stopped" for a day. A hash the object never wrote does nothing.
+- **Messages wait for each other, as they do for the box.** The first one that can wait is offered to Tex, which says
+  whether a turn is going (`TexRoutines.botStatus`). None going: the workspace's object keeps it for the card's
+  `batch_minutes`, others join it, and its alarm hands over one message that names the rest (`workspaceStore/texBatch.js`).
+  A person's line, an interrupt, a comment tag or a due routine goes now and takes the waiting ones along. A turn going
+  gets each at once. A row goes only when its hand-over was taken, so a restart or a Tex that is down drops nothing. Mail
+  answered while it waited starts nothing. The flag is judged before anything waits, so with it off nothing does.
+- **An idle bot on Tex with open work is woken**, by the same rules as one in the box (`workspaceStore/workWake.js`). Only
+  who says it is free differs: Tex, for a bot whose last message Tex took. No answer counts as busy.
+- **A bot on Tex keeps its card's `daily_limit`, by the box's rules** (`workspaceStore/texLimits.js`). The gateway checks
+  the day's spend before anything is handed over; spend it can't read starts nothing. At the limit the messages wait for
+  midnight Eastern, or for Raise for today. A person's own urgent line still starts up to 30 runs a day past it, each let
+  by its grant's hash, so no other run is.
+- **Context alone tells the person a limit was met**, once a day for a bot's own limit and once a day for the person's own
+  cap, which Tex meets and reports by name (`daily_cap`). The mark is the workspace's, so a person with bots in two
+  workspaces can hear of their cap in each. A turn a limit stopped before it acted waits for the day; one that acted is
+  never repeated.
 
 **What replacing it costs.** Handing Tex a lasting token for its bots would mean one leak acts as every bot. Falling back
 to the box on a lost answer would have two systems answer one message. `apps/mcp/test/texBots.test.mjs` holds the
-attacks and that rule.
+attacks and that rule, and `texLimits.test.mjs` the limit's.
 
 ## Lending a computer to a group chat ends
 

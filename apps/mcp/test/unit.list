@@ -365,9 +365,11 @@ test/machineApp.test.mjs
 test/machineWhen.test.mjs
 test/machineBots.test.mjs
 test/botOnMachine.test.mjs
+test/botOnMachineLost.test.mjs
 test/botOnMachineStart.test.mjs
 test/machineNotes.test.mjs
 test/machineNodeRuns.test.mjs
+test/machineBotHelpers.test.mjs
 test/machineTexActions.test.mjs
 test/machineGroupAsk.test.mjs
 test/machineNoLending.test.mjs
@@ -497,6 +499,7 @@ test/dataSyncUsageTools.test.mjs
 test/dataSyncUsageStaff.test.mjs
 test/dataSyncUsageFirstDay.test.mjs
 test/dataSyncMail.test.mjs
+test/dataSyncMemory.test.mjs
 test/areaRoutineBrief.test.mjs
 test/areaRoutines.test.mjs
 test/positionRoutines.test.mjs
@@ -721,6 +724,7 @@ test/organizationPermission.test.mjs
 test/orgCoreAcceptance.test.mjs
 test/formerPositionHolder.test.mjs
 test/positionMessaging.test.mjs
+test/texInbox.test.mjs
 test/positionGroupMail.test.mjs
 test/positionReviewTimeouts.test.mjs
 test/positionReviews.test.mjs
@@ -798,10 +802,18 @@ test/texSeatGrant.test.mjs
 test/oneKindOfBot.test.mjs
 test/treeChanges.test.mjs
 test/botRunnerGrants.test.mjs
+test/texBatch.test.mjs
+test/texLimits.test.mjs
 test/texBots.test.mjs
 test/texBots.workerd.test.mjs
+test/tokenStoreSmall.workerd.test.mjs
 test/texBotDoor.test.mjs
+test/nodeRunner.test.mjs
+test/botRunners.test.mjs
 test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
+test/hasTable.test.mjs
 test/texBotBox.test.mjs
+test/botSpend.test.mjs
+test/botHelperGrant.test.mjs

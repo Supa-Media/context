@@ -146,7 +146,7 @@ const makeStyles = (colors: Colors) =>
     root: { flex: 1 },
     content: { padding: space.x4, gap: space.x3 },
     none: { color: colors.muted, paddingTop: space.x4, textAlign: "center" },
-    card: { gap: space.x3, padding: space.x3, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.noteSheet },
+    card: { gap: space.x3, padding: space.x3, borderRadius: radii.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surface },
     quote: { borderLeftWidth: 2, borderLeftColor: colors.warn, paddingLeft: space.x3 },
     quoted: { fontFamily: fonts.reading, fontSize: touchType.ui, lineHeight: 24, color: colors.text2 },
     message: { gap: space.x1 },
@@ -157,7 +157,7 @@ const makeStyles = (colors: Colors) =>
     acts: { flexDirection: "row", gap: space.x5 },
     // The words are a finger tall; the air round them is the card's own, not that and the card's as well.
     links: { marginVertical: -space.x2 },
-    act: { minWidth: layout.minTouchTarget, fontSize: touchType.ui, lineHeight: layout.minTouchTarget, fontWeight: "600" },
+    act: { minWidth: layout.minTouchTarget, color: colors.text, fontSize: touchType.ui, lineHeight: layout.minTouchTarget, fontWeight: "600" },
     reply: { gap: space.x2 },
     problem: { color: colors.crit },
   });

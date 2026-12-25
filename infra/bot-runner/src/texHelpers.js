@@ -17,7 +17,8 @@
  *   grant of the bot's, the one Tex is working on included.
  *
  * Kept: `helper:<runId>` while it runs and `done:<runId>` for a week after (never its brief, which is `brief:<runId>`
- * until it ends), `job:<jobId>`, `nextGroup` (a helper's number is never used again), `texBox`, and `texEnds`, the ends not yet confirmed. No credential: the box's grants are the hashes that name them.
+ * until it ends), `job:<jobId>`, `nextGroup` (a helper's number is never used again), `texBox`, `texEnds`, the ends not yet confirmed, and
+ * `texReported` and `texReports`, what the gateway was told the box spent. No credential: the box's grants are the hashes that name them.
  */
 import { egressPlan, leaksSecret } from "./egressPlan.js";
 import { fallbackAsk, refreshAsk, restAfterRun, stepIn } from "./fallback.js";
@@ -49,6 +50,8 @@ export const STUCK_MS = 5 * 60_000;
 /** How long a grant can live, and how soon an end that was not confirmed is sent again when nothing else is due. */
 const GRANT_MS = 60 * 60_000;
 export const END_RETRY_MS = 60_000;
+/** How long a report of what the box spent is sent again. The gateway knows its key for two days. */
+export const REPORT_MS = 6 * 60 * 60_000;
 const REAP_MS = 12_000;
 const FINISH_MS = 150_000;
 const MAX_MESSAGES = 50;
@@ -244,6 +247,38 @@ export async function helperSpend(runner, { box, usd = 0, tokensIn = 0, tokensOu
   return { spentUsd: ledger.spentUsd, raisedUsd: ledger.raisedUsd, pausedMailed: ledger.pausedMailed };
 }
 
+/**
+ * Tells the gateway what the box spent since the last report, for the bot's one count with its runs on Tex. A report is
+ * kept until it is confirmed and sent again under its own key, which counts once; the next one waits for it, so
+ * only one is ever sent again however long the gateway is away. `last`: the box is closing, so what is left is kept now.
+ */
+async function report(runner, who, box, usd, last = false) {
+  const { storage } = runner;
+  const told = await storage.get("texReported");
+  const from = told?.box === box.id ? told : { box: box.id, usd: 0, n: 0 };
+  const waiting = (await storage.get("texReports")) ?? [];
+  if (usd <= from.usd || (waiting.length && !last)) return;
+  const n = from.n + 1;
+  await storage.put({
+    texReported: { box: box.id, usd, n },
+    texReports: [...waiting, { key: `${box.id}:${n}`, usd: usd - from.usd, owner: box.owner ?? who.owner, at: Date.now() }],
+  });
+}
+
+async function sendReports(runner, who, log) {
+  const { storage } = runner;
+  const left = [];
+  for (const each of (await storage.get("texReports")) ?? []) {
+    const { key, usd, owner, at } = each;
+    const answer = await runner.gateway("/runner/spend", { workspaceId: who.workspaceId, bot: who.bot, owner, usd, key });
+    if (answer?.ok === true) continue;
+    if (Date.now() - at < REPORT_MS) left.push(each);
+    else log({ event: "tex_spend_lost" });
+  }
+  if (left.length) await storage.put("texReports", left);
+  else await storage.delete("texReports");
+}
+
 const askStart = async (runner, who, ledger, extra) => runner.gateway("/runner/start", { ...who, ...ledger, inject: true, codex: true, helper: true, ...extra });
 
 /** Ends the box's grants, by name. With none to name nothing is sent: that end would be every grant of the bot's. */
@@ -328,7 +363,8 @@ async function open(runner, who, log) {
 async function close(runner, who, box, log) {
   if (runner.ctx.container.running && box.run) {
     const done = await exec(runner, finishCommand(), { ms: FINISH_MS }).then((out) => out.code === 0, () => false);
-    await charged(runner, who, box, await readBox(runner, []).catch(() => null)).catch(() => null);
+    await charged(runner, who, box, await readBox(runner, []).catch(() => null), true).catch(() => null);
+    await sendReports(runner, who, log);
     await saveThreads(runner, box.run, log, { all: true });
     if (done) log({ event: "workspace_keep", ...(await keepWorkspace(runner.ctx.container, runner.storage, { startedAt: box.run.startedAt, harness: box.run.harness })) });
     if (box.limited) await restAfterRun(runner.storage, box.run, { exit: 1, result: { limited: true, is_error: true } });
@@ -339,9 +375,11 @@ async function close(runner, who, box, log) {
   log({ event: "tex_box_closed", limited: box.limited === true });
 }
 
-async function charged(runner, who, box, said) {
+async function charged(runner, who, box, said, last = false) {
   if (said === null || !Object.keys(said.usageByModel).length) return;
-  await spend(runner, who, { box: box.id, ...costSoFar(box.run.model, said.usageByModel) });
+  const total = costSoFar(box.run.model, said.usageByModel);
+  await report(runner, who, box, total.usd, last);
+  await spend(runner, who, { box: box.id, ...total });
 }
 
 /** Fresh credentials for the box, asked for as `runner.js` `refreshCredentials` does; every grant it gets is kept to be ended. */
@@ -386,6 +424,7 @@ async function sendMessages(runner, helper) {
 async function pass(runner, who, log) {
   const { storage, ctx } = runner;
   await sendEndsAgain(runner, who);
+  await sendReports(runner, who, log);
   let box = (await storage.get("texBox")) ?? null;
   let helpers = await liveOf(runner);
   const lost = async (which) => {
@@ -476,7 +515,7 @@ export async function tickHelpers(runner, log) {
     const box = await runner.storage.get("texBox");
     // One asked for while this pass ran set an alarm this one would push back.
     if (next === null && (waiting || box)) next = 0;
-    if (next === null && (await runner.storage.get("texEnds"))) next = END_RETRY_MS;
+    if (next === null && ((await runner.storage.get("texEnds")) || (await runner.storage.get("texReports")))) next = END_RETRY_MS;
     if (next !== null) await runner.storage.setAlarm(Date.now() + (waiting && box?.state === "open" && !box.limited ? Math.min(next, 1_000) : next));
   });
   if (next === null) await prune(runner);

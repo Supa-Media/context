@@ -39,6 +39,14 @@ export function AskFoot({ acts, chat }: { acts: AskActs; chat: string | null }) 
   );
 }
 
+/** Under whatever is on screen: topics that were not marked done, and why, until the reader puts it away. */
+export function NotDone({ acts }: { acts: AskActs }) {
+  const { compact } = useMailLook();
+  return acts.notDone.map((words, at) => (
+    <UndoLine key={at} message={words} tone="warn" touch={compact} onUndo={at === acts.notDone.length - 1 ? acts.heard : undefined} undoLabel="OK" style={styles.said} testID="agent-mail-not-done" undoTestID="agent-mail-not-done-ok" />
+  ));
+}
+
 const styles = StyleSheet.create({
   said: { alignSelf: "center", paddingHorizontal: space.x4, paddingVertical: space.x2 },
   why: { gap: space.x3 },
