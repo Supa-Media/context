@@ -38,6 +38,7 @@ import { compileGlob, compileGrep, matchingLines, PATTERN_CAP, planGrep } from "
 import { waitForMarks } from "./marks.js";
 import { FILE_SHAPES } from "./rows.js";
 import { GREP_BUSY, limitWorkspaceGrep, takeWideGrepTurn } from "./grepConcurrency.js";
+import { isCodeResult } from "../privacy/strangerNotes.js";
 
 /** Bytes of note text one call reads at most: about a quarter of a second of this object's time. */
 export const GREP_BYTES_PER_CALL = 24 * 1024 * 1024;
@@ -293,7 +294,7 @@ async function readCandidates(store, { rest, total, before }, limit, matcher, yi
       // A note is never split across calls: the one that reaches the limit gives every matching line it holds.
       const found = matchingLines(text, matcher, GREP_OBJECT_LINES_MAX);
       if (found.length === 0) continue;
-      notes.push({ path: row.path, found });
+      notes.push({ path: row.path, found, ...(isCodeResult(row.path, text) ? { untrusted: true } : {}) });
       lines += found.length;
     }
     const more = read < rest.length;

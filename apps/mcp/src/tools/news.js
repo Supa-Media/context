@@ -41,6 +41,13 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-25",
+    text:
+      "feature_flags (manage flags), Context staff only: list Context's feature flags, or set one with { flag, to: off, testers, everyone " +
+      "or default, why }, once the person allowed this connection in the staff console. More people need read or override.",
+    newTool: true,
+  },
+  {
     date: "2026-12-24",
     newTool: true,
     text:
@@ -805,7 +812,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "9882de87";
+export const TOOL_SHAPE = "01d83137";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

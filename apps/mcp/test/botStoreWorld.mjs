@@ -28,6 +28,7 @@ import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { durableSql } from "./texStoreFixture.mjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
+import { savepoints } from "./durableSqlite.mjs";
 
 export const SECRET = "gateway-secret-for-tests-only-0123456789";
 export const noteId = (n) => `0199a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -48,7 +49,10 @@ export function botNamespace() {
       fetch: async (request) => {
         asked.push(id.name);
         if (down.has(id.name)) throw new Error("object unavailable");
-        if (!objects.has(id.name)) objects.set(id.name, new BotStore({ id: { name: id.name }, storage: { sql: durableSql() } }, {}));
+        if (!objects.has(id.name)) {
+          const sql = durableSql();
+          objects.set(id.name, new BotStore({ id: { name: id.name }, storage: { sql, transactionSync: savepoints(sql) } }, {}));
+        }
         return await objects.get(id.name).fetch(request);
       },
     }),

@@ -7,7 +7,8 @@
 //! restart resumes the same session instead of starting over.
 
 use crate::confine::{self, Room};
-use crate::drive::{self, DriveOutcome, Driver};
+use crate::drive::{self, DriveOutcome, Driver, Start};
+use crate::logins::RunEnv;
 use crate::protocol::{
     Assign, Deliver, Interrupt, MessageKind, Outcome, PermissionMode, RunResult, RunnerMsg,
     Session, Tool,
@@ -77,6 +78,8 @@ pub struct RunContext {
     pub out: mpsc::Sender<RunnerMsg>,
     /// The owner's folders and the runner's own, hidden by name from a run held to its folder.
     pub hidden: Vec<PathBuf>,
+    /// Opens the run's forwarder, for a run on its environment's logins.
+    pub logins: Option<crate::logins::Source>,
 }
 
 /// Where a run starts, and whether it is held there.
@@ -122,6 +125,8 @@ pub async fn run(
         wall_ms: started.elapsed().as_millis() as u64,
         error: Some(error.into()),
         branch: None,
+        failed_steps: None,
+        failed_calls: None,
     };
     if make_private_dir(&run_dir).is_err() {
         return fail("workdir", &record);
@@ -175,8 +180,23 @@ pub async fn run(
         Ok(d) => d,
         Err(code) => return fail(code, &record),
     };
+    let logins = match (&a.logins, &ctx.logins) {
+        (None, _) => None,
+        // Never on this computer's own login instead: the run is for the environment's.
+        (Some(_), None) => return fail("logins", &record),
+        (Some(logins), Some(open)) => {
+            let env = match open(a.run_id.clone()).await {
+                Ok(held) => RunEnv::new(held, logins, &run_dir).await,
+                Err(e) => Err(e),
+            };
+            match env {
+                Ok(env) => Some(env),
+                Err(_) => return fail("logins", &record),
+            }
+        }
+    };
     let outcome: DriveOutcome = drive::drive(
-        driver,
+        Start { driver, logins },
         &a,
         &mut inputs,
         &ctx.out,
@@ -198,12 +218,17 @@ pub async fn run(
         wall_ms: started.elapsed().as_millis() as u64,
         error: outcome.error,
         branch: None,
+        failed_steps: outcome.failures.steps,
+        failed_calls: outcome.failures.calls,
     }
 }
 
 fn clip(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
 }
+
+/// Said to the person, who can fix it.
+const FOLDER_PROXY: &str = "this folder's .claude settings name a proxy (HTTPS_PROXY), so the environment's login can't be used here: take it out and run again";
 
 fn prepare_driver(
     ctx: &RunContext,
@@ -263,16 +288,26 @@ fn prepare_driver(
                     first,
                 });
             }
-            let settings = if network {
+            let brought = crate::logins::brings(a, Tool::Claude);
+            if brought && crate::logins::names_a_proxy(&place.dir) {
+                return Err(FOLDER_PROXY);
+            }
+            let mut document = serde_json::json!({});
+            if !network {
+                let host = crate::cli::host_of(&a.grant.mcp_url).to_string();
+                document = crate::claude::sandbox_settings(&host);
+            }
+            if brought {
+                document["env"] = crate::logins::claudes_settings()["env"].take();
+            }
+            let settings = if network && !brought {
                 None
             } else {
-                let host = crate::cli::host_of(&a.grant.mcp_url).to_string();
                 let path = run_dir.join("settings.json");
-                std::fs::write(&path, crate::claude::sandbox_settings(&host).to_string())
-                    .map_err(|_| "secret write")?;
+                std::fs::write(&path, document.to_string()).map_err(|_| "secret write")?;
                 Some(path)
             };
-            let args = crate::claude::args(&crate::claude::ClaudePlan {
+            let mut args = crate::claude::args(&crate::claude::ClaudePlan {
                 session_id: session,
                 resume,
                 mcp_config: &mcp,
@@ -284,6 +319,9 @@ fn prepare_driver(
                 system_prompt: &system,
                 model,
             });
+            if brought {
+                args.extend(crate::logins::CLAUDES_ARGS.iter().map(|s| s.to_string()));
+            }
             Ok(Driver::Claude {
                 exe,
                 args: system_in_file(args, long.as_deref())?,

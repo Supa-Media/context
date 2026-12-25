@@ -1,23 +1,27 @@
 /**
- * The floating box a sheet's menus open in: a popover under the thing pressed,
+ * The shared menu's box for what is more than a list of acts: a sheet column's
+ * menu, a filter, an owner search. A popover under the thing pressed,
  * on a phone as on a desktop (a menu is never a sheet from the bottom), sized
  * to the room `placeFrom` finds so it never clips at a window edge. With
- * nothing to open from (a cell being edited on a phone) it is a card near the
+ * nothing to open from (a cell or a search on a phone) it is a card near the
  * top, clear of the keyboard. Escape and a tap outside close it.
  */
 
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
-import { MARGIN, placeFrom } from "../../../design/components/popoverPlacement";
-import { radii, space } from "../../../design/tokens";
-import { useThemedStyles, type Colors, type Shadows } from "../../../design/theme";
-import { densityFor } from "../../../app/frame";
+import { focusedControl, giveFocusBack } from "./menuPress";
+import { MARGIN, placeFrom } from "./popoverPlacement";
+import { radii, space } from "../tokens";
+import { useThemedStyles, type Colors, type Shadows } from "../theme";
+import { densityFor } from "../../app/frame";
 
 export interface Anchor {
   x: number;
   y: number;
   /** The bottom edge of what was pressed, so the box opens just under it. */
   bottom: number;
+  /** All of what was pressed, for the shared `Menu`, which a second press on it closes. */
+  button: { x: number; y: number; width: number; height: number };
 }
 
 /**
@@ -29,7 +33,16 @@ export function measureNode(node: View | null | undefined, done: (anchor: Anchor
     done(null);
     return;
   }
-  node.measureInWindow((x, y, _width, height) => done({ x, y: y + height + 4, bottom: y + height }));
+  node.measureInWindow((x, y, width, height) => done({ x, y: y + height + 4, bottom: y + height, button: { x, y, width, height } }));
+}
+
+/**
+ * The focus goes back to what opened the box once it has gone, as it does for
+ * the shared `Menu`. Read while drawing, before a search field inside takes it.
+ */
+function useFocusBack(): void {
+  const [control] = useState(() => (typeof document === "undefined" ? null : focusedControl()));
+  useEffect(() => () => giveFocusBack(control, []), [control]);
 }
 
 export function Popover({
@@ -38,6 +51,7 @@ export function Popover({
   width,
   maxHeight = 360,
   onDismiss,
+  head,
   children,
   testID,
 }: {
@@ -47,6 +61,8 @@ export function Popover({
   width: number;
   maxHeight?: number;
   onDismiss: () => void;
+  /** Stays in sight while the rest scrolls: a search field. */
+  head?: ReactNode;
   children: ReactNode;
   testID?: string;
 }) {
@@ -54,8 +70,9 @@ export function Popover({
   const view = useWindowDimensions();
   const card = anchor === null;
   const size = { width: Math.min(width, view.width - MARGIN * 2), height: maxHeight };
-  const box = card ? null : placeFrom({ x: anchor.x, y: anchor.bottom, width: 0, height: 0 }, size, view, { minHeight: 120 });
+  const box = card ? null : placeFrom(anchor.button, size, view, { minHeight: 120 });
   const phone = densityFor(view.width) === "compact";
+  useFocusBack();
   const dismissed = useRef(false);
   const dismiss = () => {
     if (dismissed.current) return;
@@ -70,10 +87,23 @@ export function Popover({
         <Pressable
           tabIndex={-1}
           onPress={() => {}}
-          style={[styles.popover, box === null ? [styles.card, { width: size.width, maxHeight }] : { left: box.left, top: box.top, width: box.width, maxHeight: box.height }]}
+          style={[styles.popover, box === null ? [styles.card, { width: size.width, maxHeight }] : {
+                  left: box.left,
+                  width: box.width,
+                  maxHeight: box.height,
+                  // Above the thing pressed it hangs from its foot, so a short list still touches what opened it.
+                  ...(anchor !== null && box.top < anchor.y ? { bottom: view.height - box.top - box.height } : { top: box.top }),
+                }]}
           testID={testID}
         >
-          <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
+          {head}
+          <ScrollView
+            style={[head === undefined ? null : styles.under, card && styles.wide]}
+            contentContainerStyle={card ? styles.inset : null}
+            keyboardShouldPersistTaps="handled"
+          >
+            {children}
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>
@@ -83,6 +113,10 @@ export function Popover({
 const makeStyles = (colors: Colors, shadows: Shadows) =>
   StyleSheet.create({
     scrim: { flex: 1 },
+    under: { flexGrow: 0, flexShrink: 1 },
+    // A lit row and the highlighter reach past the words, and the scroll would cut them at the card's own edge.
+    wide: { marginHorizontal: -space.x2 },
+    inset: { paddingHorizontal: space.x2 },
     fade: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.pageFade },
     scrimCard: { backgroundColor: colors.scrim, alignItems: "center", paddingTop: space.x6 * 2 },
     popover: {

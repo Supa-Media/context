@@ -13,18 +13,18 @@
 
 import { ONE_TO_ONE_CHAT } from "../../../../packages/shared/src/texContract/chatLedger.cjs";
 import { THREADS_SUFFIX } from "../../../../packages/shared/src/texContract/threadsFold.cjs";
+import { botOfClient } from "../botRunner/runClient.js";
 import { flagOn } from "../flags.js";
 import { objectReader } from "../store/objectLookup.js";
 import { speakersOf } from "./notes/botCards.js";
 
-const RUN_CLIENT = /^context_bot_runner_([a-z0-9][a-z0-9-]{0,39})$/;
 /** The ledger ops a bot's run has (`texLedger.js`). */
 export const BOT_LEDGER_OPS = Object.freeze(["open", "append", "read", "read_many"]);
 const CHATS = Object.freeze([ONE_TO_ONE_CHAT, `${ONE_TO_ONE_CHAT}${THREADS_SUFFIX}`]);
 
-/** The mail name of the bot whose run this session is, or null for anyone else. */
+/** The mail name of the bot whose run this session is, or null for anyone else, its helpers included. */
 export function runningBot(session) {
-  return RUN_CLIENT.exec(session?.actorClientId ?? "")?.[1] ?? null;
+  return botOfClient(session?.actorClientId);
 }
 
 /** Whether a bot may name `chat`. */

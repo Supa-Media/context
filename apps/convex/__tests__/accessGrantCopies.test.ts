@@ -11,15 +11,17 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { drainOnce, type PushDoor } from "../functions/accessObjectPush";
 import type { AccessDoor } from "../functions/lib/accessObjects/door";
-import { addMember, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
+import { hashOneTimeCode } from "../functions/lib/oneTimeCodes";
+import { addMember, asUser, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
 import { durableSqlite } from "../../mcp/test/durableSqlite.mjs";
 import { writeAccess, keepRules } from "../../mcp/src/workspaceStore/accessWrite.js";
 import { workspaceAccess } from "../../mcp/src/workspaceStore/accessRows.js";
 import { workspaceMembers } from "../../mcp/src/workspaceStore/members.js";
+import { grantFacts } from "../../mcp/src/workspaceStore/grantFacts.js";
 import { memberRowGrants } from "../../mcp/src/workspaceStore/rowNames.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { personRows } from "../../mcp/src/workspaceStore/personRows.js";
@@ -66,7 +68,8 @@ async function world() {
   const { sql } = durableSqlite();
   const rows = workspaceRows(sql);
   const access = workspaceAccess(sql);
-  const members = workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows) } as never);
+  const facts = grantFacts(sql);
+  const members = workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows, facts as never) } as never);
   rows.put([{ id: rowId, noteId: NOTE, path: PLAN, kind: "file", at: 1 }]);
   access.put({ version: 5, rows: [{ token: NOTE, kind: "file", path: PLAN, base: "private", grantees: [] }], pending: [], accounts: false, sealsChats: false, moving: 0 });
   access.recordParity({ version: 5, audiences: { member: { equal: true }, guest: { equal: true } } }, 1);
@@ -90,11 +93,14 @@ async function world() {
       setHome: async () => {},
     }) as unknown as AccessDoor;
 
-  /** Every push the control plane has queued for a person, sent. */
-  const settle = async () => {
+  let factsLand = true;
+  const objects = () => ({ grantFacts: { put: async (sent: never[], at: number) => (factsLand ? facts.put(sent, at) : { error: "unavailable" }) } }) as never;
+
+  /** Every push the control plane has queued, sent: the workspace's, which ends as `own`, then each person's. */
+  const settle = async (own: "done" | "failed" = "done") => {
     // Each push is a later read than the last, as the objects ask of a copy.
     vi.setSystemTime(Date.now() + 1000);
-    for (const id of [adaPersonal, benPersonal]) expect(await t.action(async (ctx) => await drainOnce(ctx, id, door))).toBe("done");
+    for (const id of [shared, adaPersonal, benPersonal]) expect(await t.action(async (ctx) => await drainOnce(ctx, id, door, objects))).toBe(id === shared ? own : "done");
   };
   /** The owner sets the note's whole list in the object, and the change is written behind it and carried on. */
   const setList = async (grantees: Grantee[], { sent = true } = {}) => {
@@ -127,9 +133,32 @@ async function world() {
       return await t.mutation(internal.functions.objectAccessMirror.access, { workspaceId: shared, objectAt: clock, record: result.change!.record as never });
     },
     setList,
+    settle,
+    /** The workspace's own pushes alone, sent. */
+    sendFacts: async () => {
+      vi.setSystemTime(Date.now() + 1000);
+      expect(await t.action(async (ctx) => await drainOnce(ctx, shared, door, objects))).toBe("done");
+    },
+    /** As an object is before it is sent any: none held, none on their way. */
+    forgetFacts: async () => {
+      sql.exec("DELETE FROM ws_grant_facts");
+      await t.run(async (ctx) => {
+        for (const entry of await ctx.db.query("accessObjectOutbox").collect()) await ctx.db.delete(entry._id);
+      });
+    },
+    landFacts: (land: boolean) => void (factsLand = land),
+    benId: ben,
     ada: { grant: (role: Role = "view"): Grantee => ({ kind: "user", id: String(ada), role }), names: () => names(adaPersonal), reads: () => reads(ada, adaPersonal) },
     ben: { grant: (role: Role = "view"): Grantee => ({ kind: "user", id: String(ben), role }), names: () => names(benPersonal), reads: () => reads(ben, benPersonal) },
   };
+}
+
+/** `userId` adds `email` on Account settings and types back the code mailed to it. */
+async function addEmail(t: TestConvex, userId: Id<"users">, email: string) {
+  const code = "112233";
+  const hashedCode = await hashOneTimeCode("sign-in-email", code);
+  await t.run((ctx) => ctx.db.insert("signInEmailCodes", { userId, email, hashedCode, wrongTries: 0, expiresAt: Date.now() + 60_000 }));
+  expect(await asUser(t, userId).action(api.functions.signInEmails.confirmAddEmail, { code })).toEqual({ status: "added" });
 }
 
 const VIEW = `#${NOTE}`;
@@ -203,6 +232,59 @@ describe("a list set in the workspace's object queues reach for its holders", ()
       expect(ada.names()).toEqual([VIEW]);
       expect([ada.reads(), ben.reads()]).toEqual([false, true]);
     }
+  });
+
+  test("a group on the list is read by its members", async () => {
+    const { ada, ben, crew, setList, sendFacts } = await world();
+    const crewGrant: Grantee = { kind: "group", id: String(crew), role: "view" };
+    await setList([ada.grant(), ben.grant(), crewGrant]);
+    await setList([crewGrant], { sent: false });
+    await sendFacts();
+    expect(ben.names()).toEqual([VIEW]);
+    expect([ada.reads(), ben.reads()]).toEqual([true, false]);
+  });
+
+  test("an address on the list is read by the account that holds it", async () => {
+    const { ada, ben, setList, sendFacts } = await world();
+    for (const address of ["copies-ben@example.com", "copies-nobody@example.com"]) {
+      const grant: Grantee = { kind: "email", id: address, role: "view" };
+      await setList([ada.grant(), ben.grant(), grant]);
+      await setList([grant], { sent: false });
+      await sendFacts();
+      expect(ada.names()).toEqual([VIEW]);
+      expect([ada.reads(), ben.reads()]).toEqual([false, address === "copies-ben@example.com"]);
+    }
+  });
+
+  test("an address confirmed later is known by the time its reach lands, or once its push does", async () => {
+    for (const land of [true, false]) {
+      const { t, ben, benId, landFacts, setList, settle } = await world();
+      await setList([{ kind: "email", id: "copies-later@example.com", role: "view" }]);
+      expect(ben.reads()).toBe(false);
+      await addEmail(t, benId, "copies-later@example.com");
+      landFacts(land);
+      await settle(land ? "done" : "failed");
+      expect(ben.names()).toEqual([VIEW]);
+      expect(ben.reads()).toBe(land);
+      landFacts(true);
+      await settle();
+      expect(ben.reads()).toBe(true);
+    }
+  });
+
+  test("a list whose facts were never sent is read by them once every workspace is sent them", async () => {
+    const { t, ada, ben, setList, forgetFacts, sendFacts } = await world();
+    const adas: Grantee = { kind: "email", id: "copies-ada@example.com", role: "view" };
+    await setList([ben.grant(), adas]);
+    await setList([adas], { sent: false });
+    await forgetFacts();
+    expect([ada.reads(), ben.reads()]).toEqual([true, true]);
+    expect(await t.mutation(internal.functions.accessReachResend.resend, { dryRun: true })).toMatchObject({ facts: 3 });
+    await sendFacts();
+    expect(ben.reads()).toBe(true);
+    await t.mutation(internal.functions.accessReachResend.resend, { dryRun: false });
+    await sendFacts();
+    expect([ada.reads(), ben.reads()]).toEqual([true, false]);
   });
 
   test("a change to the base alone queues no reach", async () => {

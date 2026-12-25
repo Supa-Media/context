@@ -3,14 +3,17 @@
 A bot that runs on Tex ([one kind of bot](./one-kind-of-bot.md)) thinks in Tex's Worker and hands long work to helpers.
 Tex's own box has no internet, on purpose, so a coding helper there can't push code. Such a helper runs where the bot's
 helpers always have: in the bot's environment, with its sign-in, repositories and network. Tex asks for it through one
-action of [the door](./bot-door.md), `tex_bot_box`: `assign`, `status`, `deliver` and `cancel`. It needs both
-`bots.on-tex` and `bots.grant-per-run`, on for staff alone. No other bot's runs change.
+action of [the door](./bot-door.md), `tex_bot_box`: `assign`, `status`, `deliver` and `cancel`. It needs
+`bots.on-tex` and `bots.grant-per-run`, on for everyone since 2026-12-25, and `bots.helpers-box`, for staff alone: the box
+was only ever for our own bots and is going away (Seyi, 2026-12-25). For anyone else the action answers `off`, the runner's
+gate opens no box, and Tex is told the box is closed. No other bot's runs change.
 
 ## Who may ask
 
 Only a bot's own live run, for itself. The workspace, bot and person come from the call's grant and the card it reads. A
 call that names one is refused, so there is nothing to name somebody else's bot with. A helper in the box works on a grant
-of the same bot, so the action is on Tex's private door only: from the box, nothing can start or stop another helper.
+of the same bot that is [marked as a helper's](./bot-door.md#a-runs-grant-and-its-end), so the action refuses it, and the
+action is on Tex's private door only.
 
 `status` and `cancel` ask for no card and no flag. A bot paused in the middle of a job, or a flag turned off, must not
 leave a helper that nobody can stop.
@@ -21,6 +24,12 @@ The runner keeps an object `tex:<workspaceId>:<bot>` with its own container, wor
 (`infra/bot-runner/src/texHelpers.js`). The coordinator that runs every other bot stays as it is, and a bot moved back to
 the runner finds its own box as it left it. Only the day's spend is shared, on the bot's one ledger, so the daily limit
 and Raise mean the same thing on both.
+
+The box also tells the gateway what it spent (`/runner/spend`), for the one count kept of a bot's runs on Tex
+([the door](./bot-door.md#what-a-bot-spends-in-a-day)). Each report is an amount with a key of its own. It is sent again
+until it is confirmed, for six hours, and counts once. A box opens only while the larger of that count and the runner's
+ledger is under the limit, today's Raise included wherever it is kept: the sum would count the box twice, and the ledger alone would miss what Tex spent. A count
+that can't be read opens nothing. It is never the person's allowance, because their own plan already paid.
 
 One box serves all the helpers of one bot. A secret is added outside the box by host, so everything in it shares one
 sign-in and one grant. A box for each helper would be cleaner and would cost a container start and a clone each time.

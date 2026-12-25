@@ -24,6 +24,8 @@ export interface EngineLines {
   choice: EngineChoice | null;
   /** The lines that could not be read, or that don't go together. */
   problems: EngineLine[];
+  /** Where a bot on our own models may start its helpers: `any`, one computer's id, or null for its box alone. */
+  helperComputer: string | null;
 }
 
 export declare const SYSTEMS: readonly BotSystem[];

@@ -34,16 +34,16 @@ export async function deliverResume({ store, session, resume, env = store?.env, 
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
   const version = "project-resume-" + Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
+  if (onTex) {
+    const { answer: said } = await giveToTex({ workspaceId, bot, owner: cardOwner(card), botName: cardName(card) || bot, message: { type: "wake", urgent: true } }, env);
+    if (said === "taken") return { ok: true, bot, version };
+    if (said !== "today" || !(onComputer || runsOnCloudflare(card.props))) throw new Error("Resume delivery was not confirmed");
+  }
   if (onComputer) {
     // A bot on a lent computer is woken through its workspace object; the run reads the work through Context.
     const woken = await computers(env, workspaceId, { action: "wake", bot, owner: cardOwner(card) });
     if (woken?.ok !== true) throw new Error("Resume delivery was not confirmed");
     return { ok: true, bot, version };
-  }
-  if (onTex) {
-    const said = await giveToTex({ workspaceId, bot, owner: cardOwner(card), botName: cardName(card) || bot, message: { type: "wake", urgent: true } }, env);
-    if (said === "taken") return { ok: true, bot, version };
-    if (said !== "today" || !runsOnCloudflare(card.props)) throw new Error("Resume delivery was not confirmed");
   }
   // The lifecycle supplies the work through Context. The wake carries only
   // its version so the runner can deduplicate lost acknowledgements.

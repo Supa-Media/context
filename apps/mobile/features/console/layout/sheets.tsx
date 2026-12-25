@@ -10,7 +10,7 @@ import { SyncSheet } from "../files/SyncSheet";
 import { TreeSheet } from "../files/TreeSheet";
 import type { useTabs } from "../files/useTabs";
 import { noteHref, settingsHref, type settingsFromQuery } from "../nav";
-import { AgentSetupOverlay } from "../../agentSetup/AgentSetupOverlay";
+import { AgentSetupOverlay } from "../../agentSetup/AgentSetupOverlayEntry";
 import type { SetupAgent } from "../../agentSetup/guides";
 
 import { SettingsOverlay } from "../settings/SettingsOverlayEntry";

@@ -7,6 +7,10 @@
  * the chat's answer, with a fresh grant's token when one was minted. The
  * token is returned once and only its hash is stored. `groupId` is hashed with
  * the line before it reaches the database.
+ *
+ * A turn may carry `listed` and `readAt`: the app's own member list as it gave
+ * it and when that read began. `{ line, groupId, roster }` is the same with no
+ * turn (`agentTextGroupRoster.ts`).
  */
 
 import { internal } from "../../../_generated/api";
@@ -16,6 +20,7 @@ import { GATEWAY_SETTLE } from "../rowWatch/drain";
 import { objectFirst } from "../rowWatch/objectFirst";
 import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { isStagingSimulatedGroup } from "../stagingPersona";
+import { agentTextsRosterHandler, readListed } from "./agentTextGroupRoster";
 import { ENGAGEMENT_STYLES, groupKeyOf, MAX_GROUP_PARTICIPANTS, TEXTS_GROUP_GRANT_TTL_MS, type Engagement, type GroupAnswer } from "../../textGroups";
 
 /** Sendblue's group ids are uuids; anything much longer is not one. */
@@ -67,6 +72,7 @@ function namedOf(value: unknown): string[] {
 }
 
 export async function agentTextsGroupHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  if (body.roster !== undefined) return await agentTextsRosterHandler(ctx, body);
   const line = stringField(body, "line");
   const groupId = stringField(body, "groupId");
   const sender = stringField(body, "sender");
@@ -76,6 +82,8 @@ export async function agentTextsGroupHandler(ctx: ActionCtx, body: Record<string
   if (!Array.isArray(participants) || participants.length > MAX_GROUP_PARTICIPANTS * 2) return badRequest();
   // An entry that isn't a string still counts as somebody, never as nobody.
   const listed = participants.map((entry) => (typeof entry === "string" ? entry.slice(0, 320) : "?"));
+  // The app's own list, when the turn read one; a list that can't be read as one is left out, never guessed at.
+  const roster = readListed({ listed: body.listed, readAt: body.readAt });
   const mint = body.mint === true && command === undefined;
   const accessToken = `cat_${randomOpaqueToken(32)}`;
   const groupKey = await groupKeyOf(line, groupId);
@@ -86,6 +94,7 @@ export async function agentTextsGroupHandler(ctx: ActionCtx, body: Record<string
     groupKey,
     sender,
     participants: listed,
+    ...(roster ?? {}),
     ...(command !== undefined ? { command } : {}),
     mint,
     ...(body.routine === true ? { routine: true } : {}),
