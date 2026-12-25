@@ -52,8 +52,8 @@ export const TEST_WORKFLOWS = [
 /** Building and deploying #1570 itself: found by its branch, in the run's own field or its title (`run-name`). */
 const DEPLOY_WORKFLOWS = ["preview-build.yml", "deploy-preview.yml"];
 /** Every way a run can be unfinished. Asked for by status, since a re-run of an old run keeps its old place in
- *  the list; and in the order a run moves through them, so one that starts between two requests is still seen. */
-export const UNFINISHED = ["requested", "pending", "waiting", "queued", "in_progress"];
+ *  the list; and running first and last, so one that starts, or goes back to waiting between two jobs, meanwhile is seen. */
+export const UNFINISHED = ["in_progress", "requested", "pending", "waiting", "queued", "in_progress"];
 
 export const TABLES = [
   "users",
@@ -258,6 +258,8 @@ async function deleteOne(person, { preview, listKeys, github, wait, now }) {
   nothingUnfinished(t);
   const same = (other) => other.userId === person.userId && other.workspaceId === person.workspaceId && other.keyId === person.keyId;
   if (!pick(t, keysBefore).ready.some(same)) stop("The next person changed since they were picked. Nothing was queued for them.");
+  // Again: reading the tables takes long enough for a test to start.
+  await github();
 
   preview.queue(person.userId, now());
   // Theirs only: a sign-out or a rename on the preview shares this queue.

@@ -347,6 +347,15 @@ test("someone who changed after they were picked is not queued", async () => {
   await stopsFirst(w, /changed since they were picked/);
 });
 
+test("a test that starts while the person is read again stops the run before anything is queued", async () => {
+  const w = world(1);
+  let reads = 0;
+  w.hooks.data = (_, table) => {
+    if (table === TABLES.at(-1) && (reads += 1) === 2) w.runs["text-signup-preview.yml"] = [{ status: "queued" }];
+  };
+  await stopsFirst(w, /waiting or running/);
+});
+
 test("a queued row that doesn't read back as written is not started", async () => {
   for (const spoil of [
     (rows) => (rows[0].kind = "workspace"),
@@ -423,11 +432,11 @@ test("a freed key that lingers on the list for a moment is asked about again", a
   assert.equal((await play(w, REAL)).error, null);
 });
 
-test("running tests are asked for in the order a run moves, so one that starts in between is seen", async () => {
+test("running tests are asked for first and last, so one that starts or goes back to waiting in between is seen", async () => {
   const w = world(1);
   await play(w);
   const asked = w.requests.map(({ url }) => new URL(url).searchParams.get("status")).filter(Boolean);
-  assert.deepEqual(asked, ["requested", "pending", "waiting", "queued", "in_progress"]);
+  assert.deepEqual(asked, ["in_progress", "requested", "pending", "waiting", "queued", "in_progress"]);
 });
 
 test("waits for the storage deletion, then checks the key", async () => {
