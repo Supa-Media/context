@@ -7,6 +7,7 @@ pub mod bench;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -17,6 +18,7 @@ use context_meetings::gateway::{
 };
 use context_meetings::permissions::{PermissionStatus, Permissions};
 use context_meetings::protocol::{Channel, MeetingDevice};
+use context_meetings::transcribe::Patience;
 use context_meetings::Event;
 use rtrb::{Producer, RingBuffer};
 use serde_json::{json, Value};
@@ -202,6 +204,8 @@ pub struct Whisper {
     pub answer: Mutex<Answer>,
     held: Mutex<bool>,
     offline: Mutex<bool>,
+    /// Tries that got no answer.
+    pub missed: AtomicUsize,
     freed: Condvar,
 }
 
@@ -218,6 +222,7 @@ impl Default for Whisper {
             })),
             held: Mutex::new(false),
             offline: Mutex::new(false),
+            missed: AtomicUsize::new(0),
             freed: Condvar::new(),
         }
     }
@@ -250,6 +255,7 @@ impl Http for Whisper {
         _: Duration,
     ) -> Result<HttpReply, String> {
         if *self.offline.lock().unwrap() {
+            self.missed.fetch_add(1, Ordering::SeqCst);
             return Err("the network is unreachable".into());
         }
         let body: Value = serde_json::from_slice(body).unwrap();
@@ -368,7 +374,10 @@ impl World {
             data_dir: data_dir.into(),
             events: Arc::new(move |event| events.lock().unwrap().push(event)),
             timing: quick(),
-            not_yet_grace: Duration::from_millis(100),
+            patience: Patience {
+                not_yet: Duration::from_millis(100),
+                refused: Duration::from_millis(500),
+            },
         }
     }
 

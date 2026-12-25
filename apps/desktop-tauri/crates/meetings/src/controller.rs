@@ -19,7 +19,7 @@ use crate::protocol::{
     iso, now_ms, Attendee, Channel, MeetingDevice, MeetingSource, MeetingState, PROTOCOL_VERSION,
 };
 use crate::spool::{AudioKey, Spool};
-use crate::transcribe::{Courier, Heard};
+use crate::transcribe::{Courier, Heard, Patience};
 use crate::{Event, EventSink};
 
 pub struct Deps {
@@ -36,7 +36,7 @@ pub struct Deps {
     pub data_dir: std::path::PathBuf,
     pub events: EventSink,
     pub timing: Timing,
-    pub not_yet_grace: Duration,
+    pub patience: Patience,
 }
 
 /// What a tray or a page may show. Counts, never the transcript.
@@ -167,7 +167,7 @@ impl Controller {
                 deps.gateway.clone(),
                 deps.queue.clone(),
                 spool,
-                deps.not_yet_grace,
+                deps.patience,
                 {
                     let me = me.clone();
                     Arc::new(move |session, heard| {
@@ -402,6 +402,9 @@ impl Controller {
                 Heard::Notice(notice) => live.notice = Some(notice),
                 Heard::CaughtUp if live.notice == Some(notices::AUDIO_KEPT) => live.notice = None,
                 Heard::CaughtUp => return,
+                Heard::Segments(_) if live.notice == Some(notices::TRANSCRIPTION_REFUSED) => {
+                    live.notice = None;
+                }
                 Heard::Segments(_) => {}
             }
             match heard {
@@ -555,6 +558,11 @@ impl Controller {
     /// Send the audio that is waiting, soon.
     pub fn catch_up(&self) {
         self.courier.catch_up();
+    }
+
+    /// How many pieces of a meeting's audio are still here to be sent.
+    pub fn audio_waiting(&self, session: &str) -> usize {
+        self.courier.waiting(session)
     }
 
     /// The page is filing a meeting in this workspace.

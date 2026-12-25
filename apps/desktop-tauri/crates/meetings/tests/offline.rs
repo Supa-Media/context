@@ -3,6 +3,7 @@
 mod support;
 
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -219,7 +220,9 @@ fn the_pages_note_waits_too_and_its_late_words_go_to_its_workspace() {
     world.whisper.offline(true);
     speak(&world);
     eventually("the kept audio", || waiting(folder.path()) >= 3);
-    service.stop_from_console();
+    let summary = service.stop_from_console();
+    assert_eq!(summary.segments, 0);
+    assert!(summary.audio_waiting >= 3, "or the page calls it empty");
 
     let finalize = json!({ "folder": "3-notes" });
     for _ in 0..2 {
@@ -228,6 +231,7 @@ fn the_pages_note_waits_too_and_its_late_words_go_to_its_workspace() {
             .write_from_console(&id, WriteKind::Finalize, finalize.clone(), team)
             .unwrap();
         assert!(ack.queued && ack.note_path.is_none() && ack.rejected.is_none());
+        assert!(ack.audio_waiting >= 3, "or the page files the note itself");
     }
     assert!(world.outbox.of(WriteKind::Finalize).is_empty());
 
@@ -247,9 +251,10 @@ fn the_pages_note_waits_too_and_its_late_words_go_to_its_workspace() {
         assert!(post.url.contains("/@a-team/meetings/"), "{}", post.url);
     }
     // With nothing left to wait for, the page's next try goes through.
-    service
+    let ack = service
         .write_from_console(&id, WriteKind::Finalize, finalize, team)
         .unwrap();
+    assert_eq!(ack.audio_waiting, 0);
     assert_eq!(world.outbox.of(WriteKind::Finalize).len(), 2);
 }
 
@@ -372,6 +377,10 @@ fn audio_goes_when_transcription_is_turned_off() {
         .whisper
         .answers(|_| (403, json!({ "error": "meeting_forbidden" })));
     world.whisper.offline(false);
+    eventually("the person is told", || {
+        service.view().unwrap().notice == Some(notices::TRANSCRIPTION_REFUSED)
+    });
+    assert!(waiting(folder.path()) >= 3, "one no is not enough");
     eventually("the audio to go", || waiting(folder.path()) == 0);
     speak(&world);
     std::thread::sleep(Duration::from_millis(100));
@@ -380,6 +389,44 @@ fn audio_goes_when_transcription_is_turned_off() {
     assert_eq!(notice, Some(notices::TRANSCRIPTION_REFUSED));
     service.end_meeting();
     assert_eq!(world.outbox.of(WriteKind::Finalize).len(), 1);
+}
+
+#[test]
+fn a_no_that_does_not_last_costs_nothing() {
+    let Bench {
+        world,
+        service,
+        folder,
+        ..
+    } = bench();
+    service.record_now(None).unwrap();
+    let id = service.view().unwrap().id;
+    let _room = world.machine.humming(&BOTH);
+    let no = |_: &Value| (403, json!({ "error": "meeting_forbidden" }));
+    world.whisper.answers(no);
+    speak(&world);
+    // Twice the time a no has to last, and never that long without a break.
+    for _ in 0..4 {
+        std::thread::sleep(Duration::from_millis(250));
+        let missed = || world.whisper.missed.load(Ordering::SeqCst);
+        let before = missed();
+        world.whisper.offline(true);
+        eventually("a try with no network", || missed() > before);
+        world.whisper.offline(false);
+    }
+    assert!(waiting(folder.path()) >= 3);
+    // A sign-in page or a proxy, for as long as it likes.
+    for status in [403, 501, 404] {
+        world.whisper.answers(move |_| (status, json!({})));
+        std::thread::sleep(Duration::from_millis(700));
+        assert!(waiting(folder.path()) >= 3, "{status}");
+    }
+    world
+        .whisper
+        .answers(|_| (200, json!({ "segments": [{ "text": "hello" }] })));
+    eventually("every word", || {
+        (0..3).all(|index| words(&world).contains(&format!("{id}-mic-{index}-s000")))
+    });
 }
 
 #[test]

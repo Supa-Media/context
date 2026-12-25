@@ -80,7 +80,13 @@ yet is kept on the device*). `src/spool.rs` keeps the files and
   holding the note. So is one that fails three times while others get through.
   An outage never counts against a piece.
 - When transcription is off for the account, or the gateway has none, the
-  meeting's waiting audio is deleted. Nobody would ever turn it into words.
+  meeting's waiting audio is deleted, because nobody would ever turn it into
+  words. Only after ten minutes of that answer and no other: the gateway says
+  the same when it could not look the account up. An answer without one of the
+  gateway's own codes came from a proxy or a sign-in page, and costs nothing.
+- The page is told how many pieces are waiting (`audioWaiting`), when it stops a
+  meeting and when it asks for the note. Above zero it leaves the note to the
+  recorder and does not call the meeting empty.
 
 The files are sealed with AES-256-GCM, each bound to its meeting and its place in
 it, under a key in the system's keychain. The phone does not seal its own. A

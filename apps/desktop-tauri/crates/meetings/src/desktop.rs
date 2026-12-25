@@ -168,7 +168,7 @@ impl Meetings {
                 data_dir: parts.data_dir,
                 events: Arc::new(tell),
                 timing: audio::Timing::default(),
-                not_yet_grace: transcribe::NOT_YET_GRACE,
+                patience: transcribe::Patience::default(),
             },
         );
         let _ = told.set(Arc::downgrade(&service));
@@ -344,6 +344,7 @@ impl CaptureService for Meetings {
             segments: summary.segments as u32,
             frames: summary.frames as u32,
             pending: summary.pending as u32,
+            audio_waiting: summary.audio_waiting as u32,
         })
     }
 
@@ -426,6 +427,7 @@ impl MeetingsService for Meetings {
             session_id: ack.session_id,
             queued: ack.queued,
             note_path: ack.note_path,
+            audio_waiting: ack.audio_waiting as u32,
             rejected: ack.rejected.map(|rejected| bridge::Rejection {
                 code: rejected.code,
                 message: rejected.message,

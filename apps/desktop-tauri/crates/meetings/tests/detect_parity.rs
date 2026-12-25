@@ -8,7 +8,8 @@ use context_meetings::detect::{detect, next_state, DetectionSignals, DetectorSta
 use serde_json::{json, Value};
 
 const SCRIPT: &str = r#"
-const { detect, nextDetectorState } = await import(process.argv[1]);
+import { pathToFileURL } from "node:url";
+const { detect, nextDetectorState } = await import(pathToFileURL(process.argv[1]));
 let text = ""; for await (const part of process.stdin) text += part;
 let state = { active: false, positives: 0, negatives: 0, source: null, since: null };
 const out = JSON.parse(text).map((signals) => {
