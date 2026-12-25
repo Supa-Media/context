@@ -58,7 +58,9 @@ async fn the_computers_own_login_never_reaches_the_run() {
         .collect();
     let d = tempfile::tempdir().unwrap();
     let both = logins(Some(LoginKind::SignIn), Some(LoginKind::Key));
-    let env = RunEnv::new(held(), &both, d.path()).await.unwrap();
+    let env = RunEnv::new(held(), &both, d.path(), &d.path().join("kept"), None)
+        .await
+        .unwrap();
     let got = sees(&env, &before).await;
     assert!(!got.values().any(|v| v == "the-computers-own"), "{got:?}");
     assert_eq!(got["CLAUDE_CODE_OAUTH_TOKEN"], MADE_UP);
@@ -76,12 +78,59 @@ async fn the_computers_own_login_never_reaches_the_run() {
     assert!(!got.contains_key("CLAUDE_CODE_OAUTH_TOKEN"));
 }
 
+// Threat: "a run on the environment's ChatGPT sign-in uses, or changes, the one this computer has".
+#[tokio::test]
+async fn codex_on_a_sign_in_has_a_made_up_home_that_goes_with_the_run() {
+    let d = tempfile::tempdir().unwrap();
+    let env = RunEnv::new(
+        held(),
+        &logins(None, Some(LoginKind::SignIn)),
+        d.path(),
+        &d.path().join("kept"),
+        None,
+    )
+    .await
+    .unwrap();
+    let before = CODEXS.iter().chain(&["CODEX_HOME"]);
+    let before: Vec<(&str, &str)> = before.map(|k| (*k, "the-computers-own")).collect();
+    let got = sees(&env, &before).await;
+    assert!(!got.values().any(|v| v == "the-computers-own"), "{got:?}");
+    for key in ["CODEX_API_KEY", "OPENAI_API_KEY"] {
+        assert!(!got.contains_key(key), "a key would go before the sign-in");
+    }
+    let home = d.path().join("codex");
+    assert_eq!(got["CODEX_HOME"], home.display().to_string());
+    let auth = std::fs::read_to_string(home.join("auth.json")).unwrap();
+    let auth: Value = serde_json::from_str(&auth).unwrap();
+    assert_eq!(auth["tokens"]["account_id"], MADE_UP);
+    crate::state::check_private(&home.join("auth.json")).unwrap();
+    std::fs::write(home.join("sessions/one.jsonl"), "{}").unwrap();
+    std::fs::write(home.join("history.jsonl"), "{}").unwrap();
+    drop(env);
+    assert!(!home.exists());
+    // Its sessions are all that is kept.
+    let mut kept = vec![];
+    for folder in std::fs::read_dir(d.path().join("kept")).unwrap() {
+        for file in std::fs::read_dir(folder.unwrap().path()).unwrap() {
+            kept.push(file.unwrap().file_name().into_string().unwrap());
+        }
+    }
+    kept.sort();
+    assert_eq!(kept, [".used", "one.jsonl"]);
+}
+
 #[tokio::test]
 async fn the_certificates_keep_the_computers_own_and_go_with_the_run() {
     let d = tempfile::tempdir().unwrap();
-    let env = RunEnv::new(held(), &logins(None, None), d.path())
-        .await
-        .unwrap();
+    let env = RunEnv::new(
+        held(),
+        &logins(None, None),
+        d.path(),
+        &d.path().join("kept"),
+        None,
+    )
+    .await
+    .unwrap();
     let file = d.path().join("certificates.pem");
     let pem = std::fs::read_to_string(&file).unwrap();
     assert!(pem.starts_with(&held().opened.ca_pem));
@@ -103,9 +152,9 @@ fn only_the_owners_own_run_may_use_a_login_here() {
     assert!(!refused(&assign(false, None), Some(&source)));
 }
 
-// Fails when a source is added: that needs the reviews named in the pull request first.
+// Without the system service nothing asks a keeper, so nothing opens a forwarder.
 #[test]
-fn no_login_can_be_used_until_something_opens_forwarders() {
+fn no_login_can_be_used_without_a_keeper() {
     assert!(source().is_none());
     let l = Some(logins(Some(LoginKind::SignIn), None));
     assert!(refused(&assign(true, l), source().as_ref()));
@@ -166,7 +215,9 @@ async fn driven(
             .is_ok()
     };
     let l = logins(Some(LoginKind::SignIn), None);
-    let env = RunEnv::new(held, &l, d.path()).await.unwrap();
+    let env = RunEnv::new(held, &l, d.path(), &d.path().join("kept"), None)
+        .await
+        .unwrap();
     let mut a = assign(true, Some(l));
     a.deadline = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -239,7 +290,9 @@ async fn the_forwarder_closes_however_the_run_ends() {
 async fn no_password_is_written_down() {
     let d = tempfile::tempdir().unwrap();
     let both = logins(Some(LoginKind::SignIn), Some(LoginKind::Key));
-    let _env = RunEnv::new(held(), &both, d.path()).await.unwrap();
+    let _env = RunEnv::new(held(), &both, d.path(), &d.path().join("kept"), None)
+        .await
+        .unwrap();
     for file in std::fs::read_dir(d.path()).unwrap().flatten() {
         let text = std::fs::read_to_string(file.path()).unwrap();
         assert!(!text.contains(&held().opened.password));
@@ -265,4 +318,25 @@ fn the_computers_own_git_settings_are_added_to() {
             "GIT_CONFIG_VALUE_2=".into()
         ]
     );
+}
+
+#[test]
+fn a_folder_whose_settings_name_a_proxy_is_told_apart() {
+    let d = tempfile::tempdir().unwrap();
+    let has = |name: &str, text: &str| {
+        let dir = d.path().join(".claude");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(name), text).unwrap();
+        names_a_proxy(d.path())
+    };
+    assert!(!names_a_proxy(d.path()));
+    assert!(has(
+        "settings.json",
+        r#"{"env":{"HTTPS_PROXY":"http://x:1"}}"#
+    ));
+    assert!(has("settings.local.json", r#"{"env":{"https_proxy":""}}"#));
+    for text in ["", "not json", "[]", r#"{"env":{"OTHER":"1"}}"#] {
+        assert!(!has("settings.json", text), "{text}");
+    }
 }

@@ -1,0 +1,103 @@
+# CI for the Rust desktop app (apps/desktop-tauri).
+#
+# It runs on main after a merge that touches what it tests, and by hand on a branch:
+# `gh workflow run desktop-tauri.yml --ref <branch>`. A pull request waits only for
+# merge-check.yml, and a red run here does not stop a production deploy, because
+# a deploy ships none of this. The desktop app is released by hand.
+#
+# Each platform also starts the real app against the live console and reads its
+# own verdict (`--smoke-load`), because a shell that compiles can still show
+# nothing. Packaging, signing and release are another workflow.
+
+name: Desktop (Rust)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop-tauri/**"
+      - "apps/desktop/src/core/shell/bridge.ts"
+      - "packages/desktop-bridge/**"
+      - ".github/workflows/desktop-tauri.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer merge replaces a waiting run, never a running one.
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/desktop-tauri
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install the system webview
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Start it, and wait for the console
+        env:
+          # A runner's kernel refuses the sandbox WebKitGTK starts in.
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: ${{ runner.os == 'Linux' && '1' || '' }}
+        run: |
+          set -eu
+          app=target/release/context-desktop
+          ls -l "$app"
+          set -- "$PWD/$app" --smoke-load --fake-signals "--user-data-dir=$RUNNER_TEMP/context"
+          if [ "$RUNNER_OS" = Linux ]; then set -- xvfb-run -a "$@"; fi
+          "$@"
+
+  page:
+    name: Page side
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v4
+      - name: Install
+        run: pnpm install --filter "@context/desktop..." --frozen-lockfile
+      - name: The compiled-in script is what its source makes
+        run: node apps/desktop-tauri/scripts/build-preload.mjs --check
+      - name: Typecheck and test
+        run: |
+          pnpm --filter @context/desktop exec tsc --noEmit -p ../desktop-tauri
+          node --test apps/desktop-tauri/preload/*.test.mjs apps/desktop-tauri/packaging/*.test.mjs

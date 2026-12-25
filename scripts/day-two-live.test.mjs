@@ -103,7 +103,7 @@ test("day two is judged on the day after sign-up, once no daytime text can still
   assert.match(dayTwoTiming(undefined, NIGHT2), /could not be read/);
 });
 
-const PREVIEW = { APP_ENV: "preview", PREVIEW_NAME: "pr1", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr1.fake.workers.dev", CONVEX_DEPLOY_KEY: "fake", ROUND: "one" };
+const PREVIEW = { APP_ENV: "preview", PREVIEW_NAME: "pr1", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr1.fake.workers.dev", CONVEX_DEPLOY_KEY: "preview:fake-team:fake-project|fake-secret", ROUND: "one" };
 
 /** One case against a made-up preview: `offer` is what Tex adds to its answer, `thread` what day two reads. */
 function play(name, { mode = "day1", at = DAY1, linked = mode === "day2", linkedAt = DAY1, offer = "", reminders = [], thread = [] } = {}) {
@@ -169,6 +169,15 @@ test("it runs on a preview only, and names the cases that failed", async () => {
   const quiet = { log: () => {} };
   await run({ MODE: "day1", CASES: "all" }, quiet, async () => true);
   await assert.rejects(run({ MODE: "day2", CASES: "all" }, quiet, async (_, name) => name !== "silent"), /1 of 12 failed \(silent\)/);
+});
+
+test("a key that is not a preview key stops both runs before anything is reached", async () => {
+  const reached = [];
+  const live = { chatFor: () => (reached.push("chat"), assert.fail("reached the preview")), admit: () => reached.push("admit") };
+  for (const CONVEX_DEPLOY_KEY of ["prod:fake-one|fake-secret", "dev:fake-one|fake-secret", "fake-secret", "", undefined]) {
+    for (const MODE of ["day1", "day2"]) await assert.rejects(runCase({ ...PREVIEW, MODE, CONVEX_DEPLOY_KEY }, "caterer", { log: () => {}, live }), /must be a preview deploy key/);
+  }
+  assert.deepEqual(reached, []);
 });
 
 /** The shell of day-two-preview.yml's "Read the preview's texting Worker origin" step, dedented. */

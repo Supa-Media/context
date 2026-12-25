@@ -415,11 +415,10 @@ test("with one grant a bot, the computer run's end leaves a live cloud run's gra
 });
 
 test("with the feature off for its person, a card that names a computer starts nothing and keeps no grant", async () => {
-  // Everything else a staff person holds with nothing set in the console, so this feature's own flag is what holds it.
-  const others = Object.entries(featureFlags.FLAGS)
-    .filter(([id, flag]) => id !== "bots.own-computers" && (flag.staff === true || flag.defaultOn === true)).map(([id]) => id);
-  assert.ok(others.includes("bots.grant-per-run"));
-  for (const flags of [[], others]) await startsNothing(world({ flags }));
+  // What a person who isn't staff holds with nothing set in the console: this feature is on for staff alone.
+  const anyone = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.defaultOn === true).map(([id]) => id);
+  assert.ok(anyone.includes("bots.grant-per-run"));
+  for (const flags of [[], anyone]) await startsNothing(world({ flags }));
 });
 
 async function startsNothing(w) {
@@ -626,7 +625,7 @@ test("in the real workspace object, a bot's run is never handed to Tex, and its 
   store.rows.pinWorkspace(WS);
   assert.equal(typeof store.botComputers.deliver, "function");
   const keys = await keyPair();
-  store.machines.add({ id: "mch_nora", name: "Studio", os: "linux", ownerId: "user_nora", publicKey: keys.publicKey });
+  store.machines.add({ id: "mch_nora", name: "Studio", os: "linux", ownerId: "user_nora", publicKey: keys.publicKey, service: true });
   store.machines.set("mch_nora", { bots: "mine" });
   // The upgrade answer carries a socket, which Node's Response refuses: the object's own answer is not what is tested.
   globalThis.Response = class extends realResponse {

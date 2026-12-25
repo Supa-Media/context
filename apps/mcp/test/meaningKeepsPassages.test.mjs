@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { texObjects } from "../src/texStore/objects.js";
+import { savepoints } from "./durableSqlite.mjs";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { LAYOUT, quantized, signBits, workspaceMeaning } from "../src/workspaceStore/meaningIndex.js";
 import { MEANING_DIMENSIONS, MEANING_MODEL } from "../src/search/meaning/embed.js";
@@ -32,6 +33,7 @@ function fingerprint(text) {
 function world() {
   const db = new DatabaseSync(":memory:");
   let writes = [];
+  let stopAt = 0;
   const sql = {
     exec(query, ...binds) {
       const statement = db.prepare(query);
@@ -39,6 +41,7 @@ function world() {
         const rows = statement.all(...binds);
         return { toArray: () => rows };
       }
+      if (!/^(SAVEPOINT|RELEASE|ROLLBACK)/.test(query) && stopAt > 0 && (stopAt -= 1) === 0) throw new Error("a write that stops");
       const { changes } = statement.run(...binds);
       if (changes > 0) writes.push(query.trim());
       return { toArray: () => [] };
@@ -54,7 +57,7 @@ function world() {
   };
   const objects = texObjects(sql, { now: () => (at += 1) });
   const rows = workspaceRows(sql);
-  const open = () => workspaceMeaning(sql, { rows, objects, embed });
+  const open = () => workspaceMeaning(sql, { rows, objects, embed, together: savepoints(sql) });
   const made = { meaning: open() };
   const query = (text) => sql.exec(text).toArray().map((row) => ({ ...row }));
   return Object.assign(made, {
@@ -66,6 +69,19 @@ function world() {
     query,
     place: (path) => rows.put([{ id: "r1", noteId: ID, path, kind: "file", storageKey: KEY, at: (at += 1) }]),
     share: (folders) => rows.putRules({ etag: `m${(access += 1)}`, accessVersion: access, folders, notes: [] }),
+    /** Build with the `n`th write failing: whether there was one. */
+    async stopped(n) {
+      stopAt = n;
+      try {
+        await made.meaning.catchUp();
+        return false;
+      } catch (error) {
+        assert.equal(error.message, "a write that stops");
+        return true;
+      } finally {
+        stopAt = 0;
+      }
+    },
     /** Build, and say what was sent to the model and which statements wrote to the passages' table. */
     async build() {
       writes = [];
@@ -276,6 +292,23 @@ test("new code, then the code before it, then new again: no fingerprint is ever 
   assert.deepEqual(kept.held(), (await fresh("plans/b.md", SHARED, edited)).held(), "and the text from before it is made again");
 });
 
+// Sabotage: re-tier in `settleRow` only where the text is the same, as before, and the old passage answers a team query.
+test("a note changed and made private at once leaves the team tier at the next query, before the model has its new text", { skip }, async () => {
+  const text = long(120);
+  const kept = await fresh("plans/a.md", SHARED, text);
+  const found = (tier) => kept.meaning.query(fingerprint("lantern"), { tiers: [tier] }).matches;
+  assert.ok(found("team").length > 0);
+  await kept.objects.put(KEY, `${text}\nchanged\n`);
+  kept.place("own/a.md");
+  kept.share([]);
+  assert.deepEqual(found("team"), []);
+  assert.ok(found("private").length > 0, "still found by its last text, at its new tier");
+  assert.deepEqual([...new Set(found("private").map(({ path }) => path))], ["own/a.md"]);
+  assert.deepEqual(answers(kept.open(), ["lantern"]), answers(kept.meaning, ["lantern"]), "in the packed copy too");
+  await kept.build();
+  assert.deepEqual(kept.held(), (await fresh("own/a.md", [], `${text}\nchanged\n`)).held());
+});
+
 test("a note changed again while the model answers keeps what it had until the next build", { skip }, async () => {
   const text = long(120);
   const kept = await fresh("plans/a.md", SHARED, text);
@@ -289,4 +322,98 @@ test("a note changed again while the model answers keeps what it had until the n
   assert.deepEqual(kept.held(), before);
   await kept.build();
   assert.deepEqual(kept.held(), (await fresh("plans/a.md", SHARED, `${text}\ntwo\n`)).held());
+});
+
+// Sabotage, each fails here: write a note outside `whole`; take it off the log before the model is asked, or outside the
+// step that writes it; keep `held` after a failure.
+test("a build that stops at any write leaves the note as it was or whole, in memory too, and the next one goes on from there", { skip }, async () => {
+  const before = long(60);
+  const after = `# Plan\n\n${line(900)}\n\n${before}${line(901)}\n`;
+  const changes = [
+    ["changed", async (kept) => (await kept.objects.put(KEY, after), ["plans/a.md", after])],
+    ["renamed", async (kept) => (kept.place("plans/b.md"), ["plans/b.md", before])],
+    ["cut and renamed", async (kept) => (kept.place("plans/b.md"), await kept.objects.put(KEY, "# Plan\n\nshort\n"), ["plans/b.md", "# Plan\n\nshort\n"])],
+    ["emptied", async (kept) => (await kept.objects.put(KEY, ""), ["plans/a.md", ""])],
+    ["removed", async (kept) => (await kept.objects.delete(KEY), [null, null])],
+  ];
+  for (const [name, change] of changes) {
+    for (let n = 1, more = true; more; n += 1) {
+      const kept = await fresh("plans/a.md", SHARED, before);
+      const asks = [...meaningPassages("plans/a.md", before).slice(0, 2), "lantern"];
+      answers(kept.meaning, asks);
+      const [path, text] = await change(kept);
+      more = await kept.stopped(n);
+      if (!more) assert.ok(n > 2, `${name}: every write was stopped in turn (${n})`);
+      // The note's own row and its passages are of one build: its packed copy, path and tier are theirs.
+      const passages = kept.query("SELECT path, tier, bits FROM ws_meaning_passages ORDER BY id");
+      const rows = kept.query("SELECT path, tier, bits FROM ws_meaning_held");
+      assert.equal(passages.every((passage) => passage.path === rows[0]?.path && passage.tier === rows[0]?.tier), true, `${name}, write ${n}: one path and tier`);
+      assert.deepEqual(Buffer.concat(rows.map(({ bits }) => bits ?? new Uint8Array())), Buffer.concat(passages.map(({ bits }) => bits)), `${name}, write ${n}: the packed copy`);
+      // Memory is what the tables hold: what an object just woken answers from.
+      assert.deepEqual(answers(kept.meaning, asks), answers(kept.open(), asks), `${name}, write ${n}: in memory`);
+      await kept.build();
+      const right = path === null ? { passages: [], rows: [] } : (await fresh(path, SHARED, text)).held();
+      assert.deepEqual(kept.held(), right, `${name}, write ${n}: the next build`);
+    }
+  }
+});
+
+// Sabotage: write a note outside `whole`.
+test("the tables and the answers agree, whichever write stopped", { skip }, async () => {
+  const text = long(60);
+  const asks = [...meaningPassages("plans/a.md", text).slice(0, 2), "lantern"];
+  const right = await fresh("plans/a.md", SHARED, text);
+  const changes = [
+    ["the rules", (kept) => kept.share([]), (kept) => kept.share(SHARED)],
+    ["the folder", (kept) => kept.place("own/a.md"), (kept) => kept.place("plans/a.md")],
+  ];
+  for (const [name, change, undo] of changes) {
+    for (let n = 1, more = true; more; n += 1) {
+      const kept = await fresh("plans/a.md", SHARED, text);
+      change(kept);
+      more = await kept.stopped(n);
+      if (!more) assert.ok(n > 2, `${name}: every write was stopped in turn (${n})`);
+      undo(kept);
+      assert.deepEqual(answers(kept.meaning, asks), answers(right.meaning, asks), `${name}, write ${n}: the answers`);
+      assert.deepEqual(kept.held(), right.held(), `${name}, write ${n}: the tables`);
+    }
+  }
+});
+
+// Sabotage: throw at the first note that fails and the second is not written.
+test("a note whose write fails does not hold back the others of its round", { skip }, async () => {
+  const kept = await fresh("plans/a.md", SHARED, "# Plan\n\nshort\n");
+  const other = "0199a000-0000-7000-8000-000000000002";
+  await kept.objects.put(KEY, "# Plan\n\nchanged\n");
+  kept.rows.put([{ id: "r2", noteId: other, path: "plans/z.md", kind: "file", storageKey: `notes/${other}.md`, at: 9_000 }]);
+  await kept.objects.put(`notes/${other}.md`, "# Other\n\nsecond\n");
+  const exec = kept.sql.exec;
+  // Whichever of the two is written first is the one that fails.
+  let failing = null;
+  kept.sql.exec = (query, ...binds) => {
+    if (/^\s*(INSERT INTO|UPDATE) ws_meaning_passages\b/.test(query) && (failing ??= binds.find((bind) => /^plans\//.test(bind))) !== null && binds.includes(failing)) throw new Error("a write that stops");
+    return exec(query, ...binds);
+  };
+  await assert.rejects(kept.meaning.catchUp(), /a write that stops/);
+  kept.sql.exec = exec;
+  assert.ok(failing !== null);
+  assert.deepEqual((await kept.build()).sent, failing === "plans/a.md" ? meaningPassages(failing, "# Plan\n\nchanged\n") : meaningPassages(failing, "# Other\n\nsecond\n"), "only the one that failed is asked about again");
+  assert.equal(kept.held().rows.length, 2);
+});
+
+// Sabotage: take a note off the log before the model is asked and it is never indexed.
+test("an object that restarts while the model answers still indexes the note", { skip }, async () => {
+  const kept = await fresh("plans/a.md", SHARED, "# Plan\n\nshort\n");
+  const text = "# Plan\n\nchanged\n";
+  await kept.objects.put(KEY, text);
+  let reached;
+  const entered = new Promise((resolve) => (reached = resolve));
+  kept.embed.before = () => (reached(), new Promise(() => {}));
+  void kept.meaning.catchUp();
+  await entered;
+  assert.equal(kept.meaning.state().waiting, 0, "a note in hand waits for no other build");
+  kept.embed.before = undefined;
+  kept.meaning = kept.open();
+  assert.deepEqual((await kept.build()).sent, meaningPassages("plans/a.md", text));
+  assert.deepEqual(kept.held(), (await fresh("plans/a.md", SHARED, text)).held());
 });

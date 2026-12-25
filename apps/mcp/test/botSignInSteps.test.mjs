@@ -21,9 +21,11 @@ const claudeToken = (label) => `sk-ant-oat01-${label}-` + "c".repeat(40);
 const NOTE = "---\nnetwork: allowlist\nhosts: [registry.npmjs.org]\n---\n";
 const CLAUDE = { runs_on: "cloudflare", harness: "claude-code", billing: "subscription", model: "claude-sonnet-5-5", environment: "web" };
 
+// Read once: a token rebuilt to compare with the stored one must not differ because a second passed.
+const EXP = Math.floor(Date.now() / 1000) + 86400;
 function jwt(label) {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${part({ alg: "none" })}.${part({ exp: Math.floor(Date.now() / 1000) + 86400, label })}.synthetic-signature`;
+  return `${part({ alg: "none" })}.${part({ exp: EXP, label })}.synthetic-signature`;
 }
 const chat = (label) => ({ access_token: jwt(label), refresh_token: `rt-${label}-` + "f".repeat(30), account_id: `acct-${label}` });
 

@@ -35,7 +35,7 @@ function sqlite() {
 }
 
 /** One workspace object's machine side and its bots' queue, with the gate's outside world faked. */
-export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, flags = ["bots.own-computers"], deps = {}, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
+export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, env = ENV, flags = ["bots.own-computers"], deps = {}, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
   const now = () => clock.at;
   const sql = sqlite();
   const accepted = [];
@@ -108,9 +108,9 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     sockets,
     cardOf: (bot) => cards[bot] ?? null,
     workspaceId: () => WS,
-    start: (ask, place, steps) => startComputerRun(ENV, ask, place, { ...gate, ...steps }),
-    finish: (done) => finishComputerRun(ENV, done, gate),
-    endGrant: (where) => endComputerGrant(ENV, where, gate),
+    start: (ask, place, steps) => startComputerRun(env, ask, place, { ...gate, ...steps }),
+    finish: (done) => finishComputerRun(env, done, gate),
+    endGrant: (where) => endComputerGrant(env, where, gate),
     retell: (message) => void calls.retold.push(message),
     arm: () => void (calls.armed += 1),
     later: (work) => void pending.push(work),
@@ -132,7 +132,7 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     },
     async add(id, ownerId, settings = {}, held = null) {
       const keys = held ?? (await keyPair());
-      await serveMachineCall(store, "ws.machine.add", { machine: { id, name: `${id} name`, os: "linux", ownerId, publicKey: keys.publicKey, folders: ["/srv/code"] } });
+      await serveMachineCall(store, "ws.machine.add", { machine: { id, name: `${id} name`, os: "linux", ownerId, publicKey: keys.publicKey, folders: ["/srv/code"], service: true } });
       machines.set(id, { bots: "mine", ...settings });
       return { id, keys };
     },

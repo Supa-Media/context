@@ -34,6 +34,15 @@ export const cardOnOurModels = (card) => placeOnTex(card) === "worker";
 export const flagOnTex = (session) => flagOn(session, BOTS_ON_TEX_FLAG);
 export const turnsOnComputersOn = (session) => ["bots.own-computers", BOTS_ON_TEX_FLAG, "bots.grant-per-run", TURNS_ON_COMPUTERS_FLAG].every((flag) => flagOn(session, flag));
 
+/** Our cloud's box for a bot on Tex, for staff: it was only ever for our own bots, and is going away. */
+export const HELPERS_BOX_FLAG = "bots.helpers-box";
+
+/**
+ * Whether Tex may start this person's bot's helpers in our cloud's box: every other person's run on a computer of their
+ * own. A grant for each run too, or the box's own would end the one that asked for it.
+ */
+export const helpersBoxOn = (session) => [BOTS_ON_TEX_FLAG, "bots.grant-per-run", HELPERS_BOX_FLAG].every((flag) => flagOn(session, flag));
+
 /** Whether this bot is Tex's for this person: its card, and every switch its place needs. */
 export const onTexFor = (card, session) => flagOnTex(session) && (cardOnOurModels(card) || (cardOnTex(card) && turnsOnComputersOn(session)));
 

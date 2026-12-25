@@ -5,8 +5,8 @@
  * Production's report of unmarked narrowings named both (2026-11-02). Every other chat's turn runs as it did, with no
  * mark and no wait.
  *
- * Sabotage, each confirmed to fail a case here: have `turnWorkspaces` leave out the guest chat's workspace, or the
- * pinned one for a home, or have the route call the turn straight.
+ * Sabotage, each confirmed to fail a case here: have `turnWorkspaces` leave out the guest chat's workspace, the
+ * one it left people in, or the pinned one for a home, or have the route call the turn straight.
  */
 
 import { getFunctionName } from "convex/server";
@@ -43,6 +43,22 @@ describe("a group chat's turn and the workspace's object", () => {
     expect(await asked(keys.plain)).toEqual([]);
     expect(await asked(keys.unbound)).toEqual([]);
     expect(await asked("d".repeat(64))).toEqual([]);
+  });
+
+  test("a chat whose guest mode ended names the workspace it left people in, once", async () => {
+    const t = setupTest();
+    const owner = await createUser(t, "guest-left@example.invalid");
+    const before = await createWorkspace(t, owner, "before", { kind: "shared" });
+    const now = await createWorkspace(t, owner, "now", { kind: "shared" });
+    const guestLeft = { workspaceId: before, path: "tex/chats/legacy", users: [owner] };
+    const keys = { same: "1".repeat(64), other: "2".repeat(64), unbound: "3".repeat(64), again: "4".repeat(64) };
+    await t.run(async (ctx) => {
+      await ctx.db.insert("textGroups", { groupKey: keys.same, lastSeenAt: 1, workspaceId: before, guestLeft });
+      await ctx.db.insert("textGroups", { groupKey: keys.other, lastSeenAt: 1, workspaceId: now, guestLeft });
+      await ctx.db.insert("textGroups", { groupKey: keys.unbound, lastSeenAt: 1, guestLeft });
+      await ctx.db.insert("textGroups", { groupKey: keys.again, lastSeenAt: 1, workspaceId: before, guestFolder: "tex/chats/legacy", guestLeft });
+    });
+    for (const key of Object.values(keys)) expect(await t.query(internal.functions.textGroupsMarked.turnWorkspaces, { groupKey: key })).toEqual([before]);
   });
 
   test("a chat with a home names the pinned workspace, and one without a home yet does not", async () => {

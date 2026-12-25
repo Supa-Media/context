@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// Asks the process that holds the machine's key to open one run's forwarder, by the run's id alone.
 pub type Source = Arc<dyn Fn(String) -> Opening + Send + Sync>;
@@ -24,10 +24,17 @@ pub struct Held {
     pub closes: Box<dyn Send + Sync>,
 }
 
-/// None: the process that opens forwarders comes in a change of its own, reviewed first. Until then the runner never
-/// says `loginForwarder`, and refuses an assignment with logins.
+static KEEPER: OnceLock<Source> = OnceLock::new();
+
+/// Once, as the worker starts: the keeper is who opens forwarders.
+pub fn ask(keeper: Source) {
+    let _ = KEEPER.set(keeper);
+}
+
+/// None without the system service: nothing but the keeper may open a forwarder, since that takes the machine's key.
+/// Then the runner never says `loginForwarder`, and refuses an assignment with logins.
 pub fn source() -> Option<Source> {
-    None
+    KEEPER.get().cloned()
 }
 
 /// Whether this computer must not take a run because of the logins it names. Context checks who may use a login on
@@ -47,6 +54,25 @@ pub fn brings(a: &Assign, tool: Tool) -> bool {
 
 /// What stands where a login would be. It opens nothing.
 const MADE_UP: &str = "context-adds-this";
+
+/// The sign-in Codex reads in a home of its own (`CODEX_HOME`): of the shape ChatGPT's have, and opening nothing. Context
+/// answers for the account of this name (`apps/mcp/src/http/codexSignIn.js`). It ends far off, so Codex never tries to
+/// renew it, which would go to OpenAI and fail.
+fn codexs_sign_in() -> Value {
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use base64::Engine;
+    let claims = json!({
+        "exp": 4_102_444_800_u64,
+        "https://api.openai.com/auth": { "chatgpt_account_id": MADE_UP }
+    });
+    let token = format!("e30.{}.AA", URL_SAFE_NO_PAD.encode(claims.to_string()));
+    json!({
+        "auth_mode": "chatgpt",
+        "OPENAI_API_KEY": null,
+        "tokens": { "id_token": token, "access_token": token, "refresh_token": MADE_UP, "account_id": MADE_UP },
+        "last_refresh": "2099-12-31T00:00:00Z"
+    })
+}
 
 /// What a program reaches without a proxy: this computer.
 const HERE: &str = "localhost,127.0.0.1,::1";
@@ -69,6 +95,8 @@ const CLAUDES: &[&str] = &[
 const CODEXS: &[&str] = &[
     "CODEX_ACCESS_TOKEN",
     "CODEX_API_KEY",
+    "CODEX_APP_SERVER_LOGIN_CLIENT_ID",
+    "CODEX_REFRESH_TOKEN_URL_OVERRIDE",
     "OPENAI_API_KEY",
     "OPENAI_BASE_URL",
 ];
@@ -96,27 +124,63 @@ pub fn claudes_settings() -> Value {
     } })
 }
 
+/// Whether a folder's own Claude Code settings name a proxy. They win over the forwarder's address, so a run on the
+/// environment's login could only fail there, with nothing to say why.
+pub fn names_a_proxy(folder: &Path) -> bool {
+    ["settings.json", "settings.local.json"].iter().any(|name| {
+        let text = std::fs::read(folder.join(".claude").join(name)).unwrap_or_default();
+        let settings: Value = serde_json::from_slice(&text).unwrap_or_default();
+        ["HTTPS_PROXY", "https_proxy"]
+            .iter()
+            .any(|key| settings["env"].get(key).is_some())
+    })
+}
+
 /// The same for Codex: its own `config.toml` can name another address.
 pub const CODEXS_ARG: &str = "--ignore-user-config";
+
+/// And without the apps and plugins of whoever is signed in: a run gets a sign-in to ask a model with, nothing else of
+/// the person's account. Context refuses their addresses all the same.
+pub const CODEXS_OFF: &[&str] = &["--disable", "apps", "--disable", "plugins"];
 
 /// What to change in the environment a run starts with.
 pub struct RunEnv {
     pub unset: Vec<&'static str>,
     pub set: Vec<(String, String)>,
     certificates: PathBuf,
+    /// Codex's home for this run, when it is on a sign-in.
+    codexs: Option<PathBuf>,
     /// The forwarder, open for as long as this is kept.
     _closes: Box<dyn Send + Sync>,
 }
 
 impl RunEnv {
     /// Writes the certificates the run trusts into its folder: this computer's own, and the forwarder's.
-    pub async fn new(held: Held, logins: &Logins, run_dir: &Path) -> anyhow::Result<RunEnv> {
+    /// `sessions` is where Codex's are kept between runs (`sessions.rs`), and `resume` the one this run goes on with.
+    pub async fn new(
+        held: Held,
+        logins: &Logins,
+        run_dir: &Path,
+        sessions: &Path,
+        resume: Option<&str>,
+    ) -> anyhow::Result<RunEnv> {
         let certificates = run_dir.join("certificates.pem");
         let ca = held.opened.ca_pem.clone();
         // Off the runner's own threads: a Mac can take seconds to list its certificates.
         let all = tokio::task::spawn_blocking(move || trusted(&ca)).await?;
         crate::state::write_private(&certificates, all.as_bytes())?;
-        Ok(run_env(held, logins, certificates))
+        let mut env = run_env(held, logins, certificates);
+        if logins.codex == Some(LoginKind::SignIn) {
+            let home = run_dir.join("codex");
+            crate::state::make_private_dir(&home)?;
+            env.set
+                .push(("CODEX_HOME".into(), home.display().to_string()));
+            env.codexs = Some(home.clone());
+            let sign_in = codexs_sign_in().to_string();
+            crate::state::write_private(&home.join("auth.json"), sign_in.as_bytes())?;
+            sessions::link(sessions, resume, &home)?;
+        }
+        Ok(env)
     }
 
     pub fn apply(&self, cmd: &mut tokio::process::Command) {
@@ -132,6 +196,9 @@ impl RunEnv {
 impl Drop for RunEnv {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.certificates);
+        if let Some(home) = &self.codexs {
+            let _ = std::fs::remove_dir_all(home);
+        }
     }
 }
 
@@ -166,6 +233,8 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
     }
     if logins.codex.is_some() {
         unset.extend(CODEXS);
+    }
+    if logins.codex == Some(LoginKind::Key) {
         // `codex exec` reads the first; the second is what other programs of OpenAI's read.
         set.push(("CODEX_API_KEY", MADE_UP.into()));
         set.push(("OPENAI_API_KEY", MADE_UP.into()));
@@ -174,6 +243,7 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
         unset,
         set: set.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
         certificates,
+        codexs: None,
         _closes: held.closes,
     }
 }
@@ -209,5 +279,6 @@ fn trusted(ca_pem: &str) -> String {
     out
 }
 
+pub mod sessions;
 #[cfg(test)]
 mod tests;
