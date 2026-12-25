@@ -195,6 +195,13 @@ The gateway checks the rules too, but the runner never trusts it to: every
   A run's grant goes into a 0600 file (Claude's `--mcp-config`, or the
   `mcp-proxy` Codex starts), never argv, the environment or a log, and is
   deleted when the part ends; any left by a crash are swept at start.
+- **Logins from the environment** (`logins` on an assignment) never reach
+  this computer. The run gets a made-up login and the address of a forwarder
+  of its own (`src/forwarder.rs`), and Context adds the real one. Only the
+  owner's own run may have them. Not switched on yet: nothing opens a
+  forwarder, so the runner does not say `loginForwarder` and refuses such an
+  assignment (`not_ready`). See
+  `docs/decisions/app-and-console/login-forwarder.md`.
 
 `~/.context-machine/local.json` can only narrow what Context allows:
 
