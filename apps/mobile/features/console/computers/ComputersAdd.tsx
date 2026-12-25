@@ -105,17 +105,18 @@ export function ComputersAdd({
                 <Switch value={thisMac.status.enabled} onValueChange={thisMac.setEnabled} label="Let Tex use this Mac" testID="computers-add-this-mac" />
               </View>
             ) : null}
-            {/* Why the switch did nothing, where it was pressed: the app's own reason, as Settings says it. */}
+            {/* Why the switch did nothing, where it was pressed, in place of what it would have done. */}
             {thisMac !== null && thisMac.status.enabled && thisMac.status.message ? (
               <Text variant="rowSub" testID="computers-add-this-mac-line">
                 {thisMac.status.message}
               </Text>
-            ) : null}
-            <Text variant="rowSub">
-              {thisMac !== null
-                ? "Nothing to install. It shows here at once, with no code. To let bots use it too, run the command below on it."
-                : "Nothing to install. On that Mac, open Settings, then Tex, and turn on Let Tex use this Mac. To let bots use it too, run the command below on that Mac."}
-            </Text>
+            ) : (
+              <Text variant="rowSub" testID="computers-add-mac-how">
+                {thisMac !== null
+                  ? "Nothing to install. It shows here at once, with no code. To let bots use it too, run the command below on it."
+                  : "Nothing to install. On that Mac, open Settings, then Tex, and turn on Let Tex use this Mac. To let bots use it too, run the command below on that Mac."}
+              </Text>
+            )}
           </View>
           <View style={styles.section} testID="computers-add-other">
             <VaultSectionLabel>A server, or any other computer</VaultSectionLabel>

@@ -406,6 +406,7 @@ describe("adding a computer", () => {
     press("computers-add-this-mac");
     expect(setEnabled).toHaveBeenCalledWith(true);
     expect(find("computers-add-this-mac-line")).toBeNull();
+    expect(text("computers-add-mac-how")).toContain("Nothing to install.");
   });
 
   test("inside the Mac app, a switch that can't work says why beside it", async () => {
@@ -414,6 +415,7 @@ describe("adding a computer", () => {
     const thisMac = { status: { enabled: true, state: "error", message }, setEnabled: jest.fn(), folders: null } as unknown as NonNullable<Parameters<typeof ComputersList>[0]["thisMac"]>;
     await draw(actions, { thisMac, startAt: { add: true } });
     expect(text("computers-add-this-mac-line")).toBe(message);
+    expect(find("computers-add-mac-how")).toBeNull();
   });
 
   test("the code is looked up once, on the press, then approved by name", async () => {

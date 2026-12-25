@@ -67,6 +67,8 @@ struct Rig {
     /// What was posted to register, headers first.
     posts: Arc<Mutex<Vec<String>>>,
     refused: Arc<Mutex<Vec<String>>>,
+    /// Whether the runner's own system service is set up here.
+    service: Arc<AtomicBool>,
     endpoint: String,
 }
 
@@ -110,6 +112,7 @@ impl Rig {
             },
             posts,
             refused: Arc::default(),
+            service: Arc::default(),
             endpoint: format!("http://{host}/mcp"),
         }
     }
@@ -144,6 +147,7 @@ impl Rig {
     ) -> MachineHost {
         let endpoint = self.endpoint.clone();
         let refused = self.refused.clone();
+        let service = self.service.clone();
         let config = Config {
             program: path.map(|path| Program {
                 path,
@@ -160,6 +164,7 @@ impl Rig {
             }),
             refused: Box::new(move |token| refused.lock().unwrap().push(token.into())),
             path: Box::new(|| "/usr/bin:/bin".into()),
+            service_here: Box::new(move || service.load(SeqCst)),
             restart_after,
         };
         MachineHost::open(config, |_| ()).unwrap()
@@ -178,6 +183,13 @@ impl Rig {
             .lines()
             .filter(|l| l.starts_with("lead run"))
             .count()
+    }
+
+    /// What was asked of the gateway, in order: `register` or `leave`.
+    fn asked(&self) -> Vec<String> {
+        let posts = self.posts.lock().unwrap();
+        let path = |p: &String| p.split(' ').nth(1).unwrap().replace("/machines/", "");
+        posts.iter().map(path).collect()
     }
 
     fn grant_folders(&self) -> usize {
@@ -350,6 +362,94 @@ fn turning_it_off_while_it_is_starting_means_it_never_starts() {
     }
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!((rig.runs(), host.status().state), (0, RunState::Off));
+}
+
+fn left_to_the_service(rig: &Rig, host: &MachineHost) {
+    until("its pairing given back", || rig.keychain.read().is_none());
+    let status = host.status();
+    assert_eq!(status.state, RunState::Failed);
+    assert!(status.message.unwrap().contains("already set up"));
+    until("its key gone", || !rig.data().join("key").exists());
+    assert_eq!(
+        (rig.asked().last().unwrap().as_str(), host.machine_id()),
+        ("leave", None)
+    );
+    let post = rig.posts.lock().unwrap().last().unwrap().to_lowercase();
+    assert!(post.contains(&format!("authorization: bearer {GRANT}")));
+    let runs = rig.runs();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(rig.runs(), runs, "no other start");
+}
+
+#[test]
+fn turned_on_beside_the_system_service_it_starts_nothing() {
+    let rig = Rig::registering();
+    rig.service.store(true, SeqCst);
+    let host = rig.open_with(&format!("{ONLINE}\n{STAY}"), soon);
+    let status = host.set_enabled(true);
+    assert_eq!(status.state, RunState::Failed);
+    assert!(status.message.unwrap().contains("already set up"));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!((rig.runs(), rig.asked().len()), (0, 0));
+    // The service removed, turning it on works again.
+    rig.service.store(false, SeqCst);
+    host.set_enabled(true);
+    until("online", || host.status().state == RunState::Online);
+}
+
+#[test]
+fn left_on_beside_the_system_service_it_starts_nothing_and_gives_its_pairing_back() {
+    let rig = Rig::registering();
+    let host = rig.open(&format!("{ONLINE}\n{STAY}"));
+    host.set_enabled(true);
+    until("online", || host.status().state == RunState::Online);
+    drop(host);
+    fs::write(rig.data().join("key"), "fake").unwrap();
+    rig.service.store(true, SeqCst);
+    let host = rig.open_with(&format!("{ONLINE}\n{STAY}"), soon);
+    host.resume();
+    left_to_the_service(&rig, &host);
+    assert_eq!(rig.runs(), 1);
+}
+
+#[test]
+fn a_retry_after_the_system_service_is_set_up_starts_nothing() {
+    let rig = Rig::registering();
+    let host = rig.open_with("exit 1", soon);
+    host.set_enabled(true);
+    until("a start and a retry", || rig.runs() >= 2);
+    rig.service.store(true, SeqCst);
+    left_to_the_service(&rig, &host);
+}
+
+#[test]
+fn a_running_runner_stops_once_its_job_is_done_and_the_system_service_is_there() {
+    let rig = Rig::registering();
+    let host = rig.open(&format!(
+        "{ONLINE}\nwhile [ ! -f $T/done ]; do sleep 0.02; done\necho '{{\"state\":\"online\",\"busy\":0}}'\n{STAY}"
+    ));
+    host.set_enabled(true);
+    until("busy", || host.status().busy == 1);
+    rig.service.store(true, SeqCst);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(host.status().state, RunState::Online, "a job is let finish");
+    fs::write(rig.dir.path().join("done"), "").unwrap();
+    left_to_the_service(&rig, &host);
+    assert!(rig.read("log").ends_with("stopped\n"));
+}
+
+#[test]
+fn a_pairing_context_did_not_end_is_given_back_later() {
+    let rig = Rig::new((500, "{}"));
+    let kept = "ws://".to_owned() + rig.endpoint.strip_prefix("http://").unwrap();
+    rig.keychain.write(&format!("{kept}\nm-1\n{GRANT}"));
+    rig.service.store(true, SeqCst);
+    let host = rig.open_with(STAY, soon);
+    host.resume();
+    until("asked again", || rig.asked().len() >= 3);
+    assert!(rig.asked().iter().all(|a| a == "leave"));
+    assert_eq!((rig.runs(), rig.keychain.read().is_some()), (0, true));
+    host.set_enabled(false);
 }
 
 #[test]
