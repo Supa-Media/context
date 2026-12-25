@@ -112,7 +112,6 @@ import * as links from "./functions/lib/gatewayRoutes/links";
 import * as vault from "./functions/lib/gatewayRoutes/vault";
 import * as vaultText from "./functions/lib/gatewayRoutes/vaultText";
 import * as accountName from "./functions/lib/gatewayRoutes/accountName";
-import * as grantReader from "./functions/lib/gatewayRoutes/grantReader";
 import * as groupHolds from "./functions/lib/gatewayRoutes/groupHolds";
 import * as personEmail from "./functions/lib/gatewayRoutes/personEmail";
 import * as personMail from "./functions/lib/gatewayRoutes/personMail";
@@ -812,8 +811,6 @@ export const gatewayVaultText = gatewayRoute(vaultText.gatewayVaultTextHandler);
 http.route({ path: "/gateway/vault/text", method: "POST", handler: gatewayVaultText });
 export const gatewayAccountName = gatewayRoute(accountName.gatewayAccountNameHandler); // their own name, from their own chat with Tex (`accountName.ts`)
 http.route({ path: "/gateway/account/name", method: "POST", handler: gatewayAccountName });
-export const gatewayGrantReader = gatewayRoute(grantReader.gatewayGrantReaderHandler); // who reads through a grant, for the object that judges it (`grantReader.ts`)
-http.route({ path: "/gateway/grant-reader", method: "POST", handler: gatewayGrantReader });
 // An answer held from a group chat, and the asker's yes that shares it (`groupHolds.ts`).
 export const gatewayGroupHold = gatewayRoute(groupHolds.gatewayGroupHoldHandler);
 http.route({ path: "/gateway/group/hold", method: "POST", handler: gatewayGroupHold });

@@ -1,5 +1,5 @@
 /**
- * What can be done to a chat where it is listed: pinned to the top, or unpinned. A pointer finds it in the row's three
+ * What can be done to a chat where it is listed: pinned to the top, or unpinned, or put in a section of the reader's. A pointer finds it in the row's three
  * dots, the keyboard with P on the chat, and a finger by holding it.
  */
 
@@ -13,6 +13,7 @@ import { anchorFromEvent, measureAnchor } from "../../../design/components/menuA
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import { useColors } from "../../../design/theme";
 import { space } from "../../../design/tokens";
+import type { MenuItem } from "../../files/menuItem";
 import { LONG_PRESS_MS } from "../../files/rowInteractionContract";
 import { useMailLook } from "./look";
 
@@ -28,12 +29,40 @@ export interface Holds {
 /** A chat nothing is done to where it is drawn. */
 export const NOT_HELD: Holds = { over: false, dots: false };
 
-export function ChatActs({ chat, name, pinned, onPin, dots, children }: {
+/** The sections a chat can go in, and what is done with one. */
+export interface SectionActs {
+  names: readonly string[];
+  /** The one this chat is in. */
+  mine: string | undefined;
+  /** Into this one, or with null out of the one it is in. */
+  onMove: (name: string | null, byKey: boolean) => void;
+  /** Into one it has yet to name. */
+  onNew: (byKey: boolean) => void;
+}
+
+type Item = "pin" | "section" | "section-new" | "section-none" | `in:${string}`;
+
+/** Move to section: each of theirs, a new one, and out of the one it is in. */
+const sectionItem = ({ names, mine }: SectionActs, color: string): MenuItem<Item> => ({
+  id: "section",
+  label: "Move to section",
+  leading: <Icon name="folder" size={16} color={color} />,
+  testID: "agent-mail-section",
+  items: [
+    ...names.map((name) => ({ id: `in:${name}` as const, label: name, checked: name === mine })),
+    { id: "section-new", label: "New section", separatorBefore: names.length > 0, leading: <Icon name="plus" size={16} color={color} />, testID: "agent-mail-section-new" },
+    ...(mine === undefined ? [] : [{ id: "section-none" as const, label: `Take out of ${mine}`, testID: "agent-mail-section-none" }]),
+  ],
+});
+
+export function ChatActs({ chat, name, pinned, onPin, sections, dots, children }: {
   chat: string;
   name: string;
   pinned: boolean;
   /** `byKey`: with P, or from a menu the keyboard opened, so the keyboard goes with the chat to its new place. */
   onPin: (byKey: boolean) => void;
+  /** Absent where a chat is only a face: P pins it there. */
+  sections?: SectionActs;
   /** How far from the end the three dots sit, on the row's middle, and how big they are; null where there is no room for them. */
   dots: { right: number; size: number } | null;
   children: (holds: Holds) => ReactNode;
@@ -85,10 +114,17 @@ export function ChatActs({ chat, name, pinned, onPin, dots, children }: {
         </View>
       )}
       {menu === null ? null : (
-        <Menu<"pin">
-          items={[{ id: "pin", label: pinned ? "Unpin" : "Pin to top", ...(pointer ? { shortcut: "P" } : {}), leading: <Icon name="pin" size={16} color={colors.accent} />, testID: "agent-mail-pin" }]}
+        <Menu<Item>
+          items={[{ id: "pin", label: pinned ? "Unpin" : "Pin to top", ...(pointer ? { shortcut: "P" } : {}), leading: <Icon name="pin" size={16} color={colors.accent} />, testID: "agent-mail-pin" }, ...(sections === undefined ? [] : [sectionItem(sections, colors.accent)])]}
           anchor={menu.anchor}
-          onSelect={() => act(menu.byKey)}
+          onSelect={(id) => {
+            if (id === "pin") return act(menu.byKey);
+            setMenu(null);
+            setOver(false);
+            if (id === "section-new") sections?.onNew(menu.byKey);
+            else if (id === "section-none") sections?.onMove(null, menu.byKey);
+            else if (id.startsWith("in:") && id.slice(3) !== sections?.mine) sections?.onMove(id.slice(3), menu.byKey);
+          }}
           onDismiss={() => setMenu(null)}
         />
       )}

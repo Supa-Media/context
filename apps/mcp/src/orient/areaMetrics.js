@@ -75,7 +75,8 @@ async function textOf(object) {
  * keeps a parsed sheet by its stored etag; it is asked only after this connection's own `canSee` passed, never instead.
  * One made for a single ask (`live/metricsRoute.js`) also answers `held`, a sheet that ask has already read, and
  * `once`, which hands two metrics that want a sheet at the same time one read of it. `versionOf`, where it has one,
- * says the stored version its one lookup already named, so no sheet is asked for it again.
+ * says the stored version its one lookup already named, so no sheet is asked for it again. For such an ask a read that
+ * failed is thrown, never null: null is drawn as hidden, which would say the reader may not see it.
  */
 async function sheetAt(store, scope, rules, overrides, path, groups, cache, columns) {
   if (!canSee(path, scope, rules, overrides, groups)) return null;
@@ -88,7 +89,8 @@ async function sheetAt(store, scope, rules, overrides, path, groups, cache, colu
     if (already !== undefined) return already;
     const read = () => readThrough(store, path, cache, columns);
     return await (cache.once ? cache.once(path, read) : read());
-  } catch {
+  } catch (error) {
+    if (cache?.once) throw error;
     return null;
   }
 }
@@ -138,9 +140,9 @@ const pathOf = (dataFolder, { source, dataset }, links) =>
   links.find((each) => each.name.toLowerCase() === String(dataset).toLowerCase())?.path ?? `${dataFolder}/${source}/${dataset}.csv`;
 
 /** The sheets each of `abouts` links, by its path, in one read; one this connection cannot see links none. */
-async function linksIn(store, scope, rules, overrides, abouts, groups) {
+async function linksIn(store, scope, rules, overrides, abouts, groups, { throws = false } = {}) {
   const seen = abouts.filter((path) => canSee(path, scope, rules, overrides, groups));
-  const props = seen.length === 0 ? null : await factProps(store, seen);
+  const props = seen.length === 0 ? null : await factProps(store, seen, { throws });
   return new Map(abouts.map((path) => [path, linkedSheets(props?.get(path)?.props?.properties ?? {})]));
 }
 
@@ -148,7 +150,7 @@ async function linksIn(store, scope, rules, overrides, abouts, groups) {
  * What several metrics read together: `links` (each source's linked sheets, by its about note, one read for all of
  * them), `sheets`, each note's sheet paths by the note's path, so a caller can work out the ones that share a sheet
  * one after another, and `columns`, the columns they read of each sheet. Paths only: `sheetAt` still judges and reads
- * each sheet.
+ * each sheet. Throws where the sources could not be read: their linked sheets would else read as missing.
  */
 export async function metricInputs(store, scope, rules, overrides, notes, { groups } = {}) {
   const inputs = notes.map(({ note, dataFolder }) => {
@@ -157,7 +159,7 @@ export async function metricInputs(store, scope, rules, overrides, notes, { grou
   });
   const aboutOf = (dataFolder, source) => `${dataFolder}/${source}/about.md`;
   const abouts = [...new Set(inputs.flatMap(({ dataFolder, wanted }) => wanted.map(({ source }) => aboutOf(dataFolder, source))))];
-  const links = await linksIn(store, scope, rules, overrides, abouts, groups);
+  const links = await linksIn(store, scope, rules, overrides, abouts, groups, { throws: true });
   const sheets = new Map(
     inputs.map(({ path, dataFolder, wanted }) => [path, [...new Set(wanted.map((each) => pathOf(dataFolder, each, links.get(aboutOf(dataFolder, each.source)))))]]),
   );
@@ -211,17 +213,20 @@ export async function workMetric(store, scope, rules, overrides, note, dataFolde
   const pathFor = (input) => pathOf(dataFolder, input, linksOf.get(`${dataFolder}/${input.source}/about.md`) ?? []);
   const wanted = columns ?? columnsOf(parsed.ast, on, pathFor);
   const reading = [];
+  const failed = [];
   for (const input of inputs) {
     const key = `${input.source}\u0000${input.dataset}`.toLowerCase();
     if (sheets.has(key)) continue;
     const path = pathFor(input);
     sheets.set(key, null);
-    const read = sheetAt(store, scope, rules, overrides, path, groups, cache, wanted.get(path)).then((sheet) => sheets.set(key, sheet));
+    const read = sheetAt(store, scope, rules, overrides, path, groups, cache, wanted.get(path)).then((sheet) => sheets.set(key, sheet), (error) => failed.push(error));
     // Side by side only where the ask has taken room for them all (`live/metricsRoute.js`); else one after another.
     if (cache?.once) reading.push(read);
     else await read;
   }
+  // Thrown only once every read has ended, so none is still going when the ask gives its room back.
   await Promise.all(reading);
+  if (failed.length > 0) throw failed[0];
   const rowsOf = (source, dataset) => sheets.get(`${source}\u0000${dataset}`.toLowerCase()) ?? null;
   // Only a "right now" metric has readings kept in a sheet of its own; for any other there is none to look for.
   const now = isRightNow(parsed.ast, { rowsOf, ...(on ? { on } : {}) }) === true;

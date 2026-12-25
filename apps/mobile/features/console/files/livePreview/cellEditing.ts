@@ -39,6 +39,7 @@ import {
   selectInCell,
 } from "./gridDom";
 import { stopWritingTable, writingTable } from "./writingTable";
+import { isComposing } from "../../../engine/composing";
 
 /**
  * ⌘B, IN THE CELL RATHER THAN IN THE DOCUMENT.
@@ -295,6 +296,8 @@ export function makeCellEditable(
   });
 
   cell.addEventListener("keydown", (event) => {
+    // The input method's own Enter, Escape and arrows: they choose a word, not a cell.
+    if (isComposing(event)) return;
     const key = (event as KeyboardEvent).key;
     const shift = (event as KeyboardEvent).shiftKey;
 

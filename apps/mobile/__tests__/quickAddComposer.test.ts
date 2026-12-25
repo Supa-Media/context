@@ -249,4 +249,33 @@ describe("the task composer", () => {
     expect(added[0]).toMatchObject({ title: "Preheat", owners: ["@nora"] });
     expect((one("quick-add-title") as HTMLInputElement).value).toBe("");
   });
+
+  test("the focus goes back to the button a box opened from, after a day is saved and after Escape", async () => {
+    await mount({ onAdd: () => null });
+    const openDue = async () => {
+      await press(one("quick-add-due"));
+      await press(one("quick-add-menu-pick"));
+      expect(document.activeElement).toBe(one("quick-add-due-field"));
+    };
+    await openDue();
+    await type("quick-add-due-field", "Oct 13");
+    await key("quick-add-due-field", "Enter");
+    expect(document.activeElement).toBe(one("quick-add-due"));
+    await openDue();
+    await key("quick-add-due-field", "Escape");
+    expect(document.activeElement).toBe(one("quick-add-due"));
+    await press(one("quick-add-tag"));
+    await key("quick-add-tag-field", "Escape");
+    expect(document.activeElement).toBe(one("quick-add-tag"));
+  });
+
+  test("a subtask that is refused marks its own field, and keeps the words", async () => {
+    await mount({ onAdd: () => "That name is taken.", compact: true });
+    await type("quick-add-title", "Preheat");
+    await key("quick-add-title", "Enter");
+    const field = one("quick-add-title") as HTMLInputElement;
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent).toBe("That name is taken.");
+    expect(field.value).toBe("Preheat");
+  });
 });
