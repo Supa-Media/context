@@ -22,6 +22,7 @@ import { botInbox, isOwedAsk } from "../src/workspaceStore/botInbox.js";
 import { botEvents } from "../src/workspaceStore/botEvents.js";
 import { botScorecards } from "../src/workspaceStore/botScorecard.js";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { noCard } from "./cardRead.mjs";
 
 /** The counts without `unreadSince`, which carries clock times; its own test checks it. */
 const withoutSince = (rows) => rows.map(({ unreadSince, ...rest }) => rest);
@@ -383,6 +384,7 @@ function orientStore(check, bots = ORIENT_BOUND) {
       built = true;
       return [];
     },
+    treeFacts: noCard,
     objectBots: { state: async () => null, check },
     actor: { workspaceId: "ws-test", workspaceKind: "shared", grantId: "grant-orient", client: "Grok Bot", role: "editor", name: "@nora" },
     objectReading: { client: { mail: { bound: async () => ({ served: true, bots }) } }, home: "object", scope: "team", names: [], workspaceId: "ws-test", userId: "u1" },

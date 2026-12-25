@@ -66,6 +66,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  */
 const FLAGS = Object.freeze({
   "mcp.orient-bound-held": { label: "Orient reuses a bot's recent binding", description: "A bot's check-in reuses the binding it read in the last minute (as fetch does) instead of asking the workspace object again. On for staff first; a binding changed in the last minute shows at the next check-in after it.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false, staff: true },
+  "mcp.orient-card-answer": { guarded: true, label: "Check-in reads the bot's card", description: "A bot's check-in is settled by the bot's card, read once in the workspace. On for everyone; set its console row to off to go back to the earlier card lookup.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "mcp.orient-check-once": { label: "Check-in looks each thing up once", description: "A bot's check-in looks up each note, the org chart and its projects once in the workspace, instead of again for every ask it lists. Off by default.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
   "mcp.orient-one-trip-check": { label: "Bot check-in in one trip", description: "A bot's check-in asks the workspace object once: it finds the binding, looks for unread lifecycle sheets and answers, where there were three trips. Off: the three trips.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
   "mcp.tree-changes": { label: "App asks only for changed files", description: "An open app asks the workspace for the files that changed since it last asked, instead of the whole file list. Off: whole lists, for apps already holding a marker too.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
@@ -348,6 +349,14 @@ const FLAGS = Object.freeze({
   // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
   "tex.group-chat-cards": { guarded: true, label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },
   "tex.group-roster": { guarded: true, label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
+  "bots.run-order": {
+    guarded: true,
+    label: "Bot run order",
+    description: "A bot's Setup has a Run order row, where its person picks which model providers back up its main one and in what order, and bot_run has order and order-save (SUPA-359). Off for everyone until its design and QA checks pass.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    defaultOn: false,
+  },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);

@@ -7,6 +7,7 @@ test/agentMakeLogin.test.mjs
 test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
 test/payOwnTurn.test.mjs
+test/payOnePayment.test.mjs
 test/groupPayAsker.test.mjs
 test/answerOnce.test.mjs
 test/askAnswerBy.test.mjs
@@ -699,6 +700,7 @@ test/grepIndex.test.mjs
 test/grepIndexAccess.test.mjs
 test/grepIndexBuild.test.mjs
 test/grepInObject.test.mjs
+test/grepMemory.test.mjs
 test/grepObjectFallback.test.mjs
 test/grepWaitAccess.test.mjs
 test/groupRuleARoom.test.mjs
@@ -761,6 +763,7 @@ test/orgGuide.test.mjs
 test/orgGuide-latency.test.mjs
 test/orientLatency.test.mjs
 test/orientOneTrip.test.mjs
+test/checkInCard.test.mjs
 test/oneTripLostAnswer.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
@@ -841,8 +844,10 @@ test/texBotBox.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
+test/botRunOrder.test.mjs
 test/loginRuns.test.mjs
 test/loginOut.test.mjs
 test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs
 test/loginCodex.test.mjs
+test/loginGithub.test.mjs

@@ -301,6 +301,23 @@ describe("the list", () => {
     expect(container.querySelector('[data-testid="explorer-activity-list"]')).toBeNull();
   });
 
+  test("the lines are shared list rows, and the rows under one label share a group", () => {
+    const seen: Seen = { marked: 0, opened: [] };
+    const now = Date.now();
+    const container = mount(view([entry(), entry({ at: new Date(now - 1_200_000).toISOString() }), entry({ at: new Date(now - 1_300_000).toISOString() })], now - 600_000, seen));
+    press(container.querySelector('[data-testid="explorer-activity"]')!);
+    const list = container.querySelector('[data-testid="explorer-activity-list"]')!;
+    const headings = [...list.querySelectorAll('[role="heading"]')].map((each) => each.textContent);
+    expect(headings).toContain("Earlier");
+    // The day is said once, above the new rows, and not again under "Earlier".
+    expect(new Set(headings).size).toBe(headings.length);
+    const listed = [...list.querySelectorAll('[role="button"]')].filter((each) => (each.textContent ?? "").includes("added alpha"));
+    expect(listed).toHaveLength(3);
+    // Two older rows in one group, the new one in its own.
+    expect(listed[1]!.parentElement).toBe(listed[2]!.parentElement);
+    expect(listed[0]!.parentElement).not.toBe(listed[1]!.parentElement);
+  });
+
   test("offers the whole history as the note it is", () => {
     const seen: Seen = { marked: 0, opened: [] };
     const files = browser({ select: (path: string) => (seen.opened.push(path), true) });

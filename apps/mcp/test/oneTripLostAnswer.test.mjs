@@ -239,15 +239,16 @@ test("a card kept under a former username refuses the bot in one trip too", { sk
   }
 });
 
-test("where two bots on the connection share a name the object does not guess", { skip }, async () => {
+test("where two bots on the connection share a name the object gives the gateway's answer", { skip }, async () => {
   // Neither card is Ada's own, so only every card read together says which one "Forge" is.
   const w = await world({ cards: { "bots/ben/forge/about.md": card("Forge", "mail_name: forge-ben", "@ben") } });
   await w.bind("forge", "Forge");
   await w.bind("forge-ben", "Forge");
-  assert.deepEqual(await w.client.botsCheckIn({ asked: "Forge", grantId: "g1", names: ["@ada"], scope: "team" }), { served: true });
-  assert.deepEqual(w.checks(), []);
-  const fallen = await w.checkIn();
-  assert.ok(fallen.ops.includes("ws.mail.bound") && fallen.ops.includes("ws.bots.check"), "the gateway settles it, by its own rule");
+  await w.checkIn({ oneTrip: false });
+  assert.deepEqual(w.checks(), ["forge-ben"]);
+  const answer = await w.client.botsCheckIn({ asked: "Forge", grantId: "g1", names: ["@ada"], scope: "team" });
+  assert.equal(answer.bot, "forge-ben");
+  assert.deepEqual(w.checks(), ["forge-ben"]);
 });
 
 test("the cursor, the work list and the reader's clearance reach the check", { skip }, async () => {

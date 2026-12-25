@@ -18,6 +18,7 @@ mod head_start;
 mod instance;
 mod ipc;
 mod launch;
+mod leave;
 mod machine;
 mod meetings;
 mod menu;
@@ -133,7 +134,13 @@ fn main() -> ExitCode {
     head_start::begin(&asked);
     app.run(|app, event| {
         let Some(shell) = Shell::of(app) else { return };
+        let over = matches!(event, RunEvent::Exit);
         on_run_event(&shell, event);
+        if over {
+            // Tauri's own last step, which it would only take after this.
+            app.cleanup_before_exit();
+            leave::now(0);
+        }
     });
     ExitCode::SUCCESS
 }

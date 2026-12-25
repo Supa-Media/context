@@ -2,6 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from "react-native";
 import { leading as lineHeightOf, pointerType as t, radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
+import { hoverName } from "../hoverNames";
 import { useQuickEase } from "../useEased";
 import { FocusRing } from "./FocusRing";
 import { TouchSlop } from "./TouchSlop";
@@ -139,6 +140,8 @@ export interface ButtonProps {
   style?: ViewStyle;
   /** Defaults to `label`; set it when the label alone is not self-describing. */
   accessibilityLabel?: string;
+  /** For `kind="icon"`: what it says on hover, where the label also names a subject. The label otherwise. */
+  tip?: string;
   /** "menu" when the button opens a menu, so a screen reader says so. */
   hasPopup?: "menu" | "dialog";
   /** Whether the menu or dialog this button opens is open right now. */
@@ -168,6 +171,7 @@ function SizedButton({
   leading,
   style,
   accessibilityLabel,
+  tip,
   hasPopup,
   expanded,
   testID,
@@ -191,6 +195,7 @@ function SizedButton({
       {...(hasPopup === undefined
         ? {}
         : ({ "aria-haspopup": hasPopup } as unknown as { "aria-haspopup": string }))}
+      {...hoverName(tip)}
       {...(expanded === undefined ? {} : { "aria-expanded": expanded })}
       disabled={disabled}
       onPress={onPress}

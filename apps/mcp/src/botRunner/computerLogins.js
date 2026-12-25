@@ -2,7 +2,8 @@
  * What a bot's run on its person's kept computer may have logins for (docs/decisions/app-and-console/computer-logins.md).
  *
  * - `readForLogins` reads the card and its environment once and answers from those very words: the settings, the
- *   environment, and `version`, the hash the person approves. An edit between two reads can't slip past the approval.
+ *   environment, and `version`, the hash the person approves. An edit between two reads can't slip past the approval, and
+ *   a yes given before GitHub was offered there doesn't cover it.
  * - `loginsFor` names the websites whose login this person saved for the environment, from the vault's own list. One a
  *   colleague saved is never named, so nothing of theirs can be spent.
  *
@@ -15,6 +16,7 @@ import { sha256Hex } from "../controlPlane/client.js";
 import { noteProperties } from "../lists/properties.js";
 import { listMeta } from "../vault/entries.js";
 import { CHATGPT_HOST, codexAddress, codexWayOut } from "../http/codexSignIn.js";
+import { GITHUB_HOSTS, githubFor, githubRequest } from "../http/githubOut.js";
 import { contextHostOf } from "./environment.js";
 import { environmentSignInsOn } from "./environmentSignIns.js";
 import { readNoteText } from "./texBotCard.js";
@@ -23,13 +25,13 @@ const { cardEnvironment, environmentPathOf, hostOf, parseEnvironment } = botEnvi
 
 export const CLAUDE_HOST = "api.anthropic.com";
 export const OPENAI_HOST = "api.openai.com";
-/** Not in the first version, whoever saved a login for them. */
-const LATER = ["github.com", "githubusercontent.com"];
+/** Context's own to add (`githubOut.js`): one a person saved could reach more than the environment's repositories. */
+const GITHUBS = ["github.com", "githubusercontent.com"];
 
 const under = (host, parent) => host === parent || host.endsWith(`.${parent}`);
 
 /** `{version, props, environment}` from one read of each note, or `{skip}` when either isn't there or can't be read. */
-export async function readForLogins(card, { store, session, readNote }) {
+export async function readForLogins(card, { store, session, env, readNote }) {
   const note = await readNoteText(store, session, card.path, readNote).catch(() => null);
   if (note === null) return { skip: "no card" };
   const props = { ...noteProperties(note.text) };
@@ -46,14 +48,15 @@ export async function readForLogins(card, { store, session, readNote }) {
     if (parsed.error) return { skip: "bad environment" };
     ({ environment } = parsed);
   }
-  return { version: await sha256Hex(JSON.stringify(["context-logins:v1", card.path, name, note.text, words])), props, environment };
+  const github = await githubFor(env, store.actor?.workspaceId, environment?.repos);
+  return { version: await sha256Hex(JSON.stringify(["context-logins:v2", card.path, name, note.text, words, github])), props, environment };
 }
 
 /** Whether a saved login for `host` may leave through a computer at all: one exact public name, never Context's own. */
 function hostAllowed(host, env) {
   const own = contextHostOf(env);
   if (typeof host !== "string" || hostOf(host) !== host || host.startsWith("*.") || !host.includes(".") || /^[0-9.]+$/.test(host)) return false;
-  return host !== own && !under(host, "context.lc") && !under(host, CHATGPT_HOST) && !LATER.some((each) => under(host, each));
+  return host !== own && !under(host, "context.lc") && !under(host, CHATGPT_HOST) && !GITHUBS.some((each) => under(host, each));
 }
 
 /** `{hosts, claude?, codex?}` for this person's `environment`, as an assignment says it, or null when there is none. */
@@ -68,7 +71,8 @@ export async function loginsFor(store, environment, env, { list = listMeta } = {
   const key = keyFor(OPENAI_HOST, "authorization");
   // A plan before a key that costs money, as for Claude; the key is still there for the bot's other programs.
   const codex = signedIn("codex") && codexWayOut(env) !== null ? "sign-in" : key ? "key" : null;
-  const hosts = [...new Set([...(claude ? [CLAUDE_HOST] : []), ...(codex === "sign-in" ? [CHATGPT_HOST] : []), ...(key ? [OPENAI_HOST] : []), ...saved.map(({ host }) => host).filter((host) => host !== CLAUDE_HOST && host !== OPENAI_HOST)])].slice(0, 40);
+  const github = await githubFor(env, store.actor.workspaceId, environment.repos);
+  const hosts = [...new Set([...(github ? GITHUB_HOSTS : []), ...(claude ? [CLAUDE_HOST] : []), ...(codex === "sign-in" ? [CHATGPT_HOST] : []), ...(key ? [OPENAI_HOST] : []), ...saved.map(({ host }) => host).filter((host) => host !== CLAUDE_HOST && host !== OPENAI_HOST)])].slice(0, 40);
   return hosts.length === 0 ? null : { hosts, ...(claude ? { claude } : {}), ...(codex ? { codex } : {}) };
 }
 
@@ -107,7 +111,7 @@ function makesLogins(part) {
 }
 
 /** The address as it is sent on, when a login for `hosts` may be sent to it with `method`; null otherwise. */
-export function allowedAddress(address, method, hosts) {
+export function allowedAddress(address, method, hosts, repos = []) {
   let url;
   try {
     url = new URL(address);
@@ -121,6 +125,7 @@ export function allowedAddress(address, method, hosts) {
   if (url.hostname === CLAUDE_HOST) return method === "POST" && PLAN_MODEL_API_PATHS.includes(url.pathname) && ["", "?beta=true"].includes(url.search) ? url : null;
   if (url.hostname === OPENAI_HOST) return OPENAI.get(url.pathname) === method && /^(\?client_version=[0-9A-Za-z.-]{1,40})?$/.test(url.search) ? url : null;
   if (url.hostname === CHATGPT_HOST) return codexAddress(url, method) ? url : null;
+  if (GITHUB_HOSTS.includes(url.hostname)) return githubRequest(url, method, repos) === null ? null : url;
   const parts = partsOf(url.pathname);
   return parts === null || parts.some((part) => makesLogins(part) || /[\u0000-\u001f]/.test(part)) ? null : url;
 }
