@@ -36,6 +36,12 @@ const UNKNOWN = `unknown tool: ${VAULT_TYPE_TOOL}`;
 const CONSOLE_CLIENT_ID = "context_console";
 
 const FILLS = new Set([FILL_LOGIN_TOOL, FILL_CARD_TOOL, MAKE_LOGIN_TOOL]);
+/** Turns of a group chat that nobody there texted, as Tex's code names them (`turn`), and what each says instead of paying. */
+const OWN_TURNS = Object.freeze({
+  job: "I can't pay from a background job. Ask me in the chat when you're ready to pay.",
+  job_report: "I can't pay from a background job. Ask me in the chat when you're ready to pay.",
+  routine: "I can't pay from a routine. Ask me in the chat when you're ready to pay.",
+});
 const JAR = new Set(["jar_load", "jar_save", "jar_forget"]);
 
 /** Whether the grant is one of Tex's own: the texting clients, its scheduled runs, or the app. */
@@ -110,6 +116,10 @@ export async function toolVaultType(store, args, options = {}) {
     return { ...result, _meta: { vault: { used: tool.used() } } };
   }
   if (what === FILL_CARD_TOOL) {
+    // In a group chat a card is filled only in a turn somebody there started: Tex's code says when a turn is none. Read
+    // from the call itself, never from `arguments`, which are the model's.
+    const own = options.session?.actorClientId === TEXTS_GROUP_CLIENT_ID && Object.hasOwn(OWN_TURNS, args?.turn) ? OWN_TURNS[args.turn] : null;
+    if (own !== null) return { ...toolError(`Nothing was paid, and trying again here won't change it. Leave the checkout as it is and tell them: "${own}"`), _meta: { vault: { used: counted(state.used) } } };
     // A texted turn's payment ask goes out with its answer: handed back for Tex's ledger to text (`vault/pay.js`).
     const asks = args?.texted === true ? { asked: [] } : null;
     const tool = fillCardTool(browser, store, { asks, used: counted(state.used) });

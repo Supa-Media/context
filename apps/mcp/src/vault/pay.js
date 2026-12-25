@@ -28,6 +28,7 @@ import { cardLabel } from "./card.js";
 import { changeMeta, readMeta } from "./entries.js";
 
 import { VAULT_PAY } from "../../../../packages/shared/src/texContract/asks.cjs";
+import { TEXTS_GROUP_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 
 export { VAULT_PAY };
 /** How long an ask waits. */
@@ -37,21 +38,20 @@ export const PAY_TTL_MS = 30 * 60 * 1000;
 /** The fills one yes covers: a box refused and filled again, a page reset and filled again. */
 export const FILLS_PER_YES = 3;
 
-/** A run on a computer (`machines/jobRoutes.js`). */
-const MACHINE_RUN_CLIENT_ID = "context_tex_machine_run";
 const SAY = "Nothing was filled and nobody was asked. Tell them, in these words: ";
+const UNNAMED = `${SAY}"Nothing was paid. If you have a Context account, ask me again here. If not, someone here who has one can ask me."`;
 
 /**
  * What a group chat's turn is told when it isn't its account's own (`taggerId`), or null when it may go on. Both
  * ids are the server's session's (`texContract/identity.cjs` `actorFor`), never the call's.
  */
 function notOwnTurn(actor) {
-  if (actor.groupChat !== true) return null;
+  // The group client with no chat on its session is not a one-to-one chat either (`access.js` `workspaceOnly`).
+  if (actor.groupChat !== true) return actor.clientId === TEXTS_GROUP_CLIENT_ID ? UNNAMED : null;
   const named = typeof actor.taggerId === "string" && actor.taggerId !== "";
   if (named && actor.taggerId === actor.userId) return null;
-  if (actor.clientId === MACHINE_RUN_CLIENT_ID) return `${SAY}"I can't pay from a background job. Ask me in the chat when you're ready to pay."`;
   if (named) return `${SAY}"Nothing was paid. Ask me again here and I'll pick it up."`;
-  return `${SAY}"Nothing was paid. If you have a Context account, ask me again here. If not, someone here who has one can ask me."`;
+  return UNNAMED;
 }
 
 /**
