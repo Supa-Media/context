@@ -584,7 +584,10 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onRetry={() => store.retryThread(open.thread)}
         onPage={(next) => (next === null ? setPage(null) : openPage(setPage)(next))}
         onFull={(each) => ports.openFull(each)}
-        onClose={() => store.close(open.thread)}
+        onClose={() => {
+          acts.closing(state.mail[open.thread]?.thread?.topic ?? "", store.close(open.thread, open.chat), chat);
+          hide();
+        }}
         offline={ports.offline}
         onUnsent={(id, what) => (what === "group" ? toggleInfo() : onUnsent(id, what))}
         onSend={waitingId(open.thread) !== null ? null : async (draft) => {

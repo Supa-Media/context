@@ -16,7 +16,7 @@ export function AskFoot({ acts, chat }: { acts: AskActs; chat: string | null }) 
   const count = acts.picked.size;
   // Nothing left picked puts the box away, so the next pick starts at the bar.
   if (count === 0 && closing) setClosing(false);
-  if (count === 0 || chat !== null) return acts.said === null || acts.saidIn !== chat ? null : <UndoLine message={acts.said} touch={compact} onUndo={acts.undo ?? undefined} style={styles.said} testID="agent-mail-ask-said" undoTestID="agent-mail-ask-undo" />;
+  if (count === 0 || chat !== null) return acts.said === null || (acts.saidIn !== undefined && acts.saidIn !== chat) ? null : <UndoLine message={acts.said} touch={compact} onUndo={acts.undo ?? undefined} style={styles.said} testID="agent-mail-ask-said" undoTestID="agent-mail-ask-undo" />;
   return (
     <Picking count={count} acts={[{ label: "Mark done", onPress: () => setClosing(true), testID: "agent-mail-picking-close" }]} problem={acts.failed} onClear={acts.clear}>
       {!closing ? undefined : (

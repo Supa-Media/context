@@ -23,10 +23,9 @@ export function useTurns(store: MailStore, asks: HeldAsks, clock: () => number =
 /** Each answers why some of them were not, in words, or null; Later says so at the page's foot instead. */
 export const topicActs = (store: MailStore, acts: AskActs, picks: { clear(): void }, chat: string, turns: Turns) => ({
   onDone: async (which: readonly string[]) => {
-    const problems = (await Promise.all(which.map((thread) => store.close(thread)))).filter((each) => each !== null);
+    const closing = which.map((thread) => store.close(thread, chat));
     picks.clear();
-    // A topic never opened names no chat to the store, so its list is read again here.
-    void store.readThreads(chat);
+    const problems = (await Promise.all(closing)).filter((each) => each !== null);
     return problems.length === 0 ? null : which.length === 1 ? problems[0]! : `${problems.length} of ${which.length} were not marked done: ${problems[0]}`;
   },
   onUnread: async (which: readonly string[]) => {

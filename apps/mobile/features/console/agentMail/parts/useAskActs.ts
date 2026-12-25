@@ -36,6 +36,8 @@ export interface AskActs {
   send(ask: AskRow, kind: AskKind, asker: string | null): Promise<string | null>;
   /** Puts these off until then, or with null brings them back. They move at once, and back if they would not. Done from a chat, `chat` is its key: no row of this list is next, and the line is that chat's. */
   later(asks: readonly AskRow[], until: number | null, chat?: string | null): void;
+  /** Says how marking this topic done went; `chat` is the one it was done in, or null for Needs you. */
+  closing(topic: string, closing: Promise<string | null>, chat: string | null): void;
   /** The page's clock, which the times offered are from. */
   now(): number;
   /** The rows picked that are still in the list. While any is, a press on a row picks it. */
@@ -50,8 +52,8 @@ export interface AskActs {
   failed: string | null;
   /** What just happened, for a few seconds. */
   said: string | null;
-  /** The chat it was done in, whose foot says it, or null for Needs you. */
-  saidIn: string | null;
+  /** The chat it was done in, whose foot says it, or null for Needs you. Undefined is said wherever the reader is. */
+  saidIn: string | null | undefined;
   /** Takes back what the line says: opens a close again, or puts an ask back where it was. Null where nothing can be. */
   undo: (() => void) | null;
 }
@@ -94,7 +96,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
   const [next, setNext] = useState<AskActs["next"]>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ ask: string; kind: AskKind; problem: string } | null>(null);
-  const [said, setSaid] = useState<{ words: string; closed?: readonly AskResult[]; back?: () => void; chat?: string | null } | null>(null);
+  const [said, setSaid] = useState<{ words: string; closed?: readonly AskResult[]; back?: () => void; chat?: string | null; anywhere?: true } | null>(null);
   useEffect(() => {
     if (said === null) return;
     const timer = setTimeout(() => setSaid(null), SAID_MS);
@@ -119,7 +121,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
     write,
     problem: (ask, kind) => (refused?.ask === ask && refused.kind === kind ? refused.problem : null),
     said: said?.words ?? null,
-    saidIn: said?.chat ?? null,
+    saidIn: said?.anywhere === true ? undefined : (said?.chat ?? null),
     undo: said?.back !== undefined ? said.back : said?.closed === undefined || said.closed.length === 0 ? null : () => {
       const closed = said.closed!;
       setSaid({ words: closed.length === 1 ? "Opening it again." : `Opening ${closed.length} again.` });
@@ -180,6 +182,10 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
         for (const ask of asks) void store.putOff(ask.ask, to(ask)).then((problem) => problem !== null && setSaid({ words: `“${ask.topic}”: ${problem}`, chat }));
       };
       move(() => until, () => move((ask) => (ask.back_at == null ? null : Date.parse(ask.back_at))));
+    },
+    closing: (topic, closing, chat) => {
+      setSaid({ words: "Marking it done.", chat });
+      void closing.then((problem) => setSaid(problem === null ? { words: "Done.", chat } : { words: `“${topic}” isn’t marked done${because(problem, NOT_CLOSED)}`, anywhere: true }));
     },
     send: async (ask, kind, asker) => {
       const after = rowAfter(store, ask.ask);

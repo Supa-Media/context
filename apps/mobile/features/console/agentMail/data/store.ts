@@ -5,12 +5,13 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
+import { leave, without } from "./closing";
 import { moveLater, turnIn, NOT_BACK, NOT_LATER } from "./later";
 import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section, type Taken } from "./askList";
 import { inTurn, notTheirs, refusedOf } from "./inTurn";
 import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage, GroupChange } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
-import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
+import { nothing, startOf, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { learnBot } from "./botState";
 import { sameSides } from "./names";
 import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED, pinsWith } from "./pins";
@@ -44,6 +45,8 @@ export class MailStore {
   private onChat: string | null = null;
   /** Asks taken out of the list while their close is on its way. */
   private readonly leaving = new Set<string>();
+  /** Topics being marked done: gone from the open ones already, whatever a read meanwhile says. */
+  private readonly shutting = new Set<string>();
   /** What the last close took out, and what an undo has put back while it is on its way. */
   private undoable: Taken = NONE;
   private returning: Taken = NONE;
@@ -82,23 +85,8 @@ export class MailStore {
       this.saidPins = this.state.pins;
       return;
     }
-    const kept = saved?.read() ?? null;
-    this.saidPins = kept?.pins ?? [];
-    const from = <T>(rows: T[] | undefined): Listed<T> => ({ ...nothing<T>(), rows: rows ?? null });
-    this.state = {
-      people: kept?.people ?? {},
-      chats: { inbox: from(kept?.chats.inbox), team: from(kept?.chats.team) },
-      pins: this.saidPins,
-      asks: {
-        ...nothing<AskRow>(),
-        sections: kept?.asks === undefined ? null : { you: kept.asks.you, directs: kept.asks.directs, team: kept.asks.team, later: kept.asks.later ?? [] },
-        counts: kept?.asks?.counts ?? null,
-      },
-      threads: {},
-      mail: {},
-      places: kept?.places ?? {},
-      updating: kept !== null,
-    };
+    this.state = startOf(saved?.read() ?? null);
+    this.saidPins = this.state.pins;
   }
 
   get = (): MailState => this.state;
@@ -427,7 +415,7 @@ export class MailStore {
     const current = this.asking(`threads:${chat}`);
     this.setThreads(chat, (had) => ({ ...had, open: { ...had.open, loading: true, failed: false } }));
     try {
-      const page = await (read?.() ?? this.api.threads(chat, { next: more ? list!.next : null }));
+      const page = without(await (read?.() ?? this.api.threads(chat, { next: more ? list!.next : null })), this.shutting);
       if (!current()) return;
       this.set({ people: this.meet(page.people) });
       this.setThreads(chat, (had) => ({
@@ -601,14 +589,18 @@ export class MailStore {
   async reply(thread: string, text: string): Promise<Sent> {
     return this.after(await this.api.reply({ thread, text: text.trim() }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
   }
-  async close(thread: string): Promise<string | null> {
+  /** Marked done: it leaves the lists as it is asked for, and comes back where the server would not. Answers why not, or null. */
+  async close(thread: string, chat = this.state.mail[thread]?.thread?.chat): Promise<string | null> {
+    const left = leave(this.state, thread, chat, this.me);
+    this.shutting.add(thread);
+    for (const ask of left.asks) this.leaving.add(ask);
+    this.set(left.now);
     const problem = await this.api.close(thread).catch(() => NOT_CLOSED);
-    if (problem !== null) return problem;
-    const chat = this.state.mail[thread]?.thread?.chat;
-    // Only the thread itself is waited for: the lists it leaves are read behind it, so Mark done answers as soon as it is done.
-    void Promise.all([...(chat === undefined ? [] : [this.readThreads(chat)]), this.readChats("inbox", { live: true }), this.readAsks()]);
-    await this.readThread(thread, true);
-    return null;
+    this.shutting.delete(thread);
+    for (const ask of left.asks) this.leaving.delete(ask);
+    if (problem !== null) this.set(left.back(this.state));
+    void Promise.all([...(chat === undefined ? [] : [this.readThreads(chat)]), this.readChats("inbox", { live: true }), this.readAsks(), this.readThread(thread, this.watching === thread)]);
+    return problem;
   }
 
   /** A group renamed, or its members changed; then the lists it moved in are read again. */

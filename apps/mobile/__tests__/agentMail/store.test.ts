@@ -272,6 +272,37 @@ describe("answering", () => {
     mail.api.reply = async () => Promise.reject(new Error("down"));
     expect(await store.reply(FIRST, "Larch.")).toEqual({ ok: false, problem: MAY_HAVE_SENT });
   });
+  test("a topic marked done leaves every list as it is pressed, a read meanwhile does not bring it back, and a refusal does", async () => {
+    const { store, mail } = await opened();
+    await store.readThreads(MARLOW);
+    const { close } = mail.api;
+    let go: () => void = () => {};
+    let refuse = true;
+    mail.api.close = async (thread) => {
+      await new Promise<void>((done) => (go = done));
+      return refuse ? "Busy." : close(thread);
+    };
+    const open = () => store.get().threads[MARLOW]!.open.rows!.some((each) => each.thread === FIRST);
+    const asked = () => store.get().asks.sections!.you.some((each) => each.thread === FIRST);
+    const count = () => store.get().threads[MARLOW]!.closedCount;
+    const waits = () => store.get().chats.inbox.rows!.find((each) => each.chat === MARLOW)!.waiting_on_you;
+    const [had, you, turn] = [count(), store.get().asks.counts!.you, waits()];
+    expect([open(), asked()]).toEqual([true, true]);
+    const first = store.close(FIRST, MARLOW);
+    expect([open(), asked(), count(), store.get().asks.counts!.you]).toEqual([false, false, had + 1, you - 1]);
+    await Promise.all([store.readThreads(MARLOW), store.readAsks()]);
+    expect([open(), asked(), count(), store.get().asks.counts!.you]).toEqual([false, false, had + 1, you - 1]);
+    go();
+    expect(await first).toBe("Busy.");
+    expect([open(), asked(), count(), waits(), store.get().asks.counts!.you]).toEqual([true, true, had, turn, you]);
+    await settle();
+    refuse = false;
+    const second = store.close(FIRST, MARLOW);
+    go();
+    expect(await second).toBeNull();
+    await settle();
+    expect([open(), asked(), count()]).toEqual([false, false, had + 1]);
+  });
   test("a closed thread moves under the fold, and a reply opens it again", async () => {
     const { store } = await opened();
     await store.readThreads(MARLOW);

@@ -240,9 +240,44 @@ describe("on a desktop", () => {
     await press(topic("Winch parts"));
     expect(find("agent-mail-close")!.textContent).toBe("Mark done");
     await press("agent-mail-close");
+    expect(find("agent-mail-thread")).toBeNull();
+    expect(topic("Winch parts")).toBeUndefined();
+    expect(find("agent-mail-ask-said")!.textContent).toContain("Done.");
+    await press("agent-mail-topics-tab-done");
+    // Past the time two presses on one topic count as a double press.
+    await act(async () => void (await new Promise((done) => setTimeout(done, 450))));
+    await press(topic("Winch parts"));
     expect(find("agent-mail-log")!.textContent).toContain("Marked done by you");
     expect(find("agent-mail-close")).toBeNull();
     expect(find("agent-mail-words")!.getAttribute("placeholder")).toBe("Reply to reopen");
+  });
+  test("Mark done goes back to the bot's other topics before the server answers, and one that would not close comes back and says so", async () => {
+    const mail = fakeMail();
+    let answer: (problem: string | null) => void = () => {};
+    mail.api.close = () => new Promise((done) => (answer = done));
+    await show(1400, {}, mail);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    await press(topic("Winch parts"));
+    await press("agent-mail-close");
+    expect(find("agent-mail-thread")).toBeNull();
+    expect(topic("Winch parts")).toBeUndefined();
+    expect(topic("Which timber")).toBeDefined();
+    // The reader has gone on to Needs you: they are still told.
+    await press("agent-mail-asks");
+    await act(async () => answer("Someone is writing in it."));
+    await settle();
+    expect(find("agent-mail-ask-said")!.textContent).toMatch(/“Winch parts.*” isn’t marked done: Someone is writing in it\./);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    expect(topic("Winch parts")).toBeDefined();
+  });
+  test("from Needs you, Mark done returns to what is left there", async () => {
+    await show(1400);
+    await press("agent-mail-asks");
+    await press(topic("Which timber"));
+    await press("agent-mail-close");
+    expect(find("agent-mail-thread")).toBeNull();
+    expect(topic("Which timber")).toBeUndefined();
+    expect(find("agent-mail-ask-said")!.textContent).toContain("Done.");
   });
   test("a page opens over its thread with comments on, the messages stay under it, and Escape goes back", async () => {
     await show(1400);
