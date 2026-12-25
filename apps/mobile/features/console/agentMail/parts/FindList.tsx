@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
+import { useFieldEdge } from "../../../design/fieldEdge";
 import { useFieldFont } from "../../../design/fieldFont";
 import { areasType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -71,6 +72,7 @@ export function FindList({
   const shell = usePhoneShell() !== null;
   const fieldFont = useFieldFont(areasType.value);
   const [answer, setAnswer] = useState<{ q: string; page: SearchPage } | null>(() => (mode === "new" ? everyone.held(api) : null));
+  const { edge, marks } = useFieldEdge();
   const [failed, setFailed] = useState(false);
   const [again, setAgain] = useState(0);
   const loadingMore = useRef(false);
@@ -126,9 +128,10 @@ export function FindList({
           {mode === "new" ? "New message" : "Search"}
         </Text>
       </Bar>
-      <View style={[styles.field, look.compact && styles.fieldTouch]}>
+      <View style={[styles.field, look.compact && styles.fieldTouch, edge]}>
         {mode === "find" ? <Icon name="search" size={16} /> : <Text style={[styles.muted, { fontSize: look.row }]}>To</Text>}
         <TextInput
+          {...marks}
           value={q}
           onChangeText={onQ}
           // The field keeps its keys from the page, so the page's own Escape never hears this one.

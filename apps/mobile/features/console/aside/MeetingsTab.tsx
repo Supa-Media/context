@@ -35,6 +35,7 @@ import { useMeetingsSnapshot, useTick } from "../../meetings/useMeetings";
 import { MeetingLists } from "./MeetingLists";
 import { MeetingStarts } from "./MeetingStarts";
 import type { PastWorkspace } from "../../meetings/usePastMeetings";
+import { useFieldEdge } from "../../design/fieldEdge";
 import { useFieldFont } from "../../design/fieldFont";
 
 /**
@@ -169,6 +170,7 @@ function LiveMeeting({ record }: { record: MeetingRecord }) {
   const elapsed = clock(meetingElapsedMs(record, now === 0 ? Date.now() : now));
 
   const [typed, setTyped] = useState("");
+  const { edge, marks } = useFieldEdge();
   const [arming, setArming] = useState(false);
 
   /*
@@ -332,8 +334,9 @@ function LiveMeeting({ record }: { record: MeetingRecord }) {
         )}
       </ScrollView>
 
-      <View style={styles.composer}>
+      <View style={[styles.composer, edge]}>
         <TextInput
+          {...marks}
           value={typed}
           onChangeText={setTyped}
           onSubmitEditing={addNote}

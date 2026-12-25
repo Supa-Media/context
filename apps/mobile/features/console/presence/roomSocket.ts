@@ -15,6 +15,7 @@ import { encodeSyncStep1, encodeUpdate } from "./sync";
 import { createSharedDoc, seedSharedDoc, type SharedDoc } from "./sharedDoc";
 import {
   CONNECT_DEADLINE_MS,
+  FIRST_OPEN_MS,
   HEARTBEAT_MS,
   MISSED_HEARTBEATS,
   REFRESH_AFTER_UNOPENED,
@@ -187,6 +188,8 @@ export function openPresenceRoom({
     handshake that never answers, or a mint that never settles, used to
     leave this room in "Reconnecting" until the page was reloaded.
   */
+  // Runs across attempts, so it is not one of `timers`, which every failed attempt clears.
+  const slow = window.setTimeout(() => dispatch({ type: "slow" }), FIRST_OPEN_MS);
   let generation = 0;
   let attemptInFlight = false;
   /** Consecutive failures since the last welcome; the backoff reads it. */
@@ -263,6 +266,7 @@ export function openPresenceRoom({
 
   /** Access is gone. Stop quietly; the editor is exactly what it was. */
   const refuse = () => {
+    window.clearTimeout(slow);
     generation += 1;
     attemptInFlight = false;
     closeSocket(false);
@@ -476,6 +480,7 @@ export function openPresenceRoom({
         */
         if (timers.current.deadline !== undefined) window.clearTimeout(timers.current.deadline);
         timers.current.deadline = undefined;
+        window.clearTimeout(slow);
         failures = 0;
         unopened = 0;
         refreshed = false;
@@ -549,6 +554,7 @@ export function openPresenceRoom({
 
   return () => {
     cancelled = true;
+    window.clearTimeout(slow);
     stopRetrying();
     closeSocket(true);
     for (const timer of toolCarets.values()) window.clearTimeout(timer);
