@@ -46,26 +46,35 @@ export function machineRunRefuses(session, name) {
   return session?.actorClientId === MACHINE_RUN_CLIENT_ID && MACHINE_RUN_REFUSED_TOOLS.has(name);
 }
 
-/** What `manage area` does that starts a bot's routine or sends its mail to an address outside. */
-const HELD_AREA_FIELDS = ["run_routine", "webhook", "test_webhook"];
+const NOTHING_CHANGED = "Nothing changed.";
+/** A run may be a job, a helper or a chat's turn, and only a job is sure to have a note to mail Tex on. */
+const TELL_THEM =
+  "If this job has a note, mail Tex there with what should be done and why; otherwise say it in your answer. The person can then do it in the app or ask Tex for it in their own chat. Go on with the rest.";
 
-export const MACHINE_RUN_HELD =
-  "Not done: a job running on your computer can't start an area routine, publish, or let more people see something. Mail Tex on your job's note what should be done, and why, and keep working: Tex asks the person and their answer comes back to you.";
+/** What `manage area` does that starts a bot's routine or sends its mail to an address outside, and what is said. */
+const HELD_AREA_FIELDS = Object.freeze({
+  run_routine: `Not done: work running on a person's computer can't start an area routine. ${NOTHING_CHANGED} The person can start it with Run now on the area's page in the app: tell them so, and go on with the rest.`,
+  webhook: `Not done: work running on a person's computer can't change a bot's webhook. ${NOTHING_CHANGED} ${TELL_THEM}`,
+  test_webhook: `Not done: work running on a person's computer can't test a bot's webhook. ${NOTHING_CHANGED} ${TELL_THEM}`,
+});
 
 /**
- * True when a machine run's call would start an area routine, set or test a bot's webhook, or let more people see
- * something (`privacy/widening.js`), with the sharing judge on or off. No words settle it: a run holds only what its
- * brief says, so its `person_said` can't be the person's yes. Let through, as decided for them: an ordinary write into
- * another workspace (`elsewhereOnly`) and a request with a saved key (`savedKey`), which the judge still reads.
+ * Why a machine run's call may not run, or null: it would start an area routine, set or test a bot's webhook, or let
+ * more people see something (`privacy/widening.js`), with the sharing judge on or off. No words settle it: its
+ * `person_said` is the run's own report, which nothing here can check. Let through, as decided for them: an ordinary
+ * write into another workspace (`elsewhereOnly`) and a request with a saved key (`savedKey`), which the judge still reads.
  *
  * @param {object} session the connection's own session, never the routed one
  * @param {string} name the canonical tool name
  * @param {object} args its arguments, `context` already stripped
  * @param {() => Promise<object|null>} widening what the call widens, worked out only for a machine run
+ * @returns {Promise<string|null>}
  */
 export async function machineRunHolds(session, name, args, widening) {
-  if (session?.actorClientId !== MACHINE_RUN_CLIENT_ID) return false;
-  if (name === "set_area" && HELD_AREA_FIELDS.some((field) => args?.[field] !== undefined)) return true;
+  if (session?.actorClientId !== MACHINE_RUN_CLIENT_ID) return null;
+  const field = name === "set_area" ? Object.keys(HELD_AREA_FIELDS).find((key) => args?.[key] !== undefined) : undefined;
+  if (field !== undefined) return HELD_AREA_FIELDS[field];
   const widens = await widening();
-  return widens !== null && widens.elsewhereOnly !== true && widens.savedKey !== true;
+  if (widens === null || widens.elsewhereOnly === true || widens.savedKey === true) return null;
+  return `Not done: this would ${widens.summary}, and work running on a person's computer can't share, publish or let more people see something. ${NOTHING_CHANGED} ${TELL_THEM}`;
 }

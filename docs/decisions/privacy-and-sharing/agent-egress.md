@@ -176,11 +176,12 @@ header.
 A job Tex runs on somebody's computer (`context_tex_machine_run`) could already not send, invite or mint a link. The
 same now holds for every call `privacy/widening.js` names (a visibility change, people named on a note, a share, the
 website, an image or logo fetched from an address, a move to another workspace), for joining a workspace, and for
-`manage area` with `run_routine`, `webhook` or `test_webhook`. The job is told to mail Tex on its note, and Tex
-asks the person.
+`manage area` with `run_routine`, `webhook` or `test_webhook`. The refusal names what was stopped, says nothing changed,
+and gives the next step: Run now in the app for a routine, otherwise mail to Tex on the job's note, or its answer when
+it has none (a helper, or a chat's turn there, uses the same connection).
 
-**No words settle it, and the judge is not asked.** The judge reads what the person wrote. A job is not in their chat,
-so it has none of their words to pass. The refusal is the gateway's own, with `SHARING_JUDGE` on or off, and it covers
+**No words settle it, and the judge is not asked.** The judge reads what the person wrote. Words passed from a computer are
+the run's own report of them, which the gateway can't check. The refusal is the gateway's own, with `SHARING_JUDGE` on or off, and it covers
 the two cases other clients run unjudged (a note matching its team folder, and publishing a site that is already on).
 
 **Still allowed:** the job's own notes, making something more private, an ordinary write into another workspace the
