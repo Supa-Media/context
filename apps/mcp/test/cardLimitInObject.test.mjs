@@ -101,7 +101,7 @@ test("a live edit is held to it, as whoever sent it", async () => {
   }
 });
 
-test("a new card of its own starts no higher than the default", async () => {
+test("a new card of its own is its person's to make, so it can't be remade for a new day", async () => {
   const make = async (actor, text) => {
     const { routed } = await object();
     routed.actor = actor;
@@ -109,7 +109,8 @@ test("a new card of its own starts no higher than the default", async () => {
     return await routed.createInObject({ path: "bots/nora/books/about.md", noteId, key: `notes/${noteId}.md`, text, tier: "team", at: 1 });
   };
   await assert.rejects(make(THE_BOT.run, RAISED), /can't raise its own daily_limit/);
-  await assert.doesNotReject(make(THE_BOT.run, CARD));
+  await assert.rejects(make(THE_BOT.run, CARD), /would change system and mail_name/);
+  await assert.doesNotReject(make(OWNER, CARD));
   await assert.doesNotReject(make(OWNER, RAISED));
 });
 
@@ -125,4 +126,66 @@ test("write_note says so to the bot's run, its helper and a bound connection, an
     if (refused) assert.match(said, /can't raise its own daily_limit/);
     assert.equal((await w.read(PATH)).includes("daily_limit: 500"), !refused);
   }
+});
+
+test("the bot's own run can't change which system counts it, or the name that makes the card its own", async () => {
+  const changes = {
+    "system changed": CARD.replace("system: tex", "system: runner"),
+    "system taken away": CARD.replace("system: tex\n", ""),
+    "mail name changed": CARD.replace("mail_name: ledger", "mail_name: tally"),
+  };
+  for (const [how, next] of Object.entries(changes)) {
+    const w = await object();
+    assert.equal((await w.save(THE_BOT.run, next)).error?.code, "BOT_LIMIT_READ_ONLY", how);
+    assert.equal(await w.held(), CARD, how);
+    const owner = await object();
+    assert.equal((await owner.save(OWNER, next)).error, undefined, `owner: ${how}`);
+  }
+});
+
+test("a renamed card is still the bot's own, so the rename and then the raise are both refused", async () => {
+  // The folder's name is not the mail name, as for some real bots: the old check knew the card only by one of them.
+  const path = "bots/nora/books/about.md";
+  const text = CARD;
+  const w = await cardWorld({ notes: { [path]: text } });
+  const session = runOf("ledger");
+  const store = w.as(session);
+  const save = async (content) => {
+    const { etag } = await store.get(path);
+    return await callTool("write_note", { path, content, expected_etag: etag }, store, "team", { session });
+  };
+  assert.equal((await save(text.replace("mail_name: ledger", "mail_name: tally"))).isError, true);
+  assert.equal((await save(text.replace("daily_limit: 5", "daily_limit: 500"))).isError, true);
+  assert.equal(await w.read(path), text);
+});
+
+test("the bot's own run can't move, archive or replace its card, or move its folder; its person can", async () => {
+  const notes = { [PATH]: CARD, "bots/nora/drafts/plan.md": "---\nholder: Ledger\n---\nA plan.\n" };
+  const asks = [
+    ["move_note", { source: PATH, destination: "bots/nora/drafts/old.md" }],
+    ["archive_note", { path: PATH }],
+    ["move_note", { source: "bots/nora/drafts/plan.md", destination: PATH }],
+    ["move_folder", { source: "bots/nora/ledger", destination: "bots/nora/ledger-old" }],
+  ];
+  for (const [tool, args] of asks) {
+    for (const [session, refused] of [[runOf("ledger"), true], [helperOf("ledger"), true], [sessionOf({ actorClientId: "client" }), false]]) {
+      const w = await cardWorld({ notes });
+      const store = w.as(session);
+      const result = await callTool(tool, args, store, "team", { session });
+      const said = result.content.map((part) => part.text).join("\n");
+      if (refused) {
+        assert.equal(result.isError, true, `${tool} ${said}`);
+        assert.match(said, /doesn't move, archive or replace its own card/, tool);
+        assert.equal(await w.read(PATH), CARD, tool);
+      } else assert.doesNotMatch(said, /its own card/, `${tool} as the owner`);
+    }
+  }
+});
+
+test("with the card gone, its run can't move a note into the card's place", async () => {
+  const w = await cardWorld({ notes: { "bots/nora/drafts/plan.md": RAISED } });
+  const session = runOf("ledger");
+  const result = await callTool("move_note", { source: "bots/nora/drafts/plan.md", destination: PATH }, w.as(session), "team", { session });
+  assert.equal(result.isError, true);
+  assert.match(result.content.map((part) => part.text).join("\n"), /doesn't move, archive or replace its own card/);
 });
