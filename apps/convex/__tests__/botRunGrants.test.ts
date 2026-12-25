@@ -310,7 +310,7 @@ describe("a grant for a bot's helper", () => {
   const run = (supa: Id<"workspaces">, extra: Record<string, unknown> = {}) => ({ workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance", ...extra });
 
   test("is marked by its client, with the bot's own reach, and never takes or gives a row to the bot's own run", async () => {
-    for (const mode of ["everyone", "off"]) {
+    for (const mode of ["everyone", "off"] as const) {
       const { t, nora, supa } = await world();
       await grantPerRun(t, nora, mode);
       const own = (await json(await mint(t, run(supa)))).grant;
