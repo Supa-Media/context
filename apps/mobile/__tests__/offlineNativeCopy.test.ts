@@ -293,7 +293,9 @@ describe("before its code has arrived", () => {
     const app = new App();
     app.held.set(A, { key: A, value: "app", at: 20 });
     app.held.set(B, { key: B, value: "lost", at: 20 });
-    const local = new Local([[MARKER, old(10)]]);
+    const stale = keyFor("draft", "ws1", "stale.md");
+    app.held.set(stale, { key: stale, value: "newer", at: 20 });
+    const local = new Local([[MARKER, old(10)], [stale, "older"]]);
     let arrive = () => {};
     const copy = nativeCopyLater(local, app, () => new Promise((resolve) => (arrive = () => resolve({ nativeCopy }))));
     local.setItem(A, "typed");
@@ -301,7 +303,7 @@ describe("before its code has arrived", () => {
     arrive();
     await copy.ready();
     await copy.leftovers();
-    expect([local.getItem(A), app.value(A), local.getItem(B)]).toEqual(["typed", "typed", "lost"]);
+    expect([local.getItem(A), app.value(A), local.getItem(B), local.getItem(stale)]).toEqual(["typed", "typed", "lost", "newer"]);
   });
 
   test("the app closed before it arrived does not lose what was typed", async () => {
