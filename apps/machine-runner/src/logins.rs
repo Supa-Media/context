@@ -137,7 +137,14 @@ pub struct RunEnv {
 
 impl RunEnv {
     /// Writes the certificates the run trusts into its folder: this computer's own, and the forwarder's.
-    pub async fn new(held: Held, logins: &Logins, run_dir: &Path) -> anyhow::Result<RunEnv> {
+    /// `sessions` is where Codex's are kept between runs (`sessions.rs`), and `resume` the one this run goes on with.
+    pub async fn new(
+        held: Held,
+        logins: &Logins,
+        run_dir: &Path,
+        sessions: &Path,
+        resume: Option<&str>,
+    ) -> anyhow::Result<RunEnv> {
         let certificates = run_dir.join("certificates.pem");
         let ca = held.opened.ca_pem.clone();
         // Off the runner's own threads: a Mac can take seconds to list its certificates.
@@ -152,6 +159,7 @@ impl RunEnv {
             env.codexs = Some(home.clone());
             let sign_in = codexs_sign_in().to_string();
             crate::state::write_private(&home.join("auth.json"), sign_in.as_bytes())?;
+            sessions::link(sessions, resume, &home)?;
         }
         Ok(env)
     }
@@ -252,5 +260,6 @@ fn trusted(ca_pem: &str) -> String {
     out
 }
 
+pub mod sessions;
 #[cfg(test)]
 mod tests;

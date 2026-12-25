@@ -161,6 +161,7 @@ impl State {
             let _ = fs::remove_file(self.dir.join(name));
         }
         let _ = fs::remove_dir_all(self.runs_dir());
+        let _ = fs::remove_dir_all(crate::logins::sessions::root(&self.dir));
         Ok(())
     }
 
@@ -320,7 +321,10 @@ mod tests {
         let s = State::open(Some(d.path().to_path_buf())).unwrap();
         s.public_key().unwrap();
         s.save_grant("g").unwrap();
+        let sessions = crate::logins::sessions::root(&s.dir);
+        make_private_dir(&sessions).unwrap();
         s.forget().unwrap();
+        assert!(!sessions.exists());
         assert!(!s.dir.join("key").exists() && !s.dir.join("grant").exists());
     }
 

@@ -91,6 +91,18 @@ async fn started_at(
     url: &str,
     hosts: &[&str],
 ) -> Output {
+    started_in(home.path(), None, program, args, url, hosts).await
+}
+
+/// `home` outlives the run, as the runner's own folder does.
+async fn started_in(
+    home: &Path,
+    resume: Option<&str>,
+    program: &Path,
+    args: &[&str],
+    url: &str,
+    hosts: &[&str],
+) -> Output {
     let mut s = spec(url);
     s.hosts = hosts.iter().map(|h| h.to_string()).collect();
     let forwarder = open(s).await.unwrap();
@@ -104,14 +116,16 @@ async fn started_at(
         claude: Some(LoginKind::SignIn),
         codex: Some(codexs(hosts)),
     };
-    let env = RunEnv::new(held, &logins, home.path()).await.unwrap();
-    let work = home.path().join("work");
+    let env = RunEnv::new(held, &logins, home, &home.join("kept"), resume)
+        .await
+        .unwrap();
+    let work = home.join("work");
     std::fs::create_dir_all(&work).unwrap();
     let mut cmd = tokio::process::Command::new(program);
     cmd.args(args)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())
-        .env("HOME", home.path())
+        .env("HOME", home)
         // The run adds its own git setting after these.
         .envs(std::env::vars().filter(|(name, _)| name.starts_with("GIT_CONFIG_")))
         .env("GIT_TRACE_CURL", "1")
@@ -121,7 +135,7 @@ async fn started_at(
         .kill_on_drop(true);
     env.apply(&mut cmd);
     // Into files, so what a program that hangs has said is still there to read.
-    let said = [home.path().join("out"), home.path().join("err")];
+    let said = [home.join("out"), home.join("err")];
     let file = |i: usize| std::fs::File::create(&said[i]).unwrap();
     cmd.stdout(file(0)).stderr(file(1));
     let mut child = cmd.spawn().unwrap();
@@ -353,5 +367,50 @@ async fn the_real_codex_answers_on_a_chatgpt_sign_in() {
     }
     for s in seen.iter() {
         assert!(!format!("{:?}", s.headers).contains("the-computers-own"));
+    }
+}
+
+// Threat: "a later part starts over, or finds a sign-in the first one left".
+#[cfg(unix)]
+#[tokio::test]
+async fn the_real_codex_goes_on_with_its_session_in_a_later_run() {
+    let Some(codex) = named("CONTEXT_TEST_CODEX") else {
+        return;
+    };
+    let (url, seen) = canned("text/event-stream", CODEXS_ANSWER).await;
+    let home = tempfile::tempdir().unwrap();
+    // Its requests unpacked too, so their words can be read here.
+    let plain = ["--disable", "enable_request_compression"];
+    let off = &[crate::logins::CODEXS_OFF, &plain].concat()[..];
+    let flags = ["--json", "--skip-git-repo-check", crate::logins::CODEXS_ARG];
+    let hosts = ["chatgpt.com"];
+    let first = [&["exec"], &flags[..], off, &["Say hello."]].concat();
+    let out = started_in(home.path(), None, &codex, &first, &url, &hosts).await;
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let id = said.lines().find_map(|line| {
+        let event: serde_json::Value = serde_json::from_str(line).ok()?;
+        Some(event["thread_id"].as_str()?.to_string())
+    });
+    let id = id.unwrap_or_else(|| panic!("no session: {out:?}"));
+    let mut left = vec![home.path().to_path_buf()];
+    while let Some(dir) = left.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            assert_ne!(entry.file_name(), "auth.json");
+            if entry.file_type().unwrap().is_dir() {
+                left.push(entry.path());
+            }
+        }
+    }
+    seen.lock().unwrap().clear();
+    let next = [&["exec", "resume", &id], &flags[..], off, &["And again."]].concat();
+    let out = started_in(home.path(), Some(&id), &codex, &next, &url, &hosts).await;
+    assert!(out.status.success(), "{out:?}");
+    let seen = seen.lock().unwrap();
+    let model = seen.iter().find(|s| address(s).ends_with("/responses"));
+    let body = &model.expect("the model was asked").body;
+    let body = String::from_utf8_lossy(body);
+    for words in ["Say hello.", "Hello through the forwarder.", "And again."] {
+        assert!(body.contains(words), "{words}: {body}");
     }
 }
