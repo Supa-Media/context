@@ -76,6 +76,7 @@ import {
   updateSession,
   writeSession,
 } from "./state.js";
+import { foldEnd } from "./ending.js";
 
 const BASE = ROUTES.sessions;
 
@@ -654,11 +655,7 @@ async function finalizeSession(request, store, session, id, publishNote) {
       assertEventWithinLimits({ type: "enhanced", markdown: body.enhanced });
       next = fold(next, { type: "enhanced", markdown: body.enhanced, templateId: body.templateId });
     }
-    next = foldLog(next, body.events);
-    if (next.state !== "finalizing") {
-      const at = typeof body.endedAt === "string" ? body.endedAt : new Date().toISOString();
-      next = fold(next, { type: "end", at });
-    }
+    next = foldEnd(next, body);
     /*
       A session that captured nothing — no transcript, no typed notes — is not
       filed. This is checked against the record this handler actually holds,

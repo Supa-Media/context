@@ -1,31 +1,27 @@
 name: Browser CI
 
-# Required checks must report on every pull request, so scope work inside jobs.
-#
-# Per push, a real browser runs only the note editor's tests, and only when the
-# editor or what it is built from changed. Everything else the WebKit suite
-# covers (settings, panels, plugins, casts, phone screens, the offline shell)
-# runs once a day and on demand; per push those screens rely on their unit
-# tests (Dev2, 2026-10-07: "we don't need the browser to test settings panels
-# etc, only super critical things like the note editor").
+# Part of the full set of checks: full-checks.yml calls this on main after merges
+# (docs/decisions/testing/ci-pipelines.md, "One check before a merge"). There, a
+# real browser runs only the note editor's tests, and only when the editor or what
+# it is built from changed since `base`. Everything else the WebKit suite covers
+# (settings, panels, plugins, casts, phone screens, the offline shell) runs once a
+# day and on demand; those screens otherwise rely on their unit tests (Dev2,
+# 2026-10-07: "we don't need the browser to test settings panels etc, only super
+# critical things like the note editor").
 on:
-  pull_request:
-  # The merge queue's trial commit: every job reports, and ci-scope decides
-  # what runs from the merge group's own diff.
-  merge_group:
-    types: [checks_requested]
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      base:
+        description: The last commit a full run passed on. Empty runs everything the scope covers.
+        type: string
+        default: ""
   schedule:
     - cron: "47 7 * * *"
   workflow_dispatch:
 
-# A newer push to a pull request supersedes the run for the older commit, so
-# that run is cancelled rather than holding runners (a free account gets 20
-# at once). Pushes to main are each kept: the group is the commit there.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# scripts/ci-change-scope.mjs diffs a push against this, not the push before it.
+env:
+  CI_SCOPE_BASE: ${{ inputs.base }}
 
 jobs:
   # ── NO WEBKIT IN CI OR IN AN AGENT SANDBOX, UNTIL NOW ─────────────────────
@@ -78,8 +74,8 @@ jobs:
         with:
           # Followed file by file through imports (scripts/import-reach.mjs):
           # the web editor, the native one in its WebView, and what they import.
-          # A schedule always runs; a push to main runs only when the merge
-          # touched the editor (push-diff), like a pull request.
+          # A schedule always runs; the full set on main runs only when a merge
+          # since the last green one touched the editor (push-diff).
           push-diff: "true"
           entries: |
             apps/mobile/features/console/files/LiveEditor.web.tsx

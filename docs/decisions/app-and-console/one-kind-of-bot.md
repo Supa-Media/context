@@ -13,7 +13,8 @@ Every part ships behind a flag, on for staff alone.
   with "Only run on my computers" on.
 - **The backup order** is the chosen computer, another computer the same person owns (only with `computer: any`), our
   cloud box, then the model every user gets, which is a setting and not hardcoded. "Only run on my computers" removes the
-  last two. Chats and reply checks still live in our cloud then, and the screen says so.
+  last two. Our cloud still stores the chats, takes the quick first look at each message, turns voice messages into words,
+  looks at stickers and checks replies then, and the screen says so (`STILL_IN_CLOUD`; Seyi, 2026-12-24, 7:44 PM ET).
 - **A person's own Tex never runs on a computer that person does not own**, and lending a computer to a group chat goes
   away: a group's long work always runs in our cloud. Group replies stay on our models.
 - **One word, bot.** Tex is the bot that comes with an account. A shared bot's chat is one conversation, open to everyone
@@ -135,8 +136,10 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
 - **Only our own models go to Tex.** The card must say `system: tex` and `harness: pi`, and not hold the bot to its
   person's computers. Any other `system: tex` card goes to the box as before, until Tex runs those engines. Moving one bot
   back is the same line: `system: runner`.
-- **One side answers a message.** The workspace's object offers such a bot's message to Tex first, through its
-  own Worker's `TexBotGate` entrypoint (`ctx.exports`, so no binding and no public URL). Tex's "off" is the only answer
+- **One side answers a message.** The workspace's object offers such a bot's message to Tex first, through the
+  gateway's `TexBotGate` entrypoint, which has no public URL: on `ctx.exports` where the gateway holds the objects, and by
+  the `TEX_BOT_GATE` binding in production, where they run in a Worker of their own. No way to the gate counts as an
+  answer that is lost, and is logged. Tex's "off" is the only answer
   that sends it the old way. An answer that is lost is not "off": Tex may have the message, so the box is not told too,
   and the bot is told again later. The box asks the same question before it starts, and starts nothing for a Tex bot.
 - **Each run has its own grant, and each end names it.** Whoever minted a grant ends it by its hash, unless Tex said both

@@ -234,6 +234,8 @@ export function runConvexSeed({ deployment, deployKey, run = spawnSync } = {}) {
  * Stores the preview environment's Cloudflare token as the deployment's `MANAGED_R2_API_TOKEN`, through
  * `functions/seed:previewStorageToken`, so the preview's managed buckets are created in its own Workers account.
  * The token travels as an argument, so a failure names only the exit status: stderr and the arguments could carry it.
+ * The function then makes the one storage key the preview's workspaces share, and returns what happened to it. A
+ * refusal throws, naming the call Cloudflare refused, so the deploy log says which one it was.
  */
 export function storeStorageToken({ deployment, deployKey, token, run = spawnSync } = {}) {
   if (typeof token !== 'string' || token.trim() === '') {
@@ -248,6 +250,24 @@ export function storeStorageToken({ deployment, deployKey, token, run = spawnSyn
   if (result.error || result.status !== 0) {
     throw new Error(`Storing the preview's storage token failed (exit ${result.status ?? 'unknown'}).`);
   }
+  const answer = sharedKeyAnswer(result.stdout);
+  if (answer.outcome === 'refused') throw new Error(`Cloudflare refused the preview's shared storage key at ${answer.reason}.`);
+  return answer.outcome;
+}
+
+/**
+ * What `previewStorageToken` said about the shared key, read from the CLI's stdout. Only a word from a closed shape and
+ * numbers are kept, never the text itself. A branch cut before the shared key existed answers null: 'one per workspace'.
+ */
+export function sharedKeyAnswer(stdout) {
+  let parsed;
+  try { parsed = JSON.parse(stdout); } catch { parsed = null; }
+  const word = (value) => (typeof value === 'string' && /^[A-Za-z_-]{1,40}$/.test(value) ? value : 'unknown');
+  if (parsed === null || typeof parsed !== 'object') return { outcome: 'one per workspace' };
+  const numbers = (Array.isArray(parsed.codes) ? parsed.codes : []).filter(Number.isInteger);
+  const status = Number.isInteger(parsed.status) ? `, HTTP ${parsed.status}` : '';
+  const codes = numbers.length ? `, codes ${numbers.join(',')}` : '';
+  return { outcome: word(parsed.outcome), reason: `${word(parsed.stage)} (${word(parsed.errorCode)}${status}${codes})` };
 }
 
 const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
@@ -363,8 +383,8 @@ export async function seedPreview(env = process.env, { log = console.log } = {})
   // `convex deploy --preview-run` runs only when the preview deployment is new; the seed is idempotent, so it runs on every deploy to make sure the persona accounts exist.
   runConvexSeed({ deployment, deployKey });
   log('preview-seed: Convex fixtures seeded.');
-  storeStorageToken({ deployment, deployKey, token: env.PREVIEW_R2_API_TOKEN });
-  log('preview-seed: storage token stored.');
+  const sharedKey = storeStorageToken({ deployment, deployKey, token: env.PREVIEW_R2_API_TOKEN });
+  log(`preview-seed: storage token stored. Shared storage key: ${sharedKey}.`);
   const clients = {};
   for (const name of PERSONAS) {
     clients[name] = await signIn(url, deployment, deployKey, name);
