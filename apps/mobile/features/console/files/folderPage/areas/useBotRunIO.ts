@@ -263,7 +263,7 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const body = ok(answer);
       // Off, or a gateway that doesn't know the ask: there is no row to draw.
       if (body?.on === false || answer?.status === 400) return null;
-      if (body === null || typeof body.version !== "string") return refusalOf(answer, "Its logins couldn't be checked. Try again.");
+      if (body === null || typeof body.version !== "string") return refusalOf(answer, "Check your connection, then try again.");
       return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), hosts: Array.isArray(body.hosts) ? body.hosts.filter((each): each is string => typeof each === "string") : [] };
     },
     loginsApprove: async (bot, version) => {

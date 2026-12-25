@@ -21,8 +21,6 @@ export const ANY_COMPUTER_WORDS = "Any with room";
 
 /** What the card says under its rows while it runs on a computer: what a computer does not do yet, said plainly. */
 export const COMPUTER_NOTE = "On a computer a bot runs as one session, on that computer's own Claude sign-in. Bots that need secrets stay in Context's cloud.";
-/** The same note once the person's environment gives a bot its logins there (`BotLogins.tsx`). */
-export const COMPUTER_LOGINS_NOTE = "On your computer a bot runs with its environment's logins. Context adds them to its requests, and the computer never holds them.";
 /** The Helper limit row's hint there: no helper pool on a computer, and no hardware limit is made up. */
 export const COMPUTER_HELPER_NOTE = "On a computer, helpers are the bot's own subagents.";
 

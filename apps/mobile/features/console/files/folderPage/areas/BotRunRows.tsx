@@ -9,7 +9,7 @@
  * v1 keeps one sealed credential per bot: the mock's shared subscriptions, Rename and fallbacks are left out.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { TextField } from "../../../../design/components/Input";
 import { StatusWords } from "../../../../design/components/StatusWords";
@@ -29,7 +29,7 @@ import { workspaceWords, type KeptWorkspace } from "./runHealth";
 import { WorkspaceEditor, type FreshControl } from "./WorkspaceRow";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
 import { BotLoginsEditor, loginsWords, useBotLogins } from "./BotLogins";
-import { COMPUTERS_ELSEWHERE_NOTE, COMPUTER_HELPER_NOTE, COMPUTER_LOGINS_NOTE, COMPUTER_NOTE, NO_COMPUTERS_NOTE, computerChoices, computerWords, noComputers, type RunComputer } from "./botComputers";
+import { COMPUTERS_ELSEWHERE_NOTE, COMPUTER_HELPER_NOTE, COMPUTER_NOTE, NO_COMPUTERS_NOTE, computerChoices, computerWords, noComputers, type RunComputer } from "./botComputers";
 import { useOpenPanelApp } from "../../../aside/openPanelApp";
 import { computerAllowed, computerOf, runsOnNote, HELPER_NOTE, helperEdit, BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, COMPUTER_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
@@ -78,13 +78,15 @@ export interface BotRunRowsProps {
   /** Opens its card and its environment's note, which the Logins row asks its person to read; absent where they can't be. */
   onOpenCard?: () => void;
   onOpenEnvironment?: () => void;
+  /** It waits for its person to approve its logins, so there is a Logins row before the approval is read. */
+  waitsForLogins?: boolean;
   /** Its logins were approved or taken back, so what it waits for may have changed. */
   onLogins?: () => void;
   /** Opens the Computers side panel from the Computer row's list; the rail's own way when absent. */
   onOpenComputers?: () => void;
 }
 
-export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, onOpenCard, onOpenEnvironment, onLogins }: BotRunRowsProps) {
+export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, onOpenCard, onOpenEnvironment, waitsForLogins = false, onLogins }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const onComputer = run.runsOn === "computer";
   // The workspace's computers, read once a computer is what it runs on: undefined while read, null when they couldn't be.
@@ -103,12 +105,8 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
   }, [onComputer, readComputers]);
 
   // Whether its person approved its logins there: theirs alone to read, and only the group that draws the row asks.
-  const logins = useBotLogins(io, slug, onComputer && mine && !readOnly && (only === undefined || only.includes("logins")), JSON.stringify([run, environment]));
-  const loginsAnswered = logins.problem !== null || (logins.status !== undefined && logins.status !== null);
-  // Once it is there, the row stays while it is read again, so an open one doesn't close under its reader.
-  const loginsHeld = useRef(false);
-  if (loginsAnswered || logins.status === null) loginsHeld.current = loginsAnswered;
-  const loginsOn = loginsAnswered || (onComputer && loginsHeld.current);
+  const logins = useBotLogins(io, slug, onComputer && mine && !readOnly && (only === undefined || only.includes("logins")), JSON.stringify([run, environment]), waitsForLogins);
+  const loginsOn = logins.problem !== null || (logins.status !== undefined && logins.status !== null) || logins.checking?.row === true;
   const loginsNow = loginsWords(logins);
 
   const compact = densityFor(useWindowDimensions().width) === "compact";
@@ -224,10 +222,11 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
           </View>
         );
       })}
-      {/* What a computer does not do yet, said once, under the group that names the computer. */}
-      {onComputer && rows.some(([id]) => id === "computer") ? (
+      {/* What a computer does not do yet, said once, under the group that names the computer. The Logins row says its own,
+          so nothing is said here beside it, or until it is known which of the two is true. */}
+      {onComputer && !loginsOn && logins.checking === null && rows.some(([id]) => id === "computer") ? (
         <View style={styles.hint}>
-          <Note testID="bot-run-computer-note">{loginsOn ? COMPUTER_LOGINS_NOTE : COMPUTER_NOTE}</Note>
+          <Note testID="bot-run-computer-note">{COMPUTER_NOTE}</Note>
         </View>
       ) : null}
     </View>

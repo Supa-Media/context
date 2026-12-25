@@ -16,20 +16,24 @@ import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { titleOf } from "./environments";
-import { useRowLink } from "./RowText";
-import { Note } from "./RunParts";
+import { RowText, useRowLink } from "./RowText";
 import type { BotLogins, BotRunIO } from "./useBotRunIO";
 
 /** `status`: undefined while read, null where there is no such row, `problem` where it couldn't be read. */
 export interface LoginsControl {
   readonly status: BotLogins | null | undefined;
   readonly problem: string | null;
+  /** Read for the first time, with no answer yet: `row` is whether there is likely to be one. */
+  readonly checking: { readonly row: boolean } | null;
   /** Reads it again; answers once it is read. */
   read(): Promise<void>;
 }
 
-/** The bot's approval, read when `active` and again whenever `about` (its card's lines) changes. */
-export function useBotLogins(io: BotRunIO, bot: string, active: boolean, about: string): LoginsControl {
+/** Whether the last answer had the row, so the next bot's is drawn before its own answer. */
+const last = { on: false };
+
+/** The bot's approval, read when `active` and again whenever `about` (its card's lines) changes. `waits`: the bot waits for it. */
+export function useBotLogins(io: BotRunIO, bot: string, active: boolean, about: string, waits = false): LoginsControl {
   const [status, setStatus] = useState<BotLogins | null | undefined>(undefined);
   const [problem, setProblem] = useState<string | null>(null);
   // Only the newest read is kept, so a slow one never puts back what it replaced.
@@ -38,10 +42,11 @@ export function useBotLogins(io: BotRunIO, bot: string, active: boolean, about: 
   const read = useCallback(async () => {
     if (ask === undefined) return;
     const mine = ++turn.current;
-    const next = await ask(bot).catch(() => ({ error: "Its logins couldn't be checked. Try again." }));
+    const next = await ask(bot).catch(() => ({ error: "Check your connection, then try again." }));
     if (mine !== turn.current) return;
     if (next !== null && "error" in next) return setProblem(next.error);
     setProblem(null);
+    last.on = next !== null;
     setStatus(next);
   }, [ask, bot]);
   useEffect(() => {
@@ -52,7 +57,11 @@ export function useBotLogins(io: BotRunIO, bot: string, active: boolean, about: 
       turn.current += 1;
     };
   }, [active, read, about]);
-  return { status, problem, read };
+  // Once it is there, the row stays while it is read again, so an open one doesn't close under its reader.
+  const held = useRef(false);
+  const unknown = status === undefined && problem === null;
+  if (!unknown) held.current = status !== null || problem !== null;
+  return { status, problem, checking: active && ask !== undefined && unknown ? { row: waits || last.on || held.current } : null, read };
 }
 
 /** What the closed row says; null while it is read, when it says nothing. */
@@ -81,17 +90,17 @@ export const loginsLets = (bot: string, environment: string | null): string =>
 
 /** Which logins its runs may use, every website by name. */
 export const loginsGiven = ({ hosts }: Pick<BotLogins, "hosts">): string =>
-  hosts.length === 0 ? "No logins are saved for it yet." : `It can use your saved logins for ${listed(hosts.map((host) => NAMES[host] ?? host))}, for anything they allow. The logins stay in Context.`;
+  hosts.length === 0 ? "No logins are saved for it yet." : `It can use your saved logins for ${listed(hosts.map((host) => NAMES[host] ?? host))}, and do anything there that those logins allow. The logins stay in Context, never on the computer.`;
 
 /** What isn't approved: other people write there too. */
-export const LOGINS_NOT_COVERED = "Its mail and its MEMORY.md aren't part of this. What somebody writes there can still steer it.";
+export const LOGINS_NOT_COVERED = "Your approval doesn't cover its mail, its MEMORY.md or other notes beside its card. What somebody writes there can still steer it.";
 
 /** Where the approval stands, and what comes next. */
-export function loginsStand({ approved, changed, approvedAt }: Pick<BotLogins, "approved" | "changed" | "approvedAt">, zone?: string): string {
+export function loginsStand({ approved, changed, approvedAt, environment }: Pick<BotLogins, "approved" | "changed" | "approvedAt" | "environment">, zone?: string): string {
   const on = approvedAt === null ? "" : ` ${approvedOn(approvedAt, zone)}`;
   if (approved) return `Approved${on}. If you take it back, it can't start there, and a run going now loses its logins.`;
   if (changed !== null) return `${CHANGED[changed]} changed since you approved it${on === "" ? "" : ` on${on}`}. It won't start there until you approve it again.`;
-  return "Any change to either note needs your approval again.";
+  return `Any change to its card${environment === null ? "" : " or its environment"} needs your approval again.`;
 }
 
 /** The bot whose Logins row its person left to read a note, so the row is open when they come back. */
@@ -141,16 +150,17 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
     <View style={styles.box} testID="bot-run-logins">
       {status === null || status === undefined || control.problem !== null ? null : (
         <>
-          <Note testID="bot-run-logins-lets">{loginsLets(name, status.environment)}</Note>
-          <Note testID="bot-run-logins-given">{loginsGiven(status)}</Note>
-          <Note testID="bot-run-logins-not-covered">{LOGINS_NOT_COVERED}</Note>
-          <Note testID="bot-run-logins-stand">{loginsStand(status)}</Note>
+          <RowText testID="bot-run-logins-lets">{loginsLets(name, status.environment)}</RowText>
+          <RowText testID="bot-run-logins-given">{loginsGiven(status)}</RowText>
+          <RowText testID="bot-run-logins-not-covered">{LOGINS_NOT_COVERED}</RowText>
+          <RowText testID="bot-run-logins-stand">{loginsStand(status)}</RowText>
           <View style={styles.links}>
             {onCard === undefined ? null : <TextLink style={link} label="Read its card" onPress={reading(onCard)} testID="bot-run-logins-card" />}
             {onEnvironment === undefined || status.environment === null ? null : <TextLink style={link} label={`Read the ${titleOf(status.environment)} environment`} onPress={reading(onEnvironment)} testID="bot-run-logins-environment" />}
           </View>
         </>
       )}
+      {control.checking === null ? null : <RowText testID="bot-run-logins-checking">Checking…</RowText>}
       {said === null ? null : (
         <Text variant="treeMeta" role="alert" style={styles.problem} testID="bot-run-logins-problem">
           {said}

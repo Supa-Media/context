@@ -62,7 +62,7 @@ const param = (name: string) => (typeof window === "undefined" ? null : new URLS
  * lists these: Ada's own Mac lent to her bots, a server lent to every bot and offline, and Lin's laptop lent to none.
  * `&logins=ask|changed|approved`: its environment's logins reach that computer, and Ada's approval is asked for, asked for
  * again, or given (docs/decisions/app-and-console/computer-logins.md); `none|many` asks with no saved login, or eight;
- * `checking|unread` never answers, or can't be read; `moved` refuses the first Approve.
+ * `bare` asks for a bot with no environment; `checking|unread` never answers, or can't be read; `moved` refuses the first Approve.
  * `&computers=none`: the workspace has no computers at all, so the list is "Any with room" and one line saying so.
  */
 const COMPUTERS: RunComputer[] = [
@@ -71,7 +71,7 @@ const COMPUTERS: RunComputer[] = [
   { id: "m-laptop", name: "Lin's laptop", state: "online", bots: "none", canBots: true, mine: false },
 ];
 const computerRun = (): Record<string, Record<string, string>> =>
-  param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10", ...(param("logins") === null ? {} : { environment: "web-app" }) } };
+  param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10", ...(param("logins") === null || param("logins") === "bare" ? {} : { environment: "web-app" }) } };
 
 /** Ada's approval of Capabilities' logins, kept in memory. */
 function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdraw"> {
@@ -94,8 +94,8 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
   return {
     logins: async () => {
       if (which === "checking") return new Promise(() => undefined);
-      if (which === "unread") return { error: "Its logins couldn't be checked. Try again." };
-      return { version: "a".repeat(64), approved, changed, approvedAt: given, environment: "web-app", hosts: which === "none" ? [] : which === "many" ? many : HOSTS };
+      if (which === "unread") return { error: "Check your connection, then try again." };
+      return { version: "a".repeat(64), approved, changed, approvedAt: given, environment: which === "bare" ? null : "web-app", hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS };
     },
     loginsApprove: set(true),
     loginsWithdraw: set(false),

@@ -29,7 +29,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 import { loginsGiven, loginsLets, loginsStand, loginsWords } from "../features/console/files/folderPage/areas/BotLogins";
-import { COMPUTER_LOGINS_NOTE, COMPUTER_NOTE, placeStatus, waitingReason } from "../features/console/files/folderPage/areas/botComputers";
+import { COMPUTER_NOTE, placeStatus, waitingReason } from "../features/console/files/folderPage/areas/botComputers";
 import type { RunStatus } from "../features/console/files/folderPage/areas/runSetup";
 import { botRunIOOver, type BotLogins, type BotRunIO, type Refused } from "../features/console/files/folderPage/areas/useBotRunIO";
 import { CARD, fakeIO, panel, status } from "./botRunner/fixtures";
@@ -80,17 +80,40 @@ describe("the Logins row", () => {
     expect([...asked(cloud.run, "logins"), ...asked(theirs.run, "logins")]).toEqual([]);
   });
 
+  test("before the answer: nothing wrong is said, and the row is there at once where it is expected", async () => {
+    const slow = (run?: RunStatus) => ({ ...gateway(LOGINS, run).run, logins: () => new Promise<never>(() => undefined) });
+    // The last answer was that it is off, so no row flashes by, and neither line is said yet.
+    await panel({ run: gateway(null).run, props: ON_COMPUTER });
+    const unknown = await panel({ run: slow(), props: ON_COMPUTER });
+    expect(all("bot-run-row-logins", unknown.container)).toHaveLength(0);
+    expect(all("bot-run-computer-note", unknown.container)).toHaveLength(0);
+    // Waiting for this approval, or on for the bot before: both rows, with nothing said in Logins yet.
+    const waits = await panel({ run: slow(WAITING), props: ON_COMPUTER });
+    await panel({ run: gateway().run, props: ON_COMPUTER });
+    const next = await panel({ run: slow(), props: ON_COMPUTER });
+    for (const { container } of [waits, next]) {
+      expect(all("bot-run-row-environment", container)).toHaveLength(1);
+      expect(all("bot-run-row-logins", container)).toHaveLength(1);
+      expect(all("bot-run-value-logins", container)).toHaveLength(0);
+      expect(all("bot-run-computer-note", container)).toHaveLength(0);
+    }
+    await press(one("bot-panel-approve-logins", waits.container));
+    expect(strip(one("bot-run-logins", waits.container).textContent)).toContain("Checking");
+    expect(all("bot-run-logins-approve", waits.container)).toHaveLength(0);
+  });
+
   test("says what the runs may use and what isn't covered, approves the version shown, and takes it back", async () => {
     const opened: string[] = [];
     const { run } = gateway();
     const { container } = await panel({ run, props: ON_COMPUTER, open: (path) => opened.push(path) });
     expect(row(container)).toBe("Needs your approval");
     expect(strip(one("bot-run-value-environment", container).textContent)).toBe("Prod");
-    expect(strip(one("bot-run-computer-note", container).textContent)).toBe(COMPUTER_LOGINS_NOTE);
+    // The row says where the logins stay, so the line about a computer's own sign-in isn't there beside it.
+    expect(all("bot-run-computer-note", container)).toHaveLength(0);
     await press(one("bot-run-row-logins", container));
     expect(strip(one("bot-run-logins-given", container).textContent)).toContain("Claude and api.example.org");
     const uncovered = strip(one("bot-run-logins-not-covered", container).textContent);
-    for (const word of ["MEMORY.md", "mail"]) expect(uncovered).toContain(word);
+    for (const word of ["MEMORY.md", "mail", "other notes beside its card"]) expect(uncovered).toContain(word);
     await press(one("bot-run-logins-card", container));
     await press(one("bot-run-logins-environment", container));
     expect(opened).toEqual(["bots/steve-jobs/about.md", "bots/environments/prod.md"]);
@@ -161,13 +184,14 @@ test("the words for what it waits for, and for what it may use", () => {
   expect(loginsLets("Ledger", null)).toBe("Lets Ledger run on your computer with its card as it is now.");
   expect(loginsGiven({ hosts: [] })).toBe("No logins are saved for it yet.");
   // Every website is named, and that a run may do there whatever the login allows.
-  expect(loginsGiven({ hosts: ["api.anthropic.com", "a.example", "b.example", "c.example"] })).toBe("It can use your saved logins for Claude, a.example, b.example and c.example, for anything they allow. The logins stay in Context.");
+  expect(loginsGiven({ hosts: ["api.anthropic.com", "a.example", "b.example", "c.example"] })).toBe("It can use your saved logins for Claude, a.example, b.example and c.example, and do anything there that those logins allow. The logins stay in Context, never on the computer.");
 });
 
 test("where the approval stands names the note that changed and when the yes was given", () => {
   const approvedAt = Date.UTC(2026, 11, 25, 19, 15);
-  const stand = (approved: boolean, changed: BotLogins["changed"], at: number | null = approvedAt) => loginsStand({ approved, changed, approvedAt: at }, "America/New_York");
-  expect(stand(false, null, null)).toBe("Any change to either note needs your approval again.");
+  const stand = (approved: boolean, changed: BotLogins["changed"], at: number | null = approvedAt, environment: string | null = "prod") => loginsStand({ approved, changed, approvedAt: at, environment }, "America/New_York");
+  expect(stand(false, null, null)).toBe("Any change to its card or its environment needs your approval again.");
+  expect(stand(false, null, null, null)).toBe("Any change to its card needs your approval again.");
   expect(stand(false, "card")).toBe("Its card changed since you approved it on Dec 25 at 2:15 PM. It won't start there until you approve it again.");
   expect(stand(false, "environment")).toContain("Its environment changed since");
   expect(stand(false, "both")).toContain("Its card and environment changed since");
