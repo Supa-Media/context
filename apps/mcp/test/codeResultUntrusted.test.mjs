@@ -75,7 +75,8 @@ test("a saved code result marks the turn read whole, by outline, by section and 
   }
 });
 
-test("a search that shows one marks the turn, renamed notes included", async () => {
+// Answered by the scan, which has the text. From an index only the path can tell, so one moved and renamed is not marked there.
+test("a search answered by the scan marks the turn when it shows one, renamed notes included", async () => {
   for (const path of [SAVED, MOVED, RENAMED]) {
     const { ledger, out } = await readAndRecord(world({ [path]: result, [OWN]: "# Plan\n\nzanzibar rota\n" }), "search_notes", { query: "zanzibar" });
     assert.ok(out.includes(path), out);
@@ -93,7 +94,7 @@ test("the JSON search a connected app parses keeps its shape and still marks the
   assert.ok(marks(ledger));
 });
 
-test("a grep line out of one marks the turn, renamed notes included", async () => {
+test("a grep line the scan finds in one marks the turn, renamed notes included", async () => {
   for (const path of [SAVED, MOVED, RENAMED]) {
     const { ledger, out } = await readAndRecord(world({ [path]: result }), "search_notes", { query: "zanzibar", grep: "zanzibar" });
     assert.ok(out.includes(PLANTED), out);
