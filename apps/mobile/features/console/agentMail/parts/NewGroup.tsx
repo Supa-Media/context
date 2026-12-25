@@ -74,7 +74,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     column: { flex: 1, minHeight: 0, backgroundColor: colors.chromeSurface },
     columnTouch: { backgroundColor: colors.noteSheet },
-    // In the phone's three tabs every page that is not a note is on the ground.
+    // In the phone's tabs every page that is not a note is on the ground.
     columnShell: { backgroundColor: colors.ground },
     title: { color: colors.text, fontWeight: "600", paddingLeft: space.x1 },
     label: { color: colors.muted, fontWeight: "600", lineHeight: 18, marginHorizontal: space.x4, marginBottom: 6 },
