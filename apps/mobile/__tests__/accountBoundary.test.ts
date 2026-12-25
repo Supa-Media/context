@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { beforeEach, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { createRoot, type Root } from "react-dom/client";
 import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorStoreCore";
 
