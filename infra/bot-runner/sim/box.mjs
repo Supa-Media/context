@@ -427,7 +427,7 @@ export class Box {
 
   /** What GitHub says of a thread's pull requests (`signals.js` `pullsCommand`): the scenario's own answers. */
   pulls({ PULLS }) {
-    return [JSON.stringify(PULLS.split("\n").map((pull) => this.world.pulls.get(pull)).filter(Boolean)), 0];
+    return [JSON.stringify({ rows: PULLS.split("\n").map((pull) => this.world.pulls.get(pull)).filter(Boolean), limit: null }), 0];
   }
 
   // ── Fast copies of the small file scripts in scripts.js; `exact` runs the originals ──
