@@ -90,38 +90,10 @@ export const makeStyles = (colors: Colors) =>
     iconButtonOn: { borderColor: colors.lineStrong },
 
     /* -------------------------------- field ------------------------------- */
-    field: {
-      minHeight: 44,
-      flexDirection: "row",
-      alignItems: "center",
-      flexWrap: "wrap",
-      gap: 6,
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: radii.control,
-      borderWidth: 1,
-      borderColor: colors.controlLine,
-      backgroundColor: "transparent",
-    },
-    fieldCompact: { minHeight: 48 },
-    // A plain box with a darker edge while it is typed into: no glow, no blue (blue is never focus-as-status).
-    fieldFocused: { borderColor: colors.accent },
-    input: {
-      flexGrow: 1,
-      flexShrink: 1,
-      /*
-      Flexbox gives a form control `min-width: auto`, so `flexShrink` alone
-      does not let it go below its intrinsic width.
-    */
-      minWidth: 80,
-      color: colors.text,
-      fontFamily: fonts.body,
-      fontSize: pointerType.lede,
-      paddingVertical: 6,
-      outlineStyle: "none" as never,
-    },
-    inputCompact: { fontSize: touchType.ui },
     chip: {
+      // A long name is cut with an ellipsis; its × stays in the box.
+      flexShrink: 1,
+      minWidth: 0,
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
@@ -132,7 +104,7 @@ export const makeStyles = (colors: Colors) =>
       borderWidth: 1,
       borderColor: colors.line,
     },
-    chipText: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "500", color: colors.text },
+    chipText: { flexShrink: 1, fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "500", color: colors.text },
     roleChoice: { flexDirection: "row", gap: 8, marginTop: -10 },
     roleOption: {
       flexGrow: 1,
@@ -148,7 +120,8 @@ export const makeStyles = (colors: Colors) =>
     roleOptionOn: { borderWidth: 2, borderColor: colors.text },
     roleOptionOffLabel: { fontWeight: "400", color: colors.text2 },
     pickedRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: -10 },
-    pickedNote: { flexGrow: 1, flexShrink: 1, color: colors.muted },
+    // A long address breaks, so Share beside it stays in the dialog.
+    pickedNote: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, color: colors.muted, overflowWrap: "anywhere" } as never,
 
     /* ----------------------------- suggestions ---------------------------- */
     suggestions: {
@@ -281,29 +254,8 @@ export const makeStyles = (colors: Colors) =>
     confirmActions: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
 
     /* ------------------------------ short link ---------------------------- */
-    shortLinkField: {
-      flexGrow: 1,
-      flexShrink: 1,
-      minWidth: 0,
-      flexDirection: "row",
-      alignItems: "center",
-      borderRadius: radii.control,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      backgroundColor: colors.surface,
-      paddingLeft: 10,
-    },
-    shortLinkInput: {
-      flexGrow: 1,
-      flexShrink: 1,
-      minWidth: 40,
-      paddingVertical: 7,
-      paddingRight: 10,
-      color: colors.text,
-      fontFamily: fonts.body,
-      fontSize: pointerType.meta,
-      outlineStyle: "none" as never,
-    },
+    // No gap: the start of the address and the name read as one address.
+    shortLinkField: { flexGrow: 1, flexShrink: 1, minWidth: 220, gap: 0 },
 
     /* -------------------------------- maker ------------------------------- */
     maker: {

@@ -1,14 +1,13 @@
 import { useState } from "react";
-import { TextInput, View } from "react-native";
-import { Button } from "../../../design/components/Button";
+import { View } from "react-native";
+import { FieldBox } from "../../../design/components/FieldBox";
+import { FieldButton } from "../../../design/components/FieldButton";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { useColors, useThemedStyles } from "../../../design/theme";
 import type { NoteShare } from "../shares";
 import { makeStyles } from "./styles";
-import { useFieldEdge } from "../../../design/fieldEdge";
-import { useFieldFont } from "../../../design/fieldFont";
 
 /**
  * The short link: one memorable address for a link that already exists.
@@ -47,10 +46,8 @@ export function ShortLinkRow({
   onSetSlug: (shareId: string, slug: string | null) => Promise<boolean>;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const colors = useColors();
   const [typed, setTyped] = useState("");
-  const { edge, marks } = useFieldEdge();
   const [busy, setBusy] = useState(false);
   // Closed until asked for: most links never get a name, and an always-open
   // field, a disabled button and a warning made every link taller for it.
@@ -106,26 +103,24 @@ export function ShortLinkRow({
           <>
             {/* Wraps the Claim button under the field on a phone rather than breaking the prefix. */}
             <View style={[styles.row, { minHeight: 0, gap: 8, marginTop: 6, flexWrap: compact ? "wrap" : "nowrap" }]}>
-              <View style={[styles.shortLinkField, { minWidth: 220 }, edge]}>
-                <Text variant="meta" style={[styles.meta, { flexShrink: 0 }]} numberOfLines={1}>
-                  {`context.lc/@${handle}/`}
-                </Text>
-                <TextInput
-                  {...marks}
-                  value={typed}
-                  onChangeText={setTyped}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoFocus
-                  style={[styles.shortLinkInput, fieldFont]}
-                  placeholder="intake"
-                  placeholderTextColor={colors.muted}
-                  accessibilityLabel="Short link name"
-                  onSubmitEditing={claim}
-                  testID="share-short-link-name"
-                />
-              </View>
-              <Button label="Claim" kind="quiet" size="sm" disabled={!wellFormed || busy} style={{ alignSelf: "center" }} onPress={claim} testID="share-short-link-claim" />
+              <FieldBox
+                label="Short link name"
+                boxStyle={styles.shortLinkField}
+                before={
+                  <Text variant="meta" style={[styles.meta, { flexShrink: 0 }]} numberOfLines={1}>
+                    {`context.lc/@${handle}/`}
+                  </Text>
+                }
+                value={typed}
+                onChangeText={setTyped}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoFocus
+                placeholder="intake"
+                onSubmitEditing={claim}
+                testID="share-short-link-name"
+              />
+              <FieldButton label="Claim" kind="quiet" size="md" disabled={!wellFormed || busy} onPress={claim} testID="share-short-link-claim" />
             </View>
             {share.audience !== "anyone" ? null : (
               <Text variant="meta" style={[metaStyle, { marginTop: 6 }]} testID="share-short-link-warning">
