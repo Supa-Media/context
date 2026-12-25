@@ -57,7 +57,6 @@ import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
 import { followMovedFolder } from "./movedFolderWrite.js";
 import { SHARE_REQUESTS, mayLeaveChecks } from "./writeSpeculation.js";
 
-
 export async function toolWriteNote(writer, scope, rules, overrides, args, options = {}) {
   // A new private note may skip its own find and name checks, leaving them to the workspace object's create
   // (`speculation`): one trip where two were. Whatever that run cannot settle alone, a decline by the object or a
@@ -406,13 +405,10 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       restoredOpening = true;
     }
   }
-  // The note's comments in a whole-note save: any it left out or changed are put back (`writeComments.js`).
+  // The comments and mail a whole-note save left out or changed, put back (`writeComments.js`, `writeMail.js`).
   const commented = await commentsInSave(store, path, storedBody, content, options);
-  content = commented.content;
-  // The note's mail in a whole-note save: kept, put back, and a memo's rule (`writeMail.js`).
-  const mailed = sheet ? { content, keptMail: false, mailPutBack: false } : await mailInSave(store, path, storedBody, content, options);
+  const mailed = sheet ? { content, keptMail: false, mailPutBack: false } : await mailInSave(store, path, storedBody, commented.content, options);
   if (mailed.refusal) return toolError(mailed.refusal);
-  const { keptMail, mailPutBack } = mailed;
   content = mailed.content;
   // An about line says who it came from and the day it was written, dated here, never by a model (`agent/aboutLines.js`).
   if (isAboutNotePath(path) && !(storedBody !== null && isEncryptedNote(storedBody))) {
@@ -680,7 +676,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (restoredOpening
         ? "\nfront matter: the opening --- line was missing, so it was put back; the properties above it would otherwise have been lost"
         : "") +
-      savedMailLines(keptMail, mailPutBack, store.explicitToolContract?.next) +
+      savedMailLines(mailed.keptMail, mailed.mailPutBack, store.explicitToolContract?.next) +
       savedCommentLines(commented.kept, options.commentDeletedWith ?? store.explicitToolContract?.next?.commentDeletedWith) +
       (publishedForLink
         ? " (published to this workspace so the link can open it; the answers note keeps its own visibility)"
