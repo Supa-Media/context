@@ -147,6 +147,12 @@ built field by field so a caller cannot slip words in.
   Moving the mark back would call unread only what somebody else wrote last, and the mark for "all" would hide it. The
   thread is unread whoever wrote last, until its reader reads it or marks everything read, and one person keeps 200 at
   most. The page sends `{ seen: thread, unread: true }`; an assistant uses `manage mail_pins` with `mark_unread`.
+- **Mute hides news and never a question** (Dev, 2026-12-24, boards 11 and 13; `mailRows/mute.js`). A muted topic or chat
+  never shows as unread for the person who muted it and is in no unread number, whoever writes. It stays in its list, and
+  an ask that waits on them shows there and in Needs you as before, so nobody goes unanswered because of it. Nobody else
+  is told. It is a row beside the read marks (`mute:<thread>`, `mute-chat:<chat>`), which marking everything read leaves.
+  The page sends `{ mute: { thread | chat, on } }`; an assistant uses `manage mail_pins` with `mute` and `unmute`.
+  Reversing it fails `apps/mcp/test/mailMute.test.mjs`.
 - **Remind me later is kept per person, and settles nothing** (Dev, 2026-12-24: "remind me later is good";
   `mailRows/later.js`, `ws_mail_later`). An ask put off leaves the reader's "Waiting on you" and its count until its time,
   then is back by itself: nothing runs, the row has only passed. One asked again since is back at once. Only an ask that
@@ -159,7 +165,7 @@ built field by field so a caller cannot slip words in.
 
 ## What a person may do from the page
 
-`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `hand`, `rename`, `seen`, `pin`, `later`, `closeAsks` or `answerAsk`
+`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `hand`, `rename`, `seen`, `pin`, `mute`, `later`, `closeAsks` or `answerAsk`
 (`live/mailActRoute.js`). Each
 write goes through `write action mail`, the path a bot uses, so the note stays the record. Who is acting comes from the
 session and never from the body.

@@ -323,6 +323,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       seen: async (fields) => await ask("ws.mailrows.seen", fields),
       // The chats a person pinned, listed or changed (`mailRows/pins.js`).
       pin: async (fields) => await ask("ws.mailrows.pin", fields),
+      // A topic or a chat they muted, or heard again (`mailRows/mute.js`).
+      mute: async (fields) => await ask("ws.mailrows.mute", fields),
       // Their own asks put off until a time, or brought back (`mailRows/later.js`).
       later: async (fields) => await ask("ws.mailrows.later", fields),
       // For an owner: how far the rows' fill is, and the rows compared with the notes.
