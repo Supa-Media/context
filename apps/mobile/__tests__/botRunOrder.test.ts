@@ -364,4 +364,20 @@ describe("the other states", () => {
     await page.press("bot-run-environment-save");
     expect(page.writes).toEqual([[["environment", "research"]]]);
   });
+
+  test("a bot on Tex's system: only one whose card is on Cloudflare asks what an environment would lose", async () => {
+    flags = ["bots.run-order", "bots.on-tex"];
+    for (const [runsOn, asked] of [["computer", 0], ["cloudflare", 2]] as const) {
+      const asks: unknown[] = [];
+      // The gateway refuses a bot that isn't on Cloudflare (`botOrder/order.js`).
+      const order = async (...ask: unknown[]) => (asks.push(ask), runsOn === "cloudflare" ? runOrderOf(gateway(["codex"], { drops: [{ id: "codex", name: "Codex" }] })) : { error: "Run order is only for a bot Context runs." });
+      const io = Object.assign(fakeIO(status("idle", 1)), { order, computers: async () => [], work: async () => ({ items: [] }) }) as unknown as ReturnType<typeof fakeIO>;
+      const { container } = await panel({ run: io, props: { ...CARD, system: "tex", runs_on: runsOn, environment: "bot-dev" } });
+      await press(one("bot-run-row-environment", container));
+      await press(one("bot-run-environment--none", container));
+      const lost = container.querySelector('[data-testid="bot-run-environment-lost"]')?.textContent ?? null;
+      expect([runsOn, asks.length, lost !== null]).toEqual([runsOn, asked, asked > 0]);
+      expect(one("bot-run-environment-save", container).getAttribute("aria-disabled")).not.toBe("true");
+    }
+  });
 });
