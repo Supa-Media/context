@@ -106,8 +106,6 @@ jobs:
           node scripts/check-convex-run-stderr.mjs --self-test
           node scripts/check-convex-run-stderr.mjs
           node scripts/tex-tool-catalog.mjs
-          node scripts/tex-contract.mjs --self-test
-          node scripts/tex-contract.mjs
           node scripts/check-public-values.mjs --self-test
           node scripts/check-public-values.mjs
 
@@ -287,6 +285,7 @@ jobs:
       - name: Tex contract parity
         run: |
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/tex-contract/parity.test.mjs
+          node --test scripts/tex-contract/version.test.mjs
           node --experimental-strip-types --disable-warning=ExperimentalWarning --test scripts/tex-contract/githubOidc.test.mjs
 
       # Every pull request says what it follows up, so the follow-up fix rate can be counted (docs/decisions/observability/follow-up-rate.md, Dev2 2026-11-27),

@@ -13,7 +13,8 @@ Every part ships behind a flag, on for staff alone.
   with "Only run on my computers" on.
 - **The backup order** is the chosen computer, another computer the same person owns (only with `computer: any`), our
   cloud box, then the model every user gets, which is a setting and not hardcoded. "Only run on my computers" removes the
-  last two. Chats and reply checks still live in our cloud then, and the screen says so.
+  last two. Our cloud still stores the chats, takes the quick first look at each message, turns voice messages into words,
+  looks at stickers and checks replies then, and the screen says so (`STILL_IN_CLOUD`; Seyi, 2026-12-24, 7:44 PM ET).
 - **A person's own Tex never runs on a computer that person does not own**, and lending a computer to a group chat goes
   away: a group's long work always runs in our cloud. Group replies stay on our models.
 - **One word, bot.** Tex is the bot that comes with an account. A shared bot's chat is one conversation, open to everyone
