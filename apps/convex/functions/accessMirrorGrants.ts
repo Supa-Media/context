@@ -7,8 +7,9 @@
  * back through the access mirror (`objectAccessMirror.dropGrantee`, which runs `removeUserGrantsIn` here with the same
  * audit row). A mutation cannot call the object, so `apply` schedules `drop` at once.
  *
- * Every answer but `ok` takes the grants out in Convex instead (`fallback`): `NOT_READY` (the object does not judge
- * by its own access yet), a refusal, or an object that could not be reached. That write is watched, so the row push
+ * Every answer but an `ok` that dropped some takes the grants out in Convex instead (`fallback`): `NOT_READY` (the
+ * object does not judge by its own access yet), a refusal, an object that could not be reached, or one that held none,
+ * since Convex may hold a grant the object has not been sent. That write is watched, so the row push
  * carries the access set to the object later. A grant left behind would still reach someone the owner removed, so no
  * answer leaves the grants where they were.
  */
@@ -32,7 +33,7 @@ export type DropArgs = {
   actorRole: "owner" | "editor" | "member";
 };
 
-/** The object drops the grants; anything but its `ok` drops them in Convex. Answers where they were taken out. */
+/** The object drops the grants; anything but an `ok` that dropped some drops them in Convex. Answers where they were taken out. */
 export async function dropInObject(
   ctx: Pick<ActionCtx, "runMutation">,
   args: DropArgs,
@@ -49,7 +50,8 @@ export async function dropInObject(
       console.warn(JSON.stringify({ event: "drop_grantee_unreached", workspaceId: args.workspaceId, error: error instanceof Error ? error.name : "unknown" }));
     }
   }
-  if ((answer as { ok?: unknown } | null)?.ok === true) return "object";
+  const said = answer as { ok?: unknown; dropped?: unknown } | null;
+  if (said?.ok === true && typeof said.dropped === "number" && said.dropped > 0) return "object";
   await ctx.runMutation(internal.functions.accessMirrorGrants.fallback, {
     workspaceId: args.workspaceId,
     userId: args.userId,

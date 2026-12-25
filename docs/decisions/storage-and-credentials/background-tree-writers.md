@@ -80,11 +80,11 @@ nothing a restore could still want. A narrowing that answers `503 MIRROR_PENDING
   person's grants in Convex: it schedules `accessMirrorGrants.drop`, which asks the object to drop them
   (`ws.write.dropGrantee`, with the remover as the actor, so the audit names who acted), and the object's change comes back through
   the access mirror (`objectAccessMirror.dropGrantee`, the same `removeUserGrantsIn` and audit row). Every answer but
-  the object's `ok` (`NOT_READY`, a refusal, an object out of reach, no client) takes them out in Convex with a watched
+  an `ok` that dropped some (`NOT_READY`, a refusal, none held there, an object out of reach, no client) takes them out in Convex with a watched
   write, so the row push carries it: a grant left behind would still reach someone the owner removed. Between the
   removal and the drop there is one scheduled call in which the grant still stands. Elsewhere the mirror takes them
   out itself, as before. Tests: `__tests__/accessMirrorGrants.test.ts` (sabotage-checked: ignoring the home fails the
-  mirror case, taking any answer as the drop fails the four fallbacks).
+  mirror case, taking any answer as the drop fails the fallbacks).
 
 ## What a simplification would cost
 

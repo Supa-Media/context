@@ -1,7 +1,7 @@
 /**
  * A removed member's grants, where the workspace's notes live in its object (`functions/accessMirrorGrants.ts`):
  * the access mirror leaves them to the object's `ws.write.dropGrantee` and opens no row outbox entry, and every answer
- * but the object's `ok` takes them out in Convex instead. Elsewhere the mirror takes them out itself, as before.
+ * but an `ok` that dropped some takes them out in Convex instead. Elsewhere the mirror takes them out itself, as before.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -84,6 +84,8 @@ describe("a removed member's grants where the notes live in the object", () => {
   for (const [why, answer] of [
     ["NOT_READY", { ok: false, code: "NOT_READY" }],
     ["a refusal", { ok: false, code: "FORBIDDEN" }],
+    ["an ok that dropped none", { ok: true, version: 5, dropped: 0 }],
+    ["an ok that does not say how many", { ok: true, version: 5 }],
     ["an unreachable object", new Error("down")],
   ] as const) {
     test(`${why} takes them out in Convex, watched, so the row push carries it`, async () => {
