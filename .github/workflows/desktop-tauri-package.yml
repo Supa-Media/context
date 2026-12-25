@@ -3,14 +3,20 @@ name: Package the Tauri desktop app
 # Builds installable copies of the Rust desktop app (`apps/desktop-tauri`) and
 # proves that somebody on the Electron app can be moved to it. Nothing here is
 # signed by Apple or published: it uses no secret and no environment, so it is
-# safe on a pull request. The shell lives in `apps/desktop-tauri/packaging/`.
+# safe on any branch. The shell lives in `apps/desktop-tauri/packaging/`.
 #
-# Not a required check. `desktop-tauri.yml` runs the tests that are.
+# It runs on main after a merge that touches what it tests, and by hand on a branch:
+# `gh workflow run desktop-tauri-package.yml --ref <branch>`. A pull request waits only for
+# merge-check.yml, and a red run here does not stop a production deploy, because
+# a deploy ships none of this. The desktop app is released by hand.
 
 on:
-  pull_request:
-  merge_group:
-    types: [checks_requested]
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop-tauri/**"
+      - "apps/machine-runner/**"
+      - ".github/workflows/desktop-tauri-package.yml"
   workflow_dispatch:
     inputs:
       signed_run:
@@ -21,15 +27,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.signed_run }}
+  # A newer merge replaces a waiting run, never a running one.
+  cancel-in-progress: false
 
 jobs:
   # Real apps on both sides: the Electron one people have, and the signed one they
   # would be given.
   signed:
     name: The released app updates to the signed one
-    if: inputs.signed_run != ''
+    if: ${{ inputs.signed_run }}
     runs-on: macos-latest
     timeout-minutes: 30
     permissions:
@@ -60,33 +67,12 @@ jobs:
             -p context-update --test mac --locked -- --nocapture the_signed_app_takes_the_last_electron_release
           /Applications/Context.app/Contents/MacOS/Context --smoke
 
-  changes:
-    name: Detect Tauri app changes
-    if: inputs.signed_run == '' || inputs.signed_run == null
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 5
-    outputs:
-      code: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dorny/paths-filter@v3
-        if: github.event_name != 'workflow_dispatch'
-        id: filter
-        with:
-          base: ${{ github.event.merge_group.base_sha }}
-          filters: |
-            code:
-              - "apps/desktop-tauri/**"
-              - "apps/machine-runner/**"
-              - ".github/workflows/desktop-tauri-package.yml"
-
   # A real Electron, the one the shipped app carries, writes a profile; the
   # import reads it back, keychain and all. The updater checks and swaps really
   # signed apps.
   move:
     name: Move from Electron (Mac)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !inputs.signed_run }}
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -117,8 +103,7 @@ jobs:
   # signed by Apple; `deploy-desktop.yml` does that, by hand.
   preview:
     name: Context Preview (${{ matrix.arch }})
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !inputs.signed_run }}
     runs-on: macos-latest
     timeout-minutes: 40
     strategy:
@@ -156,8 +141,7 @@ jobs:
   # Built on the oldest Ubuntu with this web view, so that it runs on newer ones.
   linux:
     name: Linux packages (${{ matrix.arch }})
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !inputs.signed_run }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
     timeout-minutes: 40
     strategy:
@@ -199,8 +183,7 @@ jobs:
   # until there is a Windows app to break.
   windows:
     name: Windows installer (x64)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !inputs.signed_run }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -245,8 +228,7 @@ jobs:
   # with this one, through its own updater.
   update:
     name: Electron updates into it (Mac)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !inputs.signed_run }}
     runs-on: macos-latest
     timeout-minutes: 40
     env:
