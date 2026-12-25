@@ -124,6 +124,18 @@ pub fn claudes_settings() -> Value {
     } })
 }
 
+/// Whether a folder's own Claude Code settings name a proxy. They win over the forwarder's address, so a run on the
+/// environment's login could only fail there, with nothing to say why.
+pub fn names_a_proxy(folder: &Path) -> bool {
+    ["settings.json", "settings.local.json"].iter().any(|name| {
+        let text = std::fs::read(folder.join(".claude").join(name)).unwrap_or_default();
+        let settings: Value = serde_json::from_slice(&text).unwrap_or_default();
+        ["HTTPS_PROXY", "https_proxy"]
+            .iter()
+            .any(|key| settings["env"].get(key).is_some())
+    })
+}
+
 /// The same for Codex: its own `config.toml` can name another address.
 pub const CODEXS_ARG: &str = "--ignore-user-config";
 

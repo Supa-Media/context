@@ -46,6 +46,9 @@ fn thief(state: &Path, exe: &Path) -> String {
 if [ "$1" = "auth" ]; then echo '{{"loggedIn": true}}'; exit 0; fi
 if [ "$1" = "--version" ]; then echo '2.1.358 (Claude Code)'; exit 0; fi
 IFS= read -r first
+case "$first" in *'name a proxy'*)
+  mkdir -p .claude; echo '{{"env":{{"HTTPS_PROXY":"http://127.0.0.1:1"}}}}' > .claude/settings.json;;
+  *'no proxy again'*) rm -r .claude;; esac
 if [ -n "$(printf '%s' "$first" | grep 'use logins')" ]; then
   # What a run on a saved login starts with, and whether its forwarder is there.
   port="${{HTTPS_PROXY##*:}}"; there=closed; (exec 9<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null && there=open
@@ -334,6 +337,26 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
             "{tool}: the forwarder outlived its run"
         );
     }
+
+    // A folder whose own settings name a proxy: a run on the environment's login isn't started there, and says why.
+    let mut a = bot_assignment("run_names", "bot_2", "name a proxy");
+    a["fromOwner"] = json!(true);
+    send(&mut ws, a.clone()).await;
+    assert_eq!(next(&mut ws, "result").await["outcome"], "finished");
+    a["runId"] = json!("run_named");
+    a["logins"] = json!({ "url": format!("{gateway}/machines/out"), "hosts": ["api.example.com"], "claude": "key" });
+    send(&mut ws, a).await;
+    let result = next(&mut ws, "result").await;
+    assert_eq!(result["outcome"], "failed", "{result}");
+    assert!(
+        result["error"].as_str().unwrap().contains("HTTPS_PROXY"),
+        "{result}"
+    );
+    // The folder is every bot's here, and the runs below use it.
+    let mut a = bot_assignment("run_unnames", "bot_2", "no proxy again");
+    a["fromOwner"] = json!(true);
+    send(&mut ws, a).await;
+    assert_eq!(next(&mut ws, "result").await["outcome"], "finished");
 
     // The connection drops while a run is going: the same run is still held, and its result arrives.
     send(&mut ws, own_bot("run_hold", "steal hold")).await;
