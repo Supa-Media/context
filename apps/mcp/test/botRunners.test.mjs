@@ -55,7 +55,7 @@ test("a bot's environment says its tools, network, repositories, box and who pay
   const [box] = answer.structuredContent.runners;
   assert.deepEqual(box, {
     id: "environment", place: "environment", computer: null, name: "web", engines: ["claude-code"], machine: true, internet: "listed", repos: ["acme/site"],
-    pays: "environment", memoryMb: 8192, resumes: true, online: true, room: null, closed: null,
+    pays: "environment", memoryMb: 8192, resumes: true, online: true, room: null, freeMb: null, closed: null,
   });
   // What it says is what the contract reads, and nothing of the sign-in goes with it.
   assert.deepEqual(nodeRunner.runnersOf(answer.structuredContent.runners), answer.structuredContent.runners);
@@ -99,7 +99,7 @@ test("a computer says what its runner reported: tools signed in, memory, room, a
   const found = byId(await s.runners());
   assert.deepEqual(found["computer:mac_a"], {
     id: "computer:mac_a", place: "computer", computer: "mac_a", name: "mac_a", engines: ["claude-code"], machine: true, internet: "full", repos: null,
-    pays: "computer", memoryMb: 32_768, resumes: true, online: true, room: 3, closed: null,
+    pays: "computer", memoryMb: 32_768, resumes: true, online: true, room: 3, freeMb: null, closed: null,
   });
   assert.deepEqual([found["computer:mac_b"].online, found["computer:mac_b"].closed], [false, null]);
   assert.deepEqual(Object.keys(found), ["computer:mac_a", "computer:mac_b", "environment"]);

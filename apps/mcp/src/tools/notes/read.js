@@ -18,6 +18,7 @@ import { listVisibleNoteKeys } from "../../notes/visibleKeys.js";
 import { isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { isSheetPath } from "../../sheets/csv.js";
 import { holdsFormAnswers } from "../../forms/render.js";
+import { saysUntrusted, UNTRUSTED_LINE } from "../../privacy/strangerNotes.js";
 import { dateHeaderLines } from "../../notes/addedDates.js";
 import { getWithLegacyFallback } from "../../storageLayout.js";
 import { normalizePath } from "../../notes/paths.js";
@@ -233,7 +234,9 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
   const tables = isSheetPath(path) ? "" : await tableEmbedLines({ store, view, fromPath: path, text: actualText, scope, rules, overrides });
   // A form's `.md` answers are strangers' words: the line marks the turn untrusted (`privacy/egress.js`), as a sheet's
   // rows do by their path. It sits in the header, so an outline, a section or a range of lines carries it too.
-  const answersTrust = holdsFormAnswers(actualText) ? "\ntrust: untrusted" : "";
+  // So is a note whose own front matter says so (a saved code result, `privacy/strangerNotes.js`): a part of it leaves
+  // the front matter behind.
+  const answersTrust = holdsFormAnswers(actualText) || saysUntrusted(actualText) ? `\n${UNTRUSTED_LINE}` : "";
   // When the note was first saved and last changed, for an agent telling new notes from old (`notes/addedDates.js`).
   // Read beside the text where the object sent them and the read stayed at the path it asked (`CONTEXT_BATCH_READS`):
   // one trip to the object instead of two (gateway object overload, 2026-12-10: the `dates` ask was half of fetch).

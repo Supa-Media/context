@@ -4,7 +4,7 @@ A bot that runs on Tex ([one kind of bot](./one-kind-of-bot.md)) thinks in Tex's
 Tex's own box has no internet, on purpose, so a coding helper there can't push code. Such a helper runs where the bot's
 helpers always have: in the bot's environment, with its sign-in, repositories and network. Tex asks for it through one
 action of [the door](./bot-door.md), `tex_bot_box`: `assign`, `status`, `deliver` and `cancel`. It needs both
-`bots.on-tex` and `bots.grant-per-run`, on for staff alone. No other bot's runs change.
+`bots.on-tex` and `bots.grant-per-run`, on for everyone since 2026-12-25. No other bot's runs change.
 
 ## Who may ask
 

@@ -11,6 +11,7 @@
  */
 
 import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
+import { attachTurnTools } from "../machines/turnTools.js";
 import { askReadAhead, dropReadAhead } from "../store/readAhead.js";
 import { appOriginOf } from "../notes/appLink.js";
 import { forbiddenResponse, unauthorizedResponse } from "../oauth.js";
@@ -185,6 +186,7 @@ export function equip(store, { session, env, controlPlane, ctx, request, origin,
   // The app's origin, for the note links an MCP write or read answers with (`notes/appLink.js`).
   store.appOrigin = appOriginOf(env);
   decorateRequestStore(store, { session, env, controlPlane, ctx, request, origin });
+  attachTurnTools(store, session, env);
   attachContextOpener(store, session, { env, controlPlane, origin, openOnce, pinnedName: PINNED_CONTEXT_NAME });
   attachPinnedDoors(store, session, (sibling) => mcp.step("open_pinned_context", () => storeForSession(sibling, env, controlPlane)).then((opened) => laySavePhase(mcp.watch(opened), mcp)), (opened, sibling) => attachLinkCalls(opened, sibling, controlPlane, env));
 }

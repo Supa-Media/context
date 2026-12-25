@@ -87,6 +87,8 @@ export declare function providerOf(billing: Billing): Provider;
 export declare function dollars(value: unknown): number | null;
 export declare function batchMinutesOf(value: unknown): number | null;
 export declare function warmMinutesOf(value: unknown): number | null;
+/** The Claude model a bot on our own models thinks with, from its card. */
+export declare function ourModelOf(props: Record<string, unknown> | null | undefined): string;
 export declare function runSettings(props: Record<string, unknown> | null | undefined): RunSettings;
 export declare const DEFAULT_FALLBACK_MODEL: string;
 export declare const DEFAULT_CLAUDE_FALLBACK_MODEL: string;

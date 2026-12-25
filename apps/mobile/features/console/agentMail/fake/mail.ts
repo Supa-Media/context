@@ -13,6 +13,7 @@ export interface FakeThread {
   closed?: boolean;
   unread?: boolean;
   source?: AskRow["source"];
+  progress?: true;
   approval?: boolean;
   looked?: AskRow["looked"];
   /** Oldest first. */

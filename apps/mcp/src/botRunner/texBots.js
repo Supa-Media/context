@@ -34,7 +34,8 @@ import { callToolForSession } from "../tools/session.js";
 import { runnerCard } from "./cards.js";
 import { bindRetried, mailPause, openForBot, pauseManager } from "./gate.js";
 import { noticeToPerson } from "./notices.js";
-import { cardOnTex, flagOnTex, texRunsBots } from "./onTex.js";
+import { callComputers } from "./machineRun.js";
+import { cardOnOurModels, flagOnTex, onTexFor, texRunsBots } from "./onTex.js";
 import { botOfClient } from "./runClient.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
@@ -99,7 +100,7 @@ async function openTexBot(env, who, tools) {
     return { why };
   };
   if (!flagOnTex(session)) return refuse("off");
-  if (!cardOnTex(card)) return refuse("runner");
+  if (!onTexFor(card, session)) return refuse("runner");
   if (String(card.props?.paused) === "true") return refuse("paused");
   if (who.userId !== undefined && session.actorUserId !== who.userId) return refuse("not_their_run");
   if (who.path !== undefined && card.path !== who.path) return refuse("another_bot");
@@ -163,6 +164,11 @@ export async function giveToTex(call, env, deps = {}) {
   const asked = await openTexBot(env, call, tools);
   if (asked.why !== undefined) return say(TODAYS_PATH.includes(asked.why) ? "today" : asked.why === "paused" ? "taken" : "not_taken", asked.why);
   const { opened, end } = asked;
+  // The same for a run its computer had going the old way when the bot moved.
+  if (!cardOnOurModels(opened.card) && (await computerAtWork(deps.computers ?? callComputers, env, workspaceId, bot))) {
+    await end();
+    return say("not_taken", "computer_at_work");
+  }
   if (call.wait === true && (await nothingGoing(env, workspaceId, bot, deps.timeoutMs ?? TEX_TIMEOUT_MS))) {
     await end();
     return say("wait");
@@ -227,6 +233,12 @@ async function boxAtWork(env, workspaceId, bot) {
   if (!runnerBound(env)) return false;
   const status = await callRunner(env, "/status", { workspaceId, bot });
   return typeof status?.state !== "string" || BOX_AT_WORK.has(status?.state);
+}
+
+/** Whether a computer has a run of this bot going that Tex did not start, or can't say. */
+async function computerAtWork(ask, env, workspaceId, bot) {
+  const answer = await Promise.resolve(ask(env, workspaceId, { action: "status", bot })).catch(() => null);
+  return answer?.ok !== true || answer.status?.state === "running";
 }
 
 /**

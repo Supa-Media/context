@@ -126,6 +126,7 @@ export function waitingReason(reason: string | undefined): string {
   if (reason === "inUse") return "That computer is in use";
   if (reason === "notOn") return "Bots on computers aren't switched on for you yet";
   if (reason === "cloudRun") return "Its last run in Context's cloud is still finishing";
+  if (reason === "cardPrivate") return "Its card is private, so its runs can't read it. Share the card with this workspace";
   if (reason === "tool") return "That computer can't run its coding tool for it";
   return "No computer has room right now";
 }

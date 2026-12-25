@@ -72,6 +72,8 @@ export function RecipientPicker({
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const [picked, setPicked] = useState<Recipient | null>(null);
+  // The field is drawn anew once the person in it is taken off, and the cursor goes back to it.
+  const [cleared, setCleared] = useState(false);
   const [role, setRole] = useState<GrantRole>("view");
   const canMakeGroup = onCreateGroup !== undefined && groupSlug !== undefined;
   const typing = recipient.trim() !== "" && picked === null && making === null;
@@ -93,6 +95,7 @@ export function RecipientPicker({
       // share can be addressed to.
       onShare(picked.kind === "member" ? (picked.handle !== undefined ? `@${picked.handle}` : picked.label) : picked.key);
     }
+    setCleared(false);
     setPicked(null);
     setRole("view");
     setRecipient("");
@@ -120,12 +123,22 @@ export function RecipientPicker({
               <Text style={styles.chipText} numberOfLines={1}>
                 {picked.label}
               </Text>
-              <Pressable role="button" accessibilityLabel={`Remove ${picked.label}`} hitSlop={8} onPress={() => setPicked(null)}>
+              <Pressable
+                role="button"
+                accessibilityLabel={`Remove ${picked.label}`}
+                hitSlop={8}
+                style={compact ? styles.chipCloseTouch : styles.chipClose}
+                onPress={() => {
+                  setCleared(true);
+                  setPicked(null);
+                }}
+              >
                 <Icon name="close" size={14} />
               </Pressable>
             </View>
           )
         }
+        autoFocus={cleared}
         value={recipient}
         onChangeText={setRecipient}
         autoCapitalize="none"
