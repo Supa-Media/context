@@ -178,7 +178,7 @@ export class WorkspaceStore {
       const store = this.ready();
       // Every other job's next time, from the one list (`workspaceStore/dueTimes.js`): the earliest of them.
       const otherWake = () => store.due.next();
-      this.texSide = texHost(this.state, this.env, { otherWake });
+      this.texSide = texHost(this.state, this.env, { otherWake, sql: this.sql() });
     }
     return this.texSide;
   }
