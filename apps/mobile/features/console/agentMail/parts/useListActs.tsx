@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Platform, type StyleProp, type ViewStyle } from "react-native";
 import { UndoLine } from "../../../design/components/UndoLine";
 import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED, sectionsOf } from "../data/pins";
-import type { QuietActs } from "../data/quiet";
+import { mayQuiet, type QuietActs } from "../data/quiet";
 import { rowSays } from "../data/rowSays";
 import type { ChatRow, PeopleMap } from "../data/types";
 import { useSteady } from "../data/useSteady";
@@ -13,13 +13,15 @@ import { NameSection } from "./NameSection";
 /** How long the line that says where a chat went stays (UI guide, 6 motion). */
 const SAID_MS = 8_000;
 
-export function useListActs({ pins, people, onPin, quiet }: {
+export function useListActs({ pins, people, onPin, quiet, touch = false }: {
   /** The chats the reader pinned or put in a section. */
   pins: readonly ChatRow[];
   people: PeopleMap;
   /** Pinned, put in a section, or taken out of either; answers why not, where the server would not. */
   onPin: (row: ChatRow, on: boolean, section?: string) => Promise<string | null>;
   quiet: QuietActs;
+  /** On a phone: what was done is always said, since the row may be off screen, and a line over the list can be put away. */
+  touch?: boolean;
 }) {
   const [said, setSaid] = useState<{ words: string; undo?: () => void } | null>(null);
   useEffect(() => {
@@ -35,12 +37,12 @@ export function useListActs({ pins, people, onPin, quiet }: {
   const place = (each: ChatRow, on: boolean, byKey: boolean, section?: string) => {
     const was = pins.find((row) => row.chat === each.chat);
     // P puts a plain pin back. Out of a section it can't, so the line says what happened and takes it back.
-    const words = section !== undefined ? `Moved to ${section}.` : was?.filed !== undefined ? (on ? `Pinned, and out of ${was.filed}.` : `Out of ${was.filed}.`) : null;
+    const words = section !== undefined ? `Moved to ${section}.` : was?.filed !== undefined ? (on ? `Pinned, and out of ${was.filed}.` : `Out of ${was.filed}.`) : !touch ? null : on ? "Pinned to top." : "Unpinned.";
     setSaid(words === null ? null : { words, undo: () => {
       setSaid(null);
       void onPin(each, was !== undefined, was?.filed).then((problem) => problem !== null && setSaid({ words: problem }));
     } });
-    void onPin(each, on, section).then((problem) => problem !== null && setSaid({ words: words !== null && (problem === NOT_PINNED || problem === NOT_UNPINNED) ? NOT_MOVED : problem }));
+    void onPin(each, on, section).then((problem) => problem !== null && setSaid({ words: (section !== undefined || was?.filed !== undefined) && (problem === NOT_PINNED || problem === NOT_UNPINNED) ? NOT_MOVED : problem }));
     if (byKey) focusChat(each.chat);
   };
   const pin = useSteady((each: ChatRow, byKey: boolean) => place(each, !pinned.some((row) => row.chat === each.chat), byKey));
@@ -56,10 +58,21 @@ export function useListActs({ pins, people, onPin, quiet }: {
   });
   const unread = useSteady((each: ChatRow) => void quiet.unread(each).then((problem) => setSaid(problem === null ? null : { words: problem })));
   const name = useSteady((each: ChatRow, byKey: boolean) => setNaming({ row: each, byKey }));
+  /** What one chat's menu offers. */
+  const menuOf = (row: ChatRow) => {
+    const placed = pins.find((each) => each.chat === row.chat);
+    const mine = placed?.filed;
+    return {
+      pinned: placed !== undefined && mine === undefined,
+      onPin: (byKey: boolean) => pin(row, byKey),
+      sections: { names, mine, onMove: (to: string | null, byKey: boolean) => move(row, to, byKey), onNew: (byKey: boolean) => name(row, byKey) },
+      quiet: mayQuiet(row) ? { muted: row.muted === true, onMute: (byKey: boolean) => mute(row, byKey), onUnread: row.unread ? null : () => unread(row) } : undefined,
+    };
+  };
   /** What was just done, with its Undo, and the box that names a new section. */
-  const foot = ({ touch, style }: { touch: boolean; style: StyleProp<ViewStyle> }): ReactNode => (
+  const foot = ({ style }: { style: StyleProp<ViewStyle> }): ReactNode => (
     <>
-      {said === null ? null : <UndoLine message={said.words} onUndo={said.undo} touch={touch} style={style} testID="agent-mail-pin-said" undoTestID="agent-mail-pin-undo" />}
+      {said === null ? null : <UndoLine message={said.words} onUndo={said.undo ?? (touch ? () => setSaid(null) : undefined)} undoLabel={said.undo === undefined ? "OK" : "Undo"} touch={touch} style={style} testID="agent-mail-pin-said" undoTestID="agent-mail-pin-undo" />}
       {naming === null ? null : (
         <NameSection
           chat={rowSays(naming.row, people, false).name}
@@ -76,7 +89,7 @@ export function useListActs({ pins, people, onPin, quiet }: {
       )}
     </>
   );
-  return { pinned, sections, names, pin, move, mute, unread, name, foot };
+  return { pinned, sections, names, pin, move, mute, unread, name, menuOf, foot };
 }
 
 /** The keyboard goes with a chat it moved, once the chat is drawn in its new place. */

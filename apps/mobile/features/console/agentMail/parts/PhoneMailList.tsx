@@ -14,15 +14,16 @@ import { PhoneRow, PhoneSection, PhoneTitle } from "../../phoneShell/PhoneRow";
 import { useBotStates } from "../data/botState";
 import { namesOf, seatLine, shownSides, useBotCards } from "../data/names";
 import { sectionsOf, unpinned } from "../data/pins";
-import { mayQuiet, type QuietActs } from "../data/quiet";
+import type { QuietActs } from "../data/quiet";
 import { rowSays } from "../data/rowSays";
 import type { Listed } from "../data/store";
 import type { AskRow, ChatRow, MailParty, PeopleMap } from "../data/types";
 import { nameOf, rowTime } from "../data/words";
 import { DidNotLoad } from "./Bits";
-import { ChatActs, type Holds } from "./ChatActs";
+import { ChatActs, NOT_HELD, type Holds } from "./ChatActs";
 import { ChatFace, TexFace } from "./Faces";
 import type { TexTile } from "./MailList";
+import { rowFor } from "./usePhoneChat";
 import { useListActs } from "./useListActs";
 
 /** How many asks the list leads with; the rest are behind one row. */
@@ -108,25 +109,9 @@ export function PhoneMailList({
   const lines = useMemo(() => phoneMailLines({ asks: asks ?? [], waiting, tex: tex !== null, pins, rows: list.rows ?? [] }), [asks, waiting, tex, pins, list.rows]);
   const face = (parties: readonly MailParty[]) => <ChatFace parties={parties} size={FACE} ground={colors.ground} />;
 
-  const { names, pin, move, mute, unread, name, foot } = useListActs({ pins, people, onPin, quiet });
-  const placed = new Map(pins.map((row) => [row.chat, row]));
+  const { menuOf, foot } = useListActs({ pins, people, onPin, quiet, touch: true });
   /** Held, it offers what the three dots do on a computer. */
-  const held = (row: ChatRow, says: string, children: (holds: Holds) => ReactNode) => {
-    const filed = placed.get(row.chat)?.filed;
-    return (
-      <ChatActs
-        chat={row.chat}
-        name={says}
-        pinned={placed.has(row.chat) && filed === undefined}
-        onPin={(byKey) => pin(row, byKey)}
-        sections={{ names, mine: filed, onMove: (to, byKey) => move(row, to, byKey), onNew: (byKey) => name(row, byKey) }}
-        quiet={mayQuiet(row) ? { muted: row.muted === true, onMute: (byKey) => mute(row, byKey), onUnread: row.unread ? null : () => unread(row) } : undefined}
-        dots={null}
-      >
-        {children}
-      </ChatActs>
-    );
-  };
+  const held = (row: ChatRow, says: string, children: (holds: Holds) => ReactNode) => <ChatActs chat={row.chat} name={says} {...menuOf(row)} dots={null}>{children}</ChatActs>;
 
   const draw = (line: Line) => {
     if (line.draw === "head") return <PhoneSection>{line.words}</PhoneSection>;
@@ -134,7 +119,10 @@ export function PhoneMailList({
     if (line.draw === "tex") return <PhoneRow mark={<TexFace size={FACE} />} title="Tex" sub={tex?.waiting ? "Tex needs your yes" : tex?.working ? "Working on it" : "Ask anything"} waits={tex?.waiting === true} onPress={onTex} testID="phone-mail-tex" />;
     if (line.draw === "ask") {
       const from: MailParty = people[line.ask.from] ?? { id: line.ask.from, name: nameOf(line.ask.from, people), seat: "", kind: "person" };
-      return <PhoneRow mark={face([from])} title={namesOf([from])} aside={seatLine(from)} sub={line.ask.topic || "Has a question"} waits strong end={rowTime(line.ask.since, now)} onPress={() => onAsk(line.ask)} testID={`phone-mail-ask-${line.ask.ask}`} />;
+      const asks = (holds: Holds) => <PhoneRow mark={face([from])} title={namesOf([from])} aside={seatLine(from)} sub={line.ask.topic || "Has a question"} waits strong end={rowTime(line.ask.since, now)} onPress={() => onAsk(line.ask)} busy={holds.over} onLongPress={holds.onLongPress} delayLongPress={holds.delayLongPress} testID={`phone-mail-ask-${line.ask.ask}`} />;
+      const { chat } = line.ask;
+      // One asked on a page has no chat to do anything to.
+      return chat === null ? asks(NOT_HELD) : held(rowFor(chat, line.ask.with ?? [from], [...pins, ...(list.rows ?? [])], line.ask.since), namesOf([from]), asks);
     }
     const says = rowSays(line.row, people, shownSides(line.row.with).length === 1);
     return held(line.row, says.name, (holds) => (
@@ -146,6 +134,7 @@ export function PhoneMailList({
         strong={line.row.unread || says.unread !== null}
         end={rowTime(line.row.last_at, now)}
         endMark={line.row.muted === true ? <Icon name="bellOff" size={16} color={colors.muted} /> : undefined}
+        busy={holds.over}
         onLongPress={holds.onLongPress}
         delayLongPress={holds.delayLongPress}
         label={says.label}
@@ -173,7 +162,7 @@ export function PhoneMailList({
         }
         testID="agent-mail-rows"
       />
-      <View style={[styles.foot, { bottom: barGapFor(insets.bottom) + layout.phoneTabBar + space.x1 }]} pointerEvents="box-none">{foot({ touch: true, style: styles.said })}</View>
+      <View style={[styles.foot, { bottom: barGapFor(insets.bottom) + layout.phoneTabBar + space.x1 }]} pointerEvents="box-none">{foot({ style: styles.said })}</View>
       <HeadFade padded />
       <View style={styles.top} pointerEvents="box-none">
         <View style={styles.grow} pointerEvents="none" />

@@ -8,7 +8,9 @@
  * Sabotage, each confirmed to fail a case here:
  *  1. `onLongPress` not given to `PhoneRow` → "a chat held";
  *  2. `foot` not drawn by `PhoneMailList` → "a chat held";
- *  3. `more` not drawn by `PhoneChatHead` → "an open topic".
+ *  3. `more` not drawn by `PhoneChatHead` → "an open topic" and "an open chat";
+ *  4. the ask rows not held → "a chat that waits on the reader";
+ *  5. no OK on a line with no Undo → "what didn't happen".
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -24,6 +26,7 @@ import { MailApp } from "../../features/console/agentMail/MailApp";
 import type { FakeMail } from "../../features/console/agentMail/fake/api";
 import { chatOf, ME } from "../../features/console/agentMail/fake/people";
 import { peopleMail } from "../../features/console/agentMail/fake/pinned";
+import { NOT_MUTED } from "../../features/console/agentMail/data/quiet";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { LONG_PRESS_MS } from "../../features/console/files/rowInteractionContract";
 import { PhoneShellProvider, type PhoneShellApi } from "../../features/console/phoneShell/PhoneShellContext";
@@ -33,6 +36,7 @@ let root: Root;
 let host: HTMLElement;
 let mail: FakeMail;
 const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const REGATTA = [ME, "marlow", "quill"].join("--");
 const settle = (ms = 30) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
 const press = async (id: string) => {
   await act(async () => void find(id)!.click());
@@ -79,6 +83,45 @@ test("a chat held is pinned, moved or muted from its menu, and the list says so 
   expect(find(row("isla"))!.getAttribute("aria-label")).not.toMatch(/Muted/);
 });
 
+test("a chat that waits on the reader has the same menu from its row", async () => {
+  const ask = document.querySelector<HTMLElement>('[data-testid^="phone-mail-ask-"]')!.dataset.testid!;
+  await hold(ask);
+  await press("agent-mail-pin");
+  expect(find("agent-mail-pin-said")!.textContent).toBe("Pinned to top.Undo");
+  expect(mail.asked.some((each) => each.startsWith("pin:"))).toBe(true);
+});
+
+test("what didn't happen is said until it is put away", async () => {
+  mail.api.mute = async () => NOT_MUTED;
+  await hold(row("isla"));
+  await press("agent-mail-chat-mute");
+  expect(find("agent-mail-pin-said")!.textContent).toBe(`${NOT_MUTED}OK`);
+  await press("agent-mail-pin-undo");
+  expect(find("agent-mail-pin-said")).toBeNull();
+});
+
+test("an open chat has the menu in its head, with no holding, and its name still opens who they are", async () => {
+  await press(`agent-mail-chat-${REGATTA}`);
+  expect(find("agent-mail-chat-more")!.getAttribute("aria-haspopup")).toBe("menu");
+  await press("agent-mail-chat-more");
+  await press("agent-mail-section");
+  await press("agent-mail-section-new");
+  const box = document.querySelector<HTMLInputElement>('[data-testid^="agent-mail-section-name"]');
+  expect(box).not.toBeNull();
+  await act(async () => void box!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  await settle();
+  await press("agent-mail-who");
+  expect(find("agent-mail-details")).not.toBeNull();
+  // From a chat that opens straight on its one topic, this is the way to the same menu.
+  await press("agent-mail-chat-more");
+  await press("agent-mail-chat-mute");
+  await settle();
+  expect(mail.asked).toContain(`mute:${REGATTA}`);
+  expect(find("agent-mail-pin-said")!.textContent).toBe("Regatta week is muted.Undo");
+  await press("agent-mail-details-close");
+  expect(find("agent-mail-head-muted")).not.toBeNull();
+});
+
 test("an open topic's ••• is in its head beside Mark done, and mutes it there", async () => {
   await press(document.querySelector<HTMLElement>('[data-testid^="phone-mail-ask-"]')!.dataset.testid!);
   expect(find("agent-mail-close")).not.toBeNull();
@@ -88,4 +131,5 @@ test("an open topic's ••• is in its head beside Mark done, and mutes it th
   await settle();
   expect(mail.asked.some((each) => each.startsWith("mute:"))).toBe(true);
   expect(find("agent-mail-ask-said")!.textContent).toContain("Muted.");
+  expect(find("agent-mail-head-muted")).not.toBeNull();
 });

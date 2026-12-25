@@ -75,6 +75,7 @@ export function PhoneRow({
       onPressIn={onIntent}
       onLongPress={onLongPress}
       delayLongPress={delayLongPress}
+      {...(onLongPress === undefined ? {} : { accessibilityActions: [{ name: "more", label: "More" }], onAccessibilityAction: onLongPress })}
       accessibilityRole={picked === undefined ? "button" : "checkbox"}
       aria-checked={picked}
       accessibilityLabel={label ?? [title, aside, waits ? `Waiting on you: ${sub}` : sub, typeof end === "string" ? end : ""].filter(Boolean).join(", ")}

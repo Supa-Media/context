@@ -152,9 +152,12 @@ function personRow(ctx, seat) {
     const chat = reader.chats.of(row.note_id, row.chat);
     if (!known.has(chat)) known.set(chat, chatNotes(ctx, chat));
   }
+  // They may have signed a line in the reader's chat with someone else: that one is not theirs.
+  const isWith = (id) => id === seat.actor || reader.seatFor(id)?.id === seat.id;
   for (const [chat, notes] of known) {
     if (notes.length === 0) continue;
     const sides = withOf(ctx, chat, notes);
+    if (!sides.parties.every(isWith)) continue;
     if (groupIn(notes) === null && sides.parties.length === 1 && isInbox(ctx, chat, notes, sides)) return chatOf(ctx, chat, notes, sides);
   }
   return pair === null ? null : quietRow(ctx, pair, section);
@@ -181,14 +184,19 @@ export function pinnedRows(ctx, rows = []) {
   });
 }
 
-/** The reader's people none of these rows is with, each as a row of its own. */
+/** The reader's people none of these rows is with, each as a row of its own: one for whoever holds several of the positions, the one with the newest mail. */
 function otherPeople(ctx, rows) {
   const { reader } = ctx;
   if (reader.person === null) return [];
-  const there = new Set(rows.filter((row) => row.section !== "others").map((row) => reader.seatFor(row.with[0]?.id)?.id));
-  return reader.seats
-    .filter((seat) => reader.yours.has(seat.id) && !there.has(seat.id) && isShown(ctx, seat))
-    .flatMap((seat) => personRow(ctx, seat) ?? []);
+  const there = new Set(rows.filter((row) => row.section !== "others").map((row) => reader.seatFor(row.with[0]?.id)?.actor));
+  const found = new Map();
+  for (const seat of reader.seats) {
+    if (!reader.yours.has(seat.id) || there.has(seat.actor) || !isShown(ctx, seat)) continue;
+    const row = personRow(ctx, seat);
+    const had = found.get(seat.actor);
+    if (row !== null && (had === undefined || (row.last_at ?? 0) > (had.last_at ?? 0))) found.set(seat.actor, row);
+  }
+  return [...found.values()];
 }
 
 /**

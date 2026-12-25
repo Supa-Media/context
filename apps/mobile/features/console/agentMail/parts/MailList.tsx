@@ -117,7 +117,7 @@ export function MailList({
   const expect = useSteady((each: ChatRow) => onExpect?.(each));
   const known = peopleKnown();
   const drawn = useRows();
-  const { pinned, sections, names, pin, move, mute, unread, name, foot } = useListActs({ pins, people, onPin, quiet });
+  const { pinned, sections, names, pin, move, mute, unread, name, foot } = useListActs({ pins, people, onPin, quiet, touch: look.compact });
   const row = (each: ChatRow, at: number, seat = shared.has(each.chat)) =>
     at >= drawn ? null : <ChatLine key={each.chat} faces={faces} row={each} people={people} known={known} seat={seat} now={now} on={open === each.chat} onChat={press} onExpect={expect} onPin={pin} names={names} onMove={move} onNew={name} onMute={mute} onUnread={unread} />;
   /** One the reader put where it is, in either view. */
@@ -233,7 +233,7 @@ export function MailList({
           </>
         )}
       </ScrollView>
-      {foot({ touch: look.compact, style: styles.said })}
+      {foot({ style: styles.said })}
       {faces ? <FaceKeys onFind={onFind} onNew={onNew} /> : null}
       {look.compact ? (
         <View style={styles.keys}>

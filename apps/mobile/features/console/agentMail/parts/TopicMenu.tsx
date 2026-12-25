@@ -53,7 +53,7 @@ export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, 
   if (list.length === 0) return null;
   return (
     <View ref={trigger.ref} style={{ alignSelf: "center" }}>
-      {phone ? <CapsuleKey icon="more" label={`More for ${topic}`} onPress={() => trigger.measure(setMenu)} testID="agent-mail-topic-more" /> : <Button kind="icon" size="sm" label={`More for ${topic}`} tip="More" hasPopup="menu" expanded={menu !== null || hand !== null || when !== null} onPress={() => trigger.measure(setMenu)} icon={({ color }) => <Icon name="more" size={16} color={color} />} testID="agent-mail-topic-more" />}
+      {phone ? <CapsuleKey icon="more" label={`More for ${topic}`} expanded={menu !== null || hand !== null || when !== null} onPress={() => trigger.measure(setMenu)} testID="agent-mail-topic-more" /> : <Button kind="icon" size="sm" label={`More for ${topic}`} tip="More" hasPopup="menu" expanded={menu !== null || hand !== null || when !== null} onPress={() => trigger.measure(setMenu)} icon={({ color }) => <Icon name="more" size={16} color={color} />} testID="agent-mail-topic-more" />}
       {menu === null ? null : (
         <Menu<Item>
           items={list}
