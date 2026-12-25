@@ -123,6 +123,10 @@ impl Runs {
         if !a.from_owner || crate::confine::needed(a) {
             return;
         }
+        // A run on a server always has its environment's network rule. None is a mistake, not every website.
+        if self.server && a.environment.is_none() {
+            return;
+        }
         // One forwarder a run, ever.
         if self.runs.contains_key(&a.run_id) {
             return;

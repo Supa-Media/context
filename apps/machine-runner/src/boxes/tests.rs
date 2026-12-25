@@ -44,6 +44,8 @@ fn an_environment_is_only_taken_in_a_box() {
     let nearly_none = assign(json!({ "environment": { "network": "full" } }));
     assert!(turned_away(&nearly_none, false));
     assert!(!turned_away(&assign(json!({})), false));
+    // Threat: "a run comes without its network rule, and reaches everything".
+    assert!(turned_away(&assign(json!({})), true));
 }
 
 #[test]

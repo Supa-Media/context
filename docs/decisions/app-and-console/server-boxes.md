@@ -32,10 +32,11 @@ bots; what differs is `service install --system --server`, which root writes in 
   never on the server. The tool starts at once and the rest goes on beside it, so an answer never waits for a setup
   script: `/tmp/prepared` says how it went once it is over. A variable never replaces one the run already has.
 - **The environment's network rule is a wall here.** `none`, a list or everything, held by the forwarder, which is the only
-  way out. It lets a connection through only when the connection's own first message names the website that was asked
-  for (`src/forwarder/name.rs`), and refuses one that hides its name. Playwright's headless shell always does, so a bot
-  opens an allowed website in the whole browser. Context and the websites of the environment's logins are reached under
-  any rule. A computer without boxes is sent no environment and refuses one: there the rule would only be a request.
+  way out. One address can answer for many websites, so under a rule the forwarder opens each connection and passes on
+  only requests for the website it was made for (`src/forwarder/inside.rs`). It checks the website's certificate itself.
+  The price: no WebSockets, no HTTP/2, and a browser there has to be told to trust it. Context and the websites of the
+  environment's logins are reached under any rule. A server refuses a run without an environment. A computer without
+  boxes is sent no environment and refuses one: there the rule would only be a request.
 - **Only the conversation stays, for a week**, for the box that carries it on, one at a time. Everything else a run
   wrote is deleted as it ends. Work is kept where other people can see it: in Context or on a branch.
   When the server leaves Context, every box is ended and then every conversation deleted, in the bots' account

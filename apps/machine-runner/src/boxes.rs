@@ -77,9 +77,10 @@ pub fn refused(a: &Assign) -> bool {
 
 /// Whether this computer can't take the run, `boxed` or not. An environment brings a script and a network rule. They are
 /// only for a box: elsewhere the script would run on somebody's computer, and nothing would hold the run to the rule.
+/// And a box takes no run without one: a rule that is missing must not mean every website.
 pub fn turned_away(a: &Assign, boxed: bool) -> bool {
     if boxed {
-        refused(a)
+        refused(a) || a.environment.is_none()
     } else {
         a.environment.is_some()
     }

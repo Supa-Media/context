@@ -22,13 +22,6 @@ RUN npm install -g @anthropic-ai/claude-code@2 @openai/codex@0.180.0 pnpm@10 pla
   && npm cache clean --force \
   && rm -rf /var/lib/apt/lists/* /tmp/*
 
-# Under a network rule the forwarder has to read which website a connection is for (src/forwarder/name.rs), so the browser
-# doesn't hide it. Only the whole browser reads this file, not Playwright's headless shell: bots are told so.
-RUN for browser in chromium opt/chrome_for_testing; do \
-    mkdir -p "/etc/$browser/policies/managed" \
-    && echo '{"EncryptedClientHelloEnabled": false}' > "/etc/$browser/policies/managed/network-rule.json" || exit 1; \
-  done
-
 # Node 22 beside the default 24, as on the bot runner: `with-node22 <command>`.
 RUN arch="$(dpkg --print-architecture | sed s/amd64/x64/)" \
   && file="node-v22.24.0-linux-$arch.tar.gz" \

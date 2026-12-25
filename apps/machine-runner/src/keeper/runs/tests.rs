@@ -198,7 +198,6 @@ async fn a_newer_assignment_takes_back_the_one_before() {
 #[test]
 fn a_forwarder_is_held_to_the_assignments_network_rule() {
     let rules = [
-        (json!(null), None),
         (json!({ "network": "full", "hosts": ["a.example"] }), None),
         (
             json!({ "network": "none", "hosts": ["a.example"] }),
@@ -218,4 +217,14 @@ fn a_forwarder_is_held_to_the_assignments_network_rule() {
         };
         assert_eq!(*only, wanted, "{environment}");
     }
+    // Without one a server opens nothing. A person's own computer is sent none, and holds no run to a rule.
+    let (mut t, _d) = table(true);
+    t.context_said(&assign("run_1", json!({})));
+    assert!(!t.runs.contains_key("run_1"));
+    let (mut t, _d) = table(false);
+    t.context_said(&assign("run_1", json!({})));
+    assert!(matches!(
+        &t.runs["run_1"].is,
+        Is::Assigned { only: None, .. }
+    ));
 }

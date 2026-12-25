@@ -6,7 +6,9 @@
 //! here, with a certificate authority made for the run, and sent to Context
 //! signed with the machine's key. Context checks the run, adds the login and
 //! passes it on, so the login is never on this computer. Every other website
-//! passes straight through, unopened.
+//! passes straight through, unopened, unless the run has a network rule: then
+//! it is opened too, to hold the run to the websites the rule names
+//! (`inside.rs`).
 //!
 //! Nothing that passes is logged, kept or written to disk: not an address, not
 //! a header, not an error's words. Dropping the `Forwarder` closes the port and
@@ -29,7 +31,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio_rustls::TlsAcceptor;
 
-mod name;
+mod inside;
 
 /// Signs with the machine's key. Only the text built in `signing_text` ever reaches it.
 pub type Sign = Arc<dyn Fn(&[u8]) -> [u8; 64] + Send + Sync>;
@@ -120,6 +122,8 @@ struct Shared {
     password: String,
     tls: TlsAcceptor,
     client: reqwest::Client,
+    /// How the websites of a network rule are opened. Without a rule nothing is.
+    inside: Option<inside::Inside>,
 }
 
 pub async fn open(spec: Spec) -> io::Result<Forwarder> {
@@ -140,7 +144,15 @@ pub async fn open(spec: Spec) -> io::Result<Forwarder> {
 /// What every connection of the run needs, and the certificate authority the run is to trust.
 fn ready(mut spec: Spec) -> io::Result<(Shared, String)> {
     check(&mut spec)?;
-    let (tls, ca_pem) = certificates(&spec.hosts, spec.ends_at_ms).map_err(io::Error::other)?;
+    let (authority, ca_pem) =
+        Authority::new(&opened_names(&spec), spec.ends_at_ms).map_err(io::Error::other)?;
+    let tls = authority
+        .acceptor(spec.hosts.clone())
+        .map_err(io::Error::other)?;
+    let inside = match spec.only {
+        Some(_) => Some(inside::Inside::new(authority)?),
+        None => None,
+    };
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(PATIENCE)
@@ -151,6 +163,7 @@ fn ready(mut spec: Spec) -> io::Result<(Shared, String)> {
         spec,
         tls,
         client,
+        inside,
     };
     Ok((shared, ca_pem))
 }
@@ -196,58 +209,85 @@ fn plain_host(host: &str) -> Option<String> {
     ok.then_some(host)
 }
 
-/// A certificate authority for this run alone, good for its websites alone, and one certificate signed by it.
-fn certificates(hosts: &[String], ends_at_ms: u64) -> Result<(TlsAcceptor, String), String> {
-    use rcgen::{
-        BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, GeneralSubtree, IsCa,
-        Issuer, KeyPair, KeyUsagePurpose, NameConstraints,
-    };
-    let said = |e: rcgen::Error| e.to_string();
-    let from = time::OffsetDateTime::now_utc() - time::Duration::days(1);
-    let to = time::OffsetDateTime::from_unix_timestamp((ends_at_ms / 1000) as i64)
-        .map_err(|e| e.to_string())?
-        + time::Duration::days(1);
+/// Every website this may open, each a name that also covers what is under it.
+fn opened_names(spec: &Spec) -> Vec<String> {
+    let mut names = spec.hosts.clone();
+    if let Some(only) = &spec.only {
+        let home = reqwest::Url::parse(&spec.endpoint).ok();
+        let home = home.and_then(|h| h.host_str().map(str::to_string));
+        names.extend(home.filter(|h| h.contains('.') && h.parse::<IpAddr>().is_err()));
+        names.extend(only.iter().map(|n| n.trim_start_matches("*.").to_string()));
+    }
+    names
+}
 
-    let ca_key = KeyPair::generate().map_err(said)?;
-    let mut ca = CertificateParams::default();
-    ca.not_before = from;
-    ca.not_after = to;
-    ca.distinguished_name = rcgen::DistinguishedName::new();
-    ca.distinguished_name
-        .push(DnType::CommonName, "Context, for one run on this computer");
-    ca.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
-    ca.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    ca.name_constraints = Some(NameConstraints {
-        permitted_subtrees: hosts.iter().cloned().map(GeneralSubtree::DnsName).collect(),
-        excluded_subtrees: vec![],
-    });
-    let ca_cert = ca.self_signed(&ca_key).map_err(said)?;
-    let issuer = Issuer::new(ca, ca_key);
+/// A certificate authority for this run alone, good for its websites alone.
+struct Authority {
+    issuer: rcgen::Issuer<'static, rcgen::KeyPair>,
+    from: time::OffsetDateTime,
+    to: time::OffsetDateTime,
+}
 
-    let key = KeyPair::generate().map_err(said)?;
-    let mut leaf = CertificateParams::new(hosts.to_vec()).map_err(said)?;
-    leaf.not_before = from;
-    leaf.not_after = to;
-    leaf.distinguished_name = rcgen::DistinguishedName::new();
-    leaf.distinguished_name
-        .push(DnType::CommonName, "Context forwarder");
-    leaf.use_authority_key_identifier_extension = true;
-    leaf.key_usages = vec![KeyUsagePurpose::DigitalSignature];
-    leaf.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    let cert = leaf.signed_by(&key, &issuer).map_err(said)?;
+impl Authority {
+    /// It, and its certificate for the run to trust.
+    fn new(names: &[String], ends_at_ms: u64) -> Result<(Self, String), String> {
+        use rcgen::{
+            BasicConstraints, CertificateParams, DnType, GeneralSubtree, IsCa, Issuer, KeyPair,
+            KeyUsagePurpose, NameConstraints,
+        };
+        let said = |e: rcgen::Error| e.to_string();
+        let from = time::OffsetDateTime::now_utc() - time::Duration::days(1);
+        let to = time::OffsetDateTime::from_unix_timestamp((ends_at_ms / 1000) as i64)
+            .map_err(|e| e.to_string())?
+            + time::Duration::days(1);
 
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut config = rustls::ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| e.to_string())?
-        .with_no_client_auth()
-        .with_single_cert(
-            vec![cert.der().clone()],
-            rustls::pki_types::PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
-        )
-        .map_err(|e| e.to_string())?;
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Ok((TlsAcceptor::from(Arc::new(config)), ca_cert.pem()))
+        let ca_key = KeyPair::generate().map_err(said)?;
+        let mut ca = CertificateParams::default();
+        ca.not_before = from;
+        ca.not_after = to;
+        ca.distinguished_name = rcgen::DistinguishedName::new();
+        ca.distinguished_name
+            .push(DnType::CommonName, "Context, for one run on this computer");
+        ca.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
+        ca.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        ca.name_constraints = Some(NameConstraints {
+            permitted_subtrees: names.iter().cloned().map(GeneralSubtree::DnsName).collect(),
+            excluded_subtrees: vec![],
+        });
+        let ca_cert = ca.self_signed(&ca_key).map_err(said)?;
+        let issuer = Issuer::new(ca, ca_key);
+        Ok((Self { issuer, from, to }, ca_cert.pem()))
+    }
+
+    /// The website's end of a connection, with one certificate for these names.
+    fn acceptor(&self, names: Vec<String>) -> Result<TlsAcceptor, String> {
+        use rcgen::{CertificateParams, DnType, ExtendedKeyUsagePurpose, KeyPair, KeyUsagePurpose};
+        let said = |e: rcgen::Error| e.to_string();
+        let key = KeyPair::generate().map_err(said)?;
+        let mut leaf = CertificateParams::new(names).map_err(said)?;
+        leaf.not_before = self.from;
+        leaf.not_after = self.to;
+        leaf.distinguished_name = rcgen::DistinguishedName::new();
+        leaf.distinguished_name
+            .push(DnType::CommonName, "Context forwarder");
+        leaf.use_authority_key_identifier_extension = true;
+        leaf.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+        leaf.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+        let cert = leaf.signed_by(&key, &self.issuer).map_err(said)?;
+
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let mut config = rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| e.to_string())?
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![cert.der().clone()],
+                rustls::pki_types::PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
+            )
+            .map_err(|e| e.to_string())?;
+        config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        Ok(TlsAcceptor::from(Arc::new(config)))
+    }
 }
 
 async fn accept(listener: TcpListener, shared: Arc<Shared>) {
@@ -296,24 +336,17 @@ async fn connection(mut stream: TcpStream, shared: Arc<Shared>) {
         return say(&mut stream, "403 Forbidden").await;
     }
     match reach(&host, port, shared.spec.server).await {
-        Some(website) if !came_back(&website) => {
-            let name = shared.spec.only.is_some().then_some(host.as_str());
-            through(stream, website, name).await
-        }
+        Some(website) if !came_back(&website) => match &shared.inside {
+            Some(inside) => inside.serve(stream, website, &host, port).await,
+            None => through(stream, website).await,
+        },
         _ => say(&mut stream, "502 Bad Gateway").await,
     }
 }
 
-/// A website that is not one of the run's: what it and the program say to each other, as it is. With a `name`, only
-/// once the connection itself is for that website (`name.rs`).
-async fn through(mut stream: TcpStream, mut website: TcpStream, name: Option<&str>) {
+/// A website that is not one of the run's: what it and the program say to each other, as it is.
+async fn through(mut stream: TcpStream, mut website: TcpStream) {
     say(&mut stream, "200 Connection established").await;
-    if let Some(name) = name {
-        let named = name::is(&mut stream, &mut website, name);
-        if !matches!(tokio::time::timeout(PATIENCE, named).await, Ok(Some(()))) {
-            return;
-        }
-    }
     let _ = tokio::io::copy_bidirectional(&mut stream, &mut website).await;
 }
 

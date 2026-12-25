@@ -652,7 +652,7 @@ async fn any_other_website_passes_through_unopened() {
     let (stream, _) = near.accept().await.unwrap();
     let out = TcpStream::connect(to).await.unwrap();
     let (mut there, _) = website.accept().await.unwrap();
-    let going = tokio::spawn(through(stream, out, None));
+    let going = tokio::spawn(through(stream, out));
     let head = read_head(&mut s).await.unwrap();
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
     s.write_all(b"not opened").await.unwrap();

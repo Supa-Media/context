@@ -22,10 +22,19 @@ const FILE: &str = "environment.json";
 /// `$at` is `/tmp`, where the bot is told to look, whatever a variable of the environment's says (`TMPDIR`).
 const PREPARE: &str = r#"
 [ -e "$at/prepared" ] && exit 0
+taken=
+how=
 mkdir -p "$HOME/work"
 while IFS= read -r repo; do
   [ -z "$repo" ] && continue
   to="$HOME/work/${repo##*/}"
+  case "$taken" in *"/${repo##*/}/"*)
+    how="${how}not cloned: $repo
+"
+    echo "not cloned: $repo, because an earlier one has its name"
+    continue ;;
+  esac
+  taken="$taken/${repo##*/}/"
   [ -e "$to" ] && continue
   rm -rf "$to.part"
   if timeout 300 git clone --depth 1 --quiet -- "https://github.com/$repo.git" "$to.part"; then
@@ -39,7 +48,7 @@ while IFS= read -r repo; do
 done <<< "$REPOS"
 if [ -n "$SETUP" ]; then
   printf '%s\n' "$SETUP" > "$at/setup.sh"
-  (cd "$HOME/work" && unset REPOS SETUP && timeout --kill-after=10 600 env -u at bash "$at/setup.sh")
+  (cd "$HOME/work" && unset REPOS SETUP taken how && timeout --kill-after=10 600 env -u at bash "$at/setup.sh")
   code=$?
   [ $code -ne 0 ] && how="${how}setup failed: $code
 "
@@ -139,6 +148,10 @@ mod tests {
         assert_eq!(seen, "hello\nnone\n");
         let asked = std::fs::read_to_string(home.join("asked")).unwrap();
         assert!(asked.contains("--depth 1 --quiet -- https://github.com/acme/site.git"));
+        // Two of one name have one folder between them: the first keeps it, and the other is told.
+        let d = tempfile::tempdir().unwrap();
+        let said = prepared(d.path(), "acme/site\nother/site", "");
+        assert_eq!(said, "not cloned: other/site\n");
         // Codex's next turn is another box with the same folders.
         std::fs::remove_file(home.join("work/seen")).unwrap();
         assert_eq!(prepared(home, "acme/site", setup), "ok\n");
