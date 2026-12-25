@@ -23,7 +23,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { rulesOf } from "./machines.js";
-import { checkKey, delivered, progress, runnerAnswers, skipped } from "./nodeRuns.js";
+import { checkKey, delivered, failures, progress, runnerAnswers, skipped } from "./nodeRuns.js";
 
 const { PROTOCOL_VERSION, parseRunnerFrame, helloSigningText } = protocol;
 
@@ -230,12 +230,13 @@ export function machineSockets(state, sql, machines, deps = {}) {
         if (message.planLimited === true && machine?.limits.pauseNearPlanLimit) {
           machines.seen(machineId, { pausedUntil: Number.isSafeInteger(message.planResetsAt) ? message.planResetsAt : now() + 60 * 60 * 1000 });
         }
-        await runEvent(machineId, message.runId, { kind: "usage", wallMs: message.wallMs, planLimited: message.planLimited === true }, { wallMs: message.wallMs, tokens: message.tokens ?? null });
+        await runEvent(machineId, message.runId, { kind: "usage", wallMs: message.wallMs, planLimited: message.planLimited === true }, { wallMs: message.wallMs, tokens: message.tokens ?? null, ...(message.busy === true ? progress(machines.run(message.runId), now()) : {}) });
         return;
       }
       case "result": {
         const result = { outcome: message.outcome, answer: message.answer ?? "", session: message.session ?? null, lastStep: message.lastStep ?? null, wallMs: message.wallMs, error: message.error ?? null, branch: message.branch ?? null };
-        await runEvent(machineId, message.runId, { kind: "result", ...result }, { result, ...(result.session ? { session: result.session } : {}), ...skipped(machines.run(message.runId), message.lastStep) }, "ended");
+        const held = machines.run(message.runId);
+        await runEvent(machineId, message.runId, { kind: "result", ...result }, { result, ...(result.session ? { session: result.session } : {}), ...skipped(held, message.lastStep), ...failures(held, message) }, "ended");
         return;
       }
       case "delivered":

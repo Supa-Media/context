@@ -23,6 +23,7 @@ import { commentHost } from "../comments/extension";
 import { avatar, button, el } from "../comments/dom";
 import { foldedSummary, mailBody, positionTitles, recipientLabel, recipients, senderLabel, timeLabel, type MailInline } from "./model";
 import { PHONE_READER_MAX } from "../mockFrame/device";
+import { isComposing } from "../../../engine/composing";
 
 export interface ParsedMail {
   block: CommentsBlock | null;
@@ -169,7 +170,7 @@ class MailWidget extends WidgetType {
     };
     input.addEventListener("keydown", (event) => {
       event.stopPropagation();
-      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      if (event.key === "Enter" && !event.shiftKey && !isComposing(event)) {
         event.preventDefault();
         send();
       }

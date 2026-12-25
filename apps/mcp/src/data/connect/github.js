@@ -21,7 +21,8 @@
  *   `count(github/workflow-runs.started where deploy = yes and conclusion = failure)` counts every failed production
  *   deploy of every repository read. A failed deploy refused at its gate job (`GATE_JOBS`: Tex's "What this deploy
  *   includes") says `refused` "yes", read once from the run's jobs; every other failed deploy says "no". Failed deploys
- *   are that count `and refused != yes`, and refused ones a count of their own `where refused = yes`. Kept 14 days (30 until 2026-12-10, when 30 days of rows passed the 5 MB sheet write cap): a busy repository runs thousands a week.
+ *   are that count `and refused != yes`, and refused ones a count of their own `where refused = yes`. Kept 14 days (30 until 2026-12-10, when 30 days of rows passed the 5 MB sheet write cap), and `thinRuns` keeps the
+ *   busiest workflows' newest runs only once the sheet is full: a busy repository runs thousands a day.
  *
  * `deployed` is when the first production release that ships the pull request's merge finished successfully, so
  * "open to live" is `deployed - opened`. A release is a successful run of the top-level release workflow
@@ -105,6 +106,7 @@ export const GITHUB_SETS = Object.freeze([
     key: "id",
     date: "started",
     keepDays: 14,
+    thin: (rows) => thinRuns(rows),
     columns: Object.freeze([text("id"), text("repo"), text("workflow"), text("branch"), date("started"), date("finished"), text("conclusion"), text("sha"), number("attempt"), text("deploy"), text("refused")]),
     added: Object.freeze(["sha", "attempt", "deploy", "refused"]),
   }),
@@ -487,6 +489,42 @@ function unplacedSince(rows, repo, sinceMs) {
   return newest;
 }
 
+/** The most kept runs a sync starts from. The 5 MB cap is about 33,000 rows, and a sheet near it ran the sync object out of memory (2026-12-24). */
+export const RUNS_KEPT = 20_000;
+
+/**
+ * The kept runs, at most `most`. Every deploy and release run stays: the deploy counts and `deployed` read them. Past
+ * that, the busiest workflows give up their oldest runs, down to one same number each, so a workflow with few runs
+ * keeps them all. `rows` are oldest first, as the sheet is written.
+ */
+export function thinRuns(rows, most = RUNS_KEPT) {
+  if (rows.length <= most) return rows;
+  const stays = (row) => cellOf(row.deploy) === "yes" || isRelease(cellOf(row.workflow));
+  const named = (row) => `${cellOf(row.repo)} ${cellOf(row.workflow)}`;
+  const counts = new Map();
+  let room = most;
+  for (const row of rows) {
+    if (stays(row)) room -= 1;
+    else counts.set(named(row), (counts.get(named(row)) ?? 0) + 1);
+  }
+  // Smallest first: each workflow is offered an even share of what is left, and what it doesn't need goes to the busier ones.
+  let each = 0;
+  const sizes = [...counts.values()].sort((a, b) => a - b);
+  for (const [index, size] of sizes.entries()) {
+    each = Math.max(0, Math.floor(room / (sizes.length - index)));
+    if (size > each) break;
+    room -= size;
+  }
+  const spare = new Map([...counts].map(([name, size]) => [name, size - each]));
+  return rows.filter((row) => {
+    if (stays(row)) return true;
+    const left = spare.get(named(row));
+    if (left <= 0) return true;
+    spare.set(named(row), left - 1);
+    return false;
+  });
+}
+
 const failedOf = (got) => ({ ok: false, refused: got.refused === true, said: got.said ?? "GitHub didn't answer" });
 
 /** The newest and oldest `started` (ms) over the sheet rows `keep` passes; NaN for none. */
@@ -637,7 +675,8 @@ export async function readGithub({ kept, spans = {}, sheets = {}, now, fetcher, 
   const incomingIds = new Set(out["pull-requests"].rows.map((row) => row.id));
   const keptPulls = (sheets["pull-requests"] ?? []).filter((row) => !incomingIds.has(String(row.id))).map(pullOfSheet);
   const allDeploys = [...(sheets.deploys ?? []).map(deployOfSheet), ...out.deploys.rows];
-  const allRuns = [...(sheets["workflow-runs"] ?? []).map(runOfSheet), ...out["workflow-runs"].rows];
+  // Only release runs say what shipped (`fillDeployed`), so no other kept run is copied for it.
+  const allRuns = [...(sheets["workflow-runs"] ?? []).filter((row) => isRelease(cellOf(row.workflow))).map(runOfSheet), ...out["workflow-runs"].rows];
   const known = [...out["pull-requests"].rows, ...keptPulls];
   const filledNow = new Map(fillDeployed(out["pull-requests"].rows, allDeploys, allRuns, known).map((row) => [row.id, row]));
   out["pull-requests"].rows = out["pull-requests"].rows.map((row) => filledNow.get(row.id) ?? row);
