@@ -180,10 +180,11 @@ test("a yes that saved is kept, over a no from before it", async () => {
   await start();
   mockOnline = false;
   await press("dictation-consent-switch");
-  // The no is lost with this app start; asked again, the person says yes.
+  expect(await port.allowed()).toBe(false);
+  // Neither no ever arrives, so only the yes can clear what the phone kept.
   mockLine = [];
   mockOnline = true;
-  await port.allowed();
+  expect(kept.size).toBe(1);
   await port.allow(new AbortController().signal);
   expect(kept.size).toBe(0);
   expect(await port.allowed()).toBe(true);
