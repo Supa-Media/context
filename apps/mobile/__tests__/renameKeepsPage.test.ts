@@ -213,6 +213,7 @@ test("a new note whose made-up name is taken moves to the next one under the cur
   const page = editor();
   page.focus();
   const before = pages;
+  const seeded = browser.editor.draft;
 
   await type("one");
   await act(async () => browser.save());
@@ -223,7 +224,7 @@ test("a new note whose made-up name is taken moves to the next one under the cur
   expect(addressOf(mockHere())).toBe(`/console/nora/projects/${stem}-2.md`);
   expect(pages).toBe(before);
   expect(document.activeElement).toBe(page);
-  expect(browser.editor.draft).toBe("one two three");
+  expect(browser.editor.draft).toBe(`${seeded}one two three`);
   expect(files.get(`${FOLDER}/${stem}.md`)).toBe("somebody else's");
 });
 
