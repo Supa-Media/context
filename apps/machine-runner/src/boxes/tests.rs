@@ -86,6 +86,7 @@ fn every_wall_is_in_what_podman_is_told() {
         "--memory=6144m",
         "--memory-swap=6144m",
         "--pids-limit=4096",
+        "--oom-score-adj=600",
         // Its deadline and a minute.
         "--timeout=120",
     ] {
@@ -111,6 +112,7 @@ fn every_wall_is_in_what_podman_is_told() {
     let quick = opened(&state, json!({ "runId": "run_2", "memoryMb": 2048 }));
     let args = quick.args(false, &[]);
     assert!(args.contains(&"--memory=2048m".to_string()));
+    assert!(args.contains(&"--oom-score-adj=300".to_string()));
     assert!(!args.contains(&"--interactive".to_string()));
 }
 
