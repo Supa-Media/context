@@ -6,6 +6,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
 import { nextSort, TableHead, type Column } from "../features/design/components/Table";
+import { Button } from "../features/design/components/Button";
 import { ListGroup, ListRow } from "../features/design/components/ListRow";
 import { sortedItems } from "../features/console/files/folderPage/projects/RankedList";
 import { rowWhen } from "../features/console/shared/sharedInbox";
@@ -55,6 +56,30 @@ describe("ListRow", () => {
     expect(pressed).toHaveBeenCalledTimes(1);
     expect(byId(box, "b")!.getAttribute("role")).toBeNull();
     expect(box.querySelector('[role="heading"]')!.textContent).toBe("Today");
+  });
+
+  test("a button of the row's own sits beside the row's press: neither holds the other, and each press does one thing", () => {
+    const opened = jest.fn();
+    const restored = jest.fn();
+    const button = createElement(Button, { label: "Restore", kind: "quiet", size: "sm", onPress: restored, testID: "restore" });
+    const box = mount(
+      createElement(
+        ListGroup,
+        { children: null },
+        createElement(ListRow, { title: "Tide tables", side: "3 days left", button, onPress: opened, testID: "a" }),
+        createElement(ListRow, { title: "Choir rota", button: createElement(Button, { label: "Open", kind: "quiet", size: "sm", onPress: restored }), testID: "b" }),
+      ),
+    );
+    const press = byId(box, "a")!;
+    const restore = byId(box, "restore")!;
+    expect(press.contains(restore)).toBe(false);
+    expect(box.querySelector('[role="button"] [role="button"], button button, [role="button"] button')).toBeNull();
+    expect(press.getAttribute("aria-label")).toBe("Tide tables, 3 days left");
+    act(() => restore.click());
+    expect([restored.mock.calls.length, opened.mock.calls.length]).toEqual([1, 0]);
+    act(() => press.click());
+    expect([restored.mock.calls.length, opened.mock.calls.length]).toEqual([1, 1]);
+    expect(byId(box, "b")!.getAttribute("role")).toBeNull();
   });
 
   /** The group cuts at its rows' edges, so a ring drawn past them showed only its foot (2026-12). */

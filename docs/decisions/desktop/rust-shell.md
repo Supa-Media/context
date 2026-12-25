@@ -57,6 +57,8 @@ there is a page, so the last one seen is kept in the data folder as `appearance`
 (`app/src/ground.rs`). The first launch after a choice made elsewhere can still
 be the wrong one, once. Held by `ground::tests`, which reads the two colours
 from the console's document, and on a Mac by `--smoke-load`.
+The desktop speed bench (`what: memory`) also reopens the window on a Mac and
+fails on a dark frame (`bench/window-reopened.mjs`).
 
 ### The page's script is committed
 
