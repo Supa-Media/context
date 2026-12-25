@@ -17,11 +17,25 @@
  *       Exit 1 otherwise, and say which file changed. Exit 2 on bad input.
  *
  *   node scripts/tex-contract-merge.mjs --self-test
+ *
+ * HOW TO USE IT (docs/decisions/repository-and-review.md, "The contract number is assigned, not picked")
+ *
+ *   Author, when a contract change conflicts with main on the number:
+ *     git merge origin/main        (or rebase), keep either side of the two number files, then
+ *     node scripts/tex-contract-merge.mjs assign
+ *     git commit -am "Take main in and assign the contract number"
+ *   Do not edit anything else in that commit.
+ *
+ *   Reviewer or merge check, before asking for approval again:
+ *     node scripts/tex-contract-merge.mjs carries --approved <approved sha> --head <new head sha>
+ *   Exit 0: the new head differs from the approved commit only by main and the contract number.
+ *   Exit 1: something else changed, so the new head needs approval again. Exit 2: bad input.
+ *   Until the review rule is changed by an approved pull request, an approval of an older commit still
+ *   does not count; this command only gives the reviewer the proof to decide on.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, rmSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { statSync } from "node:fs";
 import { join } from "node:path";
 import { contractHash } from "./tex-contract.mjs";
 

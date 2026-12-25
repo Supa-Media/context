@@ -459,6 +459,24 @@ the time in the slowest tenth of pull requests that week.
   turns auto-merge off, makes it a draft and says so in the thread. The new
   commit needs every approval again.
 
+## The contract number is assigned, not picked (SUPA-400, proposed)
+
+Each change to the shared contract records a version in `scripts/tex-contract/package.json` and
+`scripts/tex-contract/contract.json`. Authors pick "main's version + 1" by hand, so when another contract change
+merges first the two branches conflict on those lines. The branch takes main in, bumps again, and the new head is a
+new commit, so its approvals no longer name the head (19 of 24 contract changes on Dec 24, 2026).
+
+- **Assign the number.** After taking main in, run `node scripts/tex-contract-merge.mjs assign`. It writes the next
+  version after `origin/main` into both files and records the hash, or leaves them alone when the contract is
+  unchanged from main. Commit that with the merge and change nothing else in the same commit.
+- **Check whether an approval still describes the head.** A reviewer or merge check runs
+  `node scripts/tex-contract-merge.mjs carries --approved <approved sha> --head <new head sha>`. Exit 0 means the new
+  head differs from the approved commit only by commits from main and the contract number (and its recorded hash).
+  Exit 1 names the files that changed besides that, and exit 2 means bad input.
+- **This section changes no approval rule yet.** Until a reviewed change says otherwise, an approval of an older
+  commit still does not count. `carries` only gives the reviewer proof of what changed. Tests:
+  `scripts/tex-contract-merge.test.mjs`, run in Fast repository guards.
+
 This adds no approval: which changes need one is decided elsewhere
 ([lanes](#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
 

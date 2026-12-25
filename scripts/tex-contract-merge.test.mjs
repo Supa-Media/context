@@ -114,3 +114,68 @@ test("assign leaves an unchanged contract alone", () => {
   assert.equal(a.status, 0);
   assert.match(a.stdout, /unchanged/);
 });
+
+test("assign writes the next number after main and records the hash", () => {
+  const r = repo();
+  r.g("checkout", "-qb", "feature");
+  writeFileSync(join(r.dir, "packages/shared/src/texContract/a.js"), "export const a = 5;\n");
+  r.bump("0.16.40");
+  r.g("commit", "-qam", "feature picks a number by hand");
+  const a = r.run("assign", "--onto", "main");
+  assert.equal(a.status, 0, a.stderr);
+  const pkg = JSON.parse(readFileSync(join(r.dir, "scripts/tex-contract/package.json"), "utf8"));
+  const rec = JSON.parse(readFileSync(join(r.dir, "scripts/tex-contract/contract.json"), "utf8"));
+  assert.equal(pkg.version, "0.16.11");
+  assert.equal(rec.version, "0.16.11");
+  assert.equal(rec.hash, r.hash());
+  const check = spawnSync("node", ["scripts/tex-contract.mjs"], { cwd: r.dir, encoding: "utf8" });
+  assert.equal(check.status, 0, check.stderr);
+});
+
+test("a mechanical rebase onto main with a new contract number keeps the approval", () => {
+  const r = repo();
+  r.g("checkout", "-qb", "feature");
+  writeFileSync(join(r.dir, "packages/shared/src/texContract/a.js"), "export const a = 2;\n");
+  r.bump("0.16.11");
+  r.g("commit", "-qam", "feature");
+  const approved = r.g("rev-parse", "HEAD");
+  r.g("checkout", "-q", "main");
+  writeFileSync(join(r.dir, "packages/shared/src/texShared/b.js"), "export const b = 3;\n");
+  r.bump("0.16.11");
+  r.g("commit", "-qam", "other contract");
+  r.g("checkout", "-q", "feature");
+  const rb = spawnSync("git", ["rebase", "main"], { cwd: r.dir, encoding: "utf8" });
+  if (rb.status !== 0) {
+    spawnSync("git", ["checkout", "--theirs", "scripts/tex-contract/package.json", "scripts/tex-contract/contract.json"], { cwd: r.dir });
+    r.g("add", "-A");
+    execFileSync("git", ["-c", "core.editor=true", "rebase", "--continue"], { cwd: r.dir, encoding: "utf8" });
+  }
+  const a = r.run("assign", "--onto", "main");
+  assert.equal(a.status, 0, a.stderr);
+  r.g("commit", "-qam", "assign the contract number", "--allow-empty");
+  const c = r.run("carries", "--approved", approved, "--head", "HEAD", "--main", "main");
+  assert.equal(c.status, 0, c.stdout + c.stderr);
+});
+
+test("carries with a missing or unknown commit exits 2", () => {
+  const r = repo();
+  assert.equal(r.run("carries", "--head", "HEAD").status, 2);
+  assert.equal(r.run("carries", "--approved", "nope", "--head", "HEAD", "--main", "main").status, 2);
+});
+
+test("a change to another field of a number file does not keep the approval", () => {
+  const r = repo();
+  r.g("checkout", "-qb", "feature");
+  writeFileSync(join(r.dir, "packages/shared/src/texContract/a.js"), "export const a = 2;\n");
+  r.bump("0.16.11");
+  r.g("commit", "-qam", "feature");
+  const approved = r.g("rev-parse", "HEAD");
+  const p = join(r.dir, "scripts/tex-contract/package.json");
+  writeFileSync(p, readFileSync(p, "utf8").replace('"license": "MIT"', '"license": "MIT"'));
+  const pkg = JSON.parse(readFileSync(p, "utf8"));
+  pkg.description = "changed";
+  writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n");
+  r.g("commit", "-qam", "edit manifest");
+  const c = r.run("carries", "--approved", approved, "--head", "HEAD", "--main", "main");
+  assert.equal(c.status, 1, c.stdout);
+});
