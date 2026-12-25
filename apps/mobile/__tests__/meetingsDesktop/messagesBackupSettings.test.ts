@@ -48,6 +48,7 @@ import { has, installShell, mount, resetDesktop, teardownDesktop } from "./fixtu
  *   the videos switch sending the pictures switch                           1
  *   Download offered off the Mac app                                        1
  *   Download offered on a Mac app with no backup                            1
+ *   Delete asking a Mac app with no backup to turn it off first             1
  *   Download not saying what it saved                                       1
  *   Delete the backup deleting on the first press                           1
  *   Delete the backup not turning this Mac's backup off first               1
@@ -191,12 +192,14 @@ describe("Settings › Messages", () => {
     expect(has(mounted.container, "messages-switch")).toBe(false);
     expect(has(mounted.container, "messages-download")).toBe(false);
 
-    // What an earlier app copied can still be deleted.
+    // What an earlier app copied can still be deleted, without asking an app that has no backup to turn one off.
     press(mounted.container, "messages-delete");
     await settle();
+    expect(mounted.container.textContent).toContain("turn it off there first");
+    expect(mounted.container.textContent).not.toContain("this Mac stops backing up");
     press(mounted.container, "messages-delete-confirm");
     await settle();
-    expect(shell.calls).toContain("imessage.forget");
+    expect(shell.calls).not.toContain("imessage.forget");
     expect(actionCalls).toEqual([{ workspaceId: "ws_mine" }]);
     expect(mounted.container.textContent).toContain("Deleted.");
     mounted.unmount();
