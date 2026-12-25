@@ -610,6 +610,7 @@ test/texLineRoutesDoor.test.mjs
 test/writeSafety.test.mjs
 test/noteVersions.test.mjs
 test/answerReport.test.mjs
+test/featureFlagsTool.test.mjs
 test/botMailRules.test.mjs
 test/activitySplicedHeal.test.mjs
 test/activityConcurrentWrite.test.mjs
