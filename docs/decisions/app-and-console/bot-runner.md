@@ -74,11 +74,6 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   a grant for it and checks the card as a start's, and the words are the gateway's own sentence for the problem,
   never the runner's text. `status` (the panel and `bot_run`) answers `run.health`; the panel shows its words in one
   critical line and the Bots list says "Needs you" under the person's own bot.
-- **A busy Context is never a refusal** (2026-12-25: a 503 `connection_not_kept` on the run's grant mailed a bot's
-  person to check their access and its card). The gateway reads "no grant" only from an answer that refuses one. A grant
-  answered 5xx, or a call that never got through, is tried twice more (0.5 s, then 1.5 s), and a timeout not at all;
-  still unanswered, or a session or bot sign-in the workspace could not be reached for, is "workspace busy": the runner
-  keeps the queue and tries again with backoff.
 - **Bots ship code through their own pull requests** (environments brief, Dev and Seyi 2026-12-12 10:55 AM ET). One
   GitHub App, installed on the org's repositories, is the bots' GitHub account. Each run gets a short-lived
   installation token the gateway mints (`apps/mcp/src/botRunner/github.js`: contents, pull requests, actions and
