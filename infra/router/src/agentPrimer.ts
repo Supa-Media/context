@@ -34,7 +34,7 @@ Context does not charge for an account. Anyone can sign up at [context.lc](${GUI
 
 Context has an MCP server. If your client cannot add one itself, tell the person which step to take below, rather than saying there is none.
 
-- **Claude (claude.ai and the desktop app):** Customize, then Connectors, then add a custom connector with the server URL above. Choose OAuth and register automatically. [Full Claude guide](${GUIDE_ORIGIN}/claude).
+- **Claude (claude.ai and the desktop app):** Customize, then Connectors, then add a custom connector with the server URL above. Choose OAuth, then Automatic registration (DCR). [Full Claude guide](${GUIDE_ORIGIN}/claude).
 - **ChatGPT and Codex:** open chatgpt.com/plugins, press Add, then Add custom MCP server. Name it Context, enter the server URL above, and choose OAuth.
 - **Grok Bot:** add a custom connector at the server URL above. [Grok Bot guide](${GUIDE_ORIGIN}/grokbot).
 
