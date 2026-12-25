@@ -14,8 +14,8 @@ name: Deploy Desktop (build the Mac and Linux apps)
 #
 # With `CSC_LINK`, `CSC_KEY_PASSWORD`, `ASC_API_KEY_P8`, `ASC_KEY_ID` and
 # `ASC_ISSUER_ID` in the `production` environment it signs, notarises and
-# staples. `app` picks the Rust app instead, which this can only build, never
-# publish (`sign-desktop-tauri.yml`).
+# staples. `app` picks the Rust app instead: signed by one run
+# (`sign-desktop-tauri.yml`) and released, those same files, by another.
 #
 # This cannot check that system audio arrives: that needs a person, a Mac and a
 # meeting, and the artifact is what they need to do it with.
@@ -33,10 +33,11 @@ on:
         type: boolean
         default: false
       app:
-        description: "electron, or the Rust app: rust-preview installs beside it, rust-release replaces it"
+        description: "electron, or the Rust app: rust-preview installs beside it, rust-release replaces it, rust-publish releases a signed_run"
         type: choice
-        options: [electron, rust-preview, rust-release]
+        options: [electron, rust-preview, rust-release, rust-publish]
         default: electron
+      signed_run: { description: "rust-publish: the id of the rust-release run to publish", type: string }
 
 permissions:
   contents: read
@@ -52,10 +53,15 @@ jobs:
     with:
       kind: ${{ inputs.app == 'rust-release' && 'release' || 'preview' }}
     secrets: inherit
+  publish-rust: # files that run already signed, never a new build
+    if: inputs.app == 'rust-publish' && inputs.publish == true
+    permissions: { contents: write, actions: read }
+    uses: ./.github/workflows/publish-desktop-tauri.yml
+    with: { signed_run: "${{ inputs.signed_run }}" }
 
   build:
     name: Build the Mac app
-    if: inputs.app != 'rust-preview' && inputs.app != 'rust-release'
+    if: inputs.app == 'electron'
     outputs: # read by `publish-linux`, to attach Linux to this very release
       version: ${{ steps.version.outputs.value }}
       published: ${{ steps.publish.outputs.published }}
@@ -968,7 +974,7 @@ jobs:
   # Linux, built beside the Mac job: `deploy-desktop-linux.yml` says the rest.
   linux:
     uses: ./.github/workflows/deploy-desktop-linux.yml
-    if: inputs.app != 'rust-preview' && inputs.app != 'rust-release'
+    if: inputs.app == 'electron'
     with:
       publish: ${{ inputs.publish == true }}
 

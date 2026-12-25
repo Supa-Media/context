@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Install the .deb this computer would download, start it against the live
-# console, remove it, and start the AppImage.
+# Install the .deb this computer would download over the last Electron one, start
+# it against the live console, remove it, and start the AppImage.
 #
 #   bash packaging/smoke-linux.sh
 #
@@ -20,7 +20,13 @@ start() {
 
 deb="$(ls "$out"/Context-linux-*.deb)"
 package="$(dpkg-deb -f "$deb" Package)"
-sudo apt-get install -y -qq "$deb" > /dev/null
+old=Context-linux-$(dpkg --print-architecture).deb
+curl -fsSL -o "$work/$old" "https://github.com/Supa-Media/context/releases/download/v0.2.4/$old"
+sudo apt-get install -y -qq "$work/$old" > /dev/null
+[ -e /opt/Context/context ]
+# The same package, whatever this build's number is.
+sudo apt-get install -y -qq --allow-downgrades "$deb" > /dev/null
+[ ! -e /opt/Context/context ] || { echo "::error::The Electron app is still installed."; exit 1; }
 start "$(dpkg -L "$package" | grep -E '^/usr/bin/[^/]+$' | grep -v machine)" deb
 sudo apt-get remove -y -qq "$package" > /dev/null
 image="$(ls "$out"/Context-linux-*.AppImage)"

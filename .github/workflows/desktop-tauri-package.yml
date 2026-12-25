@@ -155,6 +155,50 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The tests, the installer, and the app it installs. Not in the required tests
+  # until there is a Windows app to break.
+  windows:
+    name: Windows installer (x64)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri
+      - name: Build the installer
+        run: bash apps/desktop-tauri/packaging/package-windows.sh
+      - name: Install it and start it
+        run: bash apps/desktop-tauri/packaging/smoke-windows.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-windows-unsigned-x64
+          path: |
+            apps/desktop-tauri/packaging/out/*.exe
+            apps/desktop-tauri/packaging/out/pictures/*.png
+          retention-days: 7
+      - name: Clippy
+        if: always()
+        run: cargo clippy --manifest-path apps/desktop-tauri/Cargo.toml --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        if: always()
+        run: cargo test --manifest-path apps/desktop-tauri/Cargo.toml --workspace --locked --no-fail-fast
+
   # The one update that cannot be tried twice: the Electron app replacing itself
   # with this one, through its own updater.
   update:

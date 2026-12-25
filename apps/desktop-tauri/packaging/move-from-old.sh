@@ -30,6 +30,11 @@ rule="$(codesign -d -r- "$installed" 2> /dev/null | sed -n 's/^#* *designated =>
 [ -n "$rule" ]
 quietly codesign --verify --deep --strict "-R=$rule" "$new"
 echo "v$version would accept the new app as its update."
+# The way back: an Electron release, offered to the new app as its update.
+rule="$(codesign -d -r- "$new" 2> /dev/null | sed -n 's/^#* *designated => //p')"
+[ -n "$rule" ]
+quietly codesign --verify --deep --strict "-R=$rule" "$installed"
+echo "The new app would accept v$version's signature as its update."
 
 echo '{"version":1,"blocklist":["a made-up app"]}' > "$old/settings.json"
 echo '{"version":1,"entries":[{"id":"made-up:notes","body":{}}]}' > "$old/outbox.json"

@@ -12,6 +12,9 @@ pub const DEV_CONSOLE_URL: &str = "http://localhost:8081";
 /// The console's saved copy, served from this machine.
 pub const MIRROR_SCHEME: &str = "app";
 pub const MIRROR_ORIGIN: &str = "app://console";
+/// The same place as a Windows web view spells it: WebView2 has no schemes of an
+/// app's own, so wry answers this address before the network is asked.
+pub const MIRROR_ORIGIN_ON_WINDOWS: &str = "https://app.console";
 /// The page that says there is no saved copy. It gets no bridge.
 pub const MIRROR_FAILURE_PATH: &str = "/__offline";
 
@@ -55,13 +58,25 @@ pub fn console_url(configured: Option<&str>, packaged: bool) -> Result<Url, Stri
 /// The `url` crate calls `app://console` opaque, because it was never told the
 /// scheme has hosts. The webview was, so it is spelled out here.
 pub fn origin_of(url: &Url) -> Option<String> {
+    spelled_out(url, cfg!(windows))
+}
+
+fn spelled_out(url: &Url, windows: bool) -> Option<String> {
     if url.scheme() == MIRROR_SCHEME {
         return (url.host_str() == Some("console") && url.port().is_none())
             .then(|| MIRROR_ORIGIN.to_owned());
     }
     match url.origin() {
         url::Origin::Opaque(_) => None,
-        origin => Some(origin.ascii_serialization()),
+        origin => {
+            let origin = origin.ascii_serialization();
+            let saved = windows && origin == MIRROR_ORIGIN_ON_WINDOWS;
+            Some(if saved {
+                MIRROR_ORIGIN.to_owned()
+            } else {
+                origin
+            })
+        }
     }
 }
 
@@ -150,4 +165,24 @@ pub fn deep_link_target(link: &Url, live: &Url) -> Option<Url> {
     target.set_query(link.query());
     target.set_fragment(link.fragment());
     (origin_of(&target) == origin_of(live)).then_some(target)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_windows_spells_the_saved_copy_as_a_web_address() {
+        let of = |url: &str, windows| spelled_out(&Url::parse(url).unwrap(), windows);
+        let page = "https://app.console/__offline";
+        assert_eq!(of(page, true).as_deref(), Some(MIRROR_ORIGIN));
+        assert_eq!(of(page, false).as_deref(), Some(MIRROR_ORIGIN_ON_WINDOWS));
+        for other in [
+            "http://app.console/",
+            "https://app.console:8443/",
+            "https://app.console.attacker.invalid/",
+        ] {
+            assert_ne!(of(other, true).as_deref(), Some(MIRROR_ORIGIN), "{other}");
+        }
+    }
 }

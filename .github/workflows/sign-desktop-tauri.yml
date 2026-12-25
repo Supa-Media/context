@@ -3,7 +3,8 @@ name: Sign the Rust Mac app
 # A signed, notarized dmg of the Rust desktop app (`apps/desktop-tauri`), kept as
 # a build artifact. Called only by `deploy-desktop.yml`, run by hand. **Nothing
 # here can publish**: the token is read-only and there is no release step, so
-# whatever this builds reaches only somebody who downloads the artifact.
+# whatever this builds reaches only somebody who downloads the artifact. A
+# release is made afterwards, from these very files (`publish-desktop-tauri.yml`).
 #
 # Two jobs, so that the one that compiles (hundreds of crates, each able to run
 # code while it builds) never holds Apple's certificate. The one that does runs
@@ -50,6 +51,40 @@ jobs:
           name: unsigned-${{ inputs.kind }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/app.tar
           retention-days: 1
+
+  # The same version, for the same release. Nothing on Linux is signed.
+  linux:
+    name: Linux (${{ matrix.arch }})
+    if: inputs.kind == 'release'
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - name: Install the system webview
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xdg-utils xvfb
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build them
+        env:
+          RELEASE_RUN: ${{ github.run_number }}
+        run: bash apps/desktop-tauri/packaging/package-linux.sh
+      - name: Install and start them
+        run: bash apps/desktop-tauri/packaging/smoke-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: context-rust-release-linux-${{ matrix.arch }}
+          path: |
+            apps/desktop-tauri/packaging/out/*.deb
+            apps/desktop-tauri/packaging/out/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
 
   sign:
     name: Sign and notarize (${{ matrix.arch }})

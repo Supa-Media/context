@@ -6,21 +6,17 @@
  * writers its held set carries; a set that carries none leaves such a reader to Convex as before), and whether the
  * account is the reserved reviewer.
  *
- * `/gateway/grant-reader` asks with a session's own access token, so the gateway could only learn these for the person
- * whose token it holds. Nothing has called it since the gateway's two granted routes were removed (SUPA-369).
+ * Internal only: no gateway route asks this, so no request from outside can ask for a person's facts.
  */
 
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { internalQuery } from "./lib/rowWatch/mutations";
-import { resolveGrantByAccessTokenHandler } from "./lib/controlPlane/session";
 import { accountForEmail, ownedConfirmedEmailsOf } from "./lib/signInEmails";
 import { blockedBy } from "./lib/blocks";
 import { isReservedReviewer } from "./lib/reviewerAccount";
 import { grantJudgeOf } from "./lib/grants/fromObject";
-
-const CONSOLE_CLIENT_ID = "context_console";
 
 export const readerReturns = v.union(
   v.null(),
@@ -59,40 +55,27 @@ async function granteeAccount(ctx: QueryCtx, grantee: { kind: "user" | "email"; 
 }
 
 /**
- * The token's live grant's person and their facts, or `null` for a token that resolves no live grant. `workspace`:
- * whether `workspaceId` names a workspace at all, so the gateway never opens (and so makes) an object for an id that
- * names none, and a made-up id answers as every other refusal does.
+ * The facts of the account a grantee names, or `null` when it names none. `workspace`: whether `workspaceId` names a
+ * workspace at all, so no object is ever opened (and so made) for an id that names none.
  *
- * `grantee` instead of a token is the grants dry run's own way in (`workspaceObjectAccessParity.ts` with `grants`,
- * SUPA-93 step 2): the same facts for the account a grantee in an access set names, so Convex's guest view and the
- * object's are asked for the same person. Internal only, and `/gateway/grant-reader` passes nothing but the hashed
- * token, so no gateway request can name a person by id. Exactly one of the two. The granted read through Convex
- * (`lib/grants/fromObject.ts`) asks the same way, for the signed-in caller, with `judge`.
+ * Asked by the granted read through Convex (`lib/grants/fromObject.ts`), for the signed-in caller, with `judge`, and by
+ * the grants dry run (`workspaceObjectAccessParity.ts` with `grants`, SUPA-93 step 2), for the account a grantee in an
+ * access set names, so Convex's guest view and the object's are asked for the same person.
  */
 export const readerOf = internalQuery({
   args: {
-    hashedAccessToken: v.optional(v.string()),
-    grantee: v.optional(granteeValidator),
+    grantee: granteeValidator,
     workspaceId: v.string(),
-    /** With `grantee` only: add who judges the workspace's grants (`judge` above), for a granted read through Convex. */
+    /** Add who judges the workspace's grants (`judge` above), for a granted read through Convex. */
     judge: v.optional(v.literal(true)),
   },
   returns: readerReturns,
-  handler: async (ctx, { hashedAccessToken, grantee, workspaceId, judge }) => {
-    if ((hashedAccessToken === undefined) === (grantee === undefined)) throw new Error("a reader is named by one token or one grantee");
-    if (judge === true && grantee === undefined) throw new Error("who judges is asked by grantee only");
-    if (grantee !== undefined) {
-      const userId = await granteeAccount(ctx, grantee);
-      if (userId === null) return null;
-      const facts = await readerFacts(ctx, userId, workspaceId);
-      if (judge !== true) return facts;
-      const id = ctx.db.normalizeId("workspaces", workspaceId);
-      return { ...facts, judge: id === null ? ("convex" as const) : await grantJudgeOf(ctx, id) };
-    }
-    const grant = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: hashedAccessToken as string });
-    // The app's own client only, as `readGrantedNote` takes the signed-in app user only: no AI client, helper, run
-    // or texting grant learns a person's addresses or reads through their grants here.
-    if (grant === null || grant.clientId !== CONSOLE_CLIENT_ID) return null;
-    return await readerFacts(ctx, grant.actorUserId, workspaceId);
+  handler: async (ctx, { grantee, workspaceId, judge }) => {
+    const userId = await granteeAccount(ctx, grantee);
+    if (userId === null) return null;
+    const facts = await readerFacts(ctx, userId, workspaceId);
+    if (judge !== true) return facts;
+    const id = ctx.db.normalizeId("workspaces", workspaceId);
+    return { ...facts, judge: id === null ? ("convex" as const) : await grantJudgeOf(ctx, id) };
   },
 });

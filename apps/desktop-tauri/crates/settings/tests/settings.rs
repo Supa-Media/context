@@ -60,6 +60,7 @@ fn changes_are_written_privately_and_announced() {
     store.on_change(move |s| sink.lock().unwrap().push(s.machine_enabled));
     store.update(|s| s.machine_enabled = true).unwrap();
     assert_eq!(*seen.lock().unwrap(), [true]);
+    #[cfg_attr(not(unix), allow(unused_variables))]
     let path = dir.path().join("new/settings.json");
     #[cfg(unix)]
     {

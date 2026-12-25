@@ -24,7 +24,7 @@ pub fn install(shell: &Arc<Shell>) -> tauri::Result<()> {
     app.set_menu(menu)?;
     // The items' own shortcuts still work. A bar above the console's own would
     // be a second top bar.
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "macos"))]
     if let Some(window) = window::get(shell) {
         let _ = window.hide_menu();
     }

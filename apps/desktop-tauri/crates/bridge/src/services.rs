@@ -214,8 +214,10 @@ impl ImessageService for Unavailable {
             problem: "not_available".into(),
         })
     }
+    /// Nothing here is backing up, so it has stopped: the page asks this before
+    /// it deletes the backup, and a refusal would keep somebody's texts.
     async fn forget(&self) -> Answer<()> {
-        Err(NOT_HERE.into())
+        Ok(())
     }
 }
 

@@ -10,7 +10,8 @@ pub trait SecretStore: Send + Sync + 'static {
     fn clear(&self);
 }
 
-/// The system keychain: Keychain on a Mac, the Secret Service on Linux.
+/// The system keychain: Keychain on a Mac, the Secret Service on Linux,
+/// Credential Manager on Windows.
 ///
 /// Falls back to memory when there is none, and never to a plain file.
 ///
@@ -40,7 +41,7 @@ impl KeychainStore {
                     .ok()
                     // "Nothing saved" is a keychain that answered.
                     .filter(|entry| {
-                        matches!(entry.get_password(), Ok(_) | Err(keyring::Error::NoEntry))
+                        matches!(entry.get_secret(), Ok(_) | Err(keyring::Error::NoEntry))
                     })
             })
             .as_ref()
@@ -53,14 +54,16 @@ impl SecretStore for KeychainStore {
     }
     fn read(&self) -> Option<String> {
         match self.entry() {
-            Some(entry) => entry.get_password().ok(),
+            Some(entry) => String::from_utf8(entry.get_secret().ok()?).ok(),
             None => self.memory.read(),
         }
     }
     fn write(&self, value: &str) -> Result<(), String> {
         match self.entry() {
+            // As bytes, which is what a password is on the other two. Windows
+            // writes a password in two bytes a letter, and has room for 2560.
             Some(entry) => entry
-                .set_password(value)
+                .set_secret(value.as_bytes())
                 .map_err(|_| "The keychain would not save this machine's connection.".to_owned()),
             None => self.memory.write(value),
         }

@@ -40,6 +40,27 @@ goes away when sound arrives.
 
 Test: `a_silent_tap_is_rebuilt_then_named_then_forgotten_when_sound_comes`.
 
+## Windows and Linux
+
+2026-12-24. On both, a meeting starts from Record. Noticing one is still only on
+a Mac, as in the Electron app.
+
+- **Windows** records through WASAPI. The other people come from process
+  loopback: all sound but this app's own, on whichever device plays it.
+  Microsoft promises that from build 20348, so an older Windows records the
+  default speakers instead. Windows moves both streams when the default device
+  changes. Loopback delivers nothing while nothing plays, so the recorder writes
+  silence for that time, or later words would land too early.
+- Windows asks nobody about the microphone on a desktop app's behalf. One switch
+  lets desktop apps in or turns them away, and the notice names it.
+- **Linux** records through `parec`, which stays with a device after the person
+  picks another. The default is asked about every two seconds and the stream
+  opened again when it moves. `parec` and `pactl` come from `pulseaudio-utils`.
+
+Tests: `a_headset_plugged_in_mid_meeting_is_followed`,
+`silence_fills_the_time_nothing_plays_and_no_more`, and the `windows` job in
+`desktop-meetings.yml`.
+
 ## Audio that could not be sent waits on the computer
 
 2026-12-24. The recorder dropped a piece it could not send, as the Electron app
@@ -113,7 +134,8 @@ Tests: `a_meeting_cut_off_by_a_kill_is_filed_at_the_next_launch`,
 
 ## How it is checked
 
-`.github/workflows/desktop-meetings.yml` plays a tone on a real Mac and fails
+`.github/workflows/desktop-meetings.yml` plays a tone on a real Windows, with the
+microphone allowed and refused, and on a real Mac. The Mac job fails
 unless each side heard what it should: both routes, a microphone changed
 mid-recording, system audio refused, and the microphone refused. It writes the
 permissions into that machine's privacy database, so it does not show that the

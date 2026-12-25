@@ -18,6 +18,7 @@ use tauri::async_runtime::block_on;
 
 use crate::flags::packaged;
 
+/// Not in a Windows download yet, so there it is never found.
 const RUNNER: &str = "context-machine";
 const NOT_HERE: &str = "This Mac could not be turned on for Tex.";
 const NOT_SAVED: &str = "The app could not save that choice, so it may be forgotten when it quits.";

@@ -33,7 +33,23 @@ pub const SYSTEM_AUDIO_SETTINGS_URL: &str =
 
 pub struct SystemPermissions;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+impl Permissions for SystemPermissions {
+    fn microphone(&self) -> PermissionStatus {
+        if crate::audio::windows::microphone_allowed() {
+            PermissionStatus::Granted
+        } else {
+            PermissionStatus::Denied
+        }
+    }
+
+    /// Windows asks nobody on a desktop app's behalf.
+    fn request_microphone(&self) -> PermissionStatus {
+        self.microphone()
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 impl Permissions for SystemPermissions {
     // A desktop Linux app has no microphone switch to read: opening the device
     // is the answer.

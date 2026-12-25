@@ -214,15 +214,21 @@ fn draw(icon: Icon) -> Image<'static> {
     let unit = SIDE as f32 / 22.0;
     let ring = |r: f32| edge(0.8 * unit - (r - 5.5 * unit).abs());
     let disc = |r: f32, radius: f32| edge(radius * unit - r);
+    // Elsewhere nothing colours it, and the bar it sits in may be light or dark.
+    let line = if cfg!(target_os = "macos") {
+        [0, 0, 0]
+    } else {
+        [0x8C, 0x8C, 0x8C]
+    };
     let mut rgba = Vec::with_capacity((SIDE * SIDE * 4) as usize);
     for y in 0..SIDE {
         for x in 0..SIDE {
             let centre = SIDE as f32 / 2.0 - 0.5;
             let r = (x as f32 - centre).hypot(y as f32 - centre);
             let (cover, colour) = match icon {
-                Icon::Idle => (ring(r), [0, 0, 0]),
-                Icon::Armed => (ring(r).max(disc(r, 2.0)), [0, 0, 0]),
-                Icon::Detected => (ring(r).max(disc(r, 3.4)), [0, 0, 0]),
+                Icon::Idle => (ring(r), line),
+                Icon::Armed => (ring(r).max(disc(r, 2.0)), line),
+                Icon::Detected => (ring(r).max(disc(r, 3.4)), line),
                 Icon::Recording => (disc(r, 5.0), [0xDC, 0x26, 0x26]),
             };
             rgba.extend(colour);

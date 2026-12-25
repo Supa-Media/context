@@ -15,6 +15,7 @@
     "linux": {
       "deb": {
         "section": "utils",
+        "depends": ["pulseaudio-utils"],
         "compression": { "type": "xz", "level": 9 }
       }
     }

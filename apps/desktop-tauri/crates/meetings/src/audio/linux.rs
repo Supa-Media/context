@@ -6,12 +6,18 @@
 
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
 use rtrb::RingBuffer;
 
 use super::{AudioBackend, Health, InputDevice, OpenInput};
 use crate::audio::resample::TARGET_RATE;
 use crate::protocol::Channel;
+
+const DEFAULT_SOURCE: &str = "@DEFAULT_SOURCE@";
+const DEFAULT_MONITOR: &str = "@DEFAULT_MONITOR@";
 
 pub struct PulseAudio {
     pub mic: String,
@@ -21,18 +27,57 @@ pub struct PulseAudio {
 impl Default for PulseAudio {
     fn default() -> Self {
         Self {
-            mic: "@DEFAULT_SOURCE@".into(),
-            system: "@DEFAULT_MONITOR@".into(),
+            mic: DEFAULT_SOURCE.into(),
+            system: DEFAULT_MONITOR.into(),
         }
     }
 }
 
-struct Parec(Child);
+struct Parec {
+    child: Child,
+    /// The person moved to another device. `parec` stays with the old one.
+    moved: Arc<AtomicBool>,
+}
+
+/// Watch one of the two defaults until it changes or nobody holds `moved` any
+/// more. On its own thread, because a sound server that hangs hangs `pactl` too.
+fn follow(question: &'static str, moved: &Arc<AtomicBool>) {
+    let moved = Arc::downgrade(moved);
+    let watching = std::thread::Builder::new()
+        .name("meeting-default".into())
+        .spawn(move || {
+            let was = current(question);
+            while was.is_some() {
+                std::thread::sleep(Duration::from_secs(2));
+                let Some(moved) = moved.upgrade() else { return };
+                if current(question).is_some_and(|now| Some(now) != was) {
+                    return moved.store(true, Ordering::Relaxed);
+                }
+            }
+        });
+    if let Err(error) = watching {
+        log::warn!("[capture] a change of device will not be noticed: {error}");
+    }
+}
+
+/// What a `pactl` question about a default answers now. `None` when there is no
+/// `pactl`, or it is too old to be asked.
+fn current(question: &str) -> Option<String> {
+    let answer = Command::new("pactl")
+        .arg(question)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|answer| answer.status.success())?;
+    let name = String::from_utf8(answer.stdout).ok()?.trim().to_owned();
+    (!name.is_empty()).then_some(name)
+}
 
 impl InputDevice for Parec {
     fn health(&mut self) -> Health {
-        match self.0.try_wait() {
-            Ok(None) => Health::Good,
+        match self.child.try_wait() {
+            Ok(None) if !self.moved.load(Ordering::Relaxed) => Health::Good,
             _ => Health::Reopen,
         }
     }
@@ -40,8 +85,8 @@ impl InputDevice for Parec {
 
 impl Drop for Parec {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
@@ -67,7 +112,16 @@ impl AudioBackend for PulseAudio {
             .spawn()
             .map_err(|error| format!("parec could not start: {error}"))?;
         let mut stdout = child.stdout.take().ok_or("parec gave no output")?;
-        let device = Parec(child);
+        let device_moved = Arc::default();
+        match device.as_str() {
+            DEFAULT_SOURCE => follow("get-default-source", &device_moved),
+            DEFAULT_MONITOR => follow("get-default-sink", &device_moved),
+            _ => {}
+        }
+        let device = Parec {
+            child,
+            moved: device_moved,
+        };
         let (mut producer, samples) = RingBuffer::new(TARGET_RATE as usize * 4);
         std::thread::Builder::new()
             .name("meeting-parec".into())
@@ -98,4 +152,31 @@ pub fn installed() -> bool {
     std::env::var_os("PATH").is_some_and(|path| {
         std::env::split_paths(&path).any(|directory| directory.join("parec").is_file())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pactl(arguments: &[&str]) -> String {
+        let answer = Command::new("pactl").args(arguments).output().unwrap();
+        assert!(answer.status.success(), "{arguments:?}");
+        String::from_utf8(answer.stdout).unwrap().trim().to_owned()
+    }
+
+    #[test]
+    #[ignore = "changes this computer's default speakers for a moment"]
+    fn a_headset_plugged_in_mid_meeting_is_followed() {
+        let was = pactl(&["get-default-sink"]);
+        let headset = pactl(&["load-module", "module-null-sink", "sink_name=headset"]);
+        let mut input = PulseAudio::default().open(Channel::System).unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        let before = input.device.health();
+        pactl(&["set-default-sink", "headset"]);
+        std::thread::sleep(Duration::from_millis(4_500));
+        let after = input.device.health();
+        pactl(&["set-default-sink", &was]);
+        pactl(&["unload-module", &headset]);
+        assert_eq!((before, after), (Health::Good, Health::Reopen));
+    }
 }

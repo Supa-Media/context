@@ -178,6 +178,11 @@ fn build(
     {
         builder = builder.data_directory(shell.data_dir.join("webview"));
     }
+    // The saved copy's address there is `https`, and an `https` page may read no other kind.
+    #[cfg(windows)]
+    {
+        builder = builder.use_https_scheme(true);
+    }
 
     let guard = shell.clone();
     let watched = shell.clone();
