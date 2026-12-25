@@ -800,6 +800,7 @@ test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
 test/checkInReadsOnce.test.mjs
 test/phoneAlerts.test.mjs
+test/phoneAlertsTexInbox.test.mjs
 test/phonesRoute.test.mjs
 test/texSeatGrant.test.mjs
 test/oneKindOfBot.test.mjs
