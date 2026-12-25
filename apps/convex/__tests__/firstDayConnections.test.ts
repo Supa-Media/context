@@ -3,7 +3,7 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
-import { firstDayConnections, type FirstDayConnection } from "../functions/lib/firstDayConnections";
+import { firstDayConnections, MAX_DESKTOP_CLIENT_BYTES, MAX_DESKTOP_CLIENTS, type FirstDayConnection } from "../functions/lib/firstDayConnections";
 import { countCalls } from "../functions/lib/guestOwnChats";
 import { DESKTOP_SOFTWARE_ID } from "../functions/lib/machineGrant";
 import { newPhoneAccount } from "../functions/phoneSignIn";
@@ -21,6 +21,8 @@ import { createUser, createWorkspace, seedGrant, setupTest, type TestConvex } fr
  * 4. Installs from before the software id not read by name: "our desktop app is not an AI connection ..." fails.
  * 5. The claim taken without its loopback bound: "an app that only borrows ..." fails.
  * 6. The desktop registrations read once per account: "telling the desktop app apart ..." fails.
+ * 7. No size limit: both "oversized registrations ..." fail. 8. No row limit: "as many registrations ..." fails.
+ * 9. A cut read answered with what it had: "oversized registrations ..." fails.
  */
 
 const START = Date.parse("2026-12-20T12:00:00Z");
@@ -40,6 +42,33 @@ async function register(t: TestConvex, clientId: string, clientName: string, mor
     await ctx.db.insert("oauthClients", { clientId, clientName, redirectUris: ["http://127.0.0.1/callback"], hashedClientSecret: null, createdAt: Date.now(), ...more });
   });
 }
+/** `firstDayConnections` with every registration it reads counted. A read that isn't one row at a time throws. */
+async function countedRead(t: TestConvex) {
+  return await t.run(async (ctx) => {
+    let read = 0;
+    const query = (table: string) => {
+      const real = ctx.db.query(table as "oauthClients");
+      if (table !== "oauthClients") return real;
+      return {
+        withIndex: (...args: Parameters<typeof real.withIndex>) => {
+          const rows = real.withIndex(...args);
+          return {
+            async *[Symbol.asyncIterator]() {
+              for await (const row of rows) {
+                read += 1;
+                yield row;
+              }
+            },
+          };
+        },
+      };
+    };
+    const db = Object.assign(Object.create(ctx.db), { query }) as QueryCtx["db"];
+    const out = await firstDayConnections({ ...(ctx as unknown as QueryCtx), db }, Date.now(), () => false);
+    return { ...out, read };
+  });
+}
+
 const AI_APP = { redirectUris: ["https://ai.example.invalid/callback"] };
 
 async function firstDay(t: TestConvex, now: number) {
@@ -173,5 +202,46 @@ describe("a new account's first AI connection", () => {
     }
     // One each: the read of the account's own first-day grants, which was there before.
     expect((await calls()) - before).toBe(3);
+  });
+
+  test.each([
+    ["by software id", { softwareId: DESKTOP_SOFTWARE_ID }],
+    ["by an older install's name", {}],
+  ])("oversized registrations %s stop the read at its size limit, and no account is guessed at", async (_, claim) => {
+    const t = setupTest();
+    const user = await createUser(t, "someone@example.test");
+    const w = await createWorkspace(t, user, "someone", { kind: "personal" });
+    await connect(t, w, user, "cid-big-59", START + MINUTE);
+    const scope = "x".repeat(20_000);
+    await t.run(async (ctx) => {
+      for (let n = 0; n < 60; n += 1) {
+        await ctx.db.insert("oauthClients", { clientId: `cid-big-${n}`, clientName: `Context on ${n}`, redirectUris: ["http://127.0.0.1/callback"], hashedClientSecret: null, scope, createdAt: START, ...claim });
+      }
+    });
+    const out = await countedRead(t);
+    expect(out.read).toBeLessThanOrEqual(Math.ceil(MAX_DESKTOP_CLIENT_BYTES / scope.length));
+    expect(out).toMatchObject({ rows: [], cut: true });
+    vi.setSystemTime(START + 2 * DAY);
+    const exported = await t.query(internal.functions.usagePeople.exportRows, { since: START, at: START + 2 * DAY });
+    // Only this figure stops: the sign-ups still come, and the run isn't told its other lists were cut.
+    expect(exported).toMatchObject({ firstDay: [], firstDayCut: true, cut: false });
+    expect(exported.signups.map((row) => row.userId)).toEqual([user]);
+  });
+
+  test("as many registrations as the row limit are read whole, and one more is cut", async () => {
+    const t = setupTest();
+    const user = await createUser(t, "someone@example.test");
+    const add = async (from: number, to: number) =>
+      await t.run(async (ctx) => {
+        for (let n = from; n < to; n += 1) {
+          await ctx.db.insert("oauthClients", { clientId: `cid-${n}`, clientName: "Context on a-laptop", redirectUris: ["http://127.0.0.1/callback"], hashedClientSecret: null, softwareId: DESKTOP_SOFTWARE_ID, createdAt: START });
+        }
+      });
+    await add(0, MAX_DESKTOP_CLIENTS);
+    const whole = await countedRead(t);
+    expect(whole).toMatchObject({ cut: false, read: MAX_DESKTOP_CLIENTS });
+    expect(whole.rows.map((row) => row.userId)).toEqual([user]);
+    await add(MAX_DESKTOP_CLIENTS, MAX_DESKTOP_CLIENTS + 50);
+    expect(await countedRead(t)).toEqual({ rows: [], cut: true, read: MAX_DESKTOP_CLIENTS + 1 });
   });
 });

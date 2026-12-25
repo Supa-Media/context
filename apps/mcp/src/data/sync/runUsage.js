@@ -361,6 +361,9 @@ export async function testPersonIds(key, testPeople) {
   return ids;
 }
 
+/** What a run says when the control plane could not read the desktop app's registrations whole (`firstDayCut`). */
+const FIRST_DAY_CUT = "There were too many app registrations to tell our desktop app from an AI app, so ai_day1 and ai_minutes in sign-ups.csv weren't updated. What they already held is kept, and newer sign-ups stay blank there.";
+
 /**
  * A sign-up's `ai_day1` and `ai_minutes`, both empty until its first 24 hours are over, connected or not: a share that
  * counted the early connections but not the people still to connect would read high. After that a connection once
@@ -676,6 +679,7 @@ async function runUsageOnce(deps) {
   // Sentences for what this run could not do, each once: a sheet not made yet, and a timing list not read.
   const said = [];
   for (const name of absent) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
+  if (exported.firstDayCut === true) said.push(FIRST_DAY_CUT);
   if (typeof exported.timingsError === "string" && exported.timingsError !== "") return failed(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
   if (said.length > 0) return { outcome: "ok", rows: total, path: folder, said: said.join(" ") };
   return { outcome: "ok", rows: total, path: folder };

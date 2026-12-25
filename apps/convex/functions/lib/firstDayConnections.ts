@@ -7,6 +7,7 @@
  * revoked since still counts: they did connect. Only an account's id and times leave here, never which AI app.
  */
 
+import { getDocumentSize } from "convex/values";
 import type { QueryCtx } from "../../_generated/server";
 import { DESKTOP_SOFTWARE_ID, isDesktopShellClient } from "./machineGrant";
 import { isOutsideClient } from "./outsideGrants";
@@ -18,8 +19,12 @@ export const FIRST_DAY_EXPORT_DAYS = 31;
 export const MAX_FIRST_DAY_ACCOUNTS = 1000;
 /** Grants read of one account's first day, oldest first. */
 const MAX_FIRST_DAY_GRANTS = 500;
-/** Desktop registrations read each way, at most. Past it an install counts as an AI app, as all once did. */
-const MAX_DESKTOP_CLIENTS = 1000;
+/**
+ * Desktop registrations read each way, at most: this many rows, and about this many bytes. This read shares one query's
+ * limits with every other usage sheet, so it has a small part of them.
+ */
+export const MAX_DESKTOP_CLIENTS = 1000;
+export const MAX_DESKTOP_CLIENT_BYTES = 1_000_000;
 
 export interface FirstDayConnection {
   userId: string;
@@ -35,29 +40,45 @@ export interface FirstDayConnection {
 }
 
 /**
- * The client ids of our desktop app. Two reads for the whole export rather than a lookup per account, because it shares
- * one query's database calls with the guest count (`lib/guestOwnChats.ts`).
+ * The client ids of our desktop app, or null when there are more than one run may read. Two reads for the whole export
+ * rather than a lookup per account, because it shares one query's database calls with the guest count
+ * (`lib/guestOwnChats.ts`).
  */
-async function desktopClientIds(ctx: QueryCtx): Promise<Set<string>> {
-  const byId = await ctx.db
-    .query("oauthClients")
-    .withIndex("by_softwareId_clientName", (q) => q.eq("softwareId", DESKTOP_SOFTWARE_ID))
-    .take(MAX_DESKTOP_CLIENTS);
-  // Installs from before the software id, by the name they register under: "!" is the first character after a space.
-  const byName = await ctx.db
-    .query("oauthClients")
-    .withIndex("by_softwareId_clientName", (q) => q.eq("softwareId", undefined).gte("clientName", "Context on ").lt("clientName", "Context on!"))
-    .take(MAX_DESKTOP_CLIENTS);
-  return new Set([...byId, ...byName].filter(isDesktopShellClient).map((client) => client.clientId));
+async function desktopClientIds(ctx: QueryCtx): Promise<Set<string> | null> {
+  const reads = [
+    ctx.db.query("oauthClients").withIndex("by_softwareId_clientName", (q) => q.eq("softwareId", DESKTOP_SOFTWARE_ID)),
+    // Installs from before the software id, by the name they register under: "!" is the first character after a space.
+    ctx.db
+      .query("oauthClients")
+      .withIndex("by_softwareId_clientName", (q) => q.eq("softwareId", undefined).gte("clientName", "Context on ").lt("clientName", "Context on!")),
+  ];
+  const ids = new Set<string>();
+  for (const read of reads) {
+    let rows = 0;
+    let bytes = 0;
+    // One row at a time, so it stops at the limit instead of finding out afterwards.
+    for await (const client of read) {
+      rows += 1;
+      bytes += getDocumentSize(client);
+      if (rows > MAX_DESKTOP_CLIENTS || bytes > MAX_DESKTOP_CLIENT_BYTES) return null;
+      if (isDesktopShellClient(client)) ids.add(client.clientId);
+    }
+  }
+  return ids;
 }
 
-export async function firstDayConnections(ctx: QueryCtx, now: number, isTest: (userId: string) => boolean): Promise<FirstDayConnection[]> {
+/**
+ * Every recent account's first day. With the desktop app's registrations cut short, a connection can't be told from an
+ * AI app's, so no account is answered (`cut`): leaving out only the unsure ones would keep the 0s and read low.
+ */
+export async function firstDayConnections(ctx: QueryCtx, now: number, isTest: (userId: string) => boolean): Promise<{ rows: FirstDayConnection[]; cut: boolean }> {
+  const desktop = await desktopClientIds(ctx);
+  if (desktop === null) return { rows: [], cut: true };
   const accounts = await ctx.db
     .query("users")
     .withIndex("by_creation_time", (q) => q.gte("_creationTime", now - FIRST_DAY_EXPORT_DAYS * DAY_MS))
     .order("desc")
     .take(MAX_FIRST_DAY_ACCOUNTS);
-  const desktop = await desktopClientIds(ctx);
   const out: FirstDayConnection[] = [];
   for (const account of accounts) {
     if (isTest(account._id)) continue;
@@ -75,5 +96,5 @@ export async function firstDayConnections(ctx: QueryCtx, now: number, isTest: (u
       ...(earliest === undefined || earliest === first ? {} : { desktopAt: Math.round(earliest._creationTime) }),
     });
   }
-  return out;
+  return { rows: out, cut: false };
 }
