@@ -29,6 +29,8 @@ import {
  *    after the new one was drawn, took the host out of it.
  * 2. **`propertySlotAt` ignoring the front matter** — "after the front matter
  *    in a note with no title" fails: the box landed inside the folded block.
+ * 3. **`keepFocus` left out of `propertySlot`** — "keeps the focus of what is
+ *    in it when it is redrawn" fails: the focus went to the page.
  */
 
 const views: EditorView[] = [];
@@ -216,5 +218,33 @@ describe("the space under the title when the box is empty", () => {
     ["Words", false],
   ])("%j brings its own: %s", (doc, spaced) => {
     expect(spacedBelow(EditorState.create({ doc }))).toBe(spaced);
+  });
+});
+
+describe("the focus", () => {
+  function held(doc: string) {
+    const view = editor(doc);
+    const host = document.createElement("div");
+    const field = host.appendChild(document.createElement("input"));
+    showPropertySlot(view, host);
+    return { view, host, field };
+  }
+
+  test("keeps the focus of what is in it when it is redrawn", () => {
+    const { view, host, field } = held("# Cafe\n\nWords.");
+    const box = host.parentElement;
+    field.focus();
+    // The title stops being one, so the box is drawn again somewhere else.
+    view.dispatch({ changes: { from: 0, to: 2, insert: "" } });
+    expect(host.parentElement).not.toBe(box);
+    expect(document.activeElement).toBe(field);
+  });
+
+  test("never takes the focus from somewhere else", () => {
+    const { view } = held("# Cafe\n\nWords.");
+    const other = document.body.appendChild(document.createElement("input"));
+    other.focus();
+    view.dispatch({ changes: { from: 0, to: 2, insert: "" } });
+    expect(document.activeElement).toBe(other);
   });
 });
