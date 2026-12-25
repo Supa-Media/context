@@ -379,7 +379,8 @@ export class WorkspaceStore {
     const orTex = (today) =>
       texFirst(
         {
-          gate: this.state.exports?.TexBotGate,
+          // In production the objects run in a Worker of their own, which binds the gateway's gate; anywhere else it is this Worker's.
+          gate: this.env?.TEX_BOT_GATE ?? this.state.exports?.TexBotGate,
           workspaceId: () => rows.workspaceId(),
           cardOfMail: runnerCards,
           clear: (message) => clearForHook(message, reads),
