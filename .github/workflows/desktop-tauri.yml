@@ -100,4 +100,4 @@ jobs:
       - name: Typecheck and test
         run: |
           pnpm --filter @context/desktop exec tsc --noEmit -p ../desktop-tauri
-          node --test apps/desktop-tauri/preload/*.test.mjs apps/desktop-tauri/packaging/*.test.mjs
+          node --test apps/desktop-tauri/preload/*.test.mjs apps/desktop-tauri/packaging/*.test.mjs apps/desktop-tauri/bench/*.test.mjs

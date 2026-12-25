@@ -130,7 +130,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
           </View>
         ) : (
           <View style={[styles.more, narrow && styles.moreNarrow]}>
-            <Button kind="icon" size="lg" label={`Answer, later or done: ${title}`} hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event) })} style={{ width: look.key, height: look.key }} icon={({ color }) => <Icon name="more" size={look.icon} color={color} />} testID={`${id}-more`} />
+            <Button kind="icon" size="lg" label={`Answer, later or done: ${title}`} tip="Answer, later or done" hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event) })} style={{ width: look.key, height: look.key }} icon={({ color }) => <Icon name="more" size={look.icon} color={color} />} testID={`${id}-more`} />
           </View>
         )}
       </View>

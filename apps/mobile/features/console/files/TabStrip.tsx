@@ -54,8 +54,8 @@ type TabMenuId = "close" | "closeOthers" | "closeToRight" | "reopen";
  * **There is no mobile half any more.** `TabSwitcher.tsx` was a count button
  * and a sheet at compact density, and nothing at that density could open a
  * second tab — so the count read `1` for the life of the app and the sheet's ×
- * closed a tab while leaving the note on screen. A phone gets `RecentSheet.tsx`
- * over `history.ts` instead. Tabs are a pointer instrument now, which is what
+ * closed a tab while leaving the note on screen. A phone gets
+ * search's recent list instead. Tabs are a pointer instrument now, which is what
  * the gap in `menu.ts` had been quietly assuming all along: `openInNewTab` is
  * offered to `platform === "web"` and to nothing else.
  *

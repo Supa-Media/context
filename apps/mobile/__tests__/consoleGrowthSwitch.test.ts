@@ -5,7 +5,7 @@
 /**
  * The Growth page's off switch (`console.growth-page`, SUPA-364) in the real shell: on shows the new page, off the one
  * before it, and until it is known neither is read. And in the new page one read failing leaves the others up, with a
- * Try again that asks for that one alone.
+ * Try again that asks for that one alone, and the low-numbers banner follows the server's answer.
  */
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
@@ -13,8 +13,8 @@ import { createRoot, type Root } from "react-dom/client";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-type Fake = { flag: boolean | undefined; asked: string[]; fail: Set<string>; old: number };
-const mockFake: Fake = { flag: true, asked: [], fail: new Set(), old: 0 };
+type Fake = { flag: boolean | undefined; asked: string[]; fail: Set<string>; old: number; totals: GrowthTotals | null };
+const mockFake: Fake = { flag: true, asked: [], fail: new Set(), old: 0, totals: null };
 
 jest.mock("convex/react", () => {
   const { getFunctionName } = jest.requireActual("convex/server") as typeof import("convex/server");
@@ -26,7 +26,7 @@ jest.mock("convex/react", () => {
     if (mockFake.fail.has(name)) throw new Error("made up");
     if (name.endsWith("censusReport")) return { growthFunnel: [{ step: "signed-up", count: 81, isFloor: false }] };
     if (name.endsWith("accountsPage")) return { page: [], isDone: true, continueCursor: "" };
-    if (args.totals) return new Promise(() => undefined);
+    if (args.totals) return mockFake.totals === null ? new Promise(() => undefined) : { people: [], truncated: mockFake.totals.cut, totals: mockFake.totals };
     return { active: { people: [], from: "2026-11-25", wholeFrom: "2026-11-25" }, notesError: null };
   };
   const client = { query: answer, action: answer };
@@ -45,6 +45,7 @@ jest.mock("../features/design/fonts.web", () => ({ ensureFontsLoaded: () => {} }
 jest.mock("../features/admin/console/pages/needs.web", () => ({ useNeeds: () => [] }));
 
 import { Console } from "../features/admin/console/StaffConsole.web";
+import type { GrowthTotals } from "../features/admin/console/pages/growthView";
 import { render } from "../features/admin/console/state";
 
 let root: Root;
@@ -56,7 +57,7 @@ const show = async () => {
 const said = () => host.querySelector("#pgin")?.textContent ?? "";
 
 beforeEach(() => {
-  Object.assign(mockFake, { flag: true, asked: [], fail: new Set(), old: 0 });
+  Object.assign(mockFake, { flag: true, asked: [], fail: new Set(), old: 0, totals: null });
   history.replaceState(null, "", "/admin#growth");
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -107,4 +108,20 @@ test("one read failing is said in its panel, the rest stay, and Try again asks f
   await act(async () => host.querySelector<HTMLElement>("[data-act=retry]")!.click());
   expect(mockFake.asked).toEqual(["functions/admin:censusReport"]);
   expect(said()).toContain("Signed up81");
+});
+
+test.each([true, false])("the low-numbers banner follows the server's answer: a read cut short is %s", async (cut) => {
+  const days = { from: "2026-12-17", to: "2026-12-23" };
+  mockFake.totals = {
+    week: { ...days, people: 22, before: 12, firstDay: null, firstDayBefore: null, cameBack: null, cameBackBefore: null },
+    weeks: [{ ...days, people: 22 }],
+    stay: [],
+    sources: { ...days, people: 0, tex: 0, direct: 0, unknown: 0, other: 0, invited: 0, found: 0 },
+    cut,
+  };
+  await show();
+  // The answer is on the page either way, so a missing banner is not one still to come.
+  expect(said()).toContain("New people22");
+  expect(host.querySelectorAll("#pgin .banner")).toHaveLength(cut ? 1 : 0);
+  expect(said().includes("so these numbers may be low.")).toBe(cut);
 });

@@ -57,6 +57,14 @@ test("syncLine: a failed run says why and when, then the last good sync and its 
   assert.equal(syncLine({ last: { at: NOW, outcome: "failed", said: "Nothing was written: x." } }, NOW), `Failed: Nothing was written: x (${AT})`);
 });
 
+test("syncLine: a partial run says when, its rows, and what it could not write", () => {
+  const said = "rungs.csv is missing, so rungs weren't written. Make it with the columns id, at, owners only, or press Sync now.";
+  assert.equal(
+    syncLine({ last: { at: NOW, outcome: "partial", rows: 12, said }, synced: { at: NOW, rows: 12 } }, NOW),
+    `Partly synced: ${AT} · 12 rows · ${said.slice(0, -1)}`,
+  );
+});
+
 test("syncLine: a stopped app says it needs reconnecting, with its reason and last good sync", () => {
   const stopped = {
     kind: "app",
