@@ -1,4 +1,5 @@
 import { UPDATE_LOG_CAP } from "../presence.js";
+import { CLOSE_REFUSED } from "./wire.js";
 
 /* -------------------------------- the log ------------------------------- */
 
@@ -19,6 +20,31 @@ import { UPDATE_LOG_CAP } from "../presence.js";
 export async function readLog() {
   const stored = await this.state.storage.list({ prefix: "u:" });
   return [...stored.values()];
+}
+
+/**
+ * Make this room `noteId`'s, before anything it keeps is replayed.
+ *
+ * A room is addressed by a note's name and a log belongs to a note, so the
+ * room records whose log it holds and starts empty for any other note. The
+ * same note coming back finds its log, which is what the sweep's delay is for.
+ * A log with no recorded note was kept by a room from before this was
+ * recorded, and is taken as this note's.
+ *
+ * Members here for another note are closed for good (`CLOSE_REFUSED`): what
+ * they hold is not this note, and a retry at this name would only find it.
+ */
+export async function holdLogFor(noteId) {
+  const held = await this.state.storage.get("note");
+  if (held === noteId) return;
+  if (held !== undefined) await this.state.storage.deleteAll();
+  if (noteId !== null) await this.state.storage.put({ note: noteId });
+  for (const ws of this.openSockets()) {
+    const attachment = ws.deserializeAttachment();
+    if (typeof attachment?.noteId === "string" && attachment.noteId !== noteId) {
+      this.dropSocket(ws, CLOSE_REFUSED, "another note");
+    }
+  }
 }
 
 /**

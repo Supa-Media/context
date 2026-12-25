@@ -136,8 +136,12 @@ before either goes on for staff (SUPA-322, [PR #1724](https://github.com/Supa-Me
 console's row and the code, so the flag is off for everyone. The workflow then writes every person's set again with the
 reconcile that already runs hourly (`all: true`), and passes only once one whole walk has written everybody and failed
 nobody. It does not trust the record of earlier writes: a write whose answer was lost is in the person's object and not
-in that record. `clear` removes the setting. On production it needs a review on #1724 made after the off, with a line
-"Approved to clear" and the flag's id; bots share one GitHub login, so that is a record and not a lock.
+in that record. `clear` removes the setting. On production it needs a review on #1724 whose whole text is
+"Approved to clear" and the flag's id, from our bots or somebody GitHub lists as owner, member or collaborator, on
+#1724's newest commit and made after the off. GitHub can list an admin as a contributor, and then the admin's own
+approval does not count, which only leaves the flag off. Any later review that is not an approval stops it, whoever
+wrote it, until a new approval follows. Bots share one GitHub login, so that is a record and not a lock, and it does not
+see comments or mail.
 
 - It can only turn off, and only these two. Clearing gives back what the code and the console's row say, so an Off set
   by a person in the console still holds.

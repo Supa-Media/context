@@ -33,6 +33,7 @@ import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
+import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
 import { workspaceOpens } from "./workspaceStore/opens.js";
 import { workspaceHandles } from "./workspaceStore/handleCache.js";
@@ -42,6 +43,7 @@ import { TexObjectRefused } from "./texStore/objects.js";
 import { callTexStore } from "./texStore/wire.js";
 import { workspaceStub } from "./workspaceStore/api.js";
 import { workspaceMembers } from "./workspaceStore/members.js";
+import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
@@ -83,7 +85,7 @@ import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { workWakeHere } from "./workspaceStore/workWake.js";
 import { MIN_GAP_MS as PERSON_WAKE_GAP_MS, personAskWakeHere } from "./workspaceStore/asks/personWake.js";
-import { askLine, botReads, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
+import { askLine, botReads, cardIsPrivate, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
 import { personUrgency } from "./workspaceStore/mailUrgency.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
@@ -232,6 +234,7 @@ export class WorkspaceStore {
     // What changed in the tree since an open app last asked, in memory only (`workspaceStore/treeChanges.js`).
     rows.treeLog = treeChanges(rows);
     const access = workspaceAccess(sql);
+    const facts = grantFacts(sql);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
     const store = {
@@ -271,7 +274,8 @@ export class WorkspaceStore {
       orgHold: () => orgRouting(this.env, rows.runnerWorkspace())?.hold ?? [],
       // Every connection it keeps is findable from an old refresh token (`workspaceStore/tokenIndex.js`).
       indexRefresh: async (hash, personalWorkspaceId) => await tokenIndexClient(this.env, hash)?.set(personalWorkspaceId),
-      members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows) }),
+      members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows, facts) }),
+      grantFacts: facts,
       // A person's own object (`workspace:<personalWorkspaceId>`), told of a member change (`serveMembers.js`).
       reach: (personalWorkspaceId) => {
         const stub = workspaceStub(this.env, personalWorkspaceId);
@@ -631,6 +635,8 @@ export class WorkspaceStore {
       notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, tex: (forTex) => machineEvent(this.env, forTex) }),
     });
     this.store.machineSockets = this.machines;
+    // The person's own Mac while it is online, asked for its Messages (`workspaceStore/macSockets.js`).
+    this.store.macSockets = this.macs = macSockets(this.state, sql);
     // Bots whose cards say `runs_on: computer`: one pending row each, run on a lent computer (`botRunner/machineRun.js`).
     // The gate's half is loaded when a run first starts: it reads the card as the bot's person, through this object's own calls.
     const computerGate = () => import("./botRunner/machineRunGate.js");
@@ -638,6 +644,7 @@ export class WorkspaceStore {
       machines: this.store.machines,
       sockets: this.machines,
       cardOf: runnerCards,
+      cardPrivate: (card) => cardIsPrivate(this.store, card?.path),
       workspaceId: () => rows.workspaceId(),
       start: async (ask, place, steps) => (await computerGate()).startComputerRun(this.env, ask, place, steps),
       finish: async (done) => (await computerGate()).finishComputerRun(this.env, done),
@@ -649,7 +656,7 @@ export class WorkspaceStore {
     // Convex written behind each take-away access write, before the object reports it done (`controlPlane/accessMirror.js`).
     const mirror = async (workspaceId, change) => await createControlPlane(this.env).accessMirror(workspaceId, change);
     watchMembers(this.store, this.access, this.env, { mirror });
-    watchPerson(this.store, this.access, { mirror });
+    watchPerson(this.store, this.access, { mirror, macs: this.macs });
     keepBotLogins(this.store, { later: (work) => this.state.waitUntil?.(work) });
     return this.store;
   }
@@ -700,6 +707,7 @@ export class WorkspaceStore {
     if ((request.headers.get("Upgrade") || "").toLowerCase() === "websocket") {
       const path = new URL(request.url).pathname;
       if (path === "/machine") return this.machines.accept(request);
+      if (path === MAC_OBJECT_PATH) return this.macs.accept(request);
       if (path === MAIL_SOCKET_PATH) return this.mailLive.accept(request);
       return path === "/access" ? this.access.accept(request) : this.tree.accept(request);
     }
@@ -829,6 +837,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return (countObjectCall(this.env, id, "frame.tex", "socket"), this.tex().message(ws, raw));
     if (this.access.owns(ws)) return (countObjectCall(this.env, id, "frame.access", "socket"), await this.access.message(ws, raw));
     if (this.machines.owns(ws)) return (countObjectCall(this.env, id, "frame.machine", "socket"), await this.machines.message(ws, raw));
+    if (this.macs.owns(ws)) return (countObjectCall(this.env, id, "frame.mac", "socket"), this.macs.message(ws, raw));
     if (this.mailLive.owns(ws)) return (countObjectCall(this.env, id, "frame.mail", "socket"), await this.mailLive.message(ws, raw));
     countObjectCall(this.env, id, "frame.tree", "socket");
     await this.tree.message(ws, raw);
@@ -839,6 +848,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return closeQuietly(ws);
     if (this.access.owns(ws)) return this.access.closed(ws);
     if (this.machines.owns(ws)) return await this.machines.closed(ws);
+    if (this.macs.owns(ws)) return this.macs.closed(ws);
     if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }
@@ -848,6 +858,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return closeQuietly(ws);
     if (this.access.owns(ws)) return this.access.closed(ws);
     if (this.machines.owns(ws)) return await this.machines.closed(ws);
+    if (this.macs.owns(ws)) return this.macs.closed(ws);
     if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }

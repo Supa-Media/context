@@ -59,7 +59,7 @@ import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
-import { cardOnTex, flagOnTex, heldForTex } from "./onTex.js";
+import { cardOnOurModels, heldForTex, helpersBoxOn } from "./onTex.js";
 import { helperOfClient } from "./runClient.js";
 import { chooseSignIn } from "./signInSteps.js";
 import { botSpentHere, countBotSpend } from "./spend.js";
@@ -121,7 +121,7 @@ export function urgentExempt(body) {
 export const defaultExtraSecrets =
   (fetcher = fetch) =>
   (_store, _card, settings, env) =>
-    githubSecrets(env, { repos: settings?.repos, exact: settings?.unified === true, fetcher });
+    githubSecrets(env, { workspaceId: settings?.workspaceId, repos: settings?.repos, exact: settings?.unified === true, fetcher });
 
 const SECRET_HOST = /^[a-z0-9.-]{1,253}$/;
 
@@ -205,7 +205,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   let onTex = { usd: 0, limitUsd: 0 };
   if (body.helper === true) {
     // A box for the helpers Tex starts (`infra/bot-runner/src/texHelpers.js`): only of a bot that runs on Tex.
-    if (!cardOnTex(card) || !flagOnTex(session) || !flagOn(session, "bots.grant-per-run")) return end("not on tex");
+    if (!cardOnOurModels(card) || !helpersBoxOn(session)) return end("not on tex");
     card = { ...card, props: boxPropsOf(card.props) };
     // One day's limit for its helpers and what it spends on Tex. A count that can't be read is never nothing spent.
     const counted = await botSpent(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => null);
@@ -272,7 +272,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const unified = unifiedInbox(env, session.workspaceSlug);
   const hasRepos = Array.isArray(environment?.repos) && environment.repos.length > 0;
   const extra = unified && !hasRepos ? [] : secretsOf(await Promise.resolve()
-    .then(() => extraSecrets(store, card, { ...settings, unified, repos: environment?.repos }, env))
+    .then(() => extraSecrets(store, card, { ...settings, unified, repos: environment?.repos, workspaceId: session.workspaceId }, env))
     .catch(() => []));
   if (unified && hasRepos && !["github.com", "api.github.com"].every(host =>
     extra.some(s => s.host === host && s.header === "Authorization") &&

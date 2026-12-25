@@ -17,7 +17,7 @@ import { environmentOf } from "./environment.js";
 import { environmentSignInFacts, environmentSignInsOn, ownSignInPresent } from "./environmentSignIns.js";
 import { dedicatedOn } from "../machines/ownComputers.js";
 import { environmentNeedsSecrets } from "./machineRunGate.js";
-import { cardOnTex } from "./onTex.js";
+import { cardOnOurModels, helpersBoxOn } from "./onTex.js";
 import { runnerBound } from "./runnerClient.js";
 import { boxPropsOf, helperComputerOf } from "./texBotCard.js";
 
@@ -30,7 +30,7 @@ const INTERNET = { full: "full", allowlist: "listed", none: "none" };
 async function environmentRunner({ store, session, env, bot, card, picked, settings }) {
   const { environment } = picked;
   // The gate `tex_bot_box` holds a start to: any other card has its box to itself, and Tex starts nothing in it.
-  const open = cardOnTex(card) && flagOn(session, "bots.grant-per-run");
+  const open = cardOnOurModels(card) && helpersBoxOn(session);
   // The tools the box itself would pick from.
   const lines = boxPropsOf(card.props);
   const chain = [runSettings(lines), ...fallbacksOf(lines)].map(({ harness }) => harness);
@@ -55,6 +55,7 @@ async function environmentRunner({ store, session, env, bot, card, picked, setti
     online: runnerBound(env),
     // How many may run at once is the work list's own count, against the card's helper limit.
     room: null,
+    freeMb: null,
     closed: !open ? "off" : picked.skip ? "badEnvironment" : resting ? "plan_limit" : null,
   };
 }

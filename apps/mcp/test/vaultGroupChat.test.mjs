@@ -22,7 +22,8 @@ import { actorAccessOf } from "../src/vault/access.js";
 import { openForFill, VaultRefused } from "../src/vault/fill.js";
 import { proxyFetch, ProxyRefused } from "../src/vault/proxy.js";
 import { newEntryId, writeEntry } from "../src/vault/entries.js";
-import { toolVaultList, toolVaultViewLink } from "../src/tools/vault.js";
+import { attachLinkCalls } from "../src/http/routing.js";
+import { toolVaultAddLink, toolVaultList, toolVaultViewLink } from "../src/tools/vault.js";
 
 const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(9)).toString("base64") } };
 const WORKSPACE = "ws_band";
@@ -136,4 +137,26 @@ test("a computer job started from a group uses only the group's keys; one starte
   assert.equal(actorAccessOf(everyone, fromGroup), "use");
   assert.equal(actorAccessOf(own, fromTexts), "see");
   assert.equal(actorAccessOf(toCrew, fromTexts), "use");
+});
+
+// Bug report 4ed86655: a group chat was refused a save link thirteen times and told to try again in a minute each time.
+// Sabotage (2026-12-24): drop the `chatCannot` line in `toolVaultAddLink` and this fails.
+test("a save link this chat can never have is said so once, and never asked for", async () => {
+  const asked = [];
+  const controlPlane = { vaultRequest: async (_token, workspaceId) => (asked.push(workspaceId), { url: "https://context.lc/vault/x" }) };
+  const link = async (row) => {
+    const store = {};
+    attachLinkCalls(store, { accessToken: "tok", workspaceId: "ws_1", workspaces: [{ workspaceId: "ws_1", ...row }] }, controlPlane, {});
+    return await toolVaultAddLink(store, { type: "card" });
+  };
+  for (const row of [{ role: "member", homeOnly: true }, { role: "viewer", kind: "personal", askerOwn: true }]) {
+    const refused = await link(row);
+    assert.equal(refused.isError, true);
+    assert.match(refused.content[0].text, /trying again won't change it/);
+    assert.match(refused.content[0].text, /their own chat with you/);
+  }
+  assert.deepEqual(asked, []);
+  const made = await link({ role: "editor", kind: "shared" });
+  assert.notEqual(made.isError, true);
+  assert.deepEqual(asked, ["ws_1"]);
 });

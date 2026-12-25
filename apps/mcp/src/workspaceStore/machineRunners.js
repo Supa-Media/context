@@ -9,6 +9,7 @@
 
 import nodeRunner from "../../../../packages/shared/src/texContract/nodeRunner.cjs";
 import { botMachineOrder, botOf, dedicatedTo, WORK_FOLDER } from "./machines.js";
+import { heldByMemoryAlone, memoryRoom } from "./machineRoom.js";
 import { takesNode } from "./nodeRuns.js";
 
 const { runnerId } = nodeRunner;
@@ -34,6 +35,7 @@ function runnerFor(machines, machine, bot, online) {
   // Asked as if it were connected: an offline computer that is also switched off is not worth waiting for.
   const reached = online ? held : machines.admit(machine.id, { bot, tool: tools[0] ?? "claude", folder: WORK_FOLDER }, true);
   const closed = reached !== null && !ELSEWHERE.has(reached.code) ? reached.code : takesNode(machine.facts, "helper") ? null : "runnerTooOld";
+  const live = machines.liveRuns(machine.id);
   const kept = !own && machine.limits.keepOneForOwner ? 1 : 0;
   return {
     id: runnerId("computer", machine.id),
@@ -49,7 +51,8 @@ function runnerFor(machines, machine, bot, online) {
     memoryMb: machine.facts?.memoryMb ?? null,
     resumes: true,
     online,
-    room: Math.max(0, machine.limits.slots - kept - machines.liveRuns(machine.id).length),
+    room: heldByMemoryAlone(machine) ? null : Math.max(0, machine.limits.slots - kept - live.length),
+    freeMb: memoryRoom(machine, live)?.threads ?? null,
     closed,
     // Whether the bot's own person owns it: for the gateway, never sent on.
     mine: own,

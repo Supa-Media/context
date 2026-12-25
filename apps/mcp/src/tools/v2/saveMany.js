@@ -64,10 +64,11 @@ function listRefusal(notes) {
 function lineOf(path, result) {
   const outcome = outcomeOf("write", result) ?? { applied: false, error: "FAILED" };
   const line = { ...outcome, path };
-  if (outcome.applied === false) {
-    const text = typeof result?.content?.[0]?.text === "string" ? result.content[0].text : "";
-    line.message = (text.split("\n").find((part) => part.trim() !== "") ?? "").slice(0, 200);
-  }
+  const text = typeof result?.content?.[0]?.text === "string" ? result.content[0].text : "";
+  if (outcome.applied === false) line.message = (text.split("\n").find((part) => part.trim() !== "") ?? "").slice(0, 200);
+  // Comments the save left out were kept (`notes/writeComments.js`): said here too, or a batch would never say it.
+  const kept = outcome.applied === false ? null : /^comments: (this save left out .*)$/m.exec(text);
+  if (kept) line.comments = kept[1];
   return `outcome: ${JSON.stringify(line)}`;
 }
 
