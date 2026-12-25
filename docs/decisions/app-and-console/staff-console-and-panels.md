@@ -364,7 +364,10 @@ replaces the one before it instead of stacking in front. A checkbox takes a
 heading's mark off (`## Plans` becomes `- [ ] Plans`), and on the note's title
 line it does nothing, because that line is the note's name; the menu's Task
 checkbox row leaves the title alone with the flag off as well. In a note's
-properties the heading and checkbox keys do nothing. The iPhone app's web view
+properties none of the keys, nor their menu rows, do anything. In a table's cell
+none of them writes. ⌘⌥1 to ⌘⌥3 and ⌘⇧K are still kept from the browser there:
+Safari opens a bookmark on the first three and leaves the note, and Firefox opens
+its console on the last. The iPhone app's web view
 has none of this. The check: `noteShortcuts.test.ts`.
 
 Two smaller things fell out and are worth recording so they are not undone:

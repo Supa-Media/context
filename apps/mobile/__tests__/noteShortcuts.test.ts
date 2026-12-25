@@ -9,7 +9,7 @@
  * SABOTAGE: `return false` for `return true` in `key` fails the read-only
  * cases; dropping `Prec.high` fails the link (the line is deleted); dropping
  * the flag check fails "off"; dropping `inWidget` fails the table's cell;
- * dropping `onTitle` fails the title, `inProperties` the properties, and
+ * dropping `cellKeys` fails the heading keys in a cell; dropping `onTitle` fails the title, `inProperties` the properties, and
  * `HEADING_MARK` the headings.
  */
 
@@ -233,6 +233,49 @@ describe("where the keys do nothing new", () => {
   });
 });
 
+describe("the heading and link keys with the caret in a table's cell", () => {
+  function inCell(editable = true) {
+    const table = "| a | b |\n| - | - |\n| c | d |";
+    const { view, doc } = mount(`${table}\n\nend`, table.length + 3, undefined, { editable });
+    const cell = view.contentDOM.querySelector<HTMLElement>("td[contenteditable], td [contenteditable]")!;
+    cell.focus();
+    expect(document.activeElement).toBe(cell);
+    return { cell, doc, start: doc(), words: cell.textContent };
+  }
+
+  // Safari opens a bookmark on ⌘⌥1 to 3, and the note is gone.
+  test.each([1, 2, 3] as const)("%i is kept from the browser, and writes nothing", (level) => {
+    setNoteShortcuts(true);
+    const { cell, doc, start, words } = inCell();
+    for (const _press of [1, 2]) expect(press(cell, HEADING[level])).toBe(true);
+    expect(doc()).toBe(start);
+    expect(cell.textContent).toBe(words);
+    expect(document.activeElement).toBe(cell);
+  });
+
+  // Firefox opens its console on Ctrl+Shift+K, and the caret goes there.
+  test("the link key is kept from the browser too", () => {
+    setNoteShortcuts(true);
+    const { cell, doc, start } = inCell();
+    expect(press(cell, LINK)).toBe(true);
+    expect(doc()).toBe(start);
+  });
+
+  test("are the browser's while the flag is off", () => {
+    const { cell, doc, start } = inCell();
+    for (const chord of [HEADING[1], HEADING[2], HEADING[3], LINK]) expect(press(cell, chord)).toBe(false);
+    expect(doc()).toBe(start);
+  });
+
+  test("leave typing alone: a plain digit is still the cell's", () => {
+    setNoteShortcuts(true);
+    const { cell } = inCell();
+    const digit = new KeyboardEvent("keydown", { key: "1", keyCode: 49, bubbles: true, cancelable: true });
+    cell.dispatchEvent(digit);
+    expect(digit.defaultPrevented).toBe(false);
+  });
+});
+
 describe("the right-click menu", () => {
   const ROWS: [string, Command, string, string][] = [
     ["heading1", "heading1", "⌘⌥1", "Ctrl+Alt+1"],
@@ -297,6 +340,44 @@ describe("the menu's checkbox row", () => {
       choose(view);
       expect(doc()).toBe("# Trip\n\nwords");
     }
+  });
+});
+
+describe("a link in the note's properties", () => {
+  const start = "---\nstatus: open\n---\n\n# Trip\n\nwords";
+
+  // A pick wrote `[[Plan|status: open]]` over the line, and the property was gone.
+  test.each([["the words selected", 4, 16], ["nothing selected", 16, 16]])("is not made by the key or the menu's row, with %s", (_what, from, to) => {
+    setNoteShortcuts(true);
+    const { view, asked, doc } = mount(start, from, to);
+    expect(press(view.contentDOM, LINK)).toBe(true);
+    runEditorMenuAction("link", {
+      view: { current: view },
+      menuAt: null,
+      setTableAt: () => {},
+      handlers: {
+        current: {
+          onChange: () => {},
+          onSave: () => {},
+          controls: undefined,
+          onFocus: undefined,
+          onBlur: undefined,
+          onTitleCaret: undefined,
+          onDictate: undefined,
+          onAskLink: (words) => asked.push(words),
+        },
+      },
+    });
+    expect(asked).toEqual([]);
+    expect(doc()).toBe(start);
+  });
+
+  test("nor from a selection that starts in them and ends in the note", () => {
+    setNoteShortcuts(true);
+    const { view, asked, doc } = mount(start, 4, start.length);
+    press(view.contentDOM, LINK);
+    expect(asked).toEqual([]);
+    expect(doc()).toBe(start);
   });
 });
 
