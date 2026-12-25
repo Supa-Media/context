@@ -213,8 +213,7 @@ The tests are `apps/convex/__tests__/noGroupLending.test.ts`, `apps/mcp/test/mac
 ## Flags
 
 `bots.engine-choice`, `bots.own-computers`, `bots.one-home`, `bots.on-tex`, `bots.work-list` and `tex.no-group-lending`,
-on for staff and nobody else, except `bots.own-computers`, which is off for staff too until QA passes it
-([computers](./computers.md#who-has-it)). A Durable Object can't read a flag, so the gateway passes the answer in with
+on for staff and nobody else ([what `bots.own-computers` opens](./computers.md#who-has-it)). A Durable Object can't read a flag, so the gateway passes the answer in with
 the call.
 
 **What replacing it costs.** Two sets of settings and two histories for what a person sees as one thing. Reading a bad
