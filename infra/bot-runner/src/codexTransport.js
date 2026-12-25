@@ -1,5 +1,6 @@
 // A private, disposable transport for the managed CLI. No restored workspace,
 // bot code, grants, persistent credential files or caller-selected destinations.
+import { boxOf } from "./box.js";
 import { objectByName } from "../../../packages/shared/src/texContract/objectPlace.cjs";
 import { freshOptions } from "./workspace.js";
 import { codexFailure } from "./codexFailure.js";
@@ -107,7 +108,7 @@ http.createServer((req, res) => {
 `;
 
 export async function transportFetch(ctx, request) {
-  const box = ctx.container;
+  const box = boxOf(ctx);
   if (!box.running) {
     box.start(freshOptions(box, { enableInternet: true, entrypoint: ["node", "-e", server] }));
     ctx.waitUntil(box.monitor().catch(() => null));
