@@ -276,6 +276,23 @@ test("new code, then the code before it, then new again: no fingerprint is ever 
   assert.deepEqual(kept.held(), (await fresh("plans/b.md", SHARED, edited)).held(), "and the text from before it is made again");
 });
 
+// Sabotage: re-tier in `settleRow` only where the text is the same, as before, and the old passage answers a team query.
+test("a note changed and made private at once leaves the team tier at the next query, before the model has its new text", { skip }, async () => {
+  const text = long(120);
+  const kept = await fresh("plans/a.md", SHARED, text);
+  const found = (tier) => kept.meaning.query(fingerprint("lantern"), { tiers: [tier] }).matches;
+  assert.ok(found("team").length > 0);
+  await kept.objects.put(KEY, `${text}\nchanged\n`);
+  kept.place("own/a.md");
+  kept.share([]);
+  assert.deepEqual(found("team"), []);
+  assert.ok(found("private").length > 0, "still found by its last text, at its new tier");
+  assert.deepEqual([...new Set(found("private").map(({ path }) => path))], ["own/a.md"]);
+  assert.deepEqual(answers(kept.open(), ["lantern"]), answers(kept.meaning, ["lantern"]), "in the packed copy too");
+  await kept.build();
+  assert.deepEqual(kept.held(), (await fresh("own/a.md", [], `${text}\nchanged\n`)).held());
+});
+
 test("a note changed again while the model answers keeps what it had until the next build", { skip }, async () => {
   const text = long(120);
   const kept = await fresh("plans/a.md", SHARED, text);
