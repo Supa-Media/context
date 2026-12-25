@@ -24,8 +24,8 @@ it and checks again on every request, is a change of its own.
 - **The person's own Claude Code and Codex settings are left out of such a run.** An `env` in `~/.claude/settings.json`
   wins over what a run starts with, and Codex's `config.toml` can name another address, so either could send the run
   round the forwarder. The folder's `.claude` settings are still read, as in every run, but can't change Claude's
-  address or skip the proxy. A folder that names a proxy of its own still can: that run's requests carry the made-up
-  login, so no login leaves, and the run fails.
+  address or skip the proxy. A folder that names a proxy of its own could, so such a run is not started, and its error
+  says why.
 - **git never keeps the forwarder's password.** After a proxy takes a password, git hands it to its credential helpers,
   which store it in a file or the Mac's Keychain. The run's environment clears the helpers for the forwarder's address
   alone, so the ones for GitHub and the rest still work. This needs git 2.31 or newer.
