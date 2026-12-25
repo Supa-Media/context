@@ -21,6 +21,13 @@ it and checks again on every request, is a change of its own.
 - **It never reaches this computer's own ports** for the run, because it may run as another account.
 - **A refused request is not sent again.** The answer carries `x-should-retry: false`, which Claude Code follows: after
   `unreachable`, the website may already have had the first one.
+- **The person's own Claude Code and Codex settings are left out of such a run.** An `env` in `~/.claude/settings.json`
+  wins over what a run starts with, and Codex's `config.toml` can name another address, so either could send the run
+  round the forwarder. The folder's `.claude` settings are still read, as in every run, but can't change Claude's
+  address or skip the proxy. A folder that names a proxy of its own still can: that run's requests carry the made-up
+  login, so no login leaves, and the run fails.
+- **On a server no private address is reached** (`Spec.server`), so a box can't open another box or the provider's own
+  machines. On a personal computer the owner's own network stays reachable, as it is without a forwarder.
 - **Only the owner's own run may have logins**, and the runner refuses any other itself.
 
 What it does not do: on a personal computer a run is not in a box, so the password limits which programs can use the

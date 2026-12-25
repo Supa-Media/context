@@ -282,16 +282,23 @@ fn prepare_driver(
                     first,
                 });
             }
-            let settings = if network {
+            let brought = crate::logins::brings(a, Tool::Claude);
+            let mut document = serde_json::json!({});
+            if !network {
+                let host = crate::cli::host_of(&a.grant.mcp_url).to_string();
+                document = crate::claude::sandbox_settings(&host);
+            }
+            if brought {
+                document["env"] = crate::logins::claudes_settings()["env"].take();
+            }
+            let settings = if network && !brought {
                 None
             } else {
-                let host = crate::cli::host_of(&a.grant.mcp_url).to_string();
                 let path = run_dir.join("settings.json");
-                std::fs::write(&path, crate::claude::sandbox_settings(&host).to_string())
-                    .map_err(|_| "secret write")?;
+                std::fs::write(&path, document.to_string()).map_err(|_| "secret write")?;
                 Some(path)
             };
-            let args = crate::claude::args(&crate::claude::ClaudePlan {
+            let mut args = crate::claude::args(&crate::claude::ClaudePlan {
                 session_id: session,
                 resume,
                 mcp_config: &mcp,
@@ -303,6 +310,9 @@ fn prepare_driver(
                 system_prompt: &system,
                 model,
             });
+            if brought {
+                args.extend(crate::logins::CLAUDES_ARGS.iter().map(|s| s.to_string()));
+            }
             Ok(Driver::Claude {
                 exe,
                 args: system_in_file(args, long.as_deref())?,

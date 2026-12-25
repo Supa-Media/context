@@ -46,6 +46,8 @@ pub struct Spec {
     pub hosts: Vec<String>,
     /// Milliseconds since 1970.
     pub ends_at_ms: u64,
+    /// Whether this computer is a server that runs its work in boxes: then no private address is reached through it.
+    pub server: bool,
     pub sign: Sign,
 }
 
@@ -279,7 +281,7 @@ async fn connection(mut stream: TcpStream, shared: Arc<Shared>) {
             .await;
         return;
     }
-    let Some(mut website) = reach(&host, port).await else {
+    let Some(mut website) = reach(&host, port, shared.spec.server).await else {
         return say(&mut stream, "502 Bad Gateway").await;
     };
     say(&mut stream, "200 Connection established").await;
@@ -351,10 +353,10 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 
 /// A website that is not one of the run's. Never this computer itself: this process may run as another account, and
 /// must not open what that account can and the run can't.
-async fn reach(host: &str, port: u16) -> Option<TcpStream> {
+async fn reach(host: &str, port: u16, server: bool) -> Option<TcpStream> {
     let connect = async {
         for at in tokio::net::lookup_host((host, port)).await.ok()? {
-            if this_computer(at.ip()) {
+            if !open_to(at.ip(), server) {
                 continue;
             }
             if let Ok(s) = TcpStream::connect(at).await {
@@ -365,6 +367,26 @@ async fn reach(host: &str, port: u16) -> Option<TcpStream> {
         None
     };
     tokio::time::timeout(PATIENCE, connect).await.ok()?
+}
+
+/// Whether a run may open this address through the forwarder.
+fn open_to(ip: IpAddr, server: bool) -> bool {
+    !this_computer(ip) && !(server && private(ip))
+}
+
+/// An address inside somebody's own network, where a server's other boxes and its provider's machines are.
+fn private(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            v4.is_private() || (a == 100 && b & 0xc0 == 64) || a >= 224
+        }
+        // Only addresses given out for the internet, less the two ranges that carry an IPv4 address inside.
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            s[0] & 0xe000 != 0x2000 || s[0] == 0x2002 || (s[0] == 0x2001 && s[1] == 0)
+        }
+    }
 }
 
 fn this_computer(ip: IpAddr) -> bool {

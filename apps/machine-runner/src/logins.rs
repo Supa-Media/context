@@ -8,6 +8,7 @@
 
 use crate::forwarder::{Opened, USER};
 use crate::protocol::{Assign, LoginKind, Logins, Tool};
+use serde_json::{json, Value};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -47,6 +48,9 @@ pub fn brings(a: &Assign, tool: Tool) -> bool {
 /// What stands where a login would be. It opens nothing.
 const MADE_UP: &str = "context-adds-this";
 
+/// What a program reaches without a proxy: this computer.
+const HERE: &str = "localhost,127.0.0.1,::1";
+
 /// Each is one of the ways Claude Code is given a login or sent to another address.
 const CLAUDES: &[&str] = &[
     "ANTHROPIC_API_KEY",
@@ -78,6 +82,22 @@ const CERTIFICATES: &[&str] = &[
     "CURL_CA_BUNDLE",
     "CODEX_CA_CERTIFICATE",
 ];
+
+/// What Claude Code is told besides, so the person's own settings can't send its requests round the forwarder: an
+/// `env` in their `settings.json` wins over the environment a run starts with. Their own settings are left out, and
+/// these win over the folder's, which are still read.
+pub const CLAUDES_ARGS: &[&str] = &["--setting-sources", "project,local"];
+
+pub fn claudes_settings() -> Value {
+    json!({ "env": {
+        "ANTHROPIC_BASE_URL": "https://api.anthropic.com",
+        "NO_PROXY": HERE,
+        "no_proxy": HERE
+    } })
+}
+
+/// The same for Codex: its own `config.toml` can name another address.
+pub const CODEXS_ARG: &str = "--ignore-user-config";
 
 /// What to change in the environment a run starts with.
 pub struct RunEnv {
@@ -118,13 +138,12 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
         "http://{USER}:{}@127.0.0.1:{}",
         opened.password, opened.port
     );
-    let here = "localhost,127.0.0.1,::1";
     let mut unset = PROXIES.to_vec();
     let mut set: Vec<(&'static str, String)> = vec![
         ("HTTPS_PROXY", proxy.clone()),
         ("https_proxy", proxy),
-        ("NO_PROXY", here.into()),
-        ("no_proxy", here.into()),
+        ("NO_PROXY", HERE.into()),
+        ("no_proxy", HERE.into()),
     ];
     let file = certificates.display().to_string();
     set.extend(CERTIFICATES.iter().map(|name| (*name, file.clone())));

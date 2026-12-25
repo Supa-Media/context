@@ -92,6 +92,7 @@ fn spec(url: &str) -> Spec {
         url: url.into(),
         hosts: vec![HOST.into(), "api.other.example".into()],
         ends_at_ms: now_ms() + 60_000,
+        server: false,
         sign: Arc::new(|text| key().sign(text).to_bytes()),
     }
 }
@@ -462,6 +463,43 @@ async fn this_computer_is_not_reached_through_it() {
     }
     assert!(this_computer("169.254.169.254".parse().unwrap()));
     assert!(!this_computer("192.0.2.1".parse().unwrap()));
+}
+
+// Threat: "a box on a server reaches another box, or the provider's own machines, through the forwarder".
+#[tokio::test]
+async fn a_server_reaches_no_private_address() {
+    for ip in [
+        "10.0.0.1",
+        "172.16.0.1",
+        "172.31.255.255",
+        "192.168.1.1",
+        "100.64.0.1",
+        "255.255.255.255",
+        "fc00::1",
+        "fd12::1",
+        "ff02::1",
+        "::ffff:10.0.0.1",
+        "64:ff9b::a00:1",
+        "2002:a00:1::",
+    ] {
+        let ip = ip.parse().unwrap();
+        assert!(!open_to(ip, true) && open_to(ip, false), "{ip}");
+    }
+    for ip in ["1.1.1.1", "172.32.0.1", "100.128.0.1", "2606:4700::1"] {
+        assert!(open_to(ip.parse().unwrap(), true), "{ip}");
+    }
+    // Tried, where this computer has such an address: a personal one reaches it (the test above), a server doesn't.
+    let Some(ip) = my_address().filter(|ip| private(*ip)) else {
+        return;
+    };
+    let other = TcpListener::bind((ip, 0)).await.unwrap();
+    let fake = fake(USED).await;
+    let mut s = spec(&fake.url);
+    s.server = true;
+    let f = open(s).await.unwrap();
+    let to = other.local_addr().unwrap().to_string();
+    let answer = raw(f.opened(), connect(f.opened(), &to)).await;
+    assert!(answer.starts_with("HTTP/1.1 502"), "{answer}");
 }
 
 #[tokio::test]

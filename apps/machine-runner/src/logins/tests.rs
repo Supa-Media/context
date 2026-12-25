@@ -148,6 +148,7 @@ async fn driven(
         url: "https://mcp.example.com/machines/out".into(),
         hosts: vec!["api.example.com".into()],
         ends_at_ms: u64::MAX / 1_000_000,
+        server: false,
         sign: Arc::new(|_| [0; 64]),
     })
     .await

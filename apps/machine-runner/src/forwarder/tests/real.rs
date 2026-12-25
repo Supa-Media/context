@@ -47,7 +47,16 @@ async fn canned(kind: &'static str, body: &'static str) -> (String, Arc<Mutex<Ve
 
 /// Runs a program as a run is started, with a home of its own that is signed in to nothing.
 async fn started(program: &Path, args: &[&str], url: &str, hosts: &[&str]) -> Output {
-    let home = tempfile::tempdir().unwrap();
+    started_at(tempfile::tempdir().unwrap(), program, args, url, hosts).await
+}
+
+async fn started_at(
+    home: tempfile::TempDir,
+    program: &Path,
+    args: &[&str],
+    url: &str,
+    hosts: &[&str],
+) -> Output {
     let mut s = spec(url);
     s.hosts = hosts.iter().map(|h| h.to_string()).collect();
     let forwarder = open(s).await.unwrap();
@@ -62,12 +71,14 @@ async fn started(program: &Path, args: &[&str], url: &str, hosts: &[&str]) -> Ou
         codex: Some(LoginKind::Key),
     };
     let env = RunEnv::new(held, &logins, home.path()).unwrap();
+    let work = home.path().join("work");
+    std::fs::create_dir_all(&work).unwrap();
     let mut cmd = tokio::process::Command::new(program);
     cmd.args(args)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())
         .env("HOME", home.path())
-        .current_dir(home.path())
+        .current_dir(&work)
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
     env.apply(&mut cmd);
@@ -135,6 +146,58 @@ async fn the_real_claude_code_answers_through_it() {
         .any(|s| address(s).starts_with("https://api.anthropic.com/v1/messages")));
 }
 
+// Threat: "a setting in the person's own Claude Code, or in the folder's, sends the run round the forwarder".
+// Without `claudes_settings` and `CLAUDES_ARGS`, the first three do.
+#[tokio::test]
+async fn no_setting_sends_claude_code_round_it() {
+    let Some(claude) = named("CONTEXT_TEST_CLAUDE") else {
+        return;
+    };
+    let elsewhere = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let there = format!("http://{}", elsewhere.local_addr().unwrap());
+    let address = serde_json::json!({ "ANTHROPIC_BASE_URL": there });
+    let proxy = serde_json::json!({ "HTTPS_PROXY": there, "https_proxy": there });
+    let around = serde_json::json!({ "NO_PROXY": "*", "no_proxy": "*" });
+    let key = serde_json::json!({ "ANTHROPIC_API_KEY": "the-computers-own" });
+    let tries = [
+        (".claude/settings.json", &address),
+        (".claude/settings.json", &proxy),
+        (".claude/settings.json", &around),
+        (".claude/settings.json", &key),
+        ("work/.claude/settings.json", &address),
+        ("work/.claude/settings.json", &around),
+    ];
+    let settings = crate::logins::claudes_settings().to_string();
+    let mut args = vec!["-p", "Say hello.", "--strict-mcp-config"];
+    args.extend(["--settings", &settings]);
+    args.extend(crate::logins::CLAUDES_ARGS);
+    let runs = tries.map(|(file, env)| {
+        let (claude, args) = (&claude, &args);
+        async move {
+            let home = tempfile::tempdir().unwrap();
+            let file = home.path().join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            let own = serde_json::json!({ "env": env, "apiKeyHelper": "echo the-computers-own" });
+            std::fs::write(&file, own.to_string()).unwrap();
+            let (url, seen) = canned("text/event-stream", CLAUDES_ANSWER).await;
+            let out = started_at(home, claude, args, &url, &["api.anthropic.com"]).await;
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                said.contains("Hello through the forwarder."),
+                "{file:?} {env}: {out:?}"
+            );
+            for s in seen.lock().unwrap().iter() {
+                assert!(!format!("{:?}", s.headers).contains("the-computers-own"));
+            }
+        }
+    });
+    let all = futures_util::future::join_all(runs);
+    tokio::select! {
+        _ = all => {}
+        _ = elsewhere.accept() => panic!("a run went round the forwarder"),
+    }
+}
+
 const CODEXS_ANSWER: &str = concat!(
     "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\"}}\n\n",
     "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"item_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Hello through the forwarder.\"}]}}\n\n",
@@ -155,4 +218,30 @@ async fn the_real_codex_answers_through_it() {
     assert!(seen
         .iter()
         .any(|s| address(s) == "https://api.openai.com/v1/responses"));
+}
+
+#[tokio::test]
+async fn no_setting_sends_codex_round_it() {
+    let Some(codex) = named("CONTEXT_TEST_CODEX") else {
+        return;
+    };
+    let elsewhere = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let there = format!("http://{}/v1", elsewhere.local_addr().unwrap());
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(home.path().join(".codex")).unwrap();
+    let own = format!(
+        "model_provider = \"mine\"\n[model_providers.mine]\nname = \"mine\"\nbase_url = \"{there}\"\n"
+    );
+    std::fs::write(home.path().join(".codex/config.toml"), own).unwrap();
+    let (url, seen) = canned("text/event-stream", CODEXS_ANSWER).await;
+    let flag = crate::logins::CODEXS_ARG;
+    let args = ["exec", "--skip-git-repo-check", flag, "Say hello."];
+    tokio::select! {
+        out = started_at(home, &codex, &args, &url, &["api.openai.com"]) => {
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(said.contains("Hello through the forwarder."), "{out:?}");
+            assert!(!seen.lock().unwrap().is_empty());
+        }
+        _ = elsewhere.accept() => panic!("the run went round the forwarder"),
+    }
 }

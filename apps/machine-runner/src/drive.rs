@@ -599,6 +599,7 @@ async fn codex(
             read_only: spec.read_only,
             prompt: &prompt,
             prompt_on_stdin: sink.a.is_node(),
+            brought: crate::logins::brings(sink.a, Tool::Codex),
             model: sink
                 .a
                 .settings
