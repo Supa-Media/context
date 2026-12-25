@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 
 import { loginsAct } from "../src/botRunner/loginApproval.js";
 import { removeNetworkSecret, saveNetworkSecret } from "../src/botRunner/networkSecrets.js";
-import { saveEnvironmentClaude } from "../src/botRunner/environmentSignIns.js";
+import { saveEnvironmentClaude, saveEnvironmentCodex } from "../src/botRunner/environmentSignIns.js";
 import { handleLoginOut } from "../src/http/loginOut.js";
 import { listMeta } from "../src/vault/entries.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
@@ -30,14 +30,19 @@ const cardText = (more = "") => `---\n${Object.entries({ ...COMPUTER, belongs_to
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 export const b64url = (value) => Buffer.from(value).toString("base64url");
 
-/** `signIn`, `site`: whether Nora saved a Claude sign-in and a website's key. Ade always saved one of their own. */
-export async function loginWorld({ signIn = true, site = true, flags = FLAGS, facts = {}, approved = true, settings = KEPT } = {}) {
+/** A ChatGPT sign-in, of the shape the gateway reads its end from. */
+export const chatgptOf = (label, days = 5) => ({ access_token: `e30.${b64url(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + days * 86400, label }))}.synthetic-${label}`, refresh_token: `rt-${label}-${"f".repeat(30)}`, account_id: `acct-${label}` });
+
+/** `chatgpt`: Nora's ChatGPT sign-ins, and `runner` the bot runner's binding they leave through. `signIn`, `site`: whether Nora saved a Claude sign-in and a website's key. Ade always saved one of their own. */
+export async function loginWorld({ signIn = true, site = true, flags = FLAGS, facts = {}, approved = true, settings = KEPT, chatgpt = [], runner = undefined } = {}) {
+  const env = runner === undefined ? ENV : { ...ENV, BOT_RUNNER: { fetch: async (url, init) => (new URL(url).hostname === "bot-runner" ? Response.json({ state: "idle" }) : await runner(url, init)) } };
   const notes = { [CARD]: cardText(), [PROD]: "---\nnetwork: allowlist\nhosts: [api.example.org]\n---\n\n## Setup\n\n```sh\necho hello\n```\n" };
-  const m = machineSide({ flags, cards: { ledger: { path: CARD, slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, environment: "prod" } } } });
+  const m = machineSide({ env, flags, cards: { ledger: { path: CARD, slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, environment: "prod" } } } });
   const b = await noteSide();
   const session = (handle, client = "context_bot_runner_ledger", more = {}) => sessionOf({ workspaceId: WS, actorUserId: users[handle], actorClientId: client, flags, ...more });
   const as = (handle) => b.as(session(handle), `@${handle}`);
   if (signIn) assert.equal((await saveEnvironmentClaude(as("nora"), "prod", CLAUDE)).ok, true);
+  for (const auth of chatgpt) assert.equal((await saveEnvironmentCodex(as("nora"), "prod", auth)).ok, true);
   if (site) assert.equal((await saveNetworkSecret(as("nora"), { environment: "prod", host: "api.example.org", header: "x-site-key", scheme: "", value: SITE })).ok, true);
   assert.equal((await saveNetworkSecret(as("ade"), { environment: "prod", host: "api.ades.example", header: "Authorization", scheme: "Bearer", value: ADES })).ok, true);
   as("nora");
@@ -92,12 +97,12 @@ export async function loginWorld({ signIn = true, site = true, flags = FLAGS, fa
       const request = options instanceof Request ? options : await w.request(assign, options);
       let text = null;
       const { answer: response, lines } = await logged(async () => {
-        const got = await handleLoginOut(request, ENV, {
+        const got = await handleLoginOut(request, env, {
           controlPlane: { texMachineResolve: async (grant) => (grant === `cmg_${"1".repeat(64)}` ? { machineId: "mch_nora", workspaceId: WS } : grant === `cmg_${"2".repeat(64)}` ? { machineId: "mch_other", workspaceId: WS } : null) },
           resolve: async (token) => session(token.slice(TOKEN.length).split(".")[0]),
           openStore: async (who) => b.as(who),
           fetcher: async (url, init) => {
-            const headers = Object.fromEntries(init.headers);
+            const headers = Object.fromEntries(new Headers(init.headers));
             tries.push({ url, method: init.method, headers, redirect: init.redirect, signal: init.signal, body: init.body == null ? null : await new Response(init.body).text() });
             return await answer(url, init, tries.length);
           },
@@ -110,7 +115,7 @@ export async function loginWorld({ signIn = true, site = true, flags = FLAGS, fa
         return got;
       });
       const held = lines.join("\n");
-      for (const never of [CLAUDE, SITE, ADES, PRIVATE, TOKEN, "cmg_", "example.org", "/v1/", "x-out"]) assert.ok(!held.includes(never), `the log holds ${never}`);
+      for (const never of ["backend-api", "acct-", "synthetic-", CLAUDE, SITE, ADES, PRIVATE, TOKEN, "cmg_", "example.org", "/v1/", "x-out"]) assert.ok(!held.includes(never), `the log holds ${never}`);
       return { status: response.status, state: response.headers.get("x-context-out"), code: response.headers.get("x-context-out") === "refused" ? JSON.parse(text).error : null, text, response, tries, spent, lines };
     },
   };
