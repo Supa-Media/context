@@ -169,7 +169,7 @@ const asking = `tccd AUTHREQ_CTX: msgID=182.7, function=TCCAccessRequest, servic
 check("privacy log: a request is counted once", judge.fullDiskAsks(asking, id) === 1);
 check("privacy log: another app's is not ours", judge.fullDiskAsks(asking.replace(id, `${id}.preview`), id) === 0 && judge.fullDiskAsks(asking.replace(id, "com.apple.Terminal"), id) === 0);
 check("privacy log: asking for something else is not this", judge.fullDiskAsks(asking.replace("SystemPolicyAllFiles", "Microphone"), id) === 0);
-const messages = () => ({ on: false, body: { gateway: "http://g/mcp", status: ok({ enabled: false, permission: "unknown", lastSyncedAt: null, lastError: null }) }, gateway: "http://g/mcp", paths: ["/register", "/token"], logged: 40, asks: 0 });
+const messages = () => ({ on: false, body: { gateway: "http://g", status: ok({ enabled: false, permission: "unknown", lastSyncedAt: null, lastError: null }) }, gateway: "http://g", paths: ["/register", "/token"], logged: 40, asks: 0 });
 sabotage("a released app that reads them", messages, judge.judgeMessages, (m) => (m.body.status.value.live = { phase: "off" }), "says it is off");
 sabotage("one that says it backs them up", messages, judge.judgeMessages, (m) => (m.body.status.value.enabled = true), "says it is off");
 sabotage("one that opens the line", messages, judge.judgeMessages, (m) => m.paths.push("/messages/mac/socket"), "it opens no line");

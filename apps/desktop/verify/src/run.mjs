@@ -216,7 +216,7 @@ const checks = {
     await new Promise((resolve) => setTimeout(resolve, 2_000));
     watching.kill();
     const asks = judge.fullDiskAsks(log, identifierOf(shell.bundle));
-    note(judge.judgeMessages({ on: option("--messages") === "on", body: seen?.body ?? null, gateway: gateway.endpoint, paths: gateway.paths, logged: log.split("\n").filter((each) => each.includes("msgID=")).length, asks }));
+    note(judge.judgeMessages({ on: option("--messages") === "on", body: seen?.body ?? null, gateway: gateway.url, paths: gateway.paths, logged: log.split("\n").filter((each) => each.includes("msgID=")).length, asks }));
     await gateway.stop();
   },
   /** Where the shell keeps its files when nobody tells it. Only on a throwaway machine. */
