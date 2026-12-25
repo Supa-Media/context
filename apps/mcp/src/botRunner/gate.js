@@ -58,6 +58,7 @@ import { openNetworkSecrets } from "./networkSecrets.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
 import { cardOnTex, flagOnTex, heldForTex } from "./onTex.js";
+import { helperOfClient } from "./runClient.js";
 import { chooseSignIn } from "./signInSteps.js";
 import { boxPropsOf } from "./texBotCard.js";
 
@@ -157,7 +158,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (body === null) return json({ error: "invalid_request" }, 400);
   if (path === RUNNER_STATE_PATH) return keepState(body, env, { openWorkspace });
   const owner = body.owner.replace(/^@/, "").toLowerCase();
-  const where = { owner: `@${owner}`, bot: body.bot };
+  // What runs in a helpers' box holds a grant marked a helper's, never the bot's own (`runClient.js`).
+  const where = { owner: `@${owner}`, bot: body.bot, ...(path === RUNNER_START_PATH && body.helper === true ? { helper: true } : {}) };
   if (path === RUNNER_END_PATH) {
     const grants = namedGrants(body);
     if (grants === null) return json({ error: "invalid_request" }, 400);
@@ -307,7 +309,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
 /**
  * A grant for the bot's person, bound to this bot, the session and store it opens, and the bot's card, checked as
  * theirs; or `{skipped}`, the answer to give. Every refusal after the grant is minted ends it. `mine` names this one
- * grant to `botRunEnd`, so ending it leaves the bot's other runs alone.
+ * grant to `botRunEnd`, so ending it leaves the bot's other runs alone. `where.helper` asks for a helper's grant, and one
+ * that comes back without the mark (a control plane from before it) is ended, never handed out.
  */
 export async function openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach }) {
   const botName = typeof body.botName === "string" && body.botName.trim() !== "" ? body.botName.trim().slice(0, 64) : body.bot;
@@ -326,6 +329,7 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
   try {
     session = await resolve(grant.accessToken, null, controlPlane);
     if (session.workspaceId !== (typeof grant.workspaceId === "string" ? grant.workspaceId : body.workspaceId)) return { skipped: end("wrong workspace") };
+    if (where.helper === true && helperOfClient(session.actorClientId) !== body.bot) return { skipped: end("not marked") };
     store = await openStore(session, env, controlPlane);
     // The tree's facts and listing, as a tool call's store has them (`http/requestStore.js`): without them no card's
     // front matter can be read, and every bot reads as no one's.

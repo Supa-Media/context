@@ -809,3 +809,4 @@ test/planModelDoor.test.mjs
 test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
 test/texBotBox.test.mjs
+test/botHelperGrant.test.mjs
