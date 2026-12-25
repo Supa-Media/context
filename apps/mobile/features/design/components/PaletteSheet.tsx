@@ -8,7 +8,6 @@ import { Icon } from "./Icon";
 import { PageTitle } from "./PageTitle";
 import { PressRow } from "./PressRow";
 import { Text } from "./Text";
-import { TextLink } from "./TextLink";
 
 /**
  * What a phone's search adds above the notes it finds: the "Look in" chips and
@@ -42,7 +41,7 @@ export function PaletteSheet({
 }: {
   field: ReactNode;
   onDismiss: () => void;
-  /** The field over the results with Cancel beside it, and no title: the phone's three tabs, whose bar has no field. */
+  /** The field over the results with Cancel beside it, and no title: the phone's tabs, whose bar has no field. */
   top?: boolean;
   /** Scope chips, headings, notices and the list, top to bottom. */
   children: ReactNode;
@@ -68,7 +67,9 @@ export function PaletteSheet({
               <Icon name="search" size={16} color={colors.muted} />
               {field}
             </View>
-            <TextLink label="Cancel" onPress={onDismiss} style={styles.cancel} testID="palette-cancel" />
+            <PressRow accessibilityLabel="Cancel" onPress={onDismiss} style={styles.cancel} testID="palette-cancel">
+              <Text style={styles.cancelWords}>Cancel</Text>
+            </PressRow>
           </View>
         ) : (
           <PageTitle compact style={styles.title}>
@@ -114,7 +115,8 @@ const makeStyles = (colors: Colors) =>
     },
     topBar: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x4, paddingVertical: space.x2 },
     topField: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x1, height: layout.minTouchTarget, paddingLeft: space.x3, borderRadius: radii.control, backgroundColor: colors.chipFill },
-    cancel: { fontSize: touchType.ui, lineHeight: layout.minTouchTarget },
+    cancel: { height: layout.minTouchTarget, justifyContent: "center" },
+    cancelWords: { fontSize: touchType.ui, color: colors.text },
     create: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: layout.phoneRow, paddingHorizontal: space.x4 },
     createWords: { flex: 1, fontSize: touchType.ui, color: colors.text },
     body: { flex: 1 },

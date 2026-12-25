@@ -15,6 +15,10 @@
 export const darkShadows = {
   /** The bottom toolbar, and the circular buttons in the top corners. */
   floating: "0 6px 20px -6px rgba(0,0,0,0.85), 0 1px 3px rgba(0,0,0,0.5)",
+  /** The phone's glass bar and its New key: a soft fall and a close one, under a hairline. */
+  glassBar: "0 8px 24px -12px rgba(0,0,0,0.8), 0 1px 3px -1px rgba(0,0,0,0.4)",
+  /** The phone's glass keys at the top: a hairline does the work, and this only lifts it. */
+  glassKey: "0 1px 2px rgba(16,16,28,0.04)",
   /** A drawer or nav sheet coming in from the leading edge. */
   drawer: "24px 0 60px -20px rgba(0,0,0,0.9)",
   /** A sheet rising from the bottom edge. */
@@ -45,6 +49,8 @@ export type Shadows = Readonly<Record<keyof typeof darkShadows, string>>;
  */
 export const lightShadows: Shadows = {
   floating: "0 6px 20px -6px rgba(16,16,28,0.18), 0 1px 3px rgba(16,16,28,0.10)",
+  glassBar: "0 8px 24px -12px rgba(16,16,28,0.22), 0 1px 3px -1px rgba(16,16,28,0.06)",
+  glassKey: "0 1px 2px rgba(16,16,28,0.04)",
   drawer: "24px 0 60px -20px rgba(16,16,28,0.22)",
   rising: "0 -10px 40px -12px rgba(16,16,28,0.20)",
   page: "-12px 0 32px -12px rgba(26,23,20,0.22)",
