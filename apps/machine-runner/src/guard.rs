@@ -232,9 +232,9 @@ async fn end_both(keep: &mut Child, work: &mut Child, follows: Duration) -> bool
     .await;
     tokio::join!(stop(keep), stop(work));
     let (keep, work) = tokio::join!(keep.wait(), work.wait());
-    [keep, work]
-        .into_iter()
-        .any(|status| status.is_ok_and(|status| status.code() == Some(crate::EXIT_GRANT_REFUSED)))
+    [keep, work].into_iter().any(|status| {
+        status.is_ok_and(|status| status.code() == Some(crate::ending::EXIT_GRANT_REFUSED))
+    })
 }
 
 fn how(status: std::io::Result<std::process::ExitStatus>) -> String {
@@ -551,7 +551,7 @@ mod tests {
             let mut cmd = Command::new("/bin/sh");
             cmd.args(["-c", line]).kill_on_drop(true).spawn().unwrap()
         };
-        let refused = format!("exit {}", crate::EXIT_GRANT_REFUSED);
+        let refused = format!("exit {}", crate::ending::EXIT_GRANT_REFUSED);
         let later = format!("sleep 0.5; {refused}");
         for (keep, work, gone) in [
             (&*later, "exit 1", true),

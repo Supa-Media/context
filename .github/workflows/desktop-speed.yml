@@ -1,0 +1,237 @@
+# Times the signed Rust app against the released Electron app, on one Mac runner.
+# Run by hand: it holds a Mac for ten minutes and its numbers are for reading,
+# not for passing.
+# It reads the public release and the public web build, and holds no secrets.
+name: Desktop speed
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to measure or try
+        type: choice
+        options: [speed, memory, own-mac-timer]
+        default: speed
+      signed_run:
+        description: The run that signed the app to measure
+      branch:
+        description: Also build this branch and time its parts, on Apple silicon
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: desktop-speed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Launch, memory and size on a Mac
+    if: inputs.what == 'speed'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: macos-latest }
+          - { arch: x64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Get both apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The signed preview, from the run of sign-desktop-tauri.yml that made it.
+          SIGNED_RUN: ${{ inputs.signed_run || '51567989716' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/work" && cd "$RUNNER_TEMP/work"
+          # The Intel zip is the one without "arm64" in its name.
+          zip=$(gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name | select(endswith("-mac.zip") and (contains("arm64") == ("${{ matrix.arch }}" == "arm64")))][0]')
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern "$zip" --output electron.zip
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'Context-mac-${{ matrix.arch }}.dmg' --output electron.dmg
+          ditto -x -k electron.zip .
+          gh run download "$SIGNED_RUN" --repo "$GITHUB_REPOSITORY" --name context-rust-preview-${{ matrix.arch }} --dir signed
+          ditto -x -k signed/*.zip .
+          bench="$GITHUB_WORKSPACE/apps/desktop-tauri/bench"
+          swiftc -O "$bench/WindowWatch.swift" -o windowwatch
+          cp "$bench/Screen.swift" main.swift && swiftc -O main.swift -o screen
+          swiftc -O "$bench/WebViewProbe.swift" -o probe
+          node "$bench/fetch-console.mjs" "$PWD/console"
+          ls -d ./*.app
+          {
+            sw_vers; sysctl -n machdep.cpu.brand_string
+            for app in Context.app "Context Preview.app"; do
+              codesign -dv "$app" 2>&1 | grep -E 'Identifier|TeamIdentifier' | sed 's/TeamIdentifier=.*/signed by a team/'
+              spctl -a -t exec -vv "$app" 2>&1 | grep -E 'accepted|rejected|source' || true
+              echo "$app installed KB: $(du -sk "$app" | cut -f1), bytes: $(find "$app" -type f -print0 | xargs -0 stat -f %z | awk '{s+=$1} END {print s}')"
+            done
+            echo "dmg bytes: electron $(stat -f %z electron.dmg), rust $(stat -f %z signed/*.dmg)"
+            echo "zip bytes: electron $(stat -f %z electron.zip), rust $(stat -f %z signed/*.zip)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      # This branch's program inside the signed app's bundle, so only the program
+      # differs. The debug assertions are what let the bench turn parts of it off.
+      - name: Build this branch
+        if: inputs.branch && matrix.arch == 'arm64'
+        working-directory: apps/desktop-tauri
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
+        run: |
+          cargo build --release -p context-desktop --features last-look
+          cd "$RUNNER_TEMP/work"
+          ditto "Context Preview.app" Branch.app
+          cp "$GITHUB_WORKSPACE/apps/desktop-tauri/target/release/context-desktop" "Branch.app/Contents/MacOS/$(defaults read "$PWD/Branch.app/Contents/Info" CFBundleExecutable)"
+          codesign --force --sign - Branch.app
+      - name: See where a launch spends its time
+        if: inputs.branch && matrix.arch == 'arm64'
+        run: |
+          CONTEXT_DESKTOP_UI_URL=https://context.lc/console node apps/desktop-tauri/bench/where.mjs "$RUNNER_TEMP/work" branch 4 "$RUNNER_TEMP/work/Branch.app/Contents/MacOS/Context" --fake-signals "--user-data-dir=$RUNNER_TEMP/work/where-data"
+      # On Apple silicon's cloud Macs the same page takes 0.2 s in some launches and
+      # 1.2 s in others. Each launch is timed beside how fast the machine is then.
+      - name: Look for what a slow launch waits for
+        env:
+          WHERE_PAGE: "1"
+        run: |
+          work="$RUNNER_TEMP/work"
+          program="$work/Context Preview.app/Contents/MacOS/$(defaults read "$work/Context Preview.app/Contents/Info" CFBundleExecutable)"
+          node apps/desktop-tauri/bench/where.mjs "$work" folder 14 "$program" --fake-signals "--user-data-dir=$work/slow-data"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-slow-${{ matrix.arch }}
+          path: ${{ runner.temp }}/work/where
+      - name: Measure
+        run: |
+          bench="node apps/desktop-tauri/bench/measure-mac.mjs $RUNNER_TEMP/work"
+          $bench 10 electron-plain signed | tee -a "$GITHUB_STEP_SUMMARY"
+          mv "$RUNNER_TEMP/work/launches.json" "$RUNNER_TEMP/work/console.json"
+      # Where the page's code comes from (the app, the service worker, WebKit's own
+      # cache, the hosted page), then until the picture of the last screen.
+      - name: Measure this branch's parts
+        if: inputs.branch && matrix.arch == 'arm64'
+        run: |
+          bench="node apps/desktop-tauri/bench/measure-mac.mjs $RUNNER_TEMP/work"
+          $bench 11 tauri tauri-web tauri-cache tauri-hosted branch-plain branch | tee -a "$GITHUB_STEP_SUMMARY"
+          mv "$RUNNER_TEMP/work/launches.json" "$RUNNER_TEMP/work/code.json"
+          $bench 5 branch-look | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-speed-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/work/code.json
+            ${{ runner.temp }}/work/console.json
+            ${{ runner.temp }}/work/launches.json
+            ${{ runner.temp }}/work/pictures
+  # The program that times both apps on a person's own Mac, built and tried here first.
+  real-mac:
+    name: The own-Mac timer works
+    if: inputs.what == 'own-mac-timer'
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build it for both chips
+        run: |
+          mkdir "$RUNNER_TEMP/timer" && cd "$RUNNER_TEMP/timer"
+          for chip in arm64 x86_64; do
+            swiftc -O -target "$chip-apple-macos14.0" "$GITHUB_WORKSPACE/apps/desktop-tauri/bench/RealMac.swift" -o "realmac-$chip"
+          done
+          lipo -create realmac-arm64 realmac-x86_64 -output realmac
+          codesign --force --sign - realmac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realmac
+          path: ${{ runner.temp }}/timer/realmac
+      - name: Time both apps three times
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/timer"
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*-arm64-mac.zip' --output electron.zip
+          gh run download 51583153002 --repo "$GITHUB_REPOSITORY" --name context-rust-preview-arm64 --dir signed
+          ditto -x -k electron.zip . && ditto -x -k signed/*.zip .
+          ./realmac check
+          ./realmac "$PWD/out" 3 "electron=$PWD/Context.app" "rust=$PWD/Context Preview.app"
+          ls -d ~/Library/*/*context* || true
+          # The signed-in way: opened, left open, closed, then timed again.
+          ./realmac open "$PWD/kept" "electron=$PWD/Context.app" "rust=$PWD/Context Preview.app" | tee opened.txt
+          sleep 25
+          sed -E 's/.*"pid":([0-9]+).*/\1/' opened.txt | xargs kill
+          sleep 8
+          ./realmac again "$PWD/kept" 2 "electron=$PWD/Context.app" "rust=$PWD/Context Preview.app"
+          ls kept
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: realmac-pictures
+          path: |
+            ${{ runner.temp }}/timer/out/*.png
+            ${{ runner.temp }}/timer/kept/*.png
+  # This branch's page and app together, before either is published, to see what
+  # they hold in memory. The page is built from public values only: the address
+  # of the control plane is read from the live site, as any browser reads it.
+  memory-page:
+    name: This branch's page
+    if: inputs.what == 'memory'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/build-drawing-editor.mjs
+      - name: Build it
+        run: |
+          node apps/desktop-tauri/bench/fetch-console.mjs "$RUNNER_TEMP/live"
+          address=$(grep -rhoE 'https://[a-z0-9-]+\.convex\.cloud' "$RUNNER_TEMP/live" | sort | uniq -c | sort -rn | awk 'NR==1{print $2}')
+          cd apps/mobile
+          EXPO_PUBLIC_CODE_SPLIT=1 EXPO_WEB_VENDOR_CHUNK=1 EXPO_PUBLIC_CONVEX_URL="$address" npx expo export --platform web --output-dir "$RUNNER_TEMP/page"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: memory-page
+          path: ${{ runner.temp }}/page
+  memory-app:
+    name: This branch's app, and its window closed
+    needs: memory-page
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: memory-page
+          path: ${{ runner.temp }}/memory/page
+      - name: Build it inside the signed app's bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # What lets it take a page from a folder and close by itself.
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
+        run: |
+          (cd apps/desktop-tauri && cargo build --release -p context-desktop)
+          cd "$RUNNER_TEMP/memory"
+          gh run download 51583153002 --repo "$GITHUB_REPOSITORY" --name context-rust-preview-arm64 --dir signed
+          ditto -x -k signed/*.zip . && rm -r signed && mv "Context Preview.app" Branch.app
+          cp "$GITHUB_WORKSPACE/apps/desktop-tauri/target/release/context-desktop" "Branch.app/Contents/MacOS/$(defaults read "$PWD/Branch.app/Contents/Info" CFBundleExecutable)"
+          codesign --force --sign - Branch.app
+          ditto -c -k --keepParent Branch.app ../branch-app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: memory-app
+          path: ${{ runner.temp }}/branch-app.zip
+      - name: Hold the window open, close it, and look at what is left
+        shell: bash
+        run: node apps/desktop-tauri/bench/window-closed.mjs "$RUNNER_TEMP/memory" | tee -a "$GITHUB_STEP_SUMMARY"
