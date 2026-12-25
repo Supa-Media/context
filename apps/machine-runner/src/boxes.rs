@@ -161,7 +161,11 @@ fn unfit(answer: &str) -> Option<String> {
 
 /// Where the conversations are.
 fn homes(state: &State) -> PathBuf {
-    state.dir.join("boxes")
+    kept_in(&state.dir)
+}
+
+fn kept_in(state_dir: &Path) -> PathBuf {
+    state_dir.join("boxes")
 }
 
 /// The folder that holds `session`, by the note its last box left.
@@ -456,9 +460,19 @@ fn delete(folder: &Path) {
     let _ = std::fs::remove_dir_all(folder);
 }
 
-/// Deletes every conversation, when this computer leaves Context.
-pub fn forget(state: &State) {
-    delete(&homes(state));
+/// Deletes every conversation, when this computer leaves Context (`logins::sessions::forget`). `end_all` comes first: a
+/// box still going would write its own again.
+pub fn forget(state_dir: &Path) {
+    delete(&kept_in(state_dir));
+}
+
+/// Ends every box of this account. Podman's outlive the runner that started them.
+pub async fn end_all() {
+    let filter = format!("label={LABEL}");
+    let end = ["rm", "--force", "--time=0", "--all", "--filter", &filter];
+    if let Err(why) = said(&end, Duration::from_secs(120)).await {
+        eprintln!("a box may still be running: {why}");
+    }
 }
 
 fn only_the_conversation(folder: &Path) {
@@ -511,12 +525,7 @@ pub async fn look_after(state: State) {
 /// At a start, and once a day: ends boxes nobody holds any more (`at_start`), and deletes conversations a week old.
 pub async fn sweep(state: &State, at_start: bool) {
     if at_start {
-        let filter = format!("label={LABEL}");
-        let _ = said(
-            &["rm", "--force", "--time=0", "--all", "--filter", &filter],
-            Duration::from_secs(120),
-        )
-        .await;
+        end_all().await;
     }
     let homes = homes(state);
     let _ =

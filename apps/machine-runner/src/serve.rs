@@ -201,13 +201,20 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
         }
     };
     let ended: Result<()> = tokio::select! {
-        reason = connected => reason.and_then(|reason| {
-            if reason == protocol::GoodbyeReason::Revoked {
-                // The grant is dead: delete it so nothing tries it again.
-                let _ = std::fs::remove_file(state.dir.join("grant"));
+        reason = connected => match reason {
+            Err(e) => Err(e),
+            Ok(reason) => {
+                if reason == protocol::GoodbyeReason::Revoked {
+                    // The grant is dead: delete it so nothing tries it again.
+                    let _ = std::fs::remove_file(state.dir.join("grant"));
+                    if opts.boxes {
+                        boxes::end_all().await;
+                    }
+                    logins::sessions::forget(&state.dir);
+                }
+                Err(goodbye_error(reason))
             }
-            Err(goodbye_error(reason))
-        }),
+        },
         _ = shutdown() => { eprintln!("stopping"); Ok(()) }
     };
     if let Some(task) = status_task {

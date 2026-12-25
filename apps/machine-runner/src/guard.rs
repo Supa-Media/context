@@ -189,13 +189,26 @@ pub async fn guard(person: &str, server: bool) -> Result<()> {
     loop {
         let since = Instant::now();
         let (mut keep, mut work) = start(&exe, &keeper, &person, &p.state, server)?;
+        let mut unpaired = false;
         let stopping = tokio::select! {
-            s = keep.wait() => { eprintln!("the keeper ended ({})", how(s)); false }
-            s = work.wait() => { eprintln!("the worker ended ({})", how(s)); false }
+            s = keep.wait() => {
+                unpaired = says_unpaired(&s);
+                eprintln!("the keeper ended ({})", how(s));
+                false
+            }
+            s = work.wait() => {
+                unpaired = says_unpaired(&s);
+                eprintln!("the worker ended ({})", how(s));
+                false
+            }
             _ = term.recv() => true,
             _ = tokio::signal::ctrl_c() => true,
         };
         tokio::join!(stop(&mut keep), stop(&mut work));
+        // Here, whatever the worker did itself as it heard the goodbye: no run is left by now to write another.
+        if unpaired {
+            forget_sessions(&exe, &person, server).await;
+        }
         if stopping {
             return Ok(());
         }
@@ -213,6 +226,13 @@ pub async fn guard(person: &str, server: bool) -> Result<()> {
             _ = term.recv() => return Ok(()),
         }
     }
+}
+
+/// Either half's word that Context ended this computer's pairing.
+fn says_unpaired(status: &std::io::Result<std::process::ExitStatus>) -> bool {
+    status
+        .as_ref()
+        .is_ok_and(|s| s.code() == Some(crate::EXIT_GRANT_REFUSED))
 }
 
 fn how(status: std::io::Result<std::process::ExitStatus>) -> String {
@@ -448,6 +468,25 @@ pub async fn retire(state: &State, home: &Path) -> Result<()> {
     state.forget()
 }
 
+/// On a server the boxes end first, which only the service's file or its command says.
+fn forget_args(server: bool) -> &'static [&'static str] {
+    if server {
+        &["forget-sessions", "--server"]
+    } else {
+        &["forget-sessions"]
+    }
+}
+
+/// Deletes the conversations kept for bots (`logins/sessions.rs`). They are in the person's folder, so in their account:
+/// root follows no path there.
+async fn forget_sessions(exe: &Path, person: &Account, server: bool) -> bool {
+    as_account(exe, person, None, forget_args(server))
+        .stdin(Stdio::null())
+        .status()
+        .await
+        .is_ok_and(|s| s.success())
+}
+
 /// `service uninstall --system`; with `forget`, the pairing and the program go too.
 pub async fn uninstall(forget: bool) -> Result<()> {
     if !here() {
@@ -455,12 +494,23 @@ pub async fn uninstall(forget: bool) -> Result<()> {
         return Ok(());
     }
     need_root("removing the system service")?;
+    // Read before the service's file goes. A half-done install has none.
+    let person = service::system_person().or_else(|| std::env::var("SUDO_USER").ok());
+    let server = service::system_is_server().unwrap_or(false);
     service::stop_system()?;
     println!("Stopped the runner and removed the system service.");
     if !forget {
         return Ok(());
     }
     let p = places();
+    let person = person.and_then(|name| account::named(&name).ok().flatten());
+    let forgotten = match person.filter(|who| who.uid != 0) {
+        Some(who) if p.exe.exists() => forget_sessions(&p.exe, &who, server).await,
+        _ => false,
+    };
+    if !forgotten {
+        println!("Conversations kept for bots may be left in .context-machine, in the home folder of the account they worked in. Delete its folders codex-sessions and boxes too.");
+    }
     if let Some(keeper) = account::named(p.account)? {
         if p.state.exists() && p.exe.exists() {
             let left = as_account(&p.exe, &keeper, Some(&p.state), &["leave"])
@@ -494,6 +544,8 @@ mod tests {
         assert_eq!(work_args(false), ["work"]);
         assert_eq!(keep_args(true), ["keep", "--server"]);
         assert_eq!(keep_args(false), ["keep"]);
+        assert_eq!(forget_args(true), ["forget-sessions", "--server"]);
+        assert_eq!(forget_args(false), ["forget-sessions"]);
     }
 
     #[test]

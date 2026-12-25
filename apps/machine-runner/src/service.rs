@@ -253,6 +253,26 @@ pub fn system_is_server() -> Result<bool> {
     }
 }
 
+/// Whose account the runs work in, by the service on this computer now.
+pub fn system_person() -> Option<String> {
+    says_person(&std::fs::read_to_string(system_unit_path()).ok()?)
+}
+
+fn says_person(body: &str) -> Option<String> {
+    let mut lines = body.lines().map(str::trim);
+    let name = match lines.clone().find(|l| l.starts_with("ExecStart=")) {
+        Some(command) => command.split_once(" guard --for ")?.1.split(' ').next()?,
+        None => {
+            lines.find(|l| *l == "<string>--for</string>")?;
+            lines
+                .next()?
+                .strip_prefix("<string>")?
+                .strip_suffix("</string>")?
+        }
+    };
+    is_user_name(name).then(|| name.to_string())
+}
+
 fn says_server(body: &str) -> bool {
     body.lines().map(str::trim).any(|l| {
         l == "<string>--server</string>"

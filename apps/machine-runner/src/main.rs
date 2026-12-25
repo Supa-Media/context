@@ -109,6 +109,13 @@ enum Command {
     /// Give up the per-user pairing and service, once the system service has taken over.
     #[command(hide = true)]
     Retire,
+    /// Delete the conversations kept for bots in the person's account, once the system service is unpaired.
+    #[command(hide = true)]
+    ForgetSessions {
+        /// On a server for bots, whose boxes end first.
+        #[arg(long)]
+        server: bool,
+    },
     /// Give this computer's grant back and delete its key.
     #[command(hide = true)]
     Leave,
@@ -291,10 +298,13 @@ fn worker(server: bool) -> RunOpts {
     }
 }
 
-/// What a server's worker starts is a box, never a run beside it, so it alone keeps what podman needs
-/// (`account::become_account`).
+/// What a server's worker starts is a box, never a run beside it, so it keeps what podman needs
+/// (`account::become_account`), and so does what ends those boxes. Nothing else does.
 fn starts_only_boxes(command: &Command) -> bool {
-    matches!(command, Command::Work { server: true })
+    matches!(
+        command,
+        Command::Work { server: true } | Command::ForgetSessions { server: true }
+    )
 }
 
 /// Leaves root when told to, and keeps the two halves of the system service closed to other programs.
@@ -400,6 +410,13 @@ async fn real_main(args: Args) -> Result<()> {
             run(state, opts).await
         }
         Command::Retire => guard::retire(&state, &home).await,
+        Command::ForgetSessions { server } => {
+            if server {
+                boxes::end_all().await;
+            }
+            logins::sessions::forget(&state.dir);
+            Ok(())
+        }
         Command::Leave => {
             let given = join::give_back(&state, &default_endpoint(&state), 3).await?;
             state.forget()?;
@@ -634,6 +651,7 @@ mod tests {
             starts_only_boxes(&Args::try_parse_from(words.split(' ')).unwrap().command)
         };
         assert!(of("work --server"));
+        assert!(of("forget-sessions --server"));
         assert!(worker(true).boxes && !worker(false).boxes);
         for other in [
             "work",

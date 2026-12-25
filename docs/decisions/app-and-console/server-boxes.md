@@ -29,6 +29,8 @@ bots; what differs is `service install --system --server`, which root writes in 
   and one that wants the screen are refused.
 - **Only the conversation stays, for a week**, for the box that carries it on, one at a time. Everything else a run
   wrote is deleted as it ends. Work is kept where other people can see it: in Context or on a branch.
+  When the server leaves Context, every box is ended and then every conversation deleted, in the bots' account
+  (`logins::sessions::forget`, `tests/fake/server.rs`).
 - **No box, no work.** Without the kernel's limits, the call list or the image, the server stays offline. It never falls
   back to running outside a box.
 - **The image is built on the server** from `box/Containerfile`, again every week, so the tools and the system in it are

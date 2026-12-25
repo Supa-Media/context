@@ -27,7 +27,9 @@ it and checks again on every request, is a change of its own.
 - **Only Codex's sessions outlast such a run** (`src/logins/sessions.rs`), so a later part goes on where the last one stopped.
   Each piece of work has a folder of its own in the runner's folder, found again by the session it resumes, so one bot or
   helper is never given another's. The made-up sign-in and settings go with the run. A folder nobody resumed for 30 days is
-  deleted when the next is made, and all of them go when the computer is unpaired.
+  deleted when the next is made, and all of them go when the computer is unpaired. They are in the person's account and the
+  pairing isn't, so the worker deletes them when Context says goodbye for good, and `guard` has them deleted, in the person's
+  account, when the keeper finds the pairing gone and when the service is removed with `forget`.
 - **The person's own Claude Code and Codex settings are left out of such a run.** An `env` in `~/.claude/settings.json`
   wins over what a run starts with, and Codex's `config.toml` can name another address, so either could send the run
   round the forwarder. The folder's `.claude` settings are still read, as in every run, but can't change Claude's

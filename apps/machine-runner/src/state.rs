@@ -161,8 +161,7 @@ impl State {
             let _ = fs::remove_file(self.dir.join(name));
         }
         let _ = fs::remove_dir_all(self.runs_dir());
-        let _ = fs::remove_dir_all(crate::logins::sessions::root(&self.dir));
-        crate::boxes::forget(self);
+        crate::logins::sessions::forget(&self.dir);
         Ok(())
     }
 
