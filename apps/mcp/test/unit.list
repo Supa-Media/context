@@ -724,6 +724,7 @@ test/organizationPermission.test.mjs
 test/orgCoreAcceptance.test.mjs
 test/formerPositionHolder.test.mjs
 test/positionMessaging.test.mjs
+test/texInbox.test.mjs
 test/positionGroupMail.test.mjs
 test/positionReviewTimeouts.test.mjs
 test/positionReviews.test.mjs
