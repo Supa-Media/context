@@ -138,6 +138,23 @@ function workspaceOf(value) {
   return { kept: true, at: Number.isFinite(value.at) ? value.at : null };
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const USAGE_WORD = /^[a-zA-Z0-9][a-zA-Z0-9._/@-]{0,81}$/;
+
+/** The runner's kept days (`infra/bot-runner/src/usage.js`): counts, model ids and a sign-in's label and slot only. */
+function usageDaysOf(value) {
+  if (value === null || typeof value !== "object") return null;
+  const count = (n) => (Number.isFinite(n) && n >= 0 ? n : 0);
+  const word = (text) => (typeof text === "string" && USAGE_WORD.test(text) ? text : null);
+  const days = Object.keys(value).filter((day) => DAY.test(day) && Array.isArray(value[day])).sort().slice(-14);
+  return Object.fromEntries(days.map((day) => [day, value[day].slice(0, 24).map((row) => {
+    const [fresh, cacheWrite, cacheRead] = [count(row?.fresh), count(row?.cacheWrite), count(row?.cacheRead)];
+    const input = fresh + cacheWrite + cacheRead;
+    return { account: word(row?.account), slot: word(row?.slot), model: word(row?.model), runs: count(row?.runs), fresh, cacheWrite, cacheRead, output: count(row?.output),
+      hitRate: input === 0 ? null : Math.round((cacheRead / input) * 1000) / 1000, usd: count(row?.usd) };
+  })]));
+}
+
 const BUSY_LIMIT = "Today's limit couldn't be raised. Try again in a minute.";
 /** The day of a bot on Tex's system, which the box does not count (`workspaceStore/texLimits.js`). */
 const texRunOf = (run, day) => ({ ...run, spentUsd: day.spentUsd, raisedUsd: day.raisedUsd, ...(day.over ? { state: "paused" } : {}) });
@@ -148,6 +165,7 @@ function runOf(answer) {
   // Counts only: why each helper failed (its stderr tail) belongs in the run log and the session note, not the status.
   // eslint-disable-next-line no-unused-vars
   const { failures: _failures, ...helpers } = helperCounts(answer.helpers) ?? {};
+  const usageDays = usageDaysOf(answer.usageDays);
   return {
     state: ["idle", "waiting", "running", "paused"].includes(answer.state) ? answer.state : "off",
     spentUsd: number(answer.spentUsd),
@@ -159,6 +177,7 @@ function runOf(answer) {
     lastError: typeof answer.lastError === "string" ? answer.lastError.slice(0, 200) : null,
     health: healthOf(answer.health),
     workspace: workspaceOf(answer.workspace),
+    ...(usageDays !== null ? { usageDays } : {}),
     ...(helpers.limit !== undefined ? {helpers:{...helpers, startedAt:number(answer.helpers.startedAt), observedAt:number(answer.helpers.observedAt)}} : {}),
   };
 }

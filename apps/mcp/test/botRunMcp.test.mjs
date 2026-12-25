@@ -255,6 +255,16 @@ test("reset drops the bot's kept workspace through its own runner, and status sa
   assert.deepEqual(calls.at(-1), { path: "/reset", body: { workspaceId: "ws-test", bot: "ledger" } });
 });
 
+test("status gives the kept days of tokens by sign-in and model, and drops what is not a count or a plain word", async () => {
+  const row = { account: "team", slot: "claude-code/account-1", model: "claude-sonnet-5-6", runs: 2, fresh: 10, cacheWrite: 90, cacheRead: 900, output: 5, usd: 0.1 };
+  const usageDays = { "2026-12-24": [row, { ...row, account: "ada @ example", fresh: "many", secret: "x" }], today: [row] };
+  const { call } = await world({ runner: { "/status": { state: "idle", usageDays } } });
+  const days = answer(await call({ op: "status", bot: "ledger" })).run.usageDays;
+  assert.deepEqual(Object.keys(days), ["2026-12-24"]);
+  assert.deepEqual(days["2026-12-24"][0], { ...row, hitRate: 0.9 });
+  assert.deepEqual([days["2026-12-24"][1].account, days["2026-12-24"][1].fresh, "secret" in days["2026-12-24"][1]], [null, 0, false]);
+});
+
 test("reset: another person's bot is refused, and so is a read-only connection, before the runner is reached", async () => {
   const { store, call, calls } = await world({ runner: { "/reset": { ok: true, dropped: true } } });
   assert.match(said(await call({ op: "reset", bot: "money" })), /Only the bot's own person/);
