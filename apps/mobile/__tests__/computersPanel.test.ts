@@ -275,6 +275,16 @@ describe("one question per computer", () => {
     expect(acts).toEqual([{ type: "machine.set", id: "m1", values: { dedicated: false } }]);
   });
 
+  test("a server that gives each run its own box can be kept for every bot here, and says what that means", async () => {
+    const { actions, acts } = fakes([machine({ bots: "workspace", canKeepAll: true })]);
+    await draw(actions, { startAt: { open: "m1" }, offerKept: true });
+    expect(text("computer-bots-line-m1")).toBe("Every bot in this workspace can run here.");
+    press("computer-kept-m1-yes");
+    await flush();
+    expect(acts).toEqual([{ type: "machine.set", id: "m1", values: { dedicated: true } }]);
+    expect(text("computer-kept-line-m1")).toBe("Everyone's bots here can bring their own repositories and logins, and work for up to two hours. Keep nothing personal here.");
+  });
+
   test("whose bots is not asked about a computer that is not the reader's own", async () => {
     const { actions } = fakes([machine({ mine: false })]);
     await draw(actions, { startAt: { open: "m1" } });

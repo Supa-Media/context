@@ -19,6 +19,7 @@ import { BOTS_CHOICES, BOTS_QUESTION, KEPT_CHOICES, KEPT_QUESTION, PENDING_LINE,
  * computer's runner is too old to keep is dimmed and says why beside it. With
  * "Only mine", a person who has the switch is asked one thing more: whether it
  * is only for their bots, which lets those bring their repositories and logins.
+ * A server that gives each run a box of its own is asked it with "Every bot here" too.
  *
  * A computer still waiting for its yes is asked nothing yet: its row offers
  * that yes instead, the mock's two answers, one solid and one quiet, sent as
@@ -53,6 +54,7 @@ export function ComputerDetail({
   const [leaving, setLeaving] = useState(false);
   const mine = m.mine !== false;
   const kept = m.dedicated === true;
+  const everyone = m.bots === "workspace";
   if (m.state === "pending")
     return (
       <View style={styles.detail} testID={`computer-detail-${m.id}`}>
@@ -129,11 +131,11 @@ export function ComputerDetail({
             })}
           </View>
           <Text variant="rowSub" testID={`computer-bots-line-${m.id}`}>
-            {m.canBots ? botsLine(m.bots) : UPDATE_LINE}
+            {m.canBots ? botsLine(m.bots, m.canKeepAll === true) : UPDATE_LINE}
           </Text>
         </View>
       ) : null}
-      {mine && m.canBots && m.bots === "mine" && (offerKept || kept) ? (
+      {mine && m.canBots && (m.bots === "mine" || (everyone && m.canKeepAll === true)) && (offerKept || kept) ? (
         <View style={styles.group}>
           <Text variant="eyebrow" nativeID={`computer-kept-${m.id}`}>
             {KEPT_QUESTION}
@@ -151,7 +153,7 @@ export function ComputerDetail({
             ))}
           </View>
           <Text variant="rowSub" testID={`computer-kept-line-${m.id}`}>
-            {keptLine(kept)}
+            {keptLine(kept, everyone)}
           </Text>
         </View>
       ) : null}

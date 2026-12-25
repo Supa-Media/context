@@ -14,6 +14,7 @@
  */
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
+import { keptForAll } from "./machineRoom.js";
 import { dedicatedTo } from "./machines.js";
 import { verifyEd25519 } from "./machineSockets.js";
 
@@ -83,7 +84,7 @@ function standing(machines, { machineId, runId }) {
   const logins = run?.logins;
   if (!machine || !logins || run.machineId !== machine.id || run.state === "ended" || run.stoppedAt !== undefined) return null;
   if (!Number.isSafeInteger(run.deadline) || run.deadline <= machines.now()) return null;
-  if (!dedicatedTo(machine, logins.ownerId) || machine.loginEnvironment !== logins.environment) return null;
+  if (!dedicatedTo(machine, logins.ownerId) || (!keptForAll(machine) && machine.loginEnvironment !== logins.environment)) return null;
   if (machines.logins.approved(logins.ownerId, logins.bot) !== logins.version) return null;
   return { ...logins, deadline: run.deadline };
 }

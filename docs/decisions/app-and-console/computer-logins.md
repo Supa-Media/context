@@ -16,7 +16,9 @@ It is off for everyone (`bots.computer-logins`), and is nothing without `bots.de
 ## Who may use one
 
 - **Only the person who saved it, on their own computer, for their own bots.** The computer must be marked as kept for its
-  owner's bots, which only that owner can do in the app. In a shared workspace a colleague's login for an environment of the
+  owner's bots, which only that owner can do in the app. A server that gives each run its own box may be kept for every bot
+  of the workspace instead ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)): each run there still
+  gets its own person's logins alone. In a shared workspace a colleague's login for an environment of the
   same name is neither named nor opened.
 - **Only from the version they approved.** The person approves a bot's card and environment, setup script included, as one
   hash of the exact text. A changed one starts nothing on that computer, with or without a login, until they approve it
@@ -31,7 +33,7 @@ It is off for everyone (`bots.computer-logins`), and is nothing without `bots.de
   only the person can, in the app, and it works with the switch off or the card gone
   (`apps/mobile/__tests__/botLogins.test.ts`, `apps/mcp/test/loginRuns.test.mjs`).
 - **One environment to a computer.** The first login run fixes it; taking the mark off clears it. A bot of another
-  environment waits.
+  environment waits. A server kept for every bot is the exception: each run there is in its own box.
 - **Never beside somebody else's work.** The computer can't be lent, to a chat or to other people's bots, while such a run is
   on it, even if the mark was just taken off.
 
