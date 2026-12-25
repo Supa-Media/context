@@ -40,9 +40,11 @@ const ERASE_POLLS = 30;
 const POLL_MS = 10_000;
 /** How often a list that shifts while it is read is read again before it counts. */
 const LOOKS = 3;
-/** GitHub's list of runs and its total disagree in about half of reads on a busy night, so that one is asked for longer. */
-export const RUN_LOOKS = 12;
+/** GitHub's list of runs and its total disagree in about half of reads on a busy night. Each check may ask again this often in all: two minutes. */
+export const RUN_RETRIES = 24;
 const RUN_POLL_MS = 5_000;
+/** Nobody new is started after this long, so the workflow's 90-minute limit never cuts a deletion in half. */
+export const START_WITHIN_MS = 60 * 60_000;
 
 /** Workflows that text or sign up made-up people on a preview. GitHub doesn't say which preview a run is on, so any counts. */
 export const TEST_WORKFLOWS = [
@@ -56,7 +58,7 @@ export const TEST_WORKFLOWS = [
 const DEPLOY_WORKFLOWS = ["preview-build.yml", "deploy-preview.yml"];
 /** Every way a run can be unfinished. Asked for by status, since a re-run of an old run keeps its old place in
  *  the list; and running first and last, so one that starts, or goes back to waiting between two jobs, meanwhile is seen.
- *  Queued ones are asked for once more at the very end: each answer can take a minute, and a new test joins there. */
+ *  Queued ones are asked for once more at the very end: the answers can take a while, and a new test joins there. */
 export const UNFINISHED = ["in_progress", "requested", "pending", "waiting", "queued", "in_progress", "queued"];
 
 export const TABLES = [
@@ -130,26 +132,35 @@ export async function checkGitHub(env, { fetchImpl = fetch, wait = pause } = {})
     }
     return body ?? stop("GitHub: could not check the pull request and the running tests.");
   };
-  const pull = await get(`pulls/${PR}`);
-  if (pull.state !== "open") stop(`#${PR} is not open.`);
-  if (pull.head?.sha !== HEAD) stop(`#${PR} is not on the commit this was written for.`);
+  const pullIsRight = async () => {
+    const pull = await get(`pulls/${PR}`);
+    if (pull.state !== "open") stop(`#${PR} is not open.`);
+    if (pull.head?.sha !== HEAD) stop(`#${PR} is not on the commit this was written for.`);
+  };
+  /** Stops on any test in GitHub's answer, even one that is still short; says whether the answer was whole. */
+  const look = async (status) => {
+    const { workflow_runs: runs, total_count: total } = await get(`actions/runs?status=${status}&per_page=100`);
+    for (const run of Array.isArray(runs) ? runs : []) {
+      const uses = (file) => String(run?.path).split("@")[0] === `.github/workflows/${file}`;
+      const ours = run?.head_branch === BRANCH || String(run?.display_title).includes(` ${BRANCH} `);
+      const file = TEST_WORKFLOWS.find(uses) ?? (ours ? DEPLOY_WORKFLOWS.find(uses) : undefined);
+      if (file) stop(`${file} is waiting or running; try again when it is done.`);
+    }
+    return Array.isArray(runs) && total === runs.length;
+  };
+  await pullIsRight();
+  let retries = RUN_RETRIES;
   for (const status of UNFINISHED) {
-    let agreed = false;
     // The list and its total disagree for a moment while runs start and end, and past one page they always do.
-    for (let look = 1; !agreed; look += 1) {
-      const { workflow_runs: runs, total_count: total } = await get(`actions/runs?status=${status}&per_page=100`);
-      // A test it does show counts at once, even in a list that is still short.
-      for (const run of Array.isArray(runs) ? runs : []) {
-        const uses = (file) => String(run?.path).split("@")[0] === `.github/workflows/${file}`;
-        const ours = run?.head_branch === BRANCH || String(run?.display_title).includes(` ${BRANCH} `);
-        const file = TEST_WORKFLOWS.find(uses) ?? (ours ? DEPLOY_WORKFLOWS.find(uses) : undefined);
-        if (file) stop(`${file} is waiting or running; try again when it is done.`);
-      }
-      agreed = Array.isArray(runs) && total === runs.length;
-      if (!agreed && look >= RUN_LOOKS) stop("GitHub: could not check the pull request and the running tests.");
-      if (!agreed) await wait(RUN_POLL_MS);
+    while (!(await look(status))) {
+      if (retries <= 0) stop("GitHub: could not check the pull request and the running tests.");
+      retries -= 1;
+      await wait(RUN_POLL_MS);
     }
   }
+  // Last, and at once: a test that left the queue since, and #1570 closed or changed while the lists settled.
+  await look("in_progress");
+  await pullIsRight();
 }
 
 /** The only way this script reaches Cloudflare: a GET of the previews' list of keys. Anything else throws, unsent. */
@@ -329,9 +340,11 @@ export async function main(env, { run = convex, fetchImpl = fetch, wait = pause,
 
   nothingUnfinished(t);
   const chosen = ready.slice(0, people);
+  const started = now();
   let done = 0;
   try {
     for (const person of chosen) {
+      if (now() - started > START_WITHIN_MS) stop("This run has gone on too long to start another person.");
       await deleteOne(person, { preview, listKeys, github, wait, now });
       done += 1;
       log(`deleted and checked: ${done} of ${chosen.length}`);
