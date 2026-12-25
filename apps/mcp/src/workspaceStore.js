@@ -471,7 +471,7 @@ export class WorkspaceStore {
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
     store.obligationsDue = obligationsDue(sql, { handedBack: (handed) => tellHandedBack(store, handed) });
-    store.unopenedApprovals = unopenedApprovals(sql);
+    store.unopenedApprovals = unopenedApprovals(sql, { arm: () => this.armFor("unopened") });
     setTexInbox(sql, () => texInboxOn(this.env, rows.runnerWorkspace()), texWake(this.env, (work) => this.state.waitUntil?.(work)));
     botMail = botMailWatch(sql, {
       unified,

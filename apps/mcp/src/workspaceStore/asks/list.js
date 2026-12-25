@@ -20,7 +20,7 @@
  * **Facts.** On each ask: `age_days`; `last_at`, `last_from` and `messages` from its thread's row; `last_text`, the start
  * of its newest message where that is not the ask itself, since an answer nobody closed on is what settles most; `asker_waiting`,
  * whether the thread still stands waiting; `asker_gone`, whether whoever asked has left that mail or is no person,
- * position or bot here; `opened`, on an approval in mail, whether the person has read its thread to the end; and `work`, the projects its subject, words or note name, with their status and whether that
+ * position or bot here; `opened`, on an approval in mail, whether the person has read its thread to the end, told to them and their Tex and to no bot; and `work`, the projects its subject, words or note name, with their status and whether that
  * says finished; beside them `looked`, whether an assistant left it for the person (`looks.js`, which takes `at` back as
  * `seen`), and `rule`, what one of the person's standing rules says of it, where one fits (`rules.js`). Null is not known. No fact is a verdict: the agent reads them, and the thread, and decides.
  */
@@ -167,7 +167,8 @@ export function serveAsksList(store, fields, judge, { now = Date.now() } = {}) {
     for (const section of SECTIONS) answer[section] = answer[section].filter((ask) => ask.source !== "review");
     delete answer.counts;
   }
-  withFacts(store, judge, answer, now, own ? named.userId : null);
+  // What they have opened is theirs alone: no bot is told, on its own list or on theirs.
+  withFacts(store, judge, answer, now, own ? mailReader(store, caller, judge).person : null);
   // Whose asks these are, by account, for the gateway to run their rules by; it is never shown (`tools/asks.js`).
   const whose = withRules(store, judge, named, answer, now);
   return { ...answer, assistant: assistantFor(store, judge, named), whose, at: now, ok: true };

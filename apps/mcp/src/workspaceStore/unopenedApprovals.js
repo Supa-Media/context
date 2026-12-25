@@ -21,6 +21,8 @@ export const BUSY_MS = 10 * 60 * 1000;
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const made = new WeakSet();
+/** How each object is told its next time changed (`dueTimes.js`): a row is written behind the save, after the alarm was set. */
+const arms = new WeakMap();
 
 function ready(sql) {
   if (made.has(sql)) return;
@@ -37,6 +39,7 @@ export function awaitOpening(sql, { account, thread, at, seats }) {
   if (!texInboxIn(sql) || !hasTex(seats, account)) return;
   ready(sql);
   sql.exec("INSERT INTO ws_unopened_approvals (account, thread, due_at) VALUES (?, ?, ?) ON CONFLICT (account, thread) DO UPDATE SET due_at = excluded.due_at", account, thread, at + RAISE_AFTER_MS);
+  arms.get(sql)?.();
 }
 
 /** Whether the person with this account has read a mail thread to its end; null for a thread that is not there. */
@@ -53,9 +56,10 @@ function isOpen(sql, account, threadId, now) {
   return all(sql.exec("SELECT 1 FROM ws_obligations WHERE source = 'mail' AND note_id = ? AND thread = ? AND owed_by = ? AND receipt IS NULL LIMIT 1", row.note_id, threadId.slice(row.note_id.length + 1), account)).length > 0;
 }
 
-/** The alarm's half: `wake()` says when the next one comes due, `run()` wakes the Tex of whoever has not opened theirs. */
-export function unopenedApprovals(sql, { now = Date.now } = {}) {
+/** The alarm's half; `arm` is told of each new row. `wake()` says when the next one comes due, `run()` wakes the Tex of whoever has not opened theirs. */
+export function unopenedApprovals(sql, { now = Date.now, arm = () => {} } = {}) {
   ready(sql);
+  arms.set(sql, arm);
   return {
     wake: () => all(sql.exec("SELECT MIN(due_at) AS at FROM ws_unopened_approvals"))[0]?.at ?? null,
     run(at = now()) {
