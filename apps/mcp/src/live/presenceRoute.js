@@ -168,6 +168,18 @@ export async function handlePresence(request, env, { slug, pathToken, origin }) 
     : physicallyPresent;
   if (!visible || !present) return json({ error: "not_found" }, 404);
 
+  // Which note has this name now, for the room to keep its log and its members by (`presenceRoom/log.js`, `holdLogFor`).
+  // Unanswered is a retry and never a guess: a guess could cost a returning client its room's log.
+  // Asked before the document is, so the id is never newer than the document checked below.
+  let noteId = null;
+  if (typeof store.noteIdAt === "function") {
+    try {
+      noteId = await store.noteIdAt(notePath);
+    } catch {
+      return json({ error: "storage_unavailable" }, 503);
+    }
+  }
+
   let documentId = null;
   if (collaborationV2 && requestedDocumentId !== null) {
     const head = await collaborationHead(store, notePath);
@@ -176,6 +188,8 @@ export async function handlePresence(request, env, { slug, pathToken, origin }) 
     }
     documentId = requestedDocumentId;
   }
+
+  const heldNote = url.searchParams.get("held");
 
   const room = roomByName(env.PRESENCE_ROOM, roomKey(session.workspaceId, notePath));
   // Only the two headers the room consumes cross the internal boundary. In
@@ -232,6 +246,8 @@ export async function handlePresence(request, env, { slug, pathToken, origin }) 
         client key, so the room holds no account id.
       */
       accountKey: await presenceClientKey(`person:${session.actorUserId}`),
+      noteId,
+      ...(heldNote && heldNote.length <= 256 ? { heldNote } : {}),
       ...(collaborationV2
         ? {
             grantId: session.grantId,

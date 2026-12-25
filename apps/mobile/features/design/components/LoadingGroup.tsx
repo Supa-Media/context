@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 /**
  * One page, one # (Dev, 2026-12-24, on a page of five sections that each drew
@@ -21,7 +21,7 @@ interface Wait {
 
 interface Waits {
   drawing: string | null;
-  join: (id: string) => () => void;
+  join: (id: string, width: number) => () => void;
   measure: (id: string, width: number) => void;
 }
 
@@ -29,8 +29,8 @@ const Group = createContext<Waits | null>(null);
 
 export function LoadingGroup({ children }: { children: ReactNode }) {
   const [waits, setWaits] = useState<readonly Wait[]>([]);
-  const join = useCallback((id: string) => {
-    setWaits((was) => [...was, { id, width: 0 }]);
+  const join = useCallback((id: string, width: number) => {
+    setWaits((was) => [...was, { id, width }]);
     return () => setWaits((was) => was.filter((each) => each.id !== id));
   }, []);
   const measure = useCallback((id: string, width: number) => {
@@ -46,7 +46,15 @@ export function useDrawsMark(): { draws: boolean; onWidth: (width: number) => vo
   const id = useId();
   const join = group?.join;
   const measure = group?.measure;
-  useEffect(() => join?.(id), [join, id]);
-  const onWidth = useCallback((width: number) => measure?.(id, width), [measure, id]);
+  // Kept here as well: a layout can be reported before the effect that joins has run, and it is reported once.
+  const width = useRef(0);
+  useEffect(() => join?.(id, width.current), [join, id]);
+  const onWidth = useCallback(
+    (next: number) => {
+      width.current = next;
+      measure?.(id, next);
+    },
+    [measure, id],
+  );
   return { draws: group === null || group.drawing === id, onWidth };
 }

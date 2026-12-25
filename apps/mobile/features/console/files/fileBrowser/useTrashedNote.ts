@@ -16,6 +16,7 @@
  * the trash's back. What was on screen is kept, typed words included, and
  * Restore carries them back with the note.
  */
+import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAction, useConvex } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -104,6 +105,7 @@ export function useTrashedNote(deps: TrashedNoteDeps) {
     void (async () => {
       try {
         await restoreTrashEntry({ workspaceId, from: shown.trash, to: shown.path });
+        requestMirrorRefresh(workspaceId, { own: true });
         /*
           Its folder listed again first: the tab strip closes a tab whose
           folder does not hold its note, and only the trashed state was

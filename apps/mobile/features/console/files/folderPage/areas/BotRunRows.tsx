@@ -6,18 +6,21 @@
  * row writes its card line (`runSetup.ts` `runEdit`); a key or a Claude sign-in goes straight to the gateway, which
  * seals it in the vault and answers only its last four characters.
  *
- * v1 keeps one sealed credential per bot: the mock's shared subscriptions, Rename and fallbacks are left out.
+ * Run order (`RunOrderRow.tsx`, SUPA-359, behind `bots.run-order`) ranks the providers that back its main one up. v1
+ * keeps one sealed credential per bot: the mock's shared subscriptions and Rename are left out.
  */
 
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { TextField } from "../../../../design/components/Input";
+import { StatusWords } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { densityFor } from "../../../../app/frame";
 import { layout, radii, space, touchType } from "../../../../design/tokens";
+import { useFlagWhereConnected } from "../../../../flags/useFlag";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { RowText } from "./RowText";
+import { RowText, useRowVariant } from "./RowText";
 import { BILLINGS, BILLING_LABEL, BOXES, BOX_SCALING, HARNESSES, HARNESS_LABEL, PLANS, boxFor, boxParts, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
 import { ManagedHarness } from "./ManagedHarness";
@@ -26,13 +29,16 @@ import { EnvironmentEditor, environmentWords } from "./EnvironmentEditor";
 import type { EnvironmentSummary } from "./environments";
 import { workspaceWords, type KeptWorkspace } from "./runHealth";
 import { WorkspaceEditor, type FreshControl } from "./WorkspaceRow";
+import { RunOrderEditor, useRunOrder } from "./RunOrderRow";
+import { orderValue } from "./runOrder";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
+import { BotLoginsEditor, loginsWords, useBotLogins } from "./BotLogins";
 import { COMPUTERS_ELSEWHERE_NOTE, COMPUTER_HELPER_NOTE, COMPUTER_NOTE, NO_COMPUTERS_NOTE, computerChoices, computerWords, noComputers, type RunComputer } from "./botComputers";
 import { useOpenPanelApp } from "../../../aside/openPanelApp";
 import { computerAllowed, computerOf, runsOnNote, HELPER_NOTE, helperEdit, BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, COMPUTER_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
-export type RowId = "harness" | "model" | "billing" | "runs_on" | "computer" | "environment" | "workspace" | "batch" | "box" | "helpers" | "keys";
+export type RowId = "harness" | "order" | "model" | "billing" | "runs_on" | "computer" | "logins" | "environment" | "workspace" | "batch" | "box" | "helpers" | "keys";
 
 /** A row the panel asks to open, from its health line's fix; `n` changes on every ask, so the same row opens again. */
 export interface RowAsk {
@@ -45,6 +51,8 @@ export interface BotRunRowsProps {
   onSwitched?: (run: RunSettings) => void;
   /** The bot's mail name, which the gateway keeps its run and key under. */
   slug: string;
+  /** What the page calls it; its mail name when absent. */
+  name?: string;
   run: RunSettings;
   /** The environment its card names (`environment:`), or null. */
   environment: string | null;
@@ -71,11 +79,22 @@ export interface BotRunRowsProps {
   boxScaling?: boolean;
   /** The bot is the reader's own, which a computer lent to "only mine" asks. True when absent: only its person edits these rows. */
   mine?: boolean;
+  /** Opens its card and its environment's note, which the Logins row asks its person to read; absent where they can't be. */
+  onOpenCard?: () => void;
+  onOpenEnvironment?: () => void;
+  /** Who is reading, for the Logins row alone. */
+  reader?: string;
+  /** It waits for its person to approve its logins, so there is a Logins row before the approval is read. */
+  waitsForLogins?: boolean;
+  /** Its logins were approved or taken back, so what it waits for may have changed. */
+  onLogins?: () => void;
   /** Opens the Computers side panel from the Computer row's list; the rail's own way when absent. */
   onOpenComputers?: () => void;
+  /** Whether the Run order row is drawn: the person's `bots.run-order` flag when absent; the e2e fixture turns it on. */
+  runOrder?: boolean;
 }
 
-export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers }: BotRunRowsProps) {
+export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, runOrder, onOpenCard, onOpenEnvironment, waitsForLogins = false, onLogins, reader }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const onComputer = run.runsOn === "computer";
   // The workspace's computers, read once a computer is what it runs on: undefined while read, null when they couldn't be.
@@ -93,7 +112,16 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onComputer, readComputers]);
 
+  // Whether its person approved its logins there: theirs alone to read, and only the group that draws the row asks.
+  const loginsHere = onComputer && mine && !readOnly && (only === undefined || only.includes("logins"));
+  const logins = useBotLogins(io, { bot: slug, person: reader, active: loginsHere, about: JSON.stringify([run, environment]), waits: waitsForLogins });
+  const loginsNow = loginsWords(logins);
+
   const compact = densityFor(useWindowDimensions().width) === "compact";
+  const flagged = useFlagWhereConnected("bots.run-order");
+  // A bot Context runs on a plan's sign-in: any other has no order to set (`botOrder/order.js`).
+  const ordered = (runOrder ?? flagged) && io.order !== undefined && run.runsOn === "cloudflare" && run.billing === "subscription";
+  const order = useRunOrder(io, slug, ordered && (only === undefined || only.includes("order")), `${run.harness} ${run.billing} ${environment ?? ""}`);
   const [open, setOpen] = useState<RowId | null>(null);
   const [reconnect, setReconnect] = useState(false);
   useEffect(() => {
@@ -127,6 +155,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
     );
   const every: [RowId, string, React.ReactNode][] = [
     ["harness", "Harness", harnessWords(run)],
+    ...(ordered ? ([["order", "Run order", orderValue(order.state)]] as [RowId, string, React.ReactNode][]) : []),
     ["model", "Model", modelWords(run)],
     ["billing", "Billing", billing],
     ["runs_on", "Runs on", runsOnWords(run.runsOn)],
@@ -139,9 +168,10 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
           ["helpers", "Helper limit", String(run.helperLimit)],
         ] as [RowId, string, React.ReactNode][])
       : onComputer
-        ? // On a computer: which one, and its helpers (its own subagents). No environment, kept workspace, mail batch or box there.
+        ? // On a computer: which one, and its helpers (its own subagents). No kept workspace, mail batch or box there; its environment and logins only where they reach a computer.
           ([
             ["computer", "Computer", computerWords(computerOf(run), computers)],
+            ...(logins.row ? [["environment", "Environment", environmentWords(environment)], ["logins", "Logins", <LoginsLine key="logins" now={loginsNow} />]] : []),
             ["helpers", "Helper limit", String(run.helperLimit)],
           ] as [RowId, string, React.ReactNode][])
         : []),
@@ -191,8 +221,12 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
               <View style={styles.editor} testID={`bot-run-editor-${id}`}>
                 {io.managed && run.runsOn === "cloudflare" && (id === "harness" || (["antigravity","codex"].includes(run.harness) && ["billing","keys","model"].includes(id))) ? (
                   <ManagedHarness key={slug} bot={slug} run={run} request={io.managed} close={close} onSaved={value => onSwitched?.(value)} />
+                ) : id === "order" ? (
+                  <RunOrderEditor control={order} />
                 ) : id === "environment" ? (
-                  <EnvironmentEditor environment={environment} environments={environments} write={write} close={close} io={io} bot={slug} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
+                  <EnvironmentEditor ranked={ordered} environment={environment} environments={environments} write={write} close={close} io={io} bot={slug} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
+                ) : id === "logins" ? (
+                  <BotLoginsEditor io={io} bot={slug} name={name ?? slug} control={logins} close={close} {...(onLogins === undefined ? {} : { onDone: onLogins })} {...(onOpenCard === undefined ? {} : { onCard: onOpenCard })} {...(onOpenEnvironment === undefined ? {} : { onEnvironment: onOpenEnvironment })} />
                 ) : id === "workspace" ? (
                   <WorkspaceEditor workspace={workspace} control={fresh} />
                 ) : (
@@ -203,8 +237,9 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
           </View>
         );
       })}
-      {/* What a computer does not do yet, said once, under the group that names the computer. */}
-      {onComputer && rows.some(([id]) => id === "computer") ? (
+      {/* What a computer does not do yet, said once, under the group that names the computer. The Logins row says its own,
+          so nothing is said here beside it, or until it is known which of the two is true. */}
+      {onComputer && !logins.row && !logins.unknown && rows.some(([id]) => id === "computer") ? (
         <View style={styles.hint}>
           <Note testID="bot-run-computer-note">{COMPUTER_NOTE}</Note>
         </View>
@@ -233,6 +268,20 @@ function BoxLine({ run, scaling }: { run: RunSettings; scaling: boolean }) {
       {/* No-break spaces inside each item, so a line never breaks as "10 / helpers". */}
       {rest.map((part) => "\n" + part.replace(/ /g, NBSP)).join("")}
     </RowText>
+  );
+}
+
+/** The Logins row's value: words with their icon, on a second line where they need one. Nothing until it is known. */
+function LoginsLine({ now }: { now: ReturnType<typeof loginsWords> }) {
+  const styles = useThemedStyles(makeStyles);
+  const variant = useRowVariant();
+  if (now === null) return null;
+  return (
+    <View style={styles.logins}>
+      <StatusWords tone={now.tone} variant={variant} testID="bot-run-value-logins">
+        {now.words}
+      </StatusWords>
+    </View>
   );
 }
 
@@ -369,6 +418,8 @@ const makeStyles = (colors: Colors) =>
     linkedWords: { color: colors.text },
     editor: { gap: space.x3, paddingTop: space.x1, paddingBottom: space.x3, paddingHorizontal: space.x2, marginHorizontal: -space.x2, marginBottom: space.x1, backgroundColor: colors.chipFill, borderBottomLeftRadius: radii.sm, borderBottomRightRadius: radii.sm },
     problem: { color: colors.critText },
+    // Two lines of words keep the room above and below them that one line has.
+    logins: { flexShrink: 1, maxWidth: "62%", alignItems: "flex-end", paddingVertical: space.x2 },
     box: { maxWidth: "100%" },
     // Its label sits on the first of its lines.
     boxRow: { alignItems: "flex-start", paddingVertical: space.x1 },

@@ -3,8 +3,10 @@
 A bot that runs on Tex ([one kind of bot](./one-kind-of-bot.md)) thinks in Tex's Worker and hands long work to helpers.
 Tex's own box has no internet, on purpose, so a coding helper there can't push code. Such a helper runs where the bot's
 helpers always have: in the bot's environment, with its sign-in, repositories and network. Tex asks for it through one
-action of [the door](./bot-door.md), `tex_bot_box`: `assign`, `status`, `deliver` and `cancel`. It needs both
-`bots.on-tex` and `bots.grant-per-run`, on for staff alone. No other bot's runs change.
+action of [the door](./bot-door.md), `tex_bot_box`: `assign`, `status`, `deliver` and `cancel`. It needs
+`bots.on-tex` and `bots.grant-per-run`, on for everyone since 2026-12-25, and `bots.helpers-box`, for staff alone: the box
+was only ever for our own bots and is going away (Seyi, 2026-12-25). For anyone else the action answers `off`, the runner's
+gate opens no box, and Tex is told the box is closed. No other bot's runs change.
 
 ## Who may ask
 

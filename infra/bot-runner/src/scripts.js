@@ -237,8 +237,6 @@ export function runEnvOf(run, extra, worker) {
     THREAD_MESSAGES: restartRetryOf(worker?.THREAD_MESSAGES),
     // Whether a coordinator's turn is told of a person who writes during it (`midTurnPeople.mjs`), on unless "0" or "off".
     MID_TURN_PEOPLE: restartRetryOf(worker?.MID_TURN_PEOPLE),
-    // Whether a coordinator's turns run on the card's own model (`coordinator.mjs`) and not its small one, on unless "0".
-    CARD_MODEL_REPLIES: restartRetryOf(worker?.CARD_MODEL_REPLIES),
     // Whether a coordinator's old threads are kept and can be reopened (`threadRecords.mjs`), on unless "0" or "off".
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
     REPOS: repos.join("\n"),

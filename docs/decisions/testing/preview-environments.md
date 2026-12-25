@@ -187,6 +187,17 @@ and resource names), and neither may name the staging deployment.
 the staging Workers named above, a Vectorize, D1 or R2 binding, or
 a dataset or workflow name with the wrong suffix.
 
+**The one `context.lc` address a preview's gateway accepts (2026-12-25).** The
+router also answers at `https://pr<N>.preview.context.lc`, where dev sign-in
+is, so the app there has to reach the gateway. `config.mjs render` checks the
+branch's config first, with no exception, and then adds that address to
+`ALLOWED_ORIGINS` itself, only when the list is exactly the preview's own
+workers.dev address. Code that reads the finished file (`config.mjs check` and
+the shared-host step, `pool/config.mjs`) allows that one whole line for that
+one pull request, and nothing else. The check on a branch's config must never
+get this exception: a branch can write the same line, and the text can't show
+who wrote it.
+
 ## Seed and smoke check
 
 `functions/seed.ts` exports `preview`, an internal mutation with no arguments
@@ -299,9 +310,13 @@ revoked a token). `deletePreview` deletes, in order, the Workers (their Durable
 Object namespaces and secrets go with them), the Workflows, the Convex preview
 deployment (found by its `pr<N>` name with the preview deploy key, so its data,
 env vars and stored storage token go too, instead of waiting for Convex's 5 to
-14 day expiry), the `pr<N>-` buckets after emptying them through the R2 REST
-API, the search databases and indexes, and the bucket-scoped R2 tokens named
-exactly `Context — pr<N>-ctx-<id>`, the shared `pr<N>-ctx-shared` among them. `verifyGone`
+14 day expiry), the bucket-scoped R2 tokens named exactly
+`Context — pr<N>-ctx-<id>`, the shared `pr<N>-ctx-shared` among them, the
+`pr<N>-` buckets after emptying them through the R2 REST API, and the search
+databases and indexes. Tokens go before storage, and the sweep empties one
+preview's buckets for 5 minutes at most (2026-12-25: one large preview took
+runs past their 30 minutes, so later closed previews kept their keys). A bucket
+not emptied in time is a warning, and the next sweep carries on. `verifyGone`
 (`packages/sandbox/src/teardown.mjs`) then lists every one of those kinds and fails
 the run on anything left. A preview deploy that finishes after its pull request
 closed deletes the preview again at its last step, so a sweep that ran mid
@@ -504,7 +519,9 @@ A bot working on a branch uses a preview like this.
 
 A bot must never set a texting-line key, mail key, SMS key or payment key on a
 preview. It must never point anything at a production or staging origin, or
-use a production deploy key, a production identifier or a `context.lc` host. A
+use a production deploy key, a production identifier or a `context.lc` host. The
+one exception is the preview's own `https://pr<N>.preview.context.lc`, which the
+deploy adds itself: a bot may open it, but never writes it in a config. A
 preview that fails a guard is reported as failed, and is not worked around by
 removing the guard.
 

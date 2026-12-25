@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { cloudflareApi } from "../packages/sandbox/src/cleanup.mjs";
-import { BRANCH, CUTOFF, HEAD, KEPT_NUMBERS, ROW_LIMIT, TABLES, TEST_WORKFLOWS, UNFINISHED, failureLine, keyListFetch, keyReader, main, parseTable, pick, settings } from "./preview-people-cleanup.mjs";
+import { BRANCH, CUTOFF, HEAD, KEPT_NUMBERS, ROW_LIMIT, RUN_RETRIES, START_WITHIN_MS, TABLES, TEST_WORKFLOWS, UNFINISHED, failureLine, keyListFetch, keyReader, main, parseTable, pick, settings } from "./preview-people-cleanup.mjs";
 
 const OLD = CUTOFF - 60 * 60 * 1000;
 const ACCOUNT = "acct0secret";
@@ -84,15 +84,20 @@ async function play(w, env = ENV) {
       const page = Number(searchParams.get("page"));
       return json({ success: true, result: w.keys.slice((page - 1) * 50, page * 50) });
     }
-    if (pathname.endsWith("/pulls/1570")) return json(w.pull);
+    if (pathname.endsWith("/pulls/1570")) {
+      w.hooks.pullAsked?.(w);
+      return json(w.pull);
+    }
     assert.ok(pathname.endsWith("/actions/runs"));
+    w.hooks.asked?.(w, searchParams.get("status"));
+    if (w.hooks.githubDown) return json({}, 503);
     if (w.hooks.runs) return json(w.hooks.runs);
     const runs = Object.entries(w.runs).flatMap(([file, list]) => list.map((run) => ({ path: `.github/workflows/${file}`, ...run })));
     const unfinished = runs.filter((run) => run.status === searchParams.get("status"));
     return json({ total_count: unfinished.length, workflow_runs: unfinished });
   };
   let error = null;
-  await main(env, { run, fetchImpl, wait: async () => w.hooks.wait?.(w), now: () => 1, log: (line) => lines.push(line) }).catch((e) => (error = e));
+  await main(env, { run, fetchImpl, wait: async () => w.hooks.wait?.(w), now: () => w.hooks.clock?.() ?? 1, log: (line) => lines.push(line) }).catch((e) => (error = e));
   if (error) lines.push(failureLine(error));
   return { log: lines.join("\n"), error };
 }
@@ -299,6 +304,101 @@ test("stops while any preview test is waiting or running, dry run included", asy
   assert.equal((await play(w)).error, null);
 });
 
+test("GitHub's list and total may disagree for a while on a busy night; if they never agree, the run stops", async () => {
+  const reads = (w) => w.requests.filter(({ url }) => url.includes("status=in_progress")).length;
+  const busy = world(1);
+  let waits = 0;
+  busy.hooks.runs = { total_count: 1, workflow_runs: [] };
+  busy.hooks.wait = () => (waits += 1) === RUN_RETRIES && delete busy.hooks.runs;
+  assert.equal((await play(busy)).error, null, "agreeing on the last try is enough");
+  assert.equal(waits, RUN_RETRIES);
+
+  const never = world(1);
+  never.hooks.runs = { total_count: 1, workflow_runs: [] };
+  await stopsFirst(never, /could not check/);
+  assert.equal(reads(never), RUN_RETRIES + 1);
+
+  // A test that shows up once they agree still stops it.
+  const late = world(1);
+  late.hooks.runs = { total_count: 1, workflow_runs: [] };
+  late.hooks.wait = () => {
+    delete late.hooks.runs;
+    late.runs["day-two-preview.yml"] = [{ status: "in_progress" }];
+  };
+  await stopsFirst(late, /day-two-preview.yml is waiting or running/);
+});
+
+test("a test shown in a list that is still short stops the run at once, without waiting for the total to agree", async () => {
+  const w = world(1);
+  w.hooks.runs = { total_count: 2, workflow_runs: [{ status: "queued", path: ".github/workflows/day-two-preview.yml" }] };
+  w.hooks.wait = () => assert.fail("nothing to wait for");
+  await stopsFirst(w, /day-two-preview.yml is waiting or running/);
+});
+
+test("GitHub not answering about running tests stops the run with nobody queued", async () => {
+  const w = world(1);
+  w.hooks.githubDown = true;
+  await stopsFirst(w, /could not check/);
+});
+
+test("the tries are shared by a whole check, so one busy check can't run on for many minutes", async () => {
+  const w = world(1);
+  let waits = 0;
+  // Every question needs a few tries: each on its own is fine, all together are too many.
+  let wrong = 0;
+  w.hooks.asked = () => {
+    wrong = (wrong + 1) % 6;
+    w.hooks.runs = wrong === 0 ? undefined : { total_count: 1, workflow_runs: [] };
+  };
+  w.hooks.wait = () => (waits += 1);
+  await stopsFirst(w, /could not check/);
+  assert.equal(waits, RUN_RETRIES);
+});
+
+test("a test that leaves the queue just before the last look at it is seen running", async () => {
+  const w = world(1);
+  let queuedAsked = 0;
+  w.hooks.asked = (_, status) => {
+    if (status === "queued" && (queuedAsked += 1) === 2) w.runs["text-signup-preview.yml"] = [{ status: "in_progress" }];
+  };
+  await stopsFirst(w, /text-signup-preview.yml is waiting or running/);
+  assert.equal(w.commands.length, 0);
+});
+
+test("#1570 closed or changed while the lists settled stops the run", async () => {
+  for (const [pull, message] of [[{ state: "closed", head: { sha: HEAD } }, /not open/], [{ state: "open", head: { sha: "new" } }, /not on the commit/]]) {
+    const w = world(1);
+    w.hooks.asked = () => (w.pull = pull);
+    await stopsFirst(w, message);
+    assert.equal(w.commands.length, 0);
+  }
+});
+
+test("a run that has gone on for an hour starts nobody else, and finishes the one it is on", async () => {
+  const w = world(3);
+  let at = 1;
+  w.hooks.clock = () => at;
+  w.hooks.takeAway = (_, row) => {
+    takeAway(w, row);
+    at += START_WITHIN_MS + 1;
+  };
+  const { log, error } = await play(w, { ...REAL, PEOPLE: "3" });
+  assert.match(error.message, /too long to start another person/);
+  assert.match(log, /deleted and checked: 1 of 3\nfinished: 1 of 3/);
+  assert.equal(sent(w, "import"), 1);
+});
+
+test("a test that joins the queue after queued runs were asked for, and is still queued at the end, stops the run", async () => {
+  const w = world(1);
+  let queuedAsked = false;
+  w.hooks.asked = (_, status) => {
+    if (status === "in_progress" && queuedAsked) w.runs["text-signup-preview.yml"] = [{ status: "queued" }];
+    queuedAsked ||= status === "queued";
+  };
+  await stopsFirst(w, /text-signup-preview.yml is waiting or running/);
+  assert.equal(w.commands.length, 0, "caught by the first check, before a table is read");
+});
+
 test("stops while #1570 itself is being built or deployed; another branch's build doesn't matter", async () => {
   for (const [file, run] of [
     ["preview-build.yml", { head_branch: BRANCH }],
@@ -436,7 +536,7 @@ test("running tests are asked for first and last, so one that starts or goes bac
   const w = world(1);
   await play(w);
   const asked = w.requests.map(({ url }) => new URL(url).searchParams.get("status")).filter(Boolean);
-  assert.deepEqual(asked, ["in_progress", "requested", "pending", "waiting", "queued", "in_progress"]);
+  assert.deepEqual(asked, ["in_progress", "requested", "pending", "waiting", "queued", "in_progress", "queued", "in_progress"]);
 });
 
 test("waits for the storage deletion, then checks the key", async () => {

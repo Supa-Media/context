@@ -1,5 +1,5 @@
 // An idle bot with work it can move is started again (`src/workspaceStore/workWake.js`, SUPA-325). Seyi, 2026-12-24:
-// "Yes, build it", to waking idle bots every 15 minutes while they have work they can move. Made-up bots and mail only.
+// "Yes, build it", to waking idle bots every hour while they have work they can move. Made-up bots and mail only.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. the state check dropped from `notFree` → "a bot that is running" fails.
@@ -8,6 +8,8 @@
 //  4. `over` not asked, `since` or a person's line ignored in `finishedWork.js` → "mail about finished projects" fails.
 //  5. `reader` made always true, or `inbox.check` for `inbox.list` → "the bot's own list" fails.
 //  6. `APART_MS` dropped from `take` → "bots take turns" fails.
+//  7. the waiting-only one-try guard dropped → "open work that only waits" fails.
+//  8. `noNewRows` made to need equal lengths → "a waiting row leaving" and "finishes its movable row" fail.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,7 +22,7 @@ import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { planOf as runnerTakes } from "../../../infra/bot-runner/src/wakePrompt.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
-import { LOOK_MS, MAX_STILL, REST_MS, movable, notFree, openWork, stuck, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
+import { LOOK_MS, MAX_STILL, REST_MS, dueWithinHour, movable, notFree, noNewRows, openWork, stuck, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-24T06:00:00Z");
 const MIN = 60_000;
@@ -34,7 +36,7 @@ function world({ bots = ["builder"], recent = [] } = {}) {
   const make = () => workWake(sql, {
     cardOf: (bot) => (bots.includes(bot) ? CARD : null),
     statusOf: async (bot) => (w.asked.push(bot), w.status),
-    workOf: async (bot) => (w.read.push(bot), { work: w.work, moves: w.moves ?? w.work.length, plan: { yours: { count: 1, rows: [] } } }),
+    workOf: async (bot) => (w.read.push(bot), { work: w.work, moves: w.moves ?? w.work.length, plan: { yours: { count: 1, rows: [] } }, soonestDue: w.soonestDue ?? null }),
     recent: () => recent,
     tell: async (message) => (w.told.push(message), { ok: w.taken }),
     enabled: () => w.on, arm: () => (w.armed += 1), now: () => clock,
@@ -44,7 +46,11 @@ function world({ bots = ["builder"], recent = [] } = {}) {
     next: () => ((clock = Math.max(clock, w.wake.wake())), w.wake.run()) });
 }
 
-test("an idle bot with work is woken 15 minutes on, and told what is open", async () => {
+test("the timed look is hourly", () => {
+  assert.equal(LOOK_MS, 60 * 60 * 1000);
+});
+
+test("an idle bot with work is woken an hour on, and told what is open", async () => {
   const w = world();
   assert.equal(w.wake.wake(), null, "nothing is set before the runner is handed something for a bot");
   w.wake.noted("builder");
@@ -72,7 +78,8 @@ test("a bot whose runs failed is tried once, then rests", async () => {
   w.status = { ...IDLE, health: { ok: false, why: "failing" } };
   w.wake.noted("builder");
   assert.equal((await w.next()).woke, true, "only a new wake starts it again");
-  for (let i = 0; i < 20; i += 1) await w.next();
+  const until = w.at() + REST_MS - LOOK_MS;
+  while (w.at() < until) await w.next();
   assert.equal(w.told.length, 1);
 });
 
@@ -87,15 +94,18 @@ test("a bot with nothing it can move is never woken", async () => {
 test("the same rows left twice rest the bot for 6 hours, though its own replies changed their versions", async () => {
   const w = world();
   w.wake.noted("builder");
-  for (let version = 1; version <= 24; version += 1) {
-    if (version <= 3) w.work = [["a", String(version)]];
-    await w.next();
-  }
-  assert.equal(w.told.length, MAX_STILL, "two wakes in six hours, not 24");
-  w.tick(LOOK_MS * 4);
+  w.work = [["a", "1"]];
+  await w.next();
+  w.work = [["a", "2"]];
+  await w.next();
+  const restedFrom = w.at();
+  w.work = [["a", "3"]];
+  while (w.wake.wake() < restedFrom + REST_MS) await w.next();
+  assert.equal(w.told.length, MAX_STILL, "two wakes in six hours, not one an hour");
   while (w.told.length === MAX_STILL) await w.next();
-  assert.ok(w.at() - T0 >= REST_MS);
-  for (let i = 0; i < 20; i += 1) await w.next();
+  assert.ok(w.at() - restedFrom >= REST_MS);
+  const after = w.at();
+  while (w.wake.wake() < after + REST_MS) await w.next();
   assert.equal(w.told.length, MAX_STILL + 1, "after the rest it gets one more try, not two");
 });
 
@@ -115,7 +125,7 @@ test("progress or new work wakes it again; a resting bot wakes when a row change
   assert.deepEqual(wakesFor([["a", "1"]], { work: [["a", "1"], ["b", "1"]], wokeAt: T0, rested: true }, T0 + MIN), { wake: false, still: 0, rested: true }, "a row that left while it rested is no reason");
 });
 
-test("bots take turns, a minute apart or more, each every 15 minutes, and a restart keeps the times", async () => {
+test("bots take turns, a minute apart or more, each every hour, and a restart keeps the times", async () => {
   const names = Array.from({ length: 10 }, (_, i) => `bot-${i}`);
   const w = world({ bots: names });
   for (const name of names) w.wake.noted(name);
@@ -232,12 +242,93 @@ test("a row blocked on a bot or a person is not work it can move, but one to unb
   assert.doesNotMatch(JSON.stringify(plan), /Tent|Please/, "never its words");
 });
 
-test("open work that only waits is worth one try, not two", async () => {
+// A settled row keeps its key (`orient/workList.js`), so the wake is told apart from the lapse by whether the row waits.
+test("a resting bot is not woken by settling mail, but is when the blocker lapses or a line arrives", async () => {
+  const w = await office([["Tent"]]);
+  const { work: open } = await w.open();
+  const [item] = w.inbox.list("builder", () => true, w.now, true);
+  assert.equal(w.inbox.block("builder", { workKey: item.workKey, on: "planner", until: w.now + 60 * MIN }, w.now - MIN), true);
+  const { work: settled } = await w.open();
+  const { work: lapsed } = await openWork(w.store, "builder", w.card, w.now + 61 * MIN, { reader: () => true });
+  const rested = (work) => ({ work: JSON.parse(JSON.stringify(work)), wokeAt: w.now, rested: true });
+  const wakes = (now, was) => wakesFor(now, rested(was), w.now + 61 * MIN).wake;
+  assert.equal(settled.length, 1, "blocked mail stays a waiting row");
+  assert.equal(wakes(settled, open), false, "settled");
+  assert.equal(wakes(settled, settled), false, "still settled");
+  assert.equal(lapsed.length, 1, "the lapse makes it movable again");
+  assert.equal(wakes(lapsed, settled), true, "lapsed");
+  assert.equal(wakes(lapsed, lapsed), false, "told once");
+  w.inbox.add({ bot: "builder", noteId: NOTE, note: MAIL, kind: "mail", from: "planner", at: w.now, ask: true, addressed: "one", thread: item.thread, threadKey: item.thread });
+  const { work: answered } = await w.open();
+  assert.equal(wakes(answered, settled), true, "a new line");
+});
+
+test("open work that only waits is worth one try, then later hourly looks leave it alone", async () => {
+  assert.equal(noNewRows([["a", "1"]], [["a", "2"]]), true, "a version change is not a new row");
+  assert.equal(noNewRows([["a", "1"]], [["b", "1"]]), false);
   const w = world();
   w.moves = 0;
   w.wake.noted("builder");
-  for (let i = 0; i < 20; i += 1) await w.next();
+  assert.equal((await w.next()).woke, true, "one try");
+  for (let i = 0; i < 8; i += 1) assert.equal((await w.next()).woke, false);
+  assert.equal(w.told.length, 1, "the same waiting rows do not wake it again");
+  w.tick(REST_MS);
+  assert.equal((await w.next()).woke, false, "the six-hour rest does not retry a wait that did not change");
   assert.equal(w.told.length, 1);
+  w.work = [["a", "1"], ["b", "1"]];
+  assert.equal((await w.next()).woke, true, "a new waiting row gets its own try");
+  assert.equal(w.told.length, 2);
+});
+
+test("a waiting row leaving does not earn the rows that remain another try", async () => {
+  const w = world();
+  w.moves = 0;
+  w.work = [["a", "1"], ["b", "1"]];
+  w.wake.noted("builder");
+  assert.equal((await w.next()).woke, true, "one try for both");
+  assert.equal((await w.next()).woke, false);
+  w.work = [["a", "1"]];
+  assert.equal((await w.next()).woke, false, "b closed");
+  w.tick(REST_MS);
+  assert.equal((await w.next()).woke, false);
+  assert.equal(w.told.length, 1);
+  w.work = [["a", "1"], ["b", "1"]];
+  assert.equal((await w.next()).woke, true, "b came back, so it is new");
+});
+
+test("a run that finishes its movable row is not started again for the wait beside it", async () => {
+  const w = world();
+  w.moves = 1;
+  w.work = [["a", "1"], ["b", "1"]];
+  w.wake.noted("builder");
+  assert.equal((await w.next()).woke, true);
+  w.moves = 0;
+  w.work = [["b", "1"]];
+  assert.equal((await w.next()).woke, false, "b already had its try in that run");
+  assert.equal(w.told.length, 1);
+});
+
+test("a movable row due within the hour is looked at then, not at the next hourly turn", async () => {
+  const w = world();
+  w.soonestDue = T0 + LOOK_MS + 20 * MIN;
+  w.wake.noted("builder");
+  assert.equal((await w.next()).woke, true);
+  assert.equal(w.wake.wake(), w.soonestDue);
+});
+
+test("overdue work does not pull the next look forward", async () => {
+  assert.equal(dueWithinHour(T0, T0), false, "due now is already due");
+  assert.equal(dueWithinHour(T0 - MIN, T0), false, "overdue");
+  assert.equal(dueWithinHour(T0 + LOOK_MS, T0), true, "due at the hour");
+  assert.equal(dueWithinHour(T0 + LOOK_MS + 1, T0), false, "later than the hour");
+  const w = world();
+  w.soonestDue = T0;
+  w.wake.noted("builder");
+  assert.equal((await w.next()).woke, true);
+  assert.equal(w.wake.wake(), T0 + 2 * LOOK_MS, "overdue stays on the hourly turn");
+  w.soonestDue = w.at();
+  assert.equal((await w.next()).woke, true);
+  assert.equal(w.wake.wake(), T0 + 3 * LOOK_MS, "due now stays on the hourly turn");
 });
 
 test("a late ask it sent wakes a bot once; a newly late one wakes it once more; one it chased never", async () => {
@@ -246,17 +337,20 @@ test("a late ask it sent wakes a bot once; a newly late one wakes it once more; 
   let sent = [late("t1", { chase: true })];
   w.store.areaRoutines.inbox = Object.assign(Object.create(w.inbox), w.inbox, { states: { sentBy: () => sent } });
   const one = await w.open();
-  assert.deepEqual([one.work.length, one.moves, Object.keys(one.plan)], [1, 0, ["bot"]]);
+  assert.deepEqual([one.work.length, one.moves, Object.keys(one.plan)], [1, 0, ["bot"]], "a late ask it sent is still work to chase");
   const looks = world();
   looks.wake.noted("builder");
   const look = async () => {
     ({ work: looks.work, moves: looks.moves } = await w.open());
     return looks.next();
   };
-  for (let i = 0; i < 10; i += 1) await look();
+  const firstUntil = looks.at() + REST_MS - LOOK_MS;
+  while (looks.at() < firstUntil) await look();
   assert.equal(looks.told.length, 1, "once, not on every look");
   sent = [...sent, late("t2", { chase: true })];
-  for (let i = 0; i < 10; i += 1) await look();
+  await look();
+  const secondUntil = looks.at() + REST_MS - LOOK_MS;
+  while (looks.at() < secondUntil) await look();
   assert.equal(looks.told.length, 2);
   sent = [late("t1", { chased: true }), late("t2", { chased: true })];
   assert.deepEqual((await w.open()).work, []);

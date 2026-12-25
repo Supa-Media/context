@@ -13,6 +13,7 @@ export const MAX_TEXT = 4000;
 export const SAY = {
   unreadable: "That didn't go through. Reload and try again.",
   subject: "Add a subject.",
+  sameSubject: "There's already an open thread with that subject. Reply there, or pick another subject.",
   longSubject: `Keep the subject under ${MAX_TOPIC} characters.`,
   message: "Write a message.",
   longMessage: `Keep the message under ${MAX_TEXT} characters.`,
@@ -41,7 +42,7 @@ export const SAY = {
 /** The mail tool's refusal, as the page says it. Its own words are for an agent, and name arguments a page has none of. */
 export function sayRefusal(text) {
   const first = String(text ?? "").split("\n")[0].trim();
-  if (/already open as/.test(first)) return ["There's already an open thread with that subject. Reply there, or pick another subject.", 409];
+  if (/already open as/.test(first)) return [SAY.sameSubject, 409];
   if (/not yours to|only the thread's opener/.test(first)) return [/opener/.test(first) ? "Only the person who started this thread can rename it." : "This thread isn't yours to change. You can rename mail you, or a position you hold, is in.", 403];
   if (/^conflict/.test(first)) return [SAY.busy, 503];
   if (/^refused: a group named /.test(first)) return [SAY.sameName, 409];

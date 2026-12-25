@@ -9,8 +9,7 @@ object keeps the same index beside it and a search is one call to the object.
 ## What it is
 
 - **The same index, in the object.** `workspaceStore/searchIndex.js` keeps the search database's own tables (`notes`,
-  `notes_private_fts`, `notes_team_fts`), filled by the same `projectNote` and `upsertStatements`
-  (`search/d1/project.js`) and asked by the same `searchSql` (`search/d1/query.js`). The gateway's answer is the same
+  `notes_private_fts`, `notes_team_fts`), filled from the same `projectNote` (`search/d1/project.js`) and asked by the same `searchSql` (`search/d1/query.js`). The gateway's answer is the same
   `answerFromProjection` (`search/d1/serve.js`): the same ranking, the same live `canSee` over every row before it
   leaves, the same count taken after that filter. The object takes the queries as asks (`{table, match, prefix,
   limit}`) and builds the SQL itself; it never runs SQL it was sent.
@@ -27,6 +26,14 @@ object keeps the same index beside it and a search is one call to the object.
   (`ws_search_chunks`) and removes a note's chunks by them. Removing by path made each note's re-index cost grow with
   the size of the index: about 1.2 s per build call in production, and a full build of 18,000 notes took 90 s
   locally instead of 7.6 s.
+- **Only changed chunks are written** (2026-12-24, SUPA-399). An edited note's chunks were all removed and added again,
+  with its `notes` row and its rowids, although most edits touch one chunk. `keep` compares each held chunk's title,
+  headings, tags and body with the note's now: the same words are left alone, changed ones are updated at their rowid,
+  and chunks past the note's end or in the other tier's table are removed. On workerd, rows written for a word changed
+  in a two-chunk note went from 20 to 8, for a line added to a seven-chunk note from 45 to 7, and for a passage near its
+  top, which moves every chunk after it, from 45 to 13. An edited note keeps its rowids, so among rows of exactly one
+  score it keeps its place instead of moving last. `apps/mcp/test/wordIndexKeepsChunks.test.mjs` holds the index to what
+  one built from nothing holds after each kind of change.
 - **The two tables are for corpus statistics, as in the search database**
   ([backfill-and-switch](./backfill-and-switch.md#corpus-statistics-are-per-tenant-which-is-why-it-is-a-database-each)):
   a note goes in the team table only where the member rules make it `team`, and a change of rules moves it. Which
@@ -96,6 +103,9 @@ the rows, the hits or their order.
   that chat's own object and are not in this index, so a word search the object answers does not find them; this is
   a known gap to close by asking those objects beside it.
 - Meaning search (embedding the query and asking the vector index) is not changed here.
+
+Each note's rows, and its place on the log, change in one transaction (2026-12-25), so a build that fails leaves the
+note as it was and still waiting. `apps/mcp/test/wordIndexKeepsChunks.test.mjs` stops a build at every write in turn.
 
 Reversing this means deleting `searchIndex.js` and `objectSearch.js`, or setting `SEARCH_FROM_OBJECT=off`;
 `apps/mcp/test/workspaceSearchIndex.test.mjs` fails if the tiers, the text triggers, the text budget, the refusals or

@@ -7,7 +7,8 @@
 # - If GitHub refuses the start (the bots' shared login has an hourly limit), keep trying until it takes it.
 # - Then check that the run finished green. A newer run for the same flag replaces one still waiting its turn.
 # - It is off only once the run is green: every person's set was written again, and nobody failed.
-# - To clear on production, the review on #1724 needs a line of its own: Approved to clear mcp.orient-check-once
+# - To clear on production, the whole text of the review on #1724 must be: Approved to clear mcp.orient-check-once
+#   It must be on #1724's newest commit, and any later review there that isn't an approval stops it.
 # - Bots share one login, so the run can't show which bot started it: add a line with the run's link to SUPA-322.
 #
 # It can't touch another flag, and it can't turn on what the code or the console leaves off.
@@ -34,7 +35,7 @@ on:
         options: ["off", clear]
         default: "off"
       approval:
-        description: "For clear on production: a link to the new approval, a review on #1724 made after the off, with the line Approved to clear, then the flag."
+        description: "For clear on production: a link to the new approval, a review on #1724's newest commit made after the off, whose whole text is Approved to clear, then the flag."
         type: string
         default: ""
 

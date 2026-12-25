@@ -37,7 +37,6 @@ import type { MenuItem } from "../menu";
 import type { OwnerSearch } from "../owners";
 import { OwnerPicker } from "./OwnerPicker";
 import type { Anchor } from "../../../design/components/popoverPlacement";
-import { GAP } from "../../../design/components/popoverPlacement";
 import { useFieldFont } from "../../../design/fieldFont";
 import { useHoverTitle } from "../../../design/useHoverTitle";
 
@@ -309,7 +308,7 @@ export function PropertyValue({
           prefer={owners.prefer}
           {...(owners.suggest === undefined ? {} : { suggest: owners.suggest })}
           {...(owners.addAgent === undefined ? {} : { onAddAgent: owners.addAgent })}
-          anchor={menu === null ? null : { x: menu.x, y: menu.y + (menu.height ?? 0) + GAP }}
+          anchor={menu}
           savesTo={savesTo}
           onChoose={onChoose}
           onDismiss={() => {

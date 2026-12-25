@@ -16,7 +16,7 @@ export interface JevFeatureReport {
   label: string;
   on: boolean;
   disabledByEnv: boolean;
-  dailyCallsPerWorkspace: number;
+  dailyCallsPerWorkspace: number | null;
   workspaces: number;
   calls: number;
   failed: number;
@@ -122,7 +122,7 @@ export const jevUsageReportValidator = v.object({
       label: v.string(),
       on: v.boolean(),
       disabledByEnv: v.boolean(),
-      dailyCallsPerWorkspace: v.number(),
+      dailyCallsPerWorkspace: v.union(v.number(), v.null()),
       workspaces: v.number(),
       calls: v.number(),
       failed: v.number(),

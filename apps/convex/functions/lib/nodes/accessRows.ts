@@ -19,8 +19,8 @@ import { movingRowMoves, withMovingAccess } from "./rowMoveChunks";
 import { located, nodePaths } from "./paths";
 
 function granteeOf(grant: Doc<"nodeAccess">): Grantee | null {
-  // Who wrote it, on the grantees an outsider can hold (`Grantee.grantedBy`). No rendering reads it.
-  const by = grant.grantedBy !== undefined ? { grantedBy: grant.grantedBy as string } : {};
+  // Who wrote it and when, on the grantees an outsider can hold (`Grantee.grantedBy`, `grantedAt`). No rendering reads them.
+  const by = { ...(grant.grantedBy !== undefined ? { grantedBy: grant.grantedBy as string } : {}), grantedAt: grant.at };
   if (grant.granteeKind === "user" && grant.granteeUserId !== undefined) {
     return { kind: "user", id: grant.granteeUserId, role: grant.role, ...by };
   }
@@ -201,6 +201,7 @@ export async function settingRowsOf(
             id: grantee.id,
             role: grantee.role,
             ...(grantee.grantedBy !== undefined ? { grantedBy: grantee.grantedBy } : {}),
+            ...(grantee.grantedAt !== undefined ? { grantedAt: grantee.grantedAt } : {}),
           })),
         })))
       : await scanAccessRows(ctx, workspaceId);

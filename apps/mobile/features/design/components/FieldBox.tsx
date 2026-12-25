@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
 import { StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import { useFieldEdge } from "../fieldEdge";
 import { useFieldFont } from "../fieldFont";
@@ -19,6 +19,8 @@ export interface FieldBoxProps extends Omit<TextInputProps, "accessibilityLabel"
   wraps?: boolean;
   /** What is in the box is the answer, so there is nothing to type: the field goes and the edge stays accent. */
   answered?: boolean;
+  /** Reaches the field, to put the cursor back in it once something in the box was pressed away. */
+  ref?: Ref<TextInput>;
   /** Where the box sits. Its edge, corner and height are not the caller's. */
   boxStyle?: StyleProp<ViewStyle>;
 }
@@ -28,7 +30,7 @@ export interface FieldBoxProps extends Omit<TextInputProps, "accessibilityLabel"
  *
  * A glyph or a short answer that is only looked at is `TextField`'s own `leading` and `trailing`.
  */
-export function FieldBox({ label, size: asked = "md", before, after, wraps = false, answered = false, boxStyle, style, onFocus, onBlur, ...props }: FieldBoxProps) {
+export function FieldBox({ label, size: asked = "md", before, after, wraps = false, answered = false, ref, boxStyle, style, onFocus, onBlur, ...props }: FieldBoxProps) {
   const size = useFieldSize(asked);
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
@@ -36,6 +38,7 @@ export function FieldBox({ label, size: asked = "md", before, after, wraps = fal
   const type = size === "lg" ? t.lede : t.ui;
   const fieldFont = useFieldFont(type);
   const field = useRef<TextInput>(null);
+  useImperativeHandle(ref, () => field.current as TextInput);
   // The whole box is the target, as it is in `TextField`; a button in it keeps its own press.
   const toField = {
     onClick: (event: { target: Element }) => {
@@ -48,7 +51,7 @@ export function FieldBox({ label, size: asked = "md", before, after, wraps = fal
       style={[
         styles.box,
         styles[size],
-        wraps ? styles.wraps : null,
+        wraps ? (size === "lg" ? styles.wrapsTouch : styles.wraps) : null,
         wraps ? { minHeight: INPUT_HEIGHT[size] } : { height: INPUT_HEIGHT[size] },
         boxStyle,
         answered ? styles.answered : edge,
@@ -69,7 +72,7 @@ export function FieldBox({ label, size: asked = "md", before, after, wraps = fal
             marks.onBlur();
             onBlur?.(event);
           }}
-          style={[styles.input, wraps ? styles.inputWraps : styles.inputOne, { fontSize: type }, style, fieldFont]}
+          style={[styles.input, wraps ? (size === "lg" ? styles.inputWrapsTouch : styles.inputWraps) : styles.inputOne, { fontSize: type }, style, fieldFont]}
         />
       )}
       {after}
@@ -92,8 +95,11 @@ const makeStyles = (colors: Colors) =>
     lg: { paddingHorizontal: 14 },
     // Something 24 tall leaves a 36 box 36, so the first tag moves nothing.
     wraps: { flexWrap: "wrap", paddingVertical: 5 },
+    // On a phone the same goes for something 44 tall, and lines that tall need no gap between them.
+    wrapsTouch: { flexWrap: "wrap", paddingVertical: 1, rowGap: 0 },
     answered: { borderColor: colors.accent },
     input: { flexGrow: 1, flexShrink: 1, flexBasis: 0, paddingVertical: 0, fontFamily: fonts.body, color: colors.text, outlineStyle: "none" } as never,
     inputOne: { height: "100%", minWidth: 0 },
     inputWraps: { minWidth: 90, height: 24 },
+    inputWrapsTouch: { minWidth: 90, height: 44 },
   });

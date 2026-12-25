@@ -267,6 +267,8 @@ export interface LiveEditorProps {
   onLinkHold?: (link: HeldLink, at?: LinkRect) => void;
   /** The note being edited, so a relative link knows what it is relative to. */
   notePath?: string | null;
+  /** Names the note at `notePath` had before, when it was renamed while open. Any other new path is a different note. */
+  earlierPaths?: readonly string[];
   /** Paths this surface knows of, for bare `[[name]]` links. Usually partial. */
   notePaths?: readonly string[];
   /** `notePaths` is every note this person can see (`NoteLinkContext.whole`). */
