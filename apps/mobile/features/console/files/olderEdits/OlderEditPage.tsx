@@ -10,7 +10,7 @@ import { PageTitle } from "../../../design/components/PageTitle";
 import { PushedPage } from "../../../design/components/PushedPage";
 import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
-import { fonts, layout, radii, space } from "../../../design/tokens";
+import { fonts, layout, pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { CheckedEdit } from "./actions";
 import type { OlderEditsView } from "./useOlderEditsState";
@@ -154,7 +154,7 @@ const makeStyles = (colors: Colors) =>
       borderRadius: radii.control,
       backgroundColor: colors.surface2,
     },
-    reading: { fontFamily: fonts.body, fontSize: 16, lineHeight: 24, color: colors.text },
+    reading: { fontFamily: fonts.body, fontSize: pointerType.body, lineHeight: 24, color: colors.text },
     foot: {
       width: "100%",
       maxWidth: noteColumnWidth + space.x8 * 2,

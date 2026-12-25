@@ -22,7 +22,7 @@ export function OlderEditRows({ older, onOpened }: { older: OlderEditsView; onOp
           style={styles.row}
           testID={`older-row-${look.edit.id}`}
         >
-          <Icon name="file" size={17} />
+          <Icon name="file" size={16} />
           <View style={styles.words}>
             <Text variant="rowTitle" numberOfLines={1}>
               {titleOf(look)}

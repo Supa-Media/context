@@ -231,7 +231,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       discard,
       sync: {
         reachability: offline.reachability,
-        counts: olderEdits === undefined ? offline.counts : offline.ownCounts,
+        counts: olderEdits === undefined ? offline.counts : (offline.ownCounts ?? offline.counts),
         ...(olderEdits === undefined ? {} : { older: olderEdits.rows.length }),
         ownCounts: offline.ownCounts,
         ready: offline.ready,
