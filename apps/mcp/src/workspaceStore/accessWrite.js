@@ -111,9 +111,13 @@ export const isBuiltIn = (grantee) => grantee.kind === "members" || grantee.kind
 function tierChange(ctx, row, heldList, tier, actor) {
   const list = tier === "team" && actor.role !== "owner" ? heldList : heldList.filter((grantee) => !isBuiltIn(grantee));
   if (row.kind === "folder" || list.length > 0) return { base: tier, list };
-  const folders = ctx.access.render("member", undefined, ctx.now)?.folders ?? [];
-  const inherited = visibilityOf(row.path, folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })));
-  return { base: tier === inherited ? null : tier, list };
+  return { base: folderTiers(ctx, row.path).every((inherited) => tier === inherited) ? null : tier, list };
+}
+
+/** What the folders above `path` give it, now and once no record closes any of them (`accessRows.js` `memberRules`). */
+export function folderTiers(ctx, path) {
+  const member = ctx.access.memberRules(ctx.now);
+  return [member?.rules, member?.lasting].map((rules) => visibilityOf(path, (rules?.folders ?? []).map((folder) => ({ prefix: folder.prefix, vis: folder.visibility }))));
 }
 
 /** What a member reads `path` as in the access set held: its own setting, or the nearest folder's. */
