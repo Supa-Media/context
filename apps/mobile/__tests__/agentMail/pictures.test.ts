@@ -10,6 +10,8 @@
  *  1. the shape not read before it is drawn → "its own shape";
  *  2. `WHOLE.height` not held to → "a tall one";
  *  3. `scrollFor` always answering 0 → "stays where it was pressed".
+ *  4. `PRESSED_MS` not asked in `ThreadLog` → "the thread does not go to its end";
+ *  5. the scroll read after the picture shrank → "puts the thread back".
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -21,6 +23,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { FAKE_PICTURE, fakeFiles } from "../../features/console/agentMail/fake/files";
 import { AttachedFiles } from "../../features/console/agentMail/parts/AttachedFiles";
+import { ThreadLog } from "../../features/console/agentMail/parts/ThreadLog";
 import { FilesContext, NoteContext } from "../../features/console/agentMail/parts/filesPort";
 import { LogPlaceContext, scrollFor } from "../../features/console/agentMail/parts/logPlace";
 import { ThemeProvider } from "../../features/design/theme";
@@ -84,8 +87,43 @@ test("it stays where it was pressed, and closing it puts the thread back", async
   picture().getBoundingClientRect = () => ({ top: open() ? 240 : 200, bottom: open() ? 560 : 380 }) as DOMRect;
   await act(async () => picture().click());
   expect(scroller.scrollTop).toBe(140);
+  // The thread is shorter again, so the browser has moved it by the time the picture is small.
+  let at = 140;
+  let put = false;
+  Object.defineProperty(scroller, "scrollTop", { configurable: true, get: () => (open() || put ? at : 120), set: (next: number) => { put = true; at = next; } });
   await act(async () => picture().click());
-  expect(scroller.scrollTop).toBe(100);
+  expect(at).toBe(100);
+});
+
+test("the thread does not go to its end for a picture that opened, and still does for its own foot", async () => {
+  jest.spyOn(Image, "getSize").mockImplementation(((_: string, done: (w: number, h: number) => void) => done(1600, 800)) as never);
+  const message = { message: "m1", thread: "t", kind: "reply", from: "marlow", to: "me", at: "2026-06-15T10:00:00Z", text: `Here it is.\n\n![[${FAKE_PICTURE}|Ramp.png]]` };
+  const held = { rows: [message], next: null, loading: false, failed: false, fresh: null, thread: { thread: "t", topic: "Ramp", state: "open", waiting_on: null, unread: false } };
+  const nothing = () => {};
+  await act(async () =>
+    root.render(
+      createElement(ThemeProvider, null,
+        createElement(FilesContext.Provider, { value: fakeFiles() },
+          createElement(NoteContext.Provider, { value: "note" },
+            createElement(ThreadLog, { held: held as never, me: "me", people: {}, two: false, now: Date.parse("2026-06-15T12:00:00Z"), wide: true, offline: false, onUnsent: nothing, onOlder: nothing, onEnd: nothing, onRetry: nothing, onOpenPage: nothing })))),
+    ),
+  );
+  await settle();
+  const log = document.querySelector<HTMLElement>('[data-testid="agent-mail-log"]')!;
+  const scrolls: number[] = [];
+  log.scroll = ((to: { top: number }) => void scrolls.push(to.top)) as never;
+  /** The browser says how tall what is in the log is now. */
+  const sized = (node: Element, height: number) => act(async () => (node as unknown as { __reactLayoutHandler: (event: object) => void }).__reactLayoutHandler({ nativeEvent: { layout: { width: 640, height } } }));
+  const grow = (height: number) => sized(log.firstElementChild!, height);
+  await sized(log, 600);
+  await grow(600);
+  // What it stood at was its end, and so it is again.
+  await grow(610);
+  const before = scrolls.length;
+  expect(before).toBe(2);
+  await act(async () => picture().click());
+  await grow(900);
+  expect(scrolls).toHaveLength(before);
 });
 
 test("one that would be cut off comes up as far as its top allows", () => {

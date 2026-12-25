@@ -61,11 +61,13 @@ function Picture({ file }: { file: AttachedFile }) {
   const log = useContext(LogPlaceContext);
   const box = useRef<View>(null);
   /** Where the picture was as it was pressed, and where the log stood before and after it opened. */
-  const pressed = useRef<number | null>(null);
+  const pressed = useRef<{ top: number; scroll: number } | null>(null);
   const stood = useRef<{ before: number; after: number } | null>(null);
   const toggle = () => {
     log?.hold();
-    if (log?.box()) pressed.current = (box.current as unknown as HTMLElement).getBoundingClientRect().top;
+    const scroller = log?.box();
+    // Read before it changes: a thread that gets shorter can be moved by the browser itself.
+    if (scroller) pressed.current = { top: (box.current as unknown as HTMLElement).getBoundingClientRect().top, scroll: scroller.scrollTop };
     setWhole(!whole);
   };
   useLayoutEffect(() => {
@@ -73,11 +75,10 @@ function Picture({ file }: { file: AttachedFile }) {
     if (pressed.current === null || !scroller) return;
     const was = pressed.current;
     pressed.current = null;
-    if (!whole && stood.current?.after === scroller.scrollTop) scroller.scrollTop = stood.current.before;
+    if (!whole && stood.current?.after === was.scroll) scroller.scrollTop = stood.current.before;
     else {
-      const before = scroller.scrollTop;
-      scroller.scrollTop += scrollFor(was, (box.current as unknown as HTMLElement).getBoundingClientRect(), scroller.getBoundingClientRect());
-      stood.current = whole ? { before, after: scroller.scrollTop } : null;
+      scroller.scrollTop += scrollFor(was.top, (box.current as unknown as HTMLElement).getBoundingClientRect(), scroller.getBoundingClientRect());
+      stood.current = whole ? { before: was.scroll, after: scroller.scrollTop } : null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each press.
   }, [whole]);
