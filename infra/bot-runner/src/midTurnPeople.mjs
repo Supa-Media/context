@@ -39,15 +39,18 @@ export const toldAt = (dir, name) => { try { return statSync(join(dir, TOLD_DIR,
 /**
  * The replies a turn sent, from its stream-json rows as they come. An ack is not one, nor a send that failed. A reply
  * counts for a message only when it was begun after the turn was told of it and is in its own thread, as the wake asks:
- * a note's mail holds many threads. One it can't match only costs a turn that finds the answer there.
+ * a note's mail holds many threads. Begun is when the model's message it is part of was first heard of: one message can
+ * make several calls, and what is told after the first was not known to it when it wrote the reply that comes next. One it can't match only costs a turn that finds the answer there.
  */
 export function replyWatch() {
-  const begun = new Map(), sent = [];
+  const firstSeen = new Map(), begun = new Map(), sent = [];
   return {
     hear(row) {
+      const id = row?.type === "assistant" ? row.message?.id : undefined;
+      if (id !== undefined && !firstSeen.has(id)) firstSeen.set(id, Date.now());
       for (const part of Array.isArray(row?.message?.content) ? row.message.content : []) {
         const { action, path, args } = part?.input ?? {};
-        if (part?.type === "tool_use" && part.name === "mcp__context__write" && ["mail", "comment"].includes(action) && typeof args?.text === "string" && args.kind !== "ack") begun.set(part.id, { action, path, to: args.reply_to ?? args.thread, at: Date.now() });
+        if (part?.type === "tool_use" && part.name === "mcp__context__write" && ["mail", "comment"].includes(action) && typeof args?.text === "string" && args.kind !== "ack") begun.set(part.id, { action, path, to: args.reply_to ?? args.thread, at: firstSeen.get(id) ?? Date.now() });
         if (part?.type !== "tool_result" || !begun.has(part.tool_use_id)) continue;
         if (part.is_error !== true) sent.push(begun.get(part.tool_use_id));
         begun.delete(part.tool_use_id);

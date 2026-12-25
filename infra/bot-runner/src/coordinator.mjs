@@ -296,16 +296,17 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
       continue;
     }
     fails = 0;
-    // Read before the work list is, which moves their files out of the inbox.
-    const heardOf = toldNames(dir).filter((name) => !shown.has(name))
-      .map((name) => ({ name, item: readJson(join(dir, "inbox", name)), file: join(dir, "inbox", name), came: cameAt(name) })).filter((e) => e.item !== null);
-    const read = outcome.changed && await refresh(times.refresh, new Set([...events, ...heardOf].map((e) => e.name)));
+    // Every person's message no turn was started with, told or come after the last tool call. Read before the work list
+    // is, which moves their files out of the inbox; only one not told yet cuts that read short.
+    const unseen = names(join(dir, "inbox"), /\.json$/).filter((name) => !shown.has(name))
+      .map((name) => ({ name, item: readJson(join(dir, "inbox", name)), file: join(dir, "inbox", name), came: cameAt(name) })).filter((e) => e.item !== null && fromPerson(e.item));
+    const read = outcome.changed && await refresh(times.refresh, new Set([...events.map((e) => e.name), ...toldNames(dir)]));
     const after = await look();
     // Who was told mid-turn has their answer when this turn sent one after that and they are on no list read since: their
     // message starts no turn of its own. Anyone else is an event of the next turn, which comes at once. An ack leaves its
     // row on the list, and a list that was cut, is late or was not read again proves nothing.
     const answered = [];
-    for (const e of heardOf) {
+    for (const e of unseen) {
       if (read && fresh && !after.moreWork && replies.answered(e.item, toldAt(dir, e.name)) && ![...after.people, ...after.work].some((row) => isFor(e.item, row))) {
         waitingSince.set(e.name, e.came);
         shown.add(e.name);

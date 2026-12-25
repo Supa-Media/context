@@ -42,8 +42,10 @@ const FAST = { poll: 10, turn: 5000, turnForPerson: 5000, kill: 50, burst: 20, g
 /**
  * The loop with a stand-in `claude`: its first turn makes a tool call, after which @ada's message lands and the turn's
  * own hook command is run, as Claude Code runs it. `list` is the work list from then on; `refresh` the exit of reading it.
+ * `batch`: the reply is the second call of one model message, whose first call had ended when hers came. `hook` false:
+ * hers came after the last call. `takes`: reading the list lasts that many ms and moves the inbox files, as the real one.
  */
-async function midTurn(t, { list = {}, refresh = 0, acts = true, env: extra = {} } = {}) {
+async function midTurn(t, { list = {}, refresh = 0, acts = true, batch = false, hook = true, takes = null, times = FAST, env: extra = {} } = {}) {
   const base = scratch(t, "mid-turn-loop-");
   const dir = join(base, "run"), home = join(base, "home's");
   for (const d of [join(dir, "inbox"), home]) mkdirSync(d, { recursive: true });
@@ -52,7 +54,7 @@ async function midTurn(t, { list = {}, refresh = 0, acts = true, env: extra = {}
   const empty = { people: [], threads: [], work: [], moreWork: 0, running: 0, free: 6, late: false, moved: "" };
   writeFileSync(join(dir, "work"), `#!/usr/bin/env node
 const fs = require("node:fs"), dir = ${JSON.stringify(dir)};
-if (process.argv[2] !== "snapshot") process.exit(${refresh});
+if (process.argv[2] !== "snapshot") { ${takes === null ? "" : `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${takes}); for (const name of fs.readdirSync(dir + "/inbox")) fs.rmSync(dir + "/inbox/" + name);`} process.exit(${refresh}); }
 console.log(JSON.stringify(fs.existsSync(dir + "/turns") && fs.readFileSync(dir + "/turns", "utf8").trim().split("\\n").length === 1 ? ${JSON.stringify({ ...empty, ...list })} : ${JSON.stringify(empty)}));
 `, { mode: 0o755 });
   const bin = join(base, "claude");
@@ -62,16 +64,17 @@ const first = !fs.existsSync(dir + "/turns");
 fs.appendFileSync(dir + "/turns", JSON.stringify({ args, input }) + "\\n");
 const emit = (row) => fs.writeSync(1, JSON.stringify(row) + "\\n");
 if (first) {
+  if (${batch}) { emit({ type: "assistant", message: { id: "a", content: [{ type: "tool_use", id: "u0", name: "mcp__context__fetch", input: {} }] } }); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200); }
   fs.writeFileSync(dir + "/inbox/9.json", ${JSON.stringify(JSON.stringify(person()))});
   const at = args.indexOf("--settings");
-  if (at > 0) fs.writeFileSync(dir + "/heard", execSync(JSON.parse(fs.readFileSync(args[at + 1], "utf8")).hooks.PostToolUse[0].hooks[0].command));
+  if (${hook} && at > 0) fs.writeFileSync(dir + "/heard", execSync(JSON.parse(fs.readFileSync(args[at + 1], "utf8")).hooks.PostToolUse[0].hooks[0].command));
 }
 emit({ type: "assistant", message: { id: "a", content: [{ type: "tool_use", id: "u1", name: ${JSON.stringify(acts ? "mcp__context__write" : "mcp__context__fetch")}, input: ${JSON.stringify(acts ? { action: "mail", path: "inbox/direct.md", args: { text: "Done", reply_to: "t_b" } } : {})} }], usage: { input_tokens: 5 } } });
 emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "u1", content: "ok" }] } });
 emit({ type: "result", result: "done", is_error: false, usage: { input_tokens: 5, output_tokens: 1 } });
 `, { mode: 0o755 });
   const env = { PATH: process.env.PATH, HOME: home, COORDINATOR_HOME: join(home, ".coordinator"), MODEL: "claude-opus-5-6", ...extra };
-  const { failed } = await coordinate({ dir, env, times: FAST, claude: bin, emit: () => {} });
+  const { failed } = await coordinate({ dir, env, times, claude: bin, emit: () => {} });
   assert.equal(failed, false);
   const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
   return { turns: read("turns").trim().split("\n").map((line) => JSON.parse(line).input), heard: read("heard"), ends: JSON.parse(read("human-stats.json") || '{"ends":[]}').ends };
@@ -194,6 +197,17 @@ test("a crowd is named up to a limit, as in a wake", () => {
   const text = midTurnText(Array.from({ length: 201 }, (_, i) => person({ thread: "t_" + i })));
   assert.equal(text.match(/New mail/g).length, 20);
   assert.match(text, /and 181 more/);
+});
+
+test("a reply the model was already writing when she wrote again is no answer to that", linux, async (t) => {
+  const { turns, heard } = await midTurn(t, { batch: true, takes: 600 });
+  assert.match(heard, /@ada/);
+  assert.match(turns[1] ?? "no later turn", /New mail from @ada/);
+});
+
+test("a message that lands after the last call is in the next turn, however fast the list is read", linux, async (t) => {
+  const { turns } = await midTurn(t, { hook: false, takes: 0, times: { ...FAST, poll: 500 } });
+  assert.match(turns[1] ?? "no later turn", /New mail from @ada/);
 });
 
 test("MID_TURN_PEOPLE turns it off, and the message waits for the next turn", linux, async (t) => {
