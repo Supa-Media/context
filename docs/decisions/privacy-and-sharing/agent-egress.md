@@ -102,8 +102,10 @@ the words don't name: an address counts when it is the named one or sits beneath
 it, never when it only looks like it. The key's own pin (`vault/proxy.js`) still
 sends it to one host only, whatever the judge answers. The action line names the request's method, so words that
 allow only reading don't cover a PUT, PATCH or DELETE, and words that limit the
-method ("GET only") cover no other. A POST can be a search or a change and the
-judge can't tell which; nor is it shown which key is used, or a request's
+method ("GET only") cover no other. "Read-only" says what the requests are for
+and is not such a limit: it covers a POST (2026-12-25, after a "read-only" yes
+was refused for a price lookup sent as a POST). A POST can be a search or a
+change and the judge can't tell which; nor is it shown which key is used, or a request's
 purpose, address path or cost, so it doesn't hold a call to those. No sharing
 decision is given these rules. Each request is judged on its own: a yes is not
 kept for the next. Reversing it fails "a saved-key request is judged by the

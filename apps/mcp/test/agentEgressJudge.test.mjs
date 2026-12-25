@@ -43,6 +43,9 @@
  *     is told what kind of request...` fails.
  * 15. `workspace` left out of the saved-key probe's `ASKED.rules` (2026-12-24). -> `the saved-key probe sends the model
  *     exactly what a tool call sends it` fails.
+ * 16. The saved-key rules no longer saying "read-only" leaves the method open
+ *     (2026-12-25). -> `the judge is told read-only says what a request is
+ *     for...` fails.
  */
 
 import { call, textOf, toolReplies, createEgressWorld } from "./agentEgressFixtures.mjs";
@@ -367,6 +370,11 @@ export async function runAgentEgressJudgeChecks(check) {
     check(
       "a method Context never sends is not quoted to the judge",
       oddMethod?.savedKey === true && oddMethod.summary === "send a request to api.parcelbird.example with a saved key",
+    );
+    check(
+      "the judge is told read-only says what a request is for, and does not limit its method",
+      /"Read-only"[^.]*do not limit the method: they cover GET, HEAD and POST/.test(SAVED_KEY_RULES) &&
+        /Only words that name methods/.test(SAVED_KEY_RULES),
     );
     check("a sharing decision never reads the saved-key rules", !systemOf(asked).includes(rule));
 
