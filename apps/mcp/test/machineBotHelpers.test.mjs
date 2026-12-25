@@ -323,6 +323,16 @@ test("a bot that needs secrets starts a helper only on a computer kept for its p
   assert.deepEqual([s.sent(), s.live.size], [[], 0]);
 });
 
+test("light work a bot asks for is counted as light, and anything else it says as heavy", async () => {
+  const { ask, helper, w } = await setup({ mac: { bots: "mine", dedicated: true, limits: { slots: 4 } } });
+  const start = async (jobId, more) => (await ask("assign", helper({ jobId, ...more }))).code ?? "started";
+  // 8 GB: 6 once the system has its share, with nothing kept for turns on one this small.
+  assert.deepEqual([await start("t_1", { weight: "light" }), await start("t_2", { weight: "tiny" }), await start("t_3", {}), await start("t_4", { weight: "light" })], ["started", "busy", "busy", "started"]);
+  assert.deepEqual(w.machines.liveRuns("mac_nora").map((run) => run.memoryMb), [2048, 2048]);
+  assert.equal(await start("t_5", { weight: "light", machineId: "any" }), "started");
+  assert.equal(await start("t_6", { weight: "light", machineId: "any" }), "noComputer");
+});
+
 test("only a helper, and nothing in the body says whose", async () => {
   const s = await setup();
   // A turn has a switch of its own, off here (below).
