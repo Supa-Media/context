@@ -235,3 +235,13 @@ jobs:
       - name: Hold the window open, close it, and look at what is left
         shell: bash
         run: node apps/desktop-tauri/bench/window-closed.mjs "$RUNNER_TEMP/memory" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Open the window again, and look for a dark flash
+        if: always()
+        shell: bash
+        run: |
+          bench="$GITHUB_WORKSPACE/apps/desktop-tauri/bench"
+          cd "$RUNNER_TEMP/memory"
+          swiftc -O "$bench/WindowWatch.swift" -o windowwatch
+          cp "$bench/Screen.swift" main.swift && swiftc -O main.swift -o screen
+          defaults delete -g AppleInterfaceStyle 2>/dev/null || true
+          node "$bench/window-reopened.mjs" "$PWD" | tee -a "$GITHUB_STEP_SUMMARY"
