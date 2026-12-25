@@ -15,6 +15,7 @@
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import type { ListCondition, ListConfig, ListNote } from "./model";
 import { listProblem } from "./words";
+import { isComposing } from "../../../engine/composing";
 
 export interface ListPanelHost {
   /** The notes the list last drew from, for suggesting property names. */
@@ -176,7 +177,7 @@ export class ListPanel {
     foot.append(asText, done);
     this.dom.append(this.body, this.problem, foot);
     this.dom.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !isComposing(event)) {
         event.preventDefault();
         this.host.close();
       }
@@ -249,7 +250,7 @@ export class ListPanel {
     input.setAttribute("aria-label", placeholder);
     input.addEventListener("change", () => onChange(input.value));
     input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
+      if (event.key === "Enter" && !isComposing(event)) {
         event.preventDefault();
         onChange(input.value);
       }
