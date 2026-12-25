@@ -87,6 +87,10 @@ deleted for good, or its workspace is, the object empties the bot's store and ca
 only when Tex says it is done. The object's alarm asks again for a card, and the control plane for a workspace
 (`texStoreWipe.ts`), which no longer gives up after a day.
 
+A workspace's deletion also has Tex forget its person's own work list (`botForget({ person: { workspaceId } })`), named by
+their workspace and never by a phone number. By then the account is gone, so a helper on their own computer can't be told
+to stop as them: its grants have ended, so it can write nothing to Context, and Tex goes on trying to stop it for a week.
+
 ## Known limits
 
 Both were weighed in review and accepted for the staff stage.
