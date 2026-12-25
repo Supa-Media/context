@@ -204,7 +204,7 @@ export type GroupAnswer =
  * account that email belongs to: only a number is proof of an account in a chat (`lib/textGroupAccounts.ts` `linkedUser`).
  */
 export function isEmailHandle(value: string): boolean {
-  return value.length <= 254 && /^[^\s@:;,<>"]{1,64}@[^\s@:;,<>"]+\.[^\s@:;,<>"]+$/.test(value);
+  return value.length <= 254 && /^[^\s@:;,<>\x22]{1,64}@[^\s@:;,<>\x22]+\.[^\s@:;,<>\x22]+$/.test(value);
 }
 
 /** The key a chat is filed under: its line and Sendblue id, hashed, never stored as given. */
