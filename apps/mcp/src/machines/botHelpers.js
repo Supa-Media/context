@@ -4,7 +4,7 @@
  * takes it, `kind: "helper"` alone, behind `bots.own-computers` and `bots.on-tex`.
  *
  * - Whose bot it is comes from the grant and nothing else, and its card is read now, as its person: it runs on Tex,
- *   on a computer, and is not paused.
+ *   it runs on a computer or names one for its helpers (`computer:`), and it is not paused.
  * - Where: a computer of the bot's own workspace that its owner lent to it (`machines.js` `admit`: their own bots, or
  *   every bot there). Any other answers `unknown_machine`, as one that does not exist does. A lent one is only ever
  *   named; `"any"`, or none named, is the card's `computer:` line, and any means one the same person owns.
@@ -17,7 +17,7 @@ import { bindRetried, openForBot } from "../botRunner/gate.js";
 import { runnerCard } from "../botRunner/cards.js";
 import { environmentOf } from "../botRunner/environment.js";
 import { environmentNeedsSecrets } from "../botRunner/machineRunGate.js";
-import { asPerson, botOfRun, texBotCard } from "../botRunner/texBotCard.js";
+import { asPerson, botOfRun, helperComputerOf, texBotCard } from "../botRunner/texBotCard.js";
 import { actorFor } from "../context/identity.js";
 import { dedicatedTo } from "../workspaceStore/machines.js";
 import { dedicatedOn } from "./ownComputers.js";
@@ -30,7 +30,7 @@ import { listMeta } from "../vault/entries.js";
 import { call, callerWorkspace, ID, invalid, partDeadline, refused } from "./jobCalls.js";
 import { startNode, startOf, workOf } from "./nodeRoutes.js";
 
-const { runSettings, runsOnComputer } = botRunner;
+const { runSettings } = botRunner;
 
 /** Without a grant for each run, minting the helper's would end the run that asks for it. */
 const FLAGS = Object.freeze(["bots.own-computers", "bots.on-tex", "bots.grant-per-run"]);
@@ -95,7 +95,8 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
   const found = await texBotCard(as, session, name, { on: true, readNote, ...(deps.findCard ? { findCard: deps.findCard } : {}) });
   if (found.card === undefined) return refused(WHY[found.why] ?? "unread");
   const { card } = found;
-  if (!runsOnComputer(card.props)) return refused("notComputer");
+  const chosen = helperComputerOf(card.props);
+  if (chosen === null && !botRunner.runsOnComputer(card.props)) return refused("notComputer");
   const settings = runSettings(card.props);
   // As for a run of the bot itself: never less fencing than its person wrote, and no secret on a computer.
   const picked = await environmentOf(card, { store: as, session, readNote }).catch(() => ({ skip: "unread" }));
@@ -106,7 +107,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
   if (needs && !dedicatedOn(session)) return refused("needsSecrets");
 
   const bot = { ownerId: session.actorUserId, name };
-  const machineId = body.machineId === undefined || body.machineId === ANY ? settings.computer : body.machineId;
+  const machineId = body.machineId === undefined || body.machineId === ANY ? chosen : body.machineId;
   if (machineId === null) return refused("noComputer");
   if (machineId !== ANY) {
     const machine = await usable(machineId, { env, workspaceId, bot, onlyMine: settings.onlyMyComputers });

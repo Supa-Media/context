@@ -63,7 +63,7 @@ export declare const DEFAULT_HELPER_ENGINE: Engine;
 export declare function runnerId(place: RunnerPlace, computer?: string | null): string;
 export declare function runnerOf(value: unknown): Runner | null;
 export declare function runnersOf(value: unknown): Runner[];
-export declare function runnerOrder(lines?: { choice?: EngineChoice | null; onlyMine?: boolean }, options?: { cloud?: "environment" | "box" }): RunnerPlaceChoice[];
+export declare function runnerOrder(lines?: { choice?: EngineChoice | null; onlyMine?: boolean; helperComputer?: string | null }, options?: { cloud?: "environment" | "box" }): RunnerPlaceChoice[];
 export declare function pickRunner(
   needs: RunnerNeeds,
   runners: Runner[],
