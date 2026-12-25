@@ -190,6 +190,26 @@ describe("a press outside the date box or the tag box", () => {
     document.dispatchEvent(new Event("pointercancel"));
   });
 
+  // Closing as the finger lands, before it is known to be a scroll, fails all of these.
+  const drags: [string, readonly [string, number][]][] = [
+    ["the browser scrolls with the finger", [["pointerdown", 0], ["pointercancel", 12]]],
+    ["the page moves under the finger", [["pointerdown", 0], ["scroll", 0], ["pointerup", 0]]],
+    ["the finger drags where nothing scrolls", [["pointerdown", 0], ["pointerup", 60]]],
+    ["the finger stops a page that is still moving", [["scroll", 0], ["pointerdown", 0], ["pointerup", 0]]],
+  ];
+
+  test.each(drags.flatMap(([how, events]) => boxes.map(([name, draw]) => [name, how, events, draw] as const)))("on a phone the %s box stays when %s, and the next tap closes it", async (_name, _how, events, draw) => {
+    widthIs(390);
+    let closed = 0;
+    mount(createElement("div", null, draw(() => (closed += 1)), createElement("p", { id: "page" }, "Words")));
+    const page = document.getElementById("page")!;
+    for (const [type, clientY] of events) act(() => void page.dispatchEvent(new MouseEvent(type, { bubbles: true, clientY })));
+    expect(closed).toBe(0);
+    await new Promise((settled) => setTimeout(settled, 150));
+    tap(page);
+    expect(closed).toBe(1);
+  });
+
   test("on a computer it does what it was aimed at, and Escape closes the box", () => {
     widthIs(1440);
     let closed = 0;
