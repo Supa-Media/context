@@ -51,8 +51,9 @@ export const TEST_WORKFLOWS = [
 ];
 /** Building and deploying #1570 itself: found by its branch, in the run's own field or its title (`run-name`). */
 const DEPLOY_WORKFLOWS = ["preview-build.yml", "deploy-preview.yml"];
-/** Every way a run can be unfinished. Asked for by status, since a re-run of an old run keeps its old place in the list. */
-export const UNFINISHED = ["queued", "in_progress", "waiting", "pending", "requested"];
+/** Every way a run can be unfinished. Asked for by status, since a re-run of an old run keeps its old place in
+ *  the list; and in the order a run moves through them, so one that starts between two requests is still seen. */
+export const UNFINISHED = ["requested", "pending", "waiting", "queued", "in_progress"];
 
 export const TABLES = [
   "users",
@@ -259,15 +260,17 @@ async function deleteOne(person, { preview, listKeys, github, wait, now }) {
   if (!pick(t, keysBefore).ready.some(same)) stop("The next person changed since they were picked. Nothing was queued for them.");
 
   preview.queue(person.userId, now());
-  const queued = preview.read("accessTakeAways");
+  // Theirs only: a sign-out or a rename on the preview shares this queue.
+  const theirs = () => preview.read("accessTakeAways").filter((other) => other.userId === person.userId);
+  const queued = theirs();
   const plain = ["_id", "_creationTime", "kind", "userId", "at", "attempt"];
   const [row] = queued;
-  if (queued.length !== 1 || row.kind !== "account" || row.userId !== person.userId || !ID.test(row._id) || Object.keys(row).some((field) => !plain.includes(field))) {
+  if (queued.length !== 1 || row.kind !== "account" || !ID.test(row._id) || Object.keys(row).some((field) => !plain.includes(field))) {
     stop("The queued deletion did not read back as written. It was not started; look at the queue.");
   }
   preview.takeAway(row._id);
 
-  if (preview.read("accessTakeAways").length > 0) stop("The deletion did not finish and is still queued. Look at it; don't add another.");
+  if (theirs().length > 0) stop("The deletion did not finish and is still queued. Look at it; don't add another.");
   const left = new Set(preview.read("users").map((user) => user._id));
   if (left.has(person.userId)) stop("The queue is empty but the account is still there.");
   if (t.users.some((user) => user._id !== person.userId && !left.has(user._id))) stop("Another account went missing during this deletion.");
@@ -278,18 +281,21 @@ async function deleteOne(person, { preview, listKeys, github, wait, now }) {
     if (erasures.length !== 1 || erasures[0].bucket !== bucketOf(person.workspaceId)) stop("The account is gone but its storage was not queued for deletion as expected.");
     const [{ status, token, lastError }] = erasures;
     if (status === "done" && token === "revoked" && lastError === undefined) break;
-    if (status !== "pending") stop("The storage deletion ended without revoking the key.");
+    if (status !== "pending") stop("The storage deletion ended without saying it revoked the key.");
     if (poll >= ERASE_POLLS) stop("The storage deletion did not finish in time.");
     await wait(POLL_MS);
   }
-  // A key can also slip between two pages, so one that looks missing is looked for again before it counts as missing.
+  // The list can lag, and a key can slip between two pages, so a wrong answer is asked for again before it counts.
   const seen = new Set();
+  let still = true;
   const missing = () => previewKeys(keysBefore).some((key) => key.id !== person.keyId && !seen.has(key.id));
-  for (let look = 1; look === 1 || (missing() && look <= LOOKS); look += 1) {
+  for (let look = 1; look <= LOOKS && (still || missing()); look += 1) {
     if (look > 1) await wait(POLL_MS);
-    for (const key of await listKeys()) seen.add(key.id);
-    if (seen.has(person.keyId)) stop("The key is still on Cloudflare's list.");
+    const listed = await listKeys();
+    still = listed.some((key) => key.id === person.keyId);
+    for (const key of listed) seen.add(key.id);
   }
+  if (still) stop("The key is still on Cloudflare's list.");
   if (missing()) stop("Another of this preview's keys went missing during this deletion.");
 }
 

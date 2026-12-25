@@ -373,8 +373,8 @@ const AFTER = [
   [/still connected/, (w, row) => (takeAway(w, row), w.t.storageBindings.push({ _id: "b", workspaceId: id("ws", 1) }))],
   [/not queued for deletion/, (w, row) => (takeAway(w, row), (w.t.managedErasures = []))],
   [/not queued for deletion/, (w, row) => (takeAway(w, row), (w.t.managedErasures[0].bucket = "another"))],
-  [/without revoking the key/, (w, row) => (takeAway(w, row), (w.t.managedErasures[0].token = "not_for_bucket"))],
-  [/without revoking the key/, (w, row) => (takeAway(w, row), (w.t.managedErasures[0].status = "refused"))],
+  [/without saying it revoked the key/, (w, row) => (takeAway(w, row), (w.t.managedErasures[0].token = "not_for_bucket"))],
+  [/without saying it revoked the key/, (w, row) => (takeAway(w, row), (w.t.managedErasures[0].status = "refused"))],
   [/did not finish in time/, (w, row) => (takeAway(w, row), (w.t.managedErasures[0].status = "pending"))],
   [/still on Cloudflare's list/, (w, row) => (takeAway(w, row), w.keys.push({ id: "key1", name: "renamed" }))],
   [/Another of this preview's keys/, (w, row) => (takeAway(w, row), (w.keys = w.keys.filter((k) => k.id !== "key3")))],
@@ -403,6 +403,31 @@ test("a key that slips between two pages is looked for again, and one on two pag
   const twice = world(1);
   twice.keys.push(twice.keys[1]);
   assert.match((await play(twice)).log, /can be deleted, each freeing one key: 1\n[\s\S]*whole Cloudflare account: 2\n/);
+});
+
+test("a sign-out queued by someone else meanwhile neither stops the deletion nor hides that it finished", async () => {
+  const w = world(2);
+  w.hooks.queued = () => w.t.accessTakeAways.push({ _id: id("signout", 1), kind: "signout", userId: id("user", 2), at: 1, attempt: 0 });
+  assert.equal((await play(w, REAL)).error, null);
+  assert.deepEqual(w.t.accessTakeAways.map((row) => row.kind), ["signout"]);
+});
+
+test("a freed key that lingers on the list for a moment is asked about again", async () => {
+  const w = world(2);
+  w.hooks.takeAway = (_, row) => {
+    const before = w.keys;
+    takeAway(w, row);
+    w.keys = before;
+  };
+  w.hooks.wait = () => (w.keys = w.keys.filter((key) => key.id !== "key1"));
+  assert.equal((await play(w, REAL)).error, null);
+});
+
+test("running tests are asked for in the order a run moves, so one that starts in between is seen", async () => {
+  const w = world(1);
+  await play(w);
+  const asked = w.requests.map(({ url }) => new URL(url).searchParams.get("status")).filter(Boolean);
+  assert.deepEqual(asked, ["requested", "pending", "waiting", "queued", "in_progress"]);
 });
 
 test("waits for the storage deletion, then checks the key", async () => {
