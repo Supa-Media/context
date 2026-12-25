@@ -46,6 +46,7 @@ import { extractFields } from "../indexer.js";
 import { chunkText } from "../d1/project.js";
 import { indexableText } from "../../encryption.js";
 import { isNoteId } from "../../store/noteIdKeys.js";
+import { MEANING_MODEL, modelInput } from "./embed.js";
 
 export const MEANING_PASSAGE_CHARS = 1_500;
 export const MEANING_PASSAGE_OVERLAP = 150;
@@ -59,8 +60,8 @@ export function meaningTierFor(visibility) {
   return undefined;
 }
 
-async function pathHash(path) {
-  const bytes = new TextEncoder().encode(path);
+async function shortHash(text) {
+  const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest).slice(0, 20), (byte) =>
     byte.toString(16).padStart(2, "0"),
@@ -83,9 +84,17 @@ export function meaningKeyOf(path, noteId) {
   return isNoteId(noteId) ? noteId : path;
 }
 
+/**
+ * What one passage's fingerprint is made from: the model, and the exact text it is sent (title included). Two passages
+ * with the same hash have the same fingerprint, so one already held is not made again.
+ */
+export function passageHash(text) {
+  return shortHash(`${MEANING_MODEL}\n${modelInput(text)}`);
+}
+
 /** Every id one note's passages can have, in passage order. `key` is `meaningKeyOf`'s. */
 export async function meaningIdsFor(key) {
-  const hash = await pathHash(key);
+  const hash = await shortHash(key);
   return Array.from({ length: MEANING_MAX_PASSAGES }, (_, index) => `${hash}-${index}`);
 }
 
