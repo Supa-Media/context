@@ -9,6 +9,8 @@ appId: lc.context.mobile
 - tapOn: { id: "agent-mail-topic-.*", index: 0 }
 - extendedWaitUntil: { visible: { id: "agent-mail-mic" }, timeout: 20000 }
 - tapOn: { id: "agent-mail-mic" }
+- extendedWaitUntil: { visible: "Use AI to type what you say\\?", timeout: 15000 }
+- takeScreenshot: ${LOOK}-0-card
 - tapOn: { id: "transcription-consent-allow" }
 - extendedWaitUntil: { visible: "Listening. Press again to stop.", timeout: 20000 }
 - takeScreenshot: ${LOOK}-1-listening
@@ -31,4 +33,10 @@ appId: lc.context.mobile
 - tapOn: { id: "agent-mail-mic" }
 - extendedWaitUntil: { visible: "That wasn.t typed.*", timeout: 70000 }
 - takeScreenshot: ${LOOK}-5-failed
+- runScript: { file: mode.js, env: { MODE: "slow" } }
+- tapOn: { id: "agent-mail-mic" }
+- extendedWaitUntil: { visible: "Listening. Press again to stop.", timeout: 20000 }
+- tapOn: { id: "agent-mail-mic" }
+- extendedWaitUntil: { visible: "Typing what you said.*", timeout: 5000 }
+- takeScreenshot: ${LOOK}-6-typing
 - runScript: { file: mode.js, env: { MODE: "ok" } }
