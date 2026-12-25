@@ -17,6 +17,7 @@
 import { json } from "../http/responses.js";
 import { flagOn } from "../flags.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
+import { originalsSaid } from "../notes/originalsTold.js";
 import { normalizePath } from "../notes/paths.js";
 import { takesExactOverride } from "../../../../packages/shared/src/fileKinds.cjs";
 
@@ -116,6 +117,7 @@ export async function handleNoteVisibility(request, store, session) {
       visibility: answer.visibility,
       inherited: answer.inherited,
       exception: answer.exception,
+      ...(await originalsSaid(store, session)),
     });
   }
   if (NOT_OBJECT.has(answer?.code)) return json({ error: "not_object" }, 409);

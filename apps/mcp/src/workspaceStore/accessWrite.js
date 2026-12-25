@@ -243,6 +243,16 @@ export function writeAccess(ctx, body) {
     return { answer: { ok: true, version: set.version }, change: null, narrows: WAIT_FOR_MIRROR && ctx.mirrorPending?.() === true };
   }
 
+  return commitAccess(ctx, set, row, { base: nextBase, grantees: nextList }, actor);
+}
+
+/** `row`'s access made `next` (`{base, grantees}`), decided already: kept, rendered and handed to the mirror. Inside the op's transaction. */
+export function commitAccess(ctx, set, row, next, actor = {}) {
+  const token = row.noteId ?? row.id;
+  const held = set.rows.find((record) => record.token === token && record.kind === row.kind) ?? null;
+  const heldBase = held?.base ?? null;
+  const heldList = held?.grantees ?? [];
+  const { base: nextBase, grantees: nextList } = next;
   const version = Math.max(ctx.now, set.version + 1);
   ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: nextBase, grantees: withGranters(nextList, heldList, actor.userId) }, version);
   keepRules(ctx, version);

@@ -113,6 +113,7 @@ import { ORIENT_BATCHED_READS_FLAG } from "./notes/personSeat.js";
 import { CHECK_SWEEP_BEHIND_FLAG } from "../orient/lifecycleSweep.js";
 import { flagOn } from "../flags.js";
 import { WorkspaceBusy } from "../store/objectLookup.js";
+import { withOriginalsTold } from "../notes/originalsTold.js";
 import { reportOpenedNote } from "../search/quality.js";
 import { firstPersonQuery } from "../search/fuse.js";
 import { countAiRead } from "../search/opens.js";
@@ -209,7 +210,8 @@ export async function callTool(name, args, store, scope, options = {}) {
       oriented = Object.create(oriented);
       oriented.orientCheckOnce = true;
     }
-    const result = await runTool(name, args, oriented, scope, options);
+    // And where the original of a converted page did not follow its note, that is said with it (`notes/originalsTold.js`).
+    const result = await withOriginalsTold(name, await runTool(name, args, oriented, scope, options), store);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);
     // And one AI read of the note, counted apart from people's opens for search to rank by (`search/opens.js`).

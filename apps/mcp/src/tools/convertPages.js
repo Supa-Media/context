@@ -5,6 +5,7 @@
  *
  *   1. its text is copied, byte for byte, to `archive/pages/<same path>`, `team` only where the page reads `team` and
  *      `private` otherwise (a page held back to a group or a person is copied private: never wider), and read back;
+ *      It is tied to the page by id, so whoever loses the note later loses it too (`workspaceStore/pageCopies.js`);
  *   2. the page is saved as a note's text, against the version read;
  *   3. it is moved to its note name in its own folder. The move is the ordinary one, so the note keeps its id, history,
  *      comments, shares and access, and the forwarding ledger sends the old link on. Nothing here writes a redirect: a
@@ -149,6 +150,14 @@ async function keepCopy(run, page, copy) {
   return back.text === page.text ? null : "its copy did not read back the same";
 }
 
+/** Has the workspace's object close the original with its note from here on (`workspaceStore/pageCopies.js`). */
+async function tieCopy({ store }, note, copy) {
+  const reading = store.objectReading;
+  if (reading?.home !== "object") return false;
+  const answer = await reading.client.write.pageCopy({ note, copy: copy.path, actor: { role: store.actor.role } });
+  return answer?.ok === true;
+}
+
 async function convertOne(run, path) {
   const left = (skipped) => ({ page: path, skipped });
   const held = heldBack(path, run.website);
@@ -175,6 +184,7 @@ async function convertOne(run, path) {
 
   const uncopied = await keepCopy(run, page, copy);
   if (uncopied) return left(uncopied);
+  if (!(await tieCopy(run, path, copy))) return left("its original could not be tied to it, so it would not become private with the note: run again to finish it");
   let etag = page.etag;
   if (!sameButForRepairs(run, note.text, page.text, path, path)) {
     const saved = await savePage(run, path, note.text, etag, "turned this page into a note");

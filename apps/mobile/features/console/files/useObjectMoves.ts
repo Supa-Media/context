@@ -24,9 +24,10 @@ import { objectNoteVisibility, type ObjectVisibility, type ObjectVisibilityBody 
  * Convex action instead (see `objectFileOps.ts`); the served check is read at
  * call time, from `objectServes`, so the answer is the one the object gave last.
  * `slugOf` names a workspace by its id, so each request is addressed to it
- * (`/@slug/files/...`); it must be stable across renders (a `useCallback`).
+ * (`/@slug/files/...`); it must be stable across renders (a `useCallback`), and so must `onSaid`, which hears what the
+ * gateway adds to an answer for the person.
  */
-export function useObjectMoves(slugOf: (workspaceId: string) => string | null = () => null) {
+export function useObjectMoves(slugOf: (workspaceId: string) => string | null = () => null, onSaid?: (line: string) => void) {
   const mintGrant = useConsoleGrant();
   const origin = gatewayOriginFrom(MCP_ENDPOINT);
   return useMemo(() => {
@@ -34,6 +35,7 @@ export function useObjectMoves(slugOf: (workspaceId: string) => string | null = 
       workspaceId,
       origin,
       slug: slugOf(workspaceId),
+      ...(onSaid === undefined ? {} : { onSaid }),
       mint: (rejected?: string) =>
         mintGrant({ workspaceId: workspaceId as Id<"workspaces"> }, rejected === undefined ? false : { rejected })
           .then((grant) => grant.accessToken),
@@ -47,5 +49,5 @@ export function useObjectMoves(slugOf: (workspaceId: string) => string | null = 
       visibility: (workspaceId: string, body: ObjectVisibilityBody): Promise<ObjectVisibility | null> =>
         objectNoteVisibility(target(workspaceId), body),
     };
-  }, [mintGrant, origin, slugOf]);
+  }, [mintGrant, onSaid, origin, slugOf]);
 }

@@ -47,7 +47,7 @@ describe("operation completion is independent from confirmation and shared chrom
       workspaceGenerationRef: { current: { workspaceId: "w1" as Deps["workspaceId"], epoch: 0 } },
       listingsRef: { current: {} },
       offlineRef: { current: { reachability: "online" } } as Deps["offlineRef"],
-      nextToastId: { current: 0 }, operationRun: { current: 0 },
+      saidRef: { current: null }, nextToastId: { current: 0 }, operationRun: { current: 0 },
       setBusy, setNotice, setToasts: jest.fn<Deps["setToasts"]>((value) => { toasts = (typeof value === "function" ? value([]) : value).map((toast) => toast.message); }), refresh,
     };
     const container = document.createElement("div");
@@ -75,6 +75,16 @@ describe("operation completion is independent from confirmation and shared chrom
     confirmation.resolve({ servedFromCache: false, pages: {} }); await settle();
     expect(notice).toBe(STALE_LISTING_MESSAGE);
     expect(committed).toHaveBeenCalledTimes(1);
+  });
+
+  test("what the gateway said of a change stays beside it, once", async () => {
+    await act(async () => { await run(async () => { deps.saidRef.current = "Still private."; return { touched: ["a.md"], message: "Restored." }; }); });
+    await settle();
+    expect(notice).toBe("Still private.");
+    expect(toasts).toEqual(["Restored."]);
+    await act(async () => { await run(async () => ({ touched: ["b.md"], message: "Moved." })); });
+    await settle();
+    expect(notice).toBeNull();
   });
 
   test.each([true, false])("a mutation is still reconciled if it settles after its timeout (success: %s)", async (success) => {

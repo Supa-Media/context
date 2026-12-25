@@ -37,6 +37,7 @@ import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
 import { workspaceOpens } from "./workspaceStore/opens.js";
 import { workspaceHandles } from "./workspaceStore/handleCache.js";
+import { pageCopies } from "./workspaceStore/pageCopies.js";
 import { workspaceAccess } from "./workspaceStore/accessRows.js";
 import { allOrNone, texObjects } from "./texStore/objects.js";
 import { TexObjectRefused } from "./texStore/objects.js";
@@ -227,6 +228,7 @@ export class WorkspaceStore {
         stalls?.noted(key, change);
         formRows?.noted(key, change);
         mailRows?.noted(key, change);
+        if (this.store && this.store.pageCopies.noted(this.store, key, change)) void this.store.mirrorSoon();
         // A save may open or answer an obligation, or land an ask a bot (or a person's assistant, SUPA-254) has not read.
         this.store?.due?.touch("obligations");
         this.store?.due?.touch("botwake");
@@ -263,6 +265,8 @@ export class WorkspaceStore {
       marks: workspaceMarks(sql),
       // Who each note and folder is open to, and the rules rendered from it (`workspaceStore/accessRows.js`).
       access,
+      // The originals of pages turned into notes, closed as their notes are (`workspaceStore/pageCopies.js`).
+      pageCopies: pageCopies(sql),
       // Share links with only their token's hash (`workspaceStore/shareTokens.js`).
       shareTokens: workspaceShareTokens(sql),
       // Every old link it keeps is findable from its hash alone (`workspaceStore/shareIndex.js`).

@@ -13,6 +13,7 @@
  */
 
 import { json } from "../http/responses.js";
+import { originalsSaid } from "../notes/originalsTold.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { normalizePath } from "../notes/paths.js";
 import { copyNote, duplicateNote } from "./fileCopy.js";
@@ -103,7 +104,8 @@ export async function handleFileOp(request, path, store, session) {
   if (answer?.ok === true) {
     const from = path === "/files/trash" ? asked.path : asked.from;
     const to = path === "/files/trash" ? answer.to : asked.to;
-    return json({ kind: "moved", from, to, paths: [to], ...(path === "/files/move" && typeof answer.etag === "string" ? { etag: answer.etag } : {}) });
+    const said = await originalsSaid(store, session, path === "/files/restore" ? to : undefined);
+    return json({ kind: "moved", from, to, paths: [to], ...(path === "/files/move" && typeof answer.etag === "string" ? { etag: answer.etag } : {}), ...said });
   }
   const refusal = REFUSALS.get(answer?.code);
   if (refusal !== undefined) {

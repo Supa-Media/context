@@ -14,6 +14,7 @@
  *   judges a read by them yet.
  */
 
+import { settleStore } from "./pageCopies.js";
 import { catchUpPush } from "./pushBehind.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
 import { trashCovers } from "./trashCovers.js";
@@ -55,9 +56,18 @@ function applyAccess(store, set, rulesByAudience, { now = Date.now(), readAt = 0
  * What a push's call (`ws.apply`) says of access, or null: the set its rules were rendered from, kept and checked
  * against the rules now held (this call's, or its first call's), or, where it carries rules and no set (a push in
  * several calls sends its set with the last), those rules caught up alone. `rules` is what keeping its rules answered.
- * Inside the transaction.
+ * Then the originals of converted pages follow what it did to their notes (`pageCopies.js`); `asks` where a flush is
+ * owed. Inside the transaction.
  */
 export function accessOfPush(store, fields, rules) {
+  const access = keepAccess(store, fields, rules);
+  // Rules ahead of their set, or a set this object refused, say nothing yet of who an original should follow.
+  const rulesKept = Object.values(rules).some((rule) => rule.kept);
+  if (!store.pageCopies || (access === null ? rulesKept : access.kept !== true)) return access;
+  return settleStore(store, Date.now()).changes.length === 0 ? access : { ...access, asks: true };
+}
+
+function keepAccess(store, fields, rules) {
   const readAt = Number(fields.at) || 0;
   const rulesKept = Object.values(rules).some((rule) => rule.kept);
   if (fields.access === undefined) {

@@ -637,6 +637,8 @@ test/mailArchive.test.mjs
 test/convertPages.test.mjs
 test/convertPagesUndo.test.mjs
 test/convertPagesPush.test.mjs
+test/pageCopiesFollow.test.mjs
+test/convertPagesOriginals.test.mjs
 test/mailIndexScan.test.mjs
 test/stagingGroup.test.mjs
 test/stagingLabGroup.test.mjs

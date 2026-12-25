@@ -333,3 +333,13 @@ describe("copies and duplicates through the gateway", () => {
     expect(t.mint).not.toHaveBeenCalled();
   });
 });
+
+test("what the gateway adds for the person is handed on, with the change made", async () => {
+  const heard: string[] = [];
+  const target: ObjectMoveTarget = { workspaceId: WS, origin: ORIGIN, mint: async () => "t", onSaid: (line) => heard.push(line) };
+  const body = { kind: "moved", from: ".context/trash/s/a.md", to: "a.md", paths: ["a.md"] };
+  replies = [{ status: 200, body: { ...body, said: "Still private." } }, { status: 200, body }];
+  expect((await objectRestore(target, { from: body.from, to: body.to }))?.to).toBe("a.md");
+  await objectRestore(target, { from: body.from, to: body.to });
+  expect(heard).toEqual(["Still private."]);
+});
