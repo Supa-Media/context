@@ -68,6 +68,11 @@ pub fn here() -> bool {
     service::system_installed() || places().state.exists() || places().exe.exists()
 }
 
+/// Whether this process runs in the keeper's own account.
+pub fn is_keepers_account() -> Result<bool> {
+    Ok(account::named(places().account)?.is_some_and(|a| a.uid == account::uid()))
+}
+
 fn need_root(what: &str) -> Result<()> {
     if account::uid() != 0 {
         bail!("{what} needs an administrator. Run it with sudo.");
