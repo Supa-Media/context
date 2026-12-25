@@ -322,7 +322,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     if (op === "ws.open" && fields.runnerWorkspace) rows.runnerWorkspace(fields.runnerWorkspace);
     const membership = await serveMembersCall(store, op, fields);
     if (membership !== null) return membership;
-    // The computers this workspace owns and their runs (`serveMachines.js`).
+    // The computers this workspace owns and their runs, and the person's Mac (`serveMachines.js`).
     const machine = await serveMachineCall(store, op, fields);
     if (machine !== null) return machine;
     // The sealed binding and the one call a request's store is opened from (`bindingRows.js`).

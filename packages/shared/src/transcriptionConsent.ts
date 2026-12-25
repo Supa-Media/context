@@ -64,3 +64,40 @@ export function isCurrentTranscriptionConsent(
   if (typeof answer.withdrawnAt === "number") return false;
   return answer.version === CLOUD_TRANSCRIPTION_CONSENT_VERSION;
 }
+
+/**
+ * Speaking a message in the phone app (SUPA-388): its own question and its own answer, on the same account row. A yes
+ * to meetings is not a yes to this, or the reverse. **Change `version` whenever `provider` or `purpose` changes.**
+ */
+export const DICTATION_DISCLOSURE = {
+  version: 1,
+  provider: "Cloudflare Workers AI",
+  purpose: "typing what somebody says",
+} as const;
+
+export const DICTATION_CONSENT_VERSION = DICTATION_DISCLOSURE.version;
+
+/** The question before the first recording, word for word as Product wrote it (Dec 24, 2026). */
+export const DICTATION_CONSENT_COPY = {
+  title: "Use AI to type what you say?",
+  body: "Cloudflare gets the recording and turns it into text. We don't keep the recording.",
+  privacyLink: TRANSCRIPTION_CONSENT_COPY.privacyLink,
+  decline: TRANSCRIPTION_CONSENT_COPY.decline,
+  allow: TRANSCRIPTION_CONSENT_COPY.allow,
+} as const;
+
+/** The Settings row that takes it back. */
+export const DICTATION_SETTINGS_COPY = {
+  title: "AI typing from your voice",
+  on: "By Cloudflare",
+  off: "Off in the phone app.",
+} as const;
+
+/** Whether the row's answer about speaking a message is a current yes. */
+export function isCurrentDictationConsent(
+  row: { dictation?: { version: number; withdrawnAt?: number | null } } | null | undefined,
+): boolean {
+  const answer = row?.dictation;
+  if (answer === undefined || typeof answer.withdrawnAt === "number") return false;
+  return answer.version === DICTATION_CONSENT_VERSION;
+}
