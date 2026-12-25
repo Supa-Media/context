@@ -76,6 +76,7 @@ test("it is the page's own list, each ask with its facts", async () => {
   assert.equal(tent.facts.last_at, Date.parse(at(9)));
   assert.equal(tent.facts.last_text, "Still waiting.");
   assert.equal(mine.you.find((ask) => ask !== tent).facts.last_text, null, "an ask nobody wrote under says its words once");
+  assert.equal(tent.facts.asked, "See projects/tent/ first, and FAIR-9.", "the ask's own words, not the newest line's");
   assert.equal(tent.facts.asker_waiting, true);
   assert.equal(tent.facts.asker_gone, false);
   assert.equal(tent.facts.age_days, 0);
