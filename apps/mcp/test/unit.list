@@ -496,6 +496,7 @@ test/dataSyncUsageTools.test.mjs
 test/dataSyncUsageStaff.test.mjs
 test/dataSyncUsageFirstDay.test.mjs
 test/dataSyncMail.test.mjs
+test/dataSyncMemory.test.mjs
 test/areaRoutineBrief.test.mjs
 test/areaRoutines.test.mjs
 test/positionRoutines.test.mjs
