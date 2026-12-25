@@ -53,7 +53,7 @@ const GATEWAY_SUITE = "apps/mcp/test/test.mjs";
  * import links it to a new one, and the new one, being unlisted, isn't selected either: context#2021 passed its check
  * that way, and main was red, with every deploy held, until the line was added.
  */
-export const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
+const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
 const MOBILE = "apps/mobile";
 const CONVEX = "apps/convex";
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;

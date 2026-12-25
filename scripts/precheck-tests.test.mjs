@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
-import { CONVEX_STRUCTURE_TESTS, GATEWAY_GUARD, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, reachesGatewaySuite, selectGateway } from "./precheck-tests.mjs";
+import { CONVEX_STRUCTURE_TESTS, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, reachesGatewaySuite, selectGateway } from "./precheck-tests.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO, "scripts/precheck-tests.mjs");
@@ -124,6 +124,8 @@ test("a compatible change to a reached source passes, and runs one gateway file"
     assert.match(output, /precheck tests: mobile — skipped/);
     assert.match(output, /precheck tests: convex — skipped/);
   }));
+
+const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
 
 /** The fixture with the real source guards, listed, and the real gateway source they scan. */
 const withGuard = (body) =>
