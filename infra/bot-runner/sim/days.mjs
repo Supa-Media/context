@@ -174,7 +174,7 @@ export const SCENARIOS = Object.freeze({
     },
   }),
   "stuck-work": small({
-    about: "A bot leaves the same work every time: it should be tried again a few times in 8 hours, not every hour",
+    about: "A bot leaves the same work every time: it should be tried again a few times in 8 hours, not every 15 minutes",
     minutes: 480,
     play(world) {
       world.host("harbor").leaves = Infinity;
