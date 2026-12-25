@@ -191,6 +191,8 @@ export function openPresenceRoom({
   // Runs across attempts, so it is not one of `timers`, which every failed attempt clears.
   const slow = window.setTimeout(() => dispatch({ type: "slow" }), FIRST_OPEN_MS);
   let generation = 0;
+  /** The note `document` is, once a welcome has said: a reconnect names it, so it only ever rejoins that note. */
+  let heldNote: string | null = null;
   let attemptInFlight = false;
   /** Consecutive failures since the last welcome; the backoff reads it. */
   let failures = 0;
@@ -321,6 +323,7 @@ export function openPresenceRoom({
           notePath: path,
           colorSeed: seed.current || "tab",
           ...(options.durable ? { collaborationVersion: 2 as const, documentId: options.documentId ?? undefined } : {}),
+          ...(heldNote === null ? {} : { heldNote }),
         }),
         presenceSocketProtocols(ticket),
       );
@@ -441,6 +444,7 @@ export function openPresenceRoom({
       if (handleRoomFrame(frame, content)) return;
 
       if (frame.t === "welcome") {
+        heldNote ??= frame.note ?? null;
         reportCurrent.current();
         /*
           **Seeding, and why the room is the one to decide it.**
