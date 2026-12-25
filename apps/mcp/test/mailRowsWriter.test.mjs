@@ -469,6 +469,6 @@ test("turned off, nothing of the mail stays, and what people have seen and pinne
   space.sql.exec("INSERT INTO ws_mail_seen (who, thread, seen_at) VALUES ('u', '', 5)");
   space.sql.exec("INSERT INTO ws_mail_pins (who, chat, place) VALUES ('u', 'pos-1--pos-2', 1)");
   space.turn(false);
-  assert.deepEqual(space.all("SELECT name FROM sqlite_master WHERE name LIKE 'ws_mail%' AND type = 'table' ORDER BY name").map((row) => row.name), ["ws_mail_bot_reads", "ws_mail_pins", "ws_mail_seen"]);
+  assert.deepEqual(space.all("SELECT name FROM sqlite_master WHERE name LIKE 'ws_mail%' AND type = 'table' ORDER BY name").map((row) => row.name), ["ws_mail_bot_reads", "ws_mail_later", "ws_mail_pins", "ws_mail_seen"]);
   for (const kept of ["ws_mail_seen", "ws_mail_pins"]) assert.equal(space.all(`SELECT * FROM ${kept}`).length, 1);
 });

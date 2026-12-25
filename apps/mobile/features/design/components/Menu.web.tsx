@@ -20,7 +20,7 @@ import {
   fixedAt,
   scrollDismisses,
 } from "./menuGeometry";
-import { useThemedStyles, type Colors, type Shadows } from "../theme";
+import { useColors, useThemedStyles, type Colors, type Shadows } from "../theme";
 import { ItemRow, MenuHeading, Row, Separator } from "./MenuRow";
 import { focusedControl, giveFocusBack, isOnAnchor, mayTake, takePress } from "./menuPress";
 import { Icon } from "./Icon";
@@ -438,7 +438,8 @@ function Popover<Id extends string = MenuActionId>({
           */
           const id = item.id as Id;
           if (item.items !== undefined) {
-            setOpenId(openId === id ? null : id);
+            // Pointing at the row has opened its submenu already, so a press keeps it rather than shutting it.
+            setOpenId(id);
             setInSub(false);
             setFocus(index);
             return;
@@ -505,6 +506,7 @@ function Compact<Id extends string = MenuActionId>({
 }: MenuProps<Id>) {
   const view = useWindowDimensions();
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const reduced = useSharedReducedMotion();
   const rootNode = useRef<HTMLElement | null>(null);
   const fadeNode = useRef<HTMLElement | null>(null);
@@ -591,7 +593,7 @@ function Compact<Id extends string = MenuActionId>({
             testID="menu-back"
             label={parent.label}
             accessibilityLabel={`Back to ${parent.label}`}
-            leading={<Icon name="chevronLeft" size={20} />}
+            leading={<Icon name="chevronLeft" size={20} color={colors.muted} />}
             touch
             onActivate={() => setOpenId(null)}
           />

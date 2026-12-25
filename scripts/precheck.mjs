@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * The checks that fail a pull request before anything slow starts, run locally
- * before a push (CLAUDE.md). Fast repository guards, the app typecheck, the
+ * The one check on a pull request, and what to run before a push (CLAUDE.md):
+ * merge-check.yml runs this command and nothing else is required to merge
+ * (docs/decisions/testing/ci-pipelines.md). Fast repository guards, the app typecheck, the
  * architecture check — the three that turned into fix loops after the push
  * (the typecheck and architecture, and two guards) — and the gateway,
  * mobile and Convex test files the branch's change reaches
@@ -30,7 +31,11 @@
  * from; otherwise `gh pr view` is tried, and an empty description refuses an
  * exemption rather than inventing one.
  *
- *   pnpm precheck
+ * Only the steps' `run:` bodies are read, so a name a step sets in its own
+ * `env:` has to be set by whoever runs precheck. merge-check.yml sets them all,
+ * and `--self-test` fails when one is missing there.
+ *
+ *   pnpm check              (`pnpm precheck` is an alias)
  *   node scripts/precheck.mjs --self-test
  */
 import { spawn } from "node:child_process";
@@ -40,10 +45,12 @@ import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertChainedBaseFetchRefused } from "./precheck-fetch.mjs";
+import { assertCheckScriptsDrift, assertMergeCheckDrift } from "./precheck-merge-check.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const GUARDS = join(ROOT, ".github/workflows/fast-guards.yml");
 const CI = join(ROOT, ".github/workflows/ci.yml");
+const MERGE_CHECK = join(ROOT, ".github/workflows/merge-check.yml");
 
 /**
  * CI's app typecheck, as a single command. `mobile-typecheck` runs
@@ -314,11 +321,24 @@ function selfTest() {
   assertChainedBaseFetchRefused(assertGuards, scriptsToRun);
   assertDirectInvocation();
   assertCiDrift();
+  assertMergeCheckDrift(readFileSync(MERGE_CHECK, "utf8"), readFileSync(GUARDS, "utf8"));
+  assertCheckScriptsDrift(readFileSync(join(ROOT, "package.json"), "utf8"));
+  if (outputLine("guards 1/2", "::error::no") !== "::error::no\n" || outputLine("tests", "a ::error:: b") !== "[tests] a ::error:: b\n") {
+    throw new Error("a workflow command lost its place at the start of the line");
+  }
   const guards = readFileSync(GUARDS, "utf8");
   if (!guards.includes("node scripts/precheck.mjs --self-test")) {
     throw new Error("fast-guards.yml does not run precheck --self-test");
   }
   console.log("ok   precheck self-test");
+}
+
+/**
+ * One line of a group's output. GitHub reads `::error::` only at the start of a
+ * line, and pr-follows.mjs reads those annotations back as an earlier refusal.
+ */
+export function outputLine(name, line) {
+  return line.startsWith("::") ? `${line}\n` : `[${name}] ${line}\n`;
 }
 
 const FETCH_FIXTURE = [
@@ -444,11 +464,14 @@ function assertGuardPhaseLeavesHistory(bodies) {
     const clone = makeFullClone(join(root, "after"));
     const count = Number(git(clone, ["rev-list", "--count", "HEAD"]));
     const sha = git(clone, ["merge-base", "HEAD", "origin/main"]);
+    // merge-check.yml names the real pull request's head, and this clone has no merge of it.
+    const env = { ...process.env, BASE_SHA: sha };
+    delete env.PR_HEAD;
     for (const body of bodies) {
       const command = body.replace(/^\s*node\b.*$/gm, "true");
       execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", command], {
         cwd: clone,
-        env: { ...process.env, BASE_SHA: sha },
+        env,
       });
     }
     if (existsSync(join(clone, ".git", "shallow"))) throw new Error("guard phase wrote .git/shallow");
@@ -600,10 +623,10 @@ function runShell(name, command, env) {
         pending += chunk.toString();
         const lines = pending.split("\n");
         pending = lines.pop() ?? "";
-        for (const line of lines) target.write(`[${name}] ${line}\n`);
+        for (const line of lines) target.write(outputLine(name, line));
       });
       stream.on("end", () => {
-        if (pending) target.write(`[${name}] ${pending}\n`);
+        if (pending) target.write(outputLine(name, pending));
       });
     };
     emit(child.stdout, process.stdout);
@@ -653,13 +676,14 @@ if (process.argv.includes("--self-test")) {
   // It starts beside the others, and its suites run one after another inside it.
   const typed = runShell("typecheck", TYPECHECK, { ...env, NODE_OPTIONS: TYPECHECK_HEAP }).then(stamp("app typecheck"));
   if (testsWait()) console.log("precheck: this machine is short on memory, so the tests start after the typecheck.");
-  const [guards, typecheck, architecture, tests] = await Promise.all([
+  const [guards, typecheck, convex, architecture, tests] = await Promise.all([
     runGuards(env).then(stamp("fast guards")),
     typed,
+    typed.then(() => runShell("convex", "node scripts/precheck-convex.mjs", env)).then(stamp("Convex typecheck")),
     runShell("architecture", architectureCommand(ref), env).then(stamp("architecture check")),
     (testsWait() ? typed : Promise.resolve()).then(() => runShell("tests", "node scripts/precheck-tests.mjs", env)).then(stamp("reached tests")),
   ]);
-  const groups = [guards, typecheck, architecture, tests];
+  const groups = [guards, typecheck, convex, architecture, tests];
   for (const group of groups) {
     console.log(`precheck: ${group.name} ${group.code === 0 ? "passed" : "failed"} in ${(group.ms / 1000).toFixed(1)}s`);
   }

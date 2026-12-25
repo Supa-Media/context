@@ -27,6 +27,7 @@ import { useAccountAppearanceSync } from "../features/design/useAccountAppearanc
 import { useSpellingSync } from "../features/console/files/spelling/useSpellingSync";
 import { SiteRoot } from "../features/site/SiteRoot";
 import { EmailProofHost } from "../features/account/EmailProofDialog";
+import { AlertTaps } from "../features/notifications/alerts/AlertTaps";
 import { RenderLanding } from "../features/renderPage/RenderPassScreen";
 import { siteHostname } from "../features/site/host";
 
@@ -212,6 +213,8 @@ function AppGround() {
                 <Slot />
                 {/* "Check it's you" for big changes, from any screen. See `features/account/emailProofGate.ts`. */}
                 <EmailProofHost />
+                {/* A tapped phone alert opens its thread, signed in or not. Nothing in a browser. */}
+                <AlertTaps />
                 {/* The page-picture browser's landing page says it is drawn. See `features/renderPage/renderPass.ts`. */}
                 <RenderLanding />
               </>

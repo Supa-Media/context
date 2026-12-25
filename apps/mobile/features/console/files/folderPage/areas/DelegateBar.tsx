@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { Menu } from "../../../../design/components/Menu";
+import { useMenuAnchor } from "../../../../design/components/menuAnchor";
+import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { Text } from "../../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { radii, space } from "../../../../design/tokens";
@@ -94,29 +96,24 @@ export function DelegateBar({ io, faceOf, compact = false }: { io: SeatIO; faceO
 
 function SeatDrop({ compact, field, label, state, faceOf, onChoose }: { compact: boolean; field: SeatField; label: string; state: SeatState; faceOf: (who: string) => Face; onChoose: (bot: string) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const trigger = useRef<View>(null);
-  const [open, setOpen] = useState(false);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | undefined>(undefined);
+  const trigger = useMenuAnchor();
+  const [at, setAt] = useState<Anchor | null>(null);
   const value = (field === "seat" ? state.seat : state.dead_letter) ?? "";
-  const show = () => {
-    trigger.current?.measureInWindow((x, y, _width, height) => setAnchor({ x, y: y + height + 4 }));
-    setOpen(true);
-  };
   return (
     <View style={styles.pair}>
       <Text variant="treeMeta" style={[styles.key, compact && styles.keyPhone]}>
         {label}
       </Text>
-      <View ref={trigger}>
+      <View ref={trigger.ref}>
         <PressRow
           accessibilityLabel={`${label}: ${value === "" ? "none" : value}`}
           ariaHasPopup="menu"
-          ariaExpanded={open}
+          ariaExpanded={at !== null}
           radius={radii.sm}
           style={[styles.drop, compact && styles.dropPhone]}
           hoverStyle={styles.dropOn}
           testID={`delegate-bar-${field}`}
-          onPress={show}
+          onPress={() => trigger.measure(setAt)}
         >
           {value === "" ? null : <OwnerFace face={faceOf(value)} size={18} />}
           <Text variant={compact ? "treeTouch" : "tree"} numberOfLines={1} style={value === "" ? styles.none : undefined}>
@@ -125,16 +122,16 @@ function SeatDrop({ compact, field, label, state, faceOf, onChoose }: { compact:
           <Icon name="chevronDown" size={12} />
         </PressRow>
       </View>
-      {open ? (
+      {at !== null ? (
         <Menu<string>
           items={seatItems(state, field)}
           title={label}
-          anchor={anchor}
+          anchor={at}
           onSelect={(id) => {
-            setOpen(false);
+            setAt(null);
             if (id !== NOTE_ID) onChoose(id);
           }}
-          onDismiss={() => setOpen(false)}
+          onDismiss={() => setAt(null)}
         />
       ) : null}
     </View>

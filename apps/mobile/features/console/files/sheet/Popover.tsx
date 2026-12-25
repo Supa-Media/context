@@ -18,6 +18,8 @@ export interface Anchor {
   y: number;
   /** The bottom edge of what was pressed, so the box opens just under it. */
   bottom: number;
+  /** All of what was pressed, for the shared `Menu`, which a second press on it closes. */
+  button: { x: number; y: number; width: number; height: number };
 }
 
 /**
@@ -29,7 +31,7 @@ export function measureNode(node: View | null | undefined, done: (anchor: Anchor
     done(null);
     return;
   }
-  node.measureInWindow((x, y, _width, height) => done({ x, y: y + height + 4, bottom: y + height }));
+  node.measureInWindow((x, y, width, height) => done({ x, y: y + height + 4, bottom: y + height, button: { x, y, width, height } }));
 }
 
 export function Popover({

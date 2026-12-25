@@ -2,8 +2,7 @@
  * A row's menu, opened from its number in the gutter (a press on a pointer, a
  * long-press on a phone): insert a row above or below, or delete this one.
  *
- * The shared `Menu` (UI guide 3-components, Menu), anchored where the number
- * was pressed. Deleting drops every value in the row, so Delete is a parent
+ * The shared `Menu` (UI guide 3-components, Menu), hung from the number. Deleting drops every value in the row, so Delete is a parent
  * whose only child is "Delete row N and its values": the second press is a
  * page of its own, the same two-step the sheet has always had.
  */
@@ -45,7 +44,7 @@ export function RowMenu({
   return (
     <Menu<RowId>
       items={items}
-      {...(anchor === null ? {} : { anchor: { x: anchor.x, y: anchor.bottom } })}
+      {...(anchor === null ? {} : { anchor: anchor.button })}
       title={`Row ${number}`}
       {...(label === "" ? {} : { titleDetail: label })}
       sheet={{ items }}

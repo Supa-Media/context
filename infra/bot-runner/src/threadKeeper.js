@@ -13,6 +13,7 @@
  * turned to it after, so a save cut short leaves the last copy whole. The kill switch is the runner Worker's
  * THREAD_RESUME variable: on unless it is "0" or "off".
  */
+import { boxOf } from "./box.js";
 import { BOT_USER, HOME, PATH } from "./container.js";
 import { COORDINATOR_HOME, restartRetryOf } from "./scripts.js";
 import { within } from "./within.js";
@@ -61,7 +62,7 @@ async function savePass(runner, run, env) {
   const { storage } = runner;
   let files = (await storage.get("threadFiles")) ?? {};
   const KNOWN = JSON.stringify(Object.fromEntries(Object.entries(files).map(([name, { stamp }]) => [name, stamp])));
-  const out = await within(runner.ctx.container.exec(packCommand(), { user: BOT_USER, env: { ...env, KNOWN }, stderr: "ignore" }).then((p) => p.output()), PASS_MS, "threads");
+  const out = await within(boxOf(runner.ctx).exec(packCommand(), { user: BOT_USER, env: { ...env, KNOWN }, stderr: "ignore" }).then((p) => p.output()), PASS_MS, "threads");
   if (out.exitCode) throw Error("The box packed no threads");
   let more = false, named = null, saved = 0;
   for (const line of new TextDecoder().decode(out.stdout).split("\n")) {
@@ -106,7 +107,7 @@ const boxEnv = () => ({ PATH, HOME, COORDINATOR_HOME });
  * because the object can be put out of memory between two polls, and a time kept there would start again each time.
  */
 export async function saveThreads(runner, run, log, { all = false } = {}) {
-  if (!run?.coordinator || !on(runner.env) || !runner.ctx.container.running) return;
+  if (!run?.coordinator || !on(runner.env) || !boxOf(runner.ctx).running) return;
   try {
     if (!all && Date.now() - ((await runner.storage.get("threadsSavedAt")) ?? 0) < SAVE_MS) return;
     await runner.storage.put("threadsSavedAt", Date.now());
@@ -127,7 +128,7 @@ export async function bringThreads(runner, log) {
   const { storage } = runner;
   const files = (await storage.get("threadFiles")) ?? {};
   if (!on(runner.env) || !files.records) return;
-  const run = (command, options) => within(runner.ctx.container.exec(command, { user: BOT_USER, env: boxEnv(), stderr: "ignore", ...options }).then((p) => p.output()), PASS_MS, "threads");
+  const run = (command, options) => within(boxOf(runner.ctx).exec(command, { user: BOT_USER, env: boxEnv(), stderr: "ignore", ...options }).then((p) => p.output()), PASS_MS, "threads");
   try {
     const here = JSON.parse(new TextDecoder().decode((await run(haveCommand())).stdout));
     // The records go first: they say which conversations there are.

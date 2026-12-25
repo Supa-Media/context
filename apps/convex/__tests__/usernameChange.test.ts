@@ -157,7 +157,7 @@ describe("changing a username", () => {
         },
       },
       invites: { remove: async () => ({ removed: 0 }) },
-      access: { connections: { revoke: async () => ({ revoked: true }) } },
+      access: { connections: { revoke: async () => ({ revoked: true }) }, phones: { signedOut: async () => ({ removed: true }) } },
     });
     const ran = await t.action(async (ctx) => await runTakeAway(ctx, jobs[0]._id, open));
     expect(ran).toBe("done");

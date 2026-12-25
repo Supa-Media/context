@@ -202,6 +202,6 @@ the next real gain, and it would help the website as well.
 ### Measuring it
 
 `.github/workflows/desktop-speed.yml` runs the released Electron app and this one
-in turn on one Mac runner. Run it by hand, or put the `desktop-speed` label on a
-pull request. The runner is a virtual machine, so compare the two apps with each
+in turn on one Mac runner. Run it by hand: `gh workflow run desktop-speed.yml --ref
+<branch>`. The runner is a virtual machine, so compare the two apps with each
 other and not with a person's Mac.

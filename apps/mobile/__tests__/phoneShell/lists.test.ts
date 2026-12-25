@@ -61,10 +61,9 @@ describe("the phone's Mail list", () => {
 const source = (path: string) => readFileSync(join(__dirname, "../../features/console", path), "utf8");
 
 describe("where the phone shell is drawn", () => {
-  test("in a phone's browser, for anybody signed in: no flag (Dev2, 2026-12-24: only staff use Context on a phone)", () => {
+  test("on any phone, the app and a browser, for anybody signed in: no flag (Dev2, 2026-12-24: only staff use Context on a phone)", () => {
     const state = source("phoneShell/usePhoneShellState.ts");
-    expect(state).toContain('const HERE = Platform.OS === "web";');
-    expect(state).toContain("const on = HERE && phone && (forced || (signedIn && !HELD));");
+    expect(state).toContain("const on = phone && (forced || (signedIn && !HELD));");
     expect(state).not.toContain("useFlag");
   });
   test("a fixture build and a test run keep it to its own screen, so what drives the phone before it still does", () => {
@@ -73,9 +72,9 @@ describe("where the phone shell is drawn", () => {
   test("with it off the shell draws the console as it was, and nothing of its own", () => {
     expect(source("phoneShell/PhoneShell.tsx")).toContain("if (!shell.on) return <>{children}</>;");
   });
-  test("the bar is on the three lists only", () => {
+  test("the bar is on the four tabs only, and gives its place to what can be done with the notes picked", () => {
     const shell = source("phoneShell/PhoneShell.tsx");
-    expect(shell).toContain('const list = shell.you || (mailOpen ? shell.mailNew !== null : page === "list");');
-    expect(shell).toMatch(/\{list \? \(\s*mail === undefined/);
+    expect(shell).toContain('const list = over !== null || (mailOpen ? shell.mailNew !== null : page === "list");');
+    expect(shell).toMatch(/\) : !list \|\| selecting \? null : mail === undefined \? \(\s*<PhoneTabBar/);
   });
 });

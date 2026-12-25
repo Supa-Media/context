@@ -249,6 +249,8 @@ export interface CaptureSummary {
   frames: number;
   /** Writes the shell's queue is still holding for this session. */
   pending: number;
+  /** Pieces of audio whose words the page was not sent: kept, or transcribed later. An empty transcript with any is not an empty meeting. */
+  audioWaiting?: number;
 }
 
 /**
@@ -483,6 +485,12 @@ export interface MeetingWriteAck {
   notePath: string | null;
   /** Parked by the shell's queue: a refusal a person has to act on. */
   rejected: { code: string; message: string } | null;
+  /**
+   * Pieces of this meeting's audio the shell is still turning into words. While
+   * it is not zero the shell holds the finalize, so the page must not file the
+   * note itself. Absent from a shell that keeps no audio.
+   */
+  audioWaiting?: number;
 }
 
 /**

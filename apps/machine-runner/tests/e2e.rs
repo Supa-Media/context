@@ -105,34 +105,41 @@ fn write_0600(p: &Path, s: &str) {
 }
 
 fn start_runner(r: &Rig, port: u16) -> tokio::process::Child {
-    runner(r, port).spawn().unwrap()
+    start_runner_in(r, port, &r.root.join("work"))
 }
 
-fn runner(r: &Rig, port: u16) -> tokio::process::Command {
+/// `work` is the runner's own work folder (`@work`), kept inside the rig.
+fn start_runner_in(r: &Rig, port: u16, work: &Path) -> tokio::process::Child {
+    runner_command(r, port, work)
+        .env("CONTEXT_MACHINE_TEST_KEY_APART", "1")
+        .spawn()
+        .unwrap()
+}
+
+fn runner_command(r: &Rig, port: u16, work: &Path) -> tokio::process::Command {
     let path = format!(
         "{}:{}",
         r.bin.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_context-machine"));
-    command
-        .args([
-            "--data-dir",
-            r.state.to_str().unwrap(),
-            "run",
-            "--no-keep-awake",
-            "--status-json",
-            "--socket-url",
-            &format!("ws://127.0.0.1:{port}/machines/socket"),
-        ])
-        .env("PATH", path)
-        // The runner's own work folder (`@work`), kept inside the rig.
-        .env("CONTEXT_MACHINE_WORK", r.root.join("work"))
-        .env("FAKE_LOG", &r.log)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true);
-    command
+    let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_context-machine"));
+    cmd.args([
+        "--data-dir",
+        r.state.to_str().unwrap(),
+        "run",
+        "--no-keep-awake",
+        "--status-json",
+        "--socket-url",
+        &format!("ws://127.0.0.1:{port}/machines/socket"),
+    ])
+    .env("PATH", path)
+    .env("CONTEXT_MACHINE_WORK", work)
+    .env_remove("CONTEXT_MACHINE_TEST_KEY_APART")
+    .env("FAKE_LOG", &r.log)
+    .stdout(std::process::Stdio::piped())
+    .stderr(std::process::Stdio::null())
+    .kill_on_drop(true);
+    cmd
 }
 
 type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
@@ -482,52 +489,8 @@ async fn a_background_process_never_holds_a_finished_run_open() {
     let _ = runner.kill().await;
 }
 
-/// A force quit gives the app no chance to stop its runner, and Tex would go on working on that computer with nothing
-/// there to turn it off. The system still closes the app's end of the pipe.
-#[tokio::test]
-async fn the_runner_and_its_job_end_with_the_app() {
-    let r = rig();
-    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    // The stand-in app: a process that holds the pipe and does nothing else.
-    let mut app = std::process::Command::new("sleep")
-        .arg("300")
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut runner = runner(&r, l.local_addr().unwrap().port())
-        .arg("--stop-with-stdin")
-        .stdin(app.stdout.take().unwrap())
-        .spawn()
-        .unwrap();
-    let (mut ws, _) = accept(&r, &l, &[]).await;
-    send(
-        &mut ws,
-        assignment("run_q", "job_q", &r.repo, "work sleep:60"),
-    )
-    .await;
-    let noted = r.log.with_extension("pid");
-    let job = loop {
-        let pid = std::fs::read_to_string(&noted).unwrap_or_default();
-        if let Ok(pid) = pid.trim().parse::<i32>() {
-            break pid;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    };
-    assert!(runner.try_wait().unwrap().is_none(), "it ran with the app");
-    assert_eq!(unsafe { libc::kill(job, 0) }, 0);
-
-    app.kill().unwrap(); // SIGKILL
-    app.wait().unwrap();
-    let status = tokio::time::timeout(Duration::from_secs(9), runner.wait())
-        .await
-        .expect("the runner stopped");
-    assert_eq!(status.unwrap().code(), Some(0));
-    let end = std::time::Instant::now() + Duration::from_secs(5);
-    while unsafe { libc::kill(job, 0) } == 0 {
-        assert!(std::time::Instant::now() < end, "the job is still running");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-}
+#[path = "real/ending.rs"]
+mod ending;
 
 /// The model and the wait after an answer come from the run's settings, so the
 /// production note changes them without a release (the owner, 2026-11-05).
@@ -587,8 +550,14 @@ async fn live_claude() {
     let _ = runner.kill().await;
 }
 
+#[path = "fake/alone.rs"]
+mod alone;
 #[path = "real/confined.rs"]
 mod confined;
+#[path = "fake/nodes.rs"]
+mod nodes;
+#[path = "real/system.rs"]
+mod system;
 
 /// A bot's assignment (`kind: "bot"`): the work folder, someone else's bot.
 fn bot_assignment(run: &str, bot: &str, brief: &str) -> Value {
@@ -678,23 +647,4 @@ async fn a_bot_runs_in_the_work_folder_with_its_own_words_and_leaves_no_grant() 
     send(&mut ws, bot_assignment("run_n2", "bot_1", "tidy")).await;
     assert_eq!(next(&mut ws, "refuse").await["code"], "rule");
     let _ = runner.kill().await;
-}
-
-// The Mac app forgets its stored grant only when the runner exits 3
-// (`EXIT_GRANT_REFUSED`, apps/desktop/src/main/machineRunner.ts).
-#[tokio::test]
-async fn a_revoked_grant_exits_3_and_no_other_goodbye_does() {
-    for (reason, code, grant_kept) in [("revoked", 3, false), ("replaced", 5, true)] {
-        let r = rig();
-        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let mut runner = start_runner(&r, l.local_addr().unwrap().port());
-        let (mut ws, _) = accept(&r, &l, &[]).await;
-        send(&mut ws, json!({ "type": "goodbye", "reason": reason })).await;
-        let status = tokio::time::timeout(Duration::from_secs(20), runner.wait())
-            .await
-            .expect("the runner stops on a goodbye")
-            .unwrap();
-        assert_eq!(status.code(), Some(code), "{reason}");
-        assert_eq!(r.state.join("grant").exists(), grant_kept, "{reason}");
-    }
 }

@@ -63,18 +63,3 @@ export function useTakesFiles(box: RefObject<View | null>, take: ((files: File[]
   }, [box, on]);
   return over;
 }
-
-/** Whether this surface can pick a file. */
-export const CAN_PICK = typeof document !== "undefined";
-
-export function pickFiles(accept: string, onPicked: (files: File[]) => void): void {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = accept;
-  input.multiple = true;
-  input.onchange = () => {
-    const picked = [...(input.files ?? [])];
-    if (picked.length > 0) onPicked(picked);
-  };
-  input.click();
-}

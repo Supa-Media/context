@@ -1,21 +1,22 @@
 # Times the signed Rust app against the released Electron app, on one Mac runner.
-# Run by hand, or on a pull request that carries the `desktop-speed` label: it
-# holds a Mac for ten minutes and its numbers are for reading, not for passing.
+# Run by hand: it holds a Mac for ten minutes and its numbers are for reading,
+# not for passing.
 # It reads the public release and the public web build, and holds no secrets.
 name: Desktop speed
 
 on:
   workflow_dispatch:
     inputs:
+      what:
+        description: What to measure or try
+        type: choice
+        options: [speed, memory, own-mac-timer]
+        default: speed
       signed_run:
         description: The run that signed the app to measure
       branch:
         description: Also build this branch and time its parts, on Apple silicon
         type: boolean
-  pull_request:
-    types: [opened, synchronize, reopened, labeled]
-  merge_group:
-    types: [checks_requested]
 
 permissions:
   contents: read
@@ -28,7 +29,7 @@ concurrency:
 jobs:
   mac:
     name: Launch, memory and size on a Mac
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'desktop-speed')
+    if: inputs.what == 'speed'
     strategy:
       fail-fast: false
       matrix:
@@ -130,7 +131,7 @@ jobs:
   # The program that times both apps on a person's own Mac, built and tried here first.
   real-mac:
     name: The own-Mac timer works
-    if: contains(github.event.pull_request.labels.*.name, 'desktop-real-mac')
+    if: inputs.what == 'own-mac-timer'
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -177,7 +178,7 @@ jobs:
   # of the control plane is read from the live site, as any browser reads it.
   memory-page:
     name: This branch's page
-    if: contains(github.event.pull_request.labels.*.name, 'desktop-memory')
+    if: inputs.what == 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
