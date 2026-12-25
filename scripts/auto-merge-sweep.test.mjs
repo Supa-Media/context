@@ -40,6 +40,15 @@ function sweepScript() {
   return body.join("\n");
 }
 
+const HEAD = "0123456789abcdef0123456789abcdef01234567";
+
+/** A stand-in `node` for the approval gate, which has its own tests: it answers yes only to the exact question. */
+function stubGate(dir, approved) {
+  const node = join(dir, "node");
+  writeFileSync(node, `#!/usr/bin/env bash\n[[ "$*" == "scripts/approval-gate.mjs --allows "[79]" ${HEAD}" ]] && exit ${approved ? 0 : 1}\nexit 1\n`, "utf8");
+  chmodSync(node, 0o755);
+}
+
 /** One timeline event as the sweep asks for it (`--jq '.[] | {event, label}'`). */
 const event = (name, label = "") => JSON.stringify({ event: name, label });
 
@@ -47,8 +56,9 @@ const event = (name, label = "") => JSON.stringify({ event: name, label });
  * The sweep run with a stub `gh`, over one open pull request (#7: ready, unheld, auto-merge off).
  * `timeline` is the lines the timeline read answers, or "fails" for a read that errors.
  */
-function sweep(timeline, { token = "fake-token" } = {}) {
+function sweep(timeline, { token = "fake-token", approved = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sweep-"));
+  stubGate(dir, approved);
   const gh = join(dir, "gh");
   writeFileSync(
     gh,
@@ -57,7 +67,7 @@ function sweep(timeline, { token = "fake-token" } = {}) {
       'if [[ "$*" == *"/pulls?"* ]]; then',
       // The held-by-label loop asks first and finds nothing; then the ready list answers #7.
       '  if [[ "$*" == *"auto_merge != null"* ]]; then exit 0; fi',
-      "  echo 7; exit 0",
+      `  echo "7 ${HEAD}"; exit 0`,
       "fi",
       'if [[ "$*" == *"/timeline?"* ]]; then',
       '  if [ "$TIMELINE" = "fails" ]; then echo "gh: could not read the timeline" >&2; exit 1; fi',
@@ -122,9 +132,10 @@ test("no token at all leaves auto-merge to the authors", () => {
  * applies the workflow's own `--jq` filter to it with real jq, so the selection (holds, forks, jewunetie) is tested
  * as written, not restated.
  */
-function stallSweep({ pr = {}, mergeable = "clean", required = ["Fast repository guards", "required gate (ci)"], checks = [] } = {}) {
+function stallSweep({ pr = {}, mergeable = "clean", required = ["Fast repository guards", "required gate (ci)"], checks = [], approved = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "stall-"));
-  const head = "0123456789abcdef0123456789abcdef01234567";
+  stubGate(dir, approved);
+  const head = HEAD;
   const pull = {
     number: 9,
     draft: false,
@@ -227,4 +238,26 @@ test("a pull request that is not clean, held, from a fork or jewunetie's is not 
     const { out } = stallSweep({ ...options, checks: allGreen() });
     assert.doesNotMatch(out, /MERGE-PUT/, JSON.stringify(options));
   }
+});
+
+test("a pull request without its approvals never gets auto-merge, and never merges on an old green check", () => {
+  const ready = sweep("", { approved: false });
+  assert.equal(ready.failed, false, ready.out);
+  assert.match(ready.out, /#7: left alone; its approvals are not in\./);
+  assert.doesNotMatch(ready.out, /MERGE-CALLED/);
+  const stalled = stallSweep({ checks: allGreen(), approved: false });
+  assert.equal(stalled.failed, false, stalled.out);
+  assert.match(stalled.out, /#9: not merged; its approvals are not in\./);
+  assert.doesNotMatch(stalled.out, /MERGE-PUT/);
+});
+
+test("auto-merge is turned on for the commit that was approved, not a later one", () => {
+  assert.match(sweep("").out, new RegExp(`MERGE-CALLED pr merge 7 .*--match-head-commit ${HEAD}`));
+});
+
+test("the sweep reads main's copy of the gate, and wakes when an approval has been read", () => {
+  const text = read(WORKFLOW);
+  assert.match(text, /uses: actions\/checkout@v5\n {8}with:\n {10}ref: main\n {10}persist-credentials: false\n/);
+  assert.match(text, /workflows: \["Ready signal", "Approval recheck"\]/);
+  assert.match(text, /workflow_run\.name == 'Approval recheck'/);
 });

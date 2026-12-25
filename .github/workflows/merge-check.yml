@@ -19,6 +19,11 @@
 # 18 seconds to do that, so the first and last steps also compare the live title,
 # description and labels, and a run that finishes in that time fails
 # (scripts/check-pr-unchanged.mjs).
+#
+# A medium or large change also needs its approvals, each naming the head commit (scripts/approval-gate.mjs,
+# docs/decisions/repository-and-review.md). That step comes after `pnpm check`, so a red "Approvals name this commit"
+# means everything before it passed. approval-recheck.yml runs this job again when an approval arrives; the re-run
+# has the same trial merge, so it doesn't repeat a `pnpm check` that passed.
 name: Merge check
 
 on:
@@ -78,19 +83,38 @@ jobs:
       - name: Name the commit this change lands on
         run: git update-ref refs/remotes/origin/main "$(git rev-parse HEAD^1)"
 
+      # The gate is main's copy, so a pull request can't loosen the one that judges it. (The pull request that adds it
+      # has only its own.)
+      - name: Read the approval gate from main
+        run: |
+          git worktree add --quiet --detach "$RUNNER_TEMP/main" HEAD^1
+          gate="$RUNNER_TEMP/main/scripts/approval-gate.mjs"
+          [ -f "$gate" ] || gate="$GITHUB_WORKSPACE/scripts/approval-gate.mjs"
+          echo "APPROVAL_GATE=$gate" >> "$GITHUB_ENV"
+
+      - name: See whether an earlier try passed
+        id: before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node "$APPROVAL_GATE" --passed-before
+
       - uses: pnpm/action-setup@v4
+        if: steps.before.outputs.passed != 'true'
 
       - uses: actions/setup-node@v5
+        if: steps.before.outputs.passed != 'true'
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install dependencies
+        if: steps.before.outputs.passed != 'true'
         run: pnpm install --frozen-lockfile
 
       # Saved by `The app typechecks` in ci.yml on main. tsc checks content hashes,
       # so an old copy can't let a wrong file pass.
       - name: Restore the app typecheck
+        if: steps.before.outputs.passed != 'true'
         uses: actions/cache/restore@v4
         with:
           path: apps/mobile/.tsbuildinfo
@@ -100,6 +124,7 @@ jobs:
 
       # The same for `The Convex deploy typecheck passes`.
       - name: Restore the Convex typecheck
+        if: steps.before.outputs.passed != 'true'
         uses: actions/cache/restore@v4
         with:
           path: apps/convex/.tsbuildinfo
@@ -110,6 +135,7 @@ jobs:
       # The names below are the ones fast-guards.yml's steps read.
       # `node scripts/precheck.mjs --self-test` fails when one is missing.
       - name: pnpm check
+        if: steps.before.outputs.passed != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -118,6 +144,16 @@ jobs:
           MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
           EVENT_BODY: ${{ github.event.pull_request.body }}
         run: pnpm check
+
+      - name: Approvals name this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: node "$APPROVAL_GATE" --check
 
       # Last, so nothing slow comes after it: a result about words or labels that have
       # since changed must not let auto-merge through.

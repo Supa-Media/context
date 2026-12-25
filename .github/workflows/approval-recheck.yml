@@ -1,0 +1,55 @@
+# Runs Merge check again when an approval, an objection or an urgent line is posted, edited or deleted, so an approval
+# never leaves a finished pull request stuck and a withdrawn one stops counting (scripts/approval-gate.mjs,
+# docs/decisions/repository-and-review.md). Merge check doesn't repeat a `pnpm check` that passed on the same commit.
+#
+# It runs main's copy, checks out main alone and holds no secret. `actions: write` is for that one re-run. If Merge
+# check is still going it waits, because a running check may have read the approvals already. When this finishes, the
+# auto-merge sweep looks again. By hand: `gh workflow run approval-recheck.yml -f pr=<number>`.
+
+name: Approval recheck
+
+on:
+  issue_comment:
+    types: [created, edited, deleted]
+  workflow_run:
+    workflows: ["Approval signal"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The pull request's number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  actions: write
+
+# The newest comment decides, so it replaces a run still waiting on the same pull request.
+concurrency:
+  group: approval-recheck-${{ inputs.pr || github.event.issue.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  recheck:
+    name: Read the approvals again
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.pull_requests[0].number)
+      || (github.event.issue.pull_request && github.event.issue.state == 'open' && (
+      contains(github.event.comment.body, 'approved:') || contains(github.event.comment.body, 'blocked:') || contains(github.event.comment.body, 'urgent:')
+      || contains(github.event.changes.body.from, 'approved:') || contains(github.event.changes.body.from, 'blocked:') || contains(github.event.changes.body.from, 'urgent:')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Run Merge check again if its answer changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr || github.event.issue.number || github.event.workflow_run.pull_requests[0].number }}
+        run: node scripts/approval-gate.mjs --recheck

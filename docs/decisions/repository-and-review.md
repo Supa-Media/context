@@ -377,6 +377,9 @@ and the test that proves it moves on.
 
 ## Auto-merge waits for no sign-off
 
+_Superseded 2026-12-25 for medium and large changes, which wait for their approvals
+([below](#medium-and-large-changes-wait-for-their-approvals)). Small ones still merge on their checks alone._
+
 Every pull request merges on its required checks; no path waits for a
 person's yes (Dev, 2026-11-30: "ignore everything patrick told you").
 
@@ -415,7 +418,8 @@ It leaves a pull request alone when it is a draft, from a fork, jewunetie's,
 labelled `hold…` (written `hold:<bot>:<YYYY-MM-DD>`: who clears it, and when
 it lapses), or when anyone switched auto-merge off on it before. That last
 event is how a person says "not yet", and the workflow never overrides it.
-Removing the hold label turns auto-merge on.
+Removing the hold label turns auto-merge on. It also leaves a medium or large
+one alone until its approvals name the head commit.
 
 **When a hold must be certain, turn the pull request back into a draft as well;
 a label alone isn't enough** (Steve Jobs, 2026-12-25, SUPA-412). For a few
@@ -436,8 +440,9 @@ It enables auto-merge with `GH_ADMIN_TOKEN`, because a merge made by
 `github.token` starts no workflow, so staging would not deploy. That token
 must never reach branch code (`packages/sandbox/src/trust.mjs`), so the
 sweep runs only main's copy: on `workflow_run` after the secretless
-`ready-signal.yml` (opened, pushed, marked ready, unlabelled), and on a
-once-a-day schedule as a backstop. It checks nothing out, and each run sweeps
+`ready-signal.yml` (opened, pushed, marked ready, unlabelled) and after
+`approval-recheck.yml`, and on a once-a-day schedule as a backstop. It checks
+out main alone, for the approval gate, and each run sweeps
 every open pull request into main. A draft is
 never marked ready by the workflow: it can't tell a finished draft from an
 unfinished one, even when it is green. The person or agent who gives the last
@@ -478,6 +483,63 @@ the time in the slowest tenth of pull requests that week.
 
 This adds no approval: which changes need one is decided elsewhere
 ([lanes](#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
+
+## Medium and large changes wait for their approvals
+
+Asked for by Torvalds as CTO and built by Bug Basher, 2026-12-25. Three Size L
+changes had merged that morning with no approval (context#2014, #1537, #2020):
+auto-merge came on by itself or by hand, and the one required check never asked.
+
+**The line.** Alone on its own line, in a new comment or review on the pull
+request, with the full commit:
+
+```text
+Approved: <40-character commit> by Torvalds
+Blocked: <commit> by Torvalds
+Urgent: <40-character commit> by Torvalds, because <reason>
+```
+
+- **How many.** L needs two different names, M one, S none. The names are in
+  `.github/approvers.json`: the bots that hold the engineering positions. Change
+  it when a position changes hands. A name that wrote a commit on the pull
+  request doesn't count, and neither does an edited comment.
+- **Which size.** The largest of what the files say (`scripts/pr-size.mjs`), what
+  the description says and what it ever said. No readable `Size:` line is held.
+  Only Seyi's or Sayo's linked words lower a size, and the check prints that.
+- **A new commit** needs new approvals. So does a rebase.
+- **`Blocked:`** holds any size until the same name approves.
+- **Undoing a merge.** A description that says `Reverts #N`, or names the commit,
+  passes with no approval when it puts back exactly what main took in the last
+  24 hours. A revert that differs by a line needs approvals.
+- **An urgent production fix** needs one `Urgent:` line, from an approver who
+  didn't build it. That comment is the record, and the second review is still
+  owed after the merge.
+- **A person's own pull requests** (`people` in the same file) keep the rules they
+  had. The sizes are for changes bots make.
+
+**Where it holds.** `Merge check` reads the approvals after `pnpm check`, so a red
+"Approvals name this commit" step means everything before it passed. It is
+required for everyone, so it also stops a merge by hand. The auto-merge sweep
+asks again itself. Both use main's copy of `scripts/approval-gate.mjs`.
+
+**An approval after the checks ran.** `approval-recheck.yml` runs `Merge check`
+again when a line is posted, edited or deleted. The re-run skips a `pnpm check`
+that already passed on the same commit and words. If one is ever stuck:
+`gh workflow run approval-recheck.yml -f pr=<number>`. GitHub refuses to re-run a
+check after 30 days; edit the description to start a new one.
+
+**What it can't prove.** Who wrote a line. Every bot posts from the same GitHub
+accounts, so one can type another's name, and a branch can edit
+`merge-check.yml` itself. This stops accidents and leaves a record. Proof needs
+Context to record the approval under the bot's own login, and this check to ask
+Context for it.
+
+**What would break if "simplified".** Moving the approvals to a second job that
+`needs:` the first leaves the last green `Merge check` counting until that job
+starts, so an edit or a new hold label would not stop a merge for minutes.
+Reading the gate from the branch lets a pull request loosen its own.
+`scripts/approval-gate.test.mjs` and `node scripts/precheck.mjs --self-test` fail
+on these. The gate uses `pr-size.mjs` and its list, so keep both if the trial ends.
 
 ## Required checks fail closed on a skip
 
@@ -531,8 +593,8 @@ needed a brief and two approvals whatever its size. The lane comes from what a c
 - **S** trips nothing: no brief, no approval, merged on green checks. **M** trips only 7 or 8: a half-page brief and
   one approval, with 30 minutes to answer. **L** trips any of 1 to 6: the rules that already applied.
 - **`scripts/pr-size.mjs`, in Fast repository guards,** works the lane out from the diff and fails only when the
-  description's `Size:` line names a faster one. A missing line passes and prints the lane, so no pull request already
-  open turns red. The paths behind items 2 to 6 are in `scripts/pr-size-paths.json`, which is itself on the list.
+  description's `Size:` line names a faster one. A missing line passes here and prints the lane; the approval step
+  holds it. The paths behind items 2 to 6 are in `scripts/pr-size-paths.json`, which is itself on the list.
 - **What the script cannot see is still on the list.** It reads paths, so an item that trips only in what the code
   does is the builder's to declare. Item 8 only checks that a test file changed.
 - **Anyone can pick a slower lane.** Only Seyi or Sayo can move a change to a faster one, with a link to their words

@@ -18,17 +18,22 @@
 # minutes or more. Held, fork and jewunetie's pull requests are left alone here too, and a required check that is
 # missing, still running or not green leaves it alone.
 #
+# A medium or large pull request whose approvals don't name its head commit is left alone in both places
+# (scripts/approval-gate.mjs, main's copy). Merge check holds it too; asking here as well means a green Merge check
+# from before approvals were read can't let one through.
+#
 # It holds GH_ADMIN_TOKEN (a merge made by github.token starts no workflow, so staging would never deploy), so it
 # never runs on a branch (packages/sandbox/src/trust.mjs: keys never meet branch code). workflow_run and schedule
-# run main's copy of this file, and it checks nothing out: it reads pull request metadata and calls the API. It
-# wakes when Ready signal finishes (a pull request opened, pushed, marked ready, labelled or unlabelled), and once a day
+# run main's copy of this file, and it checks out main alone: it reads pull request metadata and calls the API. It
+# wakes when Ready signal finishes (a pull request opened, pushed, marked ready, labelled or unlabelled) or Approval
+# recheck does (an approval arrived), and once a day
 # in case GitHub drops one. Each run sweeps every open pull request into main.
 
 name: Auto-merge when ready
 
 on:
   workflow_run:
-    workflows: ["Ready signal"]
+    workflows: ["Ready signal", "Approval recheck"]
     types: [completed]
   schedule:
     # Once a day at 06:37 UTC (Seyi, 2026-12-10: no scheduled monitor more than once a day); it was every 15 minutes. Ready signal
@@ -45,10 +50,14 @@ concurrency:
 jobs:
   sweep:
     name: Turn on auto-merge where it is missing
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.name == 'Approval recheck' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
       - name: Sweep open pull requests into main
         env:
           GH_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
@@ -85,6 +94,7 @@ jobs:
                     elif ($now - ([$latest[].completed_at | fromdateiso8601] | max)) < 600 then "green for under 10 minutes"
                     else "green" end')
               if [ "$verdict" != "green" ]; then echo "#$pr: auto-merge on, clean, $verdict; left to auto-merge."; continue; fi
+              if ! node scripts/approval-gate.mjs --allows "$pr" "$sha" < /dev/null; then echo "#$pr: not merged; its approvals are not in."; continue; fi
               if gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$pr/merge" -f merge_method=squash -f sha="$sha" >/dev/null; then echo "#$pr: auto-merge stalled with every required check green 10+ min; merged at ${sha:0:7}."; else echo "::warning::#$pr: stalled, and the merge was refused"; fi
             done <<< "$stuck"
           fi
@@ -94,8 +104,9 @@ jobs:
             | select(.head.repo.full_name == .base.repo.full_name)
             | select(.user.login != "jewunetie")
             | select([.labels[].name | select(startswith("hold"))] | length == 0)
-            | .number')
-          for pr in $prs; do
+            | "\(.number) \(.head.sha)"')
+          while read -r pr sha; do
+            if [ -z "$pr" ]; then continue; fi
             # Count switch-offs made with no hold label on: walk the timeline in order, tracking hold labels.
             disabled=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$pr/timeline?per_page=100" --jq '.[] | {event, label: (.label.name // "")}' \
               | jq -s 'reduce .[] as $e ({hold: 0, count: 0};
@@ -104,6 +115,7 @@ jobs:
                   elif $e.event == "auto_merge_disabled" and .hold == 0 then .count += 1
                   else . end) | .count')
             if [ "$disabled" != "0" ]; then echo "#$pr: auto-merge was switched off before; left alone."; continue; fi
-            if gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --auto --squash; then echo "#$pr: auto-merge on"; else echo "::warning::#$pr: could not turn auto-merge on"; fi
-          done
+            if ! node scripts/approval-gate.mjs --allows "$pr" "$sha" < /dev/null; then echo "#$pr: left alone; its approvals are not in."; continue; fi
+            if gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$sha" < /dev/null; then echo "#$pr: auto-merge on"; else echo "::warning::#$pr: could not turn auto-merge on"; fi
+          done <<< "$prs"
           echo "Swept: ${prs:-none}"

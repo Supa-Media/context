@@ -23,6 +23,18 @@ export function envNames(yaml) {
   return names;
 }
 
+const ONLY_SKIP = "if: steps.before.outputs.passed != 'true'";
+
+/** The approval step always runs, after `pnpm check`, from main's copy of the gate. */
+function assertGate(mergeCheck) {
+  const steps = stepBlocks(jobBlock(mergeCheck, "merge-check"));
+  const at = steps.findIndex((block) => /^        run: node "\$APPROVAL_GATE" --check\s*$/m.test(block));
+  if (at === -1 || !/^      - name: Approvals name this commit$/m.test(steps[at])) throw new Error("merge-check.yml does not read the approvals");
+  if (/^\s+(?:- )?(?:if|continue-on-error):/m.test(steps[at])) throw new Error("merge-check.yml's approval step can be skipped or ignored");
+  if (at < steps.findIndex((block) => /run: pnpm check\s*$/m.test(block))) throw new Error("merge-check.yml reads the approvals before pnpm check");
+  if (!/gate="\$RUNNER_TEMP\/main\/scripts\/approval-gate\.mjs"/.test(mergeCheck) || !/worktree add --quiet --detach "\$RUNNER_TEMP\/main" HEAD\^1/.test(mergeCheck)) throw new Error("merge-check.yml does not use main's approval gate");
+}
+
 /**
  * merge-check.yml runs `pnpm check` with every name a guard step reads. A
  * guard handed no `PR` reads nothing and passes, so a missing name is a guard
@@ -31,7 +43,11 @@ export function envNames(yaml) {
 export function assertMergeCheck(mergeCheck, guards) {
   const step = stepBlocks(jobBlock(mergeCheck, "merge-check")).find((block) => /^\s*(?:- )?run: pnpm check\s*$/m.test(block));
   if (!step) throw new Error("merge-check.yml does not run pnpm check");
-  if (/^\s+(?:- )?(?:if|continue-on-error):/m.test(step)) throw new Error("merge-check.yml's precheck step can be skipped or ignored");
+  // The one allowed skip: an earlier try of this run passed it on the same trial merge (scripts/approval-gate.mjs).
+  if (/^\s+(?:- )?(?:if|continue-on-error):/m.test(step.replace(`\n        ${ONLY_SKIP}\n`, "\n"))) throw new Error("merge-check.yml's precheck step can be skipped or ignored");
+  const before = stepBlocks(jobBlock(mergeCheck, "merge-check")).find((block) => /^        id: before$/m.test(block));
+  if (step.includes(ONLY_SKIP) && !/^        run: node "\$APPROVAL_GATE" --passed-before\s*$/m.test(before ?? "")) throw new Error("merge-check.yml skips pnpm check on another step's word");
+  assertGate(mergeCheck);
   const set = envNames(step);
   const missing = [...envNames(guards)].filter((name) => !set.has(name) && !SET_HERE.has(name));
   if (missing.length) throw new Error(`merge-check.yml's precheck step does not set ${missing.join(", ")}, which a guard in fast-guards.yml reads`);
@@ -45,6 +61,10 @@ export function assertMergeCheckDrift(sound, guards) {
     ["a guard's env name dropped", sound.replace(/^ +PR: .*\n/m, ""), /does not set PR,/],
     ["another command", sound.replace("run: pnpm check", "run: pnpm lint"), /does not run pnpm check/],
     ["a skippable step", sound.replace("        run: pnpm check", "        if: github.event_name == 'push'\n        run: pnpm check"), /can be skipped/],
+    ["pnpm check skipped on another step's word", sound.replace("        id: before\n", "        id: other\n"), /another step's word/],
+    ["no approval step", sound.replace('run: node "$APPROVAL_GATE" --check', "run: true"), /does not read the approvals/],
+    ["a skippable approval step", sound.replace('        run: node "$APPROVAL_GATE" --check', '        continue-on-error: true\n        run: node "$APPROVAL_GATE" --check'), /approval step can be skipped/],
+    ["the branch's own gate", sound.replace("HEAD^1\n          gate", "HEAD\n          gate"), /main's approval gate/],
   ];
   for (const [label, yaml, expected] of broken) {
     let message = "";
