@@ -258,22 +258,16 @@ test("a replay after the writer retitled the note keeps one copy", async () => {
   assert.equal(replayed.text, desired);
 });
 
-const SONGS = "# List\n- [ ] Print song sheets\n## End\n";
-
-for (const [name, at, desired] of [
-  ["above the original", "# List\n".length, "# List\n- [ ] Print song sheets\n- [ ] Tea\n## End\n"],
-  ["below the original", SONGS.indexOf("## End"), "# List\n- [ ] Tea\n- [ ] Print song sheets\n## End\n"],
-]) {
-  test(`a peer's repeat of a line the writer already had is kept: ${name}`, async () => {
-    const store = new MemoryStore();
-    store.seed("list.md", SONGS);
-    const writer = await readDocument(store, "list.md");
-    await peerEdit(store, "list.md", (note) => note.insert(at, "- [ ] Print song sheets\n"));
-    const merged = await replaceText(store, "list.md", { documentId: writer.documentId, expectedEtag: writer.etag, text: desired });
-    assert.equal(occurrences(merged.text, "Print song sheets"), 2, JSON.stringify(merged.text));
-    assert.equal(occurrences(merged.text, "Tea"), 1);
-  });
-}
+// Found in review: a rule that kept "the other copy" of a repeated line also brought back the writer's own.
+test("a line the writer duplicated and then edited is not added a third time", async () => {
+  const store = new MemoryStore();
+  store.seed("list.md", "# List\n- [ ] Print song sheets\n## End\n");
+  const writer = await readDocument(store, "list.md");
+  await peerEdit(store, "list.md", (note) => note.insert("# List\n".length, "- [ ] Print song sheets\n"));
+  const text = "# List\n- [ ] Print song sheets\n- [ ] Print song sheets (Sunday)\n## End\n";
+  const merged = await replaceText(store, "list.md", { documentId: writer.documentId, expectedEtag: writer.etag, text });
+  assert.equal(occurrences(merged.text, "Print song sheets"), 2, JSON.stringify(merged.text));
+});
 
 // The answer to a save is lost, someone else edits, and the same save arrives again.
 const MINE = "Ask Tunde about parking on Friday\n";

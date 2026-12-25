@@ -139,9 +139,6 @@ export function replayResolution(base, current, desired, diff = diffTextDetail) 
     index += part.value.length;
   }
   if (dropsGained) return !inserts && !dropsOlder ? "unchanged" : null;
-  // A second copy of a line the base already had leaves a diff free to read the
-  // desired text's one copy as the gained one, and drop the other.
-  if (dropsRepeatedLine(base.getText("note").toString(), currentText, desired)) return null;
   // Each gained run must appear in the desired text as that run, rather than
   // as letters the diff borrowed from different words. A peer who typed "big "
   // while an agent rewrote the sentence around it from an older base can have
@@ -150,30 +147,6 @@ export function replayResolution(base, current, desired, diff = diffTextDetail) 
   // writer replaying its own typing carries each run nearly whole, give or
   // take a corrected typo.
   return everyRun(gained, (start, end) => mostlyInOneStretch(stretch, start, end)) ? "rebase" : null;
-}
-
-/**
- * Whether the document gained another copy of a line the base already had, and
- * the desired text holds fewer copies than the document does: the writer had
- * not seen the new one.
- */
-function dropsRepeatedLine(baseText, currentText, desired) {
-  const before = lineCounts(baseText);
-  const after = lineCounts(desired);
-  for (const [line, count] of lineCounts(currentText)) {
-    const had = before.get(line) ?? 0;
-    if (had > 0 && count > had && (after.get(line) ?? 0) < count) return true;
-  }
-  return false;
-}
-
-/** How often each line with a letter or digit in it appears. */
-function lineCounts(text) {
-  const counts = new Map();
-  for (const line of text.split("\n")) {
-    if (/[\p{L}\p{N}]/u.test(line)) counts.set(line, (counts.get(line) ?? 0) + 1);
-  }
-  return counts;
 }
 
 /** Whether `test` holds for every maximal run of marked indices. */
