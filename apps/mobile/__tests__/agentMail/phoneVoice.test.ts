@@ -10,7 +10,7 @@
  * Each was applied, run, seen to fail the named case, and reverted:
  *  1. `phone.ask` skipped in `Composer` → "the question comes first, and Not now opens no microphone";
  *  2. the `finally` that deletes dropped from `finish` → "what was said is typed, and the phone's copy is gone";
- *  3. the `press === mine` checks dropped from `finish` in `engine.ts` → "a message put away while its words are coming gets none of them";
+ *  3. the `press === mine` checks dropped from `finish` in `engine.ts` → "words that come after the message was put away are dropped";
  *  4. the early return dropped from `send` in `Composer` → "Send while speaking types it first, to be read";
  *  5. the `meetingOn` line dropped from `recorder.ts` → "a meeting keeps its microphone".
  */
@@ -80,6 +80,7 @@ import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/a
 import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
+import { phoneEngine } from "../../features/voice/phone/engine";
 import { liveSpeech } from "../../features/voice/phone/liveSpeech";
 import type { SpeechPort, Spoken } from "../../features/voice/phone/speech";
 
@@ -189,24 +190,6 @@ describe("the microphone in the phone app", () => {
     expect(mockDeleted).toEqual(["file:///cache/said.m4a"]);
   });
 
-  test("a message put away while its words are coming gets none of them", async () => {
-    let answer: (said: string) => void = () => {};
-    toText = () => new Promise((done) => (answer = done));
-    await open();
-    await press(find("agent-mail-mic"));
-    await press(find("agent-mail-mic"));
-    expect(says()).toBe("Typing what you said…");
-    act(() => root.render(null));
-    root.unmount();
-    root = createRoot(host);
-    answer("Too late.");
-    await settle();
-    expect(mockDeleted).toHaveLength(1);
-    toText = async () => "On time.";
-    await open();
-    expect(words()).toBe("");
-  });
-
   test("leaving a message mid-recording stops the microphone and deletes it unsent", async () => {
     await open();
     await press(find("agent-mail-mic"));
@@ -254,6 +237,30 @@ describe("the microphone in the phone app", () => {
     await open(null);
     expect(find("agent-mail-mic")).toBeNull();
   });
+});
+
+test("words that come after the message was put away are dropped", async () => {
+  let answer: (said: string) => void = () => {};
+  const heard: string[] = [];
+  const handlers = { interim: () => {}, final: (said: string) => heard.push(said), error: (why: string) => heard.push(why), ended: () => heard.push("ended") };
+  const verbs: string[] = [];
+  const spoken = { base64: "U0FJRA==", mimeType: "audio/mp4", durationMs: 900 };
+  const engine = phoneEngine({ start: async () => null, finish: async () => (verbs.push("finish"), spoken), drop: async () => void verbs.push("drop") }, () => new Promise((done) => (answer = done)));
+  engine.open(handlers);
+  engine.finalize();
+  await settle();
+  engine.abandon();
+  answer("Too late.");
+  await settle();
+  expect(heard).toEqual([]);
+  // The next press is heard on its own.
+  engine.open(handlers);
+  engine.finalize();
+  await settle();
+  answer("On time.");
+  await settle();
+  expect(heard).toEqual(["On time.", "ended"]);
+  expect(verbs).toEqual(["finish", "finish"]);
 });
 
 test("the account's own answer about speaking is the one read, saved and sent with", async () => {

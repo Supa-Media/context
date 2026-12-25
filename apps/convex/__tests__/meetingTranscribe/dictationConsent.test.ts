@@ -13,7 +13,7 @@ import { CHUNK, configureWorker, workerReturning } from "./fixtures.helpers";
  * Each applied, run, seen to fail the named case, and reverted:
  *  1. `about` not passed to `hasConsent` → "a yes to meetings doesn't let a spoken message through, or the reverse";
  *  2. `NO_MEETING_ANSWER` not hidden from the answer → "a yes to speaking alone says nothing about meetings";
- *  3. the version check left on the meetings version → "a yes to other words is refused".
+ *  3. the version check left on the meetings version → "a yes to speaking alone says nothing about meetings".
  */
 
 vi.setConfig({ testTimeout: 20_000 });
