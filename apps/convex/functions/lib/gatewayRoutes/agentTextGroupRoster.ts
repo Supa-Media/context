@@ -7,7 +7,9 @@
  *  - either answers `{ status: "roster", outcome, people, numbers }`: counts, never who. `look: true` beside a list
  *    answers the same counts and changes nothing. `outcome: "unsure"` is a list holding an entry nobody can be told by,
  *    with somebody not found on it: read it again;
- *  - `{ roster: { chats: true } }` answers `{ status: "chats", keys }`: the chats that name somebody or keep a number.
+ *  - `{ roster: { chats: true } }` answers `{ status: "chats", keys }`: the chats that name somebody or keep a number;
+ *  - `{ roster: { changes: { from, to } } }` answers `{ status: "changes", ... }`: how much the chats' lists changed in
+ *    those few hours, as totals, or `why` not as a label (`functions/texChatChanges.ts`).
  */
 
 import { internal } from "../../../_generated/api";
@@ -47,7 +49,12 @@ function readGone(value: unknown): Gone[] | null {
 export async function agentTextsRosterHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const said = body.roster;
   if (typeof said !== "object" || said === null || Array.isArray(said)) return badRequest();
-  const form = said as { chats?: unknown; gone?: unknown; listed?: unknown; readAt?: unknown; look?: unknown };
+  const form = said as { chats?: unknown; gone?: unknown; listed?: unknown; readAt?: unknown; look?: unknown; changes?: unknown };
+  if (form.changes !== undefined) {
+    const { from, to } = (form.changes ?? {}) as { from?: unknown; to?: unknown };
+    if (!isTime(from) || !isTime(to)) return badRequest();
+    return json({ status: "changes", ...(await ctx.runQuery(internal.functions.texChatChanges.totals, { from, to })) });
+  }
   if (form.chats === true) {
     const answer = await ctx.runQuery(internal.functions.texChatHomeCensus.census, { keys: true });
     return json({ status: "chats", keys: answer.keys ?? [] });

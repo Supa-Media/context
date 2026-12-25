@@ -449,6 +449,7 @@
     "functions/storage.ts": ["applyBinding","applyBotHookRekey","applyConnectionRekey","applyDataKeyRekey","applyGoogleConnectionRekey","applyManagedMigrationRekey","applyOAuthClientRekey","applyPlatformSecretRekey","applyProviderCredentialRekey","applyRekey","bindStorage","disconnectStorage","getBindingForGateway","getBindingRow","getStorageBinding","listConnectorRekeyCandidates","listDataKeyRekeyCandidates","listGoogleConnectionRekeyCandidates","listManagedMigrationRekeyCandidates","listPlatformSecretRekeyCandidates","listProviderCredentialRekeyCandidates","listRekeyCandidates","observeStorageLayout","recordNoteCount","recordStorageLayoutState","recordVerification","rekeyStorageBindings","reverifyStorage","startManagedStorageHandoff","startStorageMove","sweepUnprobedCapabilities"],
     "functions/storageMover.ts": ["claimPage","dropPage","mintPage"],
     "functions/telemetry.ts": ["betaNoticeSeen","markBetaNoticeSeen","myTelemetryPreferences","setMyTelemetryPreferences"],
+    "functions/texChatChanges.ts": ["totals"],
     "functions/texChatHomeCensus.ts": ["census"],
     "functions/texChatHomeGrants.ts": ["homeGrants"],
     "functions/texChatHomeManifest.ts": ["clearances","manifests"],
