@@ -341,6 +341,9 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_review") return (await import("./texReview.js")).texReviewAction(params.arguments, store, session, door);
   if (params?.name === "tex_forward_tools") return (await import("./forwardRule.js")).forwardToolsAction(store, session, params.arguments);
   if (params?.name === "tex_session") return (await import("./texSession.js")).texSessionAction(store, session, params.arguments, door);
+  if (params?.name === "tex_bot_helper") return (await import("../botRunner/texBots.js")).helperAction(params.arguments, session, door);
+  if (params?.name === "tex_bot") return (await import("./texBot.js")).texBotAction(store, session, params.arguments, door);
+  if (params?.name === "tex_bot_box") return (await import("./texBotBox.js")).texBotBoxAction(store, session, params.arguments, door);
   if (params?.name === "tex_web") return (await import("./texWeb.js")).texWebAction(params.arguments, session, door);
   if (params?.name === "tex_control") return (await import("./texControl.js")).texControlAction(store, session, params.arguments, door);
   // Put back what Tex's staging Worker wrote here since a time, as this session, every write gate met (`texStagingUndo.js`).

@@ -140,7 +140,7 @@ export function PaletteRow({
       <View style={styles.rowText}>
         {/* A phone has no arrow keys to move a picked row, so none is marked. */}
         <View style={styles.name}>
-          <PickedName on={selected && !touch} seed={testID ?? match.item.id}>
+          <PickedName cursor on={selected && !touch} seed={testID ?? match.item.id}>
             <Text variant={labelVariant} numberOfLines={1} style={[styles.label, selected && !touch && styles.mark]}>
               {runs.map((run, index) =>
                 run.matched ? (

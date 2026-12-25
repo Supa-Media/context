@@ -31,6 +31,7 @@ import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RowCommandsValues } from "./useRowCommands";
 import type { RunOperationValues } from "./useRunOperation";
 import type { LeavingValues } from "./useLeaving";
+import { slideAway } from "../crossedOut";
 
 type BatchDeps =
   & Pick<
@@ -348,6 +349,7 @@ export function useBatch(deps: BatchDeps) {
     (paths: readonly string[]) => {
       if (paths.length === 1) return archive(paths[0]!);
       if (paths.length === 0) return;
+      slideAway(paths);
       if (paths.some(viaQueue)) {
         return queueMany(paths.map((path) => ({ kind: "archive", path })), `Archived ${countOf(paths.length)}.`);
       }

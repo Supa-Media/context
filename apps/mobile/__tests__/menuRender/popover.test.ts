@@ -108,6 +108,15 @@ describe("the popover's pointer and keyboard", () => {
     expect(menu.panel("menu-sub")).not.toBeNull();
   });
 
+  /** Pointing at the parent has opened it by the time it is pressed, so a press that shut it closed what it was for. */
+  test("pressing a parent whose submenu is open keeps it open", () => {
+    const menu = mountPopover({ x: 300, y: 200 });
+    menu.press("menu-item-visibility");
+    menu.press("menu-item-visibility");
+    expect(menu.panel("menu-sub")).not.toBeNull();
+    expect(menu.dismissals).toBe(0);
+  });
+
   test("down then Enter runs the first item", () => {
     const menu = mountPopover({ x: 300, y: 200 });
     menu.key("ArrowDown");

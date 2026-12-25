@@ -28,6 +28,7 @@ import { dueOf, estimateOf, ESTIMATE_HINTS, NO_ESTIMATE, ownersOf, priorityWord,
 import { projectsLook } from "../projectsLook";
 import { estimateChoices } from "../EstimateCell";
 import { DuePanel, TagPanel, type Anchor } from "../tasks/QuickAddParts";
+import { useFocusBack } from "../tasks/usePanelBox";
 import { GAP } from "../../../../design/components/popoverPlacement";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../tasks/taskWords";
 import { dueLong, ownersValue } from "./panelModel";
@@ -41,6 +42,9 @@ type MenuKind = "priority" | "estimate" | "due" | "owner";
 
 /** Tags are always written as a list, and none clears the line. */
 const tagsValue = (tags: readonly string[]) => (tags.length === 0 ? null : [...tags]);
+
+/** The value each box opens from, which has the focus again when it closes. */
+const OPENERS = { tag: ["task-panel-tag-add"], due: ["task-panel-due-button"] };
 
 export function PanelProperties({
   item,
@@ -69,6 +73,7 @@ export function PanelProperties({
   const colors = useColors();
   const [menu, setMenu] = useState<{ kind: MenuKind; anchor: Anchor } | null>(null);
   const [panel, setPanel] = useState<"tag" | "due" | null>(null);
+  useFocusBack(panel, OPENERS);
   const owners = ownersOf(item.properties);
   const tags = tagsOf(item.properties);
   // `#tags` written in the note: shown with the rest, changed only by editing its text.

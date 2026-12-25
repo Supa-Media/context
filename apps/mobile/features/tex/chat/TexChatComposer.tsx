@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Image, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { Icon, type IconName } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
+import { TouchSlop } from "../../design/components/TouchSlop";
 import { useFieldFont } from "../../design/fieldFont";
 import { pointerType, radii, space, texChatType } from "../../design/tokens";
 import { useColors, useScheme, useThemedStyles, type Colors } from "../../design/theme";
@@ -11,6 +12,7 @@ import type { PickedFile } from "./appChatFiles";
 import { TexChatFileChip } from "./TexChatFileChip";
 import { chatPlainText } from "./appChatMarkdown";
 import { pageOnComputer } from "../../app/density";
+import { densityFor } from "../../app/frame";
 import { useComposerDictation } from "./useComposerDictation";
 import type { DictationEngine } from "../../voice/engine";
 
@@ -146,6 +148,12 @@ export function TexChatComposer({
   const [pictures, setPictures] = useState<Picture[]>([]);
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [attachHover, setAttachHover] = useState(false);
+  /*
+    On a phone the box's own edge is the focus mark, as it is on every field (`Input.tsx`: the browser's ring would be a
+    second frame inside it), and the two keys take a thumb past their edges (`TouchSlop`).
+  */
+  const phone = densityFor(useWindowDimensions().width) === "compact";
+  const [focused, setFocused] = useState(false);
   // The box grows with its words, one line to start (a web textarea is two rows tall by default), up to 120 px.
   const [inputHeight, setInputHeight] = useState(INPUT_MIN);
   const attachRef = useRef<View>(null);
@@ -320,7 +328,7 @@ export function TexChatComposer({
         </Text>
       ) : null}
 
-      <View style={[styles.box, attached && styles.boxAttached]}>
+      <View style={[styles.box, attached && styles.boxAttached, phone && focused && styles.boxFocused]}>
         {editing || !attach ? null : (
           <Pressable
             ref={attachRef}
@@ -333,6 +341,7 @@ export function TexChatComposer({
             style={[styles.iconButton, attachHover && room > 0 && styles.iconButtonHover, (room === 0 || disabled) && styles.disabled]}
             testID="tex-picture"
           >
+            <TouchSlop y={KEY_SLOP} x={KEY_SLOP} />
             <Icon name="attach" size={17} />
           </Pressable>
         )}
@@ -360,7 +369,9 @@ export function TexChatComposer({
             }
           }}
           accessibilityLabel="Message to Tex"
-          style={[styles.input, fieldFont, { height: text === "" ? INPUT_MIN : inputHeight }]}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={[styles.input, phone && styles.inputPhone, fieldFont, { height: text === "" ? INPUT_MIN : inputHeight }]}
           testID="tex-input"
         />
         <Pressable
@@ -376,6 +387,7 @@ export function TexChatComposer({
           ]}
           testID="tex-send"
         >
+          <TouchSlop y={KEY_SLOP} x={KEY_SLOP} />
           {stopping ? (
             <Icon name="stop" size={20} color={colors.ground} />
           ) : micKey ? (
@@ -388,6 +400,9 @@ export function TexChatComposer({
     </View>
   );
 }
+
+/** What a key of 32 needs each side to be a thumb's 44 (pt). */
+const KEY_SLOP = 6;
 
 /** The chip on the top of the box: what the box is about, and a close key. */
 function Chip({
@@ -484,6 +499,8 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.ground,
     },
     boxAttached: { borderTopLeftRadius: 0, borderTopRightRadius: 0 },
+    boxFocused: { borderColor: colors.accent },
+    inputPhone: { outlineStyle: "none" } as never,
     iconButton: {
       width: 32,
       height: 32,

@@ -226,7 +226,7 @@ test("recording what the rows already say sends the row's inherit, and a real ch
     await persistExactVisibility(store, "0-inbox/sessions/claude/new.md", "team");
     assert.deepEqual(authority.calls.at(-1), [
       "setAccess",
-      { path: "0-inbox/sessions/claude/new.md", base: "inherit", tier: "team", expectedVersion: 7 },
+      { path: "0-inbox/sessions/claude/new.md", base: "inherit", tier: "team", saw: "team", expectedVersion: 7 },
     ]);
     // A real change still asks, and still fails loudly when the control plane refuses it.
     authority.setAccess = async () => ({ ok: false, code: "FORBIDDEN" });

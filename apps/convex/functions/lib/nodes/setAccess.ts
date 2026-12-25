@@ -107,6 +107,8 @@ export interface SetAccessArgs {
    * this row alone, so a change to another note's row is no `CONFLICT`, and a change to this row made elsewhere is.
    */
   expectedRow?: string;
+  /** The tier the caller read the path at: anything else now is a `CONFLICT`, whether `expectedVersion` came or not. */
+  saw?: "team";
   /** Only for a path with no row yet: which row the pending access is for. A file unless said. */
   kind?: "file" | "folder";
   actor: Actor;
@@ -264,6 +266,12 @@ export async function setAccessRow(ctx: MutationCtx, args: SetAccessArgs): Promi
     .unique();
   if (args.expectedRow === undefined && args.expectedVersion !== undefined && args.expectedVersion !== (state?.version ?? 0)) {
     return { ok: false, code: "CONFLICT" };
+  }
+  // The caller read this path as `team`: written only while it still reads so, in this same mutation.
+  if (args.saw === "team") {
+    const { rules, overrides } = renderAccess(await scanAccessRows(ctx, workspaceId), "member");
+    const waits = row === null && livePending(state?.pending, Date.now()).some((entry) => entry.path === path && entry.base === "private");
+    if (waits || effectiveVisibility(row?.path ?? path, rules, overrides) !== "team") return { ok: false, code: "CONFLICT" };
   }
   if (row === null) return await setPendingAccess(ctx, args, state);
 

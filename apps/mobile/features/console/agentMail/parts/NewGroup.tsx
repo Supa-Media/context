@@ -11,6 +11,7 @@ import { GROUP_LEAST, GROUP_MOST, GROUP_NAME_MOST, nameFrom, TEAM_READS, type Ne
 import type { MailApi } from "../data/types";
 import { BackKey, Bar } from "./Bits";
 import { useMailLook } from "./look";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { PickPeople } from "./PickPeople";
 
 export function NewGroup({ api, me, yours, group, onGroup, onBack, onStart }: {
@@ -26,6 +27,7 @@ export function NewGroup({ api, me, yours, group, onGroup, onBack, onStart }: {
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
+  const shell = usePhoneShell() !== null;
   const { name, with: picked } = group;
   const [problem, setProblem] = useState<string | null>(null);
   const nameBox = useRef<TextInput>(null);
@@ -38,7 +40,7 @@ export function NewGroup({ api, me, yours, group, onGroup, onBack, onStart }: {
   };
   const label = [styles.label, { fontSize: look.meta }];
   return (
-    <View style={[styles.column, look.compact && styles.columnTouch]} testID="agent-mail-new-group">
+    <View style={[styles.column, look.compact && styles.columnTouch, shell && styles.columnShell]} testID="agent-mail-new-group">
       <Bar>
         <BackKey to="New message" onPress={onBack} testID="agent-mail-group-back" />
         <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.row }]}>New group</Text>
@@ -72,6 +74,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     column: { flex: 1, minHeight: 0, backgroundColor: colors.chromeSurface },
     columnTouch: { backgroundColor: colors.noteSheet },
+    // In the phone's three tabs every page that is not a note is on the ground.
+    columnShell: { backgroundColor: colors.ground },
     title: { color: colors.text, fontWeight: "600", paddingLeft: space.x1 },
     label: { color: colors.muted, fontWeight: "600", lineHeight: 18, marginHorizontal: space.x4, marginBottom: 6 },
     name: { flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x3 },

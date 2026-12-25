@@ -7,6 +7,7 @@
 import { ACCESS_OPS } from "./access.js";
 import { TEXTING_OPS } from "./personTexting.js";
 import { FLAGS_OPS } from "./personFlags.js";
+import { PHONES_OPS } from "./personPhones.js";
 
 const TABLES = { reach: "reach", sharedToMe: "shared", connections: "connections" };
 
@@ -43,6 +44,14 @@ export function personAccessClient(ask, personalWorkspaceId) {
   access.flags = {
     put: async (record) => await call(FLAGS_OPS.PUT, { record }),
     get: async () => (await call(FLAGS_OPS.GET)).record ?? null,
+  };
+  // Phones that asked for alerts (`personPhones.js`): the app's four, by the hash of its own token, and a sign-out's.
+  access.phones = {
+    save: async ({ tokenHash, address, platform }) => await call(PHONES_OPS.SAVE, { tokenHash, address, platform }),
+    remove: async ({ tokenHash, address }) => await call(PHONES_OPS.REMOVE, { tokenHash, address }),
+    state: async ({ tokenHash, address }) => await call(PHONES_OPS.STATE, { tokenHash, address }),
+    open: async ({ tokenHash, alert }) => await call(PHONES_OPS.OPEN, { tokenHash, alert }),
+    signedOut: async (which) => await call(PHONES_OPS.SIGNED_OUT, which),
   };
   return access;
 }

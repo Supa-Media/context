@@ -48,7 +48,7 @@ display,40,46,Instrument Sans,Landing and first run only
 
 ## Corners
 
-One nesting family on every device: **6** for a row, chip or check box; **10** for every button, a field or a panel; **14** for a card, a menu or a dialog (Dev, 2026-12-24); and the round end of the switch track. Buttons and fields are regular, with 10 corners (Sayo, 11:33 PM ET Dec 8, replacing the stamp: "a professional touch"). Nothing is a pill: no status pills and no capsule chips. A child's corner is its parent's minus the padding between them.
+One nesting family on every device: **6** for a row, chip or check box; **10** for every button, a field or a panel; **14** for a card, a menu or a dialog (Dev, 2026-12-24); and the round end of the switch track. Buttons and fields are regular, with 10 corners (Sayo, 11:33 PM ET Dec 8, replacing the stamp: "a professional touch"). Nothing is a pill: no status pills and no capsule chips. One exception, on the phone only: the bottom bar of Notes, Mail and You and the New button beside it are round (Sayo, 3:29 PM ET Dec 24; section 5). A child's corner is its parent's minus the padding between them.
 
 ## Elevation
 
