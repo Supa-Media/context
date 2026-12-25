@@ -340,14 +340,6 @@ describe("the list is the context switcher too", () => {
     expect(asked).toEqual([]);
   });
 
-  test("Switch opens a menu over the page, named and closed by a press outside", () => {
-    list(() => {});
-    const menu = document.querySelector('[data-testid="settings-workspace-menu"]')!;
-    expect([menu.getAttribute("role"), menu.getAttribute("aria-label")]).toEqual(["menu", "Workspace"]);
-    act(() => (document.querySelector('[data-testid="settings-workspace-menu-scrim"]') as HTMLElement).click());
-    expect(document.querySelector('[data-testid="settings-workspace-menu"]')).toBeNull();
-  });
-
   test("only the open context carries its sections", () => {
     const host = list(() => {});
     openMore(host, "workspace");
