@@ -17,10 +17,10 @@ They meet in three places, and each one fixes part of the order:
 
 **A door ships in Context before Tex calls it, and is removed from Context only after Tex stops calling it.**
 
-- Adding a door or a field: change the contract here, bump `scripts/tex-contract/package.json`, merge, let production
-  deploy, publish. Then bump the pin in Tex. Tex's deploy waits until the live gateway's `/health` serves a contract at
+- Adding a door or a field: change the contract here, merge, let production deploy, publish. The pull request carries no
+  version ([how it is worked out](./decisions/texting-assistant/tex-service.md#the-contracts-version-is-counted-never-carried-2026-12-24)). Then bump the pin in Tex. Tex's deploy waits until the live gateway's `/health` serves a contract at
   least as new as its pin, so a Tex that merges early waits instead of calling a door that is not there.
-- Removing a door: Tex stops calling it and deploys first. Then Context removes it, as a new contract version.
+- Removing a door: Tex stops calling it and deploys first. Then Context removes it.
 - A revert here that takes the contract back below what live Tex was built against is refused: the gateway's deploy
   reads Tex's `/health` and fails when Tex names a newer contract than the commit going out.
 - Neither side's outage holds the other's deploy. The check on the other repository's Worker is soft when that Worker

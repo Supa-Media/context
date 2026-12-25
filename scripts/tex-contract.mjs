@@ -5,22 +5,22 @@
  *
  * The package is `packages/shared/src/texContract` and `packages/shared/src/texShared`, exactly as Context's gateway
  * imports them, with the manifest in `scripts/tex-contract/`. Context reads the source; Tex, in its own repository,
- * pins a published version. So a published version must mean one set of bytes, and the source must never drift from
- * what its version says:
+ * pins a published version.
  *
- *   `scripts/tex-contract/contract.json` records the version and a hash of every file in the two folders. A change to
- *   either folder fails this check until the version in `scripts/tex-contract/package.json` is bumped and
- *   `--write` records the new hash, so every contract change is a new version Tex can choose to take.
+ * NO PULL REQUEST CARRIES A VERSION. A number or a fingerprint saved in the repository made any two contract changes
+ * conflict, so the version is worked out from git instead: `BASE`, plus one for every commit since then that touched
+ * either folder. Every commit on main therefore has exactly one version, publishing and the gateway's deploy work out
+ * the same one from the same commit, and a later commit never has a lower one. The version in
+ * `scripts/tex-contract/package.json` stays `0.0.0` and is filled in only in the packed copy.
  *
- *   node scripts/tex-contract.mjs             check the source against the recorded version and hash
- *   node scripts/tex-contract.mjs --write     record the hash for the version in package.json (refuses an unbumped change)
- *   node scripts/tex-contract.mjs --pack DIR  lay the package out in DIR, an empty folder, as `npm publish` takes it
- *   node scripts/tex-contract.mjs --self-test
+ *   node scripts/tex-contract.mjs --version [REPO]  print the version of the commit checked out in REPO (default: here)
+ *   node scripts/tex-contract.mjs --pack DIR        lay the package out in DIR, an empty folder, as `npm publish` takes it
  *
- * Publishing is `publish-tex-contract.yml`, by hand, as for every package this repository ships.
+ * Both need the whole history (`fetch-depth: 0` in a workflow, `git fetch --unshallow` in a shallow clone).
+ * Publishing is `publish-tex-contract.yml`, by hand and from main only, as for every package this repository ships.
  */
 
-import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,75 +44,47 @@ export function contractFiles(source = SOURCE) {
   return out.sort();
 }
 
-/** One hash over every file's path and bytes. */
-export function contractHash(source = SOURCE) {
-  const hash = createHash("sha256");
-  for (const file of contractFiles(source)) {
-    hash.update(file);
-    hash.update("\0");
-    hash.update(readFileSync(join(source, file)));
-    hash.update("\0");
-  }
-  return hash.digest("hex");
-}
+/**
+ * Where counting starts: the last commit that carried a version, and that version. To move to a new minor or major,
+ * or if main's history is ever rewritten, name a newer commit here with a version above every published one.
+ */
+export const BASE = { commit: "be12997388d8dbc5ab519d0a6828bc4081e32d8c", version: "0.16.232" };
 
-const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
-
-/** What is wrong with the recorded state, or null. */
-export function verdict({ version, recorded, hash }) {
-  if (recorded.hash === hash && recorded.version === version) return null;
-  if (recorded.hash === hash) return `scripts/tex-contract/package.json says ${version}, but contract.json records ${recorded.version}. Run node scripts/tex-contract.mjs --write.`;
-  if (recorded.version === version) {
-    return `The contract changed (packages/shared/src/texContract or texShared) but its version is still ${version}. Bump the version in scripts/tex-contract/package.json, then run node scripts/tex-contract.mjs --write.`;
+/** The contract version of the commit checked out in `repo`. Throws, never guesses, when git cannot say. */
+export function contractVersion(repo = ROOT, base = BASE) {
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  if (git("rev-parse", "--is-shallow-repository") !== "false") {
+    throw new Error("The contract's version is counted from git history and this clone is shallow: use fetch-depth: 0, or git fetch --unshallow.");
   }
-  return `The contract changed and its version is now ${version}: run node scripts/tex-contract.mjs --write to record it.`;
-}
-
-function selfTest() {
-  const cases = [
-    [{ version: "0.1.0", recorded: { version: "0.1.0", hash: "a" }, hash: "a" }, false],
-    [{ version: "0.1.0", recorded: { version: "0.1.0", hash: "a" }, hash: "b" }, true],
-    [{ version: "0.1.1", recorded: { version: "0.1.0", hash: "a" }, hash: "b" }, true],
-    [{ version: "0.1.1", recorded: { version: "0.1.0", hash: "a" }, hash: "a" }, true],
-  ];
-  for (const [input, fails] of cases) {
-    if ((verdict(input) !== null) !== fails) throw new Error(`self-test: ${JSON.stringify(input)} should ${fails ? "fail" : "pass"}`);
+  try {
+    git("merge-base", "--is-ancestor", base.commit, "HEAD");
+  } catch {
+    throw new Error(`The contract's version is counted from ${base.commit.slice(0, 12)}, which is not in this commit's history. Merge main, or set BASE in scripts/tex-contract.mjs if main was rewritten.`);
   }
-  console.log("tex-contract self-test passed");
+  // --full-history: whether a commit counts depends on that commit alone, so a later commit never counts fewer.
+  const changes = Number(git("rev-list", "--count", "--full-history", `${base.commit}..HEAD`, "--", ...FOLDERS.map((folder) => `:(top)packages/shared/src/${folder}`)));
+  const [major, minor, patch] = base.version.split(".").map(Number);
+  return `${major}.${minor}.${patch + changes}`;
 }
 
 function pack(dir) {
   if (existsSync(dir) && readdirSync(dir).length > 0) throw new Error(`${dir} is not empty`);
+  const version = contractVersion();
   mkdirSync(dir, { recursive: true });
   for (const folder of FOLDERS) cpSync(join(SOURCE, folder), join(dir, folder), { recursive: true });
-  for (const file of ["package.json", "README.md"]) cpSync(join(MANIFEST, file), join(dir, file));
+  const manifest = { ...JSON.parse(readFileSync(join(MANIFEST, "package.json"), "utf8")), version };
+  writeFileSync(join(dir, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  cpSync(join(MANIFEST, "README.md"), join(dir, "README.md"));
   cpSync(join(ROOT, "LICENSE"), join(dir, "LICENSE"));
-  console.log(`Packed ${readJson(join(MANIFEST, "package.json")).name} into ${dir}: ${contractFiles(dir).length} files.`);
+  console.log(`Packed ${manifest.name}@${version} into ${dir}: ${contractFiles(dir).length} files.`);
 }
 
 function main(argv) {
-  if (argv.includes("--self-test")) return selfTest();
-  const at = argv.indexOf("--pack");
-  if (at !== -1) return pack(argv[at + 1]);
-  const version = readJson(join(MANIFEST, "package.json")).version;
-  const recordedPath = join(MANIFEST, "contract.json");
-  const recorded = readJson(recordedPath);
-  const hash = contractHash();
-  if (argv.includes("--write")) {
-    if (recorded.version === version && recorded.hash !== hash && recorded.hash !== "") {
-      console.error(verdict({ version, recorded, hash }));
-      process.exit(1);
-    }
-    writeFileSync(recordedPath, `${JSON.stringify({ version, hash }, null, 2)}\n`);
-    console.log(`Recorded @supa-media/tex-contract ${version}: ${hash.slice(0, 12)}.`);
-    return;
-  }
-  const wrong = verdict({ version, recorded, hash });
-  if (wrong !== null) {
-    console.error(wrong);
-    process.exit(1);
-  }
-  console.log(`OK: the contract is @supa-media/tex-contract ${version} (${contractFiles().length} files, ${hash.slice(0, 12)}).`);
+  const [command, dir] = argv;
+  if (command === "--version") return console.log(contractVersion(dir));
+  if (command === "--pack" && dir) return pack(dir);
+  console.error("usage: tex-contract.mjs --version [REPO] | --pack DIR");
+  process.exit(2);
 }
 
 if (process.argv[1] && statSync(process.argv[1]).isFile() && fileURLToPath(import.meta.url) === process.argv[1]) main(process.argv.slice(2));

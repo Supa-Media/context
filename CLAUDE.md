@@ -253,7 +253,7 @@ What stays here is Context's side: the door Tex calls (`texMcpDoor` and the
 grants and holds in the control plane, and the app's Tex panel as a client.
 Every shape the two share is in `packages/shared/src/texContract`, published
 as `@supa-media/tex-contract`; a change to the door changes the contract in
-the same pull request and publishes a new version. `tex_dev` stays in the MCP
+the same pull request, which carries no version: publishing counts it. `tex_dev` stays in the MCP
 catalogue and forwards to Tex's Worker.
 
 **Try changes in a sandbox, merge what won**: a code change is tried on its

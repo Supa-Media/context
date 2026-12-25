@@ -65,7 +65,20 @@ Context's own copies of the schedule (`texDreams`, `texHeartbeats`, `texHousekee
 
 The shapes Tex and Context share live in `packages/shared/src/texContract`, published as `@supa-media/tex-contract`. Context's gateway imports the workspace source. Tex's repository pins a version.
 
-A change to the door changes the contract in the same pull request and publishes a new version. A contract change must work with the previous release, since the two Workers deploy on their own clocks. `scripts/tex-contract.mjs` in the fast guards fails a change to the contract until its version is bumped.
+A change to the door changes the contract in the same pull request, and publishing it makes a new version. A contract change must work with the previous release, since the two Workers deploy on their own clocks.
+
+### The contract's version is counted, never carried (2026-12-24)
+
+Decided by Dev2. A pull request that changes the contract saves no version number and no fingerprint. Both used to sit in two small files that every contract change rewrote, so two unrelated changes always conflicted and had to merge one at a time.
+
+`scripts/tex-contract.mjs --version` works it out from git: a fixed starting commit and version, plus one for every commit since that touched `texContract` or `texShared`. Publishing and the gateway's deploy run it on the commit they ship. So one version still means one set of files, `/health` still says which one production serves, and Tex still pins an exact one.
+
+- The version in `scripts/tex-contract/package.json` stays `0.0.0`. The packed copy gets the real one.
+- It needs the whole history, so those jobs check out with `fetch-depth: 0`. A shallow clone, or a history without the starting commit, is refused rather than guessed at.
+- Only main is published, because a branch can count to a number main also reaches.
+- What a contract file holds is written at the top of that file, never in a list by version in the package's README, which conflicted the same way.
+
+Reversing it brings the conflicts back. `scripts/tex-contract/version.test.mjs` fails if a number is saved again, if two branches from one commit cannot merge, or if a later commit could get a lower version.
 
 Each side's `/health` names the contract version it was built with, and never a setting's value. A deploy that needs a version the other side does not yet run waits for that side's `/health` to report it. If the wait times out, the deploy fails and the old version keeps running. It never deploys anyway.
 
