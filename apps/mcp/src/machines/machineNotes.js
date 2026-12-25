@@ -10,7 +10,7 @@
  * (`workspaceStore/createNote.js`), and a save's backup copy is only the gateway's to write.
  *
  * WHAT IT HOLDS. `computerNote` builds the text from a short list of the row's fields, each an enum, a whole number
- * or a string that passes its own pattern: name, owner's handle, system, memory, cores, runner, `when`, `bots`,
+ * or a string that passes its own pattern: name, owner's handle, system, memory, cores, runner, `when`, `bots`, `only_for_bots`,
  * slots. Nothing else of the row can reach it: not the public key, a grant, a pairing or sign-in code, an address,
  * the folders, the owner's id, the chats' rules or anything of a run (`machineNotes.test.mjs`).
  *
@@ -102,6 +102,7 @@ export function computerNote(machine, { owner = null } = {}) {
     ...(runner !== null ? [`runner: ${quoted(runner)}`] : []),
     `when: ${WHEN.includes(machine.when) ? machine.when : "always"}`,
     `bots: ${BOTS.includes(machine.bots) ? machine.bots : "none"}`,
+    ...(machine.dedicated === true ? ["only_for_bots: true"] : []),
     ...(Number.isSafeInteger(slots) && slots >= 1 && slots <= 64 ? [`slots: ${slots}`] : []),
     "---",
     "",

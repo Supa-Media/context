@@ -21,7 +21,9 @@
  *
  *   machines.admit(id, { bot: { ownerId, name? }, tool, folder }, online)
  *     → null when the bot's run may start now, else `{ code }`: `botsNotAllowed`
- *       (the owner did not lend it to this bot), `off` (`when` is never, or is
+ *       (the owner did not lend it to this bot), `needsSecrets` (asked with
+ *       `dedicated: true`, and it is not a computer only for this owner's
+ *       bots), `off` (`when` is never, or is
  *       away on a runner that can't tell), `offline`, `runnerTooOld` (its
  *       runner takes no bot run), then the codes every job gets (`not_ready`,
  *       `plan_limit`, `tool`, `folder`, `busy`, `limit_day`, `limit_week`,
@@ -31,7 +33,8 @@
  *   machinesForBot(machines, online, bot, want?) → [{ id, name, ownerId, tool }]
  *     `machines` is this store, `online(id)` whether a runner is connected,
  *     `bot` is `{ ownerId, name? }`, `want` is `{ machineId?: "any" | <id>,
- *     tool?: "claude" | "codex", folder?: string, onlyOwn?: boolean }` (any machine, the first of
+ *     tool?: "claude" | "codex", folder?: string, onlyOwn?: boolean,
+ *     dedicated?: boolean }` (any machine, the first of
  *     its tools that admits, the `@work` folder). The machines that would
  *     admit the bot now, by id; empty when none would. Any means any the
  *     bot's owner owns: a colleague's is picked only when it is named,
@@ -170,6 +173,13 @@ export const WHEN = Object.freeze(["never", "away", "always"]);
 export const BOTS = Object.freeze(["none", "mine", "workspace"]);
 const whenOf = (value) => (WHEN.includes(value) ? value : "always");
 const botsOf = (value) => (BOTS.includes(value) ? value : "none");
+/**
+ * Whether a computer is only for `ownerId`'s own bots: its owner said so, it is that same person's, and it is lent to
+ * nobody. Read from this row alone, never from what a runner says of itself.
+ */
+export const dedicatedTo = (machine, ownerId) => machine?.dedicated === true && machine.bots === "mine" && machine.ownerId === ownerId;
+/** Whether anybody but its owner may send a computer work from a chat. */
+const lentToChat = (chats) => Object.values(chats).some((rule) => rule.who !== "owner");
 /** A stored row as read: one saved before `when` and `bots` existed reads as always and none. */
 const rowOf = (row) => ({ ...row, when: whenOf(row.when), bots: botsOf(row.bots) });
 
@@ -203,7 +213,7 @@ export function machinesForBot(machines, online, rawBot, want = {}) {
     if (named !== null && machine.id !== named) continue;
     if ((named === null || want.onlyOwn === true) && machine.ownerId !== bot.ownerId) continue;
     const tools = want.tool === undefined || want.tool === null ? machine.tools : [want.tool];
-    const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER }, online(machine.id) === true) === null);
+    const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER, dedicated: want.dedicated === true }, online(machine.id) === true) === null);
     if (tool !== undefined) picked.push({ id: machine.id, name: machine.name, ownerId: machine.ownerId, tool });
   }
   return picked;
@@ -310,6 +320,8 @@ function machineOf(raw, previous = null) {
     // The owner's alone, from the app's settings; a pairing never brings them (`add` drops them).
     when: whenOf(pick("when", "always")),
     bots: botsOf(pick("bots", "none")),
+    // Only while it is lent to nobody else: lending it to a chat or to every bot turns this off, and it stays off.
+    ...(pick("dedicated", false) === true && botsOf(pick("bots", "none")) === "mine" && !lentToChat(chats) ? { dedicated: true } : {}),
     // Never from the app's settings: only `raise` below sets it, for one day.
     raise: raiseOf(base.raise ?? null),
     // Never from the app's settings either: only `signIn` below sets it.
@@ -324,7 +336,7 @@ function machineOf(raw, previous = null) {
 }
 
 /** Settings an owner or editor may change from the app; everything else is the pairing's or the runner's. */
-const SETTABLE = new Set(["name", "folders", "tools", "limits", "computerUse", "trustedRepos", "chats", "goodAt", "when", "bots"]);
+const SETTABLE = new Set(["name", "folders", "tools", "limits", "computerUse", "trustedRepos", "chats", "goodAt", "when", "bots", "dedicated"]);
 /** Settings that are one of a few words: any other value is refused, never read as the default. */
 const WORDS = { when: WHEN, bots: BOTS };
 /** A mail-only device's settings: its name only. Nothing an owner sets turns one into a computer Tex sends jobs to. */
@@ -372,6 +384,12 @@ export function workspaceMachines(sql, deps = {}) {
     /** Every run kept for a job, whoever asked for it and on whichever computer. */
     /** Whether a run here, live or ended, was handed the grant with this hash: written before the runner is sent it. */
     grantGiven: (hash) => all(sql.exec("SELECT 1 AS yes FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? LIMIT 1", hash)).length > 0,
+    /** The bot's own turn the run holding this grant is, `{bot, id, tools}`; null for any other run, and once it has ended. */
+    turnGiven(hash) {
+      const [held] = all(sql.exec("SELECT row FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? AND state != 'ended' LIMIT 1", hash));
+      const { bot, turn } = held === undefined ? {} : JSON.parse(held.row);
+      return turn === undefined ? null : { bot, id: turn.id, tools: turn.tools };
+    },
     runsOfJob: (jobId) => (typeof jobId === "string" && ID.test(jobId) ? all(sql.exec("SELECT row, state FROM ws_machine_runs WHERE job = ?", jobId)).map(runOf) : []),
     list: () => all(sql.exec("SELECT row FROM ws_machines WHERE gone = 0 ORDER BY id")).map((row) => rowOf(JSON.parse(row.row))),
 
@@ -383,7 +401,7 @@ export function workspaceMachines(sql, deps = {}) {
       const existing = get(fields.id);
       if (existing && (existing.ownerId !== fields.ownerId || existing.publicKey !== fields.publicKey)) throw new MachineRefused("bad_machine", "a machine's owner and key never change");
       // Lending is its owner's own choice in the app, never the pairing's: a pairing that names them changes nothing.
-      const { when: _when, bots: _bots, ...paired } = fields;
+      const { when: _when, bots: _bots, dedicated: _dedicated, ...paired } = fields;
       // A new machine counts as seen when it is added, so one that never connects still leaves on time.
       return save(machineOf(existing ? paired : { ...paired, seenAt: now() }, existing));
     },
@@ -397,7 +415,11 @@ export function workspaceMachines(sql, deps = {}) {
         if (!settable.has(key)) throw new MachineRefused("bad_setting", key);
         if (Object.hasOwn(WORDS, key) && !WORDS[key].includes(patch[key])) throw new MachineRefused("bad_setting", key);
       }
-      return save(machineOf(patch, machine));
+      if (patch?.dedicated !== undefined && typeof patch.dedicated !== "boolean") throw new MachineRefused("bad_setting", "dedicated");
+      const next = machineOf(patch, machine);
+      // Refused, never quietly dropped: it is lent to somebody, and that ends first.
+      if (patch?.dedicated === true && next.dedicated !== true) throw new MachineRefused("lent", "dedicated");
+      return save(next);
     },
 
     /** The owner's "more time today": added to today's limit, gone tomorrow. `minutes` from 1 to a day. */
@@ -508,6 +530,8 @@ export function workspaceMachines(sql, deps = {}) {
       if (isBot) {
         // Lending to bots is the owner's own yes: none, their own bots, or every bot of the workspace.
         if (bot === null || machine.bots === "none" || (machine.bots === "mine" && !own)) return { code: "botsNotAllowed" };
+        // A run that leans on the computer's own sign-ins, or on a longer grant, goes nowhere else (`machineRunGate.js`).
+        if (ask.dedicated === true && !dedicatedTo(machine, bot.ownerId)) return { code: "needsSecrets" };
       } else if (!own) {
         if (!rule) return { code: "rule" };
         if (rule.who === "owner" || (Array.isArray(rule.who) && !rule.who.includes(ask.askerId))) return { code: "rule" };

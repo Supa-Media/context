@@ -152,6 +152,13 @@ const FLAGS = Object.freeze({
     expires: "2026-12-31",
     defaultOn: true,
   },
+  "console.growth-page": {
+    label: "New Growth page",
+    description: "The staff console's Growth page answers whether we are growing, where people come from, whether they stay and where they stop, with one list of people to follow up with. On for everyone who can open the console; set its console row to off for the page before it.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    defaultOn: true,
+  },
   "design.kit-loading": {
     label: "One shared loading state",
     description: "A screen that waits draws the kit's Loading: quiet for the first second, then a spinner and what is happening, centred in a waiting pane. On for everyone; set its console row to off to show the words at once, at the side, as before.",
@@ -304,13 +311,15 @@ const FLAGS = Object.freeze({
   },
   // One kind of bot (SUPA-367): off for everyone, on for staff. docs/decisions/app-and-console/one-kind-of-bot.md
   "bots.engine-choice": { label: "Choose what answers", description: "A person or a bot picks the engine that answers (Claude Code, Codex, Antigravity or our models), on their own plan. Off: today's engine.", added: "2026-12-24", expires: "2026-12-31", staff: true },
-  // Off for staff too (Seyi, 2026-12-24: "Merge off now, QA before on"). `staff: true` only after QA passes the folder
-  // a colleague's bot is held in, and the screens score 85 or more against the design.
-  "bots.own-computers": { label: "Answer on your own computer", description: "A turn may run on a computer the same person owns, with the cloud as the backup. Off: turns stay in the cloud.", added: "2026-12-24", expires: "2026-12-31" },
+  "bots.own-computers": { label: "Answer on your own computer", description: "A turn may run on a computer the same person owns, with the cloud as the backup. Off: turns stay in the cloud.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  // Off for staff too, and it needs `bots.own-computers`: Bug Basher's review and the owner's yes come before `staff: true`.
+  "bots.dedicated-computers": { label: "A server only for your bots", description: "A person can mark a computer of theirs as only for their bots. A bot that needs a repository or saved secrets may then run there on the computer's own sign-ins, for two hours at most. Off: such a bot stays in the cloud.", added: "2026-12-25", expires: "2027-01-01" },
   "bots.one-home": { label: "One home for Tex and bots", description: "Tex and the bots a person makes keep the same files in the same places. Off: each keeps today's.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "bots.on-tex": { label: "Bots on Tex's system", description: "A bot whose card says system: tex runs on Tex's graph, and the bots list and bot page show the new controls. Off: every bot stays on the bot runner, whatever its card says.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  "bots.turns-on-computers": { label: "A bot's own turns on a computer", description: "A bot on Tex whose card says runs_on: computer thinks there. Off: the bot runner starts it there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
   "bots.work-list": { label: "One work list", description: "A bot's threads and Tex's long jobs are one list, kept by the orchestrator. Off: today's threads and jobs.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "tex.no-group-lending": { label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  "tex.group-roster": { label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);

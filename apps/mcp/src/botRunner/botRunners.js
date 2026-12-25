@@ -15,12 +15,13 @@ import { readNoteForGateway } from "../tools/dispatch.js";
 import { listMeta } from "../vault/entries.js";
 import { environmentOf } from "./environment.js";
 import { environmentSignInFacts, environmentSignInsOn, ownSignInPresent } from "./environmentSignIns.js";
+import { dedicatedOn } from "../machines/ownComputers.js";
 import { environmentNeedsSecrets } from "./machineRunGate.js";
-import { cardOnTex } from "./onTex.js";
+import { cardOnOurModels } from "./onTex.js";
 import { runnerBound } from "./runnerClient.js";
-import { boxPropsOf } from "./texBotCard.js";
+import { boxPropsOf, helperComputerOf } from "./texBotCard.js";
 
-const { boxFor, fallbacksOf, runSettings, runsOnComputer } = botRunner;
+const { boxFor, fallbacksOf, runSettings } = botRunner;
 /** The tools a helper can be started with in a bot's box; Antigravity can't be messaged or stopped there. */
 const BOX_ENGINES = ["claude-code", "codex"];
 const INTERNET = { full: "full", allowlist: "listed", none: "none" };
@@ -29,7 +30,7 @@ const INTERNET = { full: "full", allowlist: "listed", none: "none" };
 async function environmentRunner({ store, session, env, bot, card, picked, settings }) {
   const { environment } = picked;
   // The gate `tex_bot_box` holds a start to: any other card has its box to itself, and Tex starts nothing in it.
-  const open = cardOnTex(card) && flagOn(session, "bots.grant-per-run");
+  const open = cardOnOurModels(card) && flagOn(session, "bots.grant-per-run");
   // The tools the box itself would pick from.
   const lines = boxPropsOf(card.props);
   const chain = [runSettings(lines), ...fallbacksOf(lines)].map(({ harness }) => harness);
@@ -66,11 +67,14 @@ export async function botRunners({ store, session, env, bot, card }, { readNote 
   const settings = runSettings(card.props);
   const picked = await environmentOf(card, { store, session, readNote });
   const box = await environmentRunner({ store, session, env, bot, card, picked, settings });
-  if (!runsOnComputer(card.props) || settings.computer === null || !flagOn(session, "bots.own-computers")) return [box];
-  const answer = await callWorkspace(env, session.workspaceId, "ws.machine.runners", { bot: { ownerId: session.actorUserId, name: bot }, machineId: settings.computer });
+  const machineId = helperComputerOf(card.props);
+  if (machineId === null || !flagOn(session, "bots.own-computers")) return [box];
+  const answer = await callWorkspace(env, session.workspaceId, "ws.machine.runners", { bot: { ownerId: session.actorUserId, name: bot }, machineId });
   if (answer?.ok !== true) throw new Error("computers unread");
-  // The rules a start on a computer is held to (`machines/botHelpers.js`): no secret goes there, and never a colleague's for `only_my_computers`.
+  // The rules a start on a computer is held to (`machines/botHelpers.js`): no secret goes there, so a
+  // bot that needs one is offered only a computer kept for its person's bots, and never a colleague's for `only_my_computers`.
   const barred = picked.skip ? "badEnvironment" : (await environmentNeedsSecrets(store, picked.environment, { list: listVault })) ? "needsSecrets" : null;
   const computers = settings.onlyMyComputers ? answer.runners.filter((runner) => runner.mine) : answer.runners;
-  return [...computers.map(({ mine: _mine, ...runner }) => (barred === null ? runner : { ...runner, closed: barred })), box];
+  const open = (dedicated) => barred === null || (barred === "needsSecrets" && dedicated === true && dedicatedOn(session));
+  return [...computers.map(({ mine: _mine, dedicated, ...runner }) => (open(dedicated) ? runner : { ...runner, closed: barred })), box];
 }

@@ -8,7 +8,7 @@
  */
 
 import nodeRunner from "../../../../packages/shared/src/texContract/nodeRunner.cjs";
-import { botMachineOrder, botOf, WORK_FOLDER } from "./machines.js";
+import { botMachineOrder, botOf, dedicatedTo, WORK_FOLDER } from "./machines.js";
 import { takesNode } from "./nodeRuns.js";
 
 const { runnerId } = nodeRunner;
@@ -53,6 +53,8 @@ function runnerFor(machines, machine, bot, online) {
     closed,
     // Whether the bot's own person owns it: for the gateway, never sent on.
     mine: own,
+    // Whether it is only for that person's bots, by its row: for the gateway too, and never sent on.
+    dedicated: dedicatedTo(machine, bot.ownerId),
   };
 }
 

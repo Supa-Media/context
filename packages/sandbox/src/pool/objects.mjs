@@ -22,11 +22,11 @@
  *     caller puts in it, reads as another kind's;
  *   - a stand-in makes ids by name only. By id text (`idFromString`) or with no name (`newUniqueId`) the runtime
  *     leaves `state.id.name` undefined and the object could not tell its kind, so neither is offered: both throw;
+ *   - a kind's own class is told its own name, with no kind in front (`ownState`), so one that checks a caller by its name
+ *     (a bot's store, a person's Tex) does here what it does in production;
  *   - one name is its kind on its own (`WHOLE_NAMES`): the credit rest's one object, which Tex's Worker reaches by the
  *     name it always used, with no stand-in there. It holds no separator, so no other kind can be asked for it;
  *   - the runtime also leaves it undefined past 1,024 bytes, so a longer name is refused where it is made;
- *   - the kind's own class sees the name its caller asked for in `state.id.name`, never the kind before it, because
- *     some of them check it;
  *   - an object reached past the stand-ins with no kind in its name runs nothing, writes nothing, and is dropped
  *     from memory at once, so it cannot go on refusing a caller that does name it.
  *
@@ -167,6 +167,28 @@ export function objectsEnv(env, bindings) {
 }
 
 /**
+ * `state` as the kind's own class would have been handed it: `id.name` is the object's own name, with no kind in front.
+ * A class may ask its name whether a caller is really its own (`botStore.js`, `workspaceStore/texHost.js`), and with the
+ * kind left on it refused everyone. Everything else is the runtime's own, called on the real state, which refuses any other.
+ */
+export function ownState(state, name) {
+  const real = state.id;
+  if (real.name === name) return state;
+  const id = { name, toString: () => real.toString(), equals: (other) => other === id || real.equals(other) };
+  const bound = new Map();
+  return new Proxy(state, {
+    get(target, key) {
+      if (key === "id") return id;
+      const value = Reflect.get(target, key, target);
+      if (typeof value !== "function") return value;
+      if (!bound.has(key)) bound.set(key, value.bind(target));
+      return bound.get(key);
+    },
+    set: (target, key, value) => Reflect.set(target, key, value, target),
+  });
+}
+
+/**
  * The one class. `classes` is `{ Kind: Class }`, each class as it would have been exported on its own; `adapt` is
  * what the entry lays over the env every object runs on (`objectsEnv`, and the pool adapter on a pooled preview).
  * Every kind is reached by `fetch`, its own alarm and its own hibernating sockets; a kind with any other public
@@ -245,24 +267,6 @@ export function previewObjectsClass(classes, adapt = (env) => objectsEnv(env)) {
       if (typeof inner[handler] === "function") return inner[handler](ws, ...rest);
     }
   };
-}
-
-/**
- * `state` as the kind's own class would have been handed it in a namespace of its own: `state.id.name` is the name its
- * caller asked for, without the kind. WorkspaceStore and BotStore check that name against the owner a call names and
- * refuse any other, so with the kind left in it every call to a person's Tex on a preview was refused. Everything else
- * is the runtime's own object, its methods called on itself: a native method refuses any other `this`.
- */
-function ownState(state, name) {
-  const real = state.id;
-  const id = { name, toString: () => real.toString(), equals: (other) => real.equals(other === id ? real : other) };
-  return new Proxy(state, {
-    get(target, prop) {
-      if (prop === "id") return id;
-      const value = Reflect.get(target, prop, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
 }
 
 /** The names a built Worker bundle exports (esbuild's closing `export { a, b as c };`), read as text only. */

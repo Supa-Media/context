@@ -19,6 +19,7 @@ import { chart, seatOf } from "../positionMail.js";
 import { texInboxIn } from "../texInbox.js";
 import { MAIL_ROW_TABLES as T } from "./schema.js";
 import { all } from "./walk.js";
+import { hasTable } from "../hasTable.js";
 
 const { mailName } = mail;
 const { cardMailName } = botFolders;
@@ -49,7 +50,7 @@ export function seatsOf(sql) {
 
 /** The handles this object has seen people sign comments with, by account (`commentPings.js`); [] where it kept none. */
 export function handlesKept(sql) {
-  if (all(sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ws_comment_people'")).length === 0) return [];
+  if (!hasTable(sql, "ws_comment_people")) return [];
   // full-scan-ok: one short row per person in the workspace
   return all(sql.exec("SELECT handle, user_id FROM ws_comment_people")).map((row) => ({ handle: `@${String(row.handle).replace(/^@/, "")}`, account: row.user_id }));
 }

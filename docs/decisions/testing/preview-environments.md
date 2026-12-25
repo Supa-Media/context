@@ -116,7 +116,7 @@ A preview is a separate world, not a view onto staging or production.
   `isIsolatedPreview`, and `previewSharedKey.test.ts` fails if either stops.
   What it costs: a preview cannot show a bug where one workspace's key is used
   on another's bucket, because there it works. When Cloudflare refuses, the
-  deploy log names the call and Cloudflare's codes.
+  deploy log names the call, Cloudflare's codes and its message, scrubbed.
 - **Analytics Engine datasets end in `_preview`.** Each is the staging name
   with `_preview` in place of `_staging`.
 - **Workflows end in `-pr<N>`**, such as `job-run-pr<N>`.
@@ -307,6 +307,19 @@ the run on anything left. A preview deploy that finishes after its pull request
 closed deletes the preview again at its last step, so a sweep that ran mid
 deploy cannot be undone by it.
 
+**A refused storage key says why (2026-12-24, SUPA-225).** That day several
+previews had room but failed because Cloudflare refused them a storage key, and
+the code kept only "refused". A cap on keys per account is suspected, not
+confirmed. So a preview records Cloudflare's status, code and message after our
+own code, in the error field it already had, and the shared key's step answers it too (no new Convex function or field;
+`lib/managedProvisioningFns/refusal.ts`), the setup step prints them,
+and each cleanup prints how many keys the account holds. Production and staging
+keep our own code only, because Cloudflare's text can name an account. The
+workflow log is public, so `publicRefusal` in `packages/sandbox/src/seed.mjs`,
+which is main's copy, removes names, ids and key-like text whatever the branch's
+code answers. Tests: `previewRefusal.test.ts`, `seed.test.mjs` and
+`teardown.test.mjs`.
+
 **The ceiling is 45 because of Durable Object classes.** Each preview brings its
 own set of Durable Object classes, and the account allows about 500 of them. At
 about 45 previews the account is close to that limit, so a preview that would
@@ -368,9 +381,6 @@ the namespace.
   deploy reads off the gateway (Supa-Media/tex, `scripts/preview-credit-class.mjs`).
 - A stand-in over each binding gives ids by name only and prefixes its own kind, so a caller cannot name another
   kind's object. An object woken with no kind in its name runs nothing and is dropped from memory.
-- The kind's own class sees the name its caller asked for in `state.id.name`, without the kind. A person's Tex and a
-  bot's store check that name against the owner a call names; with the kind left in it, Tex could reach nobody's
-  chat or notes on a new preview (found on #1894's preview, 2026-12-25).
 - Production and staging never load the preview entry, and their bindings in the same file are not touched.
 
 **What it does not do.** A preview without Tex makes two namespaces: the gateway's and its emulators'. The emulators

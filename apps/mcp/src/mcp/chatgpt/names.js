@@ -22,6 +22,9 @@ const PHRASES = [
   ["write action mail, args { join }", "join_note_mail"],
   ["manage pair_device", "pair_device"],
   ["(manage area { bind_bot })", "(set_area with bind_bot)"],
+  // `set_area` here takes no webhook or bot_run (`operations.js`).
+  ["metric, bot, webhook, test_webhook,", "metric, bot, test_webhook,"],
+  ["name the bot (webhook.bot, or bot.name)", "name the bot in test_webhook"],
   ["manage area {", "set_area {"],
   ['manage project_authority { action: "chart" }', "read_organization"],
   ["(manage project_authority, action chart, lists yours)", "(read_organization lists yours)"],
@@ -118,6 +121,8 @@ export const REFUSAL_WORDS = [
   'a position you can see here; manage project_authority { action: "chart" } lists them',
   "for a position the chart gives you (manage project_authority, action chart, lists yours)",
   "Change who holds it in the chart (manage project_authority), or pass seat: null",
+  "pass owner, delegate, modes, approvals, metric, bot, webhook, test_webhook, bind_bot",
+  "invalid: name the bot (webhook.bot, or bot.name)",
 ];
 
 /** A refusal with those words in this endpoint's names; the tool it says to call again is the operation called. */
