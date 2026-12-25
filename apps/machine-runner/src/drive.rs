@@ -7,6 +7,8 @@
 //! Both start in their own process group so a cancel or a deadline stops
 //! everything the agent started, not only the tool.
 
+mod child;
+
 use crate::boxes::Boxed;
 use crate::busy::Watch;
 use crate::cli::CliEvent;
@@ -18,12 +20,12 @@ use crate::protocol::{
 };
 use crate::run::{deliver_text, interrupt_text, save_record, RunInput, RunRecord, Spent};
 use crate::state::State;
+use child::{kill_group, sigint, spawn, write_line, Place};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, Command};
+use tokio::io::AsyncWriteExt;
+use tokio::process::Child;
 use tokio::sync::mpsc;
 
 pub enum Driver {
@@ -412,95 +414,6 @@ fn now_ms() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
-}
-
-/// The environment's logins a run starts with, and its box on a server.
-type Place<'a> = (Option<&'a RunEnv>, Option<&'a Boxed>);
-
-fn spawn(
-    exe: &PathBuf,
-    args: &[String],
-    cwd: &PathBuf,
-    stdin: bool,
-    // Its complaints too, beside its events: Codex says there, and nowhere else, that a thread is gone.
-    stderr: bool,
-    env: Option<Vec<(String, String)>>,
-    (logins, boxed): Place<'_>,
-) -> std::io::Result<(Child, mpsc::Receiver<String>)> {
-    let mut cmd = match boxed {
-        Some(boxed) => boxed.command(exe, args, stdin, logins)?,
-        None => {
-            let mut cmd = Command::new(exe);
-            cmd.args(args).current_dir(cwd);
-            if let Some(env) = env {
-                cmd.env_clear().envs(env);
-            }
-            if let Some(logins) = logins {
-                logins.apply(&mut cmd);
-            }
-            cmd
-        }
-    };
-    cmd.stdin(if stdin { Stdio::piped() } else { Stdio::null() })
-        .stdout(Stdio::piped())
-        .stderr(if stderr {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .kill_on_drop(true);
-    #[cfg(unix)]
-    cmd.process_group(0);
-    let mut child = cmd.spawn()?;
-    let stdout = child.stdout.take().expect("piped stdout");
-    let (tx, rx) = mpsc::channel(256);
-    if let Some(stderr) = child.stderr.take() {
-        tokio::spawn(forward(stderr, tx.clone()));
-    }
-    tokio::spawn(forward(stdout, tx));
-    Ok((child, rx))
-}
-
-/// Stops the tool and everything it started.
-async fn kill_group(child: &mut Child) {
-    #[cfg(unix)]
-    if let Some(pid) = child.id() {
-        // SAFETY: signalling our own child's process group.
-        unsafe {
-            libc::killpg(pid as i32, libc::SIGKILL);
-        }
-    }
-    let _ = child.start_kill();
-    let _ = child.wait().await;
-}
-
-fn sigint(child: &Child) {
-    #[cfg(unix)]
-    if let Some(pid) = child.id() {
-        // SAFETY: signalling our own child.
-        unsafe {
-            libc::kill(pid as i32, libc::SIGINT);
-        }
-    }
-}
-
-async fn forward(from: impl tokio::io::AsyncRead + Unpin, to: mpsc::Sender<String>) {
-    let mut lines = BufReader::new(from).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        if to.send(line).await.is_err() {
-            break;
-        }
-    }
-}
-
-/// False when the tool no longer reads.
-async fn write_line(stdin: &mut Option<ChildStdin>, line: String) -> bool {
-    if let Some(s) = stdin.as_mut() {
-        if s.write_all(format!("{line}\n").as_bytes()).await.is_err() || s.flush().await.is_err() {
-            *stdin = None;
-        }
-    }
-    stdin.is_some()
 }
 
 fn written(took: bool) -> DeliveredState {
