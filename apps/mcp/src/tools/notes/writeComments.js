@@ -39,7 +39,7 @@ export async function commentsInSave(store, path, storedBody, content, options) 
 
 /**
  * What a save says when it left comments out, or changed them. Counts only, never a comment's words. `deletedWith` is
- * how this client deletes one, where that is not the six tools' `write`.
+ * how this client deletes one, where that is not the six tools' `write`: ChatGPT has `delete_comment`.
  */
 export function savedCommentLines(kept, deletedWith) {
   if (kept === null) return "";

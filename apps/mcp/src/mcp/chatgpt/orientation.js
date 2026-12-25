@@ -26,7 +26,6 @@ const NEXT_CALLS = {
   readMail: (path, mailbox) => `read_note { path: ${path}, mail: true, mailbox: ${mailbox} }`,
   sendMail: (path, mailbox, everyone) => `send_note_mail { path: ${path}, text, to, mailbox: ${mailbox} }, to "${everyone}" or a name.`,
   mailSentWith: "send_note_mail",
-  commentDeletedWith: "delete_comment",
 };
 
 export function explicitOrientation(tools) {

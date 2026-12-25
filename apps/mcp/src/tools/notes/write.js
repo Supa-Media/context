@@ -677,7 +677,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
         ? "\nfront matter: the opening --- line was missing, so it was put back; the properties above it would otherwise have been lost"
         : "") +
       savedMailLines(mailed.keptMail, mailed.mailPutBack, store.explicitToolContract?.next) +
-      savedCommentLines(commented.kept, options.commentDeletedWith ?? store.explicitToolContract?.next?.commentDeletedWith) +
+      savedCommentLines(commented.kept, options.commentDeletedWith ?? (store.explicitToolContract && "delete_comment")) +
       (publishedForLink
         ? " (published to this workspace so the link can open it; the answers note keeps its own visibility)"
         : "") +
