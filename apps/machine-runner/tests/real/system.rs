@@ -456,12 +456,17 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
         sh(&format!("kill {}", guard.id()));
         guard.wait().unwrap();
     }
-    // Without systemd there is no service file to say whose account it was.
+    // Without systemd, this tries it with no service file to say whose account it was.
     let mut forget = Command::new(bin);
     if !managed {
+        let _ = std::fs::remove_file("/etc/systemd/system/context-machine.service");
         forget.env("SUDO_USER", PERSON);
     }
-    assert!(forget.arg("forget").status().unwrap().success());
+    let forgot = forget.arg("forget").output().unwrap();
+    assert!(forgot.status.success(), "{forgot:?}");
+    // An account that was only guessed is not taken as the right one.
+    let said = String::from_utf8_lossy(&forgot.stdout);
+    assert_eq!(said.contains("may be left in"), !managed, "{said}");
     assert!(
         !kept.exists() && !boxed.exists(),
         "the conversations outlived the service"

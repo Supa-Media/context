@@ -473,6 +473,8 @@ export type PairStart = {
   publicKey: string;
   name: string;
   facts: MachineFacts;
+  /** Sent only when the runner's own system service pairs. Read once, as it is paired: a computer paired without it gets no bot's run, turn or helper and no login. */
+  service?: true;
 };
 
 export type PairStarted = {
