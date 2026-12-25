@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use aws_lc_rs::aead::{Aad, Nonce, RandomizedNonceKey, AES_256_GCM, NONCE_LEN};
+use context_connection::Owner;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -41,6 +42,10 @@ pub struct About {
     /// The ending, held back until the audio is in: the gateway takes no more
     /// words once the note is written.
     pub finalize: Option<Value>,
+    /// Whose meeting it is. It goes out on that person's connection and no
+    /// other, and with nobody named here it stays on this computer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<Owner>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

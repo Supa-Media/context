@@ -2,6 +2,7 @@
 //! carries an address or anything that was sent.
 
 use crate::entry::{Entry, Kind, Outcome, INVALID, UNAVAILABLE};
+use context_connection::Owner;
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderValue, AUTHORIZATION, CONTENT_TYPE};
 use reqwest::redirect::Policy;
@@ -15,15 +16,16 @@ const MAX_MESSAGE: usize = 500;
 
 pub const TIER_REFUSAL: &str = "This machine was approved for team-visible notes only. Filing a meeting would make it readable by everyone you share with, so it is holding them instead. Disconnect and connect it again, choosing to include private notes.";
 
-/// What this computer holds after a person connected it. All three come from one record, so a token cannot be sent to a
-/// gateway it was not minted for.
+/// What this computer holds after a person connected it. All of it comes from one record, so a token cannot be sent to a
+/// gateway it was not minted for, or with a meeting that is not its owner's.
 #[derive(Clone)]
 pub struct Grant {
     /// No trailing slash.
     pub base_url: String,
-    pub token: Option<String>,
+    pub token: String,
     /// What the gateway said it granted, not what was asked for.
     pub scope: Option<String>,
+    pub owner: Owner,
 }
 
 /// Whether a meeting sent on this grant is filed privately. Anything short of that, or silent about it, would publish it
@@ -87,7 +89,7 @@ fn route(entry: &Entry) -> Option<String> {
     }
 }
 
-pub fn post(http: &Client, grant: Option<&Grant>, entry: &Entry) -> Outcome {
+pub fn post(http: &Client, grant: &Grant, entry: &Entry) -> Outcome {
     let Some(route) = route(entry) else {
         return Outcome::Refused {
             status: None,
@@ -96,15 +98,10 @@ pub fn post(http: &Client, grant: Option<&Grant>, entry: &Entry) -> Outcome {
             by_gateway: false,
         };
     };
-    let credential = grant.and_then(|grant| {
-        let token = grant.token.as_ref()?;
-        let mut header = HeaderValue::from_str(&format!("Bearer {token}")).ok()?;
-        header.set_sensitive(true);
-        Some((grant, header))
-    });
-    let Some((grant, authorization)) = credential else {
+    let Ok(mut authorization) = HeaderValue::from_str(&format!("Bearer {}", grant.token)) else {
         return Outcome::unavailable("this machine is not connected to a context yet");
     };
+    authorization.set_sensitive(true);
     // Held and not parked: nothing un-parks a meeting, and connecting again puts this right.
     if !covers_meetings(grant.scope.as_deref()) {
         return Outcome::unavailable(TIER_REFUSAL);

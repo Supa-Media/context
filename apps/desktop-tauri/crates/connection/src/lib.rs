@@ -9,11 +9,13 @@
 
 mod connection;
 mod oauth;
+mod owner;
 mod record;
 mod store;
 
-pub use connection::{GatewayConnection, State, TokenSource};
+pub use connection::{Credential, GatewayConnection, State, TokenSource};
 pub use oauth::{Connector, OAuthError, Pending};
+pub use owner::Owner;
 pub use record::{gateway_base, grant_covers_meetings, ConnectionRecord};
 pub use store::{KeychainStore, MemoryStore, SecretStore};
 

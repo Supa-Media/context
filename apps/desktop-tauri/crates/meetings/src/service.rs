@@ -576,7 +576,9 @@ impl Service {
                 rejected: None,
             });
         }
-        self.queue.queue(session_id, kind, body, context)?;
+        let owner = self.controller.owner_of(session_id);
+        self.queue
+            .queue(session_id, kind, body, context, owner.as_ref())?;
         match kind {
             WriteKind::Finalize => self.queue.drain(),
             WriteKind::Session => self.queue.request_drain(),
