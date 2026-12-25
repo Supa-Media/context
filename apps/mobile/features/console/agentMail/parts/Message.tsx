@@ -9,7 +9,7 @@ import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { MailParty, MessageRow, PeopleMap } from "../data/types";
 import { shownName } from "../data/names";
-import { appOf, closedWords, closeReason, cutLong, handedTo, LONG, messageTime, nameOf, refusedWords, unsentWords } from "../data/words";
+import { appOf, closedWords, closeReason, cutLong, LONG, messageTime, nameOf, refusedWords, unsentWords } from "../data/words";
 import { Waiting } from "./Bits";
 import { AttachedFiles } from "./AttachedFiles";
 import { AppFace, MailFace } from "./Faces";
@@ -121,16 +121,6 @@ export function ClosedHere({ message, me, people, now, onOpenPage }: { message: 
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const reason = closeReason(message.text);
-  const handed = handedTo(message.text);
-  if (handed !== null) {
-    const at = messageTime(message.at, now);
-    const who = message.from === me ? "You" : nameOf(message.from, people);
-    return (
-      <View role="article" style={[styles.theirs, styles.handed]} testID="agent-mail-handed">
-        <MailWords quiet text={`${who} handed this to ${handed.href === null ? handed.name : `[${handed.name.replace(/[[\]]/g, "")}](${handed.href})`}${/^\d/.test(at) ? " at" : " ·"} ${at}`} onOpenPage={onOpenPage} />
-      </View>
-    );
-  }
   return (
     <View role="article" style={styles.theirs} testID="agent-mail-closed-here">
       <Text style={[styles.muted, { fontSize: look.meta, lineHeight: 18 }, reason !== null && styles.meta]}>{`${closedWords({ closed_by: message.from, reason: null }, me, people)} · ${messageTime(message.at, now)}`}</Text>
@@ -154,6 +144,5 @@ const makeStyles = (colors: Colors) =>
     name: { color: colors.text, fontWeight: "600", fontSize: pointerType.ui },
     muted: { color: colors.muted },
     files: { marginTop: space.x2 },
-    handed: { alignItems: "center" },
     wait: { marginTop: space.x2 },
   });

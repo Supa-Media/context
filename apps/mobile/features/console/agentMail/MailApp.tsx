@@ -62,7 +62,6 @@ import { ThreadPane, WriteBox } from "./parts/ThreadPane";
 import { TexPane } from "./parts/TexPane";
 import { AskRows, TopicRows } from "./parts/Topics";
 import { useAskActs } from "./parts/useAskActs";
-import { OpenTopicMenu } from "./parts/OpenTopicMenu";
 import { topicActs, useTurns } from "./parts/topicActs";
 import { usePromptAsks } from "./parts/usePromptAsks";
 import { useTopicPicks } from "./parts/useTopicPicks";
@@ -587,7 +586,6 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onPage={(next) => (next === null ? setPage(null) : openPage(setPage)(next))}
         onFull={(each) => ports.openFull(each)}
         onClose={() => (acts.markDone([open.thread], open.chat, chat), hide())}
-        menu={<OpenTopicMenu ports={ports} store={store} acts={acts} turns={turns} open={open} yours={yours} onGone={hide} />}
         offline={ports.offline}
         onUnsent={(id, what) => (what === "group" ? toggleInfo() : onUnsent(id, what))}
         onSend={waitingId(open.thread) !== null ? null : async (draft) => {

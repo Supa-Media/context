@@ -1,4 +1,4 @@
-/** Someone as a row: face, name and the position they hold, on one line. With `picked` it is a box to tick; with `chosen` it is the one of a list, checked at its end. */
+/** Someone as a row: face, name and the position they hold, on one line. With `picked` it is a box to tick. */
 
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -12,7 +12,7 @@ import type { MailParty } from "../data/types";
 import { MailFace } from "./Faces";
 import { useMailLook } from "./look";
 
-export function PartyRow({ party, onPress, picked, chosen, disabled = false, testID }: { party: MailParty; onPress: () => void; picked?: boolean; chosen?: boolean; disabled?: boolean; testID: string }) {
+export function PartyRow({ party, onPress, picked, disabled = false, testID }: { party: MailParty; onPress: () => void; picked?: boolean; disabled?: boolean; testID: string }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -20,7 +20,6 @@ export function PartyRow({ party, onPress, picked, chosen, disabled = false, tes
     <PressRow
       accessibilityLabel={[shownName(party), seatLine(party)].filter(Boolean).join(", ")}
       {...(picked === undefined ? {} : { role: "checkbox" as const, ariaChecked: picked })}
-      {...(chosen === undefined ? {} : { role: "radio" as const, ariaChecked: chosen })}
       disabled={disabled}
       onPress={onPress}
       radius={radii.card}
@@ -29,7 +28,7 @@ export function PartyRow({ party, onPress, picked, chosen, disabled = false, tes
       testID={testID}
     >
       {picked === undefined ? null : <View style={[styles.box, picked && styles.full]}>{picked ? <Icon name="check" size={12} color={colors.primaryLabel} /> : null}</View>}
-      <PartyWords party={party} end={chosen === true ? <Icon name="check" size={16} /> : null} />
+      <PartyWords party={party} />
     </PressRow>
   );
 }

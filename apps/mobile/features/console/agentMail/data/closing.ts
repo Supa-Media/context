@@ -5,10 +5,6 @@ import type { MailState } from "./held";
 import type { ChatRow, ThreadRow, ThreadsPage } from "./types";
 
 export const NOT_CLOSED = "That didn’t close. Try again in a moment.";
-export const NOT_HANDED = "That wasn’t handed over. Try again in a moment.";
-export const MAY_HAVE_HANDED = "No answer came back, so it may have been handed over. Look in their chat before you try again.";
-/** Handed over, and the topic would not close. */
-export const STILL_OPEN = (name: string) => `${name} has it now, but it’s still open here. Mark it done when you’re ready.`;
 export const NOT_REOPENED = "That didn’t open again. Try again in a moment.";
 
 const shutBy =
