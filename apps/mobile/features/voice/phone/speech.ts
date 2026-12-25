@@ -1,0 +1,29 @@
+/** Speaking a message in the phone app (SUPA-388): what it is handed, and what a recording is. */
+
+/** One finished recording, held in memory only. */
+export interface Spoken {
+  base64: string;
+  mimeType: string;
+  durationMs: number;
+}
+
+/** The person's own yes, and the way from a recording to its words. Absent where there is no account to ask. */
+export interface SpeechPort {
+  /** Whether this account has said yes to having what it says typed. Rejects when that can't be read. */
+  allowed: () => Promise<boolean>;
+  /** Keeps the yes on the account. Rejects when it did not save. */
+  allow: () => Promise<void>;
+  toText: (spoken: Spoken) => Promise<string>;
+}
+
+export type RecordingProblem = "denied" | "no-microphone";
+
+/** The phone's microphone, one recording at a time. */
+export interface PhoneRecorder {
+  /** Null once it is recording, or why it isn't. `onLost`: something took the microphone. */
+  start: (onLost: () => void) => Promise<RecordingProblem | null>;
+  /** Ends it, gives the microphone back, deletes the phone's copy and hands over what was said. */
+  finish: () => Promise<Spoken | null>;
+  /** Ends it and deletes it unheard. */
+  drop: () => Promise<void>;
+}

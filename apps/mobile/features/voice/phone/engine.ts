@@ -1,0 +1,92 @@
+/**
+ * Speaking a message in the phone app: record, then type. The meetings' own microphone module does the recording and
+ * the meetings' own service turns it into words, so nothing appears until the person stops. One press is one
+ * recording; it is never kept for later, so a failure means saying it again, and the words on screen say so.
+ */
+
+import type { DictationEngine, DictationHandlers } from "../engine";
+import type { PhoneRecorder, SpeechPort } from "./speech";
+
+/** The longest one press records. Past it the recording is typed as if Stop was pressed. */
+export const MOST_MS = 3 * 60_000;
+
+export interface PhoneEngine extends DictationEngine {
+  /** Type what was said so far, where something is being said: the app is leaving the screen. */
+  leave: () => void;
+}
+
+export function phoneEngine(recorder: PhoneRecorder, toText: SpeechPort["toText"]): PhoneEngine {
+  /** The press being heard. A callback from any other one is dropped, which is what makes Discard deaf. */
+  let press: { handlers: DictationHandlers; ready: Promise<boolean>; ending: boolean; timer?: ReturnType<typeof setTimeout> } | null = null;
+
+  const over = (mine: NonNullable<typeof press>) => {
+    clearTimeout(mine.timer);
+    if (press === mine) press = null;
+  };
+  const fail = (mine: NonNullable<typeof press>, why: Parameters<DictationHandlers["error"]>[0]) => {
+    const heard = press === mine;
+    over(mine);
+    if (heard) mine.handlers.error(why);
+  };
+  const finish = () => {
+    const mine = press;
+    if (mine === null || mine.ending) return;
+    mine.ending = true;
+    clearTimeout(mine.timer);
+    void (async () => {
+      if (!(await mine.ready)) return;
+      try {
+        const spoken = await recorder.finish();
+        const words = press === mine && spoken !== null ? await toText(spoken) : "";
+        if (press !== mine) return;
+        over(mine);
+        if (words !== "") mine.handlers.final(words);
+        mine.handlers.ended();
+      } catch {
+        fail(mine, "unreachable");
+      }
+    })();
+  };
+
+  return {
+    available: true,
+    unavailable: "",
+    open(handlers) {
+      const mine: NonNullable<typeof press> = { handlers, ending: false, ready: Promise.resolve(false) };
+      press = mine;
+      mine.ready = recorder
+        .start(() => {
+          if (press !== mine || mine.ending) return;
+          void recorder.drop();
+          fail(mine, "no-microphone");
+        })
+        .then(
+          (problem) => {
+            if (problem !== null) {
+              fail(mine, problem);
+              return false;
+            }
+            // Put away while the phone was still asking for the microphone.
+            if (press !== mine) {
+              void recorder.drop();
+              return false;
+            }
+            if (!mine.ending) mine.timer = setTimeout(finish, MOST_MS);
+            return true;
+          },
+          () => {
+            fail(mine, "no-microphone");
+            return false;
+          },
+        );
+    },
+    finalize: finish,
+    abandon() {
+      const mine = press;
+      if (mine === null) return;
+      over(mine);
+      void mine.ready.then((on) => (on && !mine.ending ? recorder.drop() : undefined));
+    },
+    leave: finish,
+  };
+}
