@@ -14,6 +14,7 @@ import { getMembership } from "../workspaceAuth";
 import { resolveAddressedUser } from "../identities";
 import { isLive } from "../shares/standing";
 import { liveEntryOf } from "../shares/entryNote";
+import { copyStale } from "../nodes/treeCopyStop";
 
 const SHARE_LIMIT = 1000;
 const ACCESS_LIMIT = 2000;
@@ -53,6 +54,8 @@ async function nodePath(ctx: QueryCtx, nodeId: Id<"nodes">): Promise<{ path: str
  */
 export async function noteSharedOutside(ctx: QueryCtx, workspaceId: Id<"workspaces">, path: string): Promise<boolean> {
   if (typeof path !== "string" || path === "") return true;
+  // Convex's copy of the tree and its shares is not kept once the copy has stopped, so share status cannot be confirmed.
+  if (await copyStale(ctx, workspaceId)) return true;
   const shares = await ctx.db
     .query("noteShares")
     .withIndex("by_workspace_status", (q) => q.eq("workspaceId", workspaceId).eq("status", "active"))

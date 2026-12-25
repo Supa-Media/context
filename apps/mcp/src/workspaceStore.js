@@ -107,7 +107,7 @@ import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceSto
 import { obligationsDue } from "./workspaceStore/obligations.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
-import { recordSeatSave } from "./workspaceStore/asks/seatSavers.js";
+import { recordSeatSave, seatLineKey } from "./workspaceStore/asks/seatSavers.js";
 import seatMail from "../../../packages/shared/src/mail.cjs";
 import { ownerName, texStoreStub, texTimers } from "./texStore/wire.js";
 import { TEX_MAIL_ALARM } from "./mail/deliver.js";
@@ -238,8 +238,9 @@ export class WorkspaceStore {
         this.store?.personWake?.noted();
         try {
           if (typeof key === "string" && key.startsWith("notes/") && change?.changed === true && change.bytes) {
-            const events = seatMail.parseMail(new TextDecoder().decode(change.bytes)).events.filter((event) => event.kind === "mail");
-            recordSeatSave(sql, key, change, events.map((line) => line.at + "|" + line.from), change.saver);
+            const text = new TextDecoder().decode(change.bytes);
+            const events = seatMail.parseMail(text).events.filter((event) => event.kind === "mail");
+            recordSeatSave(sql, key, change, events.map((line) => seatLineKey(text, line)), change.saver);
           }
         } catch {
           // Recording who saved never fails a write.

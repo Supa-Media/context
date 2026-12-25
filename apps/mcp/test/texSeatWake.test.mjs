@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { seedSeats } from "./orgSeats.mjs";
 import { at, line, note, workspace } from "./mailRowsFixture.mjs";
 import { texSeatWake, texSeatWakeOn, texSeats, writerMember } from "../src/workspaceStore/asks/texSeatWake.js";
+import { recordSeatSave, seatLineKey } from "../src/workspaceStore/asks/seatSavers.js";
+import mail from "../../../packages/shared/src/mail.cjs";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { texSitsFor } from "../src/workspaceStore/texAssistant.js";
@@ -43,7 +45,7 @@ async function office({ texSeat = true } = {}) {
   const store = { sql: space.sql, rows: space.rows, objects: space.objects, facts, mailBots: mailBots(space.sql), areaRoutines: { bots } };
   const asked = [];
   const woken = [];
-  const flags = { on: true, refuse: false };
+  const flags = { on: true, refuse: false, record: true };
   const wake = texSeatWake(store, {
     ask: async (workspaceId, path, owner, since, asks) => {
       asked.push({ path, owner, since, asks });
@@ -58,6 +60,14 @@ async function office({ texSeat = true } = {}) {
   const send = async (...more) => {
     lines = [...lines, ...more];
     await space.put(NOTE, note(lines));
+    if (flags.record !== false) {
+      const text = note(lines);
+      const events = mail.parseMail(text).events.filter((event) => event.kind === "mail");
+      for (const event of events) {
+        const account = writerMember(store, event.from);
+        if (account !== null) recordSeatSave(space.sql, "notes/" + NOTE + ".md", { changed: true, etag: "saved" }, [seatLineKey(text, event)], account);
+      }
+    }
     wake.noted("notes/" + NOTE + ".md", { changed: true });
   };
   const run = () => wake.run();
@@ -203,13 +213,14 @@ test("an ask for approval is not taken by Tex's inbox, so the seat run still wak
   assert.equal(w.asked.length, 1);
 });
 
-import { recordSeatSave } from "../src/workspaceStore/asks/seatSavers.js";
-
 test("the wake uses the account that saved the line, not the name written in the note", async () => {
   const w = await office();
+  w.flags.record = false;
   const saved = ask(20, "@mira");
   await w.send(saved);
-  recordSeatSave(w.space.sql, "notes/" + NOTE + ".md", { changed: true, etag: "e-saved" }, [at(20, DAY) + "|@mira"], "acct-jon");
+  const text = note([saved]);
+  const event = mail.parseMail(text).events.find((each) => each.kind === "mail");
+  recordSeatSave(w.space.sql, "notes/" + NOTE + ".md", { changed: true, etag: "e-saved" }, [seatLineKey(text, event)], "acct-jon");
   assert.deepEqual(await w.run(), ["acct-mira"]);
   assert.equal(w.asked.length, 1);
   assert.deepEqual(w.asked[0].asks, [{ at: at(20, DAY), from: "@mira", writer: "acct-jon" }]);
@@ -217,9 +228,12 @@ test("the wake uses the account that saved the line, not the name written in the
 
 test("a line saved by an account outside the workspace does not wake the seat", async () => {
   const w = await office();
+  w.flags.record = false;
   const saved = ask(20, "@mira");
   await w.send(saved);
-  recordSeatSave(w.space.sql, "notes/" + NOTE + ".md", { changed: true, etag: "e-outside" }, [at(20, DAY) + "|@mira"], "acct-casey");
+  const text = note([saved]);
+  const event = mail.parseMail(text).events.find((each) => each.kind === "mail");
+  recordSeatSave(w.space.sql, "notes/" + NOTE + ".md", { changed: true, etag: "e-outside" }, [seatLineKey(text, event)], "acct-casey");
   assert.deepEqual(await w.run(), []);
   assert.equal(w.asked.length, 0);
 });

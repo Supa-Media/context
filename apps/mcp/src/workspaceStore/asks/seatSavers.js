@@ -6,7 +6,7 @@
  * the gateway resolved) or by a staged row for the bytes about to be written
  * (a console save, staged before the write with the signed-in account).
  * Each new mail line is recorded with that account. A line with no record
- * keeps the earlier reading of the name written on it.
+ * is not used to wake a seat.
  *
  * Ids, marks and accounts only. Never a line's words.
  */
@@ -22,6 +22,13 @@ function init(sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS ws_tex_seat_line_savers (note_id TEXT NOT NULL, mark TEXT NOT NULL, account TEXT NOT NULL, PRIMARY KEY(note_id, mark))");
   sql.exec("CREATE TABLE IF NOT EXISTS ws_tex_seat_marks (note_id TEXT NOT NULL PRIMARY KEY, marks TEXT NOT NULL)");
   made.add(sql);
+}
+
+
+/** The key of one mail line: its time, its sender, and the line's own text, so a later line that reuses the time and sender is a different line. */
+export function seatLineKey(source, line) {
+  const body = typeof source === "string" && Number.isFinite(line?.start) && Number.isFinite(line?.end) ? source.slice(line.start, line.end) : "";
+  return String(line?.at ?? "") + "|" + String(line?.from ?? "") + "|" + body;
 }
 
 export function noteIdOfKey(key) {

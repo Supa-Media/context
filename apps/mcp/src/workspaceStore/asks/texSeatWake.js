@@ -40,7 +40,7 @@ import { TEX, texInboxIn } from "../texInbox.js";
 import { isConversation } from "../positionConversations.js";
 import { principalOf, texAssists } from "../principals.js";
 import { cardsIn } from "./looks.js";
-import { seatLineSaver } from "./seatSavers.js";
+import { seatLineKey, seatLineSaver } from "./seatSavers.js";
 
 const { parseMail, approvalOf } = mail;
 
@@ -184,7 +184,8 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
     if (!isMailNote(row?.path)) return [];
     const object = store.objects.get("notes/" + noteId + ".md");
     if (!object?.body) return [];
-    const lines = parseMail(new TextDecoder().decode(object.body)).events.filter((event) => event.kind === "mail");
+    const noteText = new TextDecoder().decode(object.body);
+    const lines = parseMail(noteText).events.filter((event) => event.kind === "mail");
     const newest = lines[lines.length - 1];
     if (newest === undefined) return [];
     const seen = all(sql.exec("SELECT last FROM ws_tex_seat_seen WHERE note_id = ?", noteId))[0]?.last ?? null;
@@ -211,9 +212,9 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
       if (typeof line.from !== "string" || line.from.toLowerCase() === "tex") continue;
       seats ??= texSeats(store);
       if (seats.size === 0) continue;
-      const savedBy = seatLineSaver(store.sql, noteId, markOf(line));
-      const writer = savedBy ?? writerMember(store, line.from);
-      if (writer === null) continue;
+      const savedBy = seatLineSaver(store.sql, noteId, seatLineKey(noteText, line));
+      if (savedBy === null) continue;
+      const writer = savedBy;
       if (savedBy !== null && !handlesKept(store.sql).some((each) => each.account === savedBy)) continue;
       for (const [owner, ids] of seats) {
         if (!targets.some((id) => ids.has(id))) continue;
