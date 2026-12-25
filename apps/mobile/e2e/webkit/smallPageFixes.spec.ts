@@ -54,6 +54,15 @@ test("Mail with nothing in it says so, in place of Chats", async ({ page }) => {
   await expect(page.getByTestId("agent-mail-rows")).not.toContainText("Chats");
 });
 
+test("an empty Mail being read again still says so", async ({ page }) => {
+  await page.goto(`${FIXTURE}phone-shell&at=mail&mail=again`);
+  await expect(page.getByTestId("phone-mail-empty")).toHaveText("No mail yet");
+  // The second read starts a second after it opens, and never ends.
+  await page.waitForTimeout(2_000);
+  await expect(page.getByTestId("phone-mail-empty")).toHaveText("No mail yet");
+  await expect(page.getByTestId("agent-mail-rows")).not.toContainText("Chats");
+});
+
 test("Mail still loading, or that did not load, is never called empty", async ({ page }) => {
   await page.goto(`${FIXTURE}phone-shell&at=mail&mail=failed`);
   await expect(page.getByTestId("agent-mail-rows")).toContainText("Chats", { timeout: 15_000 });

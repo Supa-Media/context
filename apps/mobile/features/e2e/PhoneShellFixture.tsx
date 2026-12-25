@@ -27,6 +27,7 @@ import { NO_GATEWAY, standInForTex } from "./phoneShellTex";
  * 2026-12-24. `at=mail` is its Mail tab over the made-up mail; anything else is the real `ConsoleFrame` on Notes, or on
  * the note `note` names. `talk=now` has a talk with Tex going on. `notes=8` is how many notes there are.
  * `mail=none` is Mail with nothing in it, `mail=slow` one still loading and `mail=failed` one that did not load.
+ * `mail=again` is `none`, asked for again a second after it opened, with no answer to that.
  */
 const WORKSPACE = "harbor-crew";
 
@@ -107,10 +108,19 @@ function InNotes() {
   );
 }
 
-/** The made-up mail, or a list with nothing in it, still loading or not loaded. */
+/** The made-up mail, or a list with nothing in it, still loading, not loaded or being read again. */
 function mailIn(state: string | undefined): FakeMail {
   if (state === undefined) return fakeMail();
   const mail = fakeMail({ threads: [] });
+  if (state === "again") {
+    let asked = 0;
+    const once: FakeMail["api"]["chats"] = (view, next) => (++asked === 1 ? mail.api.chats(view, next) : new Promise<never>(() => {}));
+    const live: FakeMail["live"] = (hear) => {
+      const back = setTimeout(() => hear({ t: "back" }), 1_000);
+      return () => clearTimeout(back);
+    };
+    return { ...mail, api: { ...mail.api, chats: once }, live };
+  }
   const chats = state === "slow" ? () => new Promise<never>(() => {}) : state === "failed" ? () => Promise.reject(new Error("made up")) : null;
   return chats === null ? mail : { ...mail, api: { ...mail.api, chats } };
 }

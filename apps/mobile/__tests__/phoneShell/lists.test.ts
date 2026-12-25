@@ -1,7 +1,10 @@
 import { describe, expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AskRow, ChatRow } from "../../features/console/agentMail/data/types";
+import { MailStore } from "../../features/console/agentMail/data/store";
+import type { AskRow, ChatRow, ChatsPage } from "../../features/console/agentMail/data/types";
+import { fakeMail } from "../../features/console/agentMail/fake/api";
+import { ME } from "../../features/console/agentMail/fake/people";
 import { mailRead, phoneMailLines } from "../../features/console/agentMail/parts/PhoneMailList";
 import { noteMenuItems } from "../../features/console/phoneShell/PhoneNoteMenu";
 
@@ -36,6 +39,8 @@ const chat = (name: string, last_at: string): ChatRow => ({ chat: name, with: []
 const ask = (id: string, from: string | null): AskRow => ({ ask: id, chat: from }) as unknown as AskRow;
 const draws = (lines: ReturnType<typeof phoneMailLines>) => lines.map((line) => (line.draw === "chat" ? `chat:${line.row.chat}` : line.draw === "ask" ? `ask:${line.ask.ask}` : line.draw === "head" ? line.words : line.draw));
 
+const nothing = { asks: [], waiting: 0, tex: false, pins: [], rows: [] };
+
 describe("the phone's Mail list", () => {
   const rows = [chat("old", "2026-12-20T10:00:00Z"), chat("new", "2026-12-24T10:00:00Z"), chat("never", "")];
   test("leads with what waits on the reader, then Tex, then the chats, newest first", () => {
@@ -57,7 +62,6 @@ describe("the phone's Mail list", () => {
     expect(draws(phoneMailLines({ asks: [], waiting: 0, tex: false, pins: [rows[0]!], rows }))).toEqual(["Chats", "chat:old", "chat:new"]);
   });
 
-  const nothing = { asks: [], waiting: 0, tex: false, pins: [], rows: [] };
   test("with nothing in it, read to the end, it says so in place of Chats", () => {
     expect(draws(phoneMailLines({ ...nothing, read: true }))).toEqual(["none"]);
     // Somebody there is no mail with yet is not drawn, so they don't count.
@@ -75,14 +79,42 @@ describe("the phone's Mail list", () => {
 });
 
 describe("whether the phone's Mail list has all been read", () => {
-  const list = { rows: [], next: null, loading: false, failed: false };
+  const list = { rows: [], next: null, failed: false };
   test("only once the chats and the asks are in, with no more to come", () => {
     expect(mailRead(list, [])).toBe(true);
     expect(mailRead(list, null)).toBe(false);
     expect(mailRead({ ...list, rows: null }, [])).toBe(false);
-    expect(mailRead({ ...list, loading: true }, [])).toBe(false);
     expect(mailRead({ ...list, failed: true }, [])).toBe(false);
     expect(mailRead({ ...list, next: "50" }, [])).toBe(false);
+  });
+  test("an empty list read again behind keeps saying so; the first read and a failed one never do", async () => {
+    const settle = async () => {
+      for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    };
+    const empty: ChatsPage = { chats: [], next: null, people: {} };
+    const answers: { land: (page: ChatsPage) => void; fail: (why: Error) => void }[] = [];
+    const mail = fakeMail({ threads: [] });
+    // The Team list, read ahead, is answered at once.
+    mail.api.chats = (view) => (view === "team" ? Promise.resolve(empty) : new Promise<ChatsPage>((land, fail) => void answers.push({ land, fail })));
+    const store = new MailStore(mail.api, mail.live, null, ME);
+    const drawn = () => {
+      const { chats, asks } = store.get();
+      return draws(phoneMailLines({ ...nothing, rows: chats.inbox.rows ?? [], read: mailRead(chats.inbox, asks.sections === null ? null : []) }));
+    };
+    const stop = store.open();
+    await settle();
+    expect(drawn()).toEqual(["Chats"]);
+    answers[0]!.land(empty);
+    await settle();
+    expect(drawn()).toEqual(["none"]);
+    store.refresh();
+    await settle();
+    expect(store.get().chats.inbox.loading).toBe(true);
+    expect(drawn()).toEqual(["none"]);
+    answers[1]!.fail(new Error("made up"));
+    await settle();
+    expect(drawn()).toEqual(["Chats"]);
+    stop();
   });
 });
 

@@ -29,9 +29,9 @@ const FACE = 40;
 
 type Line = { key: string; draw: "head"; words: string } | { key: string; draw: "ask"; ask: AskRow } | { key: string; draw: "all" } | { key: string; draw: "tex" } | { key: string; draw: "chat"; row: ChatRow } | { key: string; draw: "none" };
 
-/** Whether the chats and the asks are all in, so a list that draws nothing has nothing in it. */
-export const mailRead = (list: Pick<Listed<ChatRow>, "rows" | "next" | "loading" | "failed">, asks: readonly AskRow[] | null): boolean =>
-  asks !== null && list.rows !== null && list.next === null && !list.loading && !list.failed;
+/** Whether the chats and the asks are all in, so a list that draws nothing has nothing in it. Read again behind, it still counts: what is held stands until the answer. */
+export const mailRead = (list: Pick<Listed<ChatRow>, "rows" | "next" | "failed">, asks: readonly AskRow[] | null): boolean =>
+  asks !== null && list.rows !== null && list.next === null && !list.failed;
 
 /** The list, top to bottom. A chat already named by an ask over it is not said twice; with nothing to draw once it is all `read`, it says so. */
 export function phoneMailLines({ asks, waiting, tex, pins, rows, read = false }: { asks: readonly AskRow[]; waiting: number; tex: boolean; pins: readonly ChatRow[]; rows: readonly ChatRow[]; read?: boolean }): Line[] {
