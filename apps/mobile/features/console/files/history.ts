@@ -225,7 +225,8 @@ export const MAX_RECENT = 15;
  * Where you have been, as a list — newest first, each place once.
  *
  * The phone's `‹` reaches the previous note; this reaches the previous fifteen,
- * and it is what search's recent list is made from. **Derived from `entries` rather than
+ * and search's recent list is made from it for a visitor, the demo, or until the
+ * account's own list of what it opened has loaded. **Derived from `entries` rather than
  * kept beside them**, which is the whole point: the tab switcher this replaced
  * was a second model of "which notes am I working with" living on the same
  * toolbar as this one, and it could not be reconciled with navigation — closing

@@ -179,7 +179,7 @@ describe("arriving somewhere the browser's own back button sent you", () => {
   });
 });
 
-describe("recent, for the sheet", () => {
+describe("recent, for the search list", () => {
   test("most recent first, which is the reverse of the walk", () => {
     expect(recentPaths(walk("a.md", "b.md", "c.md"))).toEqual(["c.md", "b.md", "a.md"]);
   });

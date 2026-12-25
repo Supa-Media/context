@@ -11,7 +11,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { foldersToReveal, treeRowTap } from "../features/console/files/phoneTree";
 
-describe("the tree sheet", () => {
+describe("the phone's Files tree", () => {
   test("opens every closed folder above the note on screen, outermost first", () => {
     expect(foldersToReveal("1-projects/trips/plan.md", new Set())).toEqual(["1-projects", "1-projects/trips"]);
   });

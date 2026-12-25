@@ -246,7 +246,7 @@ the phone's header on purpose: the note's foot sentence says them, and a pill
 on every note is one nobody reads.
 
 **Every list marks the notes that are not in the bucket.** The tree, the
-folder page and the Recent sheet ask `files.pending.stateFor(path)` —
+folder page and the list of waiting notes ask `files.pending.stateFor(path)` —
 `pendingMarks`, a read-only selector over the open context's live queue, which
 is the only context any of those lists shows — and draw a `warn` ring for a
 queued write and a `crit` target for a parked or refused one, with "waiting to
