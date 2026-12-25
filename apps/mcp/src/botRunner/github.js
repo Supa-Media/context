@@ -83,10 +83,10 @@ export function matchesRepositories(repos, granted) {
  * `repos` absent asks for every repository the installation has; a list that names none we can read mints nothing,
  * so it never widens to all of them.
  */
-export async function githubSecrets(env, { repos, exact = false, fetcher = fetch, nowMs = Date.now() } = {}) {
+export async function githubSecrets(env, { repos, exact = false, permissions = BOT_GITHUB_PERMISSIONS, fetcher = fetch, nowMs = Date.now() } = {}) {
   const app = botGithubAppOf(env);
   if (app === null || (exact && !repos?.length)) return [];
-  const body = { permissions: BOT_GITHUB_PERMISSIONS };
+  const body = { permissions };
   if (repos !== undefined && repos !== null) {
     const names = repoNamesOf(repos);
     if (names.length === 0) return [];
